@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SessionStart hook: installs the one runtime dependency (better-sqlite3, a native addon) into
 # ${CLAUDE_PLUGIN_DATA}, which survives plugin updates. Reinstalls when the node major changes
-# (native ABI). Never fails the session: always exits 0 and only warns on stderr.
+# (native ABI) or package.json/package-lock.json change. Never fails the session: always exits 0
+# and only warns on stderr.
 set -u
 ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 DATA="${CLAUDE_PLUGIN_DATA:-$ROOT/.deps}"
@@ -10,23 +11,42 @@ warn() { echo "3-pillars-tasks-management: $*" >&2; exit 0; }
 # shellcheck source=find-node.sh
 . "$ROOT/scripts/find-node.sh"
 NODE="$(pick_node)" || NODE=""
-MAJOR=""; [ -n "$NODE" ] && MAJOR="$("$NODE" -p 'process.versions.node.split(".")[0]')"
-[ -n "$MAJOR" ] || warn "no Node 22-25 found; trddgrep falls back to the corpus walk until one is installed"
-export PATH="$(dirname "$NODE"):$PATH"
+[ -n "$NODE" ] || warn "no Node 22-25 found; trddgrep falls back to the corpus walk until one is installed"
+MAJOR="$("$NODE" -p 'process.versions.node.split(".")[0]')"
+PATH="$(dirname "$NODE"):$PATH"; export PATH
 command -v npm >/dev/null 2>&1 || warn "npm not found; cannot install better-sqlite3"
 
 mkdir -p "$DATA" 2>/dev/null || warn "cannot create $DATA"
-if [ -f "$DATA/node_modules/better-sqlite3/build/Release/better_sqlite3.node" ] && [ "$(cat "$DATA/.node-major" 2>/dev/null)" = "$MAJOR" ] \
-   && [ "$(cat "$DATA/.src-version" 2>/dev/null)" = "$(cksum < "$ROOT/package.json")" ]; then
-  exit 0
-fi
+stamp() { cat "$ROOT/package.json" "$ROOT/package-lock.json" | cksum; }
+up_to_date() {
+  [ -f "$DATA/node_modules/better-sqlite3/build/Release/better_sqlite3.node" ] \
+    && [ "$(cat "$DATA/.node-major" 2>/dev/null)" = "$MAJOR" ] \
+    && [ "$(cat "$DATA/.src-version" 2>/dev/null)" = "$(stamp)" ]
+}
+up_to_date && exit 0
+
+# Concurrent sessions must not run two installs into one node_modules: mkdir is atomic. A lock older
+# than 10 minutes belongs to a dead installer and is broken. Wait up to 60 s, then skip (the
+# launcher falls back to the corpus walk; the next session retries).
+LOCK="$DATA/.install.lock"
+waited=0
+until mkdir "$LOCK" 2>/dev/null; do
+  if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +10 2>/dev/null)" ]; then rmdir "$LOCK" 2>/dev/null; continue; fi
+  [ "$waited" -lt 60 ] || warn "another install holds $LOCK for over 60 s; skipping this session"
+  sleep 1; waited=$((waited + 1))
+done
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+up_to_date && exit 0 # the holder we waited for may have finished the job
+
+# npm ci from the shipped lockfile = the exact reviewed better-sqlite3 version (pinned in package.json).
+# devDependencies are skipped by --omit=dev (they are bundled into dist/ at build time).
 # The explicit "npm run install" below: better-sqlite3 fetches/compiles its .node binary in an install
 # script, and a global ignore-scripts=true (common) leaves it installed but unloadable; an explicit
 # run is not a lifecycle script, so it still executes.
-# Only the runtime dependency belongs in the data dir: strip devDependencies (esbuild, bundled-in deps).
-"$NODE" -e 'const p=JSON.parse(require("fs").readFileSync(process.argv[1]));delete p.devDependencies;delete p.scripts;require("fs").writeFileSync(process.argv[2],JSON.stringify(p,null,2))' "$ROOT/package.json" "$DATA/package.json" \
-  || warn "cannot prepare package.json in $DATA"
-( cd "$DATA" && npm install --omit=dev --silent >&2 && cd node_modules/better-sqlite3 && npm run install --silent >&2 ) \
-  && echo "$MAJOR" > "$DATA/.node-major" && cksum < "$ROOT/package.json" > "$DATA/.src-version" \
-  || warn "npm install of better-sqlite3 failed; trddgrep falls back to the corpus walk"
+cp "$ROOT/package.json" "$ROOT/package-lock.json" "$DATA/" || warn "cannot copy package files into $DATA"
+if ( cd "$DATA" && npm ci --omit=dev --silent >&2 && cd node_modules/better-sqlite3 && npm run install --silent >&2 ); then
+  echo "$MAJOR" > "$DATA/.node-major"; stamp > "$DATA/.src-version"
+else
+  warn "npm install of better-sqlite3 failed; trddgrep falls back to the corpus walk"
+fi
 exit 0
