@@ -7,12 +7,10 @@ ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 DATA="${CLAUDE_PLUGIN_DATA:-$ROOT/.deps}"
 warn() { echo "3-pillars-tasks-management: $*" >&2; exit 0; }
 
-MAJOR=""; NODE=""
-for c in "$(command -v node 2>/dev/null || true)" /opt/homebrew/opt/node@22/bin/node; do
-  [ -n "$c" ] && [ -x "$c" ] || continue
-  m="$("$c" -p 'process.versions.node.split(".")[0]' 2>/dev/null)" || continue
-  if [ "$m" -ge 22 ] 2>/dev/null && [ "$m" -le 25 ] 2>/dev/null; then NODE="$c"; MAJOR="$m"; break; fi
-done
+# shellcheck source=find-node.sh
+. "$ROOT/scripts/find-node.sh"
+NODE="$(pick_node)" || NODE=""
+MAJOR=""; [ -n "$NODE" ] && MAJOR="$("$NODE" -p 'process.versions.node.split(".")[0]')"
 [ -n "$MAJOR" ] || warn "no Node 22-25 found; trddgrep falls back to the corpus walk until one is installed"
 export PATH="$(dirname "$NODE"):$PATH"
 command -v npm >/dev/null 2>&1 || warn "npm not found; cannot install better-sqlite3"
