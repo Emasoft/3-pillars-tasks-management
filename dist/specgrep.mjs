@@ -1,0 +1,5399 @@
+#!/usr/bin/env node
+import{createRequire as __cr}from'module';const require=__cr(import.meta.url);
+var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
+  get: (a, b) => (typeof require !== "undefined" ? require : a)[b]
+}) : x)(function(x) {
+  if (typeof require !== "undefined") return require.apply(this, arguments);
+  throw Error('Dynamic require of "' + x + '" is not supported');
+});
+var __esm = (fn, res) => function __init() {
+  return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+};
+var __commonJS = (cb, mod) => function __require2() {
+  return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
+
+// src/lib/corpus-identity.ts
+import fs from "fs";
+import path from "path";
+function corpusIdentity(corpusRoot) {
+  const abs = path.resolve(corpusRoot);
+  try {
+    return fs.realpathSync(abs);
+  } catch {
+    return abs;
+  }
+}
+var init_corpus_identity = __esm({
+  "src/lib/corpus-identity.ts"() {
+  }
+});
+
+// src/lib/pillar/kinds.ts
+var kinds_exports = {};
+__export(kinds_exports, {
+  DESIGN_DIRNAME: () => DESIGN_DIRNAME,
+  PILLAR_KINDS: () => PILLAR_KINDS,
+  PRRD_KIND: () => PRRD_KIND,
+  SPEC_KIND: () => SPEC_KIND,
+  TRDD_KIND: () => TRDD_KIND,
+  TRDD_ZONES: () => TRDD_ZONES,
+  USER_SCOPE_SEGMENT: () => USER_SCOPE_SEGMENT,
+  corpusRootFor: () => corpusRootFor,
+  defaultDesignDirFor: () => defaultDesignDirFor,
+  isUserCorpusPath: () => isUserCorpusPath,
+  scopeOfDesignDir: () => scopeOfDesignDir,
+  splitTrddFilename: () => splitTrddFilename,
+  trddIdFromFilename: () => trddIdFromFilename,
+  trddSlugFromTitle: () => trddSlugFromTitle
+});
+import path2 from "path";
+function trddIdFromFilename(name) {
+  const v2 = name.match(TRDD_V2_FILENAME_RE);
+  if (v2) return v2[2].toUpperCase();
+  const v1 = name.match(TRDD_V1_FILENAME_RE);
+  return v1 ? v1[2].toUpperCase() : null;
+}
+function trddSlugFromTitle(title) {
+  return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "untitled";
+}
+function splitTrddFilename(name) {
+  const v2 = name.match(TRDD_V2_FILENAME_RE);
+  if (v2) return { prefix: v2[1] + v2[2] + "-", slug: v2[3] };
+  if (TRDD_V2_SHAPE_RE.test(name)) return null;
+  const v1 = name.match(TRDD_V1_FILENAME_RE);
+  if (v1) return { prefix: v1[1], slug: v1[3] };
+  return null;
+}
+function defaultDesignDirFor(cwd = process.cwd()) {
+  return path2.join(cwd, DESIGN_DIRNAME);
+}
+function corpusRootFor(designDir, kind, scope = "project") {
+  const base = scope === "local" ? path2.join(path2.dirname(designDir), ".claude", "local", "design") : designDir;
+  return path2.join(base, kind.corpusSubdir);
+}
+function isUserCorpusPath(p) {
+  const segs = path2.resolve(p).split(path2.sep);
+  const i = segs.indexOf(USER_SCOPE_SEGMENT);
+  return i >= 0 && segs.indexOf("design", i + 2) !== -1;
+}
+function scopeOfDesignDir(designDir) {
+  const real = corpusIdentity(designDir);
+  if (isUserCorpusPath(real)) return "user";
+  const segs = real.split(path2.sep);
+  for (let i = 0; i + 3 <= segs.length; i++) {
+    if (segs[i] === ".claude" && segs[i + 1] === "local" && segs[i + 2] === "design") return "local";
+    if (segs[i] === ".claude" && segs[i + 1] === "projects" && segs[i + 3] === "design") return "local";
+  }
+  return "project";
+}
+var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_KIND, PILLAR_KINDS, DESIGN_DIRNAME, USER_SCOPE_SEGMENT;
+var init_kinds = __esm({
+  "src/lib/pillar/kinds.ts"() {
+    init_corpus_identity();
+    TRDD_V2_STAMP = "TRDD-\\d{8}_\\d{6}[+-]\\d{4}-";
+    TRDD_V2_FILENAME_RE = new RegExp(`^(${TRDD_V2_STAMP})([A-Za-z0-9]{8})-(.+)\\.md$`);
+    TRDD_V2_SHAPE_RE = new RegExp(`^${TRDD_V2_STAMP}`);
+    TRDD_V1_FILENAME_RE = /^(TRDD-([0-9a-f]{8})(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?-)(.+)\.md$/i;
+    TRDD_ZONES = ["proposals", "tasks", "archived"];
+    TRDD_KIND = {
+      name: "trdd",
+      label: "TRDD",
+      // The zone dirs sit directly under `design/`, so the corpus root IS the design dir.
+      corpusSubdir: "",
+      zones: TRDD_ZONES,
+      isDocument: (n) => n.endsWith(".md") && trddIdFromFilename(n) !== null,
+      source: { mode: "per-document", idFromFilename: trddIdFromFilename },
+      normalizeId: (raw) => raw.trim().replace(/^TRDD-/i, "").toUpperCase(),
+      citationRe: /\bTRDD-([A-Z0-9]{8})\b/g
+    };
+    SPEC_DECLARATION_RE = /^`([A-Z0-9]{2,}(?:-[A-Z0-9.]{1,10})+)`/;
+    SPEC_KIND = {
+      name: "spec",
+      label: "spec",
+      corpusSubdir: "specs",
+      // Flat today. `proposals/` and `archived/` exist but are EMPTY (verified with
+      // find(1) — an earlier glob-based count of mine said 65 and was meaningless).
+      // They are listed so a spec that lands there is not silently invisible.
+      zones: ["", "proposals", "archived"],
+      isDocument: (n) => n.endsWith(".md") && n !== "README.md",
+      source: {
+        mode: "per-line",
+        declarationRe: SPEC_DECLARATION_RE,
+        idFromMatch: (m) => m[1].toUpperCase(),
+        // The bold-named form `` `ID` **name** `` wins over a line-leading citation of the
+        // same id; else first occurrence. See the RecordSource field's doc for the measured
+        // cases that force exactly this rule.
+        preferDeclaration: /^`[^`]+` \*\*/
+      },
+      normalizeId: (raw) => raw.trim().toUpperCase(),
+      // NOT widened alongside the declaration grammar, deliberately: the generic all-caps
+      // dashed shape as a PROSE-WIDE citation matcher would claim `UTF-8`-class tokens and
+      // flood the DAG lint with unresolvable "citations". Widening this is TRDD-IG1MMYFA's
+      // open tail — it needs its own before/after `yarn pillars:lint` diff, not a ride-along.
+      citationRe: /\b([A-Z0-9]{2,4}-[A-Z]{2,8}-\d{2})\b/g
+    };
+    PRRD_DECLARATION_RE = /^\s*-\s+\*\*([GS])(\d+\.\d+)\*\*/;
+    PRRD_KIND = {
+      name: "prrd",
+      label: "PRRD",
+      corpusSubdir: "requirements",
+      zones: [""],
+      isDocument: (n) => n === "PRRD.md",
+      source: {
+        mode: "per-line",
+        declarationRe: PRRD_DECLARATION_RE,
+        // Keep the letter in the record id so a reader can see the tier; comparison
+        // goes through normalizeId, which drops it.
+        idFromMatch: (m) => `${m[1]}${m[2]}`
+      },
+      normalizeId: (raw) => raw.trim().replace(/^PRRD\s+/i, "").replace(/^[GS]/i, ""),
+      citationRe: /\bPRRD\s+([GS]\d+(?:\.\d+)?)\b/g
+    };
+    PILLAR_KINDS = {
+      trdd: TRDD_KIND,
+      prrd: PRRD_KIND,
+      spec: SPEC_KIND
+    };
+    DESIGN_DIRNAME = "design";
+    USER_SCOPE_SEGMENT = "cross-projects-coordination";
+  }
+});
+
+// src/lib/pillar/freshness.ts
+import { execFileSync } from "child_process";
+function gitRoot(dir) {
+  try {
+    return execFileSync("git", ["rev-parse", "--show-toplevel"], {
+      cwd: dir,
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"]
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+var init_freshness = __esm({
+  "src/lib/pillar/freshness.ts"() {
+  }
+});
+
+// src/lib/pillar/design-root.ts
+import fs2 from "fs";
+import path3 from "path";
+function findDesignRoot(start = process.cwd()) {
+  const lexStart = path3.resolve(start);
+  const top = gitRoot(lexStart);
+  if (top === null) {
+    return { designDir: path3.join(lexStart, DESIGN_DIRNAME), rule: "no-git", boundary: null };
+  }
+  const notFound = {
+    designDir: path3.join(lexStart, DESIGN_DIRNAME),
+    rule: "not-found",
+    boundary: top
+  };
+  let realTop;
+  try {
+    realTop = fs2.realpathSync(top);
+  } catch {
+    return notFound;
+  }
+  const localSuffix = path3.sep + path3.join(".claude", "local");
+  let localDir = null;
+  for (let a = lexStart; ; a = path3.dirname(a)) {
+    if (a.endsWith(localSuffix)) {
+      localDir = a;
+      break;
+    }
+    let realA;
+    try {
+      realA = fs2.realpathSync(a);
+    } catch {
+      break;
+    }
+    if (realA === realTop || path3.dirname(a) === a) break;
+  }
+  if (localDir === null) {
+    try {
+      const segs = path3.relative(realTop, fs2.realpathSync(lexStart)).split(path3.sep);
+      for (let i = 0; i + 1 < segs.length; i++) {
+        if (segs[i] === ".claude" && segs[i + 1] === "local") {
+          return { designDir: path3.join(lexStart, DESIGN_DIRNAME), rule: "local-scope", boundary: null };
+        }
+      }
+    } catch {
+    }
+  }
+  let d = lexStart;
+  for (; ; ) {
+    let realD;
+    try {
+      realD = fs2.realpathSync(d);
+    } catch {
+      return notFound;
+    }
+    const rel = path3.relative(realTop, realD);
+    if (rel === ".." || rel.startsWith(".." + path3.sep) || path3.isAbsolute(rel)) return notFound;
+    const cand = path3.join(d, DESIGN_DIRNAME);
+    if (fs2.existsSync(cand) && fs2.statSync(cand).isDirectory()) {
+      if (d === lexStart) return { designDir: cand, rule: "cwd", boundary: localDir ?? top };
+      return { designDir: cand, rule: localDir === null ? "walk-up" : "local-walk-up", boundary: localDir ?? top };
+    }
+    if (localDir !== null && d === localDir) {
+      return { designDir: path3.join(localDir, DESIGN_DIRNAME), rule: "local-scope", boundary: localDir };
+    }
+    if (realD === realTop) return notFound;
+    const parent = path3.dirname(d);
+    if (parent === d) return notFound;
+    d = parent;
+  }
+}
+var init_design_root = __esm({
+  "src/lib/pillar/design-root.ts"() {
+    init_kinds();
+    init_freshness();
+  }
+});
+
+// node_modules/kind-of/index.js
+var require_kind_of = __commonJS({
+  "node_modules/kind-of/index.js"(exports2, module2) {
+    var toString = Object.prototype.toString;
+    module2.exports = function kindOf(val) {
+      if (val === void 0) return "undefined";
+      if (val === null) return "null";
+      var type = typeof val;
+      if (type === "boolean") return "boolean";
+      if (type === "string") return "string";
+      if (type === "number") return "number";
+      if (type === "symbol") return "symbol";
+      if (type === "function") {
+        return isGeneratorFn(val) ? "generatorfunction" : "function";
+      }
+      if (isArray(val)) return "array";
+      if (isBuffer(val)) return "buffer";
+      if (isArguments(val)) return "arguments";
+      if (isDate(val)) return "date";
+      if (isError(val)) return "error";
+      if (isRegexp(val)) return "regexp";
+      switch (ctorName(val)) {
+        case "Symbol":
+          return "symbol";
+        case "Promise":
+          return "promise";
+        // Set, Map, WeakSet, WeakMap
+        case "WeakMap":
+          return "weakmap";
+        case "WeakSet":
+          return "weakset";
+        case "Map":
+          return "map";
+        case "Set":
+          return "set";
+        // 8-bit typed arrays
+        case "Int8Array":
+          return "int8array";
+        case "Uint8Array":
+          return "uint8array";
+        case "Uint8ClampedArray":
+          return "uint8clampedarray";
+        // 16-bit typed arrays
+        case "Int16Array":
+          return "int16array";
+        case "Uint16Array":
+          return "uint16array";
+        // 32-bit typed arrays
+        case "Int32Array":
+          return "int32array";
+        case "Uint32Array":
+          return "uint32array";
+        case "Float32Array":
+          return "float32array";
+        case "Float64Array":
+          return "float64array";
+      }
+      if (isGeneratorObj(val)) {
+        return "generator";
+      }
+      type = toString.call(val);
+      switch (type) {
+        case "[object Object]":
+          return "object";
+        // iterators
+        case "[object Map Iterator]":
+          return "mapiterator";
+        case "[object Set Iterator]":
+          return "setiterator";
+        case "[object String Iterator]":
+          return "stringiterator";
+        case "[object Array Iterator]":
+          return "arrayiterator";
+      }
+      return type.slice(8, -1).toLowerCase().replace(/\s/g, "");
+    };
+    function ctorName(val) {
+      return typeof val.constructor === "function" ? val.constructor.name : null;
+    }
+    function isArray(val) {
+      if (Array.isArray) return Array.isArray(val);
+      return val instanceof Array;
+    }
+    function isError(val) {
+      return val instanceof Error || typeof val.message === "string" && val.constructor && typeof val.constructor.stackTraceLimit === "number";
+    }
+    function isDate(val) {
+      if (val instanceof Date) return true;
+      return typeof val.toDateString === "function" && typeof val.getDate === "function" && typeof val.setDate === "function";
+    }
+    function isRegexp(val) {
+      if (val instanceof RegExp) return true;
+      return typeof val.flags === "string" && typeof val.ignoreCase === "boolean" && typeof val.multiline === "boolean" && typeof val.global === "boolean";
+    }
+    function isGeneratorFn(name, val) {
+      return ctorName(name) === "GeneratorFunction";
+    }
+    function isGeneratorObj(val) {
+      return typeof val.throw === "function" && typeof val.return === "function" && typeof val.next === "function";
+    }
+    function isArguments(val) {
+      try {
+        if (typeof val.length === "number" && typeof val.callee === "function") {
+          return true;
+        }
+      } catch (err) {
+        if (err.message.indexOf("callee") !== -1) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function isBuffer(val) {
+      if (val.constructor && typeof val.constructor.isBuffer === "function") {
+        return val.constructor.isBuffer(val);
+      }
+      return false;
+    }
+  }
+});
+
+// node_modules/is-extendable/index.js
+var require_is_extendable = __commonJS({
+  "node_modules/is-extendable/index.js"(exports2, module2) {
+    "use strict";
+    module2.exports = function isExtendable(val) {
+      return typeof val !== "undefined" && val !== null && (typeof val === "object" || typeof val === "function");
+    };
+  }
+});
+
+// node_modules/extend-shallow/index.js
+var require_extend_shallow = __commonJS({
+  "node_modules/extend-shallow/index.js"(exports2, module2) {
+    "use strict";
+    var isObject = require_is_extendable();
+    module2.exports = function extend(o) {
+      if (!isObject(o)) {
+        o = {};
+      }
+      var len = arguments.length;
+      for (var i = 1; i < len; i++) {
+        var obj = arguments[i];
+        if (isObject(obj)) {
+          assign(o, obj);
+        }
+      }
+      return o;
+    };
+    function assign(a, b) {
+      for (var key in b) {
+        if (hasOwn(b, key)) {
+          a[key] = b[key];
+        }
+      }
+    }
+    function hasOwn(obj, key) {
+      return Object.prototype.hasOwnProperty.call(obj, key);
+    }
+  }
+});
+
+// node_modules/section-matter/index.js
+var require_section_matter = __commonJS({
+  "node_modules/section-matter/index.js"(exports2, module2) {
+    "use strict";
+    var typeOf = require_kind_of();
+    var extend = require_extend_shallow();
+    module2.exports = function(input, options2) {
+      if (typeof options2 === "function") {
+        options2 = { parse: options2 };
+      }
+      var file = toObject(input);
+      var defaults = { section_delimiter: "---", parse: identity };
+      var opts = extend({}, defaults, options2);
+      var delim = opts.section_delimiter;
+      var lines = file.content.split(/\r?\n/);
+      var sections = null;
+      var section = createSection();
+      var content = [];
+      var stack = [];
+      function initSections(val) {
+        file.content = val;
+        sections = [];
+        content = [];
+      }
+      function closeSection(val) {
+        if (stack.length) {
+          section.key = getKey(stack[0], delim);
+          section.content = val;
+          opts.parse(section, sections);
+          sections.push(section);
+          section = createSection();
+          content = [];
+          stack = [];
+        }
+      }
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        var len = stack.length;
+        var ln = line.trim();
+        if (isDelimiter(ln, delim)) {
+          if (ln.length === 3 && i !== 0) {
+            if (len === 0 || len === 2) {
+              content.push(line);
+              continue;
+            }
+            stack.push(ln);
+            section.data = content.join("\n");
+            content = [];
+            continue;
+          }
+          if (sections === null) {
+            initSections(content.join("\n"));
+          }
+          if (len === 2) {
+            closeSection(content.join("\n"));
+          }
+          stack.push(ln);
+          continue;
+        }
+        content.push(line);
+      }
+      if (sections === null) {
+        initSections(content.join("\n"));
+      } else {
+        closeSection(content.join("\n"));
+      }
+      file.sections = sections;
+      return file;
+    };
+    function isDelimiter(line, delim) {
+      if (line.slice(0, delim.length) !== delim) {
+        return false;
+      }
+      if (line.charAt(delim.length + 1) === delim.slice(-1)) {
+        return false;
+      }
+      return true;
+    }
+    function toObject(input) {
+      if (typeOf(input) !== "object") {
+        input = { content: input };
+      }
+      if (typeof input.content !== "string" && !isBuffer(input.content)) {
+        throw new TypeError("expected a buffer or string");
+      }
+      input.content = input.content.toString();
+      input.sections = [];
+      return input;
+    }
+    function getKey(val, delim) {
+      return val ? val.slice(delim.length).trim() : "";
+    }
+    function createSection() {
+      return { key: "", data: "", content: "" };
+    }
+    function identity(val) {
+      return val;
+    }
+    function isBuffer(val) {
+      if (val && val.constructor && typeof val.constructor.isBuffer === "function") {
+        return val.constructor.isBuffer(val);
+      }
+      return false;
+    }
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/common.js
+var require_common = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/common.js"(exports2, module2) {
+    "use strict";
+    function isNothing(subject) {
+      return typeof subject === "undefined" || subject === null;
+    }
+    function isObject(subject) {
+      return typeof subject === "object" && subject !== null;
+    }
+    function toArray(sequence) {
+      if (Array.isArray(sequence)) return sequence;
+      else if (isNothing(sequence)) return [];
+      return [sequence];
+    }
+    function extend(target, source) {
+      var index, length, key, sourceKeys;
+      if (source) {
+        sourceKeys = Object.keys(source);
+        for (index = 0, length = sourceKeys.length; index < length; index += 1) {
+          key = sourceKeys[index];
+          target[key] = source[key];
+        }
+      }
+      return target;
+    }
+    function repeat(string, count) {
+      var result = "", cycle;
+      for (cycle = 0; cycle < count; cycle += 1) {
+        result += string;
+      }
+      return result;
+    }
+    function isNegativeZero(number) {
+      return number === 0 && Number.NEGATIVE_INFINITY === 1 / number;
+    }
+    module2.exports.isNothing = isNothing;
+    module2.exports.isObject = isObject;
+    module2.exports.toArray = toArray;
+    module2.exports.repeat = repeat;
+    module2.exports.isNegativeZero = isNegativeZero;
+    module2.exports.extend = extend;
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/exception.js
+var require_exception = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/exception.js"(exports2, module2) {
+    "use strict";
+    function YAMLException(reason, mark) {
+      Error.call(this);
+      this.name = "YAMLException";
+      this.reason = reason;
+      this.mark = mark;
+      this.message = (this.reason || "(unknown reason)") + (this.mark ? " " + this.mark.toString() : "");
+      if (Error.captureStackTrace) {
+        Error.captureStackTrace(this, this.constructor);
+      } else {
+        this.stack = new Error().stack || "";
+      }
+    }
+    YAMLException.prototype = Object.create(Error.prototype);
+    YAMLException.prototype.constructor = YAMLException;
+    YAMLException.prototype.toString = function toString(compact) {
+      var result = this.name + ": ";
+      result += this.reason || "(unknown reason)";
+      if (!compact && this.mark) {
+        result += " " + this.mark.toString();
+      }
+      return result;
+    };
+    module2.exports = YAMLException;
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/mark.js
+var require_mark = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/mark.js"(exports2, module2) {
+    "use strict";
+    var common = require_common();
+    function Mark(name, buffer, position, line, column) {
+      this.name = name;
+      this.buffer = buffer;
+      this.position = position;
+      this.line = line;
+      this.column = column;
+    }
+    Mark.prototype.getSnippet = function getSnippet(indent, maxLength) {
+      var head, start, tail, end, snippet;
+      if (!this.buffer) return null;
+      indent = indent || 4;
+      maxLength = maxLength || 75;
+      head = "";
+      start = this.position;
+      while (start > 0 && "\0\r\n\x85\u2028\u2029".indexOf(this.buffer.charAt(start - 1)) === -1) {
+        start -= 1;
+        if (this.position - start > maxLength / 2 - 1) {
+          head = " ... ";
+          start += 5;
+          break;
+        }
+      }
+      tail = "";
+      end = this.position;
+      while (end < this.buffer.length && "\0\r\n\x85\u2028\u2029".indexOf(this.buffer.charAt(end)) === -1) {
+        end += 1;
+        if (end - this.position > maxLength / 2 - 1) {
+          tail = " ... ";
+          end -= 5;
+          break;
+        }
+      }
+      snippet = this.buffer.slice(start, end);
+      return common.repeat(" ", indent) + head + snippet + tail + "\n" + common.repeat(" ", indent + this.position - start + head.length) + "^";
+    };
+    Mark.prototype.toString = function toString(compact) {
+      var snippet, where = "";
+      if (this.name) {
+        where += 'in "' + this.name + '" ';
+      }
+      where += "at line " + (this.line + 1) + ", column " + (this.column + 1);
+      if (!compact) {
+        snippet = this.getSnippet();
+        if (snippet) {
+          where += ":\n" + snippet;
+        }
+      }
+      return where;
+    };
+    module2.exports = Mark;
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type.js
+var require_type = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type.js"(exports2, module2) {
+    "use strict";
+    var YAMLException = require_exception();
+    var TYPE_CONSTRUCTOR_OPTIONS = [
+      "kind",
+      "resolve",
+      "construct",
+      "instanceOf",
+      "predicate",
+      "represent",
+      "defaultStyle",
+      "styleAliases"
+    ];
+    var YAML_NODE_KINDS = [
+      "scalar",
+      "sequence",
+      "mapping"
+    ];
+    function compileStyleAliases(map) {
+      var result = {};
+      if (map !== null) {
+        Object.keys(map).forEach(function(style) {
+          map[style].forEach(function(alias) {
+            result[String(alias)] = style;
+          });
+        });
+      }
+      return result;
+    }
+    function Type(tag, options2) {
+      options2 = options2 || {};
+      Object.keys(options2).forEach(function(name) {
+        if (TYPE_CONSTRUCTOR_OPTIONS.indexOf(name) === -1) {
+          throw new YAMLException('Unknown option "' + name + '" is met in definition of "' + tag + '" YAML type.');
+        }
+      });
+      this.tag = tag;
+      this.kind = options2["kind"] || null;
+      this.resolve = options2["resolve"] || function() {
+        return true;
+      };
+      this.construct = options2["construct"] || function(data) {
+        return data;
+      };
+      this.instanceOf = options2["instanceOf"] || null;
+      this.predicate = options2["predicate"] || null;
+      this.represent = options2["represent"] || null;
+      this.defaultStyle = options2["defaultStyle"] || null;
+      this.styleAliases = compileStyleAliases(options2["styleAliases"] || null);
+      if (YAML_NODE_KINDS.indexOf(this.kind) === -1) {
+        throw new YAMLException('Unknown kind "' + this.kind + '" is specified for "' + tag + '" YAML type.');
+      }
+    }
+    module2.exports = Type;
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/schema.js
+var require_schema = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/schema.js"(exports2, module2) {
+    "use strict";
+    var common = require_common();
+    var YAMLException = require_exception();
+    var Type = require_type();
+    function compileList(schema, name, result) {
+      var exclude = [];
+      schema.include.forEach(function(includedSchema) {
+        result = compileList(includedSchema, name, result);
+      });
+      schema[name].forEach(function(currentType) {
+        result.forEach(function(previousType, previousIndex) {
+          if (previousType.tag === currentType.tag && previousType.kind === currentType.kind) {
+            exclude.push(previousIndex);
+          }
+        });
+        result.push(currentType);
+      });
+      return result.filter(function(type, index) {
+        return exclude.indexOf(index) === -1;
+      });
+    }
+    function compileMap() {
+      var result = {
+        scalar: {},
+        sequence: {},
+        mapping: {},
+        fallback: {}
+      }, index, length;
+      function collectType(type) {
+        result[type.kind][type.tag] = result["fallback"][type.tag] = type;
+      }
+      for (index = 0, length = arguments.length; index < length; index += 1) {
+        arguments[index].forEach(collectType);
+      }
+      return result;
+    }
+    function Schema(definition) {
+      this.include = definition.include || [];
+      this.implicit = definition.implicit || [];
+      this.explicit = definition.explicit || [];
+      this.implicit.forEach(function(type) {
+        if (type.loadKind && type.loadKind !== "scalar") {
+          throw new YAMLException("There is a non-scalar type in the implicit list of a schema. Implicit resolving of such types is not supported.");
+        }
+      });
+      this.compiledImplicit = compileList(this, "implicit", []);
+      this.compiledExplicit = compileList(this, "explicit", []);
+      this.compiledTypeMap = compileMap(this.compiledImplicit, this.compiledExplicit);
+    }
+    Schema.DEFAULT = null;
+    Schema.create = function createSchema() {
+      var schemas, types;
+      switch (arguments.length) {
+        case 1:
+          schemas = Schema.DEFAULT;
+          types = arguments[0];
+          break;
+        case 2:
+          schemas = arguments[0];
+          types = arguments[1];
+          break;
+        default:
+          throw new YAMLException("Wrong number of arguments for Schema.create function");
+      }
+      schemas = common.toArray(schemas);
+      types = common.toArray(types);
+      if (!schemas.every(function(schema) {
+        return schema instanceof Schema;
+      })) {
+        throw new YAMLException("Specified list of super schemas (or a single Schema object) contains a non-Schema object.");
+      }
+      if (!types.every(function(type) {
+        return type instanceof Type;
+      })) {
+        throw new YAMLException("Specified list of YAML types (or a single Type object) contains a non-Type object.");
+      }
+      return new Schema({
+        include: schemas,
+        explicit: types
+      });
+    };
+    module2.exports = Schema;
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/str.js
+var require_str = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/str.js"(exports2, module2) {
+    "use strict";
+    var Type = require_type();
+    module2.exports = new Type("tag:yaml.org,2002:str", {
+      kind: "scalar",
+      construct: function(data) {
+        return data !== null ? data : "";
+      }
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/seq.js
+var require_seq = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/seq.js"(exports2, module2) {
+    "use strict";
+    var Type = require_type();
+    module2.exports = new Type("tag:yaml.org,2002:seq", {
+      kind: "sequence",
+      construct: function(data) {
+        return data !== null ? data : [];
+      }
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/map.js
+var require_map = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/map.js"(exports2, module2) {
+    "use strict";
+    var Type = require_type();
+    module2.exports = new Type("tag:yaml.org,2002:map", {
+      kind: "mapping",
+      construct: function(data) {
+        return data !== null ? data : {};
+      }
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/schema/failsafe.js
+var require_failsafe = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/schema/failsafe.js"(exports2, module2) {
+    "use strict";
+    var Schema = require_schema();
+    module2.exports = new Schema({
+      explicit: [
+        require_str(),
+        require_seq(),
+        require_map()
+      ]
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/null.js
+var require_null = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/null.js"(exports2, module2) {
+    "use strict";
+    var Type = require_type();
+    function resolveYamlNull(data) {
+      if (data === null) return true;
+      var max = data.length;
+      return max === 1 && data === "~" || max === 4 && (data === "null" || data === "Null" || data === "NULL");
+    }
+    function constructYamlNull() {
+      return null;
+    }
+    function isNull(object) {
+      return object === null;
+    }
+    module2.exports = new Type("tag:yaml.org,2002:null", {
+      kind: "scalar",
+      resolve: resolveYamlNull,
+      construct: constructYamlNull,
+      predicate: isNull,
+      represent: {
+        canonical: function() {
+          return "~";
+        },
+        lowercase: function() {
+          return "null";
+        },
+        uppercase: function() {
+          return "NULL";
+        },
+        camelcase: function() {
+          return "Null";
+        }
+      },
+      defaultStyle: "lowercase"
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/bool.js
+var require_bool = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/bool.js"(exports2, module2) {
+    "use strict";
+    var Type = require_type();
+    function resolveYamlBoolean(data) {
+      if (data === null) return false;
+      var max = data.length;
+      return max === 4 && (data === "true" || data === "True" || data === "TRUE") || max === 5 && (data === "false" || data === "False" || data === "FALSE");
+    }
+    function constructYamlBoolean(data) {
+      return data === "true" || data === "True" || data === "TRUE";
+    }
+    function isBoolean(object) {
+      return Object.prototype.toString.call(object) === "[object Boolean]";
+    }
+    module2.exports = new Type("tag:yaml.org,2002:bool", {
+      kind: "scalar",
+      resolve: resolveYamlBoolean,
+      construct: constructYamlBoolean,
+      predicate: isBoolean,
+      represent: {
+        lowercase: function(object) {
+          return object ? "true" : "false";
+        },
+        uppercase: function(object) {
+          return object ? "TRUE" : "FALSE";
+        },
+        camelcase: function(object) {
+          return object ? "True" : "False";
+        }
+      },
+      defaultStyle: "lowercase"
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/int.js
+var require_int = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/int.js"(exports2, module2) {
+    "use strict";
+    var common = require_common();
+    var Type = require_type();
+    function isHexCode(c) {
+      return 48 <= c && c <= 57 || 65 <= c && c <= 70 || 97 <= c && c <= 102;
+    }
+    function isOctCode(c) {
+      return 48 <= c && c <= 55;
+    }
+    function isDecCode(c) {
+      return 48 <= c && c <= 57;
+    }
+    function resolveYamlInteger(data) {
+      if (data === null) return false;
+      var max = data.length, index = 0, hasDigits = false, ch;
+      if (!max) return false;
+      ch = data[index];
+      if (ch === "-" || ch === "+") {
+        ch = data[++index];
+      }
+      if (ch === "0") {
+        if (index + 1 === max) return true;
+        ch = data[++index];
+        if (ch === "b") {
+          index++;
+          for (; index < max; index++) {
+            ch = data[index];
+            if (ch === "_") continue;
+            if (ch !== "0" && ch !== "1") return false;
+            hasDigits = true;
+          }
+          return hasDigits && ch !== "_";
+        }
+        if (ch === "x") {
+          index++;
+          for (; index < max; index++) {
+            ch = data[index];
+            if (ch === "_") continue;
+            if (!isHexCode(data.charCodeAt(index))) return false;
+            hasDigits = true;
+          }
+          return hasDigits && ch !== "_";
+        }
+        for (; index < max; index++) {
+          ch = data[index];
+          if (ch === "_") continue;
+          if (!isOctCode(data.charCodeAt(index))) return false;
+          hasDigits = true;
+        }
+        return hasDigits && ch !== "_";
+      }
+      if (ch === "_") return false;
+      for (; index < max; index++) {
+        ch = data[index];
+        if (ch === "_") continue;
+        if (ch === ":") break;
+        if (!isDecCode(data.charCodeAt(index))) {
+          return false;
+        }
+        hasDigits = true;
+      }
+      if (!hasDigits || ch === "_") return false;
+      if (ch !== ":") return true;
+      return /^(:[0-5]?[0-9])+$/.test(data.slice(index));
+    }
+    function constructYamlInteger(data) {
+      var value = data, sign = 1, ch, base, digits = [];
+      if (value.indexOf("_") !== -1) {
+        value = value.replace(/_/g, "");
+      }
+      ch = value[0];
+      if (ch === "-" || ch === "+") {
+        if (ch === "-") sign = -1;
+        value = value.slice(1);
+        ch = value[0];
+      }
+      if (value === "0") return 0;
+      if (ch === "0") {
+        if (value[1] === "b") return sign * parseInt(value.slice(2), 2);
+        if (value[1] === "x") return sign * parseInt(value, 16);
+        return sign * parseInt(value, 8);
+      }
+      if (value.indexOf(":") !== -1) {
+        value.split(":").forEach(function(v) {
+          digits.unshift(parseInt(v, 10));
+        });
+        value = 0;
+        base = 1;
+        digits.forEach(function(d) {
+          value += d * base;
+          base *= 60;
+        });
+        return sign * value;
+      }
+      return sign * parseInt(value, 10);
+    }
+    function isInteger(object) {
+      return Object.prototype.toString.call(object) === "[object Number]" && (object % 1 === 0 && !common.isNegativeZero(object));
+    }
+    module2.exports = new Type("tag:yaml.org,2002:int", {
+      kind: "scalar",
+      resolve: resolveYamlInteger,
+      construct: constructYamlInteger,
+      predicate: isInteger,
+      represent: {
+        binary: function(obj) {
+          return obj >= 0 ? "0b" + obj.toString(2) : "-0b" + obj.toString(2).slice(1);
+        },
+        octal: function(obj) {
+          return obj >= 0 ? "0" + obj.toString(8) : "-0" + obj.toString(8).slice(1);
+        },
+        decimal: function(obj) {
+          return obj.toString(10);
+        },
+        /* eslint-disable max-len */
+        hexadecimal: function(obj) {
+          return obj >= 0 ? "0x" + obj.toString(16).toUpperCase() : "-0x" + obj.toString(16).toUpperCase().slice(1);
+        }
+      },
+      defaultStyle: "decimal",
+      styleAliases: {
+        binary: [2, "bin"],
+        octal: [8, "oct"],
+        decimal: [10, "dec"],
+        hexadecimal: [16, "hex"]
+      }
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/float.js
+var require_float = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/float.js"(exports2, module2) {
+    "use strict";
+    var common = require_common();
+    var Type = require_type();
+    var YAML_FLOAT_PATTERN = new RegExp(
+      // 2.5e4, 2.5 and integers
+      "^(?:[-+]?(?:0|[1-9][0-9_]*)(?:\\.[0-9_]*)?(?:[eE][-+]?[0-9]+)?|\\.[0-9_]+(?:[eE][-+]?[0-9]+)?|[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\\.[0-9_]*|[-+]?\\.(?:inf|Inf|INF)|\\.(?:nan|NaN|NAN))$"
+    );
+    function resolveYamlFloat(data) {
+      if (data === null) return false;
+      if (!YAML_FLOAT_PATTERN.test(data) || // Quick hack to not allow integers end with `_`
+      // Probably should update regexp & check speed
+      data[data.length - 1] === "_") {
+        return false;
+      }
+      return true;
+    }
+    function constructYamlFloat(data) {
+      var value, sign, base, digits;
+      value = data.replace(/_/g, "").toLowerCase();
+      sign = value[0] === "-" ? -1 : 1;
+      digits = [];
+      if ("+-".indexOf(value[0]) >= 0) {
+        value = value.slice(1);
+      }
+      if (value === ".inf") {
+        return sign === 1 ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
+      } else if (value === ".nan") {
+        return NaN;
+      } else if (value.indexOf(":") >= 0) {
+        value.split(":").forEach(function(v) {
+          digits.unshift(parseFloat(v, 10));
+        });
+        value = 0;
+        base = 1;
+        digits.forEach(function(d) {
+          value += d * base;
+          base *= 60;
+        });
+        return sign * value;
+      }
+      return sign * parseFloat(value, 10);
+    }
+    var SCIENTIFIC_WITHOUT_DOT = /^[-+]?[0-9]+e/;
+    function representYamlFloat(object, style) {
+      var res;
+      if (isNaN(object)) {
+        switch (style) {
+          case "lowercase":
+            return ".nan";
+          case "uppercase":
+            return ".NAN";
+          case "camelcase":
+            return ".NaN";
+        }
+      } else if (Number.POSITIVE_INFINITY === object) {
+        switch (style) {
+          case "lowercase":
+            return ".inf";
+          case "uppercase":
+            return ".INF";
+          case "camelcase":
+            return ".Inf";
+        }
+      } else if (Number.NEGATIVE_INFINITY === object) {
+        switch (style) {
+          case "lowercase":
+            return "-.inf";
+          case "uppercase":
+            return "-.INF";
+          case "camelcase":
+            return "-.Inf";
+        }
+      } else if (common.isNegativeZero(object)) {
+        return "-0.0";
+      }
+      res = object.toString(10);
+      return SCIENTIFIC_WITHOUT_DOT.test(res) ? res.replace("e", ".e") : res;
+    }
+    function isFloat(object) {
+      return Object.prototype.toString.call(object) === "[object Number]" && (object % 1 !== 0 || common.isNegativeZero(object));
+    }
+    module2.exports = new Type("tag:yaml.org,2002:float", {
+      kind: "scalar",
+      resolve: resolveYamlFloat,
+      construct: constructYamlFloat,
+      predicate: isFloat,
+      represent: representYamlFloat,
+      defaultStyle: "lowercase"
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/schema/json.js
+var require_json = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/schema/json.js"(exports2, module2) {
+    "use strict";
+    var Schema = require_schema();
+    module2.exports = new Schema({
+      include: [
+        require_failsafe()
+      ],
+      implicit: [
+        require_null(),
+        require_bool(),
+        require_int(),
+        require_float()
+      ]
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/schema/core.js
+var require_core = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/schema/core.js"(exports2, module2) {
+    "use strict";
+    var Schema = require_schema();
+    module2.exports = new Schema({
+      include: [
+        require_json()
+      ]
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/timestamp.js
+var require_timestamp = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/timestamp.js"(exports2, module2) {
+    "use strict";
+    var Type = require_type();
+    var YAML_DATE_REGEXP = new RegExp(
+      "^([0-9][0-9][0-9][0-9])-([0-9][0-9])-([0-9][0-9])$"
+    );
+    var YAML_TIMESTAMP_REGEXP = new RegExp(
+      "^([0-9][0-9][0-9][0-9])-([0-9][0-9]?)-([0-9][0-9]?)(?:[Tt]|[ \\t]+)([0-9][0-9]?):([0-9][0-9]):([0-9][0-9])(?:\\.([0-9]*))?(?:[ \\t]*(Z|([-+])([0-9][0-9]?)(?::([0-9][0-9]))?))?$"
+    );
+    function resolveYamlTimestamp(data) {
+      if (data === null) return false;
+      if (YAML_DATE_REGEXP.exec(data) !== null) return true;
+      if (YAML_TIMESTAMP_REGEXP.exec(data) !== null) return true;
+      return false;
+    }
+    function constructYamlTimestamp(data) {
+      var match, year, month, day, hour, minute, second, fraction = 0, delta = null, tz_hour, tz_minute, date;
+      match = YAML_DATE_REGEXP.exec(data);
+      if (match === null) match = YAML_TIMESTAMP_REGEXP.exec(data);
+      if (match === null) throw new Error("Date resolve error");
+      year = +match[1];
+      month = +match[2] - 1;
+      day = +match[3];
+      if (!match[4]) {
+        return new Date(Date.UTC(year, month, day));
+      }
+      hour = +match[4];
+      minute = +match[5];
+      second = +match[6];
+      if (match[7]) {
+        fraction = match[7].slice(0, 3);
+        while (fraction.length < 3) {
+          fraction += "0";
+        }
+        fraction = +fraction;
+      }
+      if (match[9]) {
+        tz_hour = +match[10];
+        tz_minute = +(match[11] || 0);
+        delta = (tz_hour * 60 + tz_minute) * 6e4;
+        if (match[9] === "-") delta = -delta;
+      }
+      date = new Date(Date.UTC(year, month, day, hour, minute, second, fraction));
+      if (delta) date.setTime(date.getTime() - delta);
+      return date;
+    }
+    function representYamlTimestamp(object) {
+      return object.toISOString();
+    }
+    module2.exports = new Type("tag:yaml.org,2002:timestamp", {
+      kind: "scalar",
+      resolve: resolveYamlTimestamp,
+      construct: constructYamlTimestamp,
+      instanceOf: Date,
+      represent: representYamlTimestamp
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/merge.js
+var require_merge = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/merge.js"(exports2, module2) {
+    "use strict";
+    var Type = require_type();
+    function resolveYamlMerge(data) {
+      return data === "<<" || data === null;
+    }
+    module2.exports = new Type("tag:yaml.org,2002:merge", {
+      kind: "scalar",
+      resolve: resolveYamlMerge
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/binary.js
+var require_binary = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/binary.js"(exports2, module2) {
+    "use strict";
+    var NodeBuffer;
+    try {
+      _require = __require;
+      NodeBuffer = _require("buffer").Buffer;
+    } catch (__) {
+    }
+    var _require;
+    var Type = require_type();
+    var BASE64_MAP = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=\n\r";
+    function resolveYamlBinary(data) {
+      if (data === null) return false;
+      var code, idx, bitlen = 0, max = data.length, map = BASE64_MAP;
+      for (idx = 0; idx < max; idx++) {
+        code = map.indexOf(data.charAt(idx));
+        if (code > 64) continue;
+        if (code < 0) return false;
+        bitlen += 6;
+      }
+      return bitlen % 8 === 0;
+    }
+    function constructYamlBinary(data) {
+      var idx, tailbits, input = data.replace(/[\r\n=]/g, ""), max = input.length, map = BASE64_MAP, bits = 0, result = [];
+      for (idx = 0; idx < max; idx++) {
+        if (idx % 4 === 0 && idx) {
+          result.push(bits >> 16 & 255);
+          result.push(bits >> 8 & 255);
+          result.push(bits & 255);
+        }
+        bits = bits << 6 | map.indexOf(input.charAt(idx));
+      }
+      tailbits = max % 4 * 6;
+      if (tailbits === 0) {
+        result.push(bits >> 16 & 255);
+        result.push(bits >> 8 & 255);
+        result.push(bits & 255);
+      } else if (tailbits === 18) {
+        result.push(bits >> 10 & 255);
+        result.push(bits >> 2 & 255);
+      } else if (tailbits === 12) {
+        result.push(bits >> 4 & 255);
+      }
+      if (NodeBuffer) {
+        return NodeBuffer.from ? NodeBuffer.from(result) : new NodeBuffer(result);
+      }
+      return result;
+    }
+    function representYamlBinary(object) {
+      var result = "", bits = 0, idx, tail, max = object.length, map = BASE64_MAP;
+      for (idx = 0; idx < max; idx++) {
+        if (idx % 3 === 0 && idx) {
+          result += map[bits >> 18 & 63];
+          result += map[bits >> 12 & 63];
+          result += map[bits >> 6 & 63];
+          result += map[bits & 63];
+        }
+        bits = (bits << 8) + object[idx];
+      }
+      tail = max % 3;
+      if (tail === 0) {
+        result += map[bits >> 18 & 63];
+        result += map[bits >> 12 & 63];
+        result += map[bits >> 6 & 63];
+        result += map[bits & 63];
+      } else if (tail === 2) {
+        result += map[bits >> 10 & 63];
+        result += map[bits >> 4 & 63];
+        result += map[bits << 2 & 63];
+        result += map[64];
+      } else if (tail === 1) {
+        result += map[bits >> 2 & 63];
+        result += map[bits << 4 & 63];
+        result += map[64];
+        result += map[64];
+      }
+      return result;
+    }
+    function isBinary(object) {
+      return NodeBuffer && NodeBuffer.isBuffer(object);
+    }
+    module2.exports = new Type("tag:yaml.org,2002:binary", {
+      kind: "scalar",
+      resolve: resolveYamlBinary,
+      construct: constructYamlBinary,
+      predicate: isBinary,
+      represent: representYamlBinary
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/omap.js
+var require_omap = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/omap.js"(exports2, module2) {
+    "use strict";
+    var Type = require_type();
+    var _hasOwnProperty = Object.prototype.hasOwnProperty;
+    var _toString = Object.prototype.toString;
+    function resolveYamlOmap(data) {
+      if (data === null) return true;
+      var objectKeys = {}, index, length, pair, pairKey, pairHasKey, object = data;
+      for (index = 0, length = object.length; index < length; index += 1) {
+        pair = object[index];
+        pairHasKey = false;
+        if (_toString.call(pair) !== "[object Object]") return false;
+        for (pairKey in pair) {
+          if (_hasOwnProperty.call(pair, pairKey)) {
+            if (!pairHasKey) pairHasKey = true;
+            else return false;
+          }
+        }
+        if (!pairHasKey) return false;
+        if (_hasOwnProperty.call(objectKeys, pairKey)) return false;
+        Object.defineProperty(objectKeys, pairKey, { value: true });
+      }
+      return true;
+    }
+    function constructYamlOmap(data) {
+      return data !== null ? data : [];
+    }
+    module2.exports = new Type("tag:yaml.org,2002:omap", {
+      kind: "sequence",
+      resolve: resolveYamlOmap,
+      construct: constructYamlOmap
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/pairs.js
+var require_pairs = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/pairs.js"(exports2, module2) {
+    "use strict";
+    var Type = require_type();
+    var _toString = Object.prototype.toString;
+    function resolveYamlPairs(data) {
+      if (data === null) return true;
+      var index, length, pair, keys, result, object = data;
+      result = new Array(object.length);
+      for (index = 0, length = object.length; index < length; index += 1) {
+        pair = object[index];
+        if (_toString.call(pair) !== "[object Object]") return false;
+        keys = Object.keys(pair);
+        if (keys.length !== 1) return false;
+        result[index] = [keys[0], pair[keys[0]]];
+      }
+      return true;
+    }
+    function constructYamlPairs(data) {
+      if (data === null) return [];
+      var index, length, pair, keys, result, object = data;
+      result = new Array(object.length);
+      for (index = 0, length = object.length; index < length; index += 1) {
+        pair = object[index];
+        keys = Object.keys(pair);
+        result[index] = [keys[0], pair[keys[0]]];
+      }
+      return result;
+    }
+    module2.exports = new Type("tag:yaml.org,2002:pairs", {
+      kind: "sequence",
+      resolve: resolveYamlPairs,
+      construct: constructYamlPairs
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/set.js
+var require_set = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/set.js"(exports2, module2) {
+    "use strict";
+    var Type = require_type();
+    var _hasOwnProperty = Object.prototype.hasOwnProperty;
+    function resolveYamlSet(data) {
+      if (data === null) return true;
+      var key, object = data;
+      for (key in object) {
+        if (_hasOwnProperty.call(object, key)) {
+          if (object[key] !== null) return false;
+        }
+      }
+      return true;
+    }
+    function constructYamlSet(data) {
+      return data !== null ? data : {};
+    }
+    module2.exports = new Type("tag:yaml.org,2002:set", {
+      kind: "mapping",
+      resolve: resolveYamlSet,
+      construct: constructYamlSet
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/schema/default_safe.js
+var require_default_safe = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/schema/default_safe.js"(exports2, module2) {
+    "use strict";
+    var Schema = require_schema();
+    module2.exports = new Schema({
+      include: [
+        require_core()
+      ],
+      implicit: [
+        require_timestamp(),
+        require_merge()
+      ],
+      explicit: [
+        require_binary(),
+        require_omap(),
+        require_pairs(),
+        require_set()
+      ]
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/js/undefined.js
+var require_undefined = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/js/undefined.js"(exports2, module2) {
+    "use strict";
+    var Type = require_type();
+    function resolveJavascriptUndefined() {
+      return true;
+    }
+    function constructJavascriptUndefined() {
+      return void 0;
+    }
+    function representJavascriptUndefined() {
+      return "";
+    }
+    function isUndefined(object) {
+      return typeof object === "undefined";
+    }
+    module2.exports = new Type("tag:yaml.org,2002:js/undefined", {
+      kind: "scalar",
+      resolve: resolveJavascriptUndefined,
+      construct: constructJavascriptUndefined,
+      predicate: isUndefined,
+      represent: representJavascriptUndefined
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/js/regexp.js
+var require_regexp = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/js/regexp.js"(exports2, module2) {
+    "use strict";
+    var Type = require_type();
+    function resolveJavascriptRegExp(data) {
+      if (data === null) return false;
+      if (data.length === 0) return false;
+      var regexp = data, tail = /\/([gim]*)$/.exec(data), modifiers = "";
+      if (regexp[0] === "/") {
+        if (tail) modifiers = tail[1];
+        if (modifiers.length > 3) return false;
+        if (regexp[regexp.length - modifiers.length - 1] !== "/") return false;
+      }
+      return true;
+    }
+    function constructJavascriptRegExp(data) {
+      var regexp = data, tail = /\/([gim]*)$/.exec(data), modifiers = "";
+      if (regexp[0] === "/") {
+        if (tail) modifiers = tail[1];
+        regexp = regexp.slice(1, regexp.length - modifiers.length - 1);
+      }
+      return new RegExp(regexp, modifiers);
+    }
+    function representJavascriptRegExp(object) {
+      var result = "/" + object.source + "/";
+      if (object.global) result += "g";
+      if (object.multiline) result += "m";
+      if (object.ignoreCase) result += "i";
+      return result;
+    }
+    function isRegExp(object) {
+      return Object.prototype.toString.call(object) === "[object RegExp]";
+    }
+    module2.exports = new Type("tag:yaml.org,2002:js/regexp", {
+      kind: "scalar",
+      resolve: resolveJavascriptRegExp,
+      construct: constructJavascriptRegExp,
+      predicate: isRegExp,
+      represent: representJavascriptRegExp
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/type/js/function.js
+var require_function = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/type/js/function.js"(exports2, module2) {
+    "use strict";
+    var esprima;
+    try {
+      _require = __require;
+      esprima = _require("esprima");
+    } catch (_) {
+      if (typeof window !== "undefined") esprima = window.esprima;
+    }
+    var _require;
+    var Type = require_type();
+    function resolveJavascriptFunction(data) {
+      if (data === null) return false;
+      try {
+        var source = "(" + data + ")", ast = esprima.parse(source, { range: true });
+        if (ast.type !== "Program" || ast.body.length !== 1 || ast.body[0].type !== "ExpressionStatement" || ast.body[0].expression.type !== "ArrowFunctionExpression" && ast.body[0].expression.type !== "FunctionExpression") {
+          return false;
+        }
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+    function constructJavascriptFunction(data) {
+      var source = "(" + data + ")", ast = esprima.parse(source, { range: true }), params = [], body;
+      if (ast.type !== "Program" || ast.body.length !== 1 || ast.body[0].type !== "ExpressionStatement" || ast.body[0].expression.type !== "ArrowFunctionExpression" && ast.body[0].expression.type !== "FunctionExpression") {
+        throw new Error("Failed to resolve function");
+      }
+      ast.body[0].expression.params.forEach(function(param) {
+        params.push(param.name);
+      });
+      body = ast.body[0].expression.body.range;
+      if (ast.body[0].expression.body.type === "BlockStatement") {
+        return new Function(params, source.slice(body[0] + 1, body[1] - 1));
+      }
+      return new Function(params, "return " + source.slice(body[0], body[1]));
+    }
+    function representJavascriptFunction(object) {
+      return object.toString();
+    }
+    function isFunction(object) {
+      return Object.prototype.toString.call(object) === "[object Function]";
+    }
+    module2.exports = new Type("tag:yaml.org,2002:js/function", {
+      kind: "scalar",
+      resolve: resolveJavascriptFunction,
+      construct: constructJavascriptFunction,
+      predicate: isFunction,
+      represent: representJavascriptFunction
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/schema/default_full.js
+var require_default_full = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/schema/default_full.js"(exports2, module2) {
+    "use strict";
+    var Schema = require_schema();
+    module2.exports = Schema.DEFAULT = new Schema({
+      include: [
+        require_default_safe()
+      ],
+      explicit: [
+        require_undefined(),
+        require_regexp(),
+        require_function()
+      ]
+    });
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/loader.js
+var require_loader = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/loader.js"(exports2, module2) {
+    "use strict";
+    var common = require_common();
+    var YAMLException = require_exception();
+    var Mark = require_mark();
+    var DEFAULT_SAFE_SCHEMA = require_default_safe();
+    var DEFAULT_FULL_SCHEMA = require_default_full();
+    var _hasOwnProperty = Object.prototype.hasOwnProperty;
+    var CONTEXT_FLOW_IN = 1;
+    var CONTEXT_FLOW_OUT = 2;
+    var CONTEXT_BLOCK_IN = 3;
+    var CONTEXT_BLOCK_OUT = 4;
+    var CHOMPING_CLIP = 1;
+    var CHOMPING_STRIP = 2;
+    var CHOMPING_KEEP = 3;
+    var PATTERN_NON_PRINTABLE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x84\x86-\x9F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:[^\uD800-\uDBFF]|^)[\uDC00-\uDFFF]/;
+    var PATTERN_NON_ASCII_LINE_BREAKS = /[\x85\u2028\u2029]/;
+    var PATTERN_FLOW_INDICATORS = /[,\[\]\{\}]/;
+    var PATTERN_TAG_HANDLE = /^(?:!|!!|![a-z\-]+!)$/i;
+    var PATTERN_TAG_URI = /^(?:!|[^,\[\]\{\}])(?:%[0-9a-f]{2}|[0-9a-z\-#;\/\?:@&=\+\$,_\.!~\*'\(\)\[\]])*$/i;
+    function _class(obj) {
+      return Object.prototype.toString.call(obj);
+    }
+    function is_EOL(c) {
+      return c === 10 || c === 13;
+    }
+    function is_WHITE_SPACE(c) {
+      return c === 9 || c === 32;
+    }
+    function is_WS_OR_EOL(c) {
+      return c === 9 || c === 32 || c === 10 || c === 13;
+    }
+    function is_FLOW_INDICATOR(c) {
+      return c === 44 || c === 91 || c === 93 || c === 123 || c === 125;
+    }
+    function fromHexCode(c) {
+      var lc;
+      if (48 <= c && c <= 57) {
+        return c - 48;
+      }
+      lc = c | 32;
+      if (97 <= lc && lc <= 102) {
+        return lc - 97 + 10;
+      }
+      return -1;
+    }
+    function escapedHexLen(c) {
+      if (c === 120) {
+        return 2;
+      }
+      if (c === 117) {
+        return 4;
+      }
+      if (c === 85) {
+        return 8;
+      }
+      return 0;
+    }
+    function fromDecimalCode(c) {
+      if (48 <= c && c <= 57) {
+        return c - 48;
+      }
+      return -1;
+    }
+    function simpleEscapeSequence(c) {
+      return c === 48 ? "\0" : c === 97 ? "\x07" : c === 98 ? "\b" : c === 116 ? "	" : c === 9 ? "	" : c === 110 ? "\n" : c === 118 ? "\v" : c === 102 ? "\f" : c === 114 ? "\r" : c === 101 ? "\x1B" : c === 32 ? " " : c === 34 ? '"' : c === 47 ? "/" : c === 92 ? "\\" : c === 78 ? "\x85" : c === 95 ? "\xA0" : c === 76 ? "\u2028" : c === 80 ? "\u2029" : "";
+    }
+    function charFromCodepoint(c) {
+      if (c <= 65535) {
+        return String.fromCharCode(c);
+      }
+      return String.fromCharCode(
+        (c - 65536 >> 10) + 55296,
+        (c - 65536 & 1023) + 56320
+      );
+    }
+    function setProperty(object, key, value) {
+      if (key === "__proto__") {
+        Object.defineProperty(object, key, {
+          configurable: true,
+          enumerable: true,
+          writable: true,
+          value
+        });
+      } else {
+        object[key] = value;
+      }
+    }
+    var simpleEscapeCheck = new Array(256);
+    var simpleEscapeMap = new Array(256);
+    for (i = 0; i < 256; i++) {
+      simpleEscapeCheck[i] = simpleEscapeSequence(i) ? 1 : 0;
+      simpleEscapeMap[i] = simpleEscapeSequence(i);
+    }
+    var i;
+    function State(input, options2) {
+      this.input = input;
+      this.filename = options2["filename"] || null;
+      this.schema = options2["schema"] || DEFAULT_FULL_SCHEMA;
+      this.onWarning = options2["onWarning"] || null;
+      this.legacy = options2["legacy"] || false;
+      this.json = options2["json"] || false;
+      this.listener = options2["listener"] || null;
+      this.maxTotalMergeKeys = typeof options2["maxTotalMergeKeys"] === "number" ? options2["maxTotalMergeKeys"] : 1e4;
+      this.implicitTypes = this.schema.compiledImplicit;
+      this.typeMap = this.schema.compiledTypeMap;
+      this.length = input.length;
+      this.position = 0;
+      this.line = 0;
+      this.lineStart = 0;
+      this.lineIndent = 0;
+      this.totalMergeKeys = 0;
+      this.documents = [];
+    }
+    function generateError(state, message) {
+      return new YAMLException(
+        message,
+        new Mark(state.filename, state.input, state.position, state.line, state.position - state.lineStart)
+      );
+    }
+    function throwError(state, message) {
+      throw generateError(state, message);
+    }
+    function throwWarning(state, message) {
+      if (state.onWarning) {
+        state.onWarning.call(null, generateError(state, message));
+      }
+    }
+    var directiveHandlers = {
+      YAML: function handleYamlDirective(state, name, args) {
+        var match, major, minor;
+        if (state.version !== null) {
+          throwError(state, "duplication of %YAML directive");
+        }
+        if (args.length !== 1) {
+          throwError(state, "YAML directive accepts exactly one argument");
+        }
+        match = /^([0-9]+)\.([0-9]+)$/.exec(args[0]);
+        if (match === null) {
+          throwError(state, "ill-formed argument of the YAML directive");
+        }
+        major = parseInt(match[1], 10);
+        minor = parseInt(match[2], 10);
+        if (major !== 1) {
+          throwError(state, "unacceptable YAML version of the document");
+        }
+        state.version = args[0];
+        state.checkLineBreaks = minor < 2;
+        if (minor !== 1 && minor !== 2) {
+          throwWarning(state, "unsupported YAML version of the document");
+        }
+      },
+      TAG: function handleTagDirective(state, name, args) {
+        var handle, prefix;
+        if (args.length !== 2) {
+          throwError(state, "TAG directive accepts exactly two arguments");
+        }
+        handle = args[0];
+        prefix = args[1];
+        if (!PATTERN_TAG_HANDLE.test(handle)) {
+          throwError(state, "ill-formed tag handle (first argument) of the TAG directive");
+        }
+        if (_hasOwnProperty.call(state.tagMap, handle)) {
+          throwError(state, 'there is a previously declared suffix for "' + handle + '" tag handle');
+        }
+        if (!PATTERN_TAG_URI.test(prefix)) {
+          throwError(state, "ill-formed tag prefix (second argument) of the TAG directive");
+        }
+        state.tagMap[handle] = prefix;
+      }
+    };
+    function captureSegment(state, start, end, checkJson) {
+      var _position, _length, _character, _result;
+      if (start < end) {
+        _result = state.input.slice(start, end);
+        if (checkJson) {
+          for (_position = 0, _length = _result.length; _position < _length; _position += 1) {
+            _character = _result.charCodeAt(_position);
+            if (!(_character === 9 || 32 <= _character && _character <= 1114111)) {
+              throwError(state, "expected valid JSON character");
+            }
+          }
+        } else if (PATTERN_NON_PRINTABLE.test(_result)) {
+          throwError(state, "the stream contains non-printable characters");
+        }
+        state.result += _result;
+      }
+    }
+    function chargeMergeWork(state) {
+      state.totalMergeKeys += 1;
+      if (state.maxTotalMergeKeys !== -1 && state.totalMergeKeys > state.maxTotalMergeKeys) {
+        throwError(state, "merge keys exceeded maxTotalMergeKeys (" + state.maxTotalMergeKeys + ")");
+      }
+    }
+    function mergeMappings(state, destination, source, overridableKeys) {
+      var sourceKeys, key, index, quantity;
+      if (!common.isObject(source)) {
+        throwError(state, "cannot merge mappings; the provided source object is unacceptable");
+      }
+      chargeMergeWork(state);
+      sourceKeys = Object.keys(source);
+      for (index = 0, quantity = sourceKeys.length; index < quantity; index += 1) {
+        key = sourceKeys[index];
+        chargeMergeWork(state);
+        if (!_hasOwnProperty.call(destination, key)) {
+          setProperty(destination, key, source[key]);
+          overridableKeys[key] = true;
+        }
+      }
+    }
+    function storeMappingPair(state, _result, overridableKeys, keyTag, keyNode, valueNode, startLine, startPos) {
+      var index, quantity;
+      if (Array.isArray(keyNode)) {
+        keyNode = Array.prototype.slice.call(keyNode);
+        for (index = 0, quantity = keyNode.length; index < quantity; index += 1) {
+          if (Array.isArray(keyNode[index])) {
+            throwError(state, "nested arrays are not supported inside keys");
+          }
+          if (typeof keyNode === "object" && _class(keyNode[index]) === "[object Object]") {
+            keyNode[index] = "[object Object]";
+          }
+        }
+      }
+      if (typeof keyNode === "object" && _class(keyNode) === "[object Object]") {
+        keyNode = "[object Object]";
+      }
+      keyNode = String(keyNode);
+      if (_result === null) {
+        _result = {};
+      }
+      if (keyTag === "tag:yaml.org,2002:merge") {
+        if (Array.isArray(valueNode)) {
+          if (valueNode.length > 100) {
+            throwError(state, "abnormal merge sequence size");
+          }
+          for (index = 0, quantity = valueNode.length; index < quantity; index += 1) {
+            mergeMappings(state, _result, valueNode[index], overridableKeys);
+          }
+        } else {
+          mergeMappings(state, _result, valueNode, overridableKeys);
+        }
+      } else {
+        if (!state.json && !_hasOwnProperty.call(overridableKeys, keyNode) && _hasOwnProperty.call(_result, keyNode)) {
+          state.line = startLine || state.line;
+          state.position = startPos || state.position;
+          throwError(state, "duplicated mapping key");
+        }
+        setProperty(_result, keyNode, valueNode);
+        delete overridableKeys[keyNode];
+      }
+      return _result;
+    }
+    function readLineBreak(state) {
+      var ch;
+      ch = state.input.charCodeAt(state.position);
+      if (ch === 10) {
+        state.position++;
+      } else if (ch === 13) {
+        state.position++;
+        if (state.input.charCodeAt(state.position) === 10) {
+          state.position++;
+        }
+      } else {
+        throwError(state, "a line break is expected");
+      }
+      state.line += 1;
+      state.lineStart = state.position;
+    }
+    function skipSeparationSpace(state, allowComments, checkIndent) {
+      var lineBreaks = 0, ch = state.input.charCodeAt(state.position);
+      while (ch !== 0) {
+        while (is_WHITE_SPACE(ch)) {
+          ch = state.input.charCodeAt(++state.position);
+        }
+        if (allowComments && ch === 35) {
+          do {
+            ch = state.input.charCodeAt(++state.position);
+          } while (ch !== 10 && ch !== 13 && ch !== 0);
+        }
+        if (is_EOL(ch)) {
+          readLineBreak(state);
+          ch = state.input.charCodeAt(state.position);
+          lineBreaks++;
+          state.lineIndent = 0;
+          while (ch === 32) {
+            state.lineIndent++;
+            ch = state.input.charCodeAt(++state.position);
+          }
+        } else {
+          break;
+        }
+      }
+      if (checkIndent !== -1 && lineBreaks !== 0 && state.lineIndent < checkIndent) {
+        throwWarning(state, "deficient indentation");
+      }
+      return lineBreaks;
+    }
+    function testDocumentSeparator(state) {
+      var _position = state.position, ch;
+      ch = state.input.charCodeAt(_position);
+      if ((ch === 45 || ch === 46) && ch === state.input.charCodeAt(_position + 1) && ch === state.input.charCodeAt(_position + 2)) {
+        _position += 3;
+        ch = state.input.charCodeAt(_position);
+        if (ch === 0 || is_WS_OR_EOL(ch)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function writeFoldedLines(state, count) {
+      if (count === 1) {
+        state.result += " ";
+      } else if (count > 1) {
+        state.result += common.repeat("\n", count - 1);
+      }
+    }
+    function readPlainScalar(state, nodeIndent, withinFlowCollection) {
+      var preceding, following, captureStart, captureEnd, hasPendingContent, _line, _lineStart, _lineIndent, _kind = state.kind, _result = state.result, ch;
+      ch = state.input.charCodeAt(state.position);
+      if (is_WS_OR_EOL(ch) || is_FLOW_INDICATOR(ch) || ch === 35 || ch === 38 || ch === 42 || ch === 33 || ch === 124 || ch === 62 || ch === 39 || ch === 34 || ch === 37 || ch === 64 || ch === 96) {
+        return false;
+      }
+      if (ch === 63 || ch === 45) {
+        following = state.input.charCodeAt(state.position + 1);
+        if (is_WS_OR_EOL(following) || withinFlowCollection && is_FLOW_INDICATOR(following)) {
+          return false;
+        }
+      }
+      state.kind = "scalar";
+      state.result = "";
+      captureStart = captureEnd = state.position;
+      hasPendingContent = false;
+      while (ch !== 0) {
+        if (ch === 58) {
+          following = state.input.charCodeAt(state.position + 1);
+          if (is_WS_OR_EOL(following) || withinFlowCollection && is_FLOW_INDICATOR(following)) {
+            break;
+          }
+        } else if (ch === 35) {
+          preceding = state.input.charCodeAt(state.position - 1);
+          if (is_WS_OR_EOL(preceding)) {
+            break;
+          }
+        } else if (state.position === state.lineStart && testDocumentSeparator(state) || withinFlowCollection && is_FLOW_INDICATOR(ch)) {
+          break;
+        } else if (is_EOL(ch)) {
+          _line = state.line;
+          _lineStart = state.lineStart;
+          _lineIndent = state.lineIndent;
+          skipSeparationSpace(state, false, -1);
+          if (state.lineIndent >= nodeIndent) {
+            hasPendingContent = true;
+            ch = state.input.charCodeAt(state.position);
+            continue;
+          } else {
+            state.position = captureEnd;
+            state.line = _line;
+            state.lineStart = _lineStart;
+            state.lineIndent = _lineIndent;
+            break;
+          }
+        }
+        if (hasPendingContent) {
+          captureSegment(state, captureStart, captureEnd, false);
+          writeFoldedLines(state, state.line - _line);
+          captureStart = captureEnd = state.position;
+          hasPendingContent = false;
+        }
+        if (!is_WHITE_SPACE(ch)) {
+          captureEnd = state.position + 1;
+        }
+        ch = state.input.charCodeAt(++state.position);
+      }
+      captureSegment(state, captureStart, captureEnd, false);
+      if (state.result) {
+        return true;
+      }
+      state.kind = _kind;
+      state.result = _result;
+      return false;
+    }
+    function readSingleQuotedScalar(state, nodeIndent) {
+      var ch, captureStart, captureEnd;
+      ch = state.input.charCodeAt(state.position);
+      if (ch !== 39) {
+        return false;
+      }
+      state.kind = "scalar";
+      state.result = "";
+      state.position++;
+      captureStart = captureEnd = state.position;
+      while ((ch = state.input.charCodeAt(state.position)) !== 0) {
+        if (ch === 39) {
+          captureSegment(state, captureStart, state.position, true);
+          ch = state.input.charCodeAt(++state.position);
+          if (ch === 39) {
+            captureStart = state.position;
+            state.position++;
+            captureEnd = state.position;
+          } else {
+            return true;
+          }
+        } else if (is_EOL(ch)) {
+          captureSegment(state, captureStart, captureEnd, true);
+          writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+          captureStart = captureEnd = state.position;
+        } else if (state.position === state.lineStart && testDocumentSeparator(state)) {
+          throwError(state, "unexpected end of the document within a single quoted scalar");
+        } else {
+          state.position++;
+          captureEnd = state.position;
+        }
+      }
+      throwError(state, "unexpected end of the stream within a single quoted scalar");
+    }
+    function readDoubleQuotedScalar(state, nodeIndent) {
+      var captureStart, captureEnd, hexLength, hexResult, tmp, ch;
+      ch = state.input.charCodeAt(state.position);
+      if (ch !== 34) {
+        return false;
+      }
+      state.kind = "scalar";
+      state.result = "";
+      state.position++;
+      captureStart = captureEnd = state.position;
+      while ((ch = state.input.charCodeAt(state.position)) !== 0) {
+        if (ch === 34) {
+          captureSegment(state, captureStart, state.position, true);
+          state.position++;
+          return true;
+        } else if (ch === 92) {
+          captureSegment(state, captureStart, state.position, true);
+          ch = state.input.charCodeAt(++state.position);
+          if (is_EOL(ch)) {
+            skipSeparationSpace(state, false, nodeIndent);
+          } else if (ch < 256 && simpleEscapeCheck[ch]) {
+            state.result += simpleEscapeMap[ch];
+            state.position++;
+          } else if ((tmp = escapedHexLen(ch)) > 0) {
+            hexLength = tmp;
+            hexResult = 0;
+            for (; hexLength > 0; hexLength--) {
+              ch = state.input.charCodeAt(++state.position);
+              if ((tmp = fromHexCode(ch)) >= 0) {
+                hexResult = (hexResult << 4) + tmp;
+              } else {
+                throwError(state, "expected hexadecimal character");
+              }
+            }
+            state.result += charFromCodepoint(hexResult);
+            state.position++;
+          } else {
+            throwError(state, "unknown escape sequence");
+          }
+          captureStart = captureEnd = state.position;
+        } else if (is_EOL(ch)) {
+          captureSegment(state, captureStart, captureEnd, true);
+          writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+          captureStart = captureEnd = state.position;
+        } else if (state.position === state.lineStart && testDocumentSeparator(state)) {
+          throwError(state, "unexpected end of the document within a double quoted scalar");
+        } else {
+          state.position++;
+          captureEnd = state.position;
+        }
+      }
+      throwError(state, "unexpected end of the stream within a double quoted scalar");
+    }
+    function readFlowCollection(state, nodeIndent) {
+      var readNext = true, _line, _tag = state.tag, _result, _anchor = state.anchor, following, terminator, isPair, isExplicitPair, isMapping, overridableKeys = {}, keyNode, keyTag, valueNode, ch;
+      ch = state.input.charCodeAt(state.position);
+      if (ch === 91) {
+        terminator = 93;
+        isMapping = false;
+        _result = [];
+      } else if (ch === 123) {
+        terminator = 125;
+        isMapping = true;
+        _result = {};
+      } else {
+        return false;
+      }
+      if (state.anchor !== null) {
+        state.anchorMap[state.anchor] = _result;
+      }
+      ch = state.input.charCodeAt(++state.position);
+      while (ch !== 0) {
+        skipSeparationSpace(state, true, nodeIndent);
+        ch = state.input.charCodeAt(state.position);
+        if (ch === terminator) {
+          state.position++;
+          state.tag = _tag;
+          state.anchor = _anchor;
+          state.kind = isMapping ? "mapping" : "sequence";
+          state.result = _result;
+          return true;
+        } else if (!readNext) {
+          throwError(state, "missed comma between flow collection entries");
+        }
+        keyTag = keyNode = valueNode = null;
+        isPair = isExplicitPair = false;
+        if (ch === 63) {
+          following = state.input.charCodeAt(state.position + 1);
+          if (is_WS_OR_EOL(following)) {
+            isPair = isExplicitPair = true;
+            state.position++;
+            skipSeparationSpace(state, true, nodeIndent);
+          }
+        }
+        _line = state.line;
+        composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
+        keyTag = state.tag;
+        keyNode = state.result;
+        skipSeparationSpace(state, true, nodeIndent);
+        ch = state.input.charCodeAt(state.position);
+        if ((isExplicitPair || state.line === _line) && ch === 58) {
+          isPair = true;
+          ch = state.input.charCodeAt(++state.position);
+          skipSeparationSpace(state, true, nodeIndent);
+          composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
+          valueNode = state.result;
+        }
+        if (isMapping) {
+          storeMappingPair(state, _result, overridableKeys, keyTag, keyNode, valueNode);
+        } else if (isPair) {
+          _result.push(storeMappingPair(state, null, overridableKeys, keyTag, keyNode, valueNode));
+        } else {
+          _result.push(keyNode);
+        }
+        skipSeparationSpace(state, true, nodeIndent);
+        ch = state.input.charCodeAt(state.position);
+        if (ch === 44) {
+          readNext = true;
+          ch = state.input.charCodeAt(++state.position);
+        } else {
+          readNext = false;
+        }
+      }
+      throwError(state, "unexpected end of the stream within a flow collection");
+    }
+    function readBlockScalar(state, nodeIndent) {
+      var captureStart, folding, chomping = CHOMPING_CLIP, didReadContent = false, detectedIndent = false, textIndent = nodeIndent, emptyLines = 0, atMoreIndented = false, tmp, ch;
+      ch = state.input.charCodeAt(state.position);
+      if (ch === 124) {
+        folding = false;
+      } else if (ch === 62) {
+        folding = true;
+      } else {
+        return false;
+      }
+      state.kind = "scalar";
+      state.result = "";
+      while (ch !== 0) {
+        ch = state.input.charCodeAt(++state.position);
+        if (ch === 43 || ch === 45) {
+          if (CHOMPING_CLIP === chomping) {
+            chomping = ch === 43 ? CHOMPING_KEEP : CHOMPING_STRIP;
+          } else {
+            throwError(state, "repeat of a chomping mode identifier");
+          }
+        } else if ((tmp = fromDecimalCode(ch)) >= 0) {
+          if (tmp === 0) {
+            throwError(state, "bad explicit indentation width of a block scalar; it cannot be less than one");
+          } else if (!detectedIndent) {
+            textIndent = nodeIndent + tmp - 1;
+            detectedIndent = true;
+          } else {
+            throwError(state, "repeat of an indentation width identifier");
+          }
+        } else {
+          break;
+        }
+      }
+      if (is_WHITE_SPACE(ch)) {
+        do {
+          ch = state.input.charCodeAt(++state.position);
+        } while (is_WHITE_SPACE(ch));
+        if (ch === 35) {
+          do {
+            ch = state.input.charCodeAt(++state.position);
+          } while (!is_EOL(ch) && ch !== 0);
+        }
+      }
+      while (ch !== 0) {
+        readLineBreak(state);
+        state.lineIndent = 0;
+        ch = state.input.charCodeAt(state.position);
+        while ((!detectedIndent || state.lineIndent < textIndent) && ch === 32) {
+          state.lineIndent++;
+          ch = state.input.charCodeAt(++state.position);
+        }
+        if (!detectedIndent && state.lineIndent > textIndent) {
+          textIndent = state.lineIndent;
+        }
+        if (is_EOL(ch)) {
+          emptyLines++;
+          continue;
+        }
+        if (state.lineIndent < textIndent) {
+          if (chomping === CHOMPING_KEEP) {
+            state.result += common.repeat("\n", didReadContent ? 1 + emptyLines : emptyLines);
+          } else if (chomping === CHOMPING_CLIP) {
+            if (didReadContent) {
+              state.result += "\n";
+            }
+          }
+          break;
+        }
+        if (folding) {
+          if (is_WHITE_SPACE(ch)) {
+            atMoreIndented = true;
+            state.result += common.repeat("\n", didReadContent ? 1 + emptyLines : emptyLines);
+          } else if (atMoreIndented) {
+            atMoreIndented = false;
+            state.result += common.repeat("\n", emptyLines + 1);
+          } else if (emptyLines === 0) {
+            if (didReadContent) {
+              state.result += " ";
+            }
+          } else {
+            state.result += common.repeat("\n", emptyLines);
+          }
+        } else {
+          state.result += common.repeat("\n", didReadContent ? 1 + emptyLines : emptyLines);
+        }
+        didReadContent = true;
+        detectedIndent = true;
+        emptyLines = 0;
+        captureStart = state.position;
+        while (!is_EOL(ch) && ch !== 0) {
+          ch = state.input.charCodeAt(++state.position);
+        }
+        captureSegment(state, captureStart, state.position, false);
+      }
+      return true;
+    }
+    function readBlockSequence(state, nodeIndent) {
+      var _line, _tag = state.tag, _anchor = state.anchor, _result = [], following, detected = false, ch;
+      if (state.anchor !== null) {
+        state.anchorMap[state.anchor] = _result;
+      }
+      ch = state.input.charCodeAt(state.position);
+      while (ch !== 0) {
+        if (ch !== 45) {
+          break;
+        }
+        following = state.input.charCodeAt(state.position + 1);
+        if (!is_WS_OR_EOL(following)) {
+          break;
+        }
+        detected = true;
+        state.position++;
+        if (skipSeparationSpace(state, true, -1)) {
+          if (state.lineIndent <= nodeIndent) {
+            _result.push(null);
+            ch = state.input.charCodeAt(state.position);
+            continue;
+          }
+        }
+        _line = state.line;
+        composeNode(state, nodeIndent, CONTEXT_BLOCK_IN, false, true);
+        _result.push(state.result);
+        skipSeparationSpace(state, true, -1);
+        ch = state.input.charCodeAt(state.position);
+        if ((state.line === _line || state.lineIndent > nodeIndent) && ch !== 0) {
+          throwError(state, "bad indentation of a sequence entry");
+        } else if (state.lineIndent < nodeIndent) {
+          break;
+        }
+      }
+      if (detected) {
+        state.tag = _tag;
+        state.anchor = _anchor;
+        state.kind = "sequence";
+        state.result = _result;
+        return true;
+      }
+      return false;
+    }
+    function readBlockMapping(state, nodeIndent, flowIndent) {
+      var following, allowCompact, _line, _pos, _tag = state.tag, _anchor = state.anchor, _result = {}, overridableKeys = {}, keyTag = null, keyNode = null, valueNode = null, atExplicitKey = false, detected = false, ch;
+      if (state.anchor !== null) {
+        state.anchorMap[state.anchor] = _result;
+      }
+      ch = state.input.charCodeAt(state.position);
+      while (ch !== 0) {
+        following = state.input.charCodeAt(state.position + 1);
+        _line = state.line;
+        _pos = state.position;
+        if ((ch === 63 || ch === 58) && is_WS_OR_EOL(following)) {
+          if (ch === 63) {
+            if (atExplicitKey) {
+              storeMappingPair(state, _result, overridableKeys, keyTag, keyNode, null);
+              keyTag = keyNode = valueNode = null;
+            }
+            detected = true;
+            atExplicitKey = true;
+            allowCompact = true;
+          } else if (atExplicitKey) {
+            atExplicitKey = false;
+            allowCompact = true;
+          } else {
+            throwError(state, "incomplete explicit mapping pair; a key node is missed; or followed by a non-tabulated empty line");
+          }
+          state.position += 1;
+          ch = following;
+        } else if (composeNode(state, flowIndent, CONTEXT_FLOW_OUT, false, true)) {
+          if (state.line === _line) {
+            ch = state.input.charCodeAt(state.position);
+            while (is_WHITE_SPACE(ch)) {
+              ch = state.input.charCodeAt(++state.position);
+            }
+            if (ch === 58) {
+              ch = state.input.charCodeAt(++state.position);
+              if (!is_WS_OR_EOL(ch)) {
+                throwError(state, "a whitespace character is expected after the key-value separator within a block mapping");
+              }
+              if (atExplicitKey) {
+                storeMappingPair(state, _result, overridableKeys, keyTag, keyNode, null);
+                keyTag = keyNode = valueNode = null;
+              }
+              detected = true;
+              atExplicitKey = false;
+              allowCompact = false;
+              keyTag = state.tag;
+              keyNode = state.result;
+            } else if (detected) {
+              throwError(state, "can not read an implicit mapping pair; a colon is missed");
+            } else {
+              state.tag = _tag;
+              state.anchor = _anchor;
+              return true;
+            }
+          } else if (detected) {
+            throwError(state, "can not read a block mapping entry; a multiline key may not be an implicit key");
+          } else {
+            state.tag = _tag;
+            state.anchor = _anchor;
+            return true;
+          }
+        } else {
+          break;
+        }
+        if (state.line === _line || state.lineIndent > nodeIndent) {
+          if (composeNode(state, nodeIndent, CONTEXT_BLOCK_OUT, true, allowCompact)) {
+            if (atExplicitKey) {
+              keyNode = state.result;
+            } else {
+              valueNode = state.result;
+            }
+          }
+          if (!atExplicitKey) {
+            storeMappingPair(state, _result, overridableKeys, keyTag, keyNode, valueNode, _line, _pos);
+            keyTag = keyNode = valueNode = null;
+          }
+          skipSeparationSpace(state, true, -1);
+          ch = state.input.charCodeAt(state.position);
+        }
+        if (state.lineIndent > nodeIndent && ch !== 0) {
+          throwError(state, "bad indentation of a mapping entry");
+        } else if (state.lineIndent < nodeIndent) {
+          break;
+        }
+      }
+      if (atExplicitKey) {
+        storeMappingPair(state, _result, overridableKeys, keyTag, keyNode, null);
+      }
+      if (detected) {
+        state.tag = _tag;
+        state.anchor = _anchor;
+        state.kind = "mapping";
+        state.result = _result;
+      }
+      return detected;
+    }
+    function readTagProperty(state) {
+      var _position, isVerbatim = false, isNamed = false, tagHandle, tagName, ch;
+      ch = state.input.charCodeAt(state.position);
+      if (ch !== 33) return false;
+      if (state.tag !== null) {
+        throwError(state, "duplication of a tag property");
+      }
+      ch = state.input.charCodeAt(++state.position);
+      if (ch === 60) {
+        isVerbatim = true;
+        ch = state.input.charCodeAt(++state.position);
+      } else if (ch === 33) {
+        isNamed = true;
+        tagHandle = "!!";
+        ch = state.input.charCodeAt(++state.position);
+      } else {
+        tagHandle = "!";
+      }
+      _position = state.position;
+      if (isVerbatim) {
+        do {
+          ch = state.input.charCodeAt(++state.position);
+        } while (ch !== 0 && ch !== 62);
+        if (state.position < state.length) {
+          tagName = state.input.slice(_position, state.position);
+          ch = state.input.charCodeAt(++state.position);
+        } else {
+          throwError(state, "unexpected end of the stream within a verbatim tag");
+        }
+      } else {
+        while (ch !== 0 && !is_WS_OR_EOL(ch)) {
+          if (ch === 33) {
+            if (!isNamed) {
+              tagHandle = state.input.slice(_position - 1, state.position + 1);
+              if (!PATTERN_TAG_HANDLE.test(tagHandle)) {
+                throwError(state, "named tag handle cannot contain such characters");
+              }
+              isNamed = true;
+              _position = state.position + 1;
+            } else {
+              throwError(state, "tag suffix cannot contain exclamation marks");
+            }
+          }
+          ch = state.input.charCodeAt(++state.position);
+        }
+        tagName = state.input.slice(_position, state.position);
+        if (PATTERN_FLOW_INDICATORS.test(tagName)) {
+          throwError(state, "tag suffix cannot contain flow indicator characters");
+        }
+      }
+      if (tagName && !PATTERN_TAG_URI.test(tagName)) {
+        throwError(state, "tag name cannot contain such characters: " + tagName);
+      }
+      if (isVerbatim) {
+        state.tag = tagName;
+      } else if (_hasOwnProperty.call(state.tagMap, tagHandle)) {
+        state.tag = state.tagMap[tagHandle] + tagName;
+      } else if (tagHandle === "!") {
+        state.tag = "!" + tagName;
+      } else if (tagHandle === "!!") {
+        state.tag = "tag:yaml.org,2002:" + tagName;
+      } else {
+        throwError(state, 'undeclared tag handle "' + tagHandle + '"');
+      }
+      return true;
+    }
+    function readAnchorProperty(state) {
+      var _position, ch;
+      ch = state.input.charCodeAt(state.position);
+      if (ch !== 38) return false;
+      if (state.anchor !== null) {
+        throwError(state, "duplication of an anchor property");
+      }
+      ch = state.input.charCodeAt(++state.position);
+      _position = state.position;
+      while (ch !== 0 && !is_WS_OR_EOL(ch) && !is_FLOW_INDICATOR(ch)) {
+        ch = state.input.charCodeAt(++state.position);
+      }
+      if (state.position === _position) {
+        throwError(state, "name of an anchor node must contain at least one character");
+      }
+      state.anchor = state.input.slice(_position, state.position);
+      return true;
+    }
+    function readAlias(state) {
+      var _position, alias, ch;
+      ch = state.input.charCodeAt(state.position);
+      if (ch !== 42) return false;
+      ch = state.input.charCodeAt(++state.position);
+      _position = state.position;
+      while (ch !== 0 && !is_WS_OR_EOL(ch) && !is_FLOW_INDICATOR(ch)) {
+        ch = state.input.charCodeAt(++state.position);
+      }
+      if (state.position === _position) {
+        throwError(state, "name of an alias node must contain at least one character");
+      }
+      alias = state.input.slice(_position, state.position);
+      if (!_hasOwnProperty.call(state.anchorMap, alias)) {
+        throwError(state, 'unidentified alias "' + alias + '"');
+      }
+      state.result = state.anchorMap[alias];
+      skipSeparationSpace(state, true, -1);
+      return true;
+    }
+    function composeNode(state, parentIndent, nodeContext, allowToSeek, allowCompact) {
+      var allowBlockStyles, allowBlockScalars, allowBlockCollections, indentStatus = 1, atNewLine = false, hasContent = false, typeIndex, typeQuantity, type, flowIndent, blockIndent;
+      if (state.listener !== null) {
+        state.listener("open", state);
+      }
+      state.tag = null;
+      state.anchor = null;
+      state.kind = null;
+      state.result = null;
+      allowBlockStyles = allowBlockScalars = allowBlockCollections = CONTEXT_BLOCK_OUT === nodeContext || CONTEXT_BLOCK_IN === nodeContext;
+      if (allowToSeek) {
+        if (skipSeparationSpace(state, true, -1)) {
+          atNewLine = true;
+          if (state.lineIndent > parentIndent) {
+            indentStatus = 1;
+          } else if (state.lineIndent === parentIndent) {
+            indentStatus = 0;
+          } else if (state.lineIndent < parentIndent) {
+            indentStatus = -1;
+          }
+        }
+      }
+      if (indentStatus === 1) {
+        while (readTagProperty(state) || readAnchorProperty(state)) {
+          if (skipSeparationSpace(state, true, -1)) {
+            atNewLine = true;
+            allowBlockCollections = allowBlockStyles;
+            if (state.lineIndent > parentIndent) {
+              indentStatus = 1;
+            } else if (state.lineIndent === parentIndent) {
+              indentStatus = 0;
+            } else if (state.lineIndent < parentIndent) {
+              indentStatus = -1;
+            }
+          } else {
+            allowBlockCollections = false;
+          }
+        }
+      }
+      if (allowBlockCollections) {
+        allowBlockCollections = atNewLine || allowCompact;
+      }
+      if (indentStatus === 1 || CONTEXT_BLOCK_OUT === nodeContext) {
+        if (CONTEXT_FLOW_IN === nodeContext || CONTEXT_FLOW_OUT === nodeContext) {
+          flowIndent = parentIndent;
+        } else {
+          flowIndent = parentIndent + 1;
+        }
+        blockIndent = state.position - state.lineStart;
+        if (indentStatus === 1) {
+          if (allowBlockCollections && (readBlockSequence(state, blockIndent) || readBlockMapping(state, blockIndent, flowIndent)) || readFlowCollection(state, flowIndent)) {
+            hasContent = true;
+          } else {
+            if (allowBlockScalars && readBlockScalar(state, flowIndent) || readSingleQuotedScalar(state, flowIndent) || readDoubleQuotedScalar(state, flowIndent)) {
+              hasContent = true;
+            } else if (readAlias(state)) {
+              hasContent = true;
+              if (state.tag !== null || state.anchor !== null) {
+                throwError(state, "alias node should not have any properties");
+              }
+            } else if (readPlainScalar(state, flowIndent, CONTEXT_FLOW_IN === nodeContext)) {
+              hasContent = true;
+              if (state.tag === null) {
+                state.tag = "?";
+              }
+            }
+            if (state.anchor !== null) {
+              state.anchorMap[state.anchor] = state.result;
+            }
+          }
+        } else if (indentStatus === 0) {
+          hasContent = allowBlockCollections && readBlockSequence(state, blockIndent);
+        }
+      }
+      if (state.tag !== null && state.tag !== "!") {
+        if (state.tag === "?") {
+          if (state.result !== null && state.kind !== "scalar") {
+            throwError(state, 'unacceptable node kind for !<?> tag; it should be "scalar", not "' + state.kind + '"');
+          }
+          for (typeIndex = 0, typeQuantity = state.implicitTypes.length; typeIndex < typeQuantity; typeIndex += 1) {
+            type = state.implicitTypes[typeIndex];
+            if (type.resolve(state.result)) {
+              state.result = type.construct(state.result);
+              state.tag = type.tag;
+              if (state.anchor !== null) {
+                state.anchorMap[state.anchor] = state.result;
+              }
+              break;
+            }
+          }
+        } else if (_hasOwnProperty.call(state.typeMap[state.kind || "fallback"], state.tag)) {
+          type = state.typeMap[state.kind || "fallback"][state.tag];
+          if (state.result !== null && type.kind !== state.kind) {
+            throwError(state, "unacceptable node kind for !<" + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+          }
+          if (!type.resolve(state.result)) {
+            throwError(state, "cannot resolve a node with !<" + state.tag + "> explicit tag");
+          } else {
+            state.result = type.construct(state.result);
+            if (state.anchor !== null) {
+              state.anchorMap[state.anchor] = state.result;
+            }
+          }
+        } else {
+          throwError(state, "unknown tag !<" + state.tag + ">");
+        }
+      }
+      if (state.listener !== null) {
+        state.listener("close", state);
+      }
+      return state.tag !== null || state.anchor !== null || hasContent;
+    }
+    function readDocument2(state) {
+      var documentStart = state.position, _position, directiveName, directiveArgs, hasDirectives = false, ch;
+      state.version = null;
+      state.checkLineBreaks = state.legacy;
+      state.tagMap = {};
+      state.anchorMap = {};
+      while ((ch = state.input.charCodeAt(state.position)) !== 0) {
+        skipSeparationSpace(state, true, -1);
+        ch = state.input.charCodeAt(state.position);
+        if (state.lineIndent > 0 || ch !== 37) {
+          break;
+        }
+        hasDirectives = true;
+        ch = state.input.charCodeAt(++state.position);
+        _position = state.position;
+        while (ch !== 0 && !is_WS_OR_EOL(ch)) {
+          ch = state.input.charCodeAt(++state.position);
+        }
+        directiveName = state.input.slice(_position, state.position);
+        directiveArgs = [];
+        if (directiveName.length < 1) {
+          throwError(state, "directive name must not be less than one character in length");
+        }
+        while (ch !== 0) {
+          while (is_WHITE_SPACE(ch)) {
+            ch = state.input.charCodeAt(++state.position);
+          }
+          if (ch === 35) {
+            do {
+              ch = state.input.charCodeAt(++state.position);
+            } while (ch !== 0 && !is_EOL(ch));
+            break;
+          }
+          if (is_EOL(ch)) break;
+          _position = state.position;
+          while (ch !== 0 && !is_WS_OR_EOL(ch)) {
+            ch = state.input.charCodeAt(++state.position);
+          }
+          directiveArgs.push(state.input.slice(_position, state.position));
+        }
+        if (ch !== 0) readLineBreak(state);
+        if (_hasOwnProperty.call(directiveHandlers, directiveName)) {
+          directiveHandlers[directiveName](state, directiveName, directiveArgs);
+        } else {
+          throwWarning(state, 'unknown document directive "' + directiveName + '"');
+        }
+      }
+      skipSeparationSpace(state, true, -1);
+      if (state.lineIndent === 0 && state.input.charCodeAt(state.position) === 45 && state.input.charCodeAt(state.position + 1) === 45 && state.input.charCodeAt(state.position + 2) === 45) {
+        state.position += 3;
+        skipSeparationSpace(state, true, -1);
+      } else if (hasDirectives) {
+        throwError(state, "directives end mark is expected");
+      }
+      composeNode(state, state.lineIndent - 1, CONTEXT_BLOCK_OUT, false, true);
+      skipSeparationSpace(state, true, -1);
+      if (state.checkLineBreaks && PATTERN_NON_ASCII_LINE_BREAKS.test(state.input.slice(documentStart, state.position))) {
+        throwWarning(state, "non-ASCII line breaks are interpreted as content");
+      }
+      state.documents.push(state.result);
+      if (state.position === state.lineStart && testDocumentSeparator(state)) {
+        if (state.input.charCodeAt(state.position) === 46) {
+          state.position += 3;
+          skipSeparationSpace(state, true, -1);
+        }
+        return;
+      }
+      if (state.position < state.length - 1) {
+        throwError(state, "end of the stream or a document separator is expected");
+      } else {
+        return;
+      }
+    }
+    function loadDocuments(input, options2) {
+      input = String(input);
+      options2 = options2 || {};
+      if (input.length !== 0) {
+        if (input.charCodeAt(input.length - 1) !== 10 && input.charCodeAt(input.length - 1) !== 13) {
+          input += "\n";
+        }
+        if (input.charCodeAt(0) === 65279) {
+          input = input.slice(1);
+        }
+      }
+      var state = new State(input, options2);
+      var nullpos = input.indexOf("\0");
+      if (nullpos !== -1) {
+        state.position = nullpos;
+        throwError(state, "null byte is not allowed in input");
+      }
+      state.input += "\0";
+      while (state.input.charCodeAt(state.position) === 32) {
+        state.lineIndent += 1;
+        state.position += 1;
+      }
+      while (state.position < state.length - 1) {
+        readDocument2(state);
+      }
+      return state.documents;
+    }
+    function loadAll(input, iterator, options2) {
+      if (iterator !== null && typeof iterator === "object" && typeof options2 === "undefined") {
+        options2 = iterator;
+        iterator = null;
+      }
+      var documents = loadDocuments(input, options2);
+      if (typeof iterator !== "function") {
+        return documents;
+      }
+      for (var index = 0, length = documents.length; index < length; index += 1) {
+        iterator(documents[index]);
+      }
+    }
+    function load(input, options2) {
+      var documents = loadDocuments(input, options2);
+      if (documents.length === 0) {
+        return void 0;
+      } else if (documents.length === 1) {
+        return documents[0];
+      }
+      throw new YAMLException("expected a single document in the stream, but found more");
+    }
+    function safeLoadAll(input, iterator, options2) {
+      if (typeof iterator === "object" && iterator !== null && typeof options2 === "undefined") {
+        options2 = iterator;
+        iterator = null;
+      }
+      return loadAll(input, iterator, common.extend({ schema: DEFAULT_SAFE_SCHEMA }, options2));
+    }
+    function safeLoad(input, options2) {
+      return load(input, common.extend({ schema: DEFAULT_SAFE_SCHEMA }, options2));
+    }
+    module2.exports.loadAll = loadAll;
+    module2.exports.load = load;
+    module2.exports.safeLoadAll = safeLoadAll;
+    module2.exports.safeLoad = safeLoad;
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml/dumper.js
+var require_dumper = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml/dumper.js"(exports2, module2) {
+    "use strict";
+    var common = require_common();
+    var YAMLException = require_exception();
+    var DEFAULT_FULL_SCHEMA = require_default_full();
+    var DEFAULT_SAFE_SCHEMA = require_default_safe();
+    var _toString = Object.prototype.toString;
+    var _hasOwnProperty = Object.prototype.hasOwnProperty;
+    var CHAR_TAB = 9;
+    var CHAR_LINE_FEED = 10;
+    var CHAR_CARRIAGE_RETURN = 13;
+    var CHAR_SPACE = 32;
+    var CHAR_EXCLAMATION = 33;
+    var CHAR_DOUBLE_QUOTE = 34;
+    var CHAR_SHARP = 35;
+    var CHAR_PERCENT = 37;
+    var CHAR_AMPERSAND = 38;
+    var CHAR_SINGLE_QUOTE = 39;
+    var CHAR_ASTERISK = 42;
+    var CHAR_COMMA = 44;
+    var CHAR_MINUS = 45;
+    var CHAR_COLON = 58;
+    var CHAR_EQUALS = 61;
+    var CHAR_GREATER_THAN = 62;
+    var CHAR_QUESTION = 63;
+    var CHAR_COMMERCIAL_AT = 64;
+    var CHAR_LEFT_SQUARE_BRACKET = 91;
+    var CHAR_RIGHT_SQUARE_BRACKET = 93;
+    var CHAR_GRAVE_ACCENT = 96;
+    var CHAR_LEFT_CURLY_BRACKET = 123;
+    var CHAR_VERTICAL_LINE = 124;
+    var CHAR_RIGHT_CURLY_BRACKET = 125;
+    var ESCAPE_SEQUENCES = {};
+    ESCAPE_SEQUENCES[0] = "\\0";
+    ESCAPE_SEQUENCES[7] = "\\a";
+    ESCAPE_SEQUENCES[8] = "\\b";
+    ESCAPE_SEQUENCES[9] = "\\t";
+    ESCAPE_SEQUENCES[10] = "\\n";
+    ESCAPE_SEQUENCES[11] = "\\v";
+    ESCAPE_SEQUENCES[12] = "\\f";
+    ESCAPE_SEQUENCES[13] = "\\r";
+    ESCAPE_SEQUENCES[27] = "\\e";
+    ESCAPE_SEQUENCES[34] = '\\"';
+    ESCAPE_SEQUENCES[92] = "\\\\";
+    ESCAPE_SEQUENCES[133] = "\\N";
+    ESCAPE_SEQUENCES[160] = "\\_";
+    ESCAPE_SEQUENCES[8232] = "\\L";
+    ESCAPE_SEQUENCES[8233] = "\\P";
+    var DEPRECATED_BOOLEANS_SYNTAX = [
+      "y",
+      "Y",
+      "yes",
+      "Yes",
+      "YES",
+      "on",
+      "On",
+      "ON",
+      "n",
+      "N",
+      "no",
+      "No",
+      "NO",
+      "off",
+      "Off",
+      "OFF"
+    ];
+    function compileStyleMap(schema, map) {
+      var result, keys, index, length, tag, style, type;
+      if (map === null) return {};
+      result = {};
+      keys = Object.keys(map);
+      for (index = 0, length = keys.length; index < length; index += 1) {
+        tag = keys[index];
+        style = String(map[tag]);
+        if (tag.slice(0, 2) === "!!") {
+          tag = "tag:yaml.org,2002:" + tag.slice(2);
+        }
+        type = schema.compiledTypeMap["fallback"][tag];
+        if (type && _hasOwnProperty.call(type.styleAliases, style)) {
+          style = type.styleAliases[style];
+        }
+        result[tag] = style;
+      }
+      return result;
+    }
+    function encodeHex(character) {
+      var string, handle, length;
+      string = character.toString(16).toUpperCase();
+      if (character <= 255) {
+        handle = "x";
+        length = 2;
+      } else if (character <= 65535) {
+        handle = "u";
+        length = 4;
+      } else if (character <= 4294967295) {
+        handle = "U";
+        length = 8;
+      } else {
+        throw new YAMLException("code point within a string may not be greater than 0xFFFFFFFF");
+      }
+      return "\\" + handle + common.repeat("0", length - string.length) + string;
+    }
+    function State(options2) {
+      this.schema = options2["schema"] || DEFAULT_FULL_SCHEMA;
+      this.indent = Math.max(1, options2["indent"] || 2);
+      this.noArrayIndent = options2["noArrayIndent"] || false;
+      this.skipInvalid = options2["skipInvalid"] || false;
+      this.flowLevel = common.isNothing(options2["flowLevel"]) ? -1 : options2["flowLevel"];
+      this.styleMap = compileStyleMap(this.schema, options2["styles"] || null);
+      this.sortKeys = options2["sortKeys"] || false;
+      this.lineWidth = options2["lineWidth"] || 80;
+      this.noRefs = options2["noRefs"] || false;
+      this.noCompatMode = options2["noCompatMode"] || false;
+      this.condenseFlow = options2["condenseFlow"] || false;
+      this.implicitTypes = this.schema.compiledImplicit;
+      this.explicitTypes = this.schema.compiledExplicit;
+      this.tag = null;
+      this.result = "";
+      this.duplicates = [];
+      this.usedDuplicates = null;
+    }
+    function indentString(string, spaces) {
+      var ind = common.repeat(" ", spaces), position = 0, next = -1, result = "", line, length = string.length;
+      while (position < length) {
+        next = string.indexOf("\n", position);
+        if (next === -1) {
+          line = string.slice(position);
+          position = length;
+        } else {
+          line = string.slice(position, next + 1);
+          position = next + 1;
+        }
+        if (line.length && line !== "\n") result += ind;
+        result += line;
+      }
+      return result;
+    }
+    function generateNextLine(state, level) {
+      return "\n" + common.repeat(" ", state.indent * level);
+    }
+    function testImplicitResolving(state, str2) {
+      var index, length, type;
+      for (index = 0, length = state.implicitTypes.length; index < length; index += 1) {
+        type = state.implicitTypes[index];
+        if (type.resolve(str2)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function isWhitespace(c) {
+      return c === CHAR_SPACE || c === CHAR_TAB;
+    }
+    function isPrintable(c) {
+      return 32 <= c && c <= 126 || 161 <= c && c <= 55295 && c !== 8232 && c !== 8233 || 57344 <= c && c <= 65533 && c !== 65279 || 65536 <= c && c <= 1114111;
+    }
+    function isNsChar(c) {
+      return isPrintable(c) && !isWhitespace(c) && c !== 65279 && c !== CHAR_CARRIAGE_RETURN && c !== CHAR_LINE_FEED;
+    }
+    function isPlainSafe(c, prev) {
+      return isPrintable(c) && c !== 65279 && c !== CHAR_COMMA && c !== CHAR_LEFT_SQUARE_BRACKET && c !== CHAR_RIGHT_SQUARE_BRACKET && c !== CHAR_LEFT_CURLY_BRACKET && c !== CHAR_RIGHT_CURLY_BRACKET && c !== CHAR_COLON && (c !== CHAR_SHARP || prev && isNsChar(prev));
+    }
+    function isPlainSafeFirst(c) {
+      return isPrintable(c) && c !== 65279 && !isWhitespace(c) && c !== CHAR_MINUS && c !== CHAR_QUESTION && c !== CHAR_COLON && c !== CHAR_COMMA && c !== CHAR_LEFT_SQUARE_BRACKET && c !== CHAR_RIGHT_SQUARE_BRACKET && c !== CHAR_LEFT_CURLY_BRACKET && c !== CHAR_RIGHT_CURLY_BRACKET && c !== CHAR_SHARP && c !== CHAR_AMPERSAND && c !== CHAR_ASTERISK && c !== CHAR_EXCLAMATION && c !== CHAR_VERTICAL_LINE && c !== CHAR_EQUALS && c !== CHAR_GREATER_THAN && c !== CHAR_SINGLE_QUOTE && c !== CHAR_DOUBLE_QUOTE && c !== CHAR_PERCENT && c !== CHAR_COMMERCIAL_AT && c !== CHAR_GRAVE_ACCENT;
+    }
+    function needIndentIndicator(string) {
+      var leadingSpaceRe = /^\n* /;
+      return leadingSpaceRe.test(string);
+    }
+    var STYLE_PLAIN = 1;
+    var STYLE_SINGLE = 2;
+    var STYLE_LITERAL = 3;
+    var STYLE_FOLDED = 4;
+    var STYLE_DOUBLE = 5;
+    function chooseScalarStyle(string, singleLineOnly, indentPerLevel, lineWidth, testAmbiguousType) {
+      var i;
+      var char, prev_char;
+      var hasLineBreak = false;
+      var hasFoldableLine = false;
+      var shouldTrackWidth = lineWidth !== -1;
+      var previousLineBreak = -1;
+      var plain = isPlainSafeFirst(string.charCodeAt(0)) && !isWhitespace(string.charCodeAt(string.length - 1));
+      if (singleLineOnly) {
+        for (i = 0; i < string.length; i++) {
+          char = string.charCodeAt(i);
+          if (!isPrintable(char)) {
+            return STYLE_DOUBLE;
+          }
+          prev_char = i > 0 ? string.charCodeAt(i - 1) : null;
+          plain = plain && isPlainSafe(char, prev_char);
+        }
+      } else {
+        for (i = 0; i < string.length; i++) {
+          char = string.charCodeAt(i);
+          if (char === CHAR_LINE_FEED) {
+            hasLineBreak = true;
+            if (shouldTrackWidth) {
+              hasFoldableLine = hasFoldableLine || // Foldable line = too long, and not more-indented.
+              i - previousLineBreak - 1 > lineWidth && string[previousLineBreak + 1] !== " ";
+              previousLineBreak = i;
+            }
+          } else if (!isPrintable(char)) {
+            return STYLE_DOUBLE;
+          }
+          prev_char = i > 0 ? string.charCodeAt(i - 1) : null;
+          plain = plain && isPlainSafe(char, prev_char);
+        }
+        hasFoldableLine = hasFoldableLine || shouldTrackWidth && (i - previousLineBreak - 1 > lineWidth && string[previousLineBreak + 1] !== " ");
+      }
+      if (!hasLineBreak && !hasFoldableLine) {
+        return plain && !testAmbiguousType(string) ? STYLE_PLAIN : STYLE_SINGLE;
+      }
+      if (indentPerLevel > 9 && needIndentIndicator(string)) {
+        return STYLE_DOUBLE;
+      }
+      return hasFoldableLine ? STYLE_FOLDED : STYLE_LITERAL;
+    }
+    function writeScalar(state, string, level, iskey) {
+      state.dump = (function() {
+        if (string.length === 0) {
+          return "''";
+        }
+        if (!state.noCompatMode && DEPRECATED_BOOLEANS_SYNTAX.indexOf(string) !== -1) {
+          return "'" + string + "'";
+        }
+        var indent = state.indent * Math.max(1, level);
+        var lineWidth = state.lineWidth === -1 ? -1 : Math.max(Math.min(state.lineWidth, 40), state.lineWidth - indent);
+        var singleLineOnly = iskey || state.flowLevel > -1 && level >= state.flowLevel;
+        function testAmbiguity(string2) {
+          return testImplicitResolving(state, string2);
+        }
+        switch (chooseScalarStyle(string, singleLineOnly, state.indent, lineWidth, testAmbiguity)) {
+          case STYLE_PLAIN:
+            return string;
+          case STYLE_SINGLE:
+            return "'" + string.replace(/'/g, "''") + "'";
+          case STYLE_LITERAL:
+            return "|" + blockHeader(string, state.indent) + dropEndingNewline(indentString(string, indent));
+          case STYLE_FOLDED:
+            return ">" + blockHeader(string, state.indent) + dropEndingNewline(indentString(foldString(string, lineWidth), indent));
+          case STYLE_DOUBLE:
+            return '"' + escapeString(string, lineWidth) + '"';
+          default:
+            throw new YAMLException("impossible error: invalid scalar style");
+        }
+      })();
+    }
+    function blockHeader(string, indentPerLevel) {
+      var indentIndicator = needIndentIndicator(string) ? String(indentPerLevel) : "";
+      var clip = string[string.length - 1] === "\n";
+      var keep = clip && (string[string.length - 2] === "\n" || string === "\n");
+      var chomp = keep ? "+" : clip ? "" : "-";
+      return indentIndicator + chomp + "\n";
+    }
+    function dropEndingNewline(string) {
+      return string[string.length - 1] === "\n" ? string.slice(0, -1) : string;
+    }
+    function foldString(string, width) {
+      var lineRe = /(\n+)([^\n]*)/g;
+      var result = (function() {
+        var nextLF = string.indexOf("\n");
+        nextLF = nextLF !== -1 ? nextLF : string.length;
+        lineRe.lastIndex = nextLF;
+        return foldLine(string.slice(0, nextLF), width);
+      })();
+      var prevMoreIndented = string[0] === "\n" || string[0] === " ";
+      var moreIndented;
+      var match;
+      while (match = lineRe.exec(string)) {
+        var prefix = match[1], line = match[2];
+        moreIndented = line[0] === " ";
+        result += prefix + (!prevMoreIndented && !moreIndented && line !== "" ? "\n" : "") + foldLine(line, width);
+        prevMoreIndented = moreIndented;
+      }
+      return result;
+    }
+    function foldLine(line, width) {
+      if (line === "" || line[0] === " ") return line;
+      var breakRe = / [^ ]/g;
+      var match;
+      var start = 0, end, curr = 0, next = 0;
+      var result = "";
+      while (match = breakRe.exec(line)) {
+        next = match.index;
+        if (next - start > width) {
+          end = curr > start ? curr : next;
+          result += "\n" + line.slice(start, end);
+          start = end + 1;
+        }
+        curr = next;
+      }
+      result += "\n";
+      if (line.length - start > width && curr > start) {
+        result += line.slice(start, curr) + "\n" + line.slice(curr + 1);
+      } else {
+        result += line.slice(start);
+      }
+      return result.slice(1);
+    }
+    function escapeString(string) {
+      var result = "";
+      var char, nextChar;
+      var escapeSeq;
+      for (var i = 0; i < string.length; i++) {
+        char = string.charCodeAt(i);
+        if (char >= 55296 && char <= 56319) {
+          nextChar = string.charCodeAt(i + 1);
+          if (nextChar >= 56320 && nextChar <= 57343) {
+            result += encodeHex((char - 55296) * 1024 + nextChar - 56320 + 65536);
+            i++;
+            continue;
+          }
+        }
+        escapeSeq = ESCAPE_SEQUENCES[char];
+        result += !escapeSeq && isPrintable(char) ? string[i] : escapeSeq || encodeHex(char);
+      }
+      return result;
+    }
+    function writeFlowSequence(state, level, object) {
+      var _result = "", _tag = state.tag, index, length;
+      for (index = 0, length = object.length; index < length; index += 1) {
+        if (writeNode(state, level, object[index], false, false)) {
+          if (index !== 0) _result += "," + (!state.condenseFlow ? " " : "");
+          _result += state.dump;
+        }
+      }
+      state.tag = _tag;
+      state.dump = "[" + _result + "]";
+    }
+    function writeBlockSequence(state, level, object, compact) {
+      var _result = "", _tag = state.tag, index, length;
+      for (index = 0, length = object.length; index < length; index += 1) {
+        if (writeNode(state, level + 1, object[index], true, true)) {
+          if (!compact || index !== 0) {
+            _result += generateNextLine(state, level);
+          }
+          if (state.dump && CHAR_LINE_FEED === state.dump.charCodeAt(0)) {
+            _result += "-";
+          } else {
+            _result += "- ";
+          }
+          _result += state.dump;
+        }
+      }
+      state.tag = _tag;
+      state.dump = _result || "[]";
+    }
+    function writeFlowMapping(state, level, object) {
+      var _result = "", _tag = state.tag, objectKeyList = Object.keys(object), index, length, objectKey, objectValue, pairBuffer;
+      for (index = 0, length = objectKeyList.length; index < length; index += 1) {
+        pairBuffer = "";
+        if (index !== 0) pairBuffer += ", ";
+        if (state.condenseFlow) pairBuffer += '"';
+        objectKey = objectKeyList[index];
+        objectValue = object[objectKey];
+        if (!writeNode(state, level, objectKey, false, false)) {
+          continue;
+        }
+        if (state.dump.length > 1024) pairBuffer += "? ";
+        pairBuffer += state.dump + (state.condenseFlow ? '"' : "") + ":" + (state.condenseFlow ? "" : " ");
+        if (!writeNode(state, level, objectValue, false, false)) {
+          continue;
+        }
+        pairBuffer += state.dump;
+        _result += pairBuffer;
+      }
+      state.tag = _tag;
+      state.dump = "{" + _result + "}";
+    }
+    function writeBlockMapping(state, level, object, compact) {
+      var _result = "", _tag = state.tag, objectKeyList = Object.keys(object), index, length, objectKey, objectValue, explicitPair, pairBuffer;
+      if (state.sortKeys === true) {
+        objectKeyList.sort();
+      } else if (typeof state.sortKeys === "function") {
+        objectKeyList.sort(state.sortKeys);
+      } else if (state.sortKeys) {
+        throw new YAMLException("sortKeys must be a boolean or a function");
+      }
+      for (index = 0, length = objectKeyList.length; index < length; index += 1) {
+        pairBuffer = "";
+        if (!compact || index !== 0) {
+          pairBuffer += generateNextLine(state, level);
+        }
+        objectKey = objectKeyList[index];
+        objectValue = object[objectKey];
+        if (!writeNode(state, level + 1, objectKey, true, true, true)) {
+          continue;
+        }
+        explicitPair = state.tag !== null && state.tag !== "?" || state.dump && state.dump.length > 1024;
+        if (explicitPair) {
+          if (state.dump && CHAR_LINE_FEED === state.dump.charCodeAt(0)) {
+            pairBuffer += "?";
+          } else {
+            pairBuffer += "? ";
+          }
+        }
+        pairBuffer += state.dump;
+        if (explicitPair) {
+          pairBuffer += generateNextLine(state, level);
+        }
+        if (!writeNode(state, level + 1, objectValue, true, explicitPair)) {
+          continue;
+        }
+        if (state.dump && CHAR_LINE_FEED === state.dump.charCodeAt(0)) {
+          pairBuffer += ":";
+        } else {
+          pairBuffer += ": ";
+        }
+        pairBuffer += state.dump;
+        _result += pairBuffer;
+      }
+      state.tag = _tag;
+      state.dump = _result || "{}";
+    }
+    function detectType(state, object, explicit) {
+      var _result, typeList, index, length, type, style;
+      typeList = explicit ? state.explicitTypes : state.implicitTypes;
+      for (index = 0, length = typeList.length; index < length; index += 1) {
+        type = typeList[index];
+        if ((type.instanceOf || type.predicate) && (!type.instanceOf || typeof object === "object" && object instanceof type.instanceOf) && (!type.predicate || type.predicate(object))) {
+          state.tag = explicit ? type.tag : "?";
+          if (type.represent) {
+            style = state.styleMap[type.tag] || type.defaultStyle;
+            if (_toString.call(type.represent) === "[object Function]") {
+              _result = type.represent(object, style);
+            } else if (_hasOwnProperty.call(type.represent, style)) {
+              _result = type.represent[style](object, style);
+            } else {
+              throw new YAMLException("!<" + type.tag + '> tag resolver accepts not "' + style + '" style');
+            }
+            state.dump = _result;
+          }
+          return true;
+        }
+      }
+      return false;
+    }
+    function writeNode(state, level, object, block, compact, iskey) {
+      state.tag = null;
+      state.dump = object;
+      if (!detectType(state, object, false)) {
+        detectType(state, object, true);
+      }
+      var type = _toString.call(state.dump);
+      if (block) {
+        block = state.flowLevel < 0 || state.flowLevel > level;
+      }
+      var objectOrArray = type === "[object Object]" || type === "[object Array]", duplicateIndex, duplicate;
+      if (objectOrArray) {
+        duplicateIndex = state.duplicates.indexOf(object);
+        duplicate = duplicateIndex !== -1;
+      }
+      if (state.tag !== null && state.tag !== "?" || duplicate || state.indent !== 2 && level > 0) {
+        compact = false;
+      }
+      if (duplicate && state.usedDuplicates[duplicateIndex]) {
+        state.dump = "*ref_" + duplicateIndex;
+      } else {
+        if (objectOrArray && duplicate && !state.usedDuplicates[duplicateIndex]) {
+          state.usedDuplicates[duplicateIndex] = true;
+        }
+        if (type === "[object Object]") {
+          if (block && Object.keys(state.dump).length !== 0) {
+            writeBlockMapping(state, level, state.dump, compact);
+            if (duplicate) {
+              state.dump = "&ref_" + duplicateIndex + state.dump;
+            }
+          } else {
+            writeFlowMapping(state, level, state.dump);
+            if (duplicate) {
+              state.dump = "&ref_" + duplicateIndex + " " + state.dump;
+            }
+          }
+        } else if (type === "[object Array]") {
+          var arrayLevel = state.noArrayIndent && level > 0 ? level - 1 : level;
+          if (block && state.dump.length !== 0) {
+            writeBlockSequence(state, arrayLevel, state.dump, compact);
+            if (duplicate) {
+              state.dump = "&ref_" + duplicateIndex + state.dump;
+            }
+          } else {
+            writeFlowSequence(state, arrayLevel, state.dump);
+            if (duplicate) {
+              state.dump = "&ref_" + duplicateIndex + " " + state.dump;
+            }
+          }
+        } else if (type === "[object String]") {
+          if (state.tag !== "?") {
+            writeScalar(state, state.dump, level, iskey);
+          }
+        } else {
+          if (state.skipInvalid) return false;
+          throw new YAMLException("unacceptable kind of an object to dump " + type);
+        }
+        if (state.tag !== null && state.tag !== "?") {
+          state.dump = "!<" + state.tag + "> " + state.dump;
+        }
+      }
+      return true;
+    }
+    function getDuplicateReferences(object, state) {
+      var objects = [], duplicatesIndexes = [], index, length;
+      inspectNode(object, objects, duplicatesIndexes);
+      for (index = 0, length = duplicatesIndexes.length; index < length; index += 1) {
+        state.duplicates.push(objects[duplicatesIndexes[index]]);
+      }
+      state.usedDuplicates = new Array(length);
+    }
+    function inspectNode(object, objects, duplicatesIndexes) {
+      var objectKeyList, index, length;
+      if (object !== null && typeof object === "object") {
+        index = objects.indexOf(object);
+        if (index !== -1) {
+          if (duplicatesIndexes.indexOf(index) === -1) {
+            duplicatesIndexes.push(index);
+          }
+        } else {
+          objects.push(object);
+          if (Array.isArray(object)) {
+            for (index = 0, length = object.length; index < length; index += 1) {
+              inspectNode(object[index], objects, duplicatesIndexes);
+            }
+          } else {
+            objectKeyList = Object.keys(object);
+            for (index = 0, length = objectKeyList.length; index < length; index += 1) {
+              inspectNode(object[objectKeyList[index]], objects, duplicatesIndexes);
+            }
+          }
+        }
+      }
+    }
+    function dump(input, options2) {
+      options2 = options2 || {};
+      var state = new State(options2);
+      if (!state.noRefs) getDuplicateReferences(input, state);
+      if (writeNode(state, 0, input, true, true)) return state.dump + "\n";
+      return "";
+    }
+    function safeDump(input, options2) {
+      return dump(input, common.extend({ schema: DEFAULT_SAFE_SCHEMA }, options2));
+    }
+    module2.exports.dump = dump;
+    module2.exports.safeDump = safeDump;
+  }
+});
+
+// node_modules/js-yaml/lib/js-yaml.js
+var require_js_yaml = __commonJS({
+  "node_modules/js-yaml/lib/js-yaml.js"(exports2, module2) {
+    "use strict";
+    var loader = require_loader();
+    var dumper = require_dumper();
+    function deprecated(name) {
+      return function() {
+        throw new Error("Function " + name + " is deprecated and cannot be used.");
+      };
+    }
+    module2.exports.Type = require_type();
+    module2.exports.Schema = require_schema();
+    module2.exports.FAILSAFE_SCHEMA = require_failsafe();
+    module2.exports.JSON_SCHEMA = require_json();
+    module2.exports.CORE_SCHEMA = require_core();
+    module2.exports.DEFAULT_SAFE_SCHEMA = require_default_safe();
+    module2.exports.DEFAULT_FULL_SCHEMA = require_default_full();
+    module2.exports.load = loader.load;
+    module2.exports.loadAll = loader.loadAll;
+    module2.exports.safeLoad = loader.safeLoad;
+    module2.exports.safeLoadAll = loader.safeLoadAll;
+    module2.exports.dump = dumper.dump;
+    module2.exports.safeDump = dumper.safeDump;
+    module2.exports.YAMLException = require_exception();
+    module2.exports.MINIMAL_SCHEMA = require_failsafe();
+    module2.exports.SAFE_SCHEMA = require_default_safe();
+    module2.exports.DEFAULT_SCHEMA = require_default_full();
+    module2.exports.scan = deprecated("scan");
+    module2.exports.parse = deprecated("parse");
+    module2.exports.compose = deprecated("compose");
+    module2.exports.addConstructor = deprecated("addConstructor");
+  }
+});
+
+// node_modules/js-yaml/index.js
+var require_js_yaml2 = __commonJS({
+  "node_modules/js-yaml/index.js"(exports2, module2) {
+    "use strict";
+    var yaml2 = require_js_yaml();
+    module2.exports = yaml2;
+  }
+});
+
+// node_modules/gray-matter/lib/engines.js
+var require_engines = __commonJS({
+  "node_modules/gray-matter/lib/engines.js"(exports, module) {
+    "use strict";
+    var yaml = require_js_yaml2();
+    var engines = exports = module.exports;
+    engines.yaml = {
+      parse: yaml.safeLoad.bind(yaml),
+      stringify: yaml.safeDump.bind(yaml)
+    };
+    engines.json = {
+      parse: JSON.parse.bind(JSON),
+      stringify: function(obj, options2) {
+        const opts = Object.assign({ replacer: null, space: 2 }, options2);
+        return JSON.stringify(obj, opts.replacer, opts.space);
+      }
+    };
+    engines.javascript = {
+      parse: function parse(str, options, wrap) {
+        try {
+          if (wrap !== false) {
+            str = "(function() {\nreturn " + str.trim() + ";\n}());";
+          }
+          return eval(str) || {};
+        } catch (err) {
+          if (wrap !== false && /(unexpected|identifier)/i.test(err.message)) {
+            return parse(str, options, false);
+          }
+          throw new SyntaxError(err);
+        }
+      },
+      stringify: function() {
+        throw new Error("stringifying JavaScript is not supported");
+      }
+    };
+  }
+});
+
+// node_modules/strip-bom-string/index.js
+var require_strip_bom_string = __commonJS({
+  "node_modules/strip-bom-string/index.js"(exports2, module2) {
+    "use strict";
+    module2.exports = function(str2) {
+      if (typeof str2 === "string" && str2.charAt(0) === "\uFEFF") {
+        return str2.slice(1);
+      }
+      return str2;
+    };
+  }
+});
+
+// node_modules/gray-matter/lib/utils.js
+var require_utils = __commonJS({
+  "node_modules/gray-matter/lib/utils.js"(exports2) {
+    "use strict";
+    var stripBom = require_strip_bom_string();
+    var typeOf = require_kind_of();
+    exports2.define = function(obj, key, val) {
+      Reflect.defineProperty(obj, key, {
+        enumerable: false,
+        configurable: true,
+        writable: true,
+        value: val
+      });
+    };
+    exports2.isBuffer = function(val) {
+      return typeOf(val) === "buffer";
+    };
+    exports2.isObject = function(val) {
+      return typeOf(val) === "object";
+    };
+    exports2.toBuffer = function(input) {
+      return typeof input === "string" ? Buffer.from(input) : input;
+    };
+    exports2.toString = function(input) {
+      if (exports2.isBuffer(input)) return stripBom(String(input));
+      if (typeof input !== "string") {
+        throw new TypeError("expected input to be a string or buffer");
+      }
+      return stripBom(input);
+    };
+    exports2.arrayify = function(val) {
+      return val ? Array.isArray(val) ? val : [val] : [];
+    };
+    exports2.startsWith = function(str2, substr, len) {
+      if (typeof len !== "number") len = substr.length;
+      return str2.slice(0, len) === substr;
+    };
+  }
+});
+
+// node_modules/gray-matter/lib/defaults.js
+var require_defaults = __commonJS({
+  "node_modules/gray-matter/lib/defaults.js"(exports2, module2) {
+    "use strict";
+    var engines2 = require_engines();
+    var utils = require_utils();
+    module2.exports = function(options2) {
+      const opts = Object.assign({}, options2);
+      opts.delimiters = utils.arrayify(opts.delims || opts.delimiters || "---");
+      if (opts.delimiters.length === 1) {
+        opts.delimiters.push(opts.delimiters[0]);
+      }
+      opts.language = (opts.language || opts.lang || "yaml").toLowerCase();
+      opts.engines = Object.assign({}, engines2, opts.parsers, opts.engines);
+      return opts;
+    };
+  }
+});
+
+// node_modules/gray-matter/lib/engine.js
+var require_engine = __commonJS({
+  "node_modules/gray-matter/lib/engine.js"(exports2, module2) {
+    "use strict";
+    module2.exports = function(name, options2) {
+      let engine = options2.engines[name] || options2.engines[aliase(name)];
+      if (typeof engine === "undefined") {
+        throw new Error('gray-matter engine "' + name + '" is not registered');
+      }
+      if (typeof engine === "function") {
+        engine = { parse: engine };
+      }
+      return engine;
+    };
+    function aliase(name) {
+      switch (name.toLowerCase()) {
+        case "js":
+        case "javascript":
+          return "javascript";
+        case "coffee":
+        case "coffeescript":
+        case "cson":
+          return "coffee";
+        case "yaml":
+        case "yml":
+          return "yaml";
+        default: {
+          return name;
+        }
+      }
+    }
+  }
+});
+
+// node_modules/gray-matter/lib/stringify.js
+var require_stringify = __commonJS({
+  "node_modules/gray-matter/lib/stringify.js"(exports2, module2) {
+    "use strict";
+    var typeOf = require_kind_of();
+    var getEngine = require_engine();
+    var defaults = require_defaults();
+    module2.exports = function(file, data, options2) {
+      if (data == null && options2 == null) {
+        switch (typeOf(file)) {
+          case "object":
+            data = file.data;
+            options2 = {};
+            break;
+          case "string":
+            return file;
+          default: {
+            throw new TypeError("expected file to be a string or object");
+          }
+        }
+      }
+      const str2 = file.content;
+      const opts = defaults(options2);
+      if (data == null) {
+        if (!opts.data) return file;
+        data = opts.data;
+      }
+      const language = file.language || opts.language;
+      const engine = getEngine(language, opts);
+      if (typeof engine.stringify !== "function") {
+        throw new TypeError('expected "' + language + '.stringify" to be a function');
+      }
+      data = Object.assign({}, file.data, data);
+      const open2 = opts.delimiters[0];
+      const close = opts.delimiters[1];
+      const matter2 = engine.stringify(data, options2).trim();
+      let buf = "";
+      if (matter2 !== "{}") {
+        buf = newline(open2) + newline(matter2) + newline(close);
+      }
+      if (typeof file.excerpt === "string" && file.excerpt !== "") {
+        if (str2.indexOf(file.excerpt.trim()) === -1) {
+          buf += newline(file.excerpt) + newline(close);
+        }
+      }
+      return buf + newline(str2);
+    };
+    function newline(str2) {
+      return str2.slice(-1) !== "\n" ? str2 + "\n" : str2;
+    }
+  }
+});
+
+// node_modules/gray-matter/lib/excerpt.js
+var require_excerpt = __commonJS({
+  "node_modules/gray-matter/lib/excerpt.js"(exports2, module2) {
+    "use strict";
+    var defaults = require_defaults();
+    module2.exports = function(file, options2) {
+      const opts = defaults(options2);
+      if (file.data == null) {
+        file.data = {};
+      }
+      if (typeof opts.excerpt === "function") {
+        return opts.excerpt(file, opts);
+      }
+      const sep = file.data.excerpt_separator || opts.excerpt_separator;
+      if (sep == null && (opts.excerpt === false || opts.excerpt == null)) {
+        return file;
+      }
+      const delimiter = typeof opts.excerpt === "string" ? opts.excerpt : sep || opts.delimiters[0];
+      const idx = file.content.indexOf(delimiter);
+      if (idx !== -1) {
+        file.excerpt = file.content.slice(0, idx);
+      }
+      return file;
+    };
+  }
+});
+
+// node_modules/gray-matter/lib/to-file.js
+var require_to_file = __commonJS({
+  "node_modules/gray-matter/lib/to-file.js"(exports2, module2) {
+    "use strict";
+    var typeOf = require_kind_of();
+    var stringify = require_stringify();
+    var utils = require_utils();
+    module2.exports = function(file) {
+      if (typeOf(file) !== "object") {
+        file = { content: file };
+      }
+      if (typeOf(file.data) !== "object") {
+        file.data = {};
+      }
+      if (file.contents && file.content == null) {
+        file.content = file.contents;
+      }
+      utils.define(file, "orig", utils.toBuffer(file.content));
+      utils.define(file, "language", file.language || "");
+      utils.define(file, "matter", file.matter || "");
+      utils.define(file, "stringify", function(data, options2) {
+        if (options2 && options2.language) {
+          file.language = options2.language;
+        }
+        return stringify(file, data, options2);
+      });
+      file.content = utils.toString(file.content);
+      file.isEmpty = false;
+      file.excerpt = "";
+      return file;
+    };
+  }
+});
+
+// node_modules/gray-matter/lib/parse.js
+var require_parse = __commonJS({
+  "node_modules/gray-matter/lib/parse.js"(exports2, module2) {
+    "use strict";
+    var getEngine = require_engine();
+    var defaults = require_defaults();
+    module2.exports = function(language, str2, options2) {
+      const opts = defaults(options2);
+      const engine = getEngine(language, opts);
+      if (typeof engine.parse !== "function") {
+        throw new TypeError('expected "' + language + '.parse" to be a function');
+      }
+      return engine.parse(str2, opts);
+    };
+  }
+});
+
+// node_modules/gray-matter/index.js
+var require_gray_matter = __commonJS({
+  "node_modules/gray-matter/index.js"(exports2, module2) {
+    "use strict";
+    var fs7 = __require("fs");
+    var sections = require_section_matter();
+    var defaults = require_defaults();
+    var stringify = require_stringify();
+    var excerpt = require_excerpt();
+    var engines2 = require_engines();
+    var toFile = require_to_file();
+    var parse2 = require_parse();
+    var utils = require_utils();
+    function matter2(input, options2) {
+      if (input === "") {
+        return { data: {}, content: input, excerpt: "", orig: input };
+      }
+      let file = toFile(input);
+      const cached = matter2.cache[file.content];
+      if (!options2) {
+        if (cached) {
+          file = Object.assign({}, cached);
+          file.orig = cached.orig;
+          return file;
+        }
+        matter2.cache[file.content] = file;
+      }
+      return parseMatter(file, options2);
+    }
+    function parseMatter(file, options2) {
+      const opts = defaults(options2);
+      const open2 = opts.delimiters[0];
+      const close = "\n" + opts.delimiters[1];
+      let str2 = file.content;
+      if (opts.language) {
+        file.language = opts.language;
+      }
+      const openLen = open2.length;
+      if (!utils.startsWith(str2, open2, openLen)) {
+        excerpt(file, opts);
+        return file;
+      }
+      if (str2.charAt(openLen) === open2.slice(-1)) {
+        return file;
+      }
+      str2 = str2.slice(openLen);
+      const len = str2.length;
+      const language = matter2.language(str2, opts);
+      if (language.name) {
+        file.language = language.name;
+        str2 = str2.slice(language.raw.length);
+      }
+      let closeIndex = str2.indexOf(close);
+      if (closeIndex === -1) {
+        closeIndex = len;
+      }
+      file.matter = str2.slice(0, closeIndex);
+      const block = file.matter.replace(/^\s*#[^\n]+/gm, "").trim();
+      if (block === "") {
+        file.isEmpty = true;
+        file.empty = file.content;
+        file.data = {};
+      } else {
+        file.data = parse2(file.language, file.matter, opts);
+      }
+      if (closeIndex === len) {
+        file.content = "";
+      } else {
+        file.content = str2.slice(closeIndex + close.length);
+        if (file.content[0] === "\r") {
+          file.content = file.content.slice(1);
+        }
+        if (file.content[0] === "\n") {
+          file.content = file.content.slice(1);
+        }
+      }
+      excerpt(file, opts);
+      if (opts.sections === true || typeof opts.section === "function") {
+        sections(file, opts.section);
+      }
+      return file;
+    }
+    matter2.engines = engines2;
+    matter2.stringify = function(file, data, options2) {
+      if (typeof file === "string") file = matter2(file, options2);
+      return stringify(file, data, options2);
+    };
+    matter2.read = function(filepath, options2) {
+      const str2 = fs7.readFileSync(filepath, "utf8");
+      const file = matter2(str2, options2);
+      file.path = filepath;
+      return file;
+    };
+    matter2.test = function(str2, options2) {
+      return utils.startsWith(str2, defaults(options2).delimiters[0]);
+    };
+    matter2.language = function(str2, options2) {
+      const opts = defaults(options2);
+      const open2 = opts.delimiters[0];
+      if (matter2.test(str2)) {
+        str2 = str2.slice(open2.length);
+      }
+      const language = str2.slice(0, str2.search(/\r?\n/));
+      return {
+        raw: language,
+        name: language ? language.trim() : ""
+      };
+    };
+    matter2.cache = {};
+    matter2.clearCache = function() {
+      matter2.cache = {};
+    };
+    module2.exports = matter2;
+  }
+});
+
+// src/lib/gray-matter-nocache.ts
+var NO_MATTER_CACHE;
+var init_gray_matter_nocache = __esm({
+  "src/lib/gray-matter-nocache.ts"() {
+    NO_MATTER_CACHE = {};
+  }
+});
+
+// src/lib/pillar/store.ts
+import fs3 from "fs";
+import path4 from "path";
+function assertCorpusRoot(root, kind) {
+  let st;
+  try {
+    st = fs3.statSync(root);
+  } catch (err) {
+    const code = err?.code;
+    throw new Error(
+      code === "ENOENT" ? `no ${kind.label} corpus at ${root} \u2014 wrong working directory, or pass --design-dir` : `cannot stat ${kind.label} corpus ${root}: ${err.message}`
+    );
+  }
+  if (!st.isDirectory()) throw new Error(`${kind.label} corpus path is not a directory: ${root}`);
+}
+function listDocuments(root, kind, zone) {
+  const dir = zone ? path4.join(root, zone) : root;
+  let names;
+  try {
+    names = fs3.readdirSync(dir);
+  } catch (err) {
+    if (err?.code === "ENOENT") return [];
+    throw new Error(`cannot read ${kind.label} zone ${dir}: ${err.message}`);
+  }
+  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path4.join(dir, n));
+}
+function readDocument(filePath, kind, zone) {
+  let raw;
+  try {
+    raw = fs3.readFileSync(filePath, "utf-8");
+  } catch (err) {
+    if (err?.code === "ENOENT") return null;
+    throw new Error(`cannot read ${kind.label} ${filePath}: ${err.message}`);
+  }
+  let data = {};
+  let content = "";
+  let parseError;
+  try {
+    const parsed = (0, import_gray_matter.default)(raw, NO_MATTER_CACHE);
+    data = parsed.data ?? {};
+    content = parsed.content ?? "";
+  } catch (err) {
+    data = {};
+    content = raw;
+    parseError = err?.message || String(err);
+  }
+  return {
+    kind: kind.name,
+    zone,
+    filePath,
+    frontmatter: data,
+    body: content,
+    bodyLineOffset: bodyLineOffset(raw, content),
+    ...parseError ? { parseError } : {}
+  };
+}
+function bodyLineOffset(raw, content) {
+  if (!raw.endsWith(content)) return 0;
+  const prefix = raw.slice(0, raw.length - content.length);
+  return prefix.split("\n").length - 1;
+}
+function* walkDocuments(root, kind, zones) {
+  for (const zone of zones ?? kind.zones) {
+    for (const file of listDocuments(root, kind, zone)) {
+      const doc = readDocument(file, kind, zone);
+      if (doc) yield doc;
+    }
+  }
+}
+function* recordsOf(doc, kind) {
+  const base = {
+    kind: kind.name,
+    zone: doc.zone,
+    filePath: doc.filePath,
+    frontmatter: doc.frontmatter
+  };
+  if (kind.source.mode === "per-document") {
+    const id = kind.source.idFromFilename(path4.basename(doc.filePath));
+    if (id) yield { ...base, id, line: null, text: doc.body };
+    return;
+  }
+  const { declarationRe, idFromMatch, preferDeclaration } = kind.source;
+  const lines = doc.body.split("\n");
+  if (!preferDeclaration) {
+    for (let i = 0; i < lines.length; i++) {
+      const m = declarationRe.exec(lines[i]);
+      if (m) yield { ...base, id: idFromMatch(m), line: i + 1 + doc.bodyLineOffset, text: lines[i] };
+    }
+    return;
+  }
+  const winners = /* @__PURE__ */ new Map();
+  for (let i = 0; i < lines.length; i++) {
+    const m = declarationRe.exec(lines[i]);
+    if (!m) continue;
+    const id = idFromMatch(m);
+    const key = kind.normalizeId(id);
+    const preferred = preferDeclaration.test(lines[i]);
+    const prev = winners.get(key);
+    if (!prev || !prev.preferred && preferred) winners.set(key, { i, id, preferred });
+  }
+  for (const w of [...winners.values()].sort((a, b) => a.i - b.i)) {
+    yield { ...base, id: w.id, line: w.i + 1 + doc.bodyLineOffset, text: lines[w.i] };
+  }
+}
+function* walkRecords(root, kind, zones) {
+  for (const doc of walkDocuments(root, kind, zones)) {
+    yield* recordsOf(doc, kind);
+  }
+}
+function findRecord(root, kind, id) {
+  const want = kind.normalizeId(id);
+  if (kind.source.mode === "per-document") {
+    const { idFromFilename } = kind.source;
+    for (const zone of kind.zones) {
+      for (const file of listDocuments(root, kind, zone)) {
+        const found = idFromFilename(path4.basename(file));
+        if (found && kind.normalizeId(found) === want) {
+          const doc = readDocument(file, kind, zone);
+          if (!doc) return null;
+          for (const rec of recordsOf(doc, kind)) return rec;
+        }
+      }
+    }
+    return null;
+  }
+  for (const rec of walkRecords(root, kind)) {
+    if (kind.normalizeId(rec.id) === want) return rec;
+  }
+  return null;
+}
+var import_gray_matter;
+var init_store = __esm({
+  "src/lib/pillar/store.ts"() {
+    import_gray_matter = __toESM(require_gray_matter(), 1);
+    init_gray_matter_nocache();
+  }
+});
+
+// src/lib/json-io.ts
+import { readFile, writeFile, rename, mkdir, rm, open, readdir, unlink, stat } from "fs/promises";
+import { AsyncLocalStorage } from "async_hooks";
+import { join, basename, dirname } from "path";
+async function acquireLock(filePath, opts = {}) {
+  const staleMs = opts.staleMs ?? STALE_LOCK_MS;
+  const maxWaitMs = opts.maxWaitMs ?? LOCK_MAX_WAIT_MS;
+  const lockDir = `${filePath}.lock`;
+  await mkdir(dirname(filePath), { recursive: true });
+  const start = Date.now();
+  for (; ; ) {
+    try {
+      await mkdir(lockDir, { recursive: false });
+      return async () => {
+        try {
+          await rm(lockDir, { recursive: true, force: true });
+        } catch {
+        }
+      };
+    } catch (err) {
+      if (err?.code !== "EEXIST") throw err;
+      try {
+        const st = await stat(lockDir);
+        if (Date.now() - st.mtimeMs > staleMs) {
+          try {
+            await rm(lockDir, { recursive: true, force: true });
+          } catch {
+          }
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      if (Date.now() - start > maxWaitMs) {
+        throw new Error(`settings gate: timed out after ${maxWaitMs}ms waiting for ${lockDir}`);
+      }
+      await new Promise((r) => setTimeout(r, LOCK_POLL_MS));
+    }
+  }
+}
+async function withJsonLock(filePath, fn, opts = {}) {
+  const held = heldLocks.getStore();
+  if (held?.has(filePath)) return fn();
+  const prev = inProcessQueue.get(filePath) ?? Promise.resolve();
+  let release;
+  const mine = new Promise((r) => {
+    release = r;
+  });
+  inProcessQueue.set(filePath, mine);
+  try {
+    await prev.catch(() => {
+    });
+    const unlock = await acquireLock(filePath, opts);
+    try {
+      const nextHeld = new Set(held ?? []);
+      nextHeld.add(filePath);
+      return await heldLocks.run(nextHeld, fn);
+    } finally {
+      await unlock();
+    }
+  } finally {
+    release();
+    if (inProcessQueue.get(filePath) === mine) inProcessQueue.delete(filePath);
+  }
+}
+var STALE_LOCK_MS, LOCK_MAX_WAIT_MS, LOCK_POLL_MS, inProcessQueue, heldLocks;
+var init_json_io = __esm({
+  "src/lib/json-io.ts"() {
+    STALE_LOCK_MS = 3e4;
+    LOCK_MAX_WAIT_MS = 2e4;
+    LOCK_POLL_MS = 50;
+    inProcessQueue = /* @__PURE__ */ new Map();
+    heldLocks = new AsyncLocalStorage();
+  }
+});
+
+// src/lib/pillar/edit.ts
+import { readFile as readFile2, writeFile as writeFile2, rename as rename2, unlink as unlink2, stat as stat2, chmod } from "fs/promises";
+import { basename as basename2, join as join2 } from "path";
+function documentLockKey(corpusRoot, kind, id) {
+  return join2(corpusRoot, `.${kind}-lock-${id}`);
+}
+function documentLockKeyFor(corpusRoot, kind, rec) {
+  const documentId = kind.source.mode === "per-document" ? kind.normalizeId(rec.id) : basename2(rec.filePath);
+  return documentLockKey(corpusRoot, kind.name, documentId);
+}
+function splitLines(text) {
+  const trailingNewline = text.endsWith("\n");
+  const body = trailingNewline ? text.slice(0, -1) : text;
+  return { lines: body.split("\n"), trailingNewline };
+}
+async function replaceAtLines(filePath, edits, opts = {}) {
+  const lockKey = opts.lockKey ?? filePath;
+  if (edits.length === 0) {
+    throw new Error("replaceAtLines: refusing an empty edit batch \u2014 a no-op write is a caller bug");
+  }
+  const seen = /* @__PURE__ */ new Set();
+  for (const e of edits) {
+    if (!Number.isInteger(e.line) || e.line < 1) {
+      throw new Error(`replaceAtLines: line must be a positive integer, got ${e.line}`);
+    }
+    if (e.expectBlank) {
+      if (e.expect !== "") {
+        throw new Error(
+          `replaceAtLines: edit at line ${e.line} carries BOTH an expected text and the blank comparand. A blank line has no content to match, so the two are mutually exclusive \u2014 name one, not both.`
+        );
+      }
+      if (e.replace !== "") {
+        throw new Error(
+          `replaceAtLines: the blank comparand at line ${e.line} only DELETES a line; it cannot replace it. A blank comparand with a replacement would write a line the caller never read. To REPLACE a line, read it and pass its text as --expect.`
+        );
+      }
+    } else if (e.expect === "") {
+      throw new Error(
+        `replaceAtLines: the expected text at line ${e.line} is empty. An empty X matches every line, so the staleness check could never block and the replacement would be blindly prepended to whatever that line now holds. Pass the text you actually read.`
+      );
+    }
+    if (seen.has(e.line)) {
+      throw new Error(
+        `replaceAtLines: two edits target line ${e.line}. Their combined result would depend on application order, which breaks determinism \u2014 issue them as separate, re-read batches.`
+      );
+    }
+    seen.add(e.line);
+  }
+  return withJsonLock(
+    lockKey,
+    async () => {
+      const original = await readFile2(filePath, "utf-8");
+      const { lines, trailingNewline } = splitLines(original);
+      for (const e of edits) {
+        const actual = lines[e.line - 1];
+        if (actual === void 0) {
+          throw new StaleDocumentError(filePath, e.line, e.expect, actual, e.expectBlank ? "blank" : "text");
+        }
+        if (e.expectBlank) {
+          if (actual.trim() !== "") {
+            throw new StaleDocumentError(filePath, e.line, e.expect, actual, "blank");
+          }
+          continue;
+        }
+        if (!actual.includes(e.expect)) {
+          throw new StaleDocumentError(filePath, e.line, e.expect, actual, "text");
+        }
+      }
+      const prevLines = [...lines];
+      const ordered = [...edits].sort((a, b) => a.line - b.line);
+      const byLine = /* @__PURE__ */ new Map();
+      for (const e of ordered) byLine.set(e.line, e);
+      const nextLines = [];
+      const alignedNext = [];
+      const diffParts = [];
+      for (let i = 0; i < prevLines.length; i++) {
+        const e = byLine.get(i + 1);
+        const before = prevLines[i];
+        if (!e) {
+          nextLines.push(before);
+          alignedNext.push(before);
+          continue;
+        }
+        if (e.expectBlank) {
+          diffParts.push(`@@ line ${e.line} @@
+-${before}
+`);
+          alignedNext.push("");
+          continue;
+        }
+        const after = before.replace(e.expect, () => e.replace);
+        nextLines.push(after);
+        alignedNext.push(after);
+        diffParts.push(`@@ line ${e.line} @@
+-${before}
++${after}`);
+      }
+      if (opts.preWriteCheck) {
+        opts.preWriteCheck({
+          prevLines,
+          nextLines: alignedNext,
+          changedLines: ordered.map((e) => e.line)
+        });
+      }
+      const next = nextLines.length === 0 ? "" : nextLines.join("\n") + (trailingNewline ? "\n" : "");
+      if (next !== original) {
+        await atomicWrite(filePath, next);
+      }
+      return {
+        path: filePath,
+        linesChanged: ordered.map((e) => e.line),
+        diff: diffParts.join("\n")
+      };
+    },
+    opts
+  );
+}
+async function atomicWrite(filePath, content) {
+  const tmp = `${filePath}.tmp.${process.pid}`;
+  let mode;
+  try {
+    mode = (await stat2(filePath)).mode & 4095;
+  } catch {
+    mode = void 0;
+  }
+  try {
+    await writeFile2(tmp, content, "utf-8");
+    if (mode !== void 0) await chmod(tmp, mode);
+    await rename2(tmp, filePath);
+  } catch (err) {
+    await unlink2(tmp).catch(() => {
+    });
+    throw err;
+  }
+}
+var StaleDocumentError;
+var init_edit = __esm({
+  "src/lib/pillar/edit.ts"() {
+    init_json_io();
+    StaleDocumentError = class extends Error {
+      constructor(path8, line, expected, actual, comparand = "text") {
+        super(
+          `The content of the TRDD/PRRD/SPEC file changed since your command was enqueued. Please reread the file first.
+  file: ${path8}` + (comparand === "blank" ? `
+  line ${line} expected to be BLANK` : `
+  line ${line} expected to contain: ${JSON.stringify(expected)}`) + `
+  line ${line} actually reads:      ${actual === void 0 ? "<past end of file>" : JSON.stringify(actual)}`
+        );
+        this.path = path8;
+        this.line = line;
+        this.expected = expected;
+        this.actual = actual;
+        this.comparand = comparand;
+        this.name = "StaleDocumentError";
+      }
+    };
+  }
+});
+
+// src/types/task.ts
+var DEFAULT_STATUSES;
+var init_task = __esm({
+  "src/types/task.ts"() {
+    DEFAULT_STATUSES = [
+      "backburner",
+      "approval",
+      "design",
+      "design_ai_review",
+      "design_human_review",
+      "todo",
+      "verify_assumptions",
+      "plan",
+      "dispatch",
+      "dev",
+      "testing",
+      "ai_review",
+      "human_review",
+      "complete",
+      "publish",
+      "published",
+      "deploy",
+      "live",
+      "live_auditing",
+      "blocked",
+      "failed",
+      "superseded"
+    ];
+  }
+});
+
+// src/lib/trdd-vocabulary.ts
+function isPipelineStateValue(raw) {
+  const key = raw.trim().toLowerCase();
+  if (!key) return false;
+  return Boolean(V1_STATUS_TO_COLUMN[key]) || VALID_COLUMNS.includes(key);
+}
+function bodyClaimKey(claim) {
+  return claim.split(/\s+[—–]\s+|\s+-\s+|[.(]/)[0].trim().toLowerCase().replace(/\s+/g, "-");
+}
+function bodyClaimVerdict(claim, column) {
+  if (!claim || !column) return "unprovable";
+  const key = bodyClaimKey(claim);
+  if (key === "done") {
+    return TERMINAL_DONE.has(column) ? "agrees" : "unprovable";
+  }
+  const inV1 = V1_STATUS_TO_COLUMN[key] !== void 0;
+  const inVocab = VALID_COLUMNS.includes(key);
+  if (!inV1 && !inVocab) return "unprovable";
+  if (key === column || V1_STATUS_TO_COLUMN[key] === column) return "agrees";
+  return "contradicts";
+}
+function expectedZone(column, fm) {
+  if (column === "proposal") return "proposals";
+  if (column === "refused") return "proposals";
+  if (["completed", "cancelled", "superseded", "published", "live"].includes(column)) return "archived";
+  if (column === "complete") {
+    const via = String(fm["release-via"] ?? "none").trim();
+    return via === "none" || via === "" ? "archived" : null;
+  }
+  if (WORKING_COLUMNS.includes(column)) return "tasks";
+  return null;
+}
+function statusForZone(zone) {
+  return ZONE_TO_STATUS[zone];
+}
+function unquoteRef(raw) {
+  const s = raw.trim();
+  if (s.length >= 2) {
+    const first = s[0];
+    if ((first === '"' || first === "'") && s[s.length - 1] === first) return s.slice(1, -1).trim();
+  }
+  return s;
+}
+function parseDecisionBlocker(raw) {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const obj = raw;
+    const keys = Object.keys(obj);
+    if (keys.length !== 1) return null;
+    const key = keys[0];
+    if (key.toLowerCase() !== DECISION_BLOCKER_PREFIX.slice(0, -1)) return null;
+    const who2 = obj[key] === null || obj[key] === void 0 ? "" : String(obj[key]).trim();
+    return { who: who2 };
+  }
+  if (typeof raw !== "string") return null;
+  const s = unquoteRef(raw);
+  if (!s.toLowerCase().startsWith(DECISION_BLOCKER_PREFIX)) return null;
+  const who = s.slice(DECISION_BLOCKER_PREFIX.length).trim();
+  return { who };
+}
+function isDecisionBlocker(raw) {
+  return parseDecisionBlocker(raw) !== null;
+}
+function splitFlowList(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "[]" || trimmed.toLowerCase() === "null") return [];
+  const inner = trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
+  return inner.split(",").map((s) => unquoteRef(s)).filter(Boolean);
+}
+function decisionBlockerViolation(field, raw) {
+  if (field !== "blocked-by") return null;
+  for (const entry of splitFlowList(raw)) {
+    if (!isDecisionBlocker(entry)) continue;
+    const who = parseDecisionBlocker(entry)?.who ?? "";
+    if (who === "") {
+      return `"${field}" carries a MALFORMED decision ref (${JSON.stringify(entry)}) \u2014 no text after the colon, so it names nobody. Write \`decision:<who>\` (who owes the decision). A decision never auto-clears, so a malformed one leaves the card blocked forever`;
+    }
+  }
+  return null;
+}
+var V1_STATUS_TO_COLUMN, TERMINAL_DONE, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TRDD_STATUSES, ZONE_TO_STATUS, DECISION_BLOCKER_PREFIX;
+var init_trdd_vocabulary = __esm({
+  "src/lib/trdd-vocabulary.ts"() {
+    init_task();
+    V1_STATUS_TO_COLUMN = {
+      "not-started": "backburner",
+      "in-progress": "dev",
+      completed: "complete",
+      failed: "failed",
+      blocked: "blocked",
+      superseded: "superseded",
+      // Not one of the six documented v1 values — a hand-written v2 folder-lifecycle
+      // state in a v1 `status:` field. It is in the corpus (TRDD-1d4ea74e, the
+      // package-manager migration the USER declined), and an unmapped status reads as
+      // column '', which puts the card on no board at all. Map what exists, not what
+      // the enum says should exist.
+      cancelled: "cancelled"
+    };
+    TERMINAL_DONE = /* @__PURE__ */ new Set([
+      "complete",
+      "completed",
+      "published",
+      "live",
+      "superseded"
+    ]);
+    BRACKET_COLUMNS = ["proposal", "planned", "refused", "completed", "cancelled"];
+    VALID_COLUMNS = [...DEFAULT_STATUSES, ...BRACKET_COLUMNS];
+    WORKING_COLUMNS = DEFAULT_STATUSES.filter(
+      (c) => !["complete", "published", "live", "superseded"].includes(c)
+    ).concat("planned");
+    AUTHORITY_RANK = {
+      none: 0,
+      orchestrator: 1,
+      "chief-of-staff": 2,
+      manager: 3,
+      user: 4,
+      maestro: 4
+      // the human owner, as this project names them
+    };
+    TRDD_STATUSES = ["proposed", "tasked", "archived"];
+    ZONE_TO_STATUS = {
+      proposals: "proposed",
+      tasks: "tasked",
+      archived: "archived"
+    };
+    DECISION_BLOCKER_PREFIX = "decision:";
+  }
+});
+
+// src/lib/trdd-body.ts
+function parseBodyStateClaimLine(line) {
+  if (line === void 0) return null;
+  const m = line.match(/^\s*(?:\*\*(?:Status|Column):\*\*|(?:Status|Column):)\s*(\S.*)$/i);
+  return m ? (m[1] ?? "").trim() : null;
+}
+var init_trdd_body = __esm({
+  "src/lib/trdd-body.ts"() {
+  }
+});
+
+// src/lib/pillar/trdd-candidate.ts
+function archivedCorrectionVerdict(prevLines, nextLines, changedLines, column) {
+  if (changedLines.length !== 1) {
+    return {
+      ok: false,
+      reason: "not-a-claim",
+      detail: `the exception covers exactly ONE body line, and this edit touches ${changedLines.length} (${changedLines.join(", ")})`
+    };
+  }
+  const lineNo = changedLines[0];
+  if (lineNo === void 0) {
+    return { ok: false, reason: "not-a-claim", detail: "the edit names no line" };
+  }
+  const idx = lineNo - 1;
+  const prevLine = prevLines[idx];
+  const nextLine = nextLines[idx];
+  if (prevLine === void 0 || nextLine === void 0) {
+    return { ok: false, reason: "not-a-claim", detail: `line ${lineNo} is not in the document` };
+  }
+  if (prevLine === nextLine) {
+    return { ok: false, reason: "not-a-claim", detail: `line ${lineNo} is unchanged \u2014 this is a no-op, not a correction` };
+  }
+  const claim = parseBodyStateClaimLine(prevLine);
+  if (claim === null) {
+    return {
+      ok: false,
+      reason: "not-a-claim",
+      detail: `line ${lineNo} carries no pipeline-state claim (${JSON.stringify(prevLine.slice(0, 80))}) \u2014 the exception covers a body line that falsely states the card's own state, and this line states none`
+    };
+  }
+  const verdict = bodyClaimVerdict(claim, column);
+  if (verdict === "agrees") {
+    return {
+      ok: false,
+      reason: "agrees",
+      detail: `the claim "${claim}" AGREES with \`column: ${column}\` \u2014 it is a redundant second copy, not a false one, and rule 12's exception is for a contradiction`
+    };
+  }
+  if (verdict === "unprovable") {
+    return {
+      ok: false,
+      reason: "unprovable",
+      detail: `the claim "${claim}" cannot be MACHINE-VERIFIABLY proven false against \`column: ${column}\` \u2014 it names no pipeline position the vocabulary knows, so a tool cannot prove the contradiction (a human's word is not a proof)`
+    };
+  }
+  if (nextLine.trim() !== "") {
+    const nextClaim = parseBodyStateClaimLine(nextLine);
+    if (nextClaim === null) {
+      return {
+        ok: false,
+        reason: "not-a-claim",
+        detail: `the replacement is arbitrary prose (${JSON.stringify(nextLine.slice(0, 80))}) \u2014 the exception permits REMOVING the false line or CORRECTING it to a claim that agrees with \`column: ${column}\`, and nothing else`
+      };
+    }
+    if (bodyClaimVerdict(nextClaim, column) !== "agrees") {
+      return {
+        ok: false,
+        reason: "not-a-claim",
+        detail: `the replacement claims "${nextClaim}", which does not AGREE with \`column: ${column}\` \u2014 the exception permits removing the false line or correcting it to the true position, and nothing else`
+      };
+    }
+  }
+  return { ok: true, claim, lineIndex: idx };
+}
+function archivedEditRefusal(verdict, column) {
+  const frozen = "the card is in design/archived/ \u2014 archived cards are immutable, definitive history (TRDD-MQE5D28T D8)";
+  if (verdict.reason === "not-a-claim") {
+    return `refusing the edit: ${frozen}. The ONE exception IND rule 12 allows is removing (or correcting) a body line that FALSELY and MACHINE-VERIFIABLY contradicts the card's \`column:\` \u2014 and this edit does not qualify: ${verdict.detail}. To be permitted it would have to touch exactly ONE body line carrying a pipeline-state claim whose leading clause names a pipeline position that DIFFERS from \`column: ${column}\`, and replace it either with nothing (a removal) or with a claim that AGREES with that column.`;
+  }
+  return `refusing the edit: ${frozen}, with ONE exception: a body line that FALSELY and MACHINE-VERIFIABLY contradicts \`column: ${column}\` may be removed or corrected. This edit targets a pipeline-state claim, but it does not qualify: ${verdict.detail}. The check the tool performs is mechanical: the claim's leading clause must name a pipeline position the TRDD vocabulary KNOWS (the ratified column set, or the v1 \`status:\` map), and that position must DIFFER from the card's \`column:\`. A claim that merely disagrees in wording, adds context, or names an action rather than a pipeline position cannot be proven false by a machine, so it is not removable.`;
+}
+function recordOnlyRefusal(field) {
+  return `${field}: is written only by the create/approve code paths, never by a generic field write`;
+}
+function protectedFieldViolations(prev, next, opts = {}) {
+  const before = prev ?? {};
+  const after = next ?? {};
+  const bad = [];
+  for (const field of WRITE_ONCE_FIELDS) {
+    const was = before[field] ?? "";
+    if (!was || (after[field] ?? "") === was) continue;
+    if (field === "created-by" && opts.identityMigration) continue;
+    bad.push(`${field}: is write-once \u2014 it was ${JSON.stringify(was)} and may not be changed or removed`);
+  }
+  for (const field of RECORD_ONLY_FIELDS) {
+    if ((after[field] ?? "") !== (before[field] ?? "")) {
+      bad.push(recordOnlyRefusal(field));
+    }
+  }
+  return bad;
+}
+function candidateFrontmatter(lines) {
+  if ((lines[0] ?? "").trim() !== "---") return null;
+  const fm = {};
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (line.trim() === "---") return fm;
+    const m = line.match(/^([A-Za-z][A-Za-z0-9_-]*):\s?(.*)$/);
+    if (m) fm[m[1]] = m[2].trim();
+  }
+  return null;
+}
+function validateTrddCandidate(fm, zone) {
+  if (fm === null) return ["no frontmatter block \u2014 a TRDD without frontmatter is invisible to every board query"];
+  const bad = [];
+  const has = (k) => typeof fm[k] === "string" && fm[k] !== "";
+  const column = fm["column"] ?? "";
+  if (!column) {
+    bad.push("no `column:` \u2014 the board has no state to place this card in");
+  } else if (!VALID_COLUMNS.includes(column)) {
+    bad.push(
+      `column ${JSON.stringify(column)} is not one of the ratified values (${VALID_COLUMNS.join(" ")})`
+    );
+  } else {
+    const want = expectedZone(column, fm);
+    if (want && want !== zone) {
+      bad.push(
+        `column '${column}' belongs in design/${want}/ but this file is in design/${zone}/ \u2014 move it with \`trddgrep move\`, which does the column edit and the \`git mv\` as one operation`
+      );
+    }
+  }
+  if (has("status") && isPipelineStateValue(fm["status"])) {
+    bad.push(
+      `status: may not hold the pipeline value ${JSON.stringify(fm["status"])} \u2014 pipeline state lives in a TRDD's column:, never in status:`
+    );
+  } else if (has("status")) {
+    const status = fm["status"];
+    if (!TRDD_STATUSES.includes(status)) {
+      bad.push(`status ${JSON.stringify(status)} is not a life stage (${TRDD_STATUSES.join(" ")})`);
+    } else if (status !== statusForZone(zone)) {
+      const home = TRDD_ZONES.find((z) => statusForZone(z) === status);
+      bad.push(`status '${status}' belongs in design/${home}/ but this file is in design/${zone}/`);
+    }
+  }
+  if (has("trdd-id") && !ID_RE.test(fm["trdd-id"])) {
+    bad.push(
+      `trdd-id ${JSON.stringify(fm["trdd-id"])} is not 8-char UPPERCASE base36 \u2014 uppercase is load-bearing: macOS and Windows filenames are case-insensitive, so a lowercase id can fold onto an existing one`
+    );
+  }
+  if (has("title") && fm["title"].includes(":")) {
+    bad.push("title contains a colon \u2014 it breaks grep-first flow-style frontmatter parsing");
+  }
+  for (const field of ["created", "updated", "approval-datetime"]) {
+    if (has(field) && !ISO_OFFSET_RE.test(fm[field])) {
+      bad.push(
+        `${field}: ${JSON.stringify(fm[field])} is not ISO 8601 with a local offset (YYYY-MM-DDTHH:MM:SS\xB1HHMM) \u2014 a bare or \`Z\` stamp sorts the board wrong`
+      );
+    }
+  }
+  if (has("blocked-by")) {
+    const decisionViolation = decisionBlockerViolation("blocked-by", fm["blocked-by"]);
+    if (decisionViolation) bad.push(decisionViolation);
+  }
+  if (has("min-approval-requirement") && !Object.hasOwn(AUTHORITY_RANK, fm["min-approval-requirement"])) {
+    bad.push(
+      `min-approval-requirement ${JSON.stringify(fm["min-approval-requirement"])} is not a governance title (${Object.keys(AUTHORITY_RANK).join(" ")})`
+    );
+  }
+  return bad;
+}
+function introducedViolations(prev, next, zone, opts = {}) {
+  const before = new Set(validateTrddCandidate(prev, zone));
+  return [
+    ...validateTrddCandidate(next, zone).filter((v) => !before.has(v)),
+    ...protectedFieldViolations(prev, next, opts)
+  ];
+}
+var WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, ISO_OFFSET_RE, ID_RE;
+var init_trdd_candidate = __esm({
+  "src/lib/pillar/trdd-candidate.ts"() {
+    init_trdd_vocabulary();
+    init_trdd_body();
+    init_kinds();
+    WRITE_ONCE_FIELDS = ["created-by", "created"];
+    RECORD_ONLY_FIELDS = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "verdict-token", "approval-token", "mandate-token"];
+    ISO_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/;
+    ID_RE = /^[A-Z0-9]{8}$/;
+  }
+});
+
+// src/lib/pillar/edit-guard.ts
+import fs4 from "fs";
+import path5 from "path";
+function prrdParts(id) {
+  const m = /^([GS])(\d+)\.(\d+)$/.exec(id);
+  if (!m) return null;
+  return { letter: m[1], number: Number(m[2]), version: Number(m[3]) };
+}
+function frontmatterEnd(lines) {
+  if (lines[0] !== "---") return null;
+  for (let i = 1; i < lines.length; i++) {
+    if (lines[i] === "---") return i + 1;
+  }
+  return null;
+}
+function declIdReader(kind) {
+  if (kind.source.mode !== "per-line") return () => null;
+  const { declarationRe, idFromMatch } = kind.source;
+  return (line) => {
+    if (line === void 0) return null;
+    const m = declarationRe.exec(line);
+    return m ? idFromMatch(m) : null;
+  };
+}
+function prrdNumberLines(kind, lines) {
+  const declIdAt = declIdReader(kind);
+  const byNumber = /* @__PURE__ */ new Map();
+  for (let i = 0; i < lines.length; i++) {
+    const id = declIdAt(lines[i]);
+    const p = id ? prrdParts(id) : null;
+    if (!p) continue;
+    const list = byNumber.get(p.number) ?? [];
+    list.push(i + 1);
+    byNumber.set(p.number, list);
+  }
+  return byNumber;
+}
+function specIdLines(kind, lines) {
+  const declIdAt = declIdReader(kind);
+  const prefer = kind.source.mode === "per-line" ? kind.source.preferDeclaration : void 0;
+  const byId = /* @__PURE__ */ new Map();
+  for (let i = 0; i < lines.length; i++) {
+    const id = declIdAt(lines[i]);
+    if (!id) continue;
+    const key = kind.normalizeId(id);
+    const list = byId.get(key) ?? [];
+    list.push({ line: i + 1, preferred: prefer ? prefer.test(lines[i]) : false });
+    byId.set(key, list);
+  }
+  return byId;
+}
+function pickedLine(matches) {
+  if (!matches.length) return null;
+  return (matches.find((m) => m.preferred) ?? matches[0]).line;
+}
+function specDupOffenders(matches) {
+  const preferred = matches.filter((m) => m.preferred);
+  if (preferred.length > 1) {
+    return { offenders: preferred.slice(1).map((m) => m.line), reason: "duplicate" };
+  }
+  if (preferred.length === 0 && matches.length > 1) {
+    return { offenders: matches.slice(1).map((m) => m.line), reason: "ambiguous" };
+  }
+  return null;
+}
+function statusTokenViolation(value) {
+  if (!/^[a-z][a-z0-9-]*$/.test(value)) {
+    return `status: must be a bare kebab-case token, got ${JSON.stringify(value)}`;
+  }
+  if (isPipelineStateValue(value)) {
+    return `status: may not hold the pipeline value ${JSON.stringify(value)} \u2014 pipeline state lives in a TRDD's column:, never in a spec's status:`;
+  }
+  return null;
+}
+function pillarPreWriteCheck(kind, opts) {
+  if (kind.source.mode === "per-document") return perDocumentCheck(kind, opts);
+  if (kind.source.mode !== "per-line") return () => {
+  };
+  const declIdAt = declIdReader(kind);
+  const declRe = kind.source.declarationRe;
+  const ruleTextOf = (line) => (line ?? "").replace(declRe, "");
+  return ({ prevLines, nextLines, changedLines }) => {
+    const violations = [];
+    for (const lineNo of changedLines) {
+      const prev = prevLines[lineNo - 1];
+      const next = nextLines[lineNo - 1];
+      const prevId = declIdAt(prev);
+      const nextId = declIdAt(next);
+      if (kind.name === "prrd") {
+        if (nextId) {
+          const parts = prrdParts(nextId);
+          if (!parts) {
+            violations.push(`line ${lineNo}: rule id ${JSON.stringify(nextId)} does not parse as [GS]<n>.<v>`);
+            continue;
+          }
+          const declLines = prrdNumberLines(kind, nextLines).get(parts.number) ?? [];
+          if (declLines.length > 1) {
+            violations.push(
+              `line ${lineNo}: rule number ${parts.number} would be declared ${declLines.length} times (lines ${declLines.join(", ")}) \u2014 numbers are globally unique across G and S`
+            );
+          }
+          if (prevId) {
+            const prevParts = prrdParts(prevId);
+            if (prevParts) {
+              if (prevParts.number !== parts.number) {
+                violations.push(
+                  `line ${lineNo}: the rule NUMBER is immutable (${prevId} -> ${nextId}) \u2014 numbers are never rewritten or reused; add a new rule and retire the old one instead`
+                );
+              } else if (parts.version < prevParts.version) {
+                violations.push(
+                  `line ${lineNo}: the version moves forward only (${prevId} -> ${nextId})`
+                );
+              } else if (parts.version === prevParts.version && ruleTextOf(prev) !== ruleTextOf(next)) {
+                violations.push(
+                  `line ${lineNo}: rule ${nextId}'s TEXT changed but its version did not \u2014 bump it to ${parts.letter}${parts.number}.${parts.version + 1}. A citation pinned as \`PRRD ${nextId}\` must never resolve to different text than it did when it was pinned.`
+                );
+              }
+            }
+          }
+        } else if (prevId && PRRD_LOOSE_RE.test(next)) {
+          violations.push(
+            `line ${lineNo}: this line declared rule ${prevId}, and its replacement still looks like a rule bullet but no longer parses as \`- **[GS]<n>.<v>** \u2014 \u2026\` \u2014 a malformed id would make the rule silently vanish from the corpus. Fix the id, or rewrite the line to plain prose if the removal is deliberate.`
+          );
+        }
+      }
+      if (kind.name === "spec") {
+        const nextById = specIdLines(kind, nextLines);
+        const prevById = specIdLines(kind, prevLines);
+        if (nextId) {
+          const key = kind.normalizeId(nextId);
+          const isDeclNext = pickedLine(nextById.get(key) ?? []) === lineNo;
+          if (prevId && kind.normalizeId(prevId) !== key) {
+            const wasDecl = pickedLine(prevById.get(kind.normalizeId(prevId)) ?? []) === lineNo;
+            if (wasDecl) {
+              violations.push(
+                `line ${lineNo}: clause ids are stable (${prevId} -> ${nextId}) \u2014 a rename dangles every citation of ${prevId}. Do renames as a deliberate corpus-wide change verified by \`yarn pillars:lint\`, not a line edit.`
+              );
+            }
+          }
+          const dup = specDupOffenders(nextById.get(key) ?? []);
+          if (dup && (isDeclNext || dup.offenders.includes(lineNo))) {
+            violations.push(
+              dup.reason === "duplicate" ? `line ${lineNo}: clause ${nextId} would carry TWO bold-named declarations in this document (offending line(s): ${dup.offenders.join(", ")}) \u2014 already declared at line ${pickedLine(nextById.get(key) ?? [])}` : `line ${lineNo}: clause ${nextId} would match the declaration grammar on multiple lines with NONE carrying the bold-named form \u2014 ambiguous which is the declaration (lines ${(nextById.get(key) ?? []).map((m) => m.line).join(", ")})`
+            );
+          }
+          if (isDeclNext && (!prevId || kind.normalizeId(prevId) !== key)) {
+            const clash = opts.corpusRecords.find(
+              (r) => path5.resolve(r.filePath) !== path5.resolve(opts.filePath) && kind.normalizeId(r.id) === key
+            );
+            if (clash) {
+              violations.push(
+                `line ${lineNo}: clause ${nextId} is already declared in ${path5.basename(clash.filePath)}:${clash.line ?? "-"}`
+              );
+            }
+          }
+        } else if (prevId && SPEC_LOOSE_RE.test(next)) {
+          const wasDecl = pickedLine(prevById.get(kind.normalizeId(prevId)) ?? []) === lineNo;
+          if (wasDecl) {
+            violations.push(
+              `line ${lineNo}: this line declared clause ${prevId}, and its replacement still opens with a backtick token but no longer parses as a clause declaration \u2014 a malformed id would make the clause silently vanish from the corpus.`
+            );
+          }
+        }
+        const fmEnd = frontmatterEnd(nextLines);
+        if (fmEnd !== null && lineNo > 1 && lineNo < fmEnd) {
+          const m = /^status:\s*(.*)$/.exec(next);
+          if (m) {
+            const bad = statusTokenViolation(m[1].trim());
+            if (bad) violations.push(`line ${lineNo}: ${bad}`);
+          }
+        }
+      }
+    }
+    if (violations.length) {
+      throw new GuardedEditError(
+        `illegal ${kind.label} edit \u2014 refused before writing:
+  ` + violations.join("\n  ")
+      );
+    }
+  };
+}
+function perDocumentCheck(kind, opts) {
+  if (kind.name !== "trdd") return () => {
+  };
+  const parent = path5.basename(path5.dirname(opts.filePath));
+  const zone = TRDD_ZONES.includes(parent) ? parent : null;
+  if (zone === "archived") {
+    return ({ prevLines, nextLines, changedLines }) => {
+      const column = candidateFrontmatter(prevLines)?.["column"] ?? "";
+      const verdict = archivedCorrectionVerdict(prevLines, nextLines, changedLines, column);
+      if (verdict.ok) return;
+      throw new GuardedEditError(archivedEditRefusal(verdict, column));
+    };
+  }
+  return ({ prevLines, nextLines }) => {
+    const violations = zone ? introducedViolations(
+      candidateFrontmatter(prevLines),
+      candidateFrontmatter(nextLines),
+      zone
+    ) : validateTrddCandidate(candidateFrontmatter(nextLines), "tasks").filter(
+      (v) => !v.includes("belongs in design/")
+    );
+    if (violations.length) {
+      throw new GuardedEditError(
+        `refusing the edit \u2014 it would introduce ${violations.length} frontmatter violation(s):
+` + violations.map((v) => `  \u2022 ${v}`).join("\n")
+      );
+    }
+  };
+}
+function lintPillarLines(kind, lines, opts) {
+  if (kind.source.mode !== "per-line") return [];
+  const declIdAt = declIdReader(kind);
+  const findings = [];
+  const at = (line, message) => findings.push({ filePath: opts.filePath, line, message });
+  if (kind.name === "prrd") {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!declIdAt(line) && PRRD_NEAR_MISS_STATIC_RE.test(line)) {
+        at(i + 1, `malformed rule declaration \u2014 a digit-bearing bold bullet that does not parse as \`- **[GS]<n>.<v>** \u2014 \u2026\``);
+      }
+    }
+    for (const [number, declLines] of prrdNumberLines(kind, lines)) {
+      for (const dup of declLines.slice(1)) {
+        at(dup, `rule number ${number} already declared at line ${declLines[0]} \u2014 numbers are globally unique across G and S`);
+      }
+    }
+  }
+  if (kind.name === "spec") {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!declIdAt(line) && SPEC_NEAR_MISS_STATIC_RE.test(line)) {
+        at(i + 1, `malformed clause declaration \u2014 a backtick token shaped like a clause id that does not parse as one`);
+      }
+    }
+    const byId = specIdLines(kind, lines);
+    for (const [id, matches] of byId) {
+      const dup = specDupOffenders(matches);
+      if (dup) {
+        for (const offender of dup.offenders) {
+          at(
+            offender,
+            dup.reason === "duplicate" ? `clause ${id} already declared at line ${pickedLine(matches)}` : `clause ${id} matches the declaration grammar on multiple lines with none carrying the bold-named form \u2014 ambiguous which is the declaration (first at line ${matches[0].line})`
+          );
+        }
+      }
+      const clash = opts.corpusRecords.find(
+        (r) => path5.resolve(r.filePath) !== path5.resolve(opts.filePath) && kind.normalizeId(r.id) === id
+      );
+      if (clash) {
+        at(pickedLine(matches), `clause ${id} is also declared in ${path5.basename(clash.filePath)}:${clash.line ?? "-"}`);
+      }
+    }
+    const fmEnd = frontmatterEnd(lines);
+    if (fmEnd !== null) {
+      for (let i = 1; i < fmEnd - 1; i++) {
+        const m = /^status:\s*(.*)$/.exec(lines[i]);
+        if (!m) continue;
+        const bad = statusTokenViolation(m[1].trim());
+        if (bad) at(i + 1, bad);
+      }
+    }
+  }
+  return findings;
+}
+function lintPillarCorpus(root, kind) {
+  const corpusRecords = [...walkRecords(root, kind)];
+  const findings = [];
+  let documents = 0;
+  for (const doc of walkDocuments(root, kind)) {
+    documents++;
+    if (doc.parseError) {
+      findings.push({ filePath: doc.filePath, line: 1, message: `frontmatter does not parse: ${doc.parseError}` });
+    }
+    const raw = fs4.readFileSync(doc.filePath, "utf-8");
+    findings.push(...lintPillarLines(kind, raw.split("\n"), { filePath: doc.filePath, corpusRecords }));
+  }
+  return { documents, records: corpusRecords.length, findings };
+}
+var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE;
+var init_edit_guard = __esm({
+  "src/lib/pillar/edit-guard.ts"() {
+    init_store();
+    init_trdd_vocabulary();
+    init_kinds();
+    init_trdd_candidate();
+    GuardedEditError = class extends Error {
+      constructor(message) {
+        super(message);
+        this.name = "GuardedEditError";
+      }
+    };
+    PRRD_LOOSE_RE = /^\s*-\s+\*\*\S/;
+    SPEC_LOOSE_RE = /^`[^`]{1,32}`/;
+    PRRD_NEAR_MISS_STATIC_RE = /^\s*-\s+\*\*[^*\n]*\d[^*\n]*\*\*/;
+    SPEC_NEAR_MISS_STATIC_RE = /^`[A-Za-z0-9]{1,6}-[^`\n]*\d[^`\n]*`/;
+  }
+});
+
+// src/lib/ecosystem-constants.ts
+import { homedir } from "os";
+import { join as join3 } from "path";
+function getStateDir() {
+  return join3(homedir(), STATE_DIR_NAME);
+}
+function statePath(...segments) {
+  return join3(getStateDir(), ...segments);
+}
+var STATE_DIR_NAME, MARKETPLACE_REPO, ROLE_PLUGIN_MANAGER, ROLE_PLUGIN_COS, ROLE_PLUGIN_ARCHITECT, ROLE_PLUGIN_INTEGRATOR, ROLE_PLUGIN_ORCHESTRATOR, ROLE_PLUGIN_PROGRAMMER, ROLE_PLUGIN_MAINTAINER, ROLE_PLUGIN_AUTONOMOUS, ROLE_PLUGIN_ASSISTANT, ROLE_PLUGIN_MAIN_AGENTS, PLUGIN_COMPATIBLE_TITLES, MARKETPLACE_REPO_URL;
+var init_ecosystem_constants = __esm({
+  "src/lib/ecosystem-constants.ts"() {
+    STATE_DIR_NAME = ".aimaestro";
+    MARKETPLACE_REPO = "Emasoft/ai-maestro-plugins";
+    ROLE_PLUGIN_MANAGER = "ai-maestro-assistant-manager-agent";
+    ROLE_PLUGIN_COS = "ai-maestro-chief-of-staff";
+    ROLE_PLUGIN_ARCHITECT = "ai-maestro-architect-agent";
+    ROLE_PLUGIN_INTEGRATOR = "ai-maestro-integrator-agent";
+    ROLE_PLUGIN_ORCHESTRATOR = "ai-maestro-orchestrator-agent";
+    ROLE_PLUGIN_PROGRAMMER = "ai-maestro-programmer-agent";
+    ROLE_PLUGIN_MAINTAINER = "ai-maestro-maintainer-agent";
+    ROLE_PLUGIN_AUTONOMOUS = "ai-maestro-autonomous-agent";
+    ROLE_PLUGIN_ASSISTANT = "ai-maestro-assistant-role-agent";
+    ROLE_PLUGIN_MAIN_AGENTS = {
+      [ROLE_PLUGIN_MANAGER]: "amama-assistant-manager-main-agent",
+      [ROLE_PLUGIN_COS]: "ai-maestro-chief-of-staff-main-agent",
+      [ROLE_PLUGIN_ARCHITECT]: "ai-maestro-architect-agent-main-agent",
+      [ROLE_PLUGIN_INTEGRATOR]: "ai-maestro-integrator-agent-main-agent",
+      [ROLE_PLUGIN_ORCHESTRATOR]: "ai-maestro-orchestrator-agent-main-agent",
+      [ROLE_PLUGIN_PROGRAMMER]: "ai-maestro-programmer-agent-main-agent",
+      [ROLE_PLUGIN_MAINTAINER]: "ai-maestro-maintainer-agent-main-agent",
+      [ROLE_PLUGIN_AUTONOMOUS]: "ai-maestro-autonomous-agent-main-agent",
+      [ROLE_PLUGIN_ASSISTANT]: "ai-maestro-assistant-role-agent-main-agent"
+    };
+    PLUGIN_COMPATIBLE_TITLES = {
+      [ROLE_PLUGIN_MANAGER]: ["MANAGER"],
+      [ROLE_PLUGIN_COS]: ["CHIEF-OF-STAFF"],
+      [ROLE_PLUGIN_ARCHITECT]: ["ARCHITECT"],
+      [ROLE_PLUGIN_ORCHESTRATOR]: ["ORCHESTRATOR"],
+      [ROLE_PLUGIN_INTEGRATOR]: ["INTEGRATOR"],
+      [ROLE_PLUGIN_PROGRAMMER]: ["MEMBER"],
+      [ROLE_PLUGIN_MAINTAINER]: ["MAINTAINER"],
+      [ROLE_PLUGIN_AUTONOMOUS]: ["AUTONOMOUS"],
+      [ROLE_PLUGIN_ASSISTANT]: ["ASSISTANT"]
+    };
+    MARKETPLACE_REPO_URL = `https://github.com/${MARKETPLACE_REPO}`;
+  }
+});
+
+// src/lib/pillar/environment.ts
+var environment_exports = {};
+__export(environment_exports, {
+  resolvePillarEnvironment: () => resolvePillarEnvironment
+});
+import fs5 from "fs";
+import path6 from "path";
+function canonical(p) {
+  try {
+    return fs5.realpathSync.native(p);
+  } catch {
+    return path6.resolve(p);
+  }
+}
+function isUnder(child, parent) {
+  const c = canonical(child);
+  const p = canonical(parent);
+  return c === p || c.startsWith(p.endsWith(path6.sep) ? p : p + path6.sep);
+}
+function isPathologicalWorkdir(resolved) {
+  return resolved === path6.parse(resolved).root || resolved === canonical(process.env.HOME ?? "~");
+}
+function resolvePillarEnvironment(cwd = process.cwd()) {
+  const registryFile = statePath("agents", "registry.json");
+  if (!fs5.existsSync(registryFile)) {
+    return {
+      mode: "standalone",
+      reason: `no ai-maestro agent registry on this host (${registryFile})`
+    };
+  }
+  let rows;
+  try {
+    const parsed = JSON.parse(fs5.readFileSync(registryFile, "utf-8"));
+    if (!Array.isArray(parsed)) {
+      return { mode: "standalone", reason: `agent registry is not an array (${registryFile})` };
+    }
+    rows = parsed;
+  } catch (err) {
+    return {
+      mode: "standalone",
+      reason: `agent registry unreadable, treating as a plain project (${err.message})`
+    };
+  }
+  const resolvedCwd = canonical(cwd);
+  const candidates = rows.filter((r) => !r.deletedAt && typeof r.workingDirectory === "string" && r.workingDirectory).map((r) => ({ name: String(r.name ?? "(unnamed)"), workdir: canonical(r.workingDirectory) })).filter((r) => !isPathologicalWorkdir(r.workdir)).filter((r) => isUnder(resolvedCwd, r.workdir)).sort((a, b) => b.workdir.length - a.workdir.length);
+  const match = candidates[0];
+  if (!match) {
+    return {
+      mode: "standalone",
+      reason: `${resolvedCwd} is not the registered working directory of any live agent`
+    };
+  }
+  return {
+    mode: "agent",
+    agentName: match.name,
+    workdir: match.workdir,
+    reason: `registered working directory of agent "${match.name}" (${match.workdir})`
+  };
+}
+var init_environment = __esm({
+  "src/lib/pillar/environment.ts"() {
+    init_ecosystem_constants();
+  }
+});
+
+// src/lib/pillar/cli.ts
+var cli_exports = {};
+__export(cli_exports, {
+  UsageError: () => UsageError,
+  palette: () => palette,
+  parseEditFlags: () => parseEditFlags,
+  runPillarCli: () => runPillarCli,
+  runPillarEdit: () => runPillarEdit
+});
+import fs6 from "fs";
+import path7 from "path";
+function palette(useColour) {
+  const w = (code) => (s) => useColour ? `\x1B[${code}m${s}\x1B[0m` : s;
+  return { b: w("1"), d: w("2"), r: w("31"), g: w("32"), y: w("33"), c: w("36") };
+}
+function parseEditFlags(argv) {
+  const edits = [];
+  const rest = [];
+  let current = null;
+  const field = (flag) => flag === "--at-line" ? "line" : flag === "--expect" ? "expect" : flag === "--replace" ? "replace" : null;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--allow-empty-replace") {
+      if (!current || current.replace === void 0) {
+        const where = current ? ` \u2014 edit #${edits.length} has no --replace yet` : " \u2014 no edit has started yet (it must follow an edit's --replace)";
+        throw new UsageError(
+          `--allow-empty-replace must follow the --replace of the edit it applies to (it opts in only that edit)${where}`
+        );
+      }
+      if (current.allowEmptyReplace) {
+        throw new UsageError(`--allow-empty-replace given twice for edit #${edits.length}`);
+      }
+      current.allowEmptyReplace = true;
+      continue;
+    }
+    if (argv[i] === "--expect-blank") {
+      if (!current || current.line === void 0) {
+        const where = current ? ` \u2014 edit #${edits.length} has no --at-line yet` : " \u2014 no edit has started yet (it must follow an edit's --at-line)";
+        throw new UsageError(
+          `--expect-blank must follow the --at-line of the edit it applies to (it names THAT edit's comparand)${where}`
+        );
+      }
+      if (current.expectBlank) {
+        throw new UsageError(`--expect-blank given twice for edit #${edits.length}`);
+      }
+      current.expectBlank = true;
+      continue;
+    }
+    const key = field(argv[i]);
+    if (!key) {
+      rest.push(argv[i]);
+      continue;
+    }
+    if (!current || key === "line" || current[key] !== void 0) {
+      current = {};
+      edits.push(current);
+    }
+    const value = argv[++i];
+    if (value === void 0) throw new UsageError(`${argv[i - 1]} needs a value`);
+    if (key === "line") {
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < 1) {
+        throw new UsageError(`--at-line takes a positive integer, not ${JSON.stringify(value)}`);
+      }
+      current.line = n;
+    } else {
+      current[key] = value;
+    }
+  }
+  return { edits, rest };
+}
+function takeFlag(list, name) {
+  const i = list.indexOf(name);
+  if (i < 0) return [void 0, list];
+  const value = list[i + 1];
+  if (value === void 0) throw new UsageError(`${name} needs a value`);
+  return [value, [...list.slice(0, i), ...list.slice(i + 2)]];
+}
+async function runPillarCli(kind, argv) {
+  const C = palette(Boolean(process.stdout.isTTY) && !process.env.NO_COLOR);
+  const tool = `${kind.name}grep`;
+  const die = (msg, code) => {
+    console.error(`${tool}: ${msg}`);
+    process.exit(code);
+  };
+  try {
+    let rest = argv;
+    let designDirVal;
+    let limitVal;
+    [designDirVal, rest] = takeFlag(rest, "--design-dir");
+    [limitVal, rest] = takeFlag(rest, "--limit");
+    const porcelainIdx = rest.indexOf("--porcelain");
+    const porcelain = porcelainIdx !== -1;
+    if (porcelain) rest = [...rest.slice(0, porcelainIdx), ...rest.slice(porcelainIdx + 1)];
+    const found = designDirVal ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot();
+    const designDir = path7.resolve(designDirVal ?? found.designDir);
+    if (found.rule === "walk-up") {
+      console.error(`${tool}: corpus ${designDir} (found by walk-up from ${process.cwd()})`);
+    }
+    if (found.rule === "local-walk-up") {
+      console.error(`${tool}: corpus ${designDir} (found by walk-up from ${process.cwd()}, bounded at ${found.boundary})`);
+    }
+    const root = corpusRootFor(designDir, kind);
+    const limit = limitVal === void 0 ? 50 : Number(limitVal);
+    if (!Number.isInteger(limit) || limit < 0) {
+      throw new UsageError(`--limit takes a non-negative integer (0 = no limit), not ${JSON.stringify(limitVal)}`);
+    }
+    const { edits: rawEdits, rest: withUser } = parseEditFlags(rest);
+    const userAuthority = withUser.includes("--user");
+    const positional = withUser.filter((t) => t !== "--user");
+    const cmd = positional[0] ?? "list";
+    if (cmd !== "edit" && rawEdits.length > 0) {
+      const present = [
+        rawEdits.some((e) => e.line !== void 0) ? "--at-line" : null,
+        rawEdits.some((e) => e.expect !== void 0) ? "--expect" : null,
+        rawEdits.some((e) => e.replace !== void 0) ? "--replace" : null,
+        rawEdits.some((e) => e.expectBlank) ? "--expect-blank" : null
+      ].filter((f) => f !== null);
+      throw new UsageError(`${present.join("/")} apply only to \`edit\` (got them on \`${cmd}\`)`);
+    }
+    const arg = positional[1];
+    if (cmd === "help" || cmd === "--help" || cmd === "-h") {
+      printHelp(kind, C);
+      return process.exit(0);
+    }
+    if (cmd === "env") {
+      const { resolvePillarEnvironment: resolvePillarEnvironment2 } = await Promise.resolve().then(() => (init_environment(), environment_exports));
+      const env = resolvePillarEnvironment2();
+      console.log(`mode=${env.mode}`);
+      if (env.mode === "agent") {
+        console.log(`agent=${env.agentName}`);
+        console.log(`workdir=${env.workdir}`);
+      }
+      console.log(`reason=${env.reason}`);
+      console.log(`corpus=${root}`);
+      console.log(`corpus_rule=${found.rule}`);
+      return process.exit(0);
+    }
+    const unknown = positional.find((t) => t.startsWith("--"));
+    if (unknown) throw new UsageError(`unknown option ${unknown} \u2014 see \`${tool} help\``);
+    if (found.rule === "not-found" && !fs6.existsSync(root)) {
+      console.error(`${tool}: no design/ found from ${process.cwd()} up to git toplevel ${found.boundary}`);
+    }
+    if (found.rule === "local-scope") {
+      console.error(`${tool}: start ${process.cwd()} is under .claude/local (LOCAL scope); no walk-up to the project design/`);
+    }
+    if (found.rule === "local-scope" && found.boundary === null && (cmd === "edit" || cmd === "add")) {
+      process.exit(2);
+    }
+    assertCorpusRoot(root, kind);
+    switch (cmd) {
+      case "edit":
+        return await runPillarEdit(kind, root, arg, rawEdits, C, tool);
+      // TRDD-BL0W6LGY — the post-write half of the guard: the same predicate set
+      // (lib/pillar/edit-guard), run over the corpus at rest. `validate` is an
+      // alias so the three pillar tools share a verb name with trddgrep.
+      case "lint":
+      case "validate": {
+        const { documents, records, findings } = lintPillarCorpus(root, kind);
+        if (documents === 0) {
+          return die(`no ${kind.label} documents under ${root} \u2014 nothing was linted`, 2);
+        }
+        for (const f of findings) {
+          const where = `${path7.relative(root, f.filePath) || path7.basename(f.filePath)}:${f.line}`;
+          console.log(`${C.r("ERROR")} ${C.d(where.padEnd(28))} ${f.message}`);
+        }
+        if (findings.length) {
+          console.error(`${tool}: ${findings.length} finding(s) across ${documents} document(s)`);
+          return process.exit(1);
+        }
+        console.log(C.g(`${tool}: ${documents} document(s), ${records} record(s) \u2014 clean`));
+        return process.exit(0);
+      }
+      // ---- ADD a rule. The verb the measured workaround makes necessary (TRDD-I8UC56GZ).
+      //
+      // A PRRD rule CAN be appended with `edit` today, but only by anchoring on a NON-RULE
+      // line: anchoring on the last rule — the obvious choice — is REFUSED, because
+      // replacing a rule line with itself-plus-a-new-rule reads to the gate as that rule's
+      // TEXT changing without a version bump. Measured. So the workaround exists, is
+      // proxy-shaped, and its most natural form is a trap.
+      //
+      // PRRD ONLY, and specgrep is not missing anything: a SPEC clause id encodes a FAMILY
+      // the author chooses (`3P-KAN-06`), so there is no next id to mint — and appending a
+      // clause off a CLAUSE anchor was measured to SUCCEED there, because SPEC's guard is
+      // clause-id stability and it has no version-bump clause. The trap is PRRD's alone.
+      case "add": {
+        if (kind.name !== "prrd") {
+          return die(
+            `${tool} has no \`add\`: a ${kind.label} id encodes a family the author chooses, so there is no next id to mint. Append with \`${tool} edit <id> --at-line N --expect <line> --replace <line + the new one>\``,
+            2
+          );
+        }
+        const tier = positional[1];
+        const text = positional.slice(2).join(" ").trim();
+        if (tier !== "golden" && tier !== "silver") {
+          throw new UsageError(`add needs a tier \u2014 \`${tool} add golden|silver "<rule text>"\``);
+        }
+        if (!text) throw new UsageError(`add needs the rule text \u2014 \`${tool} add ${tier} "<rule text>"\``);
+        if (/[\r\n\u0000-\u001f]/.test(text)) {
+          return die("the rule text must be ONE line \u2014 the PRRD is a flat bullet list and a newline would split the rule in two", 2);
+        }
+        if (tier === "golden" && !userAuthority) {
+          return die(
+            "golden rules are USER-only \u2014 not even the MANAGER may add one. Re-run with `--user` if you ARE the user at the keyboard; an agent files a proposal instead.",
+            2
+          );
+        }
+        const recs = [...walkRecords(root, kind)];
+        if (recs.length === 0) return die(`no ${kind.label} records under ${root} \u2014 refusing to guess where a rule goes`, 2);
+        let maxNumber = 0;
+        let anchor = null;
+        for (const r of recs) {
+          const m = /^([GS])(\d+)\.(\d+)$/.exec(r.id);
+          if (!m) continue;
+          maxNumber = Math.max(maxNumber, Number(m[2]));
+          if (r.line !== null && (anchor === null || (anchor.line ?? 0) < r.line)) anchor = r;
+        }
+        if (!anchor) return die(`no parseable ${kind.label} rule to compute the next number from`, 2);
+        const docLines = fs6.readFileSync(anchor.filePath, "utf-8").split("\n");
+        const wanted = tier === "golden" ? /GOLDEN/i : /SILVER/i;
+        const headingIdx = docLines.findIndex((l) => /^##\s/.test(l) && wanted.test(l));
+        if (headingIdx < 0) {
+          return die(`no \`## \u2026 ${tier.toUpperCase()} \u2026\` section heading in ${path7.basename(anchor.filePath)} \u2014 refusing to guess where a ${tier} rule goes`, 2);
+        }
+        let boundary = -1;
+        for (let i = headingIdx + 1; i < docLines.length; i++) {
+          if (/^---\s*$/.test(docLines[i]) || /^##\s/.test(docLines[i])) {
+            boundary = i;
+            break;
+          }
+        }
+        if (boundary < 0) {
+          return die(
+            `the ${tier.toUpperCase()} section runs to end-of-file with no trailing \`---\` or following heading, so there is no non-declaration line to anchor on \u2014 add a section divider and re-run`,
+            2
+          );
+        }
+        const newId = `${tier === "golden" ? "G" : "S"}${maxNumber + 1}.1`;
+        const newLine = `- **${newId}** \u2014 ${text}`;
+        const boundaryText = docLines[boundary];
+        await replaceAtLines(
+          anchor.filePath,
+          // Prepend INTO the section, ahead of its boundary: the rule lands after the
+          // section's existing content, with a blank line separating it from the divider.
+          [{ line: boundary + 1, expect: boundaryText, replace: `${newLine}
+
+${boundaryText}` }],
+          {
+            lockKey: documentLockKeyFor(root, kind, anchor),
+            preWriteCheck: pillarPreWriteCheck(kind, { filePath: anchor.filePath, corpusRecords: recs })
+          }
+        );
+        console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path7.relative(root, anchor.filePath) || path7.basename(anchor.filePath)} (line ${boundary + 1})`));
+        console.log(C.d(`  ${newLine}`));
+        return process.exit(0);
+      }
+      case "show": {
+        if (!arg) throw new UsageError(`show needs an id \u2014 try \`${tool} list\``);
+        const rec = findRecord(root, kind, arg);
+        if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1);
+        if (porcelain) {
+          console.log(porcelainLine(rec));
+        } else {
+          printRecord(rec, root, C);
+        }
+        return process.exit(0);
+      }
+      case "list": {
+        const all = [...walkRecords(root, kind)];
+        if (all.length === 0) return die(`no ${kind.label} records under ${root}`, 1);
+        printRecords(all, limit, root, C, tool, porcelain);
+        return process.exit(0);
+      }
+      default: {
+        const pattern = positional.join(" ");
+        const hits = search([...walkRecords(root, kind)], pattern, kind);
+        if (hits.length === 0) {
+          return die(`no ${kind.label} record matches ${JSON.stringify(pattern)}`, 1);
+        }
+        printRecords(hits, limit, root, C, tool, porcelain);
+        return process.exit(0);
+      }
+    }
+  } catch (err) {
+    if (err instanceof StaleDocumentError) {
+      console.error(`STALE ${tool}: ${err.message}`);
+      process.exit(2);
+    }
+    if (err instanceof GuardedEditError) {
+      console.error(`BLOCKED ${tool}: ${err.message}`);
+      process.exit(2);
+    }
+    console.error(`${tool}: could not run \u2014 ${err?.message ?? err}`);
+    if (process.env.TRDD_DEBUG) console.error(err?.stack ?? "");
+    process.exit(2);
+  }
+}
+async function runPillarEdit(kind, root, id, rawEdits, C, tool) {
+  if (!id) throw new UsageError(`edit needs an id \u2014 \`${tool} edit <id> --expect X --replace Y\``);
+  if (rawEdits.length === 0) {
+    throw new UsageError(`edit needs at least one --expect/--replace pair (see \`${tool} help\`)`);
+  }
+  const rec = findRecord(root, kind, id);
+  if (!rec) {
+    console.error(`${tool}: no ${kind.label} record ${JSON.stringify(id)} under ${root}`);
+    return process.exit(1);
+  }
+  const edits = rawEdits.map((e, i) => {
+    const line = e.line ?? rec.line ?? void 0;
+    if (line === void 0) {
+      throw new UsageError(`edit #${i + 1} needs --at-line (a ${kind.label} record spans the whole document)`);
+    }
+    if (e.expect === void 0 && !e.expectBlank) {
+      throw new UsageError(
+        `edit #${i + 1} is missing --expect (or --expect-blank, for a line that carries no content)`
+      );
+    }
+    if (e.replace === void 0) throw new UsageError(`edit #${i + 1} is missing --replace`);
+    if (e.expectBlank) {
+      if (e.replace !== "") {
+        throw new UsageError(
+          `edit #${i + 1} uses --expect-blank, which only DELETES a line; it cannot replace it. To REPLACE a line, read it and pass its text as --expect.`
+        );
+      }
+      if (!e.allowEmptyReplace) {
+        throw new UsageError(
+          `edit #${i + 1} uses --expect-blank with an empty --replace, which DELETES the line. An empty value is what a failed command substitution produces, so it is refused unless you pass --allow-empty-replace on that edit`
+        );
+      }
+      return { line, expect: "", replace: "", expectBlank: true };
+    }
+    if (e.replace.length === 0 && !e.allowEmptyReplace) {
+      throw new UsageError(
+        `edit #${i + 1} has an empty --replace, which deletes the matched text. An empty value is what a failed command substitution produces, so it is refused unless you pass --allow-empty-replace on that edit`
+      );
+    }
+    return { line, expect: e.expect, replace: e.replace };
+  });
+  const result = await replaceAtLines(rec.filePath, edits, {
+    lockKey: documentLockKeyFor(root, kind, rec),
+    // TRDD-2R34M8FA — the grammar gate, judged inside the lock on the exact bytes
+    // that would land (rule-id grammar, tier-wide number uniqueness, forward-only
+    // versions, stable clause ids, status: legality). A refusal exits 2 as
+    // `BLOCKED`, which — unlike `STALE` — does NOT mean re-read and retry: the
+    // edit itself is illegal and will refuse identically on every retry.
+    preWriteCheck: pillarPreWriteCheck(kind, {
+      filePath: rec.filePath,
+      corpusRecords: [...walkRecords(root, kind)]
+    })
+  });
+  console.log(C.g(`edited ${path7.relative(root, result.path) || path7.basename(result.path)}`));
+  console.log(result.diff);
+  return process.exit(0);
+}
+function search(all, pattern, kind) {
+  if (!pattern) return all;
+  const needle = pattern.toLowerCase();
+  const wantId = kind.normalizeId(pattern);
+  const scored = [];
+  for (const rec of all) {
+    const id = kind.normalizeId(rec.id);
+    let score = 0;
+    if (id === wantId) score = 3;
+    else if (id.includes(wantId) && wantId) score = 2;
+    else if (rec.text.toLowerCase().includes(needle)) score = 1;
+    if (score) scored.push({ rec, score });
+  }
+  return scored.sort((a, b) => b.score - a.score).map((s) => s.rec);
+}
+function porcelainLine(rec) {
+  return [rec.filePath, rec.id, rec.line ?? "", rec.zone].join("	");
+}
+function printRecords(recs, limit, root, C, tool, porcelain = false) {
+  const shown = limit === 0 ? recs : recs.slice(0, limit);
+  for (const rec of shown) {
+    if (porcelain) {
+      console.log(porcelainLine(rec));
+      continue;
+    }
+    const where = `${path7.relative(root, rec.filePath) || path7.basename(rec.filePath)}:${rec.line ?? "-"}`;
+    console.log(`${C.c(rec.id.padEnd(10))} ${C.d(where.padEnd(28))} ${rec.text.trim()}`);
+  }
+  if (limit > 0 && recs.length > limit) {
+    const note = `  \u2026 +${recs.length - limit} more not shown (${tool} --limit 0)`;
+    if (porcelain) console.error(note);
+    else console.log(C.y(`  \u2026 +${recs.length - limit} more not shown`) + C.d(` (${tool} --limit 0)`));
+  }
+}
+function printRecord(rec, root, C) {
+  console.log(C.b(rec.id));
+  console.log(C.d(`${path7.relative(root, rec.filePath) || path7.basename(rec.filePath)}:${rec.line ?? "-"}`));
+  console.log("");
+  console.log(rec.text);
+}
+function printHelp(kind, C) {
+  const t = `${kind.name}grep`;
+  console.log(`
+${C.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
+
+  ${C.y("MANDATORY \u2014 PRRD G12.1 (GOLDEN).")} Every write to a ${kind.label} goes through this
+  tool. Hand edits (an editor, sed, a heredoc, a redirection) are forbidden \u2014 they
+  bypass the document lock, the staleness guard and the pre-write field gate. If a
+  verb you need is MISSING, FILE that as a TRDD; do not work around it. The sibling
+  tools are trddgrep, prrdgrep and specgrep.
+
+  ${C.c(`${t}`)}                      every ${kind.label} record
+  ${C.c(`${t} show <id>`)}            one record, with where it lives
+  ${C.c(`${t} <pattern>`)}            ranked search over id and text
+
+  ${C.c("--porcelain")}           machine-readable: one record per line, TAB-separated
+      fields, in this order (additive-only contract): path (absolute) \xB7 id \xB7
+      line (empty when per-document) \xB7 zone. No prose on stdout; a capped
+      listing says so on stderr. Exit codes unchanged: 0 match \xB7 1 none \xB7 2
+      could-not-run.
+
+  ${C.c(`${t} edit <id> --expect X --replace Y`)}
+  ${C.c(`${t} edit <id> --at-line N --expect X --replace Y`)}
+      AT LINE N, REPLACE X WITH Y \u2014 under the document's lock. If X is not at
+      line N the document changed since you read it and the edit is BLOCKED.
+      Omit --at-line to target the record's own declaration line.
+      Repeat the triple for a batch; a batch is ALL-OR-NOTHING.
+      An empty --replace is refused (a failed $(...) yields one); to delete the matched text
+      on purpose, put --allow-empty-replace after THAT edit's --replace (before the next edit
+      opens). It takes no value.
+      A BLANK line has no text to match, so --expect cannot name it; --expect-blank
+      names that comparand instead (the line must carry NO CONTENT) and DELETES the
+      line, leaving the document shorter rather than leaving an empty line behind.
+      It takes no value, follows THAT edit's --at-line, and needs --allow-empty-replace
+      on the same edit.
+
+  ${C.c(`${t} lint`)}                 grammar + uniqueness over the whole corpus
+      (alias: validate) \u2014 the same predicates the edit gate enforces pre-write.
+      0 clean \xB7 1 findings \xB7 2 could not run (an EMPTY corpus is a 2, not a clean).
+
+  ${C.c(`${t} env`)}                  which corpus this is, and why
+  ${C.d("  --design-dir <p>       point at another project")}
+  ${C.d("  --limit N              cap list/search output (0 = no limit)")}
+
+${C.d("exit: 0 answered \xB7 1 nothing matched \xB7 2 could not run (a stale edit prints STALE \u2014")}
+${C.d("      re-read and retry; an illegal edit prints BLOCKED \u2014 retrying refuses identically)")}
+`);
+}
+var UsageError;
+var init_cli = __esm({
+  "src/lib/pillar/cli.ts"() {
+    init_kinds();
+    init_design_root();
+    init_store();
+    init_edit();
+    init_edit_guard();
+    UsageError = class extends Error {
+    };
+  }
+});
+
+// src/scripts/specgrep.mjs
+var { SPEC_KIND: SPEC_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
+var { runPillarCli: runPillarCli2 } = await Promise.resolve().then(() => (init_cli(), cli_exports));
+await runPillarCli2(SPEC_KIND2, process.argv.slice(2));
+/*! Bundled license information:
+
+is-extendable/index.js:
+  (*!
+   * is-extendable <https://github.com/jonschlinkert/is-extendable>
+   *
+   * Copyright (c) 2015, Jon Schlinkert.
+   * Licensed under the MIT License.
+   *)
+
+strip-bom-string/index.js:
+  (*!
+   * strip-bom-string <https://github.com/jonschlinkert/strip-bom-string>
+   *
+   * Copyright (c) 2015, 2017, Jon Schlinkert.
+   * Released under the MIT License.
+   *)
+*/
