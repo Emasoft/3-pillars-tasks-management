@@ -36,5 +36,23 @@ NODE="$(pick_node)" || {
   echo "$TOOL: needs Node 22-25 (better-sqlite3 native build range); none found. Install one, e.g. 'brew install node@22' or 'nvm install 22'." >&2
   exit 2
 }
+# Claude Code documents CLAUDE_PLUGIN_DATA for hooks/MCP only, NOT for bin/ commands run from the
+# Bash tool, so it is usually unset here while ensure-deps.sh (a hook) installed better-sqlite3 into
+# the data dir. Derive that dir from our own resolved path: an installed plugin lives at
+# ~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/bin/<tool> and its data dir is
+# ~/.claude/plugins/data/<plugin>-<marketplace> (id "<plugin>@<marketplace>" with every char outside
+# [A-Za-z0-9_-] replaced by "-"). A dev checkout does not match that layout: use <root>/.deps, the
+# same fallback as ensure-deps.sh.
+if [ -z "${CLAUDE_PLUGIN_DATA:-}" ]; then
+  case "$PLUGIN_ROOT" in
+    */plugins/cache/*/*/*)
+      rel="${PLUGIN_ROOT#*/plugins/cache/}"
+      IFS=/ read -r mkt plug ver extra <<< "$rel"
+      if [ -n "$mkt" ] && [ -n "$plug" ] && [ -n "$ver" ] && [ -z "$extra" ]; then
+        id="$(printf '%s' "$plug@$mkt" | tr -c 'A-Za-z0-9_\n-' '-')"
+        CLAUDE_PLUGIN_DATA="${PLUGIN_ROOT%%/plugins/cache/*}/plugins/data/$id"
+      fi ;;
+  esac
+fi
 export NODE_PATH="${CLAUDE_PLUGIN_DATA:-$PLUGIN_ROOT/.deps}/node_modules${NODE_PATH:+:$NODE_PATH}"
 exec "$NODE" "$PLUGIN_ROOT/dist/$TOOL.mjs" "$@"
