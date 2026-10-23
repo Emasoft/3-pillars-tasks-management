@@ -26,6 +26,7 @@
 
 import path from 'path'
 import { corpusIdentity } from '../corpus-identity'
+import { userDesignRoot } from './user-design-root'
 
 export type PillarName = 'trdd' | 'prrd' | 'spec'
 
@@ -358,46 +359,14 @@ export type CorpusScope = 'project' | 'local' | 'user'
  * the work that will create such callers has not landed. Its docstring was wrong three
  * times running, in the same direction, which is evidence of an unsettled contract
  * rather than a careless author — the shape of a user corpus is a decision that belongs
- * with groups (ai-maestro#164), not ahead of them. The KNOWLEDGE it carried survives as
- * isUserCorpusPath below, which is pure and which the scope classifier actually uses.
+ * with groups (ai-maestro#164), not ahead of them. User scope is classified by identity
+ * against userDesignRoot() in scopeOfDesignDir, not by a path-segment shape.
  * Re-introduce the throw in the commit that adds the first real `scope: 'user'` caller,
  * where it can be tested against a path something reaches.
  */
 export function corpusRootFor(designDir: string, kind: PillarKind, scope: CorpusScope = 'project'): string {
   const base = scope === 'local' ? path.join(path.dirname(designDir), '.claude', 'local', 'design') : designDir
   return path.join(base, kind.corpusSubdir)
-}
-
-/** The path segment that marks a cross-project (user-scope) corpus. */
-export const USER_SCOPE_SEGMENT = 'cross-projects-coordination'
-
-/**
- * Is this path a cross-project (user-scope) corpus?
- *
- * PURE and I/O-FREE, deliberately. The tempting move is to route this through the
- * Step-0b corpus-identity helper so a symlinked corpus resolves to its true path — but
- * that helper answers "are these two paths the SAME corpus?", an identity question, and
- * it realpaths to do so. This is a CLASSIFICATION question, answerable from structure
- * alone. Using the identity helper here would drag `fs` into the pillar layer's most
- * depended-on module and make the verdict depend on whether the path exists yet, which
- * is non-determinism for free: a brand-new group's first card would classify one way
- * and every later call the other. Symlink-vs-realpath belongs at the WRITE site, which
- * already touches the filesystem and already handles ENOENT.
- */
-export function isUserCorpusPath(p: string): boolean {
-  const segs = path.resolve(p).split(path.sep)
-  const i = segs.indexOf(USER_SCOPE_SEGMENT)
-  // SHAPE, not mere presence: the segment alone names the groups CONTAINER, and a
-  // container is not a corpus — minting there files cards one level above every group.
-  //
-  // The search starts at i + 2, not i + 1, and the difference is a real hole rather
-  // than pedantry: from i + 1 a group literally NAMED 'design' satisfies the test at
-  // <container>/design, which is container-plus-group with no corpus under it. A test
-  // using a group called 'g' cannot see that, which is why the case is pinned below.
-  //
-  // 'design' is not required at a FIXED offset, because a group name is not established
-  // to be a single path segment — the registry's validator constrains only character 0.
-  return i >= 0 && segs.indexOf('design', i + 2) !== -1
 }
 
 
@@ -420,6 +389,19 @@ export function isUserCorpusPath(p: string): boolean {
  * function exists to prevent, across the entire population rather than at the edges.
  * Both stay until the migration has run and the old layout is empty.
  *
+ * USER is classified by IDENTITY, first: the path equals (or lies inside) the root
+ * userDesignRoot() resolves (PILLARS_USER_DESIGN_DIR, else the janitor DATA design dir,
+ * else <home>/.claude/3-pillars/design; env and home are read there, not here). WHY
+ * identity: the real USER root has no path-segment shape. The old
+ * 'cross-projects-coordination' segment convention never matched it, so every
+ * 'scope: user' card in the real root classified 'project' and the
+ * SCOPE-CONTRADICTS-PATH lint flagged it (ai-maestro plan defect b).
+ *
+ * Containment edge: a path below the USER root counts as user only when the relative
+ * path holds NO 'design' segment, so a corpus nested under it (<userRoot>/sub/design)
+ * keeps its own classification. A card FILE path under the root (trdd-doctor passes
+ * one) is user.
+ *
  * 'project' is the FALLBACK, deliberately, and it cannot be otherwise: project scope
  * has no distinguishing shape. It is the COMPLEMENT of the other two, and the rule
  * states that an absent scope means project. So this cannot 'fail closed' on an
@@ -436,7 +418,14 @@ export function scopeOfDesignDir(designDir: string): CorpusScope {
   // back to the resolved path when the target does not exist, so a first mint into a
   // fresh corpus still works.
   const real = corpusIdentity(designDir)
-  if (isUserCorpusPath(real)) return 'user'
+  // Tested BEFORE the two local layouts: the USER root may sit under a path that also
+  // contains .claude/..., and user must win. Containment (not just equality) because
+  // trdd-doctor passes a CARD FILE path, not a root.
+  const rel = path.relative(corpusIdentity(userDesignRoot()), real)
+  // A 'design' segment below the root means a corpus nested under it (<userRoot>/sub/design):
+  // that is its own corpus and is classified on its own shape, not swallowed as user.
+  // Not startsWith('..'): a directory literally named '..foo' inside the USER root is legitimate (same rule as design-root.ts).
+  if (rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel) && !rel.split(path.sep).includes('design'))) return 'user'
   const segs = real.split(path.sep)
   for (let i = 0; i + 3 <= segs.length; i++) {
     if (segs[i] === '.claude' && segs[i + 1] === 'local' && segs[i + 2] === 'design') return 'local'
