@@ -7597,7 +7597,11 @@ function openIndex(file, opts = {}) {
   const indexDir = path10.dirname(file);
   fs8.mkdirSync(indexDir, { recursive: true });
   const ignoreFile = path10.join(indexDir, ".gitignore");
-  if (!fs8.existsSync(ignoreFile)) fs8.writeFileSync(ignoreFile, "*\n");
+  try {
+    fs8.writeFileSync(ignoreFile, "*\n", { flag: "wx" });
+  } catch (err) {
+    if (err.code !== "EEXIST") throw err;
+  }
   const depth = opts.verify ?? "structural";
   const busyMs = opts.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS;
   const attempt = () => {
@@ -16430,7 +16434,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("             HAZARD: other processes with the index open can corrupt the rebuilt index (a connection held on the")}
   ${C.d("             old index can unlink the rebuilt index -wal and -shm by path when it closes). First stop or rebuild any")}
   ${C.d("             ai-maestro server running an older bundle (yarn build, then pm2 restart).")}
-  ${C.d("  --all      every index on this host, detect-only (the server sweeps this 6-hourly)")}
+  ${C.d("  --all      this corpus's index dir plus the USER index dir, detect-only (the server sweeps this 6-hourly)")}
 
   ${C.d("Exit: 0 clean \xB7 1 findings \xB7 2 THE CHECK COULD NOT RUN. 2 outranks 1 \u2014 grep's own")}
   ${C.d('precedence. So never write `trddgrep validate || \u2026`: that collapses "found')}

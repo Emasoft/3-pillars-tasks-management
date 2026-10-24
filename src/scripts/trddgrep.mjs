@@ -1835,7 +1835,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('             HAZARD: other processes with the index open can corrupt the rebuilt index (a connection held on the')}
   ${C.d('             old index can unlink the rebuilt index -wal and -shm by path when it closes). First stop or rebuild any')}
   ${C.d('             ai-maestro server running an older bundle (yarn build, then pm2 restart).')}
-  ${C.d('  --all      every index on this host, detect-only (the server sweeps this 6-hourly)')}
+  ${C.d('  --all      this corpus\'s index dir plus the USER index dir, detect-only (the server sweeps this 6-hourly)')}
 
   ${C.d('Exit: 0 clean · 1 findings · 2 THE CHECK COULD NOT RUN. 2 outranks 1 — grep\'s own')}
   ${C.d('precedence. So never write `trddgrep validate || …`: that collapses "found')}

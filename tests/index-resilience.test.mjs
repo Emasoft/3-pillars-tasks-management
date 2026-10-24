@@ -1,0 +1,75 @@
+// C1 follow-ups (TRDD-G8X0AJ8X): index-dir failure handling (plan DD4), a missing design dir, and two spellings of one project.
+// Runs the BUILT CLI (dist/trddgrep.mjs) under a Node 22-25. No Node 22-25 => FAIL loudly, never skip.
+import { test, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const CLI = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const NODE = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' }).stdout.trim()
+let T
+
+function put(designDir, id) {
+  const dir = path.join(designDir, 'tasks')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, `TRDD-20261023_130000+0200-${id}-probe.md`), [
+    '---', `trdd-id: ${id}`, 'title: resilience probe', 'column: backburner',
+    'created: 2026-10-23T13:00:00+0200', 'updated: 2026-10-23T13:00:00+0200',
+    'current-owner: main', 'assignee: main', 'task-type: feature',
+    'min-approval-requirement: none', 'parent-trdd: null', 'npt: []', 'eht: []',
+    'blocked-by: []', 'implementation-commits: []', 'created-by: main', '---', '', `# TRDD-${id} probe`, '',
+  ].join('\n'))
+}
+function cli(args) {
+  return spawnSync(NODE, [CLI, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: T, PILLARS_USER_DESIGN_DIR: path.join(T, 'user', 'design'), NO_COLOR: '1' },
+  })
+}
+
+beforeEach(() => {
+  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'index-resilience-')))
+})
+afterEach(() => {
+  // chmod back so the cleanup can descend into the directory a test made unwritable.
+  const locked = path.join(T, 'proj', '.claude', 'local')
+  if (fs.existsSync(locked)) fs.chmodSync(locked, 0o700)
+  fs.rmSync(T, { recursive: true, force: true })
+})
+
+test('an unwritable index dir prints one loud stderr warning and the board answers from the walk', () => {
+  put(path.join(T, 'proj', 'design'), 'EEEE5555')
+  const local = path.join(T, 'proj', '.claude', 'local')
+  fs.mkdirSync(local, { recursive: true })
+  fs.chmodSync(local, 0o500)
+  const r = cli(['--design-dir', path.join(T, 'proj', 'design'), 'board'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /EEEE5555/)
+  assert.equal(r.stderr.match(/the index could not answer/g)?.length, 1, r.stderr)
+  assert.match(r.stderr, /falling back to the corpus walk/)
+  assert.match(r.stderr, /EACCES/)
+})
+
+test('a design dir that does not exist exits 2 with the corpus-not-found message and no stack trace', () => {
+  const r = cli(['--design-dir', path.join(T, 'proj', 'design'), 'board'])
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /no TRDD corpus at/)
+  assert.doesNotMatch(r.stderr, /    at /)
+})
+
+test('two spellings of one project (symlinked parent) share exactly one index file', () => {
+  put(path.join(T, 'proj', 'design'), 'FFFF6666')
+  fs.symlinkSync(T, path.join(T, 'alias'))
+  for (const root of [T, path.join(T, 'alias')]) {
+    const r = cli(['--design-dir', path.join(root, 'proj', 'design'), 'board'])
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.doesNotMatch(r.stderr, /could not answer/)
+  }
+  const dir = path.join(T, 'proj', '.claude', 'local', 'pillar-index')
+  assert.equal(fs.readdirSync(dir).filter((f) => f.endsWith('.sqlite')).length, 1, fs.readdirSync(dir).join(','))
+})

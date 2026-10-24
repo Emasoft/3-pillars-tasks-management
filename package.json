@@ -9,8 +9,8 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node scripts/build.mjs && node --test tests/",
-    "typecheck": "node scripts/typecheck.mjs"
+    "test": "bash -c '. scripts/find-node.sh && N=$(pick_node) && \"$N\" scripts/build.mjs && \"$N\" --test tests/*.test.mjs'",
+    "typecheck": "bash -c '. scripts/find-node.sh && N=$(pick_node) && \"$N\" scripts/typecheck.mjs'"
   },
   "dependencies": {
     "better-sqlite3": "12.11.1"

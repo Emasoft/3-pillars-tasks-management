@@ -929,7 +929,14 @@ export function openIndex(file: string, opts: OpenOptions = {}): Database.Databa
   // untracked index, so the ignore file lands first. '*' also ignores this .gitignore itself. Only ever written inside
   // the pillar-index folder this tool owns, never in the project or its .claude/.
   const ignoreFile = path.join(indexDir, '.gitignore')
-  if (!fs.existsSync(ignoreFile)) fs.writeFileSync(ignoreFile, '*\n')
+  // WHY flag 'wx' (create-exclusive): no check-then-write race between two processes opening the same index, and an
+  // existing .gitignore (possibly user-edited) is never clobbered. EEXIST is the normal second-open case; any other
+  // error (EACCES, ENOSPC...) must surface, so the caller's loud fallback reports it instead of a silent unignored index.
+  try {
+    fs.writeFileSync(ignoreFile, '*\n', { flag: 'wx' })
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+  }
 
   const depth = opts.verify ?? 'structural'
   const busyMs = opts.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS

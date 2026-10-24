@@ -381,13 +381,11 @@ export function corpusRootFor(designDir: string, kind: PillarKind, scope: Corpus
  * <cwd>/design, before any call reaches here. Handing it a project design dir and
  * expecting 'local' back is a category error.
  *
- * TWO LOCAL LAYOUTS are recognised, and this is not future-proofing. The
- * post-migration root is <project-root>/.claude/local/design (ai-maestro#163); the
- * CURRENT root, holding all 22 local cards on this host today, is
- * <home>/.claude/projects/<slug>/design. Recognising only the first would classify
- * every existing local card as 'project' — writing the precise false claim this
+ * TWO LOCAL LAYOUTS are recognised, and this is not future-proofing. LOCAL cards live in
+ * <home>/.claude/projects/<slug>/design (the real root, holding all 22 local cards on this host today). The in-tree
+ * <project-root>/.claude/local/design branch (ai-maestro#163) is kept until card TRDD-SQG3WBX8 removes it. Recognising
+ * only the first would classify every existing local card as 'project' — writing the precise false claim this
  * function exists to prevent, across the entire population rather than at the edges.
- * Both stay until the migration has run and the old layout is empty.
  *
  * USER is classified by IDENTITY, first: the path equals (or lies inside) the root
  * userDesignRoot() resolves (PILLARS_USER_DESIGN_DIR, else the janitor DATA design dir,
