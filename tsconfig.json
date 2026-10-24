@@ -4,7 +4,9 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "allowJs": true,
-    "baseUrl": ".",
+    "types": ["node"],
+    "noEmit": true,
     "paths": { "@/*": ["./src/*"] }
-  }
+  },
+  "include": ["src/**/*"]
 }
