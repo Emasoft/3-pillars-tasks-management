@@ -57,6 +57,10 @@ var init_corpus_identity = __esm({
 });
 
 // src/lib/pillar/user-design-root.ts
+var user_design_root_exports = {};
+__export(user_design_root_exports, {
+  userDesignRoot: () => userDesignRoot
+});
 import fs2 from "fs";
 import os from "os";
 import path2 from "path";
@@ -113,9 +117,9 @@ function corpusRootFor(designDir2, kind, scope = "project") {
   const base = scope === "local" ? path3.join(path3.dirname(designDir2), ".claude", "local", "design") : designDir2;
   return path3.join(base, kind.corpusSubdir);
 }
-function scopeOfDesignDir(designDir2) {
+function scopeOfDesignDir(designDir2, env = process.env, home) {
   const real = corpusIdentity(designDir2);
-  const rel = path3.relative(corpusIdentity(userDesignRoot()), real);
+  const rel = path3.relative(corpusIdentity(userDesignRoot(env, home)), real);
   if (rel === "" || rel !== ".." && !rel.startsWith(".." + path3.sep) && !path3.isAbsolute(rel) && !rel.split(path3.sep).includes("design")) return "user";
   const segs = real.split(path3.sep);
   for (let i = 0; i + 3 <= segs.length; i++) {
@@ -7228,25 +7232,20 @@ var init_design_root = __esm({
 // src/lib/pillar/state-dir.ts
 var state_dir_exports = {};
 __export(state_dir_exports, {
-  pillarIndexDir: () => pillarIndexDir
+  pillarIndexDirFor: () => pillarIndexDirFor
 });
 import os2 from "os";
 import path9 from "path";
-import { statSync } from "fs";
-function pillarIndexDir(env = process.env, home = os2.homedir()) {
-  if (env.AIM_PILLAR_INDEX_DIR) return indexDirOverride("AIM_PILLAR_INDEX_DIR", env.AIM_PILLAR_INDEX_DIR);
-  if (env.PILLARS_INDEX_DIR) return indexDirOverride("PILLARS_INDEX_DIR", env.PILLARS_INDEX_DIR);
-  const aimDir = path9.join(home, ".aimaestro");
-  if (statSync(aimDir, { throwIfNoEntry: false })?.isDirectory()) return path9.join(aimDir, "pillar-index");
-  const cacheRoot = env.XDG_CACHE_HOME && path9.isAbsolute(env.XDG_CACHE_HOME) ? env.XDG_CACHE_HOME : path9.join(home, ".cache");
-  return path9.join(cacheRoot, "3-pillars", "pillar-index");
-}
-function indexDirOverride(name, value) {
-  if (!path9.isAbsolute(value)) throw new Error(`${name} must be an absolute path, got "${value}"`);
-  return path9.resolve(value);
+function pillarIndexDirFor(designDir2, env = process.env, home = os2.homedir()) {
+  const scope = scopeOfDesignDir(designDir2, env, home);
+  if (scope === "user") return path9.join(home, ".claude", "3-pillars", "pillar-index");
+  if (scope === "project") return path9.join(path9.dirname(corpusIdentity(designDir2)), ".claude", "local", "pillar-index");
+  throw new Error(`the LOCAL index location is pending (TRDD-G8X0AJ8X LOCAL branch is on hold; LOCAL cards live in the ~/.claude/projects/<slug>/design directory): ${designDir2}`);
 }
 var init_state_dir = __esm({
   "src/lib/pillar/state-dir.ts"() {
+    init_corpus_identity();
+    init_kinds();
   }
 });
 
@@ -7595,7 +7594,10 @@ function openIndex(file, opts = {}) {
     });
     opts._takeoverAfterDelete?.();
   }
-  fs8.mkdirSync(path10.dirname(file), { recursive: true });
+  const indexDir = path10.dirname(file);
+  fs8.mkdirSync(indexDir, { recursive: true });
+  const ignoreFile = path10.join(indexDir, ".gitignore");
+  if (!fs8.existsSync(ignoreFile)) fs8.writeFileSync(ignoreFile, "*\n");
   const depth = opts.verify ?? "structural";
   const busyMs = opts.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS;
   const attempt = () => {
@@ -7981,7 +7983,7 @@ function cardsFromIndex(db, kindName = TRDD_KIND.name) {
   }));
 }
 function loadTrddGraphViaIndex(designDir2) {
-  const file = indexPath(pillarIndexDir(), corpusKeyFor(designDir2));
+  const file = indexPath(pillarIndexDirFor(designDir2), corpusKeyFor(designDir2));
   const db = openIndex(file);
   try {
     syncIndex(db, designDir2, TRDD_KIND);
@@ -7991,7 +7993,7 @@ function loadTrddGraphViaIndex(designDir2) {
   }
 }
 function danglingTrddRefs(designDir2) {
-  const file = indexPath(pillarIndexDir(), corpusKeyFor(designDir2));
+  const file = indexPath(pillarIndexDirFor(designDir2), corpusKeyFor(designDir2));
   const db = openIndex(file);
   try {
     syncIndex(db, designDir2, TRDD_KIND);
@@ -8096,8 +8098,8 @@ function recordDamageIfNew(v, now) {
   recordHeal(ledger, { at: now(), reason: SWEEP_LEDGER_REASON, faults });
   return true;
 }
-function runIndexVerifySweep(opts = {}) {
-  const dir = opts.dir ?? pillarIndexDir();
+function runIndexVerifySweep(opts) {
+  const dir = opts.dir;
   const now = opts.now ?? (() => (/* @__PURE__ */ new Date()).toISOString());
   const verify = opts.verify ?? verifyIndexFile;
   const verdicts = [];
@@ -8115,7 +8117,7 @@ function runIndexVerifySweep(opts = {}) {
   }
   return { dir, verdicts, recorded };
 }
-function runIndexVerifyTick(opts = {}) {
+function runIndexVerifyTick(opts) {
   const log = opts.log ?? ((m) => console.warn(m));
   try {
     const r = runIndexVerifySweep(opts);
@@ -8157,7 +8159,7 @@ function runIndexVerifyTick(opts = {}) {
     return null;
   }
 }
-function startPillarIndexVerifyWatchdog(opts = {}) {
+function startPillarIndexVerifyWatchdog(opts) {
   const intervalMs = opts.intervalMs ?? DEFAULT_INTERVAL_MS;
   if (!intervalMs || intervalMs <= 0) return null;
   const delayMs = opts.initialDelayMs ?? DEFAULT_INITIAL_DELAY_MS;
@@ -8179,7 +8181,6 @@ var VERIFY_BUSY_TIMEOUT_MS, SWEEP_LEDGER_REASON, DEFAULT_INTERVAL_MS, DEFAULT_IN
 var init_index_verify = __esm({
   "src/lib/pillar/index-verify.ts"() {
     init_sqlite_loader();
-    init_state_dir();
     init_index_db();
     VERIFY_BUSY_TIMEOUT_MS = 250;
     SWEEP_LEDGER_REASON = "scheduled full verify found damage (NOT repaired \u2014 the sweep cannot rebuild)";
@@ -15753,7 +15754,17 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
       return why ? `${base} \u2014 ${why}` : base;
     };
     if (all) {
-      const r = mod.runIndexVerifySweep();
+      const { pillarIndexDirFor: pillarIndexDirFor3 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
+      const { userDesignRoot: userDesignRoot2 } = await Promise.resolve().then(() => (init_user_design_root(), user_design_root_exports));
+      let dirs;
+      try {
+        dirs = [.../* @__PURE__ */ new Set([pillarIndexDirFor3(designDir), pillarIndexDirFor3(userDesignRoot2())])];
+      } catch (err) {
+        console.error(`trddgrep: ${err?.message ?? err}`);
+        process2.exit(2);
+      }
+      const rs = dirs.map((dir) => mod.runIndexVerifySweep({ dir }));
+      const r = { dir: dirs.join(", "), verdicts: rs.flatMap((x) => x.verdicts), recorded: rs.flatMap((x) => x.recorded) };
       if (r.verdicts.length === 0) {
         console.log(C.d(`
 no index files under ${r.dir} \u2014 nothing has been indexed on this host yet
@@ -15775,8 +15786,14 @@ ${r.verdicts.length} index(es) under ${r.dir}
       process2.exit(worst);
     }
     const { indexPath: indexPath2, corpusKeyFor: corpusKeyFor2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
-    const { pillarIndexDir: pillarIndexDir2 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
-    const file = indexPath2(pillarIndexDir2(), corpusKeyFor2(designDir));
+    const { pillarIndexDirFor: pillarIndexDirFor2 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
+    let file;
+    try {
+      file = indexPath2(pillarIndexDirFor2(designDir), corpusKeyFor2(designDir));
+    } catch (err) {
+      console.error(`trddgrep: ${err?.message ?? err}`);
+      process2.exit(2);
+    }
     const fsm = await import("fs");
     if (!fsm.existsSync(file)) {
       if (!repair) {

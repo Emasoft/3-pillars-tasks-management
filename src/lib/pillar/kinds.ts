@@ -409,7 +409,7 @@ export function corpusRootFor(designDir: string, kind: PillarKind, scope: Corpus
  * lint matters more than the writer: a field derived from the path and never compared
  * against it carries no information at all.
  */
-export function scopeOfDesignDir(designDir: string): CorpusScope {
+export function scopeOfDesignDir(designDir: string, env: Partial<NodeJS.ProcessEnv> = process.env, home?: string): CorpusScope {
   // ONE normalisation, HERE, because every caller persists this verdict. The classifier
   // was deliberately pure while its answer was computed and discarded; it now feeds both
   // the mint and the doctor's repair path, and two callers normalising differently is
@@ -421,7 +421,7 @@ export function scopeOfDesignDir(designDir: string): CorpusScope {
   // Tested BEFORE the two local layouts: the USER root may sit under a path that also
   // contains .claude/..., and user must win. Containment (not just equality) because
   // trdd-doctor passes a CARD FILE path, not a root.
-  const rel = path.relative(corpusIdentity(userDesignRoot()), real)
+  const rel = path.relative(corpusIdentity(userDesignRoot(env, home)), real)
   // A 'design' segment below the root means a corpus nested under it (<userRoot>/sub/design):
   // that is its own corpus and is classified on its own shape, not swallowed as user.
   // Not startsWith('..'): a directory literally named '..foo' inside the USER root is legitimate (same rule as design-root.ts).

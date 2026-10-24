@@ -36,7 +36,6 @@ import fs from 'fs'
 import path from 'path'
 import type Database from 'better-sqlite3'
 import { loadSqlite, SqliteUnavailableError } from './sqlite-loader'
-import { pillarIndexDir } from './state-dir'
 import {
   SCHEMA_VERSION,
   SCHEMA_DIGEST,
@@ -224,8 +223,8 @@ export function listIndexFiles(dir: string): string[] {
 }
 
 export interface SweepOptions {
-  /** Defaults to `pillarIndexDir()`. */
-  readonly dir?: string
+  /** The index directory to sweep (resolve it with `pillarIndexDirFor`). */
+  readonly dir: string
   readonly busyTimeoutMs?: number
   /** Injectable for tests. Defaults to `new Date().toISOString()`. */
   readonly now?: () => string
@@ -285,8 +284,8 @@ function recordDamageIfNew(v: IndexVerdict, now: () => string): boolean {
  * the other N. A failure to LIST the directory does propagate, because that is the
  * sweep itself being unable to run.
  */
-export function runIndexVerifySweep(opts: SweepOptions = {}): SweepResult {
-  const dir = opts.dir ?? pillarIndexDir()
+export function runIndexVerifySweep(opts: SweepOptions): SweepResult {
+  const dir = opts.dir
   const now = opts.now ?? (() => new Date().toISOString())
   const verify = opts.verify ?? verifyIndexFile
   const verdicts: IndexVerdict[] = []
@@ -370,7 +369,7 @@ const DEFAULT_INITIAL_DELAY_MS = (() => {
  * being reported per file: a skipped file is the expected outcome on a busy host, not a
  * finding.
  */
-export function runIndexVerifyTick(opts: VerifyWatchdogOptions = {}): SweepResult | null {
+export function runIndexVerifyTick(opts: VerifyWatchdogOptions): SweepResult | null {
   const log = opts.log ?? ((m: string) => console.warn(m))
   try {
     const r = runIndexVerifySweep(opts)
@@ -421,7 +420,7 @@ export function runIndexVerifyTick(opts: VerifyWatchdogOptions = {}): SweepResul
  * a corruption check must never be the reason a server will not shut down.
  */
 export function startPillarIndexVerifyWatchdog(
-  opts: VerifyWatchdogOptions = {},
+  opts: VerifyWatchdogOptions,
 ): (() => void) | null {
   const intervalMs = opts.intervalMs ?? DEFAULT_INTERVAL_MS
   if (!intervalMs || intervalMs <= 0) return null // 0 disables

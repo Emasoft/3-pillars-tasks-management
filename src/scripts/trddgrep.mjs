@@ -1027,7 +1027,19 @@ switch (cmd) {
     }
 
     if (all) {
-      const r = mod.runIndexVerifySweep()
+      // No registry yet (C2): sweep this corpus's index dir plus the USER one, deduped. A LOCAL corpus has no
+      // index location yet, so that resolver's throw is reported, not papered over.
+      const { pillarIndexDirFor } = await import('../lib/pillar/state-dir.ts')
+      const { userDesignRoot } = await import('../lib/pillar/user-design-root.ts')
+      let dirs
+      try {
+        dirs = [...new Set([pillarIndexDirFor(designDir), pillarIndexDirFor(userDesignRoot())])]
+      } catch (err) {
+        console.error(`trddgrep: ${err?.message ?? err}`)
+        process.exit(2)
+      }
+      const rs = dirs.map((dir) => mod.runIndexVerifySweep({ dir }))
+      const r = { dir: dirs.join(', '), verdicts: rs.flatMap((x) => x.verdicts), recorded: rs.flatMap((x) => x.recorded) }
       if (r.verdicts.length === 0) {
         console.log(C.d(`\nno index files under ${r.dir} — nothing has been indexed on this host yet\n`))
         break
@@ -1045,8 +1057,15 @@ switch (cmd) {
     }
 
     const { indexPath, corpusKeyFor } = await import('../lib/pillar/index-db.ts')
-    const { pillarIndexDir } = await import('../lib/pillar/state-dir.ts')
-    const file = indexPath(pillarIndexDir(), corpusKeyFor(designDir))
+    const { pillarIndexDirFor } = await import('../lib/pillar/state-dir.ts')
+    let file
+    try {
+      file = indexPath(pillarIndexDirFor(designDir), corpusKeyFor(designDir))
+    } catch (err) {
+      // pillarIndexDirFor throws for a LOCAL corpus (index location pending); report it like --all does, never crash with a stack.
+      console.error(`trddgrep: ${err?.message ?? err}`)
+      process.exit(2)
+    }
 
     // "No index yet" is the NORMAL state before the first index-backed query, not a fault.
     // Reporting it as unreadable (which is what `fileMustExist` produces) would make a

@@ -112,9 +112,9 @@ function corpusRootFor(designDir, kind, scope = "project") {
   const base = scope === "local" ? path3.join(path3.dirname(designDir), ".claude", "local", "design") : designDir;
   return path3.join(base, kind.corpusSubdir);
 }
-function scopeOfDesignDir(designDir) {
+function scopeOfDesignDir(designDir, env = process.env, home) {
   const real = corpusIdentity(designDir);
-  const rel = path3.relative(corpusIdentity(userDesignRoot()), real);
+  const rel = path3.relative(corpusIdentity(userDesignRoot(env, home)), real);
   if (rel === "" || rel !== ".." && !rel.startsWith(".." + path3.sep) && !path3.isAbsolute(rel) && !rel.split(path3.sep).includes("design")) return "user";
   const segs = real.split(path3.sep);
   for (let i = 0; i + 3 <= segs.length; i++) {

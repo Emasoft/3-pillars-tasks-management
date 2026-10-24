@@ -922,7 +922,14 @@ export function openIndex(file: string, opts: OpenOptions = {}): Database.Databa
     })
     opts._takeoverAfterDelete?.()
   }
-  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const indexDir = path.dirname(file)
+  fs.mkdirSync(indexDir, { recursive: true })
+  // WHY here and BEFORE new Database(file) creates anything: the index (plus its WAL/SHM and heal ledger) must never be
+  // committed, even in a repo that does not ignore .claude/local/. A crash between the two writes must not leave an
+  // untracked index, so the ignore file lands first. '*' also ignores this .gitignore itself. Only ever written inside
+  // the pillar-index folder this tool owns, never in the project or its .claude/.
+  const ignoreFile = path.join(indexDir, '.gitignore')
+  if (!fs.existsSync(ignoreFile)) fs.writeFileSync(ignoreFile, '*\n')
 
   const depth = opts.verify ?? 'structural'
   const busyMs = opts.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS
