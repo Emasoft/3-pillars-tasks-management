@@ -24,6 +24,7 @@
  * false positives, which is how a linter gets routed around.
  */
 
+import os from 'os'
 import path from 'path'
 import { corpusIdentity } from '../corpus-identity'
 import { userDesignRoot } from './user-design-root'
@@ -419,11 +420,18 @@ export function scopeOfDesignDir(designDir: string, env: Partial<NodeJS.ProcessE
   // Tested BEFORE the two local layouts: the USER root may sit under a path that also
   // contains .claude/..., and user must win. Containment (not just equality) because
   // trdd-doctor passes a CARD FILE path, not a root.
-  const rel = path.relative(corpusIdentity(userDesignRoot(env, home)), real)
+  // The default USER index home <home>/.claude/3-pillars/design is user on EVERY userDesignRoot() rung (DD3): rung (b)
+  // (the janitor DATA design/) and a PILLARS_USER_DESIGN_DIR override make userDesignRoot() point elsewhere, and without
+  // this second root that folder fell through to 'project' and got a PROJECT index and a .gitignore.
+  const userRoots = [userDesignRoot(env, home), path.join(home ?? os.homedir(), '.claude', '3-pillars', 'design')]
+  const isUser = userRoots.some((root) => {
+    const rel = path.relative(corpusIdentity(root), real)
+    return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel) && !rel.split(path.sep).includes('design'))
+  })
+  if (isUser) return 'user'
   // A 'design' segment below the root means a corpus nested under it (<userRoot>/sub/design):
   // that is its own corpus and is classified on its own shape, not swallowed as user.
   // Not startsWith('..'): a directory literally named '..foo' inside the USER root is legitimate (same rule as design-root.ts).
-  if (rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel) && !rel.split(path.sep).includes('design'))) return 'user'
   const segs = real.split(path.sep)
   for (let i = 0; i + 3 <= segs.length; i++) {
     if (segs[i] === '.claude' && segs[i + 1] === 'local' && segs[i + 2] === 'design') return 'local'

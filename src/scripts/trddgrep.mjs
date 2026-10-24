@@ -379,14 +379,15 @@ if (found.rule === 'local-scope' && found.boundary === null && (STRICT_PARSE_VER
 }
 if (cmd !== 'env') assertDesignDir(designDir)
 
-// Host corpus registry (TRDD-3Z8RW9PB, DD12). The first invocation that sees a corpus appends it; write verbs and
-// index-verify also mark registry corpora whose root vanished as missing; every other verb only reports them.
+// Host corpus registry (TRDD-3Z8RW9PB, supervisor rulings over DD12). The first non-env invocation that sees a corpus
+// appends it (corpus test + temp-root skip inside observeCorpus); ONLY index-verify marks or clears `missing`, and
+// prints the one warning at the transition. env and every other verb write nothing else to the registry.
 // The registry is a cache, so a failure here is ONE warning and the verb still runs.
-const REGISTRY_WRITE_VERBS = new Set([...STRICT_PARSE_VERBS, 'fix', 'index-verify'])
-if (!['help', '--help', '-h'].includes(cmd) && fs.existsSync(designDir)) {
+
+if (!['help', '--help', '-h', 'env'].includes(cmd) && fs.existsSync(designDir)) {
   try {
     const { observeCorpus } = await import('../lib/pillar/registry.ts')
-    for (const w of await observeCorpus(designDir, REGISTRY_WRITE_VERBS.has(cmd) ? 'write' : 'read')) console.error(`trddgrep: ${w}`)
+    for (const w of await observeCorpus(designDir, cmd === 'index-verify' ? 'verify' : 'first-sight')) console.error(`trddgrep: ${w}`)
   } catch (err) {
     console.error(`trddgrep: corpus registry not updated — ${err?.message ?? err}`)
   }
@@ -543,7 +544,12 @@ async function tryIndex() {
   if (noIndex) return null
   try {
     const { loadTrddGraphViaIndex } = await import('../lib/pillar/index-open.ts')
-    return loadTrddGraphViaIndex(designDir)
+    // The build decision (corpus test, ignore check, LOCAL build rule, DD2) comes first; 'none' answers from the walk.
+    const { resolveIndex } = await import('../lib/pillar/index-decision.ts')
+    const decision = resolveIndex(designDir, 'build')
+    if (decision.warning) console.error(`trddgrep: ${decision.warning}`)
+    if (decision.kind === 'none') return null
+    return loadTrddGraphViaIndex(decision.file, designDir)
   } catch (err) {
     console.error(`trddgrep: the index could not answer — ${err?.message ?? err}`)
     console.error('trddgrep: falling back to the corpus walk (--no-index skips this attempt)')
@@ -1048,6 +1054,8 @@ switch (cmd) {
       const { readRegistry } = await import('../lib/pillar/registry.ts')
       const reg = await readRegistry()
       if (!reg.ok) console.error(`trddgrep: corpus registry unreadable (${reg.error}) — sweeping this corpus and the USER one only`)
+      // Missing corpora stay LISTED (never dropped): their index is not swept, but the operator sees them.
+      if (reg.ok) for (const [k, e] of Object.entries(reg.corpora)) if (e.missing) console.log(C.y(`registry corpus ${k} is missing (since ${e.missing})`))
       let dirs
       try {
         // One index file per corpus; the sweep lists the design folder that holds it.
@@ -1099,6 +1107,14 @@ switch (cmd) {
     }
 
     if (repair) {
+      // Same build decision as every other opener (corpus test, ignore check, LOCAL build rule): --repair never builds an index the verbs would not.
+      const { resolveIndex } = await import('../lib/pillar/index-decision.ts')
+      const decision = resolveIndex(designDir, 'build')
+      if (decision.warning) console.error(`trddgrep: ${decision.warning}`)
+      if (decision.kind === 'none') {
+        console.error(`trddgrep: no index for this corpus (${decision.reason}); nothing to repair`)
+        process.exit(2)
+      }
       const { openIndex } = await import('../lib/pillar/index-db.ts')
       const { syncIndex } = await import('../lib/pillar/index-build.ts')
       const { TRDD_KIND } = await import('../lib/pillar/kinds.ts')
@@ -1759,6 +1775,10 @@ switch (cmd) {
     console.log(`reason=${env.reason}`)
     console.log(`corpus=${designDir}`)
     console.log(`corpus_rule=${found.rule}`)
+    // PREDICTS the index decision, never performs it: resolveIndex in 'predict' mode writes no index, no .gitignore, no folder.
+    const { resolveIndex } = await import('../lib/pillar/index-decision.ts')
+    const predicted = resolveIndex(designDir, 'predict')
+    console.log(predicted.kind === 'index' ? `index=${predicted.file}${predicted.note ? ` ${predicted.note}` : ''}` : `index=none ${predicted.reason}`)
     const { readRegistry, registryPath, registrySummary } = await import('../lib/pillar/registry.ts')
     const reg = await readRegistry()
     if (reg.ok) {

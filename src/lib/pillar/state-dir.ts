@@ -59,7 +59,7 @@ export function slugOf(p: string): string {
 }
 
 /** Same two LOCAL layouts, in the same precedence, as scopeOfDesignDir in kinds.ts. */
-function localLayout(p: string): { slugDir?: string; projectDir: string } | null {
+export function localLayout(p: string): { slugDir?: string; projectDir: string } | null {
   const segs = p.split(path.sep)
   for (let i = 0; i + 3 <= segs.length; i++) {
     if (segs[i] === '.claude' && segs[i + 1] === 'local' && segs[i + 2] === 'design') return { projectDir: segs.slice(0, i).join(path.sep) || path.sep }

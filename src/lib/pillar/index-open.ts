@@ -21,7 +21,7 @@
  * goal that was dropped, it is a goal that contradicts itself). A field the board
  * starts reading needs a migration, not a widened SELECT.
  */
-import { indexFileFor } from './state-dir'
+// The caller resolves the index file through resolveIndex (index-decision.ts): corpus test, ignore check, LOCAL build rule.
 import { BLOCKER_FIELDS } from '../trdd-graph'
 import { TRDD_KIND, TRDD_ZONES } from './kinds'
 import { openIndex } from './index-db'
@@ -128,8 +128,7 @@ export function cardsFromIndex(
  * not look the same from the outside. `busy` in particular must reach the WALK and not
  * a stale read: see `syncIndex`.
  */
-export function loadTrddGraphViaIndex(designDir: string): GraphCard[] {
-  const file = indexFileFor(designDir)
+export function loadTrddGraphViaIndex(file: string, designDir: string): GraphCard[] {
   const db = openIndex(file)
   try {
     syncIndex(db, designDir, TRDD_KIND)
@@ -160,8 +159,7 @@ export function loadTrddGraphViaIndex(designDir: string): GraphCard[] {
  * today (see `dag.ts` — SPECS→TRDD is structurally unexpressible), so there is no
  * second corpus to join yet.
  */
-export function danglingTrddRefs(designDir: string): DanglingRef[] {
-  const file = indexFileFor(designDir)
+export function danglingTrddRefs(file: string, designDir: string): DanglingRef[] {
   const db = openIndex(file)
   try {
     syncIndex(db, designDir, TRDD_KIND)

@@ -59,7 +59,8 @@ function projectRun() {
   return cli(['--design-dir', path.join(T, 'proj', 'design'), 'board'])
 }
 
-const IGNORE_LINES = ['*_index_3ps.db', '*_index_3ps.db-wal', '*_index_3ps.db-shm', '*_index_3ps.db-journal', '*_index_3ps.db.heal.json']
+// ONE line covers .db, -wal, -shm, -journal, .db.heal.json and .db.lock (plan DD2).
+const IGNORE_LINES = ['*_index_3ps.db*']
 const CARD_STATUS = '?? design/tasks/TRDD-20261023_130000+0200-AAAA1111-probe.md'
 
 test('project index lands in design/project_scope_index_3ps.db and is git-ignored', () => {
@@ -78,7 +79,7 @@ test('project index lands in design/project_scope_index_3ps.db and is git-ignore
   // The tool's own design/.gitignore is the one new untracked file; the index and its sidecars are not listed.
   const st = git('status', '--porcelain', '--untracked-files=all').stdout.trim().split('\n').sort()
   assert.deepEqual(st, ['?? design/.gitignore', CARD_STATUS], st.join('\n'))
-  for (const f of ['project_scope_index_3ps.db', 'project_scope_index_3ps.db-wal', 'project_scope_index_3ps.db-shm', 'project_scope_index_3ps.db-journal', 'project_scope_index_3ps.db.heal.json']) {
+  for (const f of ['project_scope_index_3ps.db', 'project_scope_index_3ps.db-wal', 'project_scope_index_3ps.db-shm', 'project_scope_index_3ps.db-journal', 'project_scope_index_3ps.db.heal.json', 'project_scope_index_3ps.db.lock']) {
     assert.equal(git('check-ignore', '-q', path.join('design', f)).status, 0, f)
   }
   assert.equal(fs.existsSync(path.join(T, 'proj', '.claude')), false, 'nothing may be created under the project .claude/')
@@ -98,7 +99,7 @@ test('an existing design/.gitignore keeps its content and only the missing lines
   put(dd, 'AAAA1111')
   fs.writeFileSync(path.join(dd, '.gitignore'), 'keep-me\n*_index_3ps.db')
   for (let i = 0; i < 2; i++) assert.equal(cli(['--design-dir', dd, 'board']).status, 0)
-  assert.deepEqual(fs.readFileSync(path.join(dd, '.gitignore'), 'utf8').split('\n'), ['keep-me', ...IGNORE_LINES, ''])
+  assert.deepEqual(fs.readFileSync(path.join(dd, '.gitignore'), 'utf8').split('\n'), ['keep-me', '*_index_3ps.db', ...IGNORE_LINES, ''])
 })
 
 test('lint and validate stay clean and unchanged with the index, its -wal/-shm and design/.gitignore present', () => {
@@ -191,7 +192,8 @@ test('LOCAL slug-layout corpus indexes into its own design folder, nowhere else'
   assert.match(v.stdout, /local_scope_index_3ps\.db/)
 })
 
-test('in-tree LOCAL corpus: the index follows slugOf of the AS-TYPED project path (two spellings, two slugs)', () => {
+
+test('in-tree LOCAL corpus (cards only in-tree): no index, no slug folder, exit 0, walk results, no warning', () => {
   const proj = path.join(T, 'proj')
   put(path.join(proj, '.claude', 'local', 'design'), 'DDDD4444')
   const link = path.join(T, 'link')
@@ -199,15 +201,13 @@ test('in-tree LOCAL corpus: the index follows slugOf of the AS-TYPED project pat
   for (const spelling of [proj, link]) {
     const r = cli(['--design-dir', path.join(spelling, '.claude', 'local', 'design'), 'board'])
     assert.equal(r.status, 0, r.stdout + r.stderr)
-    assert.doesNotMatch(r.stderr, /could not answer/)
-    assert.deepEqual(dbsIn(path.join(T, '.claude', 'projects', slugOf(spelling), 'design')), ['local_scope_index_3ps.db'], spelling)
+    assert.match(r.stdout, /DDDD4444/)
+    assert.equal(r.stderr, '', 'silent by design')
   }
-  assert.notEqual(slugOf(proj), slugOf(link))
-  assert.deepEqual(fs.readdirSync(path.join(T, '.claude', 'projects')).sort(), [slugOf(link), slugOf(proj)].sort())
+  assert.equal(fs.existsSync(path.join(T, '.claude')), false, 'no ~/.claude/projects/<slug>/design (nor anything else) is created')
   assert.deepEqual(fs.readdirSync(path.join(proj, '.claude', 'local', 'design')), ['tasks'])
   assert.deepEqual(fs.readdirSync(path.join(T, '.aimaestro')), [])
 })
-
 test('LOCAL board output is byte-identical with and without --no-index', () => {
   const dd = path.join(T, '.claude', 'projects', '-some-slug', 'design')
   put(dd, 'EEEE5555')
@@ -226,4 +226,112 @@ test('board output is byte-identical with and without --no-index', () => {
   assert.equal(b.status, 0, b.stderr)
   assert.equal(a.stdout, b.stdout)
   assert.match(a.stdout, /AAAA1111/)
+})
+
+// ---- C1 fixes (plan 0.2.12): corpus test, LOCAL build rule, USER classification, env prediction, fail-closed ignore check ----
+const ownHome = (extra = {}) => ({ ...process.env, HOME: T, NO_COLOR: '1', ...extra })
+function cliNoUserDir(args) {
+  const env = ownHome()
+  delete env.PILLARS_USER_DESIGN_DIR
+  return spawnSync(NODE, [CLI, ...args], { encoding: 'utf8', env })
+}
+const everything = (dir, out = []) => {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name)
+    out.push(path.relative(T, p))
+    if (e.isDirectory() && e.name !== '.git') everything(p, out)
+  }
+  return out.sort()
+}
+
+test('a specs-only design/ gets no index and no .gitignore, and board still exits 0', () => {
+  const dd = path.join(T, 'proj', 'design')
+  assert.equal(spawnSync('git', ['init', '-q', path.join(T, 'proj')]).status, 0)
+  fs.mkdirSync(path.join(dd, 'specs'), { recursive: true })
+  fs.writeFileSync(path.join(dd, 'specs', 's.md'), '# spec\n')
+  const before = everything(T)
+  const r = cli(['--design-dir', dd, 'board'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.deepEqual(everything(T), before)
+})
+
+test('LOCAL slug design/ without cards (fails the corpus test): nothing created, no warning', () => {
+  const dd = path.join(T, '.claude', 'projects', '-some-slug', 'design')
+  fs.mkdirSync(path.join(dd, 'specs'), { recursive: true })
+  const before = everything(T)
+  const r = cli(['--design-dir', dd, 'board'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(r.stderr, '')
+  assert.deepEqual(everything(T), before)
+})
+
+test('cards in both the in-tree and the slug folder: the slug folder builds the LOCAL index, the in-tree folder builds none', () => {
+  const proj = path.join(T, 'proj')
+  put(path.join(proj, '.claude', 'local', 'design'), 'INTR0001')
+  const slugDd = path.join(T, '.claude', 'projects', slugOf(proj), 'design')
+  put(slugDd, 'SLUG0001')
+  const inTree = cli(['--design-dir', path.join(proj, '.claude', 'local', 'design'), 'board'])
+  assert.match(inTree.stdout, /INTR0001/)
+  assert.deepEqual(dbsIn(slugDd), [])
+  const slug = cli(['--design-dir', slugDd, 'board'])
+  assert.match(slug.stdout, /SLUG0001/)
+  assert.doesNotMatch(slug.stdout, /INTR0001/)
+  assert.deepEqual(dbsIn(slugDd), ['local_scope_index_3ps.db'])
+})
+
+for (const [rung, janitor] of [['(c) no janitor DATA design/', false], ['(b) janitor DATA design/ present', true]]) {
+  test(`~/.claude/3-pillars/design is classed USER on userDesignRoot() rung ${rung}: user index, no .gitignore`, () => {
+    if (janitor) fs.mkdirSync(path.join(T, '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins', 'design'), { recursive: true })
+    const dd = path.join(T, '.claude', '3-pillars', 'design')
+    put(dd, 'USER0001')
+    const env = cliNoUserDir(['--design-dir', dd, 'env'])
+    assert.equal(env.status, 0, env.stdout + env.stderr)
+    assert.ok(env.stdout.split('\n').includes(`index=${path.join(fs.realpathSync(T), '.claude', '3-pillars', 'design', 'user_scope_index_3ps.db')}`) || env.stdout.split('\n').includes(`index=${path.join(T, '.claude', '3-pillars', 'design', 'user_scope_index_3ps.db')}`), env.stdout)
+    const r = cliNoUserDir(['--design-dir', dd, 'board'])
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.deepEqual(dbsIn(dd), ['user_scope_index_3ps.db'])
+    assert.deepEqual(findGitignores(T), [])
+  })
+}
+
+test('env predicts the index decision for each reason and writes nothing', () => {
+  const idx = (out) => out.split('\n').find((l) => l.startsWith('index='))
+  const run = (dd) => { const before = everything(T); const r = cli(['--design-dir', dd, 'env']); assert.equal(r.status, 0, r.stdout + r.stderr); assert.deepEqual(everything(T), before, 'env writes nothing'); return idx(r.stdout) }
+  // not-a-corpus
+  const specs = path.join(T, 'specsproj', 'design')
+  fs.mkdirSync(path.join(specs, 'specs'), { recursive: true })
+  assert.equal(run(specs), 'index=none not-a-corpus')
+  // PROJECT, line not yet present, then plain path after a build
+  assert.equal(spawnSync('git', ['init', '-q', path.join(T, 'proj')]).status, 0)
+  const dd = path.join(T, 'proj', 'design')
+  put(dd, 'AAAA1111')
+  const real = fs.realpathSync(dd)
+  assert.equal(run(dd), `index=${path.join(real, 'project_scope_index_3ps.db')} (ignore line not yet present)`)
+  assert.equal(cli(['--design-dir', dd, 'board']).status, 0)
+  assert.equal(run(dd), `index=${path.join(real, 'project_scope_index_3ps.db')}`)
+  // git-unavailable: a .git entry that git cannot read (garbage HEAD); PROJECT builds behind the re-read line
+  const bad = path.join(T, 'bad')
+  fs.mkdirSync(path.join(bad, '.git'), { recursive: true })
+  fs.writeFileSync(path.join(bad, '.git', 'HEAD'), 'garbage\n')
+  put(path.join(bad, 'design'), 'BBBB2222')
+  fs.writeFileSync(path.join(bad, 'design', '.gitignore'), '*_index_3ps.db*\n')
+  assert.equal(run(path.join(bad, 'design')), `index=${path.join(fs.realpathSync(bad), 'design', 'project_scope_index_3ps.db')} git-unavailable`)
+  // not-ignored: the USER index folder lies inside a git work tree that does not ignore it
+  assert.equal(spawnSync('git', ['init', '-q', T]).status, 0)
+  put(path.join(T, 'user', 'design'), 'UUUU0002')
+  assert.equal(run(path.join(T, 'user', 'design')), 'index=none not-ignored')
+})
+
+test('fail-closed: a tracked index prints the warning, writes no new index and answers from the walk', () => {
+  assert.equal(spawnSync('git', ['init', '-q', path.join(T, 'proj')]).status, 0)
+  const dd = path.join(T, 'proj', 'design')
+  put(dd, 'AAAA1111')
+  fs.writeFileSync(path.join(dd, 'project_scope_index_3ps.db'), '')
+  assert.equal(git('add', '-f', 'design/project_scope_index_3ps.db').status, 0)
+  const r = cli(['--design-dir', dd, 'board'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /AAAA1111/)
+  assert.match(r.stderr, /git does not ignore .*project_scope_index_3ps\.db/)
+  assert.equal(fs.statSync(path.join(dd, 'project_scope_index_3ps.db')).size, 0, 'the tracked file is untouched')
+  assert.equal(cli(['--design-dir', dd, 'env']).stdout.split('\n').find((l) => l.startsWith('index=')), 'index=none not-ignored')
 })

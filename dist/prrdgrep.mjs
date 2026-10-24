@@ -87,6 +87,7 @@ __export(kinds_exports, {
   trddIdFromFilename: () => trddIdFromFilename,
   trddSlugFromTitle: () => trddSlugFromTitle
 });
+import os2 from "os";
 import path3 from "path";
 function trddIdFromFilename(name) {
   const v2 = name.match(TRDD_V2_FILENAME_RE);
@@ -114,8 +115,12 @@ function corpusRootFor(designDir, kind, scope = "project") {
 }
 function scopeOfDesignDir(designDir, env = process.env, home) {
   const real = corpusIdentity(designDir);
-  const rel = path3.relative(corpusIdentity(userDesignRoot(env, home)), real);
-  if (rel === "" || rel !== ".." && !rel.startsWith(".." + path3.sep) && !path3.isAbsolute(rel) && !rel.split(path3.sep).includes("design")) return "user";
+  const userRoots = [userDesignRoot(env, home), path3.join(home ?? os2.homedir(), ".claude", "3-pillars", "design")];
+  const isUser = userRoots.some((root) => {
+    const rel = path3.relative(corpusIdentity(root), real);
+    return rel === "" || rel !== ".." && !rel.startsWith(".." + path3.sep) && !path3.isAbsolute(rel) && !rel.split(path3.sep).includes("design");
+  });
+  if (isUser) return "user";
   const segs = real.split(path3.sep);
   for (let i = 0; i + 3 <= segs.length; i++) {
     if (segs[i] === ".claude" && segs[i + 1] === "local" && segs[i + 2] === "design") return "local";

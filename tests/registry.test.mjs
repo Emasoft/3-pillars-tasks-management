@@ -1,5 +1,6 @@
-// C2 (TRDD-3Z8RW9PB): the host corpus registry at <home>/.claude/3-pillars/corpora.json (plan DD12 / 3P-CPY-05).
+// C2 (TRDD-3Z8RW9PB): the host corpus registry at <home>/.claude/3-pillars/corpora.json (plan DD12 / 3P-CPY-05, supervisor rulings).
 // Runs the BUILT CLI (dist/trddgrep.mjs) under a Node 22-25 (better-sqlite3 ABI). No Node 22-25 => FAIL loudly, never skip.
+// FIXTURES LIVE OUTSIDE os.tmpdir(): the registry refuses corpora under the temp roots, so a fixture there would never register.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -10,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const BASE = path.join(ROOT, 'tests_dev') // gitignored (*_dev/), inside the repo, outside every temp root
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 let T
@@ -23,24 +25,29 @@ function card(id) {
     'blocked-by: []', 'implementation-commits: []', 'created-by: main', '---', '', `# TRDD-${id} probe`, '',
   ].join('\n')
 }
-function corpus(name, id) {
-  const designDir = path.join(T, name, 'design')
+function putCard(designDir, id) {
   fs.mkdirSync(path.join(designDir, 'tasks'), { recursive: true })
   fs.writeFileSync(path.join(designDir, 'tasks', `TRDD-20261023_130000+0200-${id}-probe.md`), card(id))
+}
+function corpus(name, id) {
+  const designDir = path.join(T, name, 'design')
+  putCard(designDir, id)
   return designDir
 }
-function cli(args) {
-  return spawnSync(NODE, [CLI, ...args], {
-    encoding: 'utf8',
-    env: { ...process.env, HOME: T, PILLARS_USER_DESIGN_DIR: path.join(T, 'user', 'design'), NO_COLOR: '1' },
-  })
+function cli(args, { userRoot = path.join(T, 'user', 'design'), home = T } = {}) {
+  const env = { ...process.env, HOME: home, NO_COLOR: '1' }
+  if (userRoot === null) delete env.PILLARS_USER_DESIGN_DIR
+  else env.PILLARS_USER_DESIGN_DIR = userRoot
+  return spawnSync(NODE, [CLI, ...args], { encoding: 'utf8', env })
 }
 const REG = () => path.join(T, '.claude', '3-pillars', 'corpora.json')
 const readReg = () => JSON.parse(fs.readFileSync(REG(), 'utf8'))
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 beforeEach(() => {
   assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
-  T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'registry-')))
+  fs.mkdirSync(BASE, { recursive: true })
+  T = fs.realpathSync(fs.mkdtempSync(path.join(BASE, 'registry-')))
 })
 afterEach(() => fs.rmSync(T, { recursive: true, force: true }))
 
@@ -51,80 +58,126 @@ test('two corpora both appear after one read run each', () => {
   assert.equal(cli(['--design-dir', b, 'board']).status, 0)
   const reg = readReg()
   assert.deepEqual(Object.keys(reg.corpora).sort(), [a, b].sort())
-  assert.equal(reg.corpora[a].scope, 'project')
   assert.match(reg.corpora[a].firstSeen, /^\d{4}-\d\d-\d\dT/)
   assert.equal(reg.corpora[a].missing, undefined)
 })
 
-test('a removed corpus shows missing, still present, after a write verb', () => {
+test('the registry STORES the classified scope of each corpus (project, local, user)', () => {
+  const proj = corpus('a', 'AAAA1111')
+  const local = path.join(T, '.claude', 'projects', '-some-slug', 'design')
+  putCard(local, 'LLLL1111')
+  const user = path.join(T, 'user', 'design')
+  putCard(user, 'UUUU1111')
+  for (const d of [proj, local, user]) assert.equal(cli(['--design-dir', d, 'board']).status, 0)
+  const c = readReg().corpora
+  assert.equal(c[proj].scope, 'project')
+  assert.equal(c[local].scope, 'local')
+  assert.equal(c[user].scope, 'user')
+})
+
+test('a corpus under the temp root is never registered (fixtures and scratch copies stay out of the host list)', () => {
+  const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'registry-tmpskip-')))
+  try {
+    putCard(path.join(scratch, 'design'), 'TTTT1111')
+    const keep = corpus('a', 'AAAA1111')
+    assert.equal(cli(['--design-dir', path.join(scratch, 'design'), 'board']).status, 0)
+    assert.equal(fs.existsSync(REG()), false, 'a tmp-only run writes no registry at all')
+    assert.equal(cli(['--design-dir', keep, 'board']).status, 0)
+    assert.deepEqual(Object.keys(readReg().corpora), [keep])
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true })
+  }
+})
+
+test('a write verb does NOT mark a vanished corpus missing; only index-verify does, with one warning at the transition', () => {
   const a = corpus('a', 'AAAA1111')
   const b = corpus('b', 'BBBB2222')
   cli(['--design-dir', a, 'board'])
   cli(['--design-dir', b, 'board'])
   fs.rmSync(path.join(T, 'b'), { recursive: true })
-  const r = cli(['--design-dir', a, 'append', 'AAAA1111', 'Notes', 'a line', '--create'])
-  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const before = fs.readFileSync(REG())
+  const w = cli(['--design-dir', a, 'append', 'AAAA1111', 'Notes', 'a line', '--create'])
+  assert.equal(w.status, 0, w.stdout + w.stderr)
+  assert.deepEqual(fs.readFileSync(REG()), before, 'a write verb leaves the registry untouched')
+  assert.doesNotMatch(w.stderr, /no longer exists/)
+  const v = cli(['--design-dir', a, 'index-verify'])
+  assert.equal(v.status, 0, v.stdout + v.stderr)
+  assert.equal(v.stderr.match(/no longer exists/g)?.length, 1, v.stderr)
+  assert.match(v.stderr, new RegExp(esc(b)))
   const reg = readReg()
   assert.ok(reg.corpora[b], 'a vanished corpus is never dropped')
   assert.match(reg.corpora[b].missing, /^\d{4}-\d\d-\d\dT/)
   assert.equal(reg.corpora[a].missing, undefined)
+  const again = cli(['--design-dir', a, 'index-verify'])
+  assert.doesNotMatch(again.stderr, /no longer exists/, 'warned ONCE: the second run is silent')
 })
 
-test('a removed corpus shows missing, still present, after index-verify', () => {
+test('index-verify clears the mark when the root returns; no other verb does', () => {
   const a = corpus('a', 'AAAA1111')
   const b = corpus('b', 'BBBB2222')
   cli(['--design-dir', a, 'board'])
   cli(['--design-dir', b, 'board'])
-  fs.rmSync(path.join(T, 'b'), { recursive: true })
-  const r = cli(['--design-dir', a, 'index-verify', '--all'])
-  assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.match(readReg().corpora[b].missing, /^\d{4}-\d\d-\d\dT/)
+  fs.renameSync(path.join(T, 'b'), path.join(T, 'b-away'))
+  cli(['--design-dir', a, 'index-verify'])
+  assert.ok(readReg().corpora[b].missing)
+  fs.renameSync(path.join(T, 'b-away'), path.join(T, 'b'))
+  cli(['--design-dir', a, 'board'])
+  assert.ok(readReg().corpora[b].missing, 'a read verb does not clear the mark')
+  cli(['--design-dir', a, 'index-verify'])
+  assert.equal(readReg().corpora[b].missing, undefined)
 })
 
-test('index-verify --all finds the *_index_3ps.db of this corpus, of every registry corpus and of the USER corpus', () => {
+test('index-verify --all finds the *_index_3ps.db of this corpus, of every registry corpus and of the USER corpus, and lists a missing one', () => {
   const a = corpus('a', 'AAAA1111')
   const b = corpus('b', 'BBBB2222')
+  const c = corpus('c', 'CCCC3333')
   cli(['--design-dir', a, 'board'])
   cli(['--design-dir', b, 'board'])
+  cli(['--design-dir', c, 'board'])
   const u = path.join(T, 'user', 'design')
-  fs.mkdirSync(path.join(u, 'tasks'), { recursive: true })
-  fs.writeFileSync(path.join(u, 'tasks', 'TRDD-20261023_130000+0200-UUUU0001-probe.md'), card('UUUU0001'))
+  putCard(u, 'UUUU0001')
   cli(['--design-dir', u, 'board'])
   fs.writeFileSync(path.join(a, 'notes.sqlite'), 'not an index')
   const r = cli(['--design-dir', a, 'index-verify', '--all'])
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.match(r.stdout, /3 index\(es\) under/)
+  assert.match(r.stdout, /4 index\(es\) under/)
   assert.match(r.stdout, /user_scope_index_3ps\.db: .*ok/)
-  assert.equal(r.stdout.match(/project_scope_index_3ps\.db: .*ok/g)?.length, 2, r.stdout)
+  assert.equal(r.stdout.match(/project_scope_index_3ps\.db: .*ok/g)?.length, 3, r.stdout)
   assert.doesNotMatch(r.stdout, /notes\.sqlite/)
+  fs.rmSync(path.join(T, 'c'), { recursive: true })
+  const r2 = cli(['--design-dir', a, 'index-verify', '--all'])
+  assert.match(r2.stdout, new RegExp(`registry corpus ${esc(c)} is missing`))
 })
-test('a read-only verb leaves the registry byte-identical, also after a registered corpus vanished', () => {
+
+test('a read-only verb leaves the registry byte-identical and is silent about a vanished corpus', () => {
   const a = corpus('a', 'AAAA1111')
   const b = corpus('b', 'BBBB2222')
   cli(['--design-dir', a, 'board'])
   cli(['--design-dir', b, 'board'])
   const before = fs.readFileSync(REG())
-  const quiet = cli(['--design-dir', a, 'board'])
-  assert.equal(quiet.status, 0)
+  assert.equal(cli(['--design-dir', a, 'board']).status, 0)
   assert.deepEqual(fs.readFileSync(REG()), before)
-  assert.doesNotMatch(quiet.stderr, /no longer exists/)
   fs.rmSync(path.join(T, 'b'), { recursive: true })
   const r = cli(['--design-dir', a, 'board'])
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.deepEqual(fs.readFileSync(REG()), before)
-  assert.match(r.stderr, new RegExp(`registry corpus ${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} no longer exists`))
+  assert.doesNotMatch(r.stderr, /no longer exists/)
 })
 
-test('env prints the registry line', () => {
+test('env prints the registry line and writes nothing to the registry', () => {
   const a = corpus('a', 'AAAA1111')
   const b = corpus('b', 'BBBB2222')
+  const fresh = corpus('fresh', 'FFFF1111')
   cli(['--design-dir', a, 'board'])
   cli(['--design-dir', b, 'board'])
   fs.rmSync(path.join(T, 'b'), { recursive: true })
   cli(['--design-dir', a, 'index-verify'])
+  const before = fs.readFileSync(REG())
   const r = cli(['--design-dir', a, 'env'])
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.match(r.stdout, new RegExp(`^registry=${REG().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} 2 corpora \\(1 missing\\)$`, 'm'))
+  assert.match(r.stdout, new RegExp(`^registry=${esc(REG())} 2 corpora \\(1 missing\\)$`, 'm'))
+  assert.equal(cli(['--design-dir', fresh, 'env']).status, 0)
+  assert.deepEqual(fs.readFileSync(REG()), before, 'env neither registers an unseen corpus nor touches the file')
 })
 
 test('an unwritable registry dir is one stderr warning and the verb still succeeds', () => {
@@ -133,4 +186,52 @@ test('an unwritable registry dir is one stderr warning and the verb still succee
   const r = cli(['--design-dir', a, 'board'])
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.match(r.stderr, /corpus registry not updated/)
+})
+
+// ---- the corpus test (DD2/DD3): a folder that is not a corpus is never registered, under a read and a write verb ----
+const VERBS = [['next'], ['set', 'ZZZZ9999', 'column', 'todo']] // the second adds no card: the registry block runs before it fails
+const ARMS = [
+  { name: 'rung (c): no janitor DATA design/', janitor: false },
+  { name: 'rung (b): janitor DATA design/ present and empty', janitor: true },
+]
+function armHome(arm, i, verb) {
+  const home = path.join(T, `home-${i}-${verb[0]}`)
+  fs.mkdirSync(home, { recursive: true })
+  if (arm.janitor) fs.mkdirSync(path.join(home, '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins', 'design'), { recursive: true })
+  return home
+}
+
+test('a specs-only design/ is not registered under a read or a write verb', () => {
+  const d = path.join(T, 'specsonly', 'design')
+  fs.mkdirSync(path.join(d, 'specs'), { recursive: true })
+  fs.writeFileSync(path.join(d, 'specs', 's.md'), '# spec\n')
+  VERBS.forEach((verb, i) => {
+    const home = path.join(T, `h-specs-${i}`)
+    fs.mkdirSync(home)
+    cli(['--design-dir', d, ...verb], { home, userRoot: null })
+    assert.equal(fs.existsSync(path.join(home, '.claude', '3-pillars', 'corpora.json')), false, verb[0])
+  })
+})
+
+test('a ~/.claude/3-pillars/design/ holding only the zero-byte USER index is not registered; with one card it is (positive control)', () => {
+  ARMS.forEach((arm, i) => {
+    for (const verb of VERBS) {
+      const home = armHome(arm, i, verb)
+      const d = path.join(home, '.claude', '3-pillars', 'design')
+      fs.mkdirSync(d, { recursive: true })
+      fs.writeFileSync(path.join(d, 'user_scope_index_3ps.db'), '')
+      cli(['--design-dir', d, ...verb], { home, userRoot: null })
+      assert.equal(fs.existsSync(path.join(home, '.claude', '3-pillars', 'corpora.json')), false, `${arm.name} ${verb[0]}: index-only folder`)
+      const homeP = path.join(T, `homep-${i}-${verb[0]}`)
+      fs.mkdirSync(homeP, { recursive: true })
+      if (arm.janitor) fs.mkdirSync(path.join(homeP, '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins', 'design'), { recursive: true })
+      const dp = path.join(homeP, '.claude', '3-pillars', 'design')
+      fs.mkdirSync(dp, { recursive: true })
+      fs.writeFileSync(path.join(dp, 'user_scope_index_3ps.db'), '')
+      putCard(dp, 'PPPP1111')
+      cli(['--design-dir', dp, ...verb], { home: homeP, userRoot: null })
+      const reg = JSON.parse(fs.readFileSync(path.join(homeP, '.claude', '3-pillars', 'corpora.json'), 'utf8'))
+      assert.equal(reg.corpora[fs.realpathSync(dp)]?.scope, 'user', `${arm.name} ${verb[0]}: positive control`)
+    }
+  })
 })

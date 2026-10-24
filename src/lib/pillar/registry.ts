@@ -5,11 +5,12 @@
  * It is a CACHE (deleting it loses only the copy-discovery list), so a failure to read or write it is a
  * warning, never a failed command.
  *
- * WRITE DISCIPLINE (DD12 wins over the 'appended on each invocation (last-seen)' wording of 3P-CPY-05):
- *  - the ONLY read-path write is the first-time append of a corpus; steady state is read-only, which is why
- *    there is NO last-seen field (it would turn every read into a write);
- *  - a corpus whose root vanished is marked `missing` lazily, ONLY by a write verb or index-verify, and is never
- *    dropped; a read verb reports it on stderr and writes nothing.
+ * WRITE DISCIPLINE (supervisor rulings over the 'last-seen' wording of 3P-CPY-05 and over DD12's write-verb marking):
+ *  - a corpus is APPENDED the first time a non-env verb sees it, only when it passes the corpus test (DD2/DD3) and its
+ *    realpath is outside realpath(os.tmpdir()) and realpath('/tmp'); there is NO last-seen field;
+ *  - ONLY `index-verify` marks a vanished corpus `missing` or clears the mark; it is never dropped, and the one
+ *    warning is printed at the transition into missing. Every other verb, env included, writes nothing else.
+ *
  * Every write goes through updateJson: cross-process lock, tmp + rename, and no write at all when nothing changed.
  * No @/ imports: plain Node scripts load this file.
  */
@@ -18,6 +19,7 @@ import os from 'os'
 import path from 'path'
 import { corpusIdentity } from '../corpus-identity'
 import { readJson, updateJson } from '../json-io'
+import { isCorpusRoot } from './index-decision'
 import { scopeOfDesignDir, type CorpusScope } from './kinds'
 
 export interface RegistryEntry {
@@ -44,40 +46,53 @@ export async function readRegistry(home: string = os.homedir()): Promise<Registr
   return { ok: false, error: r.error ?? 'unreadable' }
 }
 
+/** realpath of the temp roots; a corpus under one is a fixture or scratch copy, never a host corpus worth listing. */
+function underTempRoot(key: string): boolean {
+  return [os.tmpdir(), '/tmp'].some((t) => {
+    let root = path.resolve(t)
+    try {
+      root = fs.realpathSync(root)
+    } catch {
+      /* an absent temp root cannot contain the corpus */
+    }
+    return key === root || key.startsWith(root.endsWith(path.sep) ? root : root + path.sep)
+  })
+}
+
 /**
- * Called once per invocation, after the corpus at `designDir` is known to exist. Returns stderr warnings; throws
- * nothing a caller must handle except what updateJson throws (lock timeout, unwritable dir, corrupt file), which the
- * caller turns into a single warning.
- *  'read'  - append this corpus if new; report (never mark) registry corpora whose root is gone.
- *  'write' - append, then mark vanished corpora missing and clear the mark on one that came back.
+ * Called once per invocation of every verb except env and help, after the corpus at `designDir` is known to exist.
+ * Throws only what updateJson throws (lock timeout, unwritable dir, corrupt file); the caller turns that into one warning.
+ *  'first-sight' - append this corpus when it is new, passes the corpus test (DD2/DD3) and lies outside the temp roots.
+ *                  Writes nothing otherwise: no missing mark, no clear, no output about vanished corpora.
+ *  'verify'      - (index-verify only) first-sight, then mark vanished corpora `missing` and clear the mark of one whose root
+ *                  returned. Returns ONE warning per corpus marked in this call (the transition into missing), so a
+ *                  corpus that stays missing is never announced twice.
  */
 export async function observeCorpus(
   designDir: string,
-  mode: 'read' | 'write',
+  mode: 'first-sight' | 'verify',
   env: Partial<NodeJS.ProcessEnv> = process.env,
   home: string = os.homedir(),
 ): Promise<string[]> {
-  const warnings: string[] = []
   const key = corpusIdentity(designDir)
   const cur = await readRegistry(home)
   if (!cur.ok) throw new Error(`${registryPath(home)} does not parse (${cur.error}); not touching it`)
-  const isNew = !(key in cur.corpora)
-  if (mode === 'read') {
-    for (const [k, e] of Object.entries(cur.corpora)) {
-      if (!e.missing && !fs.existsSync(k)) warnings.push(`registry corpus ${k} no longer exists (a write verb or index-verify marks it missing)`)
-    }
-    if (!isNew) return warnings
-  }
+  const append = !(key in cur.corpora) && isCorpusRoot(designDir) && !underTempRoot(key)
+  const flips = (corpora: Record<string, RegistryEntry>) =>
+    mode === 'verify' ? Object.entries(corpora).filter(([k, e]) => fs.existsSync(k) === Boolean(e.missing)) : []
+  if (!append && flips(cur.corpora).length === 0) return []
   const scope = scopeOfDesignDir(designDir, env, home)
+  const warnings: string[] = []
   await updateJson(registryPath(home), (data) => {
+    warnings.length = 0
     const corpora = (data.corpora ??= {}) as Record<string, RegistryEntry>
     data.version = 1
-    corpora[key] ??= { path: path.resolve(designDir), scope, firstSeen: new Date().toISOString() }
-    if (mode === 'write') {
-      for (const [k, e] of Object.entries(corpora)) {
-        const here = fs.existsSync(k)
-        if (!here && !e.missing) e.missing = new Date().toISOString()
-        else if (here && e.missing) delete e.missing
+    if (append) corpora[key] ??= { path: path.resolve(designDir), scope, firstSeen: new Date().toISOString() }
+    for (const [k, e] of flips(corpora)) {
+      if (e.missing) delete e.missing
+      else {
+        e.missing = new Date().toISOString()
+        warnings.push(`registry corpus ${k} no longer exists; marked missing (it stays listed)`)
       }
     }
   }, { createIfMissing: true })

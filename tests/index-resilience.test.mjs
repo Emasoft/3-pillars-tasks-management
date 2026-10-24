@@ -50,8 +50,9 @@ test('an unwritable index dir prints one loud stderr warning and the board answe
   const r = cli(['--design-dir', path.join(T, 'proj', 'design'), 'board'])
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.match(r.stdout, /EEEE5555/)
-  assert.equal(r.stderr.match(/the index could not answer/g)?.length, 1, r.stderr)
-  assert.match(r.stderr, /falling back to the corpus walk/)
+  assert.equal(r.stderr.match(/cannot write .*\.gitignore/g)?.length, 1, r.stderr)
+  assert.match(r.stderr, /answer comes from the full card walk/)
+  assert.equal(fs.readdirSync(path.join(T, 'proj', 'design')).filter((f) => f.endsWith('_index_3ps.db')).length, 0, 'no index is built')
   assert.match(r.stderr, /EACCES/)
 })
 

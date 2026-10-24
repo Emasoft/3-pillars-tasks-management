@@ -1,0 +1,129 @@
+/**
+ * The ONE decision "does this corpus get an index file, and which?" (TRDD-G8X0AJ8X, plan DD2/DD3, §5.1 Index location).
+ *
+ * WHY one function: the index build and `trddgrep env` must agree, so env PREDICTS by running the same steps the build
+ * runs, minus the writing one. Order (fixed, the type checker cannot see it):
+ *   (1) corpus test (and the in-tree LOCAL folder is never an index corpus);
+ *   (2) PROJECT only, build mode only: write the line `*_index_3ps.db*` into design/.gitignore, re-read it;
+ *   (3) `git -C <folder> check-ignore -q <basename>`: 0 ignored -> build; 1 -> warn + walk; 128/127/ENOENT -> build only
+ *       behind a re-read line (PROJECT), loud when a `.git` entry exists (the fail-closed policy), silent otherwise.
+ * Creates no folder and no file except step (2)'s .gitignore; the caller's openIndex makes the index folder.
+ * No @/ imports: plain Node scripts load this file.
+ */
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
+import { spawnSync } from 'child_process'
+import { corpusIdentity } from '../corpus-identity'
+import { INDEX_FILE_SUFFIX, indexFileFor, localLayout, PROJECT_INDEX_FILE } from './state-dir'
+import { scopeOfDesignDir } from './kinds'
+
+/** The single line that covers .db, -wal, -shm, -journal, .db.heal.json and .db.lock. */
+export const PROJECT_IGNORE_LINE = `*${INDEX_FILE_SUFFIX}*`
+
+const CORPUS_ZONES = ['proposals', 'tasks', 'archived']
+
+/** A design folder is a corpus root when it holds a zone folder or a TRDD-*.md (DD2); index files and .gitignore do not count. */
+export function isCorpusRoot(designDir: string): boolean {
+  let names: fs.Dirent[]
+  try {
+    names = fs.readdirSync(designDir, { withFileTypes: true })
+  } catch {
+    return false
+  }
+  return names.some((e) => (e.isDirectory() && CORPUS_ZONES.includes(e.name)) || (e.isFile() && /^TRDD-.*\.md$/.test(e.name)))
+}
+
+export type NoIndexReason = 'not-a-corpus' | 'not-ignored' | 'git-unavailable' | 'ignore-unwritable'
+export type IndexDecision =
+  | { kind: 'index'; file: string; note?: string; warning?: string }
+  | { kind: 'none'; reason: NoIndexReason; warning?: string }
+
+/** Append the single ignore line when absent; never rewrites other content. Throws on EACCES etc. */
+export function ensureProjectIndexIgnore(designDir: string): void {
+  const ignoreFile = path.join(designDir, '.gitignore')
+  let existing = ''
+  try {
+    existing = fs.readFileSync(ignoreFile, 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+  }
+  if (existing.split(/\r?\n/).some((l) => l.trim() === PROJECT_IGNORE_LINE)) return
+  const lead = existing === '' || existing.endsWith('\n') ? '' : '\n'
+  fs.appendFileSync(ignoreFile, `${lead}${PROJECT_IGNORE_LINE}\n`)
+}
+
+function hasIgnoreLine(designDir: string): boolean {
+  try {
+    return fs.readFileSync(path.join(designDir, '.gitignore'), 'utf8').split(/\r?\n/).some((l) => l.trim() === PROJECT_IGNORE_LINE)
+  } catch {
+    return false
+  }
+}
+
+/** Nearest existing ancestor (the index folder may not exist yet; `git -C` needs a real directory). */
+function nearestExisting(dir: string): string {
+  let d = dir
+  while (!fs.existsSync(d)) d = path.dirname(d)
+  return d
+}
+
+function hasGitEntry(dir: string): boolean {
+  for (let d = nearestExisting(dir); ; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, '.git'))) return true
+    if (path.dirname(d) === d) return false
+  }
+}
+
+/** 0 ignored, 1 not ignored, 128 git could not answer (a missing git binary, ENOENT or 127, counts as 128). */
+function checkIgnore(indexFile: string): 0 | 1 | 128 {
+  const base = nearestExisting(path.dirname(indexFile))
+  const rel = path.relative(base, indexFile)
+  const r = spawnSync('git', ['-C', base, 'check-ignore', '-q', rel], { encoding: 'utf8' })
+  if (r.error || r.status === null || r.status === 127) return 128
+  return r.status === 0 ? 0 : r.status === 1 ? 1 : 128
+}
+
+/**
+ * mode 'build': performs step (2) and returns warnings the caller prints on stderr.
+ * mode 'predict' (trddgrep env): never writes anything.
+ */
+export function resolveIndex(
+  designDir: string,
+  mode: 'build' | 'predict',
+  env: Partial<NodeJS.ProcessEnv> = process.env,
+  home: string = os.homedir(),
+): IndexDecision {
+  const scope = scopeOfDesignDir(designDir, env, home)
+  // The retired in-tree LOCAL folder is never an index corpus (LOCAL build rule): builds nothing, creates no slug folder.
+  const inTreeLocal = scope === 'local' && (localLayout(path.resolve(designDir)) ?? localLayout(corpusIdentity(designDir)))?.slugDir === undefined
+  if (inTreeLocal || !isCorpusRoot(designDir)) return { kind: 'none', reason: 'not-a-corpus' }
+  const file = indexFileFor(designDir, env, home)
+  const folder = path.dirname(file)
+  const project = path.basename(file) === PROJECT_INDEX_FILE
+  if (project) {
+    if (mode === 'predict') {
+      if (!hasIgnoreLine(folder)) return { kind: 'index', file, note: '(ignore line not yet present)' }
+    } else {
+      try {
+        ensureProjectIndexIgnore(folder)
+      } catch (err) {
+        return { kind: 'none', reason: 'ignore-unwritable', warning: `cannot write ${path.join(folder, '.gitignore')} (${(err as Error).message}); the index is NOT built and this answer comes from the full card walk` }
+      }
+      if (!hasIgnoreLine(folder)) {
+        return { kind: 'none', reason: 'ignore-unwritable', warning: `${path.join(folder, '.gitignore')} does not hold the line ${PROJECT_IGNORE_LINE} after writing it; the index is NOT built and this answer comes from the full card walk` }
+      }
+    }
+  }
+  const code = checkIgnore(file)
+  if (code === 0) return { kind: 'index', file }
+  const addLine = project ? '' : `; add the line ${PROJECT_IGNORE_LINE} to a .gitignore that covers ${folder}`
+  if (code === 1) {
+    return { kind: 'none', reason: 'not-ignored', warning: `git does not ignore ${file} (it is tracked or un-ignored)${addLine}; the index is NOT built and this answer comes from the full card walk` }
+  }
+  // 128: git could not answer. Nothing can commit the file when the line was re-read (PROJECT); USER/LOCAL write no line.
+  const repo = hasGitEntry(folder)
+  const warning = repo ? `git could not answer \`check-ignore\` for ${file} although a .git entry exists${addLine}` : undefined
+  if (project) return { kind: 'index', file, ...(repo ? { note: 'git-unavailable', warning } : {}) }
+  return repo ? { kind: 'none', reason: 'git-unavailable', warning: `${warning}; the index is NOT built and this answer comes from the full card walk` } : { kind: 'index', file }
+}
