@@ -81,6 +81,23 @@ test('a removed corpus shows missing, still present, after index-verify', () => 
   assert.match(readReg().corpora[b].missing, /^\d{4}-\d\d-\d\dT/)
 })
 
+test('index-verify --all finds the *_index_3ps.db of this corpus, of every registry corpus and of the USER corpus', () => {
+  const a = corpus('a', 'AAAA1111')
+  const b = corpus('b', 'BBBB2222')
+  cli(['--design-dir', a, 'board'])
+  cli(['--design-dir', b, 'board'])
+  const u = path.join(T, 'user', 'design')
+  fs.mkdirSync(path.join(u, 'tasks'), { recursive: true })
+  fs.writeFileSync(path.join(u, 'tasks', 'TRDD-20261023_130000+0200-UUUU0001-probe.md'), card('UUUU0001'))
+  cli(['--design-dir', u, 'board'])
+  fs.writeFileSync(path.join(a, 'notes.sqlite'), 'not an index')
+  const r = cli(['--design-dir', a, 'index-verify', '--all'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /3 index\(es\) under/)
+  assert.match(r.stdout, /user_scope_index_3ps\.db: .*ok/)
+  assert.equal(r.stdout.match(/project_scope_index_3ps\.db: .*ok/g)?.length, 2, r.stdout)
+  assert.doesNotMatch(r.stdout, /notes\.sqlite/)
+})
 test('a read-only verb leaves the registry byte-identical, also after a registered corpus vanished', () => {
   const a = corpus('a', 'AAAA1111')
   const b = corpus('b', 'BBBB2222')

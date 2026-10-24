@@ -21,10 +21,10 @@
  * goal that was dropped, it is a goal that contradicts itself). A field the board
  * starts reading needs a migration, not a widened SELECT.
  */
-import { pillarIndexDirFor } from './state-dir'
+import { indexFileFor } from './state-dir'
 import { BLOCKER_FIELDS } from '../trdd-graph'
 import { TRDD_KIND, TRDD_ZONES } from './kinds'
-import { openIndex, indexPath, corpusKeyFor } from './index-db'
+import { openIndex } from './index-db'
 import { syncIndex, danglingRefs, type DanglingRef } from './index-build'
 
 /** Exactly the fields the graph subcommands read. Not a general card. */
@@ -129,7 +129,7 @@ export function cardsFromIndex(
  * a stale read: see `syncIndex`.
  */
 export function loadTrddGraphViaIndex(designDir: string): GraphCard[] {
-  const file = indexPath(pillarIndexDirFor(designDir), corpusKeyFor(designDir))
+  const file = indexFileFor(designDir)
   const db = openIndex(file)
   try {
     syncIndex(db, designDir, TRDD_KIND)
@@ -161,7 +161,7 @@ export function loadTrddGraphViaIndex(designDir: string): GraphCard[] {
  * second corpus to join yet.
  */
 export function danglingTrddRefs(designDir: string): DanglingRef[] {
-  const file = indexPath(pillarIndexDirFor(designDir), corpusKeyFor(designDir))
+  const file = indexFileFor(designDir)
   const db = openIndex(file)
   try {
     syncIndex(db, designDir, TRDD_KIND)

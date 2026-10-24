@@ -37,15 +37,15 @@ beforeEach(() => {
 })
 afterEach(() => {
   // chmod back so the cleanup can descend into the directory a test made unwritable.
-  const locked = path.join(T, 'proj', '.claude', 'local')
+  const locked = path.join(T, 'proj', 'design')
   if (fs.existsSync(locked)) fs.chmodSync(locked, 0o700)
   fs.rmSync(T, { recursive: true, force: true })
 })
 
 test('an unwritable index dir prints one loud stderr warning and the board answers from the walk', () => {
   put(path.join(T, 'proj', 'design'), 'EEEE5555')
-  const local = path.join(T, 'proj', '.claude', 'local')
-  fs.mkdirSync(local, { recursive: true })
+  // The PROJECT index sits in design/ itself, so an unwritable design/ is the unwritable index dir.
+  const local = path.join(T, 'proj', 'design')
   fs.chmodSync(local, 0o500)
   const r = cli(['--design-dir', path.join(T, 'proj', 'design'), 'board'])
   assert.equal(r.status, 0, r.stdout + r.stderr)
@@ -70,6 +70,6 @@ test('two spellings of one project (symlinked parent) share exactly one index fi
     assert.equal(r.status, 0, r.stdout + r.stderr)
     assert.doesNotMatch(r.stderr, /could not answer/)
   }
-  const dir = path.join(T, 'proj', '.claude', 'local', 'pillar-index')
-  assert.equal(fs.readdirSync(dir).filter((f) => f.endsWith('.sqlite')).length, 1, fs.readdirSync(dir).join(','))
+  const dir = path.join(T, 'proj', 'design')
+  assert.deepEqual(fs.readdirSync(dir).filter((f) => f.endsWith('_index_3ps.db')), ['project_scope_index_3ps.db'])
 })

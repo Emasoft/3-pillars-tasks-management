@@ -7449,18 +7449,23 @@ var init_registry = __esm({
 // src/lib/pillar/state-dir.ts
 var state_dir_exports = {};
 __export(state_dir_exports, {
-  pillarIndexDirFor: () => pillarIndexDirFor,
+  INDEX_FILE_SUFFIX: () => INDEX_FILE_SUFFIX,
+  LOCAL_INDEX_FILE: () => LOCAL_INDEX_FILE,
+  PROJECT_INDEX_FILE: () => PROJECT_INDEX_FILE,
+  USER_INDEX_FILE: () => USER_INDEX_FILE,
+  indexFileFor: () => indexFileFor,
   slugOf: () => slugOf
 });
 import os3 from "os";
 import path10 from "path";
-function pillarIndexDirFor(designDir2, env = process.env, home = os3.homedir()) {
+function indexFileFor(designDir2, env = process.env, home = os3.homedir()) {
   const scope = scopeOfDesignDir(designDir2, env, home);
-  if (scope === "user") return path10.join(home, ".claude", "3-pillars", "pillar-index");
-  if (scope === "project") return path10.join(path10.dirname(corpusIdentity(designDir2)), ".claude", "local", "pillar-index");
+  if (scope === "user") return path10.join(home, ".claude", "3-pillars", "design", USER_INDEX_FILE);
+  if (scope === "project") return path10.join(corpusIdentity(designDir2), PROJECT_INDEX_FILE);
   const found2 = localLayout(path10.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2));
   if (!found2) throw new Error(`not a LOCAL corpus layout: ${designDir2}`);
-  return found2.slugDir ? path10.join(found2.slugDir, "pillar-index") : path10.join(home, ".claude", "projects", slugOf(found2.projectDir), "pillar-index");
+  const slugDir = found2.slugDir ?? path10.join(home, ".claude", "projects", slugOf(found2.projectDir));
+  return path10.join(slugDir, "design", LOCAL_INDEX_FILE);
 }
 function slugOf(p) {
   return p.replace(/[^A-Za-z0-9]/g, "-");
@@ -7473,10 +7478,15 @@ function localLayout(p) {
   }
   return null;
 }
+var PROJECT_INDEX_FILE, LOCAL_INDEX_FILE, USER_INDEX_FILE, INDEX_FILE_SUFFIX;
 var init_state_dir = __esm({
   "src/lib/pillar/state-dir.ts"() {
     init_corpus_identity();
     init_kinds();
+    PROJECT_INDEX_FILE = "project_scope_index_3ps.db";
+    LOCAL_INDEX_FILE = "local_scope_index_3ps.db";
+    USER_INDEX_FILE = "user_scope_index_3ps.db";
+    INDEX_FILE_SUFFIX = "_index_3ps.db";
   }
 });
 
@@ -7550,9 +7560,7 @@ __export(index_db_exports, {
   SCHEMA_DIGEST: () => SCHEMA_DIGEST,
   SCHEMA_VERSION: () => SCHEMA_VERSION,
   checkShape: () => checkShape,
-  corpusKeyFor: () => corpusKeyFor,
   foreignBuilderStamp: () => foreignBuilderStamp,
-  indexPath: () => indexPath,
   isBusyError: () => isBusyError,
   migrate: () => migrate,
   openIndex: () => openIndex,
@@ -7564,7 +7572,6 @@ __export(index_db_exports, {
 });
 import fs9 from "fs";
 import path11 from "path";
-import { createHash } from "crypto";
 function checkShape(db, ver, tables = REQUIRED_TABLES) {
   const faults = [];
   for (const t of tables) {
@@ -7586,15 +7593,6 @@ function checkShape(db, ver, tables = REQUIRED_TABLES) {
     }
   }
   return faults;
-}
-function indexPath(stateDir, corpusKey) {
-  return path11.join(stateDir, `${corpusKey}.sqlite`);
-}
-function corpusKeyFor(corpusRoot) {
-  const real = corpusIdentity(corpusRoot);
-  const slug = path11.basename(path11.dirname(real)).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "corpus";
-  const hash = createHash("sha256").update(real).digest("hex").slice(0, 12);
-  return `${slug}-${hash}`;
 }
 function isBusyError(err) {
   const code = err?.code;
@@ -7814,6 +7812,21 @@ function nuke(file) {
     }
   }
 }
+function ensureProjectIndexIgnore(designDir2) {
+  const ignoreFile = path11.join(designDir2, ".gitignore");
+  let existing = "";
+  try {
+    existing = fs9.readFileSync(ignoreFile, "utf8");
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
+  const have = new Set(existing.split(/\r?\n/).map((l) => l.trim()));
+  const missing = PROJECT_IGNORE_LINES.filter((l) => !have.has(l));
+  if (missing.length === 0) return;
+  const lead = existing === "" || existing.endsWith("\n") ? "" : "\n";
+  fs9.appendFileSync(ignoreFile, `${lead}${missing.join("\n")}
+`);
+}
 function openIndex(file, opts = {}) {
   loadSqlite();
   const ledger = opts.ledgerFile ?? `${file}.heal.json`;
@@ -7827,12 +7840,7 @@ function openIndex(file, opts = {}) {
   }
   const indexDir = path11.dirname(file);
   fs9.mkdirSync(indexDir, { recursive: true });
-  const ignoreFile = path11.join(indexDir, ".gitignore");
-  try {
-    fs9.writeFileSync(ignoreFile, "*\n", { flag: "wx" });
-  } catch (err) {
-    if (err.code !== "EEXIST") throw err;
-  }
+  if (path11.basename(file) === PROJECT_INDEX_FILE) ensureProjectIndexIgnore(indexDir);
   const depth = opts.verify ?? "structural";
   const busyMs = opts.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS;
   const attempt = () => {
@@ -7902,11 +7910,11 @@ function openIndex(file, opts = {}) {
   }
   return fresh.db;
 }
-var SCHEMA_VERSION, SCHEMA_DIGEST, MIGRATIONS, at, REQUIRED_TABLES, FTS_COLUMNS, DEFAULT_BUSY_TIMEOUT_MS, IndexFaultError, HEAL_LEDGER_MAX, NEVER_HEALED, TAKEOVER_BUSY_TIMEOUT_MS;
+var SCHEMA_VERSION, SCHEMA_DIGEST, MIGRATIONS, at, REQUIRED_TABLES, FTS_COLUMNS, DEFAULT_BUSY_TIMEOUT_MS, IndexFaultError, HEAL_LEDGER_MAX, NEVER_HEALED, TAKEOVER_BUSY_TIMEOUT_MS, PROJECT_IGNORE_LINES;
 var init_index_db = __esm({
   "src/lib/pillar/index-db.ts"() {
     init_sqlite_loader();
-    init_corpus_identity();
+    init_state_dir();
     SCHEMA_VERSION = 5;
     SCHEMA_DIGEST = 1281849066;
     MIGRATIONS = [
@@ -8038,6 +8046,13 @@ var init_index_db = __esm({
     HEAL_LEDGER_MAX = 50;
     NEVER_HEALED = /* @__PURE__ */ new Set(["downgrade", "busy", "foreign-builder"]);
     TAKEOVER_BUSY_TIMEOUT_MS = 250;
+    PROJECT_IGNORE_LINES = [
+      `*${INDEX_FILE_SUFFIX}`,
+      `*${INDEX_FILE_SUFFIX}-wal`,
+      `*${INDEX_FILE_SUFFIX}-shm`,
+      `*${INDEX_FILE_SUFFIX}-journal`,
+      `*${INDEX_FILE_SUFFIX}.heal.json`
+    ];
   }
 });
 
@@ -8218,7 +8233,7 @@ function cardsFromIndex(db, kindName = TRDD_KIND.name) {
   }));
 }
 function loadTrddGraphViaIndex(designDir2) {
-  const file = indexPath(pillarIndexDirFor(designDir2), corpusKeyFor(designDir2));
+  const file = indexFileFor(designDir2);
   const db = openIndex(file);
   try {
     syncIndex(db, designDir2, TRDD_KIND);
@@ -8228,7 +8243,7 @@ function loadTrddGraphViaIndex(designDir2) {
   }
 }
 function danglingTrddRefs(designDir2) {
-  const file = indexPath(pillarIndexDirFor(designDir2), corpusKeyFor(designDir2));
+  const file = indexFileFor(designDir2);
   const db = openIndex(file);
   try {
     syncIndex(db, designDir2, TRDD_KIND);
@@ -8320,7 +8335,7 @@ function listIndexFiles(dir) {
     if (err.code === "ENOENT") return [];
     throw err;
   }
-  return entries.filter((e) => e.endsWith(".sqlite")).sort().map((e) => path12.join(dir, e));
+  return entries.filter((e) => e.endsWith(INDEX_FILE_SUFFIX)).sort().map((e) => path12.join(dir, e));
 }
 function recordDamageIfNew(v, now) {
   const ledger = ledgerFileFor(v.file);
@@ -8416,6 +8431,7 @@ var VERIFY_BUSY_TIMEOUT_MS, SWEEP_LEDGER_REASON, DEFAULT_INTERVAL_MS, DEFAULT_IN
 var init_index_verify = __esm({
   "src/lib/pillar/index-verify.ts"() {
     init_sqlite_loader();
+    init_state_dir();
     init_index_db();
     VERIFY_BUSY_TIMEOUT_MS = 250;
     SWEEP_LEDGER_REASON = "scheduled full verify found damage (NOT repaired \u2014 the sweep cannot rebuild)";
@@ -9304,7 +9320,7 @@ var init_cli = __esm({
 });
 
 // src/lib/session-secret.ts
-import { createHash as createHash2, randomBytes, timingSafeEqual } from "crypto";
+import { createHash, randomBytes, timingSafeEqual } from "crypto";
 function validateSessionSecret(secret, storedHash) {
   if (!secret || !storedHash) return false;
   if (!secret.startsWith(TOKEN_PREFIX)) return false;
@@ -9315,7 +9331,7 @@ function validateSessionSecret(secret, storedHash) {
   return timingSafeEqual(a, b);
 }
 function hashSecret(secret) {
-  return "sha256:" + createHash2("sha256").update(secret).digest("hex");
+  return "sha256:" + createHash("sha256").update(secret).digest("hex");
 }
 var TOKEN_PREFIX;
 var init_session_secret = __esm({
@@ -15960,7 +15976,7 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
   // ---- the INDEX's own health (TRDD-C4YJAUD9) ----
   //
   // This is the REPAIRER half. The server's sweep detects and deliberately cannot fix
-  // (`3P-IDX-07`, and `corpusKeyFor` is one-way so it could never rebuild), while this
+  // (`3P-IDX-07`, and an index file does not record its corpus root so it could never rebuild), while this
   // command is the only path that HOLDS the corpus path — so it is the only one that can.
   // It is also the ONLY verification a standalone repo user with no ai-maestro server
   // running will ever get, which is why it exists even though the sweep covers the host.
@@ -15998,15 +16014,16 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
       return why ? `${base} \u2014 ${why}` : base;
     };
     if (all) {
-      const { pillarIndexDirFor: pillarIndexDirFor3 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
+      const { indexFileFor: indexFileFor3 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
       const { userDesignRoot: userDesignRoot2 } = await Promise.resolve().then(() => (init_user_design_root(), user_design_root_exports));
       const { readRegistry: readRegistry3 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
       const reg = await readRegistry3();
       if (!reg.ok) console.error(`trddgrep: corpus registry unreadable (${reg.error}) \u2014 sweeping this corpus and the USER one only`);
       let dirs;
       try {
-        const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => pillarIndexDirFor3(e.path)) : [];
-        dirs = [.../* @__PURE__ */ new Set([pillarIndexDirFor3(designDir), pillarIndexDirFor3(userDesignRoot2()), ...registered])];
+        const dirOf = (corpus) => path30.dirname(indexFileFor3(corpus));
+        const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => dirOf(e.path)) : [];
+        dirs = [.../* @__PURE__ */ new Set([dirOf(designDir), dirOf(userDesignRoot2()), ...registered])];
       } catch (err) {
         console.error(`trddgrep: ${err?.message ?? err}`);
         process2.exit(2);
@@ -16033,11 +16050,10 @@ ${r.verdicts.length} index(es) under ${r.dir}
       console.log();
       process2.exit(worst);
     }
-    const { indexPath: indexPath2, corpusKeyFor: corpusKeyFor2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
-    const { pillarIndexDirFor: pillarIndexDirFor2 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
+    const { indexFileFor: indexFileFor2 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
     let file;
     try {
-      file = indexPath2(pillarIndexDirFor2(designDir), corpusKeyFor2(designDir));
+      file = indexFileFor2(designDir);
     } catch (err) {
       console.error(`trddgrep: ${err?.message ?? err}`);
       process2.exit(2);
@@ -16686,7 +16702,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("             HAZARD: other processes with the index open can corrupt the rebuilt index (a connection held on the")}
   ${C.d("             old index can unlink the rebuilt index -wal and -shm by path when it closes). First stop or rebuild any")}
   ${C.d("             ai-maestro server running an older bundle (yarn build, then pm2 restart).")}
-  ${C.d("  --all      this corpus's index dir, the USER index dir and every non-missing registry corpus's, detect-only (the server sweeps this 6-hourly)")}
+  ${C.d("  --all      the index files of this corpus, the USER corpus and every non-missing registry corpus, detect-only (the server sweeps this 6-hourly)")}
 
   ${C.d("Exit: 0 clean \xB7 1 findings \xB7 2 THE CHECK COULD NOT RUN. 2 outranks 1 \u2014 grep's own")}
   ${C.d('precedence. So never write `trddgrep validate || \u2026`: that collapses "found')}

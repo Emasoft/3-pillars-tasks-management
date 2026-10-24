@@ -16,9 +16,9 @@
  * whether corruption recurs."* Three independent reasons land on the same shape:
  *
  *  1. **The spec forbids it.** A sweep IS the observer `3P-IDX-07` is about.
- *  2. **It COULD not rebuild even if allowed.** `corpusKeyFor` is a one-way
- *     `sha256(realpath)`, so from an index FILE you cannot recover the corpus it
- *     indexes. A host-wide sweep can detect and it can delete — it can never rebuild.
+ *  2. **It COULD not rebuild even if allowed.** An index file does not record which
+ *     corpus root it indexes (the USER file serves whichever root is current), so
+ *     from an index FILE you cannot recover the corpus. A sweep can detect and it can delete — it can never rebuild.
  *     Deleting what only somebody else can restore is not a repair, it is a handoff of
  *     a bill.
  *  3. **Deleting under a waiting writer is the exact disaster `TRDD-YN8EQWYP`
@@ -36,6 +36,7 @@ import fs from 'fs'
 import path from 'path'
 import type Database from 'better-sqlite3'
 import { loadSqlite, SqliteUnavailableError } from './sqlite-loader'
+import { INDEX_FILE_SUFFIX } from './state-dir'
 import {
   SCHEMA_VERSION,
   SCHEMA_DIGEST,
@@ -199,9 +200,9 @@ export function verifyIndexFile(file: string, opts: VerifyFileOptions = {}): Ind
 /**
  * Every index file on this host, in one directory, no recursion.
  *
- * `*.sqlite` exactly — which also excludes the `-wal`/`-shm` sidecars and the
+ * Files named `*_index_3ps.db` exactly — which also excludes the `-wal`/`-shm` sidecars and the
  * `.heal.json` ledgers by construction rather than by an exclusion list that could
- * fall behind.
+ * fall behind. The directories are `design` folders, so every other file there is ignored.
  *
  * ENOENT is LEGAL ABSENCE: a host where no index has ever been built has no directory,
  * and that is not a fault to report. Every OTHER errno THROWS, because a reader that
@@ -217,13 +218,13 @@ export function listIndexFiles(dir: string): string[] {
     throw err
   }
   return entries
-    .filter((e) => e.endsWith('.sqlite'))
+    .filter((e) => e.endsWith(INDEX_FILE_SUFFIX))
     .sort()
     .map((e) => path.join(dir, e))
 }
 
 export interface SweepOptions {
-  /** The index directory to sweep (resolve it with `pillarIndexDirFor`). */
+  /** The directory to sweep (the folder of the corpus's index file: `dirname(indexFileFor(corpus))`). */
   readonly dir: string
   readonly busyTimeoutMs?: number
   /** Injectable for tests. Defaults to `new Date().toISOString()`. */

@@ -21,7 +21,6 @@
  */
 import fs from 'fs'
 import path from 'path'
-import { createHash } from 'crypto'
 import type Database from 'better-sqlite3'
 import { loadSqlite, SqliteUnavailableError } from './sqlite-loader'
 
@@ -30,7 +29,7 @@ import { loadSqlite, SqliteUnavailableError } from './sqlite-loader'
  * new ladder step — editing an existing step means two machines that both report
  * the same `user_version` disagree about their shape, which no validate can detect.
  */
-import { corpusIdentity } from '../corpus-identity'
+import { INDEX_FILE_SUFFIX, PROJECT_INDEX_FILE } from './state-dir'
 
 export const SCHEMA_VERSION = 5
 
@@ -361,36 +360,6 @@ const FTS_COLUMNS: readonly ColumnSpec[] = [
 ]
 
 // ── open ─────────────────────────────────────────────────────────────────────
-
-export function indexPath(stateDir: string, corpusKey: string): string {
-  return path.join(stateDir, `${corpusKey}.sqlite`)
-}
-
-/**
- * Where THIS host keeps the index for a given corpus.
- *
- * Outside the corpus, always. The index is derived, gitignored server state; writing
- * it under `design/` would put a binary that self-heals by deleting itself inside the
- * git-tracked tree it indexes — and `greptrdd validate` would then lint its own cache.
- * Precedent: `lib/kanban-index.ts` writes to `statePath('kanban-index', …)`.
- *
- * The key is a readable slug PLUS a hash of the resolved path, because slugs collide
- * where it matters most: every agent workdir and every LOCAL corpus is called
- * `design`, so a slug alone would silently make N corpora share one index. The path
- * is realpath-resolved first so the symlinked and canonical forms of one corpus do
- * not get two indexes (the same trap that killed the git fast path in freshness.ts).
- */
-export function corpusKeyFor(corpusRoot: string): string {
-  const real = corpusIdentity(corpusRoot)
-  const slug =
-    path
-      .basename(path.dirname(real))
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'corpus'
-  const hash = createHash('sha256').update(real).digest('hex').slice(0, 12)
-  return `${slug}-${hash}`
-}
 
 /**
  * How long a writer WAITS for another process's write lock before giving up.
@@ -899,6 +868,39 @@ function nuke(file: string): void {
   }
 }
 
+// The patterns are suffix globs so one set covers the database and every file SQLite or the heal path writes beside it:
+// WAL/SHM (WAL mode), -journal (rollback mode, e.g. during a rebuild) and the .heal.json ledger.
+const PROJECT_IGNORE_LINES = [
+  `*${INDEX_FILE_SUFFIX}`,
+  `*${INDEX_FILE_SUFFIX}-wal`,
+  `*${INDEX_FILE_SUFFIX}-shm`,
+  `*${INDEX_FILE_SUFFIX}-journal`,
+  `*${INDEX_FILE_SUFFIX}.heal.json`,
+]
+
+/**
+ * Make sure <project>/design/.gitignore ignores the PROJECT index and its WAL/SHM sidecars.
+ *
+ * WHY (USER decision 2026-10-24): the index now sits inside the tracked design/ folder, and it holds absolute
+ * paths and file identity of this machine, so it must never be committed. Creates the file when absent; when it
+ * exists, appends only the missing lines and never rewrites the rest. EACCES/ENOSPC etc. propagate, so the
+ * caller's loud fallback reports them instead of leaving an unignored index. Two processes racing here can at
+ * worst append a duplicate line, which git ignores.
+ */
+function ensureProjectIndexIgnore(designDir: string): void {
+  const ignoreFile = path.join(designDir, '.gitignore')
+  let existing = ''
+  try {
+    existing = fs.readFileSync(ignoreFile, 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+  }
+  const have = new Set(existing.split(/\r?\n/).map((l) => l.trim()))
+  const missing = PROJECT_IGNORE_LINES.filter((l) => !have.has(l))
+  if (missing.length === 0) return
+  const lead = existing === '' || existing.endsWith('\n') ? '' : '\n'
+  fs.appendFileSync(ignoreFile, `${lead}${missing.join('\n')}\n`)
+}
 /**
  * Open the index, migrating and — unless `noHeal` — rebuilding on damage.
  *
@@ -924,19 +926,10 @@ export function openIndex(file: string, opts: OpenOptions = {}): Database.Databa
   }
   const indexDir = path.dirname(file)
   fs.mkdirSync(indexDir, { recursive: true })
-  // WHY here and BEFORE new Database(file) creates anything: the index (plus its WAL/SHM and heal ledger) must never be
-  // committed, even in a repo that does not ignore .claude/local/. A crash between the two writes must not leave an
-  // untracked index, so the ignore file lands first. '*' also ignores this .gitignore itself. Only ever written inside
-  // the pillar-index folder this tool owns, never in the project or its .claude/.
-  const ignoreFile = path.join(indexDir, '.gitignore')
-  // WHY flag 'wx' (create-exclusive): no check-then-write race between two processes opening the same index, and an
-  // existing .gitignore (possibly user-edited) is never clobbered. EEXIST is the normal second-open case; any other
-  // error (EACCES, ENOSPC...) must surface, so the caller's loud fallback reports it instead of a silent unignored index.
-  try {
-    fs.writeFileSync(ignoreFile, '*\n', { flag: 'wx' })
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
-  }
+  // WHY here and BEFORE new Database(file) creates anything: a crash between the two writes must not leave an
+  // untracked index in the project's git status. Only a PROJECT index needs it: its file sits in the git-tracked
+  // <project>/design, whereas LOCAL and USER indexes live under ~/.claude, outside any project repo.
+  if (path.basename(file) === PROJECT_INDEX_FILE) ensureProjectIndexIgnore(indexDir)
 
   const depth = opts.verify ?? 'structural'
   const busyMs = opts.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS

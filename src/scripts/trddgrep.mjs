@@ -990,7 +990,7 @@ switch (cmd) {
   // ---- the INDEX's own health (TRDD-C4YJAUD9) ----
   //
   // This is the REPAIRER half. The server's sweep detects and deliberately cannot fix
-  // (`3P-IDX-07`, and `corpusKeyFor` is one-way so it could never rebuild), while this
+  // (`3P-IDX-07`, and an index file does not record its corpus root so it could never rebuild), while this
   // command is the only path that HOLDS the corpus path — so it is the only one that can.
   // It is also the ONLY verification a standalone repo user with no ai-maestro server
   // running will ever get, which is why it exists even though the sweep covers the host.
@@ -1040,18 +1040,20 @@ switch (cmd) {
     }
 
     if (all) {
-      // Sweep this corpus's index dir, the USER one and every non-missing registry corpus's, deduped (the startup
+      // Sweep the index files of this corpus, the USER one and every non-missing registry corpus, deduped (the startup
       // registry hook already marked vanished corpora: index-verify is a registry write verb). A resolver throw (a
       // path it cannot place) is reported, not papered over.
-      const { pillarIndexDirFor } = await import('../lib/pillar/state-dir.ts')
+      const { indexFileFor } = await import('../lib/pillar/state-dir.ts')
       const { userDesignRoot } = await import('../lib/pillar/user-design-root.ts')
       const { readRegistry } = await import('../lib/pillar/registry.ts')
       const reg = await readRegistry()
       if (!reg.ok) console.error(`trddgrep: corpus registry unreadable (${reg.error}) — sweeping this corpus and the USER one only`)
       let dirs
       try {
-        const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => pillarIndexDirFor(e.path)) : []
-        dirs = [...new Set([pillarIndexDirFor(designDir), pillarIndexDirFor(userDesignRoot()), ...registered])]
+        // One index file per corpus; the sweep lists the design folder that holds it.
+        const dirOf = (corpus) => path.dirname(indexFileFor(corpus))
+        const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => dirOf(e.path)) : []
+        dirs = [...new Set([dirOf(designDir), dirOf(userDesignRoot()), ...registered])]
       } catch (err) {
         console.error(`trddgrep: ${err?.message ?? err}`)
         process.exit(2)
@@ -1074,13 +1076,12 @@ switch (cmd) {
       process.exit(worst)
     }
 
-    const { indexPath, corpusKeyFor } = await import('../lib/pillar/index-db.ts')
-    const { pillarIndexDirFor } = await import('../lib/pillar/state-dir.ts')
+    const { indexFileFor } = await import('../lib/pillar/state-dir.ts')
     let file
     try {
-      file = indexPath(pillarIndexDirFor(designDir), corpusKeyFor(designDir))
+      file = indexFileFor(designDir)
     } catch (err) {
-      // pillarIndexDirFor throws on a path it cannot place; report it like --all does, never crash with a stack.
+      // indexFileFor throws on a path it cannot place; report it like --all does, never crash with a stack.
       console.error(`trddgrep: ${err?.message ?? err}`)
       process.exit(2)
     }
@@ -1861,7 +1862,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('             HAZARD: other processes with the index open can corrupt the rebuilt index (a connection held on the')}
   ${C.d('             old index can unlink the rebuilt index -wal and -shm by path when it closes). First stop or rebuild any')}
   ${C.d('             ai-maestro server running an older bundle (yarn build, then pm2 restart).')}
-  ${C.d('  --all      this corpus\'s index dir, the USER index dir and every non-missing registry corpus\'s, detect-only (the server sweeps this 6-hourly)')}
+  ${C.d('  --all      the index files of this corpus, the USER corpus and every non-missing registry corpus, detect-only (the server sweeps this 6-hourly)')}
 
   ${C.d('Exit: 0 clean · 1 findings · 2 THE CHECK COULD NOT RUN. 2 outranks 1 — grep\'s own')}
   ${C.d('precedence. So never write `trddgrep validate || …`: that collapses "found')}

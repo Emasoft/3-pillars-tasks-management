@@ -1,14 +1,17 @@
 /**
- * The one resolver for the pillar index directory (TRDD-G8X0AJ8X, plan DD2/DD4).
+ * The one resolver for the pillar index FILE (TRDD-G8X0AJ8X, plan DD2/DD4).
  *
  * WHY per scope: the USER directive is that the indexes are independent of ai-maestro, so there is no
- * shared host-wide directory, no ~/.aimaestro rung and no environment override. A PROJECT corpus keeps its
- * index inside its own project (<project>/.claude/local/pillar-index) and the USER corpus under
- * ~/.claude/3-pillars/pillar-index. The index is a rebuildable cache and is never committed (openIndex
- * drops a `*` .gitignore into the directory); the cards are the truth.
+ * shared host-wide directory, no ~/.aimaestro rung and no environment override. USER decision 2026-10-24:
+ * the index lives in a folder named `design`, and its file name says which scope it serves:
+ *   project_scope_index_3ps.db  in <project>/design
+ *   local_scope_index_3ps.db    in <home>/.claude/projects/<slug>/design
+ *   user_scope_index_3ps.db     in <home>/.claude/3-pillars/design
+ * The index is a rebuildable cache and is never committed (openIndex makes sure the PROJECT design/.gitignore
+ * ignores it); the cards are the truth.
  *
  * The CLI, the verifier and the reaper all resolve through this one function, so a corpus's index can
- * never be split across two directories. CLAUDE_PLUGIN_DATA is deliberately NOT a rung: its value depends
+ * never be split across two files. CLAUDE_PLUGIN_DATA is deliberately NOT a rung: its value depends
  * on how the tool was launched, so the same corpus would get a different index depending on the launcher.
  *
  * No @/ imports: plain Node scripts load this file as well as the Next bundle. Creates nothing;
@@ -19,23 +22,31 @@ import path from 'path'
 import { corpusIdentity } from '../corpus-identity'
 import { scopeOfDesignDir } from './kinds'
 
+export const PROJECT_INDEX_FILE = 'project_scope_index_3ps.db'
+export const LOCAL_INDEX_FILE = 'local_scope_index_3ps.db'
+export const USER_INDEX_FILE = 'user_scope_index_3ps.db'
+/** Every index file name ends with this; the verifier sweep and the PROJECT .gitignore patterns key on it. */
+export const INDEX_FILE_SUFFIX = '_index_3ps.db'
+
 /**
- * Resolve the index directory of the corpus at `designDir` (a resolved corpus root).
- *  user    -> <home>/.claude/3-pillars/pillar-index
- *  project -> <project root>/.claude/local/pillar-index  (the project root is the parent of the design dir)
- *  local   -> <home>/.claude/projects/<slug>/pillar-index, the sibling of the LOCAL wikimem `memory/` and of
- *             the LOCAL `design/` (DD2/DD14). Slug layout: the slug is taken from the path as given. In-tree
+ * Resolve the index file of the corpus at `designDir` (a resolved corpus root).
+ *  user    -> <home>/.claude/3-pillars/design/user_scope_index_3ps.db (one file, whatever userDesignRoot() points at;
+ *             the sync evicts rows of any other root, so a changed USER root rebuilds instead of answering wrongly)
+ *  project -> <project>/design/project_scope_index_3ps.db  (realpath, so two spellings share one file)
+ *  local   -> <home>/.claude/projects/<slug>/design/local_scope_index_3ps.db, the sibling of the LOCAL wikimem
+ *             `memory/` (DD2/DD14). Slug layout: the slug is taken from the path as given. In-tree
  *             <project>/.claude/local/design layout: slugOf(<project>) from the AS-TYPED path.
  */
-export function pillarIndexDirFor(designDir: string, env: Partial<NodeJS.ProcessEnv> = process.env, home: string = os.homedir()): string {
+export function indexFileFor(designDir: string, env: Partial<NodeJS.ProcessEnv> = process.env, home: string = os.homedir()): string {
   const scope = scopeOfDesignDir(designDir, env, home)
-  if (scope === 'user') return path.join(home, '.claude', '3-pillars', 'pillar-index')
-  if (scope === 'project') return path.join(path.dirname(corpusIdentity(designDir)), '.claude', 'local', 'pillar-index')
+  if (scope === 'user') return path.join(home, '.claude', '3-pillars', 'design', USER_INDEX_FILE)
+  if (scope === 'project') return path.join(corpusIdentity(designDir), PROJECT_INDEX_FILE)
   // scopeOfDesignDir classified on the realpath, so look in the as-typed path first (DD14: never realpath for the
   // slug) and only fall back to the realpath when the as-typed spelling hides the layout behind a symlink.
   const found = localLayout(path.resolve(designDir)) ?? localLayout(corpusIdentity(designDir))
   if (!found) throw new Error(`not a LOCAL corpus layout: ${designDir}`)
-  return found.slugDir ? path.join(found.slugDir, 'pillar-index') : path.join(home, '.claude', 'projects', slugOf(found.projectDir), 'pillar-index')
+  const slugDir = found.slugDir ?? path.join(home, '.claude', 'projects', slugOf(found.projectDir))
+  return path.join(slugDir, 'design', LOCAL_INDEX_FILE)
 }
 
 /**
