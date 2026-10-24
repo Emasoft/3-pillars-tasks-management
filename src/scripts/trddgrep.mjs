@@ -379,6 +379,19 @@ if (found.rule === 'local-scope' && found.boundary === null && (STRICT_PARSE_VER
 }
 if (cmd !== 'env') assertDesignDir(designDir)
 
+// Host corpus registry (TRDD-3Z8RW9PB, DD12). The first invocation that sees a corpus appends it; write verbs and
+// index-verify also mark registry corpora whose root vanished as missing; every other verb only reports them.
+// The registry is a cache, so a failure here is ONE warning and the verb still runs.
+const REGISTRY_WRITE_VERBS = new Set([...STRICT_PARSE_VERBS, 'fix', 'index-verify'])
+if (!['help', '--help', '-h'].includes(cmd) && fs.existsSync(designDir)) {
+  try {
+    const { observeCorpus } = await import('../lib/pillar/registry.ts')
+    for (const w of await observeCorpus(designDir, REGISTRY_WRITE_VERBS.has(cmd) ? 'write' : 'read')) console.error(`trddgrep: ${w}`)
+  } catch (err) {
+    console.error(`trddgrep: corpus registry not updated — ${err?.message ?? err}`)
+  }
+}
+
 // ---- the corpus walk, through the ONE owner ----
 //
 // LAZY and BODY-FREE. Two separate wins, and the second is the one that scales:
@@ -1027,13 +1040,18 @@ switch (cmd) {
     }
 
     if (all) {
-      // No registry yet (C2): sweep this corpus's index dir plus the USER one, deduped. A resolver throw (a path it
-      // cannot place) is reported, not papered over.
+      // Sweep this corpus's index dir, the USER one and every non-missing registry corpus's, deduped (the startup
+      // registry hook already marked vanished corpora: index-verify is a registry write verb). A resolver throw (a
+      // path it cannot place) is reported, not papered over.
       const { pillarIndexDirFor } = await import('../lib/pillar/state-dir.ts')
       const { userDesignRoot } = await import('../lib/pillar/user-design-root.ts')
+      const { readRegistry } = await import('../lib/pillar/registry.ts')
+      const reg = await readRegistry()
+      if (!reg.ok) console.error(`trddgrep: corpus registry unreadable (${reg.error}) — sweeping this corpus and the USER one only`)
       let dirs
       try {
-        dirs = [...new Set([pillarIndexDirFor(designDir), pillarIndexDirFor(userDesignRoot())])]
+        const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => pillarIndexDirFor(e.path)) : []
+        dirs = [...new Set([pillarIndexDirFor(designDir), pillarIndexDirFor(userDesignRoot()), ...registered])]
       } catch (err) {
         console.error(`trddgrep: ${err?.message ?? err}`)
         process.exit(2)
@@ -1740,6 +1758,14 @@ switch (cmd) {
     console.log(`reason=${env.reason}`)
     console.log(`corpus=${designDir}`)
     console.log(`corpus_rule=${found.rule}`)
+    const { readRegistry, registryPath, registrySummary } = await import('../lib/pillar/registry.ts')
+    const reg = await readRegistry()
+    if (reg.ok) {
+      const s = registrySummary(reg.corpora)
+      console.log(`registry=${registryPath()} ${s.total} corpora (${s.missing} missing)`)
+    } else {
+      console.log(`registry=${registryPath()} unreadable (${reg.error})`)
+    }
     process.exit(0)
   }
 
@@ -1835,7 +1861,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('             HAZARD: other processes with the index open can corrupt the rebuilt index (a connection held on the')}
   ${C.d('             old index can unlink the rebuilt index -wal and -shm by path when it closes). First stop or rebuild any')}
   ${C.d('             ai-maestro server running an older bundle (yarn build, then pm2 restart).')}
-  ${C.d('  --all      this corpus\'s index dir plus the USER index dir, detect-only (the server sweeps this 6-hourly)')}
+  ${C.d('  --all      this corpus\'s index dir, the USER index dir and every non-missing registry corpus\'s, detect-only (the server sweeps this 6-hourly)')}
 
   ${C.d('Exit: 0 clean · 1 findings · 2 THE CHECK COULD NOT RUN. 2 outranks 1 — grep\'s own')}
   ${C.d('precedence. So never write `trddgrep validate || …`: that collapses "found')}
