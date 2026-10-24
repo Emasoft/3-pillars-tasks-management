@@ -8,9 +8,9 @@
     "node": ">=22.0.0 <26.0.0"
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "test": "bash -c '. scripts/find-node.sh && N=$(pick_node) && \"$N\" scripts/build.mjs && \"$N\" --test tests/*.test.mjs'",
-    "typecheck": "bash -c '. scripts/find-node.sh && N=$(pick_node) && \"$N\" scripts/typecheck.mjs'"
+    "build": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-25 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/build.mjs'",
+    "test": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-25 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/build.mjs && \"$N\" --test tests/*.test.mjs'",
+    "typecheck": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-25 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/typecheck.mjs'"
   },
   "dependencies": {
     "better-sqlite3": "12.11.1"

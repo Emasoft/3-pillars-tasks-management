@@ -107,24 +107,57 @@ test('a .gitignore is written only inside the pillar-index folders', () => {
   ])
 })
 
-test('local corpus answers from the walk with a loud warning', () => {
-  put(path.join(T, 'proj', '.claude', 'local', 'design'), 'CCCC3333')
-  const r = cli(['--design-dir', path.join(T, 'proj', '.claude', 'local', 'design'), 'board'])
+// DD14: the LOCAL slug is the AS-TYPED path with every non-alphanumeric character turned into a dash.
+const slugOf = (p) => p.replace(/[^A-Za-z0-9]/g, '-')
+
+test('LOCAL slug-layout corpus indexes into the sibling pillar-index, nowhere else', () => {
+  const slugDir = path.join(T, '.claude', 'projects', '-some-slug')
+  put(path.join(slugDir, 'design'), 'CCCC3333')
+  fs.mkdirSync(path.join(T, 'proj'))
+  const r = cli(['--design-dir', path.join(slugDir, 'design'), 'board'])
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.match(r.stdout, /CCCC3333/)
-  assert.match(r.stderr, /LOCAL index location is pending/)
+  assert.doesNotMatch(r.stderr, /could not answer/)
+  const dir = path.join(slugDir, 'pillar-index')
+  assert.equal(sqliteIn(dir).length, 1)
+  assert.equal(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8'), '*\n')
+  assert.deepEqual(fs.readdirSync(path.join(T, 'proj')), [])
+  assert.deepEqual(fs.readdirSync(path.join(T, '.aimaestro')), [])
+  assert.deepEqual(fs.readdirSync(path.join(T, '.cache')), [])
+  const found = findGitignores(T).map((p) => path.relative(T, p))
+  assert.deepEqual(found, [path.join('.claude', 'projects', '-some-slug', 'pillar-index', '.gitignore')])
+  // index-verify now resolves the same directory instead of failing.
+  const v = cli(['--design-dir', path.join(slugDir, 'design'), 'index-verify'])
+  assert.equal(v.status, 0, v.stdout + v.stderr)
+})
+
+test('in-tree LOCAL corpus: the index follows slugOf of the AS-TYPED project path (two spellings, two slugs)', () => {
+  const proj = path.join(T, 'proj')
+  put(path.join(proj, '.claude', 'local', 'design'), 'DDDD4444')
+  const link = path.join(T, 'link')
+  fs.symlinkSync(proj, link)
+  for (const spelling of [proj, link]) {
+    const r = cli(['--design-dir', path.join(spelling, '.claude', 'local', 'design'), 'board'])
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.doesNotMatch(r.stderr, /could not answer/)
+    assert.equal(sqliteIn(path.join(T, '.claude', 'projects', slugOf(spelling), 'pillar-index')).length, 1, spelling)
+  }
+  assert.notEqual(slugOf(proj), slugOf(link))
+  assert.deepEqual(fs.readdirSync(path.join(T, '.claude', 'projects')).sort(), [slugOf(link), slugOf(proj)].sort())
+  assert.equal(fs.existsSync(path.join(proj, '.claude', 'local', 'pillar-index')), false)
   assert.deepEqual(fs.readdirSync(path.join(T, '.aimaestro')), [])
 })
 
-test('index-verify on a LOCAL corpus exits 2 with the pending message and no stack trace', () => {
-  const local = path.join(T, 'proj', '.claude', 'local', 'design')
-  put(local, 'DDDD4444')
-  for (const extra of [[], ['--repair']]) {
-    const r = cli(['--design-dir', local, 'index-verify', ...extra])
-    assert.equal(r.status, 2, r.stdout + r.stderr)
-    assert.match(r.stderr, /LOCAL index location is pending/)
-    assert.doesNotMatch(r.stderr, /    at /)
-  }
+test('LOCAL board output is byte-identical with and without --no-index', () => {
+  const dd = path.join(T, '.claude', 'projects', '-some-slug', 'design')
+  put(dd, 'EEEE5555')
+  const a = cli(['--design-dir', dd, 'board'])
+  const b = cli(['--design-dir', dd, 'board', '--no-index'])
+  assert.equal(a.status, 0, a.stderr)
+  assert.equal(b.status, 0, b.stderr)
+  assert.equal(a.stdout, b.stdout)
+  assert.match(a.stdout, /EEEE5555/)
+  assert.equal(sqliteIn(path.join(T, '.claude', 'projects', '-some-slug', 'pillar-index')).length, 1)
 })
 
 test('board output is byte-identical with and without --no-index', () => {

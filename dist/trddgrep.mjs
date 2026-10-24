@@ -7232,7 +7232,8 @@ var init_design_root = __esm({
 // src/lib/pillar/state-dir.ts
 var state_dir_exports = {};
 __export(state_dir_exports, {
-  pillarIndexDirFor: () => pillarIndexDirFor
+  pillarIndexDirFor: () => pillarIndexDirFor,
+  slugOf: () => slugOf
 });
 import os2 from "os";
 import path9 from "path";
@@ -7240,7 +7241,20 @@ function pillarIndexDirFor(designDir2, env = process.env, home = os2.homedir()) 
   const scope = scopeOfDesignDir(designDir2, env, home);
   if (scope === "user") return path9.join(home, ".claude", "3-pillars", "pillar-index");
   if (scope === "project") return path9.join(path9.dirname(corpusIdentity(designDir2)), ".claude", "local", "pillar-index");
-  throw new Error(`the LOCAL index location is pending (TRDD-G8X0AJ8X LOCAL branch is on hold; LOCAL cards live in the ~/.claude/projects/<slug>/design directory): ${designDir2}`);
+  const found2 = localLayout(path9.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2));
+  if (!found2) throw new Error(`not a LOCAL corpus layout: ${designDir2}`);
+  return found2.slugDir ? path9.join(found2.slugDir, "pillar-index") : path9.join(home, ".claude", "projects", slugOf(found2.projectDir), "pillar-index");
+}
+function slugOf(p) {
+  return p.replace(/[^A-Za-z0-9]/g, "-");
+}
+function localLayout(p) {
+  const segs = p.split(path9.sep);
+  for (let i = 0; i + 3 <= segs.length; i++) {
+    if (segs[i] === ".claude" && segs[i + 1] === "local" && segs[i + 2] === "design") return { projectDir: segs.slice(0, i).join(path9.sep) || path9.sep };
+    if (segs[i] === ".claude" && segs[i + 1] === "projects" && segs[i + 3] === "design") return { slugDir: segs.slice(0, i + 3).join(path9.sep), projectDir: "" };
+  }
+  return null;
 }
 var init_state_dir = __esm({
   "src/lib/pillar/state-dir.ts"() {

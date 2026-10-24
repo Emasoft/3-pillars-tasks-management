@@ -23,13 +23,36 @@ import { scopeOfDesignDir } from './kinds'
  * Resolve the index directory of the corpus at `designDir` (a resolved corpus root).
  *  user    -> <home>/.claude/3-pillars/pillar-index
  *  project -> <project root>/.claude/local/pillar-index  (the project root is the parent of the design dir)
- *  local   -> throws: the LOCAL location is pending (TRDD-G8X0AJ8X LOCAL branch on hold; LOCAL cards live in
- *             ~/.claude/projects/<slug>/design and the slug choice is undecided). Callers either catch and
- *             answer from the walk, or fail loudly; there is deliberately no fallback to a shared directory.
+ *  local   -> <home>/.claude/projects/<slug>/pillar-index, the sibling of the LOCAL wikimem `memory/` and of
+ *             the LOCAL `design/` (DD2/DD14). Slug layout: the slug is taken from the path as given. In-tree
+ *             <project>/.claude/local/design layout: slugOf(<project>) from the AS-TYPED path.
  */
 export function pillarIndexDirFor(designDir: string, env: Partial<NodeJS.ProcessEnv> = process.env, home: string = os.homedir()): string {
   const scope = scopeOfDesignDir(designDir, env, home)
   if (scope === 'user') return path.join(home, '.claude', '3-pillars', 'pillar-index')
   if (scope === 'project') return path.join(path.dirname(corpusIdentity(designDir)), '.claude', 'local', 'pillar-index')
-  throw new Error(`the LOCAL index location is pending (TRDD-G8X0AJ8X LOCAL branch is on hold; LOCAL cards live in the ~/.claude/projects/<slug>/design directory): ${designDir}`)
+  // scopeOfDesignDir classified on the realpath, so look in the as-typed path first (DD14: never realpath for the
+  // slug) and only fall back to the realpath when the as-typed spelling hides the layout behind a symlink.
+  const found = localLayout(path.resolve(designDir)) ?? localLayout(corpusIdentity(designDir))
+  if (!found) throw new Error(`not a LOCAL corpus layout: ${designDir}`)
+  return found.slugDir ? path.join(found.slugDir, 'pillar-index') : path.join(home, '.claude', 'projects', slugOf(found.projectDir), 'pillar-index')
+}
+
+/**
+ * The Claude Code project slug of a directory path: every non-alphanumeric character becomes a dash, no
+ * collapsing, no realpath (DD14). It matches the slug the LOCAL wikimem already uses, so the LOCAL index sits
+ * beside `memory/`. Feed it the AS-TYPED path: `~/Code` is a symlink, so the realpath yields a slug dir that does not exist.
+ */
+export function slugOf(p: string): string {
+  return p.replace(/[^A-Za-z0-9]/g, '-')
+}
+
+/** Same two LOCAL layouts, in the same precedence, as scopeOfDesignDir in kinds.ts. */
+function localLayout(p: string): { slugDir?: string; projectDir: string } | null {
+  const segs = p.split(path.sep)
+  for (let i = 0; i + 3 <= segs.length; i++) {
+    if (segs[i] === '.claude' && segs[i + 1] === 'local' && segs[i + 2] === 'design') return { projectDir: segs.slice(0, i).join(path.sep) || path.sep }
+    if (segs[i] === '.claude' && segs[i + 1] === 'projects' && segs[i + 3] === 'design') return { slugDir: segs.slice(0, i + 3).join(path.sep), projectDir: '' }
+  }
+  return null
 }

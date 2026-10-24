@@ -1027,8 +1027,8 @@ switch (cmd) {
     }
 
     if (all) {
-      // No registry yet (C2): sweep this corpus's index dir plus the USER one, deduped. A LOCAL corpus has no
-      // index location yet, so that resolver's throw is reported, not papered over.
+      // No registry yet (C2): sweep this corpus's index dir plus the USER one, deduped. A resolver throw (a path it
+      // cannot place) is reported, not papered over.
       const { pillarIndexDirFor } = await import('../lib/pillar/state-dir.ts')
       const { userDesignRoot } = await import('../lib/pillar/user-design-root.ts')
       let dirs
@@ -1062,7 +1062,7 @@ switch (cmd) {
     try {
       file = indexPath(pillarIndexDirFor(designDir), corpusKeyFor(designDir))
     } catch (err) {
-      // pillarIndexDirFor throws for a LOCAL corpus (index location pending); report it like --all does, never crash with a stack.
+      // pillarIndexDirFor throws on a path it cannot place; report it like --all does, never crash with a stack.
       console.error(`trddgrep: ${err?.message ?? err}`)
       process.exit(2)
     }
