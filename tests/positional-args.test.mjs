@@ -1,7 +1,9 @@
 // B4 (TRDD-WADR21A3): every trddgrep verb reads its positionals through ONE shared parse (parseVerbArgs), so a
 // flag may sit before, between or after the positionals, and a missing or extra positional exits 2 with a usage
 // error. Each test pins the three orders as positive controls and the two arity refusals.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME. No Node 22-25 => FAIL loudly, never skip.
+// The verbs that take NO positional (lint, validate, doctor, index-verify, next, roots, env) and the shared core's
+// fixed-count verbs (prrdgrep/specgrep show, edit, list, lint, validate, env) refuse an extra token the same way.
+// Runs the BUILT CLIs (dist/trddgrep.mjs, dist/prrdgrep.mjs, dist/specgrep.mjs) under a fake HOME. No Node 22-25 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -168,5 +170,69 @@ for (const verb of ['show', 'why', 'unblocks']) {
     }
     refused([verb, '--limit', '5'], `\`${verb}\` is missing <id>`, 'missing')
     refused([verb, 'AAAA1111', 'BBBB2222'], `unrecognised argument(s) on \`${verb}\`: BBBB2222`, 'extra')
+  })
+}
+
+// WHY these fixtures: prrdgrep/specgrep resolve their corpus under the same --design-dir, so one PRRD rule pair and
+// one spec clause pair (the edit-expect-flags shapes) give `show`/`edit` a REAL record to hit — a not-found 1 would
+// hide whether the extra token was dropped or refused.
+const PILLARS = {
+  prrdgrep: { rel: 'requirements/PRRD.md', id: 'G1.1', id2: 'G2.1', body: '# PRRD\n\n## Golden\n\n- **G1.1** — first rule\n\n- **G2.1** — second rule\n' },
+  specgrep: { rel: 'specs/s.md', id: 'AB-CD-01', id2: 'AB-CD-02', body: '# Spec\n\n`AB-CD-01` **one** — first clause\n\n`AB-CD-02` **two** — second clause\n' },
+}
+function pillarCli(tool, args) {
+  for (const p of Object.values(PILLARS)) {
+    fs.mkdirSync(path.dirname(path.join(DD, p.rel)), { recursive: true })
+    if (!fs.existsSync(path.join(DD, p.rel))) fs.writeFileSync(path.join(DD, p.rel), p.body)
+  }
+  return spawnSync(NODE, [path.join(ROOT, 'dist', `${tool}.mjs`), '--design-dir', DD, ...args], { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
+}
+
+// The verbs that take NO positional (help text and code agree: none reads argv beyond its own switches). At 0fff3dc
+// `lint extra`, `index-verify extra` and `next extra` exited 0 with `extra` dropped. Each row: its own switches and
+// the global flags still run (positive controls), an extra token and a foreign `--` switch exit 2 with the usage line.
+for (const [verb, controls] of [
+  ['lint', [['--strict'], ['--min-severity', 'error'], ['--rule', 'META-MISSING']]],
+  ['validate', [['--strict'], ['--min-severity', 'error']]],
+  ['doctor', [['--strict']]],
+  ['index-verify', [[], ['--all'], ['--repair']]],
+  ['next', [[], ['--limit', '5']]],
+  ['roots', [[], ['--limit', '5']]],
+  ['env', [[]]],
+]) {
+  test(`${verb}: takes no positional — its own flags still run, an extra token or a foreign switch exits 2`, () => {
+    for (const flags of controls) {
+      const r = cli([verb, ...flags])
+      // lint/validate/doctor --strict exit 1 on the probe cards' warnings: a VERDICT, not a could-not-run.
+      assert.ok(r.status === 0 || r.status === 1, `${verb} ${flags.join(' ')}: ${r.status} ${r.stdout}${r.stderr}`)
+      assert.ok(!r.stderr.includes('usage:'), `${verb} ${flags.join(' ')}: ${r.stderr}`)
+    }
+    refused([verb, 'extra'], `unrecognised argument(s) on \`${verb}\`: extra`, `${verb} extra`)
+    refused([verb, '--dry-run'], `unrecognised option --dry-run on \`${verb}\``, `${verb} --dry-run`)
+  })
+}
+
+for (const [tool, { id, id2 }] of Object.entries(PILLARS)) {
+  test(`${tool}: show/edit/list/lint/validate/env refuse an extra positional with exit 2; the search joins its tokens`, () => {
+    for (const args of [['show', id], ['show', id, '--porcelain'], ['list'], ['list', '--limit', '1'], ['lint'], ['validate'], ['env'], ['help', 'edit']]) {
+      const r = pillarCli(tool, args)
+      assert.equal(r.status, 0, `${tool} ${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    }
+    assert.ok(pillarCli(tool, ['show', id]).stdout.includes(id), `${tool} show ${id}`)
+    for (const [args, extra] of [
+      [['show', id, 'extra'], 'extra'], [['show', id, id2], id2], [['list', 'extra'], 'extra'], [['lint', 'extra'], 'extra'],
+      [['validate', 'extra'], 'extra'], [['env', 'extra'], 'extra'],
+      [['edit', id, 'extra', '--at-line', '5', '--expect', 'x', '--replace', 'y'], 'extra'],
+    ]) {
+      const before = fs.readFileSync(path.join(DD, PILLARS[tool].rel), 'utf8')
+      const r = pillarCli(tool, args)
+      assert.equal(r.status, 2, `${tool} ${args.join(' ')}: ${r.stdout}${r.stderr}`)
+      assert.ok(r.stderr.includes(`could not run — unrecognised argument(s) on \`${args[0]}\`: ${extra}`), `${tool} ${args.join(' ')}: ${r.stderr}`)
+      assert.equal(fs.readFileSync(path.join(DD, PILLARS[tool].rel), 'utf8'), before, `${tool} ${args.join(' ')}: a refused command wrote`)
+    }
+    // Pinned as measured: the shared core's search JOINS every token into one pattern (none is dropped).
+    const s = pillarCli(tool, [id, id2])
+    assert.equal(s.status, 1, `${tool} ${id} ${id2}: ${s.stdout}${s.stderr}`)
+    assert.ok(s.stderr.includes(`matches "${id} ${id2}"`), `${tool} ${id} ${id2}: ${s.stderr}`)
   })
 }

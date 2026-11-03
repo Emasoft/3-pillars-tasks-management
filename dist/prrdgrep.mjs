@@ -5062,6 +5062,12 @@ async function runPillarCli(kind, argv) {
       throw new UsageError(`${present.join("/")} apply only to \`edit\` (got them on \`${cmd}\`)`);
     }
     const arg = positional[1];
+    const FIXED_ARITY = /* @__PURE__ */ new Map([["show", 1], ["edit", 1], ["list", 0], ["lint", 0], ["validate", 0], ["env", 0]]);
+    const arity = FIXED_ARITY.get(cmd);
+    if (arity !== void 0) {
+      const extra = positional.slice(1).filter((t) => !t.startsWith("--")).slice(arity);
+      if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd}\`: ${extra.join(" ")} \u2014 see \`${tool} help\``);
+    }
     if (cmd === "help" || cmd === "--help" || cmd === "-h") {
       printHelp(kind, C);
       return process.exit(0);

@@ -277,6 +277,22 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       throw new UsageError(`${present.join('/')} apply only to \`edit\` (got them on \`${cmd}\`)`)
     }
     const arg = positional[1]
+    // A FIXED-COUNT verb refuses an extra positional (TRDD-WADR21A3). Measured at 0fff3dc on a fixture
+    // PRRD and spec corpus: `show G1.1 extra` and `show G1.1 G2.1` printed G1.1, `lint extra`,
+    // `validate extra`, `list extra` and `env extra` exited 0, and `edit <id> extra …` aimed at <id>
+    // and said nothing about `extra` — every one a token the caller typed and the tool dropped while
+    // reporting success. A dropped token is a could-not-run (2), trddgrep's parseVerbArgs rule.
+    // Checked BEFORE the help/env early returns, or `env extra` would still pass. `add` (free rule
+    // text) and the search fall-through (its tokens are JOINED into one pattern) take a variable
+    // count and are not listed; `help` is not either, so `help edit` still prints the help. `--`
+    // tokens are left to the unknown-option check below, which names them as options. A Map, never
+    // `in` on an object: `prrdgrep toString` must stay a search (the TRDD-HDJBEYKP prototype scar).
+    const FIXED_ARITY = new Map([['show', 1], ['edit', 1], ['list', 0], ['lint', 0], ['validate', 0], ['env', 0]])
+    const arity = FIXED_ARITY.get(cmd)
+    if (arity !== undefined) {
+      const extra = positional.slice(1).filter((t) => !t.startsWith('--')).slice(arity)
+      if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd}\`: ${extra.join(' ')} — see \`${tool} help\``)
+    }
 
     // WHY there is no write gate here: every write verb targets the CALLER's own project
     // corpus (`<cwd>/design`, or `--design-dir`), and these tools are universal — they run

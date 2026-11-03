@@ -9183,6 +9183,12 @@ async function runPillarCli(kind, argv2) {
       throw new UsageError(`${present.join("/")} apply only to \`edit\` (got them on \`${cmd2}\`)`);
     }
     const arg = positional[1];
+    const FIXED_ARITY = /* @__PURE__ */ new Map([["show", 1], ["edit", 1], ["list", 0], ["lint", 0], ["validate", 0], ["env", 0]]);
+    const arity = FIXED_ARITY.get(cmd2);
+    if (arity !== void 0) {
+      const extra = positional.slice(1).filter((t) => !t.startsWith("--")).slice(arity);
+      if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd2}\`: ${extra.join(" ")} \u2014 see \`${tool} help\``);
+    }
     if (cmd2 === "help" || cmd2 === "--help" || cmd2 === "-h") {
       printHelp(kind, C2);
       return process.exit(0);
@@ -15734,6 +15740,23 @@ if (bodyScope !== "all" && CORPUS_VERBS.has(cmd) && !BODY_READING_VERBS.has(cmd)
     `trddgrep: --${bodyScope === "design" ? "" : "no-"}design-body reads a card's prose, and \`${cmd}\` reads none \u2014 it applies to \`show\` and to the ranked search`
   );
   process2.exit(2);
+}
+var NO_POSITIONAL_VERBS = /* @__PURE__ */ new Map([
+  ["lint", ["--strict"]],
+  ["validate", ["--strict"]],
+  ["doctor", ["--strict"]],
+  ["index-verify", ["--all", "--repair", "--take-over-foreign"]],
+  ["next", []],
+  ["roots", []],
+  ["env", []]
+]);
+if (NO_POSITIONAL_VERBS.has(cmd)) {
+  const switches = NO_POSITIONAL_VERBS.get(cmd);
+  parseVerbArgs(cmd, argv.slice(1), {
+    switches,
+    positionals: [],
+    usage: `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join("")}`
+  });
 }
 var DEFAULT_LIMIT = 20;
 var limit = limitVal === void 0 ? DEFAULT_LIMIT : Number(limitVal);

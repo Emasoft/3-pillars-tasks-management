@@ -127,7 +127,9 @@ function takeFlag(list, name) {
  * switch silently. `strictFlags` refuses any other `--` token; it is off only for the verbs
  * whose free-text positional (a field value, an appended line) may legitimately start `--`.
  * The one value that cannot be passed as a positional is a token spelled exactly like one
- * of the verb's own flags.
+ * of the verb's own flags. With `strictFlags` off (`set`, `append`) a misspelled switch such as
+ * `--no-bmup` is taken as the value — accepted, because the positional COUNT still catches the
+ * other typos: a misspelled switch anywhere but in the value slot is one positional too many.
  */
 function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, usage, strictFlags = true }) {
   const sw = new Set()
@@ -329,6 +331,32 @@ if (bodyScope !== 'all' && CORPUS_VERBS.has(cmd) && !BODY_READING_VERBS.has(cmd)
   process.exit(2)
 }
 
+// THE VERBS THAT TAKE NO POSITIONAL go through the same parse (TRDD-WADR21A3). Each used to read only
+// the flags it knew and ignore every other token: measured at 0fff3dc, `lint extra`, `index-verify extra`
+// and `next extra` exited 0 with `extra` dropped — a question the caller asked and the tool never
+// answered, reported as success. An extra token is now a could-not-run (2), and so is a `--` token the
+// verb does not own (`next --dry-run` used to pass because `--dry-run` is a KNOWN_FLAG for `fix`). The
+// global flags (`--limit`, `--rule`, `--min-severity`, `--design-dir`, `--porcelain`, the body scope)
+// are stripped from argv above, so they never reach this parse. `board` and the `<pattern>` search
+// are deliberately NOT listed: bare tokens are how a multi-word search is typed, so neither refuses one.
+// A Map, never an object probed with `in`: `trddgrep toString` must stay a search (TRDD-HDJBEYKP).
+const NO_POSITIONAL_VERBS = new Map([
+  ['lint', ['--strict']],
+  ['validate', ['--strict']],
+  ['doctor', ['--strict']],
+  ['index-verify', ['--all', '--repair', '--take-over-foreign']],
+  ['next', []],
+  ['roots', []],
+  ['env', []],
+])
+if (NO_POSITIONAL_VERBS.has(cmd)) {
+  const switches = NO_POSITIONAL_VERBS.get(cmd)
+  parseVerbArgs(cmd, argv.slice(1), {
+    switches,
+    positionals: [],
+    usage: `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join('')}`,
+  })
+}
 // Rows a list-shaped answer prints before it STOPS AND SAYS SO.
 //
 // A silent cap is the same class of bug as a silent empty result, and at 10⁵ these
