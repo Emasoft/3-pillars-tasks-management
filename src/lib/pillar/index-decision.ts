@@ -37,6 +37,17 @@ export function isCorpusRoot(designDir: string): boolean {
   return names.some((e) => (e.isDirectory() && CORPUS_ZONES.includes(e.name)) || (e.isFile() && /^TRDD-.*\.md$/.test(e.name)))
 }
 
+/**
+ * The in-tree LOCAL folder <project>/.claude/local/design: LOCAL scope with no slug folder in its layout. It is never an
+ * index corpus (LOCAL build rule, §5.1). WHY one exported predicate: resolveIndex and `index-verify --all` must skip the
+ * same folders; a second inline copy would let --all try to place (and, with a bad CLAUDE_PROJECT_DIR, fail on) an index
+ * the build never makes. Throw-free: scopeOfDesignDir and localLayout never read CLAUDE_PROJECT_DIR.
+ */
+export function isInTreeLocal(designDir: string, env: Partial<NodeJS.ProcessEnv> = process.env, home: string = os.homedir()): boolean {
+  if (scopeOfDesignDir(designDir, env, home) !== 'local') return false
+  return (localLayout(path.resolve(designDir)) ?? localLayout(corpusIdentity(designDir)))?.slugDir === undefined
+}
+
 export type NoIndexReason = 'not-a-corpus' | 'not-ignored' | 'git-unavailable' | 'ignore-unwritable'
 export type IndexDecision =
   | { kind: 'index'; file: string; note?: string; warning?: string }
@@ -97,10 +108,8 @@ export function resolveIndex(
   env: Partial<NodeJS.ProcessEnv> = process.env,
   home: string = os.homedir(),
 ): IndexDecision {
-  const scope = scopeOfDesignDir(designDir, env, home)
   // The retired in-tree LOCAL folder is never an index corpus (LOCAL build rule): builds nothing, creates no slug folder.
-  const inTreeLocal = scope === 'local' && (localLayout(path.resolve(designDir)) ?? localLayout(corpusIdentity(designDir)))?.slugDir === undefined
-  if (inTreeLocal || !isCorpusRoot(designDir)) return { kind: 'none', reason: 'not-a-corpus' }
+  if (isInTreeLocal(designDir, env, home) || !isCorpusRoot(designDir)) return { kind: 'none', reason: 'not-a-corpus' }
   const file = indexFileFor(designDir, env, home)
   const folder = path.dirname(file)
   const project = path.basename(file) === PROJECT_INDEX_FILE

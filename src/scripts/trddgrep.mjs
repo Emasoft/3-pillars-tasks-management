@@ -1060,6 +1060,13 @@ switch (cmd) {
       // one corpus whose path cannot be placed (typedProjectDir rethrowing ELOOP/EACCES) must not hide the verdicts of every
       // other corpus on the host. It is reported on its own stderr line and turns the final exit into 2 (could not finish
       // looking, which outranks a verdict), never papered over as a clean sweep.
+      // The in-tree LOCAL folder (<project>/.claude/local/design) is SKIPPED, never placed: WHY, it never gets an index (LOCAL
+      // build rule, isInTreeLocal is the predicate resolveIndex uses), so placing it would only compute a slug path no build
+      // uses, and a bad CLAUDE_PROJECT_DIR (ELOOP) would turn the sweep into exit 2 over a corpus with no index to verify.
+      // Corpora are deduped by identity (realpath) BEFORE placing: the registry keys realpaths while --design-dir may be the
+      // as-typed spelling, so one corpus is placed once and prints at most one "cannot place" line.
+      const { isInTreeLocal } = await import('../lib/pillar/index-decision.ts')
+      const { corpusIdentity } = await import('../lib/corpus-identity.ts')
       let unplaced = 0
       const dirOf = (corpus) => {
         try {
@@ -1070,8 +1077,16 @@ switch (cmd) {
           return null
         }
       }
-      const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => dirOf(e.path)) : []
-      const dirs = [...new Set([dirOf(designDir), dirOf(userDesignRoot()), ...registered])].filter((d) => d !== null)
+      const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => e.path) : []
+      const seen = new Set()
+      const corpora = [designDir, userDesignRoot(), ...registered].filter((c) => {
+        const id = corpusIdentity(c)
+        if (seen.has(id)) return false
+        seen.add(id)
+        return !isInTreeLocal(c)
+      })
+      // The dir-level Set stays: distinct corpora can share one index folder (every USER root maps to ~/.claude/3-pillars/design).
+      const dirs = [...new Set(corpora.map(dirOf))].filter((d) => d !== null)
       const rs = dirs.map((dir) => mod.runIndexVerifySweep({ dir }))
       const r = { dir: dirs.join(', '), verdicts: rs.flatMap((x) => x.verdicts), recorded: rs.flatMap((x) => x.recorded) }
       if (r.verdicts.length === 0) {

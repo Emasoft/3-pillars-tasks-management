@@ -41,6 +41,10 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
 // src/lib/corpus-identity.ts
+var corpus_identity_exports = {};
+__export(corpus_identity_exports, {
+  corpusIdentity: () => corpusIdentity
+});
 import fs from "fs";
 import path from "path";
 function corpusIdentity(corpusRoot) {
@@ -7461,6 +7465,7 @@ __export(index_decision_exports, {
   PROJECT_IGNORE_LINE: () => PROJECT_IGNORE_LINE,
   ensureProjectIndexIgnore: () => ensureProjectIndexIgnore,
   isCorpusRoot: () => isCorpusRoot,
+  isInTreeLocal: () => isInTreeLocal,
   resolveIndex: () => resolveIndex
 });
 import fs9 from "fs";
@@ -7475,6 +7480,10 @@ function isCorpusRoot(designDir2) {
     return false;
   }
   return names.some((e) => e.isDirectory() && CORPUS_ZONES.includes(e.name) || e.isFile() && /^TRDD-.*\.md$/.test(e.name));
+}
+function isInTreeLocal(designDir2, env = process.env, home = os4.homedir()) {
+  if (scopeOfDesignDir(designDir2, env, home) !== "local") return false;
+  return (localLayout(path10.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2)))?.slugDir === void 0;
 }
 function ensureProjectIndexIgnore(designDir2) {
   const ignoreFile = path10.join(designDir2, ".gitignore");
@@ -7515,9 +7524,7 @@ function checkIgnore(indexFile) {
   return r.status === 0 ? 0 : r.status === 1 ? 1 : 128;
 }
 function resolveIndex(designDir2, mode, env = process.env, home = os4.homedir()) {
-  const scope = scopeOfDesignDir(designDir2, env, home);
-  const inTreeLocal = scope === "local" && (localLayout(path10.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2)))?.slugDir === void 0;
-  if (inTreeLocal || !isCorpusRoot(designDir2)) return { kind: "none", reason: "not-a-corpus" };
+  if (isInTreeLocal(designDir2, env, home) || !isCorpusRoot(designDir2)) return { kind: "none", reason: "not-a-corpus" };
   const file = indexFileFor(designDir2, env, home);
   const folder = path10.dirname(file);
   const project = path10.basename(file) === PROJECT_INDEX_FILE;
@@ -16132,6 +16139,8 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
       if (reg.ok) {
         for (const [k, e] of Object.entries(reg.corpora)) if (e.missing) console.log(C.y(`registry corpus ${k} is missing (since ${e.missing})`));
       }
+      const { isInTreeLocal: isInTreeLocal2 } = await Promise.resolve().then(() => (init_index_decision(), index_decision_exports));
+      const { corpusIdentity: corpusIdentity2 } = await Promise.resolve().then(() => (init_corpus_identity(), corpus_identity_exports));
       let unplaced = 0;
       const dirOf = (corpus) => {
         try {
@@ -16142,8 +16151,15 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
           return null;
         }
       };
-      const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => dirOf(e.path)) : [];
-      const dirs = [.../* @__PURE__ */ new Set([dirOf(designDir), dirOf(userDesignRoot2()), ...registered])].filter((d) => d !== null);
+      const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => e.path) : [];
+      const seen = /* @__PURE__ */ new Set();
+      const corpora = [designDir, userDesignRoot2(), ...registered].filter((c) => {
+        const id = corpusIdentity2(c);
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return !isInTreeLocal2(c);
+      });
+      const dirs = [...new Set(corpora.map(dirOf))].filter((d) => d !== null);
       const rs = dirs.map((dir) => mod.runIndexVerifySweep({ dir }));
       const r = { dir: dirs.join(", "), verdicts: rs.flatMap((x) => x.verdicts), recorded: rs.flatMap((x) => x.recorded) };
       if (r.verdicts.length === 0) {

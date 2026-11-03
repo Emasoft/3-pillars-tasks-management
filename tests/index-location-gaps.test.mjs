@@ -291,18 +291,19 @@ test('a stale CLAUDE_PROJECT_DIR (ENOENT, ENOTDIR) leaves the LOCAL slug at the 
   }
 })
 
-// typedProjectDir fails fast on any other resolve error. WHERE IT LANDS (traced 2026-11-03): only index-verify reaches the
-// in-tree LOCAL slug (resolveIndex returns not-a-corpus for that layout before indexFileFor, so tryIndex and env never see
-// it). Single-corpus index-verify exits 2 with `trddgrep: <message>`. index-verify --all places each corpus on its own: the
-// unplaceable one gets one stderr line naming it, every other corpus (here the USER one, built first) is still verified,
-// and the exit is 2 at the end. board is unaffected; env prints `index=none not-a-corpus` and exits 0.
-test('a CLAUDE_PROJECT_DIR whose realpath fails with ELOOP: index-verify exits 2 naming ELOOP; --all still verifies the other corpora and exits 2 at the end; board and env are unaffected', () => {
+// typedProjectDir fails fast on any other resolve error. WHERE IT LANDS (traced 2026-11-03): only single-corpus index-verify
+// reaches the in-tree LOCAL slug (resolveIndex returns not-a-corpus for that layout before indexFileFor, so tryIndex and env
+// never see it); it exits 2 with `trddgrep: <message>`. index-verify --all SKIPS the in-tree LOCAL folder (isInTreeLocal, the
+// LOCAL build rule: it never has an index), so the bad CLAUDE_PROJECT_DIR is never resolved there: no "cannot place" line, the
+// other corpus (the USER one, built first) is verified and the exit is its verdict, 0. board is unaffected; env prints
+// `index=none not-a-corpus` and exits 0.
+test('a CLAUDE_PROJECT_DIR whose realpath fails with ELOOP: index-verify exits 2 naming ELOOP; --all skips the in-tree LOCAL corpus, verifies the other corpora and exits 0; board and env are unaffected', () => {
   const proj = path.join(T, 'proj')
   const dd = path.join(proj, '.claude', 'local', 'design')
   put(dd, 'LOOP0001')
   const user = path.join(T, 'user', 'design')
   put(user, 'LOOPUSR1')
-  // The second corpus: build its index first, so the sweep has something to verify beside the failing corpus.
+  // The second corpus: build its index first, so the sweep has something to verify beside the skipped corpus.
   const u = cli(['--design-dir', user, 'show', 'LOOPUSR1'])
   assert.equal(u.status, 0, u.stdout + u.stderr)
   assert.deepEqual(dbsIn(path.join(T, '.claude', '3-pillars', 'design')), ['user_scope_index_3ps.db'])
@@ -313,12 +314,12 @@ test('a CLAUDE_PROJECT_DIR whose realpath fails with ELOOP: index-verify exits 2
   assert.equal(one.status, 2, one.stdout + one.stderr)
   assert.match(one.stderr, /^trddgrep: ELOOP: too many symbolic links encountered/m)
   const all = cli(['--design-dir', dd, 'index-verify', '--all'], { env })
-  assert.equal(all.status, 2, all.stdout + all.stderr)
-  const placeErrors = lines(all.stderr).filter((l) => l.startsWith('trddgrep: cannot place the index of '))
-  assert.equal(placeErrors.length, 1, all.stderr)
-  assert.ok(placeErrors[0].startsWith(`trddgrep: cannot place the index of ${dd}: ELOOP: too many symbolic links encountered`), all.stderr)
+  assert.equal(all.status, 0, all.stdout + all.stderr)
+  assert.doesNotMatch(all.stderr, /cannot place|ELOOP/, all.stderr)
   // The CLI colours unconditionally; strip the SGR codes before matching the verdict line.
-  assert.match(all.stdout.replace(/\x1b\[[0-9;]*m/g, ''), /^ {2}user_scope_index_3ps\.db: ok$/m, 'the USER corpus is still verified')
+  const plain = all.stdout.replace(/\x1b\[[0-9;]*m/g, '')
+  assert.match(plain, /^ {2}user_scope_index_3ps\.db: ok$/m, 'the USER corpus is still verified')
+  assert.match(plain, /^1 index\(es\) under /m, 'exactly the one USER index, nothing placed for the in-tree corpus')
   const b = cli(['--design-dir', dd, 'board'], { env })
   assert.equal(b.status, 0, b.stdout + b.stderr)
   assert.match(b.stdout, /LOOP0001/)
@@ -505,4 +506,165 @@ test('prrdgrep env and specgrep env on a specs-only design/: pinned output, noth
     assert.deepEqual(lines(cwd.stdout), ['mode=standalone', reason, `corpus=${path.join(fs.realpathSync(dd), sub)}`, 'corpus_rule=cwd'], tool)
   }
   assert.deepEqual(everything(T), before, 'env writes nothing')
+})
+
+// ---- C1 final pass (plan C1 row, 2026-11-03): the row items no test covered yet ----
+
+// Fail-closed, the negation half of the C1 row: a later `!` line un-ignores the index although the tool's line is present.
+// The tool must not "fix" the user's .gitignore (byte-identical), must not build, and must answer from the walk.
+test('fail-closed: a negation line after the tool line prints the warning, writes no index file, leaves the .gitignore byte-identical and answers from the walk', () => {
+  gitInit(path.join(T, 'proj'))
+  const dd = path.join(T, 'proj', 'design')
+  put(dd, 'NEGA0001')
+  const ignore = `${IGNORE_LINE}\n!project_scope_index_3ps.db\n`
+  fs.writeFileSync(path.join(dd, '.gitignore'), ignore)
+  const r = cli(['--design-dir', dd, 'board'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /NEGA0001/)
+  assert.equal(lines(r.stderr).length, 1, r.stderr)
+  assert.match(r.stderr, /git does not ignore .*project_scope_index_3ps\.db \(it is tracked or un-ignored\); the index is NOT built/)
+  assert.deepEqual(fs.readdirSync(dd).sort(), ['.gitignore', 'tasks'], 'no index file, no sidecar')
+  assert.equal(fs.readFileSync(path.join(dd, '.gitignore'), 'utf8'), ignore)
+  assert.equal(indexLine(cli(['--design-dir', dd, 'env']).stdout), 'index=none not-ignored')
+})
+
+// The corpus test (DD2) for the two non-card shapes the C1 row names beside specs-only: requirements/ alone, and a PRRD alone
+// (at its canonical design/requirements/PRRD.md and as a bare design/PRRD.md). Read verbs and index-verify create nothing.
+test('a design/ holding only requirements/ or only a PRRD gets no index and no .gitignore; env says not-a-corpus', () => {
+  const shapes = {
+    'requirements-only': (dd) => { fs.mkdirSync(path.join(dd, 'requirements'), { recursive: true }); fs.writeFileSync(path.join(dd, 'requirements', 'notes.md'), '# notes\n') },
+    'canonical PRRD only': (dd) => { fs.mkdirSync(path.join(dd, 'requirements'), { recursive: true }); fs.writeFileSync(path.join(dd, 'requirements', 'PRRD.md'), '# PRRD\n') },
+    'bare PRRD only': (dd) => { fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, 'PRRD.md'), '# PRRD\n') },
+  }
+  for (const [label, seed] of Object.entries(shapes)) {
+    const proj = path.join(T, label.replace(/ /g, '-'))
+    gitInit(proj)
+    const dd = path.join(proj, 'design')
+    seed(dd)
+    const before = everything(T)
+    // validate is not in the list: on zero cards it exits 2 by design ("refusing to certify a corpus it never read").
+    for (const args of [['board'], ['next'], ['index-verify']]) {
+      const r = cli(['--design-dir', dd, ...args])
+      assert.equal(r.status, 0, `${label} ${args[0]}: ${r.stdout}${r.stderr}`)
+    }
+    assert.deepEqual(everything(T), before, `${label}: nothing created`)
+    assert.equal(indexLine(cli(['--design-dir', dd, 'env']).stdout), 'index=none not-a-corpus', label)
+  }
+})
+
+// The three-verb bootstrap of the C1 row (session decision). FIXTURE OUTSIDE os.tmpdir(): the registry refuses corpora under
+// the temp roots, so under T the "registers nothing" assertions would hold vacuously; the final board's registration is the
+// positive control that proves they can fail. `new` gets --author user: a fake HOME has no agent registry and the fixture no
+// PRRD project-id. The registry block runs BEFORE the verb (trddgrep.mjs, "Host corpus registry"), so `new` observes the
+// pre-card folder and registers nothing either; the next board is the first sight of a corpus.
+test('bootstrap in a specs-only design/: board writes and registers nothing; new creates the zone folder and the card and builds no index; board then builds the index and the .gitignore and registers the corpus', () => {
+  const base = path.join(ROOT, 'tests_dev')
+  fs.mkdirSync(base, { recursive: true })
+  const B = fs.realpathSync(fs.mkdtempSync(path.join(base, 'bootstrap-')))
+  try {
+    const home = path.join(B, 'home')
+    fs.mkdirSync(home)
+    const proj = path.join(B, 'proj')
+    gitInit(proj)
+    const dd = path.join(proj, 'design')
+    fs.mkdirSync(path.join(dd, 'specs'), { recursive: true })
+    fs.writeFileSync(path.join(dd, 'specs', 's.md'), '# spec\n')
+    const reg = path.join(home, '.claude', '3-pillars', 'corpora.json')
+    const bcli = (args) => run('trddgrep', ['--design-dir', dd, ...args], { env: { HOME: home }, userDir: path.join(B, 'user', 'design') })
+    const b1 = bcli(['board'])
+    assert.equal(b1.status, 0, b1.stdout + b1.stderr)
+    assert.deepEqual(fs.readdirSync(dd), ['specs'], 'board writes nothing inside design/')
+    assert.equal(fs.existsSync(reg), false, 'board registers nothing')
+    const n = bcli(['new', '--title', 'bootstrap probe', '--task-type', 'feature', '--author', 'user'])
+    assert.equal(n.status, 0, n.stdout + n.stderr)
+    assert.deepEqual(fs.readdirSync(dd).sort(), ['specs', 'tasks'], 'new creates the zone folder and builds no index, no .gitignore')
+    const cards = fs.readdirSync(path.join(dd, 'tasks'))
+    assert.equal(cards.length, 1, cards.join(','))
+    assert.match(cards[0], /^TRDD-.*-bootstrap-probe\.md$/)
+    assert.equal(fs.existsSync(reg), false, 'new observed the pre-card folder: still nothing registered')
+    const b2 = bcli(['board'])
+    assert.equal(b2.status, 0, b2.stdout + b2.stderr)
+    assert.match(b2.stdout, /bootstrap probe/)
+    assert.deepEqual(dbsIn(dd), ['project_scope_index_3ps.db'])
+    assert.equal(fs.readFileSync(path.join(dd, '.gitignore'), 'utf8'), `${IGNORE_LINE}\n`)
+    assert.equal(JSON.parse(fs.readFileSync(reg, 'utf8')).corpora[dd]?.scope, 'project', 'positive control: the corpus registers once it is one')
+  } finally {
+    fs.rmSync(B, { recursive: true, force: true })
+  }
+})
+
+// §5.1 scope table, row 1: the janitor DATA design/ (userDesignRoot rung (b)). With cards, gaps "USER cards in the janitor
+// DATA design folder" proves the build; here env must print the USER index path, and with no cards nothing is created.
+test('§5.1 row 1, janitor DATA design/: env prints the USER index path in ~/.claude/3-pillars/design; with no cards nothing is created', () => {
+  const janitor = path.join(T, '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins', 'design')
+  fs.mkdirSync(path.join(janitor, 'specs'), { recursive: true })
+  const before = everything(T)
+  const empty = cli(['--design-dir', janitor, 'board'], { userDir: null })
+  assert.equal(empty.status, 0, empty.stdout + empty.stderr)
+  assert.equal(empty.stderr, '')
+  assert.deepEqual(everything(T), before, 'no cards: nothing created')
+  put(janitor, 'JJJJ0002')
+  const e = cli(['--design-dir', janitor, 'env'], { userDir: null })
+  assert.equal(e.status, 0, e.stdout + e.stderr)
+  assert.equal(indexLine(e.stdout), `index=${path.join(T, '.claude', '3-pillars', 'design', 'user_scope_index_3ps.db')}`)
+  assert.equal(cli(['--design-dir', janitor, 'board'], { userDir: null }).status, 0)
+  assert.deepEqual(fs.readdirSync(janitor).sort(), ['specs', 'tasks'], 'the index is not inside X')
+  assert.deepEqual(gitignoresUnder(T), [])
+})
+
+// §5.1 row 3: ~/.claude/3-pillars/design on rung (c). The cards case is index-location "classed USER on userDesignRoot() rung
+// (c)"; here X exists with no cards: nothing is created in X and no folder beyond X.
+test('§5.1 row 3, ~/.claude/3-pillars/design on rung (c) with no cards: nothing is created', () => {
+  const dd = path.join(T, '.claude', '3-pillars', 'design')
+  fs.mkdirSync(path.join(dd, 'specs'), { recursive: true })
+  const before = everything(T)
+  for (const args of [['board'], ['index-verify']]) {
+    const r = cli(['--design-dir', dd, ...args], { userDir: null })
+    assert.equal(r.status, 0, `${args[0]}: ${r.stdout}${r.stderr}`)
+  }
+  assert.deepEqual(everything(T), before)
+  assert.equal(indexLine(cli(['--design-dir', dd, 'env'], { userDir: null }).stdout), 'index=none not-a-corpus')
+})
+
+// §5.1 row 4: the slug design/. The build and the no-cards case are index-location tests; this pins the env line.
+test('§5.1 row 4, ~/.claude/projects/<slug>/design with cards: env prints the slug design/ index path and board builds exactly it', () => {
+  const dd = path.join(T, '.claude', 'projects', '-row-four', 'design')
+  put(dd, 'ROW40001')
+  assert.equal(indexLine(cli(['--design-dir', dd, 'env']).stdout), `index=${path.join(dd, 'local_scope_index_3ps.db')}`)
+  assert.equal(cli(['--design-dir', dd, 'board']).status, 0)
+  assert.deepEqual(dbsIn(dd), ['local_scope_index_3ps.db'])
+  assert.deepEqual(gitignoresUnder(T), [])
+})
+
+// §5.1 row 6: a folder outside any repository. The cards case (silent 128 build + .gitignore) is gaps "DD2 exit 128"; here
+// the no-cards case creates nothing, and env prints the plain index path (no git-unavailable: no .git entry) before and after.
+test('§5.1 row 6, a folder outside any repository: no cards creates nothing; with cards env prints the plain index path before and after the build', () => {
+  const dd = path.join(T, 'plain', 'anyname')
+  fs.mkdirSync(path.join(dd, 'specs'), { recursive: true })
+  const before = everything(T)
+  const r = cli(['--design-dir', dd, 'board'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.deepEqual(everything(T), before, 'no cards: no index, no .gitignore')
+  put(dd, 'ROW60001')
+  const file = path.join(fs.realpathSync(dd), 'project_scope_index_3ps.db')
+  assert.equal(indexLine(cli(['--design-dir', dd, 'env']).stdout), `index=${file} (ignore line not yet present)`)
+  const b = cli(['--design-dir', dd, 'board'])
+  assert.equal(b.status, 0, b.stdout + b.stderr)
+  assert.equal(b.stderr, '')
+  assert.equal(indexLine(cli(['--design-dir', dd, 'env']).stdout), `index=${file}`)
+})
+
+// C1 row: under a fake HOME the USER build creates no folder beyond ~/.claude/3-pillars/ and its design/ (~/.claude is their
+// ancestor and is created when absent). The fixture is under the temp root, so the registry writes nothing here.
+test('the USER build under a fresh fake HOME creates nothing in ~/.claude beyond 3-pillars/ and its design/', () => {
+  const user = path.join(T, 'user', 'design')
+  put(user, 'USRB0001')
+  assert.equal(fs.existsSync(path.join(T, '.claude')), false, 'precondition: no ~/.claude yet')
+  const r = cli(['--design-dir', user, 'board'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.deepEqual(everything(path.join(T, '.claude')), [
+    path.join('.claude', '3-pillars'),
+    path.join('.claude', '3-pillars', 'design'),
+    path.join('.claude', '3-pillars', 'design', 'user_scope_index_3ps.db'),
+  ])
 })
