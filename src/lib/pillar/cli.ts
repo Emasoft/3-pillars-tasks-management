@@ -50,6 +50,11 @@ export function palette(useColour: boolean) {
   return { b: w('1'), d: w('2'), r: w('31'), g: w('32'), y: w('33'), c: w('36') }
 }
 
+/** The usage error for one edit carrying both comparands (TRDD-39L1CR6B); one text for both flag orders. */
+const expectBothMessage = (n: number): string =>
+  `edit #${n} has both --expect and --expect-blank — they are rival comparands for one line ` +
+  '(--expect-blank would win and skip the --expect compare-and-swap); pass exactly one'
+
 /**
  * One `--at-line N --expect X --replace Y` triple, and its repeats.
  *
@@ -122,6 +127,16 @@ export function parseEditFlags(argv: string[]): { edits: ParsedEdit[]; rest: str
       if (current.expectBlank) {
         throw new UsageError(`--expect-blank given twice for edit #${edits.length}`)
       }
+      // WHY (TRDD-39L1CR6B): `--expect` and `--expect-blank` are two RIVAL comparands for one
+      // line, and runPillarEdit returns from its blank branch without ever reading `expect`.
+      // Accepting both let `--expect "<stale text>" --expect-blank` skip the compare-and-swap
+      // and delete whatever blank line now sits there, exit 0 (measured on all three tools,
+      // where the same command without `--expect-blank` exits 2 STALE). Refused here, at parse
+      // time, so no order of the two flags can reach the write. The mirror check for
+      // `--expect` arriving AFTER `--expect-blank` sits in the value-field branch below.
+      if (current.expect !== undefined) {
+        throw new UsageError(expectBothMessage(edits.length))
+      }
       current.expectBlank = true
       continue
     }
@@ -140,6 +155,12 @@ export function parseEditFlags(argv: string[]): { edits: ParsedEdit[]; rest: str
     if (!current || key === 'line' || current[key] !== undefined) {
       current = {}
       edits.push(current)
+    }
+    // The other order of the TRDD-39L1CR6B check (see the `--expect-blank` branch): an
+    // `--expect` that binds to an edit already carrying `--expect-blank` would otherwise be
+    // stored and then ignored by the blank branch of runPillarEdit.
+    if (key === 'expect' && current.expectBlank) {
+      throw new UsageError(expectBothMessage(edits.length))
     }
     const value = argv[++i]
     if (value === undefined) throw new UsageError(`${argv[i - 1]} needs a value`)

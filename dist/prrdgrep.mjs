@@ -4980,6 +4980,9 @@ function parseEditFlags(argv) {
       if (current.expectBlank) {
         throw new UsageError(`--expect-blank given twice for edit #${edits.length}`);
       }
+      if (current.expect !== void 0) {
+        throw new UsageError(expectBothMessage(edits.length));
+      }
       current.expectBlank = true;
       continue;
     }
@@ -4991,6 +4994,9 @@ function parseEditFlags(argv) {
     if (!current || key === "line" || current[key] !== void 0) {
       current = {};
       edits.push(current);
+    }
+    if (key === "expect" && current.expectBlank) {
+      throw new UsageError(expectBothMessage(edits.length));
     }
     const value = argv[++i];
     if (value === void 0) throw new UsageError(`${argv[i - 1]} needs a value`);
@@ -5377,7 +5383,7 @@ ${C.d("exit: 0 answered \xB7 1 nothing matched \xB7 2 could not run (a stale edi
 ${C.d("      re-read and retry; an illegal edit prints BLOCKED \u2014 retrying refuses identically)")}
 `);
 }
-var UsageError;
+var expectBothMessage, UsageError;
 var init_cli = __esm({
   "src/lib/pillar/cli.ts"() {
     init_kinds();
@@ -5385,6 +5391,7 @@ var init_cli = __esm({
     init_store();
     init_edit();
     init_edit_guard();
+    expectBothMessage = (n) => `edit #${n} has both --expect and --expect-blank \u2014 they are rival comparands for one line (--expect-blank would win and skip the --expect compare-and-swap); pass exactly one`;
     UsageError = class extends Error {
     };
   }
