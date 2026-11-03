@@ -392,6 +392,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       }
       const res = initPrrdScope(scope, initDesignDir)
       for (const s of res.steps) console.log(`${s.action.padEnd(26)} ${s.path}`)
+      // stderr, not a step line: each warning is something that did NOT happen and the user must act on.
+      for (const w of res.warnings) console.error(C.y(`${tool}: warning: ${w}`))
       console.log(
         C.g(`${tool}: ${scope} PRRD ready at ${res.prrdPath}`) +
           C.d(` — add a rule with \`${tool} add silver "<text>"${scope === 'project' ? '' : ` --design-dir ${res.scopeDesignDir}`}\``),

@@ -47,6 +47,22 @@ export interface InitResult {
   scopeDesignDir: string
   prrdPath: string
   steps: InitStep[]
+  /** Conditions the caller must print on stderr: init still succeeded, but something the user should know did not happen. */
+  warnings: string[]
+}
+
+/**
+ * The `project-id:` value for a project folder name, in the one shape readProjectId (lib/trdd-create.ts)
+ * accepts: `^[A-Za-z0-9][A-Za-z0-9._-]*$`. Every run of other characters becomes one `-`, then leading
+ * non-alphanumerics are dropped; a name with nothing left (`---`, `!!!`) yields null.
+ * WHY derive it at all (TRDD-H4MWHRP0): a PRRD with no project-id makes `trddgrep new` without --author
+ * refuse ("this corpus has no project-id in its PRRD"), so the bootstrap left the very next write blocked.
+ * WHY null rather than a placeholder: an invented id would bind every future card to a board that does not
+ * exist, which is worse than the absence (the same argument readProjectId makes for its strict shape).
+ */
+export function normalizeProjectId(name: string): string | null {
+  const id = name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '')
+  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) ? id : null
 }
 
 /**
@@ -69,13 +85,16 @@ function isoLocalNow(d: Date = new Date()): string {
  * anatomy's §0 lists read-only MIRRORS ("every PRRD that has read-only mirrors"), a new PRRD has none
  * (`mirrors: []`), and lint checks neither section.
  */
-export function prrdSkeleton(project: string, canonicalSource: string, now: Date = new Date()): string {
+export function prrdSkeleton(project: string, canonicalSource: string, projectId: string | null, now: Date = new Date()): string {
   return [
     '---',
     'prrd-version: 0.1',
     `updated: ${isoLocalNow(now)}`,
     // JSON-quoted: a directory name can hold `: ` or `#`, which would break the YAML.
     `project: ${JSON.stringify(project)}`,
+    // Unquoted on purpose: readProjectId accepts only the bare `[A-Za-z0-9][A-Za-z0-9._-]*` shape, which needs no quoting.
+    // Omitted (never empty) when the folder name normalizes to nothing — an empty value is unparseable there.
+    ...(projectId === null ? [] : [`project-id: ${projectId}`]),
     `canonical-source: ${JSON.stringify(canonicalSource)}`,
     'mirrors: []',
     '---',
@@ -131,10 +150,17 @@ function isIgnored(projectRoot: string, relPath: string): boolean {
  * or anything else that covers the path) is respected and nothing is appended; otherwise the pattern is
  * appended to the project root's .gitignore (created if absent) and the result is re-checked.
  */
-function ensureLocalIgnored(projectRoot: string, prrdPath: string, steps: InitStep[]): void {
+function ensureLocalIgnored(projectRoot: string, prrdPath: string, steps: InitStep[], warnings: string[]): void {
   const gitignore = path.join(projectRoot, '.gitignore')
   if (gitRoot(projectRoot) === null) {
     steps.push({ action: 'gitignore-no-git', path: projectRoot })
+    // NOT a refusal: with no repository nothing can commit the LOCAL files, so creating them is safe today.
+    // But it is said on stderr, never only as a step line, because a later `git init` would leave them
+    // unignored and nothing re-runs this check then.
+    warnings.push(
+      `${projectRoot} is not a git repository, so ${LOCAL_SCOPE_IGNORE_PATTERN} was NOT added to a .gitignore — ` +
+        `if you run git init here later, add ${LOCAL_SCOPE_IGNORE_PATTERN} to .gitignore before the first commit`,
+    )
     return
   }
   const rel = path.relative(projectRoot, prrdPath)
@@ -166,6 +192,7 @@ export function initPrrdScope(scope: CorpusScope, designDir: string, now: Date =
   const scopeDesignDir = path.dirname(requirementsDir)
   const prrdPath = path.join(requirementsDir, PRRD_DOCUMENT_NAME)
   const steps: InitStep[] = []
+  const warnings: string[] = []
 
   // The root the PRRD belongs to: the project for project/local, the user root for user.
   const ownerRoot = scope === 'local' ? path.dirname(designDir) : path.dirname(scopeDesignDir)
@@ -179,12 +206,12 @@ export function initPrrdScope(scope: CorpusScope, designDir: string, now: Date =
     if (!ok) {
       throw new Error(
         `init refused: the USER root ${ownerRoot} does not exist — init creates only design/ under it. ` +
-          'userDesignRoot() takes the janitor DATA dir only once its design/ exists (user-design-root.ts rung b), ' +
-          'so on a janitor host with no USER design/ yet set PILLARS_USER_DESIGN_DIR=<janitor DATA dir>/design and re-run.',
+          'userDesignRoot() picks the janitor DATA dir whenever that dir exists (user-design-root.ts rung b), so this ' +
+          'is a host with no janitor plugin and no ~/.claude/3-pillars yet: create it, or set PILLARS_USER_DESIGN_DIR, and re-run.',
       )
     }
   }
-  if (scope === 'local') ensureLocalIgnored(ownerRoot, prrdPath, steps)
+  if (scope === 'local') ensureLocalIgnored(ownerRoot, prrdPath, steps, warnings)
 
   ensureDir(scopeDesignDir, scope !== 'user', steps)
   const subdirs = [
@@ -196,12 +223,25 @@ export function initPrrdScope(scope: CorpusScope, designDir: string, now: Date =
 
   const canonicalSource = path.relative(ownerRoot, prrdPath).split(path.sep).join('/')
   const project = scope === 'user' ? 'user' : path.basename(path.resolve(ownerRoot))
+  // project-id from the PROJECT folder name: the git toplevel's basename when there is one (with --design-dir
+  // the owner root is just the design/ parent, which can be a subfolder of the project), else the owner root.
+  // LOCAL carries it too: trddgrep resolves the `main-agent@<project-id>` author from the PRRD of the
+  // corpus it writes to, while createTrdd writes `project-id:` onto a card only when the card's scope is
+  // project — so a local card stays without one (the overlay forbids it there). USER has no project.
+  const projectId = scope === 'user' ? null : normalizeProjectId(path.basename(gitRoot(ownerRoot) ?? path.resolve(ownerRoot)))
   try {
-    fs.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, now), { flag: 'wx' })
+    // 'wx' = O_CREAT|O_EXCL: of two concurrent inits exactly one creates the file, the other gets EEXIST → kept.
+    fs.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: 'wx' })
     steps.push({ action: 'created', path: prrdPath })
+    if (scope !== 'user' && projectId === null) {
+      warnings.push(
+        'no project-id written: the project folder name normalizes to nothing in the accepted shape ' +
+          '([A-Za-z0-9][A-Za-z0-9._-]*), so trddgrep new needs an explicit --author in this corpus',
+      )
+    }
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
     steps.push({ action: 'kept', path: prrdPath })
   }
-  return { scopeDesignDir, prrdPath, steps }
+  return { scopeDesignDir, prrdPath, steps, warnings }
 }

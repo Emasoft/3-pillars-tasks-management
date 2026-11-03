@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
-const BIN = { prrdgrep: process.env.PRRDGREP_BIN || path.join(ROOT, 'dist', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'dist', 'specgrep.mjs') }
+const BIN = { prrdgrep: process.env.PRRDGREP_BIN || path.join(ROOT, 'dist', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'dist', 'specgrep.mjs'), trddgrep: path.join(ROOT, 'dist', 'trddgrep.mjs') }
+const JANITOR_DATA = (home) => path.join(home, '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins')
 const GOLDEN_H = '## 🥇 GOLDEN — set by the USER (immutable to any agent)'
 const SILVER_H = '## 🥈 SILVER — revisable without USER approval'
 const SUBDIRS = ['requirements', 'specs', 'proposals', 'tasks', 'archived']
@@ -26,6 +27,8 @@ function run(tool, args, { cwd = PROJ, env = {} } = {}) {
   const e = { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules'), ...env }
   // WHY delete: a host that sets it would silently move every USER-scope test away from the fake HOME.
   if (!('PILLARS_USER_DESIGN_DIR' in env)) delete e.PILLARS_USER_DESIGN_DIR
+  // WHY delete AID_AUTH: trddgrep new derives `main-agent@<project-id>` only when no agent identity is set.
+  if (!('AID_AUTH' in env)) delete e.AID_AUTH
   return spawnSync(NODE, [BIN[tool], ...args], { cwd, encoding: 'utf8', env: e })
 }
 const prrd = (args, o) => run('prrdgrep', args, o)
@@ -105,7 +108,7 @@ test('project init creates the five folders and a zero-rule PRRD: frontmatter, G
   const dd = path.join(PROJ, 'design')
   assertTree(dd)
   const body = fs.readFileSync(prrdPath(dd), 'utf8')
-  assert.match(body, /^---\nprrd-version: 0\.1\nupdated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}\nproject: "proj"\ncanonical-source: "design\/requirements\/PRRD\.md"\nmirrors: \[\]\n---\n/)
+  assert.match(body, /^---\nprrd-version: 0\.1\nupdated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}\nproject: "proj"\nproject-id: proj\ncanonical-source: "design\/requirements\/PRRD\.md"\nmirrors: \[\]\n---\n/)
   assert.ok(body.endsWith(`${GOLDEN_H}\n\n---\n\n${SILVER_H}\n\n---\n`), JSON.stringify(body.slice(-200)))
   assert.doesNotMatch(body, /^\s*-\s+\*\*[GS]\d+\.\d+\*\*/m, 'the skeleton declares a rule')
   assert.match(r.stdout, /created\s+\S+PRRD\.md/)
@@ -281,4 +284,103 @@ test('init from inside .claude/local is refused (exit 2) and nests nothing', () 
     assert.match(r.stderr, /is inside \.claude\/local — run init from the project/)
   }
   assert.deepEqual(fs.readdirSync(local), [], 'init created something under .claude/local')
+})
+
+
+// ---- init follow-ups (TRDD-H4MWHRP0 review): project-id, USER root on a janitor host, wx, no-git ----
+const trdd = (args, o) => run('trddgrep', [...args, '--no-index'], o)
+const cardIn = (designDir) => {
+  const files = fs.readdirSync(path.join(designDir, 'tasks')).filter((f) => f.startsWith('TRDD-'))
+  assert.equal(files.length, 1, JSON.stringify(files))
+  return fs.readFileSync(path.join(designDir, 'tasks', files[0]), 'utf8')
+}
+function gitProject(name) {
+  const dir = path.join(T, name)
+  fs.mkdirSync(dir)
+  assert.equal(spawnSync('git', ['init', '-q', dir]).status, 0)
+  return dir
+}
+
+test('project init writes a project-id trddgrep accepts: new without --author binds the card to it', () => {
+  assert.equal(prrd(['init']).status, 0)
+  const n = trdd(['new', '--title', 'x', '--task-type', 'docs'])
+  assert.equal(n.status, 0, out(n))
+  const c = cardIn(path.join(PROJ, 'design'))
+  assert.match(c, /^scope: project$/m)
+  assert.match(c, /^project-id: proj$/m)
+  assert.match(c, /^created-by: main-agent@proj$/m)
+})
+
+test('project-id is the folder name normalized to the accepted shape ("my proj" -> my-proj)', () => {
+  const dir = gitProject('my proj')
+  const r = prrd(['init'], { cwd: dir })
+  assert.equal(r.status, 0, out(r))
+  assert.match(fs.readFileSync(prrdPath(path.join(dir, 'design')), 'utf8'), /^project: "my proj"\nproject-id: my-proj$/m)
+  assert.doesNotMatch(r.stderr, /warning/)
+})
+
+test('a folder name that normalizes to nothing: no project-id line, a stderr warning, exit 0, lint clean', () => {
+  const dir = gitProject('---')
+  const r = prrd(['init'], { cwd: dir })
+  assert.equal(r.status, 0, out(r))
+  const dd = path.join(dir, 'design')
+  assert.doesNotMatch(fs.readFileSync(prrdPath(dd), 'utf8'), /^project-id:/m)
+  assert.match(r.stderr, /warning: no project-id written/)
+  assertLintClean(dd, { cwd: dir })
+})
+
+test('local init carries the project-id for the author, but the local card carries none (overlay: local cards have no project-id)', () => {
+  assert.equal(prrd(['init', '--scope', 'local']).status, 0)
+  const dd = path.join(PROJ, '.claude', 'local', 'design')
+  assert.match(fs.readFileSync(prrdPath(dd), 'utf8'), /^project-id: proj$/m)
+  const n = trdd(['--design-dir', dd, 'new', '--title', 'x', '--task-type', 'docs'])
+  assert.equal(n.status, 0, out(n))
+  const c = cardIn(dd)
+  assert.match(c, /^scope: local$/m)
+  assert.doesNotMatch(c, /^project-id:/m)
+  assert.match(c, /^created-by: main-agent@proj$/m)
+})
+
+test('user init on a janitor host with no USER design/ yet: the tree lands in the janitor DATA dir (rung b keys on DATA)', () => {
+  const data = JANITOR_DATA(T)
+  fs.mkdirSync(data, { recursive: true })
+  const r = prrd(['init', '--scope', 'user'])
+  assert.equal(r.status, 0, out(r))
+  const dd = path.join(data, 'design')
+  assertTree(dd)
+  assert.deepEqual(fs.readdirSync(data), ['design'])
+  assert.ok(!fs.existsSync(path.join(T, '.claude', '3-pillars')), 'user init used rung (c) on a janitor host')
+  assert.doesNotMatch(fs.readFileSync(prrdPath(dd), 'utf8'), /^project-id:/m)
+  assertLintClean(dd)
+})
+
+test('concurrent inits: exactly one creates PRRD.md (exclusive open), every other reports it kept, all exit 0', async () => {
+  const { spawn } = await import('node:child_process')
+  const e = { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') }
+  delete e.PILLARS_USER_DESIGN_DIR
+  const one = () => new Promise((resolve) => {
+    const c = spawn(NODE, [BIN.prrdgrep, 'init'], { cwd: PROJ, env: e })
+    let so = ''
+    c.stdout.on('data', (d) => { so += d })
+    c.on('close', (status) => resolve({ status, stdout: so }))
+  })
+  const rs = await Promise.all(Array.from({ length: 4 }, one))
+  for (const r of rs) assert.equal(r.status, 0, r.stdout)
+  const created = rs.filter((r) => /^created\s+\S+PRRD\.md$/m.test(r.stdout)).length
+  assert.equal(created, 1, rs.map((r) => r.stdout).join('\n----\n'))
+  assertLintClean(path.join(PROJ, 'design'))
+})
+
+test('not a git repo: project init lands at <cwd>/design; local init exits 0, writes no .gitignore, and warns on stderr', () => {
+  const dir = path.join(T, 'plain')
+  fs.mkdirSync(dir)
+  const p = prrd(['init'], { cwd: dir })
+  assert.equal(p.status, 0, out(p))
+  assertTree(path.join(dir, 'design'))
+  const r = prrd(['init', '--scope', 'local'], { cwd: dir })
+  assert.equal(r.status, 0, out(r))
+  assertTree(path.join(dir, '.claude', 'local', 'design'))
+  assert.ok(!fs.existsSync(path.join(dir, '.gitignore')), 'a .gitignore was written outside git')
+  assert.match(r.stdout, /^gitignore-no-git\s/m)
+  assert.match(r.stderr, /is not a git repository, so \.claude\/local\/ was NOT added to a \.gitignore/)
 })

@@ -62,8 +62,8 @@ import path2 from "path";
 function userDesignRoot(env = process.env, home = os.homedir()) {
   const override = env.PILLARS_USER_DESIGN_DIR;
   if (override) return path2.resolve(override);
-  const janitorDesign = path2.join(home, ".claude", "plugins", "data", "ai-maestro-janitor-ai-maestro-plugins", "design");
-  if (fs2.existsSync(janitorDesign) && fs2.statSync(janitorDesign).isDirectory()) return janitorDesign;
+  const janitorData = path2.join(home, ".claude", "plugins", "data", "ai-maestro-janitor-ai-maestro-plugins");
+  if (fs2.existsSync(janitorData) && fs2.statSync(janitorData).isDirectory()) return path2.join(janitorData, "design");
   return path2.join(home, ".claude", "3-pillars", "design");
 }
 var init_user_design_root = __esm({
@@ -307,6 +307,10 @@ var init_design_root = __esm({
 import fs4 from "fs";
 import path5 from "path";
 import { spawnSync } from "child_process";
+function normalizeProjectId(name) {
+  const id = name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[^A-Za-z0-9]+/, "");
+  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) ? id : null;
+}
 function isoLocalNow(d = /* @__PURE__ */ new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
   const offMin = -d.getTimezoneOffset();
@@ -314,13 +318,16 @@ function isoLocalNow(d = /* @__PURE__ */ new Date()) {
   const off = `${offMin >= 0 ? "+" : "-"}${pad(Math.floor(abs / 60))}${pad(abs % 60)}`;
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${off}`;
 }
-function prrdSkeleton(project, canonicalSource, now = /* @__PURE__ */ new Date()) {
+function prrdSkeleton(project, canonicalSource, projectId, now = /* @__PURE__ */ new Date()) {
   return [
     "---",
     "prrd-version: 0.1",
     `updated: ${isoLocalNow(now)}`,
     // JSON-quoted: a directory name can hold `: ` or `#`, which would break the YAML.
     `project: ${JSON.stringify(project)}`,
+    // Unquoted on purpose: readProjectId accepts only the bare `[A-Za-z0-9][A-Za-z0-9._-]*` shape, which needs no quoting.
+    // Omitted (never empty) when the folder name normalizes to nothing — an empty value is unparseable there.
+    ...projectId === null ? [] : [`project-id: ${projectId}`],
     `canonical-source: ${JSON.stringify(canonicalSource)}`,
     "mirrors: []",
     "---",
@@ -364,10 +371,13 @@ function isIgnored(projectRoot, relPath) {
   if (r.status === 1) return false;
   throw new Error(`init refused: git check-ignore failed in ${projectRoot}: ${(r.stderr || r.error?.message || "").trim()}`);
 }
-function ensureLocalIgnored(projectRoot, prrdPath, steps) {
+function ensureLocalIgnored(projectRoot, prrdPath, steps, warnings) {
   const gitignore = path5.join(projectRoot, ".gitignore");
   if (gitRoot(projectRoot) === null) {
     steps.push({ action: "gitignore-no-git", path: projectRoot });
+    warnings.push(
+      `${projectRoot} is not a git repository, so ${LOCAL_SCOPE_IGNORE_PATTERN} was NOT added to a .gitignore \u2014 if you run git init here later, add ${LOCAL_SCOPE_IGNORE_PATTERN} to .gitignore before the first commit`
+    );
     return;
   }
   const rel = path5.relative(projectRoot, prrdPath);
@@ -389,6 +399,7 @@ function initPrrdScope(scope, designDir, now = /* @__PURE__ */ new Date()) {
   const scopeDesignDir = path5.dirname(requirementsDir);
   const prrdPath = path5.join(requirementsDir, PRRD_DOCUMENT_NAME);
   const steps = [];
+  const warnings = [];
   const ownerRoot = scope === "local" ? path5.dirname(designDir) : path5.dirname(scopeDesignDir);
   if (scope === "user") {
     let ok = false;
@@ -399,11 +410,11 @@ function initPrrdScope(scope, designDir, now = /* @__PURE__ */ new Date()) {
     }
     if (!ok) {
       throw new Error(
-        `init refused: the USER root ${ownerRoot} does not exist \u2014 init creates only design/ under it. userDesignRoot() takes the janitor DATA dir only once its design/ exists (user-design-root.ts rung b), so on a janitor host with no USER design/ yet set PILLARS_USER_DESIGN_DIR=<janitor DATA dir>/design and re-run.`
+        `init refused: the USER root ${ownerRoot} does not exist \u2014 init creates only design/ under it. userDesignRoot() picks the janitor DATA dir whenever that dir exists (user-design-root.ts rung b), so this is a host with no janitor plugin and no ~/.claude/3-pillars yet: create it, or set PILLARS_USER_DESIGN_DIR, and re-run.`
       );
     }
   }
-  if (scope === "local") ensureLocalIgnored(ownerRoot, prrdPath, steps);
+  if (scope === "local") ensureLocalIgnored(ownerRoot, prrdPath, steps, warnings);
   ensureDir(scopeDesignDir, scope !== "user", steps);
   const subdirs = [
     requirementsDir,
@@ -413,14 +424,20 @@ function initPrrdScope(scope, designDir, now = /* @__PURE__ */ new Date()) {
   for (const d of subdirs) ensureDir(d, false, steps);
   const canonicalSource = path5.relative(ownerRoot, prrdPath).split(path5.sep).join("/");
   const project = scope === "user" ? "user" : path5.basename(path5.resolve(ownerRoot));
+  const projectId = scope === "user" ? null : normalizeProjectId(path5.basename(gitRoot(ownerRoot) ?? path5.resolve(ownerRoot)));
   try {
-    fs4.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, now), { flag: "wx" });
+    fs4.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: "wx" });
     steps.push({ action: "created", path: prrdPath });
+    if (scope !== "user" && projectId === null) {
+      warnings.push(
+        "no project-id written: the project folder name normalizes to nothing in the accepted shape ([A-Za-z0-9][A-Za-z0-9._-]*), so trddgrep new needs an explicit --author in this corpus"
+      );
+    }
   } catch (err) {
     if (err.code !== "EEXIST") throw err;
     steps.push({ action: "kept", path: prrdPath });
   }
-  return { scopeDesignDir, prrdPath, steps };
+  return { scopeDesignDir, prrdPath, steps, warnings };
 }
 var LOCAL_SCOPE_IGNORE_PATTERN;
 var init_prrd_init = __esm({
@@ -5293,6 +5310,7 @@ async function runPillarCli(kind, argv) {
       }
       const res = initPrrdScope(scope, initDesignDir);
       for (const s of res.steps) console.log(`${s.action.padEnd(26)} ${s.path}`);
+      for (const w of res.warnings) console.error(C.y(`${tool}: warning: ${w}`));
       console.log(
         C.g(`${tool}: ${scope} PRRD ready at ${res.prrdPath}`) + C.d(` \u2014 add a rule with \`${tool} add silver "<text>"${scope === "project" ? "" : ` --design-dir ${res.scopeDesignDir}`}\``)
       );
