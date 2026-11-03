@@ -1,10 +1,10 @@
 ---
 trdd-id: 53GAE0MO
 title: Move every 3-pillars rule skill hook and detector into this plugin
-column: backburner
+column: blocked
 status: tasked
 created: 2026-11-04T00:03:26+0100
-updated: 2026-11-04T00:23:41+0100
+updated: 2026-11-04T00:41:25+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -15,13 +15,32 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-04T00:03:26+0100
+blocked-by: [decision:the USER answers D1-D6 of the migration plan]
+pre-block-column: design
+blocker-probe: grep -c ^USER-ANSWERS-D1-D6-RECORDED design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md
+blocker-holds-if: not-match:^[1-9]
 ---
 
 # Move every 3-pillars rule skill hook and detector into this plugin
 
+## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-04
+
+- The design is the migration plan design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md (821c00c, revised in 8e6efb1 after its reviews). On any disagreement the plan wins over the lines of this card.
+- The design lives in that separate spec proposal file by choice, not expanded in place on this card (a deviation from 3P-TRDD-13): it spans many cards and several repositories.
+- Column: blocked, with blocked-by a decision: the USER answers D1-D6 of the plan (plan section 6). When they are recorded the card goes back to design (pre-block-column) to fold the answers into the plan, then design_ai_review, then todo; P0b runs in verify_assumptions after todo. Nothing in phases P1-P5 is built, sent or removed before the card reaches todo. The blocker probe, run from the repo root, clears when a line of the plan BEGINS with the token USER-ANSWERS-D1-D6-RECORDED, written together with the answers; a mention of the token inside a sentence does not clear it.
+- Janitor coordination: the janitor session records its side on its card TRDD-8FYNVBWL and points it at this plan; it builds nothing before the USER approves. It matches the plugin name 3-pillars-tasks-management and keeps its trddgrep --version check off until this plugin is installed and the flag ships.
+- PATH (plan section 4, D5) is provisional and blocked on the ai-maestro hand-over P3; no ai-maestro session has been contacted (D6).
+- NEXT ACTION: the plan and D1-D6 were presented to the USER on 2026-11-04; waiting for the USER answers; then fold them into the plan (design), re-review it (design_ai_review), move to todo, run P0b (how harness agents load user-scope rules and plugins) in verify_assumptions, then P1 in single increments.
+
 ## Approval log
 
 - 2026-11-04T00:03:26+0100 — MANDATE issued by user (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-04T00:29:47+0100 — column → approval by user. USER directive 2026-11-04 ordered this work
+- 2026-11-04T00:29:48+0100 — column → design. the design is the migration plan file
+- 2026-11-04T00:29:48+0100 — column → design_ai_review. plan reviewed by adversarial review forks
+- 2026-11-04T00:29:48+0100 — column → design_human_review. the plan waits for the USER decisions D1-D6
+- 2026-11-04T00:35:34+0100 — column → blocked. waits for the USER answers to D1-D6 of the migration plan
+- 2026-11-04: min-approval-requirement set back to none. Outside the ai-maestro harness the project Claude approves its own cards (governance-trdd-kanban), and the CLI refuses a generic write of mandated-by. The USER part is recorded as a decision blocker: the plan waits for the USER answers to D1-D6. The USER-only acts in it (D5, D6, P5) need the USER word under the global rules whatever the floor. The plan itself is not approved yet.
 
 ## USER directives
 
@@ -62,7 +81,7 @@ approval-datetime: 2026-11-04T00:03:26+0100
 - Four questions were asked by AskUserQuestion and got no answer in 300 s; the recommended option is taken until the USER says otherwise: the 4 tools are trddgrep, prrdgrep, specgrep and a new trddkanban (the earlier recorded USER answer; memgrep stays with the janitor); the janitor TRDD detectors and the STATE hook move here and run from this plugin hooks (session start and a throttled per-turn check, no cron); the ai-maestro overlays move here behind a header that makes them apply only in a registered ai-maestro agent folder; the role plugins (architect, autonomous, maintainer, visual-communicator) are in scope in a later phase.
 - trdd_common.py: the janitor keeps no card reader; dispatch.py _blocked_reason and the secret-shield gate test call trddgrep from PATH (USER ruling relayed above).
 - Tools on PATH: at every session start this plugin links ~/.local/bin/trddgrep, prrdgrep, specgrep (and trddkanban) to its bin/ launchers; trddgrep --version prints "3-pillars-tasks-management <version>"; ai-maestro install-messaging.sh writes the same names today and must stop (hand-over with the ai-maestro session, none running now).
-- Takeover: this plugin installer overwrites a rule file with the janitor stamp or marker and without its own; it takes over governance-trdd-kanban.md and trdd-read-whole-card.md once after a .bak copy; it never touches any other file without its marker; version= is the plugin semver, overwrite only when newer; publish only after janitor release N is installed.
+- Takeover: this plugin installer overwrites a rule file with the janitor stamp or marker and without its own; it takes over governance-trdd-kanban.md and trdd-read-whole-card.md once after a .bak copy, unless a .bak* copy of that file already exists (governance-trdd-kanban.md has one since 2026-11-03); it never touches any other file without its marker; version= is the plugin semver, overwrite only when newer; publish only after janitor release N is installed.
 - References install to ~/.claude/rules-reference/ under their current names, with the marker; FULL REFERENCE lines point there.
 - Uninstall: a command this plugin ships removes only files with its marker; no hook runs after an uninstall.
 - The janitor worktree branch fix/prrd-bootstrap-init now only supplies text: 698782e4, 127926b5 and the governance-trdd-kanban.md edits are ported into this plugin rules/ when it is created; the worktree is removed only with the USER word.

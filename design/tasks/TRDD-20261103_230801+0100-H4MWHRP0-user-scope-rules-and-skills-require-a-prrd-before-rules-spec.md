@@ -4,7 +4,7 @@ title: user-scope rules and skills require a PRRD before rules specs or TRDDs bu
 column: dev
 status: tasked
 created: 2026-11-03T23:08:01+0100
-updated: 2026-11-04T00:17:54+0100
+updated: 2026-11-04T00:29:41+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -58,7 +58,9 @@ Interpreted 2026-11-03: "empty prrd.md" means a PRRD with no rules but the two t
 - [x] --scope user creates ~/.claude/3-pillars/ and its design/ when the root is the DD6 default (never ~/.claude itself), or only design/ under a PILLARS_USER_DESIGN_DIR parent, and refuses clearly when that parent is absent (60f5500)
 Janitor rule text: branch fix/prrd-bootstrap-init in the worktree /Volumes/EmaUITEK4TBSSD/Code/AI-MAESTRO-JANITOR/ai-maestro-janitor-wt-prrd-init (from 28849c5d, not pushed; remove with git -C <janitor checkout> worktree remove <that dir> and git branch -D fix/prrd-bootstrap-init). The installed prrdgrep is the ai-maestro copy (lib/pillar/cli.ts), owned by the supervising session: init reaches agents only after a publish and install, or that mirror.
 - [ ] every rule file this card changes, including governance-trdd-kanban.md, lives in this plugin rules/ (USER directive on TRDD-53GAE0MO; it replaced the janitor home) and is installed into ~/.claude at every install and update
-- [x] init --scope user works on a fresh host: it creates the DD6 root ~/.claude/3-pillars/design unless a legacy janitor DATA/design already holds the USER cards (60f5500; the 2a803bc rung (b) change was reverted after review)
+- [x] init --scope user works on a fresh host (proved by the unit tests, which run the CLI with a fresh temporary HOME; no live smoke here, because this host has the janitor DATA/design and would test the legacy rung): it creates the DD6 root ~/.claude/3-pillars/design unless a legacy janitor DATA/design already holds the USER cards (60f5500; the 2a803bc rung (b) change was reverted after review)
 - [x] after init, trddgrep new without --author works: the PRRD init writes carries the project-id key trdd-identity reads (smoke: exit 2, no project-id in its PRRD) (2a803bc, YAML-ambiguous ids refused in 60f5500)
-- [ ] the janitor branch fix/prrd-bootstrap-init is not merged before this plugin is published or the supervising session mirrors init; 698782e4 and 127926b5 are the mergeable commits, past three WIP commits (a17f2148, 23c434db, 15a3f0f5) for governance-trdd-kanban.md
+- [ ] the janitor branch fix/prrd-bootstrap-init is never merged; its text (698782e4, 127926b5, and the governance-trdd-kanban.md commits a17f2148, 23c434db, 15a3f0f5) is ported into this plugin rules/ in migration plan phase P1, after which the worktree can be removed with the USER word
 Smoke 2026-11-03 (orchestrator, dist build of 07a2d6f in a scratch git repo): bare prrdgrep exit 2 with the no-PRRD hint; init --scope project exit 0; add silver exit 0 (S1.1); lint exit 0. The installed prrdgrep (ai-maestro copy) was not tested.
+- [ ] initPrrdScope takes the home (or the resolved root kind) from its caller instead of reading os.homedir() again, so a caller that passes an explicit home to userDesignRoot gets the DD6 creation, not the override refusal (review of 60f5500)
+- [ ] in a linked git worktree, init records the main project name as project-id, not the worktree folder name (review of 2a803bc and 60f5500)

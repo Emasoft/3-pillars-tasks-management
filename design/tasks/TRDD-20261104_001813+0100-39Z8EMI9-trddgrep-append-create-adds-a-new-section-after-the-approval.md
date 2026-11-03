@@ -4,7 +4,7 @@ title: trddgrep append --create adds a new section after the Approval log
 column: backburner
 status: tasked
 created: 2026-11-04T00:18:13+0100
-updated: 2026-11-04T00:18:32+0100
+updated: 2026-11-04T00:29:41+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -22,6 +22,7 @@ approval-datetime: 2026-11-04T00:18:13+0100
 ## Approval log
 
 - 2026-11-04T00:18:13+0100 — MANDATE issued by user (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-04 correction: the user in created-by, assignee, approval-judge and the MANDATE line above is the author token the CLI required (--author user); the USER issued no mandate. The project Claude minted this card from a defect the janitor session reported.
 
 ## Problem
 
@@ -29,4 +30,4 @@ approval-datetime: 2026-11-04T00:18:13+0100
 
 ## Done when
 
-- [ ] append --create inserts a new section before ## Approval log when the card has one, else at the end; a test covers both
+- [ ] append --create inserts the new section before ## Approval log only when the Approval log is the last section of the card, else at the end of the file (cards minted by new have the Approval log first, right after the title); a test covers both card shapes
