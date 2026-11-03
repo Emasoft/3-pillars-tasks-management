@@ -4,7 +4,7 @@ title: a failed git status can make the index treat every tracked card as unchan
 column: todo
 status: tasked
 created: 2026-11-03T21:11:40+0100
-updated: 2026-11-03T21:22:18+0100
+updated: 2026-11-03T21:22:19+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -25,6 +25,7 @@ src/lib/pillar/freshness.ts:107-131 and :186: when `git ls-files` succeeds but `
 - [ ] a git status failure falls back to stat for every file
 - [ ] a test seeds the failure and proves an edited card is re-indexed
 - [ ] neuter
+- [ ] the seeding method is stated before the test is written (a corrupt .git/index breaks ls-files too; a PATH git wrapper that fails only status is a real binary, not a mock of the code under test; record the choice).
 
 ## Approval log
 

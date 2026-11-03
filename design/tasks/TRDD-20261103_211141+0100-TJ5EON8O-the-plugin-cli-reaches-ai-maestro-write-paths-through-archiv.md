@@ -1,10 +1,10 @@
 ---
 trdd-id: TJ5EON8O
 title: the plugin CLI reaches ai-maestro write paths through archive under AID_AUTH
-column: todo
+column: backburner
 status: tasked
 created: 2026-11-03T21:11:41+0100
-updated: 2026-11-03T21:22:18+0100
+updated: 2026-11-03T21:23:03+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T21:11:41+0100
+unblock-when: [decision:remove-or-read-only]
 ---
 
 # the plugin CLI reaches ai-maestro write paths through archive under AID_AUTH
