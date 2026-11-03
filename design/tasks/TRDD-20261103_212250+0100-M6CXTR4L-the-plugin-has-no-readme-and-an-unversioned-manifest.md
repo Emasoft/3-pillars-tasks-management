@@ -4,7 +4,7 @@ title: the plugin has no README and an unversioned manifest
 column: todo
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-03T21:34:55+0100
+updated: 2026-11-03T22:39:31+0100
 current-owner: user
 created-by: user
 task-type: docs
@@ -25,6 +25,7 @@ No README.md; .claude-plugin/plugin.json and package.json say 0.1.0 with no rele
 
 - [ ] README with install, the three CLIs, the scopes and the index files; version bumped by the release step.
 - Note: no release step exists yet; the version box waits for the first release (TRDD-7KY62GNB publish).
+- [ ] release note: trddgrep verbs now exit 2 on an extra or missing argument, an unknown flag, or a flag given twice (a missing id was exit 1 "no TRDD") (0fff3dc, TRDD-WADR21A3); update it when lint, index-verify and next refuse extra arguments too; lint, validate, doctor, index-verify, next, roots and env will exit 2 on an extra argument once WADR21A3's last box lands (was exit 0)
 
 ## Approval log
 

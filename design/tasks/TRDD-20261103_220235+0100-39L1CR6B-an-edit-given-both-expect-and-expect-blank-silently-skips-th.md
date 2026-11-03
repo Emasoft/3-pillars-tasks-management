@@ -1,10 +1,10 @@
 ---
 trdd-id: 39L1CR6B
 title: an edit given both --expect and --expect-blank silently skips the compare-and-swap
-column: dev
+column: human_review
 status: tasked
 created: 2026-11-03T22:02:35+0100
-updated: 2026-11-03T22:29:50+0100
+updated: 2026-11-03T22:39:37+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -15,7 +15,8 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T22:02:35+0100
-implementation-commits: [cb6a744]
+implementation-commits: [cb6a744, ee1afd2]
+release-via: publish
 ---
 
 # an edit given both --expect and --expect-blank silently skips the compare-and-swap
@@ -30,12 +31,15 @@ pillar/cli.ts:113-126 parseEditFlags sets the blank flag without checking --expe
 - 2026-11-03T22:08:45+0100 — column → plan. plan: parseEditFlags refuses the pair
 - 2026-11-03T22:08:46+0100 — column → dispatch. dispatch: orchestrator worker
 - 2026-11-03T22:08:46+0100 — column → dev. fix in progress (orchestrator worker)
+- 2026-11-03T22:39:37+0100 — column → testing. 116/116 tests, type-check 27 baseline
+- 2026-11-03T22:39:37+0100 — column → ai_review. reviews of cb6a744 and ee1afd2: keep; findings on TRDD-49Y8BPHD
+- 2026-11-03T22:39:37+0100 — column → human_review. awaiting the USER
 
 ## Done when
 
 - [x] both flags together exit 2 naming both, in either order, through prrdgrep and trddgrep, file byte-identical; a test per CLI with a neuter.
-- [ ] runPillarEdit (pillar/cli.ts) throws a UsageError (exit 2, file untouched) on an edit object carrying both expect and expectBlank, proven by an in-process test that calls runPillarEdit directly.
-- [ ] multi-edit: --expect on edit #1 plus --expect-blank on edit #2 succeeds; both flags on edit #2 only is refused naming edit #2; both on edit #1 only is refused naming edit #1; --expect "" alone: the behaviour is measured and pinned by a test.
+- [x] runPillarEdit (pillar/cli.ts) throws a UsageError (exit 2, file untouched) on an edit object carrying both expect and expectBlank, proven by an in-process test that calls runPillarEdit directly.
+- [x] multi-edit: --expect on edit #1 plus --expect-blank on edit #2 succeeds; both flags on edit #2 only is refused naming edit #2; both on edit #1 only is refused naming edit #1; --expect "" alone: the behaviour is measured and pinned by a test.
 
 ## Provenance
 
