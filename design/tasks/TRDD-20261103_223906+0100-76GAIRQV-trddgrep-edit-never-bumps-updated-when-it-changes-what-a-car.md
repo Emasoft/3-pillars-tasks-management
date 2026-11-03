@@ -4,7 +4,7 @@ title: trddgrep edit never bumps updated when it changes what a card asserts
 column: backburner
 status: tasked
 created: 2026-11-03T22:39:06+0100
-updated: 2026-11-03T22:39:18+0100
+updated: 2026-11-03T23:03:23+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -29,7 +29,8 @@ Measured 2026-11-03 at 0fff3dc on a scratch copy: trddgrep edit YTMZIMXM --at-li
 
 ## Done when
 
-- [ ] decide: edit bumps updated: by default on a TRDD card (--no-bump opts out, like set, append and check-box), or stays raw and the help says so
+- [x] decide: edit bumps updated: by default on a TRDD card (--no-bump opts out, like set, append and check-box), or stays raw and the help says so
 - [ ] if it bumps: the bump is written under the same lock as the edit, and an --at-line that targets updated: itself is handled
 - [ ] prrdgrep and specgrep edit unchanged (no updated: field), checked
 - [ ] a test for each, each with a mutation
+Decided 2026-11-03 under the USER directive "fix all the tools issues.": edit bumps updated: by default on a TRDD card, --no-bump opts out, like set, append and check-box (rule 7 is the default reading; the 0fff3dc caller sweep found no scripted trddgrep edit call); the USER can reverse this.

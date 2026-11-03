@@ -1,10 +1,10 @@
 ---
 trdd-id: GCHCG10O
 title: move to complete is accepted with open eht children and unchecked boxes and only lint catches it
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-03T22:54:44+0100
-updated: 2026-11-03T22:55:02+0100
+updated: 2026-11-03T23:03:30+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -22,6 +22,15 @@ approval-datetime: 2026-11-03T22:54:44+0100
 ## Approval log
 
 - 2026-11-03T22:54:44+0100 — MANDATE issued by user (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-03T23:03:30+0100 — column → approval. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:03:30+0100 — column → design. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:03:30+0100 — column → design_ai_review. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:03:30+0100 — column → design_human_review. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:03:30+0100 — column → todo. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:03:30+0100 — column → verify_assumptions. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:03:30+0100 — column → plan. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:03:30+0100 — column → dispatch. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:03:30+0100 — column → dev. USER directive 2026-11-03: fix all the tools issues
 
 ## Finding
 

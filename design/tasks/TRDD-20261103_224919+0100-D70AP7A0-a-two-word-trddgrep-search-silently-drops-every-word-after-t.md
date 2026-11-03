@@ -4,7 +4,7 @@ title: a two-word trddgrep search silently drops every word after the first
 column: backburner
 status: tasked
 created: 2026-11-03T22:49:19+0100
-updated: 2026-11-03T22:49:33+0100
+updated: 2026-11-03T23:03:23+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -29,6 +29,7 @@ Measured 2026-11-03 at 1015439 (worker run): trddgrep zzzz probe searches only /
 
 ## Done when
 
-- [ ] decide: join the words as one phrase, AND them, or refuse more than one pattern (exit 2)
+- [x] decide: join the words as one phrase, AND them, or refuse more than one pattern (exit 2)
 - [ ] implement and pin with a test, with a mutation
 - [ ] the help text says which
+Decided 2026-11-03 under the USER directive "fix all the tools issues.": the words of a multi-word search are joined into one pattern, as prrdgrep and specgrep already do (it only widens the match).
