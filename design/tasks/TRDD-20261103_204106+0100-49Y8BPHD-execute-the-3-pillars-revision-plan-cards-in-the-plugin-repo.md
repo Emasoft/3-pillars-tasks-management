@@ -4,7 +4,7 @@ title: Execute the 3-pillars revision-plan cards in the plugin repo (ledger)
 column: dev
 status: tasked
 created: 2026-11-03T20:41:06+0100
-updated: 2026-11-03T22:16:48+0100
+updated: 2026-11-03T22:28:47+0100
 current-owner: user
 created-by: user
 task-type: feature
@@ -39,7 +39,7 @@ Order (session decision 2026-11-03, advisor-reviewed): copy plan 0.2.13 into des
 
 Baseline at 215246d (measured 2026-11-03): 37 of 37 tests pass (node --test under the Node 22 picked by scripts/find-node.sh, npm test not run); typecheck exits 0 against a 27-error baseline (all type imports of 8 type modules never lifted from ai-maestro: json-patch, ledger, team, host, user, agent-auth, amp, marketplace; hosts-config.ts:14 is a plain import used only as types, the rest are import type); dist/ is byte-identical to a fresh build of src/; all 64 src files are in the bundle closure.
 
-NEXT ACTION: B4 WADR21A3 is being worked (card still todo); land it after a full build, test and type-check run by the orchestrator, committed by pathspec. The C1 two-spellings probe passed (tests/verify-all-spellings.test.mjs: one index per corpus with a symlinked --design-dir and a symlinked HOME), so C1 is ready to propose ai_review to the supervisor (tick boxes 36-47 with the test names, box 36 wording, box 46 evidence, implementation-commits, column). Then 39L1CR6B follow-up (runPillarEdit refuses the pair; multi-edit tests), FVGJ5Q3D, B2 KHR08EBL, B5 60F1KFYY, C10 with B7 YEQ6XT3E. Waiting for the USER in human_review: B1 HDJBEYKP.
+NEXT ACTION: the 39L1CR6B follow-up (runPillarEdit refuses the pair; multi-edit tests) is in dev; then the last WADR21A3 box (lint, index-verify, next), FVGJ5Q3D, B2 KHR08EBL, B5 60F1KFYY, C10 with B7 YEQ6XT3E. C1: propose ai_review to the supervisor (the ticks, implementation-commits and column on the C1 card are the supervisor writes). Evidence: full suite 100/100 on the tree committed as 0fff3dc via node --test under the find-node.sh Node (npm test not run; the 2WMZFP1T box stays open); type-check exits 0 against the 27-error baseline. Caveats the proposal carries: box 44 index-only until C3; the PRRD-arm mutation gap; single-corpus index-verify on in-tree LOCAL (D1/D2); b07f5e2 swept in the 1XHRBNVU and TJ5EON8O renames; the cards created-by and current-owner fields still claim USER authorship; open decisions (alias rebuild, ancestor slug, unset CLAUDE_PROJECT_DIR, over-200-character slug, APFS case). Waiting for the USER in human_review: B1 HDJBEYKP.
 
 ## Card ledger
 
@@ -51,6 +51,8 @@ NEXT ACTION: B4 WADR21A3 is being worked (card still todo); land it after a full
 | C1 TRDD-G8X0AJ8X | b07f5e2 | isInTreeLocal shared by resolveIndex and index-verify --all; --all skips in-tree LOCAL; 8 plan-row tests (62) | landed |
 | C1 TRDD-G8X0AJ8X | 7c89f1f | unreachable per-corpus catch deleted; vanished registered corpus pinned (marked missing, others verified); isInTreeLocal home defaults to env.HOME (64 tests) | code complete here pending the registry-backed two-spellings probe; then propose ai_review to the supervisor. Box 44 holds for the index only (collisionRoots waits for C3 TRDD-9N8A11A2; D2 also needs localSlugDir). Commits: 7cb3c7f 849a661 e356d63 6429eac 215246d 4e44a94 c123db0 6288664 b07f5e2 7c89f1f |
 | B1 TRDD-HDJBEYKP | 06544f4 | --min-severity (Object.hasOwn vs SEVERITIES) and --rule (each entry vs LINT_RULE_CODES; the refusal lists the valid codes: lint checked by hand, validate by test) exit 2 on an unknown value; lintCorpus add() throws on an unregistered code; tests/filter-flags.test.mjs (73 tests). Smoke: lint and validate on a copy of the ai-maestro corpus (836 cards) and on this corpus raised no unregistered-code error, which covers only the codes those cards trigger; write verbs do not run lintCorpus, and fix was not exercised | human_review (proposed complete; the USER moves it) |
+| C1 TRDD-G8X0AJ8X | ea46af3 | two-spellings regression tests (2), symlink cases only: one index line per corpus for a symlinked --design-dir against a registered realpath, and for a symlinked HOME (HEAD run and mutation by the worker; full suite 100/100 on the tree committed as 0fff3dc, which includes ea46af3 unchanged). Not covered: APFS case variants, trailing slash or .. segments, a registry entry spelled differently from --design-dir | probe closed for the symlink cases; ready to propose ai_review |
+| B4 TRDD-WADR21A3 | 0fff3dc | parseVerbArgs, one parse for fix, edit, move, archive, set, append, check-box, show, why and unblocks: flags in any position; a missing or extra positional, an unknown -- token (not on set or append), a valued flag without a value or given twice exit 2; tests/positional-args.test.mjs (10); full suite 100/100, type-check 27; read by hand: parseVerbArgs and the edit, set, move and fix sites; no argv[N] index left | dev (lint, index-verify and next still ignore an extra positional) |
 
 ## Issues found
 
@@ -88,6 +90,11 @@ NEXT ACTION: B4 WADR21A3 is being worked (card still todo); land it after a full
 - 06544f4 message overclaims: "cannot ship unlisted" holds only for a code some run emits (the error fires the first time an unlisted code is emitted), and the orchestrator check covered rule: <literal> sites only (not ternary arms, a line-broken rule:, or codes passed in from other modules).
 - The batch-4c commit (subject cites only TRDD-HDJBEYKP) says those card writes ran "under the 06544f4 pre-write lint"; wrong: write verbs do not call lintCorpus, only fix (trddgrep.mjs:538 (at 06544f4), :550 (at 06544f4)) and lint/validate/doctor (:970 (at 06544f4)) do, so the 06544f4 error was exercised by lint and validate only, never by fix.
 - cb6a744 message overclaims: "no order of the two flags can reach the write" is true for the CLI parser only until runPillarEdit refuses the pair too; "quietly bypassed" is strong (the blank-line check still applied); the specgrep proof is a worker run.
+- ea46af3 message overclaims: "both pass at HEAD" and "entry checked in corpora.json" are worker runs; "no defect" holds for the two symlink shapes only.
+- 0fff3dc message overclaims: "each fails under the worker mutations (7/10 and 10/10)" means every test fails under at least one of the two mutations (3 survive the first); "read by hand" covered parseVerbArgs and the edit, set, move and fix sites only; the motivating measurements (fix A B, edit --dry-run) are worker runs.
+- Exit-code contract change in 0fff3dc: an extra positional, a trailing unknown flag, a valued flag given twice, and a missing positional (was exit 1 "no TRDD") now exit 2. Before the publish: grep the janitor, ai-maestro and this repository skills and scripts for trddgrep verb calls that rely on the old behaviour, and add a release-note line.
+- set and append accept a -- token as the value (strictFlags off, for free text): set X field --no-bmup writes "--no-bmup", exit 0. Accepted, because the 3-positional count catches the other typos; to be noted in the parseVerbArgs WHY comment.
+- edit --no-bump is a documented no-op (edit never bumps updated:), not a dropped switch; the 0fff3dc review finding on it is rejected for that reason.
 
 ## Approval log
 
@@ -108,4 +115,4 @@ NEXT ACTION: B4 WADR21A3 is being worked (card still todo); land it after a full
 
 ## Work order
 
-- After C1: B4 WADR21A3, 39L1CR6B follow-up, FVGJ5Q3D, B2 KHR08EBL, B5 60F1KFYY (before C7 freezes the board baseline), C10 with B7 YEQ6XT3E (same function), C3, C5, C7, C6, C8; B3 and B6 anywhere; D4 HGBAMGGS then the checkJs card; B8 and B10 parked on a decision; B11 alongside. C1 two-spellings probe gates its ai_review proposal.
+- After C1: B4 WADR21A3 (before C5 and C7 add flags), 39L1CR6B follow-up, FVGJ5Q3D, B2 KHR08EBL, B5 60F1KFYY (before C7 freezes the board baseline), C10 with B7 YEQ6XT3E (same function), C3, C5, C7, C6, C8; B3 and B6 anywhere; D4 HGBAMGGS then the checkJs card; B8 and B10 parked on a decision; B11 alongside. C1 two-spellings probe passed for the symlink cases (ea46af3).

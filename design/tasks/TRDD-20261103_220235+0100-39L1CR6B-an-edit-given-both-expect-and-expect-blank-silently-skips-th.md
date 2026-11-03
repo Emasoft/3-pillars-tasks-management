@@ -4,7 +4,7 @@ title: an edit given both --expect and --expect-blank silently skips the compare
 column: dev
 status: tasked
 created: 2026-11-03T22:02:35+0100
-updated: 2026-11-03T22:17:17+0100
+updated: 2026-11-03T22:29:50+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T22:02:35+0100
+implementation-commits: [cb6a744]
 ---
 
 # an edit given both --expect and --expect-blank silently skips the compare-and-swap
@@ -32,7 +33,7 @@ pillar/cli.ts:113-126 parseEditFlags sets the blank flag without checking --expe
 
 ## Done when
 
-- [ ] both flags together exit 2 naming both, in either order, through prrdgrep and trddgrep, file byte-identical; a test per CLI with a neuter.
+- [x] both flags together exit 2 naming both, in either order, through prrdgrep and trddgrep, file byte-identical; a test per CLI with a neuter.
 - [ ] runPillarEdit (pillar/cli.ts) throws a UsageError (exit 2, file untouched) on an edit object carrying both expect and expectBlank, proven by an in-process test that calls runPillarEdit directly.
 - [ ] multi-edit: --expect on edit #1 plus --expect-blank on edit #2 succeeds; both flags on edit #2 only is refused naming edit #2; both on edit #1 only is refused naming edit #1; --expect "" alone: the behaviour is measured and pinned by a test.
 
