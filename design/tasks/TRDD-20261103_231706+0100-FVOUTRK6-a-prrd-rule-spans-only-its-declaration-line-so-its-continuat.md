@@ -4,7 +4,7 @@ title: a PRRD rule spans only its declaration line so its continuation lines are
 column: backburner
 status: tasked
 created: 2026-11-03T23:17:06+0100
-updated: 2026-11-03T23:17:24+0100
+updated: 2026-11-03T23:34:13+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -32,3 +32,4 @@ From the QC1CPVQ5 investigation (reports_dev/smart-worker/20261103_230650+0100-p
 - [ ] decide with the 3-pillars spec owner: one-line rules (lint flags continuation lines) or a record that spans to the next declaration, heading or ---
 - [ ] under the chosen grammar, the version check covers the whole record and edit --at-line outside it is refused
 - [ ] show, search, lint and specgrep keep working (tests), and a note paragraph is not absorbed into a rule
+- [ ] a change to a continuation line of a GOLDEN rule needs --user (today the golden check reads only the declaration ids of the changed line)

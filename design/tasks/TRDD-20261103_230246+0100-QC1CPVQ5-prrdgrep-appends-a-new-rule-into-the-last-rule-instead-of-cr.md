@@ -1,10 +1,10 @@
 ---
 trdd-id: QC1CPVQ5
 title: prrdgrep appends a new rule into the last rule instead of creating a new rule
-column: backburner
+column: testing
 status: tasked
 created: 2026-11-03T23:02:46+0100
-updated: 2026-11-03T23:18:13+0100
+updated: 2026-11-03T23:33:49+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T23:02:46+0100
+implementation-commits: [1fa9a2a]
 ---
 
 # prrdgrep appends a new rule into the last rule instead of creating a new rule
@@ -22,6 +23,16 @@ approval-datetime: 2026-11-03T23:02:46+0100
 ## Approval log
 
 - 2026-11-03T23:02:46+0100 — MANDATE issued by user (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-03T23:33:44+0100 — column → approval. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:33:44+0100 — column → design. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:33:44+0100 — column → design_ai_review. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:33:44+0100 — column → design_human_review. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:33:45+0100 — column → todo. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:33:46+0100 — column → verify_assumptions. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:33:47+0100 — column → plan. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:33:48+0100 — column → dispatch. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:33:48+0100 — column → dev. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:33:49+0100 — column → testing. 1fa9a2a: 155/155 tests, type-check 27 baseline
 
 ## USER directive
 
@@ -30,18 +41,20 @@ USER 2026-11-03, verbatim: "you should also improve the prrdgrep tools, since it
 ## Done when
 
 - [x] reproduce the reported behaviour on a fixture PRRD and locate it (file:line)
-- [ ] prrdgrep has two distinct commands: one that creates a NEW rule (new bullet, next unused number, version .1, in the named section) and one that modifies an EXISTING rule (by number, bumps its version)
-- [ ] neither can produce the other's effect; tests with mutations
+- [x] prrdgrep has two distinct commands: one that creates a NEW rule (new bullet, next unused number, version .1, in the named section) and one that modifies an EXISTING rule (by number, bumps its version)
+- [x] neither can produce the other's effect; tests with mutations
 - [ ] help text and README describe both
 Read-only investigation dispatched 2026-11-03 (reproduce, locate, propose the two commands); its report: reports_dev/smart-worker/<timestamp>-prrdgrep-add-rule.md. The code change starts after the GCHCG10O commit (both rebuild dist and run the full suite).
 Decided 2026-11-03 under the USER directive "fix all the tools issues.": add is the create verb and edit is modify-only. The rule span (continuation lines, edit --at-line confined to the record) is split out to TRDD-FVOUTRK6: it changes the shared record model used by show, search, lint and specgrep, and the grammar may belong to the 3-pillars spec owner. Open for the USER: a durable never-reuse guarantee after the highest-numbered rule is deleted (needs a high-water mark).
 - [ ] add is in help and the README, and works when the tier section runs to end of file and on a PRRD with no rules
-- [ ] edit refuses a newline in --expect or --replace (exit 2, file unchanged), and its bump refusal names add for a new rule
+- [x] edit refuses a newline in --expect or --replace (exit 2, file unchanged), and its bump refusal names add for a new rule
 - [~] a continuation-line change needs a version bump, and edit --at-line outside the record span is refused: moved to TRDD-FVOUTRK6
-- [ ] a golden rule change through edit needs --user (measure first)
+- [x] a golden rule change through edit needs --user (measure first)
 - [ ] the USER decides the high-water mark for never-reused numbers
-- [ ] a promote or demote (letter-only flip) still passes without a version bump and needs --user in both directions
-- [ ] measure whether this plugin prrdgrep refuses add or edit outside the ai-maestro checkout (a write gate); if it does, record it on TRDD-H4MWHRP0
+- [x] a promote or demote (letter-only flip) still passes without a version bump and needs --user in both directions
+- [x] measure whether this plugin prrdgrep refuses add or edit outside the ai-maestro checkout (a write gate); if it does, record it on TRDD-H4MWHRP0
+1fa9a2a (2026-11-03): help lists add; README waits for TRDD-M6CXTR4L (there is no README). No write gate in this repo: src/lib/pillar/cli.ts:297-301 records its removal by USER ruling TRDD-7KY62GNB (worker read). add now refuses when the corpus holds more than one PRRD document. 155/155 tests, type-check 27 baseline (orchestrator run).
+Review of 1fa9a2a (2026-11-03): the golden --user check on edit is a deliberate behaviour change beyond the reported bug; inside the ai-maestro harness golden authority is relayed through $AID_AUTH, so the supervisor must reconcile it when mirroring. Follow-ups (one document by name, max number from records, fence-aware section ends, shared lock, shared tier headings) ride with the H4MWHRP0 init change.
 
 ## Finding
 
