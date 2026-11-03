@@ -25,7 +25,7 @@ No README.md; .claude-plugin/plugin.json and package.json say 0.1.0 with no rele
 
 - [ ] README with install, the three CLIs, the scopes and the index files; version bumped by the release step.
 - Note: no release step exists yet; the version box waits for the first release (TRDD-7KY62GNB publish).
-- [ ] release note: trddgrep verbs now exit 2 on an extra or missing argument, an unknown flag, or a flag given twice (a missing id was exit 1 "no TRDD") (0fff3dc, TRDD-WADR21A3); update it when lint, index-verify and next refuse extra arguments too; lint, validate, doctor, index-verify, next, roots and env will exit 2 on an extra argument once WADR21A3's last box lands (was exit 0)
+- [ ] release note: trddgrep verbs now exit 2 on an extra or missing argument, an unknown flag, or a flag given twice (a missing id was exit 1 "no TRDD") (0fff3dc, TRDD-WADR21A3); update it when lint, index-verify and next refuse extra arguments too; in 1015439 trddgrep lint, validate, doctor, index-verify, next, roots and env, and prrdgrep and specgrep show, edit, list, lint, validate and env exit 2 on an extra argument (was exit 0); measured: trddgrep lint --help, lint -h and index-verify --help now exit 2 with the usage line (d397f3b ignored the flag and ran the verb, exit 0); --help on the other verbs was not measured
 
 ## Approval log
 

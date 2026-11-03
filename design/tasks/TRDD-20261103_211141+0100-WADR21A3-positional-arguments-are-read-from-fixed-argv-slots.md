@@ -1,10 +1,10 @@
 ---
 trdd-id: WADR21A3
 title: positional arguments are read from fixed argv slots
-column: dev
+column: human_review
 status: tasked
 created: 2026-11-03T21:11:41+0100
-updated: 2026-11-03T22:39:44+0100
+updated: 2026-11-03T22:49:54+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -16,7 +16,7 @@ approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T21:11:41+0100
 eht: [4A7C2Z8B, 6FV4PY3I]
-implementation-commits: [0fff3dc]
+implementation-commits: [0fff3dc, 1015439]
 release-via: publish
 ---
 
@@ -29,8 +29,9 @@ release-via: publish
 - [x] fix --path matches a symlinked spelling (moved to TRDD-4A7C2Z8B)
 - [x] the body-scope flags are refused on write verbs (moved to TRDD-6FV4PY3I)
 - [x] a test per verb
-- [ ] every verb that takes no positional or a fixed count refuses an extra one: lint, validate, doctor, index-verify, next, roots, env and the bare board (measured 2026-11-03 at 0fff3dc: lint extra, index-verify extra and next extra exit 0 and ignore it); the <pattern> search with two tokens is checked (joined or dropped); prrdgrep and specgrep show checked with an extra token on a real corpus
-- [ ] parseVerbArgs WHY comment says that with strictFlags off (set, append) a misspelled switch such as --no-bmup is taken as the value, accepted because the positional count catches the other typos
+- [x] every verb that takes no positional or a fixed count refuses an extra one: lint, validate, doctor, index-verify, next, roots, env and the bare board (measured 2026-11-03 at 0fff3dc: lint extra, index-verify extra and next extra exit 0 and ignore it); the <pattern> search with two tokens is checked (joined or dropped); prrdgrep and specgrep show checked with an extra token on a real corpus
+- [x] parseVerbArgs WHY comment says that with strictFlags off (set, append) a misspelled switch such as --no-bmup is taken as the value, accepted because the positional count catches the other typos
+Cannot complete until TRDD-4A7C2Z8B and TRDD-6FV4PY3I are terminal (eht). Measured 2026-11-03 on a scratch copy: trddgrep move WADR21A3 complete is NOT refused (exit 0, straight from dev); only lint reports it afterwards (GRAPH-FALSE-COMPLETE and unchecked boxes).
 
 ## Approval log
 
@@ -40,6 +41,9 @@ release-via: publish
 - 2026-11-03T22:29:52+0100 — column → plan. retroactive, the work was done in 0fff3dc while the card sat in todo
 - 2026-11-03T22:29:52+0100 — column → dispatch. retroactive, the work was done in 0fff3dc while the card sat in todo
 - 2026-11-03T22:29:53+0100 — column → dev. 0fff3dc; remaining verbs open
+- 2026-11-03T22:49:54+0100 — column → testing. 125/125 tests, type-check 27 baseline
+- 2026-11-03T22:49:54+0100 — column → ai_review. reviews of 0fff3dc and 1015439: keep; findings on TRDD-49Y8BPHD
+- 2026-11-03T22:49:54+0100 — column → human_review. awaiting the USER; eht 4A7C2Z8B and 6FV4PY3I still open
 
 ## Provenance
 
