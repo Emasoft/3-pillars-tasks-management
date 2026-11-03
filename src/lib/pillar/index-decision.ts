@@ -42,8 +42,10 @@ export function isCorpusRoot(designDir: string): boolean {
  * index corpus (LOCAL build rule, §5.1). WHY one exported predicate: resolveIndex and `index-verify --all` must skip the
  * same folders; a second inline copy would let --all try to place (and, with a bad CLAUDE_PROJECT_DIR, fail on) an index
  * the build never makes. Throw-free: scopeOfDesignDir and localLayout never read CLAUDE_PROJECT_DIR.
+ * WHY home defaults to env.HOME (as localSlugDir does): a caller that passes a fake env must never classify against the real
+ * HOME through os.homedir(); the USER roots, and so the in-tree verdict, come from the env it handed in.
  */
-export function isInTreeLocal(designDir: string, env: Partial<NodeJS.ProcessEnv> = process.env, home: string = os.homedir()): boolean {
+export function isInTreeLocal(designDir: string, env: Partial<NodeJS.ProcessEnv> = process.env, home: string = env.HOME ?? os.homedir()): boolean {
   if (scopeOfDesignDir(designDir, env, home) !== 'local') return false
   return (localLayout(path.resolve(designDir)) ?? localLayout(corpusIdentity(designDir)))?.slugDir === undefined
 }

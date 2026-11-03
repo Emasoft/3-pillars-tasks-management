@@ -149,6 +149,31 @@ test('index-verify --all finds the *_index_3ps.db of this corpus, of every regis
   assert.match(r2.stdout, new RegExp(`registry corpus ${esc(c)} is missing`))
 })
 
+// A registered corpus whose folder vanished must not cost the --all sweep the verdicts of every other corpus: the startup
+// registry hook (verify mode) marks it missing BEFORE the sweep reads the registry, so it is listed, never placed.
+test('index-verify --all over a registered corpus whose folder vanished: it is marked missing with one warning, every other corpus is still verified, exit 0', () => {
+  const a = corpus('a', 'AAAA1111')
+  const b = corpus('b', 'BBBB2222')
+  const c = corpus('c', 'CCCC3333')
+  const u = path.join(T, 'user', 'design')
+  putCard(u, 'UUUU0001')
+  for (const d of [a, b, c, u]) assert.equal(cli(['--design-dir', d, 'board']).status, 0)
+  fs.rmSync(path.join(T, 'b'), { recursive: true })
+  const r = cli(['--design-dir', a, 'index-verify', '--all'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(r.stderr.match(/no longer exists; marked missing/g)?.length, 1, r.stderr)
+  assert.match(r.stderr, new RegExp(`registry corpus ${esc(b)} no longer exists`))
+  assert.doesNotMatch(r.stderr, /cannot place|could not run/)
+  assert.match(r.stdout, new RegExp(`registry corpus ${esc(b)} is missing`))
+  assert.match(r.stdout, /3 index\(es\) under/)
+  assert.equal(r.stdout.match(/project_scope_index_3ps\.db: .*ok/g)?.length, 2, r.stdout)
+  assert.match(r.stdout, /user_scope_index_3ps\.db: .*ok/)
+  assert.match(readReg().corpora[b].missing, /^\d{4}-\d\d-\d\dT/)
+  const again = cli(['--design-dir', a, 'index-verify', '--all'])
+  assert.equal(again.status, 0, again.stdout + again.stderr)
+  assert.doesNotMatch(again.stderr, /no longer exists/, 'warned ONCE: the second run is silent')
+})
+
 test('a read-only verb leaves the registry byte-identical and is silent about a vanished corpus', () => {
   const a = corpus('a', 'AAAA1111')
   const b = corpus('b', 'BBBB2222')

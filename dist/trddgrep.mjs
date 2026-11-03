@@ -41,10 +41,6 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
 // src/lib/corpus-identity.ts
-var corpus_identity_exports = {};
-__export(corpus_identity_exports, {
-  corpusIdentity: () => corpusIdentity
-});
 import fs from "fs";
 import path from "path";
 function corpusIdentity(corpusRoot) {
@@ -7481,7 +7477,7 @@ function isCorpusRoot(designDir2) {
   }
   return names.some((e) => e.isDirectory() && CORPUS_ZONES.includes(e.name) || e.isFile() && /^TRDD-.*\.md$/.test(e.name));
 }
-function isInTreeLocal(designDir2, env = process.env, home = os4.homedir()) {
+function isInTreeLocal(designDir2, env = process.env, home = env.HOME ?? os4.homedir()) {
   if (scopeOfDesignDir(designDir2, env, home) !== "local") return false;
   return (localLayout(path10.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2)))?.slugDir === void 0;
 }
@@ -16140,39 +16136,21 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
         for (const [k, e] of Object.entries(reg.corpora)) if (e.missing) console.log(C.y(`registry corpus ${k} is missing (since ${e.missing})`));
       }
       const { isInTreeLocal: isInTreeLocal2 } = await Promise.resolve().then(() => (init_index_decision(), index_decision_exports));
-      const { corpusIdentity: corpusIdentity2 } = await Promise.resolve().then(() => (init_corpus_identity(), corpus_identity_exports));
-      let unplaced = 0;
-      const dirOf = (corpus) => {
-        try {
-          return path31.dirname(indexFileFor3(corpus));
-        } catch (err) {
-          unplaced++;
-          console.error(`trddgrep: cannot place the index of ${corpus}: ${err?.message ?? err}`);
-          return null;
-        }
-      };
       const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => e.path) : [];
-      const seen = /* @__PURE__ */ new Set();
-      const corpora = [designDir, userDesignRoot2(), ...registered].filter((c) => {
-        const id = corpusIdentity2(c);
-        if (seen.has(id)) return false;
-        seen.add(id);
-        return !isInTreeLocal2(c);
-      });
-      const dirs = [...new Set(corpora.map(dirOf))].filter((d) => d !== null);
+      const corpora = [designDir, userDesignRoot2(), ...registered].filter((c) => !isInTreeLocal2(c));
+      const dirs = [...new Set(corpora.map((c) => path31.dirname(indexFileFor3(c))))];
       const rs = dirs.map((dir) => mod.runIndexVerifySweep({ dir }));
       const r = { dir: dirs.join(", "), verdicts: rs.flatMap((x) => x.verdicts), recorded: rs.flatMap((x) => x.recorded) };
       if (r.verdicts.length === 0) {
         console.log(C.d(`
 no index files under ${r.dir} \u2014 nothing has been indexed on this host yet
 `));
-        if (unplaced) process2.exit(2);
         break;
       }
       console.log(C.b(`
 ${r.verdicts.length} index(es) under ${r.dir}
 `));
-      let worst = unplaced ? 2 : 0;
+      let worst = 0;
       for (const v2 of r.verdicts) {
         const colour2 = v2.state === "ok" ? C.g : v2.state === "damaged" ? C.r : C.y;
         console.log(`  ${colour2(describe(v2))}`);

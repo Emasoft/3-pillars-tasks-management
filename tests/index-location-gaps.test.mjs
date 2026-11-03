@@ -347,6 +347,25 @@ test('localSlugDir with a fake env and no home argument puts the slug folder und
   assert.equal(localSlugDir('/x/my_proj', { HOME: fakeHome }), path.join(fakeHome, '.claude', 'projects', '-x-my-proj'))
 })
 
+// isInTreeLocal in-process, same reason as above. The input must make the two homes disagree: the fake HOME itself sits under
+// an in-tree LOCAL shape, and designDir is that fake home's USER root. Classified against env.HOME it is USER (not in-tree);
+// against the real HOME it is LOCAL in-tree. The explicit real-home call is the control that proves the input discriminates.
+test('isInTreeLocal with a fake env and no home argument classifies against env.HOME, never the real HOME', async () => {
+  const { buildSync } = await import('esbuild')
+  const out = path.join(T, 'index-decision.mjs')
+  buildSync({
+    entryPoints: [path.join(ROOT, 'src', 'lib', 'pillar', 'index-decision.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const { isInTreeLocal } = await import(pathToFileURL(out).href)
+  const fakeHome = path.join(T, 'p', '.claude', 'local', 'design', 'h')
+  const dd = path.join(fakeHome, '.claude', '3-pillars', 'design')
+  assert.notEqual(os.homedir(), fakeHome, 'precondition: the test process HOME is not the fake one')
+  assert.equal(isInTreeLocal(dd, { HOME: fakeHome }, os.homedir()), true, 'control: against the real HOME this path is in-tree LOCAL')
+  assert.equal(isInTreeLocal(dd, { HOME: fakeHome }), false)
+})
+
 // Card box 46 (publication order), the in-repo alternative: a LOCAL index that travels WITH its slug design folder to a new
 // location is never opened from there as is. Two movers: a same-filesystem rename, and copy-then-delete (what mv does across
 // filesystems: new inodes; timestamps preserved here, so stat identities stay equal and only the PATH tells the move apart).

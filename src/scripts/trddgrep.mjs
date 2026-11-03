@@ -1046,9 +1046,8 @@ switch (cmd) {
     }
 
     if (all) {
-      // Sweep the index files of this corpus, the USER one and every non-missing registry corpus, deduped (the startup
-      // registry hook already marked vanished corpora: index-verify is a registry write verb). A resolver throw (a
-      // path it cannot place) is reported, not papered over.
+      // Sweep the index files of this corpus, the USER one and every non-missing registry corpus (the startup registry
+      // hook already marked vanished corpora: index-verify is a registry write verb, so a vanished corpus is listed, never placed).
       const { indexFileFor } = await import('../lib/pillar/state-dir.ts')
       const { userDesignRoot } = await import('../lib/pillar/user-design-root.ts')
       const { readRegistry } = await import('../lib/pillar/registry.ts')
@@ -1056,46 +1055,26 @@ switch (cmd) {
       if (!reg.ok) console.error(`trddgrep: corpus registry unreadable (${reg.error}) — sweeping this corpus and the USER one only`)
       // Missing corpora stay LISTED (never dropped): their index is not swept, but the operator sees them.
       if (reg.ok) for (const [k, e] of Object.entries(reg.corpora)) if (e.missing) console.log(C.y(`registry corpus ${k} is missing (since ${e.missing})`))
-      // One index file per corpus; the sweep lists the design folder that holds it. Each corpus is placed on its own: WHY,
-      // one corpus whose path cannot be placed (typedProjectDir rethrowing ELOOP/EACCES) must not hide the verdicts of every
-      // other corpus on the host. It is reported on its own stderr line and turns the final exit into 2 (could not finish
-      // looking, which outranks a verdict), never papered over as a clean sweep.
       // The in-tree LOCAL folder (<project>/.claude/local/design) is SKIPPED, never placed: WHY, it never gets an index (LOCAL
       // build rule, isInTreeLocal is the predicate resolveIndex uses), so placing it would only compute a slug path no build
       // uses, and a bad CLAUDE_PROJECT_DIR (ELOOP) would turn the sweep into exit 2 over a corpus with no index to verify.
-      // Corpora are deduped by identity (realpath) BEFORE placing: the registry keys realpaths while --design-dir may be the
-      // as-typed spelling, so one corpus is placed once and prints at most one "cannot place" line.
+      // WHY no per-corpus catch here: after that skip indexFileFor cannot throw. Its user and project branches are path joins,
+      // its only thrower is typedProjectDir on the in-tree layout (the exact layout isInTreeLocal filters out), and a vanished
+      // corpus is already marked missing. A throw here would be a new bug, so it reaches the top-level handler (exit 2).
       const { isInTreeLocal } = await import('../lib/pillar/index-decision.ts')
-      const { corpusIdentity } = await import('../lib/corpus-identity.ts')
-      let unplaced = 0
-      const dirOf = (corpus) => {
-        try {
-          return path.dirname(indexFileFor(corpus))
-        } catch (err) {
-          unplaced++
-          console.error(`trddgrep: cannot place the index of ${corpus}: ${err?.message ?? err}`)
-          return null
-        }
-      }
       const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => e.path) : []
-      const seen = new Set()
-      const corpora = [designDir, userDesignRoot(), ...registered].filter((c) => {
-        const id = corpusIdentity(c)
-        if (seen.has(id)) return false
-        seen.add(id)
-        return !isInTreeLocal(c)
-      })
-      // The dir-level Set stays: distinct corpora can share one index folder (every USER root maps to ~/.claude/3-pillars/design).
-      const dirs = [...new Set(corpora.map(dirOf))].filter((d) => d !== null)
+      const corpora = [designDir, userDesignRoot(), ...registered].filter((c) => !isInTreeLocal(c))
+      // The dir-level Set dedupes: distinct corpora, or two spellings of one, can share one index folder (every USER root maps
+      // to ~/.claude/3-pillars/design).
+      const dirs = [...new Set(corpora.map((c) => path.dirname(indexFileFor(c))))]
       const rs = dirs.map((dir) => mod.runIndexVerifySweep({ dir }))
       const r = { dir: dirs.join(', '), verdicts: rs.flatMap((x) => x.verdicts), recorded: rs.flatMap((x) => x.recorded) }
       if (r.verdicts.length === 0) {
         console.log(C.d(`\nno index files under ${r.dir} — nothing has been indexed on this host yet\n`))
-        if (unplaced) process.exit(2)
         break
       }
       console.log(C.b(`\n${r.verdicts.length} index(es) under ${r.dir}\n`))
-      let worst = unplaced ? 2 : 0
+      let worst = 0
       for (const v of r.verdicts) {
         const colour = v.state === 'ok' ? C.g : v.state === 'damaged' ? C.r : C.y
         console.log(`  ${colour(describe(v))}`)
@@ -1111,7 +1090,7 @@ switch (cmd) {
     try {
       file = indexFileFor(designDir)
     } catch (err) {
-      // indexFileFor throws on a path it cannot place; report it like --all does, never crash with a stack.
+      // indexFileFor throws on a path it cannot place (an in-tree LOCAL corpus with a bad CLAUDE_PROJECT_DIR); report it on one line, never crash with a stack.
       console.error(`trddgrep: ${err?.message ?? err}`)
       process.exit(2)
     }
