@@ -890,8 +890,10 @@ ${kind.name === 'prrd' ? `
       NO rules, only the GOLDEN and SILVER headings add writes under. Until a rule
       is added the project has no project rules; init needs no --user (it adds none).
       project (default): <git toplevel>/design · local: <project>/.claude/local/design
-      (also makes sure .claude/local/ is gitignored) · user: design/ under the USER root
-      (refused when that root is absent). Never overwrites: what exists is kept
+      (also makes sure .claude/local/ is gitignored) · user: ~/.claude/3-pillars/design
+      (both levels created as needed), or design/ under PILLARS_USER_DESIGN_DIR's parent
+      (refused when that parent is absent). Prints the project-id it derived from the
+      folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
   ${C.c(`${t} add golden|silver "<text>" [--user]`)}
       CREATE a new rule — the only way to add one (edit changes ONE existing line and

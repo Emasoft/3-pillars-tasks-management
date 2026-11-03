@@ -59,17 +59,21 @@ var init_corpus_identity = __esm({
 // src/lib/pillar/user-design-root.ts
 var user_design_root_exports = {};
 __export(user_design_root_exports, {
+  defaultUserDesignRoot: () => defaultUserDesignRoot,
   userDesignRoot: () => userDesignRoot
 });
 import fs2 from "fs";
 import os from "os";
 import path2 from "path";
+function defaultUserDesignRoot(home = os.homedir()) {
+  return path2.join(home, ".claude", "3-pillars", "design");
+}
 function userDesignRoot(env = process.env, home = os.homedir()) {
   const override2 = env.PILLARS_USER_DESIGN_DIR;
   if (override2) return path2.resolve(override2);
-  const janitorData = path2.join(home, ".claude", "plugins", "data", "ai-maestro-janitor-ai-maestro-plugins");
-  if (fs2.existsSync(janitorData) && fs2.statSync(janitorData).isDirectory()) return path2.join(janitorData, "design");
-  return path2.join(home, ".claude", "3-pillars", "design");
+  const janitorDesign = path2.join(home, ".claude", "plugins", "data", "ai-maestro-janitor-ai-maestro-plugins", "design");
+  if (fs2.existsSync(janitorDesign) && fs2.statSync(janitorDesign).isDirectory()) return janitorDesign;
+  return defaultUserDesignRoot(home);
 }
 var init_user_design_root = __esm({
   "src/lib/pillar/user-design-root.ts"() {
@@ -8694,7 +8698,9 @@ import path14 from "path";
 import { spawnSync as spawnSync2 } from "child_process";
 function normalizeProjectId(name) {
   const id = name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[^A-Za-z0-9]+/, "");
-  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) ? id : null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) return null;
+  if (YAML_NON_STRING_SCALAR.some((re) => re.test(id))) return null;
+  return parseTrddIdentity(`main-agent@${id}`)?.kind === "main-agent" ? id : null;
 }
 function isoLocalNow(d = /* @__PURE__ */ new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
@@ -8710,7 +8716,8 @@ function prrdSkeleton(project, canonicalSource, projectId, now = /* @__PURE__ */
     `updated: ${isoLocalNow(now)}`,
     // JSON-quoted: a directory name can hold `: ` or `#`, which would break the YAML.
     `project: ${JSON.stringify(project)}`,
-    // Unquoted on purpose: readProjectId accepts only the bare `[A-Za-z0-9][A-Za-z0-9._-]*` shape, which needs no quoting.
+    // Unquoted on purpose: readProjectId accepts only the bare `[A-Za-z0-9][A-Za-z0-9._-]*` shape; normalizeProjectId
+    // refuses the forms in that shape a YAML parser would read as a number, date, boolean or null.
     // Omitted (never empty) when the folder name normalizes to nothing — an empty value is unparseable there.
     ...projectId === null ? [] : [`project-id: ${projectId}`],
     `canonical-source: ${JSON.stringify(canonicalSource)}`,
@@ -8787,15 +8794,24 @@ function initPrrdScope(scope, designDir2, now = /* @__PURE__ */ new Date()) {
   const warnings = [];
   const ownerRoot = scope === "local" ? path14.dirname(designDir2) : path14.dirname(scopeDesignDir);
   if (scope === "user") {
-    let ok = false;
-    try {
-      ok = fs13.statSync(ownerRoot).isDirectory();
-    } catch {
-      ok = false;
-    }
-    if (!ok) {
+    const isDir = (p) => {
+      try {
+        return fs13.statSync(p).isDirectory();
+      } catch {
+        return false;
+      }
+    };
+    if (path14.resolve(scopeDesignDir) === defaultUserDesignRoot()) {
+      const claudeHome = path14.dirname(ownerRoot);
+      if (!isDir(claudeHome)) {
+        throw new Error(
+          `init refused: ${claudeHome} does not exist \u2014 init creates ${path14.basename(ownerRoot)}/design under the Claude home, never the Claude home itself (or set PILLARS_USER_DESIGN_DIR to place the USER root elsewhere)`
+        );
+      }
+      ensureDir(ownerRoot, false, steps);
+    } else if (!isDir(ownerRoot)) {
       throw new Error(
-        `init refused: the USER root ${ownerRoot} does not exist \u2014 init creates only design/ under it. userDesignRoot() picks the janitor DATA dir whenever that dir exists (user-design-root.ts rung b), so this is a host with no janitor plugin and no ~/.claude/3-pillars yet: create it, or set PILLARS_USER_DESIGN_DIR, and re-run.`
+        `init refused: ${ownerRoot}, the parent of the USER design root ${scopeDesignDir} (PILLARS_USER_DESIGN_DIR), does not exist \u2014 init creates only design/ under it, so point PILLARS_USER_DESIGN_DIR at a folder whose parent exists`
       );
     }
   }
@@ -8813,9 +8829,10 @@ function initPrrdScope(scope, designDir2, now = /* @__PURE__ */ new Date()) {
   try {
     fs13.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: "wx" });
     steps.push({ action: "created", path: prrdPath });
+    if (projectId !== null) steps.push({ action: "project-id", path: projectId });
     if (scope !== "user" && projectId === null) {
       warnings.push(
-        "no project-id written: the project folder name normalizes to nothing in the accepted shape ([A-Za-z0-9][A-Za-z0-9._-]*), so trddgrep new needs an explicit --author in this corpus"
+        "no project-id written: the project folder name normalizes to nothing in the accepted shape ([A-Za-z0-9][A-Za-z0-9._-]*), or to a form YAML reads as a number, date, boolean or null, so trddgrep new needs an explicit --author in this corpus"
       );
     }
   } catch (err) {
@@ -8824,12 +8841,28 @@ function initPrrdScope(scope, designDir2, now = /* @__PURE__ */ new Date()) {
   }
   return { scopeDesignDir, prrdPath, steps, warnings };
 }
-var LOCAL_SCOPE_IGNORE_PATTERN;
+var LOCAL_SCOPE_IGNORE_PATTERN, YAML_NON_STRING_SCALAR;
 var init_prrd_init = __esm({
   "src/lib/pillar/prrd-init.ts"() {
     init_kinds();
     init_freshness();
+    init_user_design_root();
+    init_trdd_vocabulary();
     LOCAL_SCOPE_IGNORE_PATTERN = ".claude/local/";
+    YAML_NON_STRING_SCALAR = [
+      /^(true|false|yes|no|on|off|y|n|null)$/i,
+      // booleans (1.1 and 1.2) and null
+      /^0x[0-9a-f_]+$/i,
+      // hex int
+      /^0o[0-7_]+$/i,
+      // octal int (1.2); a leading-0 octal (1.1) is caught by the decimal form below
+      /^0b[01_]+$/i,
+      // binary int (1.1)
+      /^[0-9][0-9_]*(\.[0-9_]*)?(e[-+]?[0-9]+)?$/i,
+      // decimal int and float, exponent optional
+      /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}$/
+      // date (1.1 timestamp, js-yaml default schema)
+    ];
   }
 });
 
@@ -9791,8 +9824,10 @@ ${kind.name === "prrd" ? `
       NO rules, only the GOLDEN and SILVER headings add writes under. Until a rule
       is added the project has no project rules; init needs no --user (it adds none).
       project (default): <git toplevel>/design \xB7 local: <project>/.claude/local/design
-      (also makes sure .claude/local/ is gitignored) \xB7 user: design/ under the USER root
-      (refused when that root is absent). Never overwrites: what exists is kept
+      (also makes sure .claude/local/ is gitignored) \xB7 user: ~/.claude/3-pillars/design
+      (both levels created as needed), or design/ under PILLARS_USER_DESIGN_DIR's parent
+      (refused when that parent is absent). Prints the project-id it derived from the
+      folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
   ${C2.c(`${t} add golden|silver "<text>" [--user]`)}
       CREATE a new rule \u2014 the only way to add one (edit changes ONE existing line and

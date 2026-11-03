@@ -3,25 +3,31 @@
  *
  * Precedence, first match wins:
  *   a. PILLARS_USER_DESIGN_DIR when non-empty: an explicit override, returned even if absent.
- *   b. <home>/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design when the janitor DATA
- *      dir itself is a directory, whether or not its design/ exists yet: the rule (trdd-design-tasks:
- *      USER root = the janitor DATA dir's design/) names that folder on every janitor host. Keying on
- *      DATA/design instead sent a janitor host with no USER design/ yet to rung (c), so the first USER
- *      PRRD or card (prrdgrep init --scope user) went to the wrong root or was refused (TRDD-H4MWHRP0).
- *   c. <home>/.claude/3-pillars/design: the default for a host with no janitor plugin.
+ *   b. <home>/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design when it is a
+ *      directory: the LEGACY holder of today's USER cards, so (b) keeps them reachable.
+ *      WHY it keys on DATA/design and never on the janitor DATA dir itself (TRDD-H4MWHRP0 review of
+ *      2a803bc): plan DD6 moves the USER root to <home>/.claude/3-pillars/design and the USER directive is
+ *      that nothing 3-pillars stays in the janitor. Keying on DATA put a janitor host's FIRST USER corpus
+ *      inside the janitor, and hid any cards already at the DD6 root behind an empty janitor design/.
+ *   c. defaultUserDesignRoot(): <home>/.claude/3-pillars/design, the DD6 root for every new USER corpus.
  *
  * WHY: the pillar tools must resolve the USER-scope root without hardcoding the janitor
  * plugin's DATA folder, or they break on a host where the janitor is absent. Nothing here
- * creates a directory.
+ * creates a directory (prrdgrep init --scope user creates the rung (c) root, plan DD3).
  */
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
 
+/** Rung (c), the DD6 USER root. Exported so init can tell it from an override without re-spelling the path. */
+export function defaultUserDesignRoot(home = os.homedir()): string {
+  return path.join(home, '.claude', '3-pillars', 'design')
+}
+
 export function userDesignRoot(env: Partial<NodeJS.ProcessEnv> = process.env, home = os.homedir()): string {
   const override = env.PILLARS_USER_DESIGN_DIR
   if (override) return path.resolve(override)
-  const janitorData = path.join(home, '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins')
-  if (fs.existsSync(janitorData) && fs.statSync(janitorData).isDirectory()) return path.join(janitorData, 'design')
-  return path.join(home, '.claude', '3-pillars', 'design')
+  const janitorDesign = path.join(home, '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins', 'design')
+  if (fs.existsSync(janitorDesign) && fs.statSync(janitorDesign).isDirectory()) return janitorDesign
+  return defaultUserDesignRoot(home)
 }

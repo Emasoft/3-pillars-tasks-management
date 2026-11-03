@@ -59,12 +59,15 @@ var init_corpus_identity = __esm({
 import fs2 from "fs";
 import os from "os";
 import path2 from "path";
+function defaultUserDesignRoot(home = os.homedir()) {
+  return path2.join(home, ".claude", "3-pillars", "design");
+}
 function userDesignRoot(env = process.env, home = os.homedir()) {
   const override = env.PILLARS_USER_DESIGN_DIR;
   if (override) return path2.resolve(override);
-  const janitorData = path2.join(home, ".claude", "plugins", "data", "ai-maestro-janitor-ai-maestro-plugins");
-  if (fs2.existsSync(janitorData) && fs2.statSync(janitorData).isDirectory()) return path2.join(janitorData, "design");
-  return path2.join(home, ".claude", "3-pillars", "design");
+  const janitorDesign = path2.join(home, ".claude", "plugins", "data", "ai-maestro-janitor-ai-maestro-plugins", "design");
+  if (fs2.existsSync(janitorDesign) && fs2.statSync(janitorDesign).isDirectory()) return janitorDesign;
+  return defaultUserDesignRoot(home);
 }
 var init_user_design_root = __esm({
   "src/lib/pillar/user-design-root.ts"() {
@@ -303,13 +306,185 @@ var init_design_root = __esm({
   }
 });
 
+// src/types/task.ts
+var DEFAULT_STATUSES;
+var init_task = __esm({
+  "src/types/task.ts"() {
+    DEFAULT_STATUSES = [
+      "backburner",
+      "approval",
+      "design",
+      "design_ai_review",
+      "design_human_review",
+      "todo",
+      "verify_assumptions",
+      "plan",
+      "dispatch",
+      "dev",
+      "testing",
+      "ai_review",
+      "human_review",
+      "complete",
+      "publish",
+      "published",
+      "deploy",
+      "live",
+      "live_auditing",
+      "blocked",
+      "failed",
+      "superseded"
+    ];
+  }
+});
+
+// src/lib/trdd-vocabulary.ts
+function isPipelineStateValue(raw) {
+  const key = raw.trim().toLowerCase();
+  if (!key) return false;
+  return Boolean(V1_STATUS_TO_COLUMN[key]) || VALID_COLUMNS.includes(key);
+}
+function bodyClaimKey(claim) {
+  return claim.split(/\s+[—–]\s+|\s+-\s+|[.(]/)[0].trim().toLowerCase().replace(/\s+/g, "-");
+}
+function bodyClaimVerdict(claim, column) {
+  if (!claim || !column) return "unprovable";
+  const key = bodyClaimKey(claim);
+  if (key === "done") {
+    return TERMINAL_DONE.has(column) ? "agrees" : "unprovable";
+  }
+  const inV1 = V1_STATUS_TO_COLUMN[key] !== void 0;
+  const inVocab = VALID_COLUMNS.includes(key);
+  if (!inV1 && !inVocab) return "unprovable";
+  if (key === column || V1_STATUS_TO_COLUMN[key] === column) return "agrees";
+  return "contradicts";
+}
+function expectedZone(column, fm) {
+  if (column === "proposal") return "proposals";
+  if (column === "refused") return "proposals";
+  if (["completed", "cancelled", "superseded", "published", "live"].includes(column)) return "archived";
+  if (column === "complete") {
+    const via = String(fm["release-via"] ?? "none").trim();
+    return via === "none" || via === "" ? "archived" : null;
+  }
+  if (WORKING_COLUMNS.includes(column)) return "tasks";
+  return null;
+}
+function statusForZone(zone) {
+  return ZONE_TO_STATUS[zone];
+}
+function parseTrddIdentity(raw) {
+  const v = raw.trim();
+  if (v === "user") return { kind: "user" };
+  const m = MAIN_AGENT_IDENTITY.exec(v);
+  if (m) return { kind: "main-agent", projectId: m[1] };
+  const a = AGENT_IDENTITY.exec(v);
+  if (a) return { kind: "agent", name: a[1], uuid: a[2].toLowerCase() };
+  return null;
+}
+function unquoteRef(raw) {
+  const s = raw.trim();
+  if (s.length >= 2) {
+    const first = s[0];
+    if ((first === '"' || first === "'") && s[s.length - 1] === first) return s.slice(1, -1).trim();
+  }
+  return s;
+}
+function parseDecisionBlocker(raw) {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const obj = raw;
+    const keys = Object.keys(obj);
+    if (keys.length !== 1) return null;
+    const key = keys[0];
+    if (key.toLowerCase() !== DECISION_BLOCKER_PREFIX.slice(0, -1)) return null;
+    const who2 = obj[key] === null || obj[key] === void 0 ? "" : String(obj[key]).trim();
+    return { who: who2 };
+  }
+  if (typeof raw !== "string") return null;
+  const s = unquoteRef(raw);
+  if (!s.toLowerCase().startsWith(DECISION_BLOCKER_PREFIX)) return null;
+  const who = s.slice(DECISION_BLOCKER_PREFIX.length).trim();
+  return { who };
+}
+function isDecisionBlocker(raw) {
+  return parseDecisionBlocker(raw) !== null;
+}
+function splitFlowList(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "[]" || trimmed.toLowerCase() === "null") return [];
+  const inner = trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
+  return inner.split(",").map((s) => unquoteRef(s)).filter(Boolean);
+}
+function decisionBlockerViolation(field, raw) {
+  if (field !== "blocked-by") return null;
+  for (const entry of splitFlowList(raw)) {
+    if (!isDecisionBlocker(entry)) continue;
+    const who = parseDecisionBlocker(entry)?.who ?? "";
+    if (who === "") {
+      return `"${field}" carries a MALFORMED decision ref (${JSON.stringify(entry)}) \u2014 no text after the colon, so it names nobody. Write \`decision:<who>\` (who owes the decision). A decision never auto-clears, so a malformed one leaves the card blocked forever`;
+    }
+  }
+  return null;
+}
+var V1_STATUS_TO_COLUMN, TERMINAL_DONE, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, DECISION_BLOCKER_PREFIX;
+var init_trdd_vocabulary = __esm({
+  "src/lib/trdd-vocabulary.ts"() {
+    init_task();
+    V1_STATUS_TO_COLUMN = {
+      "not-started": "backburner",
+      "in-progress": "dev",
+      completed: "complete",
+      failed: "failed",
+      blocked: "blocked",
+      superseded: "superseded",
+      // Not one of the six documented v1 values — a hand-written v2 folder-lifecycle
+      // state in a v1 `status:` field. It is in the corpus (TRDD-1d4ea74e, the
+      // package-manager migration the USER declined), and an unmapped status reads as
+      // column '', which puts the card on no board at all. Map what exists, not what
+      // the enum says should exist.
+      cancelled: "cancelled"
+    };
+    TERMINAL_DONE = /* @__PURE__ */ new Set([
+      "complete",
+      "completed",
+      "published",
+      "live",
+      "superseded"
+    ]);
+    BRACKET_COLUMNS = ["proposal", "planned", "refused", "completed", "cancelled"];
+    VALID_COLUMNS = [...DEFAULT_STATUSES, ...BRACKET_COLUMNS];
+    WORKING_COLUMNS = DEFAULT_STATUSES.filter(
+      (c) => !["complete", "published", "live", "superseded"].includes(c)
+    ).concat("planned");
+    AUTHORITY_RANK = {
+      none: 0,
+      orchestrator: 1,
+      "chief-of-staff": 2,
+      manager: 3,
+      user: 4,
+      maestro: 4
+      // the human owner, as this project names them
+    };
+    TRDD_STATUSES = ["proposed", "tasked", "archived"];
+    ZONE_TO_STATUS = {
+      proposals: "proposed",
+      tasks: "tasked",
+      archived: "archived"
+    };
+    MAIN_AGENT_IDENTITY = /^main-agent@([A-Za-z0-9][A-Za-z0-9._-]*)$/;
+    AGENT_IDENTITY = /^([A-Za-z0-9_][A-Za-z0-9._-]*)#([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+    DECISION_BLOCKER_PREFIX = "decision:";
+  }
+});
+
 // src/lib/pillar/prrd-init.ts
 import fs4 from "fs";
 import path5 from "path";
 import { spawnSync } from "child_process";
 function normalizeProjectId(name) {
   const id = name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[^A-Za-z0-9]+/, "");
-  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) ? id : null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) return null;
+  if (YAML_NON_STRING_SCALAR.some((re) => re.test(id))) return null;
+  return parseTrddIdentity(`main-agent@${id}`)?.kind === "main-agent" ? id : null;
 }
 function isoLocalNow(d = /* @__PURE__ */ new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
@@ -325,7 +500,8 @@ function prrdSkeleton(project, canonicalSource, projectId, now = /* @__PURE__ */
     `updated: ${isoLocalNow(now)}`,
     // JSON-quoted: a directory name can hold `: ` or `#`, which would break the YAML.
     `project: ${JSON.stringify(project)}`,
-    // Unquoted on purpose: readProjectId accepts only the bare `[A-Za-z0-9][A-Za-z0-9._-]*` shape, which needs no quoting.
+    // Unquoted on purpose: readProjectId accepts only the bare `[A-Za-z0-9][A-Za-z0-9._-]*` shape; normalizeProjectId
+    // refuses the forms in that shape a YAML parser would read as a number, date, boolean or null.
     // Omitted (never empty) when the folder name normalizes to nothing — an empty value is unparseable there.
     ...projectId === null ? [] : [`project-id: ${projectId}`],
     `canonical-source: ${JSON.stringify(canonicalSource)}`,
@@ -402,15 +578,24 @@ function initPrrdScope(scope, designDir, now = /* @__PURE__ */ new Date()) {
   const warnings = [];
   const ownerRoot = scope === "local" ? path5.dirname(designDir) : path5.dirname(scopeDesignDir);
   if (scope === "user") {
-    let ok = false;
-    try {
-      ok = fs4.statSync(ownerRoot).isDirectory();
-    } catch {
-      ok = false;
-    }
-    if (!ok) {
+    const isDir = (p) => {
+      try {
+        return fs4.statSync(p).isDirectory();
+      } catch {
+        return false;
+      }
+    };
+    if (path5.resolve(scopeDesignDir) === defaultUserDesignRoot()) {
+      const claudeHome = path5.dirname(ownerRoot);
+      if (!isDir(claudeHome)) {
+        throw new Error(
+          `init refused: ${claudeHome} does not exist \u2014 init creates ${path5.basename(ownerRoot)}/design under the Claude home, never the Claude home itself (or set PILLARS_USER_DESIGN_DIR to place the USER root elsewhere)`
+        );
+      }
+      ensureDir(ownerRoot, false, steps);
+    } else if (!isDir(ownerRoot)) {
       throw new Error(
-        `init refused: the USER root ${ownerRoot} does not exist \u2014 init creates only design/ under it. userDesignRoot() picks the janitor DATA dir whenever that dir exists (user-design-root.ts rung b), so this is a host with no janitor plugin and no ~/.claude/3-pillars yet: create it, or set PILLARS_USER_DESIGN_DIR, and re-run.`
+        `init refused: ${ownerRoot}, the parent of the USER design root ${scopeDesignDir} (PILLARS_USER_DESIGN_DIR), does not exist \u2014 init creates only design/ under it, so point PILLARS_USER_DESIGN_DIR at a folder whose parent exists`
       );
     }
   }
@@ -428,9 +613,10 @@ function initPrrdScope(scope, designDir, now = /* @__PURE__ */ new Date()) {
   try {
     fs4.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: "wx" });
     steps.push({ action: "created", path: prrdPath });
+    if (projectId !== null) steps.push({ action: "project-id", path: projectId });
     if (scope !== "user" && projectId === null) {
       warnings.push(
-        "no project-id written: the project folder name normalizes to nothing in the accepted shape ([A-Za-z0-9][A-Za-z0-9._-]*), so trddgrep new needs an explicit --author in this corpus"
+        "no project-id written: the project folder name normalizes to nothing in the accepted shape ([A-Za-z0-9][A-Za-z0-9._-]*), or to a form YAML reads as a number, date, boolean or null, so trddgrep new needs an explicit --author in this corpus"
       );
     }
   } catch (err) {
@@ -439,12 +625,28 @@ function initPrrdScope(scope, designDir, now = /* @__PURE__ */ new Date()) {
   }
   return { scopeDesignDir, prrdPath, steps, warnings };
 }
-var LOCAL_SCOPE_IGNORE_PATTERN;
+var LOCAL_SCOPE_IGNORE_PATTERN, YAML_NON_STRING_SCALAR;
 var init_prrd_init = __esm({
   "src/lib/pillar/prrd-init.ts"() {
     init_kinds();
     init_freshness();
+    init_user_design_root();
+    init_trdd_vocabulary();
     LOCAL_SCOPE_IGNORE_PATTERN = ".claude/local/";
+    YAML_NON_STRING_SCALAR = [
+      /^(true|false|yes|no|on|off|y|n|null)$/i,
+      // booleans (1.1 and 1.2) and null
+      /^0x[0-9a-f_]+$/i,
+      // hex int
+      /^0o[0-7_]+$/i,
+      // octal int (1.2); a leading-0 octal (1.1) is caught by the decimal form below
+      /^0b[01_]+$/i,
+      // binary int (1.1)
+      /^[0-9][0-9_]*(\.[0-9_]*)?(e[-+]?[0-9]+)?$/i,
+      // decimal int and float, exponent optional
+      /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}$/
+      // date (1.1 timestamp, js-yaml default schema)
+    ];
   }
 });
 
@@ -4351,165 +4553,6 @@ var init_edit = __esm({
   }
 });
 
-// src/types/task.ts
-var DEFAULT_STATUSES;
-var init_task = __esm({
-  "src/types/task.ts"() {
-    DEFAULT_STATUSES = [
-      "backburner",
-      "approval",
-      "design",
-      "design_ai_review",
-      "design_human_review",
-      "todo",
-      "verify_assumptions",
-      "plan",
-      "dispatch",
-      "dev",
-      "testing",
-      "ai_review",
-      "human_review",
-      "complete",
-      "publish",
-      "published",
-      "deploy",
-      "live",
-      "live_auditing",
-      "blocked",
-      "failed",
-      "superseded"
-    ];
-  }
-});
-
-// src/lib/trdd-vocabulary.ts
-function isPipelineStateValue(raw) {
-  const key = raw.trim().toLowerCase();
-  if (!key) return false;
-  return Boolean(V1_STATUS_TO_COLUMN[key]) || VALID_COLUMNS.includes(key);
-}
-function bodyClaimKey(claim) {
-  return claim.split(/\s+[—–]\s+|\s+-\s+|[.(]/)[0].trim().toLowerCase().replace(/\s+/g, "-");
-}
-function bodyClaimVerdict(claim, column) {
-  if (!claim || !column) return "unprovable";
-  const key = bodyClaimKey(claim);
-  if (key === "done") {
-    return TERMINAL_DONE.has(column) ? "agrees" : "unprovable";
-  }
-  const inV1 = V1_STATUS_TO_COLUMN[key] !== void 0;
-  const inVocab = VALID_COLUMNS.includes(key);
-  if (!inV1 && !inVocab) return "unprovable";
-  if (key === column || V1_STATUS_TO_COLUMN[key] === column) return "agrees";
-  return "contradicts";
-}
-function expectedZone(column, fm) {
-  if (column === "proposal") return "proposals";
-  if (column === "refused") return "proposals";
-  if (["completed", "cancelled", "superseded", "published", "live"].includes(column)) return "archived";
-  if (column === "complete") {
-    const via = String(fm["release-via"] ?? "none").trim();
-    return via === "none" || via === "" ? "archived" : null;
-  }
-  if (WORKING_COLUMNS.includes(column)) return "tasks";
-  return null;
-}
-function statusForZone(zone) {
-  return ZONE_TO_STATUS[zone];
-}
-function unquoteRef(raw) {
-  const s = raw.trim();
-  if (s.length >= 2) {
-    const first = s[0];
-    if ((first === '"' || first === "'") && s[s.length - 1] === first) return s.slice(1, -1).trim();
-  }
-  return s;
-}
-function parseDecisionBlocker(raw) {
-  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-    const obj = raw;
-    const keys = Object.keys(obj);
-    if (keys.length !== 1) return null;
-    const key = keys[0];
-    if (key.toLowerCase() !== DECISION_BLOCKER_PREFIX.slice(0, -1)) return null;
-    const who2 = obj[key] === null || obj[key] === void 0 ? "" : String(obj[key]).trim();
-    return { who: who2 };
-  }
-  if (typeof raw !== "string") return null;
-  const s = unquoteRef(raw);
-  if (!s.toLowerCase().startsWith(DECISION_BLOCKER_PREFIX)) return null;
-  const who = s.slice(DECISION_BLOCKER_PREFIX.length).trim();
-  return { who };
-}
-function isDecisionBlocker(raw) {
-  return parseDecisionBlocker(raw) !== null;
-}
-function splitFlowList(raw) {
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed === "[]" || trimmed.toLowerCase() === "null") return [];
-  const inner = trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
-  return inner.split(",").map((s) => unquoteRef(s)).filter(Boolean);
-}
-function decisionBlockerViolation(field, raw) {
-  if (field !== "blocked-by") return null;
-  for (const entry of splitFlowList(raw)) {
-    if (!isDecisionBlocker(entry)) continue;
-    const who = parseDecisionBlocker(entry)?.who ?? "";
-    if (who === "") {
-      return `"${field}" carries a MALFORMED decision ref (${JSON.stringify(entry)}) \u2014 no text after the colon, so it names nobody. Write \`decision:<who>\` (who owes the decision). A decision never auto-clears, so a malformed one leaves the card blocked forever`;
-    }
-  }
-  return null;
-}
-var V1_STATUS_TO_COLUMN, TERMINAL_DONE, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TRDD_STATUSES, ZONE_TO_STATUS, DECISION_BLOCKER_PREFIX;
-var init_trdd_vocabulary = __esm({
-  "src/lib/trdd-vocabulary.ts"() {
-    init_task();
-    V1_STATUS_TO_COLUMN = {
-      "not-started": "backburner",
-      "in-progress": "dev",
-      completed: "complete",
-      failed: "failed",
-      blocked: "blocked",
-      superseded: "superseded",
-      // Not one of the six documented v1 values — a hand-written v2 folder-lifecycle
-      // state in a v1 `status:` field. It is in the corpus (TRDD-1d4ea74e, the
-      // package-manager migration the USER declined), and an unmapped status reads as
-      // column '', which puts the card on no board at all. Map what exists, not what
-      // the enum says should exist.
-      cancelled: "cancelled"
-    };
-    TERMINAL_DONE = /* @__PURE__ */ new Set([
-      "complete",
-      "completed",
-      "published",
-      "live",
-      "superseded"
-    ]);
-    BRACKET_COLUMNS = ["proposal", "planned", "refused", "completed", "cancelled"];
-    VALID_COLUMNS = [...DEFAULT_STATUSES, ...BRACKET_COLUMNS];
-    WORKING_COLUMNS = DEFAULT_STATUSES.filter(
-      (c) => !["complete", "published", "live", "superseded"].includes(c)
-    ).concat("planned");
-    AUTHORITY_RANK = {
-      none: 0,
-      orchestrator: 1,
-      "chief-of-staff": 2,
-      manager: 3,
-      user: 4,
-      maestro: 4
-      // the human owner, as this project names them
-    };
-    TRDD_STATUSES = ["proposed", "tasked", "archived"];
-    ZONE_TO_STATUS = {
-      proposals: "proposed",
-      tasks: "tasked",
-      archived: "archived"
-    };
-    DECISION_BLOCKER_PREFIX = "decision:";
-  }
-});
-
 // src/lib/trdd-body.ts
 function parseBodyStateClaimLine(line) {
   if (line === void 0) return null;
@@ -5659,8 +5702,10 @@ ${kind.name === "prrd" ? `
       NO rules, only the GOLDEN and SILVER headings add writes under. Until a rule
       is added the project has no project rules; init needs no --user (it adds none).
       project (default): <git toplevel>/design \xB7 local: <project>/.claude/local/design
-      (also makes sure .claude/local/ is gitignored) \xB7 user: design/ under the USER root
-      (refused when that root is absent). Never overwrites: what exists is kept
+      (also makes sure .claude/local/ is gitignored) \xB7 user: ~/.claude/3-pillars/design
+      (both levels created as needed), or design/ under PILLARS_USER_DESIGN_DIR's parent
+      (refused when that parent is absent). Prints the project-id it derived from the
+      folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
   ${C.c(`${t} add golden|silver "<text>" [--user]`)}
       CREATE a new rule \u2014 the only way to add one (edit changes ONE existing line and

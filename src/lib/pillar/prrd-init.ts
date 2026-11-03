@@ -34,12 +34,15 @@ import {
   type CorpusScope,
 } from './kinds'
 import { gitRoot } from './freshness'
+import { defaultUserDesignRoot } from './user-design-root'
+import { parseTrddIdentity } from '../trdd-vocabulary'
 
 /** The gitignore line that keeps the LOCAL scope out of every commit (ai-maestro#163). */
 export const LOCAL_SCOPE_IGNORE_PATTERN = '.claude/local/'
 
 export interface InitStep {
-  action: 'created' | 'kept' | 'gitignore-appended' | 'gitignore-already-ignored' | 'gitignore-no-git'
+  action: 'created' | 'kept' | 'gitignore-appended' | 'gitignore-already-ignored' | 'gitignore-no-git' | 'project-id'
+  /** A filesystem path, except for 'project-id', whose value is the id written into the PRRD. */
   path: string
 }
 
@@ -59,11 +62,32 @@ export interface InitResult {
  * refuse ("this corpus has no project-id in its PRRD"), so the bootstrap left the very next write blocked.
  * WHY null rather than a placeholder: an invented id would bind every future card to a board that does not
  * exist, which is worse than the absence (the same argument readProjectId makes for its strict shape).
+ * WHY the YAML-scalar refusal (TRDD-H4MWHRP0 review of 2a803bc): the value is written UNQUOTED, because
+ * readProjectId rejects a quoted one, so a YAML parser would read `123`, `1e3`, `0x1F`, `1.5`, `1_000`,
+ * `2026-11-04` (a js-yaml date), `true`/`no`/`on`/`y` or `null` (any case) as a number, date, boolean or
+ * null, not the string the regex reader sees. Those names yield null; quoting is not an option.
+ * WHY parseTrddIdentity: the id exists to be the X of `main-agent@X`, so that grammar is the final gate —
+ * an id it refused would let init write a project-id no author could ever be derived from.
  */
 export function normalizeProjectId(name: string): string | null {
   const id = name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '')
-  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) ? id : null
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) return null
+  if (YAML_NON_STRING_SCALAR.some((re) => re.test(id))) return null
+  return parseTrddIdentity(`main-agent@${id}`)?.kind === 'main-agent' ? id : null
 }
+
+/**
+ * Plain scalars that YAML 1.1 or 1.2 resolves to a non-string, restricted to the characters the id shape
+ * allows (no sign, no leading dot, no colon, no `~`, so `.inf`, `+1`, `1:20` and `~` cannot reach here).
+ */
+const YAML_NON_STRING_SCALAR: RegExp[] = [
+  /^(true|false|yes|no|on|off|y|n|null)$/i, // booleans (1.1 and 1.2) and null
+  /^0x[0-9a-f_]+$/i, // hex int
+  /^0o[0-7_]+$/i, // octal int (1.2); a leading-0 octal (1.1) is caught by the decimal form below
+  /^0b[01_]+$/i, // binary int (1.1)
+  /^[0-9][0-9_]*(\.[0-9_]*)?(e[-+]?[0-9]+)?$/i, // decimal int and float, exponent optional
+  /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}$/, // date (1.1 timestamp, js-yaml default schema)
+]
 
 /**
  * ISO 8601 with the local offset, no colon (`2026-11-03T23:08:01+0100`), the `updated:` form the anatomy
@@ -92,7 +116,8 @@ export function prrdSkeleton(project: string, canonicalSource: string, projectId
     `updated: ${isoLocalNow(now)}`,
     // JSON-quoted: a directory name can hold `: ` or `#`, which would break the YAML.
     `project: ${JSON.stringify(project)}`,
-    // Unquoted on purpose: readProjectId accepts only the bare `[A-Za-z0-9][A-Za-z0-9._-]*` shape, which needs no quoting.
+    // Unquoted on purpose: readProjectId accepts only the bare `[A-Za-z0-9][A-Za-z0-9._-]*` shape; normalizeProjectId
+    // refuses the forms in that shape a YAML parser would read as a number, date, boolean or null.
     // Omitted (never empty) when the folder name normalizes to nothing — an empty value is unparseable there.
     ...(projectId === null ? [] : [`project-id: ${projectId}`]),
     `canonical-source: ${JSON.stringify(canonicalSource)}`,
@@ -183,9 +208,11 @@ function ensureLocalIgnored(projectRoot: string, prrdPath: string, steps: InitSt
  * Create one scope's design tree and its empty PRRD.
  *
  * `designDir` is what the caller resolved: the PROJECT design/ dir for `project` and `local` (corpusRootFor
- * derives the local root from its parent), the `userDesignRoot()` answer for `user`. For `user` only the
- * design/ folder itself may be created: its parent is the user root, and a missing one is refused, because
- * creating it would invent a plugin DATA dir or a dot folder this tool does not own.
+ * derives the local root from its parent), the `userDesignRoot()` answer for `user`. For `user`, when that
+ * answer is the DD6 default (<home>/.claude/3-pillars/design), init creates 3-pillars/ and design/ (plan
+ * DD3 allows exactly those two levels) but never <home>/.claude itself. Any other USER root (a
+ * PILLARS_USER_DESIGN_DIR override, or the legacy janitor design/, which exists by construction) gets only
+ * design/ created, and a missing parent is refused: creating it would invent a folder this tool does not own.
  */
 export function initPrrdScope(scope: CorpusScope, designDir: string, now: Date = new Date()): InitResult {
   const requirementsDir = corpusRootFor(designDir, PRRD_KIND, scope)
@@ -197,17 +224,29 @@ export function initPrrdScope(scope: CorpusScope, designDir: string, now: Date =
   // The root the PRRD belongs to: the project for project/local, the user root for user.
   const ownerRoot = scope === 'local' ? path.dirname(designDir) : path.dirname(scopeDesignDir)
   if (scope === 'user') {
-    let ok = false
-    try {
-      ok = fs.statSync(ownerRoot).isDirectory()
-    } catch {
-      ok = false
+    const isDir = (p: string) => {
+      try {
+        return fs.statSync(p).isDirectory()
+      } catch {
+        return false
+      }
     }
-    if (!ok) {
+    if (path.resolve(scopeDesignDir) === defaultUserDesignRoot()) {
+      // WHY create here (TRDD-H4MWHRP0 review of 2a803bc): on a host with no ~/.claude/3-pillars yet the
+      // old refusal told the user to make the folder by hand — a dead end for an agent, the very loop init
+      // exists to break. The Claude home is the one level init must find, not make.
+      const claudeHome = path.dirname(ownerRoot)
+      if (!isDir(claudeHome)) {
+        throw new Error(
+          `init refused: ${claudeHome} does not exist — init creates ${path.basename(ownerRoot)}/design under the ` +
+            'Claude home, never the Claude home itself (or set PILLARS_USER_DESIGN_DIR to place the USER root elsewhere)',
+        )
+      }
+      ensureDir(ownerRoot, false, steps)
+    } else if (!isDir(ownerRoot)) {
       throw new Error(
-        `init refused: the USER root ${ownerRoot} does not exist — init creates only design/ under it. ` +
-          'userDesignRoot() picks the janitor DATA dir whenever that dir exists (user-design-root.ts rung b), so this ' +
-          'is a host with no janitor plugin and no ~/.claude/3-pillars yet: create it, or set PILLARS_USER_DESIGN_DIR, and re-run.',
+        `init refused: ${ownerRoot}, the parent of the USER design root ${scopeDesignDir} (PILLARS_USER_DESIGN_DIR), ` +
+          'does not exist — init creates only design/ under it, so point PILLARS_USER_DESIGN_DIR at a folder whose parent exists',
       )
     }
   }
@@ -233,10 +272,14 @@ export function initPrrdScope(scope: CorpusScope, designDir: string, now: Date =
     // 'wx' = O_CREAT|O_EXCL: of two concurrent inits exactly one creates the file, the other gets EEXIST → kept.
     fs.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: 'wx' })
     steps.push({ action: 'created', path: prrdPath })
+    // A step line, not silence: the id is a GUESS from the folder name, and every card trddgrep mints here
+    // without --author is bound to it, so the user must see which one was chosen (TRDD-H4MWHRP0 review).
+    if (projectId !== null) steps.push({ action: 'project-id', path: projectId })
     if (scope !== 'user' && projectId === null) {
       warnings.push(
         'no project-id written: the project folder name normalizes to nothing in the accepted shape ' +
-          '([A-Za-z0-9][A-Za-z0-9._-]*), so trddgrep new needs an explicit --author in this corpus',
+          '([A-Za-z0-9][A-Za-z0-9._-]*), or to a form YAML reads as a number, date, boolean or null, ' +
+          'so trddgrep new needs an explicit --author in this corpus',
       )
     }
   } catch (err) {

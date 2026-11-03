@@ -229,11 +229,31 @@ test('user init honours PILLARS_USER_DESIGN_DIR (the resolver override)', () => 
   assertTree(path.join(root, 'design'))
 })
 
-test('user init refuses (exit 2) and creates nothing when the USER root is absent', () => {
+test('user init on a fresh HOME (only ~/.claude): creates 3-pillars/ and design/ under it (plan DD3), the corpus works', () => {
+  fs.mkdirSync(path.join(T, '.claude'))
+  const r = prrd(['init', '--scope', 'user'])
+  assert.equal(r.status, 0, out(r))
+  const userRoot = path.join(T, '.claude', '3-pillars')
+  assert.match(r.stdout, new RegExp(`^created\\s+${userRoot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'))
+  assertTree(path.join(userRoot, 'design'))
+  assert.deepEqual(fs.readdirSync(userRoot), ['design'])
+  assert.doesNotMatch(r.stderr, /by hand|create it/)
+  assertLintClean(path.join(userRoot, 'design'))
+})
+
+test('user init refuses (exit 2) and creates nothing when ~/.claude itself is absent (DD3 creates only two levels)', () => {
   const r = prrd(['init', '--scope', 'user'])
   assert.equal(r.status, 2, out(r))
-  assert.match(r.stderr, /USER root \S+ does not exist/)
-  assert.ok(!fs.existsSync(path.join(T, '.claude')), 'user init created the USER root')
+  assert.match(r.stderr, /init refused/)
+  assert.ok(!fs.existsSync(path.join(T, '.claude')), 'user init created ~/.claude')
+})
+
+test('user init refuses (exit 2) when PILLARS_USER_DESIGN_DIR names a folder whose parent is absent, and creates nothing', () => {
+  const r = prrd(['init', '--scope', 'user'], { env: { PILLARS_USER_DESIGN_DIR: path.join(T, 'nope', 'design') } })
+  assert.equal(r.status, 2, out(r))
+  assert.match(r.stderr, /PILLARS_USER_DESIGN_DIR/)
+  assert.doesNotMatch(r.stderr, /by hand|create it/)
+  assert.ok(!fs.existsSync(path.join(T, 'nope')), 'user init created the override parent')
 })
 
 test('--scope is refused on other verbs and with a bad value; --design-dir is refused with --scope user', () => {
@@ -341,17 +361,55 @@ test('local init carries the project-id for the author, but the local card carri
   assert.match(c, /^created-by: main-agent@proj$/m)
 })
 
-test('user init on a janitor host with no USER design/ yet: the tree lands in the janitor DATA dir (rung b keys on DATA)', () => {
+test('user init on a janitor host with no DATA/design: the tree lands at ~/.claude/3-pillars/design (DD6), nothing in the janitor', () => {
   const data = JANITOR_DATA(T)
   fs.mkdirSync(data, { recursive: true })
   const r = prrd(['init', '--scope', 'user'])
   assert.equal(r.status, 0, out(r))
-  const dd = path.join(data, 'design')
+  const dd = path.join(T, '.claude', '3-pillars', 'design')
   assertTree(dd)
-  assert.deepEqual(fs.readdirSync(data), ['design'])
-  assert.ok(!fs.existsSync(path.join(T, '.claude', '3-pillars')), 'user init used rung (c) on a janitor host')
+  assert.deepEqual(fs.readdirSync(data), [], 'user init wrote into the janitor DATA dir')
   assert.doesNotMatch(fs.readFileSync(prrdPath(dd), 'utf8'), /^project-id:/m)
   assertLintClean(dd)
+})
+
+test('user init on a janitor host whose DATA/design already exists: the legacy USER root is used (rung b), DD6 root untouched', () => {
+  const legacy = path.join(JANITOR_DATA(T), 'design')
+  fs.mkdirSync(legacy, { recursive: true })
+  const r = prrd(['init', '--scope', 'user'])
+  assert.equal(r.status, 0, out(r))
+  assertTree(legacy)
+  assert.ok(!fs.existsSync(path.join(T, '.claude', '3-pillars')), 'user init skipped the legacy root that holds the cards')
+})
+
+test('project-id: folder names a YAML parser reads as a non-string get no project-id line, a warning, exit 0', () => {
+  // No two names differ only in case: macOS volumes are case-insensitive, so gitProject would collide.
+  for (const name of ['123', '1e3', '0x1F', '1.5', 'true', 'No', 'ON', 'NULL', 'y', '1_000', '2026-11-04']) {
+    const dir = gitProject(name)
+    const r = prrd(['init'], { cwd: dir })
+    assert.equal(r.status, 0, `${name}: ${out(r)}`)
+    assert.doesNotMatch(fs.readFileSync(prrdPath(path.join(dir, 'design')), 'utf8'), /^project-id:/m, name)
+    assert.match(r.stderr, /warning: no project-id written/, name)
+    assert.doesNotMatch(r.stdout, /^project-id\s/m, name)
+  }
+})
+
+test('project-id: the chosen id is printed as a stdout step line', () => {
+  const r = prrd(['init'])
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stdout, /^project-id\s+proj$/m)
+})
+
+test('project-id: `proj.` and `a..b` pass the main-agent@<project-id> grammar, so init writes them and trddgrep new binds to them', () => {
+  for (const name of ['proj.', 'a..b']) {
+    const dir = gitProject(name)
+    assert.equal(prrd(['init'], { cwd: dir }).status, 0, name)
+    const dd = path.join(dir, 'design')
+    assert.match(fs.readFileSync(prrdPath(dd), 'utf8'), new RegExp(`^project-id: ${name.replace(/\./g, '\\.')}$`, 'm'))
+    const n = trdd(['new', '--title', 'x', '--task-type', 'docs'], { cwd: dir })
+    assert.equal(n.status, 0, `${name}: ${out(n)}`)
+    assert.match(cardIn(dd), new RegExp(`^created-by: main-agent@${name.replace(/\./g, '\\.')}$`, 'm'))
+  }
 })
 
 test('concurrent inits: exactly one creates PRRD.md (exclusive open), every other reports it kept, all exit 0', async () => {
