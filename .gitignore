@@ -3,3 +3,4 @@ reports/
 reports_dev/
 *_dev/
 .janitor/
+.DS_Store
