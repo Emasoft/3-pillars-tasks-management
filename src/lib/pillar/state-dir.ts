@@ -63,8 +63,10 @@ export function slugOf(p: string): string {
  * The ONE derivation of a project's LOCAL slug folder <home>/.claude/projects/<slug> (DD14, card box 44): slugOf of the
  * AS-TYPED project path (typedProjectDir). WHY one function: the LOCAL index must sit beside the LOCAL wikimem `memory/`,
  * so every caller that names this folder must slug the same input the same way; a second inline copy drifts.
+ * WHY home defaults to env.HOME: a caller that passes a fake env (a test, a hook run for another user) must never read the
+ * real HOME through os.homedir(); the env it handed in is the only source of truth for the home of the slug folder.
  */
-export function localSlugDir(projectDir: string, env: Partial<NodeJS.ProcessEnv> = process.env, home: string = os.homedir()): string {
+export function localSlugDir(projectDir: string, env: Partial<NodeJS.ProcessEnv> = process.env, home: string = env.HOME ?? os.homedir()): string {
   return path.join(home, '.claude', 'projects', slugOf(typedProjectDir(projectDir, env)))
 }
 

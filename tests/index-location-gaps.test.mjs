@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = (tool) => path.join(ROOT, 'dist', `${tool}.mjs`)
@@ -292,24 +292,129 @@ test('a stale CLAUDE_PROJECT_DIR (ENOENT, ENOTDIR) leaves the LOCAL slug at the 
 })
 
 // typedProjectDir fails fast on any other resolve error. WHERE IT LANDS (traced 2026-11-03): only index-verify reaches the
-// in-tree LOCAL slug (resolveIndex returns not-a-corpus for that layout before indexFileFor, so tryIndex never sees it),
-// and both index-verify paths catch the throw and exit 2 with `trddgrep: <message>`. A board run is unaffected.
-test('a CLAUDE_PROJECT_DIR whose realpath fails with ELOOP: index-verify and index-verify --all exit 2 naming ELOOP; board is unaffected', () => {
+// in-tree LOCAL slug (resolveIndex returns not-a-corpus for that layout before indexFileFor, so tryIndex and env never see
+// it). Single-corpus index-verify exits 2 with `trddgrep: <message>`. index-verify --all places each corpus on its own: the
+// unplaceable one gets one stderr line naming it, every other corpus (here the USER one, built first) is still verified,
+// and the exit is 2 at the end. board is unaffected; env prints `index=none not-a-corpus` and exits 0.
+test('a CLAUDE_PROJECT_DIR whose realpath fails with ELOOP: index-verify exits 2 naming ELOOP; --all still verifies the other corpora and exits 2 at the end; board and env are unaffected', () => {
   const proj = path.join(T, 'proj')
   const dd = path.join(proj, '.claude', 'local', 'design')
   put(dd, 'LOOP0001')
+  const user = path.join(T, 'user', 'design')
+  put(user, 'LOOPUSR1')
+  // The second corpus: build its index first, so the sweep has something to verify beside the failing corpus.
+  const u = cli(['--design-dir', user, 'show', 'LOOPUSR1'])
+  assert.equal(u.status, 0, u.stdout + u.stderr)
+  assert.deepEqual(dbsIn(path.join(T, '.claude', '3-pillars', 'design')), ['user_scope_index_3ps.db'])
   fs.symlinkSync(path.join(T, 'loop-b'), path.join(T, 'loop-a'))
   fs.symlinkSync(path.join(T, 'loop-a'), path.join(T, 'loop-b'))
   const env = { CLAUDE_PROJECT_DIR: path.join(T, 'loop-a') }
-  for (const args of [['index-verify'], ['index-verify', '--all']]) {
-    const r = cli(['--design-dir', dd, ...args], { env })
-    assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
-    assert.match(r.stderr, /^trddgrep: ELOOP: too many symbolic links encountered/m, args.join(' '))
-  }
+  const one = cli(['--design-dir', dd, 'index-verify'], { env })
+  assert.equal(one.status, 2, one.stdout + one.stderr)
+  assert.match(one.stderr, /^trddgrep: ELOOP: too many symbolic links encountered/m)
+  const all = cli(['--design-dir', dd, 'index-verify', '--all'], { env })
+  assert.equal(all.status, 2, all.stdout + all.stderr)
+  const placeErrors = lines(all.stderr).filter((l) => l.startsWith('trddgrep: cannot place the index of '))
+  assert.equal(placeErrors.length, 1, all.stderr)
+  assert.ok(placeErrors[0].startsWith(`trddgrep: cannot place the index of ${dd}: ELOOP: too many symbolic links encountered`), all.stderr)
+  // The CLI colours unconditionally; strip the SGR codes before matching the verdict line.
+  assert.match(all.stdout.replace(/\x1b\[[0-9;]*m/g, ''), /^ {2}user_scope_index_3ps\.db: ok$/m, 'the USER corpus is still verified')
   const b = cli(['--design-dir', dd, 'board'], { env })
   assert.equal(b.status, 0, b.stdout + b.stderr)
   assert.match(b.stdout, /LOOP0001/)
   assert.doesNotMatch(b.stderr, /ELOOP/)
+  const e = cli(['--design-dir', dd, 'env'], { env })
+  assert.equal(e.status, 0, e.stdout + e.stderr)
+  assert.equal(e.stderr, '')
+  assert.equal(indexLine(e.stdout), 'index=none not-a-corpus')
+})
+
+// localSlugDir in-process: a caller that passes a fake env and no home must get env.HOME, never the real HOME. A CLI test
+// cannot tell the two apart (every CLI run sets HOME, and os.homedir() honours $HOME), so state-dir.ts is bundled with the
+// same esbuild settings as scripts/build.mjs and called directly.
+test('localSlugDir with a fake env and no home argument puts the slug folder under env.HOME, never the real HOME', async () => {
+  const { buildSync } = await import('esbuild')
+  const out = path.join(T, 'state-dir.mjs')
+  buildSync({
+    entryPoints: [path.join(ROOT, 'src', 'lib', 'pillar', 'state-dir.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const { localSlugDir } = await import(pathToFileURL(out).href)
+  const fakeHome = path.join(T, 'fake-home')
+  assert.notEqual(os.homedir(), fakeHome, 'precondition: the test process HOME is not the fake one')
+  assert.equal(localSlugDir('/x/my_proj', { HOME: fakeHome }), path.join(fakeHome, '.claude', 'projects', '-x-my-proj'))
+})
+
+// Card box 46 (publication order), the in-repo alternative: a LOCAL index that travels WITH its slug design folder to a new
+// location is never opened from there as is. Two movers: a same-filesystem rename, and copy-then-delete (what mv does across
+// filesystems: new inodes; timestamps preserved here, so stat identities stay equal and only the PATH tells the move apart).
+// (1) slug to slug: the index IS opened from the new location; its rows are keyed by the old absolute paths, so the sync
+// evicts every one of them and re-reads the cards: the rows name only the new paths and the answer is the live card.
+const db46 = (dir) => path.join(dir, 'local_scope_index_3ps.db')
+const movers46 = {
+  rename: (from, to) => fs.renameSync(from, to),
+  'copy+delete': (from, to) => { fs.cpSync(from, to, { recursive: true, preserveTimestamps: true }); fs.rmSync(from, { recursive: true, force: true }) },
+}
+const toTodo = (dir, id) => {
+  const f = path.join(dir, 'tasks', `TRDD-20261023_130000+0200-${id}-probe.md`)
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('column: backburner', 'column: todo'))
+}
+test('box 46: an index moved with its slug design folder to another slug folder is resynced (old-path rows evicted), never trusted as is', () => {
+  const Database = createRequire(path.join(ROOT, 'package.json'))('better-sqlite3')
+  const rowPaths = (db) => { const d = new Database(db, { readonly: true }); try { return d.prepare('SELECT path FROM files').all().map((r) => r.path) } finally { d.close() } }
+  for (const [name, move] of Object.entries(movers46)) {
+    const from = path.join(T, '.claude', 'projects', `-old-${name.replace('+', '-')}`, 'design')
+    const to = path.join(T, '.claude', 'projects', `-new-${name.replace('+', '-')}`, 'design')
+    put(from, 'MOVE0046')
+    const b0 = cli(['--design-dir', from, 'board'])
+    assert.equal(b0.status, 0, b0.stdout + b0.stderr)
+    assert.ok(fs.existsSync(db46(from)), `${name}: the index was built before the move`)
+    fs.mkdirSync(path.dirname(to), { recursive: true })
+    move(from, to)
+    assert.ok(fs.existsSync(db46(to)) && !fs.existsSync(from), `${name}: the index travelled with the folder`)
+    toTodo(to, 'MOVE0046')
+    const b = cli(['--design-dir', to, 'board'])
+    assert.equal(b.status, 0, b.stdout + b.stderr)
+    assert.equal(b.stderr, '', name)
+    assert.match(b.stdout, /MOVE0046.*\btodo\b/, `${name}: the live column`)
+    assert.doesNotMatch(b.stdout, /backburner/i, `${name}: no stale row answers`)
+    assert.deepEqual(rowPaths(db46(to)), [path.join(to, 'tasks', 'TRDD-20261023_130000+0200-MOVE0046-probe.md')], `${name}: only new-path rows remain`)
+  }
+})
+
+// (2) slug to in-tree, as the janitor 3.8.13 SessionStart hook moves it: the in-tree LOCAL folder is never an index corpus,
+// so the moved index file is never opened at all (byte-identical, no -wal/-shm beside it), no slug folder is recreated, the
+// answer comes from the walk (the live card), and env says index=none not-a-corpus.
+test('box 46: an index moved with its slug design folder in-tree (janitor SessionStart move) is never opened; the answer is the live card', () => {
+  for (const [name, move] of Object.entries(movers46)) {
+    const proj = path.join(T, `proj-${name.replace('+', '-')}`)
+    const slugDesign = path.join(T, '.claude', 'projects', proj.replace(/[^A-Za-z0-9]/g, '-'), 'design')
+    const inTree = path.join(proj, '.claude', 'local', 'design')
+    put(slugDesign, 'MOVE0146')
+    const b0 = cli(['--design-dir', slugDesign, 'board'])
+    assert.equal(b0.status, 0, b0.stdout + b0.stderr)
+    assert.ok(fs.existsSync(db46(slugDesign)), `${name}: the index was built before the move`)
+    fs.mkdirSync(path.dirname(inTree), { recursive: true })
+    move(slugDesign, inTree)
+    toTodo(inTree, 'MOVE0146')
+    const listing = fs.readdirSync(inTree).sort()
+    const bytes = fs.readFileSync(db46(inTree))
+    const env = { CLAUDE_PROJECT_DIR: proj }
+    for (const args of [['board'], ['show', 'MOVE0146'], ['validate']]) {
+      const r = cli(['--design-dir', inTree, ...args], { env })
+      assert.equal(r.status, 0, `${name} ${args.join(' ')}: ${r.stdout}${r.stderr}`)
+      if (args[0] === 'board') {
+        assert.match(r.stdout, /MOVE0146.*\btodo\b/, `${name}: the live column`)
+        assert.doesNotMatch(r.stdout, /backburner/i, name)
+      }
+    }
+    const e = cli(['--design-dir', inTree, 'env'], { env })
+    assert.equal(indexLine(e.stdout), 'index=none not-a-corpus', name)
+    assert.deepEqual(fs.readdirSync(inTree).sort(), listing, `${name}: nothing appeared beside the moved index`)
+    assert.ok(fs.readFileSync(db46(inTree)).equals(bytes), `${name}: the moved index is byte-identical (never opened)`)
+    assert.equal(fs.existsSync(slugDesign), false, `${name}: no slug design folder is recreated`)
+  }
 })
 
 // CHARACTERIZATION (pending a decision, not a judgment), measured 2026-11-03: CLAUDE_PROJECT_DIR names an ANCESTOR of the

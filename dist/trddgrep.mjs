@@ -7420,7 +7420,7 @@ function indexFileFor(designDir2, env = process.env, home = os3.homedir()) {
 function slugOf(p) {
   return p.replace(/[^A-Za-z0-9]/g, "-");
 }
-function localSlugDir(projectDir, env = process.env, home = os3.homedir()) {
+function localSlugDir(projectDir, env = process.env, home = env.HOME ?? os3.homedir()) {
   return path9.join(home, ".claude", "projects", slugOf(typedProjectDir(projectDir, env)));
 }
 function typedProjectDir(found2, env) {
@@ -16132,27 +16132,31 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
       if (reg.ok) {
         for (const [k, e] of Object.entries(reg.corpora)) if (e.missing) console.log(C.y(`registry corpus ${k} is missing (since ${e.missing})`));
       }
-      let dirs;
-      try {
-        const dirOf = (corpus) => path31.dirname(indexFileFor3(corpus));
-        const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => dirOf(e.path)) : [];
-        dirs = [.../* @__PURE__ */ new Set([dirOf(designDir), dirOf(userDesignRoot2()), ...registered])];
-      } catch (err) {
-        console.error(`trddgrep: ${err?.message ?? err}`);
-        process2.exit(2);
-      }
+      let unplaced = 0;
+      const dirOf = (corpus) => {
+        try {
+          return path31.dirname(indexFileFor3(corpus));
+        } catch (err) {
+          unplaced++;
+          console.error(`trddgrep: cannot place the index of ${corpus}: ${err?.message ?? err}`);
+          return null;
+        }
+      };
+      const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => dirOf(e.path)) : [];
+      const dirs = [.../* @__PURE__ */ new Set([dirOf(designDir), dirOf(userDesignRoot2()), ...registered])].filter((d) => d !== null);
       const rs = dirs.map((dir) => mod.runIndexVerifySweep({ dir }));
       const r = { dir: dirs.join(", "), verdicts: rs.flatMap((x) => x.verdicts), recorded: rs.flatMap((x) => x.recorded) };
       if (r.verdicts.length === 0) {
         console.log(C.d(`
 no index files under ${r.dir} \u2014 nothing has been indexed on this host yet
 `));
+        if (unplaced) process2.exit(2);
         break;
       }
       console.log(C.b(`
 ${r.verdicts.length} index(es) under ${r.dir}
 `));
-      let worst = 0;
+      let worst = unplaced ? 2 : 0;
       for (const v2 of r.verdicts) {
         const colour2 = v2.state === "ok" ? C.g : v2.state === "damaged" ? C.r : C.y;
         console.log(`  ${colour2(describe(v2))}`);
