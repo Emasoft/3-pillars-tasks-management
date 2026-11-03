@@ -24,7 +24,7 @@ No README.md; .claude-plugin/plugin.json and package.json say 0.1.0 with no rele
 ## Done when
 
 - [ ] README with install, the three CLIs, the scopes and the index files; version bumped by the release step.
-- [ ] note: no release step exists yet; this box waits for the first release (TRDD-7KY62GNB publish).
+- Note: no release step exists yet; the version box waits for the first release (TRDD-7KY62GNB publish).
 
 ## Approval log
 

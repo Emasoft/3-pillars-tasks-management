@@ -4,7 +4,7 @@ title: board sorts priority as text
 column: todo
 status: tasked
 created: 2026-11-03T21:11:41+0100
-updated: 2026-11-03T21:22:19+0100
+updated: 2026-11-03T22:02:24+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -26,6 +26,7 @@ trddgrep.mjs:915 `String(a.priority ?? 9).localeCompare(...)`: P10 sorts before 
 - [ ] a test
 - [ ] the janitor board regex re-checked against the new order
 - [ ] the intended order is cited (spec rule or the ai-maestro server behaviour) and the server copy is checked for the same sort; the result recorded.
+- [ ] trdd-doctor.ts:1771 readyQueueFrom (the next verb) also sorts priority as text (at 6288664, core re-scan); same order and a test.
 
 ## Approval log
 

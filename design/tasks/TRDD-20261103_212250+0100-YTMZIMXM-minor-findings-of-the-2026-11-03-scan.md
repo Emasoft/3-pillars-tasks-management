@@ -4,7 +4,7 @@ title: minor findings of the 2026-11-03 scan
 column: todo
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-03T21:34:54+0100
+updated: 2026-11-03T22:02:26+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -34,6 +34,13 @@ Each box: fixed with a test, or closed with a reason.
 - [ ] SignedLedger file-lock is process-local, so a concurrent server append can be lost (plausible, archive path)
 - [ ] freshness race between ls-files and status stores a stale sha for one pass (minor)
 - [ ] AID_AUTH empty is treated as unset (policy question)
+- [ ] trdd-graph.ts:552 findOrderCycles skips eht, so a dependency ring of 3 or more cards through an eht edge goes unreported (the 2-card ring is caught at :405-407) (at 6288664)
+- [ ] trdd-graph.ts:176,182 V1_DERIVED_SLUG_RE treats an all-hex v2 id cited by stem with an npt-/eht- slug as a v1 slug, so the citation does not resolve; a real v1 slug naming no card must still get DANGLING-V1-SLUG (at 6288664)
+- [ ] trdd-doctor.ts:2344 fixCorpus writes with a plain writeFileSync, not a temp file plus rename (at 6288664)
+- [ ] trdd-doctor.ts:466 the 1200-character STATE window runs past the end of a short STATE block into later sections (at 6288664)
+- [ ] json-io.ts:307 keepBackup stamps stop at the minute while the comment at :309 says second-precision; with more than 10 backups in a minute pruning can drop a newer one (reachable via updateJson from pillar/registry.ts:86) (at 7c89f1f)
+- [ ] plausible: index-verify.ts:264-279 recordDamageIfNew read-then-append race, and index-db.ts:664-679 recordHeal unlocked read-modify-write with a fixed .tmp name (at 6288664)
+- [ ] plausible: trdd-doctor.ts:1999-2006 fixCorpus can re-create a card moved between its read and its write at :2344 (at 6288664)
 
 ## Approval log
 

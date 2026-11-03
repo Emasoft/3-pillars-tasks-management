@@ -4,7 +4,7 @@ title: about 150 exports are dead in the bundle
 column: blocked
 status: tasked
 created: 2026-11-03T21:11:42+0100
-updated: 2026-11-03T21:35:03+0100
+updated: 2026-11-03T22:02:26+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -16,7 +16,7 @@ approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T21:11:42+0100
 blocked-by: [TJ5EON8O]
-pre-block-column: backburner
+pre-block-column: todo
 blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-TJ5EON8O-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
 blocker-holds-if: not-match:^column:\s*(complete|completed|publish|published|deploy|live)$
 ---
@@ -29,6 +29,7 @@ About 142 exports in the vendored ai-maestro libraries and about 12 in the pilla
 - [ ] each removal verified with tldr references and a build plus test run
 - [ ] removed in its own commit before any refactor of the file (CLAUDE.md)
 - [ ] B8 decided first for the vendored libraries
+- [ ] json-io.ts saveJsonSafe and restoreRawSnapshot have no caller in src; remove them, or route saveJsonSafe through fsyncWrite and a lock (json-io.ts:588-633, :625-626 at 7c89f1f; re-scan J1, J2).
 
 ## Approval log
 

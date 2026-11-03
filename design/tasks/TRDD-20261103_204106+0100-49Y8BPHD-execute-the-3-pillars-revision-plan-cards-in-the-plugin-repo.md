@@ -4,7 +4,7 @@ title: Execute the 3-pillars revision-plan cards in the plugin repo (ledger)
 column: dev
 status: tasked
 created: 2026-11-03T20:41:06+0100
-updated: 2026-11-03T21:35:23+0100
+updated: 2026-11-03T22:02:24+0100
 current-owner: user
 created-by: user
 task-type: feature
@@ -39,7 +39,7 @@ Order (session decision 2026-11-03, advisor-reviewed): copy plan 0.2.13 into des
 
 Baseline at 215246d (measured 2026-11-03): 37 of 37 tests pass (node --test under the Node 22 picked by scripts/find-node.sh, npm test not run); typecheck exits 0 against a 27-error baseline (all type imports of 8 type modules never lifted from ai-maestro: json-patch, ledger, team, host, user, agent-auth, amp, marketplace; hosts-config.ts:14 is a plain import used only as types, the rest are import type); dist/ is byte-identical to a fresh build of src/; all 64 src files are in the bundle closure.
 
-NEXT ACTION: land the C1 final pass and propose ai_review to the supervisor; then the work order below (B1, B4, B2, B5, C10 with B7, C3, C5, C7, C6, C8).
+NEXT ACTION: B1 HDJBEYKP is in dev; then the work order below. C1 waits for the supervisor (tick boxes 36-47 with the test names, box 36 wording, box 46 evidence, implementation-commits, column).
 
 ## Card ledger
 
@@ -47,7 +47,9 @@ NEXT ACTION: land the C1 final pass and propose ai_review to the supervisor; the
 |---|---|---|---|
 | C1 TRDD-G8X0AJ8X | 4e44a94 | boxes 36-43 proven, box 44 proven within the limits under Open decisions, by tests in tests/index-location.test.mjs and tests/index-location-gaps.test.mjs (list in the commit message); box 47 proven on C2 (tests/registry.test.mjs); box 46 (publication order) open ; NOT met: prrdgrep/specgrep env same output before and after C1 (in the follow-up); 4e44a94 message overstates closure | dev until the follow-up commit; box 46 needs the J install box or a moved-index test |
 | C1 TRDD-G8X0AJ8X | c123db0 | box 44 shared slug function (indexFileFor only; collisionRoots waits for C3), stale/ELOOP/ancestor tests, prrdgrep/specgrep env byte-identical to 1cd9282 (worker-reported) | dev; round 3 landed in 6288664 |
-| C1 TRDD-G8X0AJ8X | 6288664 | index-verify --all places each corpus on its own (one stderr line, final exit 2), env ELOOP pinned, localSlugDir home defaults to env.HOME, box 46 proved by two moved-index tests | dev; final pass in progress (in-tree LOCAL skipped by --all, plan-row test map) |
+| C1 TRDD-G8X0AJ8X | 6288664 | index-verify --all places each corpus on its own (one stderr line, final exit 2), env ELOOP pinned, localSlugDir home defaults to env.HOME, box 46 proved by two moved-index tests | landed; its per-corpus catch was removed in 7c89f1f |
+| C1 TRDD-G8X0AJ8X | b07f5e2 | isInTreeLocal shared by resolveIndex and index-verify --all; --all skips in-tree LOCAL; 8 plan-row tests (62) | landed |
+| C1 TRDD-G8X0AJ8X | 7c89f1f | unreachable per-corpus catch deleted; vanished registered corpus pinned (marked missing, others verified); isInTreeLocal home defaults to env.HOME (64 tests) | code complete here pending the registry-backed two-spellings probe; then propose ai_review to the supervisor. Box 44 holds for the index only (collisionRoots waits for C3 TRDD-9N8A11A2; D2 also needs localSlugDir). Commits: 7cb3c7f 849a661 e356d63 6429eac 215246d 4e44a94 c123db0 6288664 b07f5e2 7c89f1f |
 
 ## Issues found
 
@@ -69,13 +71,19 @@ NEXT ACTION: land the C1 final pass and propose ai_review to the supervisor; the
 - TRDD-CZHZH4S4 the type-check skips the CLI scripts, nothing lints, nothing ties dist to src
 - TRDD-XZ9YG6EU about 150 exports are dead in the bundle
 - TRDD-4RA6VW47 files the defect scan never covered
-- 4e44a94 behaviour change not in its message: index-verify looks for an in-tree LOCAL index in the as-typed slug folder; since 215246d no index is built for in-tree LOCAL, so no file is orphaned.
+- 4e44a94 behaviour change not in its message: index-verify looked for an in-tree LOCAL index in the as-typed slug folder; since 215246d no index is built for in-tree LOCAL, and since b07f5e2 index-verify --all skips that layout. Single-corpus index-verify still places the slug path (open, below).
 - Registry first-sighting spelling: a corpus first seen by a cwd-started run is stored under its realpath, so a later index-verify --all slugs that spelling (two index paths over time).
 - The alias characterization test pins stderr verbatim; any wording edit reddens it.
 - C10 site: indexFileFor path.join(slugDir, design, ...) has a literal design segment C10 must parameterise.
 - Record, not fix: a read verb in build mode writes design/.gitignore (DD3 by design); tmp+rename edits a 0444 card and detaches a per-file symlink (POSIX; directories survive).
 - The host registry was checked for fixture leaks on 2026-11-03: none.
 - RESOLVED: card writes now use a frozen copy of the CLI while dist is being rebuilt.
+- b07f5e2 also carries the staged renames of 1XHRBNVU and TJ5EON8O with their earlier text (set title renames the file and stages the rename); e8c7da4 brings their current text. Commits now name their paths (git commit -- <paths>).
+- Premise checked: plan 5.1 scope table (row for <project>/.claude/local/design, line 464 of the plan copy) says no index is built for the in-tree LOCAL layout after C1.
+- Two spellings of one PROJECT corpus under index-verify --all: likely verified once (the as-typed --design-dir came out realpathed), but the 2026-11-03 probe ran under /tmp, which is never registered, so it did not discriminate; a registry-backed probe (fixture under tests_dev/, entry in corpora.json, --all through a symlinked spelling) is pending. Lead: the USER folder printed un-realpathed, so a HOME with a symlink component could list the USER index twice.
+- isInTreeLocal and localSlugDir fall back to the real HOME when a fake env has no HOME; making home required would close it.
+- The canonical-PRRD arm of the corpus test has no mutation of its own (it shares the requirements/ arm).
+- External scan coverage after two rounds: index-db.ts, trdd-store.ts, trdd-vocabulary.ts, edit-guard.ts and kinds.ts still have no usable review (the free model copied inputs over about 25 KB back; trdd-store.ts is over the 90 KB limit). Recorded on TRDD-4RA6VW47.
 
 ## Approval log
 
@@ -91,6 +99,8 @@ NEXT ACTION: land the C1 final pass and propose ai_review to the supervisor; the
 - On case-insensitive APFS two spellings differing only in case compare unequal (fs.realpathSync), giving a different slug (? INFERRED by a review, not measured).
 - Order C10 before C3 and C5 is a session decision that pre-empts the measurement plan 0.2.14 reserves.
 - The plugin new verb writes status: tasked, mandate: true and mandated-by: none; check against the ai-maestro lint.
+- The 20 plugin-repo cards (this one included) keep created-by, current-owner and mandate fields that claim USER authorship. The CLI accepts user, main-agent@<project-id> or <agent-name>#<agent-uuid>; this corpus has no project-id (no PRRD). Options: add a PRRD with a project-id, use an agent id, or keep user with the CORRECTION lines.
+- Single-corpus index-verify on the in-tree LOCAL layout still places the slug path and exits 2 on an unresolvable CLAUDE_PROJECT_DIR, while --all skips the layout; plan row 464 says read verbs answer from the walk. Decide with D1 TRDD-QMM0UIE9 and D2 TRDD-7N3XAFKS.
 
 ## Work order
 

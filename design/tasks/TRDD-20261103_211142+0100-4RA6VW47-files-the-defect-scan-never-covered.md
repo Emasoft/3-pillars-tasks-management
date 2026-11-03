@@ -4,7 +4,7 @@ title: files the defect scan never covered
 column: live_auditing
 status: tasked
 created: 2026-11-03T21:11:42+0100
-updated: 2026-11-03T21:22:11+0100
+updated: 2026-11-03T22:02:26+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -24,6 +24,7 @@ The external scan produced no findings for 22 of 64 src files; the 12 core ones 
 ## Done when
 - [ ] each listed file reviewed and its findings verified or filed as a card
 - [ ] column live_auditing until then
+- [ ] still no usable review after two external rounds (2026-11-03): src/lib/pillar/index-db.ts, src/lib/trdd-store.ts (over the 90 KB request limit; split by function range), src/lib/trdd-vocabulary.ts, src/lib/pillar/edit-guard.ts, src/lib/pillar/kinds.ts. Reviewed: cli.ts, json-io.ts, index-decision.ts, trdd-graph.ts, trdd-doctor.ts, index-verify.ts, trdd-create.ts (findings on YTMZIMXM, YEQ6XT3E, XZ9YG6EU, 60F1KFYY).
 
 ## Approval log
 

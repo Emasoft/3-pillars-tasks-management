@@ -4,7 +4,7 @@ title: env and the build disagree when the PROJECT index is already tracked
 column: todo
 status: tasked
 created: 2026-11-03T21:11:41+0100
-updated: 2026-11-03T21:22:19+0100
+updated: 2026-11-03T22:02:25+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -26,6 +26,7 @@ src/lib/pillar/index-decision.ts:101-104: predict answers index when the ignore 
 - [ ] env and build agree on a tracked-index fixture
 - [ ] test
 - [ ] predict tells a tracked index from an untracked one with a read-only check (git ls-files --error-unmatch), never by writing the ignore line.
+- [ ] on a git repo whose design/ is not writable (chmod 555) and has no .gitignore, env predicts no index with a reason such as ignore-unwritable, using only a read-only check (fs.accessSync W_OK); a writable fixture still predicts the index (index-decision.ts:119-120 at 7c89f1f; CLI-proved: env printed the index, board then refused to write .gitignore).
 
 ## Approval log
 
