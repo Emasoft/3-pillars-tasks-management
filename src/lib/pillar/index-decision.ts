@@ -18,7 +18,10 @@ import { corpusIdentity } from '../corpus-identity'
 import { INDEX_FILE_SUFFIX, indexFileFor, localLayout, PROJECT_INDEX_FILE } from './state-dir'
 import { scopeOfDesignDir } from './kinds'
 
-/** The single line that covers .db, -wal, -shm, -journal, .db.heal.json and .db.lock. */
+/**
+ * The single line that covers .db, -wal, -shm, -journal and .db.heal.json. The plan's C1 row also lists <index>.lock,
+ * which the pattern covers, but no index code creates one: SQLite's own write lock is the build lock (index-build.ts).
+ */
 export const PROJECT_IGNORE_LINE = `*${INDEX_FILE_SUFFIX}*`
 
 const CORPUS_ZONES = ['proposals', 'tasks', 'archived']

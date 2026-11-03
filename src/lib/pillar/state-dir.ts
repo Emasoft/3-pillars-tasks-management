@@ -17,6 +17,7 @@
  * No @/ imports: plain Node scripts load this file as well as the Next bundle. Creates nothing;
  * the caller creates the directory when it opens an index.
  */
+import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { corpusIdentity } from '../corpus-identity'
@@ -45,7 +46,7 @@ export function indexFileFor(designDir: string, env: Partial<NodeJS.ProcessEnv> 
   // slug) and only fall back to the realpath when the as-typed spelling hides the layout behind a symlink.
   const found = localLayout(path.resolve(designDir)) ?? localLayout(corpusIdentity(designDir))
   if (!found) throw new Error(`not a LOCAL corpus layout: ${designDir}`)
-  const slugDir = found.slugDir ?? path.join(home, '.claude', 'projects', slugOf(found.projectDir))
+  const slugDir = found.slugDir ?? path.join(home, '.claude', 'projects', slugOf(typedProjectDir(found.projectDir, env)))
   return path.join(slugDir, 'design', LOCAL_INDEX_FILE)
 }
 
@@ -56,6 +57,26 @@ export function indexFileFor(designDir: string, env: Partial<NodeJS.ProcessEnv> 
  */
 export function slugOf(p: string): string {
   return p.replace(/[^A-Za-z0-9]/g, '-')
+}
+
+/**
+ * The project path the in-tree LOCAL layout slugs (DD14: CLAUDE_PROJECT_DIR as typed, never process.cwd()).
+ * WHY: a cwd-started run finds its design root from process.cwd(), which is a kernel realpath, so a session opened via
+ * a symlinked spelling (~/Code -> /Volumes/...) would slug the realpath, while Claude Code and the janitor's LOCAL
+ * memory (memory_scopes.py project_slug, fed by CLAUDE_PROJECT_DIR) slug the spelling the session was opened with;
+ * measured 2026-11-03: the LOCAL index path named -private-tmp-... for a session opened as /tmp/.... So when
+ * CLAUDE_PROJECT_DIR names the same directory (equal realpaths) its as-typed spelling wins; any other value, or one
+ * that does not resolve, leaves the path as found.
+ */
+export function typedProjectDir(found: string, env: Partial<NodeJS.ProcessEnv>): string {
+  const typed = env.CLAUDE_PROJECT_DIR
+  if (!typed) return found
+  const t = path.resolve(typed)
+  try {
+    return fs.realpathSync(t) === fs.realpathSync(found) ? t : found
+  } catch {
+    return found
+  }
 }
 
 /** Same two LOCAL layouts, in the same precedence, as scopeOfDesignDir in kinds.ts. */

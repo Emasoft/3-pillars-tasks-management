@@ -59,7 +59,7 @@ function projectRun() {
   return cli(['--design-dir', path.join(T, 'proj', 'design'), 'board'])
 }
 
-// ONE line covers .db, -wal, -shm, -journal, .db.heal.json and .db.lock (plan DD2).
+// ONE line covers .db, -wal, -shm, -journal and .db.heal.json (plan DD2); .db.lock is checked too because the plan's C1 row lists it, though no index code creates one.
 const IGNORE_LINES = ['*_index_3ps.db*']
 const CARD_STATUS = '?? design/tasks/TRDD-20261023_130000+0200-AAAA1111-probe.md'
 
@@ -83,6 +83,12 @@ test('project index lands in design/project_scope_index_3ps.db and is git-ignore
     assert.equal(git('check-ignore', '-q', path.join('design', f)).status, 0, f)
   }
   assert.equal(fs.existsSync(path.join(T, 'proj', '.claude')), false, 'nothing may be created under the project .claude/')
+  // git check-ignore -v names the tool's one line as the rule for the index and its three SQLite sidecars; the card is not ignored.
+  const sidecars = ['', '-wal', '-shm', '-journal'].map((s) => path.join('design', `project_scope_index_3ps.db${s}`))
+  const v = git('check-ignore', '-v', ...sidecars)
+  assert.equal(v.status, 0, v.stdout + v.stderr)
+  assert.deepEqual(v.stdout.trim().split('\n').map((l) => l.split('\t')[0]), sidecars.map(() => 'design/.gitignore:1:*_index_3ps.db*'))
+  assert.equal(git('check-ignore', '-q', path.join('design', 'tasks', 'TRDD-20261023_130000+0200-AAAA1111-probe.md')).status, 1)
 })
 
 test('NEUTER: without the design/.gitignore the same index is NOT git-ignored (the test above can fail)', () => {
