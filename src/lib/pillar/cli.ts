@@ -37,10 +37,12 @@
  */
 import fs from 'fs'
 import path from 'path'
-import type { PillarKind } from './kinds'
-import { corpusRootFor } from './kinds'
-import { findDesignRoot } from './design-root'
-import { assertCorpusRoot, findRecord, walkDocuments, walkRecords, type PillarRecord } from './store'
+import type { CorpusScope, PillarKind } from './kinds'
+import { corpusRootFor, DESIGN_DIRNAME, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING } from './kinds'
+import { findDesignRoot, type DesignRootRule } from './design-root'
+import { userDesignRoot } from './user-design-root'
+import { initPrrdScope } from './prrd-init'
+import { assertCorpusRoot, findRecord, walkRecords, type PillarRecord } from './store'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit } from './edit'
 import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-guard'
 
@@ -206,6 +208,43 @@ function takeFlag(list: string[], name: string): [string | undefined, string[]] 
 }
 
 /**
+ * The refusal for a PRRD that does not exist yet (TRDD-H4MWHRP0). It names the verb that fixes it and the
+ * fact an agent needs to keep working: with no PRRD there are no project rules. The suggested scope follows
+ * where the walk landed — LOCAL when the start is inside .claude/local, PROJECT otherwise.
+ */
+export function noPrrdHint(missing: string, rule: DesignRootRule | 'flag'): string {
+  const scope = rule === 'local-scope' || rule === 'local-walk-up' ? 'local' : 'project'
+  return (
+    `no PRRD yet (${missing} does not exist) — \`prrdgrep init --scope ${scope}\` creates an empty one ` +
+    '(the design/ tree and a PRRD.md with no rules; scopes: project, local, user). Until then the project has ' +
+    'no project rules.'
+  )
+}
+
+/**
+ * true for every line inside a fenced code block, the fence lines included (CommonMark: up to 3 spaces of
+ * indent, 3+ backticks or tildes; the closing fence uses the same character, at least as long, and carries
+ * nothing else). WHY (TRDD-H4MWHRP0 follow-up): a PRRD that quotes the anatomy in a fence carries
+ * `## GOLDEN` headings and `---` lines that are text, and `add` must not treat them as its section's
+ * heading or end.
+ */
+export function fencedLineMask(lines: readonly string[]): boolean[] {
+  const mask: boolean[] = []
+  let open: { ch: string; len: number } | null = null
+  for (const l of lines) {
+    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l)
+    if (open === null) {
+      if (m && !(m[1][0] === '`' && m[2].includes('`'))) open = { ch: m[1][0], len: m[1].length }
+      mask.push(open !== null)
+      continue
+    }
+    mask.push(true)
+    if (m && m[1][0] === open.ch && m[1].length >= open.len && m[2].trim() === '') open = null
+  }
+  return mask
+}
+
+/**
  * Run the CLI for one pillar. Never returns — it always exits with a trichotomy code.
  *
  * `argv` is `process.argv.slice(2)`, taken as a parameter rather than read from the
@@ -229,6 +268,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     let limitVal: string | undefined
     ;[designDirVal, rest] = takeFlag(rest, '--design-dir')
     ;[limitVal, rest] = takeFlag(rest, '--limit')
+    let scopeVal: string | undefined
+    ;[scopeVal, rest] = takeFlag(rest, '--scope')
 
     // `--porcelain` is a VALUELESS flag, so it cannot go through `takeFlag` (which would
     // eat the next token as its value — the exact truncated-flag bug takeFlag's own
@@ -287,12 +328,20 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // count and are not listed; `help` is not either, so `help edit` still prints the help. `--`
     // tokens are left to the unknown-option check below, which names them as options. A Map, never
     // `in` on an object: `prrdgrep toString` must stay a search (the TRDD-HDJBEYKP prototype scar).
-    const FIXED_ARITY = new Map([['show', 1], ['edit', 1], ['list', 0], ['lint', 0], ['validate', 0], ['env', 0]])
+    const FIXED_ARITY = new Map([['show', 1], ['edit', 1], ['list', 0], ['lint', 0], ['validate', 0], ['env', 0], ['init', 0]])
     const arity = FIXED_ARITY.get(cmd)
     if (arity !== undefined) {
       const extra = positional.slice(1).filter((t) => !t.startsWith('--')).slice(arity)
       if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd}\`: ${extra.join(' ')} — see \`${tool} help\``)
     }
+    // `--scope` names WHICH corpus init creates (TRDD-H4MWHRP0). On any other verb it would be silently
+    // ignored — the CFNN5M55 class of bug — so it is refused there; the corpus a read verb uses is chosen
+    // by cwd / --design-dir, as before.
+    if (scopeVal !== undefined && cmd !== 'init') throw new UsageError(`--scope applies only to \`init\` (got it on \`${cmd}\`)`)
+    if (scopeVal !== undefined && scopeVal !== 'project' && scopeVal !== 'local' && scopeVal !== 'user') {
+      throw new UsageError(`--scope takes project, local or user, not ${JSON.stringify(scopeVal)}`)
+    }
+    const scope: CorpusScope = (scopeVal as CorpusScope | undefined) ?? 'project'
 
     // WHY there is no write gate here: every write verb targets the CALLER's own project
     // corpus (`<cwd>/design`, or `--design-dir`), and these tools are universal — they run
@@ -306,6 +355,47 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // exactly the situation that prompts someone to ask for it.
     if (cmd === 'help' || cmd === '--help' || cmd === '-h') {
       printHelp(kind, C)
+      return process.exit(0)
+    }
+    // ---- INIT (TRDD-H4MWHRP0): bootstrap an empty PRRD. Exempt from the corpus check because creating
+    // the corpus is its whole job; it runs BEFORE the LOCAL-scope write refusal and assertCorpusRoot.
+    if (cmd === 'init') {
+      if (kind.name !== 'prrd') {
+        return die(
+          `${tool} has no \`init\`: a ${kind.label} corpus has no fixed document to create. ` +
+            '`prrdgrep init` creates the whole design/ tree, this corpus folder included.',
+          2,
+        )
+      }
+      const unknownInit = positional.find((t) => t.startsWith('--'))
+      if (unknownInit) throw new UsageError(`unknown option ${unknownInit} — see \`${tool} help\``)
+      let initDesignDir: string
+      if (scope === 'user') {
+        // The USER root is the resolver's answer, never a flag: two spellings of it could disagree.
+        if (designDirVal) {
+          throw new UsageError('--design-dir does not apply to --scope user (set PILLARS_USER_DESIGN_DIR to move the USER root)')
+        }
+        initDesignDir = userDesignRoot()
+      } else if (designDirVal) {
+        initDesignDir = designDir
+      } else if (found.rule === 'local-scope' || found.rule === 'local-walk-up') {
+        // From inside .claude/local, findDesignRoot answers the LOCAL corpus; corpusRootFor would then
+        // derive a nested .claude/local/.claude/local. Refuse rather than guess the project root.
+        return die(`init: ${process.cwd()} is inside .claude/local — run init from the project (or pass --design-dir <project>/design)`, 2)
+      } else if (found.rule === 'not-found' && found.boundary !== null) {
+        // WHY the git toplevel and not <cwd>/design: from a subdirectory, a design/ created at cwd is
+        // invisible to every later run from the root (the walk-up only goes UP), so it would be a corpus
+        // no other invocation finds.
+        initDesignDir = path.join(found.boundary, DESIGN_DIRNAME)
+      } else {
+        initDesignDir = designDir // cwd / walk-up: the design/ every other verb already uses; no-git: <cwd>/design
+      }
+      const res = initPrrdScope(scope, initDesignDir)
+      for (const s of res.steps) console.log(`${s.action.padEnd(26)} ${s.path}`)
+      console.log(
+        C.g(`${tool}: ${scope} PRRD ready at ${res.prrdPath}`) +
+          C.d(` — add a rule with \`${tool} add silver "<text>"${scope === 'project' ? '' : ` --design-dir ${res.scopeDesignDir}`}\``),
+      )
       return process.exit(0)
     }
     if (cmd === 'env') {
@@ -349,6 +439,10 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     if (found.rule === 'local-scope' && found.boundary === null && (cmd === 'edit' || cmd === 'add')) {
       process.exit(2)
     }
+    // WHY a PRRD-specific refusal (TRDD-H4MWHRP0): "wrong working directory, or pass --design-dir" told an
+    // agent in a project with NO PRRD that it was lost, when the real state is "no rules yet" and the fix is
+    // a tool verb — the rules forbid hand-creating the file, so without this hint the agent had no legal move.
+    if (kind.name === 'prrd' && !fs.existsSync(root)) return die(noPrrdHint(root, found.rule), 2)
     assertCorpusRoot(root, kind)
 
     switch (cmd) {
@@ -364,6 +458,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         // NON-VACUITY IN THE TOOL: zero documents scanned is a could-not-run (2),
         // never a clean corpus — "0 errors" must mean "no rule looked" nowhere.
         if (documents === 0) {
+          // WHY the init hint (TRDD-H4MWHRP0): requirements/ can exist with no PRRD.md in it.
+          if (kind.name === 'prrd') return die(noPrrdHint(path.join(root, PRRD_DOCUMENT_NAME), found.rule), 2)
           return die(`no ${kind.label} documents under ${root} — nothing was linted`, 2)
         }
         for (const f of findings) {
@@ -422,22 +518,18 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
           )
         }
 
-        // ONE document, found without needing a record (TRDD-QC1CPVQ5): the old lookup took the
-        // file from an existing rule, so a PRRD with zero rules (4 of 8 real ones measured) had no
-        // tool path to its FIRST rule. Zero-byte PRRD.md is a document too.
-        const docs = [...walkDocuments(root, kind)]
-        if (docs.length !== 1) {
-          return die(`expected exactly one ${kind.label} document under ${root}, found ${docs.length} — refusing to guess where a rule goes`, 2)
-        }
-        const docPath = docs[0].filePath
-        // The canonical tier headings of the PRRD anatomy (prrd-design-rules reference, "File
-        // anatomy"), GOLDEN before SILVER. Used ONLY when the tier has no heading yet; an existing
-        // heading is found by the same `## … GOLDEN|SILVER …` test the old code used.
-        const TIER_HEADING = {
-          golden: '## 🥇 GOLDEN — set by the USER (immutable to any agent)',
-          silver: '## 🥈 SILVER — revisable without USER approval',
-        }
-        const isTierHeading = (l: string, re: RegExp) => /^##\s/.test(l) && re.test(l)
+        // THE document, by NAME (TRDD-H4MWHRP0 follow-up to TRDD-QC1CPVQ5): a PRRD corpus holds at
+        // most one document (isDocument accepts only PRRD_DOCUMENT_NAME in one zone), so counting the
+        // walk was a roundabout existence test whose "found 0" said nothing about how to fix it. A
+        // PRRD with zero rules (4 of 8 real ones measured) and a zero-byte PRRD.md are documents too.
+        const docPath = path.join(root, PRRD_DOCUMENT_NAME)
+        if (!fs.existsSync(docPath)) return die(noPrrdHint(docPath, found.rule), 2)
+        if (kind.source.mode !== 'per-line') return die(`${kind.label} is not a per-line pillar`, 2)
+        const { declarationRe, idFromMatch } = kind.source
+        // A heading or `---` inside a fenced code block (a quoted PRRD anatomy, an example) is
+        // text, not structure: it must neither be taken as the tier's heading nor end its section.
+        const isTierHeading = (lines: readonly string[], fenced: readonly boolean[], i: number, re: RegExp) =>
+          !fenced[i] && /^##\s/.test(lines[i]) && re.test(lines[i])
         const wanted = tier === 'golden' ? /GOLDEN/i : /SILVER/i
         let newId = ''
         let newLine = ''
@@ -448,25 +540,31 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
           (lines) => {
             // NUMBERS ARE NEVER REUSED and are unique across BOTH tiers — so the next one is max+1
             // over every declared rule, never a count and never a gap-filler. Version starts at 1.
+            // WHY the kind's own grammar over EVERY line, fenced ones included: the pre-write gate's
+            // number-uniqueness check (prrdNumberLines) and lint (recordsOf) both count a declaration
+            // inside a fence. Skipping fences here would mint a number that collides with a fenced
+            // example, and the gate would then BLOCK add's own write.
             let maxNumber = 0
             for (const l of lines) {
-              const m = /^\s*-\s+\*\*[GS](\d+)\.\d+\*\*/.exec(l)
-              if (m) maxNumber = Math.max(maxNumber, Number(m[1]))
+              const m = declarationRe.exec(l)
+              if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split('.')[0]))
             }
             newId = `${tier === 'golden' ? 'G' : 'S'}${maxNumber + 1}.1`
             newLine = `- **${newId}** — ${text}`
+            const fenced = fencedLineMask(lines)
             const blankBefore = (at: number) => (at > 0 && lines[at - 1].trim() !== '' ? [''] : [])
             const place = (index: number, block: string[]) => {
               newLineNo = index + block.indexOf(newLine) + 1
               return { index, lines: block }
             }
-            const headingIdx = lines.findIndex((l) => isTierHeading(l, wanted))
+            const findHeading = (re: RegExp) => lines.findIndex((_, i) => isTierHeading(lines, fenced, i, re))
+            const headingIdx = findHeading(wanted)
             if (headingIdx < 0) {
               // No heading for this tier: create it. GOLDEN goes before an existing SILVER heading
               // (the anatomy's order); otherwise the new section is appended at end-of-file.
-              const silverIdx = tier === 'golden' ? lines.findIndex((l) => isTierHeading(l, /SILVER/i)) : -1
-              if (silverIdx >= 0) return place(silverIdx, [...blankBefore(silverIdx), TIER_HEADING.golden, '', newLine, ''])
-              return place(lines.length, [...blankBefore(lines.length), TIER_HEADING[tier], '', newLine])
+              const silverIdx = tier === 'golden' ? findHeading(/SILVER/i) : -1
+              if (silverIdx >= 0) return place(silverIdx, [...blankBefore(silverIdx), PRRD_TIER_HEADING.golden, '', newLine, ''])
+              return place(lines.length, [...blankBefore(lines.length), PRRD_TIER_HEADING[tier], '', newLine])
             }
             // THE INSERTION POINT IS THE END OF THE TIER'S OWN SECTION — never proximity to a rule.
             // "After the last rule" would put a SILVER rule in the GOLDEN section; "the line after the
@@ -475,6 +573,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
             // case used to be refused, and 3 of the 4 real PRRDs with rules end that way.
             let sectionEnd = lines.length
             for (let i = headingIdx + 1; i < lines.length; i++) {
+              if (fenced[i]) continue
               if (/^---\s*$/.test(lines[i]) || /^##\s/.test(lines[i])) { sectionEnd = i; break }
             }
             // After the section's last CONTENT line (so after the previous rule's continuation lines,
@@ -744,10 +843,14 @@ function printRecord(rec: PillarRecord, root: string, C: ReturnType<typeof palet
 
 function printHelp(kind: PillarKind, C: ReturnType<typeof palette>): void {
   const t = `${kind.name}grep`
+  // WHY "ai-maestro PRRD" (TRDD-H4MWHRP0): G12.1 is a rule of the ai-maestro project's PRRD that these tools
+  // ship with, not a rule of the project they run in. Printed bare, it read as "this project already has a
+  // PRRD with golden rules", which in a project with no PRRD is false and part of the bootstrap catch-22.
   console.log(`
 ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
 
-  ${C.y('MANDATORY — PRRD G12.1 (GOLDEN).')} Every write to a ${kind.label} goes through this
+  ${C.y('MANDATORY — ai-maestro PRRD G12.1 (GOLDEN; the ai-maestro rule, not a rule of this project).')}
+  Every write to a ${kind.label} goes through this
   tool. Hand edits (an editor, sed, a heredoc, a redirection) are forbidden — they
   bypass the document lock, the staleness guard and the pre-write field gate. If a
   verb you need is MISSING, FILE that as a TRDD; do not work around it. The sibling
@@ -778,6 +881,16 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
       It takes no value, follows THAT edit's --at-line, and needs --allow-empty-replace
       on the same edit.
 ${kind.name === 'prrd' ? `
+  ${C.c(`${t} init [--scope project|local|user]`)}
+      CREATE an empty PRRD where none exists — run it FIRST in a project with no
+      PRRD.md or no design/ folder at all. Creates the scope's design/ tree
+      (requirements, specs, proposals, tasks, archived) and requirements/PRRD.md with
+      NO rules, only the GOLDEN and SILVER headings add writes under. Until a rule
+      is added the project has no project rules; init needs no --user (it adds none).
+      project (default): <git toplevel>/design · local: <project>/.claude/local/design
+      (also makes sure .claude/local/ is gitignored) · user: design/ under the USER root
+      (refused when that root is absent). Never overwrites: what exists is kept
+      byte-identical and reported; a re-run exits 0.
   ${C.c(`${t} add golden|silver "<text>" [--user]`)}
       CREATE a new rule — the only way to add one (edit changes ONE existing line and
       refuses a --expect/--replace carrying a line break). Number = max+1 over BOTH

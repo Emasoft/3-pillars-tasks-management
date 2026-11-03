@@ -1,0 +1,207 @@
+/**
+ * `prrdgrep init [--scope project|local|user]` — bootstrap an EMPTY PRRD (TRDD-H4MWHRP0).
+ *
+ * WHY this verb exists. The installed rules require a PRRD before rules, specs or TRDDs can be written,
+ * forbid hand-creating one (PRRD G12.1: every write goes through the tool), and the tool had no verb that
+ * creates the document — so an agent in a project with no PRRD had no legal move and sat idle (USER,
+ * 2026-11-03: "the agents are stuck in the loop and remain idle"). `init` is that move: it creates the
+ * scope's design/ tree and a PRRD.md holding NO rules, only the two tier headings `prrdgrep add` writes
+ * under. A PRRD with no rules imposes nothing, so creating one needs no USER requirements and no --user.
+ *
+ * NEVER OVERWRITES. Every folder and the PRRD.md are created only when absent (PRRD.md with the exclusive
+ * `wx` flag, so two concurrent inits cannot both write); whatever already exists is left byte-identical
+ * and reported as `kept`. A second run is therefore a no-op that exits 0 — the bootstrap is idempotent.
+ *
+ * PRRD-ONLY. specgrep and trddgrep get no `init`: their corpora have no fixed document to create, and
+ * this verb already creates their folders (specs/, proposals/, tasks/, archived/) as part of the tree.
+ *
+ * Every path comes from the existing resolvers — `corpusRootFor` (kinds.ts) per kind and scope, and the
+ * caller's `findDesignRoot` / `userDesignRoot` answer — so a change to where a scope lives (C10,
+ * TRDD-0ZCS7AHD) changes init with it. No path is spelled here except the gitignore PATTERN, which is
+ * text git reads, not a location.
+ */
+import fs from 'fs'
+import path from 'path'
+import { spawnSync } from 'child_process'
+import {
+  corpusRootFor,
+  PRRD_DOCUMENT_NAME,
+  PRRD_KIND,
+  PRRD_TIER_HEADING,
+  SPEC_KIND,
+  TRDD_KIND,
+  TRDD_ZONES,
+  type CorpusScope,
+} from './kinds'
+import { gitRoot } from './freshness'
+
+/** The gitignore line that keeps the LOCAL scope out of every commit (ai-maestro#163). */
+export const LOCAL_SCOPE_IGNORE_PATTERN = '.claude/local/'
+
+export interface InitStep {
+  action: 'created' | 'kept' | 'gitignore-appended' | 'gitignore-already-ignored' | 'gitignore-no-git'
+  path: string
+}
+
+export interface InitResult {
+  scopeDesignDir: string
+  prrdPath: string
+  steps: InitStep[]
+}
+
+/**
+ * ISO 8601 with the local offset, no colon (`2026-11-03T23:08:01+0100`), the `updated:` form the anatomy
+ * uses. WHY a local copy: the same helper (`isoLocal`) lives in lib/trdd-store.ts, which this change may
+ * not touch and which would pull the whole TRDD store into the prrdgrep bundle for one date format.
+ */
+function isoLocalNow(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const offMin = -d.getTimezoneOffset() // getTimezoneOffset is inverted (UTC − local)
+  const abs = Math.abs(offMin)
+  const off = `${offMin >= 0 ? '+' : '-'}${pad(Math.floor(abs / 60))}${pad(abs % 60)}`
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${off}`
+}
+
+/**
+ * The zero-rule PRRD: the anatomy's frontmatter, its title, one paragraph, then the GOLDEN and SILVER
+ * headings with no rules, each section closed by `---`. WHY the closing dividers: `add` places a rule at
+ * the end of its tier section, and a divider gives both sections an explicit end. WHY no §0 / §I: the
+ * anatomy's §0 lists read-only MIRRORS ("every PRRD that has read-only mirrors"), a new PRRD has none
+ * (`mirrors: []`), and lint checks neither section.
+ */
+export function prrdSkeleton(project: string, canonicalSource: string, now: Date = new Date()): string {
+  return [
+    '---',
+    'prrd-version: 0.1',
+    `updated: ${isoLocalNow(now)}`,
+    // JSON-quoted: a directory name can hold `: ` or `#`, which would break the YAML.
+    `project: ${JSON.stringify(project)}`,
+    `canonical-source: ${JSON.stringify(canonicalSource)}`,
+    'mirrors: []',
+    '---',
+    '',
+    '# Project Requirements & Rules',
+    '',
+    'This PRRD holds no rules yet, so until a rule is added there are no project rules here. Create a rule',
+    'with `prrdgrep add silver "<text>"`; golden rules are the USER\'s (`prrdgrep add golden "<text>" --user`).',
+    '',
+    PRRD_TIER_HEADING.golden,
+    '',
+    '---',
+    '',
+    PRRD_TIER_HEADING.silver,
+    '',
+    '---',
+    '',
+  ].join('\n')
+}
+
+/** mkdir one level, or report it kept. A non-directory in the way is refused, never replaced. */
+function ensureDir(dir: string, recursive: boolean, steps: InitStep[]): void {
+  try {
+    fs.mkdirSync(dir, { recursive: false })
+    steps.push({ action: 'created', path: dir })
+    return
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' && recursive) {
+      // Missing ancestors (the LOCAL scope's .claude/local): create the chain, then this level.
+      fs.mkdirSync(path.dirname(dir), { recursive: true })
+      return ensureDir(dir, false, steps)
+    }
+    if (code !== 'EEXIST') throw err
+  }
+  if (!fs.statSync(dir).isDirectory()) {
+    throw new Error(`init refused: ${dir} exists and is not a directory — nothing there was changed`)
+  }
+  steps.push({ action: 'kept', path: dir })
+}
+
+/** `git check-ignore` on the PRRD path: true when an ignore rule covers it. Exit 128 is a git fault, thrown. */
+function isIgnored(projectRoot: string, relPath: string): boolean {
+  const r = spawnSync('git', ['-C', projectRoot, 'check-ignore', '-q', '--', relPath], { encoding: 'utf8' })
+  if (r.status === 0) return true
+  if (r.status === 1) return false
+  throw new Error(`init refused: git check-ignore failed in ${projectRoot}: ${(r.stderr || r.error?.message || '').trim()}`)
+}
+
+/**
+ * Make sure the LOCAL scope cannot be committed. Runs BEFORE any local folder exists, so there is no
+ * moment in which machine-private files sit unignored. An existing ignore rule (`.claude/`, `.claude/local/`,
+ * or anything else that covers the path) is respected and nothing is appended; otherwise the pattern is
+ * appended to the project root's .gitignore (created if absent) and the result is re-checked.
+ */
+function ensureLocalIgnored(projectRoot: string, prrdPath: string, steps: InitStep[]): void {
+  const gitignore = path.join(projectRoot, '.gitignore')
+  if (gitRoot(projectRoot) === null) {
+    steps.push({ action: 'gitignore-no-git', path: projectRoot })
+    return
+  }
+  const rel = path.relative(projectRoot, prrdPath)
+  if (isIgnored(projectRoot, rel)) {
+    steps.push({ action: 'gitignore-already-ignored', path: gitignore })
+    return
+  }
+  const before = fs.existsSync(gitignore) ? fs.readFileSync(gitignore, 'utf8') : ''
+  const sep = before === '' || before.endsWith('\n') ? '' : '\n'
+  fs.appendFileSync(gitignore, `${sep}${LOCAL_SCOPE_IGNORE_PATTERN}\n`)
+  if (!isIgnored(projectRoot, rel)) {
+    // A later negation (`!.claude/local/…`) or a nested .gitignore can still un-ignore it; refusing here
+    // keeps a private PRRD from being created in a place git would commit.
+    throw new Error(`init refused: appended ${LOCAL_SCOPE_IGNORE_PATTERN} to ${gitignore} but git still does not ignore ${rel}`)
+  }
+  steps.push({ action: 'gitignore-appended', path: gitignore })
+}
+
+/**
+ * Create one scope's design tree and its empty PRRD.
+ *
+ * `designDir` is what the caller resolved: the PROJECT design/ dir for `project` and `local` (corpusRootFor
+ * derives the local root from its parent), the `userDesignRoot()` answer for `user`. For `user` only the
+ * design/ folder itself may be created: its parent is the user root, and a missing one is refused, because
+ * creating it would invent a plugin DATA dir or a dot folder this tool does not own.
+ */
+export function initPrrdScope(scope: CorpusScope, designDir: string, now: Date = new Date()): InitResult {
+  const requirementsDir = corpusRootFor(designDir, PRRD_KIND, scope)
+  const scopeDesignDir = path.dirname(requirementsDir)
+  const prrdPath = path.join(requirementsDir, PRRD_DOCUMENT_NAME)
+  const steps: InitStep[] = []
+
+  // The root the PRRD belongs to: the project for project/local, the user root for user.
+  const ownerRoot = scope === 'local' ? path.dirname(designDir) : path.dirname(scopeDesignDir)
+  if (scope === 'user') {
+    let ok = false
+    try {
+      ok = fs.statSync(ownerRoot).isDirectory()
+    } catch {
+      ok = false
+    }
+    if (!ok) {
+      throw new Error(
+        `init refused: the USER root ${ownerRoot} does not exist — init creates only design/ under it. ` +
+          'userDesignRoot() takes the janitor DATA dir only once its design/ exists (user-design-root.ts rung b), ' +
+          'so on a janitor host with no USER design/ yet set PILLARS_USER_DESIGN_DIR=<janitor DATA dir>/design and re-run.',
+      )
+    }
+  }
+  if (scope === 'local') ensureLocalIgnored(ownerRoot, prrdPath, steps)
+
+  ensureDir(scopeDesignDir, scope !== 'user', steps)
+  const subdirs = [
+    requirementsDir,
+    corpusRootFor(designDir, SPEC_KIND, scope),
+    ...TRDD_ZONES.map((z) => path.join(corpusRootFor(designDir, TRDD_KIND, scope), z)),
+  ]
+  for (const d of subdirs) ensureDir(d, false, steps)
+
+  const canonicalSource = path.relative(ownerRoot, prrdPath).split(path.sep).join('/')
+  const project = scope === 'user' ? 'user' : path.basename(path.resolve(ownerRoot))
+  try {
+    fs.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, now), { flag: 'wx' })
+    steps.push({ action: 'created', path: prrdPath })
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+    steps.push({ action: 'kept', path: prrdPath })
+  }
+  return { scopeDesignDir, prrdPath, steps }
+}

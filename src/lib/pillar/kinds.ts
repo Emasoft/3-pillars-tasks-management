@@ -289,12 +289,29 @@ export const SPEC_KIND: PillarKind = {
 // makes a citation by number resolve regardless of the tier it currently sits in.
 const PRRD_DECLARATION_RE = /^\s*-\s+\*\*([GS])(\d+\.\d+)\*\*/
 
+/**
+ * The PRRD's one document name. WHY a constant (TRDD-H4MWHRP0): `isDocument`, `prrdgrep add` (which
+ * targets the document by name, so a PRRD with no rules is still addressable) and `prrdgrep init`
+ * (which creates it) must agree on it; three literals could drift.
+ */
+export const PRRD_DOCUMENT_NAME = 'PRRD.md'
+
+/**
+ * The canonical tier headings of the PRRD anatomy (prrd-design-rules reference, "File anatomy"), GOLDEN
+ * before SILVER. WHY exported (TRDD-H4MWHRP0): `init` writes them and `add` creates a missing one; a
+ * heading `init` wrote that `add` then failed to recognise would put the first rule in a duplicate section.
+ */
+export const PRRD_TIER_HEADING = {
+  golden: '## 🥇 GOLDEN — set by the USER (immutable to any agent)',
+  silver: '## 🥈 SILVER — revisable without USER approval',
+} as const
+
 export const PRRD_KIND: PillarKind = {
   name: 'prrd',
   label: 'PRRD',
   corpusSubdir: 'requirements',
   zones: [''],
-  isDocument: (n) => n === 'PRRD.md',
+  isDocument: (n) => n === PRRD_DOCUMENT_NAME,
   source: {
     mode: 'per-line',
     declarationRe: PRRD_DECLARATION_RE,
