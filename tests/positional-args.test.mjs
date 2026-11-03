@@ -1,0 +1,172 @@
+// B4 (TRDD-WADR21A3): every trddgrep verb reads its positionals through ONE shared parse (parseVerbArgs), so a
+// flag may sit before, between or after the positionals, and a missing or extra positional exits 2 with a usage
+// error. Each test pins the three orders as positive controls and the two arity refusals.
+// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME. No Node 22-25 => FAIL loudly, never skip.
+import { test, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
+const NODE = picked.stdout.trim()
+const IDS = ['AAAA1111', 'BBBB2222', 'CCCC3333']
+let T, DD
+
+// Line 3 is the title, which `edit` targets; two acceptance boxes for `check-box`; a `## Notes` section for `append`.
+function card(id) {
+  return [
+    '---', `trdd-id: ${id}`, 'title: positional probe', 'column: backburner',
+    'created: 2026-10-23T13:00:00+0200', 'updated: 2026-10-23T13:00:00+0200',
+    'current-owner: main', 'assignee: main', 'task-type: feature',
+    'min-approval-requirement: none', 'parent-trdd: null', 'npt: []', 'eht: []',
+    'blocked-by: []', 'implementation-commits: []', 'created-by: main', '---', '', `# TRDD-${id} probe`, '',
+    '## Done when', '- [ ] one', '- [ ] two', '', '## Notes', 'first', '',
+  ].join('\n')
+}
+const fileOf = (id) => path.join(DD, 'tasks', `TRDD-20261023_130000+0200-${id}-probe.md`)
+const read = (id) => fs.readFileSync(fileOf(id), 'utf8')
+function cli(args) {
+  const r = spawnSync(NODE, [DIST, '--design-dir', DD, ...args], { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
+  // Strip ANSI: several verbs colour their output even under NO_COLOR.
+  const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '')
+  return { ...r, stdout: strip(r.stdout), stderr: strip(r.stderr) }
+}
+const ok = (r, label) => assert.equal(r.status, 0, `${label}: ${r.stdout}${r.stderr}`)
+/** The two arity refusals every verb shares: exit 2, the usage line, and NO write. */
+function refused(args, message, label) {
+  const before = IDS.map(read)
+  const r = cli(args)
+  assert.equal(r.status, 2, `${label}: ${r.stdout}${r.stderr}`)
+  assert.ok(r.stderr.includes(message), `${label}: ${r.stderr}`)
+  assert.match(r.stderr, / — usage: trddgrep /, label)
+  assert.deepEqual(IDS.map(read), before, `${label}: a refused command wrote`)
+}
+
+beforeEach(() => {
+  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  T = fs.mkdtempSync(path.join(os.tmpdir(), 'positional-args-'))
+  DD = path.join(T, 'proj', 'design')
+  fs.mkdirSync(path.join(DD, 'tasks'), { recursive: true })
+  for (const id of IDS) fs.writeFileSync(fileOf(id), card(id))
+})
+// WHY the guard: when beforeEach fails (no Node 22-25) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
+afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
+
+test('fix: --dry-run before or after the id targets the card; a missing, extra or --path-plus-id positional exits 2', () => {
+  // The probe card lacks `status:`, so `fix` has one mechanical repair to make: a dry run must name it and write nothing.
+  for (const args of [['fix', '--dry-run', 'AAAA1111'], ['fix', 'AAAA1111', '--dry-run']]) {
+    const before = read('AAAA1111')
+    const r = cli(args)
+    ok(r, args.join(' '))
+    // The pre-fix failure looked up a card called `--dry-run`.
+    assert.ok(!r.stdout.includes('no TRDD with id'), `${args.join(' ')}: ${r.stdout}`)
+    assert.match(r.stdout, /WOULD REPAIR 1 file\(s\):\n\n {2}AAAA1111 /, args.join(' '))
+    assert.equal(read('AAAA1111'), before, `${args.join(' ')}: a dry run wrote`)
+  }
+  refused(['fix', '--dry-run'], '`fix` is missing <id>', 'missing')
+  refused(['fix', 'AAAA1111', 'BBBB2222'], 'unrecognised argument(s) on `fix`: BBBB2222', 'extra')
+  refused(['fix', '--path', fileOf('AAAA1111'), 'BBBB2222'], 'unrecognised argument(s) on `fix`: BBBB2222', '--path + id')
+})
+
+test('edit: --no-bump and the edit triple may sit before, between or after the id; a missing, extra or unknown token exits 2', () => {
+  const triple = (from, to) => ['--at-line', '3', '--expect', `title: ${from}`, '--replace', `title: ${to}`]
+  const orders = [
+    [['edit', '--no-bump', 'AAAA1111', ...triple('positional probe', 'one')], 'AAAA1111', 'one'],
+    [['edit', ...triple('positional probe', 'two'), 'BBBB2222'], 'BBBB2222', 'two'],
+    [['edit', 'CCCC3333', ...triple('positional probe', 'three'), '--no-bump'], 'CCCC3333', 'three'],
+  ]
+  for (const [args, id, title] of orders) {
+    ok(cli(args), args.join(' '))
+    assert.equal(read(id).split('\n')[2], `title: ${title}`, args.join(' '))
+  }
+  refused(['edit', ...triple('one', 'x')], '`edit` is missing <id>', 'missing')
+  refused(['edit', 'AAAA1111', 'BBBB2222', ...triple('one', 'x')], 'unrecognised argument(s) on `edit`: BBBB2222', 'extra')
+  refused(['edit', 'AAAA1111', ...triple('one', 'x'), '--dry-run'], 'unrecognised option --dry-run on `edit`', 'unknown')
+})
+
+test('move: --reason/--clear-blocker may sit before, between or after <id> <column>; a missing or extra positional exits 2', () => {
+  const orders = [
+    [['move', '--reason', 'r', 'AAAA1111', 'todo'], 'AAAA1111', 'todo'],
+    [['move', 'BBBB2222', '--clear-blocker', 'todo'], 'BBBB2222', 'todo'],
+    [['move', 'CCCC3333', 'todo', '--reason', 'r', '--clear-blocker'], 'CCCC3333', 'todo'],
+  ]
+  for (const [args, id, column] of orders) {
+    ok(cli(args), args.join(' '))
+    assert.match(read(id), new RegExp(`^column: ${column}$`, 'm'), args.join(' '))
+  }
+  refused(['move', '--reason', 'r', 'AAAA1111'], '`move` is missing <column>', 'missing')
+  refused(['move', 'AAAA1111', 'design', 'extra'], 'unrecognised argument(s) on `move`: extra', 'extra')
+  refused(['move', 'AAAA1111', 'design', '--reason', '--clear-blocker'], '--reason needs a value', 'flag eaten as value')
+})
+
+test('archive: its flags may sit before, between or after the target; a missing or extra positional exits 2', () => {
+  refused(['archive', '--approver', 'user', '--as', 'cancelled'], '`archive` is missing <TRDD-ID | file path>', 'missing')
+  refused(['archive', 'AAAA1111', 'BBBB2222', '--approver', 'user', '--as', 'cancelled'], 'unrecognised argument(s) on `archive`: BBBB2222', 'extra')
+  const orders = [
+    ['archive', '--approver', 'user', '--as', 'cancelled', '--reason', 'r', 'AAAA1111'],
+    ['archive', '--clear-blocker', 'BBBB2222', '--approver', 'user', '--as', 'cancelled'],
+    ['archive', 'CCCC3333', '--approver', 'user', '--as', 'cancelled', '--clear-blocker'],
+  ]
+  for (const args of orders) {
+    ok(cli(args), args.join(' '))
+    const id = args.find((a) => IDS.includes(a))
+    assert.ok(!fs.existsSync(fileOf(id)), `${args.join(' ')}: still in tasks/`)
+    assert.ok(fs.readdirSync(path.join(DD, 'archived')).some((f) => f.includes(id)), `${args.join(' ')}: not in archived/`)
+  }
+})
+
+test('set: --no-bump may sit before, between or after <id> <field> <value>; a missing or extra positional exits 2', () => {
+  for (const [args, id] of [
+    [['set', '--no-bump', 'AAAA1111', 'priority', '2'], 'AAAA1111'],
+    [['set', 'BBBB2222', '--no-bump', 'priority', '2'], 'BBBB2222'],
+    [['set', 'CCCC3333', 'priority', '2', '--no-bump'], 'CCCC3333'],
+  ]) {
+    ok(cli(args), args.join(' '))
+    assert.match(read(id), /^priority: 2$/m, args.join(' '))
+    assert.match(read(id), /^updated: 2026-10-23T13:00:00\+0200$/m, `${args.join(' ')}: --no-bump lost`)
+  }
+  refused(['set', 'AAAA1111', 'priority', '--no-bump'], '`set` is missing <value>', 'missing')
+  refused(['set', 'AAAA1111', 'priority', '3', 'extra'], 'unrecognised argument(s) on `set`: extra', 'extra')
+})
+
+test('append: --create/--no-bump may sit before, between or after <id> <heading> <line>; a missing or extra positional exits 2', () => {
+  for (const [args, id, heading] of [
+    [['append', '--no-bump', 'AAAA1111', 'Notes', 'added'], 'AAAA1111', '## Notes'],
+    [['append', 'BBBB2222', '--create', 'Fresh', 'added'], 'BBBB2222', '## Fresh'],
+    [['append', 'CCCC3333', 'Notes', 'added', '--no-bump'], 'CCCC3333', '## Notes'],
+  ]) {
+    ok(cli(args), args.join(' '))
+    const body = read(id)
+    assert.ok(body.includes(heading) && body.includes('added'), `${args.join(' ')}: ${body}`)
+  }
+  refused(['append', 'AAAA1111', '--create', 'Notes'], '`append` is missing <line>', 'missing')
+  refused(['append', 'AAAA1111', 'Notes', 'a', 'b'], 'unrecognised argument(s) on `append`: b', 'extra')
+})
+
+test('check-box: --uncheck/--no-bump may sit before, between or after <id> <n>; a missing or extra positional exits 2', () => {
+  ok(cli(['check-box', '--no-bump', 'AAAA1111', '1']), 'before')
+  assert.ok(read('AAAA1111').includes('- [x] one'), 'before')
+  ok(cli(['check-box', 'AAAA1111', '--uncheck', '1']), 'between')
+  assert.ok(read('AAAA1111').includes('- [ ] one'), 'between')
+  ok(cli(['check-box', 'AAAA1111', '2', '--no-bump']), 'after')
+  assert.ok(read('AAAA1111').includes('- [x] two'), 'after')
+  refused(['check-box', '--uncheck', 'BBBB2222'], '`check-box` is missing <box number>', 'missing')
+  refused(['check-box', 'BBBB2222', '1', '2'], 'unrecognised argument(s) on `check-box`: 2', 'extra')
+})
+
+for (const verb of ['show', 'why', 'unblocks']) {
+  test(`${verb}: the id binds wherever the global flags sit; a missing or extra positional exits 2 instead of a not-found 1 or a silent drop`, () => {
+    for (const args of [[verb, '--limit', '5', 'AAAA1111'], [verb, 'AAAA1111', '--limit', '5']]) {
+      const r = cli(args)
+      ok(r, args.join(' '))
+      assert.ok(r.stdout.includes('AAAA1111'), `${args.join(' ')}: ${r.stdout}`)
+    }
+    refused([verb, '--limit', '5'], `\`${verb}\` is missing <id>`, 'missing')
+    refused([verb, 'AAAA1111', 'BBBB2222'], `unrecognised argument(s) on \`${verb}\`: BBBB2222`, 'extra')
+  })
+}

@@ -79,7 +79,7 @@ process.on('uncaughtException', (err) => {
   process.exit(2)
 })
 
-// Value flags are STRIPPED before `cmd`/`arg` are read, so a flag may sit anywhere in
+// Value flags are STRIPPED before `cmd` and the positionals are read, so a flag may sit anywhere in
 // the line without shifting the positional arguments. They go through ONE helper for a
 // reason: the first version located `--design-dir` by index in a list that still held
 // other flags, and the `--no-index` filter had to run first or it shifted that value by
@@ -108,18 +108,55 @@ function takeFlag(list, name) {
 }
 
 /**
- * A verb's VALUELESS switches may sit ANYWHERE; its positionals are what is left, in order.
+ * THE ONE PARSE of a verb's own arguments: flags (with their values) are taken out by a
+ * left-to-right scan, the positionals are what is left IN ORDER, and their COUNT is checked.
  *
- * `append`, `check-box` and `set` used to read their positionals by index (`argv[2]`,
- * `argv[3]`) and look for switches only AFTER them, so a switch placed before the last
- * positional was read AS that positional: `append <id> <heading> --create "<line>"` took
- * `--create` as the line and refused the real line as "unrecognised" (observed twice on
- * 2026-09-24 — first mis-diagnosed as a `- `-prefixed line, which it never was). Splitting
- * the switches out first makes every order mean the same thing. The one value that cannot
- * be passed as a positional is a token spelled exactly like one of the verb's switches.
+ * WHY one shared parse, not fixed argv slots. Every verb that read a positional from a
+ * fixed index read a flag AS that positional whenever the flag came first:
+ * `append <id> <heading> --create "<line>"` took `--create` as the line (2026-09-24, twice);
+ * `fix --dry-run <id>` looked up a card called `--dry-run`; `edit --no-bump <id>` aimed the
+ * write at `--no-bump`; `move`/`archive` read `argv[1]`/`argv[2]` and only looked for their
+ * flags AFTER them (TRDD-WADR21A3). Each verb fixing its own slots is how the defect came
+ * back verb by verb, so every verb goes through this one function and no verb indexes argv.
+ *
+ * A wrong COUNT is a could-not-run (exit 2), never a silent drop: an extra positional used
+ * to be ignored (`fix A B` repaired A and said nothing about B), and a missing one became a
+ * lookup of `undefined` that reported "no TRDD" — a not-found verdict (exit 1) for a command
+ * that never named a card. A valued flag whose next token is missing or is one of the verb's
+ * own flags exits 2 too: consuming `--clear-blocker` as the `--reason` text would drop the
+ * switch silently. `strictFlags` refuses any other `--` token; it is off only for the verbs
+ * whose free-text positional (a field value, an appended line) may legitimately start `--`.
+ * The one value that cannot be passed as a positional is a token spelled exactly like one
+ * of the verb's own flags.
  */
-function splitSwitches(tokens, switches) {
-  return [new Set(tokens.filter((t) => switches.includes(t))), tokens.filter((t) => !switches.includes(t))]
+function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, usage, strictFlags = true }) {
+  const sw = new Set()
+  const values = {}
+  const pos = []
+  const own = new Set([...switches, ...valued])
+  const fail = (msg) => {
+    console.error(`trddgrep: ${msg} — usage: ${usage}`)
+    process.exit(2)
+  }
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]
+    if (switches.includes(t)) {
+      sw.add(t)
+    } else if (valued.includes(t)) {
+      const v = tokens[i + 1]
+      if (v === undefined || own.has(v)) fail(`${t} needs a value`)
+      if (t in values) fail(`${t} given twice on \`${verb}\``)
+      values[t] = v
+      i++
+    } else if (strictFlags && t.startsWith('--')) {
+      fail(`unrecognised option ${t} on \`${verb}\``)
+    } else {
+      pos.push(t)
+    }
+  }
+  if (pos.length < positionals.length) fail(`\`${verb}\` is missing ${positionals.slice(pos.length).join(' ')}`)
+  if (pos.length > positionals.length) fail(`unrecognised argument(s) on \`${verb}\`: ${pos.slice(positionals.length).join(' ')}`)
+  return { switches: sw, values, positionals: pos }
 }
 
 // `--path <file>` — name a `fix` target by file path instead of id (TRDD-9JOCY2EJ).
@@ -207,7 +244,7 @@ if (found.rule === 'local-walk-up') {
 }
 const argv = rest
 const cmd = argv[0] ?? 'board'
-const arg = argv[1]
+// No `arg = argv[1]`: each verb reads its positionals through parseVerbArgs (TRDD-WADR21A3).
 
 // No write gate: writes target the caller's own project corpus (`<cwd>/design` or
 // `--design-dir`); the cwd gate was removed by USER ruling (TRDD-7KY62GNB) because the tools
@@ -512,12 +549,16 @@ function reportVanished() {
 // `case 'fix'` unreachable. That dead case is now DELETED; proven first by placing a throw as
 // its first statement and finding it never fired across 42 trddgrep tests and both CLI paths.
 if (cmd === 'fix') {
-  if (!arg && !pathVal) {
-    console.error('trddgrep: fix requires a target — `trddgrep fix <id>` or `trddgrep fix --path <file>`')
-    process.exit(2)
-  }
+  // A target is required: an id, or `--path <file>` (stripped globally above) — never both,
+  // so an id beside `--path` is an extra positional, refused rather than silently ignored.
+  const fx = parseVerbArgs('fix', argv.slice(1), {
+    switches: ['--dry-run'],
+    positionals: pathVal ? [] : ['<id>'],
+    usage: 'trddgrep fix <id> [--dry-run]  or  trddgrep fix --path <file> [--dry-run]',
+  })
+  const [fixId] = fx.positionals
   const { fixCorpus, lintCorpus, loadCorpus } = await import('../lib/trdd-doctor.ts')
-  const dryRun = argv.includes('--dry-run')
+  const dryRun = fx.switches.has('--dry-run')
   const { cards: allCards } = loadCorpus(designDir)
   let target
   if (pathVal) {
@@ -528,10 +569,10 @@ if (cmd === 'fix') {
       process.exit(1)
     }
   } else {
-    const wantId = normalizeTrddRef(arg ?? '')
+    const wantId = normalizeTrddRef(fixId)
     target = allCards.find((c) => c.id === wantId)
     if (!target) {
-      console.log(C.r(`\nno TRDD with id '${arg}' in either root\n`))
+      console.log(C.r(`\nno TRDD with id '${fixId}' in either root\n`))
       process.exit(1)
     }
   }
@@ -726,7 +767,7 @@ if (['why', 'unblocks', 'roots', 'show', 'board', 'next'].includes(cmd)) await l
 
 switch (cmd) {
   case 'why': {
-    const c = need(arg)
+    const c = need(parseVerbArgs('why', argv.slice(1), { positionals: ['<id>'], usage: 'trddgrep why <id>' }).positionals[0])
     console.log(`\n${fmt(c)}\n`)
     const open = openBlockers(c)
     if (open.length === 0) {
@@ -751,7 +792,7 @@ switch (cmd) {
   }
 
   case 'unblocks': {
-    const c = need(arg)
+    const c = need(parseVerbArgs('unblocks', argv.slice(1), { positionals: ['<id>'], usage: 'trddgrep unblocks <id>' }).positionals[0])
     const direct = cards.filter((x) => !done(x.id) && blockers(x).includes(c.id))
     console.log(`\n${fmt(c)}\n`)
     if (direct.length === 0) {
@@ -828,7 +869,7 @@ switch (cmd) {
   }
 
   case 'show': {
-    const c = need(arg)
+    const c = need(parseVerbArgs('show', argv.slice(1), { positionals: ['<id>'], usage: 'trddgrep show <id> [--porcelain] [--design-body | --no-design-body]' }).positionals[0])
     // Under a body-scope flag the BODY decides whether this card answers AT ALL, so it is
     // read before anything is printed — the porcelain record included. A card with no
     // design body is not a match for a design question, and exiting 1 is the answer the
@@ -1228,25 +1269,26 @@ switch (cmd) {
     // own — it writes only the exact lines the caller named. A caller that always
     // appends `--no-bump` to a mechanical repair (matching the sibling verbs) must
     // not have `edit` refuse it as an unrecognised option.
-    const editRest = argv.slice(2).filter((t) => t !== '--no-bump')
-    const { edits, rest: strayEdit } = parseEditFlags(editRest)
-    // `rest` used to be DISCARDED, so any token `parseEditFlags` did not recognise was
-    // silently dropped and the write proceeded anyway. trddgrep's own help advertises
-    // `--dry-run` for the sibling `fix` verb, so `trddgrep edit ID … --dry-run` performed
-    // a REAL locked write to a governance document and exited 0 — measured. A mutating
-    // verb must never ignore a token it does not understand.
-    if (strayEdit.length > 0) {
-      console.error(
-        `trddgrep: unrecognised option(s) on \`edit\`: ${strayEdit.join(' ')} — ` +
-          '`edit` performs a real locked write and has no --dry-run.',
-      )
-      process.exit(2)
-    }
+    // parseEditFlags runs FIRST, over everything after the verb, so it alone owns the
+    // repeating triple and a `--expect`/`--replace` VALUE can never be mistaken for the id
+    // or for `--no-bump`; what it leaves is the id plus any switch (TRDD-WADR21A3).
+    const { edits, rest: editRest } = parseEditFlags(argv.slice(1))
+    // Any other `--` token is refused by the shared parse. `rest` used to be DISCARDED, so
+    // any token `parseEditFlags` did not recognise was silently dropped and the write
+    // proceeded anyway. trddgrep's own help advertises `--dry-run` for the sibling `fix`
+    // verb, so `trddgrep edit ID … --dry-run` performed a REAL locked write to a governance
+    // document and exited 0 — measured. A mutating verb must never ignore a token it does
+    // not understand (`edit` has no --dry-run).
+    const [editId] = parseVerbArgs('edit', editRest, {
+      switches: ['--no-bump'],
+      positionals: ['<id>'],
+      usage: 'trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]',
+    }).positionals
     // designDir IS the TRDD corpus root (TRDD_KIND.corpusSubdir is ''), so the lock key
     // this computes is byte-identical to the one lib/trdd-store.ts's write verbs take —
     // pinned by a test, because two keys for one document is exactly the failure this
     // card exists to prevent.
-    await runPillarEdit(TRDD_KIND, designDir, arg, edits, palette(false), 'trddgrep')
+    await runPillarEdit(TRDD_KIND, designDir, editId, edits, palette(false), 'trddgrep')
     break
   }
 
@@ -1391,16 +1433,14 @@ switch (cmd) {
   // claimed a state it did not carry. A setter that INSERTS a missing field cannot
   // produce that shape.
   case 'set': {
-    const [setSw, [setId, field, value, ...setRest]] = splitSwitches(argv.slice(1), ['--no-bump'])
-    if (!setId || !field || value === undefined) {
-      console.error('trddgrep: `set` needs an id, a field and a value — `trddgrep set <id> <field> <value>`')
-      process.exit(2)
-    }
-    const noBump = setSw.has('--no-bump')
-    if (setRest.length > 0) {
-      console.error(`trddgrep: unrecognised argument(s) on \`set\`: ${setRest.join(' ')} — see \`trddgrep help\``)
-      process.exit(2)
-    }
+    const st = parseVerbArgs('set', argv.slice(1), {
+      switches: ['--no-bump'],
+      positionals: ['<id>', '<field>', '<value>'],
+      usage: 'trddgrep set <id> <field> <value> [--no-bump]',
+      strictFlags: false,
+    })
+    const [setId, field, value] = st.positionals
+    const noBump = st.switches.has('--no-bump')
     // Identity fields (ai-maestro#168) take the identity grammar on every NEW write: before
     // this, `set <id> assignee agent` wrote a free string into the field that confers owner
     // rights. Only the value being written is checked — legacy values already on cards stay
@@ -1439,21 +1479,19 @@ switch (cmd) {
   // line a `- [ ]` sits on. The line-number route is CAS-guarded and safe — what it is
   // not is honest about what is being addressed.
   case 'append': {
-    const [aSw, [aId, heading, text, ...aRest]] = splitSwitches(argv.slice(1), ['--no-bump', '--create'])
-    if (!aId || !heading || text === undefined) {
-      console.error('trddgrep: `append` needs an id, a section heading and a line — `trddgrep append <id> "## Approval log" "<text>"`')
-      process.exit(2)
-    }
-    const aNoBump = aSw.has('--no-bump')
+    const ap = parseVerbArgs('append', argv.slice(1), {
+      switches: ['--no-bump', '--create'],
+      positionals: ['<id>', '<heading>', '<line>'],
+      usage: 'trddgrep append <id> "## Approval log" "<text>" [--create] [--no-bump]',
+      strictFlags: false,
+    })
+    const [aId, heading, text] = ap.positionals
+    const aNoBump = ap.switches.has('--no-bump')
     // #167: an unmatched heading used to silently CREATE a new `## <heading>` section at
     // EOF — even on a frozen terminal card — which is how a typo'd or stale heading (e.g.
     // addressing `## ⏵ STATE — READ THIS FIRST ON RESUME` by its old plain name) produced a
     // duplicate section instead of an error. Default is now refuse; `--create` opts in.
-    const aCreate = aSw.has('--create')
-    if (aRest.length > 0) {
-      console.error(`trddgrep: unrecognised argument(s) on \`append\`: ${aRest.join(' ')} — see \`trddgrep help\``)
-      process.exit(2)
-    }
+    const aCreate = ap.switches.has('--create')
     const { appendTrddSection, isoLocal } = await import('../lib/trdd-store.ts')
     const res = await appendTrddSection(designDir, aId, heading, text, { iso: isoLocal().iso, bump: !aNoBump, create: aCreate })
     if (!res.ok) {
@@ -1470,18 +1508,20 @@ switch (cmd) {
   }
 
   case 'check-box': {
-    const [bSw, [bId, bOrdinal, ...bRest]] = splitSwitches(argv.slice(1), ['--uncheck', '--no-bump'])
+    const cb = parseVerbArgs('check-box', argv.slice(1), {
+      switches: ['--uncheck', '--no-bump'],
+      positionals: ['<id>', '<box number>'],
+      usage: 'trddgrep check-box <id> <1-based box number> [--uncheck] [--no-bump]',
+      strictFlags: false,
+    })
+    const [bId, bOrdinal] = cb.positionals
     const ordinal = Number(bOrdinal)
-    if (!bId || !Number.isInteger(ordinal) || ordinal < 1) {
+    if (!Number.isInteger(ordinal) || ordinal < 1) {
       console.error('trddgrep: `check-box` needs an id and a 1-based box number — `trddgrep check-box <id> 3 [--uncheck]`')
       process.exit(2)
     }
-    const uncheck = bSw.has('--uncheck')
-    const bNoBump = bSw.has('--no-bump')
-    if (bRest.length > 0) {
-      console.error(`trddgrep: unrecognised argument(s) on \`check-box\`: ${bRest.join(' ')} — see \`trddgrep help\``)
-      process.exit(2)
-    }
+    const uncheck = cb.switches.has('--uncheck')
+    const bNoBump = cb.switches.has('--no-bump')
     const { checkTrddBox, isoLocal } = await import('../lib/trdd-store.ts')
     const res = await checkTrddBox(designDir, bId, ordinal, { iso: isoLocal().iso, check: !uncheck, bump: !bNoBump })
     if (!res.ok) {
@@ -1506,37 +1546,25 @@ switch (cmd) {
   // verb is a dispatcher over them, keyed on `expectedZone` so the CLI and the linter
   // cannot disagree about where a column belongs. It writes no transition logic of its own.
   case 'move': {
-    const targetColumn = argv[2]
-    if (!arg || !targetColumn) {
-      console.error('trddgrep: `move` needs an id and a target column — `trddgrep move <id> <column>`')
-      process.exit(2)
-    }
-    let mvRest = argv.slice(3)
-    const takeMv = (name) => {
-      const i = mvRest.indexOf(name)
-      if (i < 0) return undefined
-      const v = mvRest[i + 1]
-      if (v === undefined) { console.error(`trddgrep: ${name} needs a value`); process.exit(2) }
-      mvRest = [...mvRest.slice(0, i), ...mvRest.slice(i + 2)]
-      return v
-    }
-    const approver = takeMv('--approver')
-    const reason = takeMv('--reason')
-    const supersededBy = takeMv('--superseded-by')
-    const clearBlocker = mvRest.includes('--clear-blocker')
-    mvRest = mvRest.filter((t) => t !== '--clear-blocker')
-    if (mvRest.length > 0) {
-      console.error(`trddgrep: unrecognised argument(s) on \`move\`: ${mvRest.join(' ')} — see \`trddgrep help\``)
-      process.exit(2)
-    }
+    const mv = parseVerbArgs('move', argv.slice(1), {
+      switches: ['--clear-blocker'],
+      valued: ['--approver', '--reason', '--superseded-by'],
+      positionals: ['<id>', '<column>'],
+      usage: 'trddgrep move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker]',
+    })
+    const [mvId, targetColumn] = mv.positionals
+    const approver = mv.values['--approver']
+    const reason = mv.values['--reason']
+    const supersededBy = mv.values['--superseded-by']
+    const clearBlocker = mv.switches.has('--clear-blocker')
 
     const { findTrdd, isoLocal, promoteTrdd, refuseTrdd, advanceColumn, archiveTrdd } =
       await import('../lib/trdd-store.ts')
     const { VALID_COLUMNS, expectedZone } = await import('../lib/trdd-vocabulary.ts')
 
-    const card = findTrdd(designDir, arg)
+    const card = findTrdd(designDir, mvId)
     if (!card) {
-      console.error(`trddgrep: no TRDD ${JSON.stringify(arg)} under ${designDir}`)
+      console.error(`trddgrep: no TRDD ${JSON.stringify(mvId)} under ${designDir}`)
       process.exit(1)
     }
     if (!VALID_COLUMNS.includes(targetColumn)) {
@@ -1652,30 +1680,18 @@ switch (cmd) {
   //                         with no session to check it against — refused. An agent
   //                         proves who it is with AID_AUTH, not by typing a name.
   case 'archive': {
-    const target = argv[1]
-    if (!target) {
-      console.error('trddgrep: `archive` needs an id or a file path — `trddgrep archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker]`')
-      process.exit(2)
-    }
-    const [arSw, arRest0] = splitSwitches(argv.slice(2), ['--clear-blocker'])
-    const clearBlocker = arSw.has('--clear-blocker')
-    let arRest = arRest0
-    const takeAr = (name) => {
-      const i = arRest.indexOf(name)
-      if (i < 0) return undefined
-      const v = arRest[i + 1]
-      if (v === undefined) { console.error(`trddgrep: ${name} needs a value`); process.exit(2) }
-      arRest = [...arRest.slice(0, i), ...arRest.slice(i + 2)]
-      return v
-    }
-    const approver = takeAr('--approver')
-    const asState = takeAr('--as')
-    const reason = takeAr('--reason')
-    const supersededBy = takeAr('--superseded-by')
-    if (arRest.length > 0) {
-      console.error(`trddgrep: unrecognised argument(s) on \`archive\`: ${arRest.join(' ')} — see \`trddgrep help\``)
-      process.exit(2)
-    }
+    const ar = parseVerbArgs('archive', argv.slice(1), {
+      switches: ['--clear-blocker'],
+      valued: ['--approver', '--as', '--reason', '--superseded-by'],
+      positionals: ['<TRDD-ID | file path>'],
+      usage: 'trddgrep archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker]',
+    })
+    const [target] = ar.positionals
+    const clearBlocker = ar.switches.has('--clear-blocker')
+    const approver = ar.values['--approver']
+    const asState = ar.values['--as']
+    const reason = ar.values['--reason']
+    const supersededBy = ar.values['--superseded-by']
 
     const { TRDD_ZONES, trddIdFromFilename, TRDD_KIND } = await import('../lib/pillar/kinds.ts')
     const { listTrddFiles, isoLocal, archiveTrdd, withTrddLock } = await import('../lib/trdd-store.ts')
