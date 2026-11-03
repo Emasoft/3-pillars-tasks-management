@@ -61,7 +61,8 @@ beforeEach(() => {
   fs.mkdirSync(path.join(T, '.aimaestro'))
   fs.mkdirSync(path.join(T, '.cache'))
 })
-afterEach(() => fs.rmSync(T, { recursive: true, force: true }))
+// WHY the guard: when beforeEach fails (no Node 22-25) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
+afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
 test('DD2 exit 128: a repository whose .git/HEAD is garbage builds the PROJECT index with one loud warning', () => {
   const bad = path.join(T, 'bad')
@@ -264,6 +265,75 @@ test('the LOCAL slug is the as-typed spelling, asserted against a literal slug f
   }
 })
 
+// The LOCAL slug as index-verify reports it (the folder name under ~/.claude/projects).
+const slugOfIndexPath = (out) => {
+  const m = out.match(/\/\.claude\/projects\/([^/]+)\/design\/local_scope_index_3ps\.db/)
+  assert.ok(m, out)
+  return m[1]
+}
+
+// typedProjectDir: a STALE CLAUDE_PROJECT_DIR (ENOENT: a removed folder; ENOTDIR: a path through a file) is a legal
+// "not this project" answer, so the slug stays the as-typed --design-dir project path. Literal slugs, as above.
+test('a stale CLAUDE_PROJECT_DIR (ENOENT, ENOTDIR) leaves the LOCAL slug at the as-typed project path', () => {
+  const base = `/tmp/c1stale-${process.pid}`
+  fs.rmSync(base, { recursive: true, force: true })
+  try {
+    const dd = path.join(base, 'proj', '.claude', 'local', 'design')
+    put(dd, 'STAL0001')
+    fs.writeFileSync(path.join(base, 'a-file'), '')
+    for (const stale of [path.join(base, 'gone'), path.join(base, 'a-file', 'x')]) {
+      const r = cli(['--design-dir', dd, 'index-verify'], { env: { CLAUDE_PROJECT_DIR: stale } })
+      assert.equal(r.status, 0, stale + r.stdout + r.stderr)
+      assert.equal(slugOfIndexPath(r.stdout), `-tmp-c1stale-${process.pid}-proj`, stale)
+    }
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true })
+  }
+})
+
+// typedProjectDir fails fast on any other resolve error. WHERE IT LANDS (traced 2026-11-03): only index-verify reaches the
+// in-tree LOCAL slug (resolveIndex returns not-a-corpus for that layout before indexFileFor, so tryIndex never sees it),
+// and both index-verify paths catch the throw and exit 2 with `trddgrep: <message>`. A board run is unaffected.
+test('a CLAUDE_PROJECT_DIR whose realpath fails with ELOOP: index-verify and index-verify --all exit 2 naming ELOOP; board is unaffected', () => {
+  const proj = path.join(T, 'proj')
+  const dd = path.join(proj, '.claude', 'local', 'design')
+  put(dd, 'LOOP0001')
+  fs.symlinkSync(path.join(T, 'loop-b'), path.join(T, 'loop-a'))
+  fs.symlinkSync(path.join(T, 'loop-a'), path.join(T, 'loop-b'))
+  const env = { CLAUDE_PROJECT_DIR: path.join(T, 'loop-a') }
+  for (const args of [['index-verify'], ['index-verify', '--all']]) {
+    const r = cli(['--design-dir', dd, ...args], { env })
+    assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    assert.match(r.stderr, /^trddgrep: ELOOP: too many symbolic links encountered/m, args.join(' '))
+  }
+  const b = cli(['--design-dir', dd, 'board'], { env })
+  assert.equal(b.status, 0, b.stdout + b.stderr)
+  assert.match(b.stdout, /LOOP0001/)
+  assert.doesNotMatch(b.stderr, /ELOOP/)
+})
+
+// CHARACTERIZATION (pending a decision, not a judgment), measured 2026-11-03: CLAUDE_PROJECT_DIR names an ANCESTOR of the
+// corpus project. The realpaths differ, so typedProjectDir keeps the found path: the slug is per-corpus (the inner project),
+// not the session's. Via --design-dir the found path is as typed (literal slug); from a cwd it is the kernel realpath (on
+// macOS /tmp is /private/tmp), whose slug here is the realpath with each / turned into - (every other character is alnum).
+test('characterization: a CLAUDE_PROJECT_DIR naming an ANCESTOR of the corpus project keeps the per-corpus slug', () => {
+  const base = `/tmp/c1anc-${process.pid}`
+  fs.rmSync(base, { recursive: true, force: true })
+  try {
+    put(path.join(base, 'Volumes', 'outer', 'inner', '.claude', 'local', 'design'), 'ANCS0001')
+    fs.symlinkSync(path.join(base, 'Volumes'), path.join(base, 'Code'))
+    const env = { CLAUDE_PROJECT_DIR: path.join(base, 'Code', 'outer') }
+    const typed = cli(['--design-dir', path.join(base, 'Code', 'outer', 'inner', '.claude', 'local', 'design'), 'index-verify'], { env })
+    assert.equal(typed.status, 0, typed.stdout + typed.stderr)
+    assert.equal(slugOfIndexPath(typed.stdout), `-tmp-c1anc-${process.pid}-Code-outer-inner`)
+    const session = cli(['index-verify'], { cwd: path.join(base, 'Code', 'outer', 'inner', '.claude', 'local'), env })
+    assert.equal(session.status, 0, session.stdout + session.stderr)
+    assert.equal(slugOfIndexPath(session.stdout), `${fs.realpathSync(base).split('/').join('-')}-Volumes-outer-inner`)
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true })
+  }
+})
+
 // CHARACTERIZATION (snapshot, not a judgment), measured 2026-11-03 when C1 shipped: the same PROJECT corpus opened via a
 // symlinked spelling (~/Code-like) and via its realpath (/Volumes-like). Normal case: one index file at the realpath
 // (env prints the realpath), and the file rows are rekeyed to whichever spelling opened it last (a rebuild of the rows,
@@ -308,6 +378,9 @@ test('alias characterization: ~/Code-like and /Volumes-like spellings, normal an
 
 // CHARACTERIZATION (DD2: the corpus test never gates the resolver prrdgrep and specgrep may share), measured 2026-11-03:
 // on a specs-only design/ both env verbs print the same lines with --design-dir and from the project cwd, write nothing.
+// PRE-C1 PROVENANCE (plan C1 done-when, 2026-11-03): the pre-C1 tree (git archive 1cd9282, built with its own scripts/build.mjs)
+// printed byte-identical stdout, stderr and exit codes to the C1 build for all four runs (prrdgrep/specgrep x flag/cwd) on this
+// fixture, same fake HOME and flags; the pinned lines below are therefore the pre-C1 output too.
 test('prrdgrep env and specgrep env on a specs-only design/: pinned output, nothing written', () => {
   const proj = path.join(T, 'proj')
   gitInit(proj)

@@ -46,7 +46,7 @@ export function indexFileFor(designDir: string, env: Partial<NodeJS.ProcessEnv> 
   // slug) and only fall back to the realpath when the as-typed spelling hides the layout behind a symlink.
   const found = localLayout(path.resolve(designDir)) ?? localLayout(corpusIdentity(designDir))
   if (!found) throw new Error(`not a LOCAL corpus layout: ${designDir}`)
-  const slugDir = found.slugDir ?? path.join(home, '.claude', 'projects', slugOf(typedProjectDir(found.projectDir, env)))
+  const slugDir = found.slugDir ?? localSlugDir(found.projectDir, env, home)
   return path.join(slugDir, 'design', LOCAL_INDEX_FILE)
 }
 
@@ -60,13 +60,22 @@ export function slugOf(p: string): string {
 }
 
 /**
+ * The ONE derivation of a project's LOCAL slug folder <home>/.claude/projects/<slug> (DD14, card box 44): slugOf of the
+ * AS-TYPED project path (typedProjectDir). WHY one function: the LOCAL index must sit beside the LOCAL wikimem `memory/`,
+ * so every caller that names this folder must slug the same input the same way; a second inline copy drifts.
+ */
+export function localSlugDir(projectDir: string, env: Partial<NodeJS.ProcessEnv> = process.env, home: string = os.homedir()): string {
+  return path.join(home, '.claude', 'projects', slugOf(typedProjectDir(projectDir, env)))
+}
+
+/**
  * The project path the in-tree LOCAL layout slugs (DD14: CLAUDE_PROJECT_DIR as typed, never process.cwd()).
  * WHY: a cwd-started run finds its design root from process.cwd(), which is a kernel realpath, so a session opened via
  * a symlinked spelling (~/Code -> /Volumes/...) would slug the realpath, while Claude Code and the janitor's LOCAL
  * memory (memory_scopes.py project_slug, fed by CLAUDE_PROJECT_DIR) slug the spelling the session was opened with;
  * measured 2026-11-03: the LOCAL index path named -private-tmp-... for a session opened as /tmp/.... So when
- * CLAUDE_PROJECT_DIR names the same directory (equal realpaths) its as-typed spelling wins; any other value, or one
- * that does not resolve, leaves the path as found.
+ * CLAUDE_PROJECT_DIR names the same directory (equal realpaths) its as-typed spelling wins; any other value, or a stale
+ * one (ENOENT/ENOTDIR), leaves the path as found; any other resolve error is rethrown.
  */
 export function typedProjectDir(found: string, env: Partial<NodeJS.ProcessEnv>): string {
   const typed = env.CLAUDE_PROJECT_DIR
@@ -74,8 +83,13 @@ export function typedProjectDir(found: string, env: Partial<NodeJS.ProcessEnv>):
   const t = path.resolve(typed)
   try {
     return fs.realpathSync(t) === fs.realpathSync(found) ? t : found
-  } catch {
-    return found
+  } catch (err) {
+    // WHY only these two codes: they mean CLAUDE_PROJECT_DIR is stale (a removed folder, or a path through a file), which
+    // is a legal "not this project" answer, so the path stays as found. Any other error (EACCES, ELOOP, EIO...) means the
+    // comparison could not be made at all; guessing "not the same" would silently pick a different slug folder, so fail fast.
+    const code = (err as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return found
+    throw err
   }
 }
 

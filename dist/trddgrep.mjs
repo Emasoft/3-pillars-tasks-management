@@ -7401,6 +7401,7 @@ __export(state_dir_exports, {
   USER_INDEX_FILE: () => USER_INDEX_FILE,
   indexFileFor: () => indexFileFor,
   localLayout: () => localLayout,
+  localSlugDir: () => localSlugDir,
   slugOf: () => slugOf,
   typedProjectDir: () => typedProjectDir
 });
@@ -7413,11 +7414,14 @@ function indexFileFor(designDir2, env = process.env, home = os3.homedir()) {
   if (scope === "project") return path9.join(corpusIdentity(designDir2), PROJECT_INDEX_FILE);
   const found2 = localLayout(path9.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2));
   if (!found2) throw new Error(`not a LOCAL corpus layout: ${designDir2}`);
-  const slugDir = found2.slugDir ?? path9.join(home, ".claude", "projects", slugOf(typedProjectDir(found2.projectDir, env)));
+  const slugDir = found2.slugDir ?? localSlugDir(found2.projectDir, env, home);
   return path9.join(slugDir, "design", LOCAL_INDEX_FILE);
 }
 function slugOf(p) {
   return p.replace(/[^A-Za-z0-9]/g, "-");
+}
+function localSlugDir(projectDir, env = process.env, home = os3.homedir()) {
+  return path9.join(home, ".claude", "projects", slugOf(typedProjectDir(projectDir, env)));
 }
 function typedProjectDir(found2, env) {
   const typed = env.CLAUDE_PROJECT_DIR;
@@ -7425,8 +7429,10 @@ function typedProjectDir(found2, env) {
   const t = path9.resolve(typed);
   try {
     return fs8.realpathSync(t) === fs8.realpathSync(found2) ? t : found2;
-  } catch {
-    return found2;
+  } catch (err) {
+    const code = err.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return found2;
+    throw err;
   }
 }
 function localLayout(p) {
