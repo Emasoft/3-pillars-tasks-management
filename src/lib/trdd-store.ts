@@ -28,9 +28,9 @@ import { execFileSync } from 'child_process'
 import { TRDD_KIND, TRDD_ZONES, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
 import { validateTrddFieldEdits } from './trdd-edit-guard'
-import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, isDefinitiveCard, isParkedByOtherForm, statusForZone } from './trdd-vocabulary'
+import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, isDefinitiveCard, isParkedByOtherForm, statusForZone } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, introducedViolations } from './pillar/trdd-candidate'
-import { acceptanceBoxes } from './trdd-body'
+import { acceptanceBoxes, countAcceptanceBoxes } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync } from './pillar/edit'
 
@@ -1136,7 +1136,8 @@ export function advanceColumn(
     approval?: { judge: string }
   },
 ): Promise<TrddResult> {
-  return withTrddLock(designDir, id, () => {
+  // async: the completion gate imports the graph lazily (see `completionGateRefusal`).
+  return withTrddLock(designDir, id, async () => {
   const trdd = findTrdd(designDir, id)
   if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
   // A proposals/ card may advance through THIS verb for exactly one transition —
@@ -1198,6 +1199,15 @@ export function advanceColumn(
       status: 409,
     }
   }
+  // THE COMPLETION GATE ON THE IN-PLACE ROUTE (TRDD-GCHCG10O). `complete` on a
+  // `release-via: publish|deploy` card stays in tasks/, so `move` reaches it HERE, never
+  // through `archiveTrdd` — and this verb gated nothing: `move <id> complete` exited 0 with
+  // open eht children and unchecked boxes, and only the post-hoc lint objected. Refused
+  // before any byte is written, so the card stays byte-identical. Only completion-claiming
+  // targets are gated; a move into human_review or a work column with open boxes or open
+  // children is routine and stays legal.
+  const completionRefusal = await completionGateRefusal(designDir, trdd, column)
+  if (completionRefusal) return { ok: false, status: 409, error: completionRefusal }
   // TRDD-1G8FBSKZ: entering `blocked` must be EARNED — 3P-KAN-06 makes `blocked-by`
   // non-empty <=> `column: blocked`, and the move-in side enforced nothing, so a
   // card could park with `blocked-by: []` and no restore point (measured: committed
@@ -1318,12 +1328,46 @@ export function advanceColumn(
 export type ArchiveState = 'complete' | 'completed' | 'cancelled' | 'superseded' | 'published' | 'live'
 
 /**
- * The archive states that assert the work was FINISHED, and so must prove it with a
- * complete acceptance checklist. `cancelled` and `superseded` are exempt, matching the
- * linter exactly: open boxes are what those columns MEAN, and demanding a finished
- * checklist from abandoned or overtaken work would make honest closure impossible.
+ * THE COMPLETION GATE — the write-side twin of lint's false-completion findings
+ * (TRDD-GCHCG10O). Returns the refusal message, or null when the card may land in `column`.
+ *
+ * Only a COMPLETION-CLAIMING column (`COMPLETION_CLAIMING_COLUMNS`: complete, completed,
+ * published, live) is gated. `cancelled` and `superseded` are exempt, matching the linter
+ * exactly: open boxes and open children are what those columns MEAN, and demanding a
+ * finished flock or checklist from abandoned or overtaken work would make honest closure
+ * impossible. Every working column is exempt too: work in flight has open boxes.
+ *
+ * Two halves, each the SAME predicate lint uses, never a second implementation:
+ *  - the flock: `openFlockChildren` from lib/trdd-graph.ts, over `toGraphNode` nodes, so
+ *    ref normalization, column resolution, the archived-child and recorded-successor
+ *    exemptions, and the missing-child rule (not counted here; lint reports it as
+ *    `childMissing`) are lint's own. The graph imports this module, so it is imported
+ *    LAZILY, at call time, to keep the cycle open.
+ *  - the checklist: `countAcceptanceBoxes` from lib/trdd-body.ts, the counter the doctor's
+ *    TERMINAL-WITHOUT-CHECKLIST / TERMINAL-WITH-OPEN-BOX rules read.
  */
-const CHECKLIST_GATED_STATES: ReadonlySet<string> = new Set(['complete', 'completed', 'published', 'live'])
+async function completionGateRefusal(designDir: string, trdd: ParsedTrdd, column: string): Promise<string | null> {
+  if (!COMPLETION_CLAIMING_COLUMNS.has(column)) return null
+  const { toGraphNode, openFlockChildren } = await import('./trdd-graph')
+  const parent = toGraphNode(trdd)
+  if (parent) {
+    const open = openFlockChildren(parent, (c) => {
+      const child = findTrdd(designDir, c)
+      return child ? toGraphNode(child) : null
+    })
+    if (open.length > 0) {
+      return `${trdd.id} has open npt/eht children: ${open.join(', ')} — moving it to '${column}' would claim a completion its flock has not reached (a parent cannot reach complete until every child is terminal). Finish or close the children first, or record the successor with superseded-by / supersedes`
+    }
+  }
+  const boxes = countAcceptanceBoxes(trdd.body ?? '')
+  if (boxes.total === 0) {
+    return `${trdd.id} has NO acceptance checklist, so moving it to '${column}' would record a completion that proves nothing: nothing states what the card promised or whether it delivered. Write the checklist first, then move it`
+  }
+  if (boxes.open > 0) {
+    return `${trdd.id} has ${boxes.open} of ${boxes.total} acceptance box(es) still unchecked — moving it to '${column}' would be a false completion. Either the work is not done, or an obsolete box must be struck through with its reason (never silently ticked)`
+  }
+  return null
+}
 
 
 /**
@@ -1735,30 +1779,14 @@ const stillOpen = refs.filter((ref) => {
   // lesson this repo learned the other way round when a per-call-site guard could not see
   // a compensation path that wrote through the same function.
   //
-  // The doctor is imported LAZILY because it imports this module: a top-level import
-  // would close the cycle, while a call-time one runs long after both are loaded. Only
-  // the body-grammar counter is taken from it.
+  // The gate itself is `completionGateRefusal` (TRDD-GCHCG10O), shared with `advanceColumn`
+  // so the archive route and the in-place route of `move` refuse the same cards; it also
+  // carries the npt/eht flock gate, the other half of what lint calls a false completion.
   //
   // Keyed on the FINAL column, not the request: a card archived as-is while `complete`
   // (release-via publish, so still in tasks/) still claims completion and must prove it.
-  if (CHECKLIST_GATED_STATES.has(finalColumn)) {
-    const { countAcceptanceBoxes } = await import('./trdd-doctor')
-    const boxes = countAcceptanceBoxes(trdd.body ?? '')
-    if (boxes.total === 0) {
-      return {
-        ok: false,
-        status: 409,
-        error: `${trdd.id} has NO acceptance checklist, so archiving it as '${finalColumn}' would record a completion that proves nothing: nothing states what the card promised or whether it delivered. Write the checklist first, then archive`,
-      }
-    }
-    if (boxes.open > 0) {
-      return {
-        ok: false,
-        status: 409,
-        error: `${trdd.id} has ${boxes.open} of ${boxes.total} acceptance box(es) still unchecked — archiving it as '${finalColumn}' would be a false completion. Either the work is not done, or an obsolete box must be struck through with its reason (never silently ticked)`,
-      }
-    }
-  }
+  const completionRefusal = await completionGateRefusal(designDir, trdd, finalColumn)
+  if (completionRefusal) return { ok: false, status: 409, error: completionRefusal }
   const { toPath: newPath, tracked } = moveZone(designDir, trdd, 'archived')
   // status: archived, written in the SAME edit that moves the card — before it becomes
   // archived and (per IND base step 12) frozen for good.

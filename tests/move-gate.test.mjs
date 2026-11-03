@@ -1,0 +1,179 @@
+// TRDD-GCHCG10O: `trddgrep move` into a completion-claiming column (complete, completed, published, live) refuses —
+// exit 2, card byte-identical — while an npt/eht child is open or an acceptance box is unticked. Before, `move <id>
+// complete` exited 0 straight from dev and only the post-hoc lint objected (GRAPH-FALSE-COMPLETE, TERMINAL-WITH-OPEN-BOX).
+// Both write routes are covered: release-via none (archiveTrdd, the card goes to archived/) and release-via publish
+// (advanceColumn, `complete` stays in tasks/). The flock half must agree with lint case for case, so one test runs the
+// same scenarios through `move` and through `lint --rule GRAPH-FALSE-COMPLETE` and asserts the two verdicts are equal.
+// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-25 => FAIL loudly, never skip.
+import { test, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
+const NODE = picked.stdout.trim()
+const PARENT = 'PPPP1111'
+let T, DD
+
+beforeEach(() => {
+  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  T = fs.mkdtempSync(path.join(os.tmpdir(), 'move-gate-'))
+  DD = path.join(T, 'proj', 'design')
+  for (const z of ['tasks', 'archived']) fs.mkdirSync(path.join(DD, z), { recursive: true })
+})
+// WHY the guard: when beforeEach fails (no Node 22-25) T is unset, and rmSync(undefined) would throw and mask it.
+afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
+
+const fileOf = (id, zone = 'tasks') => path.join(DD, zone, `TRDD-20261103_120000+0100-${id}-probe.md`)
+const list = (v = []) => `[${v.join(', ')}]`
+/** Write one card. `boxes` is a list of marks (' ' open, 'x' ticked); [] writes no checklist at all. */
+function card(id, o = {}) {
+  const { column = 'dev', zone = 'tasks', via = 'none', npt = [], eht = [], boxes = ['x'], supersedes, supersededBy, parent } = o
+  const lines = [
+    '---', `trdd-id: ${id}`, 'title: move gate probe', `column: ${column}`,
+    'created: 2026-11-03T12:00:00+0100', 'updated: 2026-11-03T12:00:00+0100',
+    'current-owner: main', 'assignee: main', 'task-type: feature', 'min-approval-requirement: none',
+    `release-via: ${via}`, `parent-trdd: ${parent ?? 'null'}`, `npt: ${list(npt)}`, `eht: ${list(eht)}`,
+    'blocked-by: []', 'implementation-commits: []', 'created-by: main',
+  ]
+  if (parent) lines.push('derived: true')
+  if (supersedes) lines.push(`supersedes: ${list(supersedes)}`)
+  if (supersededBy) lines.push(`superseded-by: ${list(supersededBy)}`)
+  lines.push('---', '', `# TRDD-${id} probe`, '')
+  if (boxes.length) lines.push('## Done when', ...boxes.map((m, i) => `- [${m}] item ${i + 1}`), '')
+  fs.writeFileSync(fileOf(id, zone), lines.join('\n'))
+}
+const child = (id, o = {}) => card(id, { parent: PARENT, ...o })
+function cli(args) {
+  const r = spawnSync(NODE, [DIST, '--design-dir', DD, ...args], { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
+  const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '')
+  return { ...r, stdout: strip(r.stdout), stderr: strip(r.stderr) }
+}
+const where = (id) => ['tasks', 'archived'].find((z) => fs.existsSync(fileOf(id, z)))
+const column = (id) => fs.readFileSync(fileOf(id, where(id)), 'utf8').match(/^column: (.*)$/m)[1]
+const moved = (r, label) => assert.equal(r.status, 0, `${label}: ${r.stdout}${r.stderr}`)
+/** A refusal: exit 2, the expected words on stderr, and the card byte-identical in the same folder. */
+function refused(args, words, label) {
+  const before = fs.readFileSync(fileOf(PARENT), 'utf8')
+  const r = cli(args)
+  assert.equal(r.status, 2, `${label}: ${r.stdout}${r.stderr}`)
+  for (const w of words) assert.ok(r.stderr.includes(w), `${label}: stderr lacks ${JSON.stringify(w)}: ${r.stderr}`)
+  assert.equal(where(PARENT), 'tasks', `${label}: the refused card left tasks/`)
+  assert.equal(fs.readFileSync(fileOf(PARENT), 'utf8'), before, `${label}: a refused move wrote`)
+}
+
+for (const via of ['none', 'publish']) {
+  const route = via === 'none' ? 'archive route' : 'in-place route'
+  // The archive route records an approver, so a corpus with no project-id needs one named; the in-place route does not.
+  const ap = via === 'none' ? ['--approver', 'user'] : []
+
+  test(`${route}: move to complete refuses while an eht or an npt child is open, naming it`, () => {
+    child('EEEE0001', { column: 'dev' })
+    child('NNNN0001', { column: 'testing' })
+    card(PARENT, { via, eht: ['EEEE0001'], npt: ['NNNN0001'] })
+    refused(['move', PARENT, 'complete', '--reason', 'probe', ...ap], ['open npt/eht children', 'EEEE0001', 'NNNN0001'], 'both open')
+    child('EEEE0001', { column: 'complete', zone: 'archived' })
+    fs.rmSync(fileOf('EEEE0001'))
+    refused(['move', PARENT, 'complete', ...ap], ['NNNN0001'], 'npt alone still open')
+  })
+
+  test(`${route}: move to complete refuses with an unticked box, and with no checklist at all`, () => {
+    card(PARENT, { via, boxes: ['x', ' '] })
+    refused(['move', PARENT, 'complete', ...ap], ['1 of 2 acceptance box(es) still unchecked'], 'open box')
+    card(PARENT, { via, boxes: [] })
+    refused(['move', PARENT, 'complete', ...ap], ['NO acceptance checklist'], 'no checklist')
+  })
+
+  test(`${route}: an archived child and a recorded successor do NOT block the move to complete`, () => {
+    // archived/ keeps the column the card had (D2): an archived `dev` child is history, not open work.
+    child('AAAA0001', { column: 'dev', zone: 'archived' })
+    card(PARENT, { via, eht: ['AAAA0001'] })
+    moved(cli(['move', PARENT, 'complete', ...ap]), 'archived child')
+  })
+
+  test(`${route}: a successor recorded by superseded-by on the parent, or by supersedes on the child, does not block`, () => {
+    child('SSSS0001', { column: 'dev' })
+    card(PARENT, { via, eht: ['SSSS0001'], supersededBy: ['SSSS0001'] })
+    moved(cli(['move', PARENT, 'complete', ...ap]), 'superseded-by on the parent')
+    for (const z of ['tasks', 'archived']) fs.rmSync(fileOf(PARENT, z), { force: true })
+    child('SSSS0001', { column: 'dev', supersedes: [PARENT] })
+    card(PARENT, { via, eht: ['SSSS0001'] })
+    moved(cli(['move', PARENT, 'complete', ...ap]), 'supersedes on the child')
+  })
+
+  test(`${route}: a parent whose children are all terminal moves to complete`, () => {
+    child('TTTT0001', { column: 'complete', zone: 'archived' })
+    child('TTTT0002', { column: 'superseded', zone: 'archived' })
+    child('TTTT0003', { column: 'live', zone: 'archived' })
+    card(PARENT, { via, npt: ['TTTT0001'], eht: ['TTTT0002', 'TTTT0003'] })
+    moved(cli(['move', PARENT, 'complete', ...ap]), 'all terminal')
+    assert.equal(column(PARENT), 'complete')
+    assert.equal(where(PARENT), via === 'none' ? 'archived' : 'tasks')
+  })
+}
+
+test('the gate binds only completion-claiming columns: work columns, superseded and cancelled stay legal with open boxes and open children', () => {
+  child('OOOO0001', { column: 'dev' })
+  card(PARENT, { eht: ['OOOO0001'], boxes: [' ', ' '] })
+  for (const col of ['testing', 'ai_review', 'human_review', 'dev']) {
+    moved(cli(['move', PARENT, col, '--reason', 'walk']), col)
+    assert.equal(column(PARENT), col)
+  }
+  moved(cli(['move', PARENT, 'superseded', '--superseded-by', 'OOOO0001', '--reason', 'replaced', '--approver', 'user']), 'superseded')
+  assert.equal(column(PARENT), 'superseded')
+  card('CCCC0001', { eht: ['OOOO0001'], boxes: [' '] })
+  moved(cli(['archive', 'CCCC0001', '--approver', 'user', '--as', 'cancelled']), 'archive --as cancelled')
+})
+
+test('the one-column walk dev -> testing -> ai_review -> human_review -> complete passes once the flock and checklist are done', () => {
+  child('WWWW0001', { column: 'complete', zone: 'archived' })
+  card(PARENT, { via: 'publish', eht: ['WWWW0001'], boxes: ['x', 'x'] })
+  for (const col of ['testing', 'ai_review', 'human_review', 'complete']) {
+    moved(cli(['move', PARENT, col]), col)
+    assert.equal(column(PARENT), col)
+  }
+})
+
+// PIN, not endorsement: src has NO column-transition matrix (no table, no next-column check anywhere in src/), so a
+// skip from dev straight to complete is not refused once both gates pass. The prose transition table in the TRDD
+// rule reference lists only ai_review|human_review -> complete; enforcing it is a separate decision (see the report).
+// If a matrix lands, this test is the one to flip.
+test('PIN: with no transition matrix in src, dev -> complete is accepted when the flock and checklist gates pass', () => {
+  card(PARENT, { via: 'publish', column: 'dev', boxes: ['x'] })
+  moved(cli(['move', PARENT, 'complete']), 'dev -> complete')
+  assert.equal(column(PARENT), 'complete')
+})
+
+test('move and lint agree on every flock case: the move refuses exactly where lint reports GRAPH-FALSE-COMPLETE', () => {
+  const scenarios = [
+    ['open eht child', () => child('XXXX0001', { column: 'dev' }), {}, true],
+    ['open npt child', () => child('XXXX0001', { column: 'blocked' }), { npt: ['XXXX0001'], eht: [] }, true],
+    ['archived dev child', () => child('XXXX0001', { column: 'dev', zone: 'archived' }), {}, false],
+    ['superseded-by successor', () => child('XXXX0001', { column: 'dev' }), { supersededBy: ['XXXX0001'] }, false],
+    ['supersedes successor', () => child('XXXX0001', { column: 'dev', supersedes: [PARENT] }), {}, false],
+    ['terminal child', () => child('XXXX0001', { column: 'complete', zone: 'archived' }), {}, false],
+    ['missing child', () => {}, {}, false],
+  ]
+  for (const [label, mkChild, extra, expectOpen] of scenarios) {
+    for (const z of ['tasks', 'archived']) {
+      for (const f of fs.readdirSync(path.join(DD, z))) fs.rmSync(path.join(DD, z, f))
+    }
+    mkChild()
+    // lint's view: the parent already sits in `complete` (release-via publish keeps it in tasks/, no zone noise).
+    card(PARENT, { via: 'publish', column: 'complete', eht: ['XXXX0001'], ...extra })
+    const lint = cli(['lint', '--rule', 'GRAPH-FALSE-COMPLETE'])
+    assert.ok(lint.status === 0 || lint.status === 1, `${label}: lint did not run: ${lint.stdout}${lint.stderr}`)
+    const lintFires = lint.status === 1
+    // move's view: the same parent, one step earlier.
+    card(PARENT, { via: 'publish', column: 'human_review', eht: ['XXXX0001'], ...extra })
+    const mv = cli(['move', PARENT, 'complete'])
+    assert.ok(mv.status === 0 || mv.status === 2, `${label}: ${mv.stdout}${mv.stderr}`)
+    assert.equal(lintFires, expectOpen, `${label}: lint ${lintFires ? 'fired' : 'stayed clean'}: ${lint.stdout}`)
+    assert.equal(mv.status === 2, expectOpen, `${label}: move ${mv.status === 2 ? 'refused' : 'accepted'}: ${mv.stderr}`)
+  }
+})

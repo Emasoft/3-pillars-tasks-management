@@ -358,6 +358,35 @@ export function toGraphNode(t: ParsedTrdd): TrddNode | null {
   }
 }
 
+
+/**
+ * The npt/eht children that hold a COMPLETION-CLAIMING parent open — the flock gate.
+ *
+ * ONE implementation, two callers (TRDD-GCHCG10O): the lint finding `falseComplete` in
+ * `checkTrddInvariants`, and the write verbs `advanceColumn`/`archiveTrdd` in
+ * lib/trdd-store.ts, which refuse the move the lint would report. Before, `move <id>
+ * complete` exited 0 with open eht children and only the post-hoc lint objected; a second
+ * copy of this filter in the store would have been free to drift from the lint.
+ *
+ * A child counts as open only when it RESOLVES (a missing child is the separate
+ * `childMissing` finding, not an open child), is still open (`isFlockChildOpen`: not
+ * archived, not terminal-done), and is not the parent's RECORDED SUCCESSOR
+ * (`isRecordedSuccessor`: `superseded-by:` on the parent or `supersedes:` on the child —
+ * the work continues there, so it is no hole the parent left).
+ */
+export function openFlockChildren(
+  parent: Pick<TrddNode, 'id' | 'npt' | 'eht' | 'supersededBy'>,
+  lookup: (id: string) => Pick<TrddNode, 'id' | 'column' | 'zone' | 'supersedes'> | null | undefined,
+): string[] {
+  return [...parent.npt, ...parent.eht].filter((c) => {
+    const k = lookup(c)
+    if (!k) return false
+    if (!isFlockChildOpen(k.column, k.zone)) return false
+    if (isRecordedSuccessor(parent.id, k.id, parent.supersededBy, k.supersedes)) return false
+    return true
+  })
+}
+
 /** Every frontmatter-bearing TRDD across all four zones. */
 export function loadTrddGraph(designDir: string): TrddNode[] {
   const nodes: TrddNode[] = []
@@ -475,16 +504,10 @@ export function checkTrddInvariants(nodes: TrddNode[]): TrddViolation[] {
     // it is a RECORDED SUCCESSOR of this parent (`superseded-by:` / `supersedes:`) — a
     // DIFFERENT line of work the parent knowingly handed over, not a hole it opened.
     if (COMPLETION_CLAIMING_COLUMNS.has(n.column)) {
-      const open = [...n.npt, ...n.eht].filter((c) => {
-        const k = byId.get(c)
-        if (!k) return false
-        if (!isFlockChildOpen(k.column, k.zone)) return false
-        // A RECORDED SUCCESSOR is not an unfinished child: the parent's own change is
-        // done and the work continues there. Read from the corpus's own supersession
-        // fields — `superseded-by:` on the parent, `supersedes:` on the child.
-        if (isRecordedSuccessor(n.id, k.id, n.supersededBy, k.supersedes)) return false
-        return true
-      })
+      // The predicate is `openFlockChildren` (below `toGraphNode`), SHARED with the write
+      // verbs in lib/trdd-store.ts (TRDD-GCHCG10O): `move` refuses the same parent this
+      // finding reports, so the two can never disagree about which child is open.
+      const open = openFlockChildren(n, (c) => byId.get(c))
       if (open.length) v.push({ kind: 'falseComplete', id: n.id, detail: `column=${n.column} with open children: ${open}` })
     }
     if (n.blockedBy.length || n.externalBlockers.length || n.decisionBlockers.length) {
