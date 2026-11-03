@@ -47,6 +47,8 @@ import {
   BLOCKER_FIELDS,
   V1_STATUS_TO_COLUMN,
   TERMINAL_DONE as GRAPH_TERMINAL_DONE,
+  VIOLATION_KINDS,
+  type ViolationKind,
 } from './trdd-graph'
 // BRACKET_COLUMNS / VALID_COLUMNS / isPipelineStateValue / WORKING_COLUMNS / AUTHORITY_RANK /
 // TIER_TO_REQUIREMENT moved to lib/trdd-vocabulary.ts (a LEAF module) so the write-time gate
@@ -84,7 +86,41 @@ export { BRACKET_COLUMNS, VALID_COLUMNS, isPipelineStateValue, WORKING_COLUMNS, 
  */
 export const TERMINAL_DONE: readonly string[] = [...GRAPH_TERMINAL_DONE]
 
-export type Severity = 'error' | 'warn'
+// Ascending rank: index = rank, so `--min-severity X` keeps findings whose index is >= X's.
+// A RUNTIME list (TRDD-HDJBEYKP) so `trddgrep --min-severity` validates against the same
+// values this type allows, rather than a second copy of them.
+export const SEVERITIES = ['warn', 'error'] as const
+export type Severity = (typeof SEVERITIES)[number]
+
+/** The two date fields every card must carry; each absence is its own `<FIELD>-MISSING` rule. */
+const REQUIRED_DATE_FIELDS = ['created', 'updated'] as const
+const dateMissingRule = (req: (typeof REQUIRED_DATE_FIELDS)[number]) => `${req.toUpperCase()}-MISSING`
+/** `danglingV1Slug` -> `GRAPH-DANGLING-V1-SLUG`: the one spelling of a graph kind as a lint rule code. */
+const graphRuleCode = (kind: ViolationKind) => `GRAPH-${kind.replace(/([A-Z])/g, '-$1').toUpperCase()}`
+
+/**
+ * EVERY rule code `lintCorpus` can emit — the single source of truth for `trddgrep --rule`
+ * (TRDD-HDJBEYKP: an unknown code used to filter out every finding and read as a clean
+ * corpus). `lintCorpus`'s `add()` throws on an unregistered code, so a new rule cannot ship
+ * without being listed here; the two computed families are derived from the same helpers
+ * their emission sites call, never re-typed.
+ */
+export const LINT_RULE_CODES: ReadonlySet<string> = new Set([
+  'UNPARSEABLE', 'ID-DUPLICATE', 'LEGACY-REFUSED-FOLDER', 'COLUMN-MISSING', 'COLUMN-UNKNOWN',
+  'STATUS-HOLDS-COLUMN-VALUE', 'STATUS-INVALID', 'STATUS-ZONE-MISMATCH', 'STATUS-MISSING',
+  'SCOPE-CONTRADICTS-PATH', 'CARD-STORED-OUTSIDE-CORPUS', 'DATE-NOT-LOCAL-OFFSET', 'BODY-STATE-CLAIM',
+  'DESIGN-BODY-DIVIDER-DUPLICATE', 'DESIGN-INCLUDED-MISMATCH', 'DESIGN-APPROVED-WITHOUT-INCLUDED',
+  'DESIGN-DRAFT-WITHOUT-INCLUDED', 'DESIGN-REVISION-BEFORE-DRAFT', 'APPROVAL-FIELD-CONFLICT',
+  'APPROVAL-TIER-DEPRECATED', 'META-MISSING', 'TITLE-MISSING', 'TITLE-COLON', 'ID-SHAPE', 'ZONE-MISMATCH',
+  'TERMINAL-WITHOUT-CHECKLIST', 'TERMINAL-WITH-OPEN-BOX', 'UPDATED-IN-THE-FUTURE', 'BLOCKED-WITHOUT-BLOCKER',
+  'BLOCKED-NO-RESTORE-POINT', 'BLOCKED-WITHOUT-PROBE', 'BLOCKER-PROBE-BAD-PREDICATE', 'BLOCKER-PROBE-NO-CANARY',
+  'BLOCKER-UNRESOLVED', 'BLOCKER-DECISION-PENDING', 'BLOCKER-RELEASED', 'ORDER-NPT-VIOLATED',
+  'DERIVED-FLAG-MISSING', 'MANDATE-UNKNOWN-AUTHORITY', 'MANDATE-FORGED', 'APPROVAL-INCONSISTENT',
+  'APPROVAL-NO-JUDGE', 'APPROVAL-NO-TOKEN', 'APPROVAL-UNAPPROVED-IN-WORK-ZONE', 'DANGLING-REF',
+  'GRAPH-BLOCKED-BY-DEFINITIVE', 'STALE-COLUMN',
+  ...REQUIRED_DATE_FIELDS.map(dateMissingRule),
+  ...VIOLATION_KINDS.map(graphRuleCode),
+])
 
 export interface Finding {
   rule: string
@@ -491,7 +527,13 @@ export function lintCorpus(designDir: string): DoctorReport {
   // every current and future `autofixable: true` site agrees with the fixer — a linter and
   // its --fix must never diverge on what they will touch.
   const archivedPaths = new Set(cards.filter((c) => c.zone === 'archived').map((c) => c.filePath))
-  const add = (f: Finding) => findings.push(archivedPaths.has(f.filePath) ? { ...f, autofixable: false } : f)
+  const add = (f: Finding) => {
+    // THE REGISTRY IS THE LAW (TRDD-HDJBEYKP): `trddgrep --rule` refuses any code not in
+    // LINT_RULE_CODES, so a code emitted here without being registered would be a finding no
+    // `--rule` query could ever select. Fail loudly at the producer instead of drifting.
+    if (!LINT_RULE_CODES.has(f.rule)) throw new Error(`lint emitted rule ${f.rule}, which is not in LINT_RULE_CODES — register it`)
+    findings.push(archivedPaths.has(f.filePath) ? { ...f, autofixable: false } : f)
+  }
   // Classified ONCE, from the walk root, never per card. A card found under this root
   // is in this corpus by construction, so per-file classification would ask a path-shape
   // question 659 times and get it wrong wherever a card's own path happens to carry a
@@ -1056,10 +1098,10 @@ export function lintCorpus(designDir: string): DoctorReport {
       })
     }
 
-    for (const req of ['created', 'updated']) {
+    for (const req of REQUIRED_DATE_FIELDS) {
       if (!fmHas(req)) {
         add({
-          rule: `${req.toUpperCase()}-MISSING`,
+          rule: dateMissingRule(req),
           severity: 'warn',
           id: c.id,
           filePath: c.filePath,
@@ -1670,7 +1712,7 @@ export function lintCorpus(designDir: string): DoctorReport {
     // forensic detector, never an ERROR that keeps the corpus red forever (same as G8).
     const onArchived = byId.get(id)?.[0]?.zone === 'archived'
     add({
-      rule: `GRAPH-${v.kind.replace(/([A-Z])/g, '-$1').toUpperCase()}`,
+      rule: graphRuleCode(v.kind),
       severity: GRAPH_WARN_KINDS.has(v.kind) || onArchived ? 'warn' : 'error',
       id,
       filePath: byId.get(id)?.[0]?.filePath ?? '?',

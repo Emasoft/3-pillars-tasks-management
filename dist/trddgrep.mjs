@@ -4996,6 +4996,7 @@ __export(trdd_graph_exports, {
   SHIPPED: () => SHIPPED,
   TERMINAL_DONE: () => TERMINAL_DONE,
   V1_STATUS_TO_COLUMN: () => V1_STATUS_TO_COLUMN,
+  VIOLATION_KINDS: () => VIOLATION_KINDS,
   checkTrddInvariants: () => checkTrddInvariants,
   classifyBlockerRef: () => classifyBlockerRef,
   decisionRefList: () => decisionRefList,
@@ -5256,12 +5257,33 @@ function migrationBacklog(nodes) {
   }
   return out;
 }
-var UUID_REMAINDER_RE, V1_DERIVED_SLUG_RE, EXTERNAL_ISSUE_RE, CROSS_PROJECT_RE, BLOCKER_FIELDS;
+var VIOLATION_KINDS, UUID_REMAINDER_RE, V1_DERIVED_SLUG_RE, EXTERNAL_ISSUE_RE, CROSS_PROJECT_RE, BLOCKER_FIELDS;
 var init_trdd_graph = __esm({
   "src/lib/trdd-graph.ts"() {
     init_trdd_store();
     init_trdd_vocabulary();
     init_trdd_vocabulary();
+    VIOLATION_KINDS = [
+      "depth1",
+      "parentIsDerived",
+      "unclaimed",
+      "twoParents",
+      "cycle",
+      "kindMismatch",
+      "parentMismatch",
+      "childMissing",
+      "danglingV1Slug",
+      "childDerivedFalse",
+      "falseComplete",
+      "orderCycle",
+      "blockedNotBlocked",
+      "danglingBlocker",
+      "unknownBlocker",
+      "externalBlocker",
+      "crossProjectBlocker",
+      "decisionBlocker",
+      "malformedDecisionBlocker"
+    ];
     UUID_REMAINDER_RE = /^-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     V1_DERIVED_SLUG_RE = /^[0-9A-F]{8}-(?:NPT|EHT)-/;
     EXTERNAL_ISSUE_RE = /^gh:[^\s#]+#\d+$/i;
@@ -5277,8 +5299,10 @@ __export(trdd_doctor_exports, {
   BLOCKER_HOLDS_IF_RE: () => BLOCKER_HOLDS_IF_RE,
   BRACKET_COLUMNS: () => BRACKET_COLUMNS,
   CHECKLIST_GATE_SINCE: () => CHECKLIST_GATE_SINCE,
+  LINT_RULE_CODES: () => LINT_RULE_CODES,
   PROBE_GATE_SINCE: () => PROBE_GATE_SINCE,
   REFERENCE_CONSISTENCY_RULES: () => REFERENCE_CONSISTENCY_RULES,
+  SEVERITIES: () => SEVERITIES,
   TERMINAL_DONE: () => TERMINAL_DONE2,
   TIER_TO_REQUIREMENT: () => TIER_TO_REQUIREMENT,
   VALID_COLUMNS: () => VALID_COLUMNS,
@@ -5381,7 +5405,10 @@ function lintCorpus(designDir2) {
   const { cards: cards2, unparsed, nodes } = loadCorpus(designDir2);
   const findings = [];
   const archivedPaths = new Set(cards2.filter((c) => c.zone === "archived").map((c) => c.filePath));
-  const add = (f) => findings.push(archivedPaths.has(f.filePath) ? { ...f, autofixable: false } : f);
+  const add = (f) => {
+    if (!LINT_RULE_CODES.has(f.rule)) throw new Error(`lint emitted rule ${f.rule}, which is not in LINT_RULE_CODES \u2014 register it`);
+    findings.push(archivedPaths.has(f.filePath) ? { ...f, autofixable: false } : f);
+  };
   const corpusScope = scopeOfDesignDir(designDir2);
   const corpusRealRoot = corpusIdentity(designDir2);
   for (const file of unparsed) {
@@ -5738,10 +5765,10 @@ function lintCorpus(designDir2) {
         autofixable: true
       });
     }
-    for (const req of ["created", "updated"]) {
+    for (const req of REQUIRED_DATE_FIELDS) {
       if (!fmHas(req)) {
         add({
-          rule: `${req.toUpperCase()}-MISSING`,
+          rule: dateMissingRule(req),
           severity: "warn",
           id: c.id,
           filePath: c.filePath,
@@ -6072,7 +6099,7 @@ function lintCorpus(designDir2) {
     const id = normalizeTrddRef(v.id);
     const onArchived = byId2.get(id)?.[0]?.zone === "archived";
     add({
-      rule: `GRAPH-${v.kind.replace(/([A-Z])/g, "-$1").toUpperCase()}`,
+      rule: graphRuleCode(v.kind),
       severity: GRAPH_WARN_KINDS.has(v.kind) || onArchived ? "warn" : "error",
       id,
       filePath: byId2.get(id)?.[0]?.filePath ?? "?",
@@ -6357,7 +6384,7 @@ updated: ${stamp}`);
   }
   return results;
 }
-var TERMINAL_DONE2, CHECKLIST_GATE_SINCE, PROBE_GATE_SINCE, BLOCKER_HOLDS_IF_RE, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
+var TERMINAL_DONE2, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, PROBE_GATE_SINCE, BLOCKER_HOLDS_IF_RE, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
 var init_trdd_doctor = __esm({
   "src/lib/trdd-doctor.ts"() {
     init_trdd_body();
@@ -6368,6 +6395,61 @@ var init_trdd_doctor = __esm({
     init_kinds();
     init_corpus_identity();
     TERMINAL_DONE2 = [...TERMINAL_DONE];
+    SEVERITIES = ["warn", "error"];
+    REQUIRED_DATE_FIELDS = ["created", "updated"];
+    dateMissingRule = (req) => `${req.toUpperCase()}-MISSING`;
+    graphRuleCode = (kind) => `GRAPH-${kind.replace(/([A-Z])/g, "-$1").toUpperCase()}`;
+    LINT_RULE_CODES = /* @__PURE__ */ new Set([
+      "UNPARSEABLE",
+      "ID-DUPLICATE",
+      "LEGACY-REFUSED-FOLDER",
+      "COLUMN-MISSING",
+      "COLUMN-UNKNOWN",
+      "STATUS-HOLDS-COLUMN-VALUE",
+      "STATUS-INVALID",
+      "STATUS-ZONE-MISMATCH",
+      "STATUS-MISSING",
+      "SCOPE-CONTRADICTS-PATH",
+      "CARD-STORED-OUTSIDE-CORPUS",
+      "DATE-NOT-LOCAL-OFFSET",
+      "BODY-STATE-CLAIM",
+      "DESIGN-BODY-DIVIDER-DUPLICATE",
+      "DESIGN-INCLUDED-MISMATCH",
+      "DESIGN-APPROVED-WITHOUT-INCLUDED",
+      "DESIGN-DRAFT-WITHOUT-INCLUDED",
+      "DESIGN-REVISION-BEFORE-DRAFT",
+      "APPROVAL-FIELD-CONFLICT",
+      "APPROVAL-TIER-DEPRECATED",
+      "META-MISSING",
+      "TITLE-MISSING",
+      "TITLE-COLON",
+      "ID-SHAPE",
+      "ZONE-MISMATCH",
+      "TERMINAL-WITHOUT-CHECKLIST",
+      "TERMINAL-WITH-OPEN-BOX",
+      "UPDATED-IN-THE-FUTURE",
+      "BLOCKED-WITHOUT-BLOCKER",
+      "BLOCKED-NO-RESTORE-POINT",
+      "BLOCKED-WITHOUT-PROBE",
+      "BLOCKER-PROBE-BAD-PREDICATE",
+      "BLOCKER-PROBE-NO-CANARY",
+      "BLOCKER-UNRESOLVED",
+      "BLOCKER-DECISION-PENDING",
+      "BLOCKER-RELEASED",
+      "ORDER-NPT-VIOLATED",
+      "DERIVED-FLAG-MISSING",
+      "MANDATE-UNKNOWN-AUTHORITY",
+      "MANDATE-FORGED",
+      "APPROVAL-INCONSISTENT",
+      "APPROVAL-NO-JUDGE",
+      "APPROVAL-NO-TOKEN",
+      "APPROVAL-UNAPPROVED-IN-WORK-ZONE",
+      "DANGLING-REF",
+      "GRAPH-BLOCKED-BY-DEFINITIVE",
+      "STALE-COLUMN",
+      ...REQUIRED_DATE_FIELDS.map(dateMissingRule),
+      ...VIOLATION_KINDS.map(graphRuleCode)
+    ]);
     CHECKLIST_GATE_SINCE = "2026-07-31";
     PROBE_GATE_SINCE = "2026-08-27";
     BLOCKER_HOLDS_IF_RE = /^(exit-0|exit-nonzero|match:\S.*|not-match:\S.*)$/;
@@ -15628,18 +15710,33 @@ if (!Number.isInteger(limit) || limit < 0) {
 }
 var capped = (list) => limit === 0 ? list : list.slice(0, limit);
 var droppedNote = (list, hint) => limit > 0 && list.length > limit ? `  ${C.y(`\u2026 +${list.length - limit} more not shown`)} ${C.d(hint)}` : null;
-var SEVERITY_RANK = { warn: 0, error: 1 };
-if (minSeverityVal !== void 0 && !(minSeverityVal in SEVERITY_RANK)) {
-  console.error(`trddgrep: --min-severity takes warn|error, not ${JSON.stringify(minSeverityVal)}`);
-  process2.exit(2);
+var ruleFilter = null;
+var filterFindings = (findings) => findings;
+if (minSeverityVal !== void 0 || ruleVal !== void 0) {
+  const { SEVERITIES: SEVERITIES2, LINT_RULE_CODES: LINT_RULE_CODES2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
+  const severityRank = Object.fromEntries(SEVERITIES2.map((s, i) => [s, i]));
+  if (minSeverityVal !== void 0 && !Object.hasOwn(severityRank, minSeverityVal)) {
+    console.error(`trddgrep: --min-severity takes ${SEVERITIES2.join("|")}, not ${JSON.stringify(minSeverityVal)}`);
+    process2.exit(2);
+  }
+  const minSeverityRank = minSeverityVal === void 0 ? 0 : severityRank[minSeverityVal];
+  if (ruleVal !== void 0) {
+    const entries = ruleVal.split(",").map((s) => s.trim());
+    if (entries.some((s) => s === "")) {
+      console.error(`trddgrep: --rule takes a comma list of rule codes with no empty entry, not ${JSON.stringify(ruleVal)}`);
+      process2.exit(2);
+    }
+    const unknown = entries.filter((s) => !LINT_RULE_CODES2.has(s));
+    if (unknown.length > 0) {
+      console.error(
+        `trddgrep: --rule: unknown rule code(s) ${unknown.join(", ")} \u2014 valid codes (LINT_RULE_CODES in lib/trdd-doctor.ts): ` + [...LINT_RULE_CODES2].sort().join(", ")
+      );
+      process2.exit(2);
+    }
+    ruleFilter = new Set(entries);
+  }
+  filterFindings = (findings) => findings.filter((f) => severityRank[f.severity] >= minSeverityRank && (!ruleFilter || ruleFilter.has(f.rule)));
 }
-var minSeverityRank = minSeverityVal === void 0 ? SEVERITY_RANK.warn : SEVERITY_RANK[minSeverityVal];
-var ruleFilter = ruleVal === void 0 ? null : new Set(ruleVal.split(",").map((s) => s.trim()).filter(Boolean));
-if (ruleFilter && ruleFilter.size === 0) {
-  console.error(`trddgrep: --rule needs at least one rule code`);
-  process2.exit(2);
-}
-var filterFindings = (findings) => findings.filter((f) => SEVERITY_RANK[f.severity] >= minSeverityRank && (!ruleFilter || ruleFilter.has(f.rule)));
 if (cmd === "help" || cmd === "--help" || cmd === "-h") {
   try {
     assertDesignDir2(designDir);

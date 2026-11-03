@@ -329,20 +329,49 @@ const droppedNote = (list, hint) =>
 // occurrence of a name out of argv (see its own comment above on why flags are stripped
 // structurally), so a repeated `--rule` would silently keep only the LAST one — worse than
 // not supporting repetition at all. A comma list needs no second mechanism.
-const SEVERITY_RANK = { warn: 0, error: 1 }
-if (minSeverityVal !== undefined && !(minSeverityVal in SEVERITY_RANK)) {
-  console.error(`trddgrep: --min-severity takes warn|error, not ${JSON.stringify(minSeverityVal)}`)
-  process.exit(2)
+//
+// VALIDATE AGAINST THE REGISTRY, never against a copy and never with `in` (TRDD-HDJBEYKP).
+// The old check was `minSeverityVal in SEVERITY_RANK`, and `in` walks the prototype chain:
+// `--min-severity toString` (or `constructor`, `__proto__`) passed, its "rank" was a function,
+// every `>=` came out false, and `lint` printed "no findings match the filter" and exited 0 on
+// a corpus carrying an error. `--rule NO-SUCH-RULE` did the same by matching nothing. A typo
+// must be a could-not-run (2), never a clean verdict. So: `Object.hasOwn` on a rank map built
+// from `SEVERITIES`, and every `--rule` entry checked against `LINT_RULE_CODES` — both exported
+// by lib/trdd-doctor.ts, the module whose `lintCorpus` emits the findings (its `add()` refuses
+// an unregistered code, so the set cannot drift from what lint emits). Matching is exact and
+// case-sensitive (`ERROR`, `title-colon` are refused with the valid spellings listed), and an
+// EMPTY entry (`--rule ""`, `A,,B`, `A,`) is refused rather than dropped: a dropped entry is
+// a code the caller meant to type and did not, silently narrowing the question.
+let ruleFilter = null
+let filterFindings = (findings) => findings
+if (minSeverityVal !== undefined || ruleVal !== undefined) {
+  const { SEVERITIES, LINT_RULE_CODES } = await import('../lib/trdd-doctor.ts')
+  const severityRank = Object.fromEntries(SEVERITIES.map((s, i) => [s, i]))
+  if (minSeverityVal !== undefined && !Object.hasOwn(severityRank, minSeverityVal)) {
+    console.error(`trddgrep: --min-severity takes ${SEVERITIES.join('|')}, not ${JSON.stringify(minSeverityVal)}`)
+    process.exit(2)
+  }
+  const minSeverityRank = minSeverityVal === undefined ? 0 : severityRank[minSeverityVal]
+  if (ruleVal !== undefined) {
+    const entries = ruleVal.split(',').map((s) => s.trim())
+    if (entries.some((s) => s === '')) {
+      console.error(`trddgrep: --rule takes a comma list of rule codes with no empty entry, not ${JSON.stringify(ruleVal)}`)
+      process.exit(2)
+    }
+    const unknown = entries.filter((s) => !LINT_RULE_CODES.has(s))
+    if (unknown.length > 0) {
+      console.error(
+        `trddgrep: --rule: unknown rule code(s) ${unknown.join(', ')} — valid codes (LINT_RULE_CODES in lib/trdd-doctor.ts): ` +
+          [...LINT_RULE_CODES].sort().join(', '),
+      )
+      process.exit(2)
+    }
+    ruleFilter = new Set(entries)
+  }
+  /** Findings this run is willing to SHOW — the corpus itself is never narrowed. */
+  filterFindings = (findings) =>
+    findings.filter((f) => severityRank[f.severity] >= minSeverityRank && (!ruleFilter || ruleFilter.has(f.rule)))
 }
-const minSeverityRank = minSeverityVal === undefined ? SEVERITY_RANK.warn : SEVERITY_RANK[minSeverityVal]
-const ruleFilter = ruleVal === undefined ? null : new Set(ruleVal.split(',').map((s) => s.trim()).filter(Boolean))
-if (ruleFilter && ruleFilter.size === 0) {
-  console.error(`trddgrep: --rule needs at least one rule code`)
-  process.exit(2)
-}
-/** Findings this run is willing to SHOW — the corpus itself is never narrowed. */
-const filterFindings = (findings) =>
-  findings.filter((f) => SEVERITY_RANK[f.severity] >= minSeverityRank && (!ruleFilter || ruleFilter.has(f.rule)))
 
 // Issue 159: help/--help/-h must work with no design/ corpus present. Probe the corpus
 // ourselves before the unconditional gate below; on failure print a short banner and exit 0

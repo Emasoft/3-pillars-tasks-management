@@ -89,26 +89,32 @@ export interface TrddNode {
   supersededBy: string[]
 }
 
-export type ViolationKind =
-  | 'depth1'
-  | 'parentIsDerived'
-  | 'unclaimed'
-  | 'twoParents'
-  | 'cycle'
-  | 'kindMismatch'
-  | 'parentMismatch'
-  | 'childMissing'
-  | 'danglingV1Slug'
-  | 'childDerivedFalse'
-  | 'falseComplete'
-  | 'orderCycle'
-  | 'blockedNotBlocked'
-  | 'danglingBlocker'
-  | 'unknownBlocker'
-  | 'externalBlocker'
-  | 'crossProjectBlocker'
-  | 'decisionBlocker'
-  | 'malformedDecisionBlocker'
+// A RUNTIME list, with the type derived from it (TRDD-HDJBEYKP): the lint's GRAPH-* rule codes
+// are computed from these kinds, and `trddgrep --rule` validates against that computed set.
+// A type-only union is erased at runtime, so a second hand-typed copy of the codes was the
+// only alternative — and a copy drifts the day a kind is added here.
+export const VIOLATION_KINDS = [
+  'depth1',
+  'parentIsDerived',
+  'unclaimed',
+  'twoParents',
+  'cycle',
+  'kindMismatch',
+  'parentMismatch',
+  'childMissing',
+  'danglingV1Slug',
+  'childDerivedFalse',
+  'falseComplete',
+  'orderCycle',
+  'blockedNotBlocked',
+  'danglingBlocker',
+  'unknownBlocker',
+  'externalBlocker',
+  'crossProjectBlocker',
+  'decisionBlocker',
+  'malformedDecisionBlocker',
+] as const
+export type ViolationKind = (typeof VIOLATION_KINDS)[number]
 
 export interface TrddViolation {
   kind: ViolationKind
