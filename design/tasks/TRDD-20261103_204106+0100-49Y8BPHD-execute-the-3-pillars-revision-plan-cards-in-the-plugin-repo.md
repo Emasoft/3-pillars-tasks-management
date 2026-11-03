@@ -4,7 +4,7 @@ title: Execute the 3-pillars revision-plan cards in the plugin repo (ledger)
 column: dev
 status: tasked
 created: 2026-11-03T20:41:06+0100
-updated: 2026-11-03T23:55:06+0100
+updated: 2026-11-04T00:23:41+0100
 current-owner: user
 created-by: user
 task-type: feature
@@ -103,6 +103,7 @@ NEXT ACTION: USER directives 2026-11-03, verbatim: "fix all the tools issues." t
 - The batch-10 worker issued an unintended edit WADR21A3 --at-line 1 --expect x --replace x (exit not recorded); line 1 is ---, and git show 2cbc6c9 shows only the intended WADR21A3 lines changed (orchestrator check), so no change landed and the guard presumably refused it.
 - The installed prrdgrep is the ai-maestro copy (lib/pillar/cli.ts): it keeps the fold-into-last-rule bug, has no init and no move gate until the supervising session mirrors 1fa9a2a, 9ad0aa8 and the init commit, or this plugin is published and installed.
 - USER decisions open (2026-11-03): (1) the exception, written into the janitor PRRD rule text per the USER directive, to G12.1 "file the missing verb and stop" when prrdgrep has no init (golden, so the USER confirms); (2) which plugin ships the 3-pillars rules (janitor rules/, or a rules/ folder plus SessionStart copy in this plugin), since governance-trdd-kanban.md does not fit the janitor 53,700-byte rules cap; (3) whether to release the janitor branch after this plugin publish; (4) the PRRD never-reuse high-water mark.
+- 2026-11-04: the active work is TRDD-53GAE0MO (move every 3-pillars asset into this plugin, USER directive) and its plan design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md, which waits for the USER decisions D1-D6; the queue in NEXT ACTION resumes after it, or in parallel where a card does not touch the files the migration changes.
 
 ## Approval log
 
