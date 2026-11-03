@@ -4,7 +4,7 @@ title: Execute the 3-pillars revision-plan cards in the plugin repo (ledger)
 column: dev
 status: tasked
 created: 2026-11-03T20:41:06+0100
-updated: 2026-11-03T22:50:48+0100
+updated: 2026-11-03T22:57:07+0100
 current-owner: user
 created-by: user
 task-type: feature
@@ -39,7 +39,7 @@ Order (session decision 2026-11-03, advisor-reviewed): copy plan 0.2.13 into des
 
 Baseline at 215246d (measured 2026-11-03): 37 of 37 tests pass (node --test under the Node 22 picked by scripts/find-node.sh, npm test not run); typecheck exits 0 against a 27-error baseline (all type imports of 8 type modules never lifted from ai-maestro: json-patch, ledger, team, host, user, agent-auth, amp, marketplace; hosts-config.ts:14 is a plain import used only as types, the rest are import type); dist/ is byte-identical to a fresh build of src/; all 64 src files are in the bundle closure.
 
-NEXT ACTION: FVGJ5Q3D (set title stages a rename), then 76GAIRQV and the T6 search card (both decisions), B2 KHR08EBL, B5 60F1KFYY, C10 with B7 YEQ6XT3E. C1: propose ai_review to the supervisor (unchanged evidence and caveats, see the C1 rows). Waiting for the USER in human_review: B1 HDJBEYKP, 39L1CR6B, WADR21A3.
+NEXT ACTION: GCHCG10O (move into complete is not refused with open eht children or unticked boxes), then FVGJ5Q3D (set title stages a rename), then the decision cards 76GAIRQV (edit does not bump updated:) and D70AP7A0 (two-word search), B2 KHR08EBL, B5 60F1KFYY, C10 with B7 YEQ6XT3E. C1: propose ai_review to the supervisor (evidence and caveats in the C1 rows). Waiting for the USER in human_review: B1 HDJBEYKP, 39L1CR6B, WADR21A3 (WADR21A3 must not move to complete while its eht 4A7C2Z8B and 6FV4PY3I are open; the CLI does not refuse it).
 
 ## Card ledger
 
@@ -100,6 +100,7 @@ NEXT ACTION: FVGJ5Q3D (set title stages a rename), then 76GAIRQV and the T6 sear
 - ee1afd2 message overclaims: "88 -> 116 in the suite" credits 28 tests to it; the suite was 100 at 0fff3dc, so ee1afd2 adds 16; the edit #2 test listed in it came with cb6a744. msg19 (d397f3b) states the batch-7 worker results (no exit 2, lint 0) as fact; lint 0 was re-run by the orchestrator, the no-exit-2 claim is the worker report.
 - B12 was assigned to 39L1CR6B in the ledger only (25d772a), after B1-B11 were minted; the card title carries no label. The 25d772a subject cites only TRDD-49Y8BPHD although it moves 39L1CR6B and mints 76GAIRQV.
 - 1015439 review checks (2026-11-03, orchestrator): next --limit 3 and lint --rule GRAPH-CYCLE --min-severity error exit 0, so valued flags are not counted as extra; in pillar/cli.ts --limit is taken before parseEditFlags and the arity check runs on what is left (read), so specgrep and prrdgrep --limit are not counted either (prrdgrep not run: no PRRD fixture); trddgrep lint --help, lint -h and index-verify --help now exit 2 with the usage line where d397f3b ran the verb (exit 0); specgrep list --help exited 2 before and after. The KNOWN_FLAGS comments on --help and -h in trddgrep.mjs are stale after 1015439. Scripted-caller sweep for prrdgrep and specgrep in the janitor and ai-maestro: comments only. msg21 states the two-word-search measurement (a worker run) as fact.
+- The batch-10 worker issued an unintended edit WADR21A3 --at-line 1 --expect x --replace x (exit not recorded); line 1 is ---, and git show 2cbc6c9 shows only the intended WADR21A3 lines changed (orchestrator check), so no change landed and the guard presumably refused it.
 
 ## Approval log
 
@@ -120,4 +121,4 @@ NEXT ACTION: FVGJ5Q3D (set title stages a rename), then 76GAIRQV and the T6 sear
 
 ## Work order
 
-- After C1: B4 WADR21A3 (before C5 and C7 add flags), FVGJ5Q3D, 76GAIRQV, D70AP7A0, B2 KHR08EBL, B5 60F1KFYY (before C7 freezes the board baseline), C10 with B7 YEQ6XT3E (same function), C3, C5, C7, C6, C8; B3 and B6 anywhere; D4 HGBAMGGS then the checkJs card; B8 and B10 parked on a decision; B11 alongside. C1 two-spellings probe passed for the symlink cases (ea46af3).
+- After C1: B4 WADR21A3 (before C5 and C7 add flags), GCHCG10O (move to complete not refused; a write-gate hole, so first), FVGJ5Q3D, 76GAIRQV, D70AP7A0, B2 KHR08EBL, B5 60F1KFYY (before C7 freezes the board baseline), C10 with B7 YEQ6XT3E (same function), C3, C5, C7, C6, C8; B3 and B6 anywhere; D4 HGBAMGGS then the checkJs card; B8 and B10 parked on a decision; B11 alongside. C1 two-spellings probe passed for the symlink cases (ea46af3).

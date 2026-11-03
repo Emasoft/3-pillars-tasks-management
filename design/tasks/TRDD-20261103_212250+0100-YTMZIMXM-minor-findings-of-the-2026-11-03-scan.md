@@ -4,7 +4,7 @@ title: minor findings of the 2026-11-03 scan
 column: todo
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-03T22:02:26+0100
+updated: 2026-11-03T22:56:02+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -41,6 +41,7 @@ Each box: fixed with a test, or closed with a reason.
 - [ ] json-io.ts:307 keepBackup stamps stop at the minute while the comment at :309 says second-precision; with more than 10 backups in a minute pruning can drop a newer one (reachable via updateJson from pillar/registry.ts:86) (at 7c89f1f)
 - [ ] plausible: index-verify.ts:264-279 recordDamageIfNew read-then-append race, and index-db.ts:664-679 recordHeal unlocked read-modify-write with a fixed .tmp name (at 6288664)
 - [ ] plausible: trdd-doctor.ts:1999-2006 fixCorpus can re-create a card moved between its read and its write at :2344 (at 6288664)
+- [ ] <verb> --help and -h on the strict verbs print that verb usage and exit 0 instead of exit 2, and the KNOWN_FLAGS comments on --help and -h in trddgrep.mjs are corrected (stale after 1015439)
 
 ## Approval log
 

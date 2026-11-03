@@ -1,0 +1,36 @@
+---
+trdd-id: GCHCG10O
+title: move to complete is accepted with open eht children and unchecked boxes and only lint catches it
+column: backburner
+status: tasked
+created: 2026-11-03T22:54:44+0100
+updated: 2026-11-03T22:55:02+0100
+current-owner: user
+created-by: user
+task-type: bugfix
+min-approval-requirement: none
+assignee: user
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: user
+approval-datetime: 2026-11-03T22:54:44+0100
+---
+
+# move to complete is accepted with open eht children and unchecked boxes and only lint catches it
+
+## Approval log
+
+- 2026-11-03T22:54:44+0100 — MANDATE issued by user (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Finding
+
+Measured 2026-11-03 at 1015439 on a scratch copy of this corpus (repository untouched): trddgrep move WADR21A3 complete --reason probe, with no --approver, exits 0 straight from dev while eht [4A7C2Z8B, 6FV4PY3I] are open and acceptance boxes are unticked. lint afterwards reports GRAPH-FALSE-COMPLETE (open children) and the unchecked-box false completion, both ERROR. TRDD rule 9 says a parent cannot reach complete until every EHT is terminal; here the write verb accepts it and only the post-hoc lint objects (write verbs do not call lintCorpus). It also skipped testing, ai_review and human_review; whether a skip is legal depends on the transition matrix. Not a duplicate: ai-maestro TRDD-2JGN9GC8 is about the lint successor mechanism, not a move refusal.
+
+## Done when
+
+- [ ] move refuses (exit 2, card untouched) a move into a completion-claiming column (complete, completed, published, live) while an npt or eht child is open, naming the children; or the decision that lint/validate is the only gate is recorded against rule 9
+- [ ] the refusal uses the same predicate as lint (the falseComplete check in trdd-graph.ts, isFlockChildOpen and isRecordedSuccessor in trdd-vocabulary.ts), no second implementation
+- [ ] move refuses the same while acceptance boxes are unticked, or the decision not to is recorded
+- [ ] the column-skip question is settled against the transition matrix and pinned
+- [ ] tests with mutations
