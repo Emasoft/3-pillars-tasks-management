@@ -4,7 +4,7 @@ title: user-scope rules and skills require a PRRD before rules specs or TRDDs bu
 column: dev
 status: tasked
 created: 2026-11-03T23:08:01+0100
-updated: 2026-11-03T23:34:22+0100
+updated: 2026-11-03T23:54:45+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T23:08:01+0100
+implementation-commits: [07a2d6f]
 ---
 
 # user-scope rules and skills require a PRRD before rules specs or TRDDs but forbid creating one without user requirements
@@ -44,16 +45,20 @@ USER 2026-11-03, verbatim: "yes, you have the permission to edit the rules. but 
 - [ ] a bootstrap path exists that no rule forbids: an agent can create a PRRD with no golden rules, so work never waits on a PRRD that does not exist
 - [ ] the fix lands in the repo that ships each file, not only in the installed copy
 - [ ] verified by a fresh session with no PRRD that is not left idle
-- [ ] prrdgrep init --scope project|local|user creates that scope design folder tree (requirements, specs, proposals, tasks, archived) and a PRRD.md with no rules, only the two tier headings add writes under, at the scope root (project: <project-root>/design; local: <project-root>/.claude/local/design; user: the janitor DATA design folder)
-- [ ] init never overwrites: an existing PRRD.md or folder is left byte-identical and reported, exit 0
+- [x] prrdgrep init --scope project|local|user creates that scope design folder tree (requirements, specs, proposals, tasks, archived) and a PRRD.md with no rules, only the two tier headings add writes under, at the scope root (project: <project-root>/design; local: <project-root>/.claude/local/design; user: the janitor DATA design folder)
+- [x] init never overwrites: an existing PRRD.md or folder is left byte-identical and reported, exit 0
 - [ ] the rules and their full references cover no PRRD.md and no design folder explicitly, and tell the agent to run prrdgrep init --scope <scope> and carry on
-- [ ] tests with mutations for each scope
+- [x] tests with mutations for each scope
 Interpreted 2026-11-03: "empty prrd.md" means a PRRD with no rules but the two tier headings, so add can write; add also inserts a missing tier heading itself, so a zero-byte PRRD.md works too. The USER may overrule.
-- [ ] init resolves each scope root through the same resolver the three tools use (no hard-coded paths), so C10 TRDD-0ZCS7AHD changes them in one place
-- [ ] local-scope init makes sure .claude/local/ is gitignored, and init creates no dot folder beyond the scope root
-- [ ] a zero-rule PRRD passes prrdgrep lint and validate, and prrdgrep env detects it as a corpus
-- [ ] prrdgrep --help labels G12.1 as the ai-maestro PRRD rule it is, not as this project golden rule
-- [ ] with no corpus, prrdgrep exits 2 with the hint that prrdgrep init --scope <scope> creates an empty PRRD and that until then the project has no project rules
-- [ ] --scope user creates only design/ under the user root the resolver returns, and refuses clearly when that root is absent (it is another plugin data folder)
+- [x] init resolves each scope root through the same resolver the three tools use (no hard-coded paths), so C10 TRDD-0ZCS7AHD changes them in one place
+- [x] local-scope init makes sure .claude/local/ is gitignored, and init creates no dot folder beyond the scope root
+- [x] a zero-rule PRRD passes prrdgrep lint and validate, and prrdgrep env detects it as a corpus
+- [x] prrdgrep --help labels G12.1 as the ai-maestro PRRD rule it is, not as this project golden rule
+- [x] with no corpus, prrdgrep exits 2 with the hint that prrdgrep init --scope <scope> creates an empty PRRD and that until then the project has no project rules
+- [x] --scope user creates only design/ under the user root the resolver returns, and refuses clearly when that root is absent (it is another plugin data folder)
 Janitor rule text: branch fix/prrd-bootstrap-init in the worktree /Volumes/EmaUITEK4TBSSD/Code/AI-MAESTRO-JANITOR/ai-maestro-janitor-wt-prrd-init (from 28849c5d, not pushed; remove with git -C <janitor checkout> worktree remove <that dir> and git branch -D fix/prrd-bootstrap-init). The installed prrdgrep is the ai-maestro copy (lib/pillar/cli.ts), owned by the supervising session: init reaches agents only after a publish and install, or that mirror.
 - [ ] every rule file this card changes, including governance-trdd-kanban.md (which no repo shipped), lives in the janitor repo rules/ and is copied to ~/.claude/rules on every janitor install and update (the deploy code path and a test named)
+- [ ] init --scope user works on a fresh host: the user resolver picks the janitor DATA design folder when the DATA folder exists, else creates the 3-pillars fallback (orchestrator smoke 2026-11-03: init --scope user exit 2 on a fresh HOME)
+- [ ] after init, trddgrep new without --author works: the PRRD init writes carries the project-id key trdd-identity reads (smoke: exit 2, no project-id in its PRRD)
+- [ ] the janitor branch fix/prrd-bootstrap-init is not merged before this plugin is published or the supervising session mirrors init; 698782e4 and 127926b5 are the mergeable commits, past three WIP commits (a17f2148, 23c434db, 15a3f0f5) for governance-trdd-kanban.md
+Smoke 2026-11-03 (orchestrator, dist build of 07a2d6f in a scratch git repo): bare prrdgrep exit 2 with the no-PRRD hint; init --scope project exit 0; add silver exit 0 (S1.1); lint exit 0. The installed prrdgrep (ai-maestro copy) was not tested.
