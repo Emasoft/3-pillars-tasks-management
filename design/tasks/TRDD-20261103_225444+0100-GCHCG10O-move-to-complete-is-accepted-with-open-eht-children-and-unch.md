@@ -1,10 +1,10 @@
 ---
 trdd-id: GCHCG10O
 title: move to complete is accepted with open eht children and unchecked boxes and only lint catches it
-column: dev
+column: testing
 status: tasked
 created: 2026-11-03T22:54:44+0100
-updated: 2026-11-03T23:06:53+0100
+updated: 2026-11-03T23:18:12+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T22:54:44+0100
+implementation-commits: [9ad0aa8]
 ---
 
 # move to complete is accepted with open eht children and unchecked boxes and only lint catches it
@@ -31,6 +32,7 @@ approval-datetime: 2026-11-03T22:54:44+0100
 - 2026-11-03T23:03:30+0100 — column → plan. USER directive 2026-11-03: fix all the tools issues
 - 2026-11-03T23:03:30+0100 — column → dispatch. USER directive 2026-11-03: fix all the tools issues
 - 2026-11-03T23:03:30+0100 — column → dev. USER directive 2026-11-03: fix all the tools issues
+- 2026-11-03T23:17:45+0100 — column → testing. 9ad0aa8: 139/139 tests, type-check 27 baseline
 
 ## Finding
 
@@ -38,9 +40,12 @@ Measured 2026-11-03 at 1015439 on a scratch copy of this corpus (repository unto
 
 ## Done when
 
-- [ ] move refuses (exit 2, card untouched) a move into a completion-claiming column (complete, completed, published, live) while an npt or eht child is open, naming the children; or the decision that lint/validate is the only gate is recorded against rule 9
-- [ ] the refusal uses the same predicate as lint (the falseComplete check in trdd-graph.ts, isFlockChildOpen and isRecordedSuccessor in trdd-vocabulary.ts), no second implementation
-- [ ] move refuses the same while acceptance boxes are unticked, or the decision not to is recorded
-- [ ] the column-skip question is settled against the transition matrix and pinned
-- [ ] tests with mutations
+- [x] move refuses (exit 2, card untouched) a move into a completion-claiming column (complete, completed, published, live) while an npt or eht child is open, naming the children; or the decision that lint/validate is the only gate is recorded against rule 9
+- [x] the refusal uses the same predicate as lint (the falseComplete check in trdd-graph.ts, isFlockChildOpen and isRecordedSuccessor in trdd-vocabulary.ts), no second implementation
+- [x] move refuses the same while acceptance boxes are unticked, or the decision not to is recorded
+- [x] the column-skip question is settled against the transition matrix and pinned
+- [x] tests with mutations
 Scope set by the orchestrator 2026-11-03 (binding on any respawn): the npt/eht gate and the box gate apply ONLY to moves into complete, completed, published or live; moves into human_review or any work column with open boxes or open children keep working. Column skips: measure the transition matrix and refuse a skip only if the matrix forbids it; never refuse a move the matrix allows (for example into superseded). Tests show that an archived child and a recorded successor do not block the move to complete. The worker fix is in progress (src/lib/trdd-graph.ts and others dirty); do not commit or revert those files before its report and a full build, test and type-check run.
+Column skips: there is no column transition matrix in src (worker measurement), so dev -> complete stays legal once the flock and checklist gates pass; a test pins it (tests/move-gate.test.mjs). 9ad0aa8: 139/139 tests, type-check 27 baseline (orchestrator run).
+- [ ] a move into a completion-claiming column with a dangling npt or eht id (lint childMissing) is refused too, or the reason it stays lint-only is recorded
+Review 2026-11-03: the lock holds across the new await (withJsonLock awaits fn inside try/finally, json-io.ts ~267-272, orchestrator read); the only open card with no checklist is the ledger 49Y8BPHD, which therefore cannot reach complete until it has one.

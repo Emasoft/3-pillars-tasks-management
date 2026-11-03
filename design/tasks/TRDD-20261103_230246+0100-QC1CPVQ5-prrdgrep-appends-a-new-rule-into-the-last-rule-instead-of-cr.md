@@ -4,7 +4,7 @@ title: prrdgrep appends a new rule into the last rule instead of creating a new 
 column: backburner
 status: tasked
 created: 2026-11-03T23:02:46+0100
-updated: 2026-11-03T23:09:15+0100
+updated: 2026-11-03T23:18:13+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -34,12 +34,14 @@ USER 2026-11-03, verbatim: "you should also improve the prrdgrep tools, since it
 - [ ] neither can produce the other's effect; tests with mutations
 - [ ] help text and README describe both
 Read-only investigation dispatched 2026-11-03 (reproduce, locate, propose the two commands); its report: reports_dev/smart-worker/<timestamp>-prrdgrep-add-rule.md. The code change starts after the GCHCG10O commit (both rebuild dist and run the full suite).
-Decided 2026-11-03 under the USER directive "fix all the tools issues.": add is the create verb and edit is modify-only; a rule spans from its declaration line to the next declaration, heading or --- (one-line-only would break the live multi-line PRRDs), and the version check covers the whole span. Open for the USER: a durable never-reuse guarantee after the highest-numbered rule is deleted (needs a high-water mark).
+Decided 2026-11-03 under the USER directive "fix all the tools issues.": add is the create verb and edit is modify-only. The rule span (continuation lines, edit --at-line confined to the record) is split out to TRDD-FVOUTRK6: it changes the shared record model used by show, search, lint and specgrep, and the grammar may belong to the 3-pillars spec owner. Open for the USER: a durable never-reuse guarantee after the highest-numbered rule is deleted (needs a high-water mark).
 - [ ] add is in help and the README, and works when the tier section runs to end of file and on a PRRD with no rules
 - [ ] edit refuses a newline in --expect or --replace (exit 2, file unchanged), and its bump refusal names add for a new rule
-- [ ] a continuation-line change needs a version bump, and edit --at-line outside the record's span is refused
+- [~] a continuation-line change needs a version bump, and edit --at-line outside the record span is refused: moved to TRDD-FVOUTRK6
 - [ ] a golden rule change through edit needs --user (measure first)
 - [ ] the USER decides the high-water mark for never-reused numbers
+- [ ] a promote or demote (letter-only flip) still passes without a version bump and needs --user in both directions
+- [ ] measure whether this plugin prrdgrep refuses add or edit outside the ai-maestro checkout (a write gate); if it does, record it on TRDD-H4MWHRP0
 
 ## Finding
 
