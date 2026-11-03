@@ -4,7 +4,7 @@ title: move to complete is accepted with open eht children and unchecked boxes a
 column: dev
 status: tasked
 created: 2026-11-03T22:54:44+0100
-updated: 2026-11-03T23:03:30+0100
+updated: 2026-11-03T23:06:53+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -43,3 +43,4 @@ Measured 2026-11-03 at 1015439 on a scratch copy of this corpus (repository unto
 - [ ] move refuses the same while acceptance boxes are unticked, or the decision not to is recorded
 - [ ] the column-skip question is settled against the transition matrix and pinned
 - [ ] tests with mutations
+Scope set by the orchestrator 2026-11-03 (binding on any respawn): the npt/eht gate and the box gate apply ONLY to moves into complete, completed, published or live; moves into human_review or any work column with open boxes or open children keep working. Column skips: measure the transition matrix and refuse a skip only if the matrix forbids it; never refuse a move the matrix allows (for example into superseded). Tests show that an archived child and a recorded successor do not block the move to complete. The worker fix is in progress (src/lib/trdd-graph.ts and others dirty); do not commit or revert those files before its report and a full build, test and type-check run.

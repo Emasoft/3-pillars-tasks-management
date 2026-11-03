@@ -4,7 +4,7 @@ title: prrdgrep appends a new rule into the last rule instead of creating a new 
 column: backburner
 status: tasked
 created: 2026-11-03T23:02:46+0100
-updated: 2026-11-03T23:03:12+0100
+updated: 2026-11-03T23:09:15+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -29,7 +29,18 @@ USER 2026-11-03, verbatim: "you should also improve the prrdgrep tools, since it
 
 ## Done when
 
-- [ ] reproduce the reported behaviour on a fixture PRRD and locate it (file:line)
+- [x] reproduce the reported behaviour on a fixture PRRD and locate it (file:line)
 - [ ] prrdgrep has two distinct commands: one that creates a NEW rule (new bullet, next unused number, version .1, in the named section) and one that modifies an EXISTING rule (by number, bumps its version)
 - [ ] neither can produce the other's effect; tests with mutations
 - [ ] help text and README describe both
+Read-only investigation dispatched 2026-11-03 (reproduce, locate, propose the two commands); its report: reports_dev/smart-worker/<timestamp>-prrdgrep-add-rule.md. The code change starts after the GCHCG10O commit (both rebuild dist and run the full suite).
+Decided 2026-11-03 under the USER directive "fix all the tools issues.": add is the create verb and edit is modify-only; a rule spans from its declaration line to the next declaration, heading or --- (one-line-only would break the live multi-line PRRDs), and the version check covers the whole span. Open for the USER: a durable never-reuse guarantee after the highest-numbered rule is deleted (needs a high-water mark).
+- [ ] add is in help and the README, and works when the tier section runs to end of file and on a PRRD with no rules
+- [ ] edit refuses a newline in --expect or --replace (exit 2, file unchanged), and its bump refusal names add for a new rule
+- [ ] a continuation-line change needs a version bump, and edit --at-line outside the record's span is refused
+- [ ] a golden rule change through edit needs --user (measure first)
+- [ ] the USER decides the high-water mark for never-reused numbers
+
+## Finding
+
+Investigation 2026-11-03 (reports_dev/smart-worker/20261103_230650+0100-prrdgrep-add-rule.md): a create verb add golden|silver "<text>" [--user] exists (cli.ts:393-487) with correct numbering (max+1 over both tiers, version .1), but help never lists it (cli.ts:711-757), it refuses when the tier section runs to end of file (cli.ts:459-468) and on a PRRD with no rules (cli.ts:424-425); the edit gate's bump hint (edit-guard.ts:263) then steers a new rule into the last one as a version bump, which is the reported behaviour; and a --replace containing a newline passes the pre-write gate and can write a duplicate rule number (edit.ts:355-395, store.ts:260-269).
