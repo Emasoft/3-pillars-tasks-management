@@ -4,7 +4,7 @@ title: Execute the 3-pillars revision-plan cards in the plugin repo (ledger)
 column: dev
 status: tasked
 created: 2026-11-03T20:41:06+0100
-updated: 2026-11-03T22:02:24+0100
+updated: 2026-11-03T22:08:13+0100
 current-owner: user
 created-by: user
 task-type: feature
@@ -39,7 +39,7 @@ Order (session decision 2026-11-03, advisor-reviewed): copy plan 0.2.13 into des
 
 Baseline at 215246d (measured 2026-11-03): 37 of 37 tests pass (node --test under the Node 22 picked by scripts/find-node.sh, npm test not run); typecheck exits 0 against a 27-error baseline (all type imports of 8 type modules never lifted from ai-maestro: json-patch, ledger, team, host, user, agent-auth, amp, marketplace; hosts-config.ts:14 is a plain import used only as types, the rest are import type); dist/ is byte-identical to a fresh build of src/; all 64 src files are in the bundle closure.
 
-NEXT ACTION: B1 HDJBEYKP is in dev; then the work order below. C1 waits for the supervisor (tick boxes 36-47 with the test names, box 36 wording, box 46 evidence, implementation-commits, column).
+NEXT ACTION: 39L1CR6B (--expect with --expect-blank) is in dev, then B4 WADR21A3, B2 KHR08EBL, B5 60F1KFYY, C10 with B7 YEQ6XT3E. B1 HDJBEYKP waits in human_review for the USER. C1 waits for the supervisor (tick boxes 36-47 with the test names, box 36 wording, box 46 evidence, implementation-commits, column).
 
 ## Card ledger
 
@@ -50,6 +50,7 @@ NEXT ACTION: B1 HDJBEYKP is in dev; then the work order below. C1 waits for the 
 | C1 TRDD-G8X0AJ8X | 6288664 | index-verify --all places each corpus on its own (one stderr line, final exit 2), env ELOOP pinned, localSlugDir home defaults to env.HOME, box 46 proved by two moved-index tests | landed; its per-corpus catch was removed in 7c89f1f |
 | C1 TRDD-G8X0AJ8X | b07f5e2 | isInTreeLocal shared by resolveIndex and index-verify --all; --all skips in-tree LOCAL; 8 plan-row tests (62) | landed |
 | C1 TRDD-G8X0AJ8X | 7c89f1f | unreachable per-corpus catch deleted; vanished registered corpus pinned (marked missing, others verified); isInTreeLocal home defaults to env.HOME (64 tests) | code complete here pending the registry-backed two-spellings probe; then propose ai_review to the supervisor. Box 44 holds for the index only (collisionRoots waits for C3 TRDD-9N8A11A2; D2 also needs localSlugDir). Commits: 7cb3c7f 849a661 e356d63 6429eac 215246d 4e44a94 c123db0 6288664 b07f5e2 7c89f1f |
+| B1 TRDD-HDJBEYKP | 06544f4 | --min-severity (Object.hasOwn vs SEVERITIES) and --rule (each entry vs LINT_RULE_CODES; the refusal lists the valid codes: lint checked by hand, validate by test) exit 2 on an unknown value; lintCorpus add() throws on an unregistered code; tests/filter-flags.test.mjs (73 tests). Smoke: lint and validate on a copy of the ai-maestro corpus (836 cards) and on this corpus raised no unregistered-code error, which covers only the codes those cards trigger; the pre-write lint of write verbs was not exercised | human_review (proposed complete; the USER moves it) |
 
 ## Issues found
 
@@ -84,6 +85,7 @@ NEXT ACTION: B1 HDJBEYKP is in dev; then the work order below. C1 waits for the 
 - isInTreeLocal and localSlugDir fall back to the real HOME when a fake env has no HOME; making home required would close it.
 - The canonical-PRRD arm of the corpus test has no mutation of its own (it shares the requirements/ arm).
 - External scan coverage after two rounds: index-db.ts, trdd-store.ts, trdd-vocabulary.ts, edit-guard.ts and kinds.ts still have no usable review (the free model copied inputs over about 25 KB back; trdd-store.ts is over the 90 KB limit). Recorded on TRDD-4RA6VW47.
+- 06544f4 message overclaims: "cannot ship unlisted" holds only for a code some run emits (the error fires the first time an unlisted code is emitted), and the orchestrator check covered rule: <literal> sites only (not ternary arms, a line-broken rule:, or codes passed in from other modules).
 
 ## Approval log
 

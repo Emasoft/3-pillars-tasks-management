@@ -4,7 +4,7 @@ title: no lint command is configured
 column: todo
 status: tasked
 created: 2026-11-03T21:22:49+0100
-updated: 2026-11-03T21:34:54+0100
+updated: 2026-11-03T22:08:13+0100
 current-owner: user
 created-by: user
 task-type: infra
@@ -22,6 +22,7 @@ approval-datetime: 2026-11-03T21:22:49+0100
 ## Done when
 
 - [ ] a lint command exists and runs clean on src, scripts and tests.
+- [ ] type Finding.rule (trdd-doctor.ts:126) as a union derived from a const array of the literal codes, so tsc rejects an unregistered code at build time; the runtime error then guards only the derived GRAPH-* and -MISSING families (follow-up of TRDD-HDJBEYKP, 06544f4).
 
 ## Approval log
 
