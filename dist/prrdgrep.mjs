@@ -5243,6 +5243,9 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool) {
   if (rawEdits.length === 0) {
     throw new UsageError(`edit needs at least one --expect/--replace pair (see \`${tool} help\`)`);
   }
+  rawEdits.forEach((e, i) => {
+    if (e.expect !== void 0 && e.expectBlank) throw new UsageError(expectBothMessage(i + 1));
+  });
   const rec = findRecord(root, kind, id);
   if (!rec) {
     console.error(`${tool}: no ${kind.label} record ${JSON.stringify(id)} under ${root}`);

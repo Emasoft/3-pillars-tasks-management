@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
@@ -108,4 +108,78 @@ for (const tool of Object.keys(TOOLS)) {
     assert.equal(fresh.status, 0, fresh.stdout + fresh.stderr)
     assert.equal(fs.readFileSync(file(tool), 'utf8'), body.replace(text, freshText))
   })
+
+  test(`${tool} edit: --expect on edit #1 plus --expect-blank on edit #2 is legal and applies both`, () => {
+    const r = cli(tool, [
+      'edit', id,
+      '--at-line', String(textLine), '--expect', text, '--replace', freshText,
+      '--at-line', String(blank), '--expect-blank', '--replace', '', '--allow-empty-replace',
+    ])
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    const want = body.replace(text, freshText).split('\n')
+    want.splice(blank - 1, 1)
+    assert.equal(fs.readFileSync(file(tool), 'utf8'), want.join('\n'))
+  })
+
+  test(`${tool} edit: both comparands on the FIRST edit of a batch refuse the whole batch, naming edit #1`, () => {
+    const before = fs.readFileSync(file(tool))
+    const r = cli(tool, [
+      'edit', id,
+      '--at-line', String(blank), '--expect', STALE, '--expect-blank', '--replace', '', '--allow-empty-replace',
+      '--at-line', String(textLine), '--expect', text, '--replace', freshText,
+    ])
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.match(r.stderr, /edit #1 has both --expect and --expect-blank/)
+    assert.doesNotMatch(r.stderr, /edit #2/)
+    assert.ok(fs.readFileSync(file(tool)).equals(before), 'file changed')
+  })
+
+  // Measured behaviour, pinned (not changed here): an EMPTY --expect is refused by the CAS-defeat guard in
+  // replaceAtLines on a blank line and on a content line alike, exit 2, file untouched, because an empty
+  // comparand matches every line. A blank line is targeted with --expect-blank instead.
+  for (const [what, line, replace] of [['blank', blank, 'X'], ['content', textLine, 'X'], ['blank (delete)', blank, '']]) {
+    test(`${tool} edit: --expect "" alone on a ${what} line exits 2 as an empty comparand, file byte-identical`, () => {
+      const before = fs.readFileSync(file(tool))
+      const extra = replace === '' ? ['--allow-empty-replace'] : []
+      const r = cli(tool, ['edit', id, '--at-line', String(line), '--expect', '', '--replace', replace, ...extra])
+      assert.equal(r.status, 2, r.stdout + r.stderr)
+      assert.match(r.stderr, new RegExp(`the expected text at line ${line} is empty`))
+      assert.ok(fs.readFileSync(file(tool)).equals(before), 'file changed')
+    })
+  }
 }
+
+// TRDD-39L1CR6B F1: runPillarEdit refuses an edit object carrying BOTH expect and expectBlank on its own, so a caller
+// that builds ParsedEdit objects without parseEditFlags cannot skip the compare-and-swap. In-process, because the CLI
+// always goes through parseEditFlags and so cannot reach this guard. cli.ts is bundled with scripts/build.mjs's
+// settings. process.exit is replaced by a throw for the call only, so that WITHOUT the guard (mutation) the
+// blank-branch write's exit(0) surfaces as a test failure instead of ending the test process.
+test('runPillarEdit called directly with expect AND expectBlank on one edit throws UsageError naming that edit, file byte-identical', async () => {
+  const { buildSync } = await import('esbuild')
+  const out = path.join(T, 'pillar-cli.mjs')
+  buildSync({
+    stdin: { contents: "export { runPillarEdit, UsageError, palette } from './cli'\nexport { SPEC_KIND, corpusRootFor } from './kinds'\n", resolveDir: path.join(ROOT, 'src', 'lib', 'pillar'), loader: 'ts' },
+    outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const { runPillarEdit, UsageError, palette, SPEC_KIND, corpusRootFor } = await import(pathToFileURL(out).href)
+  const { id, blank, textLine, text, fresh } = TOOLS.specgrep
+  const before = fs.readFileSync(file('specgrep'))
+  const realExit = process.exit
+  process.exit = (code) => { throw new Error(`process.exit(${code}) reached: the edit was not refused`) }
+  try {
+    for (const [n, edits] of [
+      [1, [{ line: blank, expect: STALE, expectBlank: true, replace: '', allowEmptyReplace: true }]],
+      [2, [{ line: textLine, expect: text, replace: fresh }, { line: blank, expect: STALE, expectBlank: true, replace: '', allowEmptyReplace: true }]],
+    ]) {
+      await assert.rejects(
+        runPillarEdit(SPEC_KIND, corpusRootFor(DD, SPEC_KIND), id, edits, palette(false), 'specgrep'),
+        (e) => e instanceof UsageError && new RegExp(`edit #${n} has both --expect and --expect-blank`).test(e.message),
+      )
+    }
+  } finally {
+    process.exit = realExit
+  }
+  assert.ok(fs.readFileSync(file('specgrep')).equals(before), 'file changed')
+})

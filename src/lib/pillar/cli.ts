@@ -547,6 +547,15 @@ export async function runPillarEdit(
   if (rawEdits.length === 0) {
     throw new UsageError(`edit needs at least one --expect/--replace pair (see \`${tool} help\`)`)
   }
+  // WHY (TRDD-39L1CR6B): parseEditFlags already refuses --expect together with --expect-blank,
+  // but runPillarEdit is exported and takes ParsedEdit objects, so a caller that builds them
+  // itself never passes through that parser. The blank branch below returns without reading
+  // `expect`, so an edit carrying both would skip the compare-and-swap and delete whatever
+  // blank line sits there now. Refused here too, before the record lookup and the write, so
+  // no caller can reach the blank branch with a stale `expect` riding along.
+  rawEdits.forEach((e, i) => {
+    if (e.expect !== undefined && e.expectBlank) throw new UsageError(expectBothMessage(i + 1))
+  })
 
   const rec = findRecord(root, kind, id)
   if (!rec) {
