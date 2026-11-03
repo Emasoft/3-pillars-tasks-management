@@ -40,8 +40,8 @@ import path from 'path'
 import type { PillarKind } from './kinds'
 import { corpusRootFor } from './kinds'
 import { findDesignRoot } from './design-root'
-import { assertCorpusRoot, findRecord, walkRecords, type PillarRecord } from './store'
-import { documentLockKeyFor, replaceAtLines, StaleDocumentError, type LineEdit } from './edit'
+import { assertCorpusRoot, findRecord, walkDocuments, walkRecords, type PillarRecord } from './store'
+import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit } from './edit'
 import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-guard'
 
 /** Colour, but only for a human. A pipe or a test spawn gets clean bytes. */
@@ -353,7 +353,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
 
     switch (cmd) {
       case 'edit':
-        return await runPillarEdit(kind, root, arg, rawEdits, C, tool)
+        return await runPillarEdit(kind, root, arg, rawEdits, C, tool, { userAuthority })
 
       // TRDD-BL0W6LGY — the post-write half of the guard: the same predicate set
       // (lib/pillar/edit-guard), run over the corpus at rest. `validate` is an
@@ -380,6 +380,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
 
       // ---- ADD a rule. The verb the measured workaround makes necessary (TRDD-I8UC56GZ).
       //
+      // (Since TRDD-QC1CPVQ5 `edit` refuses any line break, so `add` is the ONLY create path.)
       // A PRRD rule CAN be appended with `edit` today, but only by anchoring on a NON-RULE
       // line: anchoring on the last rule — the obvious choice — is REFUSED, because
       // replacing a rule line with itself-plus-a-new-rule reads to the gate as that rule's
@@ -421,69 +422,81 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
           )
         }
 
-        const recs = [...walkRecords(root, kind)]
-        if (recs.length === 0) return die(`no ${kind.label} records under ${root} — refusing to guess where a rule goes`, 2)
-        let maxNumber = 0
-        let anchor: (typeof recs)[number] | null = null
-        for (const r of recs) {
-          const m = /^([GS])(\d+)\.(\d+)$/.exec(r.id)
-          if (!m) continue
-          maxNumber = Math.max(maxNumber, Number(m[2]))
-          if (r.line !== null && (anchor === null || (anchor.line ?? 0) < r.line)) anchor = r
+        // ONE document, found without needing a record (TRDD-QC1CPVQ5): the old lookup took the
+        // file from an existing rule, so a PRRD with zero rules (4 of 8 real ones measured) had no
+        // tool path to its FIRST rule. Zero-byte PRRD.md is a document too.
+        const docs = [...walkDocuments(root, kind)]
+        if (docs.length !== 1) {
+          return die(`expected exactly one ${kind.label} document under ${root}, found ${docs.length} — refusing to guess where a rule goes`, 2)
         }
-        if (!anchor) return die(`no parseable ${kind.label} rule to compute the next number from`, 2)
-
-        // THE INSERTION POINT IS THE END OF THE TIER'S OWN SECTION — never proximity to a
-        // rule. Measured on the live PRRD, and both of the obvious anchors corrupt it:
-        //
-        //   - "after the last rule" puts a SILVER rule in the GOLDEN section, because the
-        //     tiers are separate sections (`## GOLDEN rules` … `---` … `## SILVER rules`);
-        //   - "the line after the declaration" lands INSIDE the previous rule's body,
-        //     because a PRRD rule is MULTI-LINE (G12.1 spans 146-172 and carries a blank
-        //     line at 161 of its own).
-        //
-        // An earlier build of this verb did exactly that: run against a copy of the real
-        // document it inserted `- **S13.1**` at line 147 — mid-body, wrong tier — while
-        // PASSING on a single-line fixture. That is why the anchor is a section boundary.
-        const docLines = fs.readFileSync(anchor.filePath, 'utf-8').split('\n')
+        const docPath = docs[0].filePath
+        // The canonical tier headings of the PRRD anatomy (prrd-design-rules reference, "File
+        // anatomy"), GOLDEN before SILVER. Used ONLY when the tier has no heading yet; an existing
+        // heading is found by the same `## … GOLDEN|SILVER …` test the old code used.
+        const TIER_HEADING = {
+          golden: '## 🥇 GOLDEN — set by the USER (immutable to any agent)',
+          silver: '## 🥈 SILVER — revisable without USER approval',
+        }
+        const isTierHeading = (l: string, re: RegExp) => /^##\s/.test(l) && re.test(l)
         const wanted = tier === 'golden' ? /GOLDEN/i : /SILVER/i
-        const headingIdx = docLines.findIndex((l) => /^##\s/.test(l) && wanted.test(l))
-        if (headingIdx < 0) {
-          return die(`no \`## … ${tier.toUpperCase()} …\` section heading in ${path.basename(anchor.filePath)} — refusing to guess where a ${tier} rule goes`, 2)
-        }
-        // The section ends at its trailing `---` divider or the next `## ` heading. That
-        // boundary line is also the ANCHOR, and it is never a declaration — which is what
-        // keeps the gate's version-bump clause out of the way (anchoring on a rule hands it
-        // a line that keeps its id and changes its text, and it correctly refuses).
-        let boundary = -1
-        for (let i = headingIdx + 1; i < docLines.length; i++) {
-          if (/^---\s*$/.test(docLines[i]) || /^##\s/.test(docLines[i])) { boundary = i; break }
-        }
-        if (boundary < 0) {
-          return die(
-            `the ${tier.toUpperCase()} section runs to end-of-file with no trailing \`---\` or following heading, so there is ` +
-              'no non-declaration line to anchor on — add a section divider and re-run',
-            2,
-          )
-        }
-        // NUMBERS ARE NEVER REUSED, even after a deletion, and they are unique across BOTH
-        // tiers — so the next one is max+1 over every declared rule, never a count and never
-        // a gap-filler. Version starts at 1.
-        const newId = `${tier === 'golden' ? 'G' : 'S'}${maxNumber + 1}.1`
-        const newLine = `- **${newId}** — ${text}`
-        const boundaryText = docLines[boundary]
-
-        await replaceAtLines(
-          anchor.filePath,
-          // Prepend INTO the section, ahead of its boundary: the rule lands after the
-          // section's existing content, with a blank line separating it from the divider.
-          [{ line: boundary + 1, expect: boundaryText, replace: `${newLine}\n\n${boundaryText}` }],
+        let newId = ''
+        let newLine = ''
+        let newLineNo = 0
+        const result = await insertLines(
+          docPath,
+          // Planned on the bytes read INSIDE the lock, so the number and the place cannot go stale.
+          (lines) => {
+            // NUMBERS ARE NEVER REUSED and are unique across BOTH tiers — so the next one is max+1
+            // over every declared rule, never a count and never a gap-filler. Version starts at 1.
+            let maxNumber = 0
+            for (const l of lines) {
+              const m = /^\s*-\s+\*\*[GS](\d+)\.\d+\*\*/.exec(l)
+              if (m) maxNumber = Math.max(maxNumber, Number(m[1]))
+            }
+            newId = `${tier === 'golden' ? 'G' : 'S'}${maxNumber + 1}.1`
+            newLine = `- **${newId}** — ${text}`
+            const blankBefore = (at: number) => (at > 0 && lines[at - 1].trim() !== '' ? [''] : [])
+            const place = (index: number, block: string[]) => {
+              newLineNo = index + block.indexOf(newLine) + 1
+              return { index, lines: block }
+            }
+            const headingIdx = lines.findIndex((l) => isTierHeading(l, wanted))
+            if (headingIdx < 0) {
+              // No heading for this tier: create it. GOLDEN goes before an existing SILVER heading
+              // (the anatomy's order); otherwise the new section is appended at end-of-file.
+              const silverIdx = tier === 'golden' ? lines.findIndex((l) => isTierHeading(l, /SILVER/i)) : -1
+              if (silverIdx >= 0) return place(silverIdx, [...blankBefore(silverIdx), TIER_HEADING.golden, '', newLine, ''])
+              return place(lines.length, [...blankBefore(lines.length), TIER_HEADING[tier], '', newLine])
+            }
+            // THE INSERTION POINT IS THE END OF THE TIER'S OWN SECTION — never proximity to a rule.
+            // "After the last rule" would put a SILVER rule in the GOLDEN section; "the line after the
+            // declaration" lands INSIDE a multi-line rule (G12.1 on the live PRRD spans 146-172). The
+            // section ends at its `---` divider, the next `## ` heading, or END OF FILE — the last
+            // case used to be refused, and 3 of the 4 real PRRDs with rules end that way.
+            let sectionEnd = lines.length
+            for (let i = headingIdx + 1; i < lines.length; i++) {
+              if (/^---\s*$/.test(lines[i]) || /^##\s/.test(lines[i])) { sectionEnd = i; break }
+            }
+            // After the section's last CONTENT line (so after the previous rule's continuation lines,
+            // never between them), ahead of any trailing blank lines.
+            let end = sectionEnd
+            while (end > headingIdx + 1 && lines[end - 1].trim() === '') end--
+            // A bullet directly after another list line continues the list; after the heading or
+            // prose it needs a blank line; before a following non-blank boundary it needs one too.
+            const lead = /^\s*-\s|^\s+\S/.test(lines[end - 1]) ? [] : blankBefore(end)
+            const trail = end < lines.length && lines[end].trim() !== '' ? [''] : []
+            return place(end, [...lead, newLine, ...trail])
+          },
           {
-            lockKey: documentLockKeyFor(root, kind, anchor),
-            preWriteCheck: pillarPreWriteCheck(kind, { filePath: anchor.filePath, corpusRecords: recs }),
+            lockKey: documentLockKeyFor(root, kind, { id: '', filePath: docPath }),
+            preWriteCheck: pillarPreWriteCheck(kind, {
+              filePath: docPath,
+              corpusRecords: [...walkRecords(root, kind)],
+              userAuthority,
+            }),
           },
         )
-        console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path.relative(root, anchor.filePath) || path.basename(anchor.filePath)} (line ${boundary + 1})`))
+        console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path.relative(root, result.path) || path.basename(result.path)} (line ${newLineNo})`))
         console.log(C.d(`  ${newLine}`))
         return process.exit(0)
       }
@@ -558,6 +571,8 @@ export async function runPillarEdit(
   rawEdits: ParsedEdit[],
   C: ReturnType<typeof palette>,
   tool: string,
+  // Optional so the trddgrep caller (5 arguments) is unchanged; only PRRD reads it.
+  opts: { userAuthority?: boolean } = {},
 ): Promise<never> {
   if (!id) throw new UsageError(`edit needs an id — \`${tool} edit <id> --expect X --replace Y\``)
   if (rawEdits.length === 0) {
@@ -572,6 +587,23 @@ export async function runPillarEdit(
   rawEdits.forEach((e, i) => {
     if (e.expect !== undefined && e.expectBlank) throw new UsageError(expectBothMessage(i + 1))
   })
+
+  // WHY (TRDD-QC1CPVQ5): a line primitive must not CREATE lines. A --replace carrying a line break
+  // inserted rules through `edit` — and every declaration after the first break escaped the grammar gate
+  // (number uniqueness, id grammar), which reads one physical line. PRRD only: specgrep's documented
+  // append path is a multi-line --replace (it has no `add`), and trddgrep reaches this function too.
+  if (kind.name === 'prrd') {
+    rawEdits.forEach((e, i) => {
+      for (const [flag, value] of [['--expect', e.expect], ['--replace', e.replace]] as const) {
+        if (value !== undefined && /[\r\n]/.test(value)) {
+          throw new GuardedEditError(
+            `edit #${i + 1}: ${flag} contains a line break — \`edit\` changes ONE line and never creates one. ` +
+              `To create a rule use \`${tool} add golden|silver "<text>"\`.`,
+          )
+        }
+      }
+    })
+  }
 
   const rec = findRecord(root, kind, id)
   if (!rec) {
@@ -640,6 +672,8 @@ export async function runPillarEdit(
     preWriteCheck: pillarPreWriteCheck(kind, {
       filePath: rec.filePath,
       corpusRecords: [...walkRecords(root, kind)],
+      // --user reaches the golden check (TRDD-QC1CPVQ5): edit used to modify a GOLDEN rule unasked.
+      userAuthority: opts.userAuthority === true,
     }),
   })
 
@@ -743,6 +777,16 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
       line, leaving the document shorter rather than leaving an empty line behind.
       It takes no value, follows THAT edit's --at-line, and needs --allow-empty-replace
       on the same edit.
+${kind.name === 'prrd' ? `
+  ${C.c(`${t} add golden|silver "<text>" [--user]`)}
+      CREATE a new rule — the only way to add one (edit changes ONE existing line and
+      refuses a --expect/--replace carrying a line break). Number = max+1 over BOTH
+      tiers (numbers are never reused), version .1, placed at the end of the tier's
+      section (before its --- or next ## heading, or at end of file); a missing tier
+      heading is created. GOLDEN is USER-only: add golden needs --user, and so does
+      every edit, promote (S->G) or demote (G->S) that touches a golden rule. To CHANGE
+      a rule, edit it and bump its version (S9.1 -> S9.2); never fold a new rule into it.
+` : ''}
 
   ${C.c(`${t} lint`)}                 grammar + uniqueness over the whole corpus
       (alias: validate) — the same predicates the edit gate enforces pre-write.

@@ -166,6 +166,12 @@ export interface PillarGuardOpts {
   filePath: string
   /** The whole corpus, for cross-document uniqueness (SPEC clause ids). */
   corpusRecords: readonly PillarRecord[]
+  /**
+   * The caller asserted `--user` (a human at the keyboard). PRRD only: a GOLDEN rule is USER-only, so a
+   * write whose before- or after-line declares a G rule (edit, promote S->G, demote G->S, add golden) is
+   * refused without it (TRDD-QC1CPVQ5). Before this, `edit` never looked at the tier — only `add` did.
+   */
+  userAuthority?: boolean
 }
 
 /**
@@ -208,6 +214,16 @@ export function pillarPreWriteCheck(
       const nextId = declIdAt(next)
 
       if (kind.name === 'prrd') {
+        // GOLDEN IS USER-ONLY (TRDD-QC1CPVQ5). Checked on BOTH sides of the line, so a promote (S->G)
+        // and a demote (G->S) need --user as well as any edit of a golden rule; the letter-only flip
+        // itself stays legal (the version-bump clause below compares the text after the id).
+        const goldenId = [prevId, nextId].find((id) => id !== null && /^G/.test(id))
+        if (goldenId && !opts.userAuthority) {
+          violations.push(
+            `line ${lineNo}: rule ${goldenId} is GOLDEN — golden rules are USER-only (edit, promote, demote). ` +
+              'Re-run with --user if you ARE the user at the keyboard; an agent files a proposal instead.',
+          )
+        }
         if (nextId) {
           const parts = prrdParts(nextId)
           if (!parts) {
@@ -262,7 +278,11 @@ export function pillarPreWriteCheck(
                 violations.push(
                   `line ${lineNo}: rule ${nextId}'s TEXT changed but its version did not — bump it to ` +
                     `${parts.letter}${parts.number}.${parts.version + 1}. A citation pinned as ` +
-                    `\`PRRD ${nextId}\` must never resolve to different text than it did when it was pinned.`,
+                    `\`PRRD ${nextId}\` must never resolve to different text than it did when it was pinned. ` +
+                    // WHY (TRDD-QC1CPVQ5): this hint alone steered callers who wanted a NEW rule into
+                    // folding it into this one as a version bump; name the create verb right here.
+                    `If you meant to ADD a new rule, do not edit this one — create it with ` +
+                    `\`prrdgrep add ${parts.letter === 'G' ? 'golden' : 'silver'} "<text>"\`.`,
                 )
               }
             }

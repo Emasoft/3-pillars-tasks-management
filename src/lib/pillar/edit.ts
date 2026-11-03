@@ -419,6 +419,54 @@ export async function replaceAtLines(
 }
 
 /**
+ * Insert whole new lines into a document under its lock — the CREATE primitive `prrdgrep add` uses.
+ *
+ * WHY a second primitive (TRDD-QC1CPVQ5): `replaceAtLines` can only rewrite a line the caller read.
+ * A PRRD whose tier section runs to end-of-file has no non-declaration line after its last rule, a
+ * zero-byte PRRD has no line at all, and anchoring on the last rule hands the grammar gate a line whose
+ * id stays while its text grows — the version-bump refusal whose "bump it" hint steered callers into
+ * folding a NEW rule into the previous one. An insertion changes no existing line, so it cannot trip that.
+ *
+ * `plan` picks the insertion point from the lines read INSIDE the lock, so no peer can move the section
+ * between the decision and the write. The pre-write check gets an ALIGNED previous view: every inserted
+ * line is compared against an empty line (an insertion, never a modification of an existing rule), while
+ * the next view is the real resulting document, so number uniqueness is judged on what lands.
+ */
+export async function insertLines(
+  filePath: string,
+  plan: (lines: readonly string[]) => { index: number; lines: string[] },
+  opts: ReplaceOpts = {},
+): Promise<ReplaceResult> {
+  return withJsonLock(
+    opts.lockKey ?? filePath,
+    async () => {
+      const original = await readFile(filePath, 'utf-8')
+      // A zero-byte document has NO lines. splitLines would report one empty line, and inserting
+      // before it would leave a stray blank line at the end of the new file.
+      const { lines, trailingNewline } =
+        original === '' ? { lines: [] as string[], trailingNewline: true } : splitLines(original)
+      const { index, lines: inserted } = plan(lines)
+      if (!Number.isInteger(index) || index < 0 || index > lines.length || inserted.length === 0) {
+        throw new Error(`insertLines: invalid plan (index ${index}, ${inserted.length} line(s)) for ${filePath}`)
+      }
+      // One element = one physical line, or the aligned views below would disagree with the file.
+      if (inserted.some((l) => /[\r\n]/.test(l))) throw new Error('insertLines: an inserted line may not contain a line break')
+      const nextLines = [...lines.slice(0, index), ...inserted, ...lines.slice(index)]
+      const prevAligned = [...lines.slice(0, index), ...inserted.map(() => ''), ...lines.slice(index)]
+      const changedLines = inserted.map((_, k) => index + k + 1)
+      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines, changedLines })
+      await atomicWrite(filePath, nextLines.join('\n') + (trailingNewline ? '\n' : ''))
+      return {
+        path: filePath,
+        linesChanged: changedLines,
+        diff: `@@ line ${index + 1} @@\n` + inserted.map((l) => `+${l}`).join('\n'),
+      }
+    },
+    opts,
+  )
+}
+
+/**
  * Write via temp + rename, so a crash mid-write can never leave a half-written
  * document. `rename(2)` is atomic within a filesystem, and the temp file is a
  * sibling precisely so it lands on the same one.

@@ -20,10 +20,11 @@ let T, DD
 // One record per pillar, each followed by a BLANK line (`blank`) and a CONTENT line (`text`) the edits aim at.
 const TOOLS = {
   prrdgrep: {
-    rel: 'requirements/PRRD.md', id: 'G1.1', blank: 6, textLine: 7, text: '- **G2.1** — second rule',
-    // The PRRD grammar gate refuses a text change without a version bump, so the fresh write bumps G2.1 to G2.2.
-    fresh: '- **G2.2** — second rule changed',
-    body: '# PRRD\n\n## Golden\n\n- **G1.1** — first rule\n\n- **G2.1** — second rule\n',
+    rel: 'requirements/PRRD.md', id: 'S1.1', blank: 6, textLine: 7, text: '- **S2.1** — second rule',
+    // The PRRD grammar gate refuses a text change without a version bump, so the fresh write bumps S2.1 to S2.2.
+    // SILVER on purpose (TRDD-QC1CPVQ5): a GOLDEN rule now needs --user to edit, which is not what this file tests.
+    fresh: '- **S2.2** — second rule changed',
+    body: '# PRRD\n\n## Silver\n\n- **S1.1** — first rule\n\n- **S2.1** — second rule\n',
   },
   specgrep: {
     rel: 'specs/s.md', id: 'AB-CD-01', blank: 4, textLine: 5, text: '`AB-CD-02` **two** — second clause',

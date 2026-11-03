@@ -4131,6 +4131,32 @@ async function replaceAtLines(filePath, edits, opts = {}) {
     opts
   );
 }
+async function insertLines(filePath, plan, opts = {}) {
+  return withJsonLock(
+    opts.lockKey ?? filePath,
+    async () => {
+      const original = await readFile2(filePath, "utf-8");
+      const { lines, trailingNewline } = original === "" ? { lines: [], trailingNewline: true } : splitLines(original);
+      const { index, lines: inserted } = plan(lines);
+      if (!Number.isInteger(index) || index < 0 || index > lines.length || inserted.length === 0) {
+        throw new Error(`insertLines: invalid plan (index ${index}, ${inserted.length} line(s)) for ${filePath}`);
+      }
+      if (inserted.some((l) => /[\r\n]/.test(l))) throw new Error("insertLines: an inserted line may not contain a line break");
+      const nextLines = [...lines.slice(0, index), ...inserted, ...lines.slice(index)];
+      const prevAligned = [...lines.slice(0, index), ...inserted.map(() => ""), ...lines.slice(index)];
+      const changedLines = inserted.map((_, k) => index + k + 1);
+      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines, changedLines });
+      await atomicWrite(filePath, nextLines.join("\n") + (trailingNewline ? "\n" : ""));
+      return {
+        path: filePath,
+        linesChanged: changedLines,
+        diff: `@@ line ${index + 1} @@
+` + inserted.map((l) => `+${l}`).join("\n")
+      };
+    },
+    opts
+  );
+}
 async function atomicWrite(filePath, content) {
   const tmp = `${filePath}.tmp.${process.pid}`;
   let mode;
@@ -4612,6 +4638,12 @@ function pillarPreWriteCheck(kind, opts) {
       const prevId = declIdAt(prev);
       const nextId = declIdAt(next);
       if (kind.name === "prrd") {
+        const goldenId = [prevId, nextId].find((id) => id !== null && /^G/.test(id));
+        if (goldenId && !opts.userAuthority) {
+          violations.push(
+            `line ${lineNo}: rule ${goldenId} is GOLDEN \u2014 golden rules are USER-only (edit, promote, demote). Re-run with --user if you ARE the user at the keyboard; an agent files a proposal instead.`
+          );
+        }
         if (nextId) {
           const parts = prrdParts(nextId);
           if (!parts) {
@@ -4637,7 +4669,7 @@ function pillarPreWriteCheck(kind, opts) {
                 );
               } else if (parts.version === prevParts.version && ruleTextOf(prev) !== ruleTextOf(next)) {
                 violations.push(
-                  `line ${lineNo}: rule ${nextId}'s TEXT changed but its version did not \u2014 bump it to ${parts.letter}${parts.number}.${parts.version + 1}. A citation pinned as \`PRRD ${nextId}\` must never resolve to different text than it did when it was pinned.`
+                  `line ${lineNo}: rule ${nextId}'s TEXT changed but its version did not \u2014 bump it to ${parts.letter}${parts.number}.${parts.version + 1}. A citation pinned as \`PRRD ${nextId}\` must never resolve to different text than it did when it was pinned. If you meant to ADD a new rule, do not edit this one \u2014 create it with \`prrdgrep add ${parts.letter === "G" ? "golden" : "silver"} "<text>"\`.`
                 );
               }
             }
@@ -5099,7 +5131,7 @@ async function runPillarCli(kind, argv) {
     assertCorpusRoot(root, kind);
     switch (cmd) {
       case "edit":
-        return await runPillarEdit(kind, root, arg, rawEdits, C, tool);
+        return await runPillarEdit(kind, root, arg, rawEdits, C, tool, { userAuthority });
       // TRDD-BL0W6LGY — the post-write half of the guard: the same predicate set
       // (lib/pillar/edit-guard), run over the corpus at rest. `validate` is an
       // alias so the three pillar tools share a verb name with trddgrep.
@@ -5122,6 +5154,7 @@ async function runPillarCli(kind, argv) {
       }
       // ---- ADD a rule. The verb the measured workaround makes necessary (TRDD-I8UC56GZ).
       //
+      // (Since TRDD-QC1CPVQ5 `edit` refuses any line break, so `add` is the ONLY create path.)
       // A PRRD rule CAN be appended with `edit` today, but only by anchoring on a NON-RULE
       // line: anchoring on the last rule — the obvious choice — is REFUSED, because
       // replacing a rule line with itself-plus-a-new-rule reads to the gate as that rule's
@@ -5154,52 +5187,65 @@ async function runPillarCli(kind, argv) {
             2
           );
         }
-        const recs = [...walkRecords(root, kind)];
-        if (recs.length === 0) return die(`no ${kind.label} records under ${root} \u2014 refusing to guess where a rule goes`, 2);
-        let maxNumber = 0;
-        let anchor = null;
-        for (const r of recs) {
-          const m = /^([GS])(\d+)\.(\d+)$/.exec(r.id);
-          if (!m) continue;
-          maxNumber = Math.max(maxNumber, Number(m[2]));
-          if (r.line !== null && (anchor === null || (anchor.line ?? 0) < r.line)) anchor = r;
+        const docs = [...walkDocuments(root, kind)];
+        if (docs.length !== 1) {
+          return die(`expected exactly one ${kind.label} document under ${root}, found ${docs.length} \u2014 refusing to guess where a rule goes`, 2);
         }
-        if (!anchor) return die(`no parseable ${kind.label} rule to compute the next number from`, 2);
-        const docLines = fs7.readFileSync(anchor.filePath, "utf-8").split("\n");
+        const docPath = docs[0].filePath;
+        const TIER_HEADING = {
+          golden: "## \u{1F947} GOLDEN \u2014 set by the USER (immutable to any agent)",
+          silver: "## \u{1F948} SILVER \u2014 revisable without USER approval"
+        };
+        const isTierHeading = (l, re) => /^##\s/.test(l) && re.test(l);
         const wanted = tier === "golden" ? /GOLDEN/i : /SILVER/i;
-        const headingIdx = docLines.findIndex((l) => /^##\s/.test(l) && wanted.test(l));
-        if (headingIdx < 0) {
-          return die(`no \`## \u2026 ${tier.toUpperCase()} \u2026\` section heading in ${path8.basename(anchor.filePath)} \u2014 refusing to guess where a ${tier} rule goes`, 2);
-        }
-        let boundary = -1;
-        for (let i = headingIdx + 1; i < docLines.length; i++) {
-          if (/^---\s*$/.test(docLines[i]) || /^##\s/.test(docLines[i])) {
-            boundary = i;
-            break;
-          }
-        }
-        if (boundary < 0) {
-          return die(
-            `the ${tier.toUpperCase()} section runs to end-of-file with no trailing \`---\` or following heading, so there is no non-declaration line to anchor on \u2014 add a section divider and re-run`,
-            2
-          );
-        }
-        const newId = `${tier === "golden" ? "G" : "S"}${maxNumber + 1}.1`;
-        const newLine = `- **${newId}** \u2014 ${text}`;
-        const boundaryText = docLines[boundary];
-        await replaceAtLines(
-          anchor.filePath,
-          // Prepend INTO the section, ahead of its boundary: the rule lands after the
-          // section's existing content, with a blank line separating it from the divider.
-          [{ line: boundary + 1, expect: boundaryText, replace: `${newLine}
-
-${boundaryText}` }],
+        let newId = "";
+        let newLine = "";
+        let newLineNo = 0;
+        const result = await insertLines(
+          docPath,
+          // Planned on the bytes read INSIDE the lock, so the number and the place cannot go stale.
+          (lines) => {
+            let maxNumber = 0;
+            for (const l of lines) {
+              const m = /^\s*-\s+\*\*[GS](\d+)\.\d+\*\*/.exec(l);
+              if (m) maxNumber = Math.max(maxNumber, Number(m[1]));
+            }
+            newId = `${tier === "golden" ? "G" : "S"}${maxNumber + 1}.1`;
+            newLine = `- **${newId}** \u2014 ${text}`;
+            const blankBefore = (at) => at > 0 && lines[at - 1].trim() !== "" ? [""] : [];
+            const place = (index, block) => {
+              newLineNo = index + block.indexOf(newLine) + 1;
+              return { index, lines: block };
+            };
+            const headingIdx = lines.findIndex((l) => isTierHeading(l, wanted));
+            if (headingIdx < 0) {
+              const silverIdx = tier === "golden" ? lines.findIndex((l) => isTierHeading(l, /SILVER/i)) : -1;
+              if (silverIdx >= 0) return place(silverIdx, [...blankBefore(silverIdx), TIER_HEADING.golden, "", newLine, ""]);
+              return place(lines.length, [...blankBefore(lines.length), TIER_HEADING[tier], "", newLine]);
+            }
+            let sectionEnd = lines.length;
+            for (let i = headingIdx + 1; i < lines.length; i++) {
+              if (/^---\s*$/.test(lines[i]) || /^##\s/.test(lines[i])) {
+                sectionEnd = i;
+                break;
+              }
+            }
+            let end = sectionEnd;
+            while (end > headingIdx + 1 && lines[end - 1].trim() === "") end--;
+            const lead = /^\s*-\s|^\s+\S/.test(lines[end - 1]) ? [] : blankBefore(end);
+            const trail = end < lines.length && lines[end].trim() !== "" ? [""] : [];
+            return place(end, [...lead, newLine, ...trail]);
+          },
           {
-            lockKey: documentLockKeyFor(root, kind, anchor),
-            preWriteCheck: pillarPreWriteCheck(kind, { filePath: anchor.filePath, corpusRecords: recs })
+            lockKey: documentLockKeyFor(root, kind, { id: "", filePath: docPath }),
+            preWriteCheck: pillarPreWriteCheck(kind, {
+              filePath: docPath,
+              corpusRecords: [...walkRecords(root, kind)],
+              userAuthority
+            })
           }
         );
-        console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path8.relative(root, anchor.filePath) || path8.basename(anchor.filePath)} (line ${boundary + 1})`));
+        console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path8.relative(root, result.path) || path8.basename(result.path)} (line ${newLineNo})`));
         console.log(C.d(`  ${newLine}`));
         return process.exit(0);
       }
@@ -5244,7 +5290,7 @@ ${boundaryText}` }],
     process.exit(2);
   }
 }
-async function runPillarEdit(kind, root, id, rawEdits, C, tool) {
+async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
   if (!id) throw new UsageError(`edit needs an id \u2014 \`${tool} edit <id> --expect X --replace Y\``);
   if (rawEdits.length === 0) {
     throw new UsageError(`edit needs at least one --expect/--replace pair (see \`${tool} help\`)`);
@@ -5252,6 +5298,17 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool) {
   rawEdits.forEach((e, i) => {
     if (e.expect !== void 0 && e.expectBlank) throw new UsageError(expectBothMessage(i + 1));
   });
+  if (kind.name === "prrd") {
+    rawEdits.forEach((e, i) => {
+      for (const [flag, value] of [["--expect", e.expect], ["--replace", e.replace]]) {
+        if (value !== void 0 && /[\r\n]/.test(value)) {
+          throw new GuardedEditError(
+            `edit #${i + 1}: ${flag} contains a line break \u2014 \`edit\` changes ONE line and never creates one. To create a rule use \`${tool} add golden|silver "<text>"\`.`
+          );
+        }
+      }
+    });
+  }
   const rec = findRecord(root, kind, id);
   if (!rec) {
     console.error(`${tool}: no ${kind.label} record ${JSON.stringify(id)} under ${root}`);
@@ -5297,7 +5354,9 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool) {
     // edit itself is illegal and will refuse identically on every retry.
     preWriteCheck: pillarPreWriteCheck(kind, {
       filePath: rec.filePath,
-      corpusRecords: [...walkRecords(root, kind)]
+      corpusRecords: [...walkRecords(root, kind)],
+      // --user reaches the golden check (TRDD-QC1CPVQ5): edit used to modify a GOLDEN rule unasked.
+      userAuthority: opts.userAuthority === true
     })
   });
   console.log(C.g(`edited ${path8.relative(root, result.path) || path8.basename(result.path)}`));
@@ -5379,6 +5438,16 @@ ${C.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
       line, leaving the document shorter rather than leaving an empty line behind.
       It takes no value, follows THAT edit's --at-line, and needs --allow-empty-replace
       on the same edit.
+${kind.name === "prrd" ? `
+  ${C.c(`${t} add golden|silver "<text>" [--user]`)}
+      CREATE a new rule \u2014 the only way to add one (edit changes ONE existing line and
+      refuses a --expect/--replace carrying a line break). Number = max+1 over BOTH
+      tiers (numbers are never reused), version .1, placed at the end of the tier's
+      section (before its --- or next ## heading, or at end of file); a missing tier
+      heading is created. GOLDEN is USER-only: add golden needs --user, and so does
+      every edit, promote (S->G) or demote (G->S) that touches a golden rule. To CHANGE
+      a rule, edit it and bump its version (S9.1 -> S9.2); never fold a new rule into it.
+` : ""}
 
   ${C.c(`${t} lint`)}                 grammar + uniqueness over the whole corpus
       (alias: validate) \u2014 the same predicates the edit gate enforces pre-write.
