@@ -30,6 +30,10 @@ const FIX = {
   dashed: `${FM}${GOLDEN_H}\n\n- **G1.1** — golden one\n- **G2.1** — golden two\n  continuation of G2, line A.\n  continuation of G2, line B.\n\n---\n\n${SILVER_H}\n\n- **S7.1** — silver seven\n\n---\n\n## Notes\n\nprose\n`,
   zero: '',
   silverOnly: `${FM}${SILVER_H}\n\n- **S1.1** — silver one\n`,
+  // GOLDEN is the LAST section and runs to end of file (no SILVER, no divider after it).
+  goldenOnly: `${FM}${GOLDEN_H}\n\n- **G1.1** — golden one\n`,
+  // Front matter and prose but NO tier heading at all — init never wrote one, or it was lost.
+  prose: `${FM}Intro prose, no tier headings.\n`,
 }
 function run(tool, args, file) {
   return spawnSync(NODE, [BIN[tool], '--design-dir', DD, ...args], {
@@ -105,6 +109,39 @@ test('add golden --user on a PRRD with no GOLDEN heading inserts it BEFORE the S
   const r = prrd('add', 'golden', '--user', 'first golden')
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.equal(read(), FIX.silverOnly.replace(SILVER_H, `${GOLDEN_H}\n\n- **G2.1** — first golden\n\n${SILVER_H}`))
+  assertLintClean()
+})
+
+test('add golden --user on a GOLDEN section running to end of file appends at EOF, number max+1, lint clean', () => {
+  put(FIX.goldenOnly)
+  const r = prrd('add', 'golden', '--user', 'golden two')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(read(), FIX.goldenOnly + '- **G2.1** — golden two\n')
+  assertLintClean()
+})
+
+test('add golden --user on a PRRD with no rules creates G1.1 at the end of the GOLDEN section, before its ---', () => {
+  put(FIX.empty)
+  const r = prrd('add', 'golden', '--user', 'first golden')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(read(), FIX.empty.replace("Golden rules are the user's.\n", "Golden rules are the user's.\n\n- **G1.1** — first golden\n"))
+  assertLintClean()
+})
+
+// (c) no tier heading at all: add CREATES the heading, with the exact text init writes (PRRD_TIER_HEADING).
+test('add silver on a prose-only PRRD with no tier heading appends the SILVER heading and S1.1, lint clean', () => {
+  put(FIX.prose)
+  const r = prrd('add', 'silver', 'first silver')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(read(), `${FIX.prose}\n${SILVER_H}\n\n- **S1.1** — first silver\n`)
+  assertLintClean()
+})
+
+test('add golden --user on a prose-only PRRD with no tier heading appends the GOLDEN heading and G1.1, lint clean', () => {
+  put(FIX.prose)
+  const r = prrd('add', 'golden', '--user', 'first golden')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(read(), `${FIX.prose}\n${GOLDEN_H}\n\n- **G1.1** — first golden\n`)
   assertLintClean()
 })
 
