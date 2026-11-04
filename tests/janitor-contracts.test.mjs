@@ -158,7 +158,7 @@ test("show --json: block scalar, nested map, trailing and indented comments, quo
     ],
   })
   const lf = fs.readFileSync(f, "utf8").replace("npt: []", "npt: [TRDD-12, TRDD-deps0001]").replace("eht: []", "eht: [TRDD-12]")
-  for (const [label, text] of [["LF", lf], ["CRLF", lf.replace(/\n/g, "\r\n")], ["BOM", `﻿${lf}`]]) {
+  for (const [label, text] of [["LF", lf], ["CRLF", lf.replace(/\n/g, "\r\n")], ["BOM", `\uFEFF${lf}`]]) {
     fs.writeFileSync(f, text)
     const r = cli(["show", "SHAP0001", "--json"])
     assert.equal(r.status, 0, `${label}: ${r.stdout}${r.stderr}`)

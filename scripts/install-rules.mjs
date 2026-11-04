@@ -462,7 +462,7 @@ function loadKnownBodies(root) {
 function installOne(item, ctx) {
   const { src, dest, shared } = item
   const name = path.basename(dest)
-  const text = fs.readFileSync(src, "utf8").replace(/^﻿/, "").split("{{3P_DATA_DIR}}").join(ctx.shown)
+  const text = fs.readFileSync(src, "utf8").replace(/^\uFEFF/, "").split("{{3P_DATA_DIR}}").join(ctx.shown)
   if (text.includes("{{")) return { action: "error", file: dest, why: "an unsubstituted {{ token is left in the shipped text" }
   const body = Buffer.from(text, "utf8")
   const want = Buffer.concat([Buffer.from(`<!-- ${PLUGIN}:installed-rule version=${ctx.version} sha256=${sha(body)} -->\n`, "utf8"), body])
