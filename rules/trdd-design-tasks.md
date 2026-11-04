@@ -1,0 +1,151 @@
+# TRDD: Task Requirement Design Documents (v2)
+
+> **Layering note.** This is the UNIVERSAL BASE (IND) of the 3-pillars design system — it
+> assumes nothing beyond a git repo and one Claude, who performs every duty named here with
+> the USER as sole approver. In a registered ai-maestro agent workdir the server-installed
+> overlay `aimaestro-trdd-approval.md` EXPANDS this base with multi-agent transition
+> authority, approval tiers and title-based routing; it never restates this base.
+
+**Rule:** every non-trivial feature spec, backlog item, or deferred-work design note is
+saved as a **TRDD** — one `.md` file in a `design/tasks/` folder, with a grep-first YAML
+frontmatter carrying the structured state and a body carrying the prose. A TRDD is
+**PROJECT-**, **LOCAL-**, or **USER-scoped** — see step 1 for the roots and their git status.
+
+> **FULL REFERENCE (read on demand — do NOT paste it here):**
+> `{{3P_DATA_DIR}}/rules-reference/trdd-design-tasks-full.md`
+> Holds the id/timestamp recipe, full frontmatter schema, column-transition matrix, folder
+> lifecycle, grep cheat-sheet, v1→v2 migration, and rationale. Everything below is normative
+> on its own; the reference only expands it.
+
+## The normative core
+
+1. **Location — a TRDD is PROJECT-, LOCAL-, or USER-scoped, and its SCOPE IS ITS PATH.**
+
+   | scope | root | git |
+   |---|---|---|
+   | `project` (default) | `<project-root>/design/` | tracked + pushed |
+   | `local` | `<project-root>/.claude/local/design/` | gitignored, never committed |
+   | `user` | `~/.claude/3-pillars/design/` (`PILLARS_USER_DESIGN_DIR` overrides it; the legacy `~/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design/` is used instead while it exists) | host-only, never pushed |
+
+   All three share the SAME three lifecycle folders (`proposals/ tasks/ archived/`; no `refused/` folder, refused is a `column:`),
+   plus `requirements/`/`specs/` (no lifecycle of their own). PROJECT `design/` MUST NOT be
+   gitignored; LOCAL/USER need no entry. LOCAL moved in-tree 2026-09 (TRDD-WY198OIP,
+   ai-maestro#163) — migration history: the reference.
+
+   **Scope routing.** Ask: *true and useful for a contributor on a DIFFERENT machine?* No →
+   LOCAL (a `$HOME` path, hostname, credential, install state). One project → PROJECT.
+   Fleet-wide or owned by none → USER. UNSURE → LOCAL. May SPLIT, cross-linked. `scope:` may
+   appear (absent = `project`) but the **path is authoritative**.
+
+2. **Filename.** `TRDD-<YYYYMMDD_HHMMSS±HHMM>-<id8>-<slug>.md`. `<id8>` is an **8-char
+   UPPERCASE base36** id (`A-Z0-9`) — this IS the canonical id (no UUID), unique across
+   **every scope root that exists**. Test for a taken id with `find … -iname … | grep -q .`
+   — **never** `ls <glob>`, and **`-iname`, never `-name`** (load-bearing; why: the reference).
+3. **Reference a TRDD as `TRDD-<id8>`** (or `#<id8>` casually). Lookups are
+   case-insensitive; the id is always WRITTEN uppercase. Put it in the commit subject of
+   every commit that implements it, and in whatever the session uses to track work in flight.
+   **A LOCAL TRDD may cite a PROJECT TRDD** (`parent-trdd`, `blocked-by`, `npt`, `eht`).
+   **A PROJECT TRDD MUST NOT cite a LOCAL one** — a dangling reference for every other
+   contributor.
+4. **Frontmatter is grep-first.** One field per line. Lists are flow-style `[a, b, c]`.
+   Enums are bare kebab-case. Titles contain no colons. Dates are ISO 8601 with the local
+   offset (`%Y-%m-%dT%H:%M:%S%z`). No trailing whitespace or comments on data lines.
+5. **Minimal frontmatter** (a trivial TRDD needs only these; the schema is OPEN — add any
+   field from the full reference when it applies):
+
+   ```yaml
+   ---
+   trdd-id: M7BZ4X1Q
+   title: <one line, no colons>
+   column: backburner
+   created: 2026-06-02T11:53:00+0200
+   updated: 2026-06-02T11:53:00+0200
+   current-owner: <session>
+   task-type: feature        # feature|bugfix|refactor|docs|infra|security|artifact|spike|audit
+   ---
+   ```
+
+6. **`column:` is the state machine.** v2 moved pipeline state here from v1's `status:` (not
+   retired — specs carry `status: normative`): the residue is a VALUE, never the field
+   NAME — never key on the name, `column:` wins, a missing field gets no synthesized value,
+   one pipeline claim per card. The 22-column vocabulary lives in `universal-kanban.md`;
+   terminal branch follows `release-via: publish|deploy|none`; `blocked` applies whenever
+   `blocked-by:` is non-empty (record `pre-block-column:`, restore when cleared).
+7. **BUMP `updated:` on every edit that CHANGES WHAT THE TRDD ASSERTS** — not just column
+   changes. A MECHANICAL repair (format/syntax only, no fact change) must NOT bump it. Why:
+   the reference.
+8. **`implementation-commits:`** accumulates the SHAs that landed this TRDD's code — the
+   backtracking field: how a bug found later is traced to the TRDD that introduced it.
+9. **NPT vs EHT.** `npt:` = Necessary Prerequisite Tasks (finish BEFORE `dev`). `eht:` =
+   Effects Handling Tasks (parent **cannot reach `complete`** until every EHT is terminal).
+   **Derived TRDDs are MANDATORY, depth-1**: empty `npt:`/`eht:`, never a `parent-trdd:`. Full
+   semantics: the reference.
+10. **STATE head block — MANDATORY once a TRDD spans more than one session.** Right after the
+    title (append-only growth otherwise surfaces stale facts as current) add:
+    `## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — <date>`.
+    Single source of truth, kept current on every edit, and it WINS on disagreement with the
+    frontmatter. Full contents (NEXT ACTION, gotchas, SUPERSEDED list): the reference.
+11. **Reports are evidence; decisions become TRDDs.** A report (audit, benchmark) presents DATA
+    and lives in `reports/` (git-tracked, succinct, run through `sanitize-reports`; raw or private material goes to gitignored `reports_dev/`). The moment it leads to a DECISION, that decision goes
+    into a TRDD — a new one, or an existing TRDD's STATE block.
+12. **Terminal columns are frozen — AFTER the transition that made them terminal.** No body
+    edits on `complete`/`completed`/`cancelled`/`superseded`/`published`/`live`, nor on any card
+    in `design/archived/` (an archived `failed` card is definitive; a `failed` card in
+    `design/tasks/` stays open for retry); new work = new TRDD. Only
+    `updated:` (and, when superseding, `superseded-by:`) may change. Narrow exceptions: the
+    closing edit itself; `## Approval log` (append-only, EXEMPT until the card is archived — an
+    archived card takes no append at all); every terminal column
+    archives AS ITSELF, no rename on the way in (archive-eligible =
+    `complete|completed|cancelled|superseded|published|live`; absent `release-via:` defaults
+    to `none`); and a FALSELY, MACHINE-VERIFIABLY contradicting body line MAY be removed. Why
+    so narrow + worked example: the reference.
+13. **One atomic task per TRDD.** If you catch yourself writing "and also do X", X is an
+    NPT, an EHT, or its own TRDD.
+14. **One kanban board, `scope` as a badge — not a second board.** Columns and transitions
+    are identical; tools scan every scope root by default.
+15. **A LOCAL TRDD needs no approval** — a chore on the user's own machine, no MANAGER for it.
+    Sole exception: **destructive or irreversible** work (credential rotation, store deletion,
+    history purge) needs **USER** approval, waiting in local `proposals/`.
+
+## `review-after:` — the expiring, self-releasing park
+
+`review-after: YYYY-MM-DD` parks a TRDD from `trdd-drift` until that date — opt-in only
+(`backburner` stays drift-eligible by default). MUST be a snooze, not a mute, and MUST fail
+OPEN on a malformed date. Full grammar + rationale: the reference.
+Implementation today: ai-maestro-janitor `scripts/detectors/trdd-drift.py::review_after_epoch` (the
+detectors move into this plugin later, migration decision D2).
+
+## `unblock-when:` — machine-checkable wait conditions on a `blocked` card
+
+`unblock-when: [<pred>, ...]` (kinds: `trdd:`, `issue:`, `file:`, `log:`, `date:`, `decision:` —
+the only human-only kind, never auto-clears) lets `trdd-drift` auto-restore a `blocked` card
+once ALL predicates hold; malformed MUST fail OPEN (stay blocked). Full grammar + migration:
+the reference. Implementation today: ai-maestro-janitor `scripts/detectors/trdd-drift.py::evaluate_unblock_when`
+(the detectors move into this plugin later, migration decision D2).
+
+## Cross-project scope discriminators
+
+Additive, lint-enforced incrementally: `project-id:` — PROJECT discriminator (`scope:
+project` SHOULD carry it; `scope: user`/`local` MUST NOT). `host-id:` — the `scope: user`
+discriminator. `repo:` — per-card annotation, not a discriminator. Full grammar: the
+reference.
+
+## Authoring, in short
+
+Route the scope (1) → mint id + timestamps (2) → minimal frontmatter → `column: backburner`
+(`live_auditing` for an audit TRDD) → the same ISO datetime in BOTH `created:` and `updated:`
+→ the prose → note the id in the session's own in-flight task tracking, if it has any. A
+**PROJECT** TRDD is then `git add`-ed **by
+name** and committed (`docs: add TRDD-<id8> — <summary>`); report the id + commit. A **LOCAL**
+one is in no repo — report the id + path.
+
+Resuming later: `find` the id across every scope root with `-iname` (never `-name`, never an
+`ls` glob — step 2) → read the **STATE block first**; on disagreement it wins over the
+frontmatter (hand-edits beat stale fields) — then fix the frontmatter. Exact command + why
+`-iname`: the reference.
+
+## Does NOT apply to
+
+Session handoffs (`docs_dev/`), scenario tests, proposal reports, inline `TODO:` comments, or
+trivial same-session tasks (track those in-session; they need no TRDD). This rule is for
+**non-trivial design tasks that must survive as tracked project artifacts**.
