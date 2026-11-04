@@ -5147,7 +5147,7 @@ function flockChildLookup(designDir2, own) {
     if (mine) return mine;
     if (!designDir2) return null;
     if (!missNodes.has(id)) {
-      const t = findTrddAcrossRoots(designDir2, id);
+      const t = findTrddInSibling(designDir2, id);
       missNodes.set(id, t ? toGraphNode(t) : null);
     }
     return missNodes.get(id) ?? null;
@@ -5380,6 +5380,7 @@ __export(trdd_store_exports, {
   existingSectionHeadings: () => existingSectionHeadings,
   findTrdd: () => findTrdd,
   findTrddAcrossRoots: () => findTrddAcrossRoots,
+  findTrddInSibling: () => findTrddInSibling,
   isoLocal: () => isoLocal,
   listTrddFiles: () => listTrddFiles,
   migrateLegacyApprovalTier: () => migrateLegacyApprovalTier,
@@ -5456,8 +5457,9 @@ function findTrdd(designDir2, id) {
   return null;
 }
 function findTrddAcrossRoots(designDir2, id) {
-  const own = findTrdd(designDir2, id);
-  if (own) return own;
+  return findTrdd(designDir2, id) ?? findTrddInSibling(designDir2, id);
+}
+function findTrddInSibling(designDir2, id) {
   const sibling = projectDesignDirForLocal(designDir2);
   return sibling ? findTrdd(sibling, id) : null;
 }
@@ -6326,7 +6328,7 @@ function lintCorpus(designDir2) {
   const refCard = (k) => {
     const mine = byId2.get(k)?.[0];
     if (mine) return mine;
-    if (!crossRoot.has(k)) crossRoot.set(k, findTrddAcrossRoots(designDir2, k));
+    if (!crossRoot.has(k)) crossRoot.set(k, findTrddInSibling(designDir2, k));
     return crossRoot.get(k) ?? null;
   };
   const claimedBy = /* @__PURE__ */ new Map();

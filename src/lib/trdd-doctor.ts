@@ -34,7 +34,7 @@ import fs from 'fs'
 import path from 'path'
 import { execFileSync } from 'child_process'
 import { bodyStartIndex, bodyStateClaimLines, countAcceptanceBoxes } from './trdd-body'
-import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddAcrossRoots, listTrddFiles, parseTrddFile, isoLocal } from './trdd-store'
+import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddInSibling, listTrddFiles, parseTrddFile, isoLocal } from './trdd-store'
 import {
   toGraphNode,
   type TrddNode,
@@ -591,14 +591,16 @@ export function lintCorpus(designDir: string): DoctorReport {
   }
   // EVERY ref this doctor resolves to another card (blocked-by, npt, superseded-by/supersedes, the
   // definitive-dependency check) goes through `refCard` (TRDD-SEDTR2J8): this corpus first, then
-  // `findTrddAcrossRoots`, which owns the LOCAL→PROJECT fallback. A cross-root card is LOOKUP-ONLY —
+  // `findTrddInSibling`, the PROJECT-sibling half of the LOCAL→PROJECT fallback. A cross-root card is LOOKUP-ONLY —
   // never added to `cards`/`byId`, so it is never linted and never counted in `scanned`. Both shapes
   // carry the `id`/`zone`/`column`/`filePath` the callers read, so no coercion is needed.
   const crossRoot = new Map<string, ParsedTrdd | null>()
   const refCard = (k: string): Card | ParsedTrdd | null => {
     const mine = byId.get(k)?.[0]
     if (mine) return mine
-    if (!crossRoot.has(k)) crossRoot.set(k, findTrddAcrossRoots(designDir, k))
+    // Sibling ONLY (TRDD-SEDTR2J8 follow-up): `byId` IS this root, already searched, so a disk
+    // re-scan of it here could resolve a ref `byId` calls missing; on a PROJECT root this stays null.
+    if (!crossRoot.has(k)) crossRoot.set(k, findTrddInSibling(designDir, k))
     return crossRoot.get(k) ?? null
   }
 

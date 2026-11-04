@@ -236,8 +236,21 @@ export function findTrdd(designDir: string, id: string): ParsedTrdd | null {
  * add it to their own corpus (it is not linted, counted or written).
  */
 export function findTrddAcrossRoots(designDir: string, id: string): ParsedTrdd | null {
-  const own = findTrdd(designDir, id)
-  if (own) return own
+  return findTrdd(designDir, id) ?? findTrddInSibling(designDir, id)
+}
+
+/**
+ * The PROJECT-sibling half of `findTrddAcrossRoots`, alone (TRDD-SEDTR2J8 follow-up). It is
+ * the ONLY caller of `projectDesignDirForLocal`, so the LOCAL→PROJECT rule still has one owner.
+ *
+ * WHY it exists: a caller that already holds its own root in memory (the graph resolver
+ * `flockChildLookup`, the doctor's `refCard`) reaches its miss path only AFTER that map missed.
+ * Re-scanning the own root from disk there (what `findTrddAcrossRoots` does first) would let a
+ * PROJECT ref the map called missing resolve if the map and the disk scan ever disagreed — a
+ * behaviour change on PROJECT roots, which must stay exactly as before by construction. So the
+ * miss path asks the sibling only: on a PROJECT, USER or slug-dir root this is null, unconditionally.
+ */
+export function findTrddInSibling(designDir: string, id: string): ParsedTrdd | null {
   const sibling = projectDesignDirForLocal(designDir)
   return sibling ? findTrdd(sibling, id) : null
 }

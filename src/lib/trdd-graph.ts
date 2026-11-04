@@ -22,7 +22,7 @@
  * `depth1`, `unclaimed`, `kindMismatch` and `parentMismatch` are all gated on it,
  * so a TRDD without it is claimed but unguarded. Adding it is migrate-on-touch.
  */
-import { TRDD_ZONES, findTrddAcrossRoots, listTrddFiles, parseTrddFile, type ParsedTrdd, type TrddZone } from './trdd-store'
+import { TRDD_ZONES, findTrddInSibling, listTrddFiles, parseTrddFile, type ParsedTrdd, type TrddZone } from './trdd-store'
 // V1_STATUS_TO_COLUMN and TERMINAL_DONE moved to lib/trdd-vocabulary.ts (a LEAF module,
 // importing only @/types/task) so lib/trdd-edit-guard.ts can share this grammar without
 // closing a cycle back through trdd-store.ts. Re-exported here so every existing importer
@@ -416,10 +416,11 @@ export function missingFlockChildren(
  *
  * WHY: the TRDD rule lets a LOCAL card cite a PROJECT card, and both used to resolve inside one
  * root, so a LOCAL card naming a done PROJECT card read as missing. A ref resolves through `own`
- * FIRST (the caller's in-memory corpus); on a miss it goes to `findTrddAcrossRoots`, the ONE owner
- * of the LOCAL→PROJECT fallback (own root first, so a LOCAL id that also exists in PROJECT is the
- * LOCAL card; a PROJECT root never looks into LOCAL; USER gets no fallback). This function walks
- * no sibling root of its own. A cross-root node is LOOKUP-ONLY: it is never added to the caller's
+ * FIRST (the caller's in-memory corpus); on a miss it asks `findTrddInSibling` — the PROJECT sibling
+ * half of `findTrddAcrossRoots`, which owns the LOCAL→PROJECT fallback — never the own root again, since
+ * `own` already searched it (so a LOCAL id that also exists in PROJECT is the LOCAL card, and a PROJECT
+ * root's miss stays null exactly as before; USER gets no fallback). This function walks no other root
+ * of its own. A cross-root node is LOOKUP-ONLY: it is never added to the caller's
  * node list or byId, so it is never linted, counted or written.
  */
 export function flockChildLookup(
@@ -432,7 +433,9 @@ export function flockChildLookup(
     if (mine) return mine
     if (!designDir) return null
     if (!missNodes.has(id)) {
-      const t = findTrddAcrossRoots(designDir, id)
+      // Sibling ONLY (TRDD-SEDTR2J8 follow-up): `own` already missed, so re-scanning the own root
+      // here could resolve a ref `own` calls missing; on a PROJECT root this miss stays null.
+      const t = findTrddInSibling(designDir, id)
       missNodes.set(id, t ? toGraphNode(t) : null)
     }
     return missNodes.get(id) ?? null
