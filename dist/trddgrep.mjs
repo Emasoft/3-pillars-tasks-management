@@ -3726,7 +3726,8 @@ __export(gray_matter_nocache_exports, {
   FENCE_REFUSAL: () => FENCE_REFUSAL,
   isFenceRefusal: () => isFenceRefusal,
   parseFrontmatter: () => parseFrontmatter,
-  parseFrontmatterUntyped: () => parseFrontmatterUntyped
+  parseFrontmatterUntyped: () => parseFrontmatterUntyped,
+  refuseLanguageFence: () => refuseLanguageFence
 });
 function isFenceRefusal(message) {
   return typeof message === "string" && message.startsWith(FENCE_REFUSAL);
@@ -3743,7 +3744,11 @@ function refuseLanguageFence(raw, filePath) {
 function parseFrontmatter(raw, filePath) {
   refuseLanguageFence(raw, filePath);
   const parsed = (0, import_gray_matter.default)(raw, MATTER_OPTIONS);
-  return { data: parsed.data ?? {}, content: parsed.content ?? "" };
+  const data = parsed.data;
+  if (data !== void 0 && data !== null && (typeof data !== "object" || Array.isArray(data))) {
+    throw new Error(`frontmatter is not a mapping \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
+  }
+  return { data: data ?? {}, content: parsed.content ?? "" };
 }
 function parseFrontmatterUntyped(raw, filePath) {
   refuseLanguageFence(raw, filePath);
@@ -9612,6 +9617,10 @@ async function runPillarCli(kind, argv2) {
     console.error(`${tool}: ${msg}`);
     process.exit(code);
   };
+  const dieRefused = (refused) => {
+    for (const r of refused) console.error(`${tool}: ${r}`);
+    process.exit(2);
+  };
   try {
     let rest2 = argv2;
     let designDirVal2;
@@ -9832,11 +9841,13 @@ async function runPillarCli(kind, argv2) {
           },
           {
             lockKey: documentLockKeyFor(root, kind, { id: "", filePath: docPath }),
-            preWriteCheck: pillarPreWriteCheck(kind, {
+            // TRDD-7UVVT1Q8 S2: add had NO fence check — it wrote a rule into a ---js PRRD and exited 0. Judged on
+            // the lines read inside the lock, like the grammar gate it wraps.
+            preWriteCheck: fenceGated(docPath, pillarPreWriteCheck(kind, {
               filePath: docPath,
               corpusRecords: [...walkRecords(root, kind)],
               userAuthority
-            })
+            }))
           }
         );
         console.log(C2.g(`added ${C2.b(newId)} to the ${tier.toUpperCase()} section of ${path17.relative(root, result.path) || path17.basename(result.path)} (line ${newLineNo})`));
@@ -9855,23 +9866,25 @@ async function runPillarCli(kind, argv2) {
         }
         return process.exit(0);
       }
+      // TRDD-7UVVT1Q8 S1 — list and search serve EVERY readable record, then name each refused (language-fenced) file
+      // on stderr and exit 2 if there was ANY: fail fast, a partial answer never exits 0. The refusal outranks the
+      // exit-1 "nothing here": a corpus whose only document was refused did not answer, it could not be read.
       case "list": {
-        const readable = readableRecords(root, kind);
-        if (readable.refused.length) return die(readable.refused.join("\n"), 2);
-        const all = readable.records;
+        const { records: all, refused } = readableRecords(root, kind);
+        if (all.length) printRecords(all, limit2, root, C2, tool, porcelain2);
+        if (refused.length) return dieRefused(refused);
         if (all.length === 0) return die(`no ${kind.label} records under ${root}`, 1);
-        printRecords(all, limit2, root, C2, tool, porcelain2);
         return process.exit(0);
       }
       default: {
         const pattern = positional.join(" ");
-        const readable = readableRecords(root, kind);
-        if (readable.refused.length) return die(readable.refused.join("\n"), 2);
-        const hits = search(readable.records, pattern, kind);
+        const { records, refused } = readableRecords(root, kind);
+        const hits = search(records, pattern, kind);
+        if (hits.length) printRecords(hits, limit2, root, C2, tool, porcelain2);
+        if (refused.length) return dieRefused(refused);
         if (hits.length === 0) {
           return die(`no ${kind.label} record matches ${JSON.stringify(pattern)}`, 1);
         }
-        printRecords(hits, limit2, root, C2, tool, porcelain2);
         return process.exit(0);
       }
     }
@@ -9956,16 +9969,30 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
     // versions, stable clause ids, status: legality). A refusal exits 2 as
     // `BLOCKED`, which — unlike `STALE` — does NOT mean re-read and retry: the
     // edit itself is illegal and will refuse identically on every retry.
-    preWriteCheck: pillarPreWriteCheck(kind, {
+    // TRDD-7UVVT1Q8 S2: the fence gate runs inside the lock too, so a file swapped to ---js after the check above, or
+    // an edit that would itself turn line 1 into a language fence, is BLOCKED with the bytes unchanged.
+    preWriteCheck: fenceGated(rec.filePath, pillarPreWriteCheck(kind, {
       filePath: rec.filePath,
       corpusRecords: [...walkRecords(root, kind)],
       // --user reaches the golden check (TRDD-QC1CPVQ5): edit used to modify a GOLDEN rule unasked.
       userAuthority: opts.userAuthority === true
-    })
+    }))
   });
   console.log(C2.g(`edited ${path17.relative(root, result.path) || path17.basename(result.path)}`));
   console.log(result.diff);
   return process.exit(0);
+}
+function fenceGated(filePath, check) {
+  return (ctx) => {
+    for (const first of [ctx.prevLines[0], ctx.nextLines[0]]) {
+      try {
+        refuseLanguageFence(first ?? "", filePath);
+      } catch (err) {
+        throw new GuardedEditError(err.message);
+      }
+    }
+    check(ctx);
+  };
 }
 function readableRecords(root, kind) {
   const records = [];
@@ -10037,6 +10064,9 @@ ${C2.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
       line (empty when per-document) \xB7 zone. No prose on stdout; a capped
       listing says so on stderr. Exit codes unchanged: 0 match \xB7 1 none \xB7 2
       could-not-run.
+      A document whose frontmatter fence names a language (---js and kin) is never
+      served: list and search print every OTHER record, name each refused file on
+      stderr, and exit 2 \u2014 a partial answer never exits 0.
 
   ${C2.c(`${t} edit <id> --expect X --replace Y`)}
   ${C2.c(`${t} edit <id> --at-line N --expect X --replace Y`)}

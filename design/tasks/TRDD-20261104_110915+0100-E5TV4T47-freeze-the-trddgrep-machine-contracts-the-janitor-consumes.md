@@ -4,7 +4,7 @@ title: Freeze the trddgrep machine contracts the janitor consumes
 column: human_review
 status: tasked
 created: 2026-11-04T11:09:15+0100
-updated: 2026-11-04T12:23:30+0100
+updated: 2026-11-04T13:03:26+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -40,3 +40,5 @@ implementation-commits: [4f5c7cc]
 
 - 2026-11-04 4f5c7cc: --version on the three tools, the bare --porcelain listing of every zone, and show <id> --json, pinned by tests/janitor-contracts.test.mjs (5 tests). Correction to its message ("each neuter-proven"): three assertions were not neuter-proven (the zone-then-path sort, the move-zone checks of test 4, frontmatter.created staying a string). Open from the review, for a follow-up card: show --json frontmatter carries js-yaml typed values (numbers, possible Dates), not the text as written; npt and eht go through refList, which may mangle a non-local ref; --version answers only when it is the sole argument. Measured: from a linked worktree trddgrep reads the worktree own .claude/local corpus, the janitor reads the main checkout one.
 - 2026-11-04 TRDD-7UVVT1Q8 revision (uncommitted at writing): FINAL show --json frontmatter shape — the untyped parse (js-yaml 3.15.2 safeLoad with FAILSAFE_SCHEMA through gray-matter's own block, after the same language-fence refusal as the typed parse): every scalar is a string (quotes decoded, a number or a date stays its text), a sequence is an array, a mapping an object at any depth, comments dropped; a bare key: is null (the one non-string scalar), key: ~ is the string ~ and key: null the string null; a non-mapping top level exits 2. blocked-by, npt and eht keep file order, a well-formed local ref normalized to its 8-char id, anything else (gh:, cross-project, decision:, a malformed local ref such as TRDD-12) as written, never null. This supersedes the as-written-text shape of cec3340.
+- Note (TRDD-7UVVT1Q8 S6, 2026-11-04): show --json blocked-by, npt and eht share one rule — a local ref is normalized only when it normalizes to a well-formed id (8 base36 chars, optional v1 -NPT-/-EHT- slug); a malformed local ref, in blocked-by too, is kept as written. The check is an inline regex in src/scripts/trddgrep.mjs: no exported TRDD id validator exists in src/lib to reuse.
+- Note (TRDD-7UVVT1Q8 S7, 2026-11-04, accepted): show --json frontmatter comes from a second read of the file (parseFrontmatterUntyped), so an edit landing between the two reads can make frontmatter disagree with column, title and the blocked-by/npt/eht arrays of the same output. Accepted: a reader is not under the document lock.

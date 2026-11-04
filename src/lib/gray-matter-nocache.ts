@@ -34,11 +34,12 @@
  *
  * DO NOT call `matter()` anywhere else in this repo, and do not "simplify" the options
  * object away: `parseFrontmatter` (typed) and `parseFrontmatterUntyped` (show --json) below are the ONLY parse functions, and an options-less
- * call reopens the leak. No test pins the cache bypass today, so a one-character edit
- * would leak unnoticed until a long-running server ran out of heap.
+ * call reopens the leak. tests/frontmatter-parse-contract.test.mjs pins the bypass (matter.cache stays empty after both
+ * parses; a control call without options proves it would fill), so a one-character edit fails a test, not a server.
  */
 import matter from 'gray-matter'
 // js-yaml is gray-matter's own YAML parser (the same 3.15.2 in the lock), loaded here ONLY for the untyped read below.
+// If @types/js-yaml ever arrives (a direct or transitive install), the directive below becomes UNUSED, tsc reports it, and the typecheck baseline count moves.
 // @ts-expect-error js-yaml 3.15.2 ships no .d.ts; the two members used are typed on the next line, nothing else is.
 import yamlUntyped from 'js-yaml'
 const yaml = yamlUntyped as { safeLoad(text: string, opts: { schema: unknown }): unknown; FAILSAFE_SCHEMA: unknown }
@@ -99,9 +100,10 @@ const UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu
 
 /**
  * LOCK 1 of TRDD-COME41V8, shared by BOTH parses below so the typed and the untyped read can never disagree on which
- * files they refuse. Throws when the opening fence names a language.
+ * files they refuse. Throws when the opening fence names a language. Exported for the pillar write verbs, which run it
+ * on the first line of the document before and after the write (TRDD-7UVVT1Q8 S2).
  */
-function refuseLanguageFence(raw: string, filePath: string): void {
+export function refuseLanguageFence(raw: string, filePath: string): void {
   const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw
   if (!text.startsWith('---') || text.charAt(3) === '-') return
   const eol = text.search(/\r?\n/)
@@ -114,11 +116,18 @@ function refuseLanguageFence(raw: string, filePath: string): void {
   throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed — ${filePath.replace(UNPRINTABLE, '')}`)
 }
 
-/** The ONE typed frontmatter parse function. Throws on a language fence; the caller reports it. */
+/** The ONE typed frontmatter parse function. Throws on a language fence and on a non-mapping top level; the caller reports it. */
 export function parseFrontmatter(raw: string, filePath: string): { data: Record<string, unknown>; content: string } {
   refuseLanguageFence(raw, filePath)
   const parsed = matter(raw, MATTER_OPTIONS)
-  return { data: (parsed.data ?? {}) as Record<string, unknown>, content: parsed.content ?? '' }
+  // TRDD-7UVVT1Q8 S10: a top level that is a bare scalar or a list used to pass through cast as a Record (measured:
+  // `---\nfoo\n---` gave data "foo", `---\n- a\n---` gave ["a"]), so every field read off it was undefined with no
+  // error. Refused exactly like the untyped parse, so the two reads never disagree on which files they accept.
+  const data: unknown = parsed.data
+  if (data !== undefined && data !== null && (typeof data !== 'object' || Array.isArray(data))) {
+    throw new Error(`frontmatter is not a mapping — ${filePath.replace(UNPRINTABLE, '')}`)
+  }
+  return { data: (data ?? {}) as Record<string, unknown>, content: parsed.content ?? '' }
 }
 
 
@@ -139,7 +148,11 @@ export function parseFrontmatter(raw: string, filePath: string): { data: Record<
  * WHY through gray-matter: the block parsed is gray-matter's OWN slice (only its yaml engine is swapped), so this read and
  * `parseFrontmatter` agree on where the frontmatter starts and ends (BOM, CRLF, a trailing-space fence, a missing
  * closing fence, an empty block), and both run the SAME language-fence refusal first. Both go through js-yaml 3.15.2,
- * so a block the typed parse rejects (a duplicate key, a tab indent) this one rejects too: only the typing differs.
+ * so a block the typed parse rejects (a duplicate key, a tab indent) this one rejects too. The reverse does NOT hold,
+ * MEASURED on 3.15.2: FAILSAFE rejects an explicit tag the typed schema accepts (`!!int 1`, `!!timestamp 2026-01-01`,
+ * `!!binary aGk=` all throw "unknown tag" here, typed they give 1, a Date, a Buffer), and it keeps `<<` as a literal
+ * key (`<<: {a: 1}` is {"<<": {a: "1"}} here, merged into {a: 1} typed). Measured 2026-11-04: no `!!` and no `<<` key
+ * in any frontmatter of this repo, ai-maestro or the janitor design/ corpora (0 of 1823 frontmatter blocks).
  * A top level that is not a mapping (a bare scalar or list) is thrown with the path — never flattened into `{}`.
  */
 export function parseFrontmatterUntyped(raw: string, filePath: string): Record<string, unknown> {

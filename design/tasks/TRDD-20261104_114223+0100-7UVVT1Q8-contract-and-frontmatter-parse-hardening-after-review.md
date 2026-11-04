@@ -4,7 +4,7 @@ title: Contract and frontmatter-parse hardening after review
 column: dev
 status: tasked
 created: 2026-11-04T11:42:23+0100
-updated: 2026-11-04T12:32:30+0100
+updated: 2026-11-04T13:05:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -45,12 +45,18 @@ implementation-commits: [cec3340]
 
 ## Revision round 2 (queued after review of 46e7ace)
 
-- [ ] S1 One rule for a language-fenced file across the three tools: measure what trddgrep board/search do with one fenced card (exit code, stdout, stderr), then make prrdgrep/specgrep list and search do the same per file (name the refused file on stderr, keep serving the rest) instead of refusing the whole answer; test it.
-- [ ] S2 Guard every pillar WRITE verb, not only edit: prrdgrep add (and any promote/demote or specgrep write verb) refuses a language-fenced document, exit 2, bytes unchanged; test each.
-- [ ] S3 Pin the gray-matter cache bypass: a test asserts matter.cache stays empty after parseFrontmatter and parseFrontmatterUntyped; update the header comment that says no test pins it.
-- [ ] S4 Move the doc comment "id-exact beats id-prefix beats text" back above function search in src/lib/pillar/cli.ts.
-- [ ] S5 Correct the parseFrontmatterUntyped comment "only the typing differs": FAILSAFE rejects explicit tags (!!int, !!timestamp, !!binary) the typed schema accepts and keeps << as a literal key; grep the three corpora for !! and << in frontmatter and report.
-- [ ] S6 Replace the inline well-formed-id regex in src/scripts/trddgrep.mjs show --json with the existing id validator if one exists; note on E5TV4T47 that blocked-by now also keeps a malformed local ref as written.
-- [ ] S7 Note on card E5TV4T47: show --json frontmatter comes from a re-read, so a concurrent edit can make it disagree with column, title and the ref arrays (accepted).
-- [ ] S8 If card DZRRWNRH follow-up finds prrdgrep lets a golden change through without --user, fix it in src under the security card it mints.
+- [x] S1 One rule for a language-fenced file across the three tools: measure what trddgrep board/search do with one fenced card (exit code, stdout, stderr), then make prrdgrep/specgrep list and search do the same per file (name the refused file on stderr, keep serving the rest) instead of refusing the whole answer; test it.
+- [x] S2 Guard every pillar WRITE verb, not only edit: prrdgrep add (and any promote/demote or specgrep write verb) refuses a language-fenced document, exit 2, bytes unchanged; test each.
+- [x] S3 Pin the gray-matter cache bypass: a test asserts matter.cache stays empty after parseFrontmatter and parseFrontmatterUntyped; update the header comment that says no test pins it.
+- [x] S4 Move the doc comment "id-exact beats id-prefix beats text" back above function search in src/lib/pillar/cli.ts.
+- [x] S5 Correct the parseFrontmatterUntyped comment "only the typing differs": FAILSAFE rejects explicit tags (!!int, !!timestamp, !!binary) the typed schema accepts and keeps << as a literal key; grep the three corpora for !! and << in frontmatter and report.
+- [x] S6 Replace the inline well-formed-id regex in src/scripts/trddgrep.mjs show --json with the existing id validator if one exists; note on E5TV4T47 that blocked-by now also keeps a malformed local ref as written.
+- [x] S7 Note on card E5TV4T47: show --json frontmatter comes from a re-read, so a concurrent edit can make it disagree with column, title and the ref arrays (accepted).
+- [x] S8 If card DZRRWNRH follow-up finds prrdgrep lets a golden change through without --user, fix it in src under the security card it mints.
 - [ ] S9 Next commit message corrects 46e7ace: js-yaml was NOT previously imported by any src module (only by gray-matter internally); the malformed-ref change also affects blocked-by; list and search refused the whole answer.
+- [x] S10 The typed parse refuses a frontmatter whose top level is not a mapping (scalar or list), like the untyped one; test both.
+- [x] S11 One comment line at the @ts-expect-error js-yaml import notes that an arriving @types/js-yaml makes the directive unused and moves the typecheck baseline.
+- Amendment S1 (orchestrator, 2026-11-04): measure trddgrep board, search and --porcelain on a corpus with one language-fenced card (exit code, stdout, stderr); make prrdgrep/specgrep list and search serve every readable record, name each refused file on stderr, and exit 2 whenever ANY file was refused (a partial answer never exits 0). Do NOT change trddgrep exit code or --porcelain output (frozen janitor contract): report the measurement, the orchestrator decides.
+- Amendment S5: the three corpora are this repo design/, the ai-maestro repo design/ (read-only) and the ai-maestro-janitor design/ (read-only).
+- Amendment S8: card DZRRWNRH golden-guard test found no gap, so S8 is ticked as not needed.
+- Amendment S9: the commit message is the orchestrator duty; S9 stays unticked until that commit.

@@ -44,7 +44,7 @@ import { findDesignRoot, type DesignRootRule } from './design-root'
 import { userDesignRoot } from './user-design-root'
 import { initPrrdScope } from './prrd-init'
 import { assertCorpusRoot, findRecord, recordsOf, walkDocuments, walkRecords, type PillarRecord } from './store'
-import { isFenceRefusal } from '../gray-matter-nocache'
+import { isFenceRefusal, refuseLanguageFence } from '../gray-matter-nocache'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
 import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-guard'
 import { versionLine } from './plugin-version'
@@ -269,6 +269,11 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
   const die = (msg: string, code: 1 | 2): never => {
     console.error(`${tool}: ${msg}`)
     process.exit(code)
+  }
+  // One stderr line per refused file, each prefixed like any other diagnostic, then exit 2 (TRDD-7UVVT1Q8 S1).
+  const dieRefused = (refused: readonly string[]): never => {
+    for (const r of refused) console.error(`${tool}: ${r}`)
+    process.exit(2)
   }
 
   try {
@@ -602,11 +607,13 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
           },
           {
             lockKey: documentLockKeyFor(root, kind, { id: '', filePath: docPath }),
-            preWriteCheck: pillarPreWriteCheck(kind, {
+            // TRDD-7UVVT1Q8 S2: add had NO fence check — it wrote a rule into a ---js PRRD and exited 0. Judged on
+            // the lines read inside the lock, like the grammar gate it wraps.
+            preWriteCheck: fenceGated(docPath, pillarPreWriteCheck(kind, {
               filePath: docPath,
               corpusRecords: [...walkRecords(root, kind)],
               userAuthority,
-            }),
+            })),
           },
         )
         console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path.relative(root, result.path) || path.basename(result.path)} (line ${newLineNo})`))
@@ -628,15 +635,17 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         return process.exit(0)
       }
 
+      // TRDD-7UVVT1Q8 S1 — list and search serve EVERY readable record, then name each refused (language-fenced) file
+      // on stderr and exit 2 if there was ANY: fail fast, a partial answer never exits 0. The refusal outranks the
+      // exit-1 "nothing here": a corpus whose only document was refused did not answer, it could not be read.
       case 'list': {
-        const readable = readableRecords(root, kind)
-        if (readable.refused.length) return die(readable.refused.join('\n'), 2)
-        const all = readable.records
+        const { records: all, refused } = readableRecords(root, kind)
+        if (all.length) printRecords(all, limit, root, C, tool, porcelain)
+        if (refused.length) return dieRefused(refused)
         // The root EXISTS (assertCorpusRoot passed) and holds no records. That is a
         // real answer, not a fault — but it is `1`, because a caller scripting on
         // this must not read "nothing here" as "here is everything".
         if (all.length === 0) return die(`no ${kind.label} records under ${root}`, 1)
-        printRecords(all, limit, root, C, tool, porcelain)
         return process.exit(0)
       }
 
@@ -644,13 +653,13 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         // Anything else is a SEARCH pattern — the same fall-through trddgrep uses, so
         // `prrdgrep governance` works without a verb.
         const pattern = positional.join(' ')
-        const readable = readableRecords(root, kind)
-        if (readable.refused.length) return die(readable.refused.join('\n'), 2)
-        const hits = search(readable.records, pattern, kind)
+        const { records, refused } = readableRecords(root, kind)
+        const hits = search(records, pattern, kind)
+        if (hits.length) printRecords(hits, limit, root, C, tool, porcelain)
+        if (refused.length) return dieRefused(refused)
         if (hits.length === 0) {
           return die(`no ${kind.label} record matches ${JSON.stringify(pattern)}`, 1)
         }
-        printRecords(hits, limit, root, C, tool, porcelain)
         return process.exit(0)
       }
     }
@@ -797,12 +806,14 @@ export async function runPillarEdit(
     // versions, stable clause ids, status: legality). A refusal exits 2 as
     // `BLOCKED`, which — unlike `STALE` — does NOT mean re-read and retry: the
     // edit itself is illegal and will refuse identically on every retry.
-    preWriteCheck: pillarPreWriteCheck(kind, {
+    // TRDD-7UVVT1Q8 S2: the fence gate runs inside the lock too, so a file swapped to ---js after the check above, or
+    // an edit that would itself turn line 1 into a language fence, is BLOCKED with the bytes unchanged.
+    preWriteCheck: fenceGated(rec.filePath, pillarPreWriteCheck(kind, {
       filePath: rec.filePath,
       corpusRecords: [...walkRecords(root, kind)],
       // --user reaches the golden check (TRDD-QC1CPVQ5): edit used to modify a GOLDEN rule unasked.
       userAuthority: opts.userAuthority === true,
-    }),
+    })),
   })
 
   console.log(C.g(`edited ${path.relative(root, result.path) || path.basename(result.path)}`))
@@ -810,11 +821,31 @@ export async function runPillarEdit(
   return process.exit(0)
 }
 
-/** id-exact beats id-prefix beats text. Ties keep corpus order, which is sorted. */
+type PreWriteCheck = NonNullable<ReplaceOpts['preWriteCheck']>
 /**
- * Every record of the corpus, or the refusal of every language-fenced document in it (TRDD-7UVVT1Q8). Such a document
- * never executed (TRDD-COME41V8) but its records were cut from the RAW text, frontmatter included, so a verb that serves
- * records refuses the whole answer rather than show part of it: the caller exits 2 naming each refused file. Walks
+ * TRDD-7UVVT1Q8 S2 — no write verb (edit, add) may touch a language-fenced document, nor create one. Runs BEFORE the
+ * kind's grammar gate, inside the document lock, on line 1 of the document as read (prevLines) and as it would land
+ * (nextLines): only line 1 can open a fence. `add` hands prevLines ALIGNED (inserted slots blank), so its line 1 is the
+ * real one unless it inserts at index 0, which it does only into an empty document or before a heading on line 1 —
+ * neither has frontmatter. A refusal is a GuardedEditError: the CLI prints BLOCKED and exits 2, the file byte-identical.
+ */
+function fenceGated(filePath: string, check: PreWriteCheck): PreWriteCheck {
+  return (ctx) => {
+    for (const first of [ctx.prevLines[0], ctx.nextLines[0]]) {
+      try {
+        refuseLanguageFence(first ?? '', filePath)
+      } catch (err) {
+        throw new GuardedEditError((err as Error).message)
+      }
+    }
+    check(ctx)
+  }
+}
+
+/**
+ * Every readable record of the corpus, plus the refusal of every language-fenced document in it (TRDD-7UVVT1Q8). Such a
+ * document never executed (TRDD-COME41V8) but its records were cut from the RAW text, frontmatter included, so none of
+ * them is served; the caller prints the readable ones, names each refused file on stderr and exits 2 (S1). Walks
  * DOCUMENTS, not records, so a fenced document that declares no record is still refused, never silently skipped.
  */
 function readableRecords(root: string, kind: PillarKind): { records: PillarRecord[]; refused: string[] } {
@@ -826,6 +857,7 @@ function readableRecords(root: string, kind: PillarKind): { records: PillarRecor
   }
   return { records, refused }
 }
+/** id-exact beats id-prefix beats text. Ties keep corpus order, which is sorted. */
 function search(all: PillarRecord[], pattern: string, kind: PillarKind): PillarRecord[] {
   if (!pattern) return all
   const needle = pattern.toLowerCase()
@@ -909,6 +941,9 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
       line (empty when per-document) · zone. No prose on stdout; a capped
       listing says so on stderr. Exit codes unchanged: 0 match · 1 none · 2
       could-not-run.
+      A document whose frontmatter fence names a language (---js and kin) is never
+      served: list and search print every OTHER record, name each refused file on
+      stderr, and exit 2 — a partial answer never exits 0.
 
   ${C.c(`${t} edit <id> --expect X --replace Y`)}
   ${C.c(`${t} edit <id> --at-line N --expect X --replace Y`)}
