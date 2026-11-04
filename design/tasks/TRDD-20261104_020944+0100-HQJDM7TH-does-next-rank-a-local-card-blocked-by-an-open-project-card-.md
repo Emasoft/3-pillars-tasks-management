@@ -1,10 +1,10 @@
 ---
 trdd-id: HQJDM7TH
 title: does next rank a LOCAL card blocked by an open PROJECT card as ready
-column: todo
+column: dev
 status: tasked
 created: 2026-11-04T02:09:44+0100
-updated: 2026-11-04T02:16:21+0100
+updated: 2026-11-04T02:26:05+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -25,7 +25,14 @@ The 2fa06a4 worker (TRDD-SEDTR2J8, reports_dev/smart-worker/20261104_020741+0100
 
 ## Done when
 
-- [ ] measured on a scratch LOCAL corpus with a PROJECT sibling, with same-root controls: next with a LOCAL card blocked by an open PROJECT card, a todo LOCAL card whose npt names an open PROJECT card (the sharper case: it is not in the blocked column), and a cross-root wait-for ring
+- [x] measured on a scratch LOCAL corpus with a PROJECT sibling, with same-root controls: next with a LOCAL card blocked by an open PROJECT card, a todo LOCAL card whose npt names an open PROJECT card (the sharper case: it is not in the blocked column), and a cross-root wait-for ring
+Measured 2026-11-04 (reports_dev/smart-worker/20261104_022314+0100-hqjdm7th-measure.md):
+- CONFIRMED: next, why and roots (src/scripts/trddgrep.mjs walkCards :537, loadGraph :666-676, done :677-680, openBlockers :689-690; readyQueueFrom isDone src/lib/trdd-doctor.ts:1798-1818) load one root and count a ref outside it as done. A LOCAL card whose npt, or whose blocked-by while not in column blocked, names an open PROJECT card is reported READY, and roots/why never name it.
+- REFUTED: a LOCAL card in column blocked is never ready on either side (trdd-doctor.ts:1817).
+- REFUTED: a legal cross-root ring cannot exist, because it needs a forbidden PROJECT-to-LOCAL edge, so findOrderCycles stays single-root by rule (settled, not a limit).
+- REFUTED: nothing in this repo evaluates unblock-when; its only reader is trdd-doctor.ts:1891 (the fix scope), and the rule names the janitor trdd-drift.py evaluator.
+- Not tested: unblocks, board, the index path, USER roots.
+- Design taken: sibling PROJECT cards are lookup-only (they feed done and open checks, appear in why and roots tagged PROJECT, are never ranked by next). The base rule step 14 (one board, tools scan every scope root) points the other way; whether next should rank PROJECT cards from a LOCAL root is a USER decision.
 Also check (review of 2fa06a4, ? INFERRED gap): whether unblock-when trdd: predicates (trdd-doctor.ts ~1876-1894) resolve across roots. Optional guard test (review of e5724bd): findTrddInSibling on a PROJECT dir returns null for an id in that root, and from the LOCAL dir returns the PROJECT card.
 - [ ] each confirmed case resolves through findTrddAcrossRoots (src/lib/trdd-store.ts), or the reason it stays single-root is recorded
 - [ ] tests with mutations for each confirmed case
@@ -34,3 +41,4 @@ Also check (review of 2fa06a4, ? INFERRED gap): whether unblock-when trdd: predi
 
 - 2026-11-04T02:09:44+0100 — MANDATE issued by user (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-04T02:09:47+0100 — column → todo. USER directive 2026-11-03: fix all the tools issues. (TRDD-SEDTR2J8 known limit)
+- 2026-11-04T02:26:05+0100 — column → dev. measured: next/why/roots confirmed; fix in progress
