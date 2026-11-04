@@ -1,10 +1,10 @@
 ---
 trdd-id: GCHCG10O
 title: move to complete is accepted with open eht children and unchecked boxes and only lint catches it
-column: testing
+column: ai_review
 status: tasked
 created: 2026-11-03T22:54:44+0100
-updated: 2026-11-03T23:18:12+0100
+updated: 2026-11-04T01:22:00+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T22:54:44+0100
-implementation-commits: [9ad0aa8]
+implementation-commits: [9ad0aa8, 1a36f67]
 ---
 
 # move to complete is accepted with open eht children and unchecked boxes and only lint catches it
@@ -33,6 +33,7 @@ implementation-commits: [9ad0aa8]
 - 2026-11-03T23:03:30+0100 — column → dispatch. USER directive 2026-11-03: fix all the tools issues
 - 2026-11-03T23:03:30+0100 — column → dev. USER directive 2026-11-03: fix all the tools issues
 - 2026-11-03T23:17:45+0100 — column → testing. 9ad0aa8: 139/139 tests, type-check 27 baseline
+- 2026-11-04T01:22:00+0100 — column → ai_review. 1a36f67: last box met; 196/196 tests, typecheck 27 baseline
 
 ## Finding
 
@@ -47,5 +48,6 @@ Measured 2026-11-03 at 1015439 on a scratch copy of this corpus (repository unto
 - [x] tests with mutations
 Scope set by the orchestrator 2026-11-03 (binding on any respawn): the npt/eht gate and the box gate apply ONLY to moves into complete, completed, published or live; moves into human_review or any work column with open boxes or open children keep working. Column skips: measure the transition matrix and refuse a skip only if the matrix forbids it; never refuse a move the matrix allows (for example into superseded). Tests show that an archived child and a recorded successor do not block the move to complete. The worker fix is in progress (src/lib/trdd-graph.ts and others dirty); do not commit or revert those files before its report and a full build, test and type-check run.
 Column skips: there is no column transition matrix in src (worker measurement), so dev -> complete stays legal once the flock and checklist gates pass; a test pins it (tests/move-gate.test.mjs). 9ad0aa8: 139/139 tests, type-check 27 baseline (orchestrator run).
-- [ ] a move into a completion-claiming column with a dangling npt or eht id (lint childMissing) is refused too, or the reason it stays lint-only is recorded
+- [x] a move into a completion-claiming column with a dangling npt or eht id (lint childMissing) is refused too, or the reason it stays lint-only is recorded
 Review 2026-11-03: the lock holds across the new await (withJsonLock awaits fn inside try/finally, json-io.ts ~267-272, orchestrator read); the only open card with no checklist is the ledger 49Y8BPHD, which therefore cannot reach complete until it has one.
+1a36f67 (2026-11-04): move refuses a completion-claiming move while an npt or eht ref resolves to no card; the predicate missingFlockChildren (trdd-graph.ts) is shared with lint childMissing, and a v1 derived-task slug stays exempt. Orchestrator run: build ok, 196/196 tests, typecheck 27 baseline.
