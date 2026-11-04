@@ -4,7 +4,7 @@ title: user-scope rules and skills require a PRRD before rules specs or TRDDs bu
 column: dev
 status: tasked
 created: 2026-11-03T23:08:01+0100
-updated: 2026-11-04T00:29:41+0100
+updated: 2026-11-04T03:00:27+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T23:08:01+0100
-implementation-commits: [07a2d6f, 2a803bc, 60f5500]
+implementation-commits: [07a2d6f, 2a803bc, 60f5500, 675d67b]
 ---
 
 # user-scope rules and skills require a PRRD before rules specs or TRDDs but forbid creating one without user requirements
@@ -62,5 +62,11 @@ Janitor rule text: branch fix/prrd-bootstrap-init in the worktree /Volumes/EmaUI
 - [x] after init, trddgrep new without --author works: the PRRD init writes carries the project-id key trdd-identity reads (smoke: exit 2, no project-id in its PRRD) (2a803bc, YAML-ambiguous ids refused in 60f5500)
 - [ ] the janitor branch fix/prrd-bootstrap-init is never merged; its text (698782e4, 127926b5, and the governance-trdd-kanban.md commits a17f2148, 23c434db, 15a3f0f5) is ported into this plugin rules/ in migration plan phase P1, after which the worktree can be removed with the USER word
 Smoke 2026-11-03 (orchestrator, dist build of 07a2d6f in a scratch git repo): bare prrdgrep exit 2 with the no-PRRD hint; init --scope project exit 0; add silver exit 0 (S1.1); lint exit 0. The installed prrdgrep (ai-maestro copy) was not tested.
-- [ ] initPrrdScope takes the home (or the resolved root kind) from its caller instead of reading os.homedir() again, so a caller that passes an explicit home to userDesignRoot gets the DD6 creation, not the override refusal (review of 60f5500)
-- [ ] in a linked git worktree, init records the main project name as project-id, not the worktree folder name (review of 2a803bc and 60f5500)
+- [x] initPrrdScope takes the home (or the resolved root kind) from its caller instead of reading os.homedir() again, so a caller that passes an explicit home to userDesignRoot gets the DD6 creation, not the override refusal (review of 60f5500)
+- [x] in a linked git worktree, init records the main project name as project-id, not the worktree folder name (review of 2a803bc and 60f5500)
+675d67b (2026-11-04): the CLI reads the home once and passes it to userDesignRoot and initPrrdScope (home is now required); project-id comes from the main checkout through git rev-parse --git-common-dir (the parent of a .git common dir, otherwise the toplevel). Both reproduced first, 2 tests with mutations (reports_dev/smart-worker/20261104_025732+0100-h4mwhrp0-followups.md); orchestrator run 224/224, typecheck 27 baseline.
+Review of 675d67b (2026-11-04):
+- known gap: a worktree of a BARE repo (common dir project.git or .bare) still gets the worktree folder name, because only a common dir named .git maps to its parent; a submodule correctly keeps its own toplevel;
+- noted: a PRRD already created inside a worktree keeps its old project-id, because init keeps an existing file;
+- noted: GIT_DIR set by a hook, and git older than 2.13 (relative --git-common-dir from a subfolder), could skew the path; --path-format=absolute (git 2.31+) would remove the second;
+- no change needed: os.homedir() honours HOME on POSIX, so the CLI behaves as before.
