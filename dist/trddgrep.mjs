@@ -17394,6 +17394,8 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.c("trddgrep roots")}            every root blocker \u2014 the critical path of the board
   ${C.c("trddgrep show <id>")}        the card + its STATE block
   ${C.c("trddgrep <pattern>")}        ranked search over title, labels, id, body
+  ${C.d("  \u2026 several words are matched as ONE phrase, in order, joined by a single space")}
+  ${C.d('    (the same join prrdgrep and specgrep use): trddgrep a b = trddgrep "a b"')}
 
   ${C.c("trddgrep lint")}             every finding, grouped by rule (errors first)
   ${C.c("trddgrep validate")}         the WRITE GATE \u2014 TAB rows: SEV\u21E5CODE\u21E5id\u21E5path\u21E5msg
@@ -17500,7 +17502,9 @@ Repair of the mechanically-derivable findings: ${C.c("yarn trdd:fix")}
 `);
     break;
   default: {
-    const rx = new RegExp(cmd, "i");
+    const pattern = [cmd, ...argv.slice(1).filter((t) => !t.startsWith("--"))].join(" ");
+    const rx = new RegExp(pattern, "i");
+    const rxAll = new RegExp(pattern, "gi");
     const hits = [];
     for (const [c, fullBody] of walkCards()) {
       const body = bodySlice(fullBody);
@@ -17509,7 +17513,7 @@ Repair of the mechanically-derivable findings: ${C.c("yarn trdd:fix")}
       if (rx.test(c.id)) score += 10;
       if (rx.test(c.title)) score += 5;
       if (rx.test(c.labels)) score += 3;
-      const bodyHits = (body.match(new RegExp(cmd, "gi")) ?? []).length;
+      const bodyHits = (body.match(rxAll) ?? []).length;
       score += Math.min(bodyHits, 3);
       if (score > 0) hits.push({ c, score, bodyHits });
     }
@@ -17517,7 +17521,7 @@ Repair of the mechanically-derivable findings: ${C.c("yarn trdd:fix")}
     hits.sort((a, b) => b.score - a.score || (a.c.zone === "tasks" ? -1 : 1));
     if (hits.length === 0) {
       console.log(C.d(`
-no TRDD matches /${cmd}/i
+no TRDD matches /${pattern}/i
 `));
       process2.exit(1);
     }
@@ -17529,7 +17533,7 @@ no TRDD matches /${cmd}/i
       break;
     }
     console.log(C.b(`
-${hits.length} match(es) for /${cmd}/i
+${hits.length} match(es) for /${pattern}/i
 `));
     for (const h of hits.slice(0, 25)) {
       const z = h.c.zone === "tasks" ? C.g("open") : C.d(h.c.zone);

@@ -236,3 +236,37 @@ for (const [tool, { id, id2 }] of Object.entries(PILLARS)) {
     assert.ok(s.stderr.includes(`matches "${id} ${id2}"`), `${tool} ${id} ${id2}: ${s.stderr}`)
   })
 }
+
+// TRDD-D70AP7A0: a multi-word trddgrep search used to compile its FIRST word only (`zzzz probe` searched /zzzz/i and
+// dropped "probe"). The words are now ONE phrase joined by a single space, the shared core's join. The two extra cards
+// discriminate: PHRA1111 holds the phrase, FRST2222 holds both words but never adjacent, so a first-word-only search
+// (or any search that drops a word) lists it.
+test('search: several words are one phrase — unquoted = quoted, flags never enter it, verbs stay verbs, help says so', () => {
+  const titled = (id, title) => fs.writeFileSync(fileOf(id), card(id).replace('title: positional probe', `title: ${title}`))
+  titled('PHRA1111', 'the alpha beta phrase card')
+  titled('FRST2222', 'alpha only card beta absent')
+  const unquoted = cli(['alpha', 'beta'])
+  ok(unquoted, 'alpha beta')
+  assert.ok(unquoted.stdout.includes('1 match(es) for /alpha beta/i'), unquoted.stdout)
+  assert.ok(unquoted.stdout.includes('PHRA1111'), unquoted.stdout)
+  assert.ok(!unquoted.stdout.includes('FRST2222'), `the first-word-only card was listed: ${unquoted.stdout}`)
+  const quoted = cli(['alpha beta'])
+  assert.equal(quoted.status, unquoted.status, 'quoted vs unquoted exit')
+  assert.equal(quoted.stdout, unquoted.stdout, 'quoted vs unquoted stdout')
+  assert.equal(quoted.stderr, unquoted.stderr, 'quoted vs unquoted stderr')
+  // A flag and its value, between or after the words, are stripped before the join: same answer, same pattern.
+  for (const args of [['alpha', '--limit', '5', 'beta'], ['alpha', 'beta', '--column', 'dev'], ['alpha', '--porcelain', 'beta']]) {
+    const r = cli(args)
+    ok(r, args.join(' '))
+    assert.ok(r.stdout.includes('PHRA1111') && !r.stdout.includes('FRST2222'), `${args.join(' ')}: ${r.stdout}`)
+  }
+  assert.ok(cli(['alpha', 'beta', '--limit', '5']).stdout.includes('for /alpha beta/i'), 'a flag value entered the pattern')
+  const miss = cli(['zzzz', 'probe'])
+  assert.equal(miss.status, 1, `zzzz probe: ${miss.stdout}${miss.stderr}`)
+  assert.ok(miss.stdout.includes('no TRDD matches /zzzz probe/i'), miss.stdout)
+  // A first word that names a verb is still the verb: the words never reach the dispatch.
+  refused(['next', 'foo'], 'unrecognised argument(s) on `next`: foo', 'next foo')
+  const help = cli(['help'])
+  ok(help, 'help')
+  assert.match(help.stdout, /several words are matched as ONE phrase, in order, joined by a single space/, help.stdout)
+})

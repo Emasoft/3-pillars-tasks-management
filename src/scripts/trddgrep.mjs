@@ -1973,6 +1973,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.c('trddgrep roots')}            every root blocker — the critical path of the board
   ${C.c('trddgrep show <id>')}        the card + its STATE block
   ${C.c('trddgrep <pattern>')}        ranked search over title, labels, id, body
+  ${C.d('  … several words are matched as ONE phrase, in order, joined by a single space')}
+  ${C.d('    (the same join prrdgrep and specgrep use): trddgrep a b = trddgrep "a b"')}
 
   ${C.c('trddgrep lint')}             every finding, grouped by rule (errors first)
   ${C.c('trddgrep validate')}         the WRITE GATE — TAB rows: SEV⇥CODE⇥id⇥path⇥msg
@@ -2082,7 +2084,17 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
   default: {
     // Ranked search. Title and labels outrank the body: a word in the title is what the
     // card IS; a word in the body may be an aside.
-    const rx = new RegExp(cmd, 'i')
+    // THE WHOLE SEARCH, not its first word (TRDD-D70AP7A0). This used to compile `cmd` alone, so
+    // `trddgrep zzzz probe` searched /zzzz/i and dropped "probe" without a word — the answer to a
+    // question nobody asked. The words are joined with ONE space into one phrase, the same
+    // `positional.join(' ')` the shared core uses for prrdgrep/specgrep (lib/pillar/cli.ts), so the
+    // unquoted and the quoted spelling ask the same question. Flag VALUES never get here (takeFlag
+    // strips them above); a stray `--` switch is left out of the phrase, as before, never searched.
+    // `cmd` stays the first word unconditionally: the switch above already dispatched on it, so a
+    // verb name never reaches this case, and the pattern can never be empty (which matches all).
+    const pattern = [cmd, ...argv.slice(1).filter((t) => !t.startsWith('--'))].join(' ')
+    const rx = new RegExp(pattern, 'i')
+    const rxAll = new RegExp(pattern, 'gi')
     // The ONE command that must read every body — so it is the one that must keep
     // none. Each body is scored and dropped in the same iteration; what survives is
     // the count of matches, never the prose that produced it. Streaming here also
@@ -2100,7 +2112,8 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
       if (rx.test(c.id)) score += 10
       if (rx.test(c.title)) score += 5
       if (rx.test(c.labels)) score += 3
-      const bodyHits = (body.match(new RegExp(cmd, 'gi')) ?? []).length
+      // rxAll is reused: match() with a /g regex resets lastIndex, so sharing it across cards is safe.
+      const bodyHits = (body.match(rxAll) ?? []).length
       score += Math.min(bodyHits, 3)
       if (score > 0) hits.push({ c, score, bodyHits })
     }
@@ -2113,7 +2126,7 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
       // shared core returns 1 for this identical answer (measured: `specgrep zzz` → 1,
       // `trddgrep zzz` → 0). Exiting 0 told any script keyed on the trichotomy that the
       // search had MATCHED, which is the collapse in the direction that lies to a caller.
-      console.log(C.d(`\nno TRDD matches /${cmd}/i\n`))
+      console.log(C.d(`\nno TRDD matches /${pattern}/i\n`))
       process.exit(1)
     }
     if (porcelain) {
@@ -2125,7 +2138,7 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
       if (hits.length > 25) console.error(`… and ${hits.length - 25} more (narrow the pattern)`)
       break
     }
-    console.log(C.b(`\n${hits.length} match(es) for /${cmd}/i\n`))
+    console.log(C.b(`\n${hits.length} match(es) for /${pattern}/i\n`))
     for (const h of hits.slice(0, 25)) {
       const z = h.c.zone === 'tasks' ? C.g('open') : C.d(h.c.zone)
       console.log(`  ${fmt(h.c)} ${C.d(`[${z}${h.bodyHits ? `, ${h.bodyHits} in body` : ''}]`)}`)
