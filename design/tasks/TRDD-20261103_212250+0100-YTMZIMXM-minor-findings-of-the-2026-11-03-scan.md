@@ -4,7 +4,7 @@ title: minor findings of the 2026-11-03 scan
 column: todo
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-04T05:17:44+0100
+updated: 2026-11-04T05:27:53+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -51,11 +51,13 @@ f0c1b87 (2026-11-04): strict-verb --help/-h print the verb usage and exit 0 befo
 - [ ] a switch before --help on a mutating verb (edit --no-bump --help, set --no-bump --help) exits 2, while move --porcelain --help prints usage; nothing writes (lead L3 of the f0c1b87 review, measured for 7fe1b42)
 - [ ] a trddgrep search silently drops the global --path and --min-severity flags (exit 1, no matches) instead of refusing them (found while measuring lead L2 for 7fe1b42, only with a word that matches nothing, so re-measure as probe --path x against probe)
 - [ ] the search refusal says "unknown option --strict" for a flag another verb owns; it should say the flag is not valid on a search (found while measuring lead L2 for 7fe1b42)
-- [ ] other prose lines land on stdout under --porcelain (next, why, help --porcelain) (lead, unmeasured; from the f0c1b87 review)
+- [ ] other prose lines land on stdout under --porcelain (next, why, help --porcelain) (lead, unmeasured; from the f0c1b87 review) Measured 2026-11-04 on the real corpus: board, with or without --column, takes --porcelain and prints its human board with colour codes, exit 0; the help scopes --porcelain to show and search (src/scripts/trddgrep.mjs:2036), so board should either refuse it, as it refuses the body-scope flags, or print TAB rows (lead).
 - [ ] no test ties the usage-map lines or the main help banner to the switches each parser accepts, so any of the three copies can drift (the map's new line had drifted: lead L4 of the f0c1b87 review, measured for 7fe1b42) (lead: no test found that ties them to the parsers; the help tests read (positional-args) compare help with refusal or pin banner wording; prrd-init, set-title-rename and prrd-add-edit not read) (from the 7fe1b42 review)
 - [ ] measure that a bad regex under --porcelain exits 2 with a message on stderr, so it stays distinguishable from a silent porcelain miss (exit 1, no output) (from the f0c1b87 review)
-- [ ] fix --path on a card that cannot be parsed prints "no TRDD at path" instead of naming the parse error (pre-existing; from the d24bb49 review)
-- [ ] trddgrep help --design-body is refused with "no meaning on help" instead of printing the help (pre-existing; from the d24bb49 review)
+- [x] fix --path finds a card with broken or missing frontmatter, so the d24bb49 review's lead that it prints "no TRDD at path" is false for all four kinds measured 2026-11-04 on dist/ at 69df99d: strict YAML rejects it (`column: [oops`) or it has no closing fence, where it prints "nothing for `fix` to repair on <id> — run `trddgrep validate`", exit 0 (the "decide whether" box below); an empty file, or no trdd-id (the id is taken from the filename), where --dry-run reports WOULD REPAIR 1 file; an unreadable file is not measured
+- [ ] trddgrep help --design-body is refused (exit 2, "it has no meaning on `help`") instead of printing the help (pre-existing; found by the d24bb49 review, measured 2026-11-04 on dist/ at 69df99d)
+- [ ] trddgrep colours its output unconditionally: its palette C (src/scripts/trddgrep.mjs:57-64) ignores NO_COLOR and a non-TTY stdout, so its output carries ANSI escapes (measured 2026-11-04 on dist/ at 69df99d on fix, lint, board and show, with NO_COLOR=1 and stdout redirected to a file; every other verb printing through C by code reading); src/lib/pillar/cli.ts:258 already gates its palette on isTTY and NO_COLOR
+- [ ] decide whether fix --path should exit non-zero on a card lint flags as an UNPARSEABLE error: today it exits 0 with "nothing for `fix` to repair" (measured 2026-11-04 on dist/ at 69df99d), apparently because the card loader reads such frontmatter leniently while lint parses it strictly (cause by inference; parseTrddFile not read); board lists such a card under "NO COLUMN — INVISIBLE TO THE BOARD", so the lenient load may be deliberate
 
 ## Approval log
 
