@@ -128,7 +128,7 @@ function gitDirtyPaths(repoRoot: string): Set<string> | null {
   } catch (err) {
     // LOUD, not silent (TRDD-1XHRBNVU review): the stat fallback below is safe but slower, and a
     // fallback nobody sees hides a broken git from the user. STDERR only — porcelain consumers parse
-    // stdout. A module prefix, not a tool name: every pillar CLI and the server reach this probe.
+    // stdout. A module prefix, not a tool name: trddgrep reaches this probe here (prrdgrep and specgrep do not bundle it); ai-maestro's server carries its own copy, unchanged.
     // console.warn (stderr) is the library convention already used by index-verify.ts.
     const e = err as NodeJS.ErrnoException & { status?: number | null }
     const reason = typeof e?.status === 'number' ? `exit ${e.status}` : (e?.code ?? e?.message ?? String(err))
