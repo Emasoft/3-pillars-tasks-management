@@ -1,0 +1,63 @@
+// Removes the rules and references this plugin installed (TRDD-GPKCJ7PG; migration plan section 4, Uninstall).
+// Run it BEFORE /plugin uninstall: that deletes the DATA dir, and no hook of this plugin runs after it.
+// Only files whose FIRST line is this plugin marker are removed. A file whose body no longer matches its marker hash,
+// or that carries no hash, counts as edited: it is backed up to <name>.bak-<ts> first and removed only after the
+// backup reads back byte-identical, so an edit is never deleted. The D7 user files are never touched.
+// Usage: node uninstall-rules.mjs [--data-dir <dir>]...   Exit 0 when every marked file was handled, 1 otherwise.
+import fs from "node:fs"
+import path from "node:path"
+import os from "node:os"
+import { parseOwnMarker, sha, backupFile, normalize, namedDataDirs, NEVER } from "./install-rules.mjs"
+
+function markedFiles(dir) {
+  let names = []
+  try { names = fs.readdirSync(dir).filter((f) => f.endsWith(".md") && !NEVER.has(f)).sort() } catch { return [] }
+  const out = []
+  for (const f of names) {
+    const p = path.join(dir, f)
+    let buf
+    try { if (!fs.statSync(p).isFile()) continue; buf = fs.readFileSync(p) } catch { continue }
+    const own = parseOwnMarker(buf)
+    if (own) out.push({ file: p, buf, own })
+  }
+  return out
+}
+
+export function uninstall(env = process.env, argv = []) {
+  const home = env.HOME || os.homedir()
+  const lines = []
+  let failed = 0
+  const rules = markedFiles(path.join(home, ".claude", "rules"))
+  // The DATA dirs: given, from the env, and named by the installed rules (a slash command may not see
+  // CLAUDE_PLUGIN_DATA, and a dev and a marketplace install each have their own).
+  const dataDirs = new Set()
+  for (let i = 0; i < argv.length; i++) if (argv[i] === "--data-dir" && argv[i + 1]) dataDirs.add(normalize(argv[++i], home))
+  if (String(env.CLAUDE_PLUGIN_DATA || "").trim()) dataDirs.add(normalize(env.CLAUDE_PLUGIN_DATA.trim(), home))
+  for (const r of rules) for (const d of namedDataDirs(r.own.body.toString("utf8"))) dataDirs.add(normalize(d, home))
+  const refs = [...dataDirs].flatMap((d) => markedFiles(path.join(d, "rules-reference")))
+  // Rules before references, so no rule is left pointing at an absent reference.
+  for (const { file, buf, own } of [...rules, ...refs]) {
+    const edited = own.hash === null || sha(own.body) !== own.hash
+    try {
+      if (edited) {
+        const b = backupFile(file, buf)
+        if (!fs.readFileSync(b.path).equals(buf)) throw new Error(`backup ${b.path} does not read back identical`)
+        fs.unlinkSync(file)
+        lines.push(`removed ${file} (edited; saved first to ${b.path})`)
+      } else {
+        fs.unlinkSync(file)
+        lines.push(`removed ${file}`)
+      }
+    } catch (e) {
+      failed++
+      lines.push(`KEPT ${file}: ${e.message}`)
+    }
+  }
+  if (!rules.length && !refs.length) lines.push("no file carrying the 3-pillars-tasks-management marker was found; nothing removed")
+  lines.push("governance-trdd-kanban.md, trdd-read-whole-card.md and governance-trdd-kanban-full.md are never touched (decision D7 is open)")
+  return { lines, failed }
+}
+
+const { lines, failed } = uninstall(process.env, process.argv.slice(2))
+process.stdout.write(lines.join("\n") + "\n")
+process.exitCode = failed ? 1 : 0

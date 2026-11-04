@@ -1,4 +1,5 @@
 node_modules/
+.deps/
 reports/
 reports_dev/
 *_dev/

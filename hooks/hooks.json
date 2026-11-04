@@ -5,6 +5,11 @@
         "hooks": [
           { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.sh\"" }
         ]
+      },
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/install-rules.sh\"", "timeout": 20 }
+        ]
       }
     ]
   }
