@@ -34,8 +34,7 @@
  */
 import fs from 'fs'
 import path from 'path'
-import matter from 'gray-matter'
-import { NO_MATTER_CACHE } from '../gray-matter-nocache'
+import { parseFrontmatter } from '../gray-matter-nocache'
 import type { PillarKind, PillarName } from './kinds'
 
 export interface PillarDocument {
@@ -177,11 +176,14 @@ export function readDocument(
   let content = ''
   let parseError: string | undefined
   try {
-    // NO_MATTER_CACHE, or the reader accumulates every document it ever parsed —
-    // which would make the streaming above theatre. See lib/gray-matter-nocache.ts.
-    const parsed = matter(raw, NO_MATTER_CACHE)
-    data = (parsed.data ?? {}) as Record<string, unknown>
-    content = parsed.content ?? ''
+    // TRDD-COME41V8: parseFrontmatter is the ONE parse entry — it refuses a language fence
+    // (`---js` and kin, which gray-matter would EVAL) before gray-matter runs, and the throw
+    // lands in the catch below as `parseError`, so the file is reported, never executed.
+    // It also passes the options object that keeps gray-matter's cache off, or the reader
+    // accumulates every document it ever parsed. See lib/gray-matter-nocache.ts.
+    const parsed = parseFrontmatter(raw, filePath)
+    data = parsed.data
+    content = parsed.content
   } catch (err) {
     // The document survives as text so a reader can still show it, but the failure is
     // REPORTED rather than flattened into "no fields" — see `parseError` on the type for

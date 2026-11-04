@@ -4189,10 +4189,34 @@ var require_gray_matter = __commonJS({
 });
 
 // src/lib/gray-matter-nocache.ts
-var NO_MATTER_CACHE;
+function parseFrontmatter(raw, filePath) {
+  const text = raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw;
+  if (text.startsWith("---") && text.charAt(3) !== "-") {
+    const eol = text.search(/\r?\n/);
+    const rest = text.slice(3, eol < 0 ? void 0 : eol).replace(/[ \t\r]+$/, "");
+    if (rest !== "") {
+      throw new Error(`frontmatter fence names a language (${rest.trim()}); only a bare --- is allowed \u2014 ${filePath}`);
+    }
+  }
+  const parsed = (0, import_gray_matter.default)(raw, MATTER_OPTIONS);
+  return { data: parsed.data ?? {}, content: parsed.content ?? "" };
+}
+var import_gray_matter, refuseEngine, MATTER_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
-    NO_MATTER_CACHE = {};
+    import_gray_matter = __toESM(require_gray_matter(), 1);
+    refuseEngine = (language) => () => {
+      throw new Error(`frontmatter engine "${language}" is disabled: frontmatter must never execute code (TRDD-COME41V8)`);
+    };
+    MATTER_OPTIONS = {
+      engines: {
+        javascript: refuseEngine("javascript"),
+        js: refuseEngine("js"),
+        coffee: refuseEngine("coffee"),
+        coffeescript: refuseEngine("coffeescript"),
+        cson: refuseEngine("cson")
+      }
+    };
   }
 });
 
@@ -4234,9 +4258,9 @@ function readDocument(filePath, kind, zone) {
   let content = "";
   let parseError;
   try {
-    const parsed = (0, import_gray_matter.default)(raw, NO_MATTER_CACHE);
-    data = parsed.data ?? {};
-    content = parsed.content ?? "";
+    const parsed = parseFrontmatter(raw, filePath);
+    data = parsed.data;
+    content = parsed.content;
   } catch (err) {
     data = {};
     content = raw;
@@ -4326,10 +4350,8 @@ function findRecord(root, kind, id) {
   }
   return null;
 }
-var import_gray_matter;
 var init_store = __esm({
   "src/lib/pillar/store.ts"() {
-    import_gray_matter = __toESM(require_gray_matter(), 1);
     init_gray_matter_nocache();
   }
 });

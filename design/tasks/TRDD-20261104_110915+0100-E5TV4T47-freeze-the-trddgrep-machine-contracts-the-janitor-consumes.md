@@ -1,10 +1,10 @@
 ---
 trdd-id: E5TV4T47
 title: Freeze the trddgrep machine contracts the janitor consumes
-column: backburner
+column: human_review
 status: tasked
 created: 2026-11-04T11:09:15+0100
-updated: 2026-11-04T11:23:09+0100
+updated: 2026-11-04T11:26:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-04T11:09:15+0100
 parent-trdd: 53GAE0MO
+implementation-commits: [4f5c7cc]
 ---
 
 # Freeze the trddgrep machine contracts the janitor consumes
@@ -33,3 +34,8 @@ parent-trdd: 53GAE0MO
 ## Approval log
 
 - 2026-11-04T11:09:15+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-04T11:26:43+0100 — column → human_review by main-agent@3-pillars-tasks-management. 4f5c7cc freezes the contracts; boxes met; open review points under Implementation
+
+## Implementation
+
+- 2026-11-04 4f5c7cc: --version on the three tools, the bare --porcelain listing of every zone, and show <id> --json, pinned by tests/janitor-contracts.test.mjs (5 tests). Correction to its message ("each neuter-proven"): three assertions were not neuter-proven (the zone-then-path sort, the move-zone checks of test 4, frontmatter.created staying a string). Open from the review, for a follow-up card: show --json frontmatter carries js-yaml typed values (numbers, possible Dates), not the text as written; npt and eht go through refList, which may mangle a non-local ref; --version answers only when it is the sole argument. Measured: from a linked worktree trddgrep reads the worktree own .claude/local corpus, the janitor reads the main checkout one.
