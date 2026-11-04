@@ -577,7 +577,15 @@ function ensureLocalIgnored(projectRoot, prrdPath, steps, warnings) {
   }
   steps.push({ action: "gitignore-appended", path: gitignore });
 }
-function initPrrdScope(scope, designDir, now = /* @__PURE__ */ new Date()) {
+function mainCheckoutRoot(dir) {
+  const top = gitRoot(dir);
+  if (top === null) return null;
+  const r = spawnSync("git", ["-C", dir, "rev-parse", "--git-common-dir"], { encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`init refused: git rev-parse --git-common-dir failed in ${dir}: ${(r.stderr || r.error?.message || "").trim()}`);
+  const commonDir = path5.resolve(dir, r.stdout.replace(/\r?\n$/, ""));
+  return path5.basename(commonDir) === ".git" ? path5.dirname(commonDir) : top;
+}
+function initPrrdScope(scope, designDir, home, now = /* @__PURE__ */ new Date()) {
   const requirementsDir = corpusRootFor(designDir, PRRD_KIND, scope);
   const scopeDesignDir = path5.dirname(requirementsDir);
   const prrdPath = path5.join(requirementsDir, PRRD_DOCUMENT_NAME);
@@ -592,7 +600,7 @@ function initPrrdScope(scope, designDir, now = /* @__PURE__ */ new Date()) {
         return false;
       }
     };
-    if (path5.resolve(scopeDesignDir) === defaultUserDesignRoot()) {
+    if (path5.resolve(scopeDesignDir) === defaultUserDesignRoot(home)) {
       const claudeHome = path5.dirname(ownerRoot);
       if (!isDir(claudeHome)) {
         throw new Error(
@@ -616,7 +624,7 @@ function initPrrdScope(scope, designDir, now = /* @__PURE__ */ new Date()) {
   for (const d of subdirs) ensureDir(d, false, steps);
   const canonicalSource = path5.relative(ownerRoot, prrdPath).split(path5.sep).join("/");
   const project = scope === "user" ? "user" : path5.basename(path5.resolve(ownerRoot));
-  const projectId = scope === "user" ? null : normalizeProjectId(path5.basename(gitRoot(ownerRoot) ?? path5.resolve(ownerRoot)));
+  const projectId = scope === "user" ? null : normalizeProjectId(path5.basename(mainCheckoutRoot(ownerRoot) ?? path5.resolve(ownerRoot)));
   try {
     fs4.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: "wx" });
     steps.push({ action: "created", path: prrdPath });
@@ -5182,6 +5190,7 @@ __export(cli_exports, {
   runPillarEdit: () => runPillarEdit
 });
 import fs8 from "fs";
+import os3 from "os";
 import path9 from "path";
 function palette(useColour) {
   const w = (code) => (s) => useColour ? `\x1B[${code}m${s}\x1B[0m` : s;
@@ -5343,12 +5352,13 @@ async function runPillarCli(kind, argv) {
       }
       const unknownInit = positional.find((t) => t.startsWith("--"));
       if (unknownInit) throw new UsageError(`unknown option ${unknownInit} \u2014 see \`${tool} help\``);
+      const home = os3.homedir();
       let initDesignDir;
       if (scope === "user") {
         if (designDirVal) {
           throw new UsageError("--design-dir does not apply to --scope user (set PILLARS_USER_DESIGN_DIR to move the USER root)");
         }
-        initDesignDir = userDesignRoot();
+        initDesignDir = userDesignRoot(process.env, home);
       } else if (designDirVal) {
         initDesignDir = designDir;
       } else if (found.rule === "local-scope" || found.rule === "local-walk-up") {
@@ -5358,7 +5368,7 @@ async function runPillarCli(kind, argv) {
       } else {
         initDesignDir = designDir;
       }
-      const res = initPrrdScope(scope, initDesignDir);
+      const res = initPrrdScope(scope, initDesignDir, home);
       for (const s of res.steps) console.log(`${s.action.padEnd(26)} ${s.path}`);
       for (const w of res.warnings) console.error(C.y(`${tool}: warning: ${w}`));
       console.log(

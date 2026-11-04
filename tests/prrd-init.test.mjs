@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
@@ -441,4 +441,41 @@ test('not a git repo: project init lands at <cwd>/design; local init exits 0, wr
   assert.ok(!fs.existsSync(path.join(dir, '.gitignore')), 'a .gitignore was written outside git')
   assert.match(r.stdout, /^gitignore-no-git\s/m)
   assert.match(r.stderr, /is not a git repository, so \.claude\/local\/ was NOT added to a \.gitignore/)
+})
+
+// D1 is invisible through the CLI (it reads one HOME for both), so initPrrdScope is bundled with the same esbuild
+// settings as scripts/build.mjs and called with a home that is NOT the process HOME (index-location-gaps precedent).
+test('initPrrdScope with an explicit home that userDesignRoot resolved to its DD6 root creates the tree, not the override refusal', async () => {
+  const { buildSync } = await import('esbuild')
+  const bundle = path.join(T, 'prrd-init.mjs')
+  const entry = path.join(T, 'prrd-init-entry.ts')
+  const lib = (f) => JSON.stringify(path.join(ROOT, 'src', 'lib', 'pillar', f))
+  fs.writeFileSync(entry, `export { initPrrdScope } from ${lib('prrd-init.ts')}\nexport { userDesignRoot } from ${lib('user-design-root.ts')}\n`)
+  buildSync({
+    entryPoints: [entry], outfile: bundle, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const { initPrrdScope, userDesignRoot } = await import(pathToFileURL(bundle).href)
+  const fakeHome = path.join(T, 'fake-home')
+  fs.mkdirSync(path.join(fakeHome, '.claude'), { recursive: true })
+  assert.notEqual(os.homedir(), fakeHome, 'precondition: the test process HOME is not the fake one')
+  const dd = userDesignRoot({}, fakeHome)
+  assert.equal(dd, path.join(fakeHome, '.claude', '3-pillars', 'design'), 'precondition: rung (c), the DD6 root')
+  const res = initPrrdScope('user', dd, fakeHome)
+  assert.equal(res.prrdPath, prrdPath(dd))
+  assertTree(dd)
+  assert.deepEqual(fs.readdirSync(path.join(fakeHome, '.claude', '3-pillars')), ['design'])
+})
+
+test('linked git worktree: init records the MAIN checkout name as project-id, not the worktree folder', () => {
+  const main = gitProject('mainproj')
+  assert.equal(spawnSync('git', ['-C', main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init']).status, 0)
+  const wt = path.join(T, 'wt folder') // a space on purpose: the derivation must not parse a path out of a list
+  const w = spawnSync('git', ['-C', main, 'worktree', 'add', '-q', wt, '-b', 'wtb'], { encoding: 'utf8' })
+  assert.equal(w.status, 0, w.stderr)
+  const r = prrd(['init'], { cwd: wt })
+  assert.equal(r.status, 0, out(r))
+  assert.match(fs.readFileSync(prrdPath(path.join(wt, 'design')), 'utf8'), /^project-id: mainproj$/m)
+  assert.match(r.stdout, /^project-id\s+mainproj$/m)
 })

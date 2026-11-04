@@ -8840,7 +8840,15 @@ function ensureLocalIgnored(projectRoot, prrdPath, steps, warnings) {
   }
   steps.push({ action: "gitignore-appended", path: gitignore });
 }
-function initPrrdScope(scope, designDir2, now = /* @__PURE__ */ new Date()) {
+function mainCheckoutRoot(dir) {
+  const top = gitRoot(dir);
+  if (top === null) return null;
+  const r = spawnSync2("git", ["-C", dir, "rev-parse", "--git-common-dir"], { encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`init refused: git rev-parse --git-common-dir failed in ${dir}: ${(r.stderr || r.error?.message || "").trim()}`);
+  const commonDir = path14.resolve(dir, r.stdout.replace(/\r?\n$/, ""));
+  return path14.basename(commonDir) === ".git" ? path14.dirname(commonDir) : top;
+}
+function initPrrdScope(scope, designDir2, home, now = /* @__PURE__ */ new Date()) {
   const requirementsDir = corpusRootFor(designDir2, PRRD_KIND, scope);
   const scopeDesignDir = path14.dirname(requirementsDir);
   const prrdPath = path14.join(requirementsDir, PRRD_DOCUMENT_NAME);
@@ -8855,7 +8863,7 @@ function initPrrdScope(scope, designDir2, now = /* @__PURE__ */ new Date()) {
         return false;
       }
     };
-    if (path14.resolve(scopeDesignDir) === defaultUserDesignRoot()) {
+    if (path14.resolve(scopeDesignDir) === defaultUserDesignRoot(home)) {
       const claudeHome = path14.dirname(ownerRoot);
       if (!isDir(claudeHome)) {
         throw new Error(
@@ -8879,7 +8887,7 @@ function initPrrdScope(scope, designDir2, now = /* @__PURE__ */ new Date()) {
   for (const d of subdirs) ensureDir(d, false, steps);
   const canonicalSource = path14.relative(ownerRoot, prrdPath).split(path14.sep).join("/");
   const project = scope === "user" ? "user" : path14.basename(path14.resolve(ownerRoot));
-  const projectId = scope === "user" ? null : normalizeProjectId(path14.basename(gitRoot(ownerRoot) ?? path14.resolve(ownerRoot)));
+  const projectId = scope === "user" ? null : normalizeProjectId(path14.basename(mainCheckoutRoot(ownerRoot) ?? path14.resolve(ownerRoot)));
   try {
     fs13.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: "wx" });
     steps.push({ action: "created", path: prrdPath });
@@ -9351,6 +9359,7 @@ __export(cli_exports, {
   runPillarEdit: () => runPillarEdit
 });
 import fs16 from "fs";
+import os6 from "os";
 import path17 from "path";
 function palette(useColour) {
   const w = (code) => (s) => useColour ? `\x1B[${code}m${s}\x1B[0m` : s;
@@ -9512,12 +9521,13 @@ async function runPillarCli(kind, argv2) {
       }
       const unknownInit = positional.find((t) => t.startsWith("--"));
       if (unknownInit) throw new UsageError(`unknown option ${unknownInit} \u2014 see \`${tool} help\``);
+      const home = os6.homedir();
       let initDesignDir;
       if (scope === "user") {
         if (designDirVal2) {
           throw new UsageError("--design-dir does not apply to --scope user (set PILLARS_USER_DESIGN_DIR to move the USER root)");
         }
-        initDesignDir = userDesignRoot();
+        initDesignDir = userDesignRoot(process.env, home);
       } else if (designDirVal2) {
         initDesignDir = designDir2;
       } else if (found2.rule === "local-scope" || found2.rule === "local-walk-up") {
@@ -9527,7 +9537,7 @@ async function runPillarCli(kind, argv2) {
       } else {
         initDesignDir = designDir2;
       }
-      const res = initPrrdScope(scope, initDesignDir);
+      const res = initPrrdScope(scope, initDesignDir, home);
       for (const s of res.steps) console.log(`${s.action.padEnd(26)} ${s.path}`);
       for (const w of res.warnings) console.error(C2.y(`${tool}: warning: ${w}`));
       console.log(
@@ -10056,7 +10066,7 @@ __export(trdd_create_exports, {
 import { randomBytes as randomBytes2 } from "crypto";
 import fs18 from "fs";
 import path18 from "path";
-import os6 from "os";
+import os7 from "os";
 function mintTrddId() {
   const bytes = randomBytes2(8);
   let id = "";
@@ -10064,7 +10074,7 @@ function mintTrddId() {
   return id;
 }
 function collisionRoots(projectDesignDir) {
-  const home = os6.homedir();
+  const home = os7.homedir();
   const slug = path18.resolve(projectDesignDir, "..").replace(/[^a-zA-Z0-9]/g, "-");
   const roots = [
     projectDesignDir,
@@ -11135,15 +11145,15 @@ __export(hosts_config_exports, {
 });
 import fs19 from "fs";
 import path19 from "path";
-import os7 from "os";
+import os8 from "os";
 async function withLock2(fn) {
   return withLock("hosts", fn);
 }
 function getSelfHostId() {
-  return os7.hostname().toLowerCase().replace(/\.local$/, "");
+  return os8.hostname().toLowerCase().replace(/\.local$/, "");
 }
 function getLocalIPs() {
-  const interfaces = os7.networkInterfaces();
+  const interfaces = os8.networkInterfaces();
   const ips = [];
   for (const [name, addrs] of Object.entries(interfaces)) {
     if (!addrs) continue;
@@ -11868,7 +11878,7 @@ var init_workdir_path_policy = __esm({
 // src/lib/amp-inbox-writer.ts
 import * as fsSync2 from "fs";
 import path21 from "path";
-import os8 from "os";
+import os9 from "os";
 function readIndex() {
   try {
     return JSON.parse(fsSync2.readFileSync(AMP_INDEX_FILE, "utf-8"));
@@ -11906,7 +11916,7 @@ var init_amp_inbox_writer = __esm({
   "src/lib/amp-inbox-writer.ts"() {
     init_ecosystem_constants();
     init_file_lock();
-    AMP_DIR = path21.join(os8.homedir(), ".agent-messaging");
+    AMP_DIR = path21.join(os9.homedir(), ".agent-messaging");
     AMP_AGENTS_DIR = path21.join(AMP_DIR, "agents");
     AMP_INDEX_FILE = path21.join(AMP_AGENTS_DIR, ".index.json");
   }
@@ -11939,7 +11949,7 @@ var init_hosts_config_server = __esm({
 
 // src/lib/messageQueue.ts
 import path22 from "path";
-import os9 from "os";
+import os10 from "os";
 function invalidateAgentCache(identifier) {
   if (identifier) {
     agentAddressCache.delete(identifier.toLowerCase());
@@ -11954,8 +11964,8 @@ var init_messageQueue = __esm({
     init_agent_registry();
     init_agent();
     init_file_lock();
-    AMP_AGENTS_DIR2 = path22.join(os9.homedir(), ".agent-messaging", "agents");
-    CLEANUP_FLAG = path22.join(os9.homedir(), ".agent-messaging", ".cleanup-old-duplicates-done");
+    AMP_AGENTS_DIR2 = path22.join(os10.homedir(), ".agent-messaging", "agents");
+    CLEANUP_FLAG = path22.join(os10.homedir(), ".agent-messaging", ".cleanup-old-duplicates-done");
     AGENT_CACHE_TTL_MS = 5 * 60 * 1e3;
     agentAddressCache = /* @__PURE__ */ new Map();
     _agentCacheSweepInterval = setInterval(() => {
@@ -12018,7 +12028,7 @@ var init_agent_workdir_policy = __esm({
 
 // src/lib/agent-keychain-probe.ts
 import path23 from "path";
-import os10 from "os";
+import os11 from "os";
 var KEYCHAIN_PROBE_VERSION, KEYCHAIN_PROBE_READY, KEYCHAIN_PROBE_BLIND, KEYCHAIN_PROBE_SCRIPT, KEYCHAIN_PROBE_INSTALL_PATH;
 var init_agent_keychain_probe = __esm({
   "src/lib/agent-keychain-probe.ts"() {
@@ -12038,7 +12048,7 @@ else
 fi
 `;
     KEYCHAIN_PROBE_INSTALL_PATH = path23.join(
-      os10.homedir(),
+      os11.homedir(),
       ".aimaestro",
       "agent-keychain-probe.sh"
     );
@@ -13115,7 +13125,7 @@ __export(agent_registry_exports, {
 });
 import fs24 from "fs";
 import path28 from "path";
-import os11 from "os";
+import os12 from "os";
 function assertAgentNameAllowed(name) {
   if (SYSTEM_HELPER_NAMES.has(name)) {
     throw new Error(`"${name}" is a reserved system helper name and cannot be registered as an agent`);
@@ -13374,7 +13384,7 @@ async function createAgent(request) {
     if (existing) {
       throw new Error(`Agent "${agentName}" already exists on host "${hostId}"`);
     }
-    const workingDirectory = request.workingDirectory ? request.workingDirectory : path28.join(os11.homedir(), "agents", agentName);
+    const workingDirectory = request.workingDirectory ? request.workingDirectory : path28.join(os12.homedir(), "agents", agentName);
     const wdVerdict = checkWorkdirPathPolicy(workingDirectory);
     if (!wdVerdict.ok) {
       throw new Error(
@@ -13432,8 +13442,8 @@ async function createAgent(request) {
         type: deploymentType,
         ...deploymentType === "local" && {
           local: {
-            hostname: os11.hostname(),
-            platform: os11.platform()
+            hostname: os12.hostname(),
+            platform: os12.platform()
           }
         }
       },
@@ -13613,7 +13623,7 @@ function backupAgentData(agent) {
         fs24.cpSync(msgDir, backupMsgDir, { recursive: true, dereference: true });
       }
     }
-    const ampAgentsDir = path28.join(os11.homedir(), ".agent-messaging", "agents");
+    const ampAgentsDir = path28.join(os12.homedir(), ".agent-messaging", "agents");
     const ampUuidDir = path28.join(ampAgentsDir, agent.id);
     if (fs24.existsSync(ampUuidDir)) {
       const backupAmpDir = path28.join(backupDir, "amp-data");
@@ -13683,7 +13693,7 @@ async function deleteAgent(id, hard = false) {
       }
     }
     try {
-      const ampAgentsDir = path28.join(os11.homedir(), ".agent-messaging", "agents");
+      const ampAgentsDir = path28.join(os12.homedir(), ".agent-messaging", "agents");
       const uuidDir = path28.join(ampAgentsDir, id);
       if (fs24.existsSync(uuidDir)) {
         fs24.rmSync(uuidDir, { recursive: true });
@@ -13941,7 +13951,7 @@ async function renameAgent(agentId, newName) {
         });
       }
       try {
-        const ampAgentsDir = path28.join(os11.homedir(), ".agent-messaging", "agents");
+        const ampAgentsDir = path28.join(os12.homedir(), ".agent-messaging", "agents");
         const configPath = path28.join(ampAgentsDir, agentId, "config.json");
         if (fs24.existsSync(configPath)) {
           try {

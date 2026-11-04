@@ -36,6 +36,7 @@
  * illegal, so unlike STALE, re-reading and retrying unchanged refuses identically.
  */
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 import type { CorpusScope, PillarKind } from './kinds'
 import { corpusRootFor, DESIGN_DIRNAME, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING } from './kinds'
@@ -369,13 +370,16 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       }
       const unknownInit = positional.find((t) => t.startsWith('--'))
       if (unknownInit) throw new UsageError(`unknown option ${unknownInit} — see \`${tool} help\``)
+      // WHY one home read here and handed to both userDesignRoot and initPrrdScope (TRDD-H4MWHRP0 review of
+      // 60f5500): each reading os.homedir() on its own could compare a root of one home with the DD6 root of another.
+      const home = os.homedir()
       let initDesignDir: string
       if (scope === 'user') {
         // The USER root is the resolver's answer, never a flag: two spellings of it could disagree.
         if (designDirVal) {
           throw new UsageError('--design-dir does not apply to --scope user (set PILLARS_USER_DESIGN_DIR to move the USER root)')
         }
-        initDesignDir = userDesignRoot()
+        initDesignDir = userDesignRoot(process.env, home)
       } else if (designDirVal) {
         initDesignDir = designDir
       } else if (found.rule === 'local-scope' || found.rule === 'local-walk-up') {
@@ -390,7 +394,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       } else {
         initDesignDir = designDir // cwd / walk-up: the design/ every other verb already uses; no-git: <cwd>/design
       }
-      const res = initPrrdScope(scope, initDesignDir)
+      const res = initPrrdScope(scope, initDesignDir, home)
       for (const s of res.steps) console.log(`${s.action.padEnd(26)} ${s.path}`)
       // stderr, not a step line: each warning is something that did NOT happen and the user must act on.
       for (const w of res.warnings) console.error(C.y(`${tool}: warning: ${w}`))

@@ -205,16 +205,40 @@ function ensureLocalIgnored(projectRoot: string, prrdPath: string, steps: InitSt
 }
 
 /**
+ * The MAIN checkout of the repository holding `dir`, or null when `dir` is in no git repository.
+ * WHY not the toplevel (TRDD-H4MWHRP0 reviews of 2a803bc and 60f5500): in a linked worktree
+ * `--show-toplevel` is the worktree folder, so init recorded the worktree name (`wt-folder`) as the
+ * project-id instead of the project name every other checkout of the same repository records.
+ * WHY `--git-common-dir` and not `git worktree list --porcelain`: rev-parse prints ONE path on one line,
+ * so a path with spaces needs no parsing, while the worktree list must be split into records to find the
+ * first `worktree ` entry — the parse class freshness.ts already names as a defect source here.
+ * The common dir is `<main>/.git` for the main checkout and every linked worktree; any other name (a
+ * submodule `.git/modules/<x>`, a separate or bare git dir) has no `.git`-parent checkout, so the
+ * toplevel stays the answer there. path.resolve handles the relative `.git` form git prints in the main
+ * checkout without needing `--path-format=absolute` (git 2.31+).
+ */
+function mainCheckoutRoot(dir: string): string | null {
+  const top = gitRoot(dir)
+  if (top === null) return null
+  const r = spawnSync('git', ['-C', dir, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' })
+  if (r.status !== 0) throw new Error(`init refused: git rev-parse --git-common-dir failed in ${dir}: ${(r.stderr || r.error?.message || '').trim()}`)
+  // Strip only the line end: trim() would also eat trailing spaces that belong to the path.
+  const commonDir = path.resolve(dir, r.stdout.replace(/\r?\n$/, ''))
+  return path.basename(commonDir) === '.git' ? path.dirname(commonDir) : top
+}
+
+/**
  * Create one scope's design tree and its empty PRRD.
  *
  * `designDir` is what the caller resolved: the PROJECT design/ dir for `project` and `local` (corpusRootFor
- * derives the local root from its parent), the `userDesignRoot()` answer for `user`. For `user`, when that
+ * derives the local root from its parent), the `userDesignRoot(env, home)` answer for `user`, where `home` is the
+ * same home the caller passes here (never re-read, so the two cannot disagree). For `user`, when that
  * answer is the DD6 default (<home>/.claude/3-pillars/design), init creates 3-pillars/ and design/ (plan
  * DD3 allows exactly those two levels) but never <home>/.claude itself. Any other USER root (a
  * PILLARS_USER_DESIGN_DIR override, or the legacy janitor design/, which exists by construction) gets only
  * design/ created, and a missing parent is refused: creating it would invent a folder this tool does not own.
  */
-export function initPrrdScope(scope: CorpusScope, designDir: string, now: Date = new Date()): InitResult {
+export function initPrrdScope(scope: CorpusScope, designDir: string, home: string, now: Date = new Date()): InitResult {
   const requirementsDir = corpusRootFor(designDir, PRRD_KIND, scope)
   const scopeDesignDir = path.dirname(requirementsDir)
   const prrdPath = path.join(requirementsDir, PRRD_DOCUMENT_NAME)
@@ -231,7 +255,11 @@ export function initPrrdScope(scope: CorpusScope, designDir: string, now: Date =
         return false
       }
     }
-    if (path.resolve(scopeDesignDir) === defaultUserDesignRoot()) {
+    // WHY `home` comes from the caller (TRDD-H4MWHRP0 review of 60f5500): the caller resolved designDir with
+    // userDesignRoot(env, home); reading os.homedir() here again compared that answer with a DIFFERENT home's
+    // DD6 root whenever the two differed, so a caller with an explicit home got the override refusal instead
+    // of the DD6 creation. One home, read once by the caller, decides both.
+    if (path.resolve(scopeDesignDir) === defaultUserDesignRoot(home)) {
       // WHY create here (TRDD-H4MWHRP0 review of 2a803bc): on a host with no ~/.claude/3-pillars yet the
       // old refusal told the user to make the folder by hand — a dead end for an agent, the very loop init
       // exists to break. The Claude home is the one level init must find, not make.
@@ -262,12 +290,13 @@ export function initPrrdScope(scope: CorpusScope, designDir: string, now: Date =
 
   const canonicalSource = path.relative(ownerRoot, prrdPath).split(path.sep).join('/')
   const project = scope === 'user' ? 'user' : path.basename(path.resolve(ownerRoot))
-  // project-id from the PROJECT folder name: the git toplevel's basename when there is one (with --design-dir
+  // project-id from the PROJECT folder name: the MAIN checkout's basename when there is one, so a linked worktree
+  // records the project, not its own folder (see mainCheckoutRoot; with --design-dir
   // the owner root is just the design/ parent, which can be a subfolder of the project), else the owner root.
   // LOCAL carries it too: trddgrep resolves the `main-agent@<project-id>` author from the PRRD of the
   // corpus it writes to, while createTrdd writes `project-id:` onto a card only when the card's scope is
   // project — so a local card stays without one (the overlay forbids it there). USER has no project.
-  const projectId = scope === 'user' ? null : normalizeProjectId(path.basename(gitRoot(ownerRoot) ?? path.resolve(ownerRoot)))
+  const projectId = scope === 'user' ? null : normalizeProjectId(path.basename(mainCheckoutRoot(ownerRoot) ?? path.resolve(ownerRoot)))
   try {
     // 'wx' = O_CREAT|O_EXCL: of two concurrent inits exactly one creates the file, the other gets EEXIST → kept.
     fs.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: 'wx' })
