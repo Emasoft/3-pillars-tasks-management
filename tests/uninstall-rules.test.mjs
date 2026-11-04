@@ -25,9 +25,10 @@ const baks = (dir) => fs.readdirSync(dir).filter((f) => f.includes(".bak"))
 
 function installed() {
   const home = tmp("home")
-  // Round 2 R2: a MISSING installed_plugins.json closes the janitor gate; a list naming no janitor opens it.
+  // A user-scope entry of this plugin at the plugin root, enabled in settings.json: the installer's presence gate and self check write no rule without them.
   fs.mkdirSync(path.join(home, ".claude", "plugins"), { recursive: true })
-  fs.writeFileSync(path.join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: {} }))
+  fs.writeFileSync(path.join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "3-pillars-tasks-management@test-market": [{ scope: "user", version: "0.1.0", installPath: REPO }] } }))
+  fs.writeFileSync(path.join(home, ".claude", "settings.json"), JSON.stringify({ enabledPlugins: { "3-pillars-tasks-management@test-market": true } }))
   const data = path.join(home, ".claude", "plugins", "data", "3p")
   const r = spawnSync(process.execPath, [INSTALLER], { env: { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: REPO, CLAUDE_PLUGIN_DATA: data }, encoding: "utf8", timeout: 20000 })
   assert.equal(r.status, 0, r.stderr)
@@ -180,7 +181,8 @@ test("references are discovered under <config dir>/plugins/data/3-pillars-tasks-
     const instEnv = { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: REPO }
     if (mode === "set") instEnv.CLAUDE_CONFIG_DIR = "~/cfg"
     fs.mkdirSync(path.join(cfg, "plugins"), { recursive: true })
-    fs.writeFileSync(path.join(cfg, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: {} }))
+    fs.writeFileSync(path.join(cfg, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "3-pillars-tasks-management@test-market": [{ scope: "user", version: "0.1.0", installPath: REPO }] } }))
+    fs.writeFileSync(path.join(cfg, "settings.json"), JSON.stringify({ enabledPlugins: { "3-pillars-tasks-management@test-market": true } }))
     const data = path.join(cfg, "plugins", "data", "3-pillars-tasks-management-market")
     const r = spawnSync(process.execPath, [INSTALLER], { env: { ...instEnv, CLAUDE_PLUGIN_DATA: data }, encoding: "utf8", timeout: 20000 })
     assert.equal(r.status, 0, r.stderr)
@@ -203,7 +205,8 @@ test("the uninstaller reads the rules from CLAUDE_CONFIG_DIR when it is set, els
   const home = tmp("home")
   const cfg = path.join(home, "cfg")
   fs.mkdirSync(path.join(cfg, "plugins"), { recursive: true })
-  fs.writeFileSync(path.join(cfg, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: {} }))
+  fs.writeFileSync(path.join(cfg, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "3-pillars-tasks-management@test-market": [{ scope: "user", version: "0.1.0", installPath: REPO }] } }))
+  fs.writeFileSync(path.join(cfg, "settings.json"), JSON.stringify({ enabledPlugins: { "3-pillars-tasks-management@test-market": true } }))
   const data = path.join(home, "data")
   const env = { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: REPO, CLAUDE_PLUGIN_DATA: data, CLAUDE_CONFIG_DIR: "~/cfg" }
   const r = spawnSync(process.execPath, [INSTALLER], { env, encoding: "utf8", timeout: 20000 })
@@ -215,4 +218,15 @@ test("the uninstaller reads the rules from CLAUDE_CONFIG_DIR when it is set, els
   assert.equal(u.status, 0, u.stdout)
   for (const f of RULES) assert.ok(!fs.existsSync(path.join(cfg, "rules", f)), `${f} not removed from the config dir`)
   for (const f of REFS) assert.ok(!fs.existsSync(path.join(data, "rules-reference", f)), `${f} not removed through the rule pointers`)
+})
+
+// WHY: with the installer's presence gate a host can hold a plugin whose installer never made <config dir>/rules (project
+// scope, disabled, not yet told); an uninstall there must find nothing, say so and exit 0, not throw on ENOENT.
+test("an uninstall on a config dir with no rules dir at all exits 0 and creates nothing", () => {
+  const home = tmp("home")
+  fs.mkdirSync(path.join(home, ".claude"), { recursive: true })
+  const u = uninstall(home)
+  assert.equal(u.status, 0, `${u.stdout}${u.stderr}`)
+  assert.ok(!fs.existsSync(rulesDir(home)), "the uninstaller created a rules dir")
+  assert.deepEqual(fs.readdirSync(path.join(home, ".claude")), [], "the uninstaller wrote into the config dir")
 })

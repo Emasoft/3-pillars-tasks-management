@@ -34,6 +34,10 @@ const LOCK_STALE_MS = 120 * 1000
 const HARNESS_NOTICE_NAME = ".rules-install-harness-skip.json"
 // Records the plugin version at which a gate that cannot be decided was last shown to the USER (round 3 I2).
 const GATE_NOTICE_NAME = ".rules-install-gate-undecided.json"
+// Same record for the presence test: the plugin-at-user-scope state could not be told (the rules are then not written).
+const PRESENCE_NOTICE_NAME = ".rules-install-presence-undecided.json"
+// Same record for the stray cache copy (a cache copy that installed_plugins.json does not name; see isStrayCacheCopy).
+const STRAY_NOTICE_NAME = ".rules-install-stray-cache-copy.json"
 // pid + random: two installers starting in the same millisecond never pick the same temp or stale-lock name.
 const uniq = () => `${process.pid}-${crypto.randomBytes(4).toString("hex")}`
 
@@ -291,36 +295,160 @@ export function isHarnessSession(env) {
   return ["AMP_AGENT_ID", "AID_AUTH"].find((n) => String(env[n] || "").trim() !== "") || null
 }
 
-// Open when no USER-scope ai-maestro-janitor entry exists in a readable list, or every one is >= 3.9.0. Project-scope
-// entries write their own project .claude/rules, not the user rules dir, so they do not count. FAIL CLOSED (round 2 R2): a
-// missing, unreadable or non-JSON list, a "plugins" that is not an object, a janitor key whose value is not a list, or a
-// user-scope version that is not semver all close the gate. Reading "cannot tell" as "janitor absent" would write the
-// three rules under a 3.8.x janitor and start the rewrite war the gate exists to prevent. cannotTell marks those closures
-// apart from a plain old janitor (round 3 I2): they are a defect the USER must hear about, an old janitor is not.
-// cfg is the Claude config dir from configDir() (round 3 I1): CLAUDE_CONFIG_DIR moves plugins/ with it.
-export function janitorGate(cfg) {
-  const file = path.join(cfg, "plugins", "installed_plugins.json")
-  const closed = (why) => ({ open: false, janitorOld: false, cannotTell: true, why: `${why}, so whether a 3.8.x ai-maestro-janitor is installed cannot be told (fail closed)` })
-  let j
-  try { j = JSON.parse(fs.readFileSync(file, "utf8")) } catch (e) {
-    if (e.code === "ENOENT") return closed(`${file} is missing`)
-    if (e instanceof SyntaxError) return closed(`${file} is not JSON`)
-    return closed(`${file} is unreadable (${e.code || e.message})`)
+// Strict JSON read for both files this installer judges (installed_plugins.json, settings.json), strict on purpose so that it
+// agrees with the janitor's reading (proposed jointly with its session on 2026-11-04; pending the owner's approval): the bytes
+// must be valid UTF-8 (fatal: true; an invalid byte is CANNOT TELL, never a repaired text), a leading BOM is not JSON
+// (ignoreBOM: true keeps U+FEFF in the string, where JSON.parse rejects it; TextDecoder strips a BOM by default and the file
+// would then parse), and NaN and Infinity are not JSON (JSON.parse rejects them). Returns { value } or { why, missing }.
+// accepted divergence: Python refuses nesting deeper than about 1000 levels and Node does not; Claude Code never writes such a file
+function readJsonStrict(file) {
+  try { return { value: JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(file))) } } catch (e) {
+    if (e.code === "ENOENT") return { why: `${file} is missing`, missing: true }
+    if (e instanceof SyntaxError) return { why: `${file} is not JSON` }
+    if (e.code === "ERR_ENCODING_INVALID_ENCODED_DATA") return { why: `${file} is not valid UTF-8` }
+    return { why: `${file} is unreadable (${e.code || e.message})` }
   }
+}
+
+// Reads <cfg>/plugins/installed_plugins.json ONCE per session. The presence gate and the janitor gate both judge this one
+// parsed object, so they can never disagree about the state of the file. Returns { file, plugins } for a usable list, else
+// { file, plugins: null, why, missing } (missing: the file does not exist, which is the normal state of a fresh host).
+// cfg is the Claude config dir from configDir() (round 3 I1): CLAUDE_CONFIG_DIR moves plugins/ with it.
+export function readInstalledPlugins(cfg) {
+  const file = path.join(cfg, "plugins", "installed_plugins.json")
+  const bad = (why, missing = false) => ({ file, plugins: null, why, missing })
+  const r = readJsonStrict(file)
+  if (!("value" in r)) return bad(r.why, r.missing === true)
+  const j = r.value
   const plugins = j && j.plugins
-  if (!plugins || typeof plugins !== "object" || Array.isArray(plugins)) return closed(`${file} has no "plugins" object`)
+  if (!plugins || typeof plugins !== "object" || Array.isArray(plugins)) return bad(`${file} has no "plugins" object`)
+  // WHY exactly the JSON number 2: a future installed_plugins.json schema must fail closed, the same way in this plugin and
+  // in ai-maestro-janitor (proposed jointly with its session on 2026-11-04; pending the owner's approval). Not quiet: only a
+  // missing file is. A missing version, "2", 3 and null all fail. JSON.parse reads 2.0 as 2, so 2.0 is accepted here; the
+  // janitor was asked to accept 2.0 too.
+  if (j.version !== 2) return bad(`${file} has schema version ${j.version === undefined ? "missing" : JSON.stringify(j.version)}, expected 2`)
+  return { file, plugins }
+}
+
+// Open when no USER-scope ai-maestro-janitor entry exists in the list, or every one is >= 3.9.0. Project-scope entries write
+// their own project .claude/rules, not the user rules dir, so they do not count. FAIL CLOSED (round 2 R2): a janitor key
+// whose value is not a list, or a user-scope version that is not semver, closes the gate. Reading "cannot tell" as "janitor
+// absent" would write the three rules under a 3.8.x janitor and start the rewrite war the gate exists to prevent. cannotTell
+// marks those closures apart from a plain old janitor (round 3 I2): they are a defect the USER must hear about, an old
+// janitor is not. list is the usable result of readInstalledPlugins (the caller reaches this only when the presence gate
+// already read the list, so an unusable file never gets here).
+export function janitorGate({ file, plugins }) {
+  const closed = (why) => ({ open: false, janitorOld: false, cannotTell: true, why: `${why}, so whether a 3.8.x ai-maestro-janitor is installed cannot be told (fail closed)` })
   const versions = []
   for (const [k, v] of Object.entries(plugins)) {
     if (!k.startsWith("ai-maestro-janitor@")) continue
     if (!Array.isArray(v)) return closed(`${file} entry ${k} is not a list`)
-    for (const e of v) if (e && e.scope === "user") versions.push(String(e.version))
+    for (const e of v) if (e && e.scope === "user") versions.push(e.version === undefined || e.version === null ? null : String(e.version)) // null: no version at all, said as "has no version"
   }
   if (versions.length === 0) return { open: true, why: "ai-maestro-janitor is not installed at user scope" }
-  const bad = versions.filter((v) => !parseSemver(v))
-  if (bad.length) return closed(`ai-maestro-janitor ${bad.join(", ")} is installed at user scope with a version that is not semver`)
+  const noVersion = versions.includes(null)
+  const bad = versions.filter((v) => v !== null && !parseSemver(v))
+  if (noVersion || bad.length) {
+    const parts = []
+    if (noVersion) parts.push("ai-maestro-janitor is installed at user scope and has no version")
+    // Quoted with JSON.stringify so that an empty string shows as "" and not as a blank in the sentence.
+    if (bad.length) parts.push(`ai-maestro-janitor ${bad.map((v) => JSON.stringify(v)).join(", ")} is installed at user scope with a version that is not semver`)
+    return closed(parts.join("; "))
+  }
   const old = versions.filter((v) => cmpSemver(parseSemver(v), JANITOR_SAFE) < 0)
   if (old.length) return { open: false, janitorOld: true, cannotTell: false, why: `ai-maestro-janitor ${old.join(", ")} is installed at user scope (< 3.9.0)` }
   return { open: true, why: `ai-maestro-janitor ${versions.join(", ")} (>= 3.9.0)` }
+}
+
+// PRESENCE GATE: the rules go into the USER rules dir, so they are written only while this plugin is installed at USER
+// scope, enabled, and this running copy is that install. WHY: the SessionStart hook also runs for a project-scope,
+// local-scope or --plugin-dir install, and the ai-maestro-janitor (from 3.9.0) takes the rule files back whenever this
+// plugin is not present at user scope; without this test the two would rewrite the same files on every session (a
+// ping-pong). A user-scope key with no enabledPlugins entry is CANNOT TELL (a defect worth reporting), not a silent default:
+// it means installed_plugins.json and settings.json disagree about a plugin Claude Code installed, so neither file can be
+// trusted to say whether the plugin is switched on, and guessing either way would write or withhold the rules wrongly.
+// The test and its order are proposed jointly with the ai-maestro-janitor session on 2026-11-04 for its 3.9.0; pending the owner's approval:
+//   1. installed_plugins.json missing, unreadable, not valid UTF-8, not JSON, no "plugins" object, "plugins" not an object, or a top-level "version" that is not the JSON number 2: CANNOT TELL.
+//   2. a key starting "<PLUGIN>@" whose value is not a list: CANNOT TELL.
+//   3. no such key holds an element of scope "user": ABSENT, WITHOUT reading settings.json (after an uninstall the entry is
+//      gone and that answer must not depend on settings.json).
+//   4. only then settings.json, judged over the user-scope matching keys only: some enabledPlugins[key] === true is PRESENT;
+//      every one exactly false is ABSENT; anything else (settings missing, unreadable, not valid UTF-8, not JSON, not an object,
+//      enabledPlugins missing or not an object, a key unlisted or non-boolean) is CANNOT TELL.
+// CANNOT TELL: nothing is written and the USER is told (a defect), except for a MISSING list (quiet and it clears the record:
+// fresh host, CI, a --plugin-dir session). installPaths and enabledUser ({ key, version, installPath } of the user-scope elements
+// of the keys that are exactly true in enabledPlugins) are for the self check (a disabled key's element never
+// makes a copy "self") and the old-session test of the stray-cache check; allPaths are the installPath values of every element
+// of every scope of every matching key, for the stray-cache test.
+// list is the result of readInstalledPlugins; cfg is the Claude config dir from configDir().
+export function presenceGate(cfg, list) {
+  const settingsFile = path.join(cfg, "settings.json")
+  const cannot = (why, quiet = false) => ({ state: "cannotTell", quiet, why: `${why}, so whether ${PLUGIN} is installed at user scope cannot be told (fail closed)` })
+  if (!list.plugins) return cannot(list.why, list.missing)
+  const mine = Object.entries(list.plugins).filter(([k]) => k.startsWith(`${PLUGIN}@`))
+  for (const [k, v] of mine) if (!Array.isArray(v)) return cannot(`${list.file} entry ${k} is not a list`)
+  const userEls = new Map()
+  for (const [k, v] of mine) {
+    const users = v.filter((e) => e && e.scope === "user")
+    if (users.length) userEls.set(k, users)
+  }
+  if (userEls.size === 0) return { state: "absent", why: `${PLUGIN} has no user-scope entry in ${list.file}` }
+  const userKeys = [...userEls.keys()]
+  const sj = readJsonStrict(settingsFile)
+  if (!("value" in sj)) return cannot(sj.why)
+  const s = sj.value
+  const enabled = s && typeof s === "object" && !Array.isArray(s) ? s.enabledPlugins : undefined
+  if (!enabled || typeof enabled !== "object" || Array.isArray(enabled)) return cannot(`${settingsFile} has no "enabledPlugins" object`)
+  if (userKeys.some((k) => enabled[k] === true)) {
+    const enabledUser = userKeys.filter((k) => enabled[k] === true).flatMap((k) => userEls.get(k).map((e) => ({ key: k, version: e.version, installPath: e.installPath })))
+    const installPaths = enabledUser.map((e) => e.installPath)
+    const allPaths = mine.flatMap(([, v]) => v.map((e) => e && e.installPath))
+    return { state: "present", why: `${PLUGIN} is installed at user scope`, installPaths, enabledUser, allPaths }
+  }
+  if (userKeys.every((k) => enabled[k] === false)) return { state: "absent", why: `${PLUGIN} is disabled (enabledPlugins ${userKeys.join(", ")} is false in ${settingsFile})` }
+  return cannot(`${settingsFile} enabledPlugins holds neither true nor false for ${userKeys.filter((k) => typeof enabled[k] !== "boolean").join(", ")}`)
+}
+
+// A root matches an installPath when both resolve (realpath) to the same directory. An element with no installPath, or whose
+// path does not exist, does not match. SELF CHECK: the rules are written only by the copy that IS the user-scope install, so
+// a project-scope or --plugin-dir copy running beside it writes nothing to the user dir.
+function rootMatches(root, installPaths) {
+  let me
+  try { me = fs.realpathSync(root) } catch { return false }
+  return installPaths.some((p) => {
+    if (typeof p !== "string" || p === "") return false
+    try { return fs.realpathSync(p) === me } catch { return false }
+  })
+}
+
+// STRAY CACHE COPY: PRESENT, this copy is not the user-scope install, its root lies under <cfg>/plugins/cache/ (the
+// marketplace cache layout) and it is the installPath of NO element of any scope of any matching key. WHY a defect: Claude
+// Code records installPath as the versioned cache dir it runs the plugin from, which is the hook's CLAUDE_PLUGIN_ROOT, compared through
+// realpath; so a cache copy that runs although its own list does not name it means the list and the cache disagree, and the USER
+// must hear that the rules were not installed. A root outside the cache (a --plugin-dir dev checkout) is a dev session and stays
+// quiet, and so does a root that matches a project or local element (a legitimate install at another scope).
+// Not stray either (round 4 SF1): a copy older than the user-scope version the list names for an enabled key. WHY: Claude Code
+// keeps old version dirs in the cache for a while, and a session started before the update keeps running from one of them; the
+// list then rightly names the NEW version dir only, and telling the USER about it would be a false alarm on every update.
+// Round 5, two conditions on that exemption. (1) The newer element's installPath must still exist: WHY: when that dir is gone, no
+// update is in progress, so the list and the cache really disagree and the USER must hear it. (2) Only elements of the SAME key
+// count: the root is <cfg>/plugins/cache/<marketplace>/<plugin>/<version>, which gives the key <PLUGIN>@<marketplace>; WHY: a
+// version of another marketplace is a different install and says nothing about this copy being an old session.
+// enabledUser are the { key, version, installPath } of the user-scope elements of the enabled matching keys; semver is this copy's plugin.json version.
+function isStrayCacheCopy(root, cfg, allPaths, enabledUser, semver) {
+  let me
+  let cache
+  try { me = fs.realpathSync(root); cache = fs.realpathSync(path.join(cfg, "plugins", "cache")) } catch { return false }
+  const rel = path.relative(cache, me)
+  if (!rel || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return false
+  const myKey = `${PLUGIN}@${rel.split(path.sep)[0]}`
+  const newerLive = enabledUser.some((e) => {
+    if (e.key !== myKey) return false
+    const v = parseSemver(e.version)
+    return !!v && cmpSemver(v, semver) > 0 && typeof e.installPath === "string" && e.installPath !== "" && fs.existsSync(e.installPath)
+  })
+  if (newerLive) return false
+  return !rootMatches(root, allPaths)
 }
 
 function loadKnownBodies(root) {
@@ -560,30 +688,48 @@ function installLocked({ root, home, cfg, dataNorm, version, semver, tag }) {
   // throw), so a shim error never blocks the rules and a rules failure never blocks the shims.
   const shims = runShims(root, dataNorm, version, semver)
   const ctx = { home, dataNorm, version, semver, shown: shownDataDir(dataNorm, home), known: loadKnownBodies(root) }
-  const gate = janitorGate(cfg)
+  // installed_plugins.json is read ONCE and the parsed object goes to both gates, so they can never disagree about it.
+  const list = readInstalledPlugins(cfg)
+  const presence = presenceGate(cfg, list)
+  // EVERY write into the user rules dir and into the shared <DATA>/rules-reference/ is behind canWrite: PRESENT at user scope AND
+  // this copy is the user-scope install. WHY the references too: the DATA dir is shared by every scope of the same
+  // plugin@marketplace and the rules are the only thing that points at the references, so a non-self copy at another version
+  // would otherwise rewrite the references that the user-scope rules point to. The shims are not behind canWrite (installShims
+  // has its own version logic). The harness skip never reaches this function (see install()).
+  const canWrite = presence.state === "present" && rootMatches(root, presence.installPaths)
+  const gate = canWrite ? janitorGate(list) : { open: false, notEvaluated: true }
+  const skipWhy = canWrite ? null : presence.state !== "present" ? presence.why : `this copy is not the user-scope install (${root} is not the installPath of a user-scope entry of ${PLUGIN} that enabledPlugins sets to true)`
+  const stray = presence.state === "present" && !canWrite && isStrayCacheCopy(root, cfg, presence.allPaths, presence.enabledUser, semver)
+    ? `${PLUGIN} ${version} runs from ${root}, a plugin cache copy that no entry of ${PLUGIN} in ${list.file} names, so the installed list and the cache disagree`
+    : null
   const refDir = path.join(dataNorm, "rules-reference")
   const rulesDir = path.join(cfg, "rules")
-  fs.mkdirSync(refDir, { recursive: true })
-  fs.mkdirSync(rulesDir, { recursive: true })
+  if (canWrite) {
+    fs.mkdirSync(refDir, { recursive: true })
+    fs.mkdirSync(rulesDir, { recursive: true })
+  }
   const results = []
   const deferred = []
   const run = (item) => {
     if (NEVER.has(path.basename(item.dest))) return
     try { results.push(installOne(item, ctx)) } catch (e) { results.push({ action: "error", file: item.dest, why: e.message }) }
   }
-  // References first, so no rule lands pointing at an absent reference.
-  for (const f of listMd(path.join(root, "rules", "references"))) run({ src: path.join(root, "rules", "references", f), dest: path.join(refDir, f), shared: false })
+  // References first, so no rule lands pointing at an absent reference. References carry no version guard of their own; only a
+  // self copy writes them, and two self copies (one key listing two user-scope elements at different versions) would write the
+  // same DATA references; this is not seen in practice.
+  if (canWrite) for (const f of listMd(path.join(root, "rules", "references"))) run({ src: path.join(root, "rules", "references", f), dest: path.join(refDir, f), shared: false })
   const refFailed = results.some((r) => r.action === "error")
-  if (!refFailed) {
+  if (!refFailed && canWrite) {
     for (const f of listMd(path.join(root, "rules"))) {
       if (CONTESTED.has(f) && !gate.open) { deferred.push(f); continue }
       run({ src: path.join(root, "rules", f), dest: path.join(rulesDir, f), shared: true })
     }
   }
-  return report(results, deferred, gate, refFailed, dataNorm, version, tag, shims)
+  const skipped = canWrite ? [] : listMd(path.join(root, "rules")).filter((f) => !NEVER.has(f))
+  return report(results, deferred, gate, { ...presence, why: skipWhy ?? presence.why, skipped, stray }, refFailed, dataNorm, version, tag, shims)
 }
 
-function report(results, deferred, gate, refFailed, dataNorm, version, tag, shims = []) {
+function report(results, deferred, gate, presence, refFailed, dataNorm, version, tag, shims = []) {
   const by = (a) => results.filter((r) => r.action === a)
   const written = by("written")
   const refused = by("refused")
@@ -613,14 +759,45 @@ function report(results, deferred, gate, refFailed, dataNorm, version, tag, shim
   // Round 4 I6: the record is dropped on every run where the gate could decide (open, or closed only by an old janitor).
   // Without it a list that breaks, is repaired and breaks again at the SAME plugin version would find the version
   // already recorded and stay silent, leaving the USER without three rules and without a notice.
-  if (!gate.cannotTell) {
+  // gate.notEvaluated: this copy did not attempt the contested rules (presence not PRESENT, or not the user-scope install),
+  // so it neither shows nor drops the record; otherwise a project-scope copy would erase what the user-scope copy recorded.
+  if (gate.notEvaluated) {
+    // leave the record as it is
+  } else if (!gate.cannotTell) {
     try { fs.unlinkSync(path.join(dataNorm, GATE_NOTICE_NAME)) } catch (e) { if (e.code !== "ENOENT") sys.push(`could not clear ${path.join(dataNorm, GATE_NOTICE_NAME)} (${e.code || e.message}); the next undecidable gate may go unannounced`) }
   } else if (deferred.length) {
     const n = firstAtVersion(dataNorm, GATE_NOTICE_NAME, version)
     const note = `not installed: ${deferred.join(", ")} (${gate.why})`
     if (n.first) sys.push(n.error ? `${note} (this notice could not be recorded: ${n.error})` : note)
   }
+  // The presence test (see presenceGate): when it cannot be told, the rules are missing because of a defect, so the USER
+  // hears once per plugin version; the record is dropped whenever it could be told, so a list that breaks, is repaired
+  // and breaks again at the same version is announced again (as the janitor-gate record above). A MISSING list is the
+  // normal state of a fresh host, CI or a --plugin-dir session: it goes to additionalContext only, records nothing and
+  // clears the record. firstAtVersion records as it asks, so it is called only when a notice will actually be shown
+  // (skipped is not empty); with nothing to show, the record is neither written nor dropped.
+  if (presence.state === "cannotTell" && !presence.quiet) {
+    if (presence.skipped.length) {
+      const n = firstAtVersion(dataNorm, PRESENCE_NOTICE_NAME, version)
+      const note = `not installed: ${presence.skipped.join(", ")} (${presence.why})`
+      if (n.first) sys.push(n.error ? `${note} (this notice could not be recorded: ${n.error})` : note)
+    }
+  } else {
+    try { fs.unlinkSync(path.join(dataNorm, PRESENCE_NOTICE_NAME)) } catch (e) { if (e.code !== "ENOENT") sys.push(`could not clear ${path.join(dataNorm, PRESENCE_NOTICE_NAME)} (${e.code || e.message}); the next undecidable presence test may go unannounced`) }
+  }
+  // A stray cache copy (see isStrayCacheCopy) is a defect too: Claude Code ran a cache copy that its own list does not name.
+  // Its own record, once per plugin version. Round 4: like the records above, it must not outlive the state it announced.
+  // Dropped on every run where the copy is self, or is PRESENT and not stray, or the presence is ABSENT (decided, so no stray state
+  // holds); without that, a list that is fixed (a self run) and then breaks again at the SAME plugin version would stay silent.
+  if (presence.stray && presence.skipped.length) {
+    const n = firstAtVersion(dataNorm, STRAY_NOTICE_NAME, version)
+    const note = `not installed: ${presence.skipped.join(", ")} (${presence.stray})`
+    if (n.first) sys.push(n.error ? `${note} (this notice could not be recorded: ${n.error})` : note)
+  } else if ((presence.state === "present" && !presence.stray) || presence.state === "absent") {
+    try { fs.unlinkSync(path.join(dataNorm, STRAY_NOTICE_NAME)) } catch (e) { if (e.code !== "ENOENT") sys.push(`could not clear ${path.join(dataNorm, STRAY_NOTICE_NAME)} (${e.code || e.message}); the next stray cache copy may go unannounced`) }
+  }
   const ctxLines = [...lines, ...refused.map((r) => `refused ${r.file}: ${r.why}`), ...msgErrors]
+  if (presence.skipped.length) ctxLines.push(`not installed: ${presence.skipped.join(", ")} (${presence.why})`)
   for (const r of by("left")) ctxLines.push(`left ${r.file}: ${r.why}`)
   if (deferred.length) ctxLines.push(`not installed: ${deferred.join(", ")} (${gate.why}${gate.janitorOld ? "; the janitor installs its own copies until it is >= 3.9.0" : ""})`)
   ctxLines.push(`${by("unchanged").length} file(s) already current`)

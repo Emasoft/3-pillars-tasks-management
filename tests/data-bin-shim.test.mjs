@@ -36,10 +36,12 @@ function mkRoot({ version = "0.1.0", tools = ["trddgrep", "prrdgrep"] } = {}) {
   return root
 }
 
-function mkHome(janitor = {}) {
+// installPath = the test plugin root and enabledPlugins true: the installer's presence gate and self check write no rule without them
+function mkHome(root, janitor = {}) {
   const home = tmp("home")
   fs.mkdirSync(path.join(home, ".claude", "plugins"), { recursive: true })
-  fs.writeFileSync(path.join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: janitor }))
+  fs.writeFileSync(path.join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "3-pillars-tasks-management@test-market": [{ scope: "user", version: "0.1.0", installPath: root }], ...janitor } }))
+  fs.writeFileSync(path.join(home, ".claude", "settings.json"), JSON.stringify({ enabledPlugins: { "3-pillars-tasks-management@test-market": true } }))
   return home
 }
 
@@ -54,7 +56,7 @@ function install({ root, home, data, extra = {} }) {
 const shimOf = (data, t = "trddgrep") => path.join(data, "bin", t)
 const stamp = (f) => { const s = fs.statSync(f, { bigint: true }); return `${s.ino}:${s.mtimeNs}` }
 const runShim = (f, args = []) => spawnSync(f, args, { encoding: "utf8", timeout: 20000, env: { PATH: process.env.PATH } })
-function setup(opts) { const root = mkRoot(opts); const home = mkHome(); return { root, home, data: path.join(home, "data") } }
+function setup(opts) { const root = mkRoot(opts); const home = mkHome(root); return { root, home, data: path.join(home, "data") } }
 
 test("a shim is written for every executable in <root>/bin, mode 0755, with the marker, version and resolved root", () => {
   const s = setup()
@@ -160,7 +162,7 @@ test("a marked shim whose tool left <root>/bin is removed; an unmarked file, als
 
 test("shims are written even when the janitor gate defers the three rules", () => {
   const root = mkRoot()
-  const home = mkHome({ "ai-maestro-janitor@m": [{ scope: "user", version: "3.8.5" }] })
+  const home = mkHome(root, { "ai-maestro-janitor@m": [{ scope: "user", version: "3.8.5" }] })
   const data = path.join(home, "data")
   install({ root, home, data })
   for (const f of RULES) assert.ok(!fs.existsSync(path.join(home, ".claude", "rules", f)), `${f} written under an old janitor`)
@@ -169,7 +171,7 @@ test("shims are written even when the janitor gate defers the three rules", () =
 
 test("CLAUDE_PLUGIN_DATA unset: no shim is written anywhere", () => {
   const root = mkRoot()
-  const home = mkHome()
+  const home = mkHome(root)
   install({ root, home })
   const found = []
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (fs.readFileSync(p, "utf8").includes(MARKER)) found.push(p) } }
@@ -235,7 +237,7 @@ test("a stale marked shim written by a NEWER version whose root exists is left, 
 
 test("the uninstaller without --data-dir finds the DATA dir under <config dir>/plugins/data and removes its shims", () => {
   const root = mkRoot()
-  const home = mkHome()
+  const home = mkHome(root)
   const data = path.join(home, ".claude", "plugins", "data", "3-pillars-tasks-management-market")
   install({ root, home, data })
   for (const f of RULES) fs.writeFileSync(path.join(home, ".claude", "rules", f), "# user\n") // nothing names the DATA dir

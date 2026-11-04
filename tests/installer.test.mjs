@@ -38,10 +38,20 @@ function mkRoot({ version = "0.1.0", known = null, extraRules = {} } = {}) {
   return root
 }
 
-function setJanitor(home, entries) {
-  fs.mkdirSync(path.join(home, ".claude", "plugins"), { recursive: true })
-  fs.writeFileSync(path.join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: entries }))
+// The config dir always carries what the installer's presence gate and self check demand before it writes a rule: a
+// USER-scope entry of THIS plugin whose installPath is the test plugin root (one per root in `roots`) and a settings.json
+// whose enabledPlugins sets that key to true. Entries that bring their own key of this plugin replace the default one.
+const SELF_KEY = "3-pillars-tasks-management@test-market"
+const selfUser = (...roots) => ({ [SELF_KEY]: roots.map((r) => ({ scope: "user", version: "0.1.0", installPath: r })) })
+function writeCfg(cfg, entries, roots) {
+  fs.mkdirSync(path.join(cfg, "plugins"), { recursive: true })
+  const plugins = Object.keys(entries).some((k) => k.startsWith("3-pillars-tasks-management@")) ? entries : { ...selfUser(...roots), ...entries }
+  fs.writeFileSync(path.join(cfg, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins }))
+  fs.writeFileSync(path.join(cfg, "settings.json"), JSON.stringify({ enabledPlugins: { [SELF_KEY]: true } }))
 }
+const setJanitor = (home, entries, root) => writeCfg(path.join(home, ".claude"), entries, [root])
+// A janitor key whose value is not a list: only the JANITOR gate reads it (this plugin's presence stays decidable).
+const janitorNotList = (home, root) => setJanitor(home, { "ai-maestro-janitor@m": { scope: "user", version: "3.9.0" } }, root)
 
 // cwd: round 3 I4 spawns in a temp dir, so a "~" dir made by path.resolve("~/...") is seen there and never in the repo.
 function run({ root, home, data, extra = {}, cwd }) {
@@ -74,9 +84,11 @@ function snapshot(...dirs) {
 
 const rulesDir = (home) => path.join(home, ".claude", "rules")
 const baks = (dir) => fs.readdirSync(dir).filter((f) => f.includes(".bak"))
-// A HOME whose installed_plugins.json lists no janitor, so the gate is open: round 2 R2 closes it on a MISSING list.
-function mkHome() { const home = tmp("home"); setJanitor(home, {}); return home }
-function setup(opts) { const root = mkRoot(opts); const home = mkHome(); const data = path.join(home, ".claude", "plugins", "data", "3p-test"); return { root, home, data } }
+// A HOME whose installed_plugins.json lists no janitor, so the janitor gate is open.
+function mkHome(root) { const home = tmp("home"); setJanitor(home, {}, root); return home }
+function setup(opts) { const root = mkRoot(opts); const home = mkHome(root); const data = path.join(home, ".claude", "plugins", "data", "3p-test"); return { root, home, data } }
+// A new plugin version at the SAME root, so the user-scope installPath of the list stays equal to the root.
+function bump(root, version) { fs.writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "3-pillars-tasks-management", version })); return root }
 
 test("fresh install: references and rules land with the marker at byte 0, no BOM, a matching body hash, no {{ and no janitor marker", () => {
   const s = setup()
@@ -121,7 +133,7 @@ test("CLAUDE_PLUGIN_DATA unset or empty: nothing is written and the USER is told
   for (const data of [undefined, "", "   "]) {
     const s = setup()
     const o = run({ ...s, data })
-    assert.deepEqual(fs.readdirSync(path.join(s.home, ".claude")), ["plugins"], "something was written without a DATA dir")
+    assert.deepEqual(fs.readdirSync(path.join(s.home, ".claude")).sort(), ["plugins", "settings.json"], "something was written without a DATA dir (only the two fixture files are expected)")
     assert.deepEqual(fs.readdirSync(path.join(s.home, ".claude", "plugins")), ["installed_plugins.json"], "something was written without a DATA dir")
     assert.ok(o.systemMessage && o.systemMessage.includes("CLAUDE_PLUGIN_DATA is not set"))
   }
@@ -167,7 +179,7 @@ test("janitor gate: user-scope janitor < 3.9.0 (numeric) defers the three rules,
   ]
   for (const [entries, open] of cases) {
     const s = setup()
-    setJanitor(s.home, entries)
+    setJanitor(s.home, entries, s.root)
     const o = run(s)
     for (const f of REFS) assert.ok(fs.existsSync(path.join(s.data, "rules-reference", f)), "references are installed regardless of the gate")
     for (const f of RULES) assert.equal(fs.existsSync(path.join(rulesDir(s.home), f)), open, `${f} gate ${open} for ${JSON.stringify(entries)}`)
@@ -178,37 +190,33 @@ test("janitor gate: user-scope janitor < 3.9.0 (numeric) defers the three rules,
   }
 })
 
-// Round 2 R2: "cannot tell" must never read as "janitor absent", or the three rules land under a 3.8.x janitor.
-test("janitor gate fails closed: missing, unreadable or non-JSON list, plugins not an object, janitor entry not a list, version not semver", () => {
-  const file = (home) => path.join(home, ".claude", "plugins", "installed_plugins.json")
-  const raw = (text) => (home) => fs.writeFileSync(file(home), text)
+// Round 2 R2: "cannot tell" must never read as "janitor absent", or the three rules land under a 3.8.x janitor. Only the
+// causes that survive the single list read are reachable here (a janitor entry that is not a list, a version that is not
+// semver); a missing, unreadable or non-JSON list, or plugins not an object, is the PRESENCE gate's CANNOT TELL and is
+// asserted in tests/installer-presence.test.mjs. Every regex names the janitor gate, not the presence one.
+test("janitor gate fails closed: janitor entry not a list, version not semver or absent", () => {
   const cases = [
-    ["missing", (home) => fs.rmSync(file(home)), /is missing/],
-    ["not JSON", raw("{ not json"), /is not JSON/],
-    ["top level null", raw("null"), /no "plugins" object/],
-    ["plugins an array", raw(JSON.stringify({ plugins: [] })), /no "plugins" object/],
-    ["plugins null", raw(JSON.stringify({ plugins: null })), /no "plugins" object/],
-    ["plugins a string", raw(JSON.stringify({ plugins: "x" })), /no "plugins" object/],
-    ["janitor entry not a list", raw(JSON.stringify({ plugins: { "ai-maestro-janitor@m": { scope: "user", version: "3.9.0" } } })), /is not a list/],
-    ["version not semver", (home) => setJanitor(home, { "ai-maestro-janitor@m": [{ scope: "user", version: "x.y" }] }), /janitor x\.y is installed at user scope/],
-    ["version absent", (home) => setJanitor(home, { "ai-maestro-janitor@m": [{ scope: "user" }] }), /is installed at user scope/],
+    ["janitor entry not a list", (s) => janitorNotList(s.home, s.root), /entry ai-maestro-janitor@m is not a list/],
+    ["version not semver", (s) => setJanitor(s.home, { "ai-maestro-janitor@m": [{ scope: "user", version: "x.y" }] }, s.root), /janitor "x\.y" is installed at user scope with a version that is not semver/],
+    ["version an empty string", (s) => setJanitor(s.home, { "ai-maestro-janitor@m": [{ scope: "user", version: "" }] }, s.root), /janitor "" is installed at user scope with a version that is not semver/],
+    ["version absent", (s) => setJanitor(s.home, { "ai-maestro-janitor@m": [{ scope: "user" }] }, s.root), /janitor is installed at user scope and has no version, so whether a 3\.8\.x ai-maestro-janitor is installed cannot be told/],
   ]
-  if (!(process.getuid && process.getuid() === 0)) cases.push(["unreadable", (home) => fs.chmodSync(file(home), 0o000), /is unreadable \(EACCES\)/])
   for (const [label, make, why] of cases) {
     const s = setup()
-    make(s.home)
+    make(s)
     const o = run(s)
     for (const f of REFS) assert.ok(fs.existsSync(path.join(s.data, "rules-reference", f)), `${label}: references are installed regardless of the gate`)
     for (const f of RULES) assert.ok(!fs.existsSync(path.join(rulesDir(s.home), f)), `${label}: ${f} written although the gate cannot be decided`)
     assert.match(o.hookSpecificOutput.additionalContext, /not installed: /, label)
     assert.match(o.hookSpecificOutput.additionalContext, why, label)
+    assert.match(o.hookSpecificOutput.additionalContext, /whether a 3\.8\.x ai-maestro-janitor is installed cannot be told/, label)
   }
 })
 
 test("a janitor-stamped copy with a known BODY is retaken without a backup; an unstamped known body too", () => {
   const body = Buffer.from("# shipped janitor text\n\nsome rule\n")
   const root = mkRoot({ known: { "trdd-design-tasks.md": [sha(body)], "universal-kanban.md": [sha(body)] } })
-  const home = mkHome()
+  const home = mkHome(root)
   const data = path.join(home, "data")
   fs.mkdirSync(rulesDir(home), { recursive: true })
   fs.writeFileSync(path.join(rulesDir(home), "trdd-design-tasks.md"), Buffer.concat([Buffer.from("<!-- ai-maestro-janitor:rule-stamp version=3.5.0 -->\n"), body]))
@@ -303,9 +311,11 @@ test("the D7 user files are never written, even when shipped", () => {
   assert.deepEqual(baks(rulesDir(s.home)), [])
 })
 
+// Both runs below are SELF copies, i.e. two DATA dirs of one user-scope install. A real --plugin-dir checkout is never self now,
+// and writes no rules.
 test("alternating dev and marketplace installs (two DATA dirs, same version) stop writing after their first sessions", () => {
   const root = mkRoot()
-  const home = mkHome()
+  const home = mkHome(root)
   const A = path.join(home, ".claude", "plugins", "data", "market")
   const B = fs.realpathSync(tmp("dev")) // outside HOME: absolute form
   run({ root, home, data: A })
@@ -322,9 +332,9 @@ test("alternating dev and marketplace installs (two DATA dirs, same version) sto
 })
 
 test("a ~/ copy is recognised as naming an absolute CLAUDE_PLUGIN_DATA; a newer version is left to its own install", () => {
-  const home = mkHome()
-  const dataAbs = path.join(home, "d1") // absolute, given through a non-realpath tmp path
   const root = mkRoot()
+  const home = mkHome(root)
+  const dataAbs = path.join(home, "d1") // absolute, given through a non-realpath tmp path
   run({ root, home, data: dataAbs })
   const f = path.join(rulesDir(home), "trdd-design-tasks.md")
   assert.ok(fs.readFileSync(f, "utf8").includes("`~/d1/rules-reference/"), "not written in the ~/ form")
@@ -335,6 +345,7 @@ test("a ~/ copy is recognised as naming an absolute CLAUDE_PLUGIN_DATA; a newer 
   assert.ok(!fs.readFileSync(f, "utf8").includes("stale text"), "a ~/ copy naming our absolute DATA dir was left alone")
   // a newer install (0.2.0, other DATA dir) takes the rules; the older one then leaves them alone
   const root2 = mkRoot({ version: "0.2.0" })
+  writeCfg(path.join(home, ".claude"), {}, [root, root2]) // both installs are user-scope entries of the list
   run({ root: root2, home, data: path.join(home, "d2") })
   assert.ok(fs.readFileSync(f, "utf8").includes("version=0.2.0"))
   const before = snapshot(rulesDir(home))
@@ -456,15 +467,11 @@ test("hooks.json runs the launcher on SessionStart after ensure-deps, with a tim
 // prove which rules dir was written.
 test("CLAUDE_CONFIG_DIR (~ expanded) moves the rules dir and the install list; unset or blank means <HOME>/.claude", () => {
   const J = (v) => ({ "ai-maestro-janitor@ai-maestro-plugins": [{ scope: "user", version: v }] })
-  const writeList = (dir, entries) => {
-    fs.mkdirSync(path.join(dir, "plugins"), { recursive: true })
-    fs.writeFileSync(path.join(dir, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: entries }))
-  }
   // config dir lists no janitor, HOME lists a 3.8.13 one: the rules land in the config dir with the gate open
   let s = setup()
-  setJanitor(s.home, J("3.8.13"))
+  setJanitor(s.home, J("3.8.13"), s.root)
   const cfg = path.join(s.home, "cfg")
-  writeList(cfg, {})
+  writeCfg(cfg, {}, [s.root])
   run({ ...s, extra: { CLAUDE_CONFIG_DIR: "~/cfg" } })
   for (const f of RULES) assert.ok(fs.existsSync(path.join(cfg, "rules", f)), `${f} not in the config dir`)
   assert.ok(!fs.existsSync(rulesDir(s.home)), "rules written to <HOME>/.claude/rules although CLAUDE_CONFIG_DIR is set")
@@ -472,7 +479,7 @@ test("CLAUDE_CONFIG_DIR (~ expanded) moves the rules dir and the install list; u
   // config dir lists a 3.8.13 janitor, HOME lists none: the gate reads the config dir list and closes
   s = setup()
   const cfg2 = fs.realpathSync(tmp("cfg"))
-  writeList(cfg2, J("3.8.13"))
+  writeCfg(cfg2, J("3.8.13"), [s.root])
   const o = run({ ...s, extra: { CLAUDE_CONFIG_DIR: cfg2 } })
   for (const f of RULES) assert.ok(!fs.existsSync(path.join(cfg2, "rules", f)), `${f} written although the config dir lists a 3.8.13 janitor`)
   assert.match(o.hookSpecificOutput.additionalContext, /not installed: .*janitor 3\.8\.13/, "the 3.8.13 entry exists only in the config dir list")
@@ -488,7 +495,7 @@ test("CLAUDE_CONFIG_DIR (~ expanded) moves the rules dir and the install list; u
 test("janitor gate semver: whole string, prerelease below its release, build metadata ignored", () => {
   for (const [v, open] of [["3.9.0-beta", false], ["3.9.0+b1", true], ["3.10.0", true], ["3.8.13", false], ["3.9", false], ["3.9.0.1", false], ["v3.9.0", true], ["3.9.0-rc.1+b2", false], ["3.9.1-beta", true]]) {
     const s = setup()
-    setJanitor(s.home, { "ai-maestro-janitor@ai-maestro-plugins": [{ scope: "user", version: v }] })
+    setJanitor(s.home, { "ai-maestro-janitor@ai-maestro-plugins": [{ scope: "user", version: v }] }, s.root)
     run(s)
     for (const f of RULES) assert.equal(fs.existsSync(path.join(rulesDir(s.home), f)), open, `janitor ${v}: ${f} gate should be ${open ? "open" : "closed"}`)
   }
@@ -512,37 +519,38 @@ test("own-copy version order: a prerelease copy is older, a +build copy is the s
 // Round 3 I2: a gate closed because the janitor state cannot be told leaves the USER without three rules; they must hear
 // it once per plugin version, not every session, and a plain old janitor must stay out of the systemMessage.
 test("a gate that cannot be decided tells the USER once per plugin version; an old janitor never does", () => {
-  const notice = /not installed: prrd-design-rules\.md, trdd-design-tasks\.md, universal-kanban\.md \(.*cannot be told/
-  for (const [label, make] of [["missing list", (home) => fs.rmSync(path.join(home, ".claude", "plugins", "installed_plugins.json"))], ["version not semver", (home) => setJanitor(home, { "ai-maestro-janitor@m": [{ scope: "user", version: "3.9" }] })]]) {
+  const notice = /not installed: prrd-design-rules\.md, trdd-design-tasks\.md, universal-kanban\.md \(.*whether a 3\.8\.x ai-maestro-janitor is installed cannot be told/
+  for (const [label, make] of [["janitor entry not a list", (s) => janitorNotList(s.home, s.root)], ["version not semver", (s) => setJanitor(s.home, { "ai-maestro-janitor@m": [{ scope: "user", version: "3.9" }] }, s.root)]]) {
     const s = setup()
-    make(s.home)
+    make(s)
     assert.match(run(s).systemMessage || "", notice, `${label}: first session`)
     const o2 = run(s)
     assert.equal(o2.systemMessage, undefined, `${label}: told the USER twice at one version`)
-    assert.match(o2.hookSpecificOutput.additionalContext, /not installed: .*cannot be told/, label)
-    assert.match(run({ ...s, root: mkRoot({ version: "0.2.0" }) }).systemMessage || "", notice, `${label}: a new plugin version must tell the USER again`)
+    assert.match(o2.hookSpecificOutput.additionalContext, /not installed: .*whether a 3\.8\.x ai-maestro-janitor is installed cannot be told/, label)
+    assert.match(run({ ...s, root: bump(s.root, "0.2.0") }).systemMessage || "", notice, `${label}: a new plugin version must tell the USER again`)
   }
   const s = setup()
-  setJanitor(s.home, { "ai-maestro-janitor@m": [{ scope: "user", version: "3.8.13" }] })
+  setJanitor(s.home, { "ai-maestro-janitor@m": [{ scope: "user", version: "3.8.13" }] }, s.root)
   const o = run(s)
   assert.doesNotMatch(o.systemMessage || "", /not installed/, "a plain old janitor reached the USER")
   assert.match(o.hookSpecificOutput.additionalContext, /not installed: .*< 3\.9\.0/)
 })
 
-// Round 4 I6: the record of a shown notice must not outlive the undecidable state it announced. list breaks (notice) ->
-// list repaired (a run where the gate could decide) -> list breaks again at the SAME plugin version: the USER must hear
-// it again, or they are left without three rules and without a notice. Repaired two ways: open, and closed by an old janitor.
-test("a gate notice is shown again when the list breaks again at the same plugin version after a run that could decide", () => {
-  const notice = /not installed: prrd-design-rules\.md, trdd-design-tasks\.md, universal-kanban\.md \(.*cannot be told/
-  const list = (home) => path.join(home, ".claude", "plugins", "installed_plugins.json")
-  for (const [label, repair] of [["repaired to no janitor (gate open)", (home) => setJanitor(home, {})], ["repaired to a 3.8.13 janitor (closed, decidable)", (home) => setJanitor(home, { "ai-maestro-janitor@m": [{ scope: "user", version: "3.8.13" }] })]]) {
+// Round 4 I6: the record of a shown notice must not outlive the undecidable state it announced. janitor entry breaks (notice)
+// -> repaired (a run where the gate could decide) -> breaks again at the SAME plugin version: the USER must hear it again,
+// or they are left without three rules and without a notice. Repaired two ways: open, and closed by an old janitor. The
+// break is a janitor entry that is not a list, which only the JANITOR gate reads (the presence test of this plugin is
+// decidable throughout); the same record logic for the presence test is in tests/installer-presence.test.mjs.
+test("a gate notice is shown again when the janitor entry breaks again at the same plugin version after a run that could decide", () => {
+  const notice = /not installed: prrd-design-rules\.md, trdd-design-tasks\.md, universal-kanban\.md \(.*whether a 3\.8\.x ai-maestro-janitor is installed cannot be told/
+  for (const [label, repair] of [["repaired to no janitor (gate open)", (s) => setJanitor(s.home, {}, s.root)], ["repaired to a 3.8.13 janitor (closed, decidable)", (s) => setJanitor(s.home, { "ai-maestro-janitor@m": [{ scope: "user", version: "3.8.13" }] }, s.root)]]) {
     const s = setup()
-    fs.rmSync(list(s.home))
+    janitorNotList(s.home, s.root)
     assert.match(run(s).systemMessage || "", notice, `${label}: first break`)
     assert.equal(run(s).systemMessage, undefined, `${label}: told twice while still broken`)
-    repair(s.home)
+    repair(s)
     assert.doesNotMatch(run(s).systemMessage || "", /cannot be told/, `${label}: a decidable gate announced an undecidable one`)
-    fs.writeFileSync(list(s.home), "{ not json")
+    janitorNotList(s.home, s.root)
     assert.match(run(s).systemMessage || "", notice, `${label}: the second break at the same version was not announced`)
   }
 })
