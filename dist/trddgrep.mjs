@@ -7507,7 +7507,7 @@ function gitDirtyPaths(repoRoot) {
       stdio: ["ignore", "pipe", "ignore"]
     });
   } catch {
-    return out;
+    return null;
   }
   for (const entry of raw.split("\0")) {
     if (entry.length < 4) continue;
@@ -7532,7 +7532,7 @@ function identifyFiles(files, corpusRoot) {
   const root = gitRoot(realRoot);
   const shas = root ? gitBlobShas(root) : /* @__PURE__ */ new Map();
   const dirty = root && shas.size > 0 ? gitDirtyPaths(root) : /* @__PURE__ */ new Set();
-  const canBeGit = shas.size > 0;
+  const canBeGit = shas.size > 0 && dirty !== null;
   for (const file of files) {
     if (canBeGit) {
       const abs = path7.resolve(file);

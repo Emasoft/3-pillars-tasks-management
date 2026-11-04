@@ -104,7 +104,7 @@ function gitBlobShas(repoRoot: string): Map<string, string> {
  * was unchanged and skip it. That is the one failure direction that loses data, and
  * a dirty working tree is the normal state while anyone is working.
  */
-function gitDirtyPaths(repoRoot: string): Set<string> {
+function gitDirtyPaths(repoRoot: string): Set<string> | null {
   const out = new Set<string>()
   let raw: string
   try {
@@ -126,7 +126,11 @@ function gitDirtyPaths(repoRoot: string): Set<string> {
       stdio: ['ignore', 'pipe', 'ignore'],
     })
   } catch {
-    return out
+    // null, NOT an empty set (TRDD-1XHRBNVU): an empty set means "nothing is dirty", so a
+    // failed status (a transient git error, maxBuffer overflow) made every tracked file
+    // answer with its STAGED blob sha and an edited card was never re-indexed — stale reads.
+    // null tells identifyFiles to stat every file: a spurious re-index costs time, never a miss.
+    return null
   }
   // `XY <path>\0`, and for renames a second NUL-terminated field follows. Treating
   // that extra field as another entry is harmless here: it only ever marks one more
@@ -185,7 +189,8 @@ export function identifyFiles(files: readonly string[], corpusRoot: string): Map
   // keeps a LOCAL-scope corpus — which is in no repo AT ALL, `gitRoot` returning null
   // by design — from paying per-file for a fast path it can never take. Measured at
   // 10^5 (TRDD-YHYP5XIZ): 43 ms of 302 ms, on the only path a non-git corpus has.
-  const canBeGit = shas.size > 0
+  // `dirty === null` (git status FAILED) also forces stat for every file: see gitDirtyPaths (TRDD-1XHRBNVU).
+  const canBeGit = shas.size > 0 && dirty !== null
 
   for (const file of files) {
     if (canBeGit) {
