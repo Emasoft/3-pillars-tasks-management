@@ -4,7 +4,7 @@ title: Move every 3-pillars rule skill hook and detector into this plugin
 column: blocked
 status: tasked
 created: 2026-11-04T00:03:26+0100
-updated: 2026-11-04T01:03:47+0100
+updated: 2026-11-04T10:44:15+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -25,6 +25,7 @@ blocker-holds-if: not-match:^[1-9]
 
 ## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-04
 
+- GOAL 2026-11-04 (USER /goal, quoted under USER directives): it approves running the plan through P1, P2, P4 and the janitor half of P5, and messaging the janitor session. Decisions taken under it, the USER may veto: D1 the three tools trddgrep, prrdgrep, specgrep move here; memgrep stays with the janitor and no 4th tool is built now. D2 the TRDD detectors and the STATE hook are ported to Node and run from this plugin hooks. D3 the overlays stay with ai-maestro (P3 is not in the goal). D4 role plugins later. D5 and D6 not taken: the ~/.local/bin launchers and any ai-maestro message wait for the USER (the goal names only the janitor). D7 the three user files are taken over with the plan backup, and uninstall restores the newest pre-takeover backup. NEXT ACTION: audit the plugin (report under reports/), fix what it finds, then P1 in single increments, then the janitor session builds release N, then publish on Emasoft/emasoft-plugins and install at user scope, then janitor N+1.
 - The design is the migration plan design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md (821c00c, revised in 8e6efb1 after its reviews). On any disagreement the plan wins over the lines of this card.
 - The design lives in that separate spec proposal file by choice, not expanded in place on this card (a deviation from 3P-TRDD-13): it spans many cards and several repositories.
 - Column: blocked, with blocked-by a decision: the USER answers D1-D7 of the plan (plan section 6). When they are recorded the card goes back to design (pre-block-column) to fold the answers into the plan, then design_ai_review, then todo; P0b runs in verify_assumptions after todo. Nothing in phases P1-P5 is built, sent or removed before the card reaches todo. The blocker probe, run from the repo root, clears when a line of the plan BEGINS with the token USER-ANSWERS-D1-D7-RECORDED, written together with the answers; a mention of the token inside a sentence does not clear it.
@@ -50,6 +51,7 @@ blocker-holds-if: not-match:^[1-9]
 - 2026-11-03: "yes, you have the permission to edit the rules. but remember that those files must be integrated in the plugin and copied/deployed in the rules folder of ~/.claude  every time the plugin is installed or updated."
 - 2026-10-21 (USER ruling 3, quoted in design/specs/proposals/20261023-3-pillars-multiscope-workgroup-revision-plan.md): nothing is removed from the other plugins until this plugin is published on Emasoft/emasoft-plugins and installed at user scope.
 - 2026-11-04, relayed by the janitor session (cross-session message, not typed in this session), verbatim: "the trddgrep as all the other tools must migrate in the 3-pillars plugin now. it will install them at user scope (in the path or symlinked in bin) when it will be installed, so they will be available globallly. what it needs me for? ask the claude of the 3-pillars plugin with sendmessage instead."
+- 2026-11-04 (/goal, typed by the USER in this session), verbatim: "audit and check the whole plugin. identify errors, shoetcomings, design issues, etc. then publish and install it at user scope, and ensure that the redundant elements in the janitor are removed from the new janitor plugin version. coordinate with the janitor claude instance via sendmessage to make the transition happen without issues."
 
 ## Janitor coordination (provisional until the USER reviews the plan)
 
