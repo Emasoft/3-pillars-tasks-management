@@ -160,41 +160,6 @@ function toIsoOrNull(v: unknown): string | null {
 }
 
 /**
- * Every top-level frontmatter value of `raw` AS WRITTEN, for `show <id> --json` (TRDD-7UVVT1Q8).
- *
- * WHY not the parsed object: js-yaml TYPES each value, so `priority: 1` and an all-digit value reach a consumer as
- * numbers, a date-shaped value can arrive as a Date, a flow list as an array, and a quoted value loses its quotes. A
- * machine consumer that compares or rewrites what the card says needs the card's own text, so this reads lines, like
- * the line-based writers below: the value is the text after the first `:` trimmed, quotes kept; an indented line (or
- * an unindented `- ` item) continues the previous key, joined with "\n", each line trimmed; blank lines and top-level
- * `#` comments are skipped. It stops at the closing `---`; no opening `---` means no frontmatter, `{}`. The caller
- * has already parsed the file (a fence that names a language was refused there), so this only re-reads its text.
- */
-export function frontmatterAsWritten(raw: string): Record<string, string> {
-  const lines = (raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw).split(/\r?\n/)
-  // A null prototype: a `__proto__:` key in a card must become a plain field, never the object's prototype.
-  const out: Record<string, string> = Object.create(null)
-  if (lines[0]?.trimEnd() !== '---') return out
-  let key: string | null = null
-  for (const line of lines.slice(1)) {
-    if (line.trimEnd() === '---') break
-    const text = line.trim()
-    if (text === '') continue
-    const indented = /^[ \t]/.test(line) || text.startsWith('- ') || text === '-'
-    if (indented) {
-      if (key !== null) out[key] = out[key] === '' ? text : `${out[key]}\n${text}`
-      continue
-    }
-    if (text.startsWith('#')) continue
-    const m = /^([^\s:#][^:]*?)[ \t]*:(?=[ \t]|$)(.*)$/.exec(line)
-    if (!m) continue
-    key = m[1]
-    out[key] = m[2].trim()
-  }
-  return out
-}
-
-/**
  * Every TRDD file in one zone, v1 and v2 filename shapes alike.
  *
  * A MISSING zone is legal and yields `[]` — a fresh project has no `archived/`.

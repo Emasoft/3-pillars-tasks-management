@@ -20,8 +20,9 @@ const MARK = ['NOEXEC', 'PROBE', 'FIRED'].join('_')
 // The payload as JS source: the marker is assembled by join, so the literal MARK string is never in the file.
 const SAY = "process.stdout.write(['NOEXEC','PROBE','FIRED'].join('_')+'\\n'), process.stderr.write(['NOEXEC','PROBE','FIRED'].join('_')+'\\n')"
 // [label, opening fence line, the language the refusal must name]
-// ctrl-js (TRDD-7UVVT1Q8): a control character after the language is stripped from the language the refusal echoes.
-const FENCES = [['js', '---js', 'js'], ['space-js', '--- js', 'js'], ['javascript', '---javascript', 'javascript'], ['coffee', '---coffee', 'coffee'], ['bom-js', '\uFEFF---js', 'js'], ['ctrl-js', '---js\x07', 'js']]
+// ctrl-js (TRDD-7UVVT1Q8): a control character after the language is stripped from the language the refusal echoes;
+// rlo-js (R4): so is a FORMAT character, here U+202E RIGHT-TO-LEFT OVERRIDE, which would reorder the text a human reads.
+const FENCES = [['js', '---js', 'js'], ['space-js', '--- js', 'js'], ['javascript', '---javascript', 'javascript'], ['coffee', '---coffee', 'coffee'], ['bom-js', '\uFEFF---js', 'js'], ['ctrl-js', '---js\x07', 'js'], ['rlo-js', '---js\u202E', 'js']]
 const ZONES = [['tasks', 'T'], ['proposals', 'P'], ['archived', 'A']]
 let T, DD, BAD
 
@@ -138,8 +139,30 @@ test("prrdgrep show <id> on a PRRD with a non-YAML frontmatter fence runs nothin
   for (const id of ["G1.1"]) {
     const r = run("prrdgrep", ["show", id])
     assertNoExec(r, `prrdgrep show ${id}`)
-    // prrdgrep show answers a rule from the raw text and exits 0 (measured); the guarantee is that nothing runs.
+    // prrdgrep show now REFUSES the fenced file (TRDD-7UVVT1Q8 R5, exit 2, pinned in the test below); nothing runs either way.
     assert.ok((r.stdout + r.stderr).includes("PRRD.md"), `prrdgrep show ${id} does not name PRRD.md\n${r.stdout}${r.stderr}`)
   }
   assert.ok(fs.readFileSync(prrd).equals(before), "prrdgrep show changed PRRD.md")
 })
+
+// TRDD-7UVVT1Q8 R5 + A4: prrdgrep and specgrep REFUSE a language-fenced file on every verb that reads it — the bare
+// listing, a <pattern> search, show, and edit (lint/validate report it above). Refused means: non-zero exit, the refusal
+// on stderr naming the file, NOTHING on stdout (no record cut from the raw text is shown), the file byte-identical.
+for (const [tool, file, id, pattern, expect] of [
+  ['prrdgrep', ['requirements', 'PRRD.md'], 'G1.1', 'golden', '- **G1.1** — golden one'],
+  ['specgrep', ['specs', 's.md'], 'AB-CD-01', 'clause', '`AB-CD-01` **one** — first clause'],
+]) {
+  test(`${tool} refuses a language-fenced file on list, search, show and edit: non-zero, stderr names it, empty stdout, bytes unchanged`, () => {
+    const target = path.join(DD, ...file)
+    const before = fs.readFileSync(target)
+    for (const args of [[], [pattern], ['show', id], ['show', id, '--porcelain'], ['edit', id, '--expect', expect, '--replace', 'x']]) {
+      const what = `${tool} ${args.join(' ')}`
+      const r = run(tool, args)
+      assertNoExec(r, what)
+      assert.notEqual(r.status, 0, `${what} exited 0\n${r.stdout}${r.stderr}`)
+      assert.ok(r.stderr.includes(file[file.length - 1]) && r.stderr.includes('frontmatter fence names a language (js)'), `${what}: stderr does not name the file\n${r.stderr}`)
+      assert.equal(r.stdout, '', `${what} printed to stdout`)
+      assert.ok(fs.readFileSync(target).equals(before), `${what} changed ${target}`)
+    }
+  })
+}

@@ -43,7 +43,8 @@ import { corpusRootFor, DESIGN_DIRNAME, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING } 
 import { findDesignRoot, type DesignRootRule } from './design-root'
 import { userDesignRoot } from './user-design-root'
 import { initPrrdScope } from './prrd-init'
-import { assertCorpusRoot, findRecord, walkRecords, type PillarRecord } from './store'
+import { assertCorpusRoot, findRecord, recordsOf, walkDocuments, walkRecords, type PillarRecord } from './store'
+import { isFenceRefusal } from '../gray-matter-nocache'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
 import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-guard'
 import { versionLine } from './plugin-version'
@@ -617,6 +618,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         if (!arg) throw new UsageError(`show needs an id — try \`${tool} list\``)
         const rec = findRecord(root, kind, arg)
         if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1)
+        // TRDD-7UVVT1Q8: a record of a language-fenced file is refused before anything reaches stdout.
+        if (isFenceRefusal(rec.parseError)) return die(rec.parseError as string, 2)
         if (porcelain) {
           console.log(porcelainLine(rec))
         } else {
@@ -626,7 +629,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       }
 
       case 'list': {
-        const all = [...walkRecords(root, kind)]
+        const readable = readableRecords(root, kind)
+        if (readable.refused.length) return die(readable.refused.join('\n'), 2)
+        const all = readable.records
         // The root EXISTS (assertCorpusRoot passed) and holds no records. That is a
         // real answer, not a fault — but it is `1`, because a caller scripting on
         // this must not read "nothing here" as "here is everything".
@@ -639,7 +644,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         // Anything else is a SEARCH pattern — the same fall-through trddgrep uses, so
         // `prrdgrep governance` works without a verb.
         const pattern = positional.join(' ')
-        const hits = search([...walkRecords(root, kind)], pattern, kind)
+        const readable = readableRecords(root, kind)
+        if (readable.refused.length) return die(readable.refused.join('\n'), 2)
+        const hits = search(readable.records, pattern, kind)
         if (hits.length === 0) {
           return die(`no ${kind.label} record matches ${JSON.stringify(pattern)}`, 1)
         }
@@ -724,6 +731,12 @@ export async function runPillarEdit(
     console.error(`${tool}: no ${kind.label} record ${JSON.stringify(id)} under ${root}`)
     return process.exit(1)
   }
+  // TRDD-7UVVT1Q8: never write to a language-fenced file; its record was cut from the raw text. Exit 2 before any read
+  // of the edit, so the bytes stay unchanged.
+  if (isFenceRefusal(rec.parseError)) {
+    console.error(`${tool}: ${rec.parseError}`)
+    return process.exit(2)
+  }
 
   const edits: LineEdit[] = rawEdits.map((e, i) => {
     // An omitted --at-line means "the line this record is declared on". A
@@ -798,6 +811,21 @@ export async function runPillarEdit(
 }
 
 /** id-exact beats id-prefix beats text. Ties keep corpus order, which is sorted. */
+/**
+ * Every record of the corpus, or the refusal of every language-fenced document in it (TRDD-7UVVT1Q8). Such a document
+ * never executed (TRDD-COME41V8) but its records were cut from the RAW text, frontmatter included, so a verb that serves
+ * records refuses the whole answer rather than show part of it: the caller exits 2 naming each refused file. Walks
+ * DOCUMENTS, not records, so a fenced document that declares no record is still refused, never silently skipped.
+ */
+function readableRecords(root: string, kind: PillarKind): { records: PillarRecord[]; refused: string[] } {
+  const records: PillarRecord[] = []
+  const refused: string[] = []
+  for (const doc of walkDocuments(root, kind)) {
+    if (isFenceRefusal(doc.parseError)) refused.push(doc.parseError as string)
+    else records.push(...recordsOf(doc, kind))
+  }
+  return { records, refused }
+}
 function search(all: PillarRecord[], pattern: string, kind: PillarKind): PillarRecord[] {
   if (!pattern) return all
   const needle = pattern.toLowerCase()

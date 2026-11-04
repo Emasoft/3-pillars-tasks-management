@@ -33,11 +33,15 @@
  * 2.43 GB.
  *
  * DO NOT call `matter()` anywhere else in this repo, and do not "simplify" the options
- * object away: `parseFrontmatter` below is the ONE parse function, and an options-less
+ * object away: `parseFrontmatter` (typed) and `parseFrontmatterUntyped` (show --json) below are the ONLY parse functions, and an options-less
  * call reopens the leak. No test pins the cache bypass today, so a one-character edit
  * would leak unnoticed until a long-running server ran out of heap.
  */
 import matter from 'gray-matter'
+// js-yaml is gray-matter's own YAML parser (the same 3.15.2 in the lock), loaded here ONLY for the untyped read below.
+// @ts-expect-error js-yaml 3.15.2 ships no .d.ts; the two members used are typed on the next line, nothing else is.
+import yamlUntyped from 'js-yaml'
+const yaml = yamlUntyped as { safeLoad(text: string, opts: { schema: unknown }): unknown; FAILSAFE_SCHEMA: unknown }
 
 /**
  * TRDD-COME41V8 — frontmatter must never EXECUTE code.
@@ -77,22 +81,76 @@ const MATTER_OPTIONS = {
   },
 }
 
-/** The ONE frontmatter parse function. Throws on a language fence; the caller reports it. */
-export function parseFrontmatter(raw: string, filePath: string): { data: Record<string, unknown>; content: string } {
+/**
+ * The start of every language-fence refusal message. `isFenceRefusal` keys on it, so the pillar readers can tell a
+ * refused fence (never serve that file) from an ordinary YAML error (TRDD-7UVVT1Q8).
+ */
+export const FENCE_REFUSAL = 'frontmatter fence names a language'
+
+/** Was this parse error the language-fence refusal of `refuseLanguageFence`? */
+export function isFenceRefusal(message: string | undefined): boolean {
+  return typeof message === 'string' && message.startsWith(FENCE_REFUSAL)
+}
+
+// Control (\p{Cc}) AND format (\p{Cf}) characters are stripped from everything a refusal echoes (TRDD-7UVVT1Q8): the
+// message reaches terminals and JSON consumers, where a raw ESC or BEL is interpreted instead of printed and a bidi
+// override such as U+202E reorders the text a human reads.
+const UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu
+
+/**
+ * LOCK 1 of TRDD-COME41V8, shared by BOTH parses below so the typed and the untyped read can never disagree on which
+ * files they refuse. Throws when the opening fence names a language.
+ */
+function refuseLanguageFence(raw: string, filePath: string): void {
   const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw
-  if (text.startsWith('---') && text.charAt(3) !== '-') {
-    const eol = text.search(/\r?\n/)
-    const rest = text.slice(3, eol < 0 ? undefined : eol).replace(/[ \t\r]+$/, '')
-    if (rest !== '') {
-      // Language FIRST, path last: `trddgrep lint` clips a grouped message at 150 chars, and a long
-      // absolute path in front would clip the language away. The path stays in the message because
-      // `show <id> --json` prints only the id plus this text.
-      // Control characters (\p{Cc}) are stripped from the echoed language BEFORE the trim (TRDD-7UVVT1Q8): the message reaches
-      // terminals and JSON consumers, and a raw ESC or BEL in it would be interpreted there instead of printed.
-      const language = rest.replace(/\p{Cc}/gu, '').trim()
-      throw new Error(`frontmatter fence names a language (${language}); only a bare --- is allowed — ${filePath}`)
-    }
-  }
+  if (!text.startsWith('---') || text.charAt(3) === '-') return
+  const eol = text.search(/\r?\n/)
+  const rest = text.slice(3, eol < 0 ? undefined : eol).replace(/[ \t\r]+$/, '')
+  if (rest === '') return
+  // Language FIRST, path last: `trddgrep lint` clips a grouped message at 150 chars, and a long absolute path in front
+  // would clip the language away. The path stays in the message because `show <id> --json` prints only the id plus
+  // this text. The strip runs BEFORE the trim, so a stripped character cannot leave a trailing space behind.
+  const language = rest.replace(UNPRINTABLE, '').trim()
+  throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed — ${filePath.replace(UNPRINTABLE, '')}`)
+}
+
+/** The ONE typed frontmatter parse function. Throws on a language fence; the caller reports it. */
+export function parseFrontmatter(raw: string, filePath: string): { data: Record<string, unknown>; content: string } {
+  refuseLanguageFence(raw, filePath)
   const parsed = matter(raw, MATTER_OPTIONS)
   return { data: (parsed.data ?? {}) as Record<string, unknown>, content: parsed.content ?? '' }
+}
+
+
+/**
+ * The frontmatter UNTYPED, for `show <id> --json` (TRDD-7UVVT1Q8, TRDD-E5TV4T47). The FROZEN result shape:
+ *   - a scalar is the string it decodes to: `priority: 1` is "1", a date-shaped value stays its text, a quoted value
+ *     arrives with its quotes DECODED (`"abc:123  x"` is the string abc:123  x), a block scalar keeps YAML block
+ *     semantics (`|` keeps its line breaks and the final one);
+ *   - a sequence is an array, a mapping an object, at any depth; comments are dropped;
+ *   - the null forms, MEASURED on js-yaml 3.15.2: a bare `key:` (no value at all) is null, the ONE non-string scalar;
+ *     `key: ~` is the string "~" and `key: null` the string "null" (FAILSAFE resolves no null tag);
+ *   - a `__proto__:` key stays an own key of the result; the prototype is untouched (measured).
+ *
+ * WHY js-yaml FAILSAFE_SCHEMA: it resolves only str, seq and map, so nothing is typed into a number, boolean, Date or
+ * null. `safeLoad`, NEVER `load`: in js-yaml 3 `load` uses DEFAULT_FULL_SCHEMA, whose `!!js/function` tag is a
+ * code-execution path; under FAILSAFE every such tag is an error.
+ *
+ * WHY through gray-matter: the block parsed is gray-matter's OWN slice (only its yaml engine is swapped), so this read and
+ * `parseFrontmatter` agree on where the frontmatter starts and ends (BOM, CRLF, a trailing-space fence, a missing
+ * closing fence, an empty block), and both run the SAME language-fence refusal first. Both go through js-yaml 3.15.2,
+ * so a block the typed parse rejects (a duplicate key, a tab indent) this one rejects too: only the typing differs.
+ * A top level that is not a mapping (a bare scalar or list) is thrown with the path — never flattened into `{}`.
+ */
+export function parseFrontmatterUntyped(raw: string, filePath: string): Record<string, unknown> {
+  refuseLanguageFence(raw, filePath)
+  const data: unknown = matter(raw, UNTYPED_OPTIONS).data
+  if (data === undefined || data === null) return {}
+  if (typeof data !== 'object' || Array.isArray(data)) throw new Error(`frontmatter is not a mapping — ${filePath.replace(UNPRINTABLE, '')}`)
+  return data as Record<string, unknown>
+}
+// The executable engines stay refused (LOCK 2); only the yaml engine changes. An options object also keeps the cache off.
+const UNTYPED_OPTIONS = {
+  // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
+  engines: { ...MATTER_OPTIONS.engines, yaml: (block: string) => yaml.safeLoad(block, { schema: yaml.FAILSAFE_SCHEMA }) as object },
 }

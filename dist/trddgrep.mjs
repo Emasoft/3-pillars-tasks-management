@@ -3324,8 +3324,8 @@ var require_js_yaml = __commonJS({
 var require_js_yaml2 = __commonJS({
   "node_modules/js-yaml/index.js"(exports2, module2) {
     "use strict";
-    var yaml2 = require_js_yaml();
-    module2.exports = yaml2;
+    var yaml3 = require_js_yaml();
+    module2.exports = yaml3;
   }
 });
 
@@ -3721,23 +3721,43 @@ var require_gray_matter = __commonJS({
 });
 
 // src/lib/gray-matter-nocache.ts
-function parseFrontmatter(raw, filePath) {
+var gray_matter_nocache_exports = {};
+__export(gray_matter_nocache_exports, {
+  FENCE_REFUSAL: () => FENCE_REFUSAL,
+  isFenceRefusal: () => isFenceRefusal,
+  parseFrontmatter: () => parseFrontmatter,
+  parseFrontmatterUntyped: () => parseFrontmatterUntyped
+});
+function isFenceRefusal(message) {
+  return typeof message === "string" && message.startsWith(FENCE_REFUSAL);
+}
+function refuseLanguageFence(raw, filePath) {
   const text = raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw;
-  if (text.startsWith("---") && text.charAt(3) !== "-") {
-    const eol = text.search(/\r?\n/);
-    const rest2 = text.slice(3, eol < 0 ? void 0 : eol).replace(/[ \t\r]+$/, "");
-    if (rest2 !== "") {
-      const language = rest2.replace(new RegExp("\\p{Cc}", "gu"), "").trim();
-      throw new Error(`frontmatter fence names a language (${language}); only a bare --- is allowed \u2014 ${filePath}`);
-    }
-  }
+  if (!text.startsWith("---") || text.charAt(3) === "-") return;
+  const eol = text.search(/\r?\n/);
+  const rest2 = text.slice(3, eol < 0 ? void 0 : eol).replace(/[ \t\r]+$/, "");
+  if (rest2 === "") return;
+  const language = rest2.replace(UNPRINTABLE, "").trim();
+  throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
+}
+function parseFrontmatter(raw, filePath) {
+  refuseLanguageFence(raw, filePath);
   const parsed = (0, import_gray_matter.default)(raw, MATTER_OPTIONS);
   return { data: parsed.data ?? {}, content: parsed.content ?? "" };
 }
-var import_gray_matter, refuseEngine, MATTER_OPTIONS;
+function parseFrontmatterUntyped(raw, filePath) {
+  refuseLanguageFence(raw, filePath);
+  const data = (0, import_gray_matter.default)(raw, UNTYPED_OPTIONS).data;
+  if (data === void 0 || data === null) return {};
+  if (typeof data !== "object" || Array.isArray(data)) throw new Error(`frontmatter is not a mapping \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
+  return data;
+}
+var import_gray_matter, import_js_yaml, yaml2, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
+    import_js_yaml = __toESM(require_js_yaml2(), 1);
+    yaml2 = import_js_yaml.default;
     refuseEngine = (language) => () => {
       throw new Error(`frontmatter engine "${language}" is disabled: frontmatter must never execute code (TRDD-COME41V8)`);
     };
@@ -3749,6 +3769,12 @@ var init_gray_matter_nocache = __esm({
         coffeescript: refuseEngine("coffeescript"),
         cson: refuseEngine("cson")
       }
+    };
+    FENCE_REFUSAL = "frontmatter fence names a language";
+    UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
+    UNTYPED_OPTIONS = {
+      // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
+      engines: { ...MATTER_OPTIONS.engines, yaml: (block) => yaml2.safeLoad(block, { schema: yaml2.FAILSAFE_SCHEMA }) }
     };
   }
 });
@@ -3827,7 +3853,8 @@ function* recordsOf(doc, kind) {
     kind: kind.name,
     zone: doc.zone,
     filePath: doc.filePath,
-    frontmatter: doc.frontmatter
+    frontmatter: doc.frontmatter,
+    ...doc.parseError ? { parseError: doc.parseError } : {}
   };
   if (kind.source.mode === "per-document") {
     const id = kind.source.idFromFilename(path4.basename(doc.filePath));
@@ -5433,7 +5460,6 @@ __export(trdd_store_exports, {
   findTrdd: () => findTrdd,
   findTrddAcrossRoots: () => findTrddAcrossRoots,
   findTrddInSibling: () => findTrddInSibling,
-  frontmatterAsWritten: () => frontmatterAsWritten,
   isoLocal: () => isoLocal,
   listTrddFiles: () => listTrddFiles,
   migrateLegacyApprovalTier: () => migrateLegacyApprovalTier,
@@ -5475,29 +5501,6 @@ function toIsoOrNull(v) {
   if (v instanceof Date) return v.toISOString();
   if (typeof v === "string") return v;
   return null;
-}
-function frontmatterAsWritten(raw) {
-  const lines = (raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw).split(/\r?\n/);
-  const out = /* @__PURE__ */ Object.create(null);
-  if (lines[0]?.trimEnd() !== "---") return out;
-  let key = null;
-  for (const line of lines.slice(1)) {
-    if (line.trimEnd() === "---") break;
-    const text = line.trim();
-    if (text === "") continue;
-    const indented = /^[ \t]/.test(line) || text.startsWith("- ") || text === "-";
-    if (indented) {
-      if (key !== null) out[key] = out[key] === "" ? text : `${out[key]}
-${text}`;
-      continue;
-    }
-    if (text.startsWith("#")) continue;
-    const m = /^([^\s:#][^:]*?)[ \t]*:(?=[ \t]|$)(.*)$/.exec(line);
-    if (!m) continue;
-    key = m[1];
-    out[key] = m[2].trim();
-  }
-  return out;
 }
 function listTrddFiles(designDir2, zone) {
   return listDocuments(designDir2, TRDD_KIND, zone);
@@ -9844,6 +9847,7 @@ async function runPillarCli(kind, argv2) {
         if (!arg) throw new UsageError(`show needs an id \u2014 try \`${tool} list\``);
         const rec = findRecord(root, kind, arg);
         if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1);
+        if (isFenceRefusal(rec.parseError)) return die(rec.parseError, 2);
         if (porcelain2) {
           console.log(porcelainLine(rec));
         } else {
@@ -9852,14 +9856,18 @@ async function runPillarCli(kind, argv2) {
         return process.exit(0);
       }
       case "list": {
-        const all = [...walkRecords(root, kind)];
+        const readable = readableRecords(root, kind);
+        if (readable.refused.length) return die(readable.refused.join("\n"), 2);
+        const all = readable.records;
         if (all.length === 0) return die(`no ${kind.label} records under ${root}`, 1);
         printRecords(all, limit2, root, C2, tool, porcelain2);
         return process.exit(0);
       }
       default: {
         const pattern = positional.join(" ");
-        const hits = search([...walkRecords(root, kind)], pattern, kind);
+        const readable = readableRecords(root, kind);
+        if (readable.refused.length) return die(readable.refused.join("\n"), 2);
+        const hits = search(readable.records, pattern, kind);
         if (hits.length === 0) {
           return die(`no ${kind.label} record matches ${JSON.stringify(pattern)}`, 1);
         }
@@ -9904,6 +9912,10 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
   if (!rec) {
     console.error(`${tool}: no ${kind.label} record ${JSON.stringify(id)} under ${root}`);
     return process.exit(1);
+  }
+  if (isFenceRefusal(rec.parseError)) {
+    console.error(`${tool}: ${rec.parseError}`);
+    return process.exit(2);
   }
   const edits = rawEdits.map((e, i) => {
     const line = e.line ?? rec.line ?? void 0;
@@ -9954,6 +9966,15 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
   console.log(C2.g(`edited ${path17.relative(root, result.path) || path17.basename(result.path)}`));
   console.log(result.diff);
   return process.exit(0);
+}
+function readableRecords(root, kind) {
+  const records = [];
+  const refused = [];
+  for (const doc of walkDocuments(root, kind)) {
+    if (isFenceRefusal(doc.parseError)) refused.push(doc.parseError);
+    else records.push(...recordsOf(doc, kind));
+  }
+  return { records, refused };
 }
 function search(all, pattern, kind) {
   if (!pattern) return all;
@@ -10076,6 +10097,7 @@ var init_cli = __esm({
     init_user_design_root();
     init_prrd_init();
     init_store();
+    init_gray_matter_nocache();
     init_edit();
     init_edit_guard();
     init_plugin_version();
@@ -16135,7 +16157,8 @@ var init_trdd_verb_decision = __esm({
 import fs28 from "fs";
 import path32 from "path";
 import process2 from "process";
-var { TRDD_ZONES: TRDD_ZONES2, listTrddFiles: listTrddFiles2, parseTrddFile: parseTrddFile2, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2, findTrddInSibling: findTrddInSibling2, frontmatterAsWritten: frontmatterAsWritten2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+var { TRDD_ZONES: TRDD_ZONES2, listTrddFiles: listTrddFiles2, parseTrddFile: parseTrddFile2, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2, findTrddInSibling: findTrddInSibling2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+var { parseFrontmatterUntyped: parseFrontmatterUntyped2 } = await Promise.resolve().then(() => (init_gray_matter_nocache(), gray_matter_nocache_exports));
 var { SHIPPED: SHIPPED2, normalizeTrddRef: normalizeTrddRef2, localRefList: localRefList2, normalizePriority: normalizePriority2, comparePriority: comparePriority2, BLOCKER_FIELDS: BLOCKER_FIELDS2, classifyBlockerRef: classifyBlockerRef2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
 var { readyQueueFrom: readyQueueFrom2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
 var { findDesignRoot: findDesignRoot2 } = await Promise.resolve().then(() => (init_design_root(), design_root_exports));
@@ -16795,14 +16818,25 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
         console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) \u2014 re-run`);
         process2.exit(2);
       }
-      const asWrittenUnlessLocal = (r) => classifyBlockerRef2(r) === "local" ? normalizeTrddRef2(r) : r;
+      let frontmatter;
+      try {
+        frontmatter = parseFrontmatterUntyped2(raw, t.filePath);
+      } catch (err) {
+        console.error(`trddgrep: ${c.id} frontmatter does not parse \u2014 ${err?.message ?? err}`);
+        process2.exit(2);
+      }
+      const asWrittenUnlessLocal = (r) => {
+        if (classifyBlockerRef2(r) !== "local") return r;
+        const id = normalizeTrddRef2(r);
+        return /^[A-Z0-9]{8}(?:-(?:NPT|EHT)-.*)?$/.test(id) ? id : r;
+      };
       console.log(JSON.stringify({
         id: c.id,
         path: path32.resolve(c.filePath),
         column: c.column,
         zone: c.zone,
         title: c.title,
-        frontmatter: frontmatterAsWritten2(raw),
+        frontmatter,
         "blocked-by": refValues2(fm["blocked-by"]).map(asWrittenUnlessLocal),
         npt: refValues2(fm.npt).map(asWrittenUnlessLocal),
         eht: refValues2(fm.eht).map(asWrittenUnlessLocal),
@@ -17607,8 +17641,9 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("    0 match \xB7 1 none \xB7 2 could-not-run. Bare trddgrep --porcelain lists EVERY card,")}
   ${C.d("    every zone, sorted by zone then path, uncapped unless --limit is given.")}
   ${C.c("trddgrep show <id> --json")}  the whole card as ONE JSON object, frozen keys: id, path, column,
-  ${C.d("    zone, title, frontmatter (every value as written, a string), blocked-by, npt, eht,")}
-  ${C.d("    implementation-commits, state (or null)")}
+  ${C.d("    zone, title, frontmatter (untyped: scalars are strings, quotes decoded; sequences arrays; mappings")}
+  ${C.d('    objects; comments dropped; a bare key: is null, ~ and null are the strings "~" and "null"),')}
+  ${C.d("    blocked-by, npt, eht, implementation-commits, state (or null)")}
   ${C.c("trddgrep --version")}        prints 3-pillars-tasks-management <version> (prrdgrep, specgrep too);
   ${C.d("    --version must be the only argument: next to any other it is an unknown option (exit 2)")}
   ${C.c("trddgrep fix")}              write the mechanically-derivable repairs (--dry-run first)

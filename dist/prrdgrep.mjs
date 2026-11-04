@@ -3792,8 +3792,8 @@ var require_js_yaml = __commonJS({
 var require_js_yaml2 = __commonJS({
   "node_modules/js-yaml/index.js"(exports2, module2) {
     "use strict";
-    var yaml2 = require_js_yaml();
-    module2.exports = yaml2;
+    var yaml3 = require_js_yaml();
+    module2.exports = yaml3;
   }
 });
 
@@ -4189,23 +4189,29 @@ var require_gray_matter = __commonJS({
 });
 
 // src/lib/gray-matter-nocache.ts
-function parseFrontmatter(raw, filePath) {
+function isFenceRefusal(message) {
+  return typeof message === "string" && message.startsWith(FENCE_REFUSAL);
+}
+function refuseLanguageFence(raw, filePath) {
   const text = raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw;
-  if (text.startsWith("---") && text.charAt(3) !== "-") {
-    const eol = text.search(/\r?\n/);
-    const rest = text.slice(3, eol < 0 ? void 0 : eol).replace(/[ \t\r]+$/, "");
-    if (rest !== "") {
-      const language = rest.replace(new RegExp("\\p{Cc}", "gu"), "").trim();
-      throw new Error(`frontmatter fence names a language (${language}); only a bare --- is allowed \u2014 ${filePath}`);
-    }
-  }
+  if (!text.startsWith("---") || text.charAt(3) === "-") return;
+  const eol = text.search(/\r?\n/);
+  const rest = text.slice(3, eol < 0 ? void 0 : eol).replace(/[ \t\r]+$/, "");
+  if (rest === "") return;
+  const language = rest.replace(UNPRINTABLE, "").trim();
+  throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
+}
+function parseFrontmatter(raw, filePath) {
+  refuseLanguageFence(raw, filePath);
   const parsed = (0, import_gray_matter.default)(raw, MATTER_OPTIONS);
   return { data: parsed.data ?? {}, content: parsed.content ?? "" };
 }
-var import_gray_matter, refuseEngine, MATTER_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml2, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
+    import_js_yaml = __toESM(require_js_yaml2(), 1);
+    yaml2 = import_js_yaml.default;
     refuseEngine = (language) => () => {
       throw new Error(`frontmatter engine "${language}" is disabled: frontmatter must never execute code (TRDD-COME41V8)`);
     };
@@ -4217,6 +4223,12 @@ var init_gray_matter_nocache = __esm({
         coffeescript: refuseEngine("coffeescript"),
         cson: refuseEngine("cson")
       }
+    };
+    FENCE_REFUSAL = "frontmatter fence names a language";
+    UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
+    UNTYPED_OPTIONS = {
+      // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
+      engines: { ...MATTER_OPTIONS.engines, yaml: (block) => yaml2.safeLoad(block, { schema: yaml2.FAILSAFE_SCHEMA }) }
     };
   }
 });
@@ -4295,7 +4307,8 @@ function* recordsOf(doc, kind) {
     kind: kind.name,
     zone: doc.zone,
     filePath: doc.filePath,
-    frontmatter: doc.frontmatter
+    frontmatter: doc.frontmatter,
+    ...doc.parseError ? { parseError: doc.parseError } : {}
   };
   if (kind.source.mode === "per-document") {
     const id = kind.source.idFromFilename(path6.basename(doc.filePath));
@@ -5601,6 +5614,7 @@ async function runPillarCli(kind, argv) {
         if (!arg) throw new UsageError(`show needs an id \u2014 try \`${tool} list\``);
         const rec = findRecord(root, kind, arg);
         if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1);
+        if (isFenceRefusal(rec.parseError)) return die(rec.parseError, 2);
         if (porcelain) {
           console.log(porcelainLine(rec));
         } else {
@@ -5609,14 +5623,18 @@ async function runPillarCli(kind, argv) {
         return process.exit(0);
       }
       case "list": {
-        const all = [...walkRecords(root, kind)];
+        const readable = readableRecords(root, kind);
+        if (readable.refused.length) return die(readable.refused.join("\n"), 2);
+        const all = readable.records;
         if (all.length === 0) return die(`no ${kind.label} records under ${root}`, 1);
         printRecords(all, limit, root, C, tool, porcelain);
         return process.exit(0);
       }
       default: {
         const pattern = positional.join(" ");
-        const hits = search([...walkRecords(root, kind)], pattern, kind);
+        const readable = readableRecords(root, kind);
+        if (readable.refused.length) return die(readable.refused.join("\n"), 2);
+        const hits = search(readable.records, pattern, kind);
         if (hits.length === 0) {
           return die(`no ${kind.label} record matches ${JSON.stringify(pattern)}`, 1);
         }
@@ -5661,6 +5679,10 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
   if (!rec) {
     console.error(`${tool}: no ${kind.label} record ${JSON.stringify(id)} under ${root}`);
     return process.exit(1);
+  }
+  if (isFenceRefusal(rec.parseError)) {
+    console.error(`${tool}: ${rec.parseError}`);
+    return process.exit(2);
   }
   const edits = rawEdits.map((e, i) => {
     const line = e.line ?? rec.line ?? void 0;
@@ -5711,6 +5733,15 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
   console.log(C.g(`edited ${path9.relative(root, result.path) || path9.basename(result.path)}`));
   console.log(result.diff);
   return process.exit(0);
+}
+function readableRecords(root, kind) {
+  const records = [];
+  const refused = [];
+  for (const doc of walkDocuments(root, kind)) {
+    if (isFenceRefusal(doc.parseError)) refused.push(doc.parseError);
+    else records.push(...recordsOf(doc, kind));
+  }
+  return { records, refused };
 }
 function search(all, pattern, kind) {
   if (!pattern) return all;
@@ -5833,6 +5864,7 @@ var init_cli = __esm({
     init_user_design_root();
     init_prrd_init();
     init_store();
+    init_gray_matter_nocache();
     init_edit();
     init_edit_guard();
     init_plugin_version();

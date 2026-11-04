@@ -99,9 +99,9 @@ test("show --json: one object with the frozen key set; refs, SHAs, raw frontmatt
   assert.equal(o.zone, "tasks")
   assert.equal(o.title, "probe JSON0001")
   assert.equal(o.frontmatter.created, "2026-11-04T10:00:00+0100", "a timestamp stays the literal string")
-  // As written (TRDD-7UVVT1Q8): quotes kept, a flow list stays its text, trailing spaces trimmed.
-  assert.equal(o.frontmatter["ticket-dedupe-key"], "\"abc:123  x\"")
-  assert.equal(o.frontmatter["ticket-evidence"], "[a.log, \"b c\"]")
+  // Untyped (TRDD-7UVVT1Q8): quotes decoded, a flow list is an array of strings, trailing spaces trimmed.
+  assert.equal(o.frontmatter["ticket-dedupe-key"], "abc:123  x")
+  assert.deepEqual(o.frontmatter["ticket-evidence"], ["a.log", "b c"])
   assert.equal(o.frontmatter["ticket-severity"], "HIGH")
   assert.deepEqual(o["blocked-by"], ["DEPS0001", "gh:Emasoft/x#9"])
   assert.deepEqual(o.npt, [])
@@ -117,10 +117,10 @@ test("show --json: one object with the frozen key set; refs, SHAs, raw frontmatt
   }
 })
 
-// TRDD-7UVVT1Q8: `frontmatter` carries every top-level value AS WRITTEN (the text after `key:` trimmed, quotes kept, an
-// indented continuation block joined with "\n"), never the YAML-typed value: no number, no Date, no array. npt and
-// eht keep a non-local ref (gh:, cross-project, decision:) as written, exactly like blocked-by.
-test("show --json: frontmatter values as written, never YAML-typed; npt and eht keep non-local refs as written", () => {
+// TRDD-7UVVT1Q8: `frontmatter` is the UNTYPED parse (js-yaml FAILSAFE_SCHEMA through gray-matter): every scalar is a string
+// (quotes decoded), a sequence an array, a mapping an object; never a number, a boolean or a Date. npt and eht keep a
+// non-local ref (gh:, cross-project, decision:) as written, exactly like blocked-by.
+test("show --json: frontmatter values untyped, never YAML-typed; npt and eht keep non-local refs as written", () => {
   const f = put("tasks", "RAWV0001", {
     extra: ["priority: 1", "review-after: 2026-12-01", "ticket-number: 12345678", "ticket-notes:", "  - first", "  - second: with colon"],
   })
@@ -135,13 +135,79 @@ test("show --json: frontmatter values as written, never YAML-typed; npt and eht 
   assert.equal(fm["review-after"], "2026-12-01")
   assert.equal(fm["ticket-number"], "12345678")
   assert.equal(fm.created, "2026-11-04T10:00:00+0100")
-  assert.equal(fm["ticket-notes"], "- first\n- second: with colon")
-  assert.equal(fm.npt, "[TRDD-deps0001, gh:Emasoft/x#9]")
-  for (const [k, v] of Object.entries(fm)) assert.equal(typeof v, "string", `${k} is ${typeof v}`)
+  assert.deepEqual(fm["ticket-notes"], ["first", { second: "with colon" }])
+  assert.deepEqual(fm.npt, ["TRDD-deps0001", "gh:Emasoft/x#9"])
+  // Every SCALAR is a string: walk the whole value, arrays and mappings included (a bare `key:` null is pinned below).
+  const scalars = (v) => (Array.isArray(v) ? v.flatMap(scalars) : v && typeof v === "object" ? Object.values(v).flatMap(scalars) : [v])
+  for (const [k, v] of Object.entries(fm)) for (const s of scalars(v)) assert.equal(typeof s, "string", `${k} holds a ${typeof s}`)
   assert.deepEqual(o.npt, ["DEPS0001", "gh:Emasoft/x#9"])
   assert.deepEqual(o.eht, ["gh:Emasoft/y#3", "other-project:TRDD-ABCD1234"])
 })
 
+// TRDD-7UVVT1Q8 R2: the untyped shape on every YAML form a card can carry, read under LF, CRLF and a leading BOM; and npt
+// and eht holding a malformed local ref (TRDD-12), which normalizeTrddRef would cut to "12": kept as written, never null.
+test("show --json: block scalar, nested map, trailing and indented comments, quoted key, null forms, CRLF, BOM; malformed refs as written", () => {
+  const f = put("tasks", "SHAP0001", {
+    extra: [
+      "ticket-block: |", "  line one", "  line two",
+      "ticket-map:", "  inner: 1", "  deeper:", "    leaf: x",
+      "ticket-trailing: value # a trailing comment",
+      "\"ticket quoted key\": q",
+      "  # an indented comment line",
+      "ticket-bare:", "ticket-tilde: ~", "ticket-null: null",
+    ],
+  })
+  const lf = fs.readFileSync(f, "utf8").replace("npt: []", "npt: [TRDD-12, TRDD-deps0001]").replace("eht: []", "eht: [TRDD-12]")
+  for (const [label, text] of [["LF", lf], ["CRLF", lf.replace(/\n/g, "\r\n")], ["BOM", `﻿${lf}`]]) {
+    fs.writeFileSync(f, text)
+    const r = cli(["show", "SHAP0001", "--json"])
+    assert.equal(r.status, 0, `${label}: ${r.stdout}${r.stderr}`)
+    const o = JSON.parse(r.stdout)
+    const fm = o.frontmatter
+    assert.equal(fm["ticket-block"], "line one\nline two\n", `${label}: a | block keeps its line breaks and the final one`)
+    assert.deepEqual(fm["ticket-map"], { inner: "1", deeper: { leaf: "x" } }, label)
+    assert.equal(fm["ticket-trailing"], "value", `${label}: a trailing comment is dropped`)
+    assert.equal(fm["ticket quoted key"], "q", `${label}: a quoted key is decoded`)
+    assert.ok(!Object.keys(fm).some((k) => k.includes("#")), `${label}: a comment became a key`)
+    // The three null forms, as MEASURED on js-yaml 3.15.2 FAILSAFE: only the bare form is null.
+    assert.equal(fm["ticket-bare"], null, label)
+    assert.equal(fm["ticket-tilde"], "~", label)
+    assert.equal(fm["ticket-null"], "null", label)
+    assert.equal(fm["parent-trdd"], "null", label)
+    assert.deepEqual(fm.npt, ["TRDD-12", "TRDD-deps0001"], label)
+    assert.deepEqual(o.npt, ["TRDD-12", "DEPS0001"], label)
+    assert.deepEqual(o.eht, ["TRDD-12"], label)
+    for (const k of ["blocked-by", "npt", "eht", "implementation-commits"]) assert.ok(!o[k].includes(null), `${label}: ${k} holds a null`)
+  }
+})
+
+// TRDD-7UVVT1Q8 A3: the untyped read takes gray-matter's OWN block, so an empty block is {} exactly like the typed parse.
+test("show --json: an empty frontmatter block (---, ---) is {}", () => {
+  const f = path.join(DD, "tasks", "TRDD-20261104_100000+0100-EMPT0001-probe.md")
+  fs.writeFileSync(f, "---\n---\n\n# TRDD-EMPT0001 probe\n")
+  const r = cli(["show", "EMPT0001", "--json"])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout).frontmatter, {})
+})
+
+// TRDD-7UVVT1Q8 R1: the untyped parse refuses a language fence ON ITS OWN (show --json re-reads the file, so this is the
+// guard for a file swapped between the two reads), and FAILSAFE refuses the js-yaml 3 code tag. Imports the wrapper
+// source directly: it imports only packages, so Node strips its types without a build.
+test("parseFrontmatterUntyped refuses a language fence and !!js/function, and agrees with gray-matter on BOM and empty blocks", () => {
+  const mod = path.join(ROOT, "src", "lib", "gray-matter-nocache.ts")
+  const probe = `const m = await import(${JSON.stringify(mod)}); const out = {}
+for (const [k, raw] of [["fence", "---js\\nx: 1\\n---\\n"], ["tag", "---\\nx: !!js/function \\"function () { return 1 }\\"\\n---\\n"]]) {
+  try { m.parseFrontmatterUntyped(raw, "/p/f\\u202E\\u0007.md"); out[k] = "parsed" } catch (e) { out[k] = e.message } }
+out.bom = m.parseFrontmatterUntyped("\\uFEFF---\\na: 1\\n---\\nbody", "f"); out.empty = m.parseFrontmatterUntyped("---\\n---\\nbody", "f")
+console.log(JSON.stringify(out))`
+  const r = spawnSync(NODE, ["--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", probe], { cwd: ROOT, encoding: "utf8" })
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const out = JSON.parse(r.stdout)
+  assert.match(out.fence, /^frontmatter fence names a language \(js\); only a bare --- is allowed — \/p\/f\.md$/)
+  assert.match(out.tag, /unknown tag/)
+  assert.deepEqual(out.bom, { a: "1" })
+  assert.deepEqual(out.empty, {})
+})
 /** The ticket-* lines of a file, in file order — the bytes that must survive. */
 const ticketLines = (f) => fs.readFileSync(f, "utf8").split("\n").filter((l) => l.startsWith("ticket-"))
 

@@ -87,6 +87,12 @@ export interface PillarRecord {
   frontmatter: Record<string, unknown>
   /** per-document: the whole body. per-line: the declaration line. */
   text: string
+  /**
+   * The owning document's `parseError`, when set (TRDD-7UVVT1Q8). A record of a document whose frontmatter did not parse
+   * was cut from the RAW text, frontmatter included, so a reader that serves records must see this: a language-fenced
+   * file (lib/gray-matter-nocache.ts `isFenceRefusal`) is refused by every pillar read verb, never shown.
+   */
+  parseError?: string
 }
 
 /**
@@ -251,6 +257,7 @@ export function* recordsOf(doc: PillarDocument, kind: PillarKind): Generator<Pil
     zone: doc.zone,
     filePath: doc.filePath,
     frontmatter: doc.frontmatter,
+    ...(doc.parseError ? { parseError: doc.parseError } : {}),
   }
   if (kind.source.mode === 'per-document') {
     const id = kind.source.idFromFilename(path.basename(doc.filePath))
