@@ -1,10 +1,10 @@
 ---
 trdd-id: PFLTAJEM
 title: an npt or eht ref from a LOCAL card to a PROJECT card is reported as childMissing and now blocks the move to complete
-column: ai_review
+column: human_review
 status: tasked
 created: 2026-11-04T01:24:17+0100
-updated: 2026-11-04T01:42:34+0100
+updated: 2026-11-04T01:48:01+0100
 current-owner: user
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -44,3 +44,4 @@ Follow-up (review of b954175): parent-trdd and blocked-by cross-scope refs, and 
 - 2026-11-04T01:34:31+0100 — column → dev. USER directive 2026-11-03: fix all the tools issues.
 - 2026-11-04T01:42:34+0100 — column → testing. b954175: 202/202 tests, typecheck 27 baseline
 - 2026-11-04T01:42:34+0100 — column → ai_review. b954175: boxes met; review pending
+- 2026-11-04T01:48:01+0100 — column → human_review. AI review done: b954175 reviewed, remaining findings carded as TRDD-SEDTR2J8; waiting for the USER
