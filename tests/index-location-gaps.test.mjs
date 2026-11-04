@@ -80,7 +80,10 @@ test('DD2 exit 128: a repository whose .git/HEAD is garbage builds the PROJECT i
 })
 
 test('DD2 exit 128: git absent from PATH builds loudly inside a repository and silently outside one; with git, outside a repository is silent too', () => {
-  const noGitPath = path.dirname(NODE)
+  // WHY a private EMPTY dir as PATH: the old PATH=dirname(NODE) held git whenever Node sat beside it (Homebrew's /opt/homebrew/bin
+  // holds node and git), so the precondition failed under Node 26. The CLI is spawned by absolute path, and it needs no `node` on PATH.
+  const noGitPath = path.join(T, 'nogit-bin')
+  fs.mkdirSync(noGitPath)
   assert.equal(fs.existsSync(path.join(noGitPath, 'git')), false, `precondition: ${noGitPath} must not hold a git binary`)
   // Inside a repository: a .git entry exists, git cannot answer -> build behind the re-read line, one loud warning.
   gitInit(path.join(T, 'proj'))

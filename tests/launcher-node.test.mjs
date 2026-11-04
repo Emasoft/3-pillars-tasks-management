@@ -134,7 +134,10 @@ test("dev checkout (no stamp, binary in <root>/node_modules): bare pick_node pre
 })
 
 test("the launcher passes the .node-abi stamp to the picker, so the matching Node runs trddgrep on the index path", () => {
-  const { n26, n22, env } = twoNodes({ abi: "147" }, {})
+  // WHY the PATH-first fake gets an ABI derived from REAL_ABI, not the literal "147": the stamp and the fake 22 both carry
+  // REAL_ABI (the ABI of the Node running this test). Under a Node 26 test run REAL_ABI is 147, so a hard-coded "147" made
+  // the PATH-first fake match the stamp too and the picker rightly kept it (a test defect, not a launcher one).
+  const { n26, n22, env } = twoNodes({ abi: String(Number(REAL_ABI) + 1) }, {})
   const r = launch("trddgrep", n26, mkData({ binary: "real", abi: REAL_ABI }), ["--design-dir", mkDesign(), "--porcelain"], env)
   assert.equal(r.status, 0, r.stderr)
   assert.doesNotMatch(r.stderr, LINE)
@@ -255,6 +258,67 @@ test("in a cache-layout install any inherited CLAUDE_PLUGIN_DATA (the janitor's,
   }
 })
 
+// A launcher copy in the cache layout <cfg>/plugins/cache/mkt/3-pillars-tasks-management/1.0.0 (scripts/ and dist/ linked
+// to the repo); its derived DATA dir is <cfg>/plugins/data/3-pillars-tasks-management-mkt, created empty (no native module,
+// so no stamp check and nothing is loaded) unless stamp is given: a fake native module stamped with that ABI.
+function cacheInstall(cfg, stamp = null) {
+  const root = path.join(cfg, "plugins", "cache", "mkt", "3-pillars-tasks-management", "1.0.0")
+  fs.mkdirSync(path.join(root, "bin"), { recursive: true })
+  fs.copyFileSync(path.join(ROOT, "bin", "trddgrep"), path.join(root, "bin", "trddgrep"))
+  fs.chmodSync(path.join(root, "bin", "trddgrep"), 0o755)
+  for (const d of ["scripts", "dist"]) fs.symlinkSync(path.join(ROOT, d), path.join(root, d))
+  const own = path.join(cfg, "plugins", "data", "3-pillars-tasks-management-mkt")
+  fs.mkdirSync(own, { recursive: true })
+  if (stamp !== null) {
+    const rel = path.join(own, "node_modules", "better-sqlite3", "build", "Release")
+    fs.mkdirSync(rel, { recursive: true })
+    fs.writeFileSync(path.join(rel, "better_sqlite3.node"), "")
+    fs.writeFileSync(path.join(own, ".node-abi"), `${stamp}\n`)
+  }
+  return { root, own }
+}
+// --no-index: the CLI resolves better-sqlite3 from the repo behind the dist/ link even when DATA holds none, so without it these
+// tests would depend on the repo binding matching the Node that runs them (and print an unrelated fallback line on stderr).
+const runInstalled = (root, f, env) => spawnSync("/bin/bash", [path.join(root, "bin", "trddgrep"), "--design-dir", mkDesign(), "--porcelain", "--no-index"], { env: hostEnv(f, env), encoding: "utf8", timeout: 30000 })
+
+// WHY: a CLAUDE_CONFIG_DIR can itself sit under a path containing /plugins/cache/; the match must anchor on the LAST
+// /plugins/cache/ segment, or the first-segment match reads marketplace/plugin/version from the wrong place, finds a fifth
+// path part, derives nothing and silently falls back to <root>/.deps (the stamp below would then never be read).
+test("a CLAUDE_CONFIG_DIR whose own path contains /plugins/cache/ still derives the data dir from the last /plugins/cache/ segment", () => {
+  const cfg = path.join(fs.realpathSync(tmp("cfg2")), "plugins", "cache", "outer")
+  fs.mkdirSync(cfg, { recursive: true })
+  const { root } = cacheInstall(cfg, "2")
+  const r = runInstalled(root, fakeNode(22), {})
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stderr, /built for Node ABI 2,/, `the launcher did not derive its own DATA dir: ${r.stderr}`)
+})
+
+// WHY: every janitor-hook call inherits the janitor's CLAUDE_PLUGIN_DATA, and stderr of these tools carries the exit-3
+// omitted-card names the janitor parses: any note about an inherited dir would pollute that channel on every call.
+test("an inherited CLAUDE_PLUGIN_DATA naming another plugin is ignored with NO stderr output at all", () => {
+  const cfg = fs.realpathSync(tmp("cfg3"))
+  const { root } = cacheInstall(cfg)
+  const janitor = path.join(cfg, "plugins", "data", "ai-maestro-janitor-mkt")
+  fs.mkdirSync(janitor, { recursive: true })
+  const r = runInstalled(root, fakeNode(22), { CLAUDE_PLUGIN_DATA: janitor })
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.stderr, "")
+})
+
+// WHY silence for a value that differs but is NAMED 3-pillars-tasks-management-*: a data-dir name cannot tell this plugin
+// (marketplace "kanban-mkt") from a sibling plugin "3-pillars-tasks-management-kanban", so a note would be wrong half the
+// time, and stderr carries the exit-3 omitted-card names the janitor parses.
+test("an inherited CLAUDE_PLUGIN_DATA named 3-pillars-tasks-management-* is ignored for the derived dir with NO stderr output, like the derived dir itself", () => {
+  const cfg = fs.realpathSync(tmp("cfg4"))
+  const { root, own } = cacheInstall(cfg)
+  const sibling = path.join(cfg, "plugins", "data", "3-pillars-tasks-management-kanban-mkt")
+  fs.mkdirSync(sibling, { recursive: true })
+  for (const inherited of [sibling, own, `${own}/`]) {
+    const r = runInstalled(root, fakeNode(22), { CLAUDE_PLUGIN_DATA: inherited })
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(r.stderr, "", `CLAUDE_PLUGIN_DATA=${inherited}`)
+  }
+})
 // WHY: the three launchers are one script whose tool is its own name; a fix applied to one copy only (as the DATA-dir
 // fixes could be) would leave prrdgrep or specgrep loading another plugin's modules.
 test("bin/trddgrep, bin/prrdgrep and bin/specgrep are byte-identical", () => {
