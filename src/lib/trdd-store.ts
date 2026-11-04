@@ -115,7 +115,7 @@ export interface SearchOpts {
 }
 
 export type TrddResult =
-  | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean }
+  | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string } }
   | { ok: false; error: string; status: number }
 
 // The default corpus is the SERVER's own repo (process.cwd() is the project root
@@ -1599,6 +1599,7 @@ export function setTrddField(
     // silently left for someone to discover.
     let renamedTo: string | null = null
     let renameTracked = false
+    let stagedRename: { from: string; to: string } | undefined
     if (field === 'title') {
       const target = renamedTrddPath(trdd, value)
       if (!target) {
@@ -1648,11 +1649,31 @@ export function setTrddField(
       // for the one failure it was written for), and the throw below lands in the catch
       // that reverses the rename.
       if (renamedTo && renameTracked) {
+        // TRDD-FVGJ5Q3D: the rename is STAGED in the caller's index by the `git mv` above and
+        // the `git add -u` below; the CLI announces it (b07f5e2 swept an unannounced one into
+        // an unrelated commit). The paths are relative to the git TOPLEVEL with both sides
+        // realpath'd: on macOS the corpus may be spelled /var/… (os.tmpdir) or through a
+        // symlink while git reports /private/var/…, and a naive path.relative would then print
+        // a ../../ path nobody can paste into `git commit --`. The old path no longer exists,
+        // so it is resolved through its directory — the same directory the new path sits in.
+        // COMPUTED BEFORE THE RE-STAGE, on purpose: a throw here lands in the catch, whose
+        // `git mv` back is exact only while the index entry still carries the blob the first
+        // `git mv` moved. After `git add -u` it would carry the NEW content back to the OLD
+        // path, leaving a staged edit the undo never reverses.
+        const top = fs.realpathSync(
+          execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: path.dirname(designDir), encoding: 'utf-8', stdio: 'pipe' }).trim(),
+        )
+        const dir = fs.realpathSync(path.dirname(renamedTo))
+        const announced = {
+          from: path.relative(top, path.join(dir, path.basename(trdd.filePath))),
+          to: path.relative(top, path.join(dir, path.basename(renamedTo))),
+        }
         if (!stageMovedFile(designDir, renamedTo)) {
           throw new Error(
             `could not stage the renamed card ${path.basename(renamedTo)} — the index would otherwise hold the OLD blob at the NEW path`,
           )
         }
+        stagedRename = announced
       }
     } catch (err) {
       // The bytes go back with the path: `before` is the card as it was before this
@@ -1661,7 +1682,19 @@ export function setTrddField(
       if (renamedTo) undoRenameTrddFile(designDir, trdd.filePath, renamedTo, renameTracked, before)
       throw err
     }
-    return { ok: true, id: trdd.id, column: trdd.column ?? '', filePath: renamedTo ?? trdd.filePath }
+    // TRDD-FVGJ5Q3D: the title rename goes through `git mv`, which STAGES the rename in the
+    // caller's index. That staging is kept on purpose — the board rule prescribes `git mv`
+    // for card moves, and a plain rename leaves the new path untracked, so a later
+    // `git commit -- old new` fails on the pathspec. But a staged rename the caller never
+    // asked for got swept into an unrelated commit (b07f5e2). So the store REPORTS both
+    // repo-relative paths whenever it staged one, and the CLI prints them: never silent.
+    return {
+      ok: true,
+      id: trdd.id,
+      column: trdd.column ?? '',
+      filePath: renamedTo ?? trdd.filePath,
+      ...(stagedRename ? { stagedRename } : {}),
+    }
   })
 }
 

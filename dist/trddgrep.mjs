@@ -6014,6 +6014,7 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
     }
     let renamedTo = null;
     let renameTracked = false;
+    let stagedRename;
     if (field === "title") {
       const target = renamedTrddPath(trdd, value);
       if (!target) {
@@ -6047,17 +6048,32 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
     try {
       atomicWriteSync(renamedTo ?? trdd.filePath, content);
       if (renamedTo && renameTracked) {
+        const top = fs4.realpathSync(
+          execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: path5.dirname(designDir2), encoding: "utf-8", stdio: "pipe" }).trim()
+        );
+        const dir = fs4.realpathSync(path5.dirname(renamedTo));
+        const announced = {
+          from: path5.relative(top, path5.join(dir, path5.basename(trdd.filePath))),
+          to: path5.relative(top, path5.join(dir, path5.basename(renamedTo)))
+        };
         if (!stageMovedFile(designDir2, renamedTo)) {
           throw new Error(
             `could not stage the renamed card ${path5.basename(renamedTo)} \u2014 the index would otherwise hold the OLD blob at the NEW path`
           );
         }
+        stagedRename = announced;
       }
     } catch (err) {
       if (renamedTo) undoRenameTrddFile(designDir2, trdd.filePath, renamedTo, renameTracked, before);
       throw err;
     }
-    return { ok: true, id: trdd.id, column: trdd.column ?? "", filePath: renamedTo ?? trdd.filePath };
+    return {
+      ok: true,
+      id: trdd.id,
+      column: trdd.column ?? "",
+      filePath: renamedTo ?? trdd.filePath,
+      ...stagedRename ? { stagedRename } : {}
+    };
   });
 }
 function appendTrddSection(designDir2, id, heading, text, opts) {
@@ -17069,6 +17085,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     }
     console.log(C.g(`${C.b(res.id)}  ${field}: ${value}`));
     console.log(C.d(`  ${path32.relative(process2.cwd(), res.filePath)}${noBump ? "  (mechanical \u2014 updated: untouched)" : ""}`));
+    if (res.stagedRename) console.log(`staged rename: ${res.stagedRename.from} -> ${res.stagedRename.to}`);
     process2.exit(0);
   }
   // ---- APPEND to a named `## ` section, and TICK an acceptance box by ORDINAL.
@@ -17402,6 +17419,9 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  --no-bump   a MECHANICAL repair \u2014 leaves `updated:` alone so the board order holds.")}
   ${C.d("  Inserts the field when absent, so the silent no-op a regex patch produces cannot")}
   ${C.d("  happen. Refuses `column` \u2014 that is half a transition; use move.")}
+  ${C.d("  In a git repo, a tracked card's title change renames the file with git mv, which")}
+  ${C.d("  stages the rename; commit it by naming both paths, or unstage it with git restore")}
+  ${C.d("  --staged. An untracked card is renamed without staging.")}
 
   ${C.c("trddgrep append <id> <heading> <line>")}   add a line to the END of a named section
   ${C.d("  [--create] [--no-bump]. Refuses an unmatched heading by default (exit 2, file")}

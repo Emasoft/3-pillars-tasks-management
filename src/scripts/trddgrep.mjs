@@ -1581,6 +1581,11 @@ switch (cmd) {
     }
     console.log(C.g(`${C.b(res.id)}  ${field}: ${value}`))
     console.log(C.d(`  ${path.relative(process.cwd(), res.filePath)}${noBump ? '  (mechanical — updated: untouched)' : ''}`))
+    // TRDD-FVGJ5Q3D: a title change on a tracked card renames it with `git mv`, which STAGES
+    // the rename in the caller's index. Unannounced, that staged rename was swept into an
+    // unrelated commit (b07f5e2), so it is printed every time — plain, uncoloured, one
+    // greppable line, with paths relative to the git toplevel (computed by the store).
+    if (res.stagedRename) console.log(`staged rename: ${res.stagedRename.from} -> ${res.stagedRename.to}`)
     process.exit(0)
   }
 
@@ -1993,6 +1998,9 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  --no-bump   a MECHANICAL repair — leaves `updated:` alone so the board order holds.')}
   ${C.d('  Inserts the field when absent, so the silent no-op a regex patch produces cannot')}
   ${C.d('  happen. Refuses `column` — that is half a transition; use move.')}
+  ${C.d("  In a git repo, a tracked card's title change renames the file with git mv, which")}
+  ${C.d('  stages the rename; commit it by naming both paths, or unstage it with git restore')}
+  ${C.d('  --staged. An untracked card is renamed without staging.')}
 
   ${C.c('trddgrep append <id> <heading> <line>')}   add a line to the END of a named section
   ${C.d('  [--create] [--no-bump]. Refuses an unmatched heading by default (exit 2, file')}
