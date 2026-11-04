@@ -125,7 +125,14 @@ function gitDirtyPaths(repoRoot: string): Set<string> | null {
       maxBuffer: 256 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
     })
-  } catch {
+  } catch (err) {
+    // LOUD, not silent (TRDD-1XHRBNVU review): the stat fallback below is safe but slower, and a
+    // fallback nobody sees hides a broken git from the user. STDERR only — porcelain consumers parse
+    // stdout. A module prefix, not a tool name: every pillar CLI and the server reach this probe.
+    // console.warn (stderr) is the library convention already used by index-verify.ts.
+    const e = err as NodeJS.ErrnoException & { status?: number | null }
+    const reason = typeof e?.status === 'number' ? `exit ${e.status}` : (e?.code ?? e?.message ?? String(err))
+    console.warn(`[PillarFreshness] git status failed (${reason}); identifying files by stat`)
     // null, NOT an empty set (TRDD-1XHRBNVU): an empty set means "nothing is dirty", so a
     // failed status (a transient git error, maxBuffer overflow) made every tracked file
     // answer with its STAGED blob sha and an edited card was never re-indexed — stale reads.

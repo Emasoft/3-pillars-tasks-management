@@ -7506,7 +7506,10 @@ function gitDirtyPaths(repoRoot) {
       maxBuffer: 256 * 1024 * 1024,
       stdio: ["ignore", "pipe", "ignore"]
     });
-  } catch {
+  } catch (err) {
+    const e = err;
+    const reason = typeof e?.status === "number" ? `exit ${e.status}` : e?.code ?? e?.message ?? String(err);
+    console.warn(`[PillarFreshness] git status failed (${reason}); identifying files by stat`);
     return null;
   }
   for (const entry of raw.split("\0")) {

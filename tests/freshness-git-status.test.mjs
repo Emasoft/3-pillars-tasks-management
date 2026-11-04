@@ -57,6 +57,7 @@ test('a failed git status re-indexes a card edited in the working tree instead o
   assert.equal(first.status, 0, first.stdout + first.stderr)
   assert.doesNotMatch(first.stderr, /falling back to the corpus walk/, 'the index must be built: ' + first.stderr)
   assert.match(first.stdout, /freshness probe/, first.stdout + first.stderr)
+  assert.doesNotMatch(first.stderr, /git status failed/, 'a working git status must not warn: ' + first.stderr)
 
   // Edit the title in the working tree, unstaged: the staged blob sha is now NOT what is on disk.
   fs.writeFileSync(card, fs.readFileSync(card, 'utf8').replace('title: freshness probe', 'title: freshness zebraquokka'))
@@ -76,4 +77,7 @@ test('a failed git status re-indexes a card edited in the working tree instead o
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.doesNotMatch(r.stderr, /falling back to the corpus walk/, 'the INDEX must answer, or the test proves nothing')
   assert.match(r.stdout, /zebraquokka/, 'the edited card must be re-indexed, not served stale: ' + r.stdout + r.stderr)
+  // The fallback must be VISIBLE (fail-fast rule): one stderr line, never on stdout.
+  assert.match(r.stderr, /\[PillarFreshness\] git status failed \(exit 1\); identifying files by stat/, 'the stat fallback must be announced on stderr: ' + r.stderr)
+  assert.doesNotMatch(r.stdout, /git status failed/, 'the warning must not reach stdout')
 })
