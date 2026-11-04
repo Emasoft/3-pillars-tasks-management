@@ -1,10 +1,10 @@
 ---
 trdd-id: DZRRWNRH
 title: Port the three 3-pillars rules and their references into rules/
-column: dev
+column: human_review
 status: tasked
 created: 2026-11-04T12:15:07+0100
-updated: 2026-11-04T12:44:17+0100
+updated: 2026-11-04T16:09:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-04T12:15:07+0100
 parent-trdd: 53GAE0MO
+implementation-commits: [dd3d099, 028f1f8]
 ---
 
 # Port the three 3-pillars rules and their references into rules/
@@ -23,6 +24,7 @@ parent-trdd: 53GAE0MO
 ## Approval log
 
 - 2026-11-04T12:15:07+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-04T16:02:29+0100 — column → human_review. boxes met; committed in dd3d099 and 028f1f8
 
 ## Acceptance
 
@@ -30,7 +32,7 @@ parent-trdd: 53GAE0MO
 - [x] INERT callout, janitor marker and rule-stamp removed; FULL REFERENCE pointers are {{3P_DATA_DIR}}/rules-reference/<one of the three>; janitor implementation located as ai-maestro-janitor today (D2)
 - [x] statements contradicted by this repo's code fixed, each with its code file:line (report)
 - [x] tests/rules-text.test.mjs passes, each assertion seen failing once when neutered
-- [ ] committed (orchestrator)
+- [x] committed (orchestrator)
 - [x] F1 orphan notice under the H1 of the three rules, required by tests/rules-text.test.mjs
 - [x] F2 rule 12 Approval log wording restored to before dd3d099; spike card minted, rule and code disagree on Approval log appends to archived cards
 - [x] F3 USER root stated as what userDesignRoot resolves (trddgrep env prints no USER root), rung order of user-design-root.ts, ONE USER store claim dropped

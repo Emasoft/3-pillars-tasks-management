@@ -1,10 +1,10 @@
 ---
 trdd-id: 8WYTUN2F
 title: Piped stdout is truncated when the CLIs call process.exit after printing
-column: dev
+column: human_review
 status: tasked
 created: 2026-11-04T13:40:38+0100
-updated: 2026-11-04T15:37:22+0100
+updated: 2026-11-04T16:09:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -15,14 +15,16 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-04T13:40:38+0100
+implementation-commits: [9140f89]
 ---
 
 # Piped stdout is truncated when the CLIs call process.exit after printing
 
 ## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-04
 
-- Fix landed in the working tree, uncommitted: src/lib/pillar/stdio.ts (makeStdioPipeSafe), called first in src/scripts/trddgrep.mjs and in runPillarCli (src/lib/pillar/cli.ts); test tests/stdout-pipe-flush.test.mjs; sqlite-loader message says Node 22-26.
-- NEXT ACTION: the orchestrator commits; nothing else is pending on this card once every box is ticked.
+- Fix committed in 9140f89: src/lib/pillar/stdio.ts (makeStdioPipeSafe), called first in src/scripts/trddgrep.mjs and in runPillarCli (src/lib/pillar/cli.ts); test tests/stdout-pipe-flush.test.mjs; sqlite-loader message says Node 22-26.
+- NEXT ACTION: done: committed 9140f89; nothing pending.
+- Orchestrator gate for 9140f89 (2026-11-04 ~15:55): Node 22 395/395 pass; Node 26 393/395, all six stdout-pipe-flush tests pass on both; typecheck at the 27-error baseline; dist rebuilt byte-identical. The two Node 26 failures are outside 9140f89 (tests/index-location-gaps.test.mjs:84 harness limit, tests/launcher-node.test.mjs:141 undiagnosed; both on TRDD-WSJZJBMS). Report dir: reports_dev/gate/20261104_154444+0100-8WYTUN2F/.
 - Gotcha: a fast test reader hides the defect (the pipe never fills); the test holds its reader back until the child exits or 5 s pass. Wrap every pipe experiment in `timeout`: a blocking writer waits for a stalled reader by design. The exit code is chosen in an `exit` listener from the error each stream reported (stdout.errored reads undefined once the error event has fired, measured).
 
 ## Problem
@@ -43,3 +45,9 @@ Early hang-up: a reader that closes stdout or stderr early (`| head -1`) ends th
 ## Approval log
 
 - 2026-11-04T13:40:38+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-04T15:55:39+0100 — column → human_review. 9140f89 landed; boxes met; orchestrator gate Node 22 395/395, Node 26 pipe tests pass
+
+## Provenance corrections
+
+- (a) Commit 9140f89's message says the 5 MB to 65536-byte figure was measured by the previous session; that is not established: the 5 MB to 65536-byte figure was measured by a session not identified here; neither 9140f89's nor 1917526's author re-measured it.
+- (b) The statement in 9140f89 "before this, prrdgrep and specgrep crashed with a stack trace" is the worker's measurement, not re-run by the orchestrator.

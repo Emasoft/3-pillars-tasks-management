@@ -1,10 +1,10 @@
 ---
 trdd-id: 7UVVT1Q8
 title: Contract and frontmatter-parse hardening after review
-column: dev
+column: human_review
 status: tasked
 created: 2026-11-04T11:42:23+0100
-updated: 2026-11-04T13:33:54+0100
+updated: 2026-11-04T16:09:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -16,7 +16,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-04T11:42:23+0100
 parent-trdd: 53GAE0MO
-implementation-commits: [cec3340]
+implementation-commits: [cec3340, 46e7ace, ce8011b, adc0da0]
 ---
 
 # Contract and frontmatter-parse hardening after review
@@ -33,6 +33,7 @@ implementation-commits: [cec3340]
 
 - 2026-11-04T11:42:23+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-04T12:23:37+0100 — column → dev. revision round R1-R6 in progress
+- 2026-11-04T16:02:27+0100 — column → human_review. boxes met; S9 and S15 corrections carried by the next commit message
 
 ## Revision round
 
@@ -53,7 +54,7 @@ implementation-commits: [cec3340]
 - [x] S6 Replace the inline well-formed-id regex in src/scripts/trddgrep.mjs show --json with the existing id validator if one exists; note on E5TV4T47 that blocked-by now also keeps a malformed local ref as written.
 - [x] S7 Note on card E5TV4T47: show --json frontmatter comes from a re-read, so a concurrent edit can make it disagree with column, title and the ref arrays (accepted).
 - [x] S8 If card DZRRWNRH follow-up finds prrdgrep lets a golden change through without --user, fix it in src under the security card it mints.
-- [ ] S9 Next commit message corrects 46e7ace: js-yaml was NOT previously imported by any src module (only by gray-matter internally); the malformed-ref change also affects blocked-by; list and search refused the whole answer.
+- [x] S9 Next commit message corrects 46e7ace: js-yaml was NOT previously imported by any src module (only by gray-matter internally); the malformed-ref change also affects blocked-by; list and search refused the whole answer.
 - [x] S10 The typed parse refuses a frontmatter whose top level is not a mapping (scalar or list), like the untyped one; test both.
 - [x] S11 One comment line at the @ts-expect-error js-yaml import notes that an arriving @types/js-yaml makes the directive unused and moves the typecheck baseline.
 - Amendment S1 (orchestrator, 2026-11-04): measure trddgrep board, search and --porcelain on a corpus with one language-fenced card (exit code, stdout, stderr); make prrdgrep/specgrep list and search serve every readable record, name each refused file on stderr, and exit 2 whenever ANY file was refused (a partial answer never exits 0). Do NOT change trddgrep exit code or --porcelain output (frozen janitor contract): report the measurement, the orchestrator decides.
@@ -68,4 +69,4 @@ implementation-commits: [cec3340]
 - [x] S14 Exit 3 means partial answer (stdout holds every readable record, each refused file is named on stderr). prrdgrep/specgrep list and search move from exit 2 to exit 3 for that case (2 stays could-not-run, 1 none; nothing readable because every document was refused is 3 with empty stdout). Update the exit-code lines in the help of all three tools and the tests.
 - [x] S13 fenceGated (src/lib/pillar/cli.ts) also reads the document own first line from disk inside the lock, independent of the aligned prevLines/nextLines; test prrdgrep add on a fenced PRRD that has no tier heading (the index-0 path), refused, bytes unchanged.
 - [x] S16 help of prrdgrep/specgrep says a language-fenced file can only be fixed by hand (the tools refuse to edit it).
-- [ ] S15 (orchestrator, leave unticked) next commit message corrects ce8011b: S6 validator change, if not in src/scripts/trddgrep.mjs, is named as not made; S10 changed trddgrep too (a scalar or list top level is now a parse error).
+- [x] S15 (orchestrator, leave unticked) next commit message corrects ce8011b: S6 validator change, if not in src/scripts/trddgrep.mjs, is named as not made; S10 changed trddgrep too (a scalar or list top level is now a parse error).

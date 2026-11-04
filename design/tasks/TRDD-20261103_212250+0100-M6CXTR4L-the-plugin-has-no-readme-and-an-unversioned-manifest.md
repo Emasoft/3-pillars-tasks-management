@@ -4,7 +4,7 @@ title: the plugin has no README and an unversioned manifest
 column: todo
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-04T15:29:12+0100
+updated: 2026-11-04T16:10:59+0100
 current-owner: user
 created-by: user
 task-type: docs
@@ -55,3 +55,4 @@ No README.md; .claude-plugin/plugin.json and package.json say 0.1.0 with no rele
 - [ ] CHANGELOG: add every byte reaching a pipe and exit 141 (TRDD-8WYTUN2F), the DATA-dir shims, and the launcher ignoring another plugin's CLAUDE_PLUGIN_DATA.
 - [ ] README install steps: if the repository is private, say the marketplace install works only for accounts with access, or change the steps.
 - [ ] README: give the DATA path under CLAUDE_CONFIG_DIR too, and never claim Linux lost rows (the pipe loss was measured on macOS).
+- [ ] README and the uninstall docs state the presence test and the janitor take-back as a proposal pending the owner, not agreed 3.9.0 scope

@@ -4,7 +4,7 @@ title: Launchers refuse Node 26 and do not check the native module ABI
 column: dev
 status: tasked
 created: 2026-11-04T14:17:58+0100
-updated: 2026-11-04T14:57:56+0100
+updated: 2026-11-04T15:56:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -45,3 +45,8 @@ approval-datetime: 2026-11-04T14:17:58+0100
 - [x] W2 no extra node spawn per launcher call: pick_node_abi prints path<TAB>abi; bin/* and ensure-deps.sh use it; test counts probes
 - [x] W3 22-25 -> 22-26 in tests comments/messages (skip files modified by another worker)
 - [x] W4 verify scripts_dev/find-node18.sh equals 4700f92 version; launcher-node tests all use hostEnv isolating helper (report only)
+
+## Done when
+
+- [ ] under a Node 26 test run, tests/launcher-node.test.mjs:141 fails (the PATH-first Node 26 ran although the stamp names the 22 ABI): diagnose launcher vs test assumption, fix, and re-run under both Nodes
+- [ ] tests/index-location-gaps.test.mjs:84 cannot run under a Node whose directory also holds git (Node 26 at /opt/homebrew/bin): make the precondition independent of the Node dir
