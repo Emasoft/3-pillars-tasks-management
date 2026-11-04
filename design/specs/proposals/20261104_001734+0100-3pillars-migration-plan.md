@@ -4,6 +4,8 @@ Status: PROPOSAL for USER review, 2026-11-04. Nothing in sections 4-6 is built o
 
 ## 1. Goal
 
+Status update 2026-11-04: the USER /goal quoted on TRDD-53GAE0MO orders the audit, publish, install and janitor removals this plan describes (not P3, nor the ai-maestro and ai-maestro-plugin removals). It answers none of D1-D7, and the USER has not reviewed this document. The decisions taken under the goal (D1-D4 session defaults, D3 now "the overlays stay with ai-maestro", D5-D7 open) are in the card GOAL line, which wins over this whole document.
+
 This plugin (3-pillars-tasks-management) becomes the only home of the 3-pillars system: the rules and their references, the skills, the hooks and detectors, the tools, and the spec. It is installed at user scope, so every session gets the rules, the skills and the tools on PATH (harness agents: only once P0b shows how they receive user-scope assets; tools on PATH: only after the ai-maestro hand-over P3). Nothing 3-pillars stays in ai-maestro-janitor, ai-maestro-plugin or the ai-maestro project. Binding order (USER ruling 3, 2026-10-21): nothing is removed or rewritten elsewhere until this plugin is published on Emasoft/emasoft-plugins and installed at user scope.
 
 ## 2. Done so far

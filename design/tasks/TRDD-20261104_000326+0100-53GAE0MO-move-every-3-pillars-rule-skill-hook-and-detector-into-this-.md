@@ -1,10 +1,10 @@
 ---
 trdd-id: 53GAE0MO
 title: Move every 3-pillars rule skill hook and detector into this plugin
-column: blocked
+column: todo
 status: tasked
 created: 2026-11-04T00:03:26+0100
-updated: 2026-11-04T10:53:43+0100
+updated: 2026-11-04T11:03:57+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -15,8 +15,8 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-04T00:03:26+0100
-blocked-by: [decision:the USER answers D1-D7 of the migration plan]
-pre-block-column: design
+blocked-by: []
+pre-block-column: 
 blocker-probe: grep -c ^USER-ANSWERS-D1-D7-RECORDED design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md
 blocker-holds-if: not-match:^[1-9]
 ---
@@ -25,13 +25,13 @@ blocker-holds-if: not-match:^[1-9]
 
 ## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-04
 
-- GOAL 2026-11-04 (USER /goal, quoted under USER directives; supersedes the bullet below that says nothing in P1-P5 is built before todo): it approves P1 (build here), P2 (janitor release N), P4 (publish on Emasoft/emasoft-plugins, install at user scope) and messaging the janitor session. The janitor half of P5 runs only after P0b and once the janitor reaches this plugin tools without PATH (an explicit path from this plugin cache or DATA shim), or after D5 and D6. Decisions under it, the USER may veto: D1 trddgrep, prrdgrep and specgrep move here, memgrep stays with the janitor, no 4th tool now. D2 move: the five TRDD detectors and the STATE hook are ported to Node and run from this plugin hooks, as the USER directive of 2026-11-03 orders ("move all the rules, skills and hooks/agents ... no more things left in other plugins"). D3 the overlays stay with ai-maestro. D4 role plugins later. OPEN, for the USER: D5 (~/.local/bin launchers), D6 (ai-maestro contact), D7 (asked by AskUserQuestion, no answer in 300 s): until answered the installer takeover list is empty and it never writes those three user files. Correction: commit 87e0c38 recorded D7 as taken over and the janitor half of P5 as approved; D7 and the P5 wording are corrected here.
-- The design is the migration plan design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md (821c00c, revised in 8e6efb1 after its reviews). On any disagreement the plan wins over the lines of this card.
+- GOAL 2026-11-04 (USER /goal, quoted under USER directives; supersedes the bullet below that says nothing in P1-P5 is built before todo): it orders the work of P1 (build here), P2 (janitor release N), P4 (publish on Emasoft/emasoft-plugins, install at user scope), the janitor half of P5 (gated below) and messaging the janitor session; it answers none of D1-D7, and the USER has not reviewed the plan document. On any disagreement this GOAL line wins over the plan document and over every other line of this card. The janitor half of P5 runs only after P0b and once the janitor reaches this plugin tools without PATH (an explicit path from this plugin cache or DATA shim), or after D5 and D6. Decisions under it, the USER may veto: D1 trddgrep, prrdgrep and specgrep move here, memgrep stays with the janitor, no 4th tool now. D2 move: the five TRDD detectors and the STATE hook are ported to Node and run from this plugin hooks: the USER directive of 2026-11-03 orders the move ("move all the rules, skills and hooks/agents ... no more things left in other plugins that are related to the 3-pillars-rules"); porting them to Node is this session choice. D3 the overlays stay with ai-maestro. D4 role plugins later. OPEN, for the USER: D5 (~/.local/bin launchers), D6 (ai-maestro contact), D7 (asked by AskUserQuestion, no answer in 300 s): until answered the installer takeover list is empty and it never writes those three user files. Correction: commit 87e0c38 recorded D7 as taken over and the janitor half of P5 as approved; D7 and the P5 wording are corrected here.
+- The design is the migration plan design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md (821c00c, revised in 8e6efb1 after its reviews). On any disagreement the plan wins over the lines of this card, except the GOAL line, which wins over the plan.
 - The design lives in that separate spec proposal file by choice, not expanded in place on this card (a deviation from 3P-TRDD-13): it spans many cards and several repositories.
-- Column: blocked, with blocked-by a decision: the USER answers D1-D7 of the plan (plan section 6). When they are recorded the card goes back to design (pre-block-column) to fold the answers into the plan, then design_ai_review, then todo; P0b runs in verify_assumptions after todo. Nothing in phases P1-P5 is built, sent or removed before the card reaches todo. The blocker probe, run from the repo root, clears when a line of the plan BEGINS with the token USER-ANSWERS-D1-D7-RECORDED, written together with the answers; a mention of the token inside a sentence does not clear it.
+- Column: todo (2026-11-04): the USER /goal orders the audit, publish, install and janitor removals that the plan describes. It answers none of D1-D7 (D1-D4 are session defaults the USER may veto; D5, D6 and D7 stay open and gate only their own parts: the ~/.local/bin links, any ai-maestro contact, the three user files), so the blocker USER-ANSWERS-D1-D7-RECORDED is superseded, not met, and the USER has not reviewed the plan document. This session approved the move under the goal (outside the ai-maestro harness the project Claude approves its own cards). P1 increments run as derived cards.
 - Janitor coordination: the janitor session records its side on its card TRDD-8FYNVBWL and points it at this plan; it builds nothing before the USER approves. It matches the plugin name 3-pillars-tasks-management and keeps its trddgrep --version check off until this plugin is installed and the flag ships.
 - PATH (plan section 4, D5) is provisional and blocked on the ai-maestro hand-over P3; no ai-maestro session has been contacted (D6).
-- NEXT ACTION: the plan and D1-D7 were presented to the USER on 2026-11-04; waiting for the USER answers; then fold them into the plan (design), re-review it (design_ai_review), move to todo, run P0b (how harness agents load user-scope rules and plugins) in verify_assumptions, then P1 in single increments.
+- NEXT ACTION: finish the audit (CPV report plus the UBS report) and fix what it finds; then P1 as derived cards, first the frozen janitor contracts (--version, the --porcelain pin test, show --json, bin/trddgrep in this plugin DATA dir and the CI install path); send them to the janitor session; then the rest of P1; then janitor release N; then publish on Emasoft/emasoft-plugins and install at user scope.
 
 ## Approval log
 
@@ -43,6 +43,8 @@ blocker-holds-if: not-match:^[1-9]
 - 2026-11-04T00:35:34+0100 — column → blocked. waits for the USER answers to D1-D6 of the migration plan
 - 2026-11-04: min-approval-requirement set back to none. Outside the ai-maestro harness the project Claude approves its own cards (governance-trdd-kanban), and the CLI refuses a generic write of mandated-by. The USER part is recorded as a decision blocker: the plan waits for the USER answers to D1-D6. The USER-only acts in it (D5, D6, P5) need the USER word under the global rules whatever the floor. The plan itself is not approved yet.
 - 2026-11-04: blocker widened from D1-D6 to D1-D7 (probe token USER-ANSWERS-D1-D7-RECORDED) when decision D7 was added to the plan (42ca6bf); earlier log lines keep D1-D6 as recorded.
+- 2026-11-04T11:03:54+0100 — column → design by main-agent@3-pillars-tasks-management. cleared by this session on the USER /goal of 2026-11-04, not by a USER answer: D1-D4 are session defaults, D5-D7 stay open Cleared blocked-by (--clear-blocker override).
+- 2026-11-04T11:03:57+0100 — column → todo by main-agent@3-pillars-tasks-management. approved by this session under the USER /goal of 2026-11-04 (the USER has not reviewed the plan document); P1 runs as derived cards
 
 ## USER directives
 
@@ -59,6 +61,7 @@ blocker-holds-if: not-match:^[1-9]
 - Marker of this plugin installed rules: first line <!-- 3-pillars-tasks-management:installed-rule version=X -->; janitor release N never overwrites or removes a file containing 3-pillars-tasks-management:installed-rule.
 - Order: janitor release N (respects the marker; its five TRDD detectors and STATE hook stand down while 3-pillars-tasks-management@emasoft-plugins is enabled), then this plugin publish and user-scope install, then janitor release N+1 (drops its 3-pillars files and calls trddgrep --porcelain). No publish on either side without the USER.
 - Must be kept by the moved detector: janitor TRDD-OEEH2W28 fixes (TERMINAL_COLUMNS lacks completed; check 4 on a never-shipped blocker), the 842a8835 test, the blocked-by DONE_COLUMNS hold that janitor TRDD-2V7OAUPE relies on.
+- 2026-11-04 janitor session (cross-session, not the USER): for release N+1 it reaches this plugin trddgrep by an explicit path, under conditions accepted here: (1) only bin/trddgrep inside this plugin DATA dir is frozen, and the janitor derives the DATA dir name from the 3-pillars-tasks-management@<marketplace> key in enabledPlugins; (2) --version is checked on the explicit path too; (3) no candidate whose --version names this plugin means a loud failure, with no trdd_common fallback; (4) a transition: after D5, PATH plus the --version check becomes the primary lookup (the USER ruling relayed 2026-11-04 expects the tools on PATH); (5) how the janitor CI, which has no user-scope plugin install, gets the tool is answered in the frozen contracts. Janitor release N waits on its TRDD-90LAMQ8B (test failures that predate this work); its released version is 3.8.13.
 
 ## Open decisions
 
