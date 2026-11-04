@@ -5064,6 +5064,7 @@ __export(trdd_graph_exports, {
   VIOLATION_KINDS: () => VIOLATION_KINDS,
   checkTrddInvariants: () => checkTrddInvariants,
   classifyBlockerRef: () => classifyBlockerRef,
+  comparePriority: () => comparePriority,
   decisionRefList: () => decisionRefList,
   externalRefList: () => externalRefList,
   flockChildLookup: () => flockChildLookup,
@@ -5116,6 +5117,13 @@ function refList(v) {
 }
 function normalizePriority(v) {
   return v === void 0 || v === null ? null : String(v);
+}
+function comparePriority(a, b) {
+  return priorityRank(a) - priorityRank(b);
+}
+function priorityRank(v) {
+  const s = v === void 0 || v === null ? "" : String(v).trim();
+  return /^\d+$/.test(s) ? Number(s) : Number.MAX_SAFE_INTEGER;
 }
 function optionalRef(v) {
   if (typeof v !== "string") return null;
@@ -7094,7 +7102,9 @@ function readyQueueFrom(inputs, outside2) {
     priority: c.priority,
     unblocks: unblocks.get(c.id) ?? 0
   })).sort(
-    (a, b) => b.unblocks - a.unblocks || String(a.priority ?? 9).localeCompare(String(b.priority ?? 9))
+    (a, b) => b.unblocks - a.unblocks || // Numeric, unprioritised last — the ONE comparator `board` uses too (TRDD-60F1KFYY);
+    // a text compare ranked P10 before P2.
+    comparePriority(a.priority, b.priority)
   );
 }
 function readyQueue(designDir2) {
@@ -16056,7 +16066,7 @@ import fs28 from "fs";
 import path32 from "path";
 import process2 from "process";
 var { TRDD_ZONES: TRDD_ZONES2, listTrddFiles: listTrddFiles2, parseTrddFile: parseTrddFile2, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2, findTrddInSibling: findTrddInSibling2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
-var { SHIPPED: SHIPPED2, normalizeTrddRef: normalizeTrddRef2, localRefList: localRefList2, normalizePriority: normalizePriority2, BLOCKER_FIELDS: BLOCKER_FIELDS2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
+var { SHIPPED: SHIPPED2, normalizeTrddRef: normalizeTrddRef2, localRefList: localRefList2, normalizePriority: normalizePriority2, comparePriority: comparePriority2, BLOCKER_FIELDS: BLOCKER_FIELDS2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
 var { readyQueueFrom: readyQueueFrom2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
 var { findDesignRoot: findDesignRoot2 } = await Promise.resolve().then(() => (init_design_root(), design_root_exports));
 var C = {
@@ -16738,7 +16748,7 @@ ${n} open cards (design/tasks${filtered})
     for (const [col, cs] of [...grouped].sort((a, b) => b[1].length - a[1].length)) {
       const head = col === "(none)" ? C.r("(NO COLUMN \u2014 INVISIBLE TO THE BOARD)") : C.b(col.toUpperCase());
       console.log(`\u2550\u2550\u2550 ${head} (${cs.length})`);
-      const sorted = cs.sort((a, b) => String(a.priority ?? 9).localeCompare(String(b.priority ?? 9)));
+      const sorted = cs.sort((a, b) => comparePriority2(a.priority, b.priority));
       for (const c of capped(sorted)) {
         const blk = openBlockers(c).length;
         console.log(`  ${fmt(c)}${blk ? "  " + C.r(`\u26D4${blk}`) : ""}`);

@@ -45,6 +45,7 @@ import {
   externalRefList,
   decisionRefList,
   BLOCKER_FIELDS,
+  comparePriority,
   V1_STATUS_TO_COLUMN,
   TERMINAL_DONE as GRAPH_TERMINAL_DONE,
   VIOLATION_KINDS,
@@ -1832,7 +1833,9 @@ export function readyQueueFrom(
     .sort(
       (a, b) =>
         b.unblocks - a.unblocks ||
-        String(a.priority ?? 9).localeCompare(String(b.priority ?? 9)),
+        // Numeric, unprioritised last — the ONE comparator `board` uses too (TRDD-60F1KFYY);
+        // a text compare ranked P10 before P2.
+        comparePriority(a.priority, b.priority),
     )
 }
 

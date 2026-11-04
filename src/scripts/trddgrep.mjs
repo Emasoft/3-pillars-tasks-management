@@ -49,7 +49,7 @@ import process from 'process'
 
 const { TRDD_ZONES, listTrddFiles, parseTrddFile, assertDesignDir, STATE_HEADING_SOURCE, findTrddInSibling } =
   await import('../lib/trdd-store.ts')
-const { SHIPPED, normalizeTrddRef, localRefList, normalizePriority, BLOCKER_FIELDS } =
+const { SHIPPED, normalizeTrddRef, localRefList, normalizePriority, comparePriority, BLOCKER_FIELDS } =
   await import('../lib/trdd-graph.ts')
 const { readyQueueFrom } = await import('../lib/trdd-doctor.ts')
 const { findDesignRoot } = await import('../lib/pillar/design-root.ts')
@@ -1134,7 +1134,9 @@ switch (cmd) {
       // The heading count is the column's TRUE size, never the shown count — it is what
       // makes the board's shape readable even where the listing under it stops early.
       console.log(`═══ ${head} (${cs.length})`)
-      const sorted = cs.sort((a, b) => String(a.priority ?? 9).localeCompare(String(b.priority ?? 9)))
+      // Numeric, unprioritised last, through the ONE comparator `next` uses too (TRDD-60F1KFYY):
+      // a text compare put P10 before P2. Ties keep walk order — the sort is stable.
+      const sorted = cs.sort((a, b) => comparePriority(a.priority, b.priority))
       for (const c of capped(sorted)) {
         const blk = openBlockers(c).length
         console.log(`  ${fmt(c)}${blk ? '  ' + C.r(`⛔${blk}`) : ''}`)

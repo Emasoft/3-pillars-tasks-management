@@ -308,11 +308,37 @@ export const BLOCKER_FIELDS = ['blocked-by', 'npt'] as const
  * hand back a string; a walk that handed back the raw YAML number would make the two
  * paths differ in TYPE while agreeing on VALUE, and the differential test would then
  * be comparing shapes rather than answers. Normalizing both to text is invisible at
- * the surface — `P${0}` and `P${'0'}` print identically, and `String(x ?? 9)` sorts
- * identically — which is precisely what makes it safe to do.
+ * the surface — `P${0}` and `P${'0'}` print identically, and `comparePriority` parses
+ * the text back to the same number — which is precisely what makes it safe to do.
  */
 export function normalizePriority(v: unknown): string | null {
   return v === undefined || v === null ? null : String(v)
+}
+
+/**
+ * The ONE priority order, shared by `board` (scripts/trddgrep.mjs) and `next`
+ * (`readyQueueFrom` in lib/trdd-doctor.ts) — TRDD-60F1KFYY.
+ *
+ * WHY a number, not text: both sorts compared `String(p ?? 9)` with `localeCompare`, so
+ * `10` sorted before `2`, and a card with NO priority tied with `9` and kept its walk
+ * position ahead of it. `priority:` is an integer, 0 = highest (TRDD v2 schema); the
+ * ai-maestro server kanban index sorts it numerically with unprioritised rows last
+ * (`lib/kanban-index.ts`, `priority ?? Number.MAX_SAFE_INTEGER`), and this matches it.
+ *
+ * Takes `unknown` because the feeders differ in TYPE: the walk hands over the raw YAML
+ * number, `normalizePriority` and the index hand over text — both parse to one number.
+ * A value that is not a non-negative integer (absent, `high`, `P2`, `1.5`) sorts WITH
+ * the unprioritised, never before a real priority: a value no reader can rank must not
+ * outrank one it can. Ties return 0, so each caller keeps its own secondary order
+ * (`Array.prototype.sort` is stable).
+ */
+export function comparePriority(a: unknown, b: unknown): number {
+  return priorityRank(a) - priorityRank(b)
+}
+
+function priorityRank(v: unknown): number {
+  const s = v === undefined || v === null ? '' : String(v).trim()
+  return /^\d+$/.test(s) ? Number(s) : Number.MAX_SAFE_INTEGER
 }
 
 /** Exported for the pillar index, for the same reason as `refList`. */
