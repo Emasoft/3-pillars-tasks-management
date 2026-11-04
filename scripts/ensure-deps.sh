@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SessionStart hook: installs the one runtime dependency (better-sqlite3, a native addon) into
-# ${CLAUDE_PLUGIN_DATA}, which survives plugin updates. Reinstalls when the node major changes
-# (native ABI) or package.json/package-lock.json change. Never fails the session: always exits 0
+# ${CLAUDE_PLUGIN_DATA}, which survives plugin updates. Reinstalls when the Node ABI changes
+# (process.versions.modules) or package.json/package-lock.json change. Never fails the session: always exits 0
 # and only warns on stderr.
 set -u
 ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -10,9 +10,14 @@ warn() { echo "3-pillars-tasks-management: $*" >&2; exit 0; }
 
 # shellcheck source=find-node.sh
 . "$ROOT/scripts/find-node.sh"
-NODE="$(pick_node)" || NODE=""
-[ -n "$NODE" ] || warn "no Node 22-25 found; trddgrep falls back to the corpus walk until one is installed"
-MAJOR="$("$NODE" -p 'process.versions.node.split(".")[0]')"
+# The existing stamp is the preference (TRDD-WSJZJBMS): while the Node that built the module is still installed it is
+# picked again, so a session whose PATH now leads to another in-range Node does not rebuild for that one.
+NODE="$(THREEP_NODE_ABI="$(cat "$DATA/.node-abi" 2>/dev/null)" pick_node)" || NODE=""
+[ -n "$NODE" ] || warn "no Node $NATIVE_MIN-$NATIVE_MAX found; trddgrep falls back to the corpus walk until one is installed"
+# The ABI (process.versions.modules), not the major, is what the .node binary is bound to (TRDD-WSJZJBMS). It is
+# stamped in $DATA/.node-abi, which bin/* compares with the Node it picked: on a mismatch trddgrep runs --no-index
+# instead of loading a binary that cannot load. An install stamped only with the retired .node-major reinstalls once.
+ABI="$("$NODE" -p process.versions.modules)"
 PATH="$(dirname "$NODE"):$PATH"; export PATH
 command -v npm >/dev/null 2>&1 || warn "npm not found; cannot install better-sqlite3"
 
@@ -20,7 +25,7 @@ mkdir -p "$DATA" 2>/dev/null || warn "cannot create $DATA"
 stamp() { cat "$ROOT/package.json" "$ROOT/package-lock.json" | cksum; }
 up_to_date() {
   [ -f "$DATA/node_modules/better-sqlite3/build/Release/better_sqlite3.node" ] \
-    && [ "$(cat "$DATA/.node-major" 2>/dev/null)" = "$MAJOR" ] \
+    && [ "$(cat "$DATA/.node-abi" 2>/dev/null)" = "$ABI" ] \
     && [ "$(cat "$DATA/.src-version" 2>/dev/null)" = "$(stamp)" ]
 }
 up_to_date && exit 0
@@ -45,7 +50,7 @@ up_to_date && exit 0 # the holder we waited for may have finished the job
 # run is not a lifecycle script, so it still executes.
 cp "$ROOT/package.json" "$ROOT/package-lock.json" "$DATA/" || warn "cannot copy package files into $DATA"
 if ( cd "$DATA" && npm ci --omit=dev --silent >&2 && cd node_modules/better-sqlite3 && npm run install --silent >&2 ); then
-  echo "$MAJOR" > "$DATA/.node-major"; stamp > "$DATA/.src-version"
+  echo "$ABI" > "$DATA/.node-abi"; stamp > "$DATA/.src-version"
 else
   warn "npm install of better-sqlite3 failed; trddgrep falls back to the corpus walk"
 fi

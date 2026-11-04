@@ -1,0 +1,40 @@
+---
+trdd-id: WSJZJBMS
+title: Launchers refuse Node 26 and do not check the native module ABI
+column: dev
+status: tasked
+created: 2026-11-04T14:17:58+0100
+updated: 2026-11-04T14:45:09+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-04T14:17:58+0100
+---
+
+# Launchers refuse Node 26 and do not check the native module ABI
+
+## Approval log
+
+- 2026-11-04T14:17:58+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Checklist
+
+- [x] Measure Node 26 install of pinned better-sqlite3 (prebuild or source) and in-memory open
+- [x] Measure ABI-mismatch behaviour of src loader and bin/trddgrep under Node 26
+- [x] One picker pick_node MIN MAX; installer/uninstaller use MIN 18; find-node18.sh moved to scripts_dev
+- [x] Native range decision per measurement
+- [x] ensure-deps.sh writes .node-abi; launchers compare and fall back to no-index mode
+- [x] tests/launcher-node.test.mjs written, each assertion seen failing once
+- [x] launcher-node, installer, uninstall-rules tests pass on Node 22
+
+## Findings
+
+- 2a: Node 26.12.1 + better-sqlite3 12.11.1 used the cached v147 prebuild (~/.npm/_prebuilds); in-memory db opened. Native range widened to 22-26. 2b: an ABI-127 build under Node 26 makes trddgrep fall back to the walk loudly (exit 0, same 43 rows). prrdgrep/specgrep never load better-sqlite3 and refuse --no-index.
+- Regression caught and fixed in this card: with 26 in range, a PATH-first Node 26 beat the keg Node 22 that built node_modules, so tests/index-location.test.mjs went 10 pass 9 fail. pick_node now prefers the Node matching the .node-abi stamp or, in a dev checkout, the one that loads the build.
+- Out of scope follow-ups: package.json engines <26.0.0 and the 22-25 messages in its build/test/typecheck scripts; src/lib/pillar/sqlite-loader.ts:57 says Node 22-25; src/scripts/trddgrep.mjs:740 says it hard-caps at Node 25; test-file comments say Node 22-25.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Launcher: finds a Node 22-25 (better-sqlite3's native ABI range), points NODE_PATH at the
-# plugin-data deps and execs the bundled CLI. Same file serves trddgrep/prrdgrep/specgrep
+# Launcher: finds a Node in the native range (scripts/find-node.sh NATIVE_MIN-NATIVE_MAX, better-sqlite3's prebuild
+# range), points NODE_PATH at the plugin-data deps and execs the bundled CLI. Same file serves trddgrep/prrdgrep/specgrep
 # (the tool is the launcher's own name).
 set -u
 src="${BASH_SOURCE[0]}"
@@ -12,11 +12,6 @@ TOOL="$(basename "$src")"
 
 # shellcheck source=../scripts/find-node.sh
 . "$PLUGIN_ROOT/scripts/find-node.sh"
-
-NODE="$(pick_node)" || {
-  echo "$TOOL: needs Node 22-25 (better-sqlite3 native build range); none found. Install one, e.g. 'brew install node@22' or 'nvm install 22'." >&2
-  exit 2
-}
 # Claude Code documents CLAUDE_PLUGIN_DATA for hooks/MCP only, NOT for bin/ commands run from the
 # Bash tool, so it is usually unset here while ensure-deps.sh (a hook) installed better-sqlite3 into
 # the data dir. Derive that dir from our own resolved path: an installed plugin lives at
@@ -35,5 +30,29 @@ if [ -z "${CLAUDE_PLUGIN_DATA:-}" ]; then
       fi ;;
   esac
 fi
-export NODE_PATH="${CLAUDE_PLUGIN_DATA:-$PLUGIN_ROOT/.deps}/node_modules${NODE_PATH:+:$NODE_PATH}"
+DATA="${CLAUDE_PLUGIN_DATA:-$PLUGIN_ROOT/.deps}"
+export NODE_PATH="$DATA/node_modules${NODE_PATH:+:$NODE_PATH}"
+# Picked AFTER DATA is known (TRDD-WSJZJBMS): the .node-abi stamp tells pick_node which Node the module was built for, so
+# a host with several in-range Nodes runs the matching one instead of the first on PATH.
+NODE="$(THREEP_NODE_ABI="$(cat "$DATA/.node-abi" 2>/dev/null)" pick_node)" || {
+  echo "$TOOL: needs Node $NATIVE_MIN-$NATIVE_MAX (better-sqlite3 native build range); none found. Install one, e.g. 'brew install node@22' or 'nvm install 22'." >&2
+  exit 2
+}
+# ABI check (TRDD-WSJZJBMS). ensure-deps.sh stamps $DATA/.node-abi with the ABI (process.versions.modules) of the Node
+# that built better-sqlite3; the Node picked here can differ (another PATH in the Bash tool than in the hook, a Node
+# upgraded since the last session start). A binary built for another ABI cannot load, so on a mismatch, or on a binary
+# with no stamp (an install from before the stamp existed), trddgrep is told --no-index up front and answers from the
+# corpus walk, with ONE line saying why, instead of attempting the load. Only trddgrep: prrdgrep and specgrep never load
+# better-sqlite3 and refuse --no-index as an unknown option. A lone --version is left alone: trddgrep answers its frozen
+# line only when it is the ONLY argument. No binary in DATA (dev checkout, failed install) = nothing to check; the CLI
+# reports an unloadable module itself.
+if [ "$TOOL" = trddgrep ] && [ -f "$DATA/node_modules/better-sqlite3/build/Release/better_sqlite3.node" ] \
+  && ! { [ $# -eq 1 ] && [ "$1" = --version ]; }; then
+  built="$(cat "$DATA/.node-abi" 2>/dev/null)"
+  have="$("$NODE" -p process.versions.modules 2>/dev/null)"
+  if [ -z "$built" ] || [ "$built" != "$have" ]; then
+    echo "trddgrep: better-sqlite3 was built for Node ABI ${built:-unknown (no .node-abi stamp)}, $NODE is ABI ${have:-unknown}; answering from the corpus walk (--no-index) until the next session start reinstalls it" >&2
+    case " $* " in *" --no-index "*) ;; *) set -- "$@" --no-index ;; esac
+  fi
+fi
 exec "$NODE" "$PLUGIN_ROOT/dist/$TOOL.mjs" "$@"
