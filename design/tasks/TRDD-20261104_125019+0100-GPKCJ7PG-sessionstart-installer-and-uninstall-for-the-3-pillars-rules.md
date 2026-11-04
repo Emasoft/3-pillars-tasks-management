@@ -4,7 +4,7 @@ title: SessionStart installer and uninstall for the 3-pillars rules
 column: dev
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-11-04T14:09:36+0100
+updated: 2026-11-04T15:29:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -60,3 +60,10 @@ Rejected, no change: the outside model's suggestion that a missing rules/known-j
 - [x] I6 The undecidable-gate notice record (GATE_NOTICE_NAME in the DATA dir, written by firstAtVersion) is removed on every run where the gate could decide (open, or closed only because the janitor is < 3.9.0), so: list breaks (notice shown) -> list repaired -> list breaks again at the SAME plugin version shows the notice again; test that exact sequence
 - [x] I7 uninstall also discovers DATA dirs at <configDir(env, home)>/plugins/data/3-pillars-tasks-management-* (any marketplace suffix), so references are removed even when no installed rule names its DATA dir and neither --data-dir nor CLAUDE_PLUGIN_DATA is given; test with CLAUDE_CONFIG_DIR set and unset
 - [x] I8 Plan section 4: the rules dir and installed_plugins.json are read under CLAUDE_CONFIG_DIR when set (else ~/.claude), and a gate that cannot decide (unreadable list, non-semver version) tells the USER once per plugin version, re-armed whenever the gate could decide
+
+## Data-dir shims (2026-11-04)
+
+- The installer writes <CLAUDE_PLUGIN_DATA>/bin/<tool> for every executable in <root>/bin, with the version and the resolved root baked in; an existing shim is rewritten only when the session is newer, the baked root is gone, or it is a same-version repair; files carry the marker "# 3-pillars-tasks-management:data-bin-shim" and uninstall removes marked shims only.
+- Decided 2026-11-04 by this session: shims are written in ai-maestro harness sessions too (rules stay skipped there); the shim exports its own CLAUDE_PLUGIN_DATA and the launcher ignores an inherited one naming another plugin, because a janitor hook would otherwise pass the janitor's data dir.
+- Deferred: a static shim that reads installed_plugins.json at run time, which would follow updates and downgrades without a SessionStart; the frozen path stays the same, so it can replace the internals later.
+- Shim errors reach the USER message every session while they persist: a broken frozen path is worth repeating.

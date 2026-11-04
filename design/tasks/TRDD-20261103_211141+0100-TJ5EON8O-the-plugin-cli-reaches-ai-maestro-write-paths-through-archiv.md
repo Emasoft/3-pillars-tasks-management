@@ -4,7 +4,7 @@ title: the plugin CLI reaches ai-maestro write paths through archive under AID_A
 column: backburner
 status: tasked
 created: 2026-11-03T21:11:41+0100
-updated: 2026-11-03T21:23:03+0100
+updated: 2026-11-04T15:29:23+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -34,3 +34,7 @@ unblock-when: [decision:remove-or-read-only]
 ## Provenance
 
 - File:line citations are at commit 215246d of this repository; they drift as the code changes.
+
+## Decision (2026-11-04)
+
+- Remove, decided by this session under the USER /goal of 2026-11-04 (the USER may veto): archive by an ai-maestro agent (AID_AUTH set) is refused with exit 2 and a message that the ai-maestro server enforces its own authority; then the bundled ai-maestro identity and governance stack the cut leaves unused (agent-registry, governance, team-registry, host-keys, argon2 and the modules only they use) is removed, proved unused by the build metafile and the tests.

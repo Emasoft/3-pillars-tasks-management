@@ -4,7 +4,7 @@ title: the plugin has no README and an unversioned manifest
 column: todo
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-04T15:25:33+0100
+updated: 2026-11-04T15:29:12+0100
 current-owner: user
 created-by: user
 task-type: docs
@@ -50,3 +50,8 @@ No README.md; .claude-plugin/plugin.json and package.json say 0.1.0 with no rele
 - [ ] CHANGELOG: confirm the commits behind the 60F1KFYY, D70AP7A0 and 76GAIRQV lines are in HEAD.
 - [ ] README: prrdgrep and specgrep also answer --version with "3-pillars-tasks-management <version>" (verify).
 - [ ] README: a known-issue line beside the "refuse a stale or illegal edit" sentence while set, append and move can drop fields on a card whose header does not parse.
+- [ ] README: verify the launcher's --no-index fallback and its stderr note, and whether prrdgrep and specgrep need the index at all.
+- [ ] README: the sentence that SessionStart does nothing in an ai-maestro harness session is false once shims are written there; restate it (rules skipped, shims written).
+- [ ] CHANGELOG: add every byte reaching a pipe and exit 141 (TRDD-8WYTUN2F), the DATA-dir shims, and the launcher ignoring another plugin's CLAUDE_PLUGIN_DATA.
+- [ ] README install steps: if the repository is private, say the marketplace install works only for accounts with access, or change the steps.
+- [ ] README: give the DATA path under CLAUDE_CONFIG_DIR too, and never claim Linux lost rows (the pipe loss was measured on macOS).
