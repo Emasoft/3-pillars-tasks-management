@@ -4,7 +4,7 @@ title: SessionStart installer and uninstall for the 3-pillars rules
 column: dev
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-11-04T15:38:44+0100
+updated: 2026-11-04T16:18:01+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -67,7 +67,9 @@ Rejected, no change: the outside model's suggestion that a missing rules/known-j
 - Decided 2026-11-04 by this session: shims are written in ai-maestro harness sessions too (rules stay skipped there); the shim exports its own CLAUDE_PLUGIN_DATA and the launcher ignores an inherited one naming another plugin, because a janitor hook would otherwise pass the janitor's data dir.
 - Deferred: a static shim that reads installed_plugins.json at run time, which would follow updates and downgrades without a SessionStart; the frozen path stays the same, so it can replace the internals later.
 - Shim errors reach the USER message every session while they persist: a broken frozen path is worth repeating.
-- [ ] Launcher: anchor the cache-layout match on the LAST /plugins/cache/ segment (##*/plugins/cache/ for the root part and %/plugins/cache/* for the prefix), so a CLAUDE_CONFIG_DIR under a path containing /plugins/cache/ still derives. Never print a note when an inherited CLAUDE_PLUGIN_DATA names another plugin (that is every janitor-hook call, and stderr carries the exit-3 omitted-card names the janitor parses); note only a value named 3-pillars-tasks-management-* that differs from the derived one.
+- [ ] Launcher: anchor the cache-layout match on the LAST /plugins/cache/ segment (##*/plugins/cache/ for the root part and %/plugins/cache/* for the prefix), so a CLAUDE_CONFIG_DIR under a path containing /plugins/cache/ still derives. An installed launcher prints NOTHING about any inherited CLAUDE_PLUGIN_DATA (the earlier "note only a 3-pillars-tasks-management-* value" is dropped: a data-dir name cannot tell this plugin in marketplace "kanban-mkt" from a sibling plugin, and stderr carries the exit-3 omitted-card names consumers parse).
 - [ ] At the user-scope install: verify ~/.claude/plugins/data/ holds exactly 3-pillars-tasks-management-emasoft-plugins (the name the launcher derives) and that trddgrep through the shim loads its index; record the observed names.
 - [ ] Known limitation (README too): a USER who deliberately installs an older version keeps the shim on the newer cache dir until Claude Code removes it; fixed only by the deferred installed_plugins.json shim.
 - Note (not a task): 69c96b7's message says "three review rounds"; rounds 1-2 were reviewed before the commit and round 3 after it. c16d702's "Lint shows no finding on this card" refers to a lint run before those boxes were added.
+- [ ] the D7 takeover into ~/.claude/rules-reference/ (when it lands) sits behind PRESENT and the installPath self-check
+- [ ] uninstall is tested with no <cfg>/rules dir

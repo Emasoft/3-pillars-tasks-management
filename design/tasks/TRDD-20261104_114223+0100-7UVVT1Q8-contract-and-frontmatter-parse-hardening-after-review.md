@@ -4,7 +4,7 @@ title: Contract and frontmatter-parse hardening after review
 column: human_review
 status: tasked
 created: 2026-11-04T11:42:23+0100
-updated: 2026-11-04T16:09:10+0100
+updated: 2026-11-04T16:18:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -70,3 +70,7 @@ implementation-commits: [cec3340, 46e7ace, ce8011b, adc0da0]
 - [x] S13 fenceGated (src/lib/pillar/cli.ts) also reads the document own first line from disk inside the lock, independent of the aligned prevLines/nextLines; test prrdgrep add on a fenced PRRD that has no tier heading (the index-0 path), refused, bytes unchanged.
 - [x] S16 help of prrdgrep/specgrep says a language-fenced file can only be fixed by hand (the tools refuse to edit it).
 - [x] S15 (orchestrator, leave unticked) next commit message corrects ce8011b: S6 validator change, if not in src/scripts/trddgrep.mjs, is named as not made; S10 changed trddgrep too (a scalar or list top level is now a parse error).
+
+## Provenance
+
+- S9 and S15 corrections are carried by commit 767153b's message (not by 46e7ace or ce8011b)
