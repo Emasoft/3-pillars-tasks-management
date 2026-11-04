@@ -309,7 +309,7 @@ const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'che
 // are here although they are not STRICT_PARSE_VERBS: both are mutating (`index-verify` with --repair), and `fix -h`
 // used to look up a card called "-h" and exit 1 — the `archive -h` failure again (TRDD-YTMZIMXM).
 // Read verbs that build the index cache as a side effect are NOT here. This map and STRICT_PARSE_VERBS overlap but differ: a new mutating verb goes in this map, and in STRICT_PARSE_VERBS too when it must reject every token it does not consume.
-const WRITE_VERB_USAGE = new Map([
+const MUTATING_VERB_USAGE = new Map([
   ['edit', 'trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]'],
   ['new', 'trddgrep new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval none|orchestrator|chief-of-staff|manager|user] [--authority W] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT]'],
   ['move', 'trddgrep move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker]'],
@@ -320,15 +320,15 @@ const WRITE_VERB_USAGE = new Map([
   ['fix', 'trddgrep fix <id> [--dry-run]  or  trddgrep fix --path <file> [--dry-run]'],
   ['index-verify', 'trddgrep index-verify [--all] [--repair] [--take-over-foreign]'],
 ])
-// `<verb> --help` / `<verb> -h` on every mutating verb prints that verb's usage on stdout and exits 0 (TRDD-YTMZIMXM).
+// `<verb> --help` / `<verb> -h` on every verb in MUTATING_VERB_USAGE prints that verb's usage on stdout and exits 0 (TRDD-YTMZIMXM).
 // Measured before: exit 2 on 13 of the 14 strict-verb spellings (strictFlags refused `--help`, `new` refused it as a
 // stray token, and `-h` was read AS the <id>, so `archive -h` looked up a card called "-h" and exited 1); `fix -h`
 // did the same lookup. It runs HERE, before the corpus assertion, the local-scope write refusal and the registry write,
 // so asking for help runs no verb code and writes nothing. Keyed on argv[1] ONLY: `set`/`append` take free text that
 // may legitimately be `--help` (`set <id> <field> --help` writes that literal), so a help token in a value slot must
 // stay a value.
-if (WRITE_VERB_USAGE.has(cmd) && (argv[1] === '--help' || argv[1] === '-h')) {
-  console.log(`usage: ${WRITE_VERB_USAGE.get(cmd)}`)
+if (MUTATING_VERB_USAGE.has(cmd) && (argv[1] === '--help' || argv[1] === '-h')) {
+  console.log(`usage: ${MUTATING_VERB_USAGE.get(cmd)}`)
   process.exit(0)
 }
 if (!STRICT_PARSE_VERBS.has(cmd)) {
@@ -383,8 +383,8 @@ if (NO_POSITIONAL_VERBS.has(cmd)) {
   parseVerbArgs(cmd, argv.slice(1), {
     switches,
     positionals: [],
-    // A mutating verb reads its line from WRITE_VERB_USAGE, so its --help and its refusal agree (TRDD-YTMZIMXM).
-    usage: WRITE_VERB_USAGE.get(cmd) ?? `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join('')}`,
+    // A mutating verb reads its line from MUTATING_VERB_USAGE, so its --help and its refusal agree (TRDD-YTMZIMXM).
+    usage: MUTATING_VERB_USAGE.get(cmd) ?? `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join('')}`,
   })
 }
 // Rows a list-shaped answer prints before it STOPS AND SAYS SO.
@@ -612,7 +612,7 @@ if (cmd === 'fix') {
   const fx = parseVerbArgs('fix', argv.slice(1), {
     switches: ['--dry-run'],
     positionals: pathVal ? [] : ['<id>'],
-    usage: WRITE_VERB_USAGE.get('fix'), // the line `fix --help` prints (TRDD-YTMZIMXM)
+    usage: MUTATING_VERB_USAGE.get('fix'), // the line `fix --help` prints (TRDD-YTMZIMXM)
   })
   const [fixId] = fx.positionals
   const { fixCorpus, lintCorpus, loadCorpus } = await import('../lib/trdd-doctor.ts')
@@ -1422,7 +1422,7 @@ switch (cmd) {
     const ev = parseVerbArgs('edit', editRest, {
       switches: ['--no-bump'],
       positionals: ['<id>'],
-      usage: WRITE_VERB_USAGE.get('edit'),
+      usage: MUTATING_VERB_USAGE.get('edit'),
     })
     const [editId] = ev.positionals
     const { updatedBumpEdits, isoLocal } = await import('../lib/trdd-store.ts')
@@ -1579,7 +1579,7 @@ switch (cmd) {
     const st = parseVerbArgs('set', argv.slice(1), {
       switches: ['--no-bump'],
       positionals: ['<id>', '<field>', '<value>'],
-      usage: WRITE_VERB_USAGE.get('set'),
+      usage: MUTATING_VERB_USAGE.get('set'),
       strictFlags: false,
     })
     const [setId, field, value] = st.positionals
@@ -1630,7 +1630,7 @@ switch (cmd) {
     const ap = parseVerbArgs('append', argv.slice(1), {
       switches: ['--no-bump', '--create'],
       positionals: ['<id>', '<heading>', '<line>'],
-      usage: WRITE_VERB_USAGE.get('append'),
+      usage: MUTATING_VERB_USAGE.get('append'),
       strictFlags: false,
     })
     const [aId, heading, text] = ap.positionals
@@ -1659,7 +1659,7 @@ switch (cmd) {
     const cb = parseVerbArgs('check-box', argv.slice(1), {
       switches: ['--uncheck', '--no-bump'],
       positionals: ['<id>', '<box number>'],
-      usage: WRITE_VERB_USAGE.get('check-box'),
+      usage: MUTATING_VERB_USAGE.get('check-box'),
       strictFlags: false,
     })
     const [bId, bOrdinal] = cb.positionals
@@ -1698,7 +1698,7 @@ switch (cmd) {
       switches: ['--clear-blocker'],
       valued: ['--approver', '--reason', '--superseded-by'],
       positionals: ['<id>', '<column>'],
-      usage: WRITE_VERB_USAGE.get('move'),
+      usage: MUTATING_VERB_USAGE.get('move'),
     })
     const [mvId, targetColumn] = mv.positionals
     const approver = mv.values['--approver']
@@ -1832,7 +1832,7 @@ switch (cmd) {
       switches: ['--clear-blocker'],
       valued: ['--approver', '--as', '--reason', '--superseded-by'],
       positionals: ['<TRDD-ID | file path>'],
-      usage: WRITE_VERB_USAGE.get('archive'),
+      usage: MUTATING_VERB_USAGE.get('archive'),
     })
     const [target] = ar.positionals
     const clearBlocker = ar.switches.has('--clear-blocker')

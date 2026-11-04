@@ -16170,7 +16170,7 @@ var KNOWN_FLAGS = /* @__PURE__ */ new Set([
   // INERT: this scan tests only `--` tokens, so -h never reaches it; listed for symmetry only (TRDD-YTMZIMXM)
 ]);
 var STRICT_PARSE_VERBS = /* @__PURE__ */ new Set(["edit", "new", "move", "set", "append", "check-box", "archive"]);
-var WRITE_VERB_USAGE = /* @__PURE__ */ new Map([
+var MUTATING_VERB_USAGE = /* @__PURE__ */ new Map([
   ["edit", "trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]"],
   ["new", "trddgrep new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval none|orchestrator|chief-of-staff|manager|user] [--authority W] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT]"],
   ["move", "trddgrep move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker]"],
@@ -16181,8 +16181,8 @@ var WRITE_VERB_USAGE = /* @__PURE__ */ new Map([
   ["fix", "trddgrep fix <id> [--dry-run]  or  trddgrep fix --path <file> [--dry-run]"],
   ["index-verify", "trddgrep index-verify [--all] [--repair] [--take-over-foreign]"]
 ]);
-if (WRITE_VERB_USAGE.has(cmd) && (argv[1] === "--help" || argv[1] === "-h")) {
-  console.log(`usage: ${WRITE_VERB_USAGE.get(cmd)}`);
+if (MUTATING_VERB_USAGE.has(cmd) && (argv[1] === "--help" || argv[1] === "-h")) {
+  console.log(`usage: ${MUTATING_VERB_USAGE.get(cmd)}`);
   process2.exit(0);
 }
 if (!STRICT_PARSE_VERBS.has(cmd)) {
@@ -16231,8 +16231,8 @@ if (NO_POSITIONAL_VERBS.has(cmd)) {
   parseVerbArgs(cmd, argv.slice(1), {
     switches,
     positionals: [],
-    // A mutating verb reads its line from WRITE_VERB_USAGE, so its --help and its refusal agree (TRDD-YTMZIMXM).
-    usage: WRITE_VERB_USAGE.get(cmd) ?? `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join("")}`
+    // A mutating verb reads its line from MUTATING_VERB_USAGE, so its --help and its refusal agree (TRDD-YTMZIMXM).
+    usage: MUTATING_VERB_USAGE.get(cmd) ?? `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join("")}`
   });
 }
 var DEFAULT_LIMIT = 20;
@@ -16353,7 +16353,7 @@ if (cmd === "fix") {
   const fx = parseVerbArgs("fix", argv.slice(1), {
     switches: ["--dry-run"],
     positionals: pathVal ? [] : ["<id>"],
-    usage: WRITE_VERB_USAGE.get("fix")
+    usage: MUTATING_VERB_USAGE.get("fix")
     // the line `fix --help` prints (TRDD-YTMZIMXM)
   });
   const [fixId] = fx.positionals;
@@ -16951,7 +16951,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const ev = parseVerbArgs("edit", editRest, {
       switches: ["--no-bump"],
       positionals: ["<id>"],
-      usage: WRITE_VERB_USAGE.get("edit")
+      usage: MUTATING_VERB_USAGE.get("edit")
     });
     const [editId] = ev.positionals;
     const { updatedBumpEdits: updatedBumpEdits2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
@@ -17074,7 +17074,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const st = parseVerbArgs("set", argv.slice(1), {
       switches: ["--no-bump"],
       positionals: ["<id>", "<field>", "<value>"],
-      usage: WRITE_VERB_USAGE.get("set"),
+      usage: MUTATING_VERB_USAGE.get("set"),
       strictFlags: false
     });
     const [setId, field, value] = st.positionals;
@@ -17116,7 +17116,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const ap = parseVerbArgs("append", argv.slice(1), {
       switches: ["--no-bump", "--create"],
       positionals: ["<id>", "<heading>", "<line>"],
-      usage: WRITE_VERB_USAGE.get("append"),
+      usage: MUTATING_VERB_USAGE.get("append"),
       strictFlags: false
     });
     const [aId, heading, text] = ap.positionals;
@@ -17137,7 +17137,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const cb = parseVerbArgs("check-box", argv.slice(1), {
       switches: ["--uncheck", "--no-bump"],
       positionals: ["<id>", "<box number>"],
-      usage: WRITE_VERB_USAGE.get("check-box"),
+      usage: MUTATING_VERB_USAGE.get("check-box"),
       strictFlags: false
     });
     const [bId, bOrdinal] = cb.positionals;
@@ -17175,7 +17175,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       switches: ["--clear-blocker"],
       valued: ["--approver", "--reason", "--superseded-by"],
       positionals: ["<id>", "<column>"],
-      usage: WRITE_VERB_USAGE.get("move")
+      usage: MUTATING_VERB_USAGE.get("move")
     });
     const [mvId, targetColumn] = mv.positionals;
     const approver = mv.values["--approver"];
@@ -17267,7 +17267,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       switches: ["--clear-blocker"],
       valued: ["--approver", "--as", "--reason", "--superseded-by"],
       positionals: ["<TRDD-ID | file path>"],
-      usage: WRITE_VERB_USAGE.get("archive")
+      usage: MUTATING_VERB_USAGE.get("archive")
     });
     const [target] = ar.positionals;
     const clearBlocker = ar.switches.has("--clear-blocker");
