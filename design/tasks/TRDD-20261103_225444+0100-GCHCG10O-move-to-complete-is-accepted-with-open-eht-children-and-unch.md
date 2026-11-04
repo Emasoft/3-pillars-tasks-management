@@ -4,7 +4,7 @@ title: move to complete is accepted with open eht children and unchecked boxes a
 column: ai_review
 status: tasked
 created: 2026-11-03T22:54:44+0100
-updated: 2026-11-04T01:22:00+0100
+updated: 2026-11-04T01:25:52+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -51,3 +51,4 @@ Column skips: there is no column transition matrix in src (worker measurement), 
 - [x] a move into a completion-claiming column with a dangling npt or eht id (lint childMissing) is refused too, or the reason it stays lint-only is recorded
 Review 2026-11-03: the lock holds across the new await (withJsonLock awaits fn inside try/finally, json-io.ts ~267-272, orchestrator read); the only open card with no checklist is the ledger 49Y8BPHD, which therefore cannot reach complete until it has one.
 1a36f67 (2026-11-04): move refuses a completion-claiming move while an npt or eht ref resolves to no card; the predicate missingFlockChildren (trdd-graph.ts) is shared with lint childMissing, and a v1 derived-task slug stays exempt. Orchestrator run: build ok, 196/196 tests, typecheck 27 baseline.
+Known limits (review of 1a36f67, 2026-11-04): a dangling parent-trdd ref (lint childMissing at trdd-graph.ts ~450) is not gated by move; a ref from a LOCAL card to a PROJECT card is carded as TRDD-PFLTAJEM; adding a dangling ref with set or edit after the move is refused only because move to complete archives the card and archived writes are refused (? INFERRED from trdd-store.ts ~1204, not traced).

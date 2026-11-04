@@ -1,0 +1,36 @@
+---
+trdd-id: PFLTAJEM
+title: an npt or eht ref from a LOCAL card to a PROJECT card is reported as childMissing and now blocks the move to complete
+column: todo
+status: tasked
+created: 2026-11-04T01:24:17+0100
+updated: 2026-11-04T01:25:52+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-04T01:24:17+0100
+---
+
+# an npt or eht ref from a LOCAL card to a PROJECT card is reported as childMissing and now blocks the move to complete
+
+## Finding
+
+Review of 1a36f67 (2026-11-04), ? INFERRED, not measured: the TRDD rule lets a LOCAL card cite a PROJECT card in npt or eht. Lint resolves refs through loadTrddGraph(designDir) (src/lib/trdd-graph.ts ~411), and the move gate through findTrdd(designDir) (src/lib/trdd-store.ts ~206); both read one design root. So a LOCAL card whose eht names a PROJECT card would be reported as childMissing, and since 1a36f67 (TRDD-GCHCG10O) its move to complete is refused, even once the PROJECT card is done.
+
+## Done when
+
+- [ ] measured on a scratch LOCAL corpus with a PROJECT sibling: lint and move on a LOCAL card whose eht names a PROJECT card (record the output)
+- [ ] if confirmed: missingFlockChildren and openFlockChildren callers resolve a ref through the other scope roots the rule allows (LOCAL may cite PROJECT, never the reverse), one lookup shared by lint and move
+- [ ] tests with mutations: a LOCAL card citing an open PROJECT card is refused as open, a done one is allowed, a PROJECT card citing a LOCAL id is still childMissing
+
+## Approval log
+
+- 2026-11-04T01:24:17+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-04T01:24:21+0100 — column → todo. review of 1a36f67
+- 2026-11-04T01:25:52+0100 — authority for the move to todo: USER directive 2026-11-03, verbatim: "fix all the tools issues." (min-approval-requirement: none; the move line above named only the review that found it)
