@@ -1,10 +1,10 @@
 ---
 trdd-id: GCHCG10O
 title: move to complete is accepted with open eht children and unchecked boxes and only lint catches it
-column: ai_review
+column: blocked
 status: tasked
 created: 2026-11-03T22:54:44+0100
-updated: 2026-11-04T01:25:52+0100
+updated: 2026-11-04T01:38:36+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -16,6 +16,10 @@ approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T22:54:44+0100
 implementation-commits: [9ad0aa8, 1a36f67]
+blocked-by: [PFLTAJEM]
+pre-block-column: ai_review
+blocker-probe: "grep -c ^implementation-commits: design/tasks/TRDD-20261104_012417+0100-PFLTAJEM-an-npt-or-eht-ref-from-a-local-card-to-a-project-card-is-rep.md"
+blocker-holds-if: not-match:^[1-9]
 ---
 
 # move to complete is accepted with open eht children and unchecked boxes and only lint catches it
@@ -34,6 +38,7 @@ implementation-commits: [9ad0aa8, 1a36f67]
 - 2026-11-03T23:03:30+0100 — column → dev. USER directive 2026-11-03: fix all the tools issues
 - 2026-11-03T23:17:45+0100 — column → testing. 9ad0aa8: 139/139 tests, type-check 27 baseline
 - 2026-11-04T01:22:00+0100 — column → ai_review. 1a36f67: last box met; 196/196 tests, typecheck 27 baseline
+- 2026-11-04T01:37:06+0100 — column → blocked. 1a36f67 regression on LOCAL-to-PROJECT refs; held until TRDD-PFLTAJEM lands (review of d3f1b39)
 
 ## Finding
 
