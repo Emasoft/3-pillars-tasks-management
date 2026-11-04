@@ -52,7 +52,10 @@ function pick(fake, args = "", { root = ROOT, env = {} } = {}) {
 // A DATA dir as ensure-deps.sh leaves it. binary: "real" = node_modules symlinked to the repo build (loads under the
 // running Node), "fake" = an empty .node file (never loaded: the launcher must not reach the native module), null = none.
 function mkData({ binary, abi }) {
-  const data = tmp("data")
+  // Named like a real data dir of this plugin (<plugin>-<marketplace>): the launcher ignores a CLAUDE_PLUGIN_DATA whose
+  // basename does not start with the plugin name (it belongs to another plugin, e.g. the janitor).
+  const data = path.join(tmp("data"), "3-pillars-tasks-management-test")
+  fs.mkdirSync(data)
   if (binary === "real") fs.symlinkSync(path.join(REPO, "node_modules"), path.join(data, "node_modules"))
   if (binary === "fake") {
     const rel = path.join(data, "node_modules", "better-sqlite3", "build", "Release")
@@ -218,4 +221,43 @@ test("a host with only Node 26 runs trddgrep; a host with only Node 27 or 21 is 
     assert.equal(no.status, 2, `Node ${m}: ${no.stderr}`)
     assert.match(no.stderr, /needs Node 22-26/)
   }
+})
+
+
+// WHY: a janitor hook runs with the JANITOR's CLAUDE_PLUGIN_DATA, and a sibling plugin's hooks with a dir whose name starts
+// with ours (3-pillars-tasks-management-kanban-<mkt>); calling trddgrep from either must not take NODE_PATH and .node-abi
+// from that dir. The plugin root sits in a cache layout (<x>/plugins/cache/<mkt>/<plugin>/<ver>), so the launcher must
+// always use the DATA dir derived from its own path; each dir holds a fake native module with a different ABI stamp, and
+// the launcher line names the stamp it read.
+test("in a cache-layout install any inherited CLAUDE_PLUGIN_DATA (the janitor's, a sibling plugin's) is ignored for the derived one", () => {
+  for (const name of ["ai-maestro-janitor-mkt", "3-pillars-tasks-management-kanban-mkt"]) {
+    const base = fs.realpathSync(tmp("cfg"))
+    const root = path.join(base, "plugins", "cache", "mkt", "3-pillars-tasks-management", "1.0.0")
+    fs.mkdirSync(path.join(root, "bin"), { recursive: true })
+    fs.copyFileSync(path.join(ROOT, "bin", "trddgrep"), path.join(root, "bin", "trddgrep"))
+    fs.chmodSync(path.join(root, "bin", "trddgrep"), 0o755)
+    for (const d of ["scripts", "dist"]) fs.symlinkSync(path.join(ROOT, d), path.join(root, d))
+    const stamp = (dir, abi) => {
+      const rel = path.join(dir, "node_modules", "better-sqlite3", "build", "Release")
+      fs.mkdirSync(rel, { recursive: true })
+      fs.writeFileSync(path.join(rel, "better_sqlite3.node"), "")
+      fs.writeFileSync(path.join(dir, ".node-abi"), `${abi}\n`)
+    }
+    const own = path.join(base, "plugins", "data", "3-pillars-tasks-management-mkt")
+    const foreign = path.join(base, "plugins", "data", name)
+    stamp(own, "2")
+    stamp(foreign, "1")
+    const f = fakeNode(22)
+    const r = spawnSync("/bin/bash", [path.join(root, "bin", "trddgrep"), "--design-dir", mkDesign(), "--porcelain"], { env: hostEnv(f, { CLAUDE_PLUGIN_DATA: foreign }), encoding: "utf8", timeout: 30000 })
+    assert.equal(r.status, 0, `${name}: ${r.stderr}`)
+    assert.match(r.stderr, /built for Node ABI 2,/, `${name}: the launcher did not read its own DATA dir: ${r.stderr}`)
+    assert.doesNotMatch(r.stderr, /built for Node ABI 1,/, name)
+  }
+})
+
+// WHY: the three launchers are one script whose tool is its own name; a fix applied to one copy only (as the DATA-dir
+// fixes could be) would leave prrdgrep or specgrep loading another plugin's modules.
+test("bin/trddgrep, bin/prrdgrep and bin/specgrep are byte-identical", () => {
+  const t = fs.readFileSync(path.join(ROOT, "bin", "trddgrep"))
+  for (const n of ["prrdgrep", "specgrep"]) assert.ok(fs.readFileSync(path.join(ROOT, "bin", n)).equals(t), `bin/${n} differs from bin/trddgrep`)
 })

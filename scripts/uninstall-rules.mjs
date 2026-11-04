@@ -7,7 +7,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import os from "node:os"
-import { PLUGIN, parseOwnMarker, sha, backupFile, normalize, namedDataDirs, configDir, NEVER } from "./install-rules.mjs"
+import { PLUGIN, parseOwnMarker, sha, backupFile, normalize, namedDataDirs, configDir, NEVER, parseShim } from "./install-rules.mjs"
 
 function markedFiles(dir) {
   let names = []
@@ -63,7 +63,26 @@ export function uninstall(env = process.env, argv = []) {
       lines.push(`KEPT ${file}: ${e.message}`)
     }
   }
-  if (!rules.length && !refs.length) lines.push("no file carrying the 3-pillars-tasks-management marker was found; nothing removed")
+  // The <DATA>/bin tool shims (the frozen path the janitor calls): generated text, never edited by hand, so removed
+  // without a backup. Only a regular file carrying the shim marker goes; anything else in <DATA>/bin is never touched.
+  let shims = 0
+  for (const d of dataDirs) {
+    const bin = path.join(d, "bin")
+    let names = []
+    try { names = fs.readdirSync(bin).sort() } catch (e) {
+      if (e.code !== "ENOENT") { failed++; lines.push(`could not list ${bin} (${e.code || e.message}); shims there were not looked for`) }
+    }
+    for (const n of names) {
+      const p = path.join(bin, n)
+      try {
+        if (!fs.lstatSync(p).isFile() || !parseShim(fs.readFileSync(p))) continue
+        fs.unlinkSync(p)
+        shims++
+        lines.push(`removed ${p}`)
+      } catch (e) { failed++; lines.push(`KEPT ${p}: ${e.message}`) }
+    }
+  }
+  if (!rules.length && !refs.length && !shims) lines.push("no file carrying the 3-pillars-tasks-management marker was found; nothing removed")
   lines.push("governance-trdd-kanban.md, trdd-read-whole-card.md and governance-trdd-kanban-full.md are never touched (decision D7 is open)")
   return { lines, failed }
 }

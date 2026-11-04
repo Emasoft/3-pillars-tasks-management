@@ -145,13 +145,143 @@ export function backupFile(file, cur) {
   throw new Error(`no free backup name for ${file}`)
 }
 
-// Temp file in the same directory + rename: a reader never sees a half-written rule.
-export function atomicWrite(file, buf) {
+// Temp file in the same directory + rename: a reader never sees a half-written rule. mode, when given, is set on the temp
+// file BEFORE the rename (writeFileSync honours the umask), so a shim is never visible without its execute bits.
+export function atomicWrite(file, buf, mode) {
   const tmp = `${file}.tmp-${uniq()}`
   fs.writeFileSync(tmp, buf, { flag: "wx" })
-  try { fs.renameSync(tmp, file) } catch (e) { try { fs.unlinkSync(tmp) } catch { /* already gone */ } throw e }
+  try {
+    if (mode !== undefined) fs.chmodSync(tmp, mode)
+    fs.renameSync(tmp, file)
+  } catch (e) { try { fs.unlinkSync(tmp) } catch { /* already gone */ } throw e }
 }
 
+// DATA-dir tool shims. WHY: bin/ commands sit under the versioned plugin cache dir, which moves on every update, and an
+// agent without the tools on PATH (the janitor first of all) needs a FROZEN path: <CLAUDE_PLUGIN_DATA>/bin/<tool>. Each
+// shim bakes the resolved plugin root and execs that launcher. A dev (--plugin-dir) and a marketplace install have
+// different DATA dirs, so the two never rewrite each other's shims (no ping-pong).
+export const SHIM_MARKER = `# ${PLUGIN}:data-bin-shim`
+const BAKED_ROOT = "# baked-root="
+// Single-quoted for bash: a path with spaces, $, backticks or quotes is taken literally.
+const shq = (s) => `'${String(s).split("'").join("'\\''")}'`
+
+export function shimText(root, name, version, dataDir) {
+  const launcher = path.join(root, "bin", name)
+  return [
+    "#!/usr/bin/env bash",
+    `${SHIM_MARKER} version=${version}`,
+    `${BAKED_ROOT}${JSON.stringify(root)}`,
+    `# Frozen path to the ${name} launcher of ${PLUGIN}, rewritten by scripts/install-rules.mjs at SessionStart; do not edit.`,
+    `launcher=${shq(launcher)}`,
+    // Our own DATA dir, exported over any inherited value: a janitor hook (a Python subprocess) runs with the JANITOR's
+    // CLAUDE_PLUGIN_DATA, and the launcher would take NODE_PATH and .node-abi from it.
+    `export CLAUDE_PLUGIN_DATA=${shq(dataDir)}`,
+    // Fail fast instead of guessing another version in the plugin cache: a guess could run a version nobody installed.
+    'if [ ! -f "$launcher" ] || [ ! -x "$launcher" ]; then',
+    `  printf '%s\\n' "${PLUGIN}: $launcher is missing (the plugin was updated or removed); start a new Claude Code session to refresh this shim" >&2`,
+    "  exit 2",
+    "fi",
+    // exec: the exit status and signals of the launcher reach the caller unchanged.
+    'exec "$launcher" "$@"',
+    "",
+  ].join("\n")
+}
+
+// { version, root } when the marker is in the first lines, else null (a file without it is never touched).
+export function parseShim(buf) {
+  const lines = buf.subarray(0, 8192).toString("utf8").split(/\r?\n/).slice(0, 5)
+  const m = lines.find((l) => l === SHIM_MARKER || l.startsWith(`${SHIM_MARKER} `))
+  if (m === undefined) return null
+  const v = / version=(\S+)/.exec(m)
+  let root = null
+  const r = lines.find((l) => l.startsWith(BAKED_ROOT))
+  if (r) { try { root = JSON.parse(r.slice(BAKED_ROOT.length)) } catch { /* unreadable: treated as gone */ } }
+  return { version: v ? v[1] : null, root: typeof root === "string" ? root : null }
+}
+
+// Writes <DATA>/bin/<tool> for every executable regular file in <root>/bin. Downgrade guard (same reason as the rules'
+// older-copy check): every /clear re-runs SessionStart, so a session started before a plugin update would re-point the
+// shim at the old cache dir, which Claude Code later deletes. An existing shim is therefore rewritten only when the
+// session's version is newer, its baked root is gone, or it is the same version at the same root (a repair); an older
+// session leaves it. A stale marked shim (tool gone from <root>/bin) is removed under the same guard; this also cleans a
+// <tool>.tmp-* left by a crashed write, which is why the marker decides, not the name. Unmarked files are never touched.
+export function installShims(root, dataNorm, version, semver) {
+  const res = []
+  const realRoot = fs.realpathSync(root)
+  const binSrc = path.join(realRoot, "bin")
+  const binDst = path.join(dataNorm, "bin")
+  let tools = []
+  try {
+    tools = fs.readdirSync(binSrc).filter((n) => {
+      if (n.startsWith(".")) return false
+      try { const st = fs.statSync(path.join(binSrc, n)); return st.isFile() && (st.mode & 0o111) !== 0 } catch { return false }
+    }).sort()
+  } catch (e) { if (e.code !== "ENOENT") throw e }
+  if (tools.length) fs.mkdirSync(binDst, { recursive: true })
+  // Newer = the shim's baked version is above ours (an unparsable one counts as older); gone = its root left the disk.
+  const judge = (s) => {
+    const sv = s.version ? parseSemver(s.version) : null
+    return { newer: !!sv && cmpSemver(sv, semver) > 0, older: !sv || cmpSemver(sv, semver) < 0, gone: !s.root || !fs.existsSync(s.root) }
+  }
+  const readDest = (dest) => {
+    let st
+    try { st = fs.lstatSync(dest) } catch (e) { if (e.code === "ENOENT") return null; throw e }
+    if (!st.isFile()) return { st, buf: null, shim: null }
+    const buf = fs.readFileSync(dest)
+    return { st, buf, shim: parseShim(buf) }
+  }
+  for (const name of tools) {
+    const dest = path.join(binDst, name)
+    try {
+      const want = Buffer.from(shimText(realRoot, name, version, dataNorm))
+      const cur = readDest(dest)
+      if (cur) {
+        if (!cur.buf) { res.push({ action: "left", file: dest, why: "not a regular file" }); continue }
+        if (!cur.shim) { res.push({ action: "left", file: dest, why: "no shim marker" }); continue }
+        if (cur.buf.equals(want) && (cur.st.mode & 0o777) === 0o755) { res.push({ action: "unchanged", file: dest }); continue }
+        const j = judge(cur.shim)
+        const same = !j.older && !j.newer && cur.shim.root === realRoot
+        if (!j.gone && !same && !j.older) { res.push({ action: "left", file: dest, why: `version ${cur.shim.version} at another existing root` }); continue }
+      }
+      atomicWrite(dest, want, 0o755)
+      res.push({ action: "written", file: dest })
+    } catch (e) { res.push({ action: "error", file: dest, why: e.message }) }
+  }
+  let present = []
+  try { present = fs.readdirSync(binDst).sort() } catch (e) { if (e.code !== "ENOENT") throw e }
+  for (const name of present) {
+    if (tools.includes(name)) continue
+    const dest = path.join(binDst, name)
+    try {
+      const cur = readDest(dest)
+      if (!cur) continue
+      if (!cur.shim) { res.push({ action: "left", file: dest, why: cur.buf ? "no shim marker" : "not a regular file" }); continue }
+      const j = judge(cur.shim)
+      if (j.newer && !j.gone) { res.push({ action: "left", file: dest, why: `stale here but written by newer version ${cur.shim.version}` }); continue }
+      fs.unlinkSync(dest)
+      res.push({ action: "removed", file: dest })
+    } catch (e) { res.push({ action: "error", file: dest, why: e.message }) }
+  }
+  return res
+}
+
+// installShims with any throw turned into one error entry, so the shims never stop the rules (or the harness skip).
+function runShims(root, dataNorm, version, semver) {
+  try { return installShims(root, dataNorm, version, semver) } catch (e) { return [{ action: "error", file: path.join(dataNorm, "bin"), why: e.message }] }
+}
+
+// errors: for the USER message on EVERY session (a broken frozen path is worth repeating). ctx: one session line, only
+// when something was written, removed, left or failed; an all-unchanged run says nothing, so a quiet SessionStart stays quiet.
+function shimReport(shims, dataNorm) {
+  const errors = shims.filter((r) => r.action === "error").map((r) => `error on shim ${r.file}: ${r.why}`)
+  const parts = []
+  for (const a of ["written", "removed"]) {
+    const l = shims.filter((r) => r.action === a)
+    if (l.length) parts.push(`${a} ${l.map((r) => path.basename(r.file)).join(", ")}`)
+  }
+  for (const r of shims) if (r.action === "left" || r.action === "error") parts.push(`${r.action} ${path.basename(r.file)} (${r.why})`)
+  return { errors, ctx: parts.length ? `tool shims in ${path.join(dataNorm, "bin")}: ${parts.join(", ")}` : null }
+}
 // The janitor harness signal, the same as ai-maestro-janitor scripts/lib/state.py:1124 in_ai_maestro_agent_env
 // (called by scripts/lib/harness_backend.py:414 is_harness_session, used at scripts/hooks/on-session-start.py:957
 // to skip its user-scope rule installer): AIMAESTRO_AGENT or THIS_IS_AIMAESTRO truthy, or AMP_AGENT_ID or AID_AUTH set.
@@ -366,14 +496,30 @@ export function install(env = process.env) {
   const home = env.HOME || os.homedir()
   const dataRaw = String(env.CLAUDE_PLUGIN_DATA || "").trim()
   const harness = isHarnessSession(env)
-  if (harness) return harnessSkip(harness, root, dataRaw, home, tag)
+  // A harness session skips the rules (the ai-maestro overlays own them there) but still gets the DATA-dir shims: they do
+  // not conflict with the overlays, and on a harness-only host the janitor's frozen path would otherwise never exist.
+  // Without a DATA dir or a semver plugin.json there is nowhere safe to write them, so it is the plain skip.
+  if (harness && !dataRaw) return harnessSkip(harness, root, dataRaw, home, tag)
   if (!dataRaw) {
     const m = `${tag}: CLAUDE_PLUGIN_DATA is not set, so no rule or reference was installed or updated (a guessed path is never written).`
     return out(m, m)
   }
-  const version = JSON.parse(fs.readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8")).version
+  let version
+  let versionError = null
+  try { version = JSON.parse(fs.readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8")).version } catch (e) {
+    if (!harness) throw e
+    versionError = e.message // a harness session still skips, but a broken install must not be hidden: said below
+  }
   const semver = parseSemver(version)
-  if (!semver) { const m = `${tag}: plugin.json version ${version} is not semver; nothing installed.`; return out(m, m) }
+  if (!semver) {
+    if (harness) {
+      const h = harnessSkip(harness, root, dataRaw, home, tag)
+      h.hookSpecificOutput.additionalContext += `; no tool shim written: ${versionError ? `plugin.json is unreadable (${versionError})` : `plugin.json version ${version} is not semver`}`
+      return h
+    }
+    const m = `${tag}: plugin.json version ${version} is not semver; nothing installed.`
+    return out(m, m)
+  }
   // Round 3 I4: created at the expanded path every later use reads. path.resolve("~/d") made <cwd>/~/d, a dir no
   // other use of the DATA dir ever looked at. normalize runs again below, after the mkdir, so a symlinked parent resolves.
   fs.mkdirSync(normalize(dataRaw, home), { recursive: true })
@@ -381,10 +527,17 @@ export function install(env = process.env) {
   const lock = path.join(dataNorm, LOCK_NAME)
   const lockNotes = []
   const token = acquireLock(lock, lockNotes)
-  if (!token) return out(null, `${tag}: ${lockNotes.join("; ")}`)
+  if (!token) {
+    if (!harness) return out(null, `${tag}: ${lockNotes.join("; ")}`)
+    const h = harnessSkip(harness, root, dataRaw, home, tag)
+    h.hookSpecificOutput.additionalContext += `; shims: ${lockNotes.join("; ")}`
+    return h
+  }
   let o
   try {
-    o = installLocked({ root, home, cfg: configDir(env, home), dataNorm, version, semver, tag })
+    o = harness
+      ? harnessLocked({ harness, root, home, dataRaw, dataNorm, version, semver, tag })
+      : installLocked({ root, home, cfg: configDir(env, home), dataNorm, version, semver, tag })
   } finally {
     releaseLock(lock, token, lockNotes)
   }
@@ -392,7 +545,20 @@ export function install(env = process.env) {
   return o
 }
 
+// The harness skip plus the shim step, under the lock.
+function harnessLocked({ harness, root, home, dataRaw, dataNorm, version, semver, tag }) {
+  const r = shimReport(runShims(root, dataNorm, version, semver), dataNorm)
+  const o = harnessSkip(harness, root, dataRaw, home, tag)
+  if (r.ctx) o.hookSpecificOutput.additionalContext += `; ${r.ctx}`
+  if (r.errors.length) o.systemMessage = [o.systemMessage, `${tag}: ${r.errors.join("; ")}`].filter(Boolean).join(" ")
+  return o
+}
+
 function installLocked({ root, home, cfg, dataNorm, version, semver, tag }) {
+  // Shims first and outside the janitor gate: the gate concerns only the three contested rules, and the janitor needs its
+  // frozen <DATA>/bin path even while the gate defers them. Kept apart from results (and before the rules setup can
+  // throw), so a shim error never blocks the rules and a rules failure never blocks the shims.
+  const shims = runShims(root, dataNorm, version, semver)
   const ctx = { home, dataNorm, version, semver, shown: shownDataDir(dataNorm, home), known: loadKnownBodies(root) }
   const gate = janitorGate(cfg)
   const refDir = path.join(dataNorm, "rules-reference")
@@ -414,10 +580,10 @@ function installLocked({ root, home, cfg, dataNorm, version, semver, tag }) {
       run({ src: path.join(root, "rules", f), dest: path.join(rulesDir, f), shared: true })
     }
   }
-  return report(results, deferred, gate, refFailed, dataNorm, version, tag)
+  return report(results, deferred, gate, refFailed, dataNorm, version, tag, shims)
 }
 
-function report(results, deferred, gate, refFailed, dataNorm, version, tag) {
+function report(results, deferred, gate, refFailed, dataNorm, version, tag, shims = []) {
   const by = (a) => results.filter((r) => r.action === a)
   const written = by("written")
   const refused = by("refused")
@@ -437,6 +603,9 @@ function report(results, deferred, gate, refFailed, dataNorm, version, tag) {
   const msgRefused = fresh.map((r) => `refused ${r.file}: ${r.why}`)
   const msgErrors = errors.map((r) => `error on ${r.file}: ${r.why}`)
   if (refFailed) msgErrors.push("a reference failed to install, so no rule was installed or updated this session")
+  // Shim errors reach the USER (the frozen path is broken); written/unchanged/removed/left go to the session only, so a
+  // SessionStart that changes nothing, or a left file that recurs every session, adds no USER message.
+  msgErrors.push(...shimReport(shims, dataNorm).errors)
   const sys = [...lines, ...msgRefused, ...msgErrors]
   // Round 3 I2: a gate closed because the janitor state cannot be told is a defect (a broken install list, an odd
   // version), so the USER hears once per plugin version that the three rules are missing. A plain old janitor is the
@@ -455,6 +624,8 @@ function report(results, deferred, gate, refFailed, dataNorm, version, tag) {
   for (const r of by("left")) ctxLines.push(`left ${r.file}: ${r.why}`)
   if (deferred.length) ctxLines.push(`not installed: ${deferred.join(", ")} (${gate.why}${gate.janitorOld ? "; the janitor installs its own copies until it is >= 3.9.0" : ""})`)
   ctxLines.push(`${by("unchanged").length} file(s) already current`)
+  const shimLine = shimReport(shims, dataNorm).ctx
+  if (shimLine) ctxLines.push(shimLine)
   return out(sys.length ? `${tag}: ${sys.join("; ")}` : null, `${tag}: ${ctxLines.join("; ")}`)
 }
 

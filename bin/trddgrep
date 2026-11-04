@@ -19,16 +19,27 @@ TOOL="$(basename "$src")"
 # ~/.claude/plugins/data/<plugin>-<marketplace> (id "<plugin>@<marketplace>" with every char outside
 # [A-Za-z0-9_-] replaced by "-"). A dev checkout does not match that layout: use <root>/.deps, the
 # same fallback as ensure-deps.sh.
-if [ -z "${CLAUDE_PLUGIN_DATA:-}" ]; then
-  case "$PLUGIN_ROOT" in
-    */plugins/cache/*/*/*)
-      rel="${PLUGIN_ROOT#*/plugins/cache/}"
-      IFS=/ read -r mkt plug ver extra <<< "$rel"
-      if [ -n "$mkt" ] && [ -n "$plug" ] && [ -n "$ver" ] && [ -z "$extra" ]; then
-        id="$(printf '%s' "$plug@$mkt" | tr -c 'A-Za-z0-9_\n-' '-')"
-        CLAUDE_PLUGIN_DATA="${PLUGIN_ROOT%%/plugins/cache/*}/plugins/data/$id"
-      fi ;;
-  esac
+derived=""
+case "$PLUGIN_ROOT" in
+  */plugins/cache/*/*/*)
+    rel="${PLUGIN_ROOT#*/plugins/cache/}"
+    IFS=/ read -r mkt plug ver extra <<< "$rel"
+    if [ -n "$mkt" ] && [ -n "$plug" ] && [ -n "$ver" ] && [ -z "$extra" ]; then
+      id="$(printf '%s' "$plug@$mkt" | tr -c 'A-Za-z0-9_\n-' '-')"
+      derived="${PLUGIN_ROOT%%/plugins/cache/*}/plugins/data/$id"
+    fi ;;
+esac
+# An inherited CLAUDE_PLUGIN_DATA can belong to ANOTHER plugin: a janitor hook (a Python subprocess) runs with the
+# janitor's own data dir there, and a sibling plugin (say 3-pillars-tasks-management-kanban) has a data dir whose name
+# starts with ours, so no name test can prove the value is ours. Taking NODE_PATH and .node-abi from such a dir loads the
+# wrong modules. So an installed copy (cache layout) ALWAYS uses the dir derived from its own path and ignores the
+# inherited value. Only a dev checkout, which has nothing to derive, keeps an inherited value, and only one named
+# 3-pillars-tasks-management-<...>; anything else is unset (so the CLI never sees it either) and <root>/.deps is used.
+if [ -n "$derived" ]; then
+  CLAUDE_PLUGIN_DATA="$derived"
+else
+  own="${CLAUDE_PLUGIN_DATA:-}"; own="${own%/}"; own="${own##*/}"
+  case "$own" in 3-pillars-tasks-management-*) ;; *) unset CLAUDE_PLUGIN_DATA ;; esac
 fi
 DATA="${CLAUDE_PLUGIN_DATA:-$PLUGIN_ROOT/.deps}"
 export NODE_PATH="$DATA/node_modules${NODE_PATH:+:$NODE_PATH}"
