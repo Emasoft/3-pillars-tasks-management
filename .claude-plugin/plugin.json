@@ -3,5 +3,8 @@
   "version": "0.1.0",
   "description": "TRDD, PRRD and spec tooling (trddgrep, prrdgrep, specgrep) for the 3-pillars task-management design system, shipped as self-contained bundles.",
   "author": { "name": "Emasoft" },
-  "license": "MIT"
+  "license": "MIT",
+  "repository": "https://github.com/Emasoft/3-pillars-tasks-management",
+  "homepage": "https://github.com/Emasoft/3-pillars-tasks-management",
+  "keywords": ["trdd", "prrd", "kanban", "task-management", "design-docs", "3-pillars"]
 }
