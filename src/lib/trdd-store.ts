@@ -32,7 +32,7 @@ import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLE
 import { archivedWriteRefusal, candidateFrontmatter, introducedViolations } from './pillar/trdd-candidate'
 import { acceptanceBoxes, countAcceptanceBoxes } from './trdd-body'
 import { withJsonLock } from './json-io'
-import { documentLockKey, atomicWriteSync } from './pillar/edit'
+import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
 
 /**
  * The ONE local-offset stamp for the TRDD corpus: `%Y-%m-%dT%H:%M:%S±HHMM`.
@@ -360,6 +360,61 @@ export function setFrontmatterField(content: string, field: string, value: strin
   // Not present — insert just before the closing fence.
   lines.splice(end, 0, `${field}: ${value}${eol}`)
   return lines.join('\n')
+}
+
+/**
+ * The `updated:` bump for `trddgrep edit`, as a `replaceAtLines` `deriveEdits` hook
+ * (TRDD-76GAIRQV). TRDD rule 7: an edit that changes what a card asserts bumps
+ * `updated:`; `set`, `append` and `check-box` already do, and `edit` was the one write
+ * verb that did not. It returns a LineEdit instead of writing, so the bump is applied
+ * under the SAME lock, against the SAME read, in the SAME atomic write as the edit.
+ *
+ * The new line comes from `setFrontmatterField` with the caller's `isoLocal().iso`, the
+ * helper and timestamp `set`/`append`/`check-box` use, so the four verbs cannot drift.
+ *
+ * Returns no edit when:
+ * - no caller edit changes a byte (an identity `--replace` writes nothing, and a bump
+ *   would turn that no-op into a write);
+ * - a caller edit targets the `updated:` line, or rewrites a frontmatter line INTO an
+ *   `updated:` line. The caller's value wins, untouched, so the card never carries two
+ *   conflicting values (TRDD-76GAIRQV box (b), decided: caller wins, no extra bump).
+ * A card with no frontmatter or no `updated:` field is REFUSED, not silently skipped:
+ * inserting the field would shift every line number the caller read. `--no-bump` (or
+ * `trddgrep set <id> updated <iso>` first) is the way through.
+ */
+export function updatedBumpEdits(iso: string): (ctx: { lines: readonly string[]; edits: readonly LineEdit[] }) => LineEdit[] {
+  return ({ lines, edits }) => {
+    const after = (e: LineEdit): string | undefined => {
+      const before = lines[e.line - 1]
+      return before === undefined || e.expectBlank ? undefined : before.replace(e.expect, () => e.replace)
+    }
+    // A stale edit changes nothing here; PASS 1 refuses it anyway, so no bump is lost.
+    const changes = edits.some((e) => (e.expectBlank ? lines[e.line - 1] !== undefined : after(e) !== lines[e.line - 1]))
+    if (!changes) return []
+    let bumped: string[]
+    try {
+      bumped = setFrontmatterField(lines.join('\n'), 'updated', iso).split('\n')
+    } catch (err) {
+      if (err instanceof NoFrontmatterError) {
+        throw new Error(`cannot bump \`updated:\`: ${err.message}. Pass --no-bump for a raw edit.`)
+      }
+      throw err
+    }
+    if (bumped.length !== lines.length) {
+      throw new Error(
+        'cannot bump `updated:`: the card has no `updated:` field, and inserting one would shift the lines you read. ' +
+          'Pass --no-bump, or run `trddgrep set <id> updated <iso>` first.',
+      )
+    }
+    const at = bumped.findIndex((l, k) => l !== lines[k])
+    if (at === -1) return [] // already carries this very timestamp
+    const fenceEnd = lines.findIndex((l, k) => k > 0 && l.trimEnd() === '---')
+    const callerOwnsUpdated = edits.some(
+      (e) => e.line === at + 1 || (e.line - 1 < fenceEnd && /^updated:/.test(after(e) ?? '')),
+    )
+    if (callerOwnsUpdated) return []
+    return [{ line: at + 1, expect: lines[at], replace: bumped[at] }]
+  }
 }
 
 /** Remove a `field:` line from the frontmatter, if present (no-op otherwise). */

@@ -4436,7 +4436,14 @@ async function replaceAtLines(filePath, edits, opts = {}) {
     async () => {
       const original = await readFile2(filePath, "utf-8");
       const { lines, trailingNewline } = splitLines(original);
-      for (const e of edits) {
+      const derived = opts.deriveEdits ? opts.deriveEdits({ lines, edits }) : [];
+      for (const d of derived) {
+        if (seen.has(d.line)) {
+          throw new Error(`replaceAtLines: a derived edit targets line ${d.line}, which the caller's batch already targets`);
+        }
+      }
+      const batch = derived.length === 0 ? edits : [...edits, ...derived];
+      for (const e of batch) {
         const actual = lines[e.line - 1];
         if (actual === void 0) {
           throw new StaleDocumentError(filePath, e.line, e.expect, actual, e.expectBlank ? "blank" : "text");
@@ -4452,7 +4459,7 @@ async function replaceAtLines(filePath, edits, opts = {}) {
         }
       }
       const prevLines = [...lines];
-      const ordered = [...edits].sort((a, b) => a.line - b.line);
+      const ordered = [...batch].sort((a, b) => a.line - b.line);
       const byLine = /* @__PURE__ */ new Map();
       for (const e of ordered) byLine.set(e.line, e);
       const nextLines = [];
@@ -5619,6 +5626,7 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
   });
   const result = await replaceAtLines(rec.filePath, edits, {
     lockKey: documentLockKeyFor(root, kind, rec),
+    deriveEdits: opts.deriveEdits,
     // TRDD-2R34M8FA — the grammar gate, judged inside the lock on the exact bytes
     // that would land (rule-id grammar, tier-wide number uniqueness, forward-only
     // versions, stable clause ids, status: legality). A refusal exits 2 as

@@ -1372,12 +1372,13 @@ switch (cmd) {
   case 'edit': {
     const { TRDD_KIND } = await import('../lib/pillar/kinds.ts')
     const { parseEditFlags, runPillarEdit, palette } = await import('../lib/pillar/cli.ts')
-    // `--no-bump` is a NO-OP here, recognised for consistency with `set`/`append`/
-    // `check-box`: unlike those, `edit` is a raw `--at-line`/`--expect`/`--replace`
-    // triple (lib/pillar/cli.ts::runPillarEdit) that never touches `updated:` on its
-    // own — it writes only the exact lines the caller named. A caller that always
-    // appends `--no-bump` to a mechanical repair (matching the sibling verbs) must
-    // not have `edit` refuse it as an unrecognised option.
+    // `updated:` is BUMPED by default, like `set`/`append`/`check-box` (TRDD rule 7:
+    // an edit that changes what a card asserts bumps it; TRDD-76GAIRQV). It used to be a
+    // raw triple that never touched `updated:`, so a title or body rewritten through
+    // `edit` left the board sorting the card as if nothing had changed. `--no-bump` opts
+    // out for a mechanical repair. The bump is a DERIVED edit inside replaceAtLines' lock
+    // (lib/trdd-store.ts::updatedBumpEdits), never a second write; an edit that targets
+    // `updated:` itself keeps the caller's value and gets no extra bump.
     // parseEditFlags runs FIRST, over everything after the verb, so it alone owns the
     // repeating triple and a `--expect`/`--replace` VALUE can never be mistaken for the id
     // or for `--no-bump`; what it leaves is the id plus any switch (TRDD-WADR21A3).
@@ -1388,16 +1389,19 @@ switch (cmd) {
     // verb, so `trddgrep edit ID … --dry-run` performed a REAL locked write to a governance
     // document and exited 0 — measured. A mutating verb must never ignore a token it does
     // not understand (`edit` has no --dry-run).
-    const [editId] = parseVerbArgs('edit', editRest, {
+    const ev = parseVerbArgs('edit', editRest, {
       switches: ['--no-bump'],
       positionals: ['<id>'],
       usage: 'trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]',
-    }).positionals
+    })
+    const [editId] = ev.positionals
+    const { updatedBumpEdits, isoLocal } = await import('../lib/trdd-store.ts')
+    const deriveEdits = ev.switches.has('--no-bump') ? undefined : updatedBumpEdits(isoLocal().iso)
     // designDir IS the TRDD corpus root (TRDD_KIND.corpusSubdir is ''), so the lock key
     // this computes is byte-identical to the one lib/trdd-store.ts's write verbs take —
     // pinned by a test, because two keys for one document is exactly the failure this
     // card exists to prevent.
-    await runPillarEdit(TRDD_KIND, designDir, editId, edits, palette(false), 'trddgrep')
+    await runPillarEdit(TRDD_KIND, designDir, editId, edits, palette(false), 'trddgrep', { deriveEdits })
     break
   }
 
@@ -2026,8 +2030,10 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  that comparand instead (the line must carry NO CONTENT) and DELETES the line, leaving')}
   ${C.d('  the document shorter rather than leaving an empty line behind. It takes no value,')}
   ${C.d('  follows THAT edit\'s --at-line, and needs --allow-empty-replace on the same edit.')}
-  ${C.d('  --no-bump   accepted for consistency with set/append/check-box, but a no-op: `edit`')}
-  ${C.d('  never touches `updated:` on its own — pass an explicit triple to change it.')}
+  ${C.d('  `updated:` is BUMPED by default, in the same locked write (TRDD rule 7), like set/append/check-box.')}
+  ${C.d('  --no-bump   a MECHANICAL repair — leaves `updated:` alone.')}
+  ${C.d('  An edit that targets the `updated:` line itself writes YOUR value, with no extra bump.')}
+  ${C.d('  A card with no `updated:` field is refused unless you pass --no-bump.')}
 
   ${C.c('trddgrep env')}              which corpus this is — standalone project or ai-maestro agent
 

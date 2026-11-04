@@ -63,6 +63,9 @@ afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = und
 
 for (const tool of Object.keys(TOOLS)) {
   const { id, blank, textLine, text, fresh: freshText, body } = TOOLS[tool]
+  // TRDD-76GAIRQV: trddgrep edit now bumps `updated:` by default. These controls pin the raw comparand bytes,
+  // not the bump, so trddgrep runs them with --no-bump (prrdgrep/specgrep have no such switch and no bump).
+  const raw = tool === 'trddgrep' ? ['--no-bump'] : []
 
   for (const [order, flags] of [
     ['--expect then --expect-blank', ['--expect', STALE, '--expect-blank']],
@@ -91,7 +94,7 @@ for (const tool of Object.keys(TOOLS)) {
   })
 
   test(`${tool} edit: --expect-blank alone still deletes the blank line (positive control)`, () => {
-    const r = cli(tool, ['edit', id, '--at-line', String(blank), '--expect-blank', '--replace', '', '--allow-empty-replace'])
+    const r = cli(tool, ['edit', id, ...raw, '--at-line', String(blank), '--expect-blank', '--replace', '', '--allow-empty-replace'])
     assert.equal(r.status, 0, r.stdout + r.stderr)
     const want = body.split('\n')
     want.splice(blank - 1, 1)
@@ -105,14 +108,14 @@ for (const tool of Object.keys(TOOLS)) {
     assert.match(stale.stdout + stale.stderr, /STALE/)
     assert.ok(fs.readFileSync(file(tool)).equals(before), 'stale edit changed the file')
 
-    const fresh = cli(tool, ['edit', id, '--at-line', String(textLine), '--expect', text, '--replace', freshText])
+    const fresh = cli(tool, ['edit', id, ...raw, '--at-line', String(textLine), '--expect', text, '--replace', freshText])
     assert.equal(fresh.status, 0, fresh.stdout + fresh.stderr)
     assert.equal(fs.readFileSync(file(tool), 'utf8'), body.replace(text, freshText))
   })
 
   test(`${tool} edit: --expect on edit #1 plus --expect-blank on edit #2 is legal and applies both`, () => {
     const r = cli(tool, [
-      'edit', id,
+      'edit', id, ...raw,
       '--at-line', String(textLine), '--expect', text, '--replace', freshText,
       '--at-line', String(blank), '--expect-blank', '--replace', '', '--allow-empty-replace',
     ])
@@ -184,3 +187,70 @@ test('runPillarEdit called directly with expect AND expectBlank on one edit thro
   }
   assert.ok(fs.readFileSync(file('specgrep')).equals(before), 'file changed')
 })
+
+// TRDD-76GAIRQV — `trddgrep edit` bumps `updated:` by default (TRDD rule 7), like set/append/check-box.
+const TR = TOOLS.trddgrep
+const OLD_UPDATED = 'updated: 2026-10-23T13:00:00+0200'
+const ISO_UPDATED = /^updated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}$/
+const updatedOf = (text) => text.split('\n')[5]
+
+test('trddgrep edit (a): the bump lands in the SAME locked write — shown in the diff, and absent when the batch is refused', () => {
+  // A STALE second edit refuses the whole batch: updated: must not move either (a bump written outside the
+  // edit's own read-validate-write would already have landed).
+  const before = fs.readFileSync(file('trddgrep'))
+  const stale = cli('trddgrep', ['edit', TR.id, '--at-line', String(TR.textLine), '--expect', TR.text, '--replace', TR.fresh,
+    '--at-line', String(TR.blank + 2), '--expect', STALE, '--replace', 'X'])
+  assert.equal(stale.status, 2, stale.stdout + stale.stderr)
+  assert.match(stale.stderr, /STALE/)
+  assert.ok(fs.readFileSync(file('trddgrep')).equals(before), 'a refused batch changed the file')
+
+  const r = cli('trddgrep', ['edit', TR.id, '--at-line', String(TR.textLine), '--expect', TR.text, '--replace', TR.fresh])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const after = fs.readFileSync(file('trddgrep'), 'utf8')
+  assert.match(updatedOf(after), ISO_UPDATED)
+  assert.notEqual(updatedOf(after), OLD_UPDATED)
+  // The one write printed both hunks; every other line is the caller's edit exactly.
+  assert.ok(r.stdout.includes(`@@ line 6 @@\n-${OLD_UPDATED}\n+updated: `), r.stdout)
+  assert.equal(after.replace(updatedOf(after), OLD_UPDATED), TR.body.replace(TR.text, TR.fresh))
+})
+
+test('trddgrep edit (b): an edit targeting updated: itself writes the caller value exactly, with no extra bump', () => {
+  const mine = 'updated: 2020-01-01T00:00:00+0000'
+  const r = cli('trddgrep', ['edit', TR.id, '--at-line', '6', '--expect', OLD_UPDATED, '--replace', mine])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(fs.readFileSync(file('trddgrep'), 'utf8'), TR.body.replace(OLD_UPDATED, mine))
+})
+
+test('trddgrep edit --no-bump: the edit lands and updated: is byte-identical', () => {
+  const r = cli('trddgrep', ['edit', TR.id, '--no-bump', '--at-line', String(TR.textLine), '--expect', TR.text, '--replace', TR.fresh])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(fs.readFileSync(file('trddgrep'), 'utf8'), TR.body.replace(TR.text, TR.fresh))
+})
+
+test('trddgrep edit: a card with no updated: field is refused unless --no-bump, file byte-identical', () => {
+  fs.writeFileSync(file('trddgrep'), TR.body.replace(`${OLD_UPDATED}\n`, ''))
+  const before = fs.readFileSync(file('trddgrep'))
+  const r = cli('trddgrep', ['edit', TR.id, '--at-line', String(TR.textLine - 1), '--expect', TR.text, '--replace', TR.fresh])
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /no `updated:` field/)
+  assert.ok(fs.readFileSync(file('trddgrep')).equals(before), 'file changed')
+  const ok = cli('trddgrep', ['edit', TR.id, '--no-bump', '--at-line', String(TR.textLine - 1), '--expect', TR.text, '--replace', TR.fresh])
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr)
+})
+
+// (c): prrdgrep and specgrep edit stay raw. Their documents get an `updated:` frontmatter line here on
+// purpose, so a bump leaking into the shared runPillarEdit/replaceAtLines path would have something to hit.
+for (const [tool, rel, body, expect, replace] of [
+  ['prrdgrep', 'requirements/PRRD.md', `---\n${OLD_UPDATED}\n---\n# PRRD\n\n## Silver\n\n- **S1.1** — first rule\n`,
+    '**S1.1** — first rule', '**S1.2** — first rule changed'],
+  ['specgrep', 'specs/s.md', `---\n${OLD_UPDATED}\n---\n# Spec\n\n\`AB-CD-01\` **one** — first clause\n`,
+    'first clause', 'first clause changed'],
+]) {
+  test(`${tool} edit (c): a document with an updated: line is edited raw, updated: untouched`, () => {
+    fs.writeFileSync(path.join(DD, rel), body)
+    const id = tool === 'prrdgrep' ? 'S1.1' : 'AB-CD-01'
+    const r = cli(tool, ['edit', id, '--expect', expect, '--replace', replace])
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.equal(fs.readFileSync(path.join(DD, rel), 'utf8'), body.replace(expect, replace))
+  })
+}

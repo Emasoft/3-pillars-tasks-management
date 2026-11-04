@@ -44,7 +44,7 @@ import { findDesignRoot, type DesignRootRule } from './design-root'
 import { userDesignRoot } from './user-design-root'
 import { initPrrdScope } from './prrd-init'
 import { assertCorpusRoot, findRecord, walkRecords, type PillarRecord } from './store'
-import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit } from './edit'
+import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
 import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-guard'
 
 /** Colour, but only for a human. A pipe or a test spawn gets clean bytes. */
@@ -676,8 +676,10 @@ export async function runPillarEdit(
   rawEdits: ParsedEdit[],
   C: ReturnType<typeof palette>,
   tool: string,
-  // Optional so the trddgrep caller (5 arguments) is unchanged; only PRRD reads it.
-  opts: { userAuthority?: boolean } = {},
+  // Optional, so a caller with nothing to add passes 6 arguments; `userAuthority` is read by PRRD only.
+  // `deriveEdits` is passed ONLY by trddgrep (its `updated:` bump, TRDD-76GAIRQV); prrdgrep and
+  // specgrep never pass it, so their edit stays the raw triple — they have no `updated:` field.
+  opts: { userAuthority?: boolean; deriveEdits?: ReplaceOpts['deriveEdits'] } = {},
 ): Promise<never> {
   if (!id) throw new UsageError(`edit needs an id — \`${tool} edit <id> --expect X --replace Y\``)
   if (rawEdits.length === 0) {
@@ -769,6 +771,7 @@ export async function runPillarEdit(
 
   const result = await replaceAtLines(rec.filePath, edits, {
     lockKey: documentLockKeyFor(root, kind, rec),
+    deriveEdits: opts.deriveEdits,
     // TRDD-2R34M8FA — the grammar gate, judged inside the lock on the exact bytes
     // that would land (rule-id grammar, tier-wide number uniqueness, forward-only
     // versions, stable clause ids, status: legality). A refusal exits 2 as

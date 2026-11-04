@@ -4881,7 +4881,14 @@ async function replaceAtLines(filePath, edits, opts = {}) {
     async () => {
       const original = await readFile2(filePath, "utf-8");
       const { lines, trailingNewline } = splitLines(original);
-      for (const e of edits) {
+      const derived = opts.deriveEdits ? opts.deriveEdits({ lines, edits }) : [];
+      for (const d of derived) {
+        if (seen.has(d.line)) {
+          throw new Error(`replaceAtLines: a derived edit targets line ${d.line}, which the caller's batch already targets`);
+        }
+      }
+      const batch = derived.length === 0 ? edits : [...edits, ...derived];
+      for (const e of batch) {
         const actual = lines[e.line - 1];
         if (actual === void 0) {
           throw new StaleDocumentError(filePath, e.line, e.expect, actual, e.expectBlank ? "blank" : "text");
@@ -4897,7 +4904,7 @@ async function replaceAtLines(filePath, edits, opts = {}) {
         }
       }
       const prevLines = [...lines];
-      const ordered = [...edits].sort((a, b) => a.line - b.line);
+      const ordered = [...batch].sort((a, b) => a.line - b.line);
       const byLine = /* @__PURE__ */ new Map();
       for (const e of ordered) byLine.set(e.line, e);
       const nextLines = [];
@@ -5393,6 +5400,7 @@ __export(trdd_store_exports, {
   setFrontmatterField: () => setFrontmatterField,
   setTrddField: () => setTrddField,
   trddLockKey: () => trddLockKey,
+  updatedBumpEdits: () => updatedBumpEdits,
   withTrddLock: () => withTrddLock
 });
 import fs4 from "fs";
@@ -5527,6 +5535,38 @@ function setFrontmatterField(content, field, value) {
   }
   lines.splice(end, 0, `${field}: ${value}${eol}`);
   return lines.join("\n");
+}
+function updatedBumpEdits(iso) {
+  return ({ lines, edits }) => {
+    const after = (e) => {
+      const before = lines[e.line - 1];
+      return before === void 0 || e.expectBlank ? void 0 : before.replace(e.expect, () => e.replace);
+    };
+    const changes = edits.some((e) => e.expectBlank ? lines[e.line - 1] !== void 0 : after(e) !== lines[e.line - 1]);
+    if (!changes) return [];
+    let bumped;
+    try {
+      bumped = setFrontmatterField(lines.join("\n"), "updated", iso).split("\n");
+    } catch (err) {
+      if (err instanceof NoFrontmatterError) {
+        throw new Error(`cannot bump \`updated:\`: ${err.message}. Pass --no-bump for a raw edit.`);
+      }
+      throw err;
+    }
+    if (bumped.length !== lines.length) {
+      throw new Error(
+        "cannot bump `updated:`: the card has no `updated:` field, and inserting one would shift the lines you read. Pass --no-bump, or run `trddgrep set <id> updated <iso>` first."
+      );
+    }
+    const at2 = bumped.findIndex((l, k) => l !== lines[k]);
+    if (at2 === -1) return [];
+    const fenceEnd = lines.findIndex((l, k) => k > 0 && l.trimEnd() === "---");
+    const callerOwnsUpdated = edits.some(
+      (e) => e.line === at2 + 1 || e.line - 1 < fenceEnd && /^updated:/.test(after(e) ?? "")
+    );
+    if (callerOwnsUpdated) return [];
+    return [{ line: at2 + 1, expect: lines[at2], replace: bumped[at2] }];
+  };
 }
 function removeFrontmatterField(content, field) {
   const lines = content.split("\n");
@@ -9788,6 +9828,7 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
   });
   const result = await replaceAtLines(rec.filePath, edits, {
     lockKey: documentLockKeyFor(root, kind, rec),
+    deriveEdits: opts.deriveEdits,
     // TRDD-2R34M8FA — the grammar gate, judged inside the lock on the exact bytes
     // that would land (rule-id grammar, tier-wide number uniqueness, forward-only
     // versions, stable clause ids, status: legality). A refusal exits 2 as
@@ -16874,12 +16915,15 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const { TRDD_KIND: TRDD_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
     const { parseEditFlags: parseEditFlags2, runPillarEdit: runPillarEdit2, palette: palette2 } = await Promise.resolve().then(() => (init_cli(), cli_exports));
     const { edits, rest: editRest } = parseEditFlags2(argv.slice(1));
-    const [editId] = parseVerbArgs("edit", editRest, {
+    const ev = parseVerbArgs("edit", editRest, {
       switches: ["--no-bump"],
       positionals: ["<id>"],
       usage: "trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]"
-    }).positionals;
-    await runPillarEdit2(TRDD_KIND2, designDir, editId, edits, palette2(false), "trddgrep");
+    });
+    const [editId] = ev.positionals;
+    const { updatedBumpEdits: updatedBumpEdits2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+    const deriveEdits = ev.switches.has("--no-bump") ? void 0 : updatedBumpEdits2(isoLocal2().iso);
+    await runPillarEdit2(TRDD_KIND2, designDir, editId, edits, palette2(false), "trddgrep", { deriveEdits });
     break;
   }
   // ---- CREATE. The verb `PRRD G12.1` assumes exists (TRDD-I8UC56GZ).
@@ -17395,8 +17439,10 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  that comparand instead (the line must carry NO CONTENT) and DELETES the line, leaving")}
   ${C.d("  the document shorter rather than leaving an empty line behind. It takes no value,")}
   ${C.d("  follows THAT edit's --at-line, and needs --allow-empty-replace on the same edit.")}
-  ${C.d("  --no-bump   accepted for consistency with set/append/check-box, but a no-op: `edit`")}
-  ${C.d("  never touches `updated:` on its own \u2014 pass an explicit triple to change it.")}
+  ${C.d("  `updated:` is BUMPED by default, in the same locked write (TRDD rule 7), like set/append/check-box.")}
+  ${C.d("  --no-bump   a MECHANICAL repair \u2014 leaves `updated:` alone.")}
+  ${C.d("  An edit that targets the `updated:` line itself writes YOUR value, with no extra bump.")}
+  ${C.d("  A card with no `updated:` field is refused unless you pass --no-bump.")}
 
   ${C.c("trddgrep env")}              which corpus this is \u2014 standalone project or ai-maestro agent
 

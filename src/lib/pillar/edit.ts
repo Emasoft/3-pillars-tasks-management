@@ -169,6 +169,15 @@ export interface ReplaceOpts extends JsonLockOpts {
    */
   lockKey?: string
   /**
+   * Edits DERIVED from the bytes read inside the lock (TRDD-76GAIRQV), merged into the
+   * caller's batch BEFORE PASS 1. This is how `trddgrep edit` bumps `updated:` (TRDD
+   * rule 7): the bump rides the same read, the same staleness check, the same pre-write
+   * gate and the ONE atomic write as the caller's own edits, so it can never be a second
+   * read-modify-write racing a peer, and a refused batch leaves `updated:` untouched too.
+   * The hook must not target a line the caller already targets; one that does is refused.
+   */
+  deriveEdits?: (ctx: { lines: readonly string[]; edits: readonly LineEdit[] }) => LineEdit[]
+  /**
    * Pre-write veto (TRDD-2R34M8FA) — runs INSIDE the lock, after the staleness
    * CAS, on the exact lines the write would persist. Throwing refuses the whole
    * batch with the file untouched. This is where a pillar's grammar gate lives
@@ -296,8 +305,19 @@ export async function replaceAtLines(
       const original = await readFile(filePath, 'utf-8')
       const { lines, trailingNewline } = splitLines(original)
 
+      // PASS 0 — derived edits (TRDD-76GAIRQV), computed from THIS read, so a bump can never
+      // be built from bytes a peer has since replaced. Each one is an ordinary LineEdit and
+      // goes through PASS 1-3 with the caller's: one CAS, one gate, one write.
+      const derived = opts.deriveEdits ? opts.deriveEdits({ lines, edits }) : []
+      for (const d of derived) {
+        if (seen.has(d.line)) {
+          throw new Error(`replaceAtLines: a derived edit targets line ${d.line}, which the caller's batch already targets`)
+        }
+      }
+      const batch: readonly LineEdit[] = derived.length === 0 ? edits : [...edits, ...derived]
+
       // PASS 1 — validate every edit. Nothing is mutated here.
-      for (const e of edits) {
+      for (const e of batch) {
         const actual = lines[e.line - 1]
         if (actual === undefined) {
           throw new StaleDocumentError(filePath, e.line, e.expect, actual, e.expectBlank ? 'blank' : 'text')
@@ -324,7 +344,7 @@ export async function replaceAtLines(
       // Snapshot BEFORE the mutation below: the pre-write check needs the old lines to
       // tell an id edit from a text edit, and the result is about to be built.
       const prevLines = [...lines]
-      const ordered = [...edits].sort((a, b) => a.line - b.line)
+      const ordered = [...batch].sort((a, b) => a.line - b.line)
       // The result is built as a NEW array rather than by splicing `lines` in place.
       // A splice would shift the line numbers of every LATER edit in the batch, so a
       // batch that deletes line 5 and then edits line 9 would aim the second edit at
