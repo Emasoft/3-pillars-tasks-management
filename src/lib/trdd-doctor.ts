@@ -34,7 +34,7 @@ import fs from 'fs'
 import path from 'path'
 import { execFileSync } from 'child_process'
 import { bodyStartIndex, bodyStateClaimLines, countAcceptanceBoxes } from './trdd-body'
-import { TRDD_ZONES, type TrddZone, listTrddFiles, parseTrddFile, isoLocal } from './trdd-store'
+import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddAcrossRoots, listTrddFiles, parseTrddFile, isoLocal } from './trdd-store'
 import {
   toGraphNode,
   type TrddNode,
@@ -589,7 +589,18 @@ export function lintCorpus(designDir: string): DoctorReport {
     if (!byId.has(c.id)) byId.set(c.id, [])
     byId.get(c.id)!.push(c)
   }
-  const known = new Set(byId.keys())
+  // EVERY ref this doctor resolves to another card (blocked-by, npt, superseded-by/supersedes, the
+  // definitive-dependency check) goes through `refCard` (TRDD-SEDTR2J8): this corpus first, then
+  // `findTrddAcrossRoots`, which owns the LOCAL→PROJECT fallback. A cross-root card is LOOKUP-ONLY —
+  // never added to `cards`/`byId`, so it is never linted and never counted in `scanned`. Both shapes
+  // carry the `id`/`zone`/`column`/`filePath` the callers read, so no coercion is needed.
+  const crossRoot = new Map<string, ParsedTrdd | null>()
+  const refCard = (k: string): Card | ParsedTrdd | null => {
+    const mine = byId.get(k)?.[0]
+    if (mine) return mine
+    if (!crossRoot.has(k)) crossRoot.set(k, findTrddAcrossRoots(designDir, k))
+    return crossRoot.get(k) ?? null
+  }
 
   // Build the derivation index once: who claims whom as an NPT/EHT child.
   const claimedBy = new Map<string, { parent: string; kind: 'npt' | 'eht' }[]>()
@@ -1379,7 +1390,9 @@ export function lintCorpus(designDir: string): DoctorReport {
     // label carry no `blocked-by:` and are out of scope here — nothing in that shape
     // claims to be waiting on another CARD, so there is nothing to resolve.
     if (c.column === 'blocked' && allBlockers.length > 0) {
-      const unresolved = blockedBy.filter((b) => !byId.get(b)?.[0])
+      // Cross-root (TRDD-SEDTR2J8): the SAME `refCard` as the release branch below, so a blocker that
+      // resolves here can never be missing there.
+      const unresolved = blockedBy.filter((b) => !refCard(b))
       if (unresolved.length > 0) {
         add({
           rule: 'BLOCKER-UNRESOLVED',
@@ -1390,7 +1403,7 @@ export function lintCorpus(designDir: string): DoctorReport {
           autofixable: false,
         })
       } else {
-        const resolved = blockedBy.map((b) => ({ id: b, card: byId.get(b)![0] }))
+        const resolved = blockedBy.map((b) => ({ id: b, card: refCard(b)! })) // non-null: `unresolved` is empty here
         // A `decision:` blocker NEVER releases the card. It is a HUMAN action, so no
         // amount of terminal-done cards behind it clears the block: the IND base rule
         // names `decision:` the only human-only predicate kind, and it never
@@ -1440,7 +1453,7 @@ export function lintCorpus(designDir: string): DoctorReport {
       const openNpt = asList(c.fm['npt'])
         .map((x) => normalizeTrddRef(x.replace(/^TRDD-/i, '')))
         .filter((k) => {
-          const n = byId.get(k)?.[0]
+          const n = refCard(k) // cross-root (TRDD-SEDTR2J8): npt is a blocker field, a PROJECT npt counts
           return n && !TERMINAL_DONE.includes(n.column)
         })
       if (openNpt.length > 0) {
@@ -1612,7 +1625,7 @@ export function lintCorpus(designDir: string): DoctorReport {
     for (const field of ['superseded-by', 'supersedes'] as const) {
       for (const ref of asList(c.fm[field])) {
         const k = normalizeTrddRef(ref)
-        if (!known.has(k)) {
+        if (!refCard(k)) { // cross-root (TRDD-SEDTR2J8): the message says "either root", so the lookup must span both
           add({
             rule: 'DANGLING-REF',
             severity: 'error',
@@ -1633,7 +1646,7 @@ export function lintCorpus(designDir: string): DoctorReport {
     // forever. Say so, so the owner re-plans instead of waiting on history.
     if (c.zone !== 'archived') {
       for (const ref of orderEdges(c)) {
-        const dep = byId.get(ref)?.[0]
+        const dep = refCard(ref) // cross-root (TRDD-SEDTR2J8): a PROJECT dependency of a LOCAL card is judged too
         if (dep && dep.zone === 'archived' && !SHIPPED.has(dep.column)) {
           add({
             rule: 'GRAPH-BLOCKED-BY-DEFINITIVE',

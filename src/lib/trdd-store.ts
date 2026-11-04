@@ -25,7 +25,7 @@
 import fs from 'fs'
 import path from 'path'
 import { execFileSync } from 'child_process'
-import { TRDD_KIND, TRDD_ZONES, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
+import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
 import { validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, isDefinitiveCard, isParkedByOtherForm, statusForZone } from './trdd-vocabulary'
@@ -220,6 +220,26 @@ export function findTrdd(designDir: string, id: string): ParsedTrdd | null {
     }
   }
   return null
+}
+
+/**
+ * THE cross-root TRDD resolver (TRDD-SEDTR2J8) — the one owner of the LOCAL→PROJECT fallback.
+ * Every ref a card makes to another card (npt/eht through `flockChildLookup` in trdd-graph,
+ * parent-trdd, blocked-by, supersedes/superseded-by, the move and archive blocked-exit gates,
+ * the blocker rules of the doctor) resolves here, so no two callers can disagree about what a ref names.
+ *
+ * WHY: the TRDD rule lets a LOCAL card cite a PROJECT card, never the reverse. The own root is
+ * searched FIRST, so an id present in both roots is the LOCAL card. Only when `designDir` is a
+ * LOCAL root with a derivable PROJECT sibling (the kinds.ts inverse of `corpusRootFor`) is that
+ * sibling searched, across all four zones. A PROJECT root never looks into LOCAL; USER and the
+ * slug-dir LOCAL layout get no fallback. The returned card is LOOKUP-ONLY: callers must never
+ * add it to their own corpus (it is not linted, counted or written).
+ */
+export function findTrddAcrossRoots(designDir: string, id: string): ParsedTrdd | null {
+  const own = findTrdd(designDir, id)
+  if (own) return own
+  const sibling = projectDesignDirForLocal(designDir)
+  return sibling ? findTrdd(sibling, id) : null
 }
 
 /** Read one TRDD by id (full frontmatter + body). */
@@ -496,7 +516,8 @@ export function editTrdd(
   const guard = validateTrddFieldEdits(
     { ...fields, updated: iso },
     trdd.frontmatter,
-    (refId) => Boolean(findTrdd(designDir, refId)),
+    // Cross-root (TRDD-SEDTR2J8): a LOCAL card may cite a PROJECT card, so the guard must not refuse that ref.
+    (refId) => Boolean(findTrddAcrossRoots(designDir, refId)),
     trdd.zone,
   )
   if (!guard.ok) return { ok: false, error: guard.error, status: 400 }
@@ -1168,7 +1189,8 @@ export function advanceColumn(
         clearBlockedBy = true
       } else {
         const stillOpen = refs.filter((ref) => {
-          const blocker = findTrdd(designDir, ref)
+          // Cross-root (TRDD-SEDTR2J8): a done PROJECT blocker releases a LOCAL card, as lint judges it.
+          const blocker = findTrddAcrossRoots(designDir, ref)
           return !blocker || !SHIPPED.has(blocker.column)
         })
         if (stillOpen.length > 0) {
@@ -1769,7 +1791,8 @@ export function archiveTrdd(
         clearBlockedBy = true
       } else {
 const stillOpen = refs.filter((ref) => {
-          const blocker = findTrdd(designDir, ref)
+          // Cross-root (TRDD-SEDTR2J8): the same resolver as the advanceColumn twin, so the two exits agree.
+          const blocker = findTrddAcrossRoots(designDir, ref)
           return !blocker || !SHIPPED.has(blocker.column)
         })
         if (stillOpen.length > 0) {

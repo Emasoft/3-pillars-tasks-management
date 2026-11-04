@@ -5141,17 +5141,16 @@ function missingFlockChildren(parent, lookup) {
   return [...parent.npt, ...parent.eht].filter((c) => !lookup(c) && !V1_DERIVED_SLUG_RE.test(c));
 }
 function flockChildLookup(designDir2, own) {
-  const sibling = designDir2 ? projectDesignDirForLocal(designDir2) : null;
-  const siblingNodes = /* @__PURE__ */ new Map();
+  const missNodes = /* @__PURE__ */ new Map();
   return (id) => {
     const mine = own(id);
     if (mine) return mine;
-    if (!sibling) return null;
-    if (!siblingNodes.has(id)) {
-      const t = findTrdd(sibling, id);
-      siblingNodes.set(id, t ? toGraphNode(t) : null);
+    if (!designDir2) return null;
+    if (!missNodes.has(id)) {
+      const t = findTrddAcrossRoots(designDir2, id);
+      missNodes.set(id, t ? toGraphNode(t) : null);
     }
-    return siblingNodes.get(id) ?? null;
+    return missNodes.get(id) ?? null;
   };
 }
 function loadTrddGraph(designDir2) {
@@ -5168,7 +5167,7 @@ function loadTrddGraph(designDir2) {
 }
 function checkTrddInvariants(nodes, designDir2) {
   const byId2 = new Map(nodes.map((n) => [n.id, n]));
-  const childOf = flockChildLookup(designDir2, (c) => byId2.get(c));
+  const refOf = flockChildLookup(designDir2, (c) => byId2.get(c));
   const v = [];
   const claims = /* @__PURE__ */ new Map();
   for (const n of nodes) {
@@ -5180,7 +5179,7 @@ function checkTrddInvariants(nodes, designDir2) {
       v.push({ kind: "depth1", id: n.id, detail: `derived, yet npt=[${n.npt}] eht=[${n.eht}]` });
     }
     if (n.parent) {
-      const p = byId2.get(n.parent);
+      const p = refOf(n.parent);
       if (!p) v.push({ kind: "childMissing", id: n.id, detail: `parent-trdd ${n.parent} not found` });
       else if (p.derived) v.push({ kind: "parentIsDerived", id: n.id, detail: `parent ${n.parent} is itself derived` });
     }
@@ -5206,10 +5205,10 @@ function checkTrddInvariants(nodes, designDir2) {
         }
       }
     }
-    const missing = new Set(missingFlockChildren(n, childOf));
+    const missing = new Set(missingFlockChildren(n, refOf));
     for (const kind of ["npt", "eht"]) {
       for (const c of n[kind]) {
-        const child = childOf(c);
+        const child = refOf(c);
         if (!child) {
           v.push(
             !missing.has(c) ? { kind: "danglingV1Slug", id: n.id, detail: `${kind} names ${c} \u2014 a v1-era derived-task slug never minted as its own card` } : { kind: "childMissing", id: n.id, detail: `${kind} names ${c}, which does not exist` }
@@ -5221,7 +5220,7 @@ function checkTrddInvariants(nodes, designDir2) {
     }
     const archived = n.zone === "archived";
     if (COMPLETION_CLAIMING_COLUMNS.has(n.column)) {
-      const open2 = openFlockChildren(n, childOf);
+      const open2 = openFlockChildren(n, refOf);
       if (open2.length) v.push({ kind: "falseComplete", id: n.id, detail: `column=${n.column} with open children: ${open2}` });
     }
     if (n.blockedBy.length || n.externalBlockers.length || n.decisionBlockers.length) {
@@ -5230,7 +5229,7 @@ function checkTrddInvariants(nodes, designDir2) {
         v.push({ kind: "blockedNotBlocked", id: n.id, detail: `column=${n.column} with blocked-by=[${allBlockers}]` });
       }
       for (const b of n.blockedBy) {
-        const bd = byId2.get(b);
+        const bd = refOf(b);
         if (!bd) v.push({ kind: "unknownBlocker", id: n.id, detail: `blocked-by ${b}, which does not exist` });
         else if (!archived && TERMINAL_DONE.has(bd.column)) {
           v.push({ kind: "danglingBlocker", id: n.id, detail: `blocked-by ${b}, which is ${bd.column} \u2014 stale` });
@@ -5330,7 +5329,6 @@ var VIOLATION_KINDS, UUID_REMAINDER_RE, V1_DERIVED_SLUG_RE, EXTERNAL_ISSUE_RE, C
 var init_trdd_graph = __esm({
   "src/lib/trdd-graph.ts"() {
     init_trdd_store();
-    init_kinds();
     init_trdd_vocabulary();
     init_trdd_vocabulary();
     VIOLATION_KINDS = [
@@ -5381,6 +5379,7 @@ __export(trdd_store_exports, {
   editTrdd: () => editTrdd,
   existingSectionHeadings: () => existingSectionHeadings,
   findTrdd: () => findTrdd,
+  findTrddAcrossRoots: () => findTrddAcrossRoots,
   isoLocal: () => isoLocal,
   listTrddFiles: () => listTrddFiles,
   migrateLegacyApprovalTier: () => migrateLegacyApprovalTier,
@@ -5455,6 +5454,12 @@ function findTrdd(designDir2, id) {
     }
   }
   return null;
+}
+function findTrddAcrossRoots(designDir2, id) {
+  const own = findTrdd(designDir2, id);
+  if (own) return own;
+  const sibling = projectDesignDirForLocal(designDir2);
+  return sibling ? findTrdd(sibling, id) : null;
 }
 function readTrdd(designDir2, id) {
   return findTrdd(designDir2, id);
@@ -5586,7 +5591,8 @@ function editTrdd(designDir2, id, fields, iso) {
     const guard = validateTrddFieldEdits(
       { ...fields, updated: iso },
       trdd.frontmatter,
-      (refId) => Boolean(findTrdd(designDir2, refId)),
+      // Cross-root (TRDD-SEDTR2J8): a LOCAL card may cite a PROJECT card, so the guard must not refuse that ref.
+      (refId) => Boolean(findTrddAcrossRoots(designDir2, refId)),
       trdd.zone
     );
     if (!guard.ok) return { ok: false, error: guard.error, status: 400 };
@@ -5826,7 +5832,7 @@ function advanceColumn(designDir2, id, column, opts) {
           clearBlockedBy = true;
         } else {
           const stillOpen = refs.filter((ref) => {
-            const blocker = findTrdd(designDir2, ref);
+            const blocker = findTrddAcrossRoots(designDir2, ref);
             return !blocker || !SHIPPED.has(blocker.column);
           });
           if (stillOpen.length > 0) {
@@ -6089,7 +6095,7 @@ function archiveTrdd(designDir2, id, opts) {
           clearBlockedBy = true;
         } else {
           const stillOpen = refs.filter((ref) => {
-            const blocker = findTrdd(designDir2, ref);
+            const blocker = findTrddAcrossRoots(designDir2, ref);
             return !blocker || !SHIPPED.has(blocker.column);
           });
           if (stillOpen.length > 0) {
@@ -6316,7 +6322,13 @@ function lintCorpus(designDir2) {
     if (!byId2.has(c.id)) byId2.set(c.id, []);
     byId2.get(c.id).push(c);
   }
-  const known = new Set(byId2.keys());
+  const crossRoot = /* @__PURE__ */ new Map();
+  const refCard = (k) => {
+    const mine = byId2.get(k)?.[0];
+    if (mine) return mine;
+    if (!crossRoot.has(k)) crossRoot.set(k, findTrddAcrossRoots(designDir2, k));
+    return crossRoot.get(k) ?? null;
+  };
   const claimedBy = /* @__PURE__ */ new Map();
   for (const c of cards2) {
     for (const kind of ["npt", "eht"]) {
@@ -6778,7 +6790,7 @@ function lintCorpus(designDir2) {
       }
     }
     if (c.column === "blocked" && allBlockers.length > 0) {
-      const unresolved = blockedBy.filter((b) => !byId2.get(b)?.[0]);
+      const unresolved = blockedBy.filter((b) => !refCard(b));
       if (unresolved.length > 0) {
         add({
           rule: "BLOCKER-UNRESOLVED",
@@ -6789,7 +6801,7 @@ function lintCorpus(designDir2) {
           autofixable: false
         });
       } else {
-        const resolved = blockedBy.map((b) => ({ id: b, card: byId2.get(b)[0] }));
+        const resolved = blockedBy.map((b) => ({ id: b, card: refCard(b) }));
         if (decisionBlockers.length > 0) {
           const malformed = decisionBlockers.filter((d) => (parseDecisionBlocker(d)?.who ?? "") === "");
           const wellFormed = decisionBlockers.filter((d) => (parseDecisionBlocker(d)?.who ?? "") !== "");
@@ -6824,7 +6836,7 @@ function lintCorpus(designDir2) {
     const PAST_DEV = ["testing", "ai_review", "human_review", "complete", "publish", "published", "deploy", "live", "live_auditing"];
     if (PAST_DEV.includes(c.column)) {
       const openNpt = asList(c.fm["npt"]).map((x) => normalizeTrddRef(x.replace(/^TRDD-/i, ""))).filter((k) => {
-        const n = byId2.get(k)?.[0];
+        const n = refCard(k);
         return n && !TERMINAL_DONE3.includes(n.column);
       });
       if (openNpt.length > 0) {
@@ -6927,7 +6939,7 @@ function lintCorpus(designDir2) {
     for (const field of ["superseded-by", "supersedes"]) {
       for (const ref of asList(c.fm[field])) {
         const k = normalizeTrddRef(ref);
-        if (!known.has(k)) {
+        if (!refCard(k)) {
           add({
             rule: "DANGLING-REF",
             severity: "error",
@@ -6941,7 +6953,7 @@ function lintCorpus(designDir2) {
     }
     if (c.zone !== "archived") {
       for (const ref of orderEdges(c)) {
-        const dep = byId2.get(ref)?.[0];
+        const dep = refCard(ref);
         if (dep && dep.zone === "archived" && !SHIPPED.has(dep.column)) {
           add({
             rule: "GRAPH-BLOCKED-BY-DEFINITIVE",
