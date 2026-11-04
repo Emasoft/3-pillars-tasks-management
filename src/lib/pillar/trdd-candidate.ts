@@ -16,7 +16,7 @@
  * derived-TRDD depth invariant) stays in `lib/trdd-doctor.ts`, which walks it. A gate
  * that had to load the corpus would put an O(N) walk inside the write lock.
  */
-import { VALID_COLUMNS, AUTHORITY_RANK, isPipelineStateValue, expectedZone, TRDD_STATUSES, statusForZone, bodyClaimVerdict, decisionBlockerViolation } from '../trdd-vocabulary'
+import { VALID_COLUMNS, AUTHORITY_RANK, isPipelineStateValue, expectedZone, TRDD_STATUSES, statusForZone, bodyClaimVerdict, decisionBlockerViolation, blockedWithoutBlockerViolation } from '../trdd-vocabulary'
 import { parseBodyStateClaimLine } from '../trdd-body'
 import { TRDD_ZONES, type TrddZone } from './kinds'
 
@@ -376,6 +376,15 @@ export function validateTrddCandidate(
   if (has('blocked-by')) {
     const decisionViolation = decisionBlockerViolation('blocked-by', fm['blocked-by'])
     if (decisionViolation) bad.push(decisionViolation)
+  }
+
+  // `column: blocked` with an EMPTY `blocked-by:` is refused here, NOT gated on `has()`
+  // (an emptied field reads as ""), because `set <id> blocked-by ""` on a blocked card is
+  // the write that produced it (TRDD-KHR08EBL). `introducedViolations` diffs this, so an
+  // unrelated edit to a card already in that state still passes.
+  {
+    const blockedViolation = blockedWithoutBlockerViolation(column, fm['blocked-by'] ?? '')
+    if (blockedViolation) bad.push(blockedViolation)
   }
 
   if (has('min-approval-requirement') && !Object.hasOwn(AUTHORITY_RANK, fm['min-approval-requirement'])) {

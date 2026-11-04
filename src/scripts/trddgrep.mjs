@@ -1506,6 +1506,21 @@ switch (cmd) {
       console.error('trddgrep: `new` needs --task-type (feature|bugfix|refactor|docs|infra|security|artifact|spike|audit)')
       process.exit(2)
     }
+    // A NEW CARD CANNOT BE BORN `blocked` (TRDD-KHR08EBL). `new` takes no --blocked-by, so a
+    // `--column blocked` card always has an empty `blocked-by:` — the BLOCKED-WITHOUT-BLOCKER
+    // state. Before the shared predicate this exited 0 and minted that defect; after it the
+    // post-write gate below caught it only AFTER writing and deleting the file, and named
+    // `move --clear-blocker`, the wrong advice for a card that does not exist yet. Refused
+    // here, before any byte is written, naming the path that does park a card: give it a
+    // blocker with `set`, then `move` it (the move gate, 3P-KAN-06, checks the blocker).
+    if (columnVal === 'blocked') {
+      console.error(
+        'trddgrep: refusing to create — a card cannot be created blocked: `new` cannot record a blocker, ' +
+          'so the card would be blocked on nothing. Create it in another column, then ' +
+          '`trddgrep set <id> blocked-by "[<blocker-id>]"` and `trddgrep move <id> blocked`',
+      )
+      process.exit(2)
+    }
     // AUTHORITY DEFAULTS TO `none`, deliberately. It decides whether the card is born a
     // self-approved MANDATE or a proposal awaiting an approver, so a permissive default
     // would let any caller mint a manager-floor mandate by omitting a flag. `none` can

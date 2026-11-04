@@ -671,9 +671,23 @@ export function refValues(v: unknown): string[] {
  * A ref whose TEXT contains a comma is split in two. That is the documented constraint
  * of the predicate grammar (no comma inside one predicate), and a split entry is
  * reported as a malformed ref rather than silently accepted.
+ *
+ * A JS `null`/`undefined` reads as empty, like the YAML `null` text (TRDD-KHR08EBL): the
+ * edit guard passes a JSON caller's `{ "blocked-by": null }` straight here, and `raw.trim()`
+ * threw a TypeError instead of letting the guard refuse or accept the write.
+ *
+ * A JS ARRAY or OBJECT (`[]`, `["BBBB2222"]`, `{}` or `{ decision: 'user' }` from a JSON
+ * caller, or an already-parsed frontmatter value) goes through `refValues`, the reader the
+ * other modules share, never a second parser here (TRDD-KHR08EBL): `.trim()` on an array
+ * threw a TypeError in the edit guard before any rule could judge the write, and `String()`
+ * on a plain object yielded "[object Object]", a non-empty entry the guard accepted as a
+ * blocker. `refValues` reads a single map as the YAML map form of a `decision:` ref, and
+ * any other map as no entry. Those entries get no `unquoteRef` and no comma split.
  */
-export function splitFlowList(raw: string): string[] {
-  const trimmed = raw.trim()
+export function splitFlowList(raw: unknown): string[] {
+  // Any non-null object, not only an array: String({}) is "[object Object]" (TRDD-KHR08EBL).
+  if (raw !== null && typeof raw === 'object') return refValues(raw)
+  const trimmed = (raw === null || raw === undefined ? '' : String(raw)).trim()
   if (!trimmed || trimmed === '[]' || trimmed.toLowerCase() === 'null') return []
   const inner = trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed
   return inner
@@ -711,4 +725,36 @@ export function decisionBlockerViolation(field: string, raw: string): string | n
     }
   }
   return null
+}
+
+/**
+ * The VIOLATION of a card that is `column: blocked` with an EMPTY `blocked-by:` — or null.
+ *
+ * WHY (TRDD-KHR08EBL): the write gates refused this state only when the SAME write set
+ * `column`, so `trddgrep set <id> blocked-by ""` (or `[]`) on a card already `blocked`
+ * exited 0 and left exactly the BLOCKED-WITHOUT-BLOCKER error the linter then reports and
+ * `fix` cannot repair (it cannot know which column the card should return to). The
+ * sanctioned way to drop the last blocker is `move --clear-blocker`, which writes the
+ * column and the empty list as one transition. Shared by both write gates
+ * (`lib/pillar/trdd-candidate.ts`, `lib/trdd-edit-guard.ts`), so both judge one STATE the
+ * same way. Through THIS predicate each refuses only a write that INTRODUCES the state
+ * (`set` through `introducedViolations`, the edit guard by checking the current record
+ * first), so a write that only re-sends an empty `blocked-by` to a card already in this
+ * state passes both (TRDD-KHR08EBL). ONE EXCEPTION, not this predicate: the edit guard's
+ * OLDER branch (`resultAllBlockers.length === 0 && resultColumn === 'blocked' && 'column'
+ * in fields`) still refuses any write that carries `column: blocked`, even unchanged, to a
+ * card already blocked with an empty blocker; the `set` gate accepts that re-send, so the
+ * two write paths do NOT agree on it.
+ *
+ * Empty means `splitFlowList` yields nothing: `""`, `[]` (text or JS array), `{}`, `null`
+ * and an absent field. A `decision:` entry counts as a blocker, as it does in the linter.
+ * `blockedByRaw` is `unknown` because the edit guard also passes the CURRENT record's
+ * parsed value, an array, not only the text a write carries. The two input forms are read
+ * by TWO readers: TEXT by `splitFlowList`'s own comma split with `unquoteRef`, a JS array
+ * or object by `refValues` (no `unquoteRef`, no comma split), so `["a, b"]` is one entry
+ * while the text `[a, b]` is two.
+ */
+export function blockedWithoutBlockerViolation(column: string, blockedByRaw: unknown): string | null {
+  if (column !== 'blocked' || splitFlowList(blockedByRaw).length > 0) return null
+  return '"blocked-by" would be empty while column is "blocked" — a blocked card must name its blocker. To unblock it, use `trddgrep move <id> <col> --clear-blocker`, which clears blocked-by and moves the card out of blocked in one transition'
 }

@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
@@ -426,5 +426,98 @@ test('TRDD-6FV4PY3I: every write verb refuses --design-body and --no-design-body
       assert.ok(r.stderr.includes(`trddgrep: ${flag} `) && r.stderr.includes(`\`${args[0]}\``), `${label}: ${r.stderr}`)
       assert.deepEqual(corpusSnapshot(), before, `${label}: a refused write verb wrote`)
     }
+  }
+})
+
+test('TRDD-KHR08EBL: set blocked-by "" or [] on a blocked card exits 2 naming move --clear-blocker; non-blocked, non-empty and move --clear-blocker still succeed', () => {
+  // Before the fix the set gate refused an empty blocked-by only when the same write set column, so emptying it on
+  // a card already blocked exited 0 and left the BLOCKED-WITHOUT-BLOCKER error that fix cannot repair.
+  const park = (id) => fs.writeFileSync(fileOf(id), read(id).replace('column: backburner', 'column: blocked')
+    .replace('blocked-by: []', 'blocked-by: [CCCC3333]').replace('created-by: main', 'created-by: main\npre-block-column: backburner'))
+  park('AAAA1111')
+  park('BBBB2222')
+  for (const value of ['', '[]']) {
+    const before = read('AAAA1111')
+    const r = cli(['set', 'AAAA1111', 'blocked-by', value])
+    assert.equal(r.status, 2, `set blocked-by ${JSON.stringify(value)}: ${r.stdout}${r.stderr}`)
+    assert.ok(r.stderr.includes('trddgrep move <id> <col> --clear-blocker'), r.stderr)
+    assert.equal(read('AAAA1111'), before, `set blocked-by ${JSON.stringify(value)}: a refused set wrote`)
+  }
+  // Positive controls: a non-empty blocker on the blocked card, and an empty one on a card that is not blocked.
+  ok(cli(['set', 'AAAA1111', 'blocked-by', '[BBBB2222]']), 'set non-empty on blocked')
+  assert.match(read('AAAA1111'), /^blocked-by: \[BBBB2222\]$/m)
+  for (const value of ['', '[]']) ok(cli(['set', 'CCCC3333', 'blocked-by', value]), `set ${JSON.stringify(value)} on backburner`)
+  // The sanctioned way out still works and leaves no blocker behind.
+  ok(cli(['move', 'BBBB2222', 'todo', '--clear-blocker']), 'move --clear-blocker')
+  assert.match(read('BBBB2222'), /^column: todo$/m)
+  assert.match(read('BBBB2222'), /^blocked-by: \[\]$/m)
+  // Positive control (TRDD-KHR08EBL): a card ALREADY blocked on nothing stays editable — the gate refuses introducing
+  // the empty blocker, never an unrelated write to a card that carries it. `set title` renames the file to the new slug.
+  fs.writeFileSync(fileOf('CCCC3333'), read('CCCC3333').replace('column: backburner', 'column: blocked').replace(/^blocked-by: .*$/m, 'blocked-by: []'))
+  assert.match(read('CCCC3333'), /^column: blocked$/m)
+  assert.match(read('CCCC3333'), /^blocked-by: \[\]$/m)
+  ok(cli(['set', 'CCCC3333', 'title', 'x']), 'set title on a card already blocked with blocked-by: []')
+  // Found by id, not by the exact renamed filename (TRDD-KHR08EBL): the slug rule may change, the id and title may not.
+  const renamed = fs.readdirSync(path.join(DD, 'tasks')).filter((n) => n.includes('-CCCC3333-'))
+  assert.equal(renamed.length, 1, renamed.join(', '))
+  assert.match(fs.readFileSync(path.join(DD, 'tasks', renamed[0]), 'utf8'), /^title: x$/m)
+})
+
+test('TRDD-KHR08EBL: new --column blocked exits 2 before writing anything, naming set blocked-by then move blocked', () => {
+  // Before the early refusal the post-write gate created the card, removed it and named move --clear-blocker, advice
+  // for a card that does not exist. Every file under the scratch root must be byte-identical after the refusal.
+  const snap = corpusSnapshot
+  const before = snap()
+  const args = ['new', '--title', 'born blocked', '--task-type', 'feature', '--author', 'user']
+  const r = cli([...args, '--column', 'blocked'])
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.ok(r.stderr.includes('a card cannot be created blocked'), r.stderr)
+  assert.ok(r.stderr.includes('trddgrep set <id> blocked-by "[<blocker-id>]"') && r.stderr.includes('trddgrep move <id> blocked'), r.stderr)
+  // The discriminator against the post-write gate, which also exits 2 and leaves no file: it writes first.
+  assert.ok(!r.stderr.includes('created and REMOVED'), r.stderr)
+  assert.deepEqual(snap(), before)
+  // Positive control: the same command without --column blocked creates the card.
+  ok(cli(args), 'new without --column blocked')
+  assert.equal(Object.keys(snap()).filter((n) => !(n in before) && n.endsWith('-born-blocked.md')).length, 1)
+})
+
+test('TRDD-KHR08EBL: validateTrddFieldEdits refuses emptying blocked-by on a card that stays blocked, naming --clear-blocker', async () => {
+  // The edit-guard branch is not on the CLI path (editTrdd has no in-repo caller), so it is bundled with the same
+  // esbuild settings as scripts/build.mjs and called directly. No column in the write, so only that branch can refuse.
+  const { buildSync } = await import('esbuild')
+  const out = path.join(T, 'trdd-edit-guard.mjs')
+  buildSync({
+    entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-edit-guard.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const { validateTrddFieldEdits } = await import(pathToFileURL(out).href)
+  const blocked = { column: 'blocked', 'blocked-by': ['CCCC3333'], 'pre-block-column': 'todo' }
+  // null and undefined are what a JSON caller of editTrdd can send; they must be refused, never throw. A JS array `[]`
+  // is the same JSON shape: before the array-aware splitFlowList it threw a TypeError (TRDD-KHR08EBL). A plain object `{}`
+  // read through String() as "[object Object]", a non-empty blocker, and was accepted (TRDD-KHR08EBL).
+  for (const value of ['', '[]', null, undefined, [], {}]) {
+    const r = validateTrddFieldEdits({ 'blocked-by': value }, blocked, () => true, 'tasks')
+    assert.equal(r.ok, false, `blocked-by ${JSON.stringify(value)} on a blocked card was accepted`)
+    assert.ok(r.error.includes('trddgrep move <id> <col> --clear-blocker'), r.error)
+  }
+  // Positive controls: a non-empty blocker on the blocked card (text and JS array), and an empty one on a card that is not blocked.
+  for (const value of ['[BBBB2222]', ['BBBB2222']]) {
+    assert.deepEqual(validateTrddFieldEdits({ 'blocked-by': value }, blocked, () => true, 'tasks'), { ok: true }, JSON.stringify(value))
+  }
+  // A JS array is read by refValues, not by String(): the YAML map form of a MALFORMED decision ref is still seen as one
+  // and refused (String() would turn it into "[object Object]", a ref the injected resolver accepts) (TRDD-KHR08EBL).
+  const malformed = validateTrddFieldEdits({ 'blocked-by': [{ decision: '' }] }, blocked, () => true, 'tasks')
+  assert.equal(malformed.ok, false, JSON.stringify(malformed))
+  assert.ok(malformed.error.includes('MALFORMED decision ref'), malformed.error)
+  // The no-op (TRDD-KHR08EBL): re-sending an empty blocked-by to a card ALREADY blocked with an empty blocker introduces
+  // nothing, so it passes, as the diff-based set gate passes it. The refusals above prove the guard still bites.
+  const blockedOnNothing = { column: 'blocked', 'blocked-by': [], 'pre-block-column': 'todo' }
+  for (const value of ['[]', []]) {
+    assert.deepEqual(validateTrddFieldEdits({ 'blocked-by': value }, blockedOnNothing, () => true, 'tasks'), { ok: true }, JSON.stringify(value))
+  }
+  for (const value of ['', '[]']) {
+    const r = validateTrddFieldEdits({ 'blocked-by': value }, { column: 'todo', 'blocked-by': [] }, () => true, 'tasks')
+    assert.equal(r.ok, true, `blocked-by ${JSON.stringify(value)} on a todo card: ${r.error}`)
   }
 })

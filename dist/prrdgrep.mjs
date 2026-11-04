@@ -415,8 +415,31 @@ function parseDecisionBlocker(raw) {
 function isDecisionBlocker(raw) {
   return parseDecisionBlocker(raw) !== null;
 }
+function refValues(v) {
+  const one = (x) => {
+    if (x === null || x === void 0) return null;
+    if (typeof x === "string") {
+      const s = x.trim();
+      return s && s.toLowerCase() !== "null" ? s : null;
+    }
+    if (typeof x === "object" && !Array.isArray(x)) {
+      const obj = x;
+      const keys = Object.keys(obj);
+      if (keys.length === 1 && keys[0].toLowerCase() === DECISION_BLOCKER_PREFIX.slice(0, -1)) {
+        const who = obj[keys[0]] === null || obj[keys[0]] === void 0 ? "" : String(obj[keys[0]]).trim();
+        return `${DECISION_BLOCKER_PREFIX}${who}`;
+      }
+      return null;
+    }
+    return String(x).trim() || null;
+  };
+  if (Array.isArray(v)) return v.map(one).filter((x) => x !== null);
+  const single = one(v);
+  return single === null ? [] : [single];
+}
 function splitFlowList(raw) {
-  const trimmed = raw.trim();
+  if (raw !== null && typeof raw === "object") return refValues(raw);
+  const trimmed = (raw === null || raw === void 0 ? "" : String(raw)).trim();
   if (!trimmed || trimmed === "[]" || trimmed.toLowerCase() === "null") return [];
   const inner = trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
   return inner.split(",").map((s) => unquoteRef(s)).filter(Boolean);
@@ -431,6 +454,10 @@ function decisionBlockerViolation(field, raw) {
     }
   }
   return null;
+}
+function blockedWithoutBlockerViolation(column, blockedByRaw) {
+  if (column !== "blocked" || splitFlowList(blockedByRaw).length > 0) return null;
+  return '"blocked-by" would be empty while column is "blocked" \u2014 a blocked card must name its blocker. To unblock it, use `trddgrep move <id> <col> --clear-blocker`, which clears blocked-by and moves the card out of blocked in one transition';
 }
 var V1_STATUS_TO_COLUMN, TERMINAL_DONE, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, DECISION_BLOCKER_PREFIX;
 var init_trdd_vocabulary = __esm({
@@ -4738,6 +4765,10 @@ function validateTrddCandidate(fm, zone) {
   if (has("blocked-by")) {
     const decisionViolation = decisionBlockerViolation("blocked-by", fm["blocked-by"]);
     if (decisionViolation) bad.push(decisionViolation);
+  }
+  {
+    const blockedViolation = blockedWithoutBlockerViolation(column, fm["blocked-by"] ?? "");
+    if (blockedViolation) bad.push(blockedViolation);
   }
   if (has("min-approval-requirement") && !Object.hasOwn(AUTHORITY_RANK, fm["min-approval-requirement"])) {
     bad.push(

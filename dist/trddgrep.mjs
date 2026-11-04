@@ -3913,6 +3913,7 @@ __export(trdd_vocabulary_exports, {
   V1_STATUS_TO_COLUMN: () => V1_STATUS_TO_COLUMN,
   VALID_COLUMNS: () => VALID_COLUMNS,
   WORKING_COLUMNS: () => WORKING_COLUMNS,
+  blockedWithoutBlockerViolation: () => blockedWithoutBlockerViolation,
   bodyClaimVerdict: () => bodyClaimVerdict,
   decisionBlockerViolation: () => decisionBlockerViolation,
   defaultColumnForMissing: () => defaultColumnForMissing,
@@ -4061,7 +4062,8 @@ function refValues(v) {
   return single === null ? [] : [single];
 }
 function splitFlowList(raw) {
-  const trimmed = raw.trim();
+  if (raw !== null && typeof raw === "object") return refValues(raw);
+  const trimmed = (raw === null || raw === void 0 ? "" : String(raw)).trim();
   if (!trimmed || trimmed === "[]" || trimmed.toLowerCase() === "null") return [];
   const inner = trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
   return inner.split(",").map((s) => unquoteRef(s)).filter(Boolean);
@@ -4076,6 +4078,10 @@ function decisionBlockerViolation(field, raw) {
     }
   }
   return null;
+}
+function blockedWithoutBlockerViolation(column, blockedByRaw) {
+  if (column !== "blocked" || splitFlowList(blockedByRaw).length > 0) return null;
+  return '"blocked-by" would be empty while column is "blocked" \u2014 a blocked card must name its blocker. To unblock it, use `trddgrep move <id> <col> --clear-blocker`, which clears blocked-by and moves the card out of blocked in one transition';
 }
 var V1_STATUS_TO_COLUMN, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, DEFINITIVE_COLUMNS, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, TRDD_IDENTITY_FORMS, DECISION_BLOCKER_PREFIX;
 var init_trdd_vocabulary = __esm({
@@ -4379,6 +4385,10 @@ function validateTrddCandidate(fm, zone) {
     const decisionViolation = decisionBlockerViolation("blocked-by", fm["blocked-by"]);
     if (decisionViolation) bad.push(decisionViolation);
   }
+  {
+    const blockedViolation = blockedWithoutBlockerViolation(column, fm["blocked-by"] ?? "");
+    if (blockedViolation) bad.push(blockedViolation);
+  }
   if (has("min-approval-requirement") && !Object.hasOwn(AUTHORITY_RANK, fm["min-approval-requirement"])) {
     bad.push(
       `min-approval-requirement ${JSON.stringify(fm["min-approval-requirement"])} is not a governance title (${Object.keys(AUTHORITY_RANK).join(" ")})`
@@ -4515,6 +4525,10 @@ function validateTrddFieldEdits(fields, current, resolveId, zone) {
       ok: false,
       error: `column is being set to "blocked" but "blocked-by" would be empty \u2014 column: blocked requires a non-empty blocked-by`
     };
+  }
+  if ("blocked-by" in fields && blockedWithoutBlockerViolation(currentColumn, current["blocked-by"]) === null) {
+    const blockedViolation = blockedWithoutBlockerViolation(resultColumn, fields["blocked-by"]);
+    if (blockedViolation) return { ok: false, error: blockedViolation };
   }
   {
     const raw = "blocked-by" in fields ? fields["blocked-by"] : typeof current["blocked-by"] === "string" ? current["blocked-by"] : "";
@@ -17019,6 +17033,12 @@ no index for this corpus yet \u2014 built on the first index-backed query
     }
     if (!taskType) {
       console.error("trddgrep: `new` needs --task-type (feature|bugfix|refactor|docs|infra|security|artifact|spike|audit)");
+      process2.exit(2);
+    }
+    if (columnVal === "blocked") {
+      console.error(
+        'trddgrep: refusing to create \u2014 a card cannot be created blocked: `new` cannot record a blocker, so the card would be blocked on nothing. Create it in another column, then `trddgrep set <id> blocked-by "[<blocker-id>]"` and `trddgrep move <id> blocked`'
+      );
       process2.exit(2);
     }
     const splitIds = (v) => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);

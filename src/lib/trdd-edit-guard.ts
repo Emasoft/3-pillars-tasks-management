@@ -36,6 +36,7 @@ import {
   isDecisionBlocker,
   parseDecisionBlocker,
   decisionBlockerViolation,
+  blockedWithoutBlockerViolation,
 } from './trdd-vocabulary'
 import type { TrddZone } from './pillar/kinds'
 import { archivedWriteRefusal, WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, recordOnlyRefusal } from './pillar/trdd-candidate'
@@ -255,6 +256,19 @@ export function validateTrddFieldEdits(
       ok: false,
       error: `column is being set to "blocked" but "blocked-by" would be empty — column: blocked requires a non-empty blocked-by`,
     }
+  }
+  // The branch above fires only when THIS write sets `column`; emptying `blocked-by` on a
+  // card ALREADY `blocked` slipped past it (TRDD-KHR08EBL). Judged on the resultant column
+  // with the predicate the `set` gate shares, and refused only when this write INTRODUCES
+  // the state: a card whose CURRENT record is already blocked with an empty blocker passes,
+  // because the `set` gate diffs (`introducedViolations`) and accepts that same no-op
+  // re-write. EXCEPTION, left as is: the older branch above still refuses a write that
+  // re-sends `column: blocked` unchanged to such a card, which `set` accepts, so on that one
+  // write the two paths still disagree. A JS array/object `blocked-by` is read by `refValues`
+  // (no unquoteRef, no comma split), text by the comma split: two readers (TRDD-KHR08EBL).
+  if ('blocked-by' in fields && blockedWithoutBlockerViolation(currentColumn, current['blocked-by']) === null) {
+    const blockedViolation = blockedWithoutBlockerViolation(resultColumn, fields['blocked-by'])
+    if (blockedViolation) return { ok: false, error: blockedViolation }
   }
 
   // ── a MALFORMED decision ref is refused (TRDD-YNZO5DX4) ──
