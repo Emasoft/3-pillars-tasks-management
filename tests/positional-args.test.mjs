@@ -291,3 +291,52 @@ test('search: several words are one phrase — unquoted = quoted, flags never en
   ok(help, 'help')
   assert.match(help.stdout, /several words are matched as ONE phrase, in order, joined by a single space/, help.stdout)
 })
+
+/** Every file under the scratch root (corpus, index, the fake HOME registry) with its content: any write changes this. */
+const corpusSnapshot = () => Object.fromEntries(
+  fs.readdirSync(T, { recursive: true }).map((rel) => path.join(T, rel)).filter((p) => fs.statSync(p).isFile())
+    .map((p) => [p, fs.readFileSync(p, 'utf8')]),
+)
+
+test('TRDD-YTMZIMXM box 44: <verb> --help and <verb> -h on every strict verb print its usage, exit 0 and write nothing', () => {
+  // Before the fix every one exited 2 (`--help` refused as an unknown option or stray token, `-h` read AS the <id>),
+  // except `archive -h`, which exited 1 after looking up a card called "-h".
+  for (const verb of ['edit', 'new', 'move', 'set', 'append', 'check-box', 'archive']) {
+    for (const flag of ['--help', '-h']) {
+      const before = corpusSnapshot()
+      const r = cli([verb, flag])
+      ok(r, `${verb} ${flag}`)
+      assert.ok(r.stdout.startsWith(`usage: trddgrep ${verb} `), `${verb} ${flag}: ${r.stdout}`)
+      assert.equal(r.stderr, '', `${verb} ${flag}: ${r.stderr}`)
+      assert.deepEqual(corpusSnapshot(), before, `${verb} ${flag}: asking for help wrote to the corpus`)
+    }
+  }
+  // ONE usage source: the line `move --help` prints is the line the arity refusal prints.
+  const usage = cli(['move', '--help']).stdout.trim().replace(/^usage: /, '')
+  assert.ok(cli(['move', 'AAAA1111']).stderr.includes(`— usage: ${usage}`), 'help and refusal usage lines differ')
+  // Help is keyed on the token right after the verb ONLY: in a free-text value slot `--help` is still a value.
+  ok(cli(['set', 'AAAA1111', 'probe-field', '--help']), 'set <id> <field> --help')
+  assert.match(read('AAAA1111'), /^probe-field: --help$/m, 'the literal value --help was not written')
+})
+
+test('TRDD-YTMZIMXM box 45: a search miss under --porcelain prints nothing on stdout and still exits 1', () => {
+  for (const args of [['--porcelain', 'zzzqqq'], ['--porcelain', 'zzzz', 'probe']]) {
+    const r = cli(args)
+    assert.equal(r.status, 1, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    assert.equal(r.stdout, '', `${args.join(' ')}: a porcelain miss printed prose on stdout`)
+  }
+  // Control: the human miss still says so.
+  assert.ok(cli(['zzzqqq']).stdout.includes('no TRDD matches /zzzqqq/i'), 'the non-porcelain miss line is gone')
+})
+
+test('TRDD-YTMZIMXM box 46: help says a -- search word is refused and names [-]-no-bump, which really searches', () => {
+  const help = cli(['help'])
+  ok(help, 'help')
+  assert.ok(help.stdout.includes('a word starting with -- is refused as an unknown option (exit 2)'), help.stdout)
+  assert.ok(help.stdout.includes('trddgrep "[-]-no-bump"'), help.stdout)
+  // The workaround the help names must pass the stray-switch refusal and find a card mentioning --no-bump.
+  fs.writeFileSync(fileOf('DASH1111'), card('DASH1111').replace('title: positional probe', 'title: uses --no-bump on purpose'))
+  const r = cli(['[-]-no-bump'])
+  ok(r, '[-]-no-bump')
+  assert.ok(r.stdout.includes('DASH1111'), r.stdout)
+})

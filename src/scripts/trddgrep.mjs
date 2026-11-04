@@ -295,13 +295,35 @@ const KNOWN_FLAGS = new Set([
   '--dry-run',     // fix
   '--design-body',    // show | search — stripped above; listed so acceptance is not
   '--no-design-body', // a function of which filter ran first
-  '--help',        // help short-circuits before the corpus assertion — issue 159
-  '-h',            // -h never hits this check (no -- prefix) but is listed defensively
+  '--help',        // `trddgrep --help` itself (this scan includes argv[0]); after any verb a --help is that verb's to refuse or, on a strict verb, print usage (TRDD-YTMZIMXM)
+  '-h',            // INERT: this scan tests only `--` tokens, so -h never reaches it; listed for symmetry only (TRDD-YTMZIMXM)
 ])
 // `new` and `move` join `edit` in the exemption for the same stated reason: a MUTATING
 // verb must never IGNORE a token, and an allowlist can only ever ignore. Each rejects
 // every token it did not consume, which is strictly stronger than this check.
 const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'check-box', 'archive'])
+// THE USAGE LINE OF EACH STRICT VERB, in ONE place (TRDD-YTMZIMXM). Each verb's own parse reads its refusal text
+// from here, and `<verb> --help` / `<verb> -h` below prints the same line, so the two cannot drift apart. `new`
+// has no parseVerbArgs call (it owns its stray-token check), so this is its only usage line.
+const STRICT_VERB_USAGE = new Map([
+  ['edit', 'trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]'],
+  ['new', 'trddgrep new --title T --task-type X [--author W] [--assignee W] [--min-approval none|orchestrator|chief-of-staff|manager|user] [--authority W] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT]'],
+  ['move', 'trddgrep move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker]'],
+  ['set', 'trddgrep set <id> <field> <value> [--no-bump]'],
+  ['append', 'trddgrep append <id> "## Approval log" "<text>" [--create] [--no-bump]'],
+  ['check-box', 'trddgrep check-box <id> <1-based box number> [--uncheck] [--no-bump]'],
+  ['archive', 'trddgrep archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker]'],
+])
+// `<verb> --help` / `<verb> -h` on a strict verb prints that verb's usage on stdout and exits 0 (TRDD-YTMZIMXM).
+// Measured before: exit 2 on 13 of the 14 (strictFlags refused `--help`, `new` refused it as a stray token, and `-h`
+// was read AS the <id>, so `archive -h` looked up a card called "-h" and exited 1). It runs HERE, before the corpus
+// assertion, the local-scope write refusal and the registry write, so asking for help runs no verb code and writes
+// nothing. Keyed on argv[1] ONLY: `set`/`append` take free text that may legitimately be `--help`
+// (`set <id> <field> --help` writes that literal), so a help token in a value slot must stay a value.
+if (STRICT_PARSE_VERBS.has(cmd) && (argv[1] === '--help' || argv[1] === '-h')) {
+  console.log(`usage: ${STRICT_VERB_USAGE.get(cmd)}`)
+  process.exit(0)
+}
 if (!STRICT_PARSE_VERBS.has(cmd)) {
   const unknownFlag = argv.find((t) => t.startsWith('--') && !KNOWN_FLAGS.has(t))
   if (unknownFlag) {
@@ -1392,7 +1414,7 @@ switch (cmd) {
     const ev = parseVerbArgs('edit', editRest, {
       switches: ['--no-bump'],
       positionals: ['<id>'],
-      usage: 'trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]',
+      usage: STRICT_VERB_USAGE.get('edit'),
     })
     const [editId] = ev.positionals
     const { updatedBumpEdits, isoLocal } = await import('../lib/trdd-store.ts')
@@ -1549,7 +1571,7 @@ switch (cmd) {
     const st = parseVerbArgs('set', argv.slice(1), {
       switches: ['--no-bump'],
       positionals: ['<id>', '<field>', '<value>'],
-      usage: 'trddgrep set <id> <field> <value> [--no-bump]',
+      usage: STRICT_VERB_USAGE.get('set'),
       strictFlags: false,
     })
     const [setId, field, value] = st.positionals
@@ -1600,7 +1622,7 @@ switch (cmd) {
     const ap = parseVerbArgs('append', argv.slice(1), {
       switches: ['--no-bump', '--create'],
       positionals: ['<id>', '<heading>', '<line>'],
-      usage: 'trddgrep append <id> "## Approval log" "<text>" [--create] [--no-bump]',
+      usage: STRICT_VERB_USAGE.get('append'),
       strictFlags: false,
     })
     const [aId, heading, text] = ap.positionals
@@ -1629,7 +1651,7 @@ switch (cmd) {
     const cb = parseVerbArgs('check-box', argv.slice(1), {
       switches: ['--uncheck', '--no-bump'],
       positionals: ['<id>', '<box number>'],
-      usage: 'trddgrep check-box <id> <1-based box number> [--uncheck] [--no-bump]',
+      usage: STRICT_VERB_USAGE.get('check-box'),
       strictFlags: false,
     })
     const [bId, bOrdinal] = cb.positionals
@@ -1668,7 +1690,7 @@ switch (cmd) {
       switches: ['--clear-blocker'],
       valued: ['--approver', '--reason', '--superseded-by'],
       positionals: ['<id>', '<column>'],
-      usage: 'trddgrep move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker]',
+      usage: STRICT_VERB_USAGE.get('move'),
     })
     const [mvId, targetColumn] = mv.positionals
     const approver = mv.values['--approver']
@@ -1802,7 +1824,7 @@ switch (cmd) {
       switches: ['--clear-blocker'],
       valued: ['--approver', '--as', '--reason', '--superseded-by'],
       positionals: ['<TRDD-ID | file path>'],
-      usage: 'trddgrep archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker]',
+      usage: STRICT_VERB_USAGE.get('archive'),
     })
     const [target] = ar.positionals
     const clearBlocker = ar.switches.has('--clear-blocker')
@@ -1957,6 +1979,8 @@ switch (cmd) {
   case 'help':
   case '--help':
   case '-h':
+    // The <pattern> lines name the -- refusal and its regex workaround (TRDD-YTMZIMXM): the search refuses a word
+    // starting with -- (TRDD-D70AP7A0), and a caller reading only this banner had no way to learn that or the way round it.
     console.log(`
 ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline; no server)
 
@@ -1975,6 +1999,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.c('trddgrep <pattern>')}        ranked search over title, labels, id, body
   ${C.d('  … several words are matched as ONE phrase, in order, joined by a single space')}
   ${C.d('    (the same join prrdgrep and specgrep use): trddgrep a b = trddgrep "a b"')}
+  ${C.d('  … a word starting with -- is refused as an unknown option (exit 2), never searched; to')}
+  ${C.d('    search for one, write its first dash as a class: trddgrep "[-]-no-bump"')}
 
   ${C.c('trddgrep lint')}             every finding, grouped by rule (errors first)
   ${C.c('trddgrep validate')}         the WRITE GATE — TAB rows: SEV⇥CODE⇥id⇥path⇥msg
@@ -2151,7 +2177,10 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
       // would have answered. Keyed on whitespace IN THE PATTERN, not on the argv count, so the quoted and the
       // unquoted spelling still print byte-identical output; a one-word miss gets no hint, it has no phrase.
       const phraseHint = /\s/.test(pattern) ? 'the words are matched as ONE phrase; try fewer words, or a regex such as a.*b\n' : ''
-      console.log(C.d(`\nno TRDD matches /${pattern}/i\n${phraseHint}`))
+      // Under --porcelain a miss prints NOTHING on stdout (TRDD-YTMZIMXM): stdout is the machine surface, one record
+      // per hit, so zero hits is zero lines. The prose miss line (colour codes and the phrase hint included) used to
+      // land there and read as a record to a consumer. Exit 1 stays the miss signal in both modes.
+      if (!porcelain) console.log(C.d(`\nno TRDD matches /${pattern}/i\n${phraseHint}`))
       process.exit(1)
     }
     if (porcelain) {
