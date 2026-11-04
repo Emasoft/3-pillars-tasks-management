@@ -4,7 +4,7 @@ title: a failed git status can make the index treat every tracked card as unchan
 column: human_review
 status: tasked
 created: 2026-11-03T21:11:40+0100
-updated: 2026-11-04T10:39:00+0100
+updated: 2026-11-04T10:40:30+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T21:11:40+0100
-implementation-commits: [cfb1980, 4651fd8]
+implementation-commits: [cfb1980, 4651fd8, 917e314]
 ---
 
 # a failed git status can make the index treat every tracked card as unchanged
@@ -40,6 +40,7 @@ src/lib/pillar/freshness.ts:107-131 and :186: when `git ls-files` succeeds but `
 
 ## Implementation
 
-- 2026-11-04 cfb1980: gitDirtyPaths (src/lib/pillar/freshness.ts) returns null when git status fails, and identifyFiles then identifies every file by stat instead of trusting staged blob shas. 4651fd8: that fallback prints one stderr line, `[PillarFreshness] git status failed (exit N); identifying files by stat`, never on stdout. Test tests/freshness-git-status.test.mjs: a real git wrapper first on PATH fails only status (seeding method stated in its header and in reports_dev/smart-worker/20261104_101721+0100-1xhrbnvu.md before the test was written); board must show an unstaged title edit from the index, and the warning only on that run. Red with the fix reverted (board printed the stale title), and red with the warning removed; 247 tests pass, typecheck at the 27-error baseline.
-- Limits, measured or by code reading: only board was measured serving the stale record (the other index readers by code reading); the git-error and maxBuffer triggers were not observed; a failed status turns every identity from git:<sha> into stat:<size>:<mtime>, so that run re-indexes every file and (inferred) so does the next run where status works, which means the test proves no stale card is served, not that stat detected the edit; a same-size edit with an unchanged mtime is missed on the stat path, as everywhere stat is used. Corrections to the cfb1980 message are in the 4651fd8 message; its code comment and message wrongly said every pillar CLI and the server reach this probe (only trddgrep bundles it here; ai-maestro has its own copy), the comment fixed in the next commit.
+- 2026-11-04 cfb1980: gitDirtyPaths (src/lib/pillar/freshness.ts) returns null when git status fails, and identifyFiles then identifies every file by stat instead of trusting staged blob shas. 4651fd8: that fallback prints one stderr line, `[PillarFreshness] git status failed (exit N); identifying files by stat`, never on stdout. Test tests/freshness-git-status.test.mjs: a real git wrapper first on PATH fails only status (seeding method stated in the test file header); board must show an unstaged title edit from the index, and the warning only on that run. Red with the fix reverted (board printed the stale title), and red with the warning removed; 247 tests pass, typecheck at the 27-error baseline.
+- Limits, measured or by code reading: only board was measured serving the stale record (the other index readers by code reading); the git-error and maxBuffer triggers were not observed; a failed status turns every identity from git:<sha> into stat:<size>:<mtime>, so that run re-indexes every file and (inferred) so does the next run where status works, which means the test proves no stale card is served, not that stat detected the edit; a same-size edit with an unchanged mtime is missed on the stat path, as everywhere stat is used. Corrections to the cfb1980 message are in the 4651fd8 message; its code comment and message wrongly said every pillar CLI and the server reach this probe (only trddgrep bundles it here; ai-maestro has its own copy), the comment fixed in 917e314 (comment only).
 - Found, not changed (same class, outside this card): gitBlobShas (freshness.ts:74-96) returns an empty map when git ls-files fails, which also degrades every file to stat silently; safe direction, but no warning.
+- ai-maestro copy, read-only at its HEAD e09caaf17: lib/pillar/freshness.ts gitDirtyPaths (:107) still returns an empty set from its catch (:128-129) and identifyFiles uses it at :182, so the same stale-read defect is there, unchanged by this repository's commits (code reading, not run). No issue filed: outward-facing, waits for the USER.
