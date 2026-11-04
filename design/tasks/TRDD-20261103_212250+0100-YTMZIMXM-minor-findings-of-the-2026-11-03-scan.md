@@ -4,7 +4,7 @@ title: minor findings of the 2026-11-03 scan
 column: todo
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-03T22:56:02+0100
+updated: 2026-11-04T04:00:34+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -42,6 +42,8 @@ Each box: fixed with a test, or closed with a reason.
 - [ ] plausible: index-verify.ts:264-279 recordDamageIfNew read-then-append race, and index-db.ts:664-679 recordHeal unlocked read-modify-write with a fixed .tmp name (at 6288664)
 - [ ] plausible: trdd-doctor.ts:1999-2006 fixCorpus can re-create a card moved between its read and its write at :2344 (at 6288664)
 - [ ] <verb> --help and -h on the strict verbs print that verb usage and exit 0 instead of exit 2, and the KNOWN_FLAGS comments on --help and -h in trddgrep.mjs are corrected (stale after 1015439)
+- [ ] trddgrep search under --porcelain prints the prose miss line (with colour codes) and the phrase hint on stdout; a porcelain miss should print nothing (from TRDD-D70AP7A0, review of 1f0eb6f)
+- [ ] trddgrep help does not say that a search word beginning with -- is refused; name the regex workaround [-]-no-bump (from TRDD-D70AP7A0, review of 1f0eb6f)
 
 ## Approval log
 
