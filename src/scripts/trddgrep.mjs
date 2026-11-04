@@ -616,6 +616,8 @@ function* walkCards() {
           column: String(t.column ?? '').trim() || '(none)',
           title: String(t.title ?? '').trim(),
           ...cardFieldsFrom(t.frontmatter ?? {}),
+          // S12: carried, never retained as text — the read verbs omit this card's row and name it on stderr.
+          ...(t.parseError ? { parseError: t.parseError } : {}),
         },
         t.body ?? '',
       ]
@@ -629,6 +631,43 @@ function reportVanished() {
   console.error(`trddgrep: ${vanished.length} file(s) vanished mid-scan and were skipped:`)
   for (const f of vanished.slice(0, 5)) console.error(`  · ${path.relative(process.cwd(), f)}`)
   if (vanished.length > 5) console.error(`  … and ${vanished.length - 5} more`)
+}
+
+/**
+ * TRDD-7UVVT1Q8 S12 — the cards a read verb left OUT of its answer because their frontmatter does not parse, by id.
+ *
+ * Such a card has no column, title or edges to print (the store reads it as field-less and says why in parseError), so
+ * a row of it is a lie: before S12 the board filed it under NO COLUMN, --porcelain printed it as column "(none)" with
+ * an empty title, and every verb exited 0 with nothing on stderr — a consumer could not tell a broken card from a card
+ * that has no column. Now its row is OMITTED, every other row prints as before, each omitted card gets ONE stderr line
+ * (file + parse error), and the verb exits 3: a PARTIAL answer, the code prrdgrep and specgrep use for a refused file.
+ */
+const omitted = new Map()
+const omit = (c) => {
+  omitted.set(c.id, c)
+}
+/** A row filter: true for a readable card; an unparseable one is recorded as omitted and filtered out. */
+const keep = (c) => {
+  if (!c.parseError) return true
+  omit(c)
+  return false
+}
+// ONE line per card: a YAML error carries a multi-line source snippet, and a control or format character (ESC, BEL,
+// U+202E) in it or in the path would be interpreted by the terminal instead of printed — the same strip the fence
+// refusal applies (lib/gray-matter-nocache.ts).
+const UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu
+const oneLine = (s) => String(s).replace(/\s*\n\s*/g, ' ').replace(UNPRINTABLE, '').trim()
+const unparsedLine = (c, msg) =>
+  `trddgrep: ${c.id} omitted — frontmatter does not parse: ${oneLine(path.resolve(c.filePath))} — ${oneLine(msg)}`
+/** Name every omitted card on stderr, then exit 3. Called once, after the verb printed every readable row. */
+function exitPartial() {
+  for (const c of omitted.values()) console.error(unparsedLine(c, c.parseError))
+  process.exit(3)
+}
+/** The one-card form: `show`/`why`/`unblocks` of an unparseable card print nothing on stdout and exit 3. */
+function exitUnparsed(c, msg) {
+  console.error(unparsedLine(c, msg))
+  process.exit(3)
 }
 
 // `fix` is intercepted HERE, before the switch (TRDD-9JOCY2EJ, issue 160): a target is
@@ -738,6 +777,15 @@ async function loadGraph() {
   const indexed = await tryIndex()
   if (indexed) {
     cards.push(...indexed)
+    // S12: the index row of an unparseable card carries no error (it is indexed with col '' on purpose, see
+    // lib/pillar/index-build.ts), so the ONLY cards that can be one — those whose column came back empty — are
+    // re-parsed here, one file each. The walk path carries parseError straight from the store, so both feeders hand
+    // the switch the same cards, marked the same way.
+    for (const c of cards) {
+      if (c.column !== '(none)') continue
+      const t = parseTrddFile(c.filePath, c.zone)
+      if (t?.parseError) c.parseError = t.parseError
+    }
     byId = new Map(cards.map((c) => [c.id, c]))
     return
   }
@@ -807,6 +855,8 @@ const fmt = (c) =>
 
 const need = (id) => {
   const c = byId.get(normalizeTrddRef(id ?? ''))
+  // S12: the card EXISTS, so "no TRDD with id" (exit 1) would be false; its row cannot be read, so it is omitted.
+  if (c?.parseError) exitUnparsed(c, c.parseError)
   if (!c) {
     console.log(C.r(`\nno TRDD with id '${id}' in either root\n`))
     process.exit(1)
@@ -876,6 +926,13 @@ function printChain(c, depth = 0, path = new Set(), shown = new Set()) {
     console.log(`${pad}${C.d('↺ the blocker is already shown in this chain')}`)
     return
   }
+  // S12: a blocker whose frontmatter does not parse has no row to print. The edge stays visible (a reader must see that
+  // something holds this card), the row does not: the card is named on stderr and the answer exits 3.
+  if (c.parseError) {
+    omit(c)
+    console.log(`${pad}${C.r('? a blocker whose frontmatter does not parse — named on stderr')}`)
+    return
+  }
   // A PROJECT-sibling card is a LEAF of THIS chain (TRDD-HQJDM7TH): never descended into, and
   // never printed as ◆ ROOT — it may itself be held in its own root, which this graph cannot see.
   if (c.crossRoot) {
@@ -942,7 +999,8 @@ switch (cmd) {
     const uniqOf = (rs) => [...new Map(rs.map((r) => [r.card.id, r.card])).values()]
     // A PROJECT-sibling leaf is never the ROOT CAUSE (TRDD-HQJDM7TH): it may itself be held in
     // its own root, so it is listed apart, with the command that shows its own chain.
-    const uniq = uniqOf(roots.filter((r) => !r.crossRoot))
+    // S12: an unparseable blocker has no edges, so rootsOf reaches it as a leaf — omitted, named on stderr, exit 3.
+    const uniq = uniqOf(roots.filter((r) => !r.crossRoot && keep(r.card)))
     const cross = uniqOf(roots.filter((r) => r.crossRoot))
     // `|| !cross.length` keeps the old output for a chain whose every root is cyclic.
     if (uniq.length || !cross.length) {
@@ -979,7 +1037,8 @@ switch (cmd) {
     for (const c of open) for (const k of openBlockers(c)) blocks.set(k, (blocks.get(k) ?? 0) + 1)
     const roots = [...blocks.keys()]
       .map((k) => byId.get(k))
-      .filter((c) => c && openBlockers(c).length === 0)
+      // S12: an unparseable card has no edges, so it can look like a root; it is omitted and named on stderr (exit 3).
+      .filter((c) => c && keep(c) && openBlockers(c).length === 0)
       .sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0))
     // PROJECT-sibling holdups (TRDD-HQJDM7TH): open refs that resolve only in the other root. Not
     // ROOT BLOCKERS — whether they are themselves held is visible only from their own root.
@@ -1035,6 +1094,10 @@ switch (cmd) {
       // an OPEN PROJECT npt/blocked-by holds the LOCAL card, and the sibling is never ranked.
       outside,
     )
+    // S12: an unparseable card never ranks (its column reads as (none), which is no working column), so no row of one
+    // can print here. But its REAL column is unknown and it may be ready work this list cannot show, so every OPEN one
+    // is named on stderr and the answer exits 3.
+    for (const c of cards) if (c.parseError && c.zone !== 'archived') omit(c)
     if (q.length === 0) {
       // When every open holdup is a PROJECT-sibling card, "check for a cycle" is wrong advice:
       // nothing here can move until that board does, so name it (TRDD-HQJDM7TH).
@@ -1097,8 +1160,8 @@ switch (cmd) {
         process.exit(2)
       }
       if (t.parseError) {
-        console.error(`trddgrep: ${c.id} frontmatter does not parse — ${t.parseError}`)
-        process.exit(2)
+        // S12: `need()` already refused a card the graph saw unparseable; this is the file changed since the walk.
+        exitUnparsed(c, t.parseError)
       }
       const { refValues } = await import('../lib/trdd-vocabulary.ts')
       const fm = t.frontmatter ?? {}
@@ -1118,8 +1181,9 @@ switch (cmd) {
       try {
         frontmatter = parseFrontmatterUntyped(raw, t.filePath)
       } catch (err) {
-        console.error(`trddgrep: ${c.id} frontmatter does not parse — ${err?.message ?? err}`)
-        process.exit(2)
+        // S12: the card row is omitted (stdout stays empty), the file is named on stderr, exit 3 — the same answer the
+        // board gives this card. Reached when the FAILSAFE read refuses what the typed read accepted (!!int and kin).
+        exitUnparsed(c, err?.message ?? err)
       }
       // The ref arrays still read the PARSED value (a flow list is a list there). A local ref is normalized ONLY when it
       // normalizes to a well-formed id (8 base36 characters, optionally a v1 -NPT-/-EHT- slug): normalizeTrddRef cuts
@@ -1217,7 +1281,8 @@ switch (cmd) {
       // Uncapped unless --limit is GIVEN; a cap or an empty --column filter speaks on stderr only, stdout is records.
       const zoneRank = (z) => TRDD_ZONES.indexOf(z)
       const rows = cards
-        .filter((c) => columnVal === undefined || c.column === columnVal)
+        // S12: a card whose frontmatter does not parse is omitted (stderr names it, exit 3), whatever --column asks.
+        .filter((c) => keep(c) && (columnVal === undefined || c.column === columnVal))
         .sort((a, b) => zoneRank(a.zone) - zoneRank(b.zone) || (a.filePath < b.filePath ? -1 : a.filePath > b.filePath ? 1 : 0))
       const shown = limitVal === undefined ? rows : capped(rows)
       for (const c of shown) console.log(porcelainRow(c))
@@ -1228,6 +1293,12 @@ switch (cmd) {
     const grouped = new Map()
     for (const c of cards) {
       if (c.zone !== 'tasks') continue
+      // S12: an unparseable card has no column to file it under — omitted, named on stderr, exit 3. Ahead of the
+      // --column test on purpose: its real column is unknown, so it may be exactly the column that was asked for.
+      if (c.parseError) {
+        omit(c)
+        continue
+      }
       if (columnVal !== undefined && c.column !== columnVal) continue
       if (!grouped.has(c.column)) grouped.set(c.column, [])
       grouped.get(c.column).push(c)
@@ -2158,6 +2229,12 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('    --column, --design-body, --no-index, …) is taken as that flag, and any other is')}
   ${C.d('    refused as an unknown option (exit 2), even one another verb owns (--strict); to')}
   ${C.d('    search for one, write its first dash as a class: trddgrep "[-]-no-bump"')}
+  ${C.d('  … a card whose frontmatter does not parse (bad YAML, a non-mapping top level, a')}
+  ${C.d('    language fence such as ---js) has no readable row: board, next, search, show, why,')}
+  ${C.d('    unblocks, roots and --porcelain OMIT it from stdout, print every other row, name each')}
+  ${C.d('    omitted card on stderr (file + parse error, one line each) and exit 3 — a partial')}
+  ${C.d('    answer, never 0, and 3 outranks a search miss (1). lint and validate report it as')}
+  ${C.d('    UNPARSEABLE instead (exit 1). Repair its frontmatter by hand; lint names the parse error')}
 
   ${C.c('trddgrep lint')}             every finding, grouped by rule (errors first)
   ${C.c('trddgrep validate')}         the WRITE GATE — TAB rows: SEV⇥CODE⇥id⇥path⇥msg
@@ -2168,8 +2245,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.c('--porcelain')}               machine-readable show, search and the bare board: one record per
   ${C.d('    line, TAB-separated, in this order (additive-only contract): path (absolute)')}
   ${C.d('    · id · column · zone · title (last — a rogue tab in it cannot shift fields).')}
-  ${C.d('    No prose on stdout; a capped search says so on stderr. Exit codes unchanged:')}
-  ${C.d('    0 match · 1 none · 2 could-not-run. Bare trddgrep --porcelain lists EVERY card,')}
+  ${C.d('    No prose on stdout; a capped search says so on stderr. Exit codes: 0 match · 1 none ·')}
+  ${C.d('    2 could-not-run · 3 partial answer (a card was omitted, see below). Bare trddgrep --porcelain lists EVERY card,')}
   ${C.d('    every zone, sorted by zone then path, uncapped unless --limit is given.')}
   ${C.c('trddgrep show <id> --json')}  the whole card as ONE JSON object, frozen keys: id, path, column,
   ${C.d('    zone, title, frontmatter (untyped: scalars are strings, quotes decoded; sequences arrays; mappings')}
@@ -2311,6 +2388,12 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
     // means an unmatched corpus costs no more memory than a matched one.
     const hits = []
     for (const [c, fullBody] of walkCards()) {
+      // A card whose frontmatter does not parse has no title, labels or column to score or print (S12): omitted from
+      // stdout, named on stderr, and the search exits 3. Every such card, since any of them might have matched.
+      if (c.parseError) {
+        omit(c)
+        continue
+      }
       // The scoped half, computed and dropped in the same iteration as the body it came
       // from — the streaming property this loop's comment above is about.
       const body = bodySlice(fullBody)
@@ -2345,6 +2428,8 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
       // per hit, so zero hits is zero lines. The prose miss line (colour codes and the phrase hint included) used to
       // land there and read as a record to a consumer. Exit 1 stays the miss signal in both modes.
       if (!porcelain) console.log(C.d(`\nno TRDD matches /${pattern}/i\n${phraseHint}`))
+      // 3 outranks 1 (S12): an unreadable card may be the very match, so "none" would be a claim this walk cannot make.
+      if (omitted.size) exitPartial()
       process.exit(1)
     }
     if (porcelain) {
@@ -2365,3 +2450,9 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
     console.log()
   }
 }
+
+// TRDD-7UVVT1Q8 S12 — a read verb that OMITTED a card because its frontmatter does not parse exits 3 (PARTIAL ANSWER),
+// after printing every readable row: one stderr line per omitted card. Reached only by the verbs whose switch case ends
+// in `break` (board, --porcelain, next, show, why, unblocks, roots, and a search with hits); every other verb exits
+// inside its own case, so this never changes lint, validate or a write verb.
+if (omitted.size) exitPartial()

@@ -4,7 +4,7 @@ title: Contract and frontmatter-parse hardening after review
 column: dev
 status: tasked
 created: 2026-11-04T11:42:23+0100
-updated: 2026-11-04T13:05:11+0100
+updated: 2026-11-04T13:33:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -60,3 +60,12 @@ implementation-commits: [cec3340]
 - Amendment S5: the three corpora are this repo design/, the ai-maestro repo design/ (read-only) and the ai-maestro-janitor design/ (read-only).
 - Amendment S8: card DZRRWNRH golden-guard test found no gap, so S8 is ticked as not needed.
 - Amendment S9: the commit message is the orchestrator duty; S9 stays unticked until that commit.
+
+## Revision round 3 (after review of ce8011b)
+
+- [x] S12a Measure before changing trddgrep: trddgrep lint parse findings (count and file list) on this repo design/, ~/ai-maestro/design and the ai-maestro-janitor design/ (read-only, --design-dir), with the current dist after S10; report every unparseable card found.
+- [x] S12 trddgrep: when any card frontmatter does not parse (any parse error), board, search, next, --porcelain (bare and with a pattern) and show OMIT that card row from stdout, print one stderr line per broken card naming its file and the error, and exit 3; every other row is printed as before. lint/validate keep their own grammar. Test each verb.
+- [x] S14 Exit 3 means partial answer (stdout holds every readable record, each refused file is named on stderr). prrdgrep/specgrep list and search move from exit 2 to exit 3 for that case (2 stays could-not-run, 1 none; nothing readable because every document was refused is 3 with empty stdout). Update the exit-code lines in the help of all three tools and the tests.
+- [x] S13 fenceGated (src/lib/pillar/cli.ts) also reads the document own first line from disk inside the lock, independent of the aligned prevLines/nextLines; test prrdgrep add on a fenced PRRD that has no tier heading (the index-0 path), refused, bytes unchanged.
+- [x] S16 help of prrdgrep/specgrep says a language-fenced file can only be fixed by hand (the tools refuse to edit it).
+- [ ] S15 (orchestrator, leave unticked) next commit message corrects ce8011b: S6 validator change, if not in src/scripts/trddgrep.mjs, is named as not made; S10 changed trddgrep too (a scalar or list top level is now a parse error).

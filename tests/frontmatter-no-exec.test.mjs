@@ -69,12 +69,17 @@ afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = und
 for (const [mode, extra] of [['with the index', []], ['--no-index', ['--no-index']]]) {
   test(`trddgrep board, next, --porcelain, lint never execute frontmatter (${mode})`, () => {
     for (const args of [[`board`], [`next`], [`--porcelain`], [`lint`]]) assertNoExec(run(`trddgrep`, [...args, ...extra]), args.join(` `))
-    // Never silently dropped: the board lists each refused design/tasks card (under NO COLUMN), and the bare
-    // --porcelain lists every refused card by path in every zone.
-    const board = run(`trddgrep`, [`board`, ...extra]).stdout
-    for (const b of BAD.filter((x) => x.file.includes(`${path.sep}tasks${path.sep}`))) assert.ok(board.includes(b.id), `board drops ${b.id}\n${board}`)
-    const porcelain = run(`trddgrep`, [`--porcelain`, ...extra]).stdout
-    for (const b of BAD) assert.ok(porcelain.includes(path.basename(b.file)), `--porcelain drops ${b.file}\n${porcelain}`)
+    // Never silently dropped, never printed as a row (TRDD-7UVVT1Q8 S12): the board (design/tasks only, as it always was)
+    // and the bare --porcelain (every zone) OMIT each refused card from stdout, name it on stderr with its file, and exit
+    // 3 (partial answer). Before S12 both printed the refused card as column "(none)" with an empty title and exited 0.
+    for (const [args, inScope] of [[[`board`], BAD.filter((x) => x.file.includes(`${path.sep}tasks${path.sep}`))], [[`--porcelain`], BAD]]) {
+      const r = run(`trddgrep`, [...args, ...extra])
+      assert.equal(r.status, 3, `${args.join(` `)}: a partial answer must exit 3\n${r.stdout}${r.stderr}`)
+      for (const b of BAD) assert.ok(!r.stdout.includes(b.id), `${args.join(` `)} printed ${b.id}\n${r.stdout}`)
+      for (const b of inScope) {
+        assert.ok(r.stderr.includes(path.basename(b.file)) && r.stderr.includes(`frontmatter fence names a language (${b.lang})`), `${args.join(` `)} does not name ${b.file}\n${r.stderr}`)
+      }
+    }
   })
 
   // `lint` groups findings and prints only the first message of a rule (6 paths, then "… and N more"), so the

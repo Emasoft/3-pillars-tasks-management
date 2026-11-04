@@ -25,6 +25,8 @@
  *   0  the query answered, or the edit landed
  *   1  nothing matched (an unknown id, a search with no hits)
  *   2  THE COMMAND COULD NOT RUN — no corpus, a bad flag, or a BLOCKED edit
+ *   3  PARTIAL ANSWER — list/search printed every readable record and named each refused
+ *      (language-fenced) document on stderr; every document refused is 3 with empty stdout
  *
  * A blocked edit is a 2, not a 1: the caller asked for a mutation and none happened,
  * which is a different answer from "I looked and found nothing". Because 2 also covers
@@ -270,10 +272,13 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     console.error(`${tool}: ${msg}`)
     process.exit(code)
   }
-  // One stderr line per refused file, each prefixed like any other diagnostic, then exit 2 (TRDD-7UVVT1Q8 S1).
+  // One stderr line per refused file, each prefixed like any other diagnostic, then exit 3 (TRDD-7UVVT1Q8 S1, S14).
+  // 3 = PARTIAL ANSWER: stdout holds every readable record and each refused file is named on stderr. Not 2, because
+  // the tool DID run and its stdout is usable; not 0, because the answer is incomplete. trddgrep uses the same code
+  // for a card whose frontmatter does not parse.
   const dieRefused = (refused: readonly string[]): never => {
     for (const r of refused) console.error(`${tool}: ${r}`)
-    process.exit(2)
+    process.exit(3)
   }
 
   try {
@@ -635,9 +640,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         return process.exit(0)
       }
 
-      // TRDD-7UVVT1Q8 S1 — list and search serve EVERY readable record, then name each refused (language-fenced) file
-      // on stderr and exit 2 if there was ANY: fail fast, a partial answer never exits 0. The refusal outranks the
-      // exit-1 "nothing here": a corpus whose only document was refused did not answer, it could not be read.
+      // TRDD-7UVVT1Q8 S1, S14 — list and search serve EVERY readable record, then name each refused (language-fenced)
+      // file on stderr and exit 3 (partial answer) if there was ANY: a partial answer never exits 0. The refusal outranks
+      // the exit-1 "nothing here": a corpus whose only document was refused did not answer, so that is 3 with empty stdout.
       case 'list': {
         const { records: all, refused } = readableRecords(root, kind)
         if (all.length) printRecords(all, limit, root, C, tool, porcelain)
@@ -824,14 +829,25 @@ export async function runPillarEdit(
 type PreWriteCheck = NonNullable<ReplaceOpts['preWriteCheck']>
 /**
  * TRDD-7UVVT1Q8 S2 — no write verb (edit, add) may touch a language-fenced document, nor create one. Runs BEFORE the
- * kind's grammar gate, inside the document lock, on line 1 of the document as read (prevLines) and as it would land
- * (nextLines): only line 1 can open a fence. `add` hands prevLines ALIGNED (inserted slots blank), so its line 1 is the
- * real one unless it inserts at index 0, which it does only into an empty document or before a heading on line 1 —
- * neither has frontmatter. A refusal is a GuardedEditError: the CLI prints BLOCKED and exits 2, the file byte-identical.
+ * kind's grammar gate, inside the document lock, on line 1 of the document: as read from DISK inside the lock, as the
+ * caller's previous view holds it (prevLines) and as it would land (nextLines). Only line 1 can open a fence.
+ *
+ * WHY the disk read (S13): prevLines is a VIEW the caller builds, not the file. `add` hands it ALIGNED (inserted slots
+ * blank), so at an index-0 insertion prevLines[0] is the blank slot, not the file's line 1. Today add reaches index 0
+ * only on an empty document or before a heading on line 1, neither of which has a fence — but that is a property of
+ * add's planner, not of this gate, and a future caller with another view would otherwise pass a fenced file. Reading
+ * the file itself makes the gate independent of any caller's alignment. ENOENT reads as "no line 1"; any other read
+ * fault throws. A refusal is a GuardedEditError: the CLI prints BLOCKED and exits 2, the file byte-identical.
  */
-function fenceGated(filePath: string, check: PreWriteCheck): PreWriteCheck {
+export function fenceGated(filePath: string, check: PreWriteCheck): PreWriteCheck {
   return (ctx) => {
-    for (const first of [ctx.prevLines[0], ctx.nextLines[0]]) {
+    let onDisk = ''
+    try {
+      onDisk = fs.readFileSync(filePath, 'utf8')
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err
+    }
+    for (const first of [onDisk, ctx.prevLines[0], ctx.nextLines[0]]) {
       try {
         refuseLanguageFence(first ?? '', filePath)
       } catch (err) {
@@ -845,7 +861,7 @@ function fenceGated(filePath: string, check: PreWriteCheck): PreWriteCheck {
 /**
  * Every readable record of the corpus, plus the refusal of every language-fenced document in it (TRDD-7UVVT1Q8). Such a
  * document never executed (TRDD-COME41V8) but its records were cut from the RAW text, frontmatter included, so none of
- * them is served; the caller prints the readable ones, names each refused file on stderr and exits 2 (S1). Walks
+ * them is served; the caller prints the readable ones, names each refused file on stderr and exits 3 (S1, S14). Walks
  * DOCUMENTS, not records, so a fenced document that declares no record is still refused, never silently skipped.
  */
 function readableRecords(root: string, kind: PillarKind): { records: PillarRecord[]; refused: string[] } {
@@ -939,11 +955,14 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
   ${C.c('--porcelain')}           machine-readable: one record per line, TAB-separated
       fields, in this order (additive-only contract): path (absolute) · id ·
       line (empty when per-document) · zone. No prose on stdout; a capped
-      listing says so on stderr. Exit codes unchanged: 0 match · 1 none · 2
-      could-not-run.
+      listing says so on stderr. Exit codes: 0 match · 1 none · 2 could-not-run ·
+      3 partial answer.
       A document whose frontmatter fence names a language (---js and kin) is never
       served: list and search print every OTHER record, name each refused file on
-      stderr, and exit 2 — a partial answer never exits 0.
+      stderr, and exit 3 — a partial answer never exits 0 (every document refused:
+      empty stdout, exit 3). show and edit refuse such a file outright (exit 2). The
+      tools never edit a language-fenced file, so it can only be fixed BY HAND: turn
+      its opening fence into a bare --- holding YAML.
 
   ${C.c(`${t} edit <id> --expect X --replace Y`)}
   ${C.c(`${t} edit <id> --at-line N --expect X --replace Y`)}
@@ -993,6 +1012,8 @@ ${kind.name === 'prrd' ? `
   ${C.d('  argument: next to any other it is an unknown option (exit 2)')}
 
 ${C.d('exit: 0 answered · 1 nothing matched · 2 could not run (a stale edit prints STALE —')}
-${C.d('      re-read and retry; an illegal edit prints BLOCKED — retrying refuses identically)')}
+${C.d('      re-read and retry; an illegal edit prints BLOCKED — retrying refuses identically) ·')}
+${C.d('      3 partial answer: list/search printed every readable record and named each refused file')}
+${C.d('      on stderr (all of them refused: empty stdout, still 3)')}
 `)
 }

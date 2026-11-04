@@ -2989,8 +2989,8 @@ var require_dumper = __commonJS({
     function blockHeader(string, indentPerLevel) {
       var indentIndicator = needIndentIndicator(string) ? String(indentPerLevel) : "";
       var clip = string[string.length - 1] === "\n";
-      var keep = clip && (string[string.length - 2] === "\n" || string === "\n");
-      var chomp = keep ? "+" : clip ? "" : "-";
+      var keep2 = clip && (string[string.length - 2] === "\n" || string === "\n");
+      var chomp = keep2 ? "+" : clip ? "" : "-";
       return indentIndicator + chomp + "\n";
     }
     function dropEndingNewline(string) {
@@ -9505,6 +9505,7 @@ var init_environment = __esm({
 var cli_exports = {};
 __export(cli_exports, {
   UsageError: () => UsageError,
+  fenceGated: () => fenceGated,
   fencedLineMask: () => fencedLineMask,
   noPrrdHint: () => noPrrdHint,
   palette: () => palette,
@@ -9619,7 +9620,7 @@ async function runPillarCli(kind, argv2) {
   };
   const dieRefused = (refused) => {
     for (const r of refused) console.error(`${tool}: ${r}`);
-    process.exit(2);
+    process.exit(3);
   };
   try {
     let rest2 = argv2;
@@ -9866,9 +9867,9 @@ async function runPillarCli(kind, argv2) {
         }
         return process.exit(0);
       }
-      // TRDD-7UVVT1Q8 S1 — list and search serve EVERY readable record, then name each refused (language-fenced) file
-      // on stderr and exit 2 if there was ANY: fail fast, a partial answer never exits 0. The refusal outranks the
-      // exit-1 "nothing here": a corpus whose only document was refused did not answer, it could not be read.
+      // TRDD-7UVVT1Q8 S1, S14 — list and search serve EVERY readable record, then name each refused (language-fenced)
+      // file on stderr and exit 3 (partial answer) if there was ANY: a partial answer never exits 0. The refusal outranks
+      // the exit-1 "nothing here": a corpus whose only document was refused did not answer, so that is 3 with empty stdout.
       case "list": {
         const { records: all, refused } = readableRecords(root, kind);
         if (all.length) printRecords(all, limit2, root, C2, tool, porcelain2);
@@ -9984,7 +9985,13 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
 }
 function fenceGated(filePath, check) {
   return (ctx) => {
-    for (const first of [ctx.prevLines[0], ctx.nextLines[0]]) {
+    let onDisk = "";
+    try {
+      onDisk = fs16.readFileSync(filePath, "utf8");
+    } catch (err) {
+      if (err?.code !== "ENOENT") throw err;
+    }
+    for (const first of [onDisk, ctx.prevLines[0], ctx.nextLines[0]]) {
       try {
         refuseLanguageFence(first ?? "", filePath);
       } catch (err) {
@@ -10062,11 +10069,14 @@ ${C2.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
   ${C2.c("--porcelain")}           machine-readable: one record per line, TAB-separated
       fields, in this order (additive-only contract): path (absolute) \xB7 id \xB7
       line (empty when per-document) \xB7 zone. No prose on stdout; a capped
-      listing says so on stderr. Exit codes unchanged: 0 match \xB7 1 none \xB7 2
-      could-not-run.
+      listing says so on stderr. Exit codes: 0 match \xB7 1 none \xB7 2 could-not-run \xB7
+      3 partial answer.
       A document whose frontmatter fence names a language (---js and kin) is never
       served: list and search print every OTHER record, name each refused file on
-      stderr, and exit 2 \u2014 a partial answer never exits 0.
+      stderr, and exit 3 \u2014 a partial answer never exits 0 (every document refused:
+      empty stdout, exit 3). show and edit refuse such a file outright (exit 2). The
+      tools never edit a language-fenced file, so it can only be fixed BY HAND: turn
+      its opening fence into a bare --- holding YAML.
 
   ${C2.c(`${t} edit <id> --expect X --replace Y`)}
   ${C2.c(`${t} edit <id> --at-line N --expect X --replace Y`)}
@@ -10116,7 +10126,9 @@ ${kind.name === "prrd" ? `
   ${C2.d("  argument: next to any other it is an unknown option (exit 2)")}
 
 ${C2.d("exit: 0 answered \xB7 1 nothing matched \xB7 2 could not run (a stale edit prints STALE \u2014")}
-${C2.d("      re-read and retry; an illegal edit prints BLOCKED \u2014 retrying refuses identically)")}
+${C2.d("      re-read and retry; an illegal edit prints BLOCKED \u2014 retrying refuses identically) \xB7")}
+${C2.d("      3 partial answer: list/search printed every readable record and named each refused file")}
+${C2.d("      on stderr (all of them refused: empty stdout, still 3)")}
 `);
 }
 var expectBothMessage, UsageError;
@@ -16502,7 +16514,9 @@ function* walkCards() {
           filePath: file,
           column: String(t.column ?? "").trim() || "(none)",
           title: String(t.title ?? "").trim(),
-          ...cardFieldsFrom(t.frontmatter ?? {})
+          ...cardFieldsFrom(t.frontmatter ?? {}),
+          // S12: carried, never retained as text — the read verbs omit this card's row and name it on stderr.
+          ...t.parseError ? { parseError: t.parseError } : {}
         },
         t.body ?? ""
       ];
@@ -16514,6 +16528,26 @@ function reportVanished() {
   console.error(`trddgrep: ${vanished.length} file(s) vanished mid-scan and were skipped:`);
   for (const f of vanished.slice(0, 5)) console.error(`  \xB7 ${path32.relative(process2.cwd(), f)}`);
   if (vanished.length > 5) console.error(`  \u2026 and ${vanished.length - 5} more`);
+}
+var omitted = /* @__PURE__ */ new Map();
+var omit = (c) => {
+  omitted.set(c.id, c);
+};
+var keep = (c) => {
+  if (!c.parseError) return true;
+  omit(c);
+  return false;
+};
+var UNPRINTABLE2 = /[\p{Cc}\p{Cf}]/gu;
+var oneLine = (s) => String(s).replace(/\s*\n\s*/g, " ").replace(UNPRINTABLE2, "").trim();
+var unparsedLine = (c, msg) => `trddgrep: ${c.id} omitted \u2014 frontmatter does not parse: ${oneLine(path32.resolve(c.filePath))} \u2014 ${oneLine(msg)}`;
+function exitPartial() {
+  for (const c of omitted.values()) console.error(unparsedLine(c, c.parseError));
+  process2.exit(3);
+}
+function exitUnparsed(c, msg) {
+  console.error(unparsedLine(c, msg));
+  process2.exit(3);
 }
 if (cmd === "fix") {
   const fx = parseVerbArgs("fix", argv.slice(1), {
@@ -16596,6 +16630,11 @@ async function loadGraph() {
   const indexed = await tryIndex();
   if (indexed) {
     cards.push(...indexed);
+    for (const c of cards) {
+      if (c.column !== "(none)") continue;
+      const t = parseTrddFile2(c.filePath, c.zone);
+      if (t?.parseError) c.parseError = t.parseError;
+    }
     byId = new Map(cards.map((c) => [c.id, c]));
     return;
   }
@@ -16633,6 +16672,7 @@ var stateMatch = (body) => body.match(new RegExp(`${STATE_HEADING_SOURCE2}[^\\n]
 var fmt = (c) => `${C.b(c.id)} ${C.d(`P${c.priority ?? "?"}`)} ${String(c.column).padEnd(13)} ${String(c.title).slice(0, 62)}${c.crossRoot ? "  [PROJECT]" : ""}`;
 var need = (id) => {
   const c = byId.get(normalizeTrddRef2(id ?? ""));
+  if (c?.parseError) exitUnparsed(c, c.parseError);
   if (!c) {
     console.log(C.r(`
 no TRDD with id '${id}' in either root
@@ -16667,6 +16707,11 @@ function printChain(c, depth = 0, path33 = /* @__PURE__ */ new Set(), shown = /*
   }
   if (shown.has(c.id)) {
     console.log(`${pad}${C.d("\u21BA the blocker is already shown in this chain")}`);
+    return;
+  }
+  if (c.parseError) {
+    omit(c);
+    console.log(`${pad}${C.r("? a blocker whose frontmatter does not parse \u2014 named on stderr")}`);
     return;
   }
   if (c.crossRoot) {
@@ -16711,7 +16756,7 @@ ${fmt(c)}
     printChain(c);
     const roots = rootsOf(c).filter((r) => !r.cyclic);
     const uniqOf = (rs) => [...new Map(rs.map((r) => [r.card.id, r.card])).values()];
-    const uniq = uniqOf(roots.filter((r) => !r.crossRoot));
+    const uniq = uniqOf(roots.filter((r) => !r.crossRoot && keep(r.card)));
     const cross = uniqOf(roots.filter((r) => r.crossRoot));
     if (uniq.length || !cross.length) {
       console.log(`
@@ -16745,7 +16790,7 @@ ${fmt(c)}
     const open2 = cards.filter((c) => !done(c.id) && c.zone === "tasks");
     const blocks = /* @__PURE__ */ new Map();
     for (const c of open2) for (const k of openBlockers(c)) blocks.set(k, (blocks.get(k) ?? 0) + 1);
-    const roots = [...blocks.keys()].map((k) => byId.get(k)).filter((c) => c && openBlockers(c).length === 0).sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0));
+    const roots = [...blocks.keys()].map((k) => byId.get(k)).filter((c) => c && keep(c) && openBlockers(c).length === 0).sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0));
     const cross = [...blocks.keys()].filter((k) => !byId.has(k)).map(outside).sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0));
     if (roots.length === 0 && cross.length === 0) {
       console.log(C.g("\nno root blockers \u2014 nothing on the board is waiting on anything\n"));
@@ -16786,6 +16831,7 @@ ${fmt(c)}
       // an OPEN PROJECT npt/blocked-by holds the LOCAL card, and the sibling is never ranked.
       outside
     );
+    for (const c of cards) if (c.parseError && c.zone !== "archived") omit(c);
     if (q.length === 0) {
       const holdups = new Set(cards.filter((c) => c.zone !== "archived" && !done(c.id)).flatMap(openBlockers));
       const xroots = [...new Set([...holdups].map((k) => byId.has(k) ? null : outside(k).crossRoot))];
@@ -16834,8 +16880,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
         process2.exit(2);
       }
       if (t.parseError) {
-        console.error(`trddgrep: ${c.id} frontmatter does not parse \u2014 ${t.parseError}`);
-        process2.exit(2);
+        exitUnparsed(c, t.parseError);
       }
       const { refValues: refValues2 } = await Promise.resolve().then(() => (init_trdd_vocabulary(), trdd_vocabulary_exports));
       const fm = t.frontmatter ?? {};
@@ -16852,8 +16897,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
       try {
         frontmatter = parseFrontmatterUntyped2(raw, t.filePath);
       } catch (err) {
-        console.error(`trddgrep: ${c.id} frontmatter does not parse \u2014 ${err?.message ?? err}`);
-        process2.exit(2);
+        exitUnparsed(c, err?.message ?? err);
       }
       const asWrittenUnlessLocal = (r) => {
         if (classifyBlockerRef2(r) !== "local") return r;
@@ -16917,7 +16961,7 @@ ${fmt(c)}`);
   case "board": {
     if (porcelain) {
       const zoneRank = (z) => TRDD_ZONES2.indexOf(z);
-      const rows = cards.filter((c) => columnVal === void 0 || c.column === columnVal).sort((a, b) => zoneRank(a.zone) - zoneRank(b.zone) || (a.filePath < b.filePath ? -1 : a.filePath > b.filePath ? 1 : 0));
+      const rows = cards.filter((c) => keep(c) && (columnVal === void 0 || c.column === columnVal)).sort((a, b) => zoneRank(a.zone) - zoneRank(b.zone) || (a.filePath < b.filePath ? -1 : a.filePath > b.filePath ? 1 : 0));
       const shown = limitVal === void 0 ? rows : capped(rows);
       for (const c of shown) console.log(porcelainRow(c));
       if (shown.length < rows.length) console.error(`\u2026 and ${rows.length - shown.length} more (--limit 0 for all)`);
@@ -16927,6 +16971,10 @@ ${fmt(c)}`);
     const grouped = /* @__PURE__ */ new Map();
     for (const c of cards) {
       if (c.zone !== "tasks") continue;
+      if (c.parseError) {
+        omit(c);
+        continue;
+      }
       if (columnVal !== void 0 && c.column !== columnVal) continue;
       if (!grouped.has(c.column)) grouped.set(c.column, []);
       grouped.get(c.column).push(c);
@@ -17657,6 +17705,12 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("    --column, --design-body, --no-index, \u2026) is taken as that flag, and any other is")}
   ${C.d("    refused as an unknown option (exit 2), even one another verb owns (--strict); to")}
   ${C.d('    search for one, write its first dash as a class: trddgrep "[-]-no-bump"')}
+  ${C.d("  \u2026 a card whose frontmatter does not parse (bad YAML, a non-mapping top level, a")}
+  ${C.d("    language fence such as ---js) has no readable row: board, next, search, show, why,")}
+  ${C.d("    unblocks, roots and --porcelain OMIT it from stdout, print every other row, name each")}
+  ${C.d("    omitted card on stderr (file + parse error, one line each) and exit 3 \u2014 a partial")}
+  ${C.d("    answer, never 0, and 3 outranks a search miss (1). lint and validate report it as")}
+  ${C.d("    UNPARSEABLE instead (exit 1). Repair its frontmatter by hand; lint names the parse error")}
 
   ${C.c("trddgrep lint")}             every finding, grouped by rule (errors first)
   ${C.c("trddgrep validate")}         the WRITE GATE \u2014 TAB rows: SEV\u21E5CODE\u21E5id\u21E5path\u21E5msg
@@ -17667,8 +17721,8 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.c("--porcelain")}               machine-readable show, search and the bare board: one record per
   ${C.d("    line, TAB-separated, in this order (additive-only contract): path (absolute)")}
   ${C.d("    \xB7 id \xB7 column \xB7 zone \xB7 title (last \u2014 a rogue tab in it cannot shift fields).")}
-  ${C.d("    No prose on stdout; a capped search says so on stderr. Exit codes unchanged:")}
-  ${C.d("    0 match \xB7 1 none \xB7 2 could-not-run. Bare trddgrep --porcelain lists EVERY card,")}
+  ${C.d("    No prose on stdout; a capped search says so on stderr. Exit codes: 0 match \xB7 1 none \xB7")}
+  ${C.d("    2 could-not-run \xB7 3 partial answer (a card was omitted, see below). Bare trddgrep --porcelain lists EVERY card,")}
   ${C.d("    every zone, sorted by zone then path, uncapped unless --limit is given.")}
   ${C.c("trddgrep show <id> --json")}  the whole card as ONE JSON object, frozen keys: id, path, column,
   ${C.d("    zone, title, frontmatter (untyped: scalars are strings, quotes decoded; sequences arrays; mappings")}
@@ -17786,6 +17840,10 @@ Repair of the mechanically-derivable findings: ${C.c("yarn trdd:fix")}
     }
     const hits = [];
     for (const [c, fullBody] of walkCards()) {
+      if (c.parseError) {
+        omit(c);
+        continue;
+      }
       const body = bodySlice(fullBody);
       if (body === null) continue;
       let score = 0;
@@ -17803,6 +17861,7 @@ Repair of the mechanically-derivable findings: ${C.c("yarn trdd:fix")}
       if (!porcelain) console.log(C.d(`
 no TRDD matches /${pattern}/i
 ${phraseHint}`));
+      if (omitted.size) exitPartial();
       process2.exit(1);
     }
     if (porcelain) {
@@ -17824,6 +17883,7 @@ ${hits.length} match(es) for /${pattern}/i
     console.log();
   }
 }
+if (omitted.size) exitPartial();
 /*! Bundled license information:
 
 is-extendable/index.js:
