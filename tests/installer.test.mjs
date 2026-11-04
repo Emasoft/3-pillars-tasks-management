@@ -529,6 +529,24 @@ test("a gate that cannot be decided tells the USER once per plugin version; an o
   assert.match(o.hookSpecificOutput.additionalContext, /not installed: .*< 3\.9\.0/)
 })
 
+// Round 4 I6: the record of a shown notice must not outlive the undecidable state it announced. list breaks (notice) ->
+// list repaired (a run where the gate could decide) -> list breaks again at the SAME plugin version: the USER must hear
+// it again, or they are left without three rules and without a notice. Repaired two ways: open, and closed by an old janitor.
+test("a gate notice is shown again when the list breaks again at the same plugin version after a run that could decide", () => {
+  const notice = /not installed: prrd-design-rules\.md, trdd-design-tasks\.md, universal-kanban\.md \(.*cannot be told/
+  const list = (home) => path.join(home, ".claude", "plugins", "installed_plugins.json")
+  for (const [label, repair] of [["repaired to no janitor (gate open)", (home) => setJanitor(home, {})], ["repaired to a 3.8.13 janitor (closed, decidable)", (home) => setJanitor(home, { "ai-maestro-janitor@m": [{ scope: "user", version: "3.8.13" }] })]]) {
+    const s = setup()
+    fs.rmSync(list(s.home))
+    assert.match(run(s).systemMessage || "", notice, `${label}: first break`)
+    assert.equal(run(s).systemMessage, undefined, `${label}: told twice while still broken`)
+    repair(s.home)
+    assert.doesNotMatch(run(s).systemMessage || "", /cannot be told/, `${label}: a decidable gate announced an undecidable one`)
+    fs.writeFileSync(list(s.home), "{ not json")
+    assert.match(run(s).systemMessage || "", notice, `${label}: the second break at the same version was not announced`)
+  }
+})
+
 // Round 3 I4: path.resolve("~/d") is <cwd>/~/d; every other use of the DATA dir expands ~ to HOME.
 test("CLAUDE_PLUGIN_DATA=~/d is created under HOME, never as a ~ dir in the cwd", () => {
   const s = setup()

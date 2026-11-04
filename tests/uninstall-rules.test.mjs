@@ -35,8 +35,8 @@ function installed() {
   return { home, data }
 }
 
-function uninstall(home, { data, args = [] } = {}) {
-  const env = { PATH: process.env.PATH, HOME: home }
+function uninstall(home, { data, args = [], env: extra = {} } = {}) {
+  const env = { PATH: process.env.PATH, HOME: home, ...extra }
   if (data) env.CLAUDE_PLUGIN_DATA = data
   return spawnSync(process.execPath, [UNINSTALLER, ...args], { env, encoding: "utf8", timeout: 20000 })
 }
@@ -168,6 +168,35 @@ test("the /3p-uninstall-rules command runs the launcher, not bare node", () => {
 })
 
 
+// Round 4 I7: with the rules gone (or unmarked) nothing names the DATA dir, and a slash command may not see CLAUDE_PLUGIN_DATA,
+// so the references of every <plugin>-<marketplace> dir under <config dir>/plugins/data must be found by the directory
+// alone. The config dir is decided by CLAUDE_CONFIG_DIR: a decoy marked copy under the OTHER config dir, and one in a
+// differently named data dir, must stay.
+test("references are discovered under <config dir>/plugins/data/3-pillars-tasks-management-*, with CLAUDE_CONFIG_DIR set and unset", () => {
+  for (const mode of ["unset", "set"]) {
+    const home = tmp("home")
+    const cfgRel = mode === "set" ? "cfg" : ".claude"
+    const cfg = path.join(home, cfgRel)
+    const instEnv = { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: REPO }
+    if (mode === "set") instEnv.CLAUDE_CONFIG_DIR = "~/cfg"
+    fs.mkdirSync(path.join(cfg, "plugins"), { recursive: true })
+    fs.writeFileSync(path.join(cfg, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: {} }))
+    const data = path.join(cfg, "plugins", "data", "3-pillars-tasks-management-market")
+    const r = spawnSync(process.execPath, [INSTALLER], { env: { ...instEnv, CLAUDE_PLUGIN_DATA: data }, encoding: "utf8", timeout: 20000 })
+    assert.equal(r.status, 0, r.stderr)
+    for (const f of REFS) assert.ok(fs.existsSync(path.join(data, "rules-reference", f)), `${mode}: setup: ${f} not installed`)
+    // decoys: a marked copy in a differently named data dir, and (set mode) one under the default config dir
+    const decoys = [path.join(cfg, "plugins", "data", "other-plugin-market", "rules-reference", REFS[0])]
+    if (mode === "set") decoys.push(path.join(home, ".claude", "plugins", "data", "3-pillars-tasks-management-default", "rules-reference", REFS[0]))
+    for (const d of decoys) { fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(path.join(data, "rules-reference", REFS[0]), d) }
+    for (const f of RULES) fs.writeFileSync(path.join(cfg, "rules", f), "# user\n") // nothing names the data dir any more
+    const u = uninstall(home, { env: mode === "set" ? { CLAUDE_CONFIG_DIR: "~/cfg" } : {} }) // no CLAUDE_PLUGIN_DATA, no --data-dir
+    assert.equal(u.status, 0, u.stdout)
+    for (const f of REFS) assert.ok(!fs.existsSync(path.join(data, "rules-reference", f)), `${mode}: ${f} not discovered under the config dir`)
+    for (const d of decoys) assert.ok(fs.existsSync(d), `${mode}: ${d} was removed`)
+    for (const f of RULES) assert.equal(fs.readFileSync(path.join(cfg, "rules", f), "utf8"), "# user\n", `${mode}: an unmarked file was touched`)
+  }
+})
 // Round 3 I1: an install under CLAUDE_CONFIG_DIR must be found and removed by an uninstall under it, and an uninstall
 // without it must look in <HOME>/.claude only (it leaves the moved copies alone), so the variable is what decides.
 test("the uninstaller reads the rules from CLAUDE_CONFIG_DIR when it is set, else from <HOME>/.claude", () => {

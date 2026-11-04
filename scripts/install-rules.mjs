@@ -441,7 +441,12 @@ function report(results, deferred, gate, refFailed, dataNorm, version, tag) {
   // Round 3 I2: a gate closed because the janitor state cannot be told is a defect (a broken install list, an odd
   // version), so the USER hears once per plugin version that the three rules are missing. A plain old janitor is the
   // expected state during the migration and stays in additionalContext only.
-  if (deferred.length && gate.cannotTell) {
+  // Round 4 I6: the record is dropped on every run where the gate could decide (open, or closed only by an old janitor).
+  // Without it a list that breaks, is repaired and breaks again at the SAME plugin version would find the version
+  // already recorded and stay silent, leaving the USER without three rules and without a notice.
+  if (!gate.cannotTell) {
+    try { fs.unlinkSync(path.join(dataNorm, GATE_NOTICE_NAME)) } catch (e) { if (e.code !== "ENOENT") sys.push(`could not clear ${path.join(dataNorm, GATE_NOTICE_NAME)} (${e.code || e.message}); the next undecidable gate may go unannounced`) }
+  } else if (deferred.length) {
     const n = firstAtVersion(dataNorm, GATE_NOTICE_NAME, version)
     const note = `not installed: ${deferred.join(", ")} (${gate.why})`
     if (n.first) sys.push(n.error ? `${note} (this notice could not be recorded: ${n.error})` : note)

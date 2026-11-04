@@ -7,7 +7,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import os from "node:os"
-import { parseOwnMarker, sha, backupFile, normalize, namedDataDirs, configDir, NEVER } from "./install-rules.mjs"
+import { PLUGIN, parseOwnMarker, sha, backupFile, normalize, namedDataDirs, configDir, NEVER } from "./install-rules.mjs"
 
 function markedFiles(dir) {
   let names = []
@@ -35,6 +35,15 @@ export function uninstall(env = process.env, argv = []) {
   for (let i = 0; i < argv.length; i++) if (argv[i] === "--data-dir" && argv[i + 1]) dataDirs.add(normalize(argv[++i], home))
   if (String(env.CLAUDE_PLUGIN_DATA || "").trim()) dataDirs.add(normalize(env.CLAUDE_PLUGIN_DATA.trim(), home))
   for (const r of rules) for (const d of namedDataDirs(r.own.body.toString("utf8"))) dataDirs.add(normalize(d, home))
+  // Round 4 I7: the marketplace DATA dir is <config dir>/plugins/data/<plugin>-<marketplace>. When the rules are already
+  // gone or edited back to unmarked files nothing names it, and a slash command may not see CLAUDE_PLUGIN_DATA, so its
+  // references would stay behind; look in the place Claude Code puts every install of this plugin.
+  const dataRoot = path.join(configDir(env, home), "plugins", "data")
+  let found = []
+  try { found = fs.readdirSync(dataRoot, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith(`${PLUGIN}-`)) } catch (e) {
+    if (e.code !== "ENOENT") { failed++; lines.push(`could not list ${dataRoot} (${e.code || e.message}); references there were not looked for`) }
+  }
+  for (const e of found) dataDirs.add(normalize(path.join(dataRoot, e.name), home))
   const refs = [...dataDirs].flatMap((d) => markedFiles(path.join(d, "rules-reference")))
   // Rules before references, so no rule is left pointing at an absent reference.
   for (const { file, buf, own } of [...rules, ...refs]) {

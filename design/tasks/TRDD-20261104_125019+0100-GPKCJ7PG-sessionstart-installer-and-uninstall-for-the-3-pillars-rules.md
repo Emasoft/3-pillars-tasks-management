@@ -4,7 +4,7 @@ title: SessionStart installer and uninstall for the 3-pillars rules
 column: dev
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-11-04T13:57:03+0100
+updated: 2026-11-04T14:09:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -54,3 +54,9 @@ parent-trdd: 53GAE0MO
 - [x] I4 The DATA dir is created at the same expanded and resolved path every other use reads, never path.resolve of a string starting with ~; test CLAUDE_PLUGIN_DATA=~/d under a temp HOME lands at <HOME>/d with no ~ directory in the cwd
 - [x] I5 Test only: a leftover 0.1.0 lock DIRECTORY at the lock path is judged by age (old broken, fresh skips), the install never throws, the JSON is valid
 Rejected, no change: the outside model's suggestion that a missing rules/known-janitor-bodies.json become an empty map. The file ships with the plugin, so its absence is a packaging error, and main() already reports it to the USER as a systemMessage; no fallback (fail fast).
+
+## Round 4 (after review of 301ec14)
+
+- [x] I6 The undecidable-gate notice record (GATE_NOTICE_NAME in the DATA dir, written by firstAtVersion) is removed on every run where the gate could decide (open, or closed only because the janitor is < 3.9.0), so: list breaks (notice shown) -> list repaired -> list breaks again at the SAME plugin version shows the notice again; test that exact sequence
+- [x] I7 uninstall also discovers DATA dirs at <configDir(env, home)>/plugins/data/3-pillars-tasks-management-* (any marketplace suffix), so references are removed even when no installed rule names its DATA dir and neither --data-dir nor CLAUDE_PLUGIN_DATA is given; test with CLAUDE_CONFIG_DIR set and unset
+- [x] I8 Plan section 4: the rules dir and installed_plugins.json are read under CLAUDE_CONFIG_DIR when set (else ~/.claude), and a gate that cannot decide (unreadable list, non-semver version) tells the USER once per plugin version, re-armed whenever the gate could decide
