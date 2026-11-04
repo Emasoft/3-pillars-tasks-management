@@ -4,7 +4,7 @@ title: prrdgrep appends a new rule into the last rule instead of creating a new 
 column: testing
 status: tasked
 created: 2026-11-03T23:02:46+0100
-updated: 2026-11-03T23:33:49+0100
+updated: 2026-11-04T02:48:47+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T23:02:46+0100
-implementation-commits: [1fa9a2a]
+implementation-commits: [1fa9a2a, 6a2cd2c]
 ---
 
 # prrdgrep appends a new rule into the last rule instead of creating a new rule
@@ -47,6 +47,8 @@ USER 2026-11-03, verbatim: "you should also improve the prrdgrep tools, since it
 Read-only investigation dispatched 2026-11-03 (reproduce, locate, propose the two commands); its report: reports_dev/smart-worker/<timestamp>-prrdgrep-add-rule.md. The code change starts after the GCHCG10O commit (both rebuild dist and run the full suite).
 Decided 2026-11-03 under the USER directive "fix all the tools issues.": add is the create verb and edit is modify-only. The rule span (continuation lines, edit --at-line confined to the record) is split out to TRDD-FVOUTRK6: it changes the shared record model used by show, search, lint and specgrep, and the grammar may belong to the 3-pillars spec owner. Open for the USER: a durable never-reuse guarantee after the highest-numbered rule is deleted (needs a high-water mark).
 - [ ] add is in help and the README, and works when the tier section runs to end of file and on a PRRD with no rules
+6a2cd2c (2026-11-04): add at end of file, on a PRRD with no rules and with no tier heading (the heading comes from init's shared constant) was measured as already working since 1fa9a2a plus the init commits 07a2d6f, 2a803bc and 60f5500, and is now pinned by 4 tests with mutations (reports_dev/smart-worker/20261104_024724+0100-qc1cpvq5-add-eof.md). Only the README part of this box is open, waiting for TRDD-M6CXTR4L.
+Review of 6a2cd2c: 3 mutations for 4 tests; the second prose-only case (GOLDEN heading) shares the SILVER code path and has no mutation of its own. The more-than-one-PRRD refusal disappeared with the init commits (07a2d6f, 2a803bc, 60f5500), not with 6a2cd2c.
 - [x] edit refuses a newline in --expect or --replace (exit 2, file unchanged), and its bump refusal names add for a new rule
 - [~] a continuation-line change needs a version bump, and edit --at-line outside the record span is refused: moved to TRDD-FVOUTRK6
 - [x] a golden rule change through edit needs --user (measure first)
@@ -54,6 +56,7 @@ Decided 2026-11-03 under the USER directive "fix all the tools issues.": add is 
 - [x] a promote or demote (letter-only flip) still passes without a version bump and needs --user in both directions
 - [x] measure whether this plugin prrdgrep refuses add or edit outside the ai-maestro checkout (a write gate); if it does, record it on TRDD-H4MWHRP0
 1fa9a2a (2026-11-03): help lists add; README waits for TRDD-M6CXTR4L (there is no README). No write gate in this repo: src/lib/pillar/cli.ts:297-301 records its removal by USER ruling TRDD-7KY62GNB (worker read). add now refuses when the corpus holds more than one PRRD document. 155/155 tests, type-check 27 baseline (orchestrator run).
+Superseded 2026-11-04 (measured with 6a2cd2c): add no longer counts PRRD documents; it targets <root>/PRRD.md by name, and isDocument accepts only PRRD_DOCUMENT_NAME, so a corpus holds at most one.
 Review of 1fa9a2a (2026-11-03): the golden --user check on edit is a deliberate behaviour change beyond the reported bug; inside the ai-maestro harness golden authority is relayed through $AID_AUTH, so the supervisor must reconcile it when mirroring. Follow-ups (one document by name, max number from records, fence-aware section ends, shared lock, shared tier headings) ride with the H4MWHRP0 init change.
 
 ## Finding
