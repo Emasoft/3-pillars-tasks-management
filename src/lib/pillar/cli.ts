@@ -926,6 +926,8 @@ ${kind.name === 'prrd' ? `
   ${C.c(`${t} env`)}                  which corpus this is, and why
   ${C.d('  --design-dir <p>       point at another project')}
   ${C.d('  --limit N              cap list/search output (0 = no limit)')}
+  ${C.c(`${t} --version`)}            prints 3-pillars-tasks-management <version>; it must be the only
+  ${C.d('  argument: next to any other it is an unknown option (exit 2)')}
 
 ${C.d('exit: 0 answered · 1 nothing matched · 2 could not run (a stale edit prints STALE —')}
 ${C.d('      re-read and retry; an illegal edit prints BLOCKED — retrying refuses identically)')}

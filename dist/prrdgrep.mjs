@@ -4195,7 +4195,8 @@ function parseFrontmatter(raw, filePath) {
     const eol = text.search(/\r?\n/);
     const rest = text.slice(3, eol < 0 ? void 0 : eol).replace(/[ \t\r]+$/, "");
     if (rest !== "") {
-      throw new Error(`frontmatter fence names a language (${rest.trim()}); only a bare --- is allowed \u2014 ${filePath}`);
+      const language = rest.replace(new RegExp("\\p{Cc}", "gu"), "").trim();
+      throw new Error(`frontmatter fence names a language (${language}); only a bare --- is allowed \u2014 ${filePath}`);
     }
   }
   const parsed = (0, import_gray_matter.default)(raw, MATTER_OPTIONS);
@@ -5817,6 +5818,8 @@ ${kind.name === "prrd" ? `
   ${C.c(`${t} env`)}                  which corpus this is, and why
   ${C.d("  --design-dir <p>       point at another project")}
   ${C.d("  --limit N              cap list/search output (0 = no limit)")}
+  ${C.c(`${t} --version`)}            prints 3-pillars-tasks-management <version>; it must be the only
+  ${C.d("  argument: next to any other it is an unknown option (exit 2)")}
 
 ${C.d("exit: 0 answered \xB7 1 nothing matched \xB7 2 could not run (a stale edit prints STALE \u2014")}
 ${C.d("      re-read and retry; an illegal edit prints BLOCKED \u2014 retrying refuses identically)")}

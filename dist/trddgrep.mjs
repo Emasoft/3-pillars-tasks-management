@@ -3727,7 +3727,8 @@ function parseFrontmatter(raw, filePath) {
     const eol = text.search(/\r?\n/);
     const rest2 = text.slice(3, eol < 0 ? void 0 : eol).replace(/[ \t\r]+$/, "");
     if (rest2 !== "") {
-      throw new Error(`frontmatter fence names a language (${rest2.trim()}); only a bare --- is allowed \u2014 ${filePath}`);
+      const language = rest2.replace(new RegExp("\\p{Cc}", "gu"), "").trim();
+      throw new Error(`frontmatter fence names a language (${language}); only a bare --- is allowed \u2014 ${filePath}`);
     }
   }
   const parsed = (0, import_gray_matter.default)(raw, MATTER_OPTIONS);
@@ -5432,6 +5433,7 @@ __export(trdd_store_exports, {
   findTrdd: () => findTrdd,
   findTrddAcrossRoots: () => findTrddAcrossRoots,
   findTrddInSibling: () => findTrddInSibling,
+  frontmatterAsWritten: () => frontmatterAsWritten,
   isoLocal: () => isoLocal,
   listTrddFiles: () => listTrddFiles,
   migrateLegacyApprovalTier: () => migrateLegacyApprovalTier,
@@ -5473,6 +5475,29 @@ function toIsoOrNull(v) {
   if (v instanceof Date) return v.toISOString();
   if (typeof v === "string") return v;
   return null;
+}
+function frontmatterAsWritten(raw) {
+  const lines = (raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw).split(/\r?\n/);
+  const out = /* @__PURE__ */ Object.create(null);
+  if (lines[0]?.trimEnd() !== "---") return out;
+  let key = null;
+  for (const line of lines.slice(1)) {
+    if (line.trimEnd() === "---") break;
+    const text = line.trim();
+    if (text === "") continue;
+    const indented = /^[ \t]/.test(line) || text.startsWith("- ") || text === "-";
+    if (indented) {
+      if (key !== null) out[key] = out[key] === "" ? text : `${out[key]}
+${text}`;
+      continue;
+    }
+    if (text.startsWith("#")) continue;
+    const m = /^([^\s:#][^:]*?)[ \t]*:(?=[ \t]|$)(.*)$/.exec(line);
+    if (!m) continue;
+    key = m[1];
+    out[key] = m[2].trim();
+  }
+  return out;
 }
 function listTrddFiles(designDir2, zone) {
   return listDocuments(designDir2, TRDD_KIND, zone);
@@ -10036,6 +10061,8 @@ ${kind.name === "prrd" ? `
   ${C2.c(`${t} env`)}                  which corpus this is, and why
   ${C2.d("  --design-dir <p>       point at another project")}
   ${C2.d("  --limit N              cap list/search output (0 = no limit)")}
+  ${C2.c(`${t} --version`)}            prints 3-pillars-tasks-management <version>; it must be the only
+  ${C2.d("  argument: next to any other it is an unknown option (exit 2)")}
 
 ${C2.d("exit: 0 answered \xB7 1 nothing matched \xB7 2 could not run (a stale edit prints STALE \u2014")}
 ${C2.d("      re-read and retry; an illegal edit prints BLOCKED \u2014 retrying refuses identically)")}
@@ -16108,8 +16135,8 @@ var init_trdd_verb_decision = __esm({
 import fs28 from "fs";
 import path32 from "path";
 import process2 from "process";
-var { TRDD_ZONES: TRDD_ZONES2, listTrddFiles: listTrddFiles2, parseTrddFile: parseTrddFile2, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2, findTrddInSibling: findTrddInSibling2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
-var { SHIPPED: SHIPPED2, normalizeTrddRef: normalizeTrddRef2, localRefList: localRefList2, normalizePriority: normalizePriority2, comparePriority: comparePriority2, BLOCKER_FIELDS: BLOCKER_FIELDS2, classifyBlockerRef: classifyBlockerRef2, refList: refList2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
+var { TRDD_ZONES: TRDD_ZONES2, listTrddFiles: listTrddFiles2, parseTrddFile: parseTrddFile2, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2, findTrddInSibling: findTrddInSibling2, frontmatterAsWritten: frontmatterAsWritten2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+var { SHIPPED: SHIPPED2, normalizeTrddRef: normalizeTrddRef2, localRefList: localRefList2, normalizePriority: normalizePriority2, comparePriority: comparePriority2, BLOCKER_FIELDS: BLOCKER_FIELDS2, classifyBlockerRef: classifyBlockerRef2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
 var { readyQueueFrom: readyQueueFrom2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
 var { findDesignRoot: findDesignRoot2 } = await Promise.resolve().then(() => (init_design_root(), design_root_exports));
 var C = {
@@ -16760,16 +16787,25 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
       const { refValues: refValues2 } = await Promise.resolve().then(() => (init_trdd_vocabulary(), trdd_vocabulary_exports));
       const fm = t.frontmatter ?? {};
       const state2 = stateMatch(t.body ?? "");
+      let raw;
+      try {
+        raw = fs28.readFileSync(t.filePath, "utf8");
+      } catch (err) {
+        if (err?.code !== "ENOENT") throw err;
+        console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) \u2014 re-run`);
+        process2.exit(2);
+      }
+      const asWrittenUnlessLocal = (r) => classifyBlockerRef2(r) === "local" ? normalizeTrddRef2(r) : r;
       console.log(JSON.stringify({
         id: c.id,
         path: path32.resolve(c.filePath),
         column: c.column,
         zone: c.zone,
         title: c.title,
-        frontmatter: fm,
-        "blocked-by": refValues2(fm["blocked-by"]).map((r) => classifyBlockerRef2(r) === "local" ? normalizeTrddRef2(r) : r),
-        npt: refList2(fm.npt),
-        eht: refList2(fm.eht),
+        frontmatter: frontmatterAsWritten2(raw),
+        "blocked-by": refValues2(fm["blocked-by"]).map(asWrittenUnlessLocal),
+        npt: refValues2(fm.npt).map(asWrittenUnlessLocal),
+        eht: refValues2(fm.eht).map(asWrittenUnlessLocal),
         "implementation-commits": refValues2(fm["implementation-commits"]),
         state: state2 ? state2[1].trim() : null
       }));
@@ -17571,8 +17607,10 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("    0 match \xB7 1 none \xB7 2 could-not-run. Bare trddgrep --porcelain lists EVERY card,")}
   ${C.d("    every zone, sorted by zone then path, uncapped unless --limit is given.")}
   ${C.c("trddgrep show <id> --json")}  the whole card as ONE JSON object, frozen keys: id, path, column,
-  ${C.d("    zone, title, frontmatter, blocked-by, npt, eht, implementation-commits, state (or null)")}
-  ${C.c("trddgrep --version")}        prints 3-pillars-tasks-management <version> (prrdgrep, specgrep too)
+  ${C.d("    zone, title, frontmatter (every value as written, a string), blocked-by, npt, eht,")}
+  ${C.d("    implementation-commits, state (or null)")}
+  ${C.c("trddgrep --version")}        prints 3-pillars-tasks-management <version> (prrdgrep, specgrep too);
+  ${C.d("    --version must be the only argument: next to any other it is an unknown option (exit 2)")}
   ${C.c("trddgrep fix")}              write the mechanically-derivable repairs (--dry-run first)
 
   ${C.c("trddgrep new --title T --task-type X")}   mint a card with EVERY mandatory field

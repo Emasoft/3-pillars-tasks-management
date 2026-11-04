@@ -20,7 +20,8 @@ const MARK = ['NOEXEC', 'PROBE', 'FIRED'].join('_')
 // The payload as JS source: the marker is assembled by join, so the literal MARK string is never in the file.
 const SAY = "process.stdout.write(['NOEXEC','PROBE','FIRED'].join('_')+'\\n'), process.stderr.write(['NOEXEC','PROBE','FIRED'].join('_')+'\\n')"
 // [label, opening fence line, the language the refusal must name]
-const FENCES = [['js', '---js', 'js'], ['space-js', '--- js', 'js'], ['javascript', '---javascript', 'javascript'], ['coffee', '---coffee', 'coffee'], ['bom-js', '\uFEFF---js', 'js']]
+// ctrl-js (TRDD-7UVVT1Q8): a control character after the language is stripped from the language the refusal echoes.
+const FENCES = [['js', '---js', 'js'], ['space-js', '--- js', 'js'], ['javascript', '---javascript', 'javascript'], ['coffee', '---coffee', 'coffee'], ['bom-js', '\uFEFF---js', 'js'], ['ctrl-js', '---js\x07', 'js']]
 const ZONES = [['tasks', 'T'], ['proposals', 'P'], ['archived', 'A']]
 let T, DD, BAD
 
@@ -115,4 +116,30 @@ test('specgrep never executes a ---js spec', () => {
   for (const args of [[], ['lint']]) assertNoExec(run('specgrep', args), `specgrep ${args.join(' ')}`)
   const r = run('specgrep', ['lint'])
   assert.ok((r.stdout + r.stderr).includes('s.md') && (r.stdout + r.stderr).includes('frontmatter fence names a language (js)'), r.stdout + r.stderr)
+})
+
+// TRDD-7UVVT1Q8: the write path refuses non-YAML frontmatter fences too. `set <id> title x` on such a card must exit
+// non-zero, evaluate nothing and leave the file byte-identical.
+for (const [mode, extra] of [["with the index", []], ["--no-index", ["--no-index"]]]) {
+  test(`trddgrep set <id> title x refuses a non-YAML frontmatter fence and writes nothing (${mode})`, () => {
+    for (const b of BAD) {
+      const before = fs.readFileSync(b.file)
+      const r = run("trddgrep", ["set", b.id, "title", "x", ...extra])
+      assertNoExec(r, `set ${b.id}`)
+      assert.notEqual(r.status, 0, `set ${b.id} exited 0\n${r.stdout}${r.stderr}`)
+      assert.ok(fs.readFileSync(b.file).equals(before), `set ${b.id} changed ${b.file}`)
+    }
+  })
+}
+
+test("prrdgrep show <id> on a PRRD with a non-YAML frontmatter fence runs nothing and names the file", () => {
+  const prrd = path.join(DD, "requirements", "PRRD.md")
+  const before = fs.readFileSync(prrd)
+  for (const id of ["G1.1"]) {
+    const r = run("prrdgrep", ["show", id])
+    assertNoExec(r, `prrdgrep show ${id}`)
+    // prrdgrep show answers a rule from the raw text and exits 0 (measured); the guarantee is that nothing runs.
+    assert.ok((r.stdout + r.stderr).includes("PRRD.md"), `prrdgrep show ${id} does not name PRRD.md\n${r.stdout}${r.stderr}`)
+  }
+  assert.ok(fs.readFileSync(prrd).equals(before), "prrdgrep show changed PRRD.md")
 })

@@ -99,8 +99,10 @@ test("show --json: one object with the frozen key set; refs, SHAs, raw frontmatt
   assert.equal(o.zone, "tasks")
   assert.equal(o.title, "probe JSON0001")
   assert.equal(o.frontmatter.created, "2026-11-04T10:00:00+0100", "a timestamp stays the literal string")
-  assert.equal(o.frontmatter["ticket-dedupe-key"], "abc:123  x")
-  assert.deepEqual(o.frontmatter["ticket-evidence"], ["a.log", "b c"])
+  // As written (TRDD-7UVVT1Q8): quotes kept, a flow list stays its text, trailing spaces trimmed.
+  assert.equal(o.frontmatter["ticket-dedupe-key"], "\"abc:123  x\"")
+  assert.equal(o.frontmatter["ticket-evidence"], "[a.log, \"b c\"]")
+  assert.equal(o.frontmatter["ticket-severity"], "HIGH")
   assert.deepEqual(o["blocked-by"], ["DEPS0001", "gh:Emasoft/x#9"])
   assert.deepEqual(o.npt, [])
   assert.deepEqual(o.eht, [])
@@ -113,6 +115,31 @@ test("show --json: one object with the frozen key set; refs, SHAs, raw frontmatt
     assert.equal(bad.status, 2, `${args.join(" ")}: ${bad.stdout}${bad.stderr}`)
     assert.equal(bad.stdout, "", args.join(" "))
   }
+})
+
+// TRDD-7UVVT1Q8: `frontmatter` carries every top-level value AS WRITTEN (the text after `key:` trimmed, quotes kept, an
+// indented continuation block joined with "\n"), never the YAML-typed value: no number, no Date, no array. npt and
+// eht keep a non-local ref (gh:, cross-project, decision:) as written, exactly like blocked-by.
+test("show --json: frontmatter values as written, never YAML-typed; npt and eht keep non-local refs as written", () => {
+  const f = put("tasks", "RAWV0001", {
+    extra: ["priority: 1", "review-after: 2026-12-01", "ticket-number: 12345678", "ticket-notes:", "  - first", "  - second: with colon"],
+  })
+  fs.writeFileSync(f, fs.readFileSync(f, "utf8")
+    .replace("npt: []", "npt: [TRDD-deps0001, gh:Emasoft/x#9]")
+    .replace("eht: []", "eht: [gh:Emasoft/y#3, other-project:TRDD-ABCD1234]"))
+  const r = cli(["show", "RAWV0001", "--json"])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const o = JSON.parse(r.stdout)
+  const fm = o.frontmatter
+  assert.equal(fm.priority, "1")
+  assert.equal(fm["review-after"], "2026-12-01")
+  assert.equal(fm["ticket-number"], "12345678")
+  assert.equal(fm.created, "2026-11-04T10:00:00+0100")
+  assert.equal(fm["ticket-notes"], "- first\n- second: with colon")
+  assert.equal(fm.npt, "[TRDD-deps0001, gh:Emasoft/x#9]")
+  for (const [k, v] of Object.entries(fm)) assert.equal(typeof v, "string", `${k} is ${typeof v}`)
+  assert.deepEqual(o.npt, ["DEPS0001", "gh:Emasoft/x#9"])
+  assert.deepEqual(o.eht, ["gh:Emasoft/y#3", "other-project:TRDD-ABCD1234"])
 })
 
 /** The ticket-* lines of a file, in file order — the bytes that must survive. */

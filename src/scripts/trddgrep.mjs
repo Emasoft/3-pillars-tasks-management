@@ -47,9 +47,9 @@ import fs from 'fs'
 import path from 'path'
 import process from 'process'
 
-const { TRDD_ZONES, listTrddFiles, parseTrddFile, assertDesignDir, STATE_HEADING_SOURCE, findTrddInSibling } =
+const { TRDD_ZONES, listTrddFiles, parseTrddFile, assertDesignDir, STATE_HEADING_SOURCE, findTrddInSibling, frontmatterAsWritten } =
   await import('../lib/trdd-store.ts')
-const { SHIPPED, normalizeTrddRef, localRefList, normalizePriority, comparePriority, BLOCKER_FIELDS, classifyBlockerRef, refList } =
+const { SHIPPED, normalizeTrddRef, localRefList, normalizePriority, comparePriority, BLOCKER_FIELDS, classifyBlockerRef } =
   await import('../lib/trdd-graph.ts')
 const { readyQueueFrom } = await import('../lib/trdd-doctor.ts')
 const { findDesignRoot } = await import('../lib/pillar/design-root.ts')
@@ -1082,10 +1082,10 @@ switch (cmd) {
     if (json) {
       // `show <id> --json` — ONE JSON object, a frozen machine contract the janitor reads instead of its own card parser
       // (TRDD-E5TV4T47). The key set is the contract (additive-only), pinned by tests/janitor-contracts.test.mjs:
-      // id, path (absolute), column, zone, title, frontmatter (every key as parsed), the derived ref arrays, and the WHOLE
-      // STATE block (never the 30-line slice the human view prints) or null. The ref arrays: `blocked-by` keeps file
-      // order, a local ref normalized to its 8-char id and a non-local one (gh:, cross-project, decision:) as written;
-      // `npt`/`eht` are the normalized ids `refList` reads; `implementation-commits` are SHAs, so they are only
+      // id, path (absolute), column, zone, title, frontmatter (every top-level value AS WRITTEN, a string), the derived ref
+      // arrays, and the WHOLE STATE block (never the 30-line slice the human view prints) or null. The ref arrays: `blocked-by`,
+      // `npt` and `eht` keep file order, a local ref normalized to its 8-char id and a non-local one (gh:, cross-project,
+      // decision:) as written (TRDD-7UVVT1Q8); `implementation-commits` are SHAs, so they are only
       // trimmed — refList would upcase them and cut them to 8 characters.
       const t = parseTrddFile(c.filePath, c.zone)
       if (!t) {
@@ -1099,16 +1099,29 @@ switch (cmd) {
       const { refValues } = await import('../lib/trdd-vocabulary.ts')
       const fm = t.frontmatter ?? {}
       const state = stateMatch(t.body ?? '')
+      // `frontmatter` is the text AS WRITTEN, never the YAML-typed value (TRDD-7UVVT1Q8): js-yaml turned `priority: 1`
+      // into a number and a date-shaped value into a Date. The ONE file is re-read here because PillarDocument keeps no raw
+      // text on purpose (retaining it per document was the 10^5 memory incident, lib/pillar/store.ts).
+      let raw
+      try {
+        raw = fs.readFileSync(t.filePath, 'utf8')
+      } catch (err) {
+        if (err?.code !== 'ENOENT') throw err
+        console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) — re-run`)
+        process.exit(2)
+      }
+      // The ref arrays still read the PARSED value (a flow list is a list there); a non-local ref stays as written.
+      const asWrittenUnlessLocal = (r) => (classifyBlockerRef(r) === 'local' ? normalizeTrddRef(r) : r)
       console.log(JSON.stringify({
         id: c.id,
         path: path.resolve(c.filePath),
         column: c.column,
         zone: c.zone,
         title: c.title,
-        frontmatter: fm,
-        'blocked-by': refValues(fm['blocked-by']).map((r) => (classifyBlockerRef(r) === 'local' ? normalizeTrddRef(r) : r)),
-        npt: refList(fm.npt),
-        eht: refList(fm.eht),
+        frontmatter: frontmatterAsWritten(raw),
+        'blocked-by': refValues(fm['blocked-by']).map(asWrittenUnlessLocal),
+        npt: refValues(fm.npt).map(asWrittenUnlessLocal),
+        eht: refValues(fm.eht).map(asWrittenUnlessLocal),
         'implementation-commits': refValues(fm['implementation-commits']),
         state: state ? state[1].trim() : null,
       }))
@@ -2142,8 +2155,10 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('    0 match · 1 none · 2 could-not-run. Bare trddgrep --porcelain lists EVERY card,')}
   ${C.d('    every zone, sorted by zone then path, uncapped unless --limit is given.')}
   ${C.c('trddgrep show <id> --json')}  the whole card as ONE JSON object, frozen keys: id, path, column,
-  ${C.d('    zone, title, frontmatter, blocked-by, npt, eht, implementation-commits, state (or null)')}
-  ${C.c('trddgrep --version')}        prints 3-pillars-tasks-management <version> (prrdgrep, specgrep too)
+  ${C.d('    zone, title, frontmatter (every value as written, a string), blocked-by, npt, eht,')}
+  ${C.d('    implementation-commits, state (or null)')}
+  ${C.c('trddgrep --version')}        prints 3-pillars-tasks-management <version> (prrdgrep, specgrep too);
+  ${C.d('    --version must be the only argument: next to any other it is an unknown option (exit 2)')}
   ${C.c('trddgrep fix')}              write the mechanically-derivable repairs (--dry-run first)
 
   ${C.c('trddgrep new --title T --task-type X')}   mint a card with EVERY mandatory field

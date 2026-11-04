@@ -87,7 +87,10 @@ export function parseFrontmatter(raw: string, filePath: string): { data: Record<
       // Language FIRST, path last: `trddgrep lint` clips a grouped message at 150 chars, and a long
       // absolute path in front would clip the language away. The path stays in the message because
       // `show <id> --json` prints only the id plus this text.
-      throw new Error(`frontmatter fence names a language (${rest.trim()}); only a bare --- is allowed — ${filePath}`)
+      // Control characters (\p{Cc}) are stripped from the echoed language BEFORE the trim (TRDD-7UVVT1Q8): the message reaches
+      // terminals and JSON consumers, and a raw ESC or BEL in it would be interpreted there instead of printed.
+      const language = rest.replace(/\p{Cc}/gu, '').trim()
+      throw new Error(`frontmatter fence names a language (${language}); only a bare --- is allowed — ${filePath}`)
     }
   }
   const parsed = matter(raw, MATTER_OPTIONS)
