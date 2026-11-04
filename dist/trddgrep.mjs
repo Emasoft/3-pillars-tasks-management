@@ -16165,22 +16165,24 @@ var KNOWN_FLAGS = /* @__PURE__ */ new Set([
   "--no-design-body",
   // a function of which filter ran first
   "--help",
-  // `trddgrep --help` itself (this scan includes argv[0]); after any verb a --help is that verb's to refuse or, on a strict verb, print usage (TRDD-YTMZIMXM)
+  // `trddgrep --help` itself (this scan includes argv[0]); after any verb a --help is that verb's to refuse or, on a mutating verb, print usage (TRDD-YTMZIMXM)
   "-h"
   // INERT: this scan tests only `--` tokens, so -h never reaches it; listed for symmetry only (TRDD-YTMZIMXM)
 ]);
 var STRICT_PARSE_VERBS = /* @__PURE__ */ new Set(["edit", "new", "move", "set", "append", "check-box", "archive"]);
-var STRICT_VERB_USAGE = /* @__PURE__ */ new Map([
+var WRITE_VERB_USAGE = /* @__PURE__ */ new Map([
   ["edit", "trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]"],
-  ["new", "trddgrep new --title T --task-type X [--author W] [--assignee W] [--min-approval none|orchestrator|chief-of-staff|manager|user] [--authority W] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT]"],
+  ["new", "trddgrep new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval none|orchestrator|chief-of-staff|manager|user] [--authority W] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT]"],
   ["move", "trddgrep move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker]"],
   ["set", "trddgrep set <id> <field> <value> [--no-bump]"],
   ["append", 'trddgrep append <id> "## Approval log" "<text>" [--create] [--no-bump]'],
   ["check-box", "trddgrep check-box <id> <1-based box number> [--uncheck] [--no-bump]"],
-  ["archive", "trddgrep archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker]"]
+  ["archive", "trddgrep archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker]"],
+  ["fix", "trddgrep fix <id> [--dry-run]  or  trddgrep fix --path <file> [--dry-run]"],
+  ["index-verify", "trddgrep index-verify [--all] [--repair] [--take-over-foreign]"]
 ]);
-if (STRICT_PARSE_VERBS.has(cmd) && (argv[1] === "--help" || argv[1] === "-h")) {
-  console.log(`usage: ${STRICT_VERB_USAGE.get(cmd)}`);
+if (WRITE_VERB_USAGE.has(cmd) && (argv[1] === "--help" || argv[1] === "-h")) {
+  console.log(`usage: ${WRITE_VERB_USAGE.get(cmd)}`);
   process2.exit(0);
 }
 if (!STRICT_PARSE_VERBS.has(cmd)) {
@@ -16229,7 +16231,8 @@ if (NO_POSITIONAL_VERBS.has(cmd)) {
   parseVerbArgs(cmd, argv.slice(1), {
     switches,
     positionals: [],
-    usage: `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join("")}`
+    // A mutating verb reads its line from WRITE_VERB_USAGE, so its --help and its refusal agree (TRDD-YTMZIMXM).
+    usage: WRITE_VERB_USAGE.get(cmd) ?? `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join("")}`
   });
 }
 var DEFAULT_LIMIT = 20;
@@ -16350,7 +16353,8 @@ if (cmd === "fix") {
   const fx = parseVerbArgs("fix", argv.slice(1), {
     switches: ["--dry-run"],
     positionals: pathVal ? [] : ["<id>"],
-    usage: "trddgrep fix <id> [--dry-run]  or  trddgrep fix --path <file> [--dry-run]"
+    usage: WRITE_VERB_USAGE.get("fix")
+    // the line `fix --help` prints (TRDD-YTMZIMXM)
   });
   const [fixId] = fx.positionals;
   const { fixCorpus: fixCorpus2, lintCorpus: lintCorpus2, loadCorpus: loadCorpus2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
@@ -16947,7 +16951,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const ev = parseVerbArgs("edit", editRest, {
       switches: ["--no-bump"],
       positionals: ["<id>"],
-      usage: STRICT_VERB_USAGE.get("edit")
+      usage: WRITE_VERB_USAGE.get("edit")
     });
     const [editId] = ev.positionals;
     const { updatedBumpEdits: updatedBumpEdits2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
@@ -17070,7 +17074,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const st = parseVerbArgs("set", argv.slice(1), {
       switches: ["--no-bump"],
       positionals: ["<id>", "<field>", "<value>"],
-      usage: STRICT_VERB_USAGE.get("set"),
+      usage: WRITE_VERB_USAGE.get("set"),
       strictFlags: false
     });
     const [setId, field, value] = st.positionals;
@@ -17112,7 +17116,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const ap = parseVerbArgs("append", argv.slice(1), {
       switches: ["--no-bump", "--create"],
       positionals: ["<id>", "<heading>", "<line>"],
-      usage: STRICT_VERB_USAGE.get("append"),
+      usage: WRITE_VERB_USAGE.get("append"),
       strictFlags: false
     });
     const [aId, heading, text] = ap.positionals;
@@ -17133,7 +17137,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const cb = parseVerbArgs("check-box", argv.slice(1), {
       switches: ["--uncheck", "--no-bump"],
       positionals: ["<id>", "<box number>"],
-      usage: STRICT_VERB_USAGE.get("check-box"),
+      usage: WRITE_VERB_USAGE.get("check-box"),
       strictFlags: false
     });
     const [bId, bOrdinal] = cb.positionals;
@@ -17171,7 +17175,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       switches: ["--clear-blocker"],
       valued: ["--approver", "--reason", "--superseded-by"],
       positionals: ["<id>", "<column>"],
-      usage: STRICT_VERB_USAGE.get("move")
+      usage: WRITE_VERB_USAGE.get("move")
     });
     const [mvId, targetColumn] = mv.positionals;
     const approver = mv.values["--approver"];
@@ -17263,7 +17267,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       switches: ["--clear-blocker"],
       valued: ["--approver", "--as", "--reason", "--superseded-by"],
       positionals: ["<TRDD-ID | file path>"],
-      usage: STRICT_VERB_USAGE.get("archive")
+      usage: WRITE_VERB_USAGE.get("archive")
     });
     const [target] = ar.positionals;
     const clearBlocker = ar.switches.has("--clear-blocker");
@@ -17409,7 +17413,9 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.c("trddgrep <pattern>")}        ranked search over title, labels, id, body
   ${C.d("  \u2026 several words are matched as ONE phrase, in order, joined by a single space")}
   ${C.d('    (the same join prrdgrep and specgrep use): trddgrep a b = trddgrep "a b"')}
-  ${C.d("  \u2026 a word starting with -- is refused as an unknown option (exit 2), never searched; to")}
+  ${C.d("  \u2026 a word starting with -- is never searched: a global flag (--porcelain, --limit,")}
+  ${C.d("    --column, --design-body, --no-index, \u2026) is taken as that flag, and any other is")}
+  ${C.d("    refused as an unknown option (exit 2), even one another verb owns (--strict); to")}
   ${C.d('    search for one, write its first dash as a class: trddgrep "[-]-no-bump"')}
 
   ${C.c("trddgrep lint")}             every finding, grouped by rule (errors first)

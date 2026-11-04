@@ -329,14 +329,55 @@ test('TRDD-YTMZIMXM box 45: a search miss under --porcelain prints nothing on st
   assert.ok(cli(['zzzqqq']).stdout.includes('no TRDD matches /zzzqqq/i'), 'the non-porcelain miss line is gone')
 })
 
-test('TRDD-YTMZIMXM box 46: help says a -- search word is refused and names [-]-no-bump, which really searches', () => {
+test('TRDD-YTMZIMXM box 46: help says a -- search word is never searched, names both arms, and [-]-no-bump really searches', () => {
   const help = cli(['help'])
   ok(help, 'help')
-  assert.ok(help.stdout.includes('a word starting with -- is refused as an unknown option (exit 2)'), help.stdout)
+  const flat = help.stdout.replace(/\s+/g, ' ')
+  assert.ok(flat.includes('a word starting with -- is never searched: a global flag (--porcelain, --limit,'), help.stdout)
+  assert.ok(flat.includes('is taken as that flag, and any other is refused as an unknown option (exit 2)'), help.stdout)
   assert.ok(help.stdout.includes('trddgrep "[-]-no-bump"'), help.stdout)
+  // DASH1111's title holds both words, so a run that SEARCHED either one would print it.
+  fs.writeFileSync(fileOf('DASH1111'), card('DASH1111').replace('title: positional probe', 'title: uses --no-bump and --strict probe'))
+  // Arm 1 — any other -- word is refused (exit 2), never searched: unknown to every verb, or owned by another verb.
+  for (const args of [['--no-bump'], ['probe', '--no-bump'], ['probe', '--strict'], ['probe', '--zzz']]) {
+    const r = cli(args)
+    assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    assert.match(r.stderr, /unknown option --/, args.join(' '))
+    assert.ok(!r.stdout.includes('DASH1111'), `${args.join(' ')} searched: ${r.stdout}`)
+  }
+  // Arm 2 — a global flag is taken as that flag: --porcelain turns the search into TAB rows.
+  const p = cli(['probe', '--porcelain'])
+  ok(p, 'probe --porcelain')
+  assert.match(p.stdout, /\tDASH1111\t/, p.stdout)
   // The workaround the help names must pass the stray-switch refusal and find a card mentioning --no-bump.
-  fs.writeFileSync(fileOf('DASH1111'), card('DASH1111').replace('title: positional probe', 'title: uses --no-bump on purpose'))
   const r = cli(['[-]-no-bump'])
   ok(r, '[-]-no-bump')
   assert.ok(r.stdout.includes('DASH1111'), r.stdout)
+})
+
+test('TRDD-YTMZIMXM: fix and index-verify answer <verb> --help / -h with their usage, exit 0 and write nothing', () => {
+  // Before: `fix --help` and `index-verify --help` exited 2, `index-verify -h` exited 2, and `fix -h` looked up a card
+  // called "-h" and exited 1 — the `archive -h` failure box 44 fixed for the strict verbs.
+  for (const verb of ['fix', 'index-verify']) {
+    for (const flag of ['--help', '-h']) {
+      const before = corpusSnapshot()
+      const r = cli([verb, flag])
+      ok(r, `${verb} ${flag}`)
+      assert.ok(r.stdout.startsWith(`usage: trddgrep ${verb} `), `${verb} ${flag}: ${r.stdout}`)
+      assert.equal(r.stderr, '', `${verb} ${flag}: ${r.stderr}`)
+      assert.deepEqual(corpusSnapshot(), before, `${verb} ${flag}: asking for help wrote to the corpus`)
+    }
+  }
+  // ONE usage source per verb: the line --help prints is the line the arity refusal prints.
+  const fixUsage = cli(['fix', '--help']).stdout.trim().replace(/^usage: /, '')
+  assert.ok(cli(['fix', 'AAAA1111', 'BBBB2222']).stderr.includes(`— usage: ${fixUsage}`), 'fix help and refusal usage differ')
+  const ivUsage = cli(['index-verify', '--help']).stdout.trim().replace(/^usage: /, '')
+  assert.ok(cli(['index-verify', 'extra']).stderr.includes(`— usage: ${ivUsage}`), 'index-verify help and refusal usage differ')
+})
+
+test('TRDD-YTMZIMXM: new --help lists --column, which new honours as the starting column', () => {
+  assert.ok(cli(['new', '--help']).stdout.includes('[--column C]'), 'new --help omits --column')
+  const r = cli(['new', '--title', 'column probe', '--task-type', 'feature', '--column', 'todo', '--author', 'user'])
+  ok(r, 'new --column todo')
+  assert.match(r.stdout, /column=todo/, r.stdout)
 })

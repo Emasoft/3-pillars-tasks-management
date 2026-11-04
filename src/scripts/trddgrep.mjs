@@ -295,33 +295,40 @@ const KNOWN_FLAGS = new Set([
   '--dry-run',     // fix
   '--design-body',    // show | search — stripped above; listed so acceptance is not
   '--no-design-body', // a function of which filter ran first
-  '--help',        // `trddgrep --help` itself (this scan includes argv[0]); after any verb a --help is that verb's to refuse or, on a strict verb, print usage (TRDD-YTMZIMXM)
+  '--help',        // `trddgrep --help` itself (this scan includes argv[0]); after any verb a --help is that verb's to refuse or, on a mutating verb, print usage (TRDD-YTMZIMXM)
   '-h',            // INERT: this scan tests only `--` tokens, so -h never reaches it; listed for symmetry only (TRDD-YTMZIMXM)
 ])
 // `new` and `move` join `edit` in the exemption for the same stated reason: a MUTATING
 // verb must never IGNORE a token, and an allowlist can only ever ignore. Each rejects
 // every token it did not consume, which is strictly stronger than this check.
 const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'check-box', 'archive'])
-// THE USAGE LINE OF EACH STRICT VERB, in ONE place (TRDD-YTMZIMXM). Each verb's own parse reads its refusal text
-// from here, and `<verb> --help` / `<verb> -h` below prints the same line, so the two cannot drift apart. `new`
-// has no parseVerbArgs call (it owns its stray-token check), so this is its only usage line.
-const STRICT_VERB_USAGE = new Map([
+// THE USAGE LINE OF EACH MUTATING VERB (one that changes a card, or repairs the index, on purpose), in ONE place (TRDD-YTMZIMXM). Each verb's own parse reads its refusal
+// text from here, and `<verb> --help` / `<verb> -h` below prints the same line, so the two cannot drift apart. `new`
+// has no parseVerbArgs call (it owns its stray-token check), so this is its only usage line; it lists `--column`
+// because `new` honours the globally-stripped `--column` as the card's starting column. `fix` and `index-verify`
+// are here although they are not STRICT_PARSE_VERBS: both are mutating (`index-verify` with --repair), and `fix -h`
+// used to look up a card called "-h" and exit 1 — the `archive -h` failure again (TRDD-YTMZIMXM).
+// Read verbs that build the index cache as a side effect are NOT here. This map and STRICT_PARSE_VERBS overlap but differ: a new mutating verb goes in this map, and in STRICT_PARSE_VERBS too when it must reject every token it does not consume.
+const WRITE_VERB_USAGE = new Map([
   ['edit', 'trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]'],
-  ['new', 'trddgrep new --title T --task-type X [--author W] [--assignee W] [--min-approval none|orchestrator|chief-of-staff|manager|user] [--authority W] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT]'],
+  ['new', 'trddgrep new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval none|orchestrator|chief-of-staff|manager|user] [--authority W] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT]'],
   ['move', 'trddgrep move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker]'],
   ['set', 'trddgrep set <id> <field> <value> [--no-bump]'],
   ['append', 'trddgrep append <id> "## Approval log" "<text>" [--create] [--no-bump]'],
   ['check-box', 'trddgrep check-box <id> <1-based box number> [--uncheck] [--no-bump]'],
   ['archive', 'trddgrep archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker]'],
+  ['fix', 'trddgrep fix <id> [--dry-run]  or  trddgrep fix --path <file> [--dry-run]'],
+  ['index-verify', 'trddgrep index-verify [--all] [--repair] [--take-over-foreign]'],
 ])
-// `<verb> --help` / `<verb> -h` on a strict verb prints that verb's usage on stdout and exits 0 (TRDD-YTMZIMXM).
-// Measured before: exit 2 on 13 of the 14 (strictFlags refused `--help`, `new` refused it as a stray token, and `-h`
-// was read AS the <id>, so `archive -h` looked up a card called "-h" and exited 1). It runs HERE, before the corpus
-// assertion, the local-scope write refusal and the registry write, so asking for help runs no verb code and writes
-// nothing. Keyed on argv[1] ONLY: `set`/`append` take free text that may legitimately be `--help`
-// (`set <id> <field> --help` writes that literal), so a help token in a value slot must stay a value.
-if (STRICT_PARSE_VERBS.has(cmd) && (argv[1] === '--help' || argv[1] === '-h')) {
-  console.log(`usage: ${STRICT_VERB_USAGE.get(cmd)}`)
+// `<verb> --help` / `<verb> -h` on every mutating verb prints that verb's usage on stdout and exits 0 (TRDD-YTMZIMXM).
+// Measured before: exit 2 on 13 of the 14 strict-verb spellings (strictFlags refused `--help`, `new` refused it as a
+// stray token, and `-h` was read AS the <id>, so `archive -h` looked up a card called "-h" and exited 1); `fix -h`
+// did the same lookup. It runs HERE, before the corpus assertion, the local-scope write refusal and the registry write,
+// so asking for help runs no verb code and writes nothing. Keyed on argv[1] ONLY: `set`/`append` take free text that
+// may legitimately be `--help` (`set <id> <field> --help` writes that literal), so a help token in a value slot must
+// stay a value.
+if (WRITE_VERB_USAGE.has(cmd) && (argv[1] === '--help' || argv[1] === '-h')) {
+  console.log(`usage: ${WRITE_VERB_USAGE.get(cmd)}`)
   process.exit(0)
 }
 if (!STRICT_PARSE_VERBS.has(cmd)) {
@@ -376,7 +383,8 @@ if (NO_POSITIONAL_VERBS.has(cmd)) {
   parseVerbArgs(cmd, argv.slice(1), {
     switches,
     positionals: [],
-    usage: `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join('')}`,
+    // A mutating verb reads its line from WRITE_VERB_USAGE, so its --help and its refusal agree (TRDD-YTMZIMXM).
+    usage: WRITE_VERB_USAGE.get(cmd) ?? `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join('')}`,
   })
 }
 // Rows a list-shaped answer prints before it STOPS AND SAYS SO.
@@ -604,7 +612,7 @@ if (cmd === 'fix') {
   const fx = parseVerbArgs('fix', argv.slice(1), {
     switches: ['--dry-run'],
     positionals: pathVal ? [] : ['<id>'],
-    usage: 'trddgrep fix <id> [--dry-run]  or  trddgrep fix --path <file> [--dry-run]',
+    usage: WRITE_VERB_USAGE.get('fix'), // the line `fix --help` prints (TRDD-YTMZIMXM)
   })
   const [fixId] = fx.positionals
   const { fixCorpus, lintCorpus, loadCorpus } = await import('../lib/trdd-doctor.ts')
@@ -1414,7 +1422,7 @@ switch (cmd) {
     const ev = parseVerbArgs('edit', editRest, {
       switches: ['--no-bump'],
       positionals: ['<id>'],
-      usage: STRICT_VERB_USAGE.get('edit'),
+      usage: WRITE_VERB_USAGE.get('edit'),
     })
     const [editId] = ev.positionals
     const { updatedBumpEdits, isoLocal } = await import('../lib/trdd-store.ts')
@@ -1571,7 +1579,7 @@ switch (cmd) {
     const st = parseVerbArgs('set', argv.slice(1), {
       switches: ['--no-bump'],
       positionals: ['<id>', '<field>', '<value>'],
-      usage: STRICT_VERB_USAGE.get('set'),
+      usage: WRITE_VERB_USAGE.get('set'),
       strictFlags: false,
     })
     const [setId, field, value] = st.positionals
@@ -1622,7 +1630,7 @@ switch (cmd) {
     const ap = parseVerbArgs('append', argv.slice(1), {
       switches: ['--no-bump', '--create'],
       positionals: ['<id>', '<heading>', '<line>'],
-      usage: STRICT_VERB_USAGE.get('append'),
+      usage: WRITE_VERB_USAGE.get('append'),
       strictFlags: false,
     })
     const [aId, heading, text] = ap.positionals
@@ -1651,7 +1659,7 @@ switch (cmd) {
     const cb = parseVerbArgs('check-box', argv.slice(1), {
       switches: ['--uncheck', '--no-bump'],
       positionals: ['<id>', '<box number>'],
-      usage: STRICT_VERB_USAGE.get('check-box'),
+      usage: WRITE_VERB_USAGE.get('check-box'),
       strictFlags: false,
     })
     const [bId, bOrdinal] = cb.positionals
@@ -1690,7 +1698,7 @@ switch (cmd) {
       switches: ['--clear-blocker'],
       valued: ['--approver', '--reason', '--superseded-by'],
       positionals: ['<id>', '<column>'],
-      usage: STRICT_VERB_USAGE.get('move'),
+      usage: WRITE_VERB_USAGE.get('move'),
     })
     const [mvId, targetColumn] = mv.positionals
     const approver = mv.values['--approver']
@@ -1824,7 +1832,7 @@ switch (cmd) {
       switches: ['--clear-blocker'],
       valued: ['--approver', '--as', '--reason', '--superseded-by'],
       positionals: ['<TRDD-ID | file path>'],
-      usage: STRICT_VERB_USAGE.get('archive'),
+      usage: WRITE_VERB_USAGE.get('archive'),
     })
     const [target] = ar.positionals
     const clearBlocker = ar.switches.has('--clear-blocker')
@@ -1981,6 +1989,8 @@ switch (cmd) {
   case '-h':
     // The <pattern> lines name the -- refusal and its regex workaround (TRDD-YTMZIMXM): the search refuses a word
     // starting with -- (TRDD-D70AP7A0), and a caller reading only this banner had no way to learn that or the way round it.
+    // They split the -- words in two because measurement did: the globally-stripped flags (--porcelain, --limit, …) act
+    // as flags on a search, so "every -- word is refused" was false for them (TRDD-YTMZIMXM review, lead L2).
     console.log(`
 ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline; no server)
 
@@ -1999,7 +2009,9 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.c('trddgrep <pattern>')}        ranked search over title, labels, id, body
   ${C.d('  … several words are matched as ONE phrase, in order, joined by a single space')}
   ${C.d('    (the same join prrdgrep and specgrep use): trddgrep a b = trddgrep "a b"')}
-  ${C.d('  … a word starting with -- is refused as an unknown option (exit 2), never searched; to')}
+  ${C.d('  … a word starting with -- is never searched: a global flag (--porcelain, --limit,')}
+  ${C.d('    --column, --design-body, --no-index, …) is taken as that flag, and any other is')}
+  ${C.d('    refused as an unknown option (exit 2), even one another verb owns (--strict); to')}
   ${C.d('    search for one, write its first dash as a class: trddgrep "[-]-no-bump"')}
 
   ${C.c('trddgrep lint')}             every finding, grouped by rule (errors first)
