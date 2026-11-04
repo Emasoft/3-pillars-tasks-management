@@ -46,6 +46,7 @@ import { initPrrdScope } from './prrd-init'
 import { assertCorpusRoot, findRecord, walkRecords, type PillarRecord } from './store'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
 import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-guard'
+import { versionLine } from './plugin-version'
 
 /** Colour, but only for a human. A pipe or a test spawn gets clean bytes. */
 export function palette(useColour: boolean) {
@@ -257,6 +258,12 @@ export function fencedLineMask(lines: readonly string[]): boolean[] {
 export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<never> {
   const C = palette(Boolean(process.stdout.isTTY) && !process.env.NO_COLOR)
   const tool = `${kind.name}grep`
+  // `--version` ALONE answers before any flag parse or corpus lookup (TRDD-E5TV4T47): it is the frozen line the janitor
+  // checks on an explicit path, so it must print exactly that one line, exit 0, even with no design/ anywhere.
+  if (argv.length === 1 && argv[0] === '--version') {
+    console.log(versionLine())
+    process.exit(0)
+  }
 
   const die = (msg: string, code: 1 | 2): never => {
     console.error(`${tool}: ${msg}`)

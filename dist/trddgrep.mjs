@@ -7659,6 +7659,22 @@ var init_design_root = __esm({
   }
 });
 
+// src/lib/pillar/plugin-version.ts
+var plugin_version_exports = {};
+__export(plugin_version_exports, {
+  PLUGIN_NAME: () => PLUGIN_NAME,
+  versionLine: () => versionLine
+});
+function versionLine() {
+  return `${PLUGIN_NAME} ${"0.1.0"}`;
+}
+var PLUGIN_NAME;
+var init_plugin_version = __esm({
+  "src/lib/pillar/plugin-version.ts"() {
+    PLUGIN_NAME = "3-pillars-tasks-management";
+  }
+});
+
 // src/lib/pillar/state-dir.ts
 var state_dir_exports = {};
 __export(state_dir_exports, {
@@ -9538,6 +9554,10 @@ function fencedLineMask(lines) {
 async function runPillarCli(kind, argv2) {
   const C2 = palette(Boolean(process.stdout.isTTY) && !process.env.NO_COLOR);
   const tool = `${kind.name}grep`;
+  if (argv2.length === 1 && argv2[0] === "--version") {
+    console.log(versionLine());
+    process.exit(0);
+  }
   const die = (msg, code) => {
     console.error(`${tool}: ${msg}`);
     process.exit(code);
@@ -10009,6 +10029,7 @@ var init_cli = __esm({
     init_store();
     init_edit();
     init_edit_guard();
+    init_plugin_version();
     expectBothMessage = (n) => `edit #${n} has both --expect and --expect-blank \u2014 they are rival comparands for one line (--expect-blank would win and skip the --expect compare-and-swap); pass exactly one`;
     UsageError = class extends Error {
     };
@@ -12637,9 +12658,9 @@ var init_signed_ledger = __esm({
           fs22.mkdirSync(dir, { recursive: true });
         }
         const data = { version: 1, entries: this.entries };
-        const json = JSON.stringify(data, null, 2);
+        const json2 = JSON.stringify(data, null, 2);
         const tmpPath = `${this.filePath}.tmp.${process.pid}.${Date.now()}`;
-        fs22.writeFileSync(tmpPath, json, { mode: 384 });
+        fs22.writeFileSync(tmpPath, json2, { mode: 384 });
         fs22.renameSync(tmpPath, this.filePath);
       }
       lastHash() {
@@ -16066,7 +16087,7 @@ import fs28 from "fs";
 import path32 from "path";
 import process2 from "process";
 var { TRDD_ZONES: TRDD_ZONES2, listTrddFiles: listTrddFiles2, parseTrddFile: parseTrddFile2, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2, findTrddInSibling: findTrddInSibling2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
-var { SHIPPED: SHIPPED2, normalizeTrddRef: normalizeTrddRef2, localRefList: localRefList2, normalizePriority: normalizePriority2, comparePriority: comparePriority2, BLOCKER_FIELDS: BLOCKER_FIELDS2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
+var { SHIPPED: SHIPPED2, normalizeTrddRef: normalizeTrddRef2, localRefList: localRefList2, normalizePriority: normalizePriority2, comparePriority: comparePriority2, BLOCKER_FIELDS: BLOCKER_FIELDS2, classifyBlockerRef: classifyBlockerRef2, refList: refList2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
 var { readyQueueFrom: readyQueueFrom2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
 var { findDesignRoot: findDesignRoot2 } = await Promise.resolve().then(() => (init_design_root(), design_root_exports));
 var C = {
@@ -16084,6 +16105,11 @@ process2.on("uncaughtException", (err) => {
   process2.exit(2);
 });
 var rawArgv = process2.argv.slice(2);
+if (rawArgv.length === 1 && rawArgv[0] === "--version") {
+  const { versionLine: versionLine2 } = await Promise.resolve().then(() => (init_plugin_version(), plugin_version_exports));
+  console.log(versionLine2());
+  process2.exit(0);
+}
 var noIndex = rawArgv.includes("--no-index");
 var rest = rawArgv.filter((a) => a !== "--no-index");
 function takeFlag2(list, name) {
@@ -16140,6 +16166,9 @@ var ruleVal;
 var porcelainIdx = rest.indexOf("--porcelain");
 var porcelain = porcelainIdx !== -1;
 if (porcelain) rest = [...rest.slice(0, porcelainIdx), ...rest.slice(porcelainIdx + 1)];
+var jsonIdx = rest.indexOf("--json");
+var json = jsonIdx !== -1;
+if (json) rest = [...rest.slice(0, jsonIdx), ...rest.slice(jsonIdx + 1)];
 var DESIGN_DIVIDER = "<!-- @trdd:design-body -->";
 var designBodyIdx = rest.indexOf("--design-body");
 var noDesignBodyIdx = rest.indexOf("--no-design-body");
@@ -16242,6 +16271,14 @@ if (bodyScope !== "all" && (CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd
   console.error(
     `trddgrep: --${bodyScope === "design" ? "" : "no-"}design-body narrows which prose \`show\` and the ranked search read; it has no meaning on \`${cmd}\``
   );
+  process2.exit(2);
+}
+if (json && cmd !== "show") {
+  console.error(`trddgrep: --json is the \`show <id> --json\` output; it has no meaning on \`${cmd}\``);
+  process2.exit(2);
+}
+if (json && (porcelain || bodyScope !== "all")) {
+  console.error("trddgrep: show --json prints the whole card as one object \u2014 it cannot be combined with --porcelain, --design-body or --no-design-body");
   process2.exit(2);
 }
 var NO_POSITIONAL_VERBS = /* @__PURE__ */ new Map([
@@ -16489,6 +16526,8 @@ var done = (id) => {
 var blockers = (c) => c.blockerRefs.filter((k) => cardOf(k));
 var openBlockers = (c) => blockers(c).filter((k) => !done(k));
 var crossLine = (c) => `PROJECT card ${c.id}, column ${c.column}; its own chain: trddgrep --design-dir ${c.crossRoot} why ${c.id}`;
+var porcelainRow = (c) => [path32.resolve(c.filePath), c.id, c.column, c.zone, c.title].join("	");
+var stateMatch = (body) => body.match(new RegExp(`${STATE_HEADING_SOURCE2}[^\\n]*\\n([\\s\\S]*?)(?=\\n## |(?![\\s\\S]))`, "im"));
 var fmt = (c) => `${C.b(c.id)} ${C.d(`P${c.priority ?? "?"}`)} ${String(c.column).padEnd(13)} ${String(c.title).slice(0, 62)}${c.crossRoot ? "  [PROJECT]" : ""}`;
 var need = (id) => {
   const c = byId.get(normalizeTrddRef2(id ?? ""));
@@ -16670,7 +16709,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
     break;
   }
   case "show": {
-    const c = need(parseVerbArgs("show", argv.slice(1), { positionals: ["<id>"], usage: "trddgrep show <id> [--porcelain] [--design-body | --no-design-body]" }).positionals[0]);
+    const c = need(parseVerbArgs("show", argv.slice(1), { positionals: ["<id>"], usage: "trddgrep show <id> [--porcelain | --json] [--design-body | --no-design-body]" }).positionals[0]);
     let scoped = null;
     if (bodyScope !== "all") {
       const pre = parseTrddFile2(c.filePath, c.zone);
@@ -16686,8 +16725,36 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
         process2.exit(1);
       }
     }
+    if (json) {
+      const t = parseTrddFile2(c.filePath, c.zone);
+      if (!t) {
+        console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) \u2014 re-run`);
+        process2.exit(2);
+      }
+      if (t.parseError) {
+        console.error(`trddgrep: ${c.id} frontmatter does not parse \u2014 ${t.parseError}`);
+        process2.exit(2);
+      }
+      const { refValues: refValues2 } = await Promise.resolve().then(() => (init_trdd_vocabulary(), trdd_vocabulary_exports));
+      const fm = t.frontmatter ?? {};
+      const state2 = stateMatch(t.body ?? "");
+      console.log(JSON.stringify({
+        id: c.id,
+        path: path32.resolve(c.filePath),
+        column: c.column,
+        zone: c.zone,
+        title: c.title,
+        frontmatter: fm,
+        "blocked-by": refValues2(fm["blocked-by"]).map((r) => classifyBlockerRef2(r) === "local" ? normalizeTrddRef2(r) : r),
+        npt: refList2(fm.npt),
+        eht: refList2(fm.eht),
+        "implementation-commits": refValues2(fm["implementation-commits"]),
+        state: state2 ? state2[1].trim() : null
+      }));
+      break;
+    }
     if (porcelain) {
-      console.log([path32.resolve(c.filePath), c.id, c.column, c.zone, c.title].join("	"));
+      console.log(porcelainRow(c));
       break;
     }
     console.log(`
@@ -16715,7 +16782,7 @@ ${fmt(c)}`);
       console.log();
       break;
     }
-    const state = fresh.body.match(new RegExp(`${STATE_HEADING_SOURCE2}[^\\n]*\\n([\\s\\S]*?)(?=\\n## |(?![\\s\\S]))`, "im"));
+    const state = stateMatch(fresh.body);
     if (state) {
       console.log(C.b("\n  \u23F5 STATE (authoritative \u2014 supersedes the body)\n"));
       for (const l of state[1].trim().split("\n").slice(0, 30)) console.log(`  ${l}`);
@@ -16726,6 +16793,15 @@ ${fmt(c)}`);
     break;
   }
   case "board": {
+    if (porcelain) {
+      const zoneRank = (z) => TRDD_ZONES2.indexOf(z);
+      const rows = cards.filter((c) => columnVal === void 0 || c.column === columnVal).sort((a, b) => zoneRank(a.zone) - zoneRank(b.zone) || (a.filePath < b.filePath ? -1 : a.filePath > b.filePath ? 1 : 0));
+      const shown = limitVal === void 0 ? rows : capped(rows);
+      for (const c of shown) console.log(porcelainRow(c));
+      if (shown.length < rows.length) console.error(`\u2026 and ${rows.length - shown.length} more (--limit 0 for all)`);
+      if (rows.length === 0 && columnVal !== void 0) console.error(`trddgrep: no cards in column ${JSON.stringify(columnVal)}`);
+      break;
+    }
     const grouped = /* @__PURE__ */ new Map();
     for (const c of cards) {
       if (c.zone !== "tasks") continue;
@@ -17466,11 +17542,15 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  \u2026 --min-severity warn|error and --rule CODE[,CODE\u2026] narrow what is SHOWN; exit")}
   ${C.d("    reflects the shown set, so a filter matching nothing exits 0")}
 
-  ${C.c("--porcelain")}               machine-readable show and search: one record per
+  ${C.c("--porcelain")}               machine-readable show, search and the bare board: one record per
   ${C.d("    line, TAB-separated, in this order (additive-only contract): path (absolute)")}
   ${C.d("    \xB7 id \xB7 column \xB7 zone \xB7 title (last \u2014 a rogue tab in it cannot shift fields).")}
   ${C.d("    No prose on stdout; a capped search says so on stderr. Exit codes unchanged:")}
-  ${C.d("    0 match \xB7 1 none \xB7 2 could-not-run.")}
+  ${C.d("    0 match \xB7 1 none \xB7 2 could-not-run. Bare trddgrep --porcelain lists EVERY card,")}
+  ${C.d("    every zone, sorted by zone then path, uncapped unless --limit is given.")}
+  ${C.c("trddgrep show <id> --json")}  the whole card as ONE JSON object, frozen keys: id, path, column,
+  ${C.d("    zone, title, frontmatter, blocked-by, npt, eht, implementation-commits, state (or null)")}
+  ${C.c("trddgrep --version")}        prints 3-pillars-tasks-management <version> (prrdgrep, specgrep too)
   ${C.c("trddgrep fix")}              write the mechanically-derivable repairs (--dry-run first)
 
   ${C.c("trddgrep new --title T --task-type X")}   mint a card with EVERY mandatory field
@@ -17602,7 +17682,7 @@ ${phraseHint}`));
     }
     if (porcelain) {
       for (const h of hits.slice(0, 25)) {
-        console.log([path32.resolve(h.c.filePath), h.c.id, h.c.column, h.c.zone, h.c.title].join("	"));
+        console.log(porcelainRow(h.c));
       }
       if (hits.length > 25) console.error(`\u2026 and ${hits.length - 25} more (narrow the pattern)`);
       break;

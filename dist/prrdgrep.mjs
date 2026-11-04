@@ -5102,6 +5102,17 @@ var init_edit_guard = __esm({
   }
 });
 
+// src/lib/pillar/plugin-version.ts
+function versionLine() {
+  return `${PLUGIN_NAME} ${"0.1.0"}`;
+}
+var PLUGIN_NAME;
+var init_plugin_version = __esm({
+  "src/lib/pillar/plugin-version.ts"() {
+    PLUGIN_NAME = "3-pillars-tasks-management";
+  }
+});
+
 // src/lib/ecosystem-constants.ts
 import { homedir } from "os";
 import { join as join3 } from "path";
@@ -5324,6 +5335,10 @@ function fencedLineMask(lines) {
 async function runPillarCli(kind, argv) {
   const C = palette(Boolean(process.stdout.isTTY) && !process.env.NO_COLOR);
   const tool = `${kind.name}grep`;
+  if (argv.length === 1 && argv[0] === "--version") {
+    console.log(versionLine());
+    process.exit(0);
+  }
   const die = (msg, code) => {
     console.error(`${tool}: ${msg}`);
     process.exit(code);
@@ -5795,6 +5810,7 @@ var init_cli = __esm({
     init_store();
     init_edit();
     init_edit_guard();
+    init_plugin_version();
     expectBothMessage = (n) => `edit #${n} has both --expect and --expect-blank \u2014 they are rival comparands for one line (--expect-blank would win and skip the --expect compare-and-swap); pass exactly one`;
     UsageError = class extends Error {
     };

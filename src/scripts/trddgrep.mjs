@@ -49,7 +49,7 @@ import process from 'process'
 
 const { TRDD_ZONES, listTrddFiles, parseTrddFile, assertDesignDir, STATE_HEADING_SOURCE, findTrddInSibling } =
   await import('../lib/trdd-store.ts')
-const { SHIPPED, normalizeTrddRef, localRefList, normalizePriority, comparePriority, BLOCKER_FIELDS } =
+const { SHIPPED, normalizeTrddRef, localRefList, normalizePriority, comparePriority, BLOCKER_FIELDS, classifyBlockerRef, refList } =
   await import('../lib/trdd-graph.ts')
 const { readyQueueFrom } = await import('../lib/trdd-doctor.ts')
 const { findDesignRoot } = await import('../lib/pillar/design-root.ts')
@@ -86,6 +86,14 @@ process.on('uncaughtException', (err) => {
 // one. That ordering hazard is a property of index arithmetic on a shared list, so it
 // would return with every flag added. Taking each flag OUT removes it structurally.
 const rawArgv = process.argv.slice(2)
+// `--version` ALONE answers before any flag parse, walk-up or corpus check (TRDD-E5TV4T47): it is the frozen line the
+// janitor checks on an explicit path, so it prints exactly `3-pillars-tasks-management <version>` and exits 0 even with no
+// design/ anywhere. Run here, before takeFlag/findDesignRoot/KNOWN_FLAGS, any of which would refuse it or write to stderr.
+if (rawArgv.length === 1 && rawArgv[0] === '--version') {
+  const { versionLine } = await import('../lib/pillar/plugin-version.ts')
+  console.log(versionLine())
+  process.exit(0)
+}
 const noIndex = rawArgv.includes('--no-index')
 let rest = rawArgv.filter((a) => a !== '--no-index')
 
@@ -180,6 +188,14 @@ let designDirVal, limitVal, columnVal, minSeverityVal, ruleVal
 const porcelainIdx = rest.indexOf('--porcelain')
 const porcelain = porcelainIdx !== -1
 if (porcelain) rest = [...rest.slice(0, porcelainIdx), ...rest.slice(porcelainIdx + 1)]
+
+// `--json` — valueless, stripped like `--porcelain` for the same reason. `show <id> --json` prints the whole card as ONE
+// JSON object, a frozen machine contract the janitor consumes (TRDD-E5TV4T47). Every other verb refuses it below, and so
+// does `show` combined with `--porcelain` or a body-scope flag: picking one of two output modes silently answers a
+// question the caller did not ask.
+const jsonIdx = rest.indexOf('--json')
+const json = jsonIdx !== -1
+if (json) rest = [...rest.slice(0, jsonIdx), ...rest.slice(jsonIdx + 1)]
 
 // `--design-body` / `--no-design-body` — which HALF of a card's body this run reads.
 //
@@ -360,6 +376,17 @@ if (bodyScope !== 'all' && (CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd
     `trddgrep: --${bodyScope === 'design' ? '' : 'no-'}design-body narrows which prose \`show\` and the ranked search read;` +
       ` it has no meaning on \`${cmd}\``,
   )
+  process.exit(2)
+}
+
+// `--json` is a `show <id>` mode only (TRDD-E5TV4T47). Refused everywhere else rather than stripped and ignored — the
+// `--min-severity` defect again — and refused beside `--porcelain` or a body-scope flag, which ask for another output.
+if (json && cmd !== 'show') {
+  console.error(`trddgrep: --json is the \`show <id> --json\` output; it has no meaning on \`${cmd}\``)
+  process.exit(2)
+}
+if (json && (porcelain || bodyScope !== 'all')) {
+  console.error('trddgrep: show --json prints the whole card as one object — it cannot be combined with --porcelain, --design-body or --no-design-body')
   process.exit(2)
 }
 
@@ -764,6 +791,16 @@ const openBlockers = (c) => blockers(c).filter((k) => !done(k))
 /** The hint every cross-root holdup prints: its own chain lives in its own root. */
 const crossLine = (c) => `PROJECT card ${c.id}, column ${c.column}; its own chain: trddgrep --design-dir ${c.crossRoot} why ${c.id}`
 
+/**
+ * THE ONE `--porcelain` row (TRDD-IPSNDKGM, frozen for the janitor by TRDD-E5TV4T47): `path<TAB>id<TAB>column<TAB>zone<TAB>title`.
+ * Path ABSOLUTE (a consumer cwd is anywhere), title LAST so a rogue tab in it cannot shift the machine fields. The
+ * field order is the contract (additive-only); `show`, the search and the bare board all print through this one line.
+ */
+const porcelainRow = (c) => [path.resolve(c.filePath), c.id, c.column, c.zone, c.title].join('\t')
+
+/** The STATE block of a body, by the same anchored heading the `append` STATE alias uses, or null. See `show`. */
+const stateMatch = (body) => body.match(new RegExp(`${STATE_HEADING_SOURCE}[^\\n]*\\n([\\s\\S]*?)(?=\\n## |(?![\\s\\S]))`, 'im'))
+
 const fmt = (c) =>
   `${C.b(c.id)} ${C.d(`P${c.priority ?? '?'}`)} ${String(c.column).padEnd(13)} ${String(c.title).slice(0, 62)}${c.crossRoot ? '  [PROJECT]' : ''}`
 
@@ -1021,7 +1058,7 @@ switch (cmd) {
   }
 
   case 'show': {
-    const c = need(parseVerbArgs('show', argv.slice(1), { positionals: ['<id>'], usage: 'trddgrep show <id> [--porcelain] [--design-body | --no-design-body]' }).positionals[0])
+    const c = need(parseVerbArgs('show', argv.slice(1), { positionals: ['<id>'], usage: 'trddgrep show <id> [--porcelain | --json] [--design-body | --no-design-body]' }).positionals[0])
     // Under a body-scope flag the BODY decides whether this card answers AT ALL, so it is
     // read before anything is printed — the porcelain record included. A card with no
     // design body is not a match for a design question, and exiting 1 is the answer the
@@ -1042,11 +1079,43 @@ switch (cmd) {
         process.exit(1)
       }
     }
+    if (json) {
+      // `show <id> --json` — ONE JSON object, a frozen machine contract the janitor reads instead of its own card parser
+      // (TRDD-E5TV4T47). The key set is the contract (additive-only), pinned by tests/janitor-contracts.test.mjs:
+      // id, path (absolute), column, zone, title, frontmatter (every key as parsed), the derived ref arrays, and the WHOLE
+      // STATE block (never the 30-line slice the human view prints) or null. The ref arrays: `blocked-by` keeps file
+      // order, a local ref normalized to its 8-char id and a non-local one (gh:, cross-project, decision:) as written;
+      // `npt`/`eht` are the normalized ids `refList` reads; `implementation-commits` are SHAs, so they are only
+      // trimmed — refList would upcase them and cut them to 8 characters.
+      const t = parseTrddFile(c.filePath, c.zone)
+      if (!t) {
+        console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) — re-run`)
+        process.exit(2)
+      }
+      if (t.parseError) {
+        console.error(`trddgrep: ${c.id} frontmatter does not parse — ${t.parseError}`)
+        process.exit(2)
+      }
+      const { refValues } = await import('../lib/trdd-vocabulary.ts')
+      const fm = t.frontmatter ?? {}
+      const state = stateMatch(t.body ?? '')
+      console.log(JSON.stringify({
+        id: c.id,
+        path: path.resolve(c.filePath),
+        column: c.column,
+        zone: c.zone,
+        title: c.title,
+        frontmatter: fm,
+        'blocked-by': refValues(fm['blocked-by']).map((r) => (classifyBlockerRef(r) === 'local' ? normalizeTrddRef(r) : r)),
+        npt: refList(fm.npt),
+        eht: refList(fm.eht),
+        'implementation-commits': refValues(fm['implementation-commits']),
+        state: state ? state[1].trim() : null,
+      }))
+      break
+    }
     if (porcelain) {
-      // `path<TAB>id<TAB>column<TAB>zone<TAB>title` — path ABSOLUTE (a consumer's cwd is
-      // anywhere), title LAST so a rogue tab in it cannot shift the machine fields. The
-      // field order is the contract (additive-only) — documented in help.
-      console.log([path.resolve(c.filePath), c.id, c.column, c.zone, c.title].join('\t'))
+      console.log(porcelainRow(c))
       break
     }
     console.log(`\n${fmt(c)}`)
@@ -1098,7 +1167,7 @@ switch (cmd) {
     // matches a BLANK line, so a two-paragraph STATE block truncated at its first blank
     // line. `(?![\s\S])` only matches the true end of the string, so the capture now runs
     // to the next `## ` heading or the actual end of the body, whichever comes first.
-    const state = fresh.body.match(new RegExp(`${STATE_HEADING_SOURCE}[^\\n]*\\n([\\s\\S]*?)(?=\\n## |(?![\\s\\S]))`, 'im'))
+    const state = stateMatch(fresh.body)
     if (state) {
       console.log(C.b('\n  ⏵ STATE (authoritative — supersedes the body)\n'))
       for (const l of state[1].trim().split('\n').slice(0, 30)) console.log(`  ${l}`)
@@ -1110,6 +1179,22 @@ switch (cmd) {
   }
 
   case 'board': {
+    if (porcelain) {
+      // THE BARE `--porcelain` LISTING (TRDD-E5TV4T47): one porcelainRow per card, the janitor card reader. Measured
+      // before: `trddgrep --porcelain` printed the human board (ANSI, headings, tasks/ only, 20 per column). Now EVERY card
+      // the graph holds — every zone, so a consumer filters on the zone field — sorted by zone order then path: the index
+      // and the walk may hand the cards over in different orders, and a machine listing must not depend on which answered.
+      // Uncapped unless --limit is GIVEN; a cap or an empty --column filter speaks on stderr only, stdout is records.
+      const zoneRank = (z) => TRDD_ZONES.indexOf(z)
+      const rows = cards
+        .filter((c) => columnVal === undefined || c.column === columnVal)
+        .sort((a, b) => zoneRank(a.zone) - zoneRank(b.zone) || (a.filePath < b.filePath ? -1 : a.filePath > b.filePath ? 1 : 0))
+      const shown = limitVal === undefined ? rows : capped(rows)
+      for (const c of shown) console.log(porcelainRow(c))
+      if (shown.length < rows.length) console.error(`… and ${rows.length - shown.length} more (--limit 0 for all)`)
+      if (rows.length === 0 && columnVal !== undefined) console.error(`trddgrep: no cards in column ${JSON.stringify(columnVal)}`)
+      break
+    }
     const grouped = new Map()
     for (const c of cards) {
       if (c.zone !== 'tasks') continue
@@ -1135,7 +1220,7 @@ switch (cmd) {
       // makes the board's shape readable even where the listing under it stops early.
       console.log(`═══ ${head} (${cs.length})`)
       // Numeric, unprioritised last, through the ONE comparator `next` uses too (TRDD-60F1KFYY):
-      // a text compare put P10 before P2. Ties keep walk order — the sort is stable.
+      // a text compare put P10 before P2. Ties keep the order the cards arrive in (walk or index) — the sort is stable.
       const sorted = cs.sort((a, b) => comparePriority(a.priority, b.priority))
       for (const c of capped(sorted)) {
         const blk = openBlockers(c).length
@@ -2050,11 +2135,15 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  … --min-severity warn|error and --rule CODE[,CODE…] narrow what is SHOWN; exit')}
   ${C.d('    reflects the shown set, so a filter matching nothing exits 0')}
 
-  ${C.c('--porcelain')}               machine-readable show and search: one record per
+  ${C.c('--porcelain')}               machine-readable show, search and the bare board: one record per
   ${C.d('    line, TAB-separated, in this order (additive-only contract): path (absolute)')}
   ${C.d('    · id · column · zone · title (last — a rogue tab in it cannot shift fields).')}
   ${C.d('    No prose on stdout; a capped search says so on stderr. Exit codes unchanged:')}
-  ${C.d('    0 match · 1 none · 2 could-not-run.')}
+  ${C.d('    0 match · 1 none · 2 could-not-run. Bare trddgrep --porcelain lists EVERY card,')}
+  ${C.d('    every zone, sorted by zone then path, uncapped unless --limit is given.')}
+  ${C.c('trddgrep show <id> --json')}  the whole card as ONE JSON object, frozen keys: id, path, column,
+  ${C.d('    zone, title, frontmatter, blocked-by, npt, eht, implementation-commits, state (or null)')}
+  ${C.c('trddgrep --version')}        prints 3-pillars-tasks-management <version> (prrdgrep, specgrep too)
   ${C.c('trddgrep fix')}              write the mechanically-derivable repairs (--dry-run first)
 
   ${C.c('trddgrep new --title T --task-type X')}   mint a card with EVERY mandatory field
@@ -2229,7 +2318,7 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
       // Same TAB contract as `show`; the cap note goes to STDERR — stdout is the machine
       // surface, and a consumer must still learn the listing was capped.
       for (const h of hits.slice(0, 25)) {
-        console.log([path.resolve(h.c.filePath), h.c.id, h.c.column, h.c.zone, h.c.title].join('\t'))
+        console.log(porcelainRow(h.c))
       }
       if (hits.length > 25) console.error(`… and ${hits.length - 25} more (narrow the pattern)`)
       break
