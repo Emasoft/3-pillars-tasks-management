@@ -166,3 +166,24 @@ test("the /3p-uninstall-rules command runs the launcher, not bare node", () => {
   assert.ok(t.includes("bash \"${CLAUDE_PLUGIN_ROOT}/scripts/uninstall-rules.sh\""), "the command does not call the launcher")
   assert.ok(!/^node /m.test(t), "the command still calls bare node")
 })
+
+
+// Round 3 I1: an install under CLAUDE_CONFIG_DIR must be found and removed by an uninstall under it, and an uninstall
+// without it must look in <HOME>/.claude only (it leaves the moved copies alone), so the variable is what decides.
+test("the uninstaller reads the rules from CLAUDE_CONFIG_DIR when it is set, else from <HOME>/.claude", () => {
+  const home = tmp("home")
+  const cfg = path.join(home, "cfg")
+  fs.mkdirSync(path.join(cfg, "plugins"), { recursive: true })
+  fs.writeFileSync(path.join(cfg, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: {} }))
+  const data = path.join(home, "data")
+  const env = { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: REPO, CLAUDE_PLUGIN_DATA: data, CLAUDE_CONFIG_DIR: "~/cfg" }
+  const r = spawnSync(process.execPath, [INSTALLER], { env, encoding: "utf8", timeout: 20000 })
+  assert.equal(r.status, 0, r.stderr)
+  for (const f of RULES) assert.ok(fs.existsSync(path.join(cfg, "rules", f)), "setup: install under CLAUDE_CONFIG_DIR failed")
+  assert.equal(uninstall(home).status, 0)
+  for (const f of RULES) assert.ok(fs.existsSync(path.join(cfg, "rules", f)), `${f}: an uninstall without CLAUDE_CONFIG_DIR reached the config dir`)
+  const u = spawnSync(process.execPath, [UNINSTALLER], { env: { PATH: process.env.PATH, HOME: home, CLAUDE_CONFIG_DIR: "~/cfg" }, encoding: "utf8", timeout: 20000 })
+  assert.equal(u.status, 0, u.stdout)
+  for (const f of RULES) assert.ok(!fs.existsSync(path.join(cfg, "rules", f)), `${f} not removed from the config dir`)
+  for (const f of REFS) assert.ok(!fs.existsSync(path.join(data, "rules-reference", f)), `${f} not removed through the rule pointers`)
+})

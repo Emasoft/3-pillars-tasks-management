@@ -1,7 +1,8 @@
 // SessionStart installer of the 3-pillars rules and references (TRDD-GPKCJ7PG; contract: migration plan
 // design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md section 4).
 // Plain Node ESM with no npm dependency: it runs in parallel with ensure-deps.sh, before anything is installed.
-// rules/*.md go to ~/.claude/rules/, rules/references/*.md to <CLAUDE_PLUGIN_DATA>/rules-reference/. Every installed
+// rules/*.md go to <config dir>/rules/ (CLAUDE_CONFIG_DIR, else ~/.claude), rules/references/*.md to
+// <CLAUDE_PLUGIN_DATA>/rules-reference/. Every installed
 // file starts at byte 0 with this plugin marker line, which carries the sha256 of the bytes after it, so an edit is
 // detectable without a separate record. Prints ONE JSON object on stdout and always exits 0: a SessionStart hook that
 // exits 0 shows nothing written to stderr, so every backup, refusal and error goes into the JSON.
@@ -23,7 +24,7 @@ const JANITOR_MARKER = ["ai-maestro-janitor", "installed-rule"].join(":")
 export const CONTESTED = new Set(["prrd-design-rules.md", "trdd-design-tasks.md", "universal-kanban.md"])
 // D7 is open (card TRDD-53GAE0MO GOAL line): the takeover list is EMPTY, these user files are never written.
 export const NEVER = new Set(["governance-trdd-kanban.md", "trdd-read-whole-card.md", "governance-trdd-kanban-full.md"])
-const JANITOR_SAFE = [3, 9, 0]
+const JANITOR_SAFE = [3, 9, 0, null] // the 3.9.0 release; null = no prerelease, so 3.9.0-beta sorts below it
 const LOCK_NAME = ".rules-install.lock" // not ensure-deps.sh .install.lock: the two hooks run in parallel
 const NOTICES_NAME = ".rules-install-notices.json"
 // A lock older than this is stale even when its pid looks alive (a pid can be reused): 6x the 20 s timeout of the
@@ -31,6 +32,8 @@ const NOTICES_NAME = ".rules-install-notices.json"
 const LOCK_STALE_MS = 120 * 1000
 // Records the plugin version at which the harness skip was last shown to the USER (round 2 R3).
 const HARNESS_NOTICE_NAME = ".rules-install-harness-skip.json"
+// Records the plugin version at which a gate that cannot be decided was last shown to the USER (round 3 I2).
+const GATE_NOTICE_NAME = ".rules-install-gate-undecided.json"
 // pid + random: two installers starting in the same millisecond never pick the same temp or stale-lock name.
 const uniq = () => `${process.pid}-${crypto.randomBytes(4).toString("hex")}`
 
@@ -49,13 +52,30 @@ export function parseOwnMarker(buf) {
   return m ? { version: m[1], hash: m[2] || null, body } : null
 }
 
-// Numeric semver, never text order (3.10.0 > 3.9.0). null when unparsable.
+// Semver 2.0 over the WHOLE string (round 3 I3): optional v, three numeric parts, optional -prerelease, optional +build,
+// nothing else. The 0.1.0 regex was anchored only at the start, so "3.9.0.1" or "3.9.0-beta" read as 3.9.0 and opened
+// the janitor gate. Returns [major, minor, patch, prerelease identifiers or null]; null when unparsable, which every
+// caller treats as "cannot tell" (the gate closes, an own copy counts as older). Build metadata is dropped: it never orders.
 export function parseSemver(v) {
-  const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(v || "").trim())
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
+  const id = "[0-9A-Za-z-]+"
+  const m = new RegExp(`^v?(\\d+)\\.(\\d+)\\.(\\d+)(?:-(${id}(?:\\.${id})*))?(?:\\+${id}(?:\\.${id})*)?$`).exec(String(v ?? ""))
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? null : m[4].split(".")] : null
 }
+// Numeric order, never text order (3.10.0 > 3.9.0). A prerelease sorts BELOW its release (3.9.0-beta < 3.9.0, so a beta
+// janitor keeps the gate closed); two prereleases compare identifier by identifier, numeric below alphanumeric (semver 11).
 export function cmpSemver(a, b) {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1
+  const pa = a[3] ?? null
+  const pb = b[3] ?? null
+  if (pa === null || pb === null) return pa === pb ? 0 : pa === null ? 1 : -1
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if (pa[i] === undefined) return -1
+    if (pb[i] === undefined) return 1
+    const na = /^\d+$/.test(pa[i])
+    const nb = /^\d+$/.test(pb[i])
+    if (na && nb) { if (Number(pa[i]) !== Number(pb[i])) return Number(pa[i]) < Number(pb[i]) ? -1 : 1 } else if (na !== nb) return na ? -1 : 1
+    else if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1
+  }
   return 0
 }
 
@@ -67,6 +87,15 @@ export function normalize(p, home) {
   else if (s.startsWith("~/")) s = path.join(home, s.slice(2))
   s = path.resolve(s)
   try { return fs.realpathSync(s) } catch { return s }
+}
+
+// The Claude config dir (round 3 I1). Claude Code keeps settings, rules/ and plugins/ (installed_plugins.json and the
+// plugin DATA dirs) under CLAUDE_CONFIG_DIR when it is set, else under ~/.claude. Writing ~/.claude/rules under a moved
+// config dir would install rules Claude Code never loads, and reading ~/.claude/plugins would gate on the wrong list.
+// The default is not realpathed, so it stays the path the USER knows.
+export function configDir(env, home) {
+  const raw = String(env.CLAUDE_CONFIG_DIR || "").trim()
+  return raw ? normalize(raw, home) : path.join(home, ".claude")
 }
 
 // The DATA dir as written into the rules: ~/<rel> when it lies under HOME, else absolute.
@@ -133,13 +162,15 @@ export function isHarnessSession(env) {
 }
 
 // Open when no USER-scope ai-maestro-janitor entry exists in a readable list, or every one is >= 3.9.0. Project-scope
-// entries write their own project .claude/rules, not ~/.claude/rules, so they do not count. FAIL CLOSED (round 2 R2): a
+// entries write their own project .claude/rules, not the user rules dir, so they do not count. FAIL CLOSED (round 2 R2): a
 // missing, unreadable or non-JSON list, a "plugins" that is not an object, a janitor key whose value is not a list, or a
 // user-scope version that is not semver all close the gate. Reading "cannot tell" as "janitor absent" would write the
-// three rules under a 3.8.x janitor and start the rewrite war the gate exists to prevent.
-export function janitorGate(home) {
-  const file = path.join(home, ".claude", "plugins", "installed_plugins.json")
-  const closed = (why) => ({ open: false, janitorOld: false, why: `${why}, so whether a 3.8.x ai-maestro-janitor is installed cannot be told (fail closed)` })
+// three rules under a 3.8.x janitor and start the rewrite war the gate exists to prevent. cannotTell marks those closures
+// apart from a plain old janitor (round 3 I2): they are a defect the USER must hear about, an old janitor is not.
+// cfg is the Claude config dir from configDir() (round 3 I1): CLAUDE_CONFIG_DIR moves plugins/ with it.
+export function janitorGate(cfg) {
+  const file = path.join(cfg, "plugins", "installed_plugins.json")
+  const closed = (why) => ({ open: false, janitorOld: false, cannotTell: true, why: `${why}, so whether a 3.8.x ai-maestro-janitor is installed cannot be told (fail closed)` })
   let j
   try { j = JSON.parse(fs.readFileSync(file, "utf8")) } catch (e) {
     if (e.code === "ENOENT") return closed(`${file} is missing`)
@@ -155,8 +186,10 @@ export function janitorGate(home) {
     for (const e of v) if (e && e.scope === "user") versions.push(String(e.version))
   }
   if (versions.length === 0) return { open: true, why: "ai-maestro-janitor is not installed at user scope" }
-  const old = versions.filter((v) => { const s = parseSemver(v); return !s || cmpSemver(s, JANITOR_SAFE) < 0 })
-  if (old.length) return { open: false, janitorOld: true, why: `ai-maestro-janitor ${old.join(", ")} is installed at user scope (< 3.9.0, or not a semver version)` }
+  const bad = versions.filter((v) => !parseSemver(v))
+  if (bad.length) return closed(`ai-maestro-janitor ${bad.join(", ")} is installed at user scope with a version that is not semver`)
+  const old = versions.filter((v) => cmpSemver(parseSemver(v), JANITOR_SAFE) < 0)
+  if (old.length) return { open: false, janitorOld: true, cannotTell: false, why: `ai-maestro-janitor ${old.join(", ")} is installed at user scope (< 3.9.0)` }
   return { open: true, why: `ai-maestro-janitor ${versions.join(", ")} (>= 3.9.0)` }
 }
 
@@ -302,6 +335,18 @@ export function releaseLock(lock, token, notes) {
   removeQuiet(lock, notes)
 }
 
+// True the first time it is asked at this plugin version, and records the version in <dir>/<name>; error is set when the
+// record could not be written (the caller then says so, and the notice repeats next session).
+function firstAtVersion(dir, name, version) {
+  const file = path.join(dir, name)
+  try { if (JSON.parse(fs.readFileSync(file, "utf8")).version === version) return { first: false } } catch { /* never shown */ }
+  try {
+    fs.mkdirSync(dir, { recursive: true })
+    atomicWrite(file, Buffer.from(JSON.stringify({ version }) + "\n"))
+  } catch (e) { return { first: true, error: e.message } }
+  return { first: true }
+}
+
 // Round 2 R3: an ordinary session that inherited AID_AUTH or AMP_AGENT_ID (a shell started from an agent) is skipped
 // like a harness agent, so the FIRST skip at each plugin version reaches the USER as a systemMessage naming the
 // variable; later skips at that version go to additionalContext only. Tracked in the DATA dir.
@@ -310,16 +355,9 @@ function harnessSkip(variable, root, dataRaw, home, tag) {
   let version = "unknown"
   try { version = String(JSON.parse(fs.readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8")).version) } catch { /* shown as unknown */ }
   if (!dataRaw) return out(base, `${base} CLAUDE_PLUGIN_DATA is not set, so this notice cannot be recorded and is shown every session.`)
-  const data = normalize(dataRaw, home)
-  const file = path.join(data, HARNESS_NOTICE_NAME)
-  let seen = null
-  try { seen = JSON.parse(fs.readFileSync(file, "utf8")).version } catch { /* never shown */ }
-  if (seen === version) return out(null, base)
-  try {
-    fs.mkdirSync(data, { recursive: true })
-    atomicWrite(file, Buffer.from(JSON.stringify({ version }) + "\n"))
-  } catch (e) { return out(base, `${base} (the notice could not be recorded: ${e.message})`) }
-  return out(base, base)
+  const n = firstAtVersion(normalize(dataRaw, home), HARNESS_NOTICE_NAME, version)
+  if (!n.first) return out(null, base)
+  return out(base, n.error ? `${base} (the notice could not be recorded: ${n.error})` : base)
 }
 
 export function install(env = process.env) {
@@ -336,7 +374,9 @@ export function install(env = process.env) {
   const version = JSON.parse(fs.readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8")).version
   const semver = parseSemver(version)
   if (!semver) { const m = `${tag}: plugin.json version ${version} is not semver; nothing installed.`; return out(m, m) }
-  fs.mkdirSync(path.resolve(dataRaw), { recursive: true })
+  // Round 3 I4: created at the expanded path every later use reads. path.resolve("~/d") made <cwd>/~/d, a dir no
+  // other use of the DATA dir ever looked at. normalize runs again below, after the mkdir, so a symlinked parent resolves.
+  fs.mkdirSync(normalize(dataRaw, home), { recursive: true })
   const dataNorm = normalize(dataRaw, home)
   const lock = path.join(dataNorm, LOCK_NAME)
   const lockNotes = []
@@ -344,7 +384,7 @@ export function install(env = process.env) {
   if (!token) return out(null, `${tag}: ${lockNotes.join("; ")}`)
   let o
   try {
-    o = installLocked({ root, home, dataNorm, version, semver, tag })
+    o = installLocked({ root, home, cfg: configDir(env, home), dataNorm, version, semver, tag })
   } finally {
     releaseLock(lock, token, lockNotes)
   }
@@ -352,11 +392,11 @@ export function install(env = process.env) {
   return o
 }
 
-function installLocked({ root, home, dataNorm, version, semver, tag }) {
+function installLocked({ root, home, cfg, dataNorm, version, semver, tag }) {
   const ctx = { home, dataNorm, version, semver, shown: shownDataDir(dataNorm, home), known: loadKnownBodies(root) }
-  const gate = janitorGate(home)
+  const gate = janitorGate(cfg)
   const refDir = path.join(dataNorm, "rules-reference")
-  const rulesDir = path.join(home, ".claude", "rules")
+  const rulesDir = path.join(cfg, "rules")
   fs.mkdirSync(refDir, { recursive: true })
   fs.mkdirSync(rulesDir, { recursive: true })
   const results = []
@@ -374,10 +414,10 @@ function installLocked({ root, home, dataNorm, version, semver, tag }) {
       run({ src: path.join(root, "rules", f), dest: path.join(rulesDir, f), shared: true })
     }
   }
-  return report(results, deferred, gate, refFailed, dataNorm, tag)
+  return report(results, deferred, gate, refFailed, dataNorm, version, tag)
 }
 
-function report(results, deferred, gate, refFailed, dataNorm, tag) {
+function report(results, deferred, gate, refFailed, dataNorm, version, tag) {
   const by = (a) => results.filter((r) => r.action === a)
   const written = by("written")
   const refused = by("refused")
@@ -398,6 +438,14 @@ function report(results, deferred, gate, refFailed, dataNorm, tag) {
   const msgErrors = errors.map((r) => `error on ${r.file}: ${r.why}`)
   if (refFailed) msgErrors.push("a reference failed to install, so no rule was installed or updated this session")
   const sys = [...lines, ...msgRefused, ...msgErrors]
+  // Round 3 I2: a gate closed because the janitor state cannot be told is a defect (a broken install list, an odd
+  // version), so the USER hears once per plugin version that the three rules are missing. A plain old janitor is the
+  // expected state during the migration and stays in additionalContext only.
+  if (deferred.length && gate.cannotTell) {
+    const n = firstAtVersion(dataNorm, GATE_NOTICE_NAME, version)
+    const note = `not installed: ${deferred.join(", ")} (${gate.why})`
+    if (n.first) sys.push(n.error ? `${note} (this notice could not be recorded: ${n.error})` : note)
+  }
   const ctxLines = [...lines, ...refused.map((r) => `refused ${r.file}: ${r.why}`), ...msgErrors]
   for (const r of by("left")) ctxLines.push(`left ${r.file}: ${r.why}`)
   if (deferred.length) ctxLines.push(`not installed: ${deferred.join(", ")} (${gate.why}${gate.janitorOld ? "; the janitor installs its own copies until it is >= 3.9.0" : ""})`)

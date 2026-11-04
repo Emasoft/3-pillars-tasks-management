@@ -43,10 +43,11 @@ function setJanitor(home, entries) {
   fs.writeFileSync(path.join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: entries }))
 }
 
-function run({ root, home, data, extra = {} }) {
+// cwd: round 3 I4 spawns in a temp dir, so a "~" dir made by path.resolve("~/...") is seen there and never in the repo.
+function run({ root, home, data, extra = {}, cwd }) {
   const env = { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: root, ...extra }
   if (data !== undefined) env.CLAUDE_PLUGIN_DATA = data
-  const r = spawnSync(process.execPath, [INSTALLER], { env, encoding: "utf8", timeout: 20000 })
+  const r = spawnSync(process.execPath, [INSTALLER], { env, cwd, encoding: "utf8", timeout: 20000 })
   assert.equal(r.status, 0, `installer exit ${r.status}: ${r.stderr}`)
   const lines = r.stdout.trim().split("\n")
   assert.equal(lines.length, 1, `expected one JSON line, got: ${r.stdout}`)
@@ -448,4 +449,112 @@ test("hooks.json runs the launcher on SessionStart after ensure-deps, with a tim
   const i = h.findIndex((x) => x.command.includes("install-rules.sh"))
   assert.ok(i > h.findIndex((x) => x.command.includes("ensure-deps.sh")) && i > 0)
   assert.ok(h[i].timeout >= 15 && h[i].timeout <= 30)
+})
+
+// Round 3 I1: Claude Code keeps rules/ and plugins/ under CLAUDE_CONFIG_DIR when it is set. Each direction puts a
+// DIFFERENT janitor state in the two install lists, so the gate outcome proves which list was read, and the rule files
+// prove which rules dir was written.
+test("CLAUDE_CONFIG_DIR (~ expanded) moves the rules dir and the install list; unset or blank means <HOME>/.claude", () => {
+  const J = (v) => ({ "ai-maestro-janitor@ai-maestro-plugins": [{ scope: "user", version: v }] })
+  const writeList = (dir, entries) => {
+    fs.mkdirSync(path.join(dir, "plugins"), { recursive: true })
+    fs.writeFileSync(path.join(dir, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: entries }))
+  }
+  // config dir lists no janitor, HOME lists a 3.8.13 one: the rules land in the config dir with the gate open
+  let s = setup()
+  setJanitor(s.home, J("3.8.13"))
+  const cfg = path.join(s.home, "cfg")
+  writeList(cfg, {})
+  run({ ...s, extra: { CLAUDE_CONFIG_DIR: "~/cfg" } })
+  for (const f of RULES) assert.ok(fs.existsSync(path.join(cfg, "rules", f)), `${f} not in the config dir`)
+  assert.ok(!fs.existsSync(rulesDir(s.home)), "rules written to <HOME>/.claude/rules although CLAUDE_CONFIG_DIR is set")
+  assert.ok(!fs.existsSync(path.join(s.home, "~")), "a literal ~ dir was made")
+  // config dir lists a 3.8.13 janitor, HOME lists none: the gate reads the config dir list and closes
+  s = setup()
+  const cfg2 = fs.realpathSync(tmp("cfg"))
+  writeList(cfg2, J("3.8.13"))
+  const o = run({ ...s, extra: { CLAUDE_CONFIG_DIR: cfg2 } })
+  for (const f of RULES) assert.ok(!fs.existsSync(path.join(cfg2, "rules", f)), `${f} written although the config dir lists a 3.8.13 janitor`)
+  assert.match(o.hookSpecificOutput.additionalContext, /not installed: .*janitor 3\.8\.13/, "the 3.8.13 entry exists only in the config dir list")
+  // unset, empty or blank: <HOME>/.claude
+  for (const v of [undefined, "", "   "]) {
+    s = setup()
+    run({ ...s, extra: v === undefined ? {} : { CLAUDE_CONFIG_DIR: v } })
+    for (const f of RULES) assert.ok(fs.existsSync(path.join(rulesDir(s.home), f)), `CLAUDE_CONFIG_DIR=${JSON.stringify(v)}: ${f} not in <HOME>/.claude/rules`)
+  }
+})
+
+// Round 3 I3: the 0.1.0 parser matched only a PREFIX, so 3.9.0.1 or 3.9.0-beta read as 3.9.0 and opened the gate.
+test("janitor gate semver: whole string, prerelease below its release, build metadata ignored", () => {
+  for (const [v, open] of [["3.9.0-beta", false], ["3.9.0+b1", true], ["3.10.0", true], ["3.8.13", false], ["3.9", false], ["3.9.0.1", false], ["v3.9.0", true], ["3.9.0-rc.1+b2", false], ["3.9.1-beta", true]]) {
+    const s = setup()
+    setJanitor(s.home, { "ai-maestro-janitor@ai-maestro-plugins": [{ scope: "user", version: v }] })
+    run(s)
+    for (const f of RULES) assert.equal(fs.existsSync(path.join(rulesDir(s.home), f)), open, `janitor ${v}: ${f} gate should be ${open ? "open" : "closed"}`)
+  }
+})
+
+// Round 3 I3, the other caller: an own copy of a prerelease of our version is OLDER and is rewritten even when it names
+// another existing DATA dir; one differing only by build metadata is the SAME version and is left to its own install.
+test("own-copy version order: a prerelease copy is older, a +build copy is the same version", () => {
+  for (const [ver, rewritten] of [["0.1.0-beta", true], ["0.1.0+b1", false]]) {
+    const s = setup()
+    const other = fs.realpathSync(tmp("other-data"))
+    fs.mkdirSync(rulesDir(s.home), { recursive: true })
+    const body = Buffer.from(`# copy of another install, see \`${other}/rules-reference/x.md\`\n`)
+    const f = path.join(rulesDir(s.home), "universal-kanban.md")
+    fs.writeFileSync(f, Buffer.concat([Buffer.from(`<!-- 3-pillars-tasks-management:installed-rule version=${ver} sha256=${sha(body)} -->\n`), body]))
+    run(s)
+    assert.equal(!fs.readFileSync(f, "utf8").includes("copy of another install"), rewritten, `${ver}: rewritten should be ${rewritten}`)
+  }
+})
+
+// Round 3 I2: a gate closed because the janitor state cannot be told leaves the USER without three rules; they must hear
+// it once per plugin version, not every session, and a plain old janitor must stay out of the systemMessage.
+test("a gate that cannot be decided tells the USER once per plugin version; an old janitor never does", () => {
+  const notice = /not installed: prrd-design-rules\.md, trdd-design-tasks\.md, universal-kanban\.md \(.*cannot be told/
+  for (const [label, make] of [["missing list", (home) => fs.rmSync(path.join(home, ".claude", "plugins", "installed_plugins.json"))], ["version not semver", (home) => setJanitor(home, { "ai-maestro-janitor@m": [{ scope: "user", version: "3.9" }] })]]) {
+    const s = setup()
+    make(s.home)
+    assert.match(run(s).systemMessage || "", notice, `${label}: first session`)
+    const o2 = run(s)
+    assert.equal(o2.systemMessage, undefined, `${label}: told the USER twice at one version`)
+    assert.match(o2.hookSpecificOutput.additionalContext, /not installed: .*cannot be told/, label)
+    assert.match(run({ ...s, root: mkRoot({ version: "0.2.0" }) }).systemMessage || "", notice, `${label}: a new plugin version must tell the USER again`)
+  }
+  const s = setup()
+  setJanitor(s.home, { "ai-maestro-janitor@m": [{ scope: "user", version: "3.8.13" }] })
+  const o = run(s)
+  assert.doesNotMatch(o.systemMessage || "", /not installed/, "a plain old janitor reached the USER")
+  assert.match(o.hookSpecificOutput.additionalContext, /not installed: .*< 3\.9\.0/)
+})
+
+// Round 3 I4: path.resolve("~/d") is <cwd>/~/d; every other use of the DATA dir expands ~ to HOME.
+test("CLAUDE_PLUGIN_DATA=~/d is created under HOME, never as a ~ dir in the cwd", () => {
+  const s = setup()
+  const cwd = tmp("cwd")
+  run({ ...s, data: "~/d", cwd })
+  assert.ok(!fs.existsSync(path.join(cwd, "~")), "a literal ~ dir was made in the cwd")
+  for (const f of REFS) assert.ok(fs.existsSync(path.join(s.home, "d", "rules-reference", f)), `${f} not under <HOME>/d`)
+  assert.ok(fs.readFileSync(path.join(rulesDir(s.home), "trdd-design-tasks.md"), "utf8").includes("`~/d/rules-reference/"))
+})
+
+// Round 3 I5: a 0.1.0 installer left its lock as an mkdir DIRECTORY at the same path. It has no pid or token, so only
+// its age can decide: an old one is broken, a fresh one makes the session skip; neither may throw.
+test("a leftover 0.1.0 lock directory is judged by its age and never makes the installer throw", () => {
+  const old = setup()
+  fs.mkdirSync(lockOf(old), { recursive: true })
+  const t = (Date.now() - 200000) / 1000
+  fs.utimesSync(lockOf(old), t, t)
+  const o1 = run(old)
+  for (const f of RULES) assert.ok(fs.existsSync(path.join(rulesDir(old.home), f)), `old lock dir: ${f} not installed`)
+  assert.match(o1.hookSpecificOutput.additionalContext, /broke a stale/)
+  assert.doesNotMatch(JSON.stringify(o1), /failed|error on|could not/)
+  assert.deepEqual(leftovers(old.data), [], "a lock, stale-lock or temp entry was left")
+  const fresh = setup()
+  fs.mkdirSync(lockOf(fresh), { recursive: true })
+  const o2 = run(fresh)
+  assert.ok(!fs.existsSync(rulesDir(fresh.home)) && !fs.existsSync(path.join(fresh.data, "rules-reference")), "wrote while a fresh lock dir was held")
+  assert.match(o2.hookSpecificOutput.additionalContext, /holds .*rules-install\.lock/)
+  assert.ok(fs.statSync(lockOf(fresh)).isDirectory(), "a fresh lock dir was removed")
 })

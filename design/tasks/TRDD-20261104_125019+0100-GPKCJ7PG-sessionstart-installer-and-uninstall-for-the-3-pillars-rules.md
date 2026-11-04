@@ -4,7 +4,7 @@ title: SessionStart installer and uninstall for the 3-pillars rules
 column: dev
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-11-04T13:27:09+0100
+updated: 2026-11-04T13:57:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -45,3 +45,12 @@ parent-trdd: 53GAE0MO
 - [x] R3 Harness skip: the first skip per plugin version (tracked in the DATA dir) is a systemMessage naming the variable that triggered it; later skips at that version are additionalContext only; test
 - [x] R4 Uninstall runs through the same Node discovery as the installer (sibling launcher); commands/3p-uninstall-rules.md calls the launcher; test it runs with PATH holding no node but a discoverable one, and prints a clear message when none is found
 - [x] R5 Plan section 4 states the gate as built (user-scope entries of keys starting ai-maestro-janitor@, numeric semver, fail closed on a missing or unreadable list or an unparsable version) and points at the Janitor coexistence bullet by name
+
+## Round 3 (after review of 4700f92 and an outside-model read)
+
+- [x] I1 Config root: the Claude config dir is CLAUDE_CONFIG_DIR (~ expanded, resolved) when set and non-empty, else <home>/.claude; used for the rules dir, installed_plugins.json, the D7 never-write set and the uninstall; both ways tested
+- [x] I2 Gate closed because installed_plugins.json is missing, unreadable or malformed, or a user-scope janitor version does not parse: the first such session per plugin version gets a systemMessage saying the three rules were not installed and why (tracked in the DATA dir); later sessions additionalContext only; the ordinary janitor < 3.9.0 deferral stays additionalContext only; test
+- [x] I3 parseSemver anchors the whole string (optional v, three numeric parts, optional -prerelease, optional +build); a prerelease sorts below its release, build metadata is ignored, anything else is unparsable (gate closed); every caller checked; tests 3.9.0-beta closed, 3.9.0+b1 open, 3.10.0 open, 3.8.13 closed, 3.9 closed, 3.9.0.1 closed
+- [x] I4 The DATA dir is created at the same expanded and resolved path every other use reads, never path.resolve of a string starting with ~; test CLAUDE_PLUGIN_DATA=~/d under a temp HOME lands at <HOME>/d with no ~ directory in the cwd
+- [x] I5 Test only: a leftover 0.1.0 lock DIRECTORY at the lock path is judged by age (old broken, fresh skips), the install never throws, the JSON is valid
+Rejected, no change: the outside model's suggestion that a missing rules/known-janitor-bodies.json become an empty map. The file ships with the plugin, so its absence is a packaging error, and main() already reports it to the USER as a systemMessage; no fallback (fail fast).

@@ -7,7 +7,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import os from "node:os"
-import { parseOwnMarker, sha, backupFile, normalize, namedDataDirs, NEVER } from "./install-rules.mjs"
+import { parseOwnMarker, sha, backupFile, normalize, namedDataDirs, configDir, NEVER } from "./install-rules.mjs"
 
 function markedFiles(dir) {
   let names = []
@@ -27,7 +27,8 @@ export function uninstall(env = process.env, argv = []) {
   const home = env.HOME || os.homedir()
   const lines = []
   let failed = 0
-  const rules = markedFiles(path.join(home, ".claude", "rules"))
+  // Round 3 I1: the same config dir the installer wrote to (CLAUDE_CONFIG_DIR, else ~/.claude).
+  const rules = markedFiles(path.join(configDir(env, home), "rules"))
   // The DATA dirs: given, from the env, and named by the installed rules (a slash command may not see
   // CLAUDE_PLUGIN_DATA, and a dev and a marketplace install each have their own).
   const dataDirs = new Set()
