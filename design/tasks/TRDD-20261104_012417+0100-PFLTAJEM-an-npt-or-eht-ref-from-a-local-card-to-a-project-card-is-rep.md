@@ -1,15 +1,15 @@
 ---
 trdd-id: PFLTAJEM
 title: an npt or eht ref from a LOCAL card to a PROJECT card is reported as childMissing and now blocks the move to complete
-column: todo
+column: dev
 status: tasked
 created: 2026-11-04T01:24:17+0100
-updated: 2026-11-04T01:25:52+0100
-current-owner: main-agent@3-pillars-tasks-management
+updated: 2026-11-04T01:34:31+0100
+current-owner: user
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
 min-approval-requirement: none
-assignee: main-agent@3-pillars-tasks-management
+assignee: user
 mandate: true
 mandated-by: none
 approved: true
@@ -25,7 +25,8 @@ Review of 1a36f67 (2026-11-04), ? INFERRED, not measured: the TRDD rule lets a L
 
 ## Done when
 
-- [ ] measured on a scratch LOCAL corpus with a PROJECT sibling: lint and move on a LOCAL card whose eht names a PROJECT card (record the output)
+- [x] measured on a scratch LOCAL corpus with a PROJECT sibling: lint and move on a LOCAL card whose eht names a PROJECT card (record the output)
+Measured 2026-11-04, CONFIRMED (reports_dev/smart-worker/20261104_012956+0100-pfltajem-measure.md): a LOCAL card whose eht names an existing, completed PROJECT card gets lint ERROR GRAPH-CHILD-MISSING (eht names 6AVB9TCJ, which does not exist) and move complete exit 2 (names npt/eht children that resolve to no card), byte-for-byte the shape of a made-up id; the same card citing a completed card in its own root lints clean and completes. This is a regression of 1a36f67 (TRDD-GCHCG10O): the lint false positive became a blocking refusal.
 - [ ] if confirmed: missingFlockChildren and openFlockChildren callers resolve a ref through the other scope roots the rule allows (LOCAL may cite PROJECT, never the reverse), one lookup shared by lint and move
 - [ ] tests with mutations: a LOCAL card citing an open PROJECT card is refused as open, a done one is allowed, a PROJECT card citing a LOCAL id is still childMissing
 
@@ -34,3 +35,7 @@ Review of 1a36f67 (2026-11-04), ? INFERRED, not measured: the TRDD rule lets a L
 - 2026-11-04T01:24:17+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-04T01:24:21+0100 — column → todo. review of 1a36f67
 - 2026-11-04T01:25:52+0100 — authority for the move to todo: USER directive 2026-11-03, verbatim: "fix all the tools issues." (min-approval-requirement: none; the move line above named only the review that found it)
+- 2026-11-04T01:34:30+0100 — column → verify_assumptions. USER directive 2026-11-03: fix all the tools issues.
+- 2026-11-04T01:34:31+0100 — column → plan. USER directive 2026-11-03: fix all the tools issues.
+- 2026-11-04T01:34:31+0100 — column → dispatch. USER directive 2026-11-03: fix all the tools issues.
+- 2026-11-04T01:34:31+0100 — column → dev. USER directive 2026-11-03: fix all the tools issues.
