@@ -381,3 +381,50 @@ test('TRDD-YTMZIMXM: new --help lists --column, which new honours as the startin
   ok(r, 'new --column todo')
   assert.match(r.stdout, /column=todo/, r.stdout)
 })
+
+test('TRDD-4A7C2Z8B: fix --path finds the card through a symlinked spelling of its path, on either side', () => {
+  // Before the fix both sides went through path.resolve, a spelling compare: the same card given through a
+  // symlink (on macOS, /tmp vs /private/tmp) was "no TRDD at path" and exit 1.
+  const link = path.join(T, 'link')
+  fs.symlinkSync(path.join(T, 'proj'), link)
+  const linked = path.join(link, 'design', 'tasks', path.basename(fileOf('AAAA1111')))
+  assert.notEqual(fs.realpathSync.native(linked), linked, 'precondition: the linked spelling must differ from its realpath')
+  const viaLinkedPath = cli(['fix', '--path', linked, '--dry-run'])
+  ok(viaLinkedPath, 'fix --path <symlinked spelling>')
+  assert.match(viaLinkedPath.stdout, /WOULD REPAIR 1 file\(s\):\n\n {2}AAAA1111 /, viaLinkedPath.stdout)
+  // The other side: the corpus named through the link, the card through its plain spelling.
+  const r = spawnSync(NODE, [DIST, '--design-dir', path.join(link, 'design'), 'fix', '--path', fileOf('AAAA1111'), '--dry-run'],
+    { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
+  assert.equal(r.status, 0, `fix with a symlinked --design-dir: ${r.stdout}${r.stderr}`)
+  assert.match(r.stdout.replace(/\x1b\[[0-9;]*m/g, ''), /WOULD REPAIR 1 file\(s\):\n\n {2}AAAA1111 /, r.stdout)
+  // A path that does not exist is still "no TRDD at path", exit 1.
+  const missing = cli(['fix', '--path', path.join(DD, 'tasks', 'nope.md'), '--dry-run'])
+  assert.equal(missing.status, 1, `${missing.stdout}${missing.stderr}`)
+  assert.ok(missing.stdout.includes('no TRDD at path'), missing.stdout)
+})
+
+test('TRDD-6FV4PY3I: every write verb refuses --design-body and --no-design-body with exit 2, naming both, and writes nothing', () => {
+  // Before the fix new, move, set, append, check-box and archive stripped the flag and ran: move, append and
+  // check-box wrote and exited 0. Every args list here succeeds WITHOUT the flag, so only the refusal can stop it.
+  const writes = [
+    ['edit', 'AAAA1111', '--at-line', '3', '--expect', 'title: positional probe', '--replace', 'title: edited'],
+    ['new', '--title', 'body probe', '--task-type', 'feature', '--author', 'user'],
+    ['move', 'AAAA1111', 'todo'],
+    ['set', 'AAAA1111', 'assignee', 'user'],
+    ['append', 'AAAA1111', '## Notes', 'appended'],
+    ['check-box', 'AAAA1111', '1'],
+    ['archive', 'BBBB2222', '--as', 'cancelled', '--approver', 'user', '--reason', 'probe'],
+    ['fix', 'AAAA1111'],
+    ['index-verify', '--repair'],
+  ]
+  for (const args of writes) {
+    for (const flag of ['--design-body', '--no-design-body']) {
+      const before = corpusSnapshot()
+      const r = cli([flag, ...args])
+      const label = `${flag} ${args.join(' ')}`
+      assert.equal(r.status, 2, `${label}: ${r.stdout}${r.stderr}`)
+      assert.ok(r.stderr.includes(`trddgrep: ${flag} `) && r.stderr.includes(`\`${args[0]}\``), `${label}: ${r.stderr}`)
+      assert.deepEqual(corpusSnapshot(), before, `${label}: a refused write verb wrote`)
+    }
+  }
+})

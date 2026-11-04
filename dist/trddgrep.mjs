@@ -16211,9 +16211,9 @@ var CORPUS_VERBS = /* @__PURE__ */ new Set([
   "--help",
   "-h"
 ]);
-if (bodyScope !== "all" && CORPUS_VERBS.has(cmd) && !BODY_READING_VERBS.has(cmd)) {
+if (bodyScope !== "all" && (CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd)) && !BODY_READING_VERBS.has(cmd)) {
   console.error(
-    `trddgrep: --${bodyScope === "design" ? "" : "no-"}design-body reads a card's prose, and \`${cmd}\` reads none \u2014 it applies to \`show\` and to the ranked search`
+    `trddgrep: --${bodyScope === "design" ? "" : "no-"}design-body narrows which prose \`show\` and the ranked search read; it has no meaning on \`${cmd}\``
   );
   process2.exit(2);
 }
@@ -16362,8 +16362,17 @@ if (cmd === "fix") {
   const { cards: allCards } = loadCorpus2(designDir);
   let target;
   if (pathVal) {
-    const resolved = path32.resolve(pathVal);
-    target = allCards.find((c) => path32.resolve(c.filePath) === resolved);
+    let resolved;
+    try {
+      resolved = fs28.realpathSync.native(path32.resolve(pathVal));
+    } catch (err) {
+      if (err?.code !== "ENOENT" && err?.code !== "ENOTDIR") throw err;
+      console.log(C.r(`
+no TRDD at path '${pathVal}'
+`));
+      process2.exit(1);
+    }
+    target = allCards.find((c) => fs28.realpathSync.native(c.filePath) === resolved);
     if (!target) {
       console.log(C.r(`
 no TRDD at path '${pathVal}'

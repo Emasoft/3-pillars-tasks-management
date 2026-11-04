@@ -352,10 +352,13 @@ const CORPUS_VERBS = new Set([
   'why', 'unblocks', 'roots', 'next', 'show', 'board', 'doctor', 'lint', 'validate',
   'index-verify', 'fix', 'edit', 'env', 'help', '--help', '-h',
 ])
-if (bodyScope !== 'all' && CORPUS_VERBS.has(cmd) && !BODY_READING_VERBS.has(cmd)) {
+// WHY MUTATING_VERB_USAGE too (TRDD-6FV4PY3I): measured at 78297be, new, move, set, append, check-box and archive
+// were in no refusal set, so the flag was stripped and silently ignored — `move --design-body` moved the card and
+// exited 0. A write verb reads no prose to narrow, so every one of the nine is refused here, before any write.
+if (bodyScope !== 'all' && (CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd)) && !BODY_READING_VERBS.has(cmd)) {
   console.error(
-    `trddgrep: --${bodyScope === 'design' ? '' : 'no-'}design-body reads a card's prose, and \`${cmd}\` reads none —` +
-      ' it applies to `show` and to the ranked search',
+    `trddgrep: --${bodyScope === 'design' ? '' : 'no-'}design-body narrows which prose \`show\` and the ranked search read;` +
+      ` it has no meaning on \`${cmd}\``,
   )
   process.exit(2)
 }
@@ -620,8 +623,18 @@ if (cmd === 'fix') {
   const { cards: allCards } = loadCorpus(designDir)
   let target
   if (pathVal) {
-    const resolved = path.resolve(pathVal)
-    target = allCards.find((c) => path.resolve(c.filePath) === resolved)
+    // WHY realpath both sides (TRDD-4A7C2Z8B): path.resolve compares spellings, so on macOS (/tmp -> /private/tmp)
+    // or through any symlink the same card was "no TRDD at path". A path that does not exist still exits 1, as before.
+    let resolved
+    try {
+      resolved = fs.realpathSync.native(path.resolve(pathVal))
+    } catch (err) {
+      // Only a missing path is "no TRDD"; any other failure (EACCES, ELOOP) is a real error and propagates.
+      if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') throw err
+      console.log(C.r(`\nno TRDD at path '${pathVal}'\n`))
+      process.exit(1)
+    }
+    target = allCards.find((c) => fs.realpathSync.native(c.filePath) === resolved)
     if (!target) {
       console.log(C.r(`\nno TRDD at path '${pathVal}'\n`))
       process.exit(1)
