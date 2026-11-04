@@ -4,12 +4,12 @@ title: the plugin CLI reaches ai-maestro write paths through archive under AID_A
 column: todo
 status: tasked
 created: 2026-11-03T21:11:41+0100
-updated: 2026-11-04T15:34:10+0100
-current-owner: user
+updated: 2026-11-04T15:38:47+0100
+current-owner: main-agent@3-pillars-tasks-management
 created-by: user
 task-type: refactor
 min-approval-requirement: none
-assignee: user
+assignee: main-agent@3-pillars-tasks-management
 mandate: true
 mandated-by: none
 approved: true
