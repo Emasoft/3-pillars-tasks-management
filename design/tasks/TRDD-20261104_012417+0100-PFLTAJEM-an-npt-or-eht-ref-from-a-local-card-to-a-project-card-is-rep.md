@@ -1,10 +1,10 @@
 ---
 trdd-id: PFLTAJEM
 title: an npt or eht ref from a LOCAL card to a PROJECT card is reported as childMissing and now blocks the move to complete
-column: dev
+column: ai_review
 status: tasked
 created: 2026-11-04T01:24:17+0100
-updated: 2026-11-04T01:34:31+0100
+updated: 2026-11-04T01:42:34+0100
 current-owner: user
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-04T01:24:17+0100
+implementation-commits: [b954175]
 ---
 
 # an npt or eht ref from a LOCAL card to a PROJECT card is reported as childMissing and now blocks the move to complete
@@ -27,8 +28,10 @@ Review of 1a36f67 (2026-11-04), ? INFERRED, not measured: the TRDD rule lets a L
 
 - [x] measured on a scratch LOCAL corpus with a PROJECT sibling: lint and move on a LOCAL card whose eht names a PROJECT card (record the output)
 Measured 2026-11-04, CONFIRMED (reports_dev/smart-worker/20261104_012956+0100-pfltajem-measure.md): a LOCAL card whose eht names an existing, completed PROJECT card gets lint ERROR GRAPH-CHILD-MISSING (eht names 6AVB9TCJ, which does not exist) and move complete exit 2 (names npt/eht children that resolve to no card), byte-for-byte the shape of a made-up id; the same card citing a completed card in its own root lints clean and completes. This is a regression of 1a36f67 (TRDD-GCHCG10O): the lint false positive became a blocking refusal.
-- [ ] if confirmed: missingFlockChildren and openFlockChildren callers resolve a ref through the other scope roots the rule allows (LOCAL may cite PROJECT, never the reverse), one lookup shared by lint and move
-- [ ] tests with mutations: a LOCAL card citing an open PROJECT card is refused as open, a done one is allowed, a PROJECT card citing a LOCAL id is still childMissing
+- [x] if confirmed: missingFlockChildren and openFlockChildren callers resolve a ref through the other scope roots the rule allows (LOCAL may cite PROJECT, never the reverse), one lookup shared by lint and move
+- [x] tests with mutations: a LOCAL card citing an open PROJECT card is refused as open, a done one is allowed, a PROJECT card citing a LOCAL id is still childMissing
+b954175 (2026-11-04): one resolver flockChildLookup (trdd-graph.ts) is used by lint and by the move gate. It looks in the own root first (LOCAL wins on a collision), then in the PROJECT sibling only for a LOCAL root; the sibling comes from kinds.ts projectDesignDirForLocal, which a slug-dir root does not get; sibling nodes are lookup-only. tests/cross-scope-refs.test.mjs has 6 tests with three mutation proofs (reports_dev/smart-worker/20261104_013945+0100-pfltajem-fix.md). Orchestrator run: 202/202 tests, typecheck 27 baseline.
+Follow-up (review of b954175): parent-trdd and blocked-by cross-scope refs, and a possible childDerivedFalse on a cross-root eht, are carded as TRDD-SEDTR2J8.
 
 ## Approval log
 
@@ -39,3 +42,5 @@ Measured 2026-11-04, CONFIRMED (reports_dev/smart-worker/20261104_012956+0100-pf
 - 2026-11-04T01:34:31+0100 — column → plan. USER directive 2026-11-03: fix all the tools issues.
 - 2026-11-04T01:34:31+0100 — column → dispatch. USER directive 2026-11-03: fix all the tools issues.
 - 2026-11-04T01:34:31+0100 — column → dev. USER directive 2026-11-03: fix all the tools issues.
+- 2026-11-04T01:42:34+0100 — column → testing. b954175: 202/202 tests, typecheck 27 baseline
+- 2026-11-04T01:42:34+0100 — column → ai_review. b954175: boxes met; review pending
