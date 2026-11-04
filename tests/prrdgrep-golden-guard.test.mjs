@@ -1,0 +1,62 @@
+// TRDD-DZRRWNRH follow-up F4: rules/prrd-design-rules.md claims prrdgrep enforces the golden half of the PRRD authority
+// table: `add golden`, and every edit, promote or demote touching a golden rule, is refused without --user. WHY a test:
+// that sentence is a security claim an agent relies on to know it cannot change a USER rule by accident; an unproven
+// claim of enforcement stops the reader from checking. Each case runs the BUILT CLI (dist/prrdgrep.mjs, or
+// $PRRDGREP_BIN for a mutation run) under a fake HOME, and every refusal must leave PRRD.md byte-identical.
+import { test, beforeEach, afterEach } from "node:test"
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { spawnSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
+const picked = spawnSync("bash", ["-c", `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: "utf8" })
+const NODE = picked.stdout.trim()
+const BIN = process.env.PRRDGREP_BIN || path.join(ROOT, "dist", "prrdgrep.mjs")
+const GOLDEN_H = "## 🥇 GOLDEN — set by the USER (immutable to any agent)"
+const SILVER_H = "## 🥈 SILVER — revisable without USER approval"
+const FIXTURE = `---\nprrd-version: 0.1\nproject: probe\n---\n\n# Project Requirements & Rules\n\n${GOLDEN_H}\n\n- **G1.1** — golden one\n\n---\n\n${SILVER_H}\n\n- **S2.1** — silver two\n`
+const GUARD = /golden rules are USER-only/
+let T, DD
+
+const PRRD = () => path.join(DD, "requirements", "PRRD.md")
+const read = () => fs.readFileSync(PRRD(), "utf8")
+function prrd(...args) {
+  return spawnSync(NODE, [BIN, "--design-dir", DD, ...args], {
+    encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1", NODE_PATH: path.join(ROOT, "node_modules") },
+  })
+}
+
+beforeEach(() => {
+  assert.ok(NODE, "no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped")
+  T = fs.mkdtempSync(path.join(os.tmpdir(), "prrd-golden-guard-"))
+  DD = path.join(T, "proj", "design")
+  fs.mkdirSync(path.join(DD, "requirements"), { recursive: true })
+  fs.writeFileSync(PRRD(), FIXTURE)
+})
+// WHY the guard: when beforeEach fails T is unset, and rmSync(undefined) would mask the real failure.
+afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
+
+// [label, argv without --user, the file expected after the --user run]
+const CASES = [
+  ["add golden", ["add", "golden", "golden three"], FIXTURE.replace("- **G1.1** — golden one\n", "- **G1.1** — golden one\n- **G3.1** — golden three\n")],
+  ["edit S->G (promote a silver rule)", ["edit", "S2.1", "--expect", "- **S2.1**", "--replace", "- **G2.1**"], FIXTURE.replace("- **S2.1**", "- **G2.1**")],
+  ["edit G->S (demote a golden rule)", ["edit", "G1.1", "--expect", "- **G1.1**", "--replace", "- **S1.1**"], FIXTURE.replace("- **G1.1**", "- **S1.1**")],
+  ["edit of a golden rule text", ["edit", "G1.1", "--expect", "- **G1.1** — golden one", "--replace", "- **G1.2** — golden one, revised"], FIXTURE.replace("- **G1.1** — golden one", "- **G1.2** — golden one, revised")],
+]
+
+for (const [label, argv, after] of CASES) {
+  test(`${label} without --user is refused by the golden guard (exit 2, file byte-identical)`, () => {
+    const r = prrd(...argv)
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.match(r.stderr, GUARD)
+    assert.equal(read(), FIXTURE)
+  })
+  test(`${label} with --user is written`, () => {
+    const r = prrd(...argv, "--user")
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.equal(read(), after)
+  })
+}

@@ -4,7 +4,7 @@ title: Contract and frontmatter-parse hardening after review
 column: dev
 status: tasked
 created: 2026-11-04T11:42:23+0100
-updated: 2026-11-04T12:26:54+0100
+updated: 2026-11-04T12:32:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -42,3 +42,15 @@ implementation-commits: [cec3340]
 - [x] R4. refusal strips Cc and Cf characters from the echoed fence language and file path, U+202E tested
 - [x] R5. prrdgrep show and specgrep show refuse a language-fenced file with non-zero exit, stderr naming the file, empty stdout, tested
 - [x] R6. frozen-contract wording updated to the R1 shape in the show --json comment, trddgrep help, and TRDD-E5TV4T47
+
+## Revision round 2 (queued after review of 46e7ace)
+
+- [ ] S1 One rule for a language-fenced file across the three tools: measure what trddgrep board/search do with one fenced card (exit code, stdout, stderr), then make prrdgrep/specgrep list and search do the same per file (name the refused file on stderr, keep serving the rest) instead of refusing the whole answer; test it.
+- [ ] S2 Guard every pillar WRITE verb, not only edit: prrdgrep add (and any promote/demote or specgrep write verb) refuses a language-fenced document, exit 2, bytes unchanged; test each.
+- [ ] S3 Pin the gray-matter cache bypass: a test asserts matter.cache stays empty after parseFrontmatter and parseFrontmatterUntyped; update the header comment that says no test pins it.
+- [ ] S4 Move the doc comment "id-exact beats id-prefix beats text" back above function search in src/lib/pillar/cli.ts.
+- [ ] S5 Correct the parseFrontmatterUntyped comment "only the typing differs": FAILSAFE rejects explicit tags (!!int, !!timestamp, !!binary) the typed schema accepts and keeps << as a literal key; grep the three corpora for !! and << in frontmatter and report.
+- [ ] S6 Replace the inline well-formed-id regex in src/scripts/trddgrep.mjs show --json with the existing id validator if one exists; note on E5TV4T47 that blocked-by now also keeps a malformed local ref as written.
+- [ ] S7 Note on card E5TV4T47: show --json frontmatter comes from a re-read, so a concurrent edit can make it disagree with column, title and the ref arrays (accepted).
+- [ ] S8 If card DZRRWNRH follow-up finds prrdgrep lets a golden change through without --user, fix it in src under the security card it mints.
+- [ ] S9 Next commit message corrects 46e7ace: js-yaml was NOT previously imported by any src module (only by gray-matter internally); the malformed-ref change also affects blocked-by; list and search refused the whole answer.

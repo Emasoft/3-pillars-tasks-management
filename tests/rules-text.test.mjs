@@ -57,3 +57,24 @@ test('no {{...}} token other than {{3P_DATA_DIR}} appears', () => {
     }
   }
 })
+
+// F1 (TRDD-DZRRWNRH follow-up): Claude Code does not clean ~/.claude/rules/ on uninstall, so each rule names the
+// sign of a left-over copy right under its H1. WHY it must not switch the rule off: a missing DATA dir can also mean a
+// broken install, and an inert rule would silently drop the governance it carries; the user decides, file by file.
+test('the three rules carry the left-over notice right under the H1, rule kept in force, no janitor wording', () => {
+  const RULE_FILES = ['prrd-design-rules.md', 'trdd-design-tasks.md', 'universal-kanban.md']
+  const NOTICE = 'If the directory `{{3P_DATA_DIR}}` does not exist, this file may be left over from an uninstalled 3-pillars-tasks-management plugin'
+  for (const rel of RULE_FILES) {
+    const lines = read(rel).split('\n')
+    assert.ok(lines[0].startsWith('# '), `rules/${rel}: line 1 is not the H1`)
+    // Right under the H1: the first non-blank line after it opens the notice callout.
+    const start = lines.findIndex((l, i) => i > 0 && l.trim() !== '')
+    assert.ok(start > 0 && lines[start].startsWith('> ') && lines[start].includes('Left-over check'), `rules/${rel}: the line under the H1 is not the notice: ${lines[start]}`)
+    const stop = lines.findIndex((l, i) => i > start && !l.startsWith('>'))
+    const callout = lines.slice(start, stop).map((l) => l.replace(/^>\s?/, '')).join(' ')
+    assert.ok(callout.includes(NOTICE), `rules/${rel}: notice text missing`)
+    assert.ok(callout.includes('THIS rule file only') && callout.includes('design/') && callout.includes('memory store'), `rules/${rel}: delete scope missing`)
+    assert.ok(callout.includes('The rule stays in force'), `rules/${rel}: notice must keep the rule in force`)
+    assert.ok(!/inert|janitor/i.test(callout), `rules/${rel}: notice says inert or names the janitor`)
+  }
+})

@@ -4,7 +4,7 @@ title: Port the three 3-pillars rules and their references into rules/
 column: dev
 status: tasked
 created: 2026-11-04T12:15:07+0100
-updated: 2026-11-04T12:25:47+0100
+updated: 2026-11-04T12:44:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -31,6 +31,12 @@ parent-trdd: 53GAE0MO
 - [x] statements contradicted by this repo's code fixed, each with its code file:line (report)
 - [x] tests/rules-text.test.mjs passes, each assertion seen failing once when neutered
 - [ ] committed (orchestrator)
+- [x] F1 orphan notice under the H1 of the three rules, required by tests/rules-text.test.mjs
+- [x] F2 rule 12 Approval log wording restored to before dd3d099; spike card minted, rule and code disagree on Approval log appends to archived cards
+- [x] F3 USER root stated as what userDesignRoot resolves (trddgrep env prints no USER root), rung order of user-design-root.ts, ONE USER store claim dropped
+- [x] F4 tests/prrdgrep-golden-guard.test.mjs proves the golden half against dist/prrdgrep.mjs, each assertion neutered once
+- [x] F5 migration plan section 4 installer requirements (DATA dir references, substitution, byte comparison, orphan notice)
+- [x] F6 backburner card minted for rewriting the py command surfaces in the references to prrdgrep and trddgrep verbs
 
 ## Work log
 

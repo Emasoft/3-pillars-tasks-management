@@ -1,5 +1,7 @@
 # TRDD: Task Requirement Design Documents (v2)
 
+> **Left-over check.** If the directory `{{3P_DATA_DIR}}` does not exist, this file may be left over from an uninstalled 3-pillars-tasks-management plugin (Claude Code does not clean `~/.claude/rules/` on uninstall), and its reference pointers and tools may be gone. Tell the user, who may delete THIS rule file only, never a `design/` corpus or any memory store. The rule stays in force.
+
 > **Layering note.** This is the UNIVERSAL BASE (IND) of the 3-pillars design system — it
 > assumes nothing beyond a git repo and one Claude, who performs every duty named here with
 > the USER as sole approver. In a registered ai-maestro agent workdir the server-installed
@@ -25,7 +27,7 @@ frontmatter carrying the structured state and a body carrying the prose. A TRDD 
    |---|---|---|
    | `project` (default) | `<project-root>/design/` | tracked + pushed |
    | `local` | `<project-root>/.claude/local/design/` | gitignored, never committed |
-   | `user` | `~/.claude/3-pillars/design/` (`PILLARS_USER_DESIGN_DIR` overrides it; the legacy `~/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design/` is used instead while it exists) | host-only, never pushed |
+   | `user` | what this plugin's `userDesignRoot` (`src/lib/pillar/user-design-root.ts`) resolves, first match wins: (a) `PILLARS_USER_DESIGN_DIR` when non-empty, even if that directory is absent; (b) `~/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design/` when it is a directory (the legacy home of existing USER cards); (c) `~/.claude/3-pillars/design/`. Other tools (the ai-maestro-janitor detectors, an older trddgrep on PATH) may resolve USER differently until they converge. | host-only, never pushed |
 
    All three share the SAME three lifecycle folders (`proposals/ tasks/ archived/`; no `refused/` folder, refused is a `column:`),
    plus `requirements/`/`specs/` (no lifecycle of their own). PROJECT `design/` MUST NOT be
@@ -93,8 +95,7 @@ frontmatter carrying the structured state and a body carrying the prose. A TRDD 
     in `design/archived/` (an archived `failed` card is definitive; a `failed` card in
     `design/tasks/` stays open for retry); new work = new TRDD. Only
     `updated:` (and, when superseding, `superseded-by:`) may change. Narrow exceptions: the
-    closing edit itself; `## Approval log` (append-only, EXEMPT until the card is archived — an
-    archived card takes no append at all); every terminal column
+    closing edit itself; `## Approval log` (append-only, EXEMPT); every terminal column
     archives AS ITSELF, no rename on the way in (archive-eligible =
     `complete|completed|cancelled|superseded|published|live`; absent `release-via:` defaults
     to `none`); and a FALSELY, MACHINE-VERIFIABLY contradicting body line MAY be removed. Why

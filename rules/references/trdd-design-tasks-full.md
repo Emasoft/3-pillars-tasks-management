@@ -936,10 +936,13 @@ two of its choices.
 move below), so it no longer shares the per-slug `~/.claude/projects/<slug>/` root that LOCAL
 *memory* uses.
 
-**The `user` root is `~/.claude/3-pillars/design/`** (`PILLARS_USER_DESIGN_DIR` overrides it).
-A host that already holds USER cards in the janitor's plugin-DATA `design/` (the sibling of the
-janitor's USER *memory* root, janitor#103) keeps using that legacy root while it exists; a new
-USER corpus starts at `~/.claude/3-pillars/design/`. Either way there is ONE USER store per host.
+**The `user` root is what this plugin's `userDesignRoot` (`src/lib/pillar/user-design-root.ts`) resolves**, first
+match wins: (a) `PILLARS_USER_DESIGN_DIR` when non-empty, returned even if that directory is absent (an explicit
+override); (b) `~/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design/` when it is a directory, the
+legacy holder of a host's existing USER cards (the sibling of the janitor's USER *memory* root, janitor#103), kept so
+those cards stay reachable; (c) `~/.claude/3-pillars/design/`, where every new USER corpus starts. Nothing in the
+resolver creates a directory (`prrdgrep init --scope user` creates the rung (c) root). Other tools (the
+ai-maestro-janitor detectors, an older trddgrep on PATH) may resolve USER differently until they converge.
 
 **Why `UNSURE → LOCAL`, not PROJECT:** a leaked machine-private TRDD is already pushed — the
 damage is done the moment it's committed. Promoting a LOCAL TRDD to PROJECT later is a
