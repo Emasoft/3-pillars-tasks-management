@@ -1,5 +1,5 @@
 // C1 follow-ups (TRDD-G8X0AJ8X): index-dir failure handling (plan DD4), a missing design dir, and two spellings of one project.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a Node 22-25. No Node 22-25 => FAIL loudly, never skip.
+// Runs the BUILT CLI (dist/trddgrep.mjs) under a Node 22-26. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -32,7 +32,7 @@ function cli(args) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'index-resilience-')))
 })
 afterEach(() => {

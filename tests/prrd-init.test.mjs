@@ -47,7 +47,7 @@ function assertLintClean(designDir, o) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-25 found: this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: this test must not be skipped')
   T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'prrd-init-')))
   PROJ = path.join(T, 'proj')
   fs.mkdirSync(PROJ)

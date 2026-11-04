@@ -19,7 +19,7 @@ const MOD = path.join(ROOT, "src", "lib", "gray-matter-nocache.ts")
 
 /** Runs `body` as an ES module in a child Node from the repo root (so `gray-matter` resolves to node_modules); returns its JSON. */
 function probe(body) {
-  assert.ok(NODE, "no Node 22-25 found: this test must not be skipped")
+  assert.ok(NODE, "no Node 22-26 found: this test must not be skipped")
   const r = spawnSync(NODE, ["--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", body], { cwd: ROOT, encoding: "utf8" })
   assert.equal(r.status, 0, r.stdout + r.stderr)
   return JSON.parse(r.stdout)

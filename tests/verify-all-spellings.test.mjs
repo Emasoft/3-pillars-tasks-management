@@ -1,7 +1,7 @@
 // C1 (TRDD-G8X0AJ8X): `index-verify --all` must verify ONE index once when one corpus is reached by two spellings.
 // WHY these fixtures: corpora under the temp roots are never registered (C2), so a /tmp probe never puts a registry entry
 // (stored under the realpath) beside an as-typed --design-dir. Fixtures live in the gitignored tests_dev/ instead, as in
-// registry.test.mjs. Runs the BUILT CLI under a Node 22-25 (better-sqlite3 ABI); no such Node => FAIL, never skip.
+// registry.test.mjs. Runs the BUILT CLI under a Node 22-26 (better-sqlite3 ABI); no such Node => FAIL, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -36,7 +36,7 @@ const readReg = (realHome) => JSON.parse(fs.readFileSync(path.join(realHome, '.c
 const count = (out, re) => out.split('\n').filter((l) => re.test(l)).length
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   fs.mkdirSync(BASE, { recursive: true })
   T = fs.realpathSync(fs.mkdtempSync(path.join(BASE, 'spellings-')))
 })

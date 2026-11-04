@@ -21,20 +21,22 @@ const tmp = (l) => fs.mkdtempSync(path.join(os.tmpdir(), `3p-launch-${l}-`))
 
 // A dir holding one fake `node` that answers the picker probe (the one -p whose script reads v.node.split) with
 // "<major> <abi> <loads>" and the launcher ABI probe with <abi>, and execs the real Node for every other call, logging
-// those argv lines to <dir>/argv.log (so a test sees whether the launcher added --no-index). abi defaults to the running
+// those argv lines to <dir>/argv.log (so a test sees whether the launcher added --no-index) and every -p probe script to
+// <dir>/probes.log (so a test counts how often the launcher spawned the picked Node just to ask it something). abi defaults to the running
 // Node ABI; loads is the picker dev-build load result (1 = the binary constructed a db).
 function fakeNode(major, { abi = REAL_ABI, loads = 1 } = {}) {
   const dir = tmp(`node${major}`)
   const log = path.join(dir, "argv.log")
+  const probes = path.join(dir, "probes.log")
   const body = [
     "#!/bin/bash",
-    `if [ "$1" = -p ]; then case "$2" in *v.node.split*) echo "${major} ${abi} ${loads}"; exit 0 ;; process.versions.modules) echo ${abi}; exit 0 ;; esac; fi`,
+    `if [ "$1" = -p ]; then printf "%s\\n" "$2" >> "${probes}"; case "$2" in *v.node.split*) echo "${major} ${abi} ${loads}"; exit 0 ;; process.versions.modules) echo ${abi}; exit 0 ;; esac; fi`,
     `printf "%s\\n" "$*" >> "${log}"`,
     `exec "${REAL}" "$@"`,
     "",
   ].join("\n")
   fs.writeFileSync(path.join(dir, "node"), body, { mode: 0o755 })
-  return { dir, bin: path.join(dir, "node"), log }
+  return { dir, bin: path.join(dir, "node"), log, probes }
 }
 
 // No real Node reachable: PATH holds only the fake and the system tools, the fixed candidates are emptied and nvm points
@@ -72,6 +74,7 @@ function launch(tool, fake, data, args, env = {}) {
 }
 
 const cliRuns = (fake, tool) => (fs.existsSync(fake.log) ? fs.readFileSync(fake.log, "utf8") : "").split("\n").filter((l) => l.includes(`dist/${tool}.mjs`))
+const probeRuns = (fake) => (fs.existsSync(fake.probes) ? fs.readFileSync(fake.probes, "utf8") : "").split("\n").filter((l) => l !== "")
 
 test("bare pick_node accepts Node 26 (the pinned better-sqlite3 ships an ABI 147 prebuild) and refuses 21 and 27", () => {
   const n26 = fakeNode(26)
@@ -146,6 +149,22 @@ test("a matching .node-abi stamp runs trddgrep on the index path, with no launch
   assert.ok(!runs[0].split(" ").includes("--no-index"), runs[0])
 })
 
+// WHY: the launcher used to ask the picked Node for its ABI again (-p process.versions.modules) although the picker had
+// just read it from its own probe: one extra Node start on every trddgrep/prrdgrep/specgrep call, a hot path.
+test("the launcher probes the picked Node exactly once (the picker probe), with a matching stamp, a mismatch and no stamp", () => {
+  for (const [label, data] of [
+    ["matching stamp", mkData({ binary: "real", abi: REAL_ABI })],
+    ["mismatched stamp", mkData({ binary: "fake", abi: "1" })],
+    ["no native module", mkData({ binary: null, abi: null })],
+  ]) {
+    const f = fakeNode(22)
+    const r = launch("trddgrep", f, data, ["--design-dir", mkDesign(), "--porcelain"])
+    assert.equal(r.status, 0, `${label}: ${r.stderr}`)
+    const probes = probeRuns(f)
+    assert.equal(probes.length, 1, `${label}: the launcher spawned the picked Node ${probes.length} times for probes: ${probes.join(" | ")}`)
+    assert.match(probes[0], /v\.node\.split/, `${label}: the one probe must be the picker probe`)
+  }
+})
 test("a mismatched .node-abi stamp runs trddgrep with --no-index and exactly one stderr line, never loading the module", () => {
   const f = fakeNode(22)
   const r = launch("trddgrep", f, mkData({ binary: "fake", abi: "1" }), ["--design-dir", mkDesign(), "--porcelain"])

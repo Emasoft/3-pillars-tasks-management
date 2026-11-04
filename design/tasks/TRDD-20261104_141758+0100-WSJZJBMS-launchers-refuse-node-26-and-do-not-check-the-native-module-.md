@@ -4,7 +4,7 @@ title: Launchers refuse Node 26 and do not check the native module ABI
 column: dev
 status: tasked
 created: 2026-11-04T14:17:58+0100
-updated: 2026-11-04T14:45:09+0100
+updated: 2026-11-04T14:57:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -38,3 +38,10 @@ approval-datetime: 2026-11-04T14:17:58+0100
 - 2a: Node 26.12.1 + better-sqlite3 12.11.1 used the cached v147 prebuild (~/.npm/_prebuilds); in-memory db opened. Native range widened to 22-26. 2b: an ABI-127 build under Node 26 makes trddgrep fall back to the walk loudly (exit 0, same 43 rows). prrdgrep/specgrep never load better-sqlite3 and refuse --no-index.
 - Regression caught and fixed in this card: with 26 in range, a PATH-first Node 26 beat the keg Node 22 that built node_modules, so tests/index-location.test.mjs went 10 pass 9 fail. pick_node now prefers the Node matching the .node-abi stamp or, in a dev checkout, the one that loads the build.
 - Out of scope follow-ups: package.json engines <26.0.0 and the 22-25 messages in its build/test/typecheck scripts; src/lib/pillar/sqlite-loader.ts:57 says Node 22-25; src/scripts/trddgrep.mjs:740 says it hard-caps at Node 25; test-file comments say Node 22-25.
+
+## Round 2 (after review of 730f5d6)
+
+- [x] W1 package.json engines node >=22.0.0 <27.0.0 (+ lock packages[""].engines), scripts say 22-26
+- [x] W2 no extra node spawn per launcher call: pick_node_abi prints path<TAB>abi; bin/* and ensure-deps.sh use it; test counts probes
+- [x] W3 22-25 -> 22-26 in tests comments/messages (skip files modified by another worker)
+- [x] W4 verify scripts_dev/find-node18.sh equals 4700f92 version; launcher-node tests all use hostEnv isolating helper (report only)

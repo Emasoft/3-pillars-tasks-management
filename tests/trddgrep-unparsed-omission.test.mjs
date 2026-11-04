@@ -4,7 +4,7 @@
 // PARTIAL answer; 3 outranks a search miss (1). lint and validate keep their own grammar (UNPARSEABLE, exit 1). Before
 // S12 every one of these exited 0 with the broken card printed as column "(none)" and an empty title. Each case runs
 // with the index and with --no-index: the index row of a broken card carries no error, so both feeders are pinned.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-25 => FAIL, never skip.
+// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL, never skip.
 import { test, beforeEach, afterEach } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -49,7 +49,7 @@ function assertOmitted(r, what, ids = Object.keys(BROKEN)) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, "no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped")
+  assert.ok(NODE, "no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped")
   T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "trddgrep-unparsed-")))
   DD = path.join(T, "proj", "design")
   for (const z of ["proposals", "tasks", "archived"]) fs.mkdirSync(path.join(DD, z), { recursive: true })

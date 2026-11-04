@@ -26,7 +26,7 @@ function run(tool, args) {
 const put = (rel, text) => { const f = path.join(DD, ...rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f }
 
 beforeEach(() => {
-  assert.ok(NODE, "no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped")
+  assert.ok(NODE, "no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped")
   T = fs.mkdtempSync(path.join(os.tmpdir(), "pillar-fence-refusal-"))
   DD = path.join(T, "proj", "design")
   put(["specs", "good.md"], "---\nspec: good\n---\n\n# Good spec\n\n`AB-CD-02` **two** — second clause\n")

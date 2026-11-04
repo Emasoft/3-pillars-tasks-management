@@ -3,7 +3,7 @@
 // error. Each test pins the three orders as positive controls and the two arity refusals.
 // The verbs that take NO positional (lint, validate, doctor, index-verify, next, roots, env) and the shared core's
 // fixed-count verbs (prrdgrep/specgrep show, edit, list, lint, validate, env) refuse an extra token the same way.
-// Runs the BUILT CLIs (dist/trddgrep.mjs, dist/prrdgrep.mjs, dist/specgrep.mjs) under a fake HOME. No Node 22-25 => FAIL loudly, never skip.
+// Runs the BUILT CLIs (dist/trddgrep.mjs, dist/prrdgrep.mjs, dist/specgrep.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -50,13 +50,13 @@ function refused(args, message, label) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'positional-args-'))
   DD = path.join(T, 'proj', 'design')
   fs.mkdirSync(path.join(DD, 'tasks'), { recursive: true })
   for (const id of IDS) fs.writeFileSync(fileOf(id), card(id))
 })
-// WHY the guard: when beforeEach fails (no Node 22-25) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
+// WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
 test('fix: --dry-run before or after the id targets the card; a missing, extra or --path-plus-id positional exits 2', () => {

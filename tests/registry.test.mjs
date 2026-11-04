@@ -1,5 +1,5 @@
 // C2 (TRDD-3Z8RW9PB): the host corpus registry at <home>/.claude/3-pillars/corpora.json (plan DD12 / 3P-CPY-05, supervisor rulings).
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a Node 22-25 (better-sqlite3 ABI). No Node 22-25 => FAIL loudly, never skip.
+// Runs the BUILT CLI (dist/trddgrep.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
 // FIXTURES LIVE OUTSIDE os.tmpdir(): the registry refuses corpora under the temp roots, so a fixture there would never register.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -45,7 +45,7 @@ const readReg = () => JSON.parse(fs.readFileSync(REG(), 'utf8'))
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   fs.mkdirSync(BASE, { recursive: true })
   T = fs.realpathSync(fs.mkdtempSync(path.join(BASE, 'registry-')))
 })

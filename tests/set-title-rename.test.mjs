@@ -3,7 +3,7 @@
 // new path untracked), but it must never be SILENT: an unannounced staged rename was swept into an unrelated
 // commit (b07f5e2). These tests pin the announcement (one stdout line, repo-relative paths), the staged R entry,
 // the untracked-card case (moved, nothing staged, nothing announced), and the help sentence.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME in a throwaway git repo. No Node 22-25 => FAIL loudly.
+// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME in a throwaway git repo. No Node 22-26 => FAIL loudly.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -58,7 +58,7 @@ function assertStagedRename(r) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   // os.tmpdir() is NOT realpath'd on purpose: on macOS it is /var/…, while git reports /private/var/….
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'set-title-rename-'))
   REPO = path.join(T, 'proj')
@@ -68,7 +68,7 @@ beforeEach(() => {
   git('add', '--', OLD_REL)
   git('commit', '-qm', 'init')
 })
-// WHY the guard: when beforeEach fails (no Node 22-25) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
+// WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
 test('set title on a tracked card: renames via git mv, stages the R entry, and announces it on one stdout line', () => {

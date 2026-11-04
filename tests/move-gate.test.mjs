@@ -4,7 +4,7 @@
 // Both write routes are covered: release-via none (archiveTrdd, the card goes to archived/) and release-via publish
 // (advanceColumn, `complete` stays in tasks/). The flock half must agree with lint case for case, so one test runs the
 // same scenarios through `move` and through `lint --rule GRAPH-FALSE-COMPLETE,GRAPH-CHILD-MISSING` and asserts the verdicts are equal.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-25 => FAIL loudly, never skip.
+// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -21,12 +21,12 @@ const PARENT = 'PPPP1111'
 let T, DD
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'move-gate-'))
   DD = path.join(T, 'proj', 'design')
   for (const z of ['tasks', 'archived']) fs.mkdirSync(path.join(DD, z), { recursive: true })
 })
-// WHY the guard: when beforeEach fails (no Node 22-25) T is unset, and rmSync(undefined) would throw and mask it.
+// WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw and mask it.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
 const fileOf = (id, zone = 'tasks') => path.join(DD, zone, `TRDD-20261103_120000+0100-${id}-probe.md`)

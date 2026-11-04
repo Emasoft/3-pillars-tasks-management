@@ -12,12 +12,13 @@ warn() { echo "3-pillars-tasks-management: $*" >&2; exit 0; }
 . "$ROOT/scripts/find-node.sh"
 # The existing stamp is the preference (TRDD-WSJZJBMS): while the Node that built the module is still installed it is
 # picked again, so a session whose PATH now leads to another in-range Node does not rebuild for that one.
-NODE="$(THREEP_NODE_ABI="$(cat "$DATA/.node-abi" 2>/dev/null)" pick_node)" || NODE=""
+picked="$(THREEP_NODE_ABI="$(cat "$DATA/.node-abi" 2>/dev/null)" pick_node_abi)" || picked=""
+NODE="${picked%%$'\t'*}"
 [ -n "$NODE" ] || warn "no Node $NATIVE_MIN-$NATIVE_MAX found; trddgrep falls back to the corpus walk until one is installed"
 # The ABI (process.versions.modules), not the major, is what the .node binary is bound to (TRDD-WSJZJBMS). It is
 # stamped in $DATA/.node-abi, which bin/* compares with the Node it picked: on a mismatch trddgrep runs --no-index
 # instead of loading a binary that cannot load. An install stamped only with the retired .node-major reinstalls once.
-ABI="$("$NODE" -p process.versions.modules)"
+ABI="${picked#*$'\t'}" # from the picker's own probe: no second spawn of the picked Node
 PATH="$(dirname "$NODE"):$PATH"; export PATH
 command -v npm >/dev/null 2>&1 || warn "npm not found; cannot install better-sqlite3"
 

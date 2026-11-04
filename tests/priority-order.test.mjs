@@ -2,7 +2,7 @@
 // Both sorts compared String(priority ?? 9) as TEXT, so P10 sorted before P2 and a card with no priority tied with
 // P9 and kept its walk position ahead of it. The fixture's walk order (filename order) is the WRONG order on purpose:
 // none, P9, P10, P2, P1 — the text sort printed P1 P10 P2 none P9; the fix prints P1 P2 P9 P10 none.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME. No Node 22-25 => FAIL loudly, never skip.
+// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -39,13 +39,13 @@ function cli(args) {
 const order = (stdout) => [...stdout.matchAll(/^\s+PRIO000\d\s+P(\S+)/gm)].map((m) => m[1])
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'priority-order-'))
   DD = path.join(T, 'proj', 'design')
   fs.mkdirSync(path.join(DD, 'tasks'), { recursive: true })
   for (const [id, p] of CARDS) fs.writeFileSync(path.join(DD, 'tasks', `TRDD-20261104_100000+0100-${id}-probe.md`), card(id, p))
 })
-// WHY the guard: when beforeEach fails (no Node 22-25) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
+// WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
 test('board: priority sorts numerically (P1 P2 P9 P10), unprioritised last', () => {

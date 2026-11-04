@@ -1,7 +1,7 @@
 // TRDD-1XHRBNVU: a FAILED `git status` must make the freshness check stat every file, never trust staged shas.
 // Seeding: a real `git` wrapper first on PATH that execs the real git for everything except `status`, which
 // exits 1. A corrupt .git/index cannot seed this: it breaks `git ls-files` too, so the defect path is never reached.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a Node 22-25. No Node 22-25 => FAIL loudly, never skip.
+// Runs the BUILT CLI (dist/trddgrep.mjs) under a Node 22-26. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -28,7 +28,7 @@ function cli(designDir, args, extraPath) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   assert.ok(REAL_GIT, 'no git on PATH: this test must not be skipped')
   T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'freshness-git-status-')))
 })

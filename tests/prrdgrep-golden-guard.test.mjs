@@ -30,7 +30,7 @@ function prrd(...args) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, "no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped")
+  assert.ok(NODE, "no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped")
   T = fs.mkdtempSync(path.join(os.tmpdir(), "prrd-golden-guard-"))
   DD = path.join(T, "proj", "design")
   fs.mkdirSync(path.join(DD, "requirements"), { recursive: true })

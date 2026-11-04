@@ -34,10 +34,12 @@ DATA="${CLAUDE_PLUGIN_DATA:-$PLUGIN_ROOT/.deps}"
 export NODE_PATH="$DATA/node_modules${NODE_PATH:+:$NODE_PATH}"
 # Picked AFTER DATA is known (TRDD-WSJZJBMS): the .node-abi stamp tells pick_node which Node the module was built for, so
 # a host with several in-range Nodes runs the matching one instead of the first on PATH.
-NODE="$(THREEP_NODE_ABI="$(cat "$DATA/.node-abi" 2>/dev/null)" pick_node)" || {
+picked="$(THREEP_NODE_ABI="$(cat "$DATA/.node-abi" 2>/dev/null)" pick_node_abi)" || {
   echo "$TOOL: needs Node $NATIVE_MIN-$NATIVE_MAX (better-sqlite3 native build range); none found. Install one, e.g. 'brew install node@22' or 'nvm install 22'." >&2
   exit 2
 }
+# pick_node_abi prints "<path><TAB><ABI>": the ABI is from the picker's own probe, so no second spawn of the picked Node.
+NODE="${picked%%$'\t'*}"; have="${picked#*$'\t'}"
 # ABI check (TRDD-WSJZJBMS). ensure-deps.sh stamps $DATA/.node-abi with the ABI (process.versions.modules) of the Node
 # that built better-sqlite3; the Node picked here can differ (another PATH in the Bash tool than in the hook, a Node
 # upgraded since the last session start). A binary built for another ABI cannot load, so on a mismatch, or on a binary
@@ -49,7 +51,6 @@ NODE="$(THREEP_NODE_ABI="$(cat "$DATA/.node-abi" 2>/dev/null)" pick_node)" || {
 if [ "$TOOL" = trddgrep ] && [ -f "$DATA/node_modules/better-sqlite3/build/Release/better_sqlite3.node" ] \
   && ! { [ $# -eq 1 ] && [ "$1" = --version ]; }; then
   built="$(cat "$DATA/.node-abi" 2>/dev/null)"
-  have="$("$NODE" -p process.versions.modules 2>/dev/null)"
   if [ -z "$built" ] || [ "$built" != "$have" ]; then
     echo "trddgrep: better-sqlite3 was built for Node ABI ${built:-unknown (no .node-abi stamp)}, $NODE is ABI ${have:-unknown}; answering from the corpus walk (--no-index) until the next session start reinstalls it" >&2
     case " $* " in *" --no-index "*) ;; *) set -- "$@" --no-index ;; esac

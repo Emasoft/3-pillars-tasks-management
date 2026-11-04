@@ -1,7 +1,7 @@
 // B1 (TRDD-HDJBEYKP): `lint`/`validate` --min-severity and --rule must refuse an unknown value (exit 2, valid values
 // named) instead of filtering every finding away and reading a typo as a clean corpus. Positive controls pin that a
 // valid value still filters exactly as before; the registry test pins LINT_RULE_CODES against the emission sites.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME. No Node 22-25 => FAIL loudly, never skip.
+// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -37,7 +37,7 @@ const lines = (s) => s.split('\n').filter(Boolean)
 const validCodesIn = (stderr) => stderr.split('valid codes (LINT_RULE_CODES in lib/trdd-doctor.ts): ')[1].trim().split(', ')
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'filter-flags-'))
   DD = path.join(T, 'proj', 'design')
   fs.mkdirSync(path.join(DD, 'tasks'), { recursive: true })
@@ -45,7 +45,7 @@ beforeEach(() => {
     fs.writeFileSync(path.join(DD, 'tasks', `TRDD-20261023_130000+0200-${id}-probe.md`), card(id, column))
   }
 })
-// WHY the guard: when beforeEach fails (no Node 22-25) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
+// WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
 for (const verb of VERBS) {

@@ -3,7 +3,7 @@
 // janitor: (1) `--version` of the three tools, (2) the bare `--porcelain` listing, (3) `show <id> --json`, (4) unknown
 // `ticket-*` frontmatter surviving `set` and `move` and the proposal zone moves, (5) the author tokens `new --author
 // user` and `move --approver` write. Runs the BUILT CLIs (dist/*.mjs) under a fake HOME and a mktemp corpus.
-// No Node 22-25 => FAIL loudly, never skip.
+// No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -52,12 +52,12 @@ function run(tool, args, cwd = T) {
 const cli = (args) => run("trddgrep", ["--design-dir", DD, ...args])
 
 beforeEach(() => {
-  assert.ok(NODE, "no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped")
+  assert.ok(NODE, "no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped")
   T = fs.mkdtempSync(path.join(os.tmpdir(), "janitor-contracts-"))
   DD = path.join(T, "proj", "design")
   for (const z of ["proposals", "tasks", "archived"]) fs.mkdirSync(path.join(DD, z), { recursive: true })
 })
-// WHY the guard: when beforeEach fails (no Node 22-25) T is unset, and rmSync(undefined) would throw and mask it.
+// WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw and mask it.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
 test("--version: trddgrep, prrdgrep and specgrep print exactly the plugin name and version, exit 0, no corpus needed", () => {

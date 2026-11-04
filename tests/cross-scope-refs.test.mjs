@@ -3,7 +3,7 @@
 // resolve npt/eht through ONE resolver, flockChildLookup: the card's own root first, then — for a LOCAL root with a
 // derivable PROJECT sibling only — that sibling, lookup-only. Before, a LOCAL card naming a done PROJECT card read as
 // GRAPH-CHILD-MISSING and its move to complete was refused. Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME in a
-// temp git repo holding both roots. No Node 22-25 => FAIL loudly, never skip.
+// temp git repo holding both roots. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -22,7 +22,7 @@ let T, PDD, LDD
 
 const zones = (dd) => { for (const z of ['tasks', 'archived']) fs.mkdirSync(path.join(dd, z), { recursive: true }) }
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'xscope-'))
   const proj = path.join(T, 'proj')
   PDD = path.join(proj, 'design')
@@ -32,7 +32,7 @@ beforeEach(() => {
   const g = spawnSync('git', ['init', '-q', proj], { encoding: 'utf8' })
   assert.equal(g.status, 0, `git init: ${g.stderr}`)
 })
-// WHY the guard: when beforeEach fails (no Node 22-25) T is unset, and rmSync(undefined) would throw and mask it.
+// WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw and mask it.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
 const fileOf = (dd, id, zone = 'tasks') => path.join(dd, zone, `TRDD-20261104_120000+0100-${id}-probe.md`)

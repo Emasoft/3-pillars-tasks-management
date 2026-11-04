@@ -1,7 +1,7 @@
 // C1 (TRDD-G8X0AJ8X) open boxes, plan 0.2.12 C1 row: the DD2 exit-128 and step-(2) cases, the seeded-failure order, the
 // dotfiles ~/.claude, the USER cards in the janitor DATA folder, the no-old-location sweep over four verbs, the LOCAL
 // slug against literal expected slugs (DD14), and two characterization snapshots (alias spellings, prrdgrep/specgrep env).
-// Runs the BUILT CLI (dist/*.mjs) under a Node 22-25 (better-sqlite3 ABI). No Node 22-25 => FAIL loudly, never skip.
+// Runs the BUILT CLI (dist/*.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -55,13 +55,13 @@ function everything(dir, out = []) {
 const gitignoresUnder = (dir) => everything(dir).filter((p) => path.basename(p) === '.gitignore')
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'index-gaps-'))
   // The old locations exist, so a surviving ~/.aimaestro or ~/.cache rung would fire.
   fs.mkdirSync(path.join(T, '.aimaestro'))
   fs.mkdirSync(path.join(T, '.cache'))
 })
-// WHY the guard: when beforeEach fails (no Node 22-25) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
+// WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
 test('DD2 exit 128: a repository whose .git/HEAD is garbage builds the PROJECT index with one loud warning', () => {

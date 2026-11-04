@@ -3,7 +3,7 @@
 // blank branch of runPillarEdit returned without reading --expect, so a stale --expect plus --expect-blank skipped
 // the compare-and-swap and deleted the blank line, exit 0. Positive controls pin that --expect-blank alone still
 // deletes a blank line and --expect alone still does its compare-and-swap (stale => STALE, exit 2; fresh => write).
-// Runs the BUILT CLIs (dist/*.mjs) under a fake HOME. No Node 22-25 => FAIL loudly, never skip.
+// Runs the BUILT CLIs (dist/*.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -50,7 +50,7 @@ const file = (tool) => path.join(DD, TOOLS[tool].rel)
 const STALE = 'this text is not on that line'
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-25 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'edit-expect-flags-'))
   DD = path.join(T, 'proj', 'design')
   for (const t of Object.values(TOOLS)) {
@@ -58,7 +58,7 @@ beforeEach(() => {
     fs.writeFileSync(path.join(DD, t.rel), t.body)
   }
 })
-// WHY the guard: when beforeEach fails (no Node 22-25) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
+// WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
 for (const tool of Object.keys(TOOLS)) {
