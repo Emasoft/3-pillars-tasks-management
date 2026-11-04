@@ -389,6 +389,25 @@ export function corpusRootFor(designDir: string, kind: PillarKind, scope: Corpus
 
 
 /**
+ * The PROJECT design dir a LOCAL design dir sits beside, or null — the inverse of
+ * corpusRootFor's local branch, kept beside it so the two layouts cannot drift (TRDD-PFLTAJEM).
+ *
+ * WHY: the TRDD rule lets a LOCAL card cite a PROJECT card in npt/eht (never the reverse),
+ * so the graph and the move gate need the PROJECT root a LOCAL root may look into. Null for
+ * anything that is not LOCAL (a PROJECT root never looks into LOCAL; USER gets no fallback)
+ * and for a LOCAL layout with no derivable project root (the slug dir
+ * <home>/.claude/projects/<slug>/design): the candidate is accepted only when corpusRootFor
+ * maps it back onto this very dir, so no path shape is guessed.
+ */
+export function projectDesignDirForLocal(designDir: string, env: Partial<NodeJS.ProcessEnv> = process.env, home?: string): string | null {
+  if (scopeOfDesignDir(designDir, env, home) !== 'local') return null
+  const local = path.resolve(designDir)
+  const candidate = defaultDesignDirFor(path.dirname(path.dirname(path.dirname(local))))
+  return path.resolve(corpusRootFor(candidate, TRDD_KIND, 'local')) === local ? candidate : null
+}
+
+
+/**
  * Which scope does this design dir denote?
  *
  * The NEAR-inverse of corpusRootFor, and the gap is load-bearing: corpusRootFor is

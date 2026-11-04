@@ -87,6 +87,7 @@ __export(kinds_exports, {
   TRDD_ZONES: () => TRDD_ZONES,
   corpusRootFor: () => corpusRootFor,
   defaultDesignDirFor: () => defaultDesignDirFor,
+  projectDesignDirForLocal: () => projectDesignDirForLocal,
   scopeOfDesignDir: () => scopeOfDesignDir,
   splitTrddFilename: () => splitTrddFilename,
   trddIdFromFilename: () => trddIdFromFilename,
@@ -117,6 +118,12 @@ function defaultDesignDirFor(cwd = process.cwd()) {
 function corpusRootFor(designDir, kind, scope = "project") {
   const base = scope === "local" ? path3.join(path3.dirname(designDir), ".claude", "local", "design") : designDir;
   return path3.join(base, kind.corpusSubdir);
+}
+function projectDesignDirForLocal(designDir, env = process.env, home) {
+  if (scopeOfDesignDir(designDir, env, home) !== "local") return null;
+  const local = path3.resolve(designDir);
+  const candidate = defaultDesignDirFor(path3.dirname(path3.dirname(path3.dirname(local))));
+  return path3.resolve(corpusRootFor(candidate, TRDD_KIND, "local")) === local ? candidate : null;
 }
 function scopeOfDesignDir(designDir, env = process.env, home) {
   const real = corpusIdentity(designDir);

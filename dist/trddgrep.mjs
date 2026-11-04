@@ -93,6 +93,7 @@ __export(kinds_exports, {
   TRDD_ZONES: () => TRDD_ZONES,
   corpusRootFor: () => corpusRootFor,
   defaultDesignDirFor: () => defaultDesignDirFor,
+  projectDesignDirForLocal: () => projectDesignDirForLocal,
   scopeOfDesignDir: () => scopeOfDesignDir,
   splitTrddFilename: () => splitTrddFilename,
   trddIdFromFilename: () => trddIdFromFilename,
@@ -123,6 +124,12 @@ function defaultDesignDirFor(cwd = process.cwd()) {
 function corpusRootFor(designDir2, kind, scope = "project") {
   const base = scope === "local" ? path3.join(path3.dirname(designDir2), ".claude", "local", "design") : designDir2;
   return path3.join(base, kind.corpusSubdir);
+}
+function projectDesignDirForLocal(designDir2, env = process.env, home) {
+  if (scopeOfDesignDir(designDir2, env, home) !== "local") return null;
+  const local = path3.resolve(designDir2);
+  const candidate = defaultDesignDirFor(path3.dirname(path3.dirname(path3.dirname(local))));
+  return path3.resolve(corpusRootFor(candidate, TRDD_KIND, "local")) === local ? candidate : null;
 }
 function scopeOfDesignDir(designDir2, env = process.env, home) {
   const real = corpusIdentity(designDir2);
@@ -5038,6 +5045,7 @@ __export(trdd_graph_exports, {
   classifyBlockerRef: () => classifyBlockerRef,
   decisionRefList: () => decisionRefList,
   externalRefList: () => externalRefList,
+  flockChildLookup: () => flockChildLookup,
   loadTrddGraph: () => loadTrddGraph,
   localRefList: () => localRefList,
   migrationBacklog: () => migrationBacklog,
@@ -5132,6 +5140,20 @@ function openFlockChildren(parent, lookup) {
 function missingFlockChildren(parent, lookup) {
   return [...parent.npt, ...parent.eht].filter((c) => !lookup(c) && !V1_DERIVED_SLUG_RE.test(c));
 }
+function flockChildLookup(designDir2, own) {
+  const sibling = designDir2 ? projectDesignDirForLocal(designDir2) : null;
+  const siblingNodes = /* @__PURE__ */ new Map();
+  return (id) => {
+    const mine = own(id);
+    if (mine) return mine;
+    if (!sibling) return null;
+    if (!siblingNodes.has(id)) {
+      const t = findTrdd(sibling, id);
+      siblingNodes.set(id, t ? toGraphNode(t) : null);
+    }
+    return siblingNodes.get(id) ?? null;
+  };
+}
 function loadTrddGraph(designDir2) {
   const nodes = [];
   for (const zone of TRDD_ZONES) {
@@ -5144,8 +5166,9 @@ function loadTrddGraph(designDir2) {
   }
   return nodes;
 }
-function checkTrddInvariants(nodes) {
+function checkTrddInvariants(nodes, designDir2) {
   const byId2 = new Map(nodes.map((n) => [n.id, n]));
+  const childOf = flockChildLookup(designDir2, (c) => byId2.get(c));
   const v = [];
   const claims = /* @__PURE__ */ new Map();
   for (const n of nodes) {
@@ -5183,10 +5206,10 @@ function checkTrddInvariants(nodes) {
         }
       }
     }
-    const missing = new Set(missingFlockChildren(n, (c) => byId2.get(c)));
+    const missing = new Set(missingFlockChildren(n, childOf));
     for (const kind of ["npt", "eht"]) {
       for (const c of n[kind]) {
-        const child = byId2.get(c);
+        const child = childOf(c);
         if (!child) {
           v.push(
             !missing.has(c) ? { kind: "danglingV1Slug", id: n.id, detail: `${kind} names ${c} \u2014 a v1-era derived-task slug never minted as its own card` } : { kind: "childMissing", id: n.id, detail: `${kind} names ${c}, which does not exist` }
@@ -5198,7 +5221,7 @@ function checkTrddInvariants(nodes) {
     }
     const archived = n.zone === "archived";
     if (COMPLETION_CLAIMING_COLUMNS.has(n.column)) {
-      const open2 = openFlockChildren(n, (c) => byId2.get(c));
+      const open2 = openFlockChildren(n, childOf);
       if (open2.length) v.push({ kind: "falseComplete", id: n.id, detail: `column=${n.column} with open children: ${open2}` });
     }
     if (n.blockedBy.length || n.externalBlockers.length || n.decisionBlockers.length) {
@@ -5307,6 +5330,7 @@ var VIOLATION_KINDS, UUID_REMAINDER_RE, V1_DERIVED_SLUG_RE, EXTERNAL_ISSUE_RE, C
 var init_trdd_graph = __esm({
   "src/lib/trdd-graph.ts"() {
     init_trdd_store();
+    init_kinds();
     init_trdd_vocabulary();
     init_trdd_vocabulary();
     VIOLATION_KINDS = [
@@ -5887,20 +5911,18 @@ function advanceColumn(designDir2, id, column, opts) {
 }
 async function completionGateRefusal(designDir2, trdd, column) {
   if (!COMPLETION_CLAIMING_COLUMNS.has(column)) return null;
-  const { toGraphNode: toGraphNode2, openFlockChildren: openFlockChildren2, missingFlockChildren: missingFlockChildren2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
+  const { toGraphNode: toGraphNode2, openFlockChildren: openFlockChildren2, missingFlockChildren: missingFlockChildren2, flockChildLookup: flockChildLookup2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
   const parent = toGraphNode2(trdd);
   if (parent) {
-    const open2 = openFlockChildren2(parent, (c) => {
+    const childOf = flockChildLookup2(designDir2, (c) => {
       const child = findTrdd(designDir2, c);
       return child ? toGraphNode2(child) : null;
     });
+    const open2 = openFlockChildren2(parent, childOf);
     if (open2.length > 0) {
       return `${trdd.id} has open npt/eht children: ${open2.join(", ")} \u2014 moving it to '${column}' would claim a completion its flock has not reached (a parent cannot reach complete until every child is terminal). Finish or close the children first, or record the successor with superseded-by / supersedes`;
     }
-    const missing = missingFlockChildren2(parent, (c) => {
-      const child = findTrdd(designDir2, c);
-      return child ? toGraphNode2(child) : null;
-    });
+    const missing = missingFlockChildren2(parent, childOf);
     if (missing.length > 0) {
       return `${trdd.id} names npt/eht children that resolve to no card: ${missing.join(", ")} \u2014 moving it to '${column}' would claim a completion over work that cannot be checked. Fix each ref to the card it means, or remove it with its reason recorded on the card, then move it`;
     }
@@ -6952,7 +6974,7 @@ function lintCorpus(designDir2) {
     "decisionBlocker",
     "malformedDecisionBlocker"
   ]);
-  for (const v of checkTrddInvariants(nodes)) {
+  for (const v of checkTrddInvariants(nodes, designDir2)) {
     const id = normalizeTrddRef(v.id);
     const onArchived = byId2.get(id)?.[0]?.zone === "archived";
     add({

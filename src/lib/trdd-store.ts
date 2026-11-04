@@ -1351,23 +1351,23 @@ export type ArchiveState = 'complete' | 'completed' | 'cancelled' | 'superseded'
  */
 async function completionGateRefusal(designDir: string, trdd: ParsedTrdd, column: string): Promise<string | null> {
   if (!COMPLETION_CLAIMING_COLUMNS.has(column)) return null
-  const { toGraphNode, openFlockChildren, missingFlockChildren } = await import('./trdd-graph')
+  const { toGraphNode, openFlockChildren, missingFlockChildren, flockChildLookup } = await import('./trdd-graph')
   const parent = toGraphNode(trdd)
   if (parent) {
-    const open = openFlockChildren(parent, (c) => {
+    // ONE child resolver shared with lint (TRDD-PFLTAJEM): this root first, then — for a LOCAL root
+    // only — its PROJECT sibling, so a LOCAL card citing a PROJECT card is judged exactly as lint judges it.
+    // Lookup through `toGraphNode`, like lint's byId: a file with no trdd-id is no card there either.
+    const childOf = flockChildLookup(designDir, (c) => {
       const child = findTrdd(designDir, c)
       return child ? toGraphNode(child) : null
     })
+    const open = openFlockChildren(parent, childOf)
     if (open.length > 0) {
       return `${trdd.id} has open npt/eht children: ${open.join(', ')} — moving it to '${column}' would claim a completion its flock has not reached (a parent cannot reach complete until every child is terminal). Finish or close the children first, or record the successor with superseded-by / supersedes`
     }
     // A ref to no card is a broken promise, not a finished flock: refuse it here too, with the
     // predicate lint's childMissing uses (TRDD-GCHCG10O), so the move cannot outrun the lint.
-    // Lookup through `toGraphNode`, like lint's byId: a file with no trdd-id is no card there either.
-    const missing = missingFlockChildren(parent, (c) => {
-      const child = findTrdd(designDir, c)
-      return child ? toGraphNode(child) : null
-    })
+    const missing = missingFlockChildren(parent, childOf)
     if (missing.length > 0) {
       return `${trdd.id} names npt/eht children that resolve to no card: ${missing.join(', ')} — moving it to '${column}' would claim a completion over work that cannot be checked. Fix each ref to the card it means, or remove it with its reason recorded on the card, then move it`
     }

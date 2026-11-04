@@ -1705,7 +1705,8 @@ export function lintCorpus(designDir: string): DoctorReport {
     'decisionBlocker',
     'malformedDecisionBlocker',
   ])
-  for (const v of checkTrddInvariants(nodes)) {
+  // designDir lets a LOCAL corpus resolve npt/eht refs into its PROJECT sibling, lookup-only (TRDD-PFLTAJEM).
+  for (const v of checkTrddInvariants(nodes, designDir)) {
     const id = normalizeTrddRef(v.id)
     // A graph finding ON an archived card (e.g. an archived `completed` parent with an open
     // child) is history: D8 forbids the edit that would repair it, so it is a WARN — kept as a

@@ -22,7 +22,9 @@
  * `depth1`, `unclaimed`, `kindMismatch` and `parentMismatch` are all gated on it,
  * so a TRDD without it is claimed but unguarded. Adding it is migrate-on-touch.
  */
-import { TRDD_ZONES, listTrddFiles, parseTrddFile, type ParsedTrdd, type TrddZone } from './trdd-store'
+import { TRDD_ZONES, findTrdd, listTrddFiles, parseTrddFile, type ParsedTrdd, type TrddZone } from './trdd-store'
+// The LOCAL -> PROJECT sibling root for cross-scope npt/eht refs (TRDD-PFLTAJEM), derived only in kinds.ts.
+import { projectDesignDirForLocal } from './pillar/kinds'
 // V1_STATUS_TO_COLUMN and TERMINAL_DONE moved to lib/trdd-vocabulary.ts (a LEAF module,
 // importing only @/types/task) so lib/trdd-edit-guard.ts can share this grammar without
 // closing a cycle back through trdd-store.ts. Re-exported here so every existing importer
@@ -407,6 +409,38 @@ export function missingFlockChildren(
   return [...parent.npt, ...parent.eht].filter((c) => !lookup(c) && !V1_DERIVED_SLUG_RE.test(c))
 }
 
+
+/**
+ * THE npt/eht child resolver — ONE function, two callers (TRDD-PFLTAJEM): lint's
+ * `checkTrddInvariants` (own lookup = its byId) and the move gate `completionGateRefusal` in
+ * lib/trdd-store.ts (own lookup = `findTrdd` in its root), so lint and `move` cannot disagree.
+ *
+ * WHY: the TRDD rule lets a LOCAL card cite a PROJECT card, and both used to resolve inside one
+ * root, so a LOCAL card naming a done PROJECT card read as childMissing and its completion was
+ * refused. The ref resolves in the card's own root FIRST (so a LOCAL id that also exists in
+ * PROJECT is the LOCAL card), then — only when `designDir` is LOCAL with a derivable PROJECT
+ * sibling (`projectDesignDirForLocal`) — in that sibling, across all four zones (`findTrdd`).
+ * A PROJECT root never looks into LOCAL; USER gets no fallback. A sibling node is LOOKUP-ONLY:
+ * it is never added to the caller's node list or byId, so it is never linted, counted or written.
+ */
+export function flockChildLookup(
+  designDir: string | undefined,
+  own: (id: string) => TrddNode | null | undefined,
+): (id: string) => TrddNode | null {
+  const sibling = designDir ? projectDesignDirForLocal(designDir) : null
+  const siblingNodes = new Map<string, TrddNode | null>()
+  return (id) => {
+    const mine = own(id)
+    if (mine) return mine
+    if (!sibling) return null
+    if (!siblingNodes.has(id)) {
+      const t = findTrdd(sibling, id)
+      siblingNodes.set(id, t ? toGraphNode(t) : null)
+    }
+    return siblingNodes.get(id) ?? null
+  }
+}
+
 /** Every frontmatter-bearing TRDD across all four zones. */
 export function loadTrddGraph(designDir: string): TrddNode[] {
   const nodes: TrddNode[] = []
@@ -426,8 +460,11 @@ interface Claim {
   kind: 'npt' | 'eht'
 }
 
-export function checkTrddInvariants(nodes: TrddNode[]): TrddViolation[] {
+export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): TrddViolation[] {
   const byId = new Map(nodes.map((n) => [n.id, n]))
+  // npt/eht children resolve through `flockChildLookup` (TRDD-PFLTAJEM): byId first, then — for a LOCAL
+  // designDir only — its PROJECT sibling, lookup-only (sibling nodes never join byId or `nodes`, so never linted).
+  const childOf = flockChildLookup(designDir, (c) => byId.get(c))
   const v: TrddViolation[] = []
 
   // Who names whom as a child.
@@ -479,10 +516,10 @@ export function checkTrddInvariants(nodes: TrddNode[]): TrddViolation[] {
 
     // The childMissing / danglingV1Slug split is `missingFlockChildren`, the same predicate
     // the move gate refuses on (TRDD-GCHCG10O), so lint and `move` cannot disagree on it.
-    const missing = new Set(missingFlockChildren(n, (c) => byId.get(c)))
+    const missing = new Set(missingFlockChildren(n, childOf)) // childOf: cross-root resolver, TRDD-PFLTAJEM
     for (const kind of ['npt', 'eht'] as const) {
       for (const c of n[kind]) {
-        const child = byId.get(c)
+        const child = childOf(c) // same resolver as the missing set above (TRDD-PFLTAJEM)
         if (!child) {
           // Only the SPECIFIC v1 derived-task slug shape is grandfathered to WARN —
           // any other unresolved ref (a typo, a misplaced gh:/cross-project string,
@@ -530,7 +567,7 @@ export function checkTrddInvariants(nodes: TrddNode[]): TrddViolation[] {
       // The predicate is `openFlockChildren` (below `toGraphNode`), SHARED with the write
       // verbs in lib/trdd-store.ts (TRDD-GCHCG10O): `move` refuses the same parent this
       // finding reports, so the two can never disagree about which child is open.
-      const open = openFlockChildren(n, (c) => byId.get(c))
+      const open = openFlockChildren(n, childOf) // open-ness crosses roots too (TRDD-PFLTAJEM)
       if (open.length) v.push({ kind: 'falseComplete', id: n.id, detail: `column=${n.column} with open children: ${open}` })
     }
     if (n.blockedBy.length || n.externalBlockers.length || n.decisionBlockers.length) {
