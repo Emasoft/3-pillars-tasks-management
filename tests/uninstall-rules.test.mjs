@@ -1,8 +1,8 @@
 // TRDD-GPKCJ7PG: scripts/uninstall-rules.mjs (the /3p-uninstall-rules command), against migration plan section 4,
 // Uninstall. WHY: it is the one place this plugin deletes files in ~/.claude/rules, so it must remove only its own
 // marked copies, never lose a USER edit (backup read back byte-identical first) and never touch the D7 files.
-// Temp HOME and DATA dirs only; every child process has a timeout. THREEP_INSTALLER / THREEP_UNINSTALLER may point at
-// other copies (used to see each assertion fail on a neutered copy).
+// Temp HOME and DATA dirs only; every child process has a timeout. THREEP_INSTALLER / THREEP_UNINSTALLER /
+// THREEP_UNINSTALL_LAUNCHER may point at other copies (used to see each assertion fail on a neutered copy).
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url"
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const INSTALLER = process.env.THREEP_INSTALLER || path.join(REPO, "scripts", "install-rules.mjs")
 const UNINSTALLER = process.env.THREEP_UNINSTALLER || path.join(REPO, "scripts", "uninstall-rules.mjs")
+const UNLAUNCHER = process.env.THREEP_UNINSTALL_LAUNCHER || path.join(REPO, "scripts", "uninstall-rules.sh")
 const RULES = ["prrd-design-rules.md", "trdd-design-tasks.md", "universal-kanban.md"]
 const REFS = ["prrd-design-rules-full.md", "trdd-design-tasks-full.md", "universal-kanban-3p300-columns.md"]
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex")
@@ -24,6 +25,9 @@ const baks = (dir) => fs.readdirSync(dir).filter((f) => f.includes(".bak"))
 
 function installed() {
   const home = tmp("home")
+  // Round 2 R2: a MISSING installed_plugins.json closes the janitor gate; a list naming no janitor opens it.
+  fs.mkdirSync(path.join(home, ".claude", "plugins"), { recursive: true })
+  fs.writeFileSync(path.join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: {} }))
   const data = path.join(home, ".claude", "plugins", "data", "3p")
   const r = spawnSync(process.execPath, [INSTALLER], { env: { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: REPO, CLAUDE_PLUGIN_DATA: data }, encoding: "utf8", timeout: 20000 })
   assert.equal(r.status, 0, r.stderr)
@@ -127,4 +131,38 @@ test("a backup that cannot be created keeps the edited file even though it could
   assert.equal(r.status, 1)
   assert.ok(fs.existsSync(f) && fs.readFileSync(f).equals(bytes), "an edit was deleted after a failed backup")
   assert.match(r.stdout, /KEPT /)
+})
+
+// Round 2 R4: /3p-uninstall-rules runs scripts/uninstall-rules.sh, which finds Node the way the installer does. Spawned as
+// /bin/bash with PATH=/usr/bin:/bin (no node there), so only the launcher discovery can reach a Node.
+// THREEP_NODE_CANDIDATES="" empties the fixed absolute candidates (/opt/homebrew/..., /usr/local/...), which a host may have.
+function launch(home, nvmDir) {
+  const env = { PATH: "/usr/bin:/bin", HOME: home, NVM_DIR: nvmDir, THREEP_NODE_CANDIDATES: "" }
+  return spawnSync("/bin/bash", [UNLAUNCHER], { env, encoding: "utf8", timeout: 20000 })
+}
+
+test("the uninstall launcher runs the uninstaller with a Node found only by discovery (nvm), PATH holding none", () => {
+  const { home, data } = installed()
+  const nvm = tmp("nvm")
+  fs.mkdirSync(path.join(nvm, "versions", "node", "v22.0.0", "bin"), { recursive: true })
+  fs.symlinkSync(process.execPath, path.join(nvm, "versions", "node", "v22.0.0", "bin", "node"))
+  const r = launch(home, nvm)
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  for (const f of RULES) assert.ok(!fs.existsSync(path.join(rulesDir(home), f)), `${f} not removed through the launcher`)
+  for (const f of REFS) assert.ok(!fs.existsSync(path.join(data, "rules-reference", f)), `${f} not removed through the launcher`)
+  assert.match(r.stdout, /removed .*universal-kanban\.md/)
+})
+
+test("the uninstall launcher says clearly that no Node was found, removes nothing and exits 1", () => {
+  const { home } = installed()
+  const r = launch(home, tmp("empty-nvm"))
+  assert.equal(r.status, 1)
+  assert.match(r.stdout, /no Node >= 18 found.*nothing was removed/)
+  for (const f of RULES) assert.ok(fs.existsSync(path.join(rulesDir(home), f)), `${f} removed although no Node was found`)
+})
+
+test("the /3p-uninstall-rules command runs the launcher, not bare node", () => {
+  const t = fs.readFileSync(path.join(REPO, "commands", "3p-uninstall-rules.md"), "utf8")
+  assert.ok(t.includes("bash \"${CLAUDE_PLUGIN_ROOT}/scripts/uninstall-rules.sh\""), "the command does not call the launcher")
+  assert.ok(!/^node /m.test(t), "the command still calls bare node")
 })

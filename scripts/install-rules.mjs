@@ -26,7 +26,13 @@ export const NEVER = new Set(["governance-trdd-kanban.md", "trdd-read-whole-card
 const JANITOR_SAFE = [3, 9, 0]
 const LOCK_NAME = ".rules-install.lock" // not ensure-deps.sh .install.lock: the two hooks run in parallel
 const NOTICES_NAME = ".rules-install-notices.json"
-const LOCK_STALE_MS = 10 * 60 * 1000
+// A lock older than this is stale even when its pid looks alive (a pid can be reused): 6x the 20 s timeout of the
+// SessionStart hook in hooks/hooks.json, so a live holder, which the harness kills at 20 s, never reaches it.
+const LOCK_STALE_MS = 120 * 1000
+// Records the plugin version at which the harness skip was last shown to the USER (round 2 R3).
+const HARNESS_NOTICE_NAME = ".rules-install-harness-skip.json"
+// pid + random: two installers starting in the same millisecond never pick the same temp or stale-lock name.
+const uniq = () => `${process.pid}-${crypto.randomBytes(4).toString("hex")}`
 
 export const sha = (buf) => crypto.createHash("sha256").update(buf).digest("hex")
 
@@ -112,7 +118,7 @@ export function backupFile(file, cur) {
 
 // Temp file in the same directory + rename: a reader never sees a half-written rule.
 export function atomicWrite(file, buf) {
-  const tmp = `${file}.tmp-${process.pid}-${crypto.randomBytes(4).toString("hex")}`
+  const tmp = `${file}.tmp-${uniq()}`
   fs.writeFileSync(tmp, buf, { flag: "wx" })
   try { fs.renameSync(tmp, file) } catch (e) { try { fs.unlinkSync(tmp) } catch { /* already gone */ } throw e }
 }
@@ -120,28 +126,37 @@ export function atomicWrite(file, buf) {
 // The janitor harness signal, the same as ai-maestro-janitor scripts/lib/state.py:1124 in_ai_maestro_agent_env
 // (called by scripts/lib/harness_backend.py:414 is_harness_session, used at scripts/hooks/on-session-start.py:957
 // to skip its user-scope rule installer): AIMAESTRO_AGENT or THIS_IS_AIMAESTRO truthy, or AMP_AGENT_ID or AID_AUTH set.
+// Returns the NAME of the variable that marks the session (round 2 R3: the skip notice names it), or null.
 export function isHarnessSession(env) {
-  for (const n of ["AIMAESTRO_AGENT", "THIS_IS_AIMAESTRO"]) if (["1", "true", "yes", "on"].includes(String(env[n] || "").trim().toLowerCase())) return true
-  return ["AMP_AGENT_ID", "AID_AUTH"].some((n) => String(env[n] || "").trim() !== "")
+  for (const n of ["AIMAESTRO_AGENT", "THIS_IS_AIMAESTRO"]) if (["1", "true", "yes", "on"].includes(String(env[n] || "").trim().toLowerCase())) return n
+  return ["AMP_AGENT_ID", "AID_AUTH"].find((n) => String(env[n] || "").trim() !== "") || null
 }
 
-// Open when no USER-scope ai-maestro-janitor entry exists or every one is >= 3.9.0. Project-scope entries write
-// their own project .claude/rules, not ~/.claude/rules, so they do not count. Unreadable file: closed.
+// Open when no USER-scope ai-maestro-janitor entry exists in a readable list, or every one is >= 3.9.0. Project-scope
+// entries write their own project .claude/rules, not ~/.claude/rules, so they do not count. FAIL CLOSED (round 2 R2): a
+// missing, unreadable or non-JSON list, a "plugins" that is not an object, a janitor key whose value is not a list, or a
+// user-scope version that is not semver all close the gate. Reading "cannot tell" as "janitor absent" would write the
+// three rules under a 3.8.x janitor and start the rewrite war the gate exists to prevent.
 export function janitorGate(home) {
   const file = path.join(home, ".claude", "plugins", "installed_plugins.json")
+  const closed = (why) => ({ open: false, janitorOld: false, why: `${why}, so whether a 3.8.x ai-maestro-janitor is installed cannot be told (fail closed)` })
   let j
   try { j = JSON.parse(fs.readFileSync(file, "utf8")) } catch (e) {
-    if (e.code === "ENOENT") return { open: true, why: "ai-maestro-janitor is not installed" }
-    return { open: false, why: `${file} is unreadable (${e.message})` }
+    if (e.code === "ENOENT") return closed(`${file} is missing`)
+    if (e instanceof SyntaxError) return closed(`${file} is not JSON`)
+    return closed(`${file} is unreadable (${e.code || e.message})`)
   }
+  const plugins = j && j.plugins
+  if (!plugins || typeof plugins !== "object" || Array.isArray(plugins)) return closed(`${file} has no "plugins" object`)
   const versions = []
-  for (const [k, v] of Object.entries((j && j.plugins) || {})) {
-    if (!k.startsWith("ai-maestro-janitor@") || !Array.isArray(v)) continue
+  for (const [k, v] of Object.entries(plugins)) {
+    if (!k.startsWith("ai-maestro-janitor@")) continue
+    if (!Array.isArray(v)) return closed(`${file} entry ${k} is not a list`)
     for (const e of v) if (e && e.scope === "user") versions.push(String(e.version))
   }
   if (versions.length === 0) return { open: true, why: "ai-maestro-janitor is not installed at user scope" }
   const old = versions.filter((v) => { const s = parseSemver(v); return !s || cmpSemver(s, JANITOR_SAFE) < 0 })
-  if (old.length) return { open: false, why: `ai-maestro-janitor ${old.join(", ")} is installed at user scope (< 3.9.0)` }
+  if (old.length) return { open: false, janitorOld: true, why: `ai-maestro-janitor ${old.join(", ")} is installed at user scope (< 3.9.0, or not a semver version)` }
   return { open: true, why: `ai-maestro-janitor ${versions.join(", ")} (>= 3.9.0)` }
 }
 
@@ -208,12 +223,112 @@ function out(systemMessage, context) {
   return o
 }
 
+
+// The installer lock (round 2 R1). A FILE created with flag wx holding {pid, startedAt, token}: the 0.1.0 mkdir lock
+// was broken by age alone (10 min) and released without checking who held it, so a session could remove the lock of
+// another. Every fs call here is guarded: an ENOENT or EEXIST from a racing session becomes a note, never a throw.
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return null // unknown: judged by age alone
+  try { process.kill(pid, 0); return true } catch (e) { return e.code !== "ESRCH" } // EPERM: alive, another user
+}
+
+// The holder as written, or null when the lock is gone. A lock with no readable JSON (a holder between its wx open and
+// its write, or a 0.1.0 lock DIRECTORY) has no pid or token: it is judged by its mtime and compared by its raw bytes.
+function readLock(file) {
+  let raw = ""
+  try { raw = fs.readFileSync(file, "utf8") } catch (e) { if (e.code === "ENOENT") return null }
+  let mtime = NaN
+  try { mtime = fs.statSync(file).mtimeMs } catch (e) { if (e.code === "ENOENT") return null }
+  let j = null
+  try { j = JSON.parse(raw) } catch { /* not JSON: see above */ }
+  const ok = j && typeof j === "object"
+  const started = ok ? Number(j.startedAt) : NaN
+  return { raw, token: ok && typeof j.token === "string" ? j.token : null, pid: ok ? j.pid : undefined, startedAt: Number.isFinite(started) ? started : mtime }
+}
+
+function removeQuiet(file, notes) {
+  try {
+    if (fs.statSync(file).isDirectory()) fs.rmdirSync(file)
+    else fs.unlinkSync(file)
+  } catch (e) { if (e.code !== "ENOENT") notes.push(`could not remove ${file} (${e.code || e.message})`) }
+}
+
+// Returns our token when the lock is held, else null (the reason is in notes). Never waits: many sessions start
+// together after a /clear, and the holder does the same work.
+export function acquireLock(lock, notes, now = Date.now) {
+  const token = crypto.randomBytes(16).toString("hex")
+  const create = () => {
+    try { fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, startedAt: now(), token }), { flag: "wx" }); return true } catch (e) {
+      if (e.code !== "EEXIST") notes.push(`could not create ${lock} (${e.code || e.message})`)
+      return false
+    }
+  }
+  if (create()) return token
+  const h = readLock(lock)
+  if (h) {
+    const alive = pidAlive(h.pid)
+    const age = now() - h.startedAt
+    const stale = alive === false || (Number.isFinite(age) && age > LOCK_STALE_MS)
+    if (!stale) { notes.push(`another session holds ${lock} (pid ${h.pid ?? "unknown"}); skipped this session`); return null }
+    // Break by rename, never by unlink: between our read and the rename a fresh holder may have replaced the stale lock,
+    // and the rename moves whatever is there now. Re-read the moved file; only the lock judged stale may be dropped.
+    const moved = `${lock}.stale-${uniq()}`
+    let renamed = false
+    try { fs.renameSync(lock, moved); renamed = true } catch (e) {
+      if (e.code !== "ENOENT") { notes.push(`could not break the stale ${lock} (${e.code || e.message}); skipped this session`); return null }
+    }
+    if (renamed) {
+      const again = readLock(moved)
+      if (!again || again.token !== h.token || again.raw !== h.raw) {
+        try { fs.linkSync(moved, lock) } catch (e) { if (e.code !== "EEXIST") notes.push(`could not put back ${lock} (${e.code || e.message})`) }
+        removeQuiet(moved, notes)
+        notes.push(`${lock} changed while a stale lock was being broken; skipped this session`)
+        return null
+      }
+      removeQuiet(moved, notes)
+      notes.push(`broke a stale ${lock} (pid ${h.pid ?? "unknown"}, ${alive === false ? "not running" : `${Math.round(age / 1000)} s old`})`)
+    }
+  }
+  if (create()) return token // tried once more, never in a loop
+  notes.push(`another session took ${lock} first; skipped this session`)
+  return null
+}
+
+// Removes the lock only while it still holds our token: a lock broken as stale and retaken belongs to someone else.
+export function releaseLock(lock, token, notes) {
+  const h = readLock(lock)
+  if (!h) { notes.push(`${lock} was already gone at release`); return }
+  if (h.token !== token) { notes.push(`${lock} holds another session token at release; left in place`); return }
+  removeQuiet(lock, notes)
+}
+
+// Round 2 R3: an ordinary session that inherited AID_AUTH or AMP_AGENT_ID (a shell started from an agent) is skipped
+// like a harness agent, so the FIRST skip at each plugin version reaches the USER as a systemMessage naming the
+// variable; later skips at that version go to additionalContext only. Tracked in the DATA dir.
+function harnessSkip(variable, root, dataRaw, home, tag) {
+  const base = `${tag}: skipped, this session looks like an ai-maestro harness agent (${variable} is set), so no 3-pillars rule or reference was installed or updated; a session that only inherited ${variable} gets no rules until it is started without it.`
+  let version = "unknown"
+  try { version = String(JSON.parse(fs.readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8")).version) } catch { /* shown as unknown */ }
+  if (!dataRaw) return out(base, `${base} CLAUDE_PLUGIN_DATA is not set, so this notice cannot be recorded and is shown every session.`)
+  const data = normalize(dataRaw, home)
+  const file = path.join(data, HARNESS_NOTICE_NAME)
+  let seen = null
+  try { seen = JSON.parse(fs.readFileSync(file, "utf8")).version } catch { /* never shown */ }
+  if (seen === version) return out(null, base)
+  try {
+    fs.mkdirSync(data, { recursive: true })
+    atomicWrite(file, Buffer.from(JSON.stringify({ version }) + "\n"))
+  } catch (e) { return out(base, `${base} (the notice could not be recorded: ${e.message})`) }
+  return out(base, base)
+}
+
 export function install(env = process.env) {
   const tag = `${PLUGIN} rules installer`
-  if (isHarnessSession(env)) return out(null, `${tag}: skipped, this is an ai-maestro harness agent session.`)
   const root = env.CLAUDE_PLUGIN_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
   const home = env.HOME || os.homedir()
   const dataRaw = String(env.CLAUDE_PLUGIN_DATA || "").trim()
+  const harness = isHarnessSession(env)
+  if (harness) return harnessSkip(harness, root, dataRaw, home, tag)
   if (!dataRaw) {
     const m = `${tag}: CLAUDE_PLUGIN_DATA is not set, so no rule or reference was installed or updated (a guessed path is never written).`
     return out(m, m)
@@ -224,20 +339,17 @@ export function install(env = process.env) {
   fs.mkdirSync(path.resolve(dataRaw), { recursive: true })
   const dataNorm = normalize(dataRaw, home)
   const lock = path.join(dataNorm, LOCK_NAME)
-  // Tried ONCE: many sessions start together after a /clear, and the holder does the same work.
-  try { fs.mkdirSync(lock) } catch (e) {
-    if (e.code !== "EEXIST") throw e
-    let stale = false
-    try { stale = Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS } catch { /* vanished */ }
-    if (!stale) return out(null, `${tag}: another session holds ${lock}; skipped this session.`)
-    fs.rmdirSync(lock)
-    try { fs.mkdirSync(lock) } catch { return out(null, `${tag}: another session holds ${lock}; skipped this session.`) }
-  }
+  const lockNotes = []
+  const token = acquireLock(lock, lockNotes)
+  if (!token) return out(null, `${tag}: ${lockNotes.join("; ")}`)
+  let o
   try {
-    return installLocked({ root, home, dataNorm, version, semver, tag })
+    o = installLocked({ root, home, dataNorm, version, semver, tag })
   } finally {
-    try { fs.rmdirSync(lock) } catch { /* already released */ }
+    releaseLock(lock, token, lockNotes)
   }
+  if (lockNotes.length) o.hookSpecificOutput.additionalContext += `; lock: ${lockNotes.join("; ")}`
+  return o
 }
 
 function installLocked({ root, home, dataNorm, version, semver, tag }) {
@@ -288,7 +400,7 @@ function report(results, deferred, gate, refFailed, dataNorm, tag) {
   const sys = [...lines, ...msgRefused, ...msgErrors]
   const ctxLines = [...lines, ...refused.map((r) => `refused ${r.file}: ${r.why}`), ...msgErrors]
   for (const r of by("left")) ctxLines.push(`left ${r.file}: ${r.why}`)
-  if (deferred.length) ctxLines.push(`not installed: ${deferred.join(", ")} (${gate.why}; the janitor installs its own copies until it is >= 3.9.0)`)
+  if (deferred.length) ctxLines.push(`not installed: ${deferred.join(", ")} (${gate.why}${gate.janitorOld ? "; the janitor installs its own copies until it is >= 3.9.0" : ""})`)
   ctxLines.push(`${by("unchanged").length} file(s) already current`)
   return out(sys.length ? `${tag}: ${sys.join("; ")}` : null, `${tag}: ${ctxLines.join("; ")}`)
 }

@@ -4,7 +4,7 @@ title: SessionStart installer and uninstall for the 3-pillars rules
 column: dev
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-11-04T13:06:58+0100
+updated: 2026-11-04T13:27:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -37,3 +37,11 @@ parent-trdd: 53GAE0MO
 - [x] R9 bash launcher finds Node >= 18 and prints the JSON even when none is found; hooks.json SessionStart entry after ensure-deps with timeout
 - [x] R10 uninstall removes only marked files, backs up edited ones and reads the backup back byte-identical before removing; command says run it BEFORE /plugin uninstall
 - [x] R11 tests/installer.test.mjs and tests/uninstall-rules.test.mjs (temp HOME/DATA, spawn timeouts), every assertion seen failing once; .deps/ in .gitignore
+
+## Round 2 (after review of 668767e)
+
+- [x] R1 Lock: a wx lock FILE holding JSON {pid, startedAt, token}; broken only when its pid is dead (ESRCH) or it is older than 120 s, by rename to a unique name, re-read, token check, put back by link when it changed; one retry of the create; release only on our token; every lock fs call guarded into a note; temp names pid + random; test: 6 parallel installers all exit 0 with valid JSON, files byte-identical to one run, no lock or temp file left; a dead-pid lock is broken; a live pid younger than 120 s is respected
+- [x] R2 Fail-closed gate: a missing, unreadable or non-JSON installed_plugins.json, or plugins not an object, closes the gate for the three contested rules with the reason noted; a user-scope janitor entry whose version is not semver counts as old; a test for each
+- [x] R3 Harness skip: the first skip per plugin version (tracked in the DATA dir) is a systemMessage naming the variable that triggered it; later skips at that version are additionalContext only; test
+- [x] R4 Uninstall runs through the same Node discovery as the installer (sibling launcher); commands/3p-uninstall-rules.md calls the launcher; test it runs with PATH holding no node but a discoverable one, and prints a clear message when none is found
+- [x] R5 Plan section 4 states the gate as built (user-scope entries of keys starting ai-maestro-janitor@, numeric semver, fail closed on a missing or unreadable list or an unparsable version) and points at the Janitor coexistence bullet by name

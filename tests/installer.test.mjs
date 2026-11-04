@@ -9,7 +9,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import crypto from "node:crypto"
-import { spawnSync } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
@@ -73,7 +73,9 @@ function snapshot(...dirs) {
 
 const rulesDir = (home) => path.join(home, ".claude", "rules")
 const baks = (dir) => fs.readdirSync(dir).filter((f) => f.includes(".bak"))
-function setup(opts) { const root = mkRoot(opts); const home = tmp("home"); const data = path.join(home, ".claude", "plugins", "data", "3p-test"); return { root, home, data } }
+// A HOME whose installed_plugins.json lists no janitor, so the gate is open: round 2 R2 closes it on a MISSING list.
+function mkHome() { const home = tmp("home"); setJanitor(home, {}); return home }
+function setup(opts) { const root = mkRoot(opts); const home = mkHome(); const data = path.join(home, ".claude", "plugins", "data", "3p-test"); return { root, home, data } }
 
 test("fresh install: references and rules land with the marker at byte 0, no BOM, a matching body hash, no {{ and no janitor marker", () => {
   const s = setup()
@@ -118,25 +120,40 @@ test("CLAUDE_PLUGIN_DATA unset or empty: nothing is written and the USER is told
   for (const data of [undefined, "", "   "]) {
     const s = setup()
     const o = run({ ...s, data })
-    assert.ok(!fs.existsSync(path.join(s.home, ".claude")), "something was written without a DATA dir")
+    assert.deepEqual(fs.readdirSync(path.join(s.home, ".claude")), ["plugins"], "something was written without a DATA dir")
+    assert.deepEqual(fs.readdirSync(path.join(s.home, ".claude", "plugins")), ["installed_plugins.json"], "something was written without a DATA dir")
     assert.ok(o.systemMessage && o.systemMessage.includes("CLAUDE_PLUGIN_DATA is not set"))
   }
 })
 
-test("ai-maestro harness agent sessions are skipped with the janitor signal; a false flag is not a harness", () => {
-  for (const extra of [{ AIMAESTRO_AGENT: "1" }, { THIS_IS_AIMAESTRO: "true" }, { AMP_AGENT_ID: "x1" }, { AID_AUTH: "tok" }]) {
+test("ai-maestro harness agent sessions are skipped with the janitor signal, the variable named to the USER; a false flag is not a harness", () => {
+  for (const [variable, extra] of [["AIMAESTRO_AGENT", { AIMAESTRO_AGENT: "1" }], ["THIS_IS_AIMAESTRO", { THIS_IS_AIMAESTRO: "true" }], ["AMP_AGENT_ID", { AMP_AGENT_ID: "x1" }], ["AID_AUTH", { AID_AUTH: "tok" }]]) {
     const s = setup()
     const o = run({ ...s, extra })
-    assert.ok(!fs.existsSync(s.data) && !fs.existsSync(rulesDir(s.home)), `wrote under ${JSON.stringify(extra)}`)
-    assert.equal(o.systemMessage, undefined)
+    assert.ok(!fs.existsSync(path.join(s.data, "rules-reference")) && !fs.existsSync(rulesDir(s.home)), `wrote under ${JSON.stringify(extra)}`)
     assert.match(o.hookSpecificOutput.additionalContext, /harness/)
+    assert.ok((o.systemMessage || "").includes(variable), `the first skip must name ${variable} to the USER`)
   }
   const s = setup()
   run({ ...s, extra: { AIMAESTRO_AGENT: "0" } })
   assert.ok(fs.existsSync(path.join(rulesDir(s.home), "universal-kanban.md")), "AIMAESTRO_AGENT=0 must install")
 })
 
-test("janitor gate: user-scope janitor < 3.9.0 (numeric) defers the three rules, >= 3.9.0 or absent writes them", () => {
+// Round 2 R3: a plain session that inherited AID_AUTH from an agent shell must learn once that it got no rules, without
+// a systemMessage on every startup, resume, clear and compact of a real harness agent.
+test("the harness skip reaches the USER once per plugin version, then only the session", () => {
+  const s = setup()
+  const extra = { AID_AUTH: "tok" }
+  assert.match(run({ ...s, extra }).systemMessage || "", /AID_AUTH/)
+  const o2 = run({ ...s, extra })
+  assert.equal(o2.systemMessage, undefined, "the same skip reached the USER twice at one version")
+  assert.match(o2.hookSpecificOutput.additionalContext, /AID_AUTH/)
+  const o3 = run({ root: mkRoot({ version: "0.2.0" }), home: s.home, data: s.data, extra: { AMP_AGENT_ID: "a1" } })
+  assert.match(o3.systemMessage || "", /AMP_AGENT_ID/, "a new plugin version must tell the USER again")
+  assert.ok(!fs.existsSync(rulesDir(s.home)), "a harness skip wrote rules")
+})
+
+test("janitor gate: user-scope janitor < 3.9.0 (numeric) defers the three rules, >= 3.9.0 or absent from a readable list writes them", () => {
   const J = (scope, version) => ({ scope, version, installPath: `/x/${version}` })
   const cases = [
     [{ "ai-maestro-janitor@ai-maestro-plugins": [J("user", "3.8.13")] }, false],
@@ -145,11 +162,11 @@ test("janitor gate: user-scope janitor < 3.9.0 (numeric) defers the three rules,
     [{ "ai-maestro-janitor@ai-maestro-plugins": [J("user", "3.9.0"), J("local", "3.2.0"), J("project", "3.8.13")] }, true],
     [{ "ai-maestro-janitor@ai-maestro-plugins": [J("local", "3.8.13")] }, true],
     [{ "other-plugin@x": [J("user", "1.0.0")] }, true],
-    [null, true],
+    [{}, true],
   ]
   for (const [entries, open] of cases) {
     const s = setup()
-    if (entries) setJanitor(s.home, entries)
+    setJanitor(s.home, entries)
     const o = run(s)
     for (const f of REFS) assert.ok(fs.existsSync(path.join(s.data, "rules-reference", f)), "references are installed regardless of the gate")
     for (const f of RULES) assert.equal(fs.existsSync(path.join(rulesDir(s.home), f)), open, `${f} gate ${open} for ${JSON.stringify(entries)}`)
@@ -158,17 +175,39 @@ test("janitor gate: user-scope janitor < 3.9.0 (numeric) defers the three rules,
       assert.ok(!(o.systemMessage || "").includes("3.9.0"), "the deferral note must not reach the USER every session")
     }
   }
-  const s = setup()
-  fs.mkdirSync(path.join(s.home, ".claude", "plugins"), { recursive: true })
-  fs.writeFileSync(path.join(s.home, ".claude", "plugins", "installed_plugins.json"), "{ not json")
-  run(s)
-  for (const f of RULES) assert.ok(!fs.existsSync(path.join(rulesDir(s.home), f)), "an unreadable installed_plugins.json must close the gate")
+})
+
+// Round 2 R2: "cannot tell" must never read as "janitor absent", or the three rules land under a 3.8.x janitor.
+test("janitor gate fails closed: missing, unreadable or non-JSON list, plugins not an object, janitor entry not a list, version not semver", () => {
+  const file = (home) => path.join(home, ".claude", "plugins", "installed_plugins.json")
+  const raw = (text) => (home) => fs.writeFileSync(file(home), text)
+  const cases = [
+    ["missing", (home) => fs.rmSync(file(home)), /is missing/],
+    ["not JSON", raw("{ not json"), /is not JSON/],
+    ["top level null", raw("null"), /no "plugins" object/],
+    ["plugins an array", raw(JSON.stringify({ plugins: [] })), /no "plugins" object/],
+    ["plugins null", raw(JSON.stringify({ plugins: null })), /no "plugins" object/],
+    ["plugins a string", raw(JSON.stringify({ plugins: "x" })), /no "plugins" object/],
+    ["janitor entry not a list", raw(JSON.stringify({ plugins: { "ai-maestro-janitor@m": { scope: "user", version: "3.9.0" } } })), /is not a list/],
+    ["version not semver", (home) => setJanitor(home, { "ai-maestro-janitor@m": [{ scope: "user", version: "x.y" }] }), /janitor x\.y is installed at user scope/],
+    ["version absent", (home) => setJanitor(home, { "ai-maestro-janitor@m": [{ scope: "user" }] }), /is installed at user scope/],
+  ]
+  if (!(process.getuid && process.getuid() === 0)) cases.push(["unreadable", (home) => fs.chmodSync(file(home), 0o000), /is unreadable \(EACCES\)/])
+  for (const [label, make, why] of cases) {
+    const s = setup()
+    make(s.home)
+    const o = run(s)
+    for (const f of REFS) assert.ok(fs.existsSync(path.join(s.data, "rules-reference", f)), `${label}: references are installed regardless of the gate`)
+    for (const f of RULES) assert.ok(!fs.existsSync(path.join(rulesDir(s.home), f)), `${label}: ${f} written although the gate cannot be decided`)
+    assert.match(o.hookSpecificOutput.additionalContext, /not installed: /, label)
+    assert.match(o.hookSpecificOutput.additionalContext, why, label)
+  }
 })
 
 test("a janitor-stamped copy with a known BODY is retaken without a backup; an unstamped known body too", () => {
   const body = Buffer.from("# shipped janitor text\n\nsome rule\n")
   const root = mkRoot({ known: { "trdd-design-tasks.md": [sha(body)], "universal-kanban.md": [sha(body)] } })
-  const home = tmp("home")
+  const home = mkHome()
   const data = path.join(home, "data")
   fs.mkdirSync(rulesDir(home), { recursive: true })
   fs.writeFileSync(path.join(rulesDir(home), "trdd-design-tasks.md"), Buffer.concat([Buffer.from("<!-- ai-maestro-janitor:rule-stamp version=3.5.0 -->\n"), body]))
@@ -265,7 +304,7 @@ test("the D7 user files are never written, even when shipped", () => {
 
 test("alternating dev and marketplace installs (two DATA dirs, same version) stop writing after their first sessions", () => {
   const root = mkRoot()
-  const home = tmp("home")
+  const home = mkHome()
   const A = path.join(home, ".claude", "plugins", "data", "market")
   const B = fs.realpathSync(tmp("dev")) // outside HOME: absolute form
   run({ root, home, data: A })
@@ -282,7 +321,7 @@ test("alternating dev and marketplace installs (two DATA dirs, same version) sto
 })
 
 test("a ~/ copy is recognised as naming an absolute CLAUDE_PLUGIN_DATA; a newer version is left to its own install", () => {
-  const home = tmp("home")
+  const home = mkHome()
   const dataAbs = path.join(home, "d1") // absolute, given through a non-realpath tmp path
   const root = mkRoot()
   run({ root, home, data: dataAbs })
@@ -302,18 +341,69 @@ test("a ~/ copy is recognised as naming an absolute CLAUDE_PLUGIN_DATA; a newer 
   assert.deepEqual(snapshot(rulesDir(home)), before, "an older install rewrote a newer copy")
 })
 
-test("a held lock is tried once: nothing written, the session is told, no wait", () => {
+// Round 2 R1: the lock is a wx FILE holding {pid, startedAt, token}; these write one by hand to stand for another session.
+const lockOf = (s) => path.join(s.data, ".rules-install.lock")
+const lockBody = (pid, startedAt) => JSON.stringify({ pid, startedAt, token: crypto.randomBytes(8).toString("hex") })
+// Lock, stale-lock and temp leftovers in a dir: the installer must leave none.
+const leftovers = (dir) => { try { return fs.readdirSync(dir).filter((f) => f.includes(".rules-install.lock") || f.includes(".tmp-")) } catch { return [] } }
+
+test("a lock held by a running pid younger than 120 s is respected: nothing written, the session is told, no wait", () => {
   const s = setup()
-  fs.mkdirSync(path.join(s.data, ".rules-install.lock"), { recursive: true })
+  fs.mkdirSync(s.data, { recursive: true })
+  const held = lockBody(process.pid, Date.now())
+  fs.writeFileSync(lockOf(s), held)
   const t0 = Date.now()
   const o = run(s)
   assert.ok(Date.now() - t0 < 5000, "the installer waited on the lock")
   assert.ok(!fs.existsSync(rulesDir(s.home)) && !fs.existsSync(path.join(s.data, "rules-reference")), "wrote while the lock was held")
   assert.match(o.hookSpecificOutput.additionalContext, /holds .*rules-install\.lock/)
-  assert.ok(fs.existsSync(path.join(s.data, ".rules-install.lock")), "another holder lock was removed")
+  assert.equal(fs.readFileSync(lockOf(s), "utf8"), held, "the lock of a live holder was removed or changed")
   const s2 = setup()
   run(s2)
-  assert.ok(!fs.existsSync(path.join(s2.data, ".rules-install.lock")), "own lock not released")
+  assert.deepEqual(leftovers(s2.data), [], "own lock not released")
+})
+
+test("a lock whose pid is not running is broken, and so is one older than 120 s whose pid looks alive", () => {
+  const dead = spawnSync(process.execPath, ["-e", ""], { timeout: 20000 }).pid // exited and reaped: kill(pid, 0) is ESRCH
+  for (const [pid, startedAt, label] of [[dead, Date.now(), "dead pid"], [process.pid, Date.now() - 121000, "aged live pid"]]) {
+    const s = setup()
+    fs.mkdirSync(s.data, { recursive: true })
+    fs.writeFileSync(lockOf(s), lockBody(pid, startedAt))
+    const o = run(s)
+    for (const f of RULES) assert.ok(fs.existsSync(path.join(rulesDir(s.home), f)), `${label}: ${f} not installed`)
+    assert.match(o.hookSpecificOutput.additionalContext, /broke a stale/, label)
+    assert.deepEqual(leftovers(s.data), [], `${label}: a lock or temp file was left`)
+  }
+})
+
+test("6 installers started together on one HOME and DATA dir all exit 0 with one JSON object and leave what one run leaves", async () => {
+  const s = setup()
+  const runAsync = () => new Promise((resolve) => {
+    const c = spawn(process.execPath, [INSTALLER], { env: { PATH: process.env.PATH, HOME: s.home, CLAUDE_PLUGIN_ROOT: s.root, CLAUDE_PLUGIN_DATA: s.data }, timeout: 20000 })
+    let out = ""
+    let err = ""
+    c.stdout.on("data", (d) => { out += d })
+    c.stderr.on("data", (d) => { err += d })
+    c.on("close", (code, signal) => resolve({ code, signal, out, err }))
+  })
+  const rs = await Promise.all(Array.from({ length: 6 }, runAsync))
+  for (const r of rs) {
+    assert.equal(r.code, 0, `exit ${r.code} (${r.signal}): ${r.err}`)
+    const lines = r.out.trim().split("\n")
+    assert.equal(lines.length, 1, `expected one JSON line, got: ${r.out}`)
+    const o = JSON.parse(lines[0])
+    assert.equal(o.hookSpecificOutput.hookEventName, "SessionStart")
+    // A session that loses the race skips with a note; a throw in the lock path would surface as "failed" or "error".
+    assert.doesNotMatch(JSON.stringify(o), /failed|error on|could not/, "the lock race surfaced as an error")
+  }
+  const one = setup() // same relative DATA path under its own HOME: the ~/ pointers and hashes come out identical
+  run(one)
+  const files = (x) => [...REFS.map((f) => path.join(x.data, "rules-reference", f)), ...RULES.map((f) => path.join(rulesDir(x.home), f))]
+  const [a, b] = [files(s), files(one)]
+  for (let i = 0; i < a.length; i++) assert.ok(fs.readFileSync(a[i]).equals(fs.readFileSync(b[i])), `${a[i]} differs from a single run`)
+  assert.deepEqual(fs.readdirSync(rulesDir(s.home)).sort(), [...RULES].sort(), "a temp or backup file was left in the rules dir")
+  assert.deepEqual(fs.readdirSync(path.join(s.data, "rules-reference")).sort(), [...REFS].sort(), "a temp file was left in rules-reference")
+  assert.deepEqual(leftovers(s.data), [], "a lock or temp file was left in the DATA dir")
 })
 
 test("a reference that fails to install stops every rule from landing, and the error reaches the USER", () => {
