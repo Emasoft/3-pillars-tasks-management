@@ -4,7 +4,7 @@ title: Move every 3-pillars rule skill hook and detector into this plugin
 column: todo
 status: tasked
 created: 2026-11-04T00:03:26+0100
-updated: 2026-11-04T11:03:57+0100
+updated: 2026-11-04T15:25:34+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -32,6 +32,7 @@ blocker-holds-if: not-match:^[1-9]
 - Janitor coordination (2026-11-04): contracts 1-8 sent and noted by the janitor session. It records its side on its card TRDD-8FYNVBWL and keeps its trddgrep --version check off until this plugin is installed and 0.2.0 ships. Per the janitor session (rules_installer.py 3.8.13, not verified here), 3.8.x overwrites any same-named rule with a foreign first line on every SessionStart, without backup; agreed policy is in plan section 4 (write the three rules when the janitor is absent or its installed user-scope version is >= 3.9.0, numeric semver, keys prefixed ai-maestro-janitor@; retake known janitor bodies on every own SessionStart). Janitor 3.9.0 skips a file whose bytes start with `<!-- 3-pillars-tasks-management:installed-rule`; it is blocked on the owner's approval of this plan and on its TRDD-90LAMQ8B test failures.
 - PATH (plan section 4, D5) is provisional and blocked on the ai-maestro hand-over P3; no ai-maestro session has been contacted (D6).
 - NEXT ACTION (2026-11-04 12:50): done: contracts 4f5c7cc, cec3340, 46e7ace (--version, bare --porcelain, show --json FAILSAFE shape, no-exec refusal on every read verb); rules port dd3d099 and follow-up 028f1f8 (rules/ + references, plan section 4 installer policy). Dispatched 12:50, results in reports_dev/smart-worker/*-src-round2.md and *-p1b2-installer.md: src round 2 on 7UVVT1Q8 (S1-S11; by message: the trddgrep exit-code change is held for the orchestrator) and the P1b-2 installer and uninstall (by message: user-scope janitor entries only, numeric semver, the janitor thin-harness signal, the deferral note never a systemMessage on every SessionStart). Then: M1 Node 26 with the native-ABI record, C2 cut (TJ5EON8O), the DATA-dir bin shim, README/CHANGELOG/NOTICE (9 bundled MIT deps)/manifest, a re-scan of the exact export, publish 0.2.0, install at user scope (on this host that install delivers the tools and references, NOT the three rules, which wait for janitor 3.9.0). Waiting on the USER: approval of the migration plan (the janitor builds 3.9.0 only on the owner's own word), the publish shape (fresh-history public export recommended, private, or full history; publishing as-is discloses the unpatched ai-maestro fence flaw), D5, D6, D7. Gotcha: run tests with /opt/homebrew/opt/node@22/bin/node; the PATH node is v26 and node_modules/better-sqlite3 is built for Node 22 (2 tests fail on v26).
+- PUBLISH GATE (2026-11-04): before the export, every box of the TRDD-M6CXTR4L 'Reconcile before export' section is ticked, and the export step fails if README.md lacks 141, names 'trddgrep board', CHANGELOG.md cites TRDD-COME41V8, or the version is still 0.1.0.
 
 ## Approval log
 
