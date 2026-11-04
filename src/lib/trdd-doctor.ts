@@ -1790,15 +1790,21 @@ export interface ReadyInput {
  * nothing: a card that has waited a month may still be blocked, and a card created
  * this morning may be the one thing unblocking six others.
  *
- * A ref to a card that is not in `inputs` counts as DONE, not as a blocker: a dangling
+ * A ref to a card that is not in `inputs` is asked of `outside` (TRDD-HQJDM7TH): the caller's
+ * resolver for refs beyond its own root — the PROJECT sibling of a LOCAL root, lookup-only, so a
+ * LOCAL card waiting on an OPEN PROJECT card is not ready, and the sibling is never ranked or
+ * counted. A ref that resolves in NEITHER counts as DONE, not as a blocker: a dangling
  * reference is a lint finding (`GRAPH-DANGLING-BLOCKER`), never a reason to call work
  * unstartable. The graph reader reaches the same verdict by a membership test, so both
  * feeders drop the same rows for the same reason.
  */
-export function readyQueueFrom(inputs: readonly ReadyInput[]): ReadyCard[] {
+export function readyQueueFrom(
+  inputs: readonly ReadyInput[],
+  outside: (id: string) => { column: string } | null | undefined,
+): ReadyCard[] {
   const byId = new Map(inputs.map((c) => [c.id, c]))
   const isDone = (id: string) => {
-    const c = byId.get(id)
+    const c = byId.get(id) ?? outside(id)
     return !c || SHIPPED.has(c.column)
   }
 
@@ -1833,6 +1839,13 @@ export function readyQueueFrom(inputs: readonly ReadyInput[]): ReadyCard[] {
 /** The READY QUEUE over this file's own corpus walk. Public API, frozen. */
 export function readyQueue(designDir: string): ReadyCard[] {
   const { cards } = loadCorpus(designDir)
+  // The same PROJECT-sibling resolver trddgrep's `next` passes (TRDD-HQJDM7TH), memoized so a
+  // ref named by many cards costs one disk lookup; null on a PROJECT, USER or slug-dir root.
+  const sibling = new Map<string, ParsedTrdd | null>()
+  const outside = (id: string) => {
+    if (!sibling.has(id)) sibling.set(id, findTrddInSibling(designDir, id))
+    return sibling.get(id) ?? null
+  }
   return readyQueueFrom(
     cards.map((c) => ({
       id: c.id,
@@ -1842,6 +1855,7 @@ export function readyQueue(designDir: string): ReadyCard[] {
       orderEdges: orderEdges(c),
       zone: c.zone,
     })),
+    outside,
   )
 }
 

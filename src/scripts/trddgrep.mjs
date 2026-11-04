@@ -47,7 +47,7 @@ import fs from 'fs'
 import path from 'path'
 import process from 'process'
 
-const { TRDD_ZONES, listTrddFiles, parseTrddFile, assertDesignDir, STATE_HEADING_SOURCE } =
+const { TRDD_ZONES, listTrddFiles, parseTrddFile, assertDesignDir, STATE_HEADING_SOURCE, findTrddInSibling } =
   await import('../lib/trdd-store.ts')
 const { SHIPPED, normalizeTrddRef, localRefList, normalizePriority, BLOCKER_FIELDS } =
   await import('../lib/trdd-graph.ts')
@@ -674,23 +674,55 @@ async function loadGraph() {
   byId = new Map(cards.map((c) => [c.id, c]))
   reportVanished()
 }
+/**
+ * The PROJECT-sibling card a LOCAL card's ref names, or null (TRDD-HQJDM7TH) — LOOKUP-ONLY.
+ *
+ * WHY: the graph above holds ONE root, so before this a LOCAL card whose npt/blocked-by named an
+ * OPEN PROJECT card read that ref as done, and next/why called the card READY. The miss path asks
+ * `findTrddInSibling` (the one owner of the LOCAL→PROJECT rule; null on a PROJECT, USER or slug-dir
+ * root, so a PROJECT root never looks into LOCAL). The node is NEVER added to `cards`/`byId`: it is
+ * never ranked by `next`, never counted, and it is a LEAF — `blockerRefs: []`, because resolving its
+ * own refs against THIS root's byId would drop them as done and misname it a root cause. Both feeders
+ * (walk and index) hand over UNFILTERED `blockerRefs`, so resolving here covers both paths at once.
+ * `crossRoot` is the PROJECT design dir, derived from the card's own path for the hints.
+ */
+const outsideCache = new Map()
+const outside = (id) => {
+  if (!outsideCache.has(id)) {
+    const t = findTrddInSibling(designDir, id)
+    outsideCache.set(id, t ? {
+      id: normalizeTrddRef(t.id),
+      zone: t.zone,
+      filePath: t.filePath,
+      column: String(t.column ?? '').trim() || '(none)',
+      title: String(t.title ?? '').trim(),
+      priority: normalizePriority(t.frontmatter?.priority),
+      blockerRefs: [],
+      crossRoot: path.dirname(path.dirname(t.filePath)),
+    } : null)
+  }
+  return outsideCache.get(id)
+}
+const cardOf = (id) => byId.get(id) ?? outside(id)
 const done = (id) => {
-  const c = byId.get(id)
+  const c = cardOf(id)
   return !c || SHIPPED.has(c.column)
 }
 /**
  * The edges that impose ORDER: this card cannot proceed until those do.
  *
- * A ref to a card that is not in the corpus is DROPPED, not treated as a blocker —
- * a dangling reference is a lint finding (`DANGLING-REF`, the doctor's), never a
- * reason to call work unstartable. The index-backed reader reproduces this by
- * JOINing edges onto records, which drops the same rows for the same reason.
+ * A ref to a card that is in NEITHER root (this one, or the PROJECT sibling of a LOCAL
+ * root) is DROPPED, not treated as a blocker — a dangling reference is a lint finding
+ * (`DANGLING-REF`, the doctor's), never a reason to call work unstartable. The index-backed
+ * reader carries the same unfiltered refs, so both paths drop the same rows.
  */
-const blockers = (c) => c.blockerRefs.filter((k) => byId.has(k))
+const blockers = (c) => c.blockerRefs.filter((k) => cardOf(k))
 const openBlockers = (c) => blockers(c).filter((k) => !done(k))
+/** The hint every cross-root holdup prints: its own chain lives in its own root. */
+const crossLine = (c) => `PROJECT card ${c.id}, column ${c.column}; its own chain: trddgrep --design-dir ${c.crossRoot} why ${c.id}`
 
 const fmt = (c) =>
-  `${C.b(c.id)} ${C.d(`P${c.priority ?? '?'}`)} ${String(c.column).padEnd(13)} ${String(c.title).slice(0, 62)}`
+  `${C.b(c.id)} ${C.d(`P${c.priority ?? '?'}`)} ${String(c.column).padEnd(13)} ${String(c.title).slice(0, 62)}${c.crossRoot ? '  [PROJECT]' : ''}`
 
 const need = (id) => {
   const c = byId.get(normalizeTrddRef(id ?? ''))
@@ -711,13 +743,20 @@ function rootsOf(c, seen = new Set(), depth = 0, out = []) {
     out.push({ card: c, depth, cyclic: true })
     return out
   }
+  // A PROJECT-sibling card is a LEAF, never a root (TRDD-HQJDM7TH): its own blockers live in
+  // the other root, so "blocked by nothing" is unknown here, not true. It is reported as a
+  // cross-root holdup instead, and this branch must precede the empty-blockers test below.
+  if (c.crossRoot) {
+    out.push({ card: c, depth, cyclic: false, crossRoot: true })
+    return out
+  }
   seen.add(c.id)
   const open = openBlockers(c)
   if (open.length === 0) {
     out.push({ card: c, depth, cyclic: false })
     return out
   }
-  for (const k of open) rootsOf(byId.get(k), new Set(seen), depth + 1, out)
+  for (const k of open) rootsOf(cardOf(k), new Set(seen), depth + 1, out)
   return out
 }
 
@@ -756,6 +795,13 @@ function printChain(c, depth = 0, path = new Set(), shown = new Set()) {
     console.log(`${pad}${C.d('↺ the blocker is already shown in this chain')}`)
     return
   }
+  // A PROJECT-sibling card is a LEAF of THIS chain (TRDD-HQJDM7TH): never descended into, and
+  // never printed as ◆ ROOT — it may itself be held in its own root, which this graph cannot see.
+  if (c.crossRoot) {
+    shown.add(c.id)
+    console.log(`${pad}${C.y('◇')} ${crossLine(c)}`)
+    return
+  }
   // The refs of ONE card, de-duplicated: the same blocker named in both `npt:` and
   // `blocked-by:` is ONE dependency, and the chain prints it once.
   const open = [...new Set(openBlockers(c))]
@@ -776,7 +822,7 @@ function printChain(c, depth = 0, path = new Set(), shown = new Set()) {
   // chain starts from is the one exception: its row is the header the caller printed.
   if (depth > 0) console.log(`${pad}${fmt(c)}`)
   console.log(`${pad}${C.d('└─ blocked by')}`)
-  for (const k of open) printChain(byId.get(k), depth + 1, path, shown)
+  for (const k of open) printChain(cardOf(k), depth + 1, path, shown)
 }
 
 // Which subcommands need the graph — and, just as deliberately, which do not.
@@ -812,9 +858,20 @@ switch (cmd) {
     }
     printChain(c)
     const roots = rootsOf(c).filter((r) => !r.cyclic)
-    const uniq = [...new Map(roots.map((r) => [r.card.id, r.card])).values()]
-    console.log(`\n  ${C.b('ROOT CAUSE')} — move ${uniq.length === 1 ? 'this' : 'these'} and the rest follows:`)
-    for (const r of uniq) console.log(`    ${fmt(r)}`)
+    const uniqOf = (rs) => [...new Map(rs.map((r) => [r.card.id, r.card])).values()]
+    // A PROJECT-sibling leaf is never the ROOT CAUSE (TRDD-HQJDM7TH): it may itself be held in
+    // its own root, so it is listed apart, with the command that shows its own chain.
+    const uniq = uniqOf(roots.filter((r) => !r.crossRoot))
+    const cross = uniqOf(roots.filter((r) => r.crossRoot))
+    // `|| !cross.length` keeps the old output for a chain whose every root is cyclic.
+    if (uniq.length || !cross.length) {
+      console.log(`\n  ${C.b('ROOT CAUSE')} — move ${uniq.length === 1 ? 'this' : 'these'} and the rest follows:`)
+      for (const r of uniq) console.log(`    ${fmt(r)}`)
+    }
+    if (cross.length) {
+      console.log(`\n  ${C.b('CROSS-ROOT HOLDUPS')} — cards in the PROJECT root; this board cannot see what holds them:`)
+      for (const r of cross) console.log(`    ${crossLine(r)}`)
+    }
     console.log()
     break
   }
@@ -843,11 +900,17 @@ switch (cmd) {
       .map((k) => byId.get(k))
       .filter((c) => c && openBlockers(c).length === 0)
       .sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0))
-    if (roots.length === 0) {
+    // PROJECT-sibling holdups (TRDD-HQJDM7TH): open refs that resolve only in the other root. Not
+    // ROOT BLOCKERS — whether they are themselves held is visible only from their own root.
+    const cross = [...blocks.keys()]
+      .filter((k) => !byId.has(k))
+      .map(outside)
+      .sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0))
+    if (roots.length === 0 && cross.length === 0) {
       console.log(C.g('\nno root blockers — nothing on the board is waiting on anything\n'))
       break
     }
-    console.log(C.b('\nROOT BLOCKERS — the critical path. Everything else moves once these do.\n'))
+    if (roots.length) console.log(C.b('\nROOT BLOCKERS — the critical path. Everything else moves once these do.\n'))
     for (const r of capped(roots)) {
       const human = r.column === 'human_review' || r.column === 'proposal' || r.zone === 'proposals'
       // Zero local edges + column `blocked` = blocked on a non-local ref (TRDD-PTFPGSLV):
@@ -860,6 +923,13 @@ switch (cmd) {
     // the property that makes truncating this list defensible at all.
     const rootsNote = droppedNote(roots, '(sorted worst-first; --limit 0 for all)')
     if (rootsNote) console.log(rootsNote)
+    if (cross.length) {
+      console.log(C.b('\nCROSS-ROOT HOLDUPS — cards in the PROJECT root that hold up cards here; their own chains live in that root.\n'))
+      for (const r of cross) {
+        console.log(`  ${crossLine(r)}`)
+        console.log(`      ${C.g(`holds up ${blocks.get(r.id)}`)}`)
+      }
+    }
     console.log()
     break
   }
@@ -880,8 +950,19 @@ switch (cmd) {
         // zone the ranker would list an archived `dev` card as ready work.
         zone: c.zone,
       })),
+      // A ref outside this graph resolves in the PROJECT sibling (TRDD-HQJDM7TH), lookup-only:
+      // an OPEN PROJECT npt/blocked-by holds the LOCAL card, and the sibling is never ranked.
+      outside,
     )
     if (q.length === 0) {
+      // When every open holdup is a PROJECT-sibling card, "check for a cycle" is wrong advice:
+      // nothing here can move until that board does, so name it (TRDD-HQJDM7TH).
+      const holdups = new Set(cards.filter((c) => c.zone !== 'archived' && !done(c.id)).flatMap(openBlockers))
+      const xroots = [...new Set([...holdups].map((k) => (byId.has(k) ? null : outside(k).crossRoot)))]
+      if (holdups.size > 0 && !xroots.includes(null)) {
+        console.log(C.y(`\nNOTHING IS READY — every holdup is a card in the PROJECT root. Work that board: ${xroots.map((d) => `trddgrep --design-dir ${d} next`).join(' ; ')}\n`))
+        break
+      }
       console.log(C.y('\nNOTHING IS READY — every open card waits on another. Check for a cycle: trddgrep roots\n'))
       break
     }

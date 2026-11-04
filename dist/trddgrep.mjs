@@ -7006,10 +7006,10 @@ function lintCorpus(designDir2) {
 function orderEdges(c) {
   return BLOCKER_FIELDS.flatMap((f) => localRefList(f, c.fm[f]));
 }
-function readyQueueFrom(inputs) {
+function readyQueueFrom(inputs, outside2) {
   const byId2 = new Map(inputs.map((c) => [c.id, c]));
   const isDone = (id) => {
-    const c = byId2.get(id);
+    const c = byId2.get(id) ?? outside2(id);
     return !c || SHIPPED.has(c.column);
   };
   const unblocks = /* @__PURE__ */ new Map();
@@ -7029,6 +7029,11 @@ function readyQueueFrom(inputs) {
 }
 function readyQueue(designDir2) {
   const { cards: cards2 } = loadCorpus(designDir2);
+  const sibling = /* @__PURE__ */ new Map();
+  const outside2 = (id) => {
+    if (!sibling.has(id)) sibling.set(id, findTrddInSibling(designDir2, id));
+    return sibling.get(id) ?? null;
+  };
   return readyQueueFrom(
     cards2.map((c) => ({
       id: c.id,
@@ -7037,7 +7042,8 @@ function readyQueue(designDir2) {
       priority: c.fm["priority"],
       orderEdges: orderEdges(c),
       zone: c.zone
-    }))
+    })),
+    outside2
   );
 }
 function gitFirstCommitDate(filePath) {
@@ -15965,7 +15971,7 @@ var init_trdd_verb_decision = __esm({
 import fs28 from "fs";
 import path32 from "path";
 import process2 from "process";
-var { TRDD_ZONES: TRDD_ZONES2, listTrddFiles: listTrddFiles2, parseTrddFile: parseTrddFile2, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+var { TRDD_ZONES: TRDD_ZONES2, listTrddFiles: listTrddFiles2, parseTrddFile: parseTrddFile2, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2, findTrddInSibling: findTrddInSibling2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
 var { SHIPPED: SHIPPED2, normalizeTrddRef: normalizeTrddRef2, localRefList: localRefList2, normalizePriority: normalizePriority2, BLOCKER_FIELDS: BLOCKER_FIELDS2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
 var { readyQueueFrom: readyQueueFrom2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
 var { findDesignRoot: findDesignRoot2 } = await Promise.resolve().then(() => (init_design_root(), design_root_exports));
@@ -16338,13 +16344,32 @@ async function loadGraph() {
   byId = new Map(cards.map((c) => [c.id, c]));
   reportVanished();
 }
+var outsideCache = /* @__PURE__ */ new Map();
+var outside = (id) => {
+  if (!outsideCache.has(id)) {
+    const t = findTrddInSibling2(designDir, id);
+    outsideCache.set(id, t ? {
+      id: normalizeTrddRef2(t.id),
+      zone: t.zone,
+      filePath: t.filePath,
+      column: String(t.column ?? "").trim() || "(none)",
+      title: String(t.title ?? "").trim(),
+      priority: normalizePriority2(t.frontmatter?.priority),
+      blockerRefs: [],
+      crossRoot: path32.dirname(path32.dirname(t.filePath))
+    } : null);
+  }
+  return outsideCache.get(id);
+};
+var cardOf = (id) => byId.get(id) ?? outside(id);
 var done = (id) => {
-  const c = byId.get(id);
+  const c = cardOf(id);
   return !c || SHIPPED2.has(c.column);
 };
-var blockers = (c) => c.blockerRefs.filter((k) => byId.has(k));
+var blockers = (c) => c.blockerRefs.filter((k) => cardOf(k));
 var openBlockers = (c) => blockers(c).filter((k) => !done(k));
-var fmt = (c) => `${C.b(c.id)} ${C.d(`P${c.priority ?? "?"}`)} ${String(c.column).padEnd(13)} ${String(c.title).slice(0, 62)}`;
+var crossLine = (c) => `PROJECT card ${c.id}, column ${c.column}; its own chain: trddgrep --design-dir ${c.crossRoot} why ${c.id}`;
+var fmt = (c) => `${C.b(c.id)} ${C.d(`P${c.priority ?? "?"}`)} ${String(c.column).padEnd(13)} ${String(c.title).slice(0, 62)}${c.crossRoot ? "  [PROJECT]" : ""}`;
 var need = (id) => {
   const c = byId.get(normalizeTrddRef2(id ?? ""));
   if (!c) {
@@ -16360,13 +16385,17 @@ function rootsOf(c, seen = /* @__PURE__ */ new Set(), depth = 0, out = []) {
     out.push({ card: c, depth, cyclic: true });
     return out;
   }
+  if (c.crossRoot) {
+    out.push({ card: c, depth, cyclic: false, crossRoot: true });
+    return out;
+  }
   seen.add(c.id);
   const open2 = openBlockers(c);
   if (open2.length === 0) {
     out.push({ card: c, depth, cyclic: false });
     return out;
   }
-  for (const k of open2) rootsOf(byId.get(k), new Set(seen), depth + 1, out);
+  for (const k of open2) rootsOf(cardOf(k), new Set(seen), depth + 1, out);
   return out;
 }
 function printChain(c, depth = 0, path33 = /* @__PURE__ */ new Set(), shown = /* @__PURE__ */ new Set()) {
@@ -16377,6 +16406,11 @@ function printChain(c, depth = 0, path33 = /* @__PURE__ */ new Set(), shown = /*
   }
   if (shown.has(c.id)) {
     console.log(`${pad}${C.d("\u21BA the blocker is already shown in this chain")}`);
+    return;
+  }
+  if (c.crossRoot) {
+    shown.add(c.id);
+    console.log(`${pad}${C.y("\u25C7")} ${crossLine(c)}`);
     return;
   }
   const open2 = [...new Set(openBlockers(c))];
@@ -16394,7 +16428,7 @@ function printChain(c, depth = 0, path33 = /* @__PURE__ */ new Set(), shown = /*
   }
   if (depth > 0) console.log(`${pad}${fmt(c)}`);
   console.log(`${pad}${C.d("\u2514\u2500 blocked by")}`);
-  for (const k of open2) printChain(byId.get(k), depth + 1, path33, shown);
+  for (const k of open2) printChain(cardOf(k), depth + 1, path33, shown);
 }
 if (["why", "unblocks", "roots", "show", "board", "next"].includes(cmd)) await loadGraph();
 switch (cmd) {
@@ -16415,10 +16449,19 @@ ${fmt(c)}
     }
     printChain(c);
     const roots = rootsOf(c).filter((r) => !r.cyclic);
-    const uniq = [...new Map(roots.map((r) => [r.card.id, r.card])).values()];
-    console.log(`
+    const uniqOf = (rs) => [...new Map(rs.map((r) => [r.card.id, r.card])).values()];
+    const uniq = uniqOf(roots.filter((r) => !r.crossRoot));
+    const cross = uniqOf(roots.filter((r) => r.crossRoot));
+    if (uniq.length || !cross.length) {
+      console.log(`
   ${C.b("ROOT CAUSE")} \u2014 move ${uniq.length === 1 ? "this" : "these"} and the rest follows:`);
-    for (const r of uniq) console.log(`    ${fmt(r)}`);
+      for (const r of uniq) console.log(`    ${fmt(r)}`);
+    }
+    if (cross.length) {
+      console.log(`
+  ${C.b("CROSS-ROOT HOLDUPS")} \u2014 cards in the PROJECT root; this board cannot see what holds them:`);
+      for (const r of cross) console.log(`    ${crossLine(r)}`);
+    }
     console.log();
     break;
   }
@@ -16442,11 +16485,12 @@ ${fmt(c)}
     const blocks = /* @__PURE__ */ new Map();
     for (const c of open2) for (const k of openBlockers(c)) blocks.set(k, (blocks.get(k) ?? 0) + 1);
     const roots = [...blocks.keys()].map((k) => byId.get(k)).filter((c) => c && openBlockers(c).length === 0).sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0));
-    if (roots.length === 0) {
+    const cross = [...blocks.keys()].filter((k) => !byId.has(k)).map(outside).sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0));
+    if (roots.length === 0 && cross.length === 0) {
       console.log(C.g("\nno root blockers \u2014 nothing on the board is waiting on anything\n"));
       break;
     }
-    console.log(C.b("\nROOT BLOCKERS \u2014 the critical path. Everything else moves once these do.\n"));
+    if (roots.length) console.log(C.b("\nROOT BLOCKERS \u2014 the critical path. Everything else moves once these do.\n"));
     for (const r of capped(roots)) {
       const human = r.column === "human_review" || r.column === "proposal" || r.zone === "proposals";
       const ext = r.column === "blocked";
@@ -16455,6 +16499,13 @@ ${fmt(c)}
     }
     const rootsNote = droppedNote(roots, "(sorted worst-first; --limit 0 for all)");
     if (rootsNote) console.log(rootsNote);
+    if (cross.length) {
+      console.log(C.b("\nCROSS-ROOT HOLDUPS \u2014 cards in the PROJECT root that hold up cards here; their own chains live in that root.\n"));
+      for (const r of cross) {
+        console.log(`  ${crossLine(r)}`);
+        console.log(`      ${C.g(`holds up ${blocks.get(r.id)}`)}`);
+      }
+    }
     console.log();
     break;
   }
@@ -16469,9 +16520,20 @@ ${fmt(c)}
         // An archived card keeps whatever column it had (TRDD-MQE5D28T D2); without its
         // zone the ranker would list an archived `dev` card as ready work.
         zone: c.zone
-      }))
+      })),
+      // A ref outside this graph resolves in the PROJECT sibling (TRDD-HQJDM7TH), lookup-only:
+      // an OPEN PROJECT npt/blocked-by holds the LOCAL card, and the sibling is never ranked.
+      outside
     );
     if (q.length === 0) {
+      const holdups = new Set(cards.filter((c) => c.zone !== "archived" && !done(c.id)).flatMap(openBlockers));
+      const xroots = [...new Set([...holdups].map((k) => byId.has(k) ? null : outside(k).crossRoot))];
+      if (holdups.size > 0 && !xroots.includes(null)) {
+        console.log(C.y(`
+NOTHING IS READY \u2014 every holdup is a card in the PROJECT root. Work that board: ${xroots.map((d) => `trddgrep --design-dir ${d} next`).join(" ; ")}
+`));
+        break;
+      }
       console.log(C.y("\nNOTHING IS READY \u2014 every open card waits on another. Check for a cycle: trddgrep roots\n"));
       break;
     }

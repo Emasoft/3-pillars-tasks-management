@@ -271,3 +271,102 @@ test('(m) DANGLING-REF: a LOCAL supersedes: naming a PROJECT card resolves; a PR
   const project = cli(PDD, ['lint', '--rule', 'DANGLING-REF'])
   assert.ok(project.out.includes(`cites TRDD-${LCARD}`), `PROJECT resolved a LOCAL supersedes: ${project.out}`)
 })
+
+
+// ---- TRDD-HQJDM7TH: next, why and roots see a LOCAL card's OPEN PROJECT npt/blocked-by ----
+// The graph verbs load ONE root; a ref outside it used to count as done, so a LOCAL card waiting on an open PROJECT card
+// read READY. Sibling PROJECT cards are now lookup-only LEAVES: they hold the LOCAL card, appear in why/roots with the
+// command for their own chain, and are never ranked or counted. Every graph run goes through BOTH paths (default and
+// --no-index) and must print the same text. The in-tree LOCAL root never builds an index (resolveIndex, LOCAL build rule;
+// tests/index-location.test.mjs "in-tree LOCAL corpus"), so its index run answers from the walk too; the PROJECT root
+// does build one, and the PROJECT-citing-LOCAL case asserts that index file exists.
+const PCARD = 'PPPP2222'
+const QCARD = 'QQQQ3333'
+const L2 = 'LLLL5555'
+const crossLine = (id, column, dd = PDD) => `PROJECT card ${id}, column ${column}; its own chain: trddgrep --design-dir ${dd} why ${id}`
+/** Run one graph verb through the index path and the walk; both must answer with the same text. */
+function graph(dd, args) {
+  const ix = cli(dd, args)
+  const walk = cli(dd, ['--no-index', ...args])
+  assert.ok(!ix.stderr.includes('index could not answer'), `index path failed: ${ix.stderr}`)
+  assert.equal(ix.stdout, walk.stdout, `${args.join(' ')}: index and walk disagree`)
+  return ix.stdout
+}
+/** The READY rows of `next` — the ids it lists, nothing else. */
+const readyIds = (out) => out.split('\n').map((l) => l.trim().split(/\s+/)[0]).filter((w) => /^[A-Z0-9]{8}$/.test(w))
+
+test('(n) a dev LOCAL card blocked-by an OPEN PROJECT card: next does not list it and names the PROJECT board; why names the PROJECT card', () => {
+  card(PDD, PCARD, { column: 'dev' })
+  card(LDD, LCARD, { column: 'dev', blockedBy: [PCARD] })
+  const next = graph(LDD, ['next'])
+  assert.deepEqual(readyIds(next), [], `next listed a card: ${next}`)
+  assert.ok(next.includes('NOTHING IS READY — every holdup is a card in the PROJECT root'), next)
+  assert.ok(next.includes(`trddgrep --design-dir ${PDD} next`), `next does not name the PROJECT board: ${next}`)
+  assert.ok(!next.includes('Check for a cycle'), next)
+  const why = graph(LDD, ['why', LCARD])
+  assert.ok(!why.includes('READY'), `why called it READY: ${why}`)
+  assert.ok(why.includes(crossLine(PCARD, 'dev')), `why does not name the PROJECT card: ${why}`)
+})
+
+/** A todo LOCAL card with npt [PCARD]; PCARD open (dev) or done, in PROJECT (cross) or in LOCAL (control). */
+function nptCase(r, inProject, open) {
+  card(inProject ? r.p : r.l, PCARD, open ? { column: 'dev' } : { column: 'complete', zone: 'archived' })
+  card(r.l, LCARD, { column: 'todo', npt: [PCARD] })
+  return { next: graph(r.l, ['next']), roots: graph(r.l, ['roots']), why: graph(r.l, ['why', LCARD]) }
+}
+test('(o) a todo LOCAL card with an OPEN PROJECT npt: next does not list it, roots lists the PROJECT card as a cross-root holdup', () => {
+  const r = roots('npt-open')
+  const x = nptCase(r, true, true)
+  assert.ok(!readyIds(x.next).includes(LCARD), `next listed the held LOCAL card: ${x.next}`)
+  assert.ok(x.roots.includes('CROSS-ROOT HOLDUPS'), x.roots)
+  assert.ok(x.roots.includes(crossLine(PCARD, 'dev', r.p)), `roots does not name the PROJECT card: ${x.roots}`)
+  assert.ok(x.roots.includes('holds up 1'), x.roots)
+  assert.ok(!x.roots.includes('no root blockers') && !x.roots.includes('ROOT BLOCKERS'), `the PROJECT card read as a root blocker: ${x.roots}`)
+  assert.ok(x.why.includes(crossLine(PCARD, 'dev', r.p)) && !x.why.includes('READY'), x.why)
+})
+test('(o2) a todo LOCAL card with a DONE PROJECT npt: next lists it, exactly as the same-root control', () => {
+  const x = nptCase(roots('npt-done-cross'), true, false)
+  const c = nptCase(roots('npt-done-control'), false, false)
+  assert.deepEqual(readyIds(x.next), [LCARD], x.next)
+  for (const k of ['next', 'roots', 'why']) assert.equal(x[k], c[k], `${k}: cross-root differs from the control`)
+})
+
+test('(p) next from the LOCAL root never lists or counts a PROJECT card', () => {
+  card(PDD, PCARD, { column: 'dev' })
+  card(PDD, QCARD, { column: 'todo' })
+  card(LDD, LCARD, { column: 'todo' })
+  card(LDD, L2, { column: 'todo', npt: [PCARD] })
+  const next = graph(LDD, ['next'])
+  assert.deepEqual(readyIds(next), [LCARD], `next listed something besides the free LOCAL card: ${next}`)
+  assert.ok(next.includes('READY — 1 card(s)'), `the PROJECT cards were counted: ${next}`)
+})
+
+test('(q) a PROJECT blocker that is itself blocked in PROJECT: the LOCAL why shows it as a leaf, never as the ROOT CAUSE', () => {
+  card(PDD, QCARD, { column: 'dev' })
+  card(PDD, PCARD, { column: 'blocked', blockedBy: [QCARD] })
+  card(LDD, LCARD, { column: 'dev', blockedBy: [PCARD] })
+  const why = graph(LDD, ['why', LCARD])
+  assert.ok(why.includes(crossLine(PCARD, 'blocked')), why)
+  assert.ok(why.includes('CROSS-ROOT HOLDUPS'), why)
+  assert.ok(!why.includes('ROOT CAUSE') && !why.includes('◆ ROOT'), `the held PROJECT card was named a root: ${why}`)
+  assert.ok(!why.includes(QCARD), `why descended into the PROJECT graph: ${why}`)
+  const roots = graph(LDD, ['roots'])
+  assert.ok(roots.includes(crossLine(PCARD, 'blocked')) && !roots.includes('ROOT BLOCKERS'), roots)
+})
+
+test('(r) a PROJECT card citing a LOCAL id in npt and blocked-by: still dropped by next, why and roots, through the PROJECT index', () => {
+  card(LDD, LCARD, { column: 'dev' })
+  card(PDD, PCARD, { column: 'todo', npt: [LCARD] })
+  // Q also waits on P, an in-root edge: the index must carry it exactly as the walk does, so a feeder that lost
+  // edges would make the two paths disagree (graph() asserts they do not).
+  card(PDD, QCARD, { column: 'dev', blockedBy: [LCARD, PCARD] })
+  const next = graph(PDD, ['next'])
+  assert.ok(fs.existsSync(path.join(PDD, 'project_scope_index_3ps.db')), 'the PROJECT root built no index, so the index path was not run')
+  assert.deepEqual(readyIds(next), [PCARD], `PROJECT next resolved a LOCAL ref or lost the in-root edge: ${next}`)
+  const whyP = graph(PDD, ['why', PCARD])
+  assert.ok(whyP.includes('READY') && !whyP.includes(LCARD), `PROJECT why resolved a LOCAL ref: ${whyP}`)
+  const whyQ = graph(PDD, ['why', QCARD])
+  assert.ok(whyQ.includes('ROOT CAUSE') && whyQ.includes(PCARD) && !whyQ.includes(LCARD), `PROJECT why resolved a LOCAL ref: ${whyQ}`)
+  const roots = graph(PDD, ['roots'])
+  assert.ok(roots.includes('ROOT BLOCKERS') && !roots.includes(LCARD) && !roots.includes('CROSS-ROOT'), roots)
+})
