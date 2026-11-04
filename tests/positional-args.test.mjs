@@ -255,15 +255,36 @@ test('search: several words are one phrase — unquoted = quoted, flags never en
   assert.equal(quoted.stdout, unquoted.stdout, 'quoted vs unquoted stdout')
   assert.equal(quoted.stderr, unquoted.stderr, 'quoted vs unquoted stderr')
   // A flag and its value, between or after the words, are stripped before the join: same answer, same pattern.
-  for (const args of [['alpha', '--limit', '5', 'beta'], ['alpha', 'beta', '--column', 'dev'], ['alpha', '--porcelain', 'beta']]) {
+  for (const args of [['alpha', '--limit', '5', 'beta'], ['alpha', 'beta', '--column', 'dev'], ['alpha', '--porcelain', 'beta'], ['alpha', '--no-index', 'beta']]) {
     const r = cli(args)
     ok(r, args.join(' '))
     assert.ok(r.stdout.includes('PHRA1111') && !r.stdout.includes('FRST2222'), `${args.join(' ')}: ${r.stdout}`)
   }
   assert.ok(cli(['alpha', 'beta', '--limit', '5']).stdout.includes('for /alpha beta/i'), 'a flag value entered the pattern')
+  // TRDD-D70AP7A0, review of a2a0007: a `--` switch search does not own (one the global allowlist passes for
+  // another verb) used to be dropped from the phrase without a word, so `alpha --strict beta` answered as if
+  // --strict were never typed. It is now refused like prrdgrep refuses it: exit 2, the token named, no search.
+  for (const [flag, args] of [['--strict', ['alpha', '--strict', 'beta']], ['--dry-run', ['alpha', 'beta', '--dry-run']], ['--strict', ['--strict', 'alpha']]]) {
+    const r = cli(args)
+    assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    assert.ok(r.stderr.includes(`trddgrep: could not run — unknown option ${flag} — see \`trddgrep help\``), `${args.join(' ')}: ${r.stderr}`)
+    assert.ok(!r.stdout.includes('match(es)') && !r.stdout.includes('no TRDD matches'), `${args.join(' ')} still searched: ${r.stdout}`)
+  }
+  // An invalid regex is a could-not-run with ONE line naming the pattern as the fault — never a stack trace.
+  const bad = cli(['fix (TRDD'])
+  assert.equal(bad.status, 2, `fix (TRDD: ${bad.stdout}${bad.stderr}`)
+  assert.ok(bad.stderr.includes('trddgrep: could not run — invalid search pattern: '), bad.stderr)
+  assert.equal(bad.stderr.trim().split('\n').length, 1, `more than one line: ${bad.stderr}`)
+  assert.ok(!/\n\s+at /.test(bad.stderr), `stack trace: ${bad.stderr}`)
   const miss = cli(['zzzz', 'probe'])
   assert.equal(miss.status, 1, `zzzz probe: ${miss.stdout}${miss.stderr}`)
   assert.ok(miss.stdout.includes('no TRDD matches /zzzz probe/i'), miss.stdout)
+  // TRDD-D70AP7A0, review of a2a0007: a multi-word miss says WHY the words may have missed; a one-word miss does not.
+  const HINT = 'the words are matched as ONE phrase; try fewer words, or a regex such as a.*b'
+  assert.ok(miss.stdout.includes(HINT), `no phrase hint on a multi-word miss: ${miss.stdout}`)
+  const oneWordMiss = cli(['zzzz'])
+  assert.equal(oneWordMiss.status, 1, `zzzz: ${oneWordMiss.stdout}${oneWordMiss.stderr}`)
+  assert.ok(!oneWordMiss.stdout.includes(HINT), `phrase hint on a one-word miss: ${oneWordMiss.stdout}`)
   // A first word that names a verb is still the verb: the words never reach the dispatch.
   refused(['next', 'foo'], 'unrecognised argument(s) on `next`: foo', 'next foo')
   const help = cli(['help'])

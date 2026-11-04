@@ -2089,12 +2089,32 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
     // question nobody asked. The words are joined with ONE space into one phrase, the same
     // `positional.join(' ')` the shared core uses for prrdgrep/specgrep (lib/pillar/cli.ts), so the
     // unquoted and the quoted spelling ask the same question. Flag VALUES never get here (takeFlag
-    // strips them above); a stray `--` switch is left out of the phrase, as before, never searched.
+    // strips them above), and a stray `--` switch is refused below rather than searched or dropped.
     // `cmd` stays the first word unconditionally: the switch above already dispatched on it, so a
     // verb name never reaches this case, and the pattern can never be empty (which matches all).
-    const pattern = [cmd, ...argv.slice(1).filter((t) => !t.startsWith('--'))].join(' ')
-    const rx = new RegExp(pattern, 'i')
-    const rxAll = new RegExp(pattern, 'gi')
+    // A `--` SWITCH SEARCH DOES NOT OWN is refused, never dropped (TRDD-D70AP7A0, review of a2a0007). Every switch
+    // search honours (--porcelain, --no-index, --limit, --column, the body scope, --design-dir, ...) is stripped from
+    // argv above, so what reaches here is a KNOWN_FLAGS switch of ANOTHER verb (--strict, --dry-run, --all, ...).
+    // It used to be filtered out of the phrase without a word: `alpha --strict beta` answered as if --strict were
+    // never typed, and `--strict alpha` searched /--strict alpha/i. Same words, same exit as prrdgrep's refusal
+    // (lib/pillar/cli.ts), so the three tools answer one mistake one way. `cmd` is checked too: it is argv[0].
+    const strayFlag = argv.find((t) => t.startsWith('--'))
+    if (strayFlag) {
+      console.error(`trddgrep: could not run — unknown option ${strayFlag} — see \`trddgrep help\``)
+      process.exit(2)
+    }
+    const pattern = argv.join(' ')
+    // An invalid regex is the CALLER's pattern at fault, so it is named as that (TRDD-D70AP7A0, review of a2a0007).
+    // It already exited 2 through the uncaughtException handler, but as a bare "Invalid regular expression", which
+    // reads like an internal fault; this says which input to fix, on one line, exit 2, never a stack trace.
+    let rx, rxAll
+    try {
+      rx = new RegExp(pattern, 'i')
+      rxAll = new RegExp(pattern, 'gi')
+    } catch (err) {
+      console.error(`trddgrep: could not run — invalid search pattern: ${err?.message ?? err}`)
+      process.exit(2)
+    }
     // The ONE command that must read every body — so it is the one that must keep
     // none. Each body is scored and dropped in the same iteration; what survives is
     // the count of matches, never the prose that produced it. Streaming here also
@@ -2126,7 +2146,12 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
       // shared core returns 1 for this identical answer (measured: `specgrep zzz` → 1,
       // `trddgrep zzz` → 0). Exiting 0 told any script keyed on the trichotomy that the
       // search had MATCHED, which is the collapse in the direction that lies to a caller.
-      console.log(C.d(`\nno TRDD matches /${pattern}/i\n`))
+      // A MULTI-WORD miss says why (TRDD-D70AP7A0, review of a2a0007): since the words became ONE phrase, a
+      // caller who typed `retry backoff` meaning "both words somewhere" gets a miss the old first-word search
+      // would have answered. Keyed on whitespace IN THE PATTERN, not on the argv count, so the quoted and the
+      // unquoted spelling still print byte-identical output; a one-word miss gets no hint, it has no phrase.
+      const phraseHint = /\s/.test(pattern) ? 'the words are matched as ONE phrase; try fewer words, or a regex such as a.*b\n' : ''
+      console.log(C.d(`\nno TRDD matches /${pattern}/i\n${phraseHint}`))
       process.exit(1)
     }
     if (porcelain) {

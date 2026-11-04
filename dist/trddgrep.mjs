@@ -17502,9 +17502,20 @@ Repair of the mechanically-derivable findings: ${C.c("yarn trdd:fix")}
 `);
     break;
   default: {
-    const pattern = [cmd, ...argv.slice(1).filter((t) => !t.startsWith("--"))].join(" ");
-    const rx = new RegExp(pattern, "i");
-    const rxAll = new RegExp(pattern, "gi");
+    const strayFlag = argv.find((t) => t.startsWith("--"));
+    if (strayFlag) {
+      console.error(`trddgrep: could not run \u2014 unknown option ${strayFlag} \u2014 see \`trddgrep help\``);
+      process2.exit(2);
+    }
+    const pattern = argv.join(" ");
+    let rx, rxAll;
+    try {
+      rx = new RegExp(pattern, "i");
+      rxAll = new RegExp(pattern, "gi");
+    } catch (err) {
+      console.error(`trddgrep: could not run \u2014 invalid search pattern: ${err?.message ?? err}`);
+      process2.exit(2);
+    }
     const hits = [];
     for (const [c, fullBody] of walkCards()) {
       const body = bodySlice(fullBody);
@@ -17520,9 +17531,10 @@ Repair of the mechanically-derivable findings: ${C.c("yarn trdd:fix")}
     reportVanished();
     hits.sort((a, b) => b.score - a.score || (a.c.zone === "tasks" ? -1 : 1));
     if (hits.length === 0) {
+      const phraseHint = /\s/.test(pattern) ? "the words are matched as ONE phrase; try fewer words, or a regex such as a.*b\n" : "";
       console.log(C.d(`
 no TRDD matches /${pattern}/i
-`));
+${phraseHint}`));
       process2.exit(1);
     }
     if (porcelain) {
