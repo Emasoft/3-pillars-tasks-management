@@ -50,6 +50,7 @@ import { isFenceRefusal, refuseLanguageFence } from '../gray-matter-nocache'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
 import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-guard'
 import { versionLine } from './plugin-version'
+import { makeStdioPipeSafe } from './stdio'
 
 /** Colour, but only for a human. A pipe or a test spawn gets clean bytes. */
 export function palette(useColour: boolean) {
@@ -259,6 +260,10 @@ export function fencedLineMask(lines: readonly string[]): boolean[] {
  * affordable to cover every branch.
  */
 export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<never> {
+  // FIRST, before anything can print (prrdgrep and specgrep both enter here): blocking pipe writes, exit 141 when the
+  // reader hangs up, exit 2 on any other stream error.
+  // Why, measured: stdio.ts (TRDD-8WYTUN2F).
+  makeStdioPipeSafe(`${kind.name}grep`)
   const C = palette(Boolean(process.stdout.isTTY) && !process.env.NO_COLOR)
   const tool = `${kind.name}grep`
   // `--version` ALONE answers before any flag parse or corpus lookup (TRDD-E5TV4T47): it is the frozen line the janitor

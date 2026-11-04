@@ -47,6 +47,10 @@ import fs from 'fs'
 import path from 'path'
 import process from 'process'
 
+// FIRST, before anything can print: blocking pipe writes so process.exit never drops queued output past 64 KiB, and a
+// reader that hangs up (`| head -1`) ends the run with exit 141, no stack trace. Why, measured: lib/pillar/stdio.ts (TRDD-8WYTUN2F).
+const { makeStdioPipeSafe } = await import('../lib/pillar/stdio.ts')
+makeStdioPipeSafe('trddgrep')
 const { TRDD_ZONES, listTrddFiles, parseTrddFile, assertDesignDir, STATE_HEADING_SOURCE, findTrddInSibling } =
   await import('../lib/trdd-store.ts')
 const { parseFrontmatterUntyped } = await import('../lib/gray-matter-nocache.ts')

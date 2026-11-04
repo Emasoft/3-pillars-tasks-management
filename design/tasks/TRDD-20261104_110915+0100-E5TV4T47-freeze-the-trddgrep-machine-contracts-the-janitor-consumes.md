@@ -4,7 +4,7 @@ title: Freeze the trddgrep machine contracts the janitor consumes
 column: human_review
 status: tasked
 created: 2026-11-04T11:09:15+0100
-updated: 2026-11-04T13:03:26+0100
+updated: 2026-11-04T15:37:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -42,3 +42,7 @@ implementation-commits: [4f5c7cc]
 - 2026-11-04 TRDD-7UVVT1Q8 revision (uncommitted at writing): FINAL show --json frontmatter shape — the untyped parse (js-yaml 3.15.2 safeLoad with FAILSAFE_SCHEMA through gray-matter's own block, after the same language-fence refusal as the typed parse): every scalar is a string (quotes decoded, a number or a date stays its text), a sequence is an array, a mapping an object at any depth, comments dropped; a bare key: is null (the one non-string scalar), key: ~ is the string ~ and key: null the string null; a non-mapping top level exits 2. blocked-by, npt and eht keep file order, a well-formed local ref normalized to its 8-char id, anything else (gh:, cross-project, decision:, a malformed local ref such as TRDD-12) as written, never null. This supersedes the as-written-text shape of cec3340.
 - Note (TRDD-7UVVT1Q8 S6, 2026-11-04): show --json blocked-by, npt and eht share one rule — a local ref is normalized only when it normalizes to a well-formed id (8 base36 chars, optional v1 -NPT-/-EHT- slug); a malformed local ref, in blocked-by too, is kept as written. The check is an inline regex in src/scripts/trddgrep.mjs: no exported TRDD id validator exists in src/lib to reuse.
 - Note (TRDD-7UVVT1Q8 S7, 2026-11-04, accepted): show --json frontmatter comes from a second read of the file (parseFrontmatterUntyped), so an edit landing between the two reads can make frontmatter disagree with column, title and the blocked-by/npt/eht arrays of the same output. Accepted: a reader is not under the document lock.
+
+## Addendum 2026-11-04 (adc0da0, 8WYTUN2F)
+
+Box 2's "one TAB row per card" now reads "one TAB row per card whose frontmatter parses; a card that does not parse is omitted, named on stderr, and the listing exits 3 (partial answer); every byte of stdout reaches a pipe, unless the reader closes early, which ends the run with exit 141". Caller rule: output waits for its reader, so read stdout and stderr together, with a timeout.

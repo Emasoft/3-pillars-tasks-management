@@ -5153,6 +5153,39 @@ var init_plugin_version = __esm({
   }
 });
 
+// src/lib/pillar/stdio.ts
+function makeStdioPipeSafe(tool) {
+  if (armed) return;
+  armed = true;
+  const streams = [process.stdout, process.stderr];
+  const seen = [void 0, void 0];
+  streams.forEach((stream, i) => {
+    ;
+    stream._handle?.setBlocking?.(true);
+    stream.on("error", (err) => {
+      seen[i] = err;
+      process.exit();
+    });
+  });
+  process.on("exit", () => {
+    const [outErr, errErr] = streams.map((s, i) => seen[i] ?? s.errored ?? void 0);
+    if (outErr?.code === "EPIPE" || errErr?.code === "EPIPE") {
+      process.exitCode = 141;
+      return;
+    }
+    if (!outErr && !errErr) return;
+    process.exitCode = 2;
+    if (outErr && !errErr) process.stderr.write(`${tool}: could not run \u2014 stdout: ${outErr.message}
+`);
+  });
+}
+var armed;
+var init_stdio = __esm({
+  "src/lib/pillar/stdio.ts"() {
+    armed = false;
+  }
+});
+
 // src/lib/ecosystem-constants.ts
 import { homedir } from "os";
 import { join as join3 } from "path";
@@ -5374,6 +5407,7 @@ function fencedLineMask(lines) {
   return mask;
 }
 async function runPillarCli(kind, argv) {
+  makeStdioPipeSafe(`${kind.name}grep`);
   const C = palette(Boolean(process.stdout.isTTY) && !process.env.NO_COLOR);
   const tool = `${kind.name}grep`;
   if (argv.length === 1 && argv[0] === "--version") {
@@ -5909,6 +5943,7 @@ var init_cli = __esm({
     init_edit();
     init_edit_guard();
     init_plugin_version();
+    init_stdio();
     expectBothMessage = (n) => `edit #${n} has both --expect and --expect-blank \u2014 they are rival comparands for one line (--expect-blank would win and skip the --expect compare-and-swap); pass exactly one`;
     UsageError = class extends Error {
     };

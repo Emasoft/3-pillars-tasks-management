@@ -54,7 +54,7 @@ export class SqliteUnavailableError extends Error {
     // Message only is summarised/redacted (see summarizeLoadFailure); the full cause stays on `this.cause`.
     const why = summarizeLoadFailure(cause instanceof Error ? cause.message : String(cause))
     super(
-      `better-sqlite3 is unavailable (${why}) — the index needs it: native build, Node 22-25; the corpus is unaffected`,
+      `better-sqlite3 is unavailable (${why}) — the index needs it: native build, Node 22-26; the corpus is unaffected`,
       { cause },
     )
     this.name = 'SqliteUnavailableError'
