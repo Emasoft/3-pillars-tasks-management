@@ -718,6 +718,15 @@ if (cmd === 'fix') {
       process.exit(1)
     }
   }
+  // Parse-error guard (see unparsedCardRefusal): fix repairs by RE-READING the header, and a header that does not parse
+  // reads as empty, so before this it printed "nothing for `fix` to repair" on a card lint calls broken (it never wrote,
+  // but said nothing was wrong). Same refusal as every write verb: exit 2, same prefix, the edit hint, nothing written.
+  const { unparsedCardRefusal } = await import('../lib/trdd-store.ts')
+  const unparsedFix = unparsedCardRefusal(target, 'fix')
+  if (unparsedFix) {
+    console.error(`trddgrep: ${unparsedFix}`)
+    process.exit(2)
+  }
   const before = lintCorpus(designDir).findings.filter((f) => f.id === target.id)
   const results = fixCorpus(designDir, { dryRun, selector: (c) => c.id === target.id })
   if (results.length === 0) {
@@ -1926,7 +1935,7 @@ switch (cmd) {
     const supersededBy = mv.values['--superseded-by']
     const clearBlocker = mv.switches.has('--clear-blocker')
 
-    const { findTrdd, isoLocal, promoteTrdd, refuseTrdd, advanceColumn, archiveTrdd } =
+    const { findTrdd, isoLocal, promoteTrdd, refuseTrdd, advanceColumn, archiveTrdd, unparsedCardRefusal } =
       await import('../lib/trdd-store.ts')
     const { VALID_COLUMNS, expectedZone } = await import('../lib/trdd-vocabulary.ts')
 
@@ -1934,6 +1943,14 @@ switch (cmd) {
     if (!card) {
       console.error(`trddgrep: no TRDD ${JSON.stringify(mvId)} under ${designDir}`)
       process.exit(1)
+    }
+    // Parse-error guard (see unparsedCardRefusal): the header-driven gates below (expectedZone, identity
+    // routing) read `card.frontmatter`, which is {} for a card whose header does not parse. Refused here, before
+    // the identity step, so the caller gets the real cause instead of an identity question about a bogus route.
+    const unparsedMove = unparsedCardRefusal(card, 'move')
+    if (unparsedMove) {
+      console.error(`trddgrep: ${unparsedMove}`)
+      process.exit(2)
     }
     if (!VALID_COLUMNS.includes(targetColumn)) {
       console.error(`trddgrep: ${JSON.stringify(targetColumn)} is not a ratified column — one of: ${VALID_COLUMNS.join(' ')}`)
@@ -2062,7 +2079,7 @@ switch (cmd) {
     const supersededBy = ar.values['--superseded-by']
 
     const { TRDD_ZONES, trddIdFromFilename, TRDD_KIND } = await import('../lib/pillar/kinds.ts')
-    const { listTrddFiles, isoLocal, archiveTrdd, withTrddLock } = await import('../lib/trdd-store.ts')
+    const { listTrddFiles, isoLocal, archiveTrdd, withTrddLock, findTrdd, unparsedCardRefusal } = await import('../lib/trdd-store.ts')
 
     // Resolve the target to an id. A path must exist, realpath inside the corpus, and
     // land in one of the three TRDD zones — never used to escape the corpus root.
@@ -2110,6 +2127,13 @@ switch (cmd) {
       process.exit(1)
     }
 
+    // Parse-error guard (see unparsedCardRefusal), BEFORE the identity step: archiving is irreversible, and a
+    // card whose header does not parse reads as an empty header to every gate below.
+    const unparsedArchive = unparsedCardRefusal(findTrdd(designDir, id), 'archive')
+    if (unparsedArchive) {
+      console.error(`trddgrep: ${unparsedArchive}`)
+      process.exit(2)
+    }
     const { iso } = isoLocal()
     const { resolveCliIdentity } = await import('../lib/trdd-identity.ts')
     const { readProjectId } = await import('../lib/trdd-create.ts')

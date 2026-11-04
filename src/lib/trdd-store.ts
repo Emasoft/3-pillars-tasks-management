@@ -27,6 +27,7 @@ import path from 'path'
 import { execFileSync } from 'child_process'
 import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
+import { isFenceRefusal } from './gray-matter-nocache'
 import { validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, isDefinitiveCard, isParkedByOtherForm, statusForZone } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, introducedViolations } from './pillar/trdd-candidate'
@@ -220,6 +221,91 @@ export function findTrdd(designDir: string, id: string): ParsedTrdd | null {
     }
   }
   return null
+}
+
+/**
+ * THE PARSE-ERROR GUARD of every write verb: null when the card's header parsed, else the
+ * one-line refusal (it starts `could not run — `, the exit-2 prefix the CLI prints after `trddgrep: `).
+ *
+ * WHY (measured, reports_dev/sonnet-worker/20261104_155804+0100-write-verb-dataloss-repro.md):
+ * `findTrdd` returns a card whose frontmatter did not parse as `frontmatter: {}` and `column: ''`
+ * plus `parseError`, and the write verbs never looked at `parseError`. So `move` read an EMPTY
+ * header: it skipped the blocked-by gate (a card left `blocked` past an open blocker), the
+ * completion gate on open npt/eht children, and `expectedZone` of `{}` routed a card to the
+ * ARCHIVE from a header it could not read — all with exit 0; `set title` renamed the file but left
+ * the H1 stale because `trdd.title` was ''. A write verb must never act on a header it cannot read.
+ * Only `trddgrep edit` (guarded line replace, lib/pillar/cli.ts) is the repair path for such a card, so it does not call
+ * this. `trddgrep fix` DOES call it (src/scripts/trddgrep.mjs): fix repairs by re-reading the header, and a header that
+ * does not parse reads as empty, so it is refused like every other write verb rather than reported "nothing to repair".
+ */
+export function unparsedCardRefusal(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseError'> | null, verb: string): string | null {
+  // A missing card is the caller's own not-found path (exit 1 / status 404), not a parse refusal.
+  if (!trdd?.parseError) return null
+  const head = `could not run — ${verb} refused, nothing written: ${trdd.id} frontmatter does not parse (${oneLine(trdd.parseError)})`
+  // A language fence (`---js`) is refused by `edit` too, on purpose (TRDD-COME41V8: frontmatter never executes code),
+  // so pointing at `edit` would be a dead end. The fix is one line, by hand.
+  if (isFenceRefusal(trdd.parseError)) return `${head} — ${unparsedRepairHint(trdd)}`
+  const tail = corpusRootOf(trdd.filePath) === null ? 'repair it by hand (see below)' : 'only `trddgrep edit` (guarded line replace) can repair it'
+  return `${head} — ${tail}\n${unparsedRepairHint(trdd)}`
+}
+
+/** ONE line: a YAML error carries a multi-line source snippet, and a control character in it would be interpreted by the terminal instead of printed. */
+function oneLine(s: string): string {
+  return s.replace(/\s*\n\s*/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').trim()
+}
+
+/** `s` as one single-quoted shell word (`'` becomes `'\''`). */
+function shellQuote(s: string): string {
+  return `'${s.replace(/'/g, `'\\''`)}'`
+}
+
+/**
+ * The corpus root a card file belongs to: the parent of its IMMEDIATE parent directory when that directory is named like
+ * a zone (proposals, tasks, archived), else null. WHY only the immediate parent: a card is always a direct child of its
+ * zone directory (listDocuments reads one directory level, and moveZone only ever creates the zone directory itself), so
+ * walking further up could pick an unrelated ancestor that happens to be named tasks/proposals/archived for a path that
+ * sits outside any zone.
+ */
+function corpusRootOf(filePath: string): string | null {
+  const zoneDir = path.dirname(path.resolve(filePath))
+  const zones: readonly string[] = TRDD_ZONES
+  return zones.includes(path.basename(zoneDir)) ? path.dirname(zoneDir) : null
+}
+
+/**
+ * The repair instruction of an unparsed card: a `trddgrep edit` command with placeholders, or (language fence or no corpus root) the
+ * by-hand fix. Shared by the write-verb refusal and the completion gate, so both give the same advice.
+ *
+ * The line text is never echoed: the position js-yaml reports can be a later healthy line, and no position-independent
+ * check proved safe across four review rounds (TRDD-A56JNREB). The placeholders also make a paste as printed harmless:
+ * `--at-line` wants an integer, so the command is refused and cannot overwrite a healthy line.
+ *
+ * The command carries the card's OWN corpus root (`--design-dir`): the card sits in <root>/{proposals,tasks,archived}/,
+ * and the hint is pasted from whatever cwd the reader has (a LOCAL card citing a PROJECT child names a root that is
+ * not the one the verb ran against), so a bare `trddgrep edit` would resolve the cwd's corpus, not this card's. A card
+ * outside any zone directory is not reachable by `trddgrep edit`, so its hint is a by-hand repair (see the null-root branch).
+ */
+function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseError'>): string {
+  const parseError = trdd.parseError ?? ''
+  if (isFenceRefusal(parseError)) {
+    return `\`trddgrep edit\` refuses a language fence as well; replace the first line of ${path.basename(trdd.filePath)} with a bare \`---\` by hand`
+  }
+  const root = corpusRootOf(trdd.filePath)
+  // The YAML line number is the FILE line number: gray-matter hands js-yaml the text right after the opening `---`,
+  // which starts with the newline that ends file line 1, so YAML line N is file line N.
+  const at = Number(/ at line (\d+)/.exec(parseError)?.[1])
+  const stopped = Number.isInteger(at) && at >= 1 ? `the parser stopped at line ${at}; the broken line is at or before it; ` : ''
+  if (root === null) {
+    // `trddgrep edit` finds a card only by id in the --design-dir (or cwd) corpus and does not use --path, and the loader reads
+    // only cards placed directly in proposals/, tasks/ or archived/ (tests/write-verbs-parse-error.test.mjs: show on a card in
+    // a zone subfolder exits 1). A card anywhere else cannot be repaired by any edit form, so its hint is a by-hand repair.
+    // The CLI never produces such a card; library callers can.
+    const what = stopped ? 'the broken line' : 'the frontmatter'
+    return `${stopped}to repair it by hand: ${path.basename(trdd.filePath)} is not directly in a proposals/, tasks/ or archived/ folder of a design corpus, so \`trddgrep edit\` cannot reach it; correct ${what} in that file`
+  }
+  const edit = `trddgrep --design-dir ${shellQuote(root)} edit ${trdd.id}`
+  const placeholders = `${edit} --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'`
+  return `${stopped}to repair it: ${placeholders}`
 }
 
 /**
@@ -576,6 +662,11 @@ export function editTrdd(
   return withTrddLock(designDir, id, () => {
   const trdd = findTrdd(designDir, id)
   if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
+  // Parse-error guard: see unparsedCardRefusal. No CLI verb and no production code in this repo calls editTrdd (the CLI `edit` is
+  // lib/pillar/cli.ts runPillarEdit, which never reaches here, and stays the repair path); it is the field-edit funnel
+  // the host app's HTTP route uses, so the refusal is labelled `field edit`: a plain `edit` label would read as refusing the `trddgrep edit` its own hint recommends.
+  const unparsed = unparsedCardRefusal(trdd, 'field edit')
+  if (unparsed) return { ok: false, status: 409, error: unparsed }
 
   // Validate the exact set of fields that will actually land on disk — including
   // `updated`, which this function always writes alongside the caller's edits, so
@@ -1085,6 +1176,9 @@ export function promoteTrdd(
   return withTrddLock(designDir, id, () => {
   const trdd = findTrdd(designDir, id)
   if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
+  // Parse-error guard: see unparsedCardRefusal.
+  const unparsed = unparsedCardRefusal(trdd, 'move')
+  if (unparsed) return { ok: false, status: 409, error: unparsed }
   if (trdd.zone !== 'proposals') {
     return { ok: false, error: `Only a proposal can be approved; ${trdd.id} is in ${trdd.zone}`, status: 409 }
   }
@@ -1144,6 +1238,9 @@ export function refuseTrdd(
   return withTrddLock(designDir, id, () => {
   const trdd = findTrdd(designDir, id)
   if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
+  // Parse-error guard: see unparsedCardRefusal.
+  const unparsed = unparsedCardRefusal(trdd, 'move')
+  if (unparsed) return { ok: false, status: 409, error: unparsed }
   if (trdd.zone !== 'proposals') {
     return { ok: false, error: `Only a proposal can be refused; ${trdd.id} is in ${trdd.zone}`, status: 409 }
   }
@@ -1229,6 +1326,9 @@ export function advanceColumn(
   return withTrddLock(designDir, id, async () => {
   const trdd = findTrdd(designDir, id)
   if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
+  // Parse-error guard: see unparsedCardRefusal.
+  const unparsed = unparsedCardRefusal(trdd, 'move')
+  if (unparsed) return { ok: false, status: 409, error: unparsed }
   // A proposals/ card may advance through THIS verb for exactly one transition —
   // re-proposing (column -> 'proposal', e.g. off `refused`) — never any other column.
   // A wider "any column, from proposals/" gate would let a column whose
@@ -1458,6 +1558,20 @@ async function completionGateRefusal(designDir: string, trdd: ParsedTrdd, column
     // A ref to no card is a broken promise, not a finished flock: refuse it here too, with the
     // predicate lint's childMissing uses (TRDD-GCHCG10O), so the move cannot outrun the lint.
     const missing = missingFlockChildren(parent, childOf)
+    // A child whose frontmatter does not PARSE resolves to no card too (`toGraphNode` gives null for the empty header it
+    // reads as), and "resolves to no card" is false for it: the card is there, its header is broken. Say so, and give each
+    // such child its OWN repair hint (the same one a write verb gives), one per line, so the parent's owner is not sent
+    // looking for a missing card. Children that really are missing are named in the SAME refusal, so one move shows
+    // everything to fix instead of revealing the second group only after the first is repaired.
+    const resolved = missing.map((ref) => ({ ref, card: findTrddAcrossRoots(designDir, ref) }))
+    const unparsed = resolved.flatMap((r) => (r.card?.parseError ? [r.card] : []))
+    const absent = resolved.filter((r) => !r.card?.parseError).map((r) => r.ref)
+    if (unparsed.length > 0) {
+      const ids = unparsed.map((k) => k.id).join(', ')
+      const head = `${trdd.id} names npt/eht ${unparsed.length === 1 ? 'child' : 'children'} ${ids} whose frontmatter does not parse${absent.length > 0 ? `, and children that resolve to no card: ${absent.join(', ')}` : ''} — moving it to '${column}' would claim a completion over work that cannot be read. Repair each unparsed child${absent.length > 0 ? ' and fix each ref to a missing card' : ''} first, then move it`
+      const perChild = unparsed.map((k) => `${k.id} (${oneLine(k.parseError ?? '')}): ${unparsedRepairHint(k)}`)
+      return [head, ...perChild].join('\n')
+    }
     if (missing.length > 0) {
       return `${trdd.id} names npt/eht children that resolve to no card: ${missing.join(', ')} — moving it to '${column}' would claim a completion over work that cannot be checked. Fix each ref to the card it means, or remove it with its reason recorded on the card, then move it`
     }
@@ -1504,6 +1618,9 @@ export function setTrddField(
   return withTrddLock(designDir, id, () => {
     const trdd = findTrdd(designDir, id)
     if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
+    // Parse-error guard: see unparsedCardRefusal.
+    const unparsed = unparsedCardRefusal(trdd, 'set')
+    if (unparsed) return { ok: false, status: 409, error: unparsed }
     // G3 (D8): checked before anything else, so no field of an archived card can land.
     const archived = archivedWriteRefusal(trdd.zone, `to set \`${field}:\``)
     if (archived) return { ok: false, status: 409, error: archived }
@@ -1730,6 +1847,9 @@ export function appendTrddSection(
   return withTrddLock(designDir, id, () => {
     const trdd = findTrdd(designDir, id)
     if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
+    // Parse-error guard: see unparsedCardRefusal.
+    const unparsed = unparsedCardRefusal(trdd, 'append')
+    if (unparsed) return { ok: false, status: 409, error: unparsed }
     // G2 (D8): an archived card takes no append at all — not even to `## Approval log`,
     // whose exemption below is IND rule 12's carve-out for a finished card NOT yet archived.
     const archived = archivedWriteRefusal(trdd.zone, 'the append')
@@ -1791,6 +1911,9 @@ export function checkTrddBox(
   return withTrddLock(designDir, id, () => {
     const trdd = findTrdd(designDir, id)
     if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
+    // Parse-error guard: see unparsedCardRefusal.
+    const unparsed = unparsedCardRefusal(trdd, 'check-box')
+    if (unparsed) return { ok: false, status: 409, error: unparsed }
     // G1 (D8): ticking a box on an archived card would change the checklist the archive
     // transition was judged on — history, not a to-do list.
     const archived = archivedWriteRefusal(trdd.zone, 'to change a checkbox')
@@ -1854,6 +1977,9 @@ export function archiveTrdd(
   return withTrddLock(designDir, id, async () => {
   const trdd = findTrdd(designDir, id)
   if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
+  // Parse-error guard: see unparsedCardRefusal.
+  const unparsed = unparsedCardRefusal(trdd, 'archive')
+  if (unparsed) return { ok: false, status: 409, error: unparsed }
   // `refused` is a column, not a zone — a refused proposal is OPEN (not terminal) and
   // archives through this same function like any other proposals/ or tasks/ card, once
   // its author decides to (owner ruling 2026-09-24). An ALREADY-archived card is refused

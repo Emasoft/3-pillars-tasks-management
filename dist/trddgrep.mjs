@@ -5514,6 +5514,7 @@ __export(trdd_store_exports, {
   setFrontmatterField: () => setFrontmatterField,
   setTrddField: () => setTrddField,
   trddLockKey: () => trddLockKey,
+  unparsedCardRefusal: () => unparsedCardRefusal,
   updatedBumpEdits: () => updatedBumpEdits,
   withTrddLock: () => withTrddLock
 });
@@ -5577,6 +5578,41 @@ function findTrdd(designDir2, id) {
     }
   }
   return null;
+}
+function unparsedCardRefusal(trdd, verb) {
+  if (!trdd?.parseError) return null;
+  const head = `could not run \u2014 ${verb} refused, nothing written: ${trdd.id} frontmatter does not parse (${oneLine(trdd.parseError)})`;
+  if (isFenceRefusal(trdd.parseError)) return `${head} \u2014 ${unparsedRepairHint(trdd)}`;
+  const tail = corpusRootOf(trdd.filePath) === null ? "repair it by hand (see below)" : "only `trddgrep edit` (guarded line replace) can repair it";
+  return `${head} \u2014 ${tail}
+${unparsedRepairHint(trdd)}`;
+}
+function oneLine(s) {
+  return s.replace(/\s*\n\s*/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
+}
+function shellQuote(s) {
+  return `'${s.replace(/'/g, `'\\''`)}'`;
+}
+function corpusRootOf(filePath) {
+  const zoneDir = path5.dirname(path5.resolve(filePath));
+  const zones = TRDD_ZONES;
+  return zones.includes(path5.basename(zoneDir)) ? path5.dirname(zoneDir) : null;
+}
+function unparsedRepairHint(trdd) {
+  const parseError = trdd.parseError ?? "";
+  if (isFenceRefusal(parseError)) {
+    return `\`trddgrep edit\` refuses a language fence as well; replace the first line of ${path5.basename(trdd.filePath)} with a bare \`---\` by hand`;
+  }
+  const root = corpusRootOf(trdd.filePath);
+  const at2 = Number(/ at line (\d+)/.exec(parseError)?.[1]);
+  const stopped = Number.isInteger(at2) && at2 >= 1 ? `the parser stopped at line ${at2}; the broken line is at or before it; ` : "";
+  if (root === null) {
+    const what = stopped ? "the broken line" : "the frontmatter";
+    return `${stopped}to repair it by hand: ${path5.basename(trdd.filePath)} is not directly in a proposals/, tasks/ or archived/ folder of a design corpus, so \`trddgrep edit\` cannot reach it; correct ${what} in that file`;
+  }
+  const edit = `trddgrep --design-dir ${shellQuote(root)} edit ${trdd.id}`;
+  const placeholders = `${edit} --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'`;
+  return `${stopped}to repair it: ${placeholders}`;
 }
 function findTrddAcrossRoots(designDir2, id) {
   return findTrdd(designDir2, id) ?? findTrddInSibling(designDir2, id);
@@ -5744,6 +5780,8 @@ function editTrdd(designDir2, id, fields, iso) {
   return withTrddLock(designDir2, id, () => {
     const trdd = findTrdd(designDir2, id);
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
+    const unparsed = unparsedCardRefusal(trdd, "field edit");
+    if (unparsed) return { ok: false, status: 409, error: unparsed };
     const guard = validateTrddFieldEdits(
       { ...fields, updated: iso },
       trdd.frontmatter,
@@ -5917,6 +5955,8 @@ function promoteTrdd(designDir2, id, opts) {
   return withTrddLock(designDir2, id, () => {
     const trdd = findTrdd(designDir2, id);
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
+    const unparsed = unparsedCardRefusal(trdd, "move");
+    if (unparsed) return { ok: false, status: 409, error: unparsed };
     if (trdd.zone !== "proposals") {
       return { ok: false, error: `Only a proposal can be approved; ${trdd.id} is in ${trdd.zone}`, status: 409 };
     }
@@ -5950,6 +5990,8 @@ function refuseTrdd(designDir2, id, opts) {
   return withTrddLock(designDir2, id, () => {
     const trdd = findTrdd(designDir2, id);
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
+    const unparsed = unparsedCardRefusal(trdd, "move");
+    if (unparsed) return { ok: false, status: 409, error: unparsed };
     if (trdd.zone !== "proposals") {
       return { ok: false, error: `Only a proposal can be refused; ${trdd.id} is in ${trdd.zone}`, status: 409 };
     }
@@ -5976,6 +6018,8 @@ function advanceColumn(designDir2, id, column, opts) {
   return withTrddLock(designDir2, id, async () => {
     const trdd = findTrdd(designDir2, id);
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
+    const unparsed = unparsedCardRefusal(trdd, "move");
+    if (unparsed) return { ok: false, status: 409, error: unparsed };
     const proposalsReproposeOnly = trdd.zone === "proposals" && column === "proposal";
     if (trdd.zone !== "tasks" && !proposalsReproposeOnly) {
       return { ok: false, error: `Only an open (tasks/) TRDD can be advanced, or a proposals/ card re-proposed to column 'proposal'; ${trdd.id} is in ${trdd.zone}`, status: 409 };
@@ -6085,6 +6129,15 @@ async function completionGateRefusal(designDir2, trdd, column) {
       return `${trdd.id} has open npt/eht children: ${open2.join(", ")} \u2014 moving it to '${column}' would claim a completion its flock has not reached (a parent cannot reach complete until every child is terminal). Finish or close the children first, or record the successor with superseded-by / supersedes`;
     }
     const missing = missingFlockChildren2(parent, childOf);
+    const resolved = missing.map((ref) => ({ ref, card: findTrddAcrossRoots(designDir2, ref) }));
+    const unparsed = resolved.flatMap((r) => r.card?.parseError ? [r.card] : []);
+    const absent = resolved.filter((r) => !r.card?.parseError).map((r) => r.ref);
+    if (unparsed.length > 0) {
+      const ids = unparsed.map((k) => k.id).join(", ");
+      const head = `${trdd.id} names npt/eht ${unparsed.length === 1 ? "child" : "children"} ${ids} whose frontmatter does not parse${absent.length > 0 ? `, and children that resolve to no card: ${absent.join(", ")}` : ""} \u2014 moving it to '${column}' would claim a completion over work that cannot be read. Repair each unparsed child${absent.length > 0 ? " and fix each ref to a missing card" : ""} first, then move it`;
+      const perChild = unparsed.map((k) => `${k.id} (${oneLine(k.parseError ?? "")}): ${unparsedRepairHint(k)}`);
+      return [head, ...perChild].join("\n");
+    }
     if (missing.length > 0) {
       return `${trdd.id} names npt/eht children that resolve to no card: ${missing.join(", ")} \u2014 moving it to '${column}' would claim a completion over work that cannot be checked. Fix each ref to the card it means, or remove it with its reason recorded on the card, then move it`;
     }
@@ -6102,6 +6155,8 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
   return withTrddLock(designDir2, id, () => {
     const trdd = findTrdd(designDir2, id);
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
+    const unparsed = unparsedCardRefusal(trdd, "set");
+    if (unparsed) return { ok: false, status: 409, error: unparsed };
     const archived = archivedWriteRefusal(trdd.zone, `to set \`${field}:\``);
     if (archived) return { ok: false, status: 409, error: archived };
     if (field === "column") {
@@ -6194,6 +6249,8 @@ function appendTrddSection(designDir2, id, heading, text, opts) {
   return withTrddLock(designDir2, id, () => {
     const trdd = findTrdd(designDir2, id);
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
+    const unparsed = unparsedCardRefusal(trdd, "append");
+    if (unparsed) return { ok: false, status: 409, error: unparsed };
     const archived = archivedWriteRefusal(trdd.zone, "the append");
     if (archived) return { ok: false, status: 409, error: archived };
     const marker = heading.startsWith("## ") ? heading : `## ${heading}`;
@@ -6227,6 +6284,8 @@ function checkTrddBox(designDir2, id, ordinal, opts) {
   return withTrddLock(designDir2, id, () => {
     const trdd = findTrdd(designDir2, id);
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
+    const unparsed = unparsedCardRefusal(trdd, "check-box");
+    if (unparsed) return { ok: false, status: 409, error: unparsed };
     const archived = archivedWriteRefusal(trdd.zone, "to change a checkbox");
     if (archived) return { ok: false, status: 409, error: archived };
     const content = fs4.readFileSync(trdd.filePath, "utf-8");
@@ -6251,6 +6310,8 @@ function archiveTrdd(designDir2, id, opts) {
   return withTrddLock(designDir2, id, async () => {
     const trdd = findTrdd(designDir2, id);
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
+    const unparsed = unparsedCardRefusal(trdd, "archive");
+    if (unparsed) return { ok: false, status: 409, error: unparsed };
     if (trdd.zone === "archived") {
       return {
         ok: false,
@@ -6321,6 +6382,7 @@ var init_trdd_store = __esm({
   "src/lib/trdd-store.ts"() {
     init_kinds();
     init_store();
+    init_gray_matter_nocache();
     init_trdd_edit_guard();
     init_trdd_vocabulary();
     init_trdd_candidate();
@@ -16580,8 +16642,8 @@ var keep = (c) => {
   return false;
 };
 var UNPRINTABLE2 = /[\p{Cc}\p{Cf}]/gu;
-var oneLine = (s) => String(s).replace(/\s*\n\s*/g, " ").replace(UNPRINTABLE2, "").trim();
-var unparsedLine = (c, msg) => `trddgrep: ${c.id} omitted \u2014 frontmatter does not parse: ${oneLine(path32.resolve(c.filePath))} \u2014 ${oneLine(msg)}`;
+var oneLine2 = (s) => String(s).replace(/\s*\n\s*/g, " ").replace(UNPRINTABLE2, "").trim();
+var unparsedLine = (c, msg) => `trddgrep: ${c.id} omitted \u2014 frontmatter does not parse: ${oneLine2(path32.resolve(c.filePath))} \u2014 ${oneLine2(msg)}`;
 function exitPartial() {
   for (const c of omitted.values()) console.error(unparsedLine(c, c.parseError));
   process2.exit(3);
@@ -16629,6 +16691,12 @@ no TRDD with id '${fixId}' in either root
 `));
       process2.exit(1);
     }
+  }
+  const { unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+  const unparsedFix = unparsedCardRefusal2(target, "fix");
+  if (unparsedFix) {
+    console.error(`trddgrep: ${unparsedFix}`);
+    process2.exit(2);
   }
   const before = lintCorpus2(designDir).findings.filter((f) => f.id === target.id);
   const results = fixCorpus2(designDir, { dryRun, selector: (c) => c.id === target.id });
@@ -17511,12 +17579,17 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const reason = mv.values["--reason"];
     const supersededBy = mv.values["--superseded-by"];
     const clearBlocker = mv.switches.has("--clear-blocker");
-    const { findTrdd: findTrdd2, isoLocal: isoLocal2, promoteTrdd: promoteTrdd2, refuseTrdd: refuseTrdd2, advanceColumn: advanceColumn2, archiveTrdd: archiveTrdd2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+    const { findTrdd: findTrdd2, isoLocal: isoLocal2, promoteTrdd: promoteTrdd2, refuseTrdd: refuseTrdd2, advanceColumn: advanceColumn2, archiveTrdd: archiveTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
     const { VALID_COLUMNS: VALID_COLUMNS2, expectedZone: expectedZone2 } = await Promise.resolve().then(() => (init_trdd_vocabulary(), trdd_vocabulary_exports));
     const card = findTrdd2(designDir, mvId);
     if (!card) {
       console.error(`trddgrep: no TRDD ${JSON.stringify(mvId)} under ${designDir}`);
       process2.exit(1);
+    }
+    const unparsedMove = unparsedCardRefusal2(card, "move");
+    if (unparsedMove) {
+      console.error(`trddgrep: ${unparsedMove}`);
+      process2.exit(2);
     }
     if (!VALID_COLUMNS2.includes(targetColumn)) {
       console.error(`trddgrep: ${JSON.stringify(targetColumn)} is not a ratified column \u2014 one of: ${VALID_COLUMNS2.join(" ")}`);
@@ -17605,7 +17678,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const reason = ar.values["--reason"];
     const supersededBy = ar.values["--superseded-by"];
     const { TRDD_ZONES: TRDD_ZONES3, trddIdFromFilename: trddIdFromFilename2, TRDD_KIND: TRDD_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
-    const { listTrddFiles: listTrddFiles3, isoLocal: isoLocal2, archiveTrdd: archiveTrdd2, withTrddLock: withTrddLock2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+    const { listTrddFiles: listTrddFiles3, isoLocal: isoLocal2, archiveTrdd: archiveTrdd2, withTrddLock: withTrddLock2, findTrdd: findTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
     let id;
     const asPath = path32.resolve(process2.cwd(), target);
     if (fs28.existsSync(asPath) && fs28.statSync(asPath).isFile()) {
@@ -17646,6 +17719,11 @@ no index for this corpus yet \u2014 built on the first index-backed query
     if (matches.length === 0) {
       console.error(`trddgrep: no TRDD ${JSON.stringify(target)} under ${designDir}`);
       process2.exit(1);
+    }
+    const unparsedArchive = unparsedCardRefusal2(findTrdd2(designDir, id), "archive");
+    if (unparsedArchive) {
+      console.error(`trddgrep: ${unparsedArchive}`);
+      process2.exit(2);
     }
     const { iso } = isoLocal2();
     const { resolveCliIdentity: resolveCliIdentity2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
