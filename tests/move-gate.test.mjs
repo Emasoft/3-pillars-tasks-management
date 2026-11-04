@@ -3,7 +3,7 @@
 // complete` exited 0 straight from dev and only the post-hoc lint objected (GRAPH-FALSE-COMPLETE, TERMINAL-WITH-OPEN-BOX).
 // Both write routes are covered: release-via none (archiveTrdd, the card goes to archived/) and release-via publish
 // (advanceColumn, `complete` stays in tasks/). The flock half must agree with lint case for case, so one test runs the
-// same scenarios through `move` and through `lint --rule GRAPH-FALSE-COMPLETE` and asserts the two verdicts are equal.
+// same scenarios through `move` and through `lint --rule GRAPH-FALSE-COMPLETE,GRAPH-CHILD-MISSING` and asserts the verdicts are equal.
 // Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-25 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -82,6 +82,21 @@ for (const via of ['none', 'publish']) {
     refused(['move', PARENT, 'complete', ...ap], ['NNNN0001'], 'npt alone still open')
   })
 
+  // TRDD-GCHCG10O: a ref that resolves to no card (lint childMissing) blocks a completion claim, through the SAME
+  // predicate lint uses (missingFlockChildren); a v1 derived-task slug (lint danglingV1Slug, a WARN) does not.
+  for (const kind of ['eht', 'npt']) {
+    test(`${route}: move to complete refuses while an ${kind} ref resolves to no card, naming it`, () => {
+      card(PARENT, { via, [kind]: ['ZZZZ9999'] })
+      refused(['move', PARENT, 'complete', ...ap], ['resolve to no card', 'ZZZZ9999', 'Fix each ref'], `dangling ${kind}`)
+    })
+  }
+
+  test(`${route}: a v1 derived-task slug in eht does NOT block the move to complete`, () => {
+    card(PARENT, { via, eht: ['ABCDEF12-eht-legacy-followup'] })
+    moved(cli(['move', PARENT, 'complete', ...ap]), 'v1 slug')
+    assert.equal(column(PARENT), 'complete')
+  })
+
   test(`${route}: move to complete refuses with an unticked box, and with no checklist at all`, () => {
     card(PARENT, { via, boxes: ['x', ' '] })
     refused(['move', PARENT, 'complete', ...ap], ['1 of 2 acceptance box(es) still unchecked'], 'open box')
@@ -130,6 +145,22 @@ test('the gate binds only completion-claiming columns: work columns, superseded 
   moved(cli(['archive', 'CCCC0001', '--approver', 'user', '--as', 'cancelled']), 'archive --as cancelled')
 })
 
+test('a dangling npt/eht ref does not block a move into a work column (human_review)', () => {
+  card(PARENT, { eht: ['ZZZZ9999'], npt: ['YYYY9999'] })
+  moved(cli(['move', PARENT, 'human_review', '--reason', 'walk']), 'human_review')
+  assert.equal(column(PARENT), 'human_review')
+})
+
+test('lint still reports GRAPH-CHILD-MISSING for a dangling eht ref, and not for a v1 derived-task slug', () => {
+  card(PARENT, { eht: ['ZZZZ9999'] })
+  const bad = cli(['lint', '--rule', 'GRAPH-CHILD-MISSING'])
+  assert.equal(bad.status, 1, `lint did not report the dangling ref: ${bad.stdout}${bad.stderr}`)
+  assert.ok(`${bad.stdout}${bad.stderr}`.includes('eht names ZZZZ9999, which does not exist'), `${bad.stdout}${bad.stderr}`)
+  card(PARENT, { eht: ['ABCDEF12-eht-legacy-followup'] })
+  const slug = cli(['lint', '--rule', 'GRAPH-CHILD-MISSING'])
+  assert.equal(slug.status, 0, `a v1 slug was reported as GRAPH-CHILD-MISSING: ${slug.stdout}${slug.stderr}`)
+})
+
 test('the one-column walk dev -> testing -> ai_review -> human_review -> complete passes once the flock and checklist are done', () => {
   child('WWWW0001', { column: 'complete', zone: 'archived' })
   card(PARENT, { via: 'publish', eht: ['WWWW0001'], boxes: ['x', 'x'] })
@@ -149,7 +180,7 @@ test('PIN: with no transition matrix in src, dev -> complete is accepted when th
   assert.equal(column(PARENT), 'complete')
 })
 
-test('move and lint agree on every flock case: the move refuses exactly where lint reports GRAPH-FALSE-COMPLETE', () => {
+test('move and lint agree on every flock case: the move refuses exactly where lint reports GRAPH-FALSE-COMPLETE or GRAPH-CHILD-MISSING', () => {
   const scenarios = [
     ['open eht child', () => child('XXXX0001', { column: 'dev' }), {}, true],
     ['open npt child', () => child('XXXX0001', { column: 'blocked' }), { npt: ['XXXX0001'], eht: [] }, true],
@@ -157,7 +188,8 @@ test('move and lint agree on every flock case: the move refuses exactly where li
     ['superseded-by successor', () => child('XXXX0001', { column: 'dev' }), { supersededBy: ['XXXX0001'] }, false],
     ['supersedes successor', () => child('XXXX0001', { column: 'dev', supersedes: [PARENT] }), {}, false],
     ['terminal child', () => child('XXXX0001', { column: 'complete', zone: 'archived' }), {}, false],
-    ['missing child', () => {}, {}, false],
+    // A ref to no card is lint GRAPH-CHILD-MISSING, and the move refuses it too (TRDD-GCHCG10O).
+    ['missing child', () => {}, {}, true],
   ]
   for (const [label, mkChild, extra, expectOpen] of scenarios) {
     for (const z of ['tasks', 'archived']) {
@@ -166,7 +198,7 @@ test('move and lint agree on every flock case: the move refuses exactly where li
     mkChild()
     // lint's view: the parent already sits in `complete` (release-via publish keeps it in tasks/, no zone noise).
     card(PARENT, { via: 'publish', column: 'complete', eht: ['XXXX0001'], ...extra })
-    const lint = cli(['lint', '--rule', 'GRAPH-FALSE-COMPLETE'])
+    const lint = cli(['lint', '--rule', 'GRAPH-FALSE-COMPLETE,GRAPH-CHILD-MISSING'])
     assert.ok(lint.status === 0 || lint.status === 1, `${label}: lint did not run: ${lint.stdout}${lint.stderr}`)
     const lintFires = lint.status === 1
     // move's view: the same parent, one step earlier.

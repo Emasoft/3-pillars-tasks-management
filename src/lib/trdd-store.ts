@@ -1337,18 +1337,21 @@ export type ArchiveState = 'complete' | 'completed' | 'cancelled' | 'superseded'
  * finished flock or checklist from abandoned or overtaken work would make honest closure
  * impossible. Every working column is exempt too: work in flight has open boxes.
  *
- * Two halves, each the SAME predicate lint uses, never a second implementation:
+ * Three parts, each the SAME predicate lint uses, never a second implementation:
  *  - the flock: `openFlockChildren` from lib/trdd-graph.ts, over `toGraphNode` nodes, so
  *    ref normalization, column resolution, the archived-child and recorded-successor
- *    exemptions, and the missing-child rule (not counted here; lint reports it as
- *    `childMissing`) are lint's own. The graph imports this module, so it is imported
- *    LAZILY, at call time, to keep the cycle open.
+ *    exemptions are lint's own. A child that resolves to NO card is not "open" there;
+ *  - the dangling ref: `missingFlockChildren`, the predicate behind lint's `childMissing`
+ *    (a v1 derived-task slug, lint's `danglingV1Slug` WARN, is exempt). It used to be
+ *    lint-only, so a parent naming a non-existent child could still `move` to complete
+ *    (TRDD-GCHCG10O). Both graph helpers come from lib/trdd-graph.ts, which imports this
+ *    module, so they are imported LAZILY, at call time, to keep the cycle open.
  *  - the checklist: `countAcceptanceBoxes` from lib/trdd-body.ts, the counter the doctor's
  *    TERMINAL-WITHOUT-CHECKLIST / TERMINAL-WITH-OPEN-BOX rules read.
  */
 async function completionGateRefusal(designDir: string, trdd: ParsedTrdd, column: string): Promise<string | null> {
   if (!COMPLETION_CLAIMING_COLUMNS.has(column)) return null
-  const { toGraphNode, openFlockChildren } = await import('./trdd-graph')
+  const { toGraphNode, openFlockChildren, missingFlockChildren } = await import('./trdd-graph')
   const parent = toGraphNode(trdd)
   if (parent) {
     const open = openFlockChildren(parent, (c) => {
@@ -1357,6 +1360,16 @@ async function completionGateRefusal(designDir: string, trdd: ParsedTrdd, column
     })
     if (open.length > 0) {
       return `${trdd.id} has open npt/eht children: ${open.join(', ')} — moving it to '${column}' would claim a completion its flock has not reached (a parent cannot reach complete until every child is terminal). Finish or close the children first, or record the successor with superseded-by / supersedes`
+    }
+    // A ref to no card is a broken promise, not a finished flock: refuse it here too, with the
+    // predicate lint's childMissing uses (TRDD-GCHCG10O), so the move cannot outrun the lint.
+    // Lookup through `toGraphNode`, like lint's byId: a file with no trdd-id is no card there either.
+    const missing = missingFlockChildren(parent, (c) => {
+      const child = findTrdd(designDir, c)
+      return child ? toGraphNode(child) : null
+    })
+    if (missing.length > 0) {
+      return `${trdd.id} names npt/eht children that resolve to no card: ${missing.join(', ')} — moving it to '${column}' would claim a completion over work that cannot be checked. Fix each ref to the card it means, or remove it with its reason recorded on the card, then move it`
     }
   }
   const boxes = countAcceptanceBoxes(trdd.body ?? '')

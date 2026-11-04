@@ -369,7 +369,8 @@ export function toGraphNode(t: ParsedTrdd): TrddNode | null {
  * copy of this filter in the store would have been free to drift from the lint.
  *
  * A child counts as open only when it RESOLVES (a missing child is the separate
- * `childMissing` finding, not an open child), is still open (`isFlockChildOpen`: not
+ * `childMissing` finding — which `missingFlockChildren` below reports to lint AND to the
+ * move gate, TRDD-GCHCG10O — not an open child), is still open (`isFlockChildOpen`: not
  * archived, not terminal-done), and is not the parent's RECORDED SUCCESSOR
  * (`isRecordedSuccessor`: `superseded-by:` on the parent or `supersedes:` on the child —
  * the work continues there, so it is no hole the parent left).
@@ -385,6 +386,25 @@ export function openFlockChildren(
     if (isRecordedSuccessor(parent.id, k.id, parent.supersededBy, k.supersedes)) return false
     return true
   })
+}
+
+
+/**
+ * The npt/eht refs that resolve to NO card and are not a grandfathered v1 derived-task
+ * slug (`V1_DERIVED_SLUG_RE`) — exactly the refs lint reports as `childMissing`.
+ *
+ * ONE predicate, two callers (TRDD-GCHCG10O): lint's npt/eht loop in `checkTrddInvariants`
+ * picks `childMissing` over `danglingV1Slug` with it, and `completionGateRefusal` in
+ * lib/trdd-store.ts refuses a completion-claiming move with it. Before, a parent naming a
+ * child that does not exist could `move` to complete and only the post-hoc lint objected;
+ * a dangling ref is a broken promise of work, so it cannot be a finished flock either. A v1
+ * slug stays a WARN and never blocks: it names a task that was never minted as a card.
+ */
+export function missingFlockChildren(
+  parent: Pick<TrddNode, 'npt' | 'eht'>,
+  lookup: (id: string) => unknown,
+): string[] {
+  return [...parent.npt, ...parent.eht].filter((c) => !lookup(c) && !V1_DERIVED_SLUG_RE.test(c))
 }
 
 /** Every frontmatter-bearing TRDD across all four zones. */
@@ -457,6 +477,9 @@ export function checkTrddInvariants(nodes: TrddNode[]): TrddViolation[] {
       }
     }
 
+    // The childMissing / danglingV1Slug split is `missingFlockChildren`, the same predicate
+    // the move gate refuses on (TRDD-GCHCG10O), so lint and `move` cannot disagree on it.
+    const missing = new Set(missingFlockChildren(n, (c) => byId.get(c)))
     for (const kind of ['npt', 'eht'] as const) {
       for (const c of n[kind]) {
         const child = byId.get(c)
@@ -465,7 +488,7 @@ export function checkTrddInvariants(nodes: TrddNode[]): TrddViolation[] {
           // any other unresolved ref (a typo, a misplaced gh:/cross-project string,
           // anything else) stays the ERROR a genuinely broken reference deserves.
           v.push(
-            V1_DERIVED_SLUG_RE.test(c)
+            !missing.has(c)
               ? { kind: 'danglingV1Slug', id: n.id, detail: `${kind} names ${c} — a v1-era derived-task slug never minted as its own card` }
               : { kind: 'childMissing', id: n.id, detail: `${kind} names ${c}, which does not exist` },
           )

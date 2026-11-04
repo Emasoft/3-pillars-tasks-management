@@ -5041,6 +5041,7 @@ __export(trdd_graph_exports, {
   loadTrddGraph: () => loadTrddGraph,
   localRefList: () => localRefList,
   migrationBacklog: () => migrationBacklog,
+  missingFlockChildren: () => missingFlockChildren,
   normalizePriority: () => normalizePriority,
   normalizeTrddRef: () => normalizeTrddRef,
   openFlockChildren: () => openFlockChildren,
@@ -5128,6 +5129,9 @@ function openFlockChildren(parent, lookup) {
     return true;
   });
 }
+function missingFlockChildren(parent, lookup) {
+  return [...parent.npt, ...parent.eht].filter((c) => !lookup(c) && !V1_DERIVED_SLUG_RE.test(c));
+}
 function loadTrddGraph(designDir2) {
   const nodes = [];
   for (const zone of TRDD_ZONES) {
@@ -5179,12 +5183,13 @@ function checkTrddInvariants(nodes) {
         }
       }
     }
+    const missing = new Set(missingFlockChildren(n, (c) => byId2.get(c)));
     for (const kind of ["npt", "eht"]) {
       for (const c of n[kind]) {
         const child = byId2.get(c);
         if (!child) {
           v.push(
-            V1_DERIVED_SLUG_RE.test(c) ? { kind: "danglingV1Slug", id: n.id, detail: `${kind} names ${c} \u2014 a v1-era derived-task slug never minted as its own card` } : { kind: "childMissing", id: n.id, detail: `${kind} names ${c}, which does not exist` }
+            !missing.has(c) ? { kind: "danglingV1Slug", id: n.id, detail: `${kind} names ${c} \u2014 a v1-era derived-task slug never minted as its own card` } : { kind: "childMissing", id: n.id, detail: `${kind} names ${c}, which does not exist` }
           );
         } else if (child.hasDerivedField && !child.derived) {
           v.push({ kind: "childDerivedFalse", id: n.id, detail: `${kind} names ${c}, which says derived: false` });
@@ -5882,7 +5887,7 @@ function advanceColumn(designDir2, id, column, opts) {
 }
 async function completionGateRefusal(designDir2, trdd, column) {
   if (!COMPLETION_CLAIMING_COLUMNS.has(column)) return null;
-  const { toGraphNode: toGraphNode2, openFlockChildren: openFlockChildren2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
+  const { toGraphNode: toGraphNode2, openFlockChildren: openFlockChildren2, missingFlockChildren: missingFlockChildren2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
   const parent = toGraphNode2(trdd);
   if (parent) {
     const open2 = openFlockChildren2(parent, (c) => {
@@ -5891,6 +5896,13 @@ async function completionGateRefusal(designDir2, trdd, column) {
     });
     if (open2.length > 0) {
       return `${trdd.id} has open npt/eht children: ${open2.join(", ")} \u2014 moving it to '${column}' would claim a completion its flock has not reached (a parent cannot reach complete until every child is terminal). Finish or close the children first, or record the successor with superseded-by / supersedes`;
+    }
+    const missing = missingFlockChildren2(parent, (c) => {
+      const child = findTrdd(designDir2, c);
+      return child ? toGraphNode2(child) : null;
+    });
+    if (missing.length > 0) {
+      return `${trdd.id} names npt/eht children that resolve to no card: ${missing.join(", ")} \u2014 moving it to '${column}' would claim a completion over work that cannot be checked. Fix each ref to the card it means, or remove it with its reason recorded on the card, then move it`;
     }
   }
   const boxes = countAcceptanceBoxes(trdd.body ?? "");
