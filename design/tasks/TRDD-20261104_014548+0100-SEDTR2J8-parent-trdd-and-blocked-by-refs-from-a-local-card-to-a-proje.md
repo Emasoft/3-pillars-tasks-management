@@ -1,10 +1,10 @@
 ---
 trdd-id: SEDTR2J8
 title: parent-trdd and blocked-by refs from a LOCAL card to a PROJECT card still resolve in one root only
-column: todo
+column: dev
 status: tasked
 created: 2026-11-04T01:45:48+0100
-updated: 2026-11-04T01:45:52+0100
+updated: 2026-11-04T01:56:26+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -25,7 +25,11 @@ Review of b954175 (TRDD-PFLTAJEM), 2026-11-04, ? INFERRED, not measured: b954175
 
 ## Done when
 
-- [ ] measured on a scratch LOCAL corpus with a PROJECT sibling: a LOCAL card with parent-trdd and with blocked-by naming a PROJECT card, and an eht naming a PROJECT card with derived: false (record lint and move output)
+- [x] measured on a scratch LOCAL corpus with a PROJECT sibling: a LOCAL card with parent-trdd and with blocked-by naming a PROJECT card, and an eht naming a PROJECT card with derived: false (record lint and move output)
+Measured 2026-11-04 (reports_dev/smart-worker/20261104_015234+0100-sedtr2j8-measure.md):
+- CONFIRMED: parent-trdd and blocked-by naming an existing PROJECT card read as missing (trdd-graph.ts:486, :579; trdd-doctor.ts:1382-1393), and a done PROJECT blocker cannot release a LOCAL card (move exits 2; trdd-store.ts:1171, twin :1772).
+- REFUTED: the derived: false finding crosses roots and matches the same-root control.
+- Known limit, not in scope: the graph query verbs (trdd-graph.ts:641, byId.has) stay single-root.
 - [ ] each confirmed case resolves through the same flockChildLookup resolver, PROJECT never looking into LOCAL; or the reason a case stays single-root is recorded
 - [ ] tests with mutations for each confirmed case
 
@@ -33,3 +37,4 @@ Review of b954175 (TRDD-PFLTAJEM), 2026-11-04, ? INFERRED, not measured: b954175
 
 - 2026-11-04T01:45:48+0100 — MANDATE issued by user (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-04T01:45:52+0100 — column → todo by user. USER directive 2026-11-03: fix all the tools issues. (review of b954175)
+- 2026-11-04T01:56:26+0100 — column → dev by main-agent@3-pillars-tasks-management. measured: two cases confirmed; fix in progress
