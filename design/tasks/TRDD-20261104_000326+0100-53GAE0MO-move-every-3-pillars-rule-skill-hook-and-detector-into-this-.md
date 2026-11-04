@@ -4,7 +4,7 @@ title: Move every 3-pillars rule skill hook and detector into this plugin
 column: blocked
 status: tasked
 created: 2026-11-04T00:03:26+0100
-updated: 2026-11-04T00:41:25+0100
+updated: 2026-11-04T01:03:47+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -15,9 +15,9 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-04T00:03:26+0100
-blocked-by: [decision:the USER answers D1-D6 of the migration plan]
+blocked-by: [decision:the USER answers D1-D7 of the migration plan]
 pre-block-column: design
-blocker-probe: grep -c ^USER-ANSWERS-D1-D6-RECORDED design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md
+blocker-probe: grep -c ^USER-ANSWERS-D1-D7-RECORDED design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md
 blocker-holds-if: not-match:^[1-9]
 ---
 
@@ -27,10 +27,10 @@ blocker-holds-if: not-match:^[1-9]
 
 - The design is the migration plan design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md (821c00c, revised in 8e6efb1 after its reviews). On any disagreement the plan wins over the lines of this card.
 - The design lives in that separate spec proposal file by choice, not expanded in place on this card (a deviation from 3P-TRDD-13): it spans many cards and several repositories.
-- Column: blocked, with blocked-by a decision: the USER answers D1-D6 of the plan (plan section 6). When they are recorded the card goes back to design (pre-block-column) to fold the answers into the plan, then design_ai_review, then todo; P0b runs in verify_assumptions after todo. Nothing in phases P1-P5 is built, sent or removed before the card reaches todo. The blocker probe, run from the repo root, clears when a line of the plan BEGINS with the token USER-ANSWERS-D1-D6-RECORDED, written together with the answers; a mention of the token inside a sentence does not clear it.
+- Column: blocked, with blocked-by a decision: the USER answers D1-D7 of the plan (plan section 6). When they are recorded the card goes back to design (pre-block-column) to fold the answers into the plan, then design_ai_review, then todo; P0b runs in verify_assumptions after todo. Nothing in phases P1-P5 is built, sent or removed before the card reaches todo. The blocker probe, run from the repo root, clears when a line of the plan BEGINS with the token USER-ANSWERS-D1-D7-RECORDED, written together with the answers; a mention of the token inside a sentence does not clear it.
 - Janitor coordination: the janitor session records its side on its card TRDD-8FYNVBWL and points it at this plan; it builds nothing before the USER approves. It matches the plugin name 3-pillars-tasks-management and keeps its trddgrep --version check off until this plugin is installed and the flag ships.
 - PATH (plan section 4, D5) is provisional and blocked on the ai-maestro hand-over P3; no ai-maestro session has been contacted (D6).
-- NEXT ACTION: the plan and D1-D6 were presented to the USER on 2026-11-04; waiting for the USER answers; then fold them into the plan (design), re-review it (design_ai_review), move to todo, run P0b (how harness agents load user-scope rules and plugins) in verify_assumptions, then P1 in single increments.
+- NEXT ACTION: the plan and D1-D7 were presented to the USER on 2026-11-04; waiting for the USER answers; then fold them into the plan (design), re-review it (design_ai_review), move to todo, run P0b (how harness agents load user-scope rules and plugins) in verify_assumptions, then P1 in single increments.
 
 ## Approval log
 
@@ -41,6 +41,7 @@ blocker-holds-if: not-match:^[1-9]
 - 2026-11-04T00:29:48+0100 — column → design_human_review. the plan waits for the USER decisions D1-D6
 - 2026-11-04T00:35:34+0100 — column → blocked. waits for the USER answers to D1-D6 of the migration plan
 - 2026-11-04: min-approval-requirement set back to none. Outside the ai-maestro harness the project Claude approves its own cards (governance-trdd-kanban), and the CLI refuses a generic write of mandated-by. The USER part is recorded as a decision blocker: the plan waits for the USER answers to D1-D6. The USER-only acts in it (D5, D6, P5) need the USER word under the global rules whatever the floor. The plan itself is not approved yet.
+- 2026-11-04: blocker widened from D1-D6 to D1-D7 (probe token USER-ANSWERS-D1-D7-RECORDED) when decision D7 was added to the plan (42ca6bf); earlier log lines keep D1-D6 as recorded.
 
 ## USER directives
 
