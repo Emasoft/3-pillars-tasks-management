@@ -4,7 +4,7 @@ title: Launchers refuse Node 26 and do not check the native module ABI
 column: dev
 status: tasked
 created: 2026-11-04T14:17:58+0100
-updated: 2026-11-05T03:42:15+0100
+updated: 2026-11-05T04:33:45+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -49,5 +49,7 @@ implementation-commits: [8d48815]
 
 ## Done when
 
-- [ ] under a Node 26 test run, tests/launcher-node.test.mjs:141 fails (the PATH-first Node 26 ran although the stamp names the 22 ABI): diagnose launcher vs test assumption, fix, and re-run under both Nodes
-- [ ] tests/index-location-gaps.test.mjs:84 cannot run under a Node whose directory also holds git (Node 26 at /opt/homebrew/bin): make the precondition independent of the Node dir
+- [x] under a Node 26 test run, tests/launcher-node.test.mjs:141 fails (the PATH-first Node 26 ran although the stamp names the 22 ABI): diagnose launcher vs test assumption, fix, and re-run under both Nodes
+- [x] tests/index-location-gaps.test.mjs:84 cannot run under a Node whose directory also holds git (Node 26 at /opt/homebrew/bin): make the precondition independent of the Node dir
+- Evidence 2026-11-05: both boxes were fixed in 8d48815, whose message records the diagnosis (test defects, not launcher defects). The :141 PATH-first fake carried the literal ABI 147, which equals REAL_ABI under Node 26; :84 (DD2) used dirname(NODE) as PATH, which holds git when Node sits beside it. Its gate (2026-11-04): launcher-node 19/19 and index-location-gaps 26/26 on Node 22 and Node 26. Re-measured 2026-11-05 under the gate's Node 26: launcher-node 19/19 and DD2 ok; index-location-gaps fails only :386 and :470, with ERR_DLOPEN_FAILED from the one node_modules better-sqlite3 binding, built for ABI 127 (Node 22) per the dlopen error (scripts/ensure-dev-binding.sh rebuilds that single binding for whichever Node npm test picks).
+- [ ] a direct node --test run under Node 22 and under Node 26 both load better-sqlite3 (decide: one binding per ABI, or the per-card gate runs npm test under each Node); today npm test rebuilds the single node_modules binding for the Node it picks, so the other Node then fails with ERR_DLOPEN_FAILED

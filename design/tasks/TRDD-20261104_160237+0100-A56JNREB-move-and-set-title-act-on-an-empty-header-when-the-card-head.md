@@ -4,7 +4,7 @@ title: move and set title act on an empty header when the card header does not p
 column: dev
 status: tasked
 created: 2026-11-04T16:02:37+0100
-updated: 2026-11-05T04:04:26+0100
+updated: 2026-11-05T04:33:46+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -40,7 +40,7 @@ healthy twin s2 with --approver user (scratch corpus /tmp/3p-dataloss-repro, tim
 
 ## Done when
 
-- [ ] every write verb that reads the header refuses a card whose header does not parse: exit 2, a `trddgrep: could not run — ` line naming the id and the parse error, card byte-identical, no rename
+- [x] every write verb that reads the header refuses a card whose header does not parse: exit 2, a `trddgrep: could not run — ` line naming the id and the parse error, card byte-identical, no rename
 - [x] edit is the repair path: the refusal names the failing line and prints a ready-to-paste `trddgrep edit <id> --at-line N --expect '<broken line>' --replace '<fixed line>'`; a test runs an edit of that shape and the card then parses
 - [x] tests per verb for a duplicate key, an unterminated quote and a line with no colon (each asserts the refusal and a byte-identical card)
 - [x] regression: no unblock past an open blocker (s1)
@@ -60,3 +60,4 @@ healthy twin s2 with --approver user (scratch corpus /tmp/3p-dataloss-repro, tim
 - Correction to commit 12deecd (item 21, 2026-11-04; the commit is not amended): two files changed after the full-suite run, not one: the new test and a comment in src/lib/trdd-store.ts; the dist hash is unchanged (aade54d8), so the comment has no runtime effect.
 - Correction to commit 12deecd (item 21, 2026-11-04): the archiveTrdd mutation showed that the call returned ok (the assertion "archive: ok" failed); the archive itself was not observed.
 - Done-when evidence (cheap-worker, 2026-11-05, re-measured): write-verbs-parse-error passes 104 of 104 on Node 22 and 104 of 104 on Node 26 (test numbers below are Node 22 TAP order; Node 26 names identical). Box 3: tests 1-10 (dup), 11-20 (quote), 31-40 (nocolon). Box 7: tests 9-10, 19-20, 39-40 (fix and fix --dry-run). Box 2: tests 77-83 and 92-98. Boxes 4-6: tests 73-75. Box 8: tests 3, 5, 8. Box 10: test 76 and the no-write snapshot. Box 1 unticked: no refusal test for edit (absent from the VERBS list; edit on a broken header is the repair path, tests 77-83; test 72 refuses only a ---js fence) and none for new on an existing id.
+- Evidence 2026-11-05 (tests/write-verbs-parse-error.test.mjs, Node 22 TAP order as of 12deecd, the only commit of that file): set test 1, append test 4, check-box test 5, move test 6 (move complete is test 7), fix test 9, archive test 8; each asserts exit 2, the could-not-run line, the repair hint and nothing written. edit is the repair path (tests 77-83) and new parses no card but the one it mints (src/scripts/trddgrep.mjs:1688-1700 takes --parent, --npt and --eht as strings; src/lib/trdd-create.ts:366-369; its one parse is of the new file, trddgrep.mjs:1779), so neither is in this box; this supersedes the earlier line that says box 1 is unticked for lack of an edit refusal test.
