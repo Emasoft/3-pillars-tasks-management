@@ -4,7 +4,7 @@ title: the plugin CLI reaches ai-maestro write paths through archive under AID_A
 column: todo
 status: tasked
 created: 2026-11-03T21:11:41+0100
-updated: 2026-11-04T15:38:47+0100
+updated: 2026-11-05T03:42:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: user
 task-type: refactor
@@ -41,3 +41,4 @@ unblock-when: []
 
 - Remove, decided by this session under the USER /goal of 2026-11-04 (the USER may veto): archive by an ai-maestro agent (AID_AUTH set) is refused with exit 2 and a message that the ai-maestro server enforces its own authority; then only the modules the build metafile and the tests show unused after the cut are removed (candidates: agent-registry, governance, team-registry, host-keys, argon2 and what only they import).
 - Decision box ticked on the line above; the fake-HOME test box stays open until the cut lands.
+- Audit item 7(d) (2026-11-04): editTrdd (guarded; called only by test 86 in this repo) and the no-selector batch mode of fixCorpus. Either remove them or document their HTTP caller.

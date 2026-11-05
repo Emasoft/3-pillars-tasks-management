@@ -4,7 +4,7 @@ title: Execute the 3-pillars revision-plan cards in the plugin repo (ledger)
 column: dev
 status: tasked
 created: 2026-11-03T20:41:06+0100
-updated: 2026-11-04T11:03:19+0100
+updated: 2026-11-05T03:42:17+0100
 current-owner: user
 created-by: user
 task-type: feature
@@ -59,6 +59,10 @@ PREVIOUS NEXT ACTION (superseded 2026-11-04 05:35 by the line above where they d
 | C1 TRDD-G8X0AJ8X | ea46af3 | two-spellings regression tests (2), symlink cases only: one index line per corpus for a symlinked --design-dir against a registered realpath, and for a symlinked HOME (HEAD run and mutation by the worker; full suite 100/100 on the tree committed as 0fff3dc, which includes ea46af3 unchanged). Not covered: APFS case variants, trailing slash or .. segments, a registry entry spelled differently from --design-dir | probe closed for the symlink cases; ready to propose ai_review |
 | B4 TRDD-WADR21A3 | 1015439 | lint, validate, doctor, index-verify, next, roots and env (trddgrep) and show, edit, list, lint, validate and env (prrdgrep, specgrep) refuse an extra token (exit 2); the board and the <pattern> search unchanged on purpose; the parseVerbArgs comment notes the strictFlags case; full suite 125/125, type-check 27 | human_review (proposed complete once eht 4A7C2Z8B and 6FV4PY3I are terminal; the USER moves it) |
 | B12 TRDD-39L1CR6B | cb6a744, ee1afd2 | parseEditFlags refuses --expect with --expect-blank on one edit in either order (cb6a744, three CLIs); runPillarEdit refuses an edit object carrying both, before the record lookup (ee1afd2, in-process test that bundles cli.ts with esbuild); multi-edit tests: mixed batch legal, both on edit #1 or edit #2 refused naming that edit; --expect "" alone exits 2, pinned; full suite 116/116, type-check 27 | human_review (proposed complete; the USER moves it) |
+- 8d48815: GPKCJ7PG launcher, WSJZJBMS;
+- 4fe6e38: GPKCJ7PG;
+- 12deecd: A56JNREB;
+- eb65514: no TRDD. A pre-existing literal U+FEFF character in a regex and in a test template was replaced by the written escape sequence for U+FEFF.
 
 ## Issues found
 

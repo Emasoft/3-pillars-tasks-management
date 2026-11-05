@@ -4,7 +4,7 @@ title: the plugin has no README and an unversioned manifest
 column: todo
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-04T16:17:58+0100
+updated: 2026-11-05T04:04:57+0100
 current-owner: user
 created-by: user
 task-type: docs
@@ -56,3 +56,7 @@ No README.md; .claude-plugin/plugin.json and package.json say 0.1.0 with no rele
 - [ ] README install steps: if the repository is private, say the marketplace install works only for accounts with access, or change the steps.
 - [ ] README: give the DATA path under CLAUDE_CONFIG_DIR too, and never claim Linux lost rows (the pipe loss was measured on macOS).
 - [ ] README and the uninstall docs point to the AGREED TEXT of the presence test and take-back (TRDD-53GAE0MO, Janitor coordination bullet "2026-11-04 16:40 Presence test and take-back") and state: the test (installed_plugins.json then settings.json, giving PRESENT, ABSENT or CANNOT TELL), the take-back (the janitor 3.9.0 takes back marker files of its own names only while ABSENT, always after a .bak-<timestamp> backup), and that both are a PROPOSAL pending the owner, not approved and not agreed 3.9.0 scope
+- README (audit item 14, 2026-11-04): a project-scope or local-scope install, and a --plugin-dir checkout, install no user rules and no references; only the user-scope install does.
+- README (audit item 14, 2026-11-04): to test rule changes from a checkout, install it at user scope.
+- Audit item 7(e) (2026-11-04): diagnostics print absolute paths to stderr, so anything capturing stderr into reports/ must run sanitize-reports.
+- [ ] leak gate (review of c512ee2, 2026-11-05): before export, run sanitize-reports over design/ and grep design/ for host facts: /Users/, the home-folder username, PSS, AgentlensPro, orb config, node:24, python:3.12, load averages, corpus counts and installed tool versions. Redact them or move them into a LOCAL note.

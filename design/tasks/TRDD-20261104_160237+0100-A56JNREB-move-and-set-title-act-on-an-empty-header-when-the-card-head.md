@@ -4,7 +4,7 @@ title: move and set title act on an empty header when the card header does not p
 column: dev
 status: tasked
 created: 2026-11-04T16:02:37+0100
-updated: 2026-11-04T16:10:43+0100
+updated: 2026-11-05T04:04:26+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-04T16:02:37+0100
+implementation-commits: [12deecd]
 ---
 
 # move and set title act on an empty header when the card header does not parse
@@ -40,13 +41,22 @@ healthy twin s2 with --approver user (scratch corpus /tmp/3p-dataloss-repro, tim
 ## Done when
 
 - [ ] every write verb that reads the header refuses a card whose header does not parse: exit 2, a `trddgrep: could not run — ` line naming the id and the parse error, card byte-identical, no rename
-- [ ] edit is the repair path: the refusal names the failing line and prints a ready-to-paste `trddgrep edit <id> --at-line N --expect '<broken line>' --replace '<fixed line>'`; a test runs an edit of that shape and the card then parses
-- [ ] tests per verb for a duplicate key, an unterminated quote and a line with no colon (each asserts the refusal and a byte-identical card)
-- [ ] regression: no unblock past an open blocker (s1)
-- [ ] regression: no archive with an open eht child (s2)
-- [ ] regression: no archive from an empty header (s3)
-- [ ] fix is measured on each broken-header variant (dry-run and real); it is refused too if it rewrites or drops any header line
-- [ ] check-box, the archive verb itself, and set blocked-by [] on a blocked card are covered
+- [x] edit is the repair path: the refusal names the failing line and prints a ready-to-paste `trddgrep edit <id> --at-line N --expect '<broken line>' --replace '<fixed line>'`; a test runs an edit of that shape and the card then parses
+- [x] tests per verb for a duplicate key, an unterminated quote and a line with no colon (each asserts the refusal and a byte-identical card)
+- [x] regression: no unblock past an open blocker (s1)
+- [x] regression: no archive with an open eht child (s2)
+- [x] regression: no archive from an empty header (s3)
+- [x] fix is measured on each broken-header variant (dry-run and real); it is refused too if it rewrites or drops any header line
+- [x] check-box, the archive verb itself, and set blocked-by [] on a blocked card are covered
 - [ ] a card with no closing ---, no frontmatter at all, a ---js fence, and a colon inside a value (title: a: b) are in the test matrix
-- [ ] a refused verb writes no index entry (board and next unchanged)
+- [x] a refused verb writes no index entry (board and next unchanged)
 - [ ] exit 2 also covers this refusal: recorded in the janitor contract (sent 2026-11-04)
+- Done-when evidence (reported by the orchestrator 2026-11-04; not re-run by the card-update worker): write-verbs-parse-error passes 104 of 104 on Node 22 and on Node 26.
+- Done-when evidence (reported 2026-11-04): the full suite passes on both (31 files, 518 tests each), run with the final dist (sha256 aade54d8).
+- Done-when evidence (reported 2026-11-04): three mutations each fail one test: the out-of-zone hint fails test 85; deleting the promoteTrdd guard or the archiveTrdd guard fails test 86.
+- Done-when evidence (reported 2026-11-04): raw logs at reports_dev/fast-worker/fullsuite-20261104_200142+0100/ and reports_dev/cheap-worker/round2-*/.
+- Proposal (audit item 5, 2026-11-04): one loader for writers (findTrddForWrite, or the guard inside the withTrddLock load) instead of 11 guard copies.
+- Host field-edit route (audit item 6, 2026-11-04): the host field-edit route (editTrdd, label field edit) now refuses a broken card with 409; the CLI edit is the repair route.
+- Correction to commit 12deecd (item 21, 2026-11-04; the commit is not amended): two files changed after the full-suite run, not one: the new test and a comment in src/lib/trdd-store.ts; the dist hash is unchanged (aade54d8), so the comment has no runtime effect.
+- Correction to commit 12deecd (item 21, 2026-11-04): the archiveTrdd mutation showed that the call returned ok (the assertion "archive: ok" failed); the archive itself was not observed.
+- Done-when evidence (cheap-worker, 2026-11-05, re-measured): write-verbs-parse-error passes 104 of 104 on Node 22 and 104 of 104 on Node 26 (test numbers below are Node 22 TAP order; Node 26 names identical). Box 3: tests 1-10 (dup), 11-20 (quote), 31-40 (nocolon). Box 7: tests 9-10, 19-20, 39-40 (fix and fix --dry-run). Box 2: tests 77-83 and 92-98. Boxes 4-6: tests 73-75. Box 8: tests 3, 5, 8. Box 10: test 76 and the no-write snapshot. Box 1 unticked: no refusal test for edit (absent from the VERBS list; edit on a broken header is the repair path, tests 77-83; test 72 refuses only a ---js fence) and none for new on an existing id.

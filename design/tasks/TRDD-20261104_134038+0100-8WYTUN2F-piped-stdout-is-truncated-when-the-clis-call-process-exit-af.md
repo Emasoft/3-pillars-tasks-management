@@ -4,7 +4,7 @@ title: Piped stdout is truncated when the CLIs call process.exit after printing
 column: human_review
 status: tasked
 created: 2026-11-04T13:40:38+0100
-updated: 2026-11-04T16:09:37+0100
+updated: 2026-11-05T03:42:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,7 @@ implementation-commits: [9140f89]
 - NEXT ACTION: done: committed 9140f89; nothing pending.
 - Orchestrator gate for 9140f89 (2026-11-04 ~15:55): Node 22 395/395 pass; Node 26 393/395, all six stdout-pipe-flush tests pass on both; typecheck at the 27-error baseline; dist rebuilt byte-identical. The two Node 26 failures are outside 9140f89 (tests/index-location-gaps.test.mjs:84 harness limit, tests/launcher-node.test.mjs:141 undiagnosed; both on TRDD-WSJZJBMS). Report dir: reports_dev/gate/20261104_154444+0100-8WYTUN2F/.
 - Gotcha: a fast test reader hides the defect (the pipe never fills); the test holds its reader back until the child exits or 5 s pass. Wrap every pipe experiment in `timeout`: a blocking writer waits for a stalled reader by design. The exit code is chosen in an `exit` listener from the error each stream reported (stdout.errored reads undefined once the error event has fired, measured).
+- Measured 2026-11-05 (card-update worker), tests/stdout-pipe-flush.test.mjs run from the repo root: Node 22 (v22.23.4) pass 9, fail 0; Node 26 (v26.12.1) pass 9, fail 0 (outputs q6-node22.txt and q6-node26.txt in reports_dev/cheap-worker/cards-20261104_204225+0100/).
 
 ## Problem
 

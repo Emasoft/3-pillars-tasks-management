@@ -4,7 +4,7 @@ title: devDependencies carry packages nothing uses
 column: todo
 status: tasked
 created: 2026-11-03T21:22:49+0100
-updated: 2026-11-03T21:34:54+0100
+updated: 2026-11-05T03:42:13+0100
 current-owner: user
 created-by: user
 task-type: infra
@@ -24,6 +24,7 @@ argon2, bcryptjs, fast-json-patch and uuid are devDependencies; argon2.ts adds 0
 ## Done when
 
 - [ ] each package is shown used by the build or removed from package.json and the lockfile.
+- Audit item 11 (2026-11-04, refactor): argon2, bcryptjs, fast-json-patch and uuid (package.json; orch-read) look like ai-maestro leftovers. That argon2 is native and cannot be bundled is INFERRED. Check the imports in src/ and remove the unused ones.
 
 ## Approval log
 

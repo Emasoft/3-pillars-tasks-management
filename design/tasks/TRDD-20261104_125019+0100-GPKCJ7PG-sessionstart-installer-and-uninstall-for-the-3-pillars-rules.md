@@ -4,7 +4,7 @@ title: SessionStart installer and uninstall for the 3-pillars rules
 column: dev
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-11-04T16:18:01+0100
+updated: 2026-11-05T03:42:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-04T12:50:19+0100
 parent-trdd: 53GAE0MO
+implementation-commits: [8d48815, 4fe6e38]
 ---
 
 # SessionStart installer and uninstall for the 3-pillars rules
@@ -73,3 +74,16 @@ Rejected, no change: the outside model's suggestion that a missing rules/known-j
 - Note (not a task): 69c96b7's message says "three review rounds"; rounds 1-2 were reviewed before the commit and round 3 after it. c16d702's "Lint shows no finding on this card" refers to a lint run before those boxes were added.
 - [ ] the D7 takeover into ~/.claude/rules-reference/ (when it lands) sits behind PRESENT and the installPath self-check
 - [ ] uninstall is tested with no <cfg>/rules dir
+- Measurement behind the self check (2026-11-04): the janitor's user-scope installPath equals the expanded ${CLAUDE_PLUGIN_ROOT} of its skills, also after realpath; 103 user-scope keys, all boolean in enabledPlugins.
+- Post-install check: after the user-scope install, the SessionStart additionalContext must say the rules were written, not "this copy is not the user-scope install".
+- Disposition (2026-11-04, accepted): two copies at different versions sharing one DATA dir, both CANNOT TELL, re-announce the notice on alternating sessions. Rare, and it repeats a true notice.
+- Disposition, round 4: SF2 rejected: parseSemver in scripts/install-rules.mjs takes one parameter and does String(v ?? "").
+- Disposition, round 4: N3 accepted: releases carry no +build metadata.
+- Disposition, round 4: N5 accepted: the strict settings.json read may be stricter than Claude Code's loader; it fails closed, is told once per version, and matches the parity rules.
+- Disposition, round 5 S1 (accepted gap): an older cache copy stays quiet while the newer dir of the same marketplace key exists and the old copy keeps being run. It is bounded because the installer never deletes. The lastUpdated time bound is not implemented. myKey assumes the cache dir segment equals the marketplace name (measured on this host); a mismatch fails loud.
+- Disposition, round 5 nits: N1 the duplicate unreachable return was removed; one is left. N3 the myKey WHY is recorded here. N4 declined (a test-comment nit).
+- Correction to the 4fe6e38 message (recorded here, not amended: SHA 4fe6e38 was already sent to the janitor session as a 3.9.0 build precondition, and amending would orphan it): shims are written by every copy that has a DATA dir and a readable plugin.json version, not by "every copy".
+- Correction to 4fe6e38: a --plugin-dir checkout installs no rules unless installed_plugins.json lists it as a user-scope installPath.
+- Correction to 4fe6e38: "could overwrite" applies to a newer copy or a first write, not to a same-version copy that names another existing DATA dir (per the plan section 4 ping-pong contract, not a measurement).
+- Correction to 4fe6e38 and 8d48815: the typecheck matched by count (27), not by error list.
+- Correction to 4fe6e38 and 8d48815: per-file counts were read from the raw logs: all 31 files show fail=0 on Node 22 and on Node 26.

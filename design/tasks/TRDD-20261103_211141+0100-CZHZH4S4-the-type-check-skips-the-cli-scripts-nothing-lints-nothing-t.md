@@ -4,7 +4,7 @@ title: the type-check skips the CLI scripts, nothing lints, nothing ties dist to
 column: todo
 status: tasked
 created: 2026-11-03T21:11:41+0100
-updated: 2026-11-03T21:23:02+0100
+updated: 2026-11-05T03:41:49+0100
 current-owner: user
 created-by: user
 task-type: infra
@@ -36,3 +36,4 @@ tsconfig has allowJs without checkJs, so src/scripts/trddgrep.mjs (about 2000 li
 
 - File:line citations are at commit 215246d of this repository; they drift as the code changes.
 - Split 2026-11-03: lint command CCBU7HOP; dist-sync check RXMJ89G6; devDependencies audit AWA3FMWF. Order: after TRDD-HGBAMGGS (D4) lifts the 8 type modules, so checkJs does not grow the baseline D4 removes.
+- Audit finding (2026-11-04, staging item 7): no eslint config, and the typecheck carries 27 baseline errors. Already covered by this card (no linter configured; 27 baseline errors via TRDD-HGBAMGGS, D4); no new card filed.

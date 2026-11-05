@@ -4,7 +4,7 @@ title: Launchers refuse Node 26 and do not check the native module ABI
 column: dev
 status: tasked
 created: 2026-11-04T14:17:58+0100
-updated: 2026-11-04T15:56:35+0100
+updated: 2026-11-05T03:42:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-04T14:17:58+0100
+implementation-commits: [8d48815]
 ---
 
 # Launchers refuse Node 26 and do not check the native module ABI
