@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "plugins": {
+    "3-pillars-tasks-management@fork-m": [
+      {
+        "scope": "user",
+        "installPath": "/plugins/cache/fork-m/3-pillars-tasks-management/0.1.0",
+        "version": "0.1.0"
+      }
+    ]
+  }
+}

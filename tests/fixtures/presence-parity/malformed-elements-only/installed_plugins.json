@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "plugins": {
+    "3-pillars-tasks-management@emasoft-plugins": [
+      null,
+      7,
+      "user",
+      {
+        "scope": [
+          "user"
+        ]
+      }
+    ]
+  }
+}

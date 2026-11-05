@@ -1,0 +1,2 @@
+# WHY: the presence-parity fixture is a byte-exact contract shared with the janitor plugin (sha256 MANIFEST); no checkout may rewrite line endings.
+tests/fixtures/presence-parity/** -text
