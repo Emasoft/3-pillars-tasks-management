@@ -163,6 +163,38 @@ test('a ---js fenced card is refused before anything runs, and the hint does not
   assert.deepEqual(snapshot(), before)
 })
 
+test('a title: line with an unquoted colon does not parse (js-yaml reads it as a second mapping pair): write verbs refuse, the quoted twin parses and set title renames it', () => {
+  // MEASURED (2026-11-06, report a56jnreb-variants): 'title: repro: the card' is a parse ERROR, not an accepted value —
+  // js-yaml throws 'incomplete explicit mapping pair ... at line 3' (the colon is a real mapping separator, the plain
+  // scalar carries none). The quoted value 'title: "repro: the card"' parses: show exits 0, set title renames the
+  // file, the H1 follows (set title syncs the H1 only where it equals the old title — measured 2026-11-06: with an
+  // H1 that does NOT equal the old title the rename still lands and the H1 is left untouched), and a plain write
+  // (set severity) lands. The unquoted card is refused by the SAME could-not-run contract as every other parse
+  // error, and nothing is renamed or written.
+  put(CARD_REL, card().replace('title: repro card', 'title: repro: the card'))
+  put(KID_REL, kid())
+  assert.equal(cli(['show', 'REPRO001']).status, 3, 'the unquoted title-colon card does not parse')
+  const before = snapshot()
+  const refused = cli(['set', 'REPRO001', 'severity', 'high'])
+  assertRefused(refused, before, 'title-colon')
+  const titled = cli(['set', 'REPRO001', 'title', 'renamed card'])
+  assertRefused(titled, before, 'title-colon/set title')
+  assert.ok(fs.existsSync(path.join(REPO, CARD_REL)), 'the unquoted card is not renamed')
+  // The quoted twin: parse, rename with H1 sync, and one plain write. The H1 is replaced WITH the title so the
+  // pair (title, H1) stays consistent — the H1 sync keys on the old title.
+  put(CARD_REL, card().replace('title: repro card', 'title: "repro: the card"').replace('# repro card', '# repro: the card'))
+  assert.equal(cli(['show', 'REPRO001']).status, 0, 'the quoted title-colon card parses')
+  const ok = cli(['set', 'REPRO001', 'title', 'renamed card'])
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr)
+  assert.ok(!fs.existsSync(path.join(REPO, CARD_REL)), 'the rename moved the file off the old slug')
+  const renamedRel = 'design/tasks/' + fs.readdirSync(path.join(REPO, 'design', 'tasks')).find((f) => f.includes('REPRO001'))
+  assert.match(renamedRel, /-renamed-card\.md$/, 'the file slug follows the new title')
+  assert.match(read(renamedRel), /^# renamed card$/m, 'the body H1 follows the rename')
+  const sev = cli(['set', 'REPRO001', 'severity', 'high'])
+  assert.equal(sev.status, 0, sev.stdout + sev.stderr)
+  assert.match(read(renamedRel), /^severity: high$/m)
+})
+
 // ---- the three measured regressions (report s1-s3): an EMPTY header must never open a gate ----
 test('s1: a broken-header card cannot leave `blocked` past an open blocker (healthy twin refuses too)', () => {
   put(KID_REL, kid())
