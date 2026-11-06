@@ -203,6 +203,58 @@ test('s3: a broken-header card is not archived from an empty header by move comp
   assert.ok(!fs.existsSync(path.join(REPO, 'design', 'archived')), 'nothing was archived')
 })
 
+// ---- a card with NO frontmatter at all (no leading ---): a different refusal path ----
+// Measured (2026-11-06): such a card parses WITHOUT parseError (findTrdd -> frontmatter {}, column ''),
+// so unparsedCardRefusal never fires and the "frontmatter does not parse (" line never appears. Every
+// write verb still refuses BEFORE writing through the NoFrontmatterError fence gate (setFrontmatterField,
+// src/lib/trdd-store.ts): exit 2, a `trddgrep: could not run — ... the document does not open with a
+// `---` fence` line, nothing written. `edit` without --no-bump refuses with the updated:-bump message and
+// advertises --no-bump as the raw route. `fix` is DESIGNED to repair this by ADDING a full frontmatter
+// (was: none) — it must NOT be refused.
+/** The no-frontmatter refusal: assertRefused without the "frontmatter does not parse (" line, which never appears here. */
+function assertRefusedNoFence(r, before, why) {
+  assert.equal(r.status, 2, `${why}: exit ${r.status}\n${r.stdout}${r.stderr}`)
+  assert.ok(r.stderr.split('\n')[0].startsWith('trddgrep: could not run — '), `${why}: first stderr line:\n${r.stderr}`)
+  assert.ok(r.stderr.split('\n')[0].includes('does not open with a `---` fence'), `${why}: names the missing fence:\n${r.stderr}`)
+  assert.equal(r.stdout, '', `${why}: stdout must stay empty`)
+  assert.deepEqual(snapshot(), before, `${why}: a file under design/ (card, rename, index) changed`)
+}
+
+/** A headerless card: body starts immediately, no leading ---. */
+const noFm = (box = '- [ ] one') => ['# repro card', '', '## Notes', '', 'line one', '', '## Done when', box, ''].join('\n')
+
+test('a card with no frontmatter at all: write verbs refuse without writing, fix adds the frontmatter', () => {
+  // check-box needs an UNCHECKED box (an already-[x] box is refused by its own earlier gate, not the fence
+  // one); move complete needs a CHECKED box (the unchecked-box gate would fire before the fence gate).
+  const refusals = [
+    ['set', ['set', 'REPRO001', 'severity', 'high'], noFm()],
+    ['append', ['append', 'REPRO001', 'Notes', 'a new line'], noFm()],
+    ['check-box', ['check-box', 'REPRO001', '1'], noFm()],
+    ['move todo', ['move', 'REPRO001', 'todo'], noFm()],
+    ['move complete', ['move', 'REPRO001', 'complete', '--approver', 'user'], noFm('- [x] one')],
+    ['archive', ['archive', 'REPRO001', '--approver', 'user'], noFm()],
+    ['edit', ['edit', 'REPRO001', '--at-line', '1', '--expect', '# repro card', '--replace', '# renamed'], noFm()],
+  ]
+  for (const [name, args, text] of refusals) {
+    put(CARD_REL, text)
+    cli(['board']) // prime the index before the snapshot
+    const before = snapshot()
+    assertRefusedNoFence(cli(args), before, name)
+  }
+  // the edit refusal advertises the raw route: --no-bump edits the body without touching the frontmatter
+  put(CARD_REL, noFm())
+  const nb = cli(['edit', 'REPRO001', '--at-line', '1', '--expect', '# repro card', '--replace', '# renamed', '--no-bump'])
+  assert.equal(nb.status, 0, nb.stdout + nb.stderr)
+  assert.match(read(), /^# renamed$/m)
+  // fix on a headerless card is a DESIGNED repair, not a refusal: it adds a full frontmatter and assigns
+  // column backburner (the uncertainty law), and the card then parses.
+  put(CARD_REL, noFm())
+  const f = cli(['fix', 'REPRO001'])
+  assert.equal(f.status, 0, f.stdout + f.stderr)
+  assert.match(f.stdout + f.stderr, /added a full frontmatter \(was: none\)/)
+  assert.match(read(), /^column: backburner$/m, 'fix assigns backburner to a headerless card')
+  assert.equal(cli(['show', 'REPRO001']).status, 0, 'the repaired card parses')
+})
 // ---- what a refused verb must not touch, seen from the read side ----
 test('board and next list the same after a refused write as before it', () => {
   put(CARD_REL, card({ variant: 'dup' }))

@@ -4,7 +4,7 @@ title: repair the async atomicWrite twin and record the umask-fallback decision
 column: todo
 status: tasked
 created: 2026-11-06T07:58:02+0100
-updated: 2026-11-06T07:58:02+0100
+updated: 2026-11-06T08:02:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,10 +31,11 @@ The async twin `atomicWrite` in src/lib/pillar/edit.ts (~line 455) carries the i
 
 ## Done when
 
-- [ ] async atomicWrite uses the same shape as the repaired atomicWriteSync (random temp, wx, EEXIST-only retry, 0o600 open + fchmod, close-once, rename, unlink-only-when-created)
+- [ ] async atomicWrite uses the same shape as the repaired atomicWriteSync (random temp, wx, EEXIST-only retry, 0o600 open + fchmod, close-once, rename, unlink-only-when-created); the 0o644-exact umask-blind created-target fallback recorded above for the sync writer is accepted FOR THE TWIN TOO — do not invent a different fallback (e.g. 0o666 & ~umask)
 - [ ] its callers are inventoried; every caller still passes its arguments unchanged
 - [ ] the edit.ts comment "keep that semantics" is corrected to say existence semantics kept, mode semantics changed (0o644 exact, umask-blind, accepted)
 - [ ] contract tests mirroring tests/atomic-write-sync-contract.test.mjs exist for the async twin and pass
+- [ ] raw tsc is byte-identical to the 27-diagnostic baseline (sorted-diff of error lines against reports_dev/plugin-release-audit/tsc-20261106-run.log), no new diagnostics in edit.ts
 
 ## Approval log
 
