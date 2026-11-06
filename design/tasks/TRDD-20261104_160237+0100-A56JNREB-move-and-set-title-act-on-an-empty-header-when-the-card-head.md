@@ -4,7 +4,7 @@ title: move and set title act on an empty header when the card header does not p
 column: dev
 status: tasked
 created: 2026-11-04T16:02:37+0100
-updated: 2026-11-06T08:41:19+0100
+updated: 2026-11-06T08:43:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -66,3 +66,4 @@ Evidence 2026-11-06 (lean-worker measurement, unmeasured box resolved): (1) no c
 Tick-review advisories (2026-11-06, accepted): (a) the ---js fence shape has ONE refusal test (test 72, 'refused before anything runs') rather than the per-verb loop. What is MEASURED: a fence card is refused before dispatch for the verb paths test 72 exercises. That ALL write verbs share one front-of-pipeline guard is recorded as INFERENCE, not measured coverage. Disposition: BEFORE the card leaves dev, the exemption is grounded by a code read of the dispatch path that cites the shared guard's file:line in this card as the artifact — absent that artifact, the fence shape gets its per-verb refusal loop (tracked here, not as a new box); the title-colon variant work is independent and does not gate this; (b) GAP OPEN: the box's named example is 'title: a: b' but the matrix exercises 'zz-colon: a: b' — title is load-bearing (rename + H1 sync) and a colon inside a real title: value is untested. A small follow-up adds a title-colon variant; the box tick stands under the box's own words but this gap is recorded before the card leaves dev.
 - [ ] (from tick-review advisory a) the ---js per-verb exemption is grounded by a code read of the dispatch path whose artifact cites the shared guard's file:line IN THIS CARD — or, absent that artifact, the fence shape gets its per-verb refusal loop
 - [ ] (from tick-review advisory b) a title-colon variant (a colon inside a real title: value, exercising the rename + H1 sync path) is in the test matrix — dev-exit requires all boxes ticked
+Commit reconciliation (2026-11-06): fa1e499 carries ONLY the updated: bump — its subject wrongly says 'box the two advisory exit conditions' (a refused append slipped through because the chain tested tail's exit code, not trddgrep's); b3d88a0 is the commit that actually adds the two boxes. No history rewrite; this note is the corrective.
