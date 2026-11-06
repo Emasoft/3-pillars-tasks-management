@@ -4,7 +4,7 @@ title: move and set title act on an empty header when the card header does not p
 column: dev
 status: tasked
 created: 2026-11-04T16:02:37+0100
-updated: 2026-11-06T08:38:55+0100
+updated: 2026-11-06T08:40:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
