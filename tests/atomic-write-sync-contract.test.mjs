@@ -50,3 +50,65 @@ test("rejects a missing destination parent", () => withWriter((dir, atomicWriteS
   assert.throws(() => atomicWriteSync(file, "new"), { code: "ENOENT" })
   assert.equal(fs.existsSync(file), false)
 }))
+
+// T1 — the pid-sentinel discriminator: a stale `${target}.tmp.<other-pid>` file that a
+// colliding process left behind must SURVIVE this write (the old catch-path unlinkSync
+// deleted exactly such a file), and the new write must leave no `.tmp-` residue of its own.
+test("leaves a stale pid-shaped temp of another process alone", () => withWriter(async (dir, atomicWriteSync) => {
+  const { spawn } = await import("node:child_process")
+  const file = path.join(dir, "document")
+  fs.writeFileSync(file, "old")
+  const bundlePath = path.join(dir, "edit.mjs")
+  const childScript = path.join(dir, "child.mjs")
+  fs.writeFileSync(childScript, [
+    "const mod = await import(process.argv[2]);",
+    "const chunks = [];",
+    "process.stdin.on('data', c => chunks.push(c));",
+    "process.stdin.on('end', () => {",
+    "  mod.atomicWriteSync(process.argv[3], 'new content');",
+    "  process.stdout.write('done');",
+    "  process.exit(0);",
+    "});",
+  ].join("\n"))
+  const child = spawn(process.execPath, [childScript, pathToFileURL(bundlePath).href, file], {
+    stdio: ["pipe", "pipe", "pipe"],
+  })
+  try {
+    // The sentinel imitates another live writer's in-flight temp, named the OLD way.
+    const sentinel = `${file}.tmp.${child.pid}`
+    fs.writeFileSync(sentinel, "SENTINEL")
+    child.stdin.write("go")
+    child.stdin.end()
+    const [code, stdout, stderr] = await new Promise((resolve) => {
+      let out = "", err = ""
+      child.stdout.on("data", c => { out += c })
+      child.stderr.on("data", c => { err += c })
+      child.on("close", (c) => resolve([c, out, err]))
+    })
+    assert.equal(code, 0, `child exited ${code}: ${stderr}`)
+    assert.match(stdout, /done/)
+    assert.equal(fs.readFileSync(file, "utf8"), "new content")
+    assert.equal(fs.readFileSync(sentinel, "utf8"), "SENTINEL")
+    assert.deepEqual(fs.readdirSync(dir).filter(n => n.startsWith("document.tmp-")), [])
+  } finally {
+    if (child.exitCode === null && !child.killed) child.kill()
+  }
+}))
+
+// T2 — a directory-shaped target must fail with a platform-tolerant errno and leave no
+// temp residue in the parent (the temp this call created sits in dirname(target)).
+test("fails on a directory-shaped target without residue", { skip: process.platform === "win32" }, () => withWriter((dir, atomicWriteSync) => {
+  const sub = path.join(dir, "subdir")
+  fs.mkdirSync(sub)
+  assert.throws(() => atomicWriteSync(sub, "x"), (err) =>
+    ["EISDIR", "ENOTDIR", "EPERM"].includes(err.code))
+  assert.deepEqual(fs.readdirSync(dir).filter(n => n.startsWith("subdir.tmp-")), [])
+  assert.ok(fs.statSync(sub).isDirectory())
+}))
+
+// T3 — an absent target is CREATED (the old semantics this repair preserves).
+test("creates a missing target", () => withWriter((dir, atomicWriteSync) => {
+  const file = path.join(dir, "fresh")
+  atomicWriteSync(file, "seed")
+  assert.equal(fs.readFileSync(file, "utf8"), "seed")
+}))
