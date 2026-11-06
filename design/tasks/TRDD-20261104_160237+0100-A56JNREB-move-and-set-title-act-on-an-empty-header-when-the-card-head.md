@@ -4,7 +4,7 @@ title: move and set title act on an empty header when the card header does not p
 column: dev
 status: tasked
 created: 2026-11-04T16:02:37+0100
-updated: 2026-11-06T08:16:41+0100
+updated: 2026-11-06T08:31:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -48,7 +48,7 @@ healthy twin s2 with --approver user (scratch corpus /tmp/3p-dataloss-repro, tim
 - [x] regression: no archive from an empty header (s3)
 - [x] fix is measured on each broken-header variant (dry-run and real); it is refused too if it rewrites or drops any header line
 - [x] check-box, the archive verb itself, and set blocked-by [] on a blocked card are covered
-- [ ] a card with no closing ---, no frontmatter at all, a ---js fence, and a colon inside a value (title: a: b) are in the test matrix
+- [x] a card with no closing ---, no frontmatter at all, a ---js fence, and a colon inside a value (title: a: b) are in the test matrix
 - [x] a refused verb writes no index entry (board and next unchanged)
 - [ ] exit 2 also covers this refusal: recorded in the janitor contract (sent 2026-11-04)
 - Done-when evidence (reported by the orchestrator 2026-11-04; not re-run by the card-update worker): write-verbs-parse-error passes 104 of 104 on Node 22 and on Node 26.
