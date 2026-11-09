@@ -4,7 +4,7 @@ title: Record the K-to-TRDD id map in reports/kanbangrep
 column: todo
 status: tasked
 created: 2026-11-09T23:14:43+0100
-updated: 2026-11-09T23:15:52+0100
+updated: 2026-11-09T23:21:04+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -22,7 +22,7 @@ labels: [kanbangrep, kgrep-p]
 
 Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kanbangrep-plan-rev3.md), section 9, card P06, eht derived: Record the K-to-TRDD id map in reports/kanbangrep.
 ## Done when
-- [ ] Record the K-to-TRDD id map in reports/kanbangrep
+- [x] Record the K-to-TRDD id map in reports/kanbangrep
 
 ## Approval log
 
