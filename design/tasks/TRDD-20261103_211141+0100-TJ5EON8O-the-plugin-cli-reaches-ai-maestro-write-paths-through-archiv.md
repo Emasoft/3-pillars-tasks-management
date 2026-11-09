@@ -4,7 +4,7 @@ title: the plugin CLI reaches ai-maestro write paths through archive under AID_A
 column: todo
 status: tasked
 created: 2026-11-03T21:11:41+0100
-updated: 2026-11-05T03:42:13+0100
+updated: 2026-11-09T11:04:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: user
 task-type: refactor
@@ -16,6 +16,7 @@ approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T21:11:41+0100
 unblock-when: []
+implementation-commits: [a5cecdd, 8f7728d]
 ---
 
 # the plugin CLI reaches ai-maestro write paths through archive under AID_AUTH
@@ -24,7 +25,7 @@ unblock-when: []
 
 ## Done when
 - [x] a decision (remove the path, or keep it read-only) recorded with the USER or supervisor
-- [ ] then no plugin verb writes under ~/.aimaestro, proved by a fake-HOME test that seeds a registry row and an AID_AUTH
+- [x] then no plugin verb writes under ~/.aimaestro, proved by a fake-HOME test that seeds a registry row and an AID_AUTH
 
 ## Approval log
 
@@ -42,3 +43,4 @@ unblock-when: []
 - Remove, decided by this session under the USER /goal of 2026-11-04 (the USER may veto): archive by an ai-maestro agent (AID_AUTH set) is refused with exit 2 and a message that the ai-maestro server enforces its own authority; then only the modules the build metafile and the tests show unused after the cut are removed (candidates: agent-registry, governance, team-registry, host-keys, argon2 and what only they import).
 - Decision box ticked on the line above; the fake-HOME test box stays open until the cut lands.
 - Audit item 7(d) (2026-11-04): editTrdd (guarded; called only by test 86 in this repo) and the no-selector batch mode of fixCorpus. Either remove them or document their HTTP caller.
+- 2026-11-09 LANDED (a5cecdd, 8f7728d). The refusal now runs before withTrddLock; the in-lock decideTrddVerb branch is gone. MEASURED, not read: before the cut a REFUSED archive under a resolvable AID_AUTH wrote governance.json, governance.ledger.json and a fresh Ed25519 pair host-keys/{public,private}.hex into a fake HOME, then refused — the old check sat past those writes. After: bundle inputs trddgrep 139 -> 81, prrdgrep/specgrep 65 unchanged, the harness stack gone from all three, session-secret.ts the sole survivor (trdd-identity.ts needs it to validate the token). Proved by tests/no-aimaestro-writes.test.mjs (refusal + byte-identical $HOME/.aimaestro, a control that archives with AID_AUTH unset, and a sweep of new/set/append/check-box/move/fix) and tests/bundle-no-aimaestro-stack.test.mjs (re-bundles from source each run). npm test 585/585, typecheck exit 0 (27 baseline). Consequence found by measurement: unsetting AID_AUTH alone still exits 2 on a host with a harness but no PRRD project-id, so the refusal names --approver user as well.
