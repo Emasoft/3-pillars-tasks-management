@@ -38,7 +38,6 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
   mod
 ));
-var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
 // src/lib/pillar/stdio.ts
 var stdio_exports = {};
@@ -2916,11 +2915,11 @@ var require_dumper = __commonJS({
     function generateNextLine(state, level) {
       return "\n" + common.repeat(" ", state.indent * level);
     }
-    function testImplicitResolving(state, str3) {
+    function testImplicitResolving(state, str2) {
       var index, length, type;
       for (index = 0, length = state.implicitTypes.length; index < length; index += 1) {
         type = state.implicitTypes[index];
-        if (type.resolve(str3)) {
+        if (type.resolve(str2)) {
           return true;
         }
       }
@@ -3408,11 +3407,11 @@ var require_engines = __commonJS({
 var require_strip_bom_string = __commonJS({
   "node_modules/strip-bom-string/index.js"(exports2, module2) {
     "use strict";
-    module2.exports = function(str3) {
-      if (typeof str3 === "string" && str3.charAt(0) === "\uFEFF") {
-        return str3.slice(1);
+    module2.exports = function(str2) {
+      if (typeof str2 === "string" && str2.charAt(0) === "\uFEFF") {
+        return str2.slice(1);
       }
-      return str3;
+      return str2;
     };
   }
 });
@@ -3450,9 +3449,9 @@ var require_utils = __commonJS({
     exports2.arrayify = function(val) {
       return val ? Array.isArray(val) ? val : [val] : [];
     };
-    exports2.startsWith = function(str3, substr, len) {
+    exports2.startsWith = function(str2, substr, len) {
       if (typeof len !== "number") len = substr.length;
-      return str3.slice(0, len) === substr;
+      return str2.slice(0, len) === substr;
     };
   }
 });
@@ -3531,7 +3530,7 @@ var require_stringify = __commonJS({
           }
         }
       }
-      const str3 = file.content;
+      const str2 = file.content;
       const opts = defaults(options2);
       if (data == null) {
         if (!opts.data) return file;
@@ -3543,22 +3542,22 @@ var require_stringify = __commonJS({
         throw new TypeError('expected "' + language + '.stringify" to be a function');
       }
       data = Object.assign({}, file.data, data);
-      const open2 = opts.delimiters[0];
+      const open3 = opts.delimiters[0];
       const close = opts.delimiters[1];
       const matter2 = engine.stringify(data, options2).trim();
       let buf = "";
       if (matter2 !== "{}") {
-        buf = newline(open2) + newline(matter2) + newline(close);
+        buf = newline(open3) + newline(matter2) + newline(close);
       }
       if (typeof file.excerpt === "string" && file.excerpt !== "") {
-        if (str3.indexOf(file.excerpt.trim()) === -1) {
+        if (str2.indexOf(file.excerpt.trim()) === -1) {
           buf += newline(file.excerpt) + newline(close);
         }
       }
-      return buf + newline(str3);
+      return buf + newline(str2);
     };
-    function newline(str3) {
-      return str3.slice(-1) !== "\n" ? str3 + "\n" : str3;
+    function newline(str2) {
+      return str2.slice(-1) !== "\n" ? str2 + "\n" : str2;
     }
   }
 });
@@ -3576,11 +3575,11 @@ var require_excerpt = __commonJS({
       if (typeof opts.excerpt === "function") {
         return opts.excerpt(file, opts);
       }
-      const sep2 = file.data.excerpt_separator || opts.excerpt_separator;
-      if (sep2 == null && (opts.excerpt === false || opts.excerpt == null)) {
+      const sep = file.data.excerpt_separator || opts.excerpt_separator;
+      if (sep == null && (opts.excerpt === false || opts.excerpt == null)) {
         return file;
       }
-      const delimiter = typeof opts.excerpt === "string" ? opts.excerpt : sep2 || opts.delimiters[0];
+      const delimiter = typeof opts.excerpt === "string" ? opts.excerpt : sep || opts.delimiters[0];
       const idx = file.content.indexOf(delimiter);
       if (idx !== -1) {
         file.excerpt = file.content.slice(0, idx);
@@ -3630,13 +3629,13 @@ var require_parse = __commonJS({
     "use strict";
     var getEngine = require_engine();
     var defaults = require_defaults();
-    module2.exports = function(language, str3, options2) {
+    module2.exports = function(language, str2, options2) {
       const opts = defaults(options2);
       const engine = getEngine(language, opts);
       if (typeof engine.parse !== "function") {
         throw new TypeError('expected "' + language + '.parse" to be a function');
       }
-      return engine.parse(str3, opts);
+      return engine.parse(str2, opts);
     };
   }
 });
@@ -3645,7 +3644,7 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/gray-matter/index.js"(exports2, module2) {
     "use strict";
-    var fs29 = __require("fs");
+    var fs20 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
@@ -3672,32 +3671,32 @@ var require_gray_matter = __commonJS({
     }
     function parseMatter(file, options2) {
       const opts = defaults(options2);
-      const open2 = opts.delimiters[0];
+      const open3 = opts.delimiters[0];
       const close = "\n" + opts.delimiters[1];
-      let str3 = file.content;
+      let str2 = file.content;
       if (opts.language) {
         file.language = opts.language;
       }
-      const openLen = open2.length;
-      if (!utils.startsWith(str3, open2, openLen)) {
+      const openLen = open3.length;
+      if (!utils.startsWith(str2, open3, openLen)) {
         excerpt(file, opts);
         return file;
       }
-      if (str3.charAt(openLen) === open2.slice(-1)) {
+      if (str2.charAt(openLen) === open3.slice(-1)) {
         return file;
       }
-      str3 = str3.slice(openLen);
-      const len = str3.length;
-      const language = matter2.language(str3, opts);
+      str2 = str2.slice(openLen);
+      const len = str2.length;
+      const language = matter2.language(str2, opts);
       if (language.name) {
         file.language = language.name;
-        str3 = str3.slice(language.raw.length);
+        str2 = str2.slice(language.raw.length);
       }
-      let closeIndex = str3.indexOf(close);
+      let closeIndex = str2.indexOf(close);
       if (closeIndex === -1) {
         closeIndex = len;
       }
-      file.matter = str3.slice(0, closeIndex);
+      file.matter = str2.slice(0, closeIndex);
       const block = file.matter.replace(/^\s*#[^\n]+/gm, "").trim();
       if (block === "") {
         file.isEmpty = true;
@@ -3709,7 +3708,7 @@ var require_gray_matter = __commonJS({
       if (closeIndex === len) {
         file.content = "";
       } else {
-        file.content = str3.slice(closeIndex + close.length);
+        file.content = str2.slice(closeIndex + close.length);
         if (file.content[0] === "\r") {
           file.content = file.content.slice(1);
         }
@@ -3729,21 +3728,21 @@ var require_gray_matter = __commonJS({
       return stringify(file, data, options2);
     };
     matter2.read = function(filepath, options2) {
-      const str3 = fs29.readFileSync(filepath, "utf8");
-      const file = matter2(str3, options2);
+      const str2 = fs20.readFileSync(filepath, "utf8");
+      const file = matter2(str2, options2);
       file.path = filepath;
       return file;
     };
-    matter2.test = function(str3, options2) {
-      return utils.startsWith(str3, defaults(options2).delimiters[0]);
+    matter2.test = function(str2, options2) {
+      return utils.startsWith(str2, defaults(options2).delimiters[0]);
     };
-    matter2.language = function(str3, options2) {
+    matter2.language = function(str2, options2) {
       const opts = defaults(options2);
-      const open2 = opts.delimiters[0];
-      if (matter2.test(str3)) {
-        str3 = str3.slice(open2.length);
+      const open3 = opts.delimiters[0];
+      if (matter2.test(str2)) {
+        str2 = str2.slice(open3.length);
       }
-      const language = str3.slice(0, str3.search(/\r?\n/));
+      const language = str2.slice(0, str2.search(/\r?\n/));
       return {
         raw: language,
         name: language ? language.trim() : ""
@@ -4686,11 +4685,11 @@ import { existsSync } from "fs";
 import { readFile, writeFile, rename, mkdir, rm, open, readdir, unlink, stat } from "fs/promises";
 import { AsyncLocalStorage } from "async_hooks";
 import { join, basename, dirname } from "path";
-async function readJson(path33) {
-  if (!existsSync(path33)) return { ok: false, reason: "missing" };
+async function readJson(path20) {
+  if (!existsSync(path20)) return { ok: false, reason: "missing" };
   let parsed;
   try {
-    parsed = JSON.parse(await readFile(path33, "utf-8"));
+    parsed = JSON.parse(await readFile(path20, "utf-8"));
   } catch (err) {
     return { ok: false, reason: "unreadable", error: err instanceof Error ? err.message : String(err) };
   }
@@ -4699,23 +4698,6 @@ async function readJson(path33) {
       ok: false,
       reason: "unreadable",
       error: `parses as ${Array.isArray(parsed) ? "an array" : parsed === null ? "null" : typeof parsed}, not a JSON object`
-    };
-  }
-  return { ok: true, data: parsed };
-}
-async function readJsonArray(path33) {
-  if (!existsSync(path33)) return { ok: false, reason: "missing" };
-  let parsed;
-  try {
-    parsed = JSON.parse(await readFile(path33, "utf-8"));
-  } catch (err) {
-    return { ok: false, reason: "unreadable", error: err instanceof Error ? err.message : String(err) };
-  }
-  if (!Array.isArray(parsed)) {
-    return {
-      ok: false,
-      reason: "unreadable",
-      error: `parses as ${parsed === null ? "null" : typeof parsed}, not a JSON array`
     };
   }
   return { ok: true, data: parsed };
@@ -4757,8 +4739,8 @@ async function acquireLock(filePath, opts = {}) {
   }
 }
 async function withJsonLock(filePath, fn, opts = {}) {
-  const held2 = heldLocks.getStore();
-  if (held2?.has(filePath)) return fn();
+  const held = heldLocks.getStore();
+  if (held?.has(filePath)) return fn();
   const prev = inProcessQueue.get(filePath) ?? Promise.resolve();
   let release;
   const mine = new Promise((r) => {
@@ -4770,7 +4752,7 @@ async function withJsonLock(filePath, fn, opts = {}) {
     });
     const unlock = await acquireLock(filePath, opts);
     try {
-      const nextHeld = new Set(held2 ?? []);
+      const nextHeld = new Set(held ?? []);
       nextHeld.add(filePath);
       return await heldLocks.run(nextHeld, fn);
     } finally {
@@ -4781,8 +4763,8 @@ async function withJsonLock(filePath, fn, opts = {}) {
     if (inProcessQueue.get(filePath) === mine) inProcessQueue.delete(filePath);
   }
 }
-async function fsyncWrite(path33, raw) {
-  const fh = await open(path33, "w", 384);
+async function fsyncWrite(path20, raw) {
+  const fh = await open(path20, "w", 384);
   try {
     await fh.writeFile(raw, "utf-8");
     await fh.sync();
@@ -4790,29 +4772,29 @@ async function fsyncWrite(path33, raw) {
     await fh.close();
   }
 }
-function parseOrRefuse(path33, raw) {
+function parseOrRefuse(path20, raw) {
   let parsed;
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    throw new UnreadableTargetError(path33, err instanceof Error ? err.message : String(err));
+    throw new UnreadableTargetError(path20, err instanceof Error ? err.message : String(err));
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new UnreadableTargetError(
-      path33,
+      path20,
       `parses as ${Array.isArray(parsed) ? "an array" : parsed === null ? "null" : typeof parsed}, not a JSON object`
     );
   }
   return parsed;
 }
-async function keepBackup(path33, raw) {
+async function keepBackup(path20, raw) {
   const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "").replace("T", "_").slice(0, 15);
-  const backup = `${path33}.aim-bak-${stamp}-${process.pid}-${String(++_atomicWriteCounter).padStart(6, "0")}`;
+  const backup = `${path20}.aim-bak-${stamp}-${process.pid}-${String(++_atomicWriteCounter).padStart(6, "0")}`;
   try {
     const tmp = `${backup}.tmp`;
     await fsyncWrite(tmp, raw);
     await rename(tmp, backup);
-    const dir = dirname(path33), prefix = `${basename(path33)}.aim-bak-`;
+    const dir = dirname(path20), prefix = `${basename(path20)}.aim-bak-`;
     const mine = (await readdir(dir)).filter((f) => f.startsWith(prefix)).sort();
     for (const old of mine.slice(0, Math.max(0, mine.length - BACKUP_KEEP))) {
       try {
@@ -4825,26 +4807,26 @@ async function keepBackup(path33, raw) {
     return null;
   }
 }
-async function updateJson(path33, mutator, opts = {}) {
+async function updateJson(path20, mutator, opts = {}) {
   const maxRetries = Math.max(0, opts.retries ?? 3);
   let readFailures = 0;
   let staleFailures = 0;
   let attempt = 0;
-  return withJsonLock(path33, async () => {
+  return withJsonLock(path20, async () => {
     for (; ; ) {
       attempt++;
       let rawBefore = null;
       try {
-        rawBefore = await readFile(path33, "utf-8");
+        rawBefore = await readFile(path20, "utf-8");
       } catch (err) {
         if (err?.code !== "ENOENT") throw err;
         if (!opts.createIfMissing) {
-          throw new Error(`${path33} does not exist (pass { createIfMissing: true } to allow creation)`);
+          throw new Error(`${path20} does not exist (pass { createIfMissing: true } to allow creation)`);
         }
       }
       let baseData;
       try {
-        baseData = rawBefore === null ? {} : parseOrRefuse(path33, rawBefore);
+        baseData = rawBefore === null ? {} : parseOrRefuse(path20, rawBefore);
       } catch (err) {
         if (!(err instanceof UnreadableTargetError)) throw err;
         readFailures++;
@@ -4856,7 +4838,7 @@ async function updateJson(path33, mutator, opts = {}) {
       const ret = await mutator(data);
       if (ret !== void 0) {
         throw new TypeError(
-          `updateJson(${path33}): the mutator RETURNED a value. It must MUTATE the object it is given and return nothing \u2014 a returned object is silently discarded, and rebuilding one is the minimal-object shape that wipes configs.`
+          `updateJson(${path20}): the mutator RETURNED a value. It must MUTATE the object it is given and return nothing \u2014 a returned object is silently discarded, and rebuilding one is the minimal-object shape that wipes configs.`
         );
       }
       const serialized = JSON.stringify(data, null, 2) + "\n";
@@ -4865,31 +4847,31 @@ async function updateJson(path33, mutator, opts = {}) {
       }
       if (!opts.allowKeyLoss && rawBefore !== null) {
         const lost = Object.keys(baseData).filter((k) => !(k in data));
-        if (lost.length > 0) throw new KeyLossRefused(path33, lost);
+        if (lost.length > 0) throw new KeyLossRefused(path20, lost);
       }
-      const backupPath = rawBefore !== null ? await keepBackup(path33, rawBefore) : null;
-      const tmp = `${path33}.tmp.${process.pid}.${++_atomicWriteCounter}`;
+      const backupPath = rawBefore !== null ? await keepBackup(path20, rawBefore) : null;
+      const tmp = `${path20}.tmp.${process.pid}.${++_atomicWriteCounter}`;
       try {
         await fsyncWrite(tmp, serialized);
-        const rawNow = await readFile(path33, "utf-8").catch(() => null);
+        const rawNow = await readFile(path20, "utf-8").catch(() => null);
         if (rawNow !== rawBefore) {
           await rm(tmp, { force: true });
           staleFailures++;
-          if (staleFailures > maxRetries) throw new ConcurrentModificationError(path33, staleFailures);
+          if (staleFailures > maxRetries) throw new ConcurrentModificationError(path20, staleFailures);
           await new Promise((r) => setTimeout(r, 200 * staleFailures));
           continue;
         }
-        await rename(tmp, path33);
+        await rename(tmp, path20);
       } catch (err) {
         await rm(tmp, { force: true }).catch(() => {
         });
         throw err;
       }
-      const after = await readJson(path33);
+      const after = await readJson(path20);
       const auditOk = after.ok && JSON.stringify(after.data) === JSON.stringify(data);
       if (!auditOk) {
         console.warn(
-          `[json-io] POST-COMMIT AUDIT MISMATCH on ${path33} \u2014 the file does not match what we just wrote. NOT rolling back: the most likely cause is a non-participating writer (the claude CLI takes no lock of ours) whose change would be destroyed by a restore. Backup: ${backupPath ?? "(none)"}`
+          `[json-io] POST-COMMIT AUDIT MISMATCH on ${path20} \u2014 the file does not match what we just wrote. NOT rolling back: the most likely cause is a non-participating writer (the claude CLI takes no lock of ours) whose change would be destroyed by a restore. Backup: ${backupPath ?? "(none)"}`
         );
       }
       return { changed: true, backupPath, attempts: attempt, auditOk };
@@ -4900,9 +4882,9 @@ var UnreadableTargetError, _atomicWriteCounter, STALE_LOCK_MS, LOCK_MAX_WAIT_MS,
 var init_json_io = __esm({
   "src/lib/json-io.ts"() {
     UnreadableTargetError = class extends Error {
-      constructor(path33, cause) {
-        super(`${path33} exists but does not parse (${cause}); refusing to overwrite it \u2014 the state is UNKNOWN, not absent`);
-        this.path = path33;
+      constructor(path20, cause) {
+        super(`${path20} exists but does not parse (${cause}); refusing to overwrite it \u2014 the state is UNKNOWN, not absent`);
+        this.path = path20;
         this.cause = cause;
         this.name = "UnreadableTargetError";
       }
@@ -4915,17 +4897,17 @@ var init_json_io = __esm({
     inProcessQueue = /* @__PURE__ */ new Map();
     heldLocks = new AsyncLocalStorage();
     ConcurrentModificationError = class extends Error {
-      constructor(path33, attempts) {
-        super(`${path33} kept changing underneath us across ${attempts} attempts \u2014 giving up rather than clobbering a writer we do not control`);
-        this.path = path33;
+      constructor(path20, attempts) {
+        super(`${path20} kept changing underneath us across ${attempts} attempts \u2014 giving up rather than clobbering a writer we do not control`);
+        this.path = path20;
         this.attempts = attempts;
         this.name = "ConcurrentModificationError";
       }
     };
     KeyLossRefused = class extends Error {
-      constructor(path33, lost) {
-        super(`refusing to write ${path33}: the mutation drops top-level keys ${JSON.stringify(lost)} \u2014 pass { allowKeyLoss: true } if that is genuinely intended`);
-        this.path = path33;
+      constructor(path20, lost) {
+        super(`refusing to write ${path20}: the mutation drops top-level keys ${JSON.stringify(lost)} \u2014 pass { allowKeyLoss: true } if that is genuinely intended`);
+        this.path = path20;
         this.lost = lost;
         this.name = "KeyLossRefused";
       }
@@ -4935,7 +4917,8 @@ var init_json_io = __esm({
 
 // src/lib/pillar/edit.ts
 import fsSync from "fs";
-import { readFile as readFile2, writeFile as writeFile2, rename as rename2, unlink as unlink2, stat as stat2, chmod } from "fs/promises";
+import cryptoSync from "crypto";
+import { readFile as readFile2, rename as rename2, unlink as unlink2, stat as stat2, open as open2 } from "fs/promises";
 import { basename as basename2, join as join2 } from "path";
 function documentLockKey(corpusRoot, kind, id) {
   return join2(corpusRoot, `.${kind}-lock-${id}`);
@@ -5085,39 +5068,83 @@ async function insertLines(filePath, plan, opts = {}) {
   );
 }
 async function atomicWrite(filePath, content) {
-  const tmp = `${filePath}.tmp.${process.pid}`;
-  let mode;
+  let mode = 420;
   try {
     mode = (await stat2(filePath)).mode & 4095;
   } catch {
-    mode = void 0;
   }
+  let tmp = "";
+  let fd = null;
+  let created = false;
   try {
-    await writeFile2(tmp, content, "utf-8");
-    if (mode !== void 0) await chmod(tmp, mode);
+    for (; ; ) {
+      tmp = `${filePath}.tmp-${cryptoSync.randomBytes(8).toString("hex")}`;
+      try {
+        fd = await open2(tmp, "wx", 384);
+        created = true;
+        break;
+      } catch (err) {
+        if (err.code !== "EEXIST") throw err;
+      }
+    }
+    await fd.chmod(mode);
+    await fd.writeFile(content, "utf-8");
+    await fd.close();
+    fd = null;
     await rename2(tmp, filePath);
   } catch (err) {
-    await unlink2(tmp).catch(() => {
-    });
+    if (fd !== null) {
+      try {
+        await fd.close();
+      } catch {
+      }
+    }
+    if (created) {
+      try {
+        await unlink2(tmp);
+      } catch {
+      }
+    }
     throw err;
   }
 }
 function atomicWriteSync(filePath, content) {
-  const tmp = `${filePath}.tmp.${process.pid}`;
-  let mode;
+  let mode = 420;
   try {
     mode = fsSync.statSync(filePath).mode & 4095;
   } catch {
-    mode = void 0;
   }
+  let tmp = "";
+  let fd = -1;
+  let created = false;
   try {
-    fsSync.writeFileSync(tmp, content, "utf-8");
-    if (mode !== void 0) fsSync.chmodSync(tmp, mode);
+    for (; ; ) {
+      tmp = `${filePath}.tmp-${cryptoSync.randomBytes(8).toString("hex")}`;
+      try {
+        fd = fsSync.openSync(tmp, "wx", 384);
+        created = true;
+        break;
+      } catch (err) {
+        if (err.code !== "EEXIST") throw err;
+      }
+    }
+    fsSync.fchmodSync(fd, mode);
+    fsSync.writeFileSync(fd, content, "utf-8");
+    fsSync.closeSync(fd);
+    fd = -1;
     fsSync.renameSync(tmp, filePath);
   } catch (err) {
-    try {
-      fsSync.unlinkSync(tmp);
-    } catch {
+    if (fd !== -1) {
+      try {
+        fsSync.closeSync(fd);
+      } catch {
+      }
+    }
+    if (created) {
+      try {
+        fsSync.unlinkSync(tmp);
+      } catch {
+      }
     }
     throw err;
   }
@@ -5127,15 +5154,15 @@ var init_edit = __esm({
   "src/lib/pillar/edit.ts"() {
     init_json_io();
     StaleDocumentError = class extends Error {
-      constructor(path33, line, expected, actual, comparand = "text") {
+      constructor(path20, line, expected, actual, comparand = "text") {
         super(
           `The content of the TRDD/PRRD/SPEC file changed since your command was enqueued. Please reread the file first.
-  file: ${path33}` + (comparand === "blank" ? `
+  file: ${path20}` + (comparand === "blank" ? `
   line ${line} expected to be BLANK` : `
   line ${line} expected to contain: ${JSON.stringify(expected)}`) + `
   line ${line} actually reads:      ${actual === void 0 ? "<past end of file>" : JSON.stringify(actual)}`
         );
-        this.path = path33;
+        this.path = path20;
         this.line = line;
         this.expected = expected;
         this.actual = actual;
@@ -5341,8 +5368,8 @@ function checkTrddInvariants(nodes, designDir2) {
     }
     const archived = n.zone === "archived";
     if (COMPLETION_CLAIMING_COLUMNS.has(n.column)) {
-      const open2 = openFlockChildren(n, refOf);
-      if (open2.length) v.push({ kind: "falseComplete", id: n.id, detail: `column=${n.column} with open children: ${open2}` });
+      const open3 = openFlockChildren(n, refOf);
+      if (open3.length) v.push({ kind: "falseComplete", id: n.id, detail: `column=${n.column} with open children: ${open3}` });
     }
     if (n.blockedBy.length || n.externalBlockers.length || n.decisionBlockers.length) {
       const allBlockers = [...n.blockedBy, ...n.externalBlockers, ...n.decisionBlockers];
@@ -5392,24 +5419,24 @@ function findOrderCycles(nodes) {
   const out = [];
   for (const start of nodes) {
     if (state.get(start.id)) continue;
-    const path33 = [];
+    const path20 = [];
     const stack = [{ id: start.id, next: 0 }];
     state.set(start.id, "open");
-    path33.push(start.id);
+    path20.push(start.id);
     while (stack.length) {
       const top = stack[stack.length - 1];
       const edges = waitsOn(top.id);
       if (top.next >= edges.length) {
         state.set(top.id, "done");
         stack.pop();
-        path33.pop();
+        path20.pop();
         continue;
       }
       const nxt = edges[top.next++];
       const s = state.get(nxt);
       if (s === "done") continue;
       if (s === "open") {
-        const ring = path33.slice(path33.indexOf(nxt));
+        const ring = path20.slice(path20.indexOf(nxt));
         const min = ring.indexOf([...ring].sort()[0]);
         const rot = [...ring.slice(min), ...ring.slice(0, min)];
         const key = rot.join(">");
@@ -5424,7 +5451,7 @@ function findOrderCycles(nodes) {
         continue;
       }
       state.set(nxt, "open");
-      path33.push(nxt);
+      path20.push(nxt);
       stack.push({ id: nxt, next: 0 });
     }
   }
@@ -5756,9 +5783,9 @@ function appendToSection(content, marker, logLine, opts) {
     if (!create) {
       throw new SectionNotFoundError(marker, existingSectionHeadings(content));
     }
-    const sep2 = content.endsWith("\n") ? "" : "\n";
+    const sep = content.endsWith("\n") ? "" : "\n";
     const canonicalMarker = marker.startsWith("## ") ? marker : `## ${marker}`;
-    return `${content}${sep2}
+    return `${content}${sep}
 ${canonicalMarker}
 
 ${logLine}
@@ -6124,9 +6151,9 @@ async function completionGateRefusal(designDir2, trdd, column) {
       const child = findTrdd(designDir2, c);
       return child ? toGraphNode2(child) : null;
     });
-    const open2 = openFlockChildren2(parent, childOf);
-    if (open2.length > 0) {
-      return `${trdd.id} has open npt/eht children: ${open2.join(", ")} \u2014 moving it to '${column}' would claim a completion its flock has not reached (a parent cannot reach complete until every child is terminal). Finish or close the children first, or record the successor with superseded-by / supersedes`;
+    const open3 = openFlockChildren2(parent, childOf);
+    if (open3.length > 0) {
+      return `${trdd.id} has open npt/eht children: ${open3.join(", ")} \u2014 moving it to '${column}' would claim a completion its flock has not reached (a parent cannot reach complete until every child is terminal). Finish or close the children first, or record the successor with superseded-by / supersedes`;
     }
     const missing = missingFlockChildren2(parent, childOf);
     const resolved = missing.map((ref) => ({ ref, card: findTrddAcrossRoots(designDir2, ref) }));
@@ -7454,7 +7481,7 @@ column: ${fallbackColumn}`);
           if (!/^status:/m.test(fmText)) {
             const line = `status: ${statusForZone(c.zone)}`;
             const fmNext = /^trdd-id:/m.test(fmText) ? fmText.replace(/^(trdd-id:.*)$/m, `$1
-${line}`) : fmText.replace(/^---\r?\n/, (open2) => `${open2}${line}
+${line}`) : fmText.replace(/^---\r?\n/, (open3) => `${open3}${line}
 `);
             if (fmNext !== fmText) {
               text = fmNext + text.slice(fmEnd);
@@ -8639,7 +8666,7 @@ function syncIndex(db, root, kind) {
 }
 function syncWithin(db, root, kind) {
   const files = kind.zones.flatMap(
-    (zone) => listDocuments(root, kind, zone).map((path33) => ({ path: path33, zone }))
+    (zone) => listDocuments(root, kind, zone).map((path20) => ({ path: path20, zone }))
   );
   const zoneOf = new Map(files.map((f) => [f.path, f.zone]));
   const live = identifyFiles(
@@ -8653,14 +8680,14 @@ function syncWithin(db, root, kind) {
   const delta = diffIdentities(indexed, live);
   const toRead = [...delta.added, ...delta.changed];
   const pending = [];
-  for (const path33 of toRead) {
-    const zone = zoneOf.get(path33) ?? "";
-    const doc = readDocument(path33, kind, zone);
+  for (const path20 of toRead) {
+    const zone = zoneOf.get(path20) ?? "";
+    const doc = readDocument(path20, kind, zone);
     if (!doc) continue;
     const row = {
-      path: path33,
+      path: path20,
       zone,
-      identity: live.get(path33).id,
+      identity: live.get(path20).id,
       records: [],
       edges: []
     };
@@ -8695,14 +8722,14 @@ function syncWithin(db, root, kind) {
   const insFile = db.prepare(`INSERT INTO files VALUES (?, ?, ?, ?, ?)`);
   const insRecord = db.prepare(`INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?)`);
   const insEdge = db.prepare(`INSERT INTO edges VALUES (?, ?, ?, ?, ?, ?)`);
-  const evict = (path33) => {
-    delRecords.run(path33);
-    delEdges.run(path33);
-    delFts.run(path33);
-    delFiles.run(path33);
+  const evict = (path20) => {
+    delRecords.run(path20);
+    delEdges.run(path20);
+    delFts.run(path20);
+    delFiles.run(path20);
   };
   const now = Date.now();
-  for (const path33 of delta.removed) evict(path33);
+  for (const path20 of delta.removed) evict(path20);
   for (const row of pending) {
     evict(row.path);
     insFile.run(row.path, kind.name, row.zone, row.identity, now);
@@ -9085,8 +9112,8 @@ function ensureLocalIgnored(projectRoot, prrdPath, steps, warnings) {
     return;
   }
   const before = fs13.existsSync(gitignore) ? fs13.readFileSync(gitignore, "utf8") : "";
-  const sep2 = before === "" || before.endsWith("\n") ? "" : "\n";
-  fs13.appendFileSync(gitignore, `${sep2}${LOCAL_SCOPE_IGNORE_PATTERN}
+  const sep = before === "" || before.endsWith("\n") ? "" : "\n";
+  fs13.appendFileSync(gitignore, `${sep}${LOCAL_SCOPE_IGNORE_PATTERN}
 `);
   if (!isIgnored(projectRoot, rel)) {
     throw new Error(`init refused: appended ${LOCAL_SCOPE_IGNORE_PATTERN} to ${gitignore} but git still does not ignore ${rel}`);
@@ -9693,16 +9720,16 @@ function noPrrdHint(missing, rule) {
 }
 function fencedLineMask(lines) {
   const mask = [];
-  let open2 = null;
+  let open3 = null;
   for (const l of lines) {
     const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
-    if (open2 === null) {
-      if (m && !(m[1][0] === "`" && m[2].includes("`"))) open2 = { ch: m[1][0], len: m[1].length };
-      mask.push(open2 !== null);
+    if (open3 === null) {
+      if (m && !(m[1][0] === "`" && m[2].includes("`"))) open3 = { ch: m[1][0], len: m[1].length };
+      mask.push(open3 !== null);
       continue;
     }
     mask.push(true);
-    if (m && m[1][0] === open2.ch && m[1].length >= open2.len && m[2].trim() === "") open2 = null;
+    if (m && m[1][0] === open3.ch && m[1].length >= open3.len && m[2].trim() === "") open3 = null;
   }
   return mask;
 }
@@ -10429,9 +10456,9 @@ function readProjectId(designDir2) {
   }
   const bom = String.fromCharCode(65279);
   while (text.startsWith(bom)) text = text.slice(bom.length);
-  const open2 = /^---[ \t]*\r?\n/.exec(text);
-  if (!open2) return { why: `no project-id: ${prrd} has no frontmatter` };
-  const body = text.slice(open2[0].length);
+  const open3 = /^---[ \t]*\r?\n/.exec(text);
+  if (!open3) return { why: `no project-id: ${prrd} has no frontmatter` };
+  const body = text.slice(open3[0].length);
   const close = /^---[ \t]*$/m.exec(body);
   if (!close) return { why: `no project-id: ${prrd} frontmatter is unterminated` };
   const fm = body.slice(0, close.index);
@@ -10592,5713 +10619,9 @@ var init_trdd_archivable_states = __esm({
   }
 });
 
-// node_modules/fast-json-patch/commonjs/helpers.js
-var require_helpers = __commonJS({
-  "node_modules/fast-json-patch/commonjs/helpers.js"(exports2) {
-    var __extends = exports2 && exports2.__extends || /* @__PURE__ */ (function() {
-      var extendStatics = function(d, b) {
-        extendStatics = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(d2, b2) {
-          d2.__proto__ = b2;
-        } || function(d2, b2) {
-          for (var p in b2) if (b2.hasOwnProperty(p)) d2[p] = b2[p];
-        };
-        return extendStatics(d, b);
-      };
-      return function(d, b) {
-        extendStatics(d, b);
-        function __() {
-          this.constructor = d;
-        }
-        d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
-      };
-    })();
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    var _hasOwnProperty = Object.prototype.hasOwnProperty;
-    function hasOwnProperty(obj, key) {
-      return _hasOwnProperty.call(obj, key);
-    }
-    exports2.hasOwnProperty = hasOwnProperty;
-    function _objectKeys(obj) {
-      if (Array.isArray(obj)) {
-        var keys_1 = new Array(obj.length);
-        for (var k = 0; k < keys_1.length; k++) {
-          keys_1[k] = "" + k;
-        }
-        return keys_1;
-      }
-      if (Object.keys) {
-        return Object.keys(obj);
-      }
-      var keys = [];
-      for (var i in obj) {
-        if (hasOwnProperty(obj, i)) {
-          keys.push(i);
-        }
-      }
-      return keys;
-    }
-    exports2._objectKeys = _objectKeys;
-    function _deepClone(obj) {
-      switch (typeof obj) {
-        case "object":
-          return JSON.parse(JSON.stringify(obj));
-        //Faster than ES5 clone - http://jsperf.com/deep-cloning-of-objects/5
-        case "undefined":
-          return null;
-        //this is how JSON.stringify behaves for array items
-        default:
-          return obj;
-      }
-    }
-    exports2._deepClone = _deepClone;
-    function isInteger(str3) {
-      var i = 0;
-      var len = str3.length;
-      var charCode;
-      while (i < len) {
-        charCode = str3.charCodeAt(i);
-        if (charCode >= 48 && charCode <= 57) {
-          i++;
-          continue;
-        }
-        return false;
-      }
-      return true;
-    }
-    exports2.isInteger = isInteger;
-    function escapePathComponent(path33) {
-      if (path33.indexOf("/") === -1 && path33.indexOf("~") === -1)
-        return path33;
-      return path33.replace(/~/g, "~0").replace(/\//g, "~1");
-    }
-    exports2.escapePathComponent = escapePathComponent;
-    function unescapePathComponent(path33) {
-      return path33.replace(/~1/g, "/").replace(/~0/g, "~");
-    }
-    exports2.unescapePathComponent = unescapePathComponent;
-    function _getPathRecursive(root, obj) {
-      var found2;
-      for (var key in root) {
-        if (hasOwnProperty(root, key)) {
-          if (root[key] === obj) {
-            return escapePathComponent(key) + "/";
-          } else if (typeof root[key] === "object") {
-            found2 = _getPathRecursive(root[key], obj);
-            if (found2 != "") {
-              return escapePathComponent(key) + "/" + found2;
-            }
-          }
-        }
-      }
-      return "";
-    }
-    exports2._getPathRecursive = _getPathRecursive;
-    function getPath(root, obj) {
-      if (root === obj) {
-        return "/";
-      }
-      var path33 = _getPathRecursive(root, obj);
-      if (path33 === "") {
-        throw new Error("Object not found in root");
-      }
-      return "/" + path33;
-    }
-    exports2.getPath = getPath;
-    function hasUndefined(obj) {
-      if (obj === void 0) {
-        return true;
-      }
-      if (obj) {
-        if (Array.isArray(obj)) {
-          for (var i_1 = 0, len = obj.length; i_1 < len; i_1++) {
-            if (hasUndefined(obj[i_1])) {
-              return true;
-            }
-          }
-        } else if (typeof obj === "object") {
-          var objKeys = _objectKeys(obj);
-          var objKeysLength = objKeys.length;
-          for (var i = 0; i < objKeysLength; i++) {
-            if (hasUndefined(obj[objKeys[i]])) {
-              return true;
-            }
-          }
-        }
-      }
-      return false;
-    }
-    exports2.hasUndefined = hasUndefined;
-    function patchErrorMessageFormatter(message, args) {
-      var messageParts = [message];
-      for (var key in args) {
-        var value = typeof args[key] === "object" ? JSON.stringify(args[key], null, 2) : args[key];
-        if (typeof value !== "undefined") {
-          messageParts.push(key + ": " + value);
-        }
-      }
-      return messageParts.join("\n");
-    }
-    var PatchError = (
-      /** @class */
-      (function(_super) {
-        __extends(PatchError2, _super);
-        function PatchError2(message, name, index, operation, tree) {
-          var _newTarget = this.constructor;
-          var _this = _super.call(this, patchErrorMessageFormatter(message, { name, index, operation, tree })) || this;
-          _this.name = name;
-          _this.index = index;
-          _this.operation = operation;
-          _this.tree = tree;
-          Object.setPrototypeOf(_this, _newTarget.prototype);
-          _this.message = patchErrorMessageFormatter(message, { name, index, operation, tree });
-          return _this;
-        }
-        return PatchError2;
-      })(Error)
-    );
-    exports2.PatchError = PatchError;
-  }
-});
-
-// node_modules/fast-json-patch/commonjs/core.js
-var require_core2 = __commonJS({
-  "node_modules/fast-json-patch/commonjs/core.js"(exports2) {
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    var helpers_js_1 = require_helpers();
-    exports2.JsonPatchError = helpers_js_1.PatchError;
-    exports2.deepClone = helpers_js_1._deepClone;
-    var objOps = {
-      add: function(obj, key, document) {
-        obj[key] = this.value;
-        return { newDocument: document };
-      },
-      remove: function(obj, key, document) {
-        var removed = obj[key];
-        delete obj[key];
-        return { newDocument: document, removed };
-      },
-      replace: function(obj, key, document) {
-        var removed = obj[key];
-        obj[key] = this.value;
-        return { newDocument: document, removed };
-      },
-      move: function(obj, key, document) {
-        var removed = getValueByPointer(document, this.path);
-        if (removed) {
-          removed = helpers_js_1._deepClone(removed);
-        }
-        var originalValue = applyOperation(document, { op: "remove", path: this.from }).removed;
-        applyOperation(document, { op: "add", path: this.path, value: originalValue });
-        return { newDocument: document, removed };
-      },
-      copy: function(obj, key, document) {
-        var valueToCopy = getValueByPointer(document, this.from);
-        applyOperation(document, { op: "add", path: this.path, value: helpers_js_1._deepClone(valueToCopy) });
-        return { newDocument: document };
-      },
-      test: function(obj, key, document) {
-        return { newDocument: document, test: _areEquals(obj[key], this.value) };
-      },
-      _get: function(obj, key, document) {
-        this.value = obj[key];
-        return { newDocument: document };
-      }
-    };
-    var arrOps = {
-      add: function(arr, i, document) {
-        if (helpers_js_1.isInteger(i)) {
-          arr.splice(i, 0, this.value);
-        } else {
-          arr[i] = this.value;
-        }
-        return { newDocument: document, index: i };
-      },
-      remove: function(arr, i, document) {
-        var removedList = arr.splice(i, 1);
-        return { newDocument: document, removed: removedList[0] };
-      },
-      replace: function(arr, i, document) {
-        var removed = arr[i];
-        arr[i] = this.value;
-        return { newDocument: document, removed };
-      },
-      move: objOps.move,
-      copy: objOps.copy,
-      test: objOps.test,
-      _get: objOps._get
-    };
-    function getValueByPointer(document, pointer) {
-      if (pointer == "") {
-        return document;
-      }
-      var getOriginalDestination = { op: "_get", path: pointer };
-      applyOperation(document, getOriginalDestination);
-      return getOriginalDestination.value;
-    }
-    exports2.getValueByPointer = getValueByPointer;
-    function applyOperation(document, operation, validateOperation, mutateDocument, banPrototypeModifications, index) {
-      if (validateOperation === void 0) {
-        validateOperation = false;
-      }
-      if (mutateDocument === void 0) {
-        mutateDocument = true;
-      }
-      if (banPrototypeModifications === void 0) {
-        banPrototypeModifications = true;
-      }
-      if (index === void 0) {
-        index = 0;
-      }
-      if (validateOperation) {
-        if (typeof validateOperation == "function") {
-          validateOperation(operation, 0, document, operation.path);
-        } else {
-          validator(operation, 0);
-        }
-      }
-      if (operation.path === "") {
-        var returnValue = { newDocument: document };
-        if (operation.op === "add") {
-          returnValue.newDocument = operation.value;
-          return returnValue;
-        } else if (operation.op === "replace") {
-          returnValue.newDocument = operation.value;
-          returnValue.removed = document;
-          return returnValue;
-        } else if (operation.op === "move" || operation.op === "copy") {
-          returnValue.newDocument = getValueByPointer(document, operation.from);
-          if (operation.op === "move") {
-            returnValue.removed = document;
-          }
-          return returnValue;
-        } else if (operation.op === "test") {
-          returnValue.test = _areEquals(document, operation.value);
-          if (returnValue.test === false) {
-            throw new exports2.JsonPatchError("Test operation failed", "TEST_OPERATION_FAILED", index, operation, document);
-          }
-          returnValue.newDocument = document;
-          return returnValue;
-        } else if (operation.op === "remove") {
-          returnValue.removed = document;
-          returnValue.newDocument = null;
-          return returnValue;
-        } else if (operation.op === "_get") {
-          operation.value = document;
-          return returnValue;
-        } else {
-          if (validateOperation) {
-            throw new exports2.JsonPatchError("Operation `op` property is not one of operations defined in RFC-6902", "OPERATION_OP_INVALID", index, operation, document);
-          } else {
-            return returnValue;
-          }
-        }
-      } else {
-        if (!mutateDocument) {
-          document = helpers_js_1._deepClone(document);
-        }
-        var path33 = operation.path || "";
-        var keys = path33.split("/");
-        var obj = document;
-        var t = 1;
-        var len = keys.length;
-        var existingPathFragment = void 0;
-        var key = void 0;
-        var validateFunction = void 0;
-        if (typeof validateOperation == "function") {
-          validateFunction = validateOperation;
-        } else {
-          validateFunction = validator;
-        }
-        while (true) {
-          key = keys[t];
-          if (key && key.indexOf("~") != -1) {
-            key = helpers_js_1.unescapePathComponent(key);
-          }
-          if (banPrototypeModifications && (key == "__proto__" || key == "prototype" && t > 0 && keys[t - 1] == "constructor")) {
-            throw new TypeError("JSON-Patch: modifying `__proto__` or `constructor/prototype` prop is banned for security reasons, if this was on purpose, please set `banPrototypeModifications` flag false and pass it to this function. More info in fast-json-patch README");
-          }
-          if (validateOperation) {
-            if (existingPathFragment === void 0) {
-              if (obj[key] === void 0) {
-                existingPathFragment = keys.slice(0, t).join("/");
-              } else if (t == len - 1) {
-                existingPathFragment = operation.path;
-              }
-              if (existingPathFragment !== void 0) {
-                validateFunction(operation, 0, document, existingPathFragment);
-              }
-            }
-          }
-          t++;
-          if (Array.isArray(obj)) {
-            if (key === "-") {
-              key = obj.length;
-            } else {
-              if (validateOperation && !helpers_js_1.isInteger(key)) {
-                throw new exports2.JsonPatchError("Expected an unsigned base-10 integer value, making the new referenced value the array element with the zero-based index", "OPERATION_PATH_ILLEGAL_ARRAY_INDEX", index, operation, document);
-              } else if (helpers_js_1.isInteger(key)) {
-                key = ~~key;
-              }
-            }
-            if (t >= len) {
-              if (validateOperation && operation.op === "add" && key > obj.length) {
-                throw new exports2.JsonPatchError("The specified index MUST NOT be greater than the number of elements in the array", "OPERATION_VALUE_OUT_OF_BOUNDS", index, operation, document);
-              }
-              var returnValue = arrOps[operation.op].call(operation, obj, key, document);
-              if (returnValue.test === false) {
-                throw new exports2.JsonPatchError("Test operation failed", "TEST_OPERATION_FAILED", index, operation, document);
-              }
-              return returnValue;
-            }
-          } else {
-            if (t >= len) {
-              var returnValue = objOps[operation.op].call(operation, obj, key, document);
-              if (returnValue.test === false) {
-                throw new exports2.JsonPatchError("Test operation failed", "TEST_OPERATION_FAILED", index, operation, document);
-              }
-              return returnValue;
-            }
-          }
-          obj = obj[key];
-          if (validateOperation && t < len && (!obj || typeof obj !== "object")) {
-            throw new exports2.JsonPatchError("Cannot perform operation at the desired path", "OPERATION_PATH_UNRESOLVABLE", index, operation, document);
-          }
-        }
-      }
-    }
-    exports2.applyOperation = applyOperation;
-    function applyPatch(document, patch, validateOperation, mutateDocument, banPrototypeModifications) {
-      if (mutateDocument === void 0) {
-        mutateDocument = true;
-      }
-      if (banPrototypeModifications === void 0) {
-        banPrototypeModifications = true;
-      }
-      if (validateOperation) {
-        if (!Array.isArray(patch)) {
-          throw new exports2.JsonPatchError("Patch sequence must be an array", "SEQUENCE_NOT_AN_ARRAY");
-        }
-      }
-      if (!mutateDocument) {
-        document = helpers_js_1._deepClone(document);
-      }
-      var results = new Array(patch.length);
-      for (var i = 0, length_1 = patch.length; i < length_1; i++) {
-        results[i] = applyOperation(document, patch[i], validateOperation, true, banPrototypeModifications, i);
-        document = results[i].newDocument;
-      }
-      results.newDocument = document;
-      return results;
-    }
-    exports2.applyPatch = applyPatch;
-    function applyReducer(document, operation, index) {
-      var operationResult = applyOperation(document, operation);
-      if (operationResult.test === false) {
-        throw new exports2.JsonPatchError("Test operation failed", "TEST_OPERATION_FAILED", index, operation, document);
-      }
-      return operationResult.newDocument;
-    }
-    exports2.applyReducer = applyReducer;
-    function validator(operation, index, document, existingPathFragment) {
-      if (typeof operation !== "object" || operation === null || Array.isArray(operation)) {
-        throw new exports2.JsonPatchError("Operation is not an object", "OPERATION_NOT_AN_OBJECT", index, operation, document);
-      } else if (!objOps[operation.op]) {
-        throw new exports2.JsonPatchError("Operation `op` property is not one of operations defined in RFC-6902", "OPERATION_OP_INVALID", index, operation, document);
-      } else if (typeof operation.path !== "string") {
-        throw new exports2.JsonPatchError("Operation `path` property is not a string", "OPERATION_PATH_INVALID", index, operation, document);
-      } else if (operation.path.indexOf("/") !== 0 && operation.path.length > 0) {
-        throw new exports2.JsonPatchError('Operation `path` property must start with "/"', "OPERATION_PATH_INVALID", index, operation, document);
-      } else if ((operation.op === "move" || operation.op === "copy") && typeof operation.from !== "string") {
-        throw new exports2.JsonPatchError("Operation `from` property is not present (applicable in `move` and `copy` operations)", "OPERATION_FROM_REQUIRED", index, operation, document);
-      } else if ((operation.op === "add" || operation.op === "replace" || operation.op === "test") && operation.value === void 0) {
-        throw new exports2.JsonPatchError("Operation `value` property is not present (applicable in `add`, `replace` and `test` operations)", "OPERATION_VALUE_REQUIRED", index, operation, document);
-      } else if ((operation.op === "add" || operation.op === "replace" || operation.op === "test") && helpers_js_1.hasUndefined(operation.value)) {
-        throw new exports2.JsonPatchError("Operation `value` property is not present (applicable in `add`, `replace` and `test` operations)", "OPERATION_VALUE_CANNOT_CONTAIN_UNDEFINED", index, operation, document);
-      } else if (document) {
-        if (operation.op == "add") {
-          var pathLen = operation.path.split("/").length;
-          var existingPathLen = existingPathFragment.split("/").length;
-          if (pathLen !== existingPathLen + 1 && pathLen !== existingPathLen) {
-            throw new exports2.JsonPatchError("Cannot perform an `add` operation at the desired path", "OPERATION_PATH_CANNOT_ADD", index, operation, document);
-          }
-        } else if (operation.op === "replace" || operation.op === "remove" || operation.op === "_get") {
-          if (operation.path !== existingPathFragment) {
-            throw new exports2.JsonPatchError("Cannot perform the operation at a path that does not exist", "OPERATION_PATH_UNRESOLVABLE", index, operation, document);
-          }
-        } else if (operation.op === "move" || operation.op === "copy") {
-          var existingValue = { op: "_get", path: operation.from, value: void 0 };
-          var error = validate2([existingValue], document);
-          if (error && error.name === "OPERATION_PATH_UNRESOLVABLE") {
-            throw new exports2.JsonPatchError("Cannot perform the operation from a path that does not exist", "OPERATION_FROM_UNRESOLVABLE", index, operation, document);
-          }
-        }
-      }
-    }
-    exports2.validator = validator;
-    function validate2(sequence, document, externalValidator) {
-      try {
-        if (!Array.isArray(sequence)) {
-          throw new exports2.JsonPatchError("Patch sequence must be an array", "SEQUENCE_NOT_AN_ARRAY");
-        }
-        if (document) {
-          applyPatch(helpers_js_1._deepClone(document), helpers_js_1._deepClone(sequence), externalValidator || true);
-        } else {
-          externalValidator = externalValidator || validator;
-          for (var i = 0; i < sequence.length; i++) {
-            externalValidator(sequence[i], i, document, void 0);
-          }
-        }
-      } catch (e) {
-        if (e instanceof exports2.JsonPatchError) {
-          return e;
-        } else {
-          throw e;
-        }
-      }
-    }
-    exports2.validate = validate2;
-    function _areEquals(a, b) {
-      if (a === b)
-        return true;
-      if (a && b && typeof a == "object" && typeof b == "object") {
-        var arrA = Array.isArray(a), arrB = Array.isArray(b), i, length, key;
-        if (arrA && arrB) {
-          length = a.length;
-          if (length != b.length)
-            return false;
-          for (i = length; i-- !== 0; )
-            if (!_areEquals(a[i], b[i]))
-              return false;
-          return true;
-        }
-        if (arrA != arrB)
-          return false;
-        var keys = Object.keys(a);
-        length = keys.length;
-        if (length !== Object.keys(b).length)
-          return false;
-        for (i = length; i-- !== 0; )
-          if (!b.hasOwnProperty(keys[i]))
-            return false;
-        for (i = length; i-- !== 0; ) {
-          key = keys[i];
-          if (!_areEquals(a[key], b[key]))
-            return false;
-        }
-        return true;
-      }
-      return a !== a && b !== b;
-    }
-    exports2._areEquals = _areEquals;
-  }
-});
-
-// node_modules/fast-json-patch/commonjs/duplex.js
-var require_duplex = __commonJS({
-  "node_modules/fast-json-patch/commonjs/duplex.js"(exports2) {
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    var helpers_js_1 = require_helpers();
-    var core_js_1 = require_core2();
-    var beforeDict = /* @__PURE__ */ new WeakMap();
-    var Mirror = (
-      /** @class */
-      /* @__PURE__ */ (function() {
-        function Mirror2(obj) {
-          this.observers = /* @__PURE__ */ new Map();
-          this.obj = obj;
-        }
-        return Mirror2;
-      })()
-    );
-    var ObserverInfo = (
-      /** @class */
-      /* @__PURE__ */ (function() {
-        function ObserverInfo2(callback, observer) {
-          this.callback = callback;
-          this.observer = observer;
-        }
-        return ObserverInfo2;
-      })()
-    );
-    function getMirror(obj) {
-      return beforeDict.get(obj);
-    }
-    function getObserverFromMirror(mirror, callback) {
-      return mirror.observers.get(callback);
-    }
-    function removeObserverFromMirror(mirror, observer) {
-      mirror.observers.delete(observer.callback);
-    }
-    function unobserve(root, observer) {
-      observer.unobserve();
-    }
-    exports2.unobserve = unobserve;
-    function observe(obj, callback) {
-      var patches = [];
-      var observer;
-      var mirror = getMirror(obj);
-      if (!mirror) {
-        mirror = new Mirror(obj);
-        beforeDict.set(obj, mirror);
-      } else {
-        var observerInfo = getObserverFromMirror(mirror, callback);
-        observer = observerInfo && observerInfo.observer;
-      }
-      if (observer) {
-        return observer;
-      }
-      observer = {};
-      mirror.value = helpers_js_1._deepClone(obj);
-      if (callback) {
-        observer.callback = callback;
-        observer.next = null;
-        var dirtyCheck = function() {
-          generate(observer);
-        };
-        var fastCheck = function() {
-          clearTimeout(observer.next);
-          observer.next = setTimeout(dirtyCheck);
-        };
-        if (typeof window !== "undefined") {
-          window.addEventListener("mouseup", fastCheck);
-          window.addEventListener("keyup", fastCheck);
-          window.addEventListener("mousedown", fastCheck);
-          window.addEventListener("keydown", fastCheck);
-          window.addEventListener("change", fastCheck);
-        }
-      }
-      observer.patches = patches;
-      observer.object = obj;
-      observer.unobserve = function() {
-        generate(observer);
-        clearTimeout(observer.next);
-        removeObserverFromMirror(mirror, observer);
-        if (typeof window !== "undefined") {
-          window.removeEventListener("mouseup", fastCheck);
-          window.removeEventListener("keyup", fastCheck);
-          window.removeEventListener("mousedown", fastCheck);
-          window.removeEventListener("keydown", fastCheck);
-          window.removeEventListener("change", fastCheck);
-        }
-      };
-      mirror.observers.set(callback, new ObserverInfo(callback, observer));
-      return observer;
-    }
-    exports2.observe = observe;
-    function generate(observer, invertible) {
-      if (invertible === void 0) {
-        invertible = false;
-      }
-      var mirror = beforeDict.get(observer.object);
-      _generate(mirror.value, observer.object, observer.patches, "", invertible);
-      if (observer.patches.length) {
-        core_js_1.applyPatch(mirror.value, observer.patches);
-      }
-      var temp = observer.patches;
-      if (temp.length > 0) {
-        observer.patches = [];
-        if (observer.callback) {
-          observer.callback(temp);
-        }
-      }
-      return temp;
-    }
-    exports2.generate = generate;
-    function _generate(mirror, obj, patches, path33, invertible) {
-      if (obj === mirror) {
-        return;
-      }
-      if (typeof obj.toJSON === "function") {
-        obj = obj.toJSON();
-      }
-      var newKeys = helpers_js_1._objectKeys(obj);
-      var oldKeys = helpers_js_1._objectKeys(mirror);
-      var changed = false;
-      var deleted = false;
-      for (var t = oldKeys.length - 1; t >= 0; t--) {
-        var key = oldKeys[t];
-        var oldVal = mirror[key];
-        if (helpers_js_1.hasOwnProperty(obj, key) && !(obj[key] === void 0 && oldVal !== void 0 && Array.isArray(obj) === false)) {
-          var newVal = obj[key];
-          if (typeof oldVal == "object" && oldVal != null && typeof newVal == "object" && newVal != null && Array.isArray(oldVal) === Array.isArray(newVal)) {
-            _generate(oldVal, newVal, patches, path33 + "/" + helpers_js_1.escapePathComponent(key), invertible);
-          } else {
-            if (oldVal !== newVal) {
-              changed = true;
-              if (invertible) {
-                patches.push({ op: "test", path: path33 + "/" + helpers_js_1.escapePathComponent(key), value: helpers_js_1._deepClone(oldVal) });
-              }
-              patches.push({ op: "replace", path: path33 + "/" + helpers_js_1.escapePathComponent(key), value: helpers_js_1._deepClone(newVal) });
-            }
-          }
-        } else if (Array.isArray(mirror) === Array.isArray(obj)) {
-          if (invertible) {
-            patches.push({ op: "test", path: path33 + "/" + helpers_js_1.escapePathComponent(key), value: helpers_js_1._deepClone(oldVal) });
-          }
-          patches.push({ op: "remove", path: path33 + "/" + helpers_js_1.escapePathComponent(key) });
-          deleted = true;
-        } else {
-          if (invertible) {
-            patches.push({ op: "test", path: path33, value: mirror });
-          }
-          patches.push({ op: "replace", path: path33, value: obj });
-          changed = true;
-        }
-      }
-      if (!deleted && newKeys.length == oldKeys.length) {
-        return;
-      }
-      for (var t = 0; t < newKeys.length; t++) {
-        var key = newKeys[t];
-        if (!helpers_js_1.hasOwnProperty(mirror, key) && obj[key] !== void 0) {
-          patches.push({ op: "add", path: path33 + "/" + helpers_js_1.escapePathComponent(key), value: helpers_js_1._deepClone(obj[key]) });
-        }
-      }
-    }
-    function compare(tree1, tree2, invertible) {
-      if (invertible === void 0) {
-        invertible = false;
-      }
-      var patches = [];
-      _generate(tree1, tree2, patches, "", invertible);
-      return patches;
-    }
-    exports2.compare = compare;
-  }
-});
-
-// node_modules/fast-json-patch/index.js
-var require_fast_json_patch = __commonJS({
-  "node_modules/fast-json-patch/index.js"(exports2) {
-    var core = require_core2();
-    Object.assign(exports2, core);
-    var duplex = require_duplex();
-    Object.assign(exports2, duplex);
-    var helpers = require_helpers();
-    exports2.JsonPatchError = helpers.PatchError;
-    exports2.deepClone = helpers._deepClone;
-    exports2.escapePathComponent = helpers.escapePathComponent;
-    exports2.unescapePathComponent = helpers.unescapePathComponent;
-  }
-});
-
-// node_modules/uuid/dist-node/stringify.js
-function unsafeStringify(arr, offset = 0) {
-  return (byteToHex[arr[offset + 0]] + byteToHex[arr[offset + 1]] + byteToHex[arr[offset + 2]] + byteToHex[arr[offset + 3]] + "-" + byteToHex[arr[offset + 4]] + byteToHex[arr[offset + 5]] + "-" + byteToHex[arr[offset + 6]] + byteToHex[arr[offset + 7]] + "-" + byteToHex[arr[offset + 8]] + byteToHex[arr[offset + 9]] + "-" + byteToHex[arr[offset + 10]] + byteToHex[arr[offset + 11]] + byteToHex[arr[offset + 12]] + byteToHex[arr[offset + 13]] + byteToHex[arr[offset + 14]] + byteToHex[arr[offset + 15]]).toLowerCase();
-}
-var byteToHex;
-var init_stringify = __esm({
-  "node_modules/uuid/dist-node/stringify.js"() {
-    byteToHex = [];
-    for (let i = 0; i < 256; ++i) {
-      byteToHex.push((i + 256).toString(16).slice(1));
-    }
-  }
-});
-
-// node_modules/uuid/dist-node/rng.js
-import { randomFillSync } from "node:crypto";
-function rng() {
-  if (poolPtr > rnds8Pool.length - 16) {
-    randomFillSync(rnds8Pool);
-    poolPtr = 0;
-  }
-  return rnds8Pool.slice(poolPtr, poolPtr += 16);
-}
-var rnds8Pool, poolPtr;
-var init_rng = __esm({
-  "node_modules/uuid/dist-node/rng.js"() {
-    rnds8Pool = new Uint8Array(256);
-    poolPtr = rnds8Pool.length;
-  }
-});
-
-// node_modules/uuid/dist-node/native.js
-import { randomUUID } from "node:crypto";
-var native_default;
-var init_native = __esm({
-  "node_modules/uuid/dist-node/native.js"() {
-    native_default = { randomUUID };
-  }
-});
-
-// node_modules/uuid/dist-node/v4.js
-function _v4(options2, buf, offset) {
-  options2 = options2 || {};
-  const rnds = options2.random ?? options2.rng?.() ?? rng();
-  if (rnds.length < 16) {
-    throw new Error("Random bytes length must be >= 16");
-  }
-  rnds[6] = rnds[6] & 15 | 64;
-  rnds[8] = rnds[8] & 63 | 128;
-  if (buf) {
-    offset = offset || 0;
-    if (offset < 0 || offset + 16 > buf.length) {
-      throw new RangeError(`UUID byte range ${offset}:${offset + 15} is out of buffer bounds`);
-    }
-    for (let i = 0; i < 16; ++i) {
-      buf[offset + i] = rnds[i];
-    }
-    return buf;
-  }
-  return unsafeStringify(rnds);
-}
-function v4(options2, buf, offset) {
-  if (native_default.randomUUID && !buf && !options2) {
-    return native_default.randomUUID();
-  }
-  return _v4(options2, buf, offset);
-}
-var v4_default;
-var init_v4 = __esm({
-  "node_modules/uuid/dist-node/v4.js"() {
-    init_native();
-    init_rng();
-    init_stringify();
-    v4_default = v4;
-  }
-});
-
-// node_modules/uuid/dist-node/index.js
-var init_dist_node = __esm({
-  "node_modules/uuid/dist-node/index.js"() {
-    init_v4();
-  }
-});
-
-// src/lib/file-lock.ts
-function acquireLock2(name, timeoutMs = DEFAULT_LOCK_TIMEOUT_MS) {
-  if (!held.has(name)) {
-    held.add(name);
-    return Promise.resolve(() => releaseLock(name));
-  }
-  return new Promise((resolve3, reject) => {
-    if (!locks.has(name)) {
-      locks.set(name, []);
-    }
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      const queue = locks.get(name);
-      if (queue) {
-        const idx = queue.indexOf(waiter);
-        if (idx !== -1) queue.splice(idx, 1);
-        if (queue.length === 0) locks.delete(name);
-      }
-      reject(new Error(`Lock '${name}' acquisition timed out after ${timeoutMs}ms`));
-    }, timeoutMs);
-    const waiter = () => {
-      if (timedOut) {
-        releaseLock(name);
-        return;
-      }
-      clearTimeout(timer);
-      resolve3(() => releaseLock(name));
-    };
-    locks.get(name).push(waiter);
-  });
-}
-function releaseLock(name) {
-  const queue = locks.get(name);
-  if (queue && queue.length > 0) {
-    const next = queue.shift();
-    if (queue.length === 0) {
-      locks.delete(name);
-    }
-    next();
-  } else {
-    held.delete(name);
-    locks.delete(name);
-  }
-}
-async function withLock(name, fn) {
-  const release = await acquireLock2(name);
-  try {
-    return await fn();
-  } finally {
-    release();
-  }
-}
-var locks, held, DEFAULT_LOCK_TIMEOUT_MS;
-var init_file_lock = __esm({
-  "src/lib/file-lock.ts"() {
-    locks = /* @__PURE__ */ new Map();
-    held = /* @__PURE__ */ new Set();
-    DEFAULT_LOCK_TIMEOUT_MS = 3e4;
-  }
-});
-
-// src/lib/hosts-config.ts
-var hosts_config_exports = {};
-__export(hosts_config_exports, {
-  addHost: () => addHost,
-  addHostAsync: () => addHostAsync,
-  adoptOrganization: () => adoptOrganization,
-  adoptOrganizationAsync: () => adoptOrganizationAsync,
-  clearHostsCache: () => clearHostsCache,
-  createExampleConfig: () => createExampleConfig,
-  deleteHost: () => deleteHost,
-  findExistingHostByIdentifiers: () => findExistingHostByIdentifiers,
-  findHostByAnyIdentifier: () => findHostByAnyIdentifier,
-  getHostById: () => getHostById,
-  getHosts: () => getHosts,
-  getLocalHost: () => getLocalHost,
-  getLocalIPs: () => getLocalIPs,
-  getOrganization: () => getOrganization,
-  getOrganizationInfo: () => getOrganizationInfo,
-  getPeerHosts: () => getPeerHosts,
-  getPreferredIP: () => getPreferredIP,
-  getRemoteHosts: () => getRemoteHosts,
-  getSelfAliases: () => getSelfAliases,
-  getSelfHost: () => getSelfHost,
-  getSelfHostId: () => getSelfHostId,
-  hasOrganization: () => hasOrganization,
-  isSelf: () => isSelf,
-  isValidOrganizationName: () => isValidOrganizationName,
-  loadHostsConfig: () => loadHostsConfig,
-  saveHosts: () => saveHosts,
-  saveHostsAsync: () => saveHostsAsync,
-  setOrganization: () => setOrganization,
-  setOrganizationAsync: () => setOrganizationAsync,
-  updateHost: () => updateHost
-});
+// src/scripts/trddgrep.mjs
 import fs19 from "fs";
 import path19 from "path";
-import os8 from "os";
-async function withLock2(fn) {
-  return withLock("hosts", fn);
-}
-function getSelfHostId() {
-  return os8.hostname().toLowerCase().replace(/\.local$/, "");
-}
-function getLocalIPs() {
-  const interfaces = os8.networkInterfaces();
-  const ips = [];
-  for (const [name, addrs] of Object.entries(interfaces)) {
-    if (!addrs) continue;
-    for (const addr of addrs) {
-      if (addr.internal) continue;
-      if (addr.family === "IPv4") {
-        ips.push({
-          ip: addr.address,
-          family: addr.family,
-          internal: addr.internal,
-          interface: name
-        });
-      }
-    }
-  }
-  return ips;
-}
-function getPreferredIP() {
-  const ips = getLocalIPs();
-  const tailscaleIP = ips.find((i) => i.ip.startsWith("100."));
-  if (tailscaleIP) return tailscaleIP.ip;
-  const lanIP = ips.find(
-    (i) => i.ip.startsWith("10.") || i.ip.startsWith("192.168.") || /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(i.ip)
-  );
-  if (lanIP) return lanIP.ip;
-  if (ips.length > 0) return ips[0].ip;
-  return null;
-}
-function getSelfAliases() {
-  const hostname = getSelfHostId();
-  const ips = getLocalIPs().map((i) => i.ip);
-  const aliases = /* @__PURE__ */ new Set([
-    hostname,
-    ...ips,
-    // Also include URL forms for matching
-    ...ips.map((ip) => `http://${ip}:23000`)
-  ]);
-  return Array.from(aliases);
-}
-function isSelf(hostId) {
-  if (!hostId) return false;
-  const selfId = getSelfHostId();
-  const hostIdLower = hostId.toLowerCase();
-  if (hostIdLower === selfId) return true;
-  if (hostId === "local") return true;
-  const selfIPs = getLocalIPs().map((i) => i.ip.toLowerCase());
-  if (selfIPs.includes(hostIdLower)) return true;
-  try {
-    const url = new URL(hostId);
-    const urlHost = url.hostname.toLowerCase();
-    if (urlHost === selfId || selfIPs.includes(urlHost)) return true;
-  } catch {
-  }
-  return false;
-}
-function getDefaultSelfHost() {
-  const hostname = getSelfHostId();
-  const preferredIP = getPreferredIP();
-  const aliases = getSelfAliases();
-  const url = preferredIP ? `http://${preferredIP}:23000` : `http://${hostname}:23000`;
-  return {
-    id: hostname,
-    name: hostname,
-    url,
-    aliases,
-    enabled: true,
-    description: "This machine"
-  };
-}
-function migrateHost(host) {
-  const selfId = getSelfHostId();
-  const { type: _deprecatedType, ...hostWithoutType } = host;
-  if (hostWithoutType.id === "local") {
-    return {
-      ...hostWithoutType,
-      id: selfId,
-      name: hostWithoutType.name || selfId
-    };
-  }
-  return {
-    ...hostWithoutType,
-    id: hostWithoutType.id.toLowerCase()
-  };
-}
-function loadHostsConfig() {
-  if (cachedHosts !== null) {
-    try {
-      if (fs19.existsSync(HOSTS_CONFIG_PATH)) {
-        const currentMtime = fs19.statSync(HOSTS_CONFIG_PATH).mtimeMs;
-        if (currentMtime !== cachedHostsMtimeMs) {
-          cachedHosts = null;
-        }
-      }
-    } catch {
-      cachedHosts = null;
-    }
-  }
-  if (cachedHosts !== null) {
-    return cachedHosts;
-  }
-  let hosts = [];
-  const envHosts = process.env[HOSTS_ENV_VAR];
-  if (envHosts) {
-    try {
-      const parsed = JSON.parse(envHosts);
-      hosts = validateHosts(parsed);
-      console.log(`[Hosts] Loaded ${hosts.length} host(s) from ${HOSTS_ENV_VAR}`);
-    } catch (error) {
-      console.error(`[Hosts] Failed to parse ${HOSTS_ENV_VAR}:`, error);
-    }
-  }
-  if (hosts.length === 0) {
-    try {
-      const fileContent = fs19.readFileSync(HOSTS_CONFIG_PATH, "utf-8");
-      const config = JSON.parse(fileContent);
-      hosts = validateHosts(config.hosts);
-      console.log(`[Hosts] Loaded ${hosts.length} host(s) from ${HOSTS_CONFIG_PATH}`);
-    } catch (error) {
-      const code = error instanceof Error && "code" in error ? error.code : void 0;
-      if (code === "ENOENT") {
-      } else {
-        throw new Error(
-          `[Hosts] Failed to load hosts config from ${HOSTS_CONFIG_PATH}: ${error instanceof Error ? error.message : error}`
-        );
-      }
-    }
-  }
-  if (hosts.length === 0) {
-    hosts = [getDefaultSelfHost()];
-    console.log("[Hosts] No configuration found, using self host only");
-  }
-  cachedHosts = hosts;
-  try {
-    if (fs19.existsSync(HOSTS_CONFIG_PATH)) {
-      cachedHostsMtimeMs = fs19.statSync(HOSTS_CONFIG_PATH).mtimeMs;
-    }
-  } catch {
-  }
-  return hosts;
-}
-function validateHosts(hosts) {
-  const migratedHosts = hosts.map(migrateHost);
-  const enabledHosts = migratedHosts.filter((host) => host.enabled !== false);
-  const validHosts = enabledHosts.filter((host) => {
-    if (!host.id || !host.name || !host.url) {
-      console.warn(`[Hosts] Skipping invalid host config:`, host);
-      return false;
-    }
-    return true;
-  });
-  const hasSelfHost = validHosts.some((host) => isSelf(host.id));
-  if (!hasSelfHost) {
-    validHosts.unshift(getDefaultSelfHost());
-    console.log("[Hosts] Added default self host");
-  }
-  return validHosts;
-}
-function getHosts() {
-  return loadHostsConfig();
-}
-function getHostById(hostId) {
-  const hosts = getHosts();
-  if (hostId === "local") {
-    return hosts.find((host) => isSelf(host.id));
-  }
-  return hosts.find((host) => host.id.toLowerCase() === hostId.toLowerCase());
-}
-function findHostByAnyIdentifier(identifier) {
-  if (!identifier) return void 0;
-  const hosts = getHosts();
-  const identifierLower = identifier.toLowerCase();
-  let identifierHost = identifierLower;
-  try {
-    const url = new URL(identifier);
-    identifierHost = url.hostname.toLowerCase();
-  } catch {
-  }
-  for (const host of hosts) {
-    if (host.id.toLowerCase() === identifierLower) return host;
-    if (host.id.toLowerCase() === identifierHost) return host;
-    if (host.url) {
-      try {
-        const hostUrl = new URL(host.url);
-        if (hostUrl.hostname.toLowerCase() === identifierHost) return host;
-      } catch {
-      }
-    }
-    if (host.aliases) {
-      for (const alias of host.aliases) {
-        const aliasLower = alias.toLowerCase();
-        if (aliasLower === identifierLower) return host;
-        if (aliasLower === identifierHost) return host;
-        try {
-          const aliasUrl = new URL(alias);
-          if (aliasUrl.hostname.toLowerCase() === identifierHost) return host;
-        } catch {
-        }
-      }
-    }
-  }
-  return void 0;
-}
-function findExistingHostByIdentifiers(identifiers) {
-  for (const identifier of identifiers) {
-    const existing = findHostByAnyIdentifier(identifier);
-    if (existing) return existing;
-  }
-  return void 0;
-}
-function getSelfHost() {
-  const hosts = getHosts();
-  const selfHost = hosts.find((host) => isSelf(host.id));
-  return selfHost || getDefaultSelfHost();
-}
-function getPeerHosts() {
-  const hosts = getHosts();
-  return hosts.filter((host) => !isSelf(host.id));
-}
-function getLocalHost() {
-  return getSelfHost();
-}
-function getRemoteHosts() {
-  return getPeerHosts();
-}
-function clearHostsCache() {
-  cachedHosts = null;
-}
-function createExampleConfig() {
-  const selfId = getSelfHostId();
-  const selfHost = getSelfHost();
-  return {
-    hosts: [
-      {
-        id: selfId,
-        name: selfId,
-        url: selfHost.url,
-        // NT-020: Removed deprecated 'type: local' field -- use isSelf(host.id) instead
-        enabled: true,
-        description: "This machine"
-      },
-      {
-        id: "mac-mini",
-        name: "Mac Mini",
-        url: "http://100.80.12.6:23000",
-        enabled: true,
-        tailscale: true,
-        tags: ["homelab", "development"],
-        description: "Mac Mini via Tailscale VPN"
-      },
-      {
-        id: "cloud-server-1",
-        name: "Cloud Server 1",
-        url: "http://100.123.45.67:23000",
-        enabled: false,
-        tailscale: true,
-        tags: ["cloud", "production"],
-        description: "Cloud server for production workloads"
-      }
-    ]
-  };
-}
-function saveHosts(hosts) {
-  try {
-    const configDir = path19.dirname(HOSTS_CONFIG_PATH);
-    if (!fs19.existsSync(configDir)) {
-      fs19.mkdirSync(configDir, { recursive: true });
-    }
-    let existing = { hosts: [] };
-    if (fs19.existsSync(HOSTS_CONFIG_PATH)) {
-      try {
-        existing = JSON.parse(fs19.readFileSync(HOSTS_CONFIG_PATH, "utf-8"));
-      } catch {
-        console.warn("[Hosts] Could not parse existing hosts.json, preserving only hosts array");
-      }
-    }
-    const config = { ...existing, hosts };
-    const tmpFile = `${HOSTS_CONFIG_PATH}.tmp.${process.pid}`;
-    fs19.writeFileSync(tmpFile, JSON.stringify(config, null, 2), "utf-8");
-    fs19.renameSync(tmpFile, HOSTS_CONFIG_PATH);
-    clearHostsCache();
-    return { success: true };
-  } catch (error) {
-    console.error("[Hosts] Failed to save hosts configuration:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to save configuration"
-    };
-  }
-}
-async function saveHostsAsync(hosts) {
-  return withLock2(() => saveHosts(hosts));
-}
-function extractHostFromUrl(url) {
-  try {
-    const parsed = new URL(url);
-    return parsed.hostname.toLowerCase();
-  } catch {
-    return null;
-  }
-}
-function isSameHost(host1, host2) {
-  if (host1.id.toLowerCase() === host2.id.toLowerCase()) return true;
-  if (host1.url && host2.url) {
-    const url1 = host1.url.toLowerCase();
-    const url2 = host2.url.toLowerCase();
-    if (url1 === url2) return true;
-    const ip1 = extractHostFromUrl(host1.url);
-    const ip2 = extractHostFromUrl(host2.url);
-    if (ip1 && ip2 && ip1 === ip2) return true;
-  }
-  const aliases1 = new Set((host1.aliases || []).map((a) => a.toLowerCase()));
-  const aliases2 = host2.aliases || [];
-  for (const alias of aliases2) {
-    if (aliases1.has(alias.toLowerCase())) return true;
-  }
-  return false;
-}
-function addHost(host) {
-  try {
-    const currentHosts = getHosts();
-    const existingById = currentHosts.find((h) => h.id.toLowerCase() === host.id.toLowerCase());
-    if (existingById) {
-      return {
-        success: false,
-        error: `Host with ID '${host.id}' already exists`,
-        existingHost: existingById
-      };
-    }
-    const existingByUrl = currentHosts.find((h) => isSameHost(h, host));
-    if (existingByUrl) {
-      console.warn(`[Hosts] Duplicate detected: '${host.id}' has same URL/IP as '${existingByUrl.id}'`);
-      return {
-        success: false,
-        error: `Host '${host.id}' appears to be the same machine as '${existingByUrl.id}' (same URL: ${host.url}). Use the existing host or remove it first.`,
-        existingHost: existingByUrl
-      };
-    }
-    const updatedHosts = [...currentHosts, host];
-    const result = saveHosts(updatedHosts);
-    if (!result.success) {
-      return result;
-    }
-    return { success: true, host };
-  } catch (error) {
-    console.error("[Hosts] Failed to add host:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to add host"
-    };
-  }
-}
-async function addHostAsync(host) {
-  return withLock2(() => addHost(host));
-}
-function updateHost(hostId, updates) {
-  try {
-    const currentHosts = getHosts();
-    const hostIndex = currentHosts.findIndex((h) => h.id.toLowerCase() === hostId.toLowerCase());
-    if (hostIndex === -1) {
-      return {
-        success: false,
-        error: `Host with ID '${hostId}' not found`
-      };
-    }
-    if (updates.id && updates.id.toLowerCase() !== hostId.toLowerCase()) {
-      return {
-        success: false,
-        error: "Cannot change host ID"
-      };
-    }
-    const existingHost = currentHosts[hostIndex];
-    if (isSelf(existingHost.id) && updates.enabled === false) {
-      return {
-        success: false,
-        error: "Cannot disable self host"
-      };
-    }
-    const updatedHost = { ...existingHost, ...updates, id: hostId };
-    const updatedHosts = [...currentHosts];
-    updatedHosts[hostIndex] = updatedHost;
-    const result = saveHosts(updatedHosts);
-    if (!result.success) {
-      return result;
-    }
-    return { success: true, host: updatedHost };
-  } catch (error) {
-    console.error("[Hosts] Failed to update host:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to update host"
-    };
-  }
-}
-function deleteHost(hostId) {
-  try {
-    const currentHosts = getHosts();
-    const host = currentHosts.find((h) => h.id.toLowerCase() === hostId.toLowerCase());
-    if (!host) {
-      return {
-        success: false,
-        error: `Host with ID '${hostId}' not found`
-      };
-    }
-    if (isSelf(host.id)) {
-      return {
-        success: false,
-        error: "Cannot delete self host"
-      };
-    }
-    const updatedHosts = currentHosts.filter((h) => h.id.toLowerCase() !== hostId.toLowerCase());
-    const result = saveHosts(updatedHosts);
-    if (!result.success) {
-      return result;
-    }
-    return { success: true };
-  } catch (error) {
-    console.error("[Hosts] Failed to delete host:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to delete host"
-    };
-  }
-}
-function isValidOrganizationName(name) {
-  return ORGANIZATION_REGEX.test(name);
-}
-function getOrganization() {
-  try {
-    if (!fs19.existsSync(HOSTS_CONFIG_PATH)) {
-      return null;
-    }
-    const fileContent = fs19.readFileSync(HOSTS_CONFIG_PATH, "utf-8");
-    const config = JSON.parse(fileContent);
-    return config.organization || null;
-  } catch (error) {
-    console.error("[Hosts] Failed to read organization:", error);
-    return null;
-  }
-}
-function getOrganizationInfo() {
-  try {
-    if (!fs19.existsSync(HOSTS_CONFIG_PATH)) {
-      return { organization: null, setAt: null, setBy: null };
-    }
-    const fileContent = fs19.readFileSync(HOSTS_CONFIG_PATH, "utf-8");
-    const config = JSON.parse(fileContent);
-    return {
-      organization: config.organization || null,
-      setAt: config.organizationSetAt || null,
-      setBy: config.organizationSetBy || null
-    };
-  } catch (error) {
-    console.error("[Hosts] Failed to read organization info:", error);
-    return { organization: null, setAt: null, setBy: null };
-  }
-}
-function hasOrganization() {
-  return getOrganization() !== null;
-}
-function setOrganization(name, setBy) {
-  try {
-    if (!isValidOrganizationName(name)) {
-      return {
-        success: false,
-        error: "Invalid organization name. Must be 1-63 lowercase characters (letters, numbers, hyphens). Must start with a letter and cannot start/end with a hyphen."
-      };
-    }
-    let config = { hosts: [] };
-    if (fs19.existsSync(HOSTS_CONFIG_PATH)) {
-      const fileContent = fs19.readFileSync(HOSTS_CONFIG_PATH, "utf-8");
-      config = JSON.parse(fileContent);
-    }
-    if (config.organization) {
-      return {
-        success: false,
-        error: `Organization already set to "${config.organization}". Cannot change organization name.`
-      };
-    }
-    config.organization = name.toLowerCase();
-    config.organizationSetAt = (/* @__PURE__ */ new Date()).toISOString();
-    config.organizationSetBy = setBy || getSelfHostId();
-    const configDir = path19.dirname(HOSTS_CONFIG_PATH);
-    if (!fs19.existsSync(configDir)) {
-      fs19.mkdirSync(configDir, { recursive: true });
-    }
-    const tmpFile = `${HOSTS_CONFIG_PATH}.tmp.${process.pid}`;
-    fs19.writeFileSync(tmpFile, JSON.stringify(config, null, 2), "utf-8");
-    fs19.renameSync(tmpFile, HOSTS_CONFIG_PATH);
-    clearHostsCache();
-    console.log(`[Hosts] Organization set to "${name}" by ${config.organizationSetBy}`);
-    return { success: true };
-  } catch (error) {
-    console.error("[Hosts] Failed to set organization:", error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "Failed to set organization"
-    };
-  }
-}
-async function setOrganizationAsync(name, setBy) {
-  return withLock2(() => setOrganization(name, setBy));
-}
-function adoptOrganization(organization, setAt, setBy) {
-  try {
-    let config = { hosts: [] };
-    if (fs19.existsSync(HOSTS_CONFIG_PATH)) {
-      const fileContent = fs19.readFileSync(HOSTS_CONFIG_PATH, "utf-8");
-      config = JSON.parse(fileContent);
-    }
-    if (config.organization) {
-      if (config.organization === organization) {
-        return { success: true, adopted: false };
-      }
-      return {
-        success: false,
-        adopted: false,
-        error: `Organization mismatch: local is "${config.organization}", peer is "${organization}". Cannot join incompatible networks.`
-      };
-    }
-    config.organization = organization.toLowerCase();
-    config.organizationSetAt = setAt;
-    config.organizationSetBy = setBy;
-    const configDir = path19.dirname(HOSTS_CONFIG_PATH);
-    if (!fs19.existsSync(configDir)) {
-      fs19.mkdirSync(configDir, { recursive: true });
-    }
-    const tmpFile = `${HOSTS_CONFIG_PATH}.tmp.${process.pid}`;
-    fs19.writeFileSync(tmpFile, JSON.stringify(config, null, 2), "utf-8");
-    fs19.renameSync(tmpFile, HOSTS_CONFIG_PATH);
-    clearHostsCache();
-    console.log(`[Hosts] Adopted organization "${organization}" from ${setBy}`);
-    return { success: true, adopted: true };
-  } catch (error) {
-    console.error("[Hosts] Failed to adopt organization:", error);
-    return {
-      success: false,
-      adopted: false,
-      error: error instanceof Error ? error.message : "Failed to adopt organization"
-    };
-  }
-}
-async function adoptOrganizationAsync(organization, setAt, setBy) {
-  return withLock2(() => adoptOrganization(organization, setAt, setBy));
-}
-var HOSTS_ENV_VAR, HOSTS_CONFIG_PATH, cachedHosts, cachedHostsMtimeMs, ORGANIZATION_REGEX;
-var init_hosts_config = __esm({
-  "src/lib/hosts-config.ts"() {
-    init_file_lock();
-    init_ecosystem_constants();
-    HOSTS_ENV_VAR = "AIMAESTRO_HOSTS";
-    HOSTS_CONFIG_PATH = statePath("hosts.json");
-    cachedHosts = null;
-    cachedHostsMtimeMs = null;
-    ORGANIZATION_REGEX = /^[a-z][a-z0-9-]{0,61}[a-z0-9]$|^[a-z]$/;
-  }
-});
-
-// src/lib/host-keys.ts
-import crypto from "crypto";
-import fs20 from "fs";
-import path20 from "path";
-function ensureHostKeysDir() {
-  if (!fs20.existsSync(HOST_KEYS_DIR)) {
-    fs20.mkdirSync(HOST_KEYS_DIR, { recursive: true, mode: 448 });
-  }
-}
-function generateAndStoreKeyPair() {
-  ensureHostKeysDir();
-  const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519", {
-    publicKeyEncoding: { type: "spki", format: "der" },
-    privateKeyEncoding: { type: "pkcs8", format: "der" }
-  });
-  const privateKeyHex = privateKey.toString("hex");
-  const publicKeyHex = publicKey.toString("hex");
-  const privateTmp = `${PRIVATE_KEY_PATH}.tmp.${process.pid}`;
-  const publicTmp = `${PUBLIC_KEY_PATH}.tmp.${process.pid}`;
-  try {
-    fs20.writeFileSync(privateTmp, privateKeyHex, { mode: 384 });
-    fs20.renameSync(privateTmp, PRIVATE_KEY_PATH);
-    fs20.writeFileSync(publicTmp, publicKeyHex, { mode: 384 });
-    fs20.renameSync(publicTmp, PUBLIC_KEY_PATH);
-  } catch (error) {
-    try {
-      fs20.unlinkSync(privateTmp);
-    } catch {
-    }
-    try {
-      fs20.unlinkSync(publicTmp);
-    } catch {
-    }
-    const errMsg = error instanceof Error ? error.message : String(error);
-    throw new Error(`[host-keys] Failed to write keypair to disk: ${errMsg}`);
-  }
-  console.log("[host-keys] Generated new Ed25519 host keypair");
-  return { publicKeyHex, privateKeyHex };
-}
-function loadKeyPairFromDisk() {
-  let privateKeyHex;
-  let publicKeyHex;
-  try {
-    privateKeyHex = fs20.readFileSync(PRIVATE_KEY_PATH, "utf-8").trim();
-    publicKeyHex = fs20.readFileSync(PUBLIC_KEY_PATH, "utf-8").trim();
-  } catch (err) {
-    if (err instanceof Error && "code" in err && err.code !== "ENOENT") {
-      console.error(`[host-keys] Failed to read key files: ${err.code}`);
-    }
-    return null;
-  }
-  if (privateKeyHex.length !== 96 || publicKeyHex.length !== 88) {
-    console.error("[SECURITY] Host key files exist but appear corrupt (unexpected length), regenerating \u2014 this changes the host cryptographic identity and invalidates existing trust relationships");
-    return null;
-  }
-  return { publicKeyHex, privateKeyHex };
-}
-function getOrCreateHostKeyPair() {
-  if (cachedKeyPair) {
-    return cachedKeyPair;
-  }
-  const loaded = loadKeyPairFromDisk();
-  if (loaded) {
-    cachedKeyPair = loaded;
-    return cachedKeyPair;
-  }
-  cachedKeyPair = generateAndStoreKeyPair();
-  return cachedKeyPair;
-}
-function getHostPublicKeyHex() {
-  return getOrCreateHostKeyPair().publicKeyHex;
-}
-function signHostAttestation(data) {
-  const { privateKeyHex } = getOrCreateHostKeyPair();
-  try {
-    const privateKeyDer = Buffer.from(privateKeyHex, "hex");
-    const privateKey = crypto.createPrivateKey({
-      key: privateKeyDer,
-      format: "der",
-      type: "pkcs8"
-    });
-    const signature = crypto.sign(null, Buffer.from(data), privateKey);
-    return signature.toString("base64");
-  } catch (error) {
-    const errMsg = error instanceof Error ? error.message : String(error);
-    throw new Error(`[host-keys] Failed to sign attestation: ${errMsg}`);
-  }
-}
-var HOST_KEYS_DIR, PRIVATE_KEY_PATH, PUBLIC_KEY_PATH, cachedKeyPair;
-var init_host_keys = __esm({
-  "src/lib/host-keys.ts"() {
-    init_ecosystem_constants();
-    HOST_KEYS_DIR = statePath("host-keys");
-    PRIVATE_KEY_PATH = path20.join(HOST_KEYS_DIR, "private.hex");
-    PUBLIC_KEY_PATH = path20.join(HOST_KEYS_DIR, "public.hex");
-    cachedKeyPair = null;
-  }
-});
-
-// src/types/agent.ts
-function parseSessionName(tmuxName) {
-  if (!tmuxName) {
-    return { agentName: "", index: 0 };
-  }
-  const match = tmuxName.match(/^(.+)_(\d+)$/);
-  if (match) {
-    return { agentName: match[1], index: parseInt(match[2], 10) };
-  }
-  return { agentName: tmuxName, index: 0 };
-}
-function computeSessionName(agentName, index) {
-  return index === 0 ? agentName : `${agentName}_${index}`;
-}
-var init_agent = __esm({
-  "src/types/agent.ts"() {
-  }
-});
-
-// src/lib/workdir-path-policy.ts
-import { homedir as homedir2 } from "os";
-import { join as join4, resolve, sep } from "path";
-function isUnder2(child, parent) {
-  return child === parent || child.startsWith(parent + sep);
-}
-function checkWorkdirPathPolicy(dir) {
-  if (typeof dir !== "string" || dir.trim().length === 0) {
-    return { ok: false, reason: "working directory is required (an empty one would inherit the server's own directory)" };
-  }
-  const resolved = resolve(dir.startsWith("~") ? dir.replace(/^~/, HOME) : dir);
-  if (isUnder2(resolved, AGENTS_ROOT)) return { ok: true };
-  if (BLOCKED_EXACT.has(resolved)) {
-    return {
-      ok: false,
-      reason: resolved === resolve("/") ? "the filesystem root (/) \u2014 an agent may never own the whole filesystem" : resolved === resolve(HOME) ? `$HOME (${resolved}) \u2014 an agent may never own the user's entire home directory` : `a protected user-data root, not a project (${resolved})`
-    };
-  }
-  if (isUnder2(resolved, INSTALL_ROOT)) {
-    return {
-      ok: false,
-      reason: `inside the ai-maestro installation (${INSTALL_ROOT}). An agent cannot adopt the source tree of the server that manages it \u2014 that is a recursion, not a project. Use an isolated container to develop ai-maestro itself.`
-    };
-  }
-  if (!isUnder2(resolved, HOME)) {
-    return { ok: false, reason: `outside $HOME (${resolved})` };
-  }
-  return { ok: true };
-}
-var HOME, AGENTS_ROOT, INSTALL_ROOT, BLOCKED_EXACT;
-var init_workdir_path_policy = __esm({
-  "src/lib/workdir-path-policy.ts"() {
-    HOME = homedir2();
-    AGENTS_ROOT = join4(HOME, "agents");
-    INSTALL_ROOT = resolve(process.cwd());
-    BLOCKED_EXACT = /* @__PURE__ */ new Set([
-      resolve("/"),
-      resolve(HOME),
-      resolve(join4(HOME, "Desktop")),
-      resolve(join4(HOME, "Documents")),
-      resolve(join4(HOME, "Downloads")),
-      resolve(join4(HOME, "Library"))
-    ]);
-  }
-});
-
-// src/lib/amp-inbox-writer.ts
-import * as fsSync2 from "fs";
-import path21 from "path";
-import os9 from "os";
-function readIndex() {
-  try {
-    return JSON.parse(fsSync2.readFileSync(AMP_INDEX_FILE, "utf-8"));
-  } catch {
-    return {};
-  }
-}
-function writeIndex(index) {
-  try {
-    fsSync2.mkdirSync(AMP_AGENTS_DIR, { recursive: true });
-    const tmpFile = AMP_INDEX_FILE + ".tmp";
-    fsSync2.writeFileSync(tmpFile, JSON.stringify(index, null, 2));
-    fsSync2.renameSync(tmpFile, AMP_INDEX_FILE);
-  } catch (error) {
-    console.error("[AMP Index] Failed to write index:", error);
-  }
-}
-async function removeFromIndex(agentName) {
-  await withLock("amp-index", () => {
-    const index = readIndex();
-    delete index[agentName];
-    writeIndex(index);
-  });
-}
-async function renameInIndex(oldName, newName, agentId) {
-  await withLock("amp-index", () => {
-    const index = readIndex();
-    delete index[oldName];
-    index[newName] = agentId;
-    writeIndex(index);
-  });
-}
-var AMP_DIR, AMP_AGENTS_DIR, AMP_INDEX_FILE;
-var init_amp_inbox_writer = __esm({
-  "src/lib/amp-inbox-writer.ts"() {
-    init_ecosystem_constants();
-    init_file_lock();
-    AMP_DIR = path21.join(os9.homedir(), ".agent-messaging");
-    AMP_AGENTS_DIR = path21.join(AMP_DIR, "agents");
-    AMP_INDEX_FILE = path21.join(AMP_AGENTS_DIR, ".index.json");
-  }
-});
-
-// src/lib/ecosystem-state-paths.mjs
-import { homedir as homedir3 } from "os";
-import { join as join5 } from "path";
-function getStateDir2() {
-  return join5(homedir3(), STATE_DIR_NAME2);
-}
-function statePath2(...segments) {
-  return join5(getStateDir2(), ...segments);
-}
-var STATE_DIR_NAME2;
-var init_ecosystem_state_paths = __esm({
-  "src/lib/ecosystem-state-paths.mjs"() {
-    STATE_DIR_NAME2 = ".aimaestro";
-  }
-});
-
-// src/lib/hosts-config-server.mjs
-var HOSTS_CONFIG_PATH2;
-var init_hosts_config_server = __esm({
-  "src/lib/hosts-config-server.mjs"() {
-    init_ecosystem_state_paths();
-    HOSTS_CONFIG_PATH2 = statePath2("hosts.json");
-  }
-});
-
-// src/lib/messageQueue.ts
-import path22 from "path";
-import os10 from "os";
-function invalidateAgentCache(identifier) {
-  if (identifier) {
-    agentAddressCache.delete(identifier.toLowerCase());
-  } else {
-    agentAddressCache.clear();
-  }
-}
-var AMP_AGENTS_DIR2, CLEANUP_FLAG, AGENT_CACHE_TTL_MS, agentAddressCache, _agentCacheSweepInterval;
-var init_messageQueue = __esm({
-  "src/lib/messageQueue.ts"() {
-    init_hosts_config_server();
-    init_agent_registry();
-    init_agent();
-    init_file_lock();
-    AMP_AGENTS_DIR2 = path22.join(os10.homedir(), ".agent-messaging", "agents");
-    CLEANUP_FLAG = path22.join(os10.homedir(), ".agent-messaging", ".cleanup-old-duplicates-done");
-    AGENT_CACHE_TTL_MS = 5 * 60 * 1e3;
-    agentAddressCache = /* @__PURE__ */ new Map();
-    _agentCacheSweepInterval = setInterval(() => {
-      const now = Date.now();
-      for (const [key, entry] of agentAddressCache) {
-        if (now - entry.resolvedAt > AGENT_CACHE_TTL_MS) {
-          agentAddressCache.delete(key);
-        }
-      }
-    }, 5 * 60 * 1e3);
-    _agentCacheSweepInterval.unref();
-  }
-});
-
-// src/lib/agent-workdir-policy.ts
-import { homedir as homedir4 } from "os";
-import { resolve as resolve2 } from "path";
-function checkAuthorizedAgentWorkdir(cwd, agentName) {
-  const policy = checkWorkdirPathPolicy(cwd);
-  if (!policy.ok) return policy;
-  const resolved = resolve2(cwd.startsWith("~") ? cwd.replace(/^~/, HOME2) : cwd);
-  if (isUnder2(resolved, AGENTS_ROOT)) return { ok: true };
-  let registered = [];
-  try {
-    if (agentName) {
-      const agent = getAgentByNameAnyHost(agentName);
-      registered = agent?.workingDirectory ? [agent.workingDirectory] : [];
-    } else {
-      registered = loadAgents().filter((a) => !a.deletedAt && a.workingDirectory).map((a) => a.workingDirectory);
-    }
-  } catch (err) {
-    return {
-      ok: false,
-      reason: `agent registry unreadable, cannot authorize external workdir (${err.message})`
-    };
-  }
-  const authorized = registered.some((wd) => isUnder2(resolved, resolve2(wd)));
-  if (!authorized) {
-    return {
-      ok: false,
-      reason: `${resolved} is outside ${AGENTS_ROOT} and is not the registered working directory of ${agentName ? `agent "${agentName}"` : "any live agent"}. External folders must be adopted at creation time (allowExternalFolder).`
-    };
-  }
-  return { ok: true };
-}
-function assertAuthorizedAgentWorkdir(cwd, agentName) {
-  const verdict = checkAuthorizedAgentWorkdir(cwd, agentName);
-  if (!verdict.ok) {
-    throw new Error(`[agent-workdir-policy] Invalid cwd: ${verdict.reason}`);
-  }
-}
-var HOME2;
-var init_agent_workdir_policy = __esm({
-  "src/lib/agent-workdir-policy.ts"() {
-    init_agent_registry();
-    init_workdir_path_policy();
-    HOME2 = homedir4();
-  }
-});
-
-// src/lib/agent-keychain-probe.ts
-import path23 from "path";
-import os11 from "os";
-var KEYCHAIN_PROBE_VERSION, KEYCHAIN_PROBE_READY, KEYCHAIN_PROBE_BLIND, KEYCHAIN_PROBE_SCRIPT, KEYCHAIN_PROBE_INSTALL_PATH;
-var init_agent_keychain_probe = __esm({
-  "src/lib/agent-keychain-probe.ts"() {
-    KEYCHAIN_PROBE_VERSION = 1;
-    KEYCHAIN_PROBE_READY = "AIM_KC_READY";
-    KEYCHAIN_PROBE_BLIND = "AIM_KC_BLIND";
-    KEYCHAIN_PROBE_SCRIPT = `#!/bin/sh
-# ai-maestro agent keychain preflight \u2014 version ${KEYCHAIN_PROBE_VERSION} (TRDD-CNF1X3J7)
-# Can THIS pane read the Claude Code OAuth item from the login keychain? Every
-# agent pane is forked by one tmux server and inherits its security session; a
-# keychain-blind session makes 'claude' print "Not logged in" while the agent
-# still looks alive. stdout of the secret is discarded \u2014 never echo it.
-if security find-generic-password -s "Claude Code-credentials" -w >/dev/null 2>&1; then
-  echo ${KEYCHAIN_PROBE_READY}
-else
-  echo ${KEYCHAIN_PROBE_BLIND}
-fi
-`;
-    KEYCHAIN_PROBE_INSTALL_PATH = path23.join(
-      os11.homedir(),
-      ".aimaestro",
-      "agent-keychain-probe.sh"
-    );
-  }
-});
-
-// src/lib/agent-runtime.ts
-import { execFile, execFileSync as nodeExecFileSync } from "child_process";
-import { promisify } from "util";
-function tmuxFailure(verb, err, secrets) {
-  const e = err;
-  let stderr = String(e.stderr ?? "").trim().slice(0, 300);
-  for (const secret of secrets) {
-    if (secret.length >= 8) stderr = stderr.split(secret).join("[redacted]");
-  }
-  const status = e.code ?? (e.signal ? `signal ${e.signal}` : `exit ${e.status ?? "unknown"}`);
-  return new Error(`[agent-runtime] tmux ${verb} failed (${status}): ${stderr}`);
-}
-function validateSessionName(name, label = "session name") {
-  if (typeof name !== "string" || name.length === 0) {
-    throw new Error(`[agent-runtime] Invalid ${label}: must be a non-empty string`);
-  }
-  if (name.length > 200) {
-    throw new Error(`[agent-runtime] Invalid ${label}: too long`);
-  }
-  if (!SAFE_SESSION_NAME.test(name)) {
-    throw new Error(`[agent-runtime] Invalid ${label}: ${JSON.stringify(name)} \u2014 must match ${SAFE_SESSION_NAME} (no ':', '.', '@', or other tmux target separators)`);
-  }
-}
-function validateCwd(cwd) {
-  assertAuthorizedAgentWorkdir(cwd);
-}
-function psChildCommands(psOutput, pid) {
-  const out = [];
-  for (const line of psOutput.split("\n")) {
-    const m = line.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/);
-    if (m && Number(m[2]) === pid) out.push(m[3].split("/").pop() ?? "");
-  }
-  return out;
-}
-function sessionExistsSync(name, socketPath) {
-  try {
-    const args = socketPath ? ["-S", socketPath, "has-session", "-t", name] : ["has-session", "-t", name];
-    nodeExecFileSync("tmux", args, { timeout: 2e3, stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-}
-function killSessionSync(name) {
-  try {
-    nodeExecFileSync("tmux", ["kill-session", "-t", name], { timeout: 2e3, stdio: "ignore" });
-  } catch {
-  }
-}
-function renameSessionSync(oldName, newName) {
-  nodeExecFileSync("tmux", ["rename-session", "-t", oldName, newName]);
-}
-var execFileAsync, SAFE_SESSION_NAME, TmuxRuntime, defaultRuntime;
-var init_agent_runtime = __esm({
-  "src/lib/agent-runtime.ts"() {
-    init_agent_workdir_policy();
-    init_agent_keychain_probe();
-    execFileAsync = promisify(execFile);
-    SAFE_SESSION_NAME = /^[a-zA-Z0-9_-]+$/;
-    TmuxRuntime = class {
-      type = "tmux";
-      // -- Discovery -----------------------------------------------------------
-      async listSessions() {
-        try {
-          let stdout;
-          try {
-            const result = await execFileAsync("tmux", ["list-sessions"]);
-            stdout = result.stdout;
-          } catch {
-            return [];
-          }
-          if (!stdout.trim()) return [];
-          const lines = stdout.trim().split("\n");
-          const results = [];
-          for (const line of lines) {
-            const match = line.match(/^([^:]+):\s+(\d+)\s+windows?\s+\(created\s+(.+?)\)/);
-            if (!match) continue;
-            const [, name, windows, createdStr] = match;
-            const normalizedDate = createdStr.trim().replace(/\s+/g, " ");
-            let createdAt;
-            try {
-              const parsedDate = new Date(normalizedDate);
-              createdAt = isNaN(parsedDate.getTime()) ? (/* @__PURE__ */ new Date()).toISOString() : parsedDate.toISOString();
-            } catch {
-              createdAt = (/* @__PURE__ */ new Date()).toISOString();
-            }
-            let workingDirectory = "";
-            try {
-              const { stdout: cwdOutput } = await execFileAsync(
-                "tmux",
-                ["display-message", "-t", name, "-p", "#{pane_current_path}"]
-              );
-              workingDirectory = cwdOutput.trim();
-            } catch {
-              workingDirectory = "";
-            }
-            results.push({
-              name,
-              windows: parseInt(windows, 10),
-              createdAt,
-              workingDirectory
-            });
-          }
-          return results;
-        } catch {
-          return [];
-        }
-      }
-      // -- Existence / status --------------------------------------------------
-      async sessionExists(name) {
-        try {
-          await execFileAsync("tmux", ["has-session", "-t", name]);
-          return true;
-        } catch {
-          return false;
-        }
-      }
-      async getWorkingDirectory(name) {
-        try {
-          const { stdout } = await execFileAsync(
-            "tmux",
-            ["display-message", "-t", name, "-p", "#{pane_current_path}"]
-          );
-          return stdout.trim();
-        } catch {
-          return "";
-        }
-      }
-      async getForegroundCommand(name) {
-        try {
-          const { stdout } = await execFileAsync(
-            "tmux",
-            ["display-message", "-t", name, "-p", "#{pane_current_command}"],
-            { encoding: "utf8", timeout: 3e3 }
-          );
-          return stdout.trim();
-        } catch {
-          return "";
-        }
-      }
-      async paneChildCommands(name) {
-        try {
-          const { stdout: panePid } = await execFileAsync(
-            "tmux",
-            ["display-message", "-t", name, "-p", "#{pane_pid}"],
-            { encoding: "utf8", timeout: 3e3 }
-          );
-          const pid = Number(panePid.trim());
-          if (!Number.isInteger(pid) || pid <= 0) return null;
-          const { stdout } = await execFileAsync("ps", ["-A", "-o", "pid=,ppid=,comm="], { encoding: "utf8", timeout: 3e3 });
-          return psChildCommands(stdout, pid);
-        } catch {
-          return null;
-        }
-      }
-      async isInCopyMode(name) {
-        try {
-          const { stdout } = await execFileAsync(
-            "tmux",
-            ["display-message", "-t", name, "-p", "#{pane_in_mode}"]
-          );
-          return stdout.trim() === "1";
-        } catch {
-          return false;
-        }
-      }
-      async cancelCopyMode(name) {
-        try {
-          const inCopyMode = await this.isInCopyMode(name);
-          if (inCopyMode) {
-            await execFileAsync("tmux", ["send-keys", "-t", name, "q"]);
-            await new Promise((resolve3) => setTimeout(resolve3, 50));
-          }
-        } catch {
-        }
-      }
-      // -- Lifecycle -----------------------------------------------------------
-      async createSession(name, cwd, env) {
-        validateSessionName(name, "session name");
-        validateCwd(cwd);
-        const finalEnv = { ...env ?? {}, AIMAESTRO_AGENT: "1" };
-        const args = ["new-session", "-d", "-s", name, "-c", cwd];
-        for (const [key, value] of Object.entries(finalEnv)) {
-          if (!/^[A-Z_][A-Z0-9_]*$/.test(key)) {
-            throw new Error(`[agent-runtime] Invalid env var name: ${key}`);
-          }
-          args.push("-e", `${key}=${value}`);
-        }
-        try {
-          await execFileAsync("tmux", args);
-        } catch (e) {
-          throw tmuxFailure(args[0], e, Object.values(finalEnv));
-        }
-      }
-      async killSession(name) {
-        let killError;
-        try {
-          await execFileAsync("tmux", ["kill-session", "-t", name]);
-        } catch (err) {
-          killError = err;
-        }
-        const { revokeSessionSecretForSession: revokeSessionSecretForSession2 } = await Promise.resolve().then(() => (init_agent_registry(), agent_registry_exports));
-        await revokeSessionSecretForSession2(name);
-        if (killError) throw killError;
-      }
-      async renameSession(oldName, newName) {
-        validateSessionName(oldName, "old session name");
-        validateSessionName(newName, "new session name");
-        await execFileAsync("tmux", ["rename-session", "-t", oldName, newName]);
-      }
-      // -- I/O -----------------------------------------------------------------
-      async sendKeys(name, keys, opts = {}) {
-        const { literal = false, enter = false } = opts;
-        if (literal) {
-          if (enter) {
-            await execFileAsync("tmux", ["send-keys", "-t", name, "-l", keys]);
-            await execFileAsync("tmux", ["send-keys", "-t", name, "Enter"]);
-          } else {
-            await execFileAsync("tmux", ["send-keys", "-t", name, "-l", keys]);
-          }
-        } else {
-          const args = ["send-keys", "-t", name, keys];
-          if (enter) {
-            args.push("Enter");
-          }
-          await execFileAsync("tmux", args);
-        }
-      }
-      async capturePane(name, lines = 2e3) {
-        try {
-          const { stdout } = await execFileAsync(
-            "tmux",
-            ["capture-pane", "-t", name, "-p", "-S", `-${lines}`],
-            { encoding: "utf8", timeout: 3e3 }
-          );
-          return stdout;
-        } catch {
-          try {
-            const { stdout } = await execFileAsync(
-              "tmux",
-              ["capture-pane", "-t", name, "-p"],
-              { encoding: "utf8", timeout: 3e3 }
-            );
-            return stdout;
-          } catch {
-            return "";
-          }
-        }
-      }
-      // -- Environment ---------------------------------------------------------
-      async setEnvironment(name, key, value) {
-        await execFileAsync("tmux", ["set-environment", "-t", name, key, value]).catch((e) => {
-          throw tmuxFailure("set-environment", e, [value]);
-        });
-      }
-      async unsetEnvironment(name, key) {
-        try {
-          await execFileAsync("tmux", ["set-environment", "-t", name, "-r", key]);
-        } catch {
-        }
-      }
-      // -- PTY -----------------------------------------------------------------
-      getAttachCommand(name, socketPath) {
-        if (socketPath) {
-          return { command: "tmux", args: ["-S", socketPath, "attach-session", "-t", name] };
-        }
-        return { command: "tmux", args: ["attach-session", "-t", name] };
-      }
-    };
-    defaultRuntime = new TmuxRuntime();
-  }
-});
-
-// src/lib/security-config.ts
-import path24 from "path";
-function loadSecurityConfig() {
-  if (_cached) return _cached;
-  return structuredClone(DEFAULTS);
-}
-var CONFIG_PATH, DEFAULTS, _cached;
-var init_security_config = __esm({
-  "src/lib/security-config.ts"() {
-    init_ecosystem_constants();
-    CONFIG_PATH = path24.join(getStateDir(), "security-config.enc");
-    DEFAULTS = {
-      keyRotation: {
-        intervalDays: 30,
-        overlapDays: 7
-      },
-      argon2: {
-        memoryCost: 65536,
-        timeCost: 3,
-        parallelism: 4
-      },
-      ibct: {
-        defaultTtlSeconds: 3600,
-        maxDelegationDepth: 3
-      },
-      ledger: {
-        readOnlyOnTamper: true,
-        verifyOnStartup: true,
-        maxEntriesPerFile: 1e4,
-        compactAfterEntries: 5e3,
-        // R33/R34 staged-rollout flag — default OFF (opt-in, decision D5). Zero
-        // behavior change until explicitly enabled after a clean backfill+verify.
-        enforceAidAssociation: false
-      },
-      passwordPolicy: {
-        minLength: 8,
-        maxLength: 256
-      },
-      sessionAuth: {
-        sessionTtlDays: 7,
-        sudoTokenTtlSeconds: 60
-      },
-      rateLimiting: {
-        ibctTokenRequestsPerMinute: 30,
-        loginAttemptsPerMinute: 5,
-        apiRequestsPerMinute: 300
-      },
-      agentCreation: {
-        minIntervalSeconds: 10,
-        maxAgentsPerHost: 50
-      },
-      killSwitch: {
-        maxConsecutiveAuthFailures: 20,
-        lockoutDurationMinutes: 30
-      }
-    };
-    _cached = null;
-  }
-});
-
-// src/lib/key-rotation.ts
-import crypto2 from "crypto";
-import fs21 from "fs";
-import path25 from "path";
-function loadMetadata() {
-  try {
-    return JSON.parse(fs21.readFileSync(METADATA_PATH, "utf-8"));
-  } catch {
-    return {
-      currentKeyCreatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-      previousKeyExpires: null,
-      rotationCount: 0,
-      lastRotatedAt: null
-    };
-  }
-}
-function saveMetadata(meta) {
-  const dir = path25.dirname(METADATA_PATH);
-  if (!fs21.existsSync(dir)) fs21.mkdirSync(dir, { recursive: true, mode: 448 });
-  const tmp = `${METADATA_PATH}.tmp.${process.pid}`;
-  fs21.writeFileSync(tmp, JSON.stringify(meta, null, 2), { mode: 384 });
-  fs21.renameSync(tmp, METADATA_PATH);
-}
-function getPreviousPublicKeyHex() {
-  const meta = loadMetadata();
-  if (!meta.previousKeyExpires) return null;
-  if (Date.now() > new Date(meta.previousKeyExpires).getTime()) {
-    cleanupPreviousKeys();
-    return null;
-  }
-  try {
-    return fs21.readFileSync(PREVIOUS_PUB_PATH, "utf-8").trim();
-  } catch {
-    return null;
-  }
-}
-function verifyWithCurrentOrPrevious(data, signatureBase64) {
-  const currentPubHex = fs21.readFileSync(path25.join(HOST_KEYS_DIR2, "public.hex"), "utf-8").trim();
-  if (verifyWithKey(data, signatureBase64, currentPubHex)) return true;
-  const prevPubHex = getPreviousPublicKeyHex();
-  if (prevPubHex && verifyWithKey(data, signatureBase64, prevPubHex)) return true;
-  return false;
-}
-function verifyWithKey(data, signatureBase64, publicKeyHex) {
-  try {
-    const publicKey = crypto2.createPublicKey({
-      key: Buffer.from(publicKeyHex, "hex"),
-      format: "der",
-      type: "spki"
-    });
-    return crypto2.verify(null, Buffer.from(data), publicKey, Buffer.from(signatureBase64, "base64"));
-  } catch (err) {
-    console.error("[key-rotation] Signature verification error (not a mismatch \u2014 crypto error):", err instanceof Error ? err.message : err);
-    return false;
-  }
-}
-function cleanupPreviousKeys() {
-  try {
-    fs21.unlinkSync(PREVIOUS_PRIV_PATH);
-  } catch {
-  }
-  try {
-    fs21.unlinkSync(PREVIOUS_PUB_PATH);
-  } catch {
-  }
-  const meta = loadMetadata();
-  meta.previousKeyExpires = null;
-  saveMetadata(meta);
-}
-var HOST_KEYS_DIR2, METADATA_PATH, PREVIOUS_PUB_PATH, PREVIOUS_PRIV_PATH, JOURNAL_PATH;
-var init_key_rotation = __esm({
-  "src/lib/key-rotation.ts"() {
-    init_ecosystem_constants();
-    init_security_config();
-    init_file_lock();
-    HOST_KEYS_DIR2 = path25.join(getStateDir(), "host-keys");
-    METADATA_PATH = path25.join(HOST_KEYS_DIR2, "rotation-metadata.json");
-    PREVIOUS_PUB_PATH = path25.join(HOST_KEYS_DIR2, "previous-public.hex");
-    PREVIOUS_PRIV_PATH = path25.join(HOST_KEYS_DIR2, "previous-private.hex");
-    JOURNAL_PATH = path25.join(HOST_KEYS_DIR2, "rotation-journal.json");
-  }
-});
-
-// src/lib/signed-ledger.ts
-import crypto3 from "crypto";
-import fs22 from "fs";
-import path26 from "path";
-function blake2bTrunc256(data) {
-  return crypto3.createHash("blake2b512").update(data).digest().subarray(0, 32).toString("hex");
-}
-function canonicalize(entry) {
-  const base = [
-    entry.seq,
-    entry.ts,
-    entry.prevHash,
-    entry.op,
-    entry.path,
-    entry.diff,
-    entry.signerHostId,
-    entry.signerKeyFingerprint
-  ];
-  const hasAuth = entry.authAction !== void 0 || entry.authAgentId !== void 0 || entry.authActor !== void 0;
-  if (hasAuth) {
-    base.push(entry.authAction ?? null, entry.authAgentId ?? null, entry.authActor ?? null);
-  }
-  return JSON.stringify(base);
-}
-function computeEntryHash(entry) {
-  return blake2bTrunc256(canonicalize(entry) + entry.signature);
-}
-function hostKeyFingerprint() {
-  const pubHex = getHostPublicKeyHex();
-  return blake2bTrunc256(pubHex).substring(0, 32);
-}
-function previousHostKeyFingerprint() {
-  const prevPubHex = getPreviousPublicKeyHex();
-  return prevPubHex ? blake2bTrunc256(prevPubHex).substring(0, 32) : null;
-}
-var GENESIS_HASH, SignedLedger;
-var init_signed_ledger = __esm({
-  "src/lib/signed-ledger.ts"() {
-    init_host_keys();
-    init_file_lock();
-    init_hosts_config();
-    init_key_rotation();
-    init_security_config();
-    GENESIS_HASH = "0".repeat(64);
-    SignedLedger = class {
-      filePath;
-      lockName;
-      entries = [];
-      loaded = false;
-      constructor(registryPath2) {
-        const dir = path26.dirname(registryPath2);
-        const base = path26.basename(registryPath2, path26.extname(registryPath2));
-        this.filePath = path26.join(dir, `${base}.ledger.json`);
-        this.lockName = `ledger:${base}`;
-      }
-      ensureLoaded() {
-        if (this.loaded) return;
-        try {
-          const raw = fs22.readFileSync(this.filePath, "utf-8");
-          const parsed = JSON.parse(raw);
-          if (parsed.version !== 1) {
-            throw new Error(`Unsupported ledger version: ${parsed.version}`);
-          }
-          if (!Array.isArray(parsed.entries)) {
-            throw new Error(`Corrupt ledger: 'entries' is not an array in ${this.filePath}`);
-          }
-          this.entries = parsed.entries;
-        } catch (err) {
-          if (err.code === "ENOENT") {
-            this.entries = [];
-          } else {
-            throw err;
-          }
-        }
-        this.loaded = true;
-      }
-      persist() {
-        const dir = path26.dirname(this.filePath);
-        if (!fs22.existsSync(dir)) {
-          fs22.mkdirSync(dir, { recursive: true });
-        }
-        const data = { version: 1, entries: this.entries };
-        const json2 = JSON.stringify(data, null, 2);
-        const tmpPath = `${this.filePath}.tmp.${process.pid}.${Date.now()}`;
-        fs22.writeFileSync(tmpPath, json2, { mode: 384 });
-        fs22.renameSync(tmpPath, this.filePath);
-      }
-      lastHash() {
-        if (this.entries.length === 0) return GENESIS_HASH;
-        return computeEntryHash(this.entries[this.entries.length - 1]);
-      }
-      async append(op, registryPath2, diff, opts) {
-        const release = await acquireLock2(this.lockName);
-        try {
-          this.loaded = false;
-          this.ensureLoaded();
-          const partial = {
-            seq: this.nextSeq(),
-            ts: (/* @__PURE__ */ new Date()).toISOString(),
-            prevHash: this.lastHash(),
-            op,
-            path: registryPath2,
-            diff,
-            signerHostId: getSelfHostId(),
-            signerKeyFingerprint: hostKeyFingerprint(),
-            // Only set fields when defined — preserves omit-when-absent
-            // canonicalization semantics (see canonicalize() above).
-            ...opts?.authAction !== void 0 && { authAction: opts.authAction },
-            ...opts?.authAgentId !== void 0 && { authAgentId: opts.authAgentId },
-            ...opts?.authActor !== void 0 && { authActor: opts.authActor }
-          };
-          const signature = signHostAttestation(canonicalize(partial));
-          const entry = { ...partial, signature };
-          this.entries.push(entry);
-          const cfg = loadSecurityConfig().ledger;
-          if (this.entries.length > cfg.maxEntriesPerFile) {
-            this.rotateLedger();
-          }
-          this.persist();
-          return entry;
-        } finally {
-          release();
-        }
-      }
-      async verify() {
-        const release = await acquireLock2(this.lockName);
-        try {
-          this.loaded = false;
-          this.ensureLoaded();
-          const localFingerprint = hostKeyFingerprint();
-          const prevFingerprint = previousHostKeyFingerprint();
-          const first = this.entries[0];
-          let expectedSeq = first?.seq ?? 0;
-          let expectedPrevHash = first && first.seq === 0 ? GENESIS_HASH : first?.prevHash ?? GENESIS_HASH;
-          for (let i = 0; i < this.entries.length; i++) {
-            const entry = this.entries[i];
-            if (entry.prevHash !== expectedPrevHash) {
-              return {
-                ok: false,
-                seq: entry.seq,
-                reason: `Hash chain broken at index ${i}: expected prevHash ${expectedPrevHash.substring(0, 16)}\u2026, got ${entry.prevHash.substring(0, 16)}\u2026`
-              };
-            }
-            if (entry.seq !== expectedSeq) {
-              return {
-                ok: false,
-                seq: entry.seq,
-                reason: `Sequence gap: entry at index ${i} has seq ${entry.seq}, expected ${expectedSeq}`
-              };
-            }
-            const canon = canonicalize(entry);
-            try {
-              const fpr = entry.signerKeyFingerprint;
-              if (fpr === localFingerprint || prevFingerprint !== null && fpr === prevFingerprint) {
-                if (!verifyWithCurrentOrPrevious(canon, entry.signature)) {
-                  return { ok: false, seq: entry.seq, reason: `Invalid signature at index ${i}` };
-                }
-              }
-            } catch {
-              return { ok: false, seq: entry.seq, reason: `Signature verification threw at index ${i}` };
-            }
-            expectedPrevHash = computeEntryHash(entry);
-            expectedSeq = entry.seq + 1;
-          }
-          return { ok: true };
-        } finally {
-          release();
-        }
-      }
-      // ─── Lock-free read methods (REG-MIN-01) ───────────────────────────────
-      // The three read methods below — `stats`, `getEntries`, `getEntriesForPath` —
-      // intentionally do NOT acquire `withLock(\`ledger:${this.base}\`, ...)`. They
-      // are diagnostic / audit-trail queries, not security-gating reads, and the
-      // performance cost of holding the ledger lock for every read would be
-      // significant when the ledger contains thousands of entries.
-      //
-      // Concurrent `append()` calls DO acquire the lock and rebuild
-      // `this.entries` after force-reloading. A reader that arrives during an
-      // append therefore sees one of two consistent snapshots — never a partial
-      // mutation, because `this.entries` is replaced by reference, not patched.
-      // That's good enough for stats/audit. The only cost is eventual
-      // consistency — a reader may see an entry count that is one or two behind
-      // a just-completed append. For the current use cases (admin dashboard,
-      // ledger-rotate decision, audit export) that's acceptable.
-      //
-      // The append-only invariant itself — entries are signed, hashes chain,
-      // never mutated — is enforced under the lock in `append()` and `rotateLedger()`.
-      // No reader can corrupt the ledger.
-      stats() {
-        this.ensureLoaded();
-        const last = this.entries[this.entries.length - 1];
-        return {
-          entryCount: this.entries.length,
-          lastSeq: last?.seq ?? -1,
-          lastTs: last?.ts ?? "",
-          rootHash: this.lastHash()
-        };
-      }
-      getEntries() {
-        this.ensureLoaded();
-        return this.entries;
-      }
-      getEntriesForPath(registryPath2) {
-        this.ensureLoaded();
-        return this.entries.filter((e) => e.path === registryPath2);
-      }
-      /**
-       * The next sequence number.
-       *
-       * MUST come from the LAST ENTRY'S seq, never from `entries.length`.
-       * rotateLedger() truncates `this.entries` to a TAIL, so after the first
-       * rotation the array length no longer counts every entry ever written.
-       * Deriving seq from the length therefore RESTARTED the counter mid-file:
-       * the live registry ledger grew to seq 10000, rotated down to 5000 kept
-       * entries, and the next append was numbered 5000 again — a duplicate of a
-       * seq already archived. verify() then reports a permanent "Sequence gap"
-       * and the whole server drops into READ-ONLY mode, 503-ing every write.
-       *
-       * Behaviour is identical on a ledger that has never rotated (there,
-       * last.seq + 1 === entries.length), so this only changes the rotated case,
-       * which was broken.
-       */
-      nextSeq() {
-        const last = this.entries[this.entries.length - 1];
-        return last ? last.seq + 1 : 0;
-      }
-      rotateLedger() {
-        const cfg = loadSecurityConfig().ledger;
-        if (!Number.isInteger(cfg.compactAfterEntries) || cfg.compactAfterEntries <= 0 || cfg.compactAfterEntries >= cfg.maxEntriesPerFile) {
-          throw new Error(
-            `[signed-ledger] Invalid rotation config: compactAfterEntries (${cfg.compactAfterEntries}) must be a positive integer strictly less than maxEntriesPerFile (${cfg.maxEntriesPerFile})`
-          );
-        }
-        const archivePath = this.filePath.replace(".ledger.json", `.ledger.${Date.now()}.archive.json`);
-        const archiveEntries = this.entries.slice(0, this.entries.length - cfg.compactAfterEntries);
-        const keepEntries = this.entries.slice(this.entries.length - cfg.compactAfterEntries);
-        const archiveData = { version: 1, entries: archiveEntries };
-        const archiveTmp = `${archivePath}.tmp.${process.pid}`;
-        fs22.writeFileSync(archiveTmp, JSON.stringify(archiveData), { mode: 384 });
-        fs22.renameSync(archiveTmp, archivePath);
-        this.entries = keepEntries;
-        console.log(`[signed-ledger] Rotated: archived ${archiveEntries.length} entries to ${path26.basename(archivePath)}, keeping ${keepEntries.length}`);
-      }
-    };
-  }
-});
-
-// src/lib/ledger-emit.ts
-function emitAgentOp(op, diff, auth) {
-  const opts = auth ? {
-    authAction: auth.action,
-    authAgentId: auth.agentId ?? void 0,
-    authActor: auth.actor
-  } : void 0;
-  registryLedger.append(op, "agents/registry.json", diff, opts).catch((err) => {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error(`[ledger-emit] AUDIT GAP: ${op} on agents/registry.json NOT recorded: ${msg}`);
-  });
-}
-var init_ledger_emit = __esm({
-  "src/lib/ledger-emit.ts"() {
-    init_agent_registry();
-  }
-});
-
-// src/lib/aid-ledger-authority.ts
-var aid_ledger_authority_exports = {};
-__export(aid_ledger_authority_exports, {
-  invalidateRecoveryCache: () => invalidateRecoveryCache,
-  isAidAssociated: () => isAidAssociated,
-  reconstructAgentAuthState: () => reconstructAgentAuthState,
-  recordAidAssociation: () => recordAidAssociation,
-  recordAidReissue: () => recordAidReissue,
-  recordAidRevocation: () => recordAidRevocation,
-  recordForeignApproval: () => recordForeignApproval
-});
-import fs23 from "fs";
-import path27 from "path";
-function getRecoveryCachePath() {
-  return path27.join(getStateDir(), "aid-recovery-cache.json");
-}
-function loadRecoveryCache() {
-  const p = getRecoveryCachePath();
-  try {
-    if (!fs23.existsSync(p)) return { version: 1, rows: {} };
-    const parsed = JSON.parse(fs23.readFileSync(p, "utf-8"));
-    if (parsed && parsed.version === 1 && parsed.rows && typeof parsed.rows === "object") {
-      return parsed;
-    }
-    return { version: 1, rows: {} };
-  } catch {
-    return { version: 1, rows: {} };
-  }
-}
-function writeRecoveryCache(cache) {
-  const p = getRecoveryCachePath();
-  try {
-    const dir = path27.dirname(p);
-    if (!fs23.existsSync(dir)) fs23.mkdirSync(dir, { recursive: true });
-    const tmp = `${p}.tmp.${process.pid}.${Date.now()}`;
-    fs23.writeFileSync(tmp, JSON.stringify(cache, null, 2), { mode: 384 });
-    fs23.renameSync(tmp, p);
-  } catch (err) {
-    console.warn(
-      "[aid-ledger-authority] recovery-cache write failed (non-fatal):",
-      err instanceof Error ? err.message : err
-    );
-  }
-}
-function cacheGet(fingerprint) {
-  return loadRecoveryCache().rows[fingerprint];
-}
-function cachePut(fingerprint, row) {
-  const cache = loadRecoveryCache();
-  cache.rows[fingerprint] = row;
-  writeRecoveryCache(cache);
-}
-function invalidateRecoveryCache(fingerprint) {
-  try {
-    if (fingerprint === void 0) {
-      const p = getRecoveryCachePath();
-      if (fs23.existsSync(p)) fs23.unlinkSync(p);
-      return;
-    }
-    const cache = loadRecoveryCache();
-    if (fingerprint in cache.rows) {
-      delete cache.rows[fingerprint];
-      writeRecoveryCache(cache);
-    }
-  } catch {
-  }
-}
-function getRegistryLedgerDir() {
-  return path27.join(getStateDir(), "agents");
-}
-function getAllRegistryEntries() {
-  const dir = getRegistryLedgerDir();
-  const entries = [];
-  try {
-    if (fs23.existsSync(dir)) {
-      const archiveFiles = fs23.readdirSync(dir).filter((f) => /^registry\.ledger\.\d+\.archive\.json$/.test(f)).sort((a, b) => {
-        const ta = Number(a.match(/\.ledger\.(\d+)\.archive\.json$/)?.[1] ?? 0);
-        const tb = Number(b.match(/\.ledger\.(\d+)\.archive\.json$/)?.[1] ?? 0);
-        return ta - tb;
-      });
-      for (const f of archiveFiles) {
-        try {
-          const parsed = JSON.parse(fs23.readFileSync(path27.join(dir, f), "utf-8"));
-          if (parsed && Array.isArray(parsed.entries)) {
-            entries.push(...parsed.entries);
-          }
-        } catch {
-        }
-      }
-    }
-  } catch {
-  }
-  try {
-    entries.push(...registryLedger.getEntries());
-  } catch (err) {
-    console.warn(
-      "[aid-ledger-authority] could not read live registry ledger:",
-      err instanceof Error ? err.message : err
-    );
-  }
-  return entries;
-}
-function readAidBindingFromEntry(entry) {
-  if (entry.op !== "aid_associate" && entry.op !== "aid_reissue" && entry.op !== "aid_revoke") {
-    return null;
-  }
-  for (const patch of entry.diff) {
-    if ((patch.op === "add" || patch.op === "replace") && patch.path.startsWith("/aid/")) {
-      const v = patch.value;
-      if (!v || typeof v !== "object") continue;
-      const agentId = typeof v.agentId === "string" ? v.agentId : void 0;
-      const fingerprint = typeof v.fingerprint === "string" && v.fingerprint || typeof v.newFingerprint === "string" && v.newFingerprint || decodeURIComponent(patch.path.slice("/aid/".length));
-      if (!agentId || !fingerprint) continue;
-      const revoked = entry.op === "aid_revoke" || v.revoked === true;
-      return { agentId, fingerprint, revoked };
-    }
-  }
-  return null;
-}
-function isAidAssociated(fingerprint) {
-  if (!fingerprint) return { ok: false };
-  const cached = cacheGet(fingerprint);
-  if (cached) {
-    return { ok: !cached.revoked, agentId: cached.agentId, revoked: cached.revoked };
-  }
-  let last = null;
-  for (const entry of getAllRegistryEntries()) {
-    const binding = readAidBindingFromEntry(entry);
-    if (binding && binding.fingerprint === fingerprint) {
-      last = binding;
-    }
-  }
-  if (!last) {
-    return { ok: false };
-  }
-  cachePut(fingerprint, {
-    agentId: last.agentId,
-    governanceTitle: "",
-    teamId: null,
-    revoked: last.revoked
-  });
-  return { ok: !last.revoked, agentId: last.agentId, revoked: last.revoked };
-}
-function reconstructAgentAuthState(fingerprint) {
-  if (!fingerprint) return null;
-  const allEntries = getAllRegistryEntries();
-  let binding = null;
-  for (const entry of allEntries) {
-    const b = readAidBindingFromEntry(entry);
-    if (b && b.fingerprint === fingerprint) binding = b;
-  }
-  if (!binding || binding.revoked) return null;
-  const agentId = binding.agentId;
-  let governanceTitle = null;
-  let teamId = null;
-  let teamSeen = false;
-  for (const entry of allEntries) {
-    if (entry.op === "change_title") {
-      const t = extractTitleForAgent(entry, agentId);
-      if (t !== void 0) governanceTitle = t;
-    } else if (entry.op === "change_team") {
-      const tm = extractTeamForAgent(entry, agentId);
-      if (tm !== void 0) {
-        teamId = tm;
-        teamSeen = true;
-      }
-    } else if (entry.op === "create_agent") {
-      const created = extractCreateForAgent(entry, agentId);
-      if (created) {
-        if (governanceTitle === null && created.governanceTitle != null) governanceTitle = created.governanceTitle;
-        if (!teamSeen && created.team !== void 0) {
-          teamId = created.team;
-        }
-      }
-    }
-  }
-  const recovered = {
-    agentId,
-    governanceTitle: governanceTitle ?? "autonomous",
-    teamId,
-    fingerprint
-  };
-  cachePut(fingerprint, {
-    agentId,
-    governanceTitle: recovered.governanceTitle,
-    teamId: recovered.teamId,
-    revoked: false
-  });
-  return recovered;
-}
-function extractTitleForAgent(entry, agentId) {
-  for (const patch of entry.diff) {
-    if ((patch.op === "replace" || patch.op === "add") && patch.path === `/agents/${agentId}/governanceTitle`) {
-      return typeof patch.value === "string" ? patch.value : void 0;
-    }
-  }
-  return void 0;
-}
-function extractTeamForAgent(entry, agentId) {
-  for (const patch of entry.diff) {
-    if ((patch.op === "replace" || patch.op === "add") && patch.path === `/agents/${agentId}/team`) {
-      const v = patch.value;
-      return typeof v === "string" ? v : null;
-    }
-  }
-  return void 0;
-}
-function extractCreateForAgent(entry, agentId) {
-  for (const patch of entry.diff) {
-    if (patch.op === "add" && patch.path === `/agents/${agentId}`) {
-      const v = patch.value;
-      if (!v || typeof v !== "object") return null;
-      return {
-        governanceTitle: typeof v.governanceTitle === "string" ? v.governanceTitle : null,
-        team: typeof v.team === "string" ? v.team : null
-      };
-    }
-  }
-  return null;
-}
-function emitAidOp(op, diff, fingerprint, action, agentId, actor) {
-  try {
-    emitAgentOp(op, diff, { action, agentId, actor });
-  } catch (err) {
-    console.error(
-      `[aid-ledger-authority] AUDIT GAP: ${op} NOT recorded:`,
-      err instanceof Error ? err.message : err
-    );
-  }
-  invalidateRecoveryCache(fingerprint);
-}
-function recordAidAssociation(agentId, fingerprint, hostId, opts) {
-  if (!agentId || !fingerprint) return;
-  const existing = isAidAssociated(fingerprint);
-  if (existing.ok && existing.agentId === agentId && !existing.revoked) {
-    return;
-  }
-  const value = {
-    agentId,
-    fingerprint,
-    hostId,
-    kind: "agent",
-    issuedAt: (/* @__PURE__ */ new Date()).toISOString()
-  };
-  if (opts?.backfill) value.backfill = true;
-  emitAidOp(
-    "aid_associate",
-    [{ op: "add", path: `/aid/${encodeURIComponent(fingerprint)}`, value }],
-    fingerprint,
-    opts?.backfill ? "aid-associate-backfill" : "aid-associate",
-    agentId,
-    opts?.actor ?? "system"
-  );
-}
-function recordAidReissue(agentId, oldFingerprint, newFingerprint, sourceHostId, actor = "user") {
-  if (!agentId || !newFingerprint) return;
-  const value = {
-    agentId,
-    oldFingerprint,
-    newFingerprint,
-    sourceHostId,
-    issuedAt: (/* @__PURE__ */ new Date()).toISOString()
-  };
-  emitAidOp(
-    "aid_reissue",
-    [{ op: "replace", path: `/aid/${encodeURIComponent(newFingerprint)}`, value }],
-    newFingerprint,
-    "aid-reissue",
-    agentId,
-    actor
-  );
-  invalidateRecoveryCache(oldFingerprint);
-  recordAidAssociation(agentId, newFingerprint, sourceHostId, { actor });
-}
-function recordForeignApproval(fingerprint, kind, sourceHostId, approvedBy, actor = "user") {
-  if (!fingerprint) return;
-  const value = {
-    fingerprint,
-    kind,
-    sourceHostId,
-    approvedBy,
-    decidedAt: (/* @__PURE__ */ new Date()).toISOString()
-  };
-  emitAidOp(
-    "aid_approve_foreign",
-    [{ op: "add", path: `/aid-approval/${encodeURIComponent(fingerprint)}`, value }],
-    fingerprint,
-    "aid-approve-foreign",
-    null,
-    actor
-  );
-}
-function recordAidRevocation(agentId, fingerprint, reason, actor = "user") {
-  if (!fingerprint) return;
-  const value = {
-    agentId,
-    fingerprint,
-    revoked: true,
-    reason,
-    revokedAt: (/* @__PURE__ */ new Date()).toISOString()
-  };
-  emitAidOp(
-    "aid_revoke",
-    [{ op: "replace", path: `/aid/${encodeURIComponent(fingerprint)}`, value }],
-    fingerprint,
-    "aid-revoke",
-    agentId,
-    actor
-  );
-}
-var init_aid_ledger_authority = __esm({
-  "src/lib/aid-ledger-authority.ts"() {
-    init_ecosystem_constants();
-    init_agent_registry();
-    init_ledger_emit();
-  }
-});
-
-// src/lib/agent-registry.ts
-var agent_registry_exports = {};
-__export(agent_registry_exports, {
-  DEFAULT_AI_MAESTRO_SKILLS: () => DEFAULT_AI_MAESTRO_SKILLS,
-  SYSTEM_HELPER_NAMES: () => SYSTEM_HELPER_NAMES,
-  addAMPAddress: () => addAMPAddress,
-  addCustomSkill: () => addCustomSkill,
-  addEmailAddress: () => addEmailAddress,
-  addMarketplaceSkills: () => addMarketplaceSkills,
-  addSessionToAgent: () => addSessionToAgent,
-  checkLocalAgentExists: () => checkLocalAgentExists,
-  checkMeshAgentExists: () => checkMeshAgentExists,
-  createAgent: () => createAgent,
-  deleteAgent: () => deleteAgent,
-  deleteAgentBySession: () => deleteAgentBySession,
-  diagnoseHostIds: () => diagnoseHostIds,
-  findAgentByAMPAddress: () => findAgentByAMPAddress,
-  findAgentByEmail: () => findAgentByEmail,
-  getAMPAddressIndex: () => getAMPAddressIndex,
-  getAMPRegisteredAgents: () => getAMPRegisteredAgents,
-  getAgent: () => getAgent,
-  getAgentAMPAddresses: () => getAgentAMPAddresses,
-  getAgentByAlias: () => getAgentByAlias,
-  getAgentByAliasAnyHost: () => getAgentByAliasAnyHost,
-  getAgentByLabel: () => getAgentByLabel,
-  getAgentByLabelAnyHost: () => getAgentByLabelAnyHost,
-  getAgentByName: () => getAgentByName,
-  getAgentByNameAnyHost: () => getAgentByNameAnyHost,
-  getAgentByPartialName: () => getAgentByPartialName,
-  getAgentBySession: () => getAgentBySession,
-  getAgentEmailAddresses: () => getAgentEmailAddresses,
-  getAgentSkills: () => getAgentSkills,
-  getAgentsByHost: () => getAgentsByHost,
-  getEmailIndex: () => getEmailIndex,
-  getLegacyAgents: () => getLegacyAgents,
-  incrementAgentMetric: () => incrementAgentMetric,
-  isEmailAddressAvailableLocally: () => isEmailAddressAvailableLocally,
-  linkSession: () => linkSession,
-  listAgents: () => listAgents,
-  loadAgents: () => loadAgents,
-  loadAgentsLoud: () => loadAgentsLoud,
-  loadAgentsStrict: () => loadAgentsStrict,
-  markAgentAsAMPRegistered: () => markAgentAsAMPRegistered,
-  needsHostIdNormalization: () => needsHostIdNormalization,
-  normalizeAllAgentHostIds: () => normalizeAllAgentHostIds,
-  normalizeHostId: () => normalizeHostId,
-  recordClaudeSessionId: () => recordClaudeSessionId,
-  registryLedger: () => registryLedger,
-  removeAMPAddress: () => removeAMPAddress,
-  removeCustomSkill: () => removeCustomSkill,
-  removeEmailAddress: () => removeEmailAddress,
-  removeMarketplaceSkills: () => removeMarketplaceSkills,
-  removeSessionFromAgent: () => removeSessionFromAgent,
-  renameAgent: () => renameAgent,
-  renameAgentSession: () => renameAgentSession,
-  resolveAlias: () => resolveAlias,
-  revokeSessionSecret: () => revokeSessionSecret,
-  revokeSessionSecretForSession: () => revokeSessionSecretForSession,
-  saveAgents: () => saveAgents,
-  searchAgents: () => searchAgents,
-  unlinkSession: () => unlinkSession,
-  updateAMPAddress: () => updateAMPAddress,
-  updateAgent: () => updateAgent,
-  updateAgentMetrics: () => updateAgentMetrics,
-  updateAgentStatus: () => updateAgentStatus,
-  updateAgentWorkingDirectory: () => updateAgentWorkingDirectory,
-  updateAiMaestroSkills: () => updateAiMaestroSkills,
-  updateEmailAddress: () => updateEmailAddress
-});
-import fs24 from "fs";
-import path28 from "path";
-import os12 from "os";
-function assertAgentNameAllowed(name) {
-  if (SYSTEM_HELPER_NAMES.has(name)) {
-    throw new Error(`"${name}" is a reserved system helper name and cannot be registered as an agent`);
-  }
-}
-function computeHash(str3) {
-  let hash = 0;
-  for (let i = 0; i < str3.length; i++) {
-    const char = str3.charCodeAt(i);
-    hash = (hash << 5) - hash + char;
-    hash = hash & hash;
-  }
-  return hash;
-}
-function getGenderFromId(agentId) {
-  const hash = computeHash(agentId);
-  return Math.abs(hash >> 8) % 2 === 0 ? "male" : "female";
-}
-function getUsedLabelsAndAvatars(hostId) {
-  const agents = loadAgents().filter((a) => !a.deletedAt);
-  const labels = /* @__PURE__ */ new Set();
-  const avatars = /* @__PURE__ */ new Set();
-  for (const agent of agents) {
-    if (agent.hostId === hostId) {
-      if (agent.label) labels.add(agent.label);
-      if (agent.avatar) avatars.add(agent.avatar);
-    }
-  }
-  return { labels, avatars };
-}
-function generateUniquePersonaName(agentId, usedLabels) {
-  const hash = computeHash(agentId);
-  const isMale = getGenderFromId(agentId) === "male";
-  const names = isMale ? MALE_NAMES : FEMALE_NAMES;
-  let index = Math.abs(hash) % names.length;
-  let attempts = 0;
-  while (usedLabels.has(names[index]) && attempts < names.length) {
-    index = (index + 1) % names.length;
-    attempts++;
-  }
-  let result = names[index];
-  if (usedLabels.has(result)) {
-    let suffix = 2;
-    while (usedLabels.has(`${result}-${suffix}`)) suffix++;
-    result = `${result}-${suffix}`;
-  }
-  return result;
-}
-function generateUniqueAvatarUrl(agentId, usedAvatars) {
-  const hash = computeHash(agentId);
-  const gender = getGenderFromId(agentId) === "male" ? "men" : "women";
-  let index = Math.abs(hash) % 100;
-  let attempts = 0;
-  while (attempts < 100) {
-    const url = `/avatars/${gender}_${index.toString().padStart(2, "0")}.jpg`;
-    if (!usedAvatars.has(url)) {
-      return url;
-    }
-    index = (index + 1) % 100;
-    attempts++;
-  }
-  return `/avatars/${gender}_${(Math.abs(hash) % 100).toString().padStart(2, "0")}.jpg`;
-}
-function ensureAgentsDir() {
-  if (!fs24.existsSync(AGENTS_DIR)) {
-    fs24.mkdirSync(AGENTS_DIR, { recursive: true });
-  }
-}
-function loadAgents() {
-  try {
-    ensureAgentsDir();
-    if (!fs24.existsSync(REGISTRY_FILE)) {
-      _cachedAgents = null;
-      _cachedMtimeMs = 0;
-      return [];
-    }
-    const stat3 = fs24.statSync(REGISTRY_FILE);
-    if (_cachedAgents && stat3.mtimeMs === _cachedMtimeMs) {
-      return _cachedAgents;
-    }
-    const data = fs24.readFileSync(REGISTRY_FILE, "utf-8");
-    const agents = JSON.parse(data);
-    if (!Array.isArray(agents)) return [];
-    if (!_claudeArgsMigrationDone) {
-      let needsMigration = false;
-      for (const agent of agents) {
-        if (agent.claudeArgs && !agent.programArgs) {
-          agent.programArgs = agent.claudeArgs;
-          delete agent.claudeArgs;
-          needsMigration = true;
-        }
-      }
-      for (const agent of agents) {
-        if ("role" in agent) {
-          delete agent.role;
-          needsMigration = true;
-        }
-      }
-      if (needsMigration) {
-        void withLock("agents", async () => {
-          saveAgents(agents);
-        }).then(() => console.log("[Agent Registry] Migrated registry (claudeArgs \u2192 programArgs; role field stripped) (locked)")).catch((err) => console.error("[Agent Registry] Migration save failed:", err));
-      }
-      _claudeArgsMigrationDone = true;
-    }
-    _cachedAgents = agents;
-    _cachedMtimeMs = stat3.mtimeMs;
-    return agents;
-  } catch (error) {
-    console.error("[agent-registry] loadAgents failed \u2014 returning empty list:", error);
-    return [];
-  }
-}
-function loadAgentsStrict() {
-  if (!fs24.existsSync(REGISTRY_FILE)) return [];
-  try {
-    const stat3 = fs24.statSync(REGISTRY_FILE);
-    if (_cachedAgents && stat3.mtimeMs === _cachedMtimeMs) return _cachedAgents;
-    const parsed = JSON.parse(fs24.readFileSync(REGISTRY_FILE, "utf-8"));
-    if (!Array.isArray(parsed)) throw new Error("registry is not a JSON array");
-    return parsed;
-  } catch (error) {
-    throw new Error(`agent registry ${REGISTRY_FILE} is unreadable: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
-async function loadAgentsLoud() {
-  const read = await readJsonArray(REGISTRY_FILE);
-  if (read.ok) {
-    return { ok: true, agents: read.data };
-  }
-  return { ok: false, reason: read.reason, error: read.error };
-}
-function saveAgents(agents) {
-  if (fs24.existsSync(REGISTRY_FILE)) {
-    loadAgentsStrict();
-  }
-  try {
-    ensureAgentsDir();
-    const prevAgents = _cachedAgents ?? [];
-    const diff = (0, import_fast_json_patch.compare)(prevAgents, agents);
-    const op = prevAgents.length === 0 && agents.length > 0 ? "create" : agents.length < prevAgents.length ? "delete" : "update";
-    const data = JSON.stringify(agents, null, 2);
-    const tmpPath = `${REGISTRY_FILE}.tmp.${process.pid}`;
-    fs24.writeFileSync(tmpPath, data, "utf-8");
-    fs24.renameSync(tmpPath, REGISTRY_FILE);
-    const stat3 = fs24.statSync(REGISTRY_FILE);
-    _cachedAgents = agents;
-    _cachedMtimeMs = stat3.mtimeMs;
-    if (diff.length > 0) {
-      registryLedger.append(op, "agents/registry.json", diff).catch((err) => {
-        console.error("[signed-ledger] AUDIT GAP: registry mutation NOT recorded in ledger:", err instanceof Error ? err.message : err);
-      });
-    }
-    return true;
-  } catch (error) {
-    console.error("Failed to save agents:", error);
-    return false;
-  }
-}
-function getAgent(id, includeDeleted = false) {
-  const agents = loadAgents();
-  const agent = agents.find((a) => a.id === id) || null;
-  if (agent && agent.deletedAt && !includeDeleted) return null;
-  return agent;
-}
-function getAgentByName(name, hostId) {
-  const agents = loadAgents();
-  const normalizedName = name.toLowerCase();
-  if (hostId) {
-    return agents.find(
-      (a) => !a.deletedAt && a.name?.toLowerCase() === normalizedName && a.hostId?.toLowerCase() === hostId.toLowerCase()
-    ) || null;
-  }
-  const selfHostId = getSelfHostId().toLowerCase();
-  return agents.find(
-    (a) => !a.deletedAt && a.name?.toLowerCase() === normalizedName && a.hostId?.toLowerCase() === selfHostId
-  ) || null;
-}
-function getAgentByNameAnyHost(name) {
-  const agents = loadAgents();
-  return agents.find((a) => !a.deletedAt && a.name?.toLowerCase() === name.toLowerCase()) || null;
-}
-function getAgentByAlias(alias, hostId) {
-  const agents = loadAgents();
-  const normalizedAlias = alias.toLowerCase();
-  const targetHostId = hostId?.toLowerCase() || getSelfHostId().toLowerCase();
-  return agents.find(
-    (a) => !a.deletedAt && (a.name?.toLowerCase() === normalizedAlias || a.alias?.toLowerCase() === normalizedAlias) && a.hostId?.toLowerCase() === targetHostId
-  ) || null;
-}
-function getAgentByAliasAnyHost(alias) {
-  const agents = loadAgents();
-  const normalizedAlias = alias.toLowerCase();
-  return agents.find(
-    (a) => !a.deletedAt && (a.name?.toLowerCase() === normalizedAlias || a.alias?.toLowerCase() === normalizedAlias)
-  ) || null;
-}
-function getAgentByLabel(label, hostId) {
-  const agents = loadAgents();
-  const normalizedLabel = label.toLowerCase();
-  const targetHostId = (hostId || getSelfHostId()).toLowerCase();
-  return agents.find(
-    (a) => !a.deletedAt && a.label?.toLowerCase() === normalizedLabel && a.hostId?.toLowerCase() === targetHostId
-  ) || null;
-}
-function getAgentByLabelAnyHost(label) {
-  const agents = loadAgents();
-  const normalizedLabel = label.toLowerCase();
-  return agents.find((a) => !a.deletedAt && a.label?.toLowerCase() === normalizedLabel) || null;
-}
-function getAgentByPartialName(partialName) {
-  const agents = loadAgents();
-  const lower = partialName.toLowerCase();
-  const matches = agents.filter((a) => {
-    if (a.deletedAt) return false;
-    const agentName = a.name || a.alias || "";
-    const segments = agentName.split(/[-_]/);
-    return segments.length > 1 && segments[segments.length - 1].toLowerCase() === lower;
-  });
-  if (matches.length === 0) return null;
-  if (matches.length === 1) return matches[0];
-  const selfId = getSelfHostId()?.toLowerCase();
-  const selfHostMatch = selfId ? matches.find((a) => (a.hostId || "").toLowerCase() === selfId) : null;
-  return selfHostMatch || matches[0];
-}
-function getAgentBySession(sessionName, hostId) {
-  const byFullName = getAgentByName(sessionName, hostId);
-  if (byFullName) return byFullName;
-  const { agentName } = parseSessionName(sessionName);
-  const byName = getAgentByName(agentName, hostId);
-  if (byName) return byName;
-  const atIdx = sessionName.indexOf("@");
-  if (atIdx > 0) {
-    const possibleId = sessionName.substring(0, atIdx);
-    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(possibleId)) {
-      return getAgent(possibleId) || null;
-    }
-  }
-  return null;
-}
-async function createAgent(request) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const agentName = (request.name || request.alias)?.toLowerCase();
-    if (!agentName) {
-      throw new Error("Agent name is required");
-    }
-    assertAgentNameAllowed(agentName);
-    const deploymentType = request.deploymentType || "local";
-    const selfHost = getSelfHost();
-    const selfHostIdValue = getSelfHostId();
-    const hostId = request.hostId ? request.hostId.toLowerCase().replace(/\.local$/, "") : selfHost?.id || selfHostIdValue;
-    const hostName = selfHost?.name || selfHostIdValue;
-    const hostUrl = selfHost?.url || `http://${selfHostIdValue}:23000`;
-    const existing = getAgentByName(agentName, hostId);
-    if (existing) {
-      throw new Error(`Agent "${agentName}" already exists on host "${hostId}"`);
-    }
-    const workingDirectory = request.workingDirectory ? request.workingDirectory : path28.join(os12.homedir(), "agents", agentName);
-    const wdVerdict = checkWorkdirPathPolicy(workingDirectory);
-    if (!wdVerdict.ok) {
-      throw new Error(
-        `Refusing to register agent "${agentName}": working directory is forbidden \u2014 ${wdVerdict.reason}`
-      );
-    }
-    const sessions2 = [];
-    if (request.createSession) {
-      const sessionIndex = request.sessionIndex || 0;
-      sessions2.push({
-        index: sessionIndex,
-        status: "offline",
-        workingDirectory,
-        createdAt: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    }
-    const agentId = v4_default();
-    const { labels: usedLabels, avatars: usedAvatars } = getUsedLabelsAndAvatars(hostId);
-    let label = request.label || request.displayName;
-    if (!label) {
-      label = generateUniquePersonaName(agentId, usedLabels);
-    }
-    let avatar = request.avatar;
-    if (!avatar) {
-      avatar = generateUniqueAvatarUrl(agentId, usedAvatars);
-    }
-    const agent = {
-      id: agentId,
-      name: agentName,
-      label,
-      avatar,
-      workingDirectory,
-      sessions: sessions2,
-      hostId,
-      hostName,
-      hostUrl,
-      program: request.program,
-      model: request.model,
-      taskDescription: request.taskDescription,
-      // Default --dangerously-skip-permissions for Claude agents (required for auto-continue, standard for managed agents)
-      programArgs: request.programArgs || (request.program?.toLowerCase().includes("claude") ? "--dangerously-skip-permissions" : ""),
-      launchCount: 0,
-      tags: normalizeTags(request.tags),
-      capabilities: [],
-      owner: request.owner,
-      // No `role` — the field is not part of the taxonomy (TRDD-4Z62YRDG, ai-maestro#122;
-      // USER ruling 2026-08-06: an agent has a TITLE (governanceTitle) and a ROLE-PLUGIN,
-      // nothing else). Messaging authority derives from the title at message time
-      // (isManager()/isChiefOfStaffAnywhere()); the loadAgents migration strips the key
-      // from old records. Do not reintroduce it, even as an explicit-request passthrough.
-      team: request.team,
-      documentation: request.documentation,
-      metadata: request.metadata,
-      deployment: {
-        type: deploymentType,
-        ...deploymentType === "local" && {
-          local: {
-            hostname: os12.hostname(),
-            platform: os12.platform()
-          }
-        }
-      },
-      metrics: {
-        totalSessions: 0,
-        totalMessages: 0,
-        totalTasksCompleted: 0,
-        uptimeHours: 0,
-        totalApiCalls: 0,
-        totalTokensUsed: 0,
-        estimatedCost: 0,
-        lastCostUpdate: (/* @__PURE__ */ new Date()).toISOString()
-      },
-      tools: {
-        // Keep tools object for backward compatibility with other tools
-        // Session is now in agent.sessions array
-      },
-      status: "offline",
-      createdAt: (/* @__PURE__ */ new Date()).toISOString(),
-      lastActive: (/* @__PURE__ */ new Date()).toISOString(),
-      preferences: {
-        defaultWorkingDirectory: request.workingDirectory
-      }
-    };
-    agents.push(agent);
-    saveAgents(agents);
-    invalidateAgentCache();
-    return agent;
-  });
-}
-async function updateAgent(id, updates) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === id);
-    if (index === -1) {
-      return null;
-    }
-    if (updates.workingDirectory !== void 0) {
-      const verdict = checkWorkdirPathPolicy(updates.workingDirectory);
-      if (!verdict.ok) {
-        throw new Error(
-          `Refusing to set working directory for agent ${id}: forbidden \u2014 ${verdict.reason}`
-        );
-      }
-    }
-    const newName = (updates.name || updates.alias)?.toLowerCase();
-    const currentName = agents[index].name || agents[index].alias;
-    const agentHostId = agents[index].hostId || getSelfHostId();
-    if (newName && newName.toLowerCase() !== currentName?.toLowerCase()) {
-      assertAgentNameAllowed(newName);
-      const existing = getAgentByName(newName, agentHostId);
-      if (existing && existing.id !== id) {
-        throw new Error(`Agent "${newName}" already exists on host "${agentHostId}"`);
-      }
-      if (currentName) {
-        const sessions2 = agents[index].sessions || [];
-        for (const session of sessions2) {
-          const oldSessionName = computeSessionName(currentName, session.index);
-          const newSessionName = computeSessionName(newName, session.index);
-          try {
-            if (sessionExistsSync(oldSessionName)) {
-              renameSessionSync(oldSessionName, newSessionName);
-              console.log(`[Agent Registry] Renamed tmux session: ${oldSessionName} -> ${newSessionName}`);
-            }
-          } catch (err) {
-            console.error(`[Agent Registry] Failed to rename tmux session ${oldSessionName}:`, err);
-          }
-        }
-      }
-    }
-    if (updates.tags) {
-      updates.tags = normalizeTags(updates.tags);
-    }
-    const updateData = {
-      ...updates,
-      // Map deprecated fields to new fields
-      ...newName && { name: newName },
-      ...updates.label || updates.displayName ? { label: updates.label || updates.displayName } : {}
-    };
-    delete updateData.alias;
-    delete updateData.displayName;
-    const mergedMetadata = updates.metadata && Object.keys(updates.metadata).length === 0 ? {} : { ...agents[index].metadata, ...updates.metadata };
-    const mergedDocumentation = updates.documentation && Object.keys(updates.documentation).length === 0 ? {} : { ...agents[index].documentation, ...updates.documentation };
-    const mergedPreferences = updates.preferences && Object.keys(updates.preferences).length === 0 ? {} : { ...agents[index].preferences, ...updates.preferences };
-    agents[index] = {
-      ...agents[index],
-      ...updateData,
-      documentation: mergedDocumentation,
-      metadata: mergedMetadata,
-      preferences: mergedPreferences,
-      lastActive: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    saveAgents(agents);
-    invalidateAgentCache();
-    return agents[index];
-  });
-}
-async function revokeSessionSecret(agentId) {
-  const agent = getAgent(agentId, true);
-  if (!agent?.metadata?.sessionSecretHash) return;
-  await updateAgent(agentId, { metadata: { sessionSecretHash: null } });
-}
-async function revokeSessionSecretForSession(sessionName) {
-  const agent = getAgentBySession(sessionName);
-  if (agent) await revokeSessionSecret(agent.id);
-}
-async function updateAgentMetrics(id, metrics) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === id);
-    if (index === -1) {
-      return null;
-    }
-    agents[index].metrics = {
-      ...agents[index].metrics,
-      ...metrics,
-      lastCostUpdate: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    saveAgents(agents);
-    return agents[index];
-  });
-}
-async function incrementAgentMetric(id, metric, amount = 1) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === id);
-    if (index === -1) {
-      return false;
-    }
-    if (!agents[index].metrics) {
-      agents[index].metrics = {};
-    }
-    const metrics = agents[index].metrics;
-    const existing = metrics[metric];
-    if (existing === void 0 || typeof existing === "number") {
-      const currentValue = typeof existing === "number" ? existing : 0;
-      metrics[metric] = currentValue + amount;
-    }
-    agents[index].metrics.lastCostUpdate = (/* @__PURE__ */ new Date()).toISOString();
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    return saveAgents(agents);
-  });
-}
-function killAgentSessions(agent) {
-  const agentName = agent.name || agent.alias;
-  if (!agentName) return;
-  if (agent.metadata?.sessionSecretHash) agent.metadata.sessionSecretHash = null;
-  const sessions2 = agent.sessions || [];
-  for (const session of sessions2) {
-    const sessionName = computeSessionName(agentName, session.index);
-    killSessionSync(sessionName);
-    console.log(`[Agent Registry] Killed tmux session: ${sessionName}`);
-  }
-  if (sessions2.length === 0) {
-    killSessionSync(agentName);
-    console.log(`[Agent Registry] Killed tmux session: ${agentName}`);
-  }
-}
-function backupAgentData(agent) {
-  const agentName = agent.name || agent.alias;
-  const backupBaseDir = path28.join(AIMAESTRO_DIR, "backups", "agents");
-  const timestamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
-  const backupDir = path28.join(backupBaseDir, `${agent.id}-${timestamp}`);
-  try {
-    fs24.mkdirSync(backupDir, { recursive: true });
-    const agentDir = path28.join(AGENTS_DIR, agent.id);
-    if (fs24.existsSync(agentDir)) {
-      const backupAgentDir = path28.join(backupDir, "agent-data");
-      fs24.cpSync(agentDir, backupAgentDir, { recursive: true, dereference: true });
-    }
-    const messagesDir = path28.join(AIMAESTRO_DIR, "messages");
-    for (const folder of ["inbox", "sent", "archived"]) {
-      const msgDir = path28.join(messagesDir, folder, agent.id);
-      if (fs24.existsSync(msgDir)) {
-        const backupMsgDir = path28.join(backupDir, "messages", folder);
-        fs24.cpSync(msgDir, backupMsgDir, { recursive: true, dereference: true });
-      }
-    }
-    const ampAgentsDir = path28.join(os12.homedir(), ".agent-messaging", "agents");
-    const ampUuidDir = path28.join(ampAgentsDir, agent.id);
-    if (fs24.existsSync(ampUuidDir)) {
-      const backupAmpDir = path28.join(backupDir, "amp-data");
-      fs24.cpSync(ampUuidDir, backupAmpDir, { recursive: true, dereference: true });
-    }
-    fs24.writeFileSync(
-      path28.join(backupDir, "registry-entry.json"),
-      JSON.stringify(agent, null, 2)
-    );
-    const ampIndexEntry = {
-      agentName,
-      agentId: agent.id,
-      backedUpAt: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    fs24.writeFileSync(
-      path28.join(backupDir, "amp-index-entry.json"),
-      JSON.stringify(ampIndexEntry, null, 2)
-    );
-    console.log(`[Agent Registry] Backed up agent ${agentName} to ${backupDir}`);
-    return backupDir;
-  } catch (backupError) {
-    console.warn(`[Agent Registry] Could not create pre-delete backup for ${agentName}:`, backupError);
-    return null;
-  }
-}
-async function deleteAgent(id, hard = false) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const agentToDelete = agents.find((a) => a.id === id);
-    if (!agentToDelete) {
-      return false;
-    }
-    const agentName = agentToDelete.name || agentToDelete.alias;
-    killAgentSessions(agentToDelete);
-    if (!hard) {
-      const agentIndex = agents.findIndex((a) => a.id === id);
-      agents[agentIndex].deletedAt = (/* @__PURE__ */ new Date()).toISOString();
-      agents[agentIndex].status = "deleted";
-      saveAgents(agents);
-      invalidateAgentCache();
-      console.log(`[Agent Registry] Soft-deleted agent ${agentName} (id: ${id})`);
-      return true;
-    }
-    backupAgentData(agentToDelete);
-    const filtered = agents.filter((a) => a.id !== id);
-    saveAgents(filtered);
-    invalidateAgentCache();
-    const agentDir = path28.join(AGENTS_DIR, id);
-    if (fs24.existsSync(agentDir)) {
-      try {
-        fs24.rmSync(agentDir, { recursive: true });
-      } catch (error) {
-        console.error(`[Agent Registry] Failed to clean up agent directory ${id}:`, error);
-      }
-    }
-    const messageBaseDir = path28.join(AIMAESTRO_DIR, "messages");
-    const messageBoxes = ["inbox", "sent", "archived"];
-    for (const box of messageBoxes) {
-      const boxDir = path28.join(messageBaseDir, box, id);
-      if (fs24.existsSync(boxDir)) {
-        try {
-          fs24.rmSync(boxDir, { recursive: true });
-          console.log(`[Agent Registry] Cleaned up ${box} messages for agent ${id}`);
-        } catch (error) {
-          console.error(`[Agent Registry] Failed to clean up ${box} messages for agent ${id}:`, error);
-        }
-      }
-    }
-    try {
-      const ampAgentsDir = path28.join(os12.homedir(), ".agent-messaging", "agents");
-      const uuidDir = path28.join(ampAgentsDir, id);
-      if (fs24.existsSync(uuidDir)) {
-        fs24.rmSync(uuidDir, { recursive: true });
-        console.log(`[Agent Registry] Cleaned up AMP UUID dir for agent ${id}`);
-      }
-      if (agentName && typeof removeFromIndex === "function") {
-        const p = removeFromIndex(agentName);
-        if (p && typeof p.catch === "function") {
-          p.catch(
-            (err) => console.warn(`[Agent Registry] Failed to remove ${agentName} from AMP index:`, err)
-          );
-        }
-      }
-    } catch (ampError) {
-      console.warn(`[Agent Registry] Could not clean up AMP directories for agent ${id}:`, ampError);
-    }
-    return true;
-  });
-}
-function listAgents(includeDeleted = false) {
-  const agents = loadAgents();
-  const filtered = includeDeleted ? agents : agents.filter((a) => !a.deletedAt);
-  return filtered.map((a) => {
-    const agentName = a.name || a.alias || "unknown";
-    const sessions2 = a.sessions || [];
-    const onlineSession = sessions2.find((s) => s.status === "online");
-    const currentSession = onlineSession ? computeSessionName(agentName, onlineSession.index) : void 0;
-    return {
-      id: a.id,
-      name: agentName,
-      label: a.label,
-      avatar: a.avatar,
-      hostId: a.hostId || getSelfHostId(),
-      hostUrl: a.hostUrl,
-      status: a.status,
-      lastActive: a.lastActive,
-      sessions: sessions2,
-      deployment: a.deployment,
-      deletedAt: a.deletedAt,
-      // DEPRECATED: for backward compatibility
-      alias: agentName,
-      currentSession
-    };
-  });
-}
-async function updateAgentStatus(id, status) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === id);
-    if (index === -1) {
-      return false;
-    }
-    if (agents[index].deletedAt && status !== "deleted") {
-      return false;
-    }
-    agents[index].status = status;
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    const saved = saveAgents(agents);
-    if (saved) invalidateAgentCache();
-    return saved;
-  });
-}
-async function linkSession(agentId, sessionName, workingDirectory, opts) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      return false;
-    }
-    const { index: sessionIndex } = parseSessionName(sessionName);
-    if (!agents[index].sessions) {
-      agents[index].sessions = [];
-    }
-    const existingSessionIdx = agents[index].sessions.findIndex((s) => s.index === sessionIndex);
-    const sessionData = {
-      index: sessionIndex,
-      status: "online",
-      workingDirectory,
-      createdAt: (/* @__PURE__ */ new Date()).toISOString(),
-      lastActive: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    if (existingSessionIdx >= 0) {
-      agents[index].sessions[existingSessionIdx] = sessionData;
-    } else {
-      agents[index].sessions.push(sessionData);
-    }
-    if (!agents[index].workingDirectory) {
-      agents[index].workingDirectory = workingDirectory;
-    }
-    agents[index].status = "active";
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    if (opts?.incrementLaunch) {
-      agents[index].launchCount = (agents[index].launchCount || 0) + 1;
-    }
-    const saved = saveAgents(agents);
-    if (saved) invalidateAgentCache();
-    return saved;
-  });
-}
-async function updateAgentWorkingDirectory(agentId, workingDirectory, sessionIndex = 0) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      return false;
-    }
-    const oldWd = agents[index].workingDirectory;
-    if (oldWd === workingDirectory) {
-      return true;
-    }
-    const wdVerdict = checkWorkdirPathPolicy(workingDirectory);
-    if (!wdVerdict.ok) {
-      throw new Error(
-        `Refusing to set working directory for agent ${agentId}: forbidden \u2014 ${wdVerdict.reason}`
-      );
-    }
-    console.log(`[Agent Registry] Updating workingDirectory for ${agentId.substring(0, 8)}:`);
-    console.log(`[Agent Registry]   Old: ${oldWd}`);
-    console.log(`[Agent Registry]   New: ${workingDirectory}`);
-    agents[index].workingDirectory = workingDirectory;
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    if (agents[index].sessions) {
-      const sessionIdx = agents[index].sessions.findIndex((s) => s.index === sessionIndex);
-      if (sessionIdx >= 0) {
-        agents[index].sessions[sessionIdx].workingDirectory = workingDirectory;
-        agents[index].sessions[sessionIdx].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-      }
-    }
-    if (agents[index].preferences) {
-      agents[index].preferences.defaultWorkingDirectory = workingDirectory;
-    }
-    return saveAgents(agents);
-  });
-}
-async function recordClaudeSessionId(agentIdOrName, claudeSessionId, sessionIndex = 0) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentIdOrName || a.name === agentIdOrName);
-    if (index === -1) {
-      return false;
-    }
-    if (!agents[index].sessions) {
-      return false;
-    }
-    const sessionIdx = agents[index].sessions.findIndex((s) => s.index === sessionIndex);
-    if (sessionIdx === -1) {
-      return false;
-    }
-    agents[index].sessions[sessionIdx].claudeSessionId = claudeSessionId;
-    return saveAgents(agents);
-  });
-}
-async function unlinkSession(agentId, sessionIndex) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      return false;
-    }
-    if (agents[index].sessions) {
-      if (sessionIndex !== void 0) {
-        const sessionIdx = agents[index].sessions.findIndex((s) => s.index === sessionIndex);
-        if (sessionIdx >= 0) {
-          agents[index].sessions[sessionIdx].status = "offline";
-          agents[index].sessions[sessionIdx].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-        }
-      } else {
-        agents[index].sessions.forEach((s) => {
-          s.status = "offline";
-          s.lastActive = (/* @__PURE__ */ new Date()).toISOString();
-        });
-      }
-    }
-    const hasOnlineSession = agents[index].sessions?.some((s) => s.status === "online") ?? false;
-    agents[index].status = hasOnlineSession ? "active" : "offline";
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    const saved = saveAgents(agents);
-    if (saved) invalidateAgentCache();
-    return saved;
-  });
-}
-function normalizeTags(tags) {
-  if (!tags || tags.length === 0) return [];
-  return tags.map((tag) => tag.toLowerCase());
-}
-function searchAgents(query) {
-  const agents = loadAgents();
-  const lowerQuery = query.toLowerCase();
-  return agents.filter((a) => {
-    if (a.deletedAt) return false;
-    const agentName = a.name || a.alias || "";
-    const agentLabel = a.label || "";
-    return agentName.toLowerCase().includes(lowerQuery) || agentLabel.toLowerCase().includes(lowerQuery) || a.taskDescription?.toLowerCase().includes(lowerQuery) || a.tags?.some((tag) => tag.toLowerCase().includes(lowerQuery));
-  });
-}
-function resolveAlias(nameOrId, defaultHostId) {
-  if (nameOrId.includes("@")) {
-    const atIndex = nameOrId.indexOf("@");
-    const name = nameOrId.substring(0, atIndex);
-    const hostId2 = nameOrId.substring(atIndex + 1);
-    const agent2 = getAgentByName(name, hostId2);
-    return agent2?.id || null;
-  }
-  const byId2 = getAgent(nameOrId);
-  if (byId2) {
-    return byId2.id;
-  }
-  const hostId = defaultHostId || getSelfHostId();
-  const agent = getAgentByName(nameOrId, hostId);
-  return agent?.id || null;
-}
-async function renameAgent(agentId, newName) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      return false;
-    }
-    const agentHostId = agents[index].hostId || getSelfHostId();
-    const normalizedNewName = newName.toLowerCase();
-    const existing = getAgentByName(normalizedNewName, agentHostId);
-    if (existing && existing.id !== agentId) {
-      console.error(`[Agent Registry] Cannot rename: agent "${normalizedNewName}" already exists on host "${agentHostId}"`);
-      return false;
-    }
-    const oldName = agents[index].name || agents[index].alias;
-    console.log(`[Agent Registry] Renaming agent from "${oldName}" to "${normalizedNewName}"`);
-    if (oldName) {
-      const sessions2 = agents[index].sessions || [];
-      for (const session of sessions2) {
-        const oldSessionName = computeSessionName(oldName, session.index);
-        const newSessionName = computeSessionName(normalizedNewName, session.index);
-        try {
-          if (sessionExistsSync(oldSessionName)) {
-            renameSessionSync(oldSessionName, newSessionName);
-            console.log(`[Agent Registry] Renamed tmux session: ${oldSessionName} -> ${newSessionName}`);
-          }
-        } catch (err) {
-          console.error(`[Agent Registry] Failed to rename tmux session ${oldSessionName}:`, err);
-        }
-      }
-    }
-    agents[index].name = normalizedNewName;
-    delete agents[index].alias;
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    const saved = saveAgents(agents);
-    if (saved) invalidateAgentCache(oldName || void 0);
-    if (saved && oldName && typeof renameInIndex === "function") {
-      const p = renameInIndex(oldName, normalizedNewName, agentId);
-      if (p && typeof p.then === "function") {
-        p.then(() => {
-          console.log(`[Agent Registry] Updated AMP index: ${oldName} -> ${normalizedNewName} (${agentId})`);
-        }).catch((err) => {
-          console.warn(`[Agent Registry] Failed to update AMP index:`, err);
-        });
-      }
-      try {
-        const ampAgentsDir = path28.join(os12.homedir(), ".agent-messaging", "agents");
-        const configPath = path28.join(ampAgentsDir, agentId, "config.json");
-        if (fs24.existsSync(configPath)) {
-          try {
-            const configData = JSON.parse(fs24.readFileSync(configPath, "utf-8"));
-            if (configData.agent) {
-              configData.agent.name = normalizedNewName;
-              if (configData.agent.address && typeof configData.agent.address === "string") {
-                const atIdx = configData.agent.address.indexOf("@");
-                if (atIdx !== -1) {
-                  configData.agent.address = `${normalizedNewName}${configData.agent.address.substring(atIdx)}`;
-                }
-              }
-            }
-            const tmpConfigPath = `${configPath}.tmp.${process.pid}`;
-            fs24.writeFileSync(tmpConfigPath, JSON.stringify(configData, null, 2));
-            fs24.renameSync(tmpConfigPath, configPath);
-          } catch {
-          }
-        }
-      } catch (ampError) {
-        console.warn(`[Agent Registry] Could not update AMP index for rename:`, ampError);
-      }
-    }
-    return saved;
-  });
-}
-async function renameAgentSession(oldSessionName, newSessionName) {
-  const { agentName: oldAgentName } = parseSessionName(oldSessionName);
-  const { agentName: newAgentName } = parseSessionName(newSessionName);
-  const agent = getAgentByName(oldAgentName);
-  if (!agent) {
-    return false;
-  }
-  if (oldAgentName !== newAgentName) {
-    return renameAgent(agent.id, newAgentName);
-  }
-  return true;
-}
-async function deleteAgentBySession(sessionName, hard = false) {
-  const agent = getAgentBySession(sessionName);
-  if (!agent) {
-    return false;
-  }
-  return deleteAgent(agent.id, hard);
-}
-async function addSessionToAgent(agentId, workingDirectory) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      return null;
-    }
-    if (!agents[index].sessions) {
-      agents[index].sessions = [];
-    }
-    const existingIndices = agents[index].sessions.map((s) => s.index);
-    let nextIndex = 0;
-    while (existingIndices.includes(nextIndex)) {
-      nextIndex++;
-    }
-    agents[index].sessions.push({
-      index: nextIndex,
-      status: "offline",
-      workingDirectory: workingDirectory || agents[index].workingDirectory,
-      createdAt: (/* @__PURE__ */ new Date()).toISOString()
-    });
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    saveAgents(agents);
-    return nextIndex;
-  });
-}
-async function removeSessionFromAgent(agentId, sessionIndex) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      return false;
-    }
-    if (!agents[index].sessions) {
-      return false;
-    }
-    const sessionIdx = agents[index].sessions.findIndex((s) => s.index === sessionIndex);
-    if (sessionIdx === -1) {
-      return false;
-    }
-    const agentName = agents[index].name || agents[index].alias;
-    if (agentName) {
-      const sessionName = computeSessionName(agentName, sessionIndex);
-      try {
-        killSessionSync(sessionName);
-        console.log(`[Agent Registry] Killed tmux session: ${sessionName}`);
-      } catch (error) {
-      }
-    }
-    const meta = agents[index].metadata;
-    if (meta?.sessionSecretHash) meta.sessionSecretHash = null;
-    agents[index].sessions.splice(sessionIdx, 1);
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    return saveAgents(agents);
-  });
-}
-function normalizeEmail(email) {
-  return email.toLowerCase().trim();
-}
-function isValidEmail(email) {
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  return emailRegex.test(email) && email.length <= 254;
-}
-function getEmailIndex() {
-  const agents = loadAgents();
-  const index = {};
-  for (const agent of agents) {
-    if (agent.deletedAt) continue;
-    const agentName = agent.name || agent.alias || "unknown";
-    const addresses = agent.tools?.email?.addresses || [];
-    if (agent.tools?.email?.address && addresses.length === 0) {
-      const legacyEmail = normalizeEmail(agent.tools.email.address);
-      index[legacyEmail] = {
-        agentId: agent.id,
-        agentName,
-        hostId: agent.hostId || getSelfHostId(),
-        primary: true
-      };
-    }
-    for (const addr of addresses) {
-      const email = normalizeEmail(addr.address);
-      index[email] = {
-        agentId: agent.id,
-        agentName,
-        hostId: agent.hostId || getSelfHostId(),
-        displayName: addr.displayName,
-        primary: addr.primary || false,
-        metadata: addr.metadata
-      };
-    }
-  }
-  return index;
-}
-function findAgentByEmail(email) {
-  const normalizedEmail = normalizeEmail(email);
-  const agents = loadAgents();
-  for (const agent of agents) {
-    if (agent.deletedAt) continue;
-    if (agent.tools?.email?.address) {
-      if (normalizeEmail(agent.tools.email.address) === normalizedEmail) {
-        return agent.id;
-      }
-    }
-    const addresses = agent.tools?.email?.addresses || [];
-    for (const addr of addresses) {
-      if (normalizeEmail(addr.address) === normalizedEmail) {
-        return agent.id;
-      }
-    }
-  }
-  return null;
-}
-function isEmailAddressAvailableLocally(email, excludeAgentId) {
-  const ownerId = findAgentByEmail(email);
-  if (!ownerId) return true;
-  if (excludeAgentId && ownerId === excludeAgentId) return true;
-  return false;
-}
-async function addEmailAddress(agentId, emailAddress) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      throw new Error(`Agent not found: ${agentId}`);
-    }
-    const normalizedEmail = normalizeEmail(emailAddress.address);
-    if (!isValidEmail(normalizedEmail)) {
-      throw new Error(`Invalid email format: ${emailAddress.address}`);
-    }
-    const existingOwnerId = findAgentByEmail(normalizedEmail);
-    if (existingOwnerId && existingOwnerId !== agentId) {
-      const existingOwner = getAgent(existingOwnerId);
-      const error = {
-        error: "conflict",
-        message: `Email address ${normalizedEmail} is already claimed`,
-        claimedBy: {
-          agentName: existingOwner?.name || existingOwner?.alias || "unknown",
-          hostId: existingOwner?.hostId || getSelfHostId()
-        }
-      };
-      throw error;
-    }
-    if (!agents[index].tools) {
-      agents[index].tools = {};
-    }
-    if (!agents[index].tools.email) {
-      agents[index].tools.email = {
-        enabled: true,
-        addresses: []
-      };
-    }
-    if (!agents[index].tools.email.addresses) {
-      agents[index].tools.email.addresses = [];
-    }
-    if (agents[index].tools.email.addresses.length >= 10) {
-      throw new Error("Maximum of 10 email addresses per agent");
-    }
-    const existingIdx = agents[index].tools.email.addresses.findIndex(
-      (a) => normalizeEmail(a.address) === normalizedEmail
-    );
-    if (existingIdx >= 0) {
-      throw new Error(`Email address ${normalizedEmail} already exists on this agent`);
-    }
-    if (emailAddress.primary) {
-      agents[index].tools.email.addresses.forEach((a) => {
-        a.primary = false;
-      });
-    }
-    agents[index].tools.email.addresses.push({
-      ...emailAddress,
-      address: normalizedEmail
-    });
-    if (agents[index].tools.email.addresses.length === 1) {
-      agents[index].tools.email.addresses[0].primary = true;
-    }
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    saveAgents(agents);
-    invalidateAgentCache();
-    return agents[index];
-  });
-}
-async function removeEmailAddress(agentId, email) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      throw new Error(`Agent not found: ${agentId}`);
-    }
-    const normalizedEmail = normalizeEmail(email);
-    if (!agents[index].tools?.email?.addresses) {
-      throw new Error(`Agent has no email addresses`);
-    }
-    const addrIndex = agents[index].tools.email.addresses.findIndex(
-      (a) => normalizeEmail(a.address) === normalizedEmail
-    );
-    if (addrIndex === -1) {
-      throw new Error(`Email address not found: ${email}`);
-    }
-    const wasRemovePrimary = agents[index].tools.email.addresses[addrIndex].primary;
-    agents[index].tools.email.addresses.splice(addrIndex, 1);
-    if (wasRemovePrimary && agents[index].tools.email.addresses.length > 0) {
-      agents[index].tools.email.addresses[0].primary = true;
-    }
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    saveAgents(agents);
-    invalidateAgentCache();
-    return agents[index];
-  });
-}
-function getAgentEmailAddresses(agentId) {
-  const agent = getAgent(agentId);
-  if (!agent) return [];
-  const addresses = [];
-  if (agent.tools?.email?.address && (!agent.tools.email.addresses || agent.tools.email.addresses.length === 0)) {
-    addresses.push({
-      address: agent.tools.email.address,
-      primary: true
-    });
-  }
-  if (agent.tools?.email?.addresses) {
-    addresses.push(...agent.tools.email.addresses);
-  }
-  return addresses;
-}
-async function updateEmailAddress(agentId, email, updates) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      throw new Error(`Agent not found: ${agentId}`);
-    }
-    const normalizedEmail = normalizeEmail(email);
-    if (!agents[index].tools?.email?.addresses) {
-      throw new Error(`Agent has no email addresses`);
-    }
-    const addrIndex = agents[index].tools.email.addresses.findIndex(
-      (a) => normalizeEmail(a.address) === normalizedEmail
-    );
-    if (addrIndex === -1) {
-      throw new Error(`Email address not found: ${email}`);
-    }
-    if (updates.primary) {
-      agents[index].tools.email.addresses.forEach((a) => {
-        a.primary = false;
-      });
-    }
-    agents[index].tools.email.addresses[addrIndex] = {
-      ...agents[index].tools.email.addresses[addrIndex],
-      ...updates
-    };
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    saveAgents(agents);
-    invalidateAgentCache();
-    return agents[index];
-  });
-}
-function normalizeAMPAddress(address) {
-  return address.toLowerCase().trim();
-}
-function isValidAMPAddress(address) {
-  const ampRegex = /^[a-z0-9][a-z0-9._-]*@[a-z0-9][a-z0-9.-]+$/;
-  return ampRegex.test(address.toLowerCase()) && address.length <= 254;
-}
-function getAMPAddressIndex() {
-  const agents = loadAgents();
-  const index = {};
-  for (const agent of agents) {
-    if (agent.deletedAt) continue;
-    const agentName = agent.name || agent.alias || "unknown";
-    const addresses = agent.tools?.amp?.addresses || [];
-    if (agent.metadata?.amp?.address && addresses.length === 0) {
-      const legacyAddr = normalizeAMPAddress(agent.metadata.amp.address);
-      index[legacyAddr] = {
-        agentId: agent.id,
-        agentName,
-        hostId: agent.hostId || getSelfHostId(),
-        provider: "aimaestro.local",
-        type: "local"
-      };
-    }
-    for (const addr of addresses) {
-      const ampAddr = normalizeAMPAddress(addr.address);
-      index[ampAddr] = {
-        agentId: agent.id,
-        agentName,
-        hostId: agent.hostId || getSelfHostId(),
-        provider: addr.provider,
-        type: addr.type,
-        // Preserve temporal registration metadata from the source AMPAddress
-        registeredAt: addr.registeredAt
-      };
-    }
-  }
-  return index;
-}
-function findAgentByAMPAddress(address) {
-  const normalizedAddr = normalizeAMPAddress(address);
-  const agents = loadAgents();
-  for (const agent of agents) {
-    if (agent.deletedAt) continue;
-    if (agent.metadata?.amp?.address) {
-      if (normalizeAMPAddress(agent.metadata.amp.address) === normalizedAddr) {
-        return agent.id;
-      }
-    }
-    const addresses = agent.tools?.amp?.addresses || [];
-    for (const addr of addresses) {
-      if (normalizeAMPAddress(addr.address) === normalizedAddr) {
-        return agent.id;
-      }
-    }
-  }
-  return null;
-}
-function getAgentAMPAddresses(agentId) {
-  const agent = getAgent(agentId);
-  if (!agent) return [];
-  const addresses = [];
-  if (agent.metadata?.amp?.address && (!agent.tools?.amp?.addresses || agent.tools.amp.addresses.length === 0)) {
-    addresses.push({
-      address: agent.metadata.amp.address,
-      provider: "aimaestro.local",
-      type: "local",
-      primary: true,
-      tenant: agent.metadata.amp.tenant,
-      registeredAt: agent.metadata.amp.registeredAt
-    });
-  }
-  if (agent.tools?.amp?.addresses) {
-    addresses.push(...agent.tools.amp.addresses);
-  }
-  return addresses;
-}
-async function addAMPAddress(agentId, ampAddress) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      throw new Error(`Agent not found: ${agentId}`);
-    }
-    const normalizedAddr = normalizeAMPAddress(ampAddress.address);
-    if (!isValidAMPAddress(normalizedAddr)) {
-      throw new Error(`Invalid AMP address format: ${ampAddress.address}`);
-    }
-    const existingOwnerId = findAgentByAMPAddress(normalizedAddr);
-    if (existingOwnerId && existingOwnerId !== agentId) {
-      const existingOwner = getAgent(existingOwnerId);
-      throw new Error(`AMP address ${normalizedAddr} is already claimed by ${existingOwner?.name || "unknown"}`);
-    }
-    if (!agents[index].tools) {
-      agents[index].tools = {};
-    }
-    if (!agents[index].tools.amp) {
-      agents[index].tools.amp = {
-        enabled: true,
-        addresses: []
-      };
-    }
-    if (!agents[index].tools.amp.addresses) {
-      agents[index].tools.amp.addresses = [];
-    }
-    if (agents[index].tools.amp.addresses.length >= 10) {
-      throw new Error("Maximum of 10 AMP addresses per agent");
-    }
-    const existingIdx = agents[index].tools.amp.addresses.findIndex(
-      (a) => normalizeAMPAddress(a.address) === normalizedAddr
-    );
-    if (existingIdx >= 0) {
-      agents[index].tools.amp.addresses[existingIdx] = {
-        ...agents[index].tools.amp.addresses[existingIdx],
-        ...ampAddress,
-        address: normalizedAddr
-      };
-      agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-      saveAgents(agents);
-      invalidateAgentCache();
-      return agents[index];
-    }
-    if (ampAddress.primary) {
-      agents[index].tools.amp.addresses.forEach((a) => {
-        a.primary = false;
-      });
-    }
-    agents[index].tools.amp.addresses.push({
-      ...ampAddress,
-      address: normalizedAddr
-    });
-    if (agents[index].tools.amp.addresses.length === 1) {
-      agents[index].tools.amp.addresses[0].primary = true;
-    }
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    saveAgents(agents);
-    invalidateAgentCache();
-    return agents[index];
-  });
-}
-async function removeAMPAddress(agentId, address) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      throw new Error(`Agent not found: ${agentId}`);
-    }
-    const normalizedAddr = normalizeAMPAddress(address);
-    if (!agents[index].tools?.amp?.addresses) {
-      throw new Error(`Agent has no AMP addresses`);
-    }
-    const addrIndex = agents[index].tools.amp.addresses.findIndex(
-      (a) => normalizeAMPAddress(a.address) === normalizedAddr
-    );
-    if (addrIndex === -1) {
-      throw new Error(`AMP address not found: ${address}`);
-    }
-    const wasRemovePrimary = agents[index].tools.amp.addresses[addrIndex].primary;
-    agents[index].tools.amp.addresses.splice(addrIndex, 1);
-    if (wasRemovePrimary && agents[index].tools.amp.addresses.length > 0) {
-      agents[index].tools.amp.addresses[0].primary = true;
-    }
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    saveAgents(agents);
-    invalidateAgentCache();
-    return agents[index];
-  });
-}
-async function updateAMPAddress(agentId, address, updates) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      throw new Error(`Agent not found: ${agentId}`);
-    }
-    const normalizedAddr = normalizeAMPAddress(address);
-    if (!agents[index].tools?.amp?.addresses) {
-      throw new Error(`Agent has no AMP addresses`);
-    }
-    const addrIndex = agents[index].tools.amp.addresses.findIndex(
-      (a) => normalizeAMPAddress(a.address) === normalizedAddr
-    );
-    if (addrIndex === -1) {
-      throw new Error(`AMP address not found: ${address}`);
-    }
-    if (updates.primary) {
-      agents[index].tools.amp.addresses.forEach((a) => {
-        a.primary = false;
-      });
-    }
-    agents[index].tools.amp.addresses[addrIndex] = {
-      ...agents[index].tools.amp.addresses[addrIndex],
-      ...updates
-    };
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    saveAgents(agents);
-    invalidateAgentCache();
-    return agents[index];
-  });
-}
-function getAgentSkills(agentId) {
-  const agent = getAgent(agentId);
-  if (!agent) return null;
-  return agent.skills || {
-    marketplace: [],
-    aiMaestro: {
-      enabled: true,
-      skills: DEFAULT_AI_MAESTRO_SKILLS
-    },
-    custom: []
-  };
-}
-async function addMarketplaceSkills(agentId, skillsToAdd) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      return null;
-    }
-    if (!agents[index].skills) {
-      agents[index].skills = {
-        marketplace: [],
-        aiMaestro: {
-          enabled: true,
-          skills: DEFAULT_AI_MAESTRO_SKILLS
-        },
-        custom: []
-      };
-    }
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    for (const skill of skillsToAdd) {
-      const existing = agents[index].skills.marketplace.find((s) => s.id === skill.id);
-      if (existing) {
-        if (skill.version) {
-          existing.version = skill.version;
-        }
-        continue;
-      }
-      agents[index].skills.marketplace.push({
-        id: skill.id,
-        marketplace: skill.marketplace,
-        plugin: skill.plugin,
-        name: skill.name,
-        version: skill.version,
-        installedAt: now
-      });
-    }
-    agents[index].lastActive = now;
-    saveAgents(agents);
-    return agents[index];
-  });
-}
-async function removeMarketplaceSkills(agentId, skillIds) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      return null;
-    }
-    if (!agents[index].skills?.marketplace) {
-      return agents[index];
-    }
-    agents[index].skills.marketplace = agents[index].skills.marketplace.filter(
-      (s) => !skillIds.includes(s.id)
-    );
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    saveAgents(agents);
-    return agents[index];
-  });
-}
-async function addCustomSkill(agentId, skill) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      return null;
-    }
-    if (!agents[index].skills) {
-      agents[index].skills = {
-        marketplace: [],
-        aiMaestro: {
-          enabled: true,
-          skills: DEFAULT_AI_MAESTRO_SKILLS
-        },
-        custom: []
-      };
-    }
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    const existingIndex = agents[index].skills.custom.findIndex(
-      (s) => s.name.toLowerCase() === skill.name.toLowerCase()
-    );
-    const agentSkillsDir = path28.join(AGENTS_DIR, agentId, "skills", skill.name);
-    const skillFilePath = path28.join(agentSkillsDir, "SKILL.md");
-    const relativePath = path28.join("skills", skill.name);
-    try {
-      fs24.mkdirSync(agentSkillsDir, { recursive: true });
-      fs24.writeFileSync(skillFilePath, skill.content, "utf-8");
-    } catch (error) {
-      console.error("Failed to write custom skill file:", error);
-      return null;
-    }
-    const customSkill = {
-      name: skill.name,
-      path: relativePath,
-      description: skill.description,
-      createdAt: existingIndex >= 0 ? agents[index].skills.custom[existingIndex].createdAt : now,
-      updatedAt: now
-    };
-    if (existingIndex >= 0) {
-      agents[index].skills.custom[existingIndex] = customSkill;
-    } else {
-      agents[index].skills.custom.push(customSkill);
-    }
-    agents[index].lastActive = now;
-    saveAgents(agents);
-    return agents[index];
-  });
-}
-async function removeCustomSkill(agentId, skillName) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      return null;
-    }
-    if (!agents[index].skills?.custom) {
-      return agents[index];
-    }
-    const skillIndex = agents[index].skills.custom.findIndex(
-      (s) => s.name.toLowerCase() === skillName.toLowerCase()
-    );
-    if (skillIndex === -1) {
-      return agents[index];
-    }
-    const skill = agents[index].skills.custom[skillIndex];
-    const skillDir = path28.join(AGENTS_DIR, agentId, skill.path);
-    try {
-      if (fs24.existsSync(skillDir)) {
-        fs24.rmSync(skillDir, { recursive: true });
-      }
-    } catch (error) {
-      console.error("Failed to delete custom skill folder:", error);
-    }
-    agents[index].skills.custom.splice(skillIndex, 1);
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    saveAgents(agents);
-    return agents[index];
-  });
-}
-async function updateAiMaestroSkills(agentId, config) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      return null;
-    }
-    if (!agents[index].skills) {
-      agents[index].skills = {
-        marketplace: [],
-        aiMaestro: {
-          enabled: true,
-          skills: DEFAULT_AI_MAESTRO_SKILLS
-        },
-        custom: []
-      };
-    }
-    if (config.enabled !== void 0) {
-      agents[index].skills.aiMaestro.enabled = config.enabled;
-    }
-    if (config.skills !== void 0) {
-      agents[index].skills.aiMaestro.skills = config.skills;
-    }
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    saveAgents(agents);
-    return agents[index];
-  });
-}
-function normalizeHostId(hostId) {
-  const selfHostId = getSelfHostId();
-  if (!hostId || hostId === "" || hostId === "local") {
-    return selfHostId;
-  }
-  return hostId.toLowerCase().replace(/\.local$/, "");
-}
-function needsHostIdNormalization(hostId) {
-  if (!hostId) return true;
-  if (hostId === "local") return true;
-  if (hostId !== hostId.toLowerCase()) return true;
-  if (hostId.endsWith(".local")) return true;
-  return false;
-}
-async function normalizeAllAgentHostIds() {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const result = {
-      updated: 0,
-      skipped: 0,
-      agents: []
-    };
-    let hasChanges = false;
-    for (const agent of agents) {
-      const oldHostId = agent.hostId || "local";
-      const newHostId = normalizeHostId(agent.hostId);
-      if (oldHostId !== newHostId) {
-        agent.hostId = newHostId;
-        if (agent.hostName) {
-          agent.hostName = normalizeHostId(agent.hostName);
-        }
-        result.updated++;
-        result.agents.push({
-          id: agent.id,
-          name: agent.name || agent.alias || "unknown",
-          oldHostId,
-          newHostId
-        });
-        hasChanges = true;
-      } else {
-        result.skipped++;
-      }
-    }
-    if (hasChanges) {
-      saveAgents(agents);
-      console.log(`[Agent Registry] Normalized ${result.updated} agent hostIds`);
-    }
-    return result;
-  });
-}
-function getAgentsByHost(includeDeleted = false) {
-  const agents = loadAgents();
-  const byHost = /* @__PURE__ */ new Map();
-  for (const agent of agents) {
-    if (!includeDeleted && agent.deletedAt) continue;
-    const hostId = normalizeHostId(agent.hostId);
-    if (!byHost.has(hostId)) {
-      byHost.set(hostId, []);
-    }
-    byHost.get(hostId).push(agent);
-  }
-  return byHost;
-}
-function diagnoseHostIds() {
-  const agents = loadAgents();
-  const canonical2 = getSelfHostId();
-  const hostIdCounts = /* @__PURE__ */ new Map();
-  for (const agent of agents) {
-    const hostId = agent.hostId || "local";
-    hostIdCounts.set(hostId, (hostIdCounts.get(hostId) || 0) + 1);
-  }
-  const hostIds = Array.from(hostIdCounts.entries()).map(([hostId, count]) => ({
-    hostId,
-    count,
-    needsNormalization: needsHostIdNormalization(hostId)
-  }));
-  const agentsNeedingNormalization = hostIds.filter((h) => h.needsNormalization).reduce((sum, h) => sum + h.count, 0);
-  return {
-    canonical: canonical2,
-    hostIds,
-    totalAgents: agents.length,
-    agentsNeedingNormalization
-  };
-}
-function checkLocalAgentExists(name) {
-  const selfHostId = getSelfHostId();
-  return getAgentByName(name, selfHostId);
-}
-async function checkMeshAgentExists(name, timeout = 5e3) {
-  const { getPeerHosts: getPeerHosts2 } = await Promise.resolve().then(() => (init_hosts_config(), hosts_config_exports));
-  const result = {
-    exists: false,
-    host: void 0,
-    agent: void 0,
-    checkedHosts: [],
-    failedHosts: []
-  };
-  const selfHostId = getSelfHostId();
-  const localAgent = getAgentByName(name, selfHostId) || getAgentByAlias(name, selfHostId) || getAgentByNameAnyHost(name) || getAgentByAliasAnyHost(name) || getAgentByPartialName(name);
-  if (localAgent) {
-    result.exists = true;
-    result.host = selfHostId;
-    result.agent = {
-      id: localAgent.id,
-      name: localAgent.name || localAgent.alias || "",
-      label: localAgent.label,
-      hostId: localAgent.hostId || selfHostId,
-      status: localAgent.status,
-      lastActive: localAgent.lastActive,
-      sessions: localAgent.sessions || [],
-      deployment: localAgent.deployment
-    };
-    result.checkedHosts.push(selfHostId);
-    return result;
-  }
-  result.checkedHosts.push(selfHostId);
-  const peerHosts = getPeerHosts2();
-  const normalizedName = name.toLowerCase();
-  const checks = peerHosts.map(async (host) => {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), timeout);
-      const response = await fetch(`${host.url}/api/agents/by-name/${encodeURIComponent(normalizedName)}`, {
-        signal: controller.signal
-      });
-      clearTimeout(timeoutId);
-      if (response.ok) {
-        const data = await response.json();
-        if (data.agent) {
-          return { host: host.id, agent: data.agent, success: true };
-        }
-      }
-      return { host: host.id, success: true };
-    } catch (error) {
-      return { host: host.id, success: false, error };
-    }
-  });
-  const results = await Promise.all(checks);
-  for (const checkResult of results) {
-    if (checkResult.success) {
-      result.checkedHosts.push(checkResult.host);
-      if (checkResult.agent) {
-        result.exists = true;
-        result.host = checkResult.host;
-        result.agent = checkResult.agent;
-      }
-    } else {
-      result.failedHosts.push(checkResult.host);
-    }
-  }
-  return result;
-}
-async function markAgentAsAMPRegistered(agentId, ampData) {
-  return withLock("agents", () => {
-    const agents = loadAgents();
-    const index = agents.findIndex((a) => a.id === agentId);
-    if (index === -1) {
-      return null;
-    }
-    agents[index].ampRegistered = true;
-    agents[index].metadata = {
-      ...agents[index].metadata,
-      amp: {
-        ...agents[index].metadata?.amp,
-        address: ampData.address,
-        tenant: ampData.tenant,
-        fingerprint: ampData.fingerprint,
-        registeredAt: ampData.registeredAt,
-        apiKeyHash: ampData.apiKeyHash
-      }
-    };
-    agents[index].lastActive = (/* @__PURE__ */ new Date()).toISOString();
-    if (ampData.address) {
-      if (!agents[index].tools) {
-        agents[index].tools = {};
-      }
-      if (!agents[index].tools.amp) {
-        agents[index].tools.amp = { enabled: true, addresses: [] };
-      }
-      if (!agents[index].tools.amp.addresses) {
-        agents[index].tools.amp.addresses = [];
-      }
-      const normalizedAddr = ampData.address.toLowerCase().trim();
-      const alreadyExists = agents[index].tools.amp.addresses.some(
-        (a) => a.address.toLowerCase().trim() === normalizedAddr
-      );
-      if (!alreadyExists) {
-        const domain = normalizedAddr.split("@")[1] || "aimaestro.local";
-        const isLocal = domain.includes("aimaestro.local");
-        const isPrimary = agents[index].tools.amp.addresses.length === 0;
-        agents[index].tools.amp.addresses.push({
-          address: normalizedAddr,
-          provider: domain,
-          type: isLocal ? "local" : "cloud",
-          primary: isPrimary,
-          tenant: ampData.tenant,
-          registeredAt: ampData.registeredAt
-        });
-      }
-    }
-    saveAgents(agents);
-    try {
-      const { recordAidAssociation: recordAidAssociation2 } = (init_aid_ledger_authority(), __toCommonJS(aid_ledger_authority_exports));
-      recordAidAssociation2(agentId, ampData.fingerprint, getSelfHostId(), { actor: "system" });
-    } catch (err) {
-      console.error(
-        "[agent-registry] AUDIT GAP: aid_associate NOT recorded for",
-        agentId,
-        err instanceof Error ? err.message : err
-      );
-    }
-    return agents[index];
-  });
-}
-function getAMPRegisteredAgents() {
-  const agents = loadAgents();
-  return agents.filter((a) => !a.deletedAt && a.ampRegistered === true);
-}
-function getLegacyAgents() {
-  const agents = loadAgents();
-  return agents.filter((a) => !a.deletedAt && a.ampRegistered !== true);
-}
-var import_fast_json_patch, AIMAESTRO_DIR, AGENTS_DIR, REGISTRY_FILE, registryLedger, SYSTEM_HELPER_NAMES, FEMALE_NAMES, MALE_NAMES, _cachedAgents, _cachedMtimeMs, _claudeArgsMigrationDone, DEFAULT_AI_MAESTRO_SKILLS;
-var init_agent_registry = __esm({
-  "src/lib/agent-registry.ts"() {
-    init_dist_node();
-    import_fast_json_patch = __toESM(require_fast_json_patch(), 1);
-    init_json_io();
-    init_agent();
-    init_hosts_config();
-    init_workdir_path_policy();
-    init_amp_inbox_writer();
-    init_messageQueue();
-    init_agent_runtime();
-    init_file_lock();
-    init_ecosystem_constants();
-    init_signed_ledger();
-    AIMAESTRO_DIR = getStateDir();
-    AGENTS_DIR = path28.join(AIMAESTRO_DIR, "agents");
-    REGISTRY_FILE = path28.join(AGENTS_DIR, "registry.json");
-    registryLedger = new SignedLedger(REGISTRY_FILE);
-    SYSTEM_HELPER_NAMES = /* @__PURE__ */ new Set([
-      "haephestos",
-      "haephestos-creation-helper",
-      "creation-helper",
-      "role-plugins",
-      "cemetery"
-    ]);
-    FEMALE_NAMES = [
-      "Maria",
-      "Sofia",
-      "Lucia",
-      "Julia",
-      "Natalia",
-      "Olivia",
-      "Victoria",
-      "Valeria",
-      "Cecilia",
-      "Emilia",
-      "Amelia",
-      "Patricia",
-      "Sylvia",
-      "Lydia",
-      "Gloria",
-      "Virginia",
-      "Eugenia",
-      "Aurelia",
-      "Daria",
-      "Flavia",
-      "Livia",
-      "Nadia",
-      "Ophelia",
-      "Saskia",
-      "Talia",
-      "Alicia",
-      "Anastasia",
-      "Antonia",
-      "Dahlia",
-      "Giulia",
-      "Octavia",
-      "Tatiana",
-      "Xenia",
-      "Aria",
-      "Mia",
-      "Kaia",
-      "Gia",
-      "Laetitia",
-      "Cynthia",
-      "Titania",
-      "Acacia",
-      "Cassia",
-      "Cordelia",
-      "Fuchsia",
-      "Honoria",
-      "Lavinia",
-      "Luciana"
-    ];
-    MALE_NAMES = [
-      "Kai",
-      "Nikolai",
-      "Malachi",
-      "Cain",
-      "Blaine",
-      "Zain",
-      "Aidan",
-      "Rainer",
-      "Gaius",
-      "Caius",
-      "Daire",
-      "Jairus",
-      "Zaire",
-      "Jair",
-      "Malakai",
-      "Raiden",
-      "Craig",
-      "Aiken",
-      "Kaine",
-      "Zaiden",
-      "Caiden",
-      "Faisal",
-      "Naim",
-      "Chaim",
-      "Blaise",
-      "Raimundo",
-      "Kairo",
-      "Saif",
-      "Raine",
-      "Dailey",
-      "Aindrea",
-      "Laird",
-      "Rais",
-      "Aime",
-      "Baird",
-      "Cais",
-      "Daimhin",
-      "Ephraim",
-      "Germain",
-      "Haim"
-    ];
-    _cachedAgents = null;
-    _cachedMtimeMs = 0;
-    _claudeArgsMigrationDone = false;
-    DEFAULT_AI_MAESTRO_SKILLS = [
-      "agent-messaging",
-      "docs-search",
-      "graph-query",
-      "memory-search",
-      "planning"
-    ];
-  }
-});
-
-// src/lib/governance-peers.ts
-var PEERS_DIR;
-var init_governance_peers = __esm({
-  "src/lib/governance-peers.ts"() {
-    init_governance2();
-    init_team_registry();
-    init_file_lock();
-    init_ecosystem_constants();
-    PEERS_DIR = statePath("governance-peers");
-  }
-});
-
-// src/lib/governance-sync.ts
-var init_governance_sync = __esm({
-  "src/lib/governance-sync.ts"() {
-    init_hosts_config();
-    init_host_keys();
-    init_governance2();
-    init_agent_registry();
-    init_team_registry();
-    init_governance_peers();
-  }
-});
-
-// src/lib/team-registry.ts
-import fs25 from "fs";
-import path29 from "path";
-function ensureTeamsDir() {
-  if (!fs25.existsSync(TEAMS_DIR)) {
-    fs25.mkdirSync(TEAMS_DIR, { recursive: true });
-  }
-}
-function loadTeams() {
-  try {
-    ensureTeamsDir();
-    if (!fs25.existsSync(TEAMS_FILE)) {
-      return [];
-    }
-    const data = fs25.readFileSync(TEAMS_FILE, "utf-8");
-    const parsed = JSON.parse(data);
-    const teams = Array.isArray(parsed.teams) ? parsed.teams : [];
-    let needsSave = false;
-    for (const team of teams) {
-      if (team.type !== "closed") {
-        team.type = "closed";
-        needsSave = true;
-      }
-    }
-    if (needsSave && !migrationDone) {
-      migrationDone = true;
-      saveTeams(teams);
-    }
-    _prevTeams = teams;
-    return teams;
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      return [];
-    }
-    throw error;
-  }
-}
-function saveTeams(teams) {
-  ensureTeamsDir();
-  const diff = (0, import_fast_json_patch2.compare)(_prevTeams, teams);
-  const op = _prevTeams.length === 0 && teams.length > 0 ? "create" : teams.length < _prevTeams.length ? "delete" : "update";
-  const file = { version: 1, teams };
-  const tmpFile = TEAMS_FILE + ".tmp." + process.pid;
-  fs25.writeFileSync(tmpFile, JSON.stringify(file, null, 2), "utf-8");
-  fs25.renameSync(tmpFile, TEAMS_FILE);
-  _prevTeams = teams;
-  if (diff.length > 0) {
-    teamsLedger.append(op, "teams/teams.json", diff).catch((err) => {
-      console.error("[signed-ledger] AUDIT GAP: teams mutation NOT recorded in ledger:", err instanceof Error ? err.message : err);
-    });
-  }
-}
-var import_fast_json_patch2, migrationDone, AIMAESTRO_DIR2, TEAMS_DIR, TEAMS_FILE, teamsLedger, _prevTeams;
-var init_team_registry = __esm({
-  "src/lib/team-registry.ts"() {
-    import_fast_json_patch2 = __toESM(require_fast_json_patch(), 1);
-    init_file_lock();
-    init_governance_sync();
-    init_ecosystem_constants();
-    init_signed_ledger();
-    migrationDone = false;
-    AIMAESTRO_DIR2 = getStateDir();
-    TEAMS_DIR = path29.join(AIMAESTRO_DIR2, "teams");
-    TEAMS_FILE = path29.join(TEAMS_DIR, "teams.json");
-    teamsLedger = new SignedLedger(TEAMS_FILE);
-    _prevTeams = [];
-  }
-});
-
-// src/types/governance.ts
-var DEFAULT_GOVERNANCE_CONFIG;
-var init_governance = __esm({
-  "src/types/governance.ts"() {
-    DEFAULT_GOVERNANCE_CONFIG = {
-      version: 1,
-      passwordHash: null,
-      passwordSetAt: null,
-      managerId: null,
-      userAuthorityModelEnabled: false,
-      maestroUserId: null,
-      maestroDelegateUserId: null
-    };
-  }
-});
-
-// src/lib/session-auth.ts
-var DAY_MS, g, sessions, sessionMutex;
-var init_session_auth = __esm({
-  "src/lib/session-auth.ts"() {
-    init_security_config();
-    DAY_MS = 24 * 60 * 60 * 1e3;
-    g = globalThis;
-    sessions = g.__aiMaestroSessionsMap ?? /* @__PURE__ */ new Map();
-    if (!g.__aiMaestroSessionsMap) g.__aiMaestroSessionsMap = sessions;
-    sessionMutex = g.__aiMaestroSessionMutex ?? Promise.resolve();
-    Object.defineProperty(g, "__aiMaestroSessionMutex", {
-      get: () => sessionMutex,
-      set: (v) => {
-        sessionMutex = v;
-      },
-      configurable: true
-    });
-  }
-});
-
-// src/lib/user-registry.ts
-var user_registry_exports = {};
-__export(user_registry_exports, {
-  createMaestroFromLegacy: () => createMaestroFromLegacy,
-  getActiveMaestroUserId: () => getActiveMaestroUserId,
-  getActiveMaestroUserIdFromList: () => getActiveMaestroUserIdFromList,
-  getMaestroDelegateUserId: () => getMaestroDelegateUserId,
-  getMaestroUserId: () => getMaestroUserId,
-  getUser: () => getUser,
-  getUserByAid: () => getUserByAid,
-  getUserByName: () => getUserByName,
-  loadUsers: () => loadUsers,
-  saveUser: () => saveUser,
-  setUserEmail: () => setUserEmail,
-  softDeleteUser: () => softDeleteUser
-});
-import fs26 from "fs";
-import path30 from "path";
-function ensureAimaestroDir() {
-  if (!fs26.existsSync(AIMAESTRO_DIR3)) {
-    fs26.mkdirSync(AIMAESTRO_DIR3, { recursive: true });
-  }
-}
-function loadUsers() {
-  try {
-    ensureAimaestroDir();
-    if (!fs26.existsSync(USERS_FILE)) {
-      _prevUsers = [];
-      return [];
-    }
-    const data = fs26.readFileSync(USERS_FILE, "utf-8");
-    const parsed = JSON.parse(data);
-    const users = Array.isArray(parsed.users) ? parsed.users : [];
-    _prevUsers = JSON.parse(data).users ?? [];
-    return users;
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      return [];
-    }
-    throw error;
-  }
-}
-function writeUsers(users) {
-  ensureAimaestroDir();
-  const diff = (0, import_fast_json_patch3.compare)(_prevUsers, users);
-  const op = _prevUsers.length === 0 && users.length > 0 ? "create" : users.length < _prevUsers.length ? "delete" : "update";
-  const file = { version: 1, users };
-  const tmpFile = USERS_FILE + ".tmp." + process.pid;
-  fs26.writeFileSync(tmpFile, JSON.stringify(file, null, 2), "utf-8");
-  fs26.renameSync(tmpFile, USERS_FILE);
-  _prevUsers = users;
-  if (diff.length > 0) {
-    usersLedger.append(op, "users/users.json", diff).catch((err) => {
-      console.error("[signed-ledger] AUDIT GAP: users mutation NOT recorded in ledger:", err instanceof Error ? err.message : err);
-    });
-  }
-}
-function getUser(id) {
-  if (!id) return null;
-  const u = loadUsers().find((u2) => u2.id === id);
-  return u && !u.deletedAt ? u : null;
-}
-function getUserByAid(aid) {
-  if (!aid) return null;
-  const u = loadUsers().find((u2) => u2.aid === aid);
-  return u && !u.deletedAt ? u : null;
-}
-function getUserByName(name) {
-  if (!name) return null;
-  const u = loadUsers().find((u2) => u2.name === name);
-  return u && !u.deletedAt ? u : null;
-}
-async function saveUser(rec) {
-  return withLock("users", () => {
-    const users = loadUsers();
-    const idx = users.findIndex((u) => u.id === rec.id);
-    if (idx >= 0) {
-      users[idx] = rec;
-    } else {
-      users.push(rec);
-    }
-    writeUsers(users);
-    return rec;
-  });
-}
-async function setUserEmail(id, email) {
-  return withLock("users", () => {
-    const users = loadUsers();
-    const idx = users.findIndex((u) => u.id === id);
-    if (idx < 0 || users[idx].deletedAt) return null;
-    users[idx] = { ...users[idx], email: email ? email.trim() : null };
-    writeUsers(users);
-    return users[idx];
-  });
-}
-async function softDeleteUser(id) {
-  const updated = await withLock("users", () => {
-    const users = loadUsers();
-    const idx = users.findIndex((u) => u.id === id);
-    if (idx < 0 || users[idx].deletedAt) return null;
-    users[idx] = { ...users[idx], deletedAt: (/* @__PURE__ */ new Date()).toISOString() };
-    writeUsers(users);
-    return users[idx];
-  });
-  if (!updated) return null;
-  if (updated.assistantAgentId) {
-    try {
-      const agentRegistry = (init_agent_registry(), __toCommonJS(agent_registry_exports));
-      await agentRegistry.deleteAgent(updated.assistantAgentId, false);
-    } catch (err) {
-      console.error("[user-registry] R39.6 ASSISTANT cascade-delete failed for", updated.assistantAgentId, "\u2014", err instanceof Error ? err.message : err);
-    }
-  }
-  return updated;
-}
-function getActiveMaestroUserIdFromList() {
-  const users = loadUsers().filter((u) => !u.deletedAt);
-  const delegate = users.find((u) => u.title === "maestro-delegate");
-  if (delegate) return delegate.id;
-  const maestro = users.find((u) => u.title === "maestro");
-  return maestro ? maestro.id : null;
-}
-function getActiveMaestroUserId() {
-  return getActiveMaestroUserIdFromList();
-}
-function getMaestroDelegateUserId() {
-  const u = loadUsers().find((u2) => u2.title === "maestro-delegate" && !u2.deletedAt);
-  return u ? u.id : null;
-}
-function getMaestroUserId() {
-  const u = loadUsers().find((u2) => u2.title === "maestro" && !u2.deletedAt);
-  return u ? u.id : null;
-}
-function createMaestroFromLegacy(legacy) {
-  const now = (/* @__PURE__ */ new Date()).toISOString();
-  const rec = {
-    id: v4_default(),
-    aid: "",
-    // populated when the user's AID is registered; empty = not yet bound
-    name: legacy.name,
-    avatar: legacy.avatar,
-    title: "maestro",
-    native: true,
-    passwordHash: legacy.passwordHash,
-    passwordSetAt: legacy.passwordSetAt,
-    assistantAgentId: null,
-    // MAESTRO uses the MANAGER agent — no ASSISTANT (R39.1)
-    createdAt: now
-  };
-  const users = loadUsers();
-  users.push(rec);
-  writeUsers(users);
-  return rec;
-}
-var import_fast_json_patch3, AIMAESTRO_DIR3, USERS_FILE, usersLedger, _prevUsers;
-var init_user_registry = __esm({
-  "src/lib/user-registry.ts"() {
-    init_dist_node();
-    import_fast_json_patch3 = __toESM(require_fast_json_patch(), 1);
-    init_file_lock();
-    init_ecosystem_constants();
-    init_signed_ledger();
-    AIMAESTRO_DIR3 = getStateDir();
-    USERS_FILE = path30.join(AIMAESTRO_DIR3, "users.json");
-    usersLedger = new SignedLedger(USERS_FILE);
-    _prevUsers = [];
-  }
-});
-
-// src/lib/governance.ts
-import fs27 from "fs";
-import path31 from "path";
-function ensureAimaestroDir2() {
-  if (!fs27.existsSync(AIMAESTRO_DIR4)) {
-    fs27.mkdirSync(AIMAESTRO_DIR4, { recursive: true });
-  }
-}
-function generateUserName() {
-  const n = Math.floor(Math.random() * 999) + 1;
-  return `user${String(n).padStart(3, "0")}`;
-}
-function maybeMigrateMaestroUser(parsed) {
-  if (_userMigrationDone) return;
-  if (parsed.userAuthorityModelEnabled !== true) return;
-  if (parsed.maestroUserId) {
-    _userMigrationDone = true;
-    return;
-  }
-  _userMigrationDone = true;
-  try {
-    const userRegistry = (init_user_registry(), __toCommonJS(user_registry_exports));
-    const existing = userRegistry.getActiveMaestroUserIdFromList();
-    if (existing) {
-      const fresh2 = { ...parsed, maestroUserId: existing };
-      saveGovernance(fresh2);
-      return;
-    }
-    const rec = userRegistry.createMaestroFromLegacy({
-      name: parsed.userName ?? generateUserName(),
-      avatar: parsed.userAvatar,
-      passwordHash: parsed.passwordHash,
-      passwordSetAt: parsed.passwordSetAt
-    });
-    const fresh = { ...parsed, maestroUserId: rec.id };
-    saveGovernance(fresh);
-  } catch (err) {
-    _userMigrationDone = false;
-    console.error("[governance] R36/R37 first-MAESTRO migration failed (will retry):", err instanceof Error ? err.message : err);
-  }
-}
-function loadGovernance() {
-  ensureAimaestroDir2();
-  if (!fs27.existsSync(GOVERNANCE_FILE)) {
-    const init = { ...DEFAULT_GOVERNANCE_CONFIG, userName: generateUserName() };
-    saveGovernance(init);
-    return init;
-  }
-  try {
-    const data = fs27.readFileSync(GOVERNANCE_FILE, "utf-8");
-    const parsed = JSON.parse(data);
-    if (parsed.version !== 1) {
-      console.error(`[governance] Unsupported config version: ${parsed.version} (expected 1). Returning defaults. File NOT overwritten -- manual migration required: ${GOVERNANCE_FILE}`);
-      return { ...DEFAULT_GOVERNANCE_CONFIG };
-    }
-    if (!parsed.userName) {
-      parsed.userName = generateUserName();
-      if (!_governanceMigrationDone) {
-        _governanceMigrationDone = true;
-        saveGovernance(parsed);
-      }
-    }
-    _prevGovernance = parsed;
-    maybeMigrateMaestroUser(parsed);
-    return parsed;
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      console.error("[governance] CORRUPTION: governance.json contains invalid JSON \u2014 returning defaults. Manual inspection required:", GOVERNANCE_FILE);
-      try {
-        const backupPath = GOVERNANCE_FILE + ".corrupted." + Date.now();
-        fs27.copyFileSync(GOVERNANCE_FILE, backupPath);
-        console.error(`[governance] Corrupted config backed up to ${backupPath}`);
-      } catch {
-      }
-      saveGovernance(DEFAULT_GOVERNANCE_CONFIG);
-    } else {
-      const code = error.code;
-      if (code === "ENOENT") {
-        console.warn("[governance] governance.json disappeared between check and read \u2014 reinitializing defaults");
-        saveGovernance(DEFAULT_GOVERNANCE_CONFIG);
-      } else {
-        console.error(`[governance] Failed to read governance config (${code ?? "unknown"}):`, error);
-      }
-    }
-    return { ...DEFAULT_GOVERNANCE_CONFIG };
-  }
-}
-function saveGovernance(config) {
-  ensureAimaestroDir2();
-  const prev = _prevGovernance ?? DEFAULT_GOVERNANCE_CONFIG;
-  const diff = (0, import_fast_json_patch4.compare)(prev, config);
-  const tmpFile = GOVERNANCE_FILE + `.tmp.${process.pid}`;
-  fs27.writeFileSync(tmpFile, JSON.stringify(config, null, 2), "utf-8");
-  fs27.renameSync(tmpFile, GOVERNANCE_FILE);
-  _prevGovernance = config;
-  if (diff.length > 0) {
-    governanceLedger.append("update", "governance.json", diff).catch((err) => {
-      console.error("[signed-ledger] AUDIT GAP: governance mutation NOT recorded in ledger:", err instanceof Error ? err.message : err);
-    });
-  }
-}
-function isManager(agentId) {
-  const config = loadGovernance();
-  if (!config.managerId || !agentId) return false;
-  return config.managerId === agentId;
-}
-function isChiefOfStaffAnywhere(agentId) {
-  if (!agentId) return false;
-  const teams = loadTeams();
-  return teams.some(
-    (team) => team.chiefOfStaffId === agentId
-  );
-}
-var import_fast_json_patch4, AIMAESTRO_DIR4, GOVERNANCE_FILE, governanceLedger, _prevGovernance, _governanceMigrationDone, _userMigrationDone;
-var init_governance2 = __esm({
-  "src/lib/governance.ts"() {
-    import_fast_json_patch4 = __toESM(require_fast_json_patch(), 1);
-    init_team_registry();
-    init_file_lock();
-    init_governance();
-    init_governance_sync();
-    init_agent_registry();
-    init_ecosystem_constants();
-    init_signed_ledger();
-    init_session_auth();
-    AIMAESTRO_DIR4 = getStateDir();
-    GOVERNANCE_FILE = path31.join(AIMAESTRO_DIR4, "governance.json");
-    governanceLedger = new SignedLedger(GOVERNANCE_FILE);
-    _prevGovernance = null;
-    _governanceMigrationDone = false;
-    _userMigrationDone = false;
-  }
-});
-
-// src/lib/authorization.ts
-function agentAuthority(title) {
-  if (!title) return 0;
-  const rung = Object.hasOwn(TRDD_AUTHORITY, title) ? TRDD_AUTHORITY[title] : void 0;
-  return rung === void 0 || rung >= TRDD_AUTHORITY.user ? 0 : rung;
-}
-function authorize(auth, action, targetAgentId, trdd) {
-  if (auth.error) {
-    return { allowed: false, reason: auth.error };
-  }
-  if (auth.userId && auth.userTitle !== "maestro" && auth.userTitle !== "maestro-delegate") {
-    return {
-      allowed: false,
-      reason: `User "${auth.userTitle ?? "user"}" is not authorized to ${action} via the AI Maestro API`
-    };
-  }
-  if (!auth.agentId) {
-    return { allowed: true };
-  }
-  const title = auth.governanceTitle || lookupGovernanceTitle(auth.agentId);
-  if (action === "change-title") {
-    if (targetAgentId && targetAgentId === auth.agentId) {
-      return { allowed: false, reason: "No agent can change its own governance title" };
-    }
-    if (title === "manager") {
-      return { allowed: true };
-    }
-    if (title === "chief-of-staff") {
-      if (!targetAgentId) {
-        return { allowed: false, reason: "Chief-of-Staff must specify target agent for title change" };
-      }
-      const supervision = cosSupervision(auth.agentId, targetAgentId);
-      if (supervision === "ok") {
-        let rawTargetTitle;
-        try {
-          const targetAgent = getAgent(targetAgentId);
-          if (!targetAgent) {
-            return { allowed: false, reason: `Chief-of-Staff cannot change the title of ${targetAgentId}: target agent is not in the registry (TRDD-A50RC5G8)` };
-          }
-          rawTargetTitle = targetAgent.governanceTitle;
-        } catch (err) {
-          console.error("[authorization] change-title target lookup failed:", err);
-          return { allowed: false, reason: "Chief-of-Staff cannot change the title of an agent whose record could not be read (TRDD-A50RC5G8)" };
-        }
-        const targetTitle = typeof rawTargetTitle === "string" ? rawTargetTitle.trim().toLowerCase() : "";
-        if (targetTitle === "manager" || targetTitle === "assistant") {
-          return { allowed: false, reason: "Chief-of-Staff cannot change the title of a MANAGER or an ASSISTANT (TRDD-A50RC5G8)" };
-        }
-        return { allowed: true };
-      }
-      if (supervision === "unreadable") {
-        return { allowed: false, reason: "Team registry could not be read; refusing to change the title (TRDD-A50RC5G8)" };
-      }
-      return { allowed: false, reason: "Chief-of-Staff can only change titles of agents in their own team" };
-    }
-    return { allowed: false, reason: `Only MANAGER or CHIEF-OF-STAFF can change governance titles` };
-  }
-  if (action === "delete-agent") {
-    if (targetAgentId && targetAgentId === auth.agentId) {
-      return { allowed: false, reason: "No agent can delete itself via API" };
-    }
-    if (title === "manager") {
-      return { allowed: true };
-    }
-    if (title === "chief-of-staff") {
-      const supervision = targetAgentId ? cosSupervision(auth.agentId, targetAgentId) : "not-cos";
-      if (supervision === "unreadable") {
-        return { allowed: false, reason: "Team registry could not be read; refusing (soft delete only)" };
-      }
-      if (supervision === "not-cos") {
-        return {
-          allowed: false,
-          reason: "You are not the chief of staff of any team that contains this agent (soft delete only)"
-        };
-      }
-      if (supervision === "other-team") {
-        return { allowed: false, reason: "Chief-of-Staff can only delete agents in their own team (soft delete only)" };
-      }
-      let rawTitle;
-      try {
-        const targetAgent = getAgent(targetAgentId);
-        if (!targetAgent) {
-          return {
-            allowed: false,
-            reason: `A CHIEF-OF-STAFF may not delete ${targetAgentId}: target agent is not in the registry (TRDD-A50RC5G8)`
-          };
-        }
-        rawTitle = targetAgent.governanceTitle;
-      } catch (err) {
-        console.error("[authorization] delete-agent target lookup failed:", err);
-        return {
-          allowed: false,
-          reason: "A CHIEF-OF-STAFF may not delete an agent whose record could not be read (TRDD-A50RC5G8)"
-        };
-      }
-      const targetTitle = typeof rawTitle === "string" ? rawTitle.trim().toLowerCase() : "";
-      if (!targetTitle) {
-        return {
-          allowed: false,
-          reason: "A CHIEF-OF-STAFF may not delete an agent that has no governance title (TRDD-A50RC5G8)"
-        };
-      }
-      if (!COS_DELETABLE_TITLES.includes(targetTitle)) {
-        return {
-          allowed: false,
-          reason: `A CHIEF-OF-STAFF may delete only team members it supervises (${COS_DELETABLE_TITLES.join(", ")}); target title is ${targetTitle}`
-        };
-      }
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Only MANAGER, or a CHIEF-OF-STAFF over its own team, can delete agents (soft delete only)" };
-  }
-  if (action === "manage-team") {
-    if (title === "manager") {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Only MANAGER can manage teams" };
-  }
-  if (action === "create-agent") {
-    if (title === "manager" || title === "chief-of-staff") {
-      return { allowed: true };
-    }
-    return {
-      allowed: false,
-      reason: "Only MANAGER and CHIEF-OF-STAFF can create agents (R30.1/R30.2); a COS additionally requires a MANAGER mandate"
-    };
-  }
-  if (action === "register-agent") {
-    return { allowed: false, reason: "Only the system owner can register agent records" };
-  }
-  if (action === "export-agent") {
-    return {
-      allowed: false,
-      reason: "Only the system owner can export an agent \u2014 the archive contains keys/private.pem"
-    };
-  }
-  if (action === "manage-trdd") {
-    if (!trdd) {
-      return {
-        allowed: false,
-        reason: "manage-trdd requires the TRDD context (verb + min-approval-requirement)"
-      };
-    }
-    const callerRung = agentAuthority(title);
-    const requiredRung = Object.hasOwn(TRDD_AUTHORITY, trdd.minApproval) ? TRDD_AUTHORITY[trdd.minApproval] : TRDD_AUTHORITY.manager;
-    switch (trdd.verb) {
-      // `edit` = the mechanical column transitions, which are EXEMPT from
-      // approval (aimaestro-manager-approval-defaults.md §A). So the gate is
-      // OWNERSHIP, not tier: the card's assignee drives its own card, its team's
-      // ORCHESTRATOR dispatches it, MANAGER may always act.
-      case "edit": {
-        if (title === "manager") return { allowed: true };
-        if (trdd.assigneeAgentId && trdd.assigneeAgentId === auth.agentId) {
-          return { allowed: true };
-        }
-        if (title === "orchestrator" && trdd.assigneeAgentId) {
-          const orch = orchestratorOverAssignee(auth.agentId, trdd.assigneeAgentId);
-          if (orch === "ok") return { allowed: true };
-          if (orch === "unreadable") {
-            return { allowed: false, reason: "Team registry could not be read; refusing to edit the TRDD (TRDD-A50RC5G8)" };
-          }
-          return {
-            allowed: false,
-            reason: "ORCHESTRATOR can only edit TRDDs assigned within its own team"
-          };
-        }
-        return {
-          allowed: false,
-          reason: "Only the TRDD assignee, its team ORCHESTRATOR, or MANAGER can edit a TRDD"
-        };
-      }
-      // approve / promote share one rule because promotion IS the approval act.
-      // Letting them diverge would make `promote` a way to launder an approval
-      // the caller could not grant.
-      case "approve":
-      case "promote": {
-        if (trdd.createdByAgentId && trdd.createdByAgentId === auth.agentId) {
-          return { allowed: false, reason: `An agent cannot ${trdd.verb} a TRDD it authored` };
-        }
-        if (trdd.minApproval === "user") {
-          return {
-            allowed: false,
-            reason: `This TRDD requires USER approval \u2014 no agent can ${trdd.verb} it`
-          };
-        }
-        if (callerRung < requiredRung) {
-          return {
-            allowed: false,
-            reason: `${title || "agent"} cannot ${trdd.verb} a TRDD requiring ${trdd.minApproval} approval`
-          };
-        }
-        return { allowed: true };
-      }
-      // `refuse` carries the same authority as approve — deciding a proposal is
-      // ONE gate, whichever way it goes. Self is deliberately NOT banned here:
-      // refusing your own proposal is a withdrawal, and withdrawing costs the
-      // system nothing.
-      case "refuse": {
-        if (trdd.minApproval === "user") {
-          return {
-            allowed: false,
-            reason: "This TRDD requires USER approval \u2014 no agent can refuse it"
-          };
-        }
-        if (callerRung < requiredRung) {
-          return {
-            allowed: false,
-            reason: `${title || "agent"} cannot refuse a TRDD requiring ${trdd.minApproval} approval`
-          };
-        }
-        return { allowed: true };
-      }
-      // `archive` makes a card DEFINITIVE (TRDD-MQE5D28T D3, owner rulings 2026-09-24).
-      // Who may do it depends on the card's life stage, read from disk BEFORE the move:
-      //   proposals/ → its AUTHOR only. MANAGER and CHIEF-OF-STAFF never archive a proposal.
-      //   failed     → MANAGER, or the CHIEF-OF-STAFF of the assignee's team — never the
-      //                owner. The column checked is the one on disk, so asking for
-      //                `state: cancelled` cannot launder a failed card past this rule.
-      //   otherwise  → MANAGER or the owner (assignee or author), as before.
-      // These rules bind AGENTS: the human system owner is granted before this matrix
-      // (`!auth.agentId`), which is intended — outside the harness the USER decides.
-      // WHICH target states are legal is a DATA invariant enforced in trdd-authz.ts,
-      // because it must bind that human owner too.
-      case "archive": {
-        if (!trdd.zone) {
-          return { allowed: false, reason: "archive requires the card's folder (zone) to decide who may archive it" };
-        }
-        if (trdd.zone === "archived") {
-          return {
-            allowed: false,
-            reason: "Archived cards are immutable, definitive history \u2014 they cannot be archived again (owner ruling 2026-09-24: no option may exist to un-archive a TRDD)"
-          };
-        }
-        if (trdd.zone === "proposals") {
-          if (trdd.createdByAgentId && trdd.createdByAgentId === auth.agentId) return { allowed: true };
-          return {
-            allowed: false,
-            reason: "Only its author can archive a proposal \u2014 MANAGER and CHIEF-OF-STAFF never archive a proposal (owner ruling 2026-09-24)"
-          };
-        }
-        if (trdd.column === "failed") {
-          if (title === "manager") return { allowed: true };
-          if (title === "chief-of-staff" && trdd.assigneeAgentId) {
-            const supervision = cosSupervision(auth.agentId, trdd.assigneeAgentId);
-            if (supervision === "ok") {
-              return { allowed: true };
-            }
-            if (supervision === "unreadable") {
-              return { allowed: false, reason: "Team registry could not be read; refusing to archive a failed TRDD (TRDD-A50RC5G8)" };
-            }
-          }
-          return {
-            allowed: false,
-            reason: "Archiving a failed TRDD makes it definitive \u2014 only MANAGER, or the CHIEF-OF-STAFF of its assignee's team, may decide that (owner rulings 2026-09-24)"
-          };
-        }
-        if (title === "manager") return { allowed: true };
-        const isOwner = trdd.assigneeAgentId && trdd.assigneeAgentId === auth.agentId || trdd.createdByAgentId && trdd.createdByAgentId === auth.agentId;
-        if (isOwner) return { allowed: true };
-        return { allowed: false, reason: "Only the TRDD owner or MANAGER can archive a TRDD" };
-      }
-      default: {
-        const unknown = trdd.verb;
-        return { allowed: false, reason: `Unknown TRDD verb: ${String(unknown)}` };
-      }
-    }
-  }
-  if (DRIVE_ACTIONS.has(action) && targetAgentId !== auth.agentId) {
-    return {
-      allowed: false,
-      reason: `R42: no agent may ${action} on another agent \u2014 not even a MANAGER or CHIEF-OF-STAFF. Messaging is the only channel of agent-to-agent influence: ask, never inject.`
-    };
-  }
-  if (action === "unblock-prompt" && targetAgentId !== auth.agentId) {
-    if (!targetAgentId) {
-      return {
-        allowed: false,
-        reason: "R42.8: unblocking requires a resolved target agent \u2014 refusing an unidentified target"
-      };
-    }
-    let targetTitle = null;
-    try {
-      const targetAgent = getAgent(targetAgentId);
-      if (!targetAgent) {
-        return {
-          allowed: false,
-          reason: `R42.8: target agent ${targetAgentId} is not in the registry \u2014 refusing to unblock an unknown session`
-        };
-      }
-      targetTitle = targetAgent.governanceTitle?.toLowerCase() ?? null;
-    } catch (err) {
-      console.error("[authorization] R42.8 target lookup failed:", err);
-      return {
-        allowed: false,
-        reason: "R42.8: could not read the target agent record \u2014 refusing to unblock"
-      };
-    }
-    if (targetTitle === "assistant") {
-      return {
-        allowed: false,
-        reason: "R42.8: no title may unblock an ASSISTANT \u2014 its session is a human conversation surface, so injected text is indistinguishable from something the human said."
-      };
-    }
-    if (title === "manager") {
-      return { allowed: true };
-    }
-    if (title === "chief-of-staff") {
-      const supervision = cosSupervision(auth.agentId, targetAgentId);
-      if (supervision === "ok") {
-        return { allowed: true };
-      }
-      if (supervision === "unreadable") {
-        return { allowed: false, reason: "R42.8: team registry could not be read \u2014 refusing to unblock (TRDD-A50RC5G8)" };
-      }
-      return {
-        allowed: false,
-        reason: "R42.8: a CHIEF-OF-STAFF may only unblock agents of its OWN team"
-      };
-    }
-    return {
-      allowed: false,
-      reason: `R42.8: only a MANAGER or a CHIEF-OF-STAFF may unblock another agent (caller title: ${title})`
-    };
-  }
-  if (targetAgentId && targetAgentId === auth.agentId) {
-    if (SELF_DRIVE_ACTIONS.has(action)) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "No agent can modify itself via the AI Maestro API" };
-  }
-  return decideFromPolicy(ACTION_POLICY, auth, title, action, targetAgentId);
-}
-function decideFromPolicy(table, auth, title, action, targetAgentId) {
-  if (!auth.agentId) return { allowed: false, reason: "No caller identity for a matrix decision" };
-  const policy = table[action];
-  if (!policy) {
-    return {
-      allowed: false,
-      reason: `No authorization policy is defined for action "${String(action)}" \u2014 denying (TRDD-L6VV9Q7U)`
-    };
-  }
-  if (policy.kind === "branch") {
-    return {
-      allowed: false,
-      reason: `The policy for "${action}" is decided by its own branch, which did not run \u2014 denying rather than inheriting a grant (TRDD-L6VV9Q7U)`
-    };
-  }
-  if (policy.kind === "unruled") {
-    return {
-      allowed: false,
-      reason: `No rule authorises "${action}" \u2014 undecided governance question, denied by default (TRDD-L6VV9Q7U: ${policy.rule})`
-    };
-  }
-  if (title === "manager") {
-    if (policy.manager) return { allowed: true };
-    return { allowed: false, reason: `MANAGER may not ${action} another agent (${policy.rule})` };
-  }
-  if (title === "chief-of-staff") {
-    if (!targetAgentId) {
-      return { allowed: false, reason: "Chief-of-Staff must specify a target agent" };
-    }
-    if (!policy.cosOwnTeam) {
-      return { allowed: false, reason: `Chief-of-Staff may not ${action} another agent (${policy.rule})` };
-    }
-    const supervision = cosSupervision(auth.agentId, targetAgentId);
-    if (supervision === "ok") {
-      return { allowed: true };
-    }
-    if (supervision === "unreadable") {
-      return { allowed: false, reason: `Team registry could not be read; refusing to ${action} (TRDD-A50RC5G8)` };
-    }
-    return { allowed: false, reason: `Chief-of-Staff can only ${action} agents in their own team` };
-  }
-  if (!targetAgentId) {
-    return { allowed: false, reason: `${title || "agent"} cannot ${action}` };
-  }
-  return { allowed: false, reason: `${title || "agent"} cannot ${action} other agents` };
-}
-function lookupGovernanceTitle(agentId) {
-  try {
-    if (isManager(agentId)) return "manager";
-    if (isChiefOfStaffAnywhere(agentId)) return "chief-of-staff";
-    const agent = getAgent(agentId);
-    return agent?.governanceTitle || "autonomous";
-  } catch (err) {
-    console.warn("[authorization] lookupGovernanceTitle failed, falling back to autonomous:", { agentId, err });
-    return "autonomous";
-  }
-}
-function cosSupervision(cosId, targetId) {
-  try {
-    const chaired = loadTeams().filter((team) => team.chiefOfStaffId === cosId);
-    if (chaired.length === 0) return "not-cos";
-    return chaired.some((team) => team.agentIds?.includes(targetId) || team.orchestratorId === targetId) ? "ok" : "other-team";
-  } catch (err) {
-    console.warn("[authorization] cosSupervision failed, denying:", { cosId, targetId, err });
-    return "unreadable";
-  }
-}
-function orchestratorOverAssignee(orchId, assigneeId) {
-  try {
-    return loadTeams().some(
-      (team) => team.orchestratorId === orchId && (team.agentIds?.includes(assigneeId) || team.chiefOfStaffId === assigneeId || team.orchestratorId === assigneeId)
-    ) ? "ok" : "denied";
-  } catch (err) {
-    console.warn("[authorization] orchestratorOverAssignee failed, denying:", { orchId, assigneeId, err });
-    return "unreadable";
-  }
-}
-var TRDD_AUTHORITY, SELF_DRIVE_ACTIONS, DRIVE_ACTIONS, ACTION_POLICY_ROWS, ACTION_POLICY, COS_DELETABLE_TITLES;
-var init_authorization = __esm({
-  "src/lib/authorization.ts"() {
-    init_governance2();
-    init_agent_registry();
-    init_team_registry();
-    TRDD_AUTHORITY = {
-      none: 0,
-      orchestrator: 1,
-      "chief-of-staff": 2,
-      manager: 3,
-      user: 4
-    };
-    SELF_DRIVE_ACTIONS = /* @__PURE__ */ new Set([
-      "send-command",
-      "hibernate-agent",
-      // Answering your OWN pending prompt is the original `ama-session` use case and
-      // predates R42.8 — it is self-drive, not an exception to anything.
-      "unblock-prompt"
-    ]);
-    DRIVE_ACTIONS = /* @__PURE__ */ new Set([
-      "send-command",
-      "restart-session"
-    ]);
-    ACTION_POLICY_ROWS = {
-      // ── Governed by a dedicated branch ABOVE the matrix ──────────────────────
-      // Each of these returns before the matrix is reached, because its rule is not
-      // expressible as a title grant: it carries a self-ban, a required target shape,
-      // an approval tier, or an unconditional refusal. The row keeps the Record
-      // exhaustive AND makes REMOVING the branch fail CLOSED here, instead of quietly
-      // reopening the fall-through grant the branch was written to close.
-      "change-title": { kind: "branch", rule: "R9/R10 + the no-self-title-change ban \u2014 the change-title branch above" },
-      "delete-agent": { kind: "branch", rule: "R11 + the no-self-delete ban + USER ruling 2026-10-05 (MANAGER, or CHIEF-OF-STAFF over its own team; soft only) \u2014 the delete-agent branch above" },
-      "manage-team": { kind: "branch", rule: "R9/R10/R12 \u2014 the manage-team branch above" },
-      "create-agent": { kind: "branch", rule: "R30.1/R30.2 \u2014 the create-agent branch above" },
-      "register-agent": { kind: "branch", rule: "SVC2-CRIT-04, system-owner only \u2014 the register-agent branch above" },
-      "export-agent": { kind: "branch", rule: "TRDD-YEE33F3A, system-owner only \u2014 the export-agent branch above" },
-      "manage-trdd": { kind: "branch", rule: "TRDD-K2WJH7RF, the approval-tier matrix \u2014 the manage-trdd branch above" },
-      "unblock-prompt": { kind: "branch", rule: "R42.8 \u2014 the unblock-prompt branch above (never an ASSISTANT target; MANAGER, or CHIEF-OF-STAFF over its own team)" },
-      // ── Evaluated by the matrix tail (the former "General rules") ────────────
-      // `manager` / `cosOwnTeam` are the grants that used to be IMPLICIT in the two
-      // blanket branches. Each row states the rule that authorises it: these are the
-      // DECIDED policies the card contrasts with the undecided four below.
-      "modify-agent": { kind: "grant", manager: true, cosOwnTeam: true, rule: "R42.6 (cross-agent CONFIGURATION is preserved; only cross-agent DRIVE is revoked)" },
-      "manage-skills": { kind: "grant", manager: true, cosOwnTeam: true, rule: "R42.6 (cross-agent CONFIGURATION is preserved; only cross-agent DRIVE is revoked)" },
-      "wake-agent": { kind: "grant", manager: true, cosOwnTeam: true, rule: "R10.3 (LIFECYCLE: start a process; it never makes the victim act)" },
-      "hibernate-agent": { kind: "grant", manager: true, cosOwnTeam: true, rule: "R10.3 (LIFECYCLE: stop a process; it never makes the victim act)" },
-      "view-agent": { kind: "grant", manager: true, cosOwnTeam: true, rule: "read-only \u2014 the card classes it harmless, so there is no restriction to state" },
-      // R42 revokes cross-agent DRIVE for EVERY title. The R42 branch above denies it
-      // first, so these rows are reached only on a self-target, which SELF_DRIVE_ACTIONS
-      // already decided. `false/false` restates the rule HERE too, so no future
-      // re-ordering of the branches can resurrect the grant it revoked.
-      "send-command": { kind: "grant", manager: false, cosOwnTeam: false, rule: "R42 (no agent may inject a command into another agent, under any title)" },
-      "restart-session": { kind: "grant", manager: false, cosOwnTeam: false, rule: "R42 (stop/restart are keystroke injection, whatever the route is named)" },
-      // ── UNRULED LEGACY GRANTS — status quo preserved, NOT a decision (TRDD-L6VV9Q7U) ──
-      // These four are the ones the card names. This change is a pure no-op: they keep
-      // the grant they always had (MANAGER and own-team CHIEF-OF-STAFF allowed), which
-      // was never a decision but the ABSENCE of one. Each rule string starts with
-      // 'UNRULED' so the set stays greppable and a test pins it; the USER ruling moves
-      // the row. An engineer must not choose for them in either direction.
-      "delete-session": { kind: "grant", manager: true, cosOwnTeam: true, rule: "UNRULED \u2014 status quo preserved, NOT a decision. PENDING USER ANSWER asked 2026-10-05: a process-level session kill may be a hard-kill reserved to the user (see TRDD-A50RC5G8). TRDD-L6VV9Q7U ruling 1." },
-      "create-session": { kind: "grant", manager: true, cosOwnTeam: true, rule: "UNRULED \u2014 status quo preserved, NOT a decision. Pending TRDD-L6VV9Q7U ruling 2: registry-write + tmux-spawn primitive; register-agent is system-owner only." },
-      "link-session": { kind: "grant", manager: true, cosOwnTeam: true, rule: "UNRULED \u2014 status quo preserved, NOT a decision. Pending TRDD-L6VV9Q7U ruling 2: the same registry-write primitive family as create-session/register-agent." },
-      "manage-group": { kind: "grant", manager: true, cosOwnTeam: true, rule: "UNRULED \u2014 status quo preserved, NOT a decision. Pending TRDD-L6VV9Q7U ruling 3: R1 defines groups but never says who administers them." }
-    };
-    for (const row of Object.values(ACTION_POLICY_ROWS)) Object.freeze(row);
-    ACTION_POLICY = Object.freeze(ACTION_POLICY_ROWS);
-    COS_DELETABLE_TITLES = ["member", "architect", "orchestrator", "integrator"];
-  }
-});
-
-// src/lib/trdd-verb-decision.ts
-var trdd_verb_decision_exports = {};
-__export(trdd_verb_decision_exports, {
-  decideTrddVerb: () => decideTrddVerb,
-  readMinApproval: () => readMinApproval,
-  str: () => str2,
-  trddActorIdentity: () => trddActorIdentity
-});
-function str2(v) {
-  if (typeof v === "string") return v.trim() || null;
-  if (typeof v === "number") return String(v);
-  return null;
-}
-function readMinApproval(fm) {
-  const raw = str2(fm["min-approval-requirement"])?.toLowerCase();
-  if (raw && LADDER.has(raw)) return raw;
-  const legacy = str2(fm["approval-tier"]);
-  if (legacy && Object.hasOwn(LEGACY_TIER, legacy)) return LEGACY_TIER[legacy];
-  return "manager";
-}
-function resolveActor(v) {
-  const s = str2(v);
-  if (!s || s === "null" || s === "none" || s === "unassigned") return null;
-  const id = parseTrddIdentity(s);
-  if (id) {
-    if (id.kind !== "agent") return null;
-    const agent = getAgent(id.uuid);
-    if (!agent) return null;
-    if (agent.name !== id.name) {
-      console.warn(`[trdd-verb-decision] identity ${s} names "${id.name}" but agent ${id.uuid} is registered as "${agent.name}" \u2014 resolving by id`);
-    }
-    return id.uuid;
-  }
-  if (getAgent(s)) return s;
-  return getAgentByNameAnyHost(s)?.id ?? null;
-}
-function trddActorIdentity(agentId) {
-  if (!agentId) return "user";
-  const agent = getAgent(agentId);
-  const identity = agent ? parseTrddIdentity(`${agent.name}#${agentId}`) : null;
-  if (!identity) throw new Error(`authenticated agent ${agentId} has no registry name in the identity grammar`);
-  return formatTrddIdentity(identity);
-}
-function decideTrddVerb(auth, designDir2, id, verb) {
-  const trdd = readTrdd(designDir2, id);
-  if (!trdd) {
-    return { allowed: false, status: 404, reason: `TRDD ${id} not found` };
-  }
-  const fm = trdd.frontmatter ?? {};
-  const decision = authorize(auth, "manage-trdd", void 0, {
-    verb,
-    minApproval: readMinApproval(fm),
-    assigneeAgentId: resolveActor(fm["assignee"]),
-    createdByAgentId: resolveActor(fm["created-by"]),
-    // The life stage and the column AS ON DISK: `archive` authority turns on both
-    // (proposal → author only; failed → MANAGER / team COS), and reading them here,
-    // inside the document lock, is what stops a requested target state from
-    // standing in for the card's real one.
-    zone: trdd.zone,
-    column: trdd.column
-  });
-  if (!decision.allowed) {
-    return { allowed: false, status: 403, reason: decision.reason ?? `${verb} not authorized` };
-  }
-  return { allowed: true };
-}
-var LADDER, LEGACY_TIER;
-var init_trdd_verb_decision = __esm({
-  "src/lib/trdd-verb-decision.ts"() {
-    init_authorization();
-    init_trdd_store();
-    init_agent_registry();
-    init_trdd_vocabulary();
-    LADDER = /* @__PURE__ */ new Set(["none", "orchestrator", "chief-of-staff", "manager", "user"]);
-    LEGACY_TIER = {
-      "0": "none",
-      "1": "chief-of-staff",
-      "2": "manager",
-      "3": "user"
-    };
-  }
-});
-
-// src/scripts/trddgrep.mjs
-import fs28 from "fs";
-import path32 from "path";
 import process2 from "process";
 var { makeStdioPipeSafe: makeStdioPipeSafe2 } = await Promise.resolve().then(() => (init_stdio(), stdio_exports));
 makeStdioPipeSafe2("trddgrep");
@@ -16406,7 +10729,7 @@ function bodySlice(body) {
   return bodyScope === "design" ? lines.slice(i + 1).join("\n") : lines.slice(0, i).join("\n");
 }
 var found = designDirVal ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot2();
-var designDir = path32.resolve(designDirVal ?? found.designDir);
+var designDir = path19.resolve(designDirVal ?? found.designDir);
 if (found.rule === "walk-up") {
   console.error(`trddgrep: corpus ${designDir} (found by walk-up from ${process2.cwd()})`);
 }
@@ -16563,7 +10886,7 @@ if (cmd === "help" || cmd === "--help" || cmd === "-h") {
     process2.exit(0);
   }
 }
-if (cmd !== "env" && found.rule === "not-found" && !fs28.existsSync(designDir)) {
+if (cmd !== "env" && found.rule === "not-found" && !fs19.existsSync(designDir)) {
   console.error(`trddgrep: no design/ found from ${process2.cwd()} up to git toplevel ${found.boundary}`);
 }
 if (cmd !== "env" && found.rule === "local-scope") {
@@ -16573,7 +10896,7 @@ if (found.rule === "local-scope" && found.boundary === null && (STRICT_PARSE_VER
   process2.exit(2);
 }
 if (cmd !== "env") assertDesignDir2(designDir);
-if (!["help", "--help", "-h", "env"].includes(cmd) && fs28.existsSync(designDir)) {
+if (!["help", "--help", "-h", "env"].includes(cmd) && fs19.existsSync(designDir)) {
   try {
     const { observeCorpus: observeCorpus2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
     for (const w of await observeCorpus2(designDir, cmd === "index-verify" ? "verify" : "first-sight")) console.error(`trddgrep: ${w}`);
@@ -16629,7 +10952,7 @@ function* walkCards() {
 function reportVanished() {
   if (!vanished.length) return;
   console.error(`trddgrep: ${vanished.length} file(s) vanished mid-scan and were skipped:`);
-  for (const f of vanished.slice(0, 5)) console.error(`  \xB7 ${path32.relative(process2.cwd(), f)}`);
+  for (const f of vanished.slice(0, 5)) console.error(`  \xB7 ${path19.relative(process2.cwd(), f)}`);
   if (vanished.length > 5) console.error(`  \u2026 and ${vanished.length - 5} more`);
 }
 var omitted = /* @__PURE__ */ new Map();
@@ -16643,7 +10966,7 @@ var keep = (c) => {
 };
 var UNPRINTABLE2 = /[\p{Cc}\p{Cf}]/gu;
 var oneLine2 = (s) => String(s).replace(/\s*\n\s*/g, " ").replace(UNPRINTABLE2, "").trim();
-var unparsedLine = (c, msg) => `trddgrep: ${c.id} omitted \u2014 frontmatter does not parse: ${oneLine2(path32.resolve(c.filePath))} \u2014 ${oneLine2(msg)}`;
+var unparsedLine = (c, msg) => `trddgrep: ${c.id} omitted \u2014 frontmatter does not parse: ${oneLine2(path19.resolve(c.filePath))} \u2014 ${oneLine2(msg)}`;
 function exitPartial() {
   for (const c of omitted.values()) console.error(unparsedLine(c, c.parseError));
   process2.exit(3);
@@ -16667,7 +10990,7 @@ if (cmd === "fix") {
   if (pathVal) {
     let resolved;
     try {
-      resolved = fs28.realpathSync.native(path32.resolve(pathVal));
+      resolved = fs19.realpathSync.native(path19.resolve(pathVal));
     } catch (err) {
       if (err?.code !== "ENOENT" && err?.code !== "ENOTDIR") throw err;
       console.log(C.r(`
@@ -16675,7 +10998,7 @@ no TRDD at path '${pathVal}'
 `));
       process2.exit(1);
     }
-    target = allCards.find((c) => fs28.realpathSync.native(c.filePath) === resolved);
+    target = allCards.find((c) => fs19.realpathSync.native(c.filePath) === resolved);
     if (!target) {
       console.log(C.r(`
 no TRDD at path '${pathVal}'
@@ -16709,7 +11032,7 @@ ${dryRun ? "WOULD REPAIR" : "REPAIRED"} ${results.length} file(s):
 `));
   for (const r of results) {
     const badge = r.bumped ? C.y("  [updated: bumped]") : C.d("  [mechanical]");
-    console.log(`  ${C.b(r.id)}  ${C.d(path32.relative(process2.cwd(), r.filePath))}${badge}`);
+    console.log(`  ${C.b(r.id)}  ${C.d(path19.relative(process2.cwd(), r.filePath))}${badge}`);
     for (const c of r.changes) console.log(`      \u2022 ${c}`);
   }
   const after = dryRun ? before : lintCorpus2(designDir).findings.filter((f) => f.id === target.id);
@@ -16763,7 +11086,7 @@ var outside = (id) => {
       title: String(t.title ?? "").trim(),
       priority: normalizePriority2(t.frontmatter?.priority),
       blockerRefs: [],
-      crossRoot: path32.dirname(path32.dirname(t.filePath))
+      crossRoot: path19.dirname(path19.dirname(t.filePath))
     } : null);
   }
   return outsideCache.get(id);
@@ -16776,7 +11099,7 @@ var done = (id) => {
 var blockers = (c) => c.blockerRefs.filter((k) => cardOf(k));
 var openBlockers = (c) => blockers(c).filter((k) => !done(k));
 var crossLine = (c) => `PROJECT card ${c.id}, column ${c.column}; its own chain: trddgrep --design-dir ${c.crossRoot} why ${c.id}`;
-var porcelainRow = (c) => [path32.resolve(c.filePath), c.id, c.column, c.zone, c.title].join("	");
+var porcelainRow = (c) => [path19.resolve(c.filePath), c.id, c.column, c.zone, c.title].join("	");
 var stateMatch = (body) => body.match(new RegExp(`${STATE_HEADING_SOURCE2}[^\\n]*\\n([\\s\\S]*?)(?=\\n## |(?![\\s\\S]))`, "im"));
 var fmt = (c) => `${C.b(c.id)} ${C.d(`P${c.priority ?? "?"}`)} ${String(c.column).padEnd(13)} ${String(c.title).slice(0, 62)}${c.crossRoot ? "  [PROJECT]" : ""}`;
 var need = (id) => {
@@ -16800,17 +11123,17 @@ function rootsOf(c, seen = /* @__PURE__ */ new Set(), depth = 0, out = []) {
     return out;
   }
   seen.add(c.id);
-  const open2 = openBlockers(c);
-  if (open2.length === 0) {
+  const open3 = openBlockers(c);
+  if (open3.length === 0) {
     out.push({ card: c, depth, cyclic: false });
     return out;
   }
-  for (const k of open2) rootsOf(cardOf(k), new Set(seen), depth + 1, out);
+  for (const k of open3) rootsOf(cardOf(k), new Set(seen), depth + 1, out);
   return out;
 }
-function printChain(c, depth = 0, path33 = /* @__PURE__ */ new Set(), shown = /* @__PURE__ */ new Set()) {
+function printChain(c, depth = 0, path20 = /* @__PURE__ */ new Set(), shown = /* @__PURE__ */ new Set()) {
   const pad = "  ".repeat(depth + 1);
-  if (path33.has(c.id)) {
+  if (path20.has(c.id)) {
     console.log(`${pad}${C.r("\u21BB CYCLE back to")} ${c.id} \u2014 nothing in this ring can EVER start`);
     return;
   }
@@ -16828,10 +11151,10 @@ function printChain(c, depth = 0, path33 = /* @__PURE__ */ new Set(), shown = /*
     console.log(`${pad}${C.y("\u25C7")} ${crossLine(c)}`);
     return;
   }
-  const open2 = [...new Set(openBlockers(c))];
-  path33 = /* @__PURE__ */ new Set([...path33, c.id]);
+  const open3 = [...new Set(openBlockers(c))];
+  path20 = /* @__PURE__ */ new Set([...path20, c.id]);
   shown.add(c.id);
-  if (open2.length === 0) {
+  if (open3.length === 0) {
     console.log(`${pad}${C.g("\u25C6 ROOT")} ${fmt(c)}`);
     if (c.column === "human_review" || c.column === "proposal") {
       console.log(`${pad}       ${C.y("\u21D2 waiting on a HUMAN decision \u2014 no agent work can move this")}`);
@@ -16843,7 +11166,7 @@ function printChain(c, depth = 0, path33 = /* @__PURE__ */ new Set(), shown = /*
   }
   if (depth > 0) console.log(`${pad}${fmt(c)}`);
   console.log(`${pad}${C.d("\u2514\u2500 blocked by")}`);
-  for (const k of open2) printChain(cardOf(k), depth + 1, path33, shown);
+  for (const k of open3) printChain(cardOf(k), depth + 1, path20, shown);
 }
 if (["why", "unblocks", "roots", "show", "board", "next"].includes(cmd)) await loadGraph();
 switch (cmd) {
@@ -16852,8 +11175,8 @@ switch (cmd) {
     console.log(`
 ${fmt(c)}
 `);
-    const open2 = openBlockers(c);
-    if (open2.length === 0) {
+    const open3 = openBlockers(c);
+    if (open3.length === 0) {
       if (String(c.column) === "blocked") {
         console.log(C.y(`  BLOCKED with no locally-resolvable blocker \u2014 its blocked-by names an external issue or a cross-project TRDD. Read the card: trddgrep show ${c.id}
 `));
@@ -16896,9 +11219,9 @@ ${fmt(c)}
     break;
   }
   case "roots": {
-    const open2 = cards.filter((c) => !done(c.id) && c.zone === "tasks");
+    const open3 = cards.filter((c) => !done(c.id) && c.zone === "tasks");
     const blocks = /* @__PURE__ */ new Map();
-    for (const c of open2) for (const k of openBlockers(c)) blocks.set(k, (blocks.get(k) ?? 0) + 1);
+    for (const c of open3) for (const k of openBlockers(c)) blocks.set(k, (blocks.get(k) ?? 0) + 1);
     const roots = [...blocks.keys()].map((k) => byId.get(k)).filter((c) => c && keep(c) && openBlockers(c).length === 0).sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0));
     const cross = [...blocks.keys()].filter((k) => !byId.has(k)).map(outside).sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0));
     if (roots.length === 0 && cross.length === 0) {
@@ -16996,7 +11319,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
       const state2 = stateMatch(t.body ?? "");
       let raw;
       try {
-        raw = fs28.readFileSync(t.filePath, "utf8");
+        raw = fs19.readFileSync(t.filePath, "utf8");
       } catch (err) {
         if (err?.code !== "ENOENT") throw err;
         console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) \u2014 re-run`);
@@ -17015,7 +11338,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
       };
       console.log(JSON.stringify({
         id: c.id,
-        path: path32.resolve(c.filePath),
+        path: path19.resolve(c.filePath),
         column: c.column,
         zone: c.zone,
         title: c.title,
@@ -17034,7 +11357,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
     }
     console.log(`
 ${fmt(c)}`);
-    console.log(C.d(`  ${path32.relative(process2.cwd(), c.filePath)}`));
+    console.log(C.d(`  ${path19.relative(process2.cwd(), c.filePath)}`));
     const ob = openBlockers(c);
     if (ob.length) console.log(`  ${C.r("blocked by")} ${ob.join(", ")}   ${C.d("(trddgrep why " + c.id + ")")}`);
     const fresh = bodyScope === "all" ? parseTrddFile2(c.filePath, c.zone) : { body: scoped };
@@ -17141,7 +11464,7 @@ ${n} open cards (design/tasks${filtered})
     const shownWarnings = shown.length - shownErrors;
     if (cmd === "validate") {
       for (const f of shown) {
-        console.log([f.severity.toUpperCase(), f.rule, f.id, path32.relative(process2.cwd(), f.filePath), f.message].join("	"));
+        console.log([f.severity.toUpperCase(), f.rule, f.id, path19.relative(process2.cwd(), f.filePath), f.message].join("	"));
       }
       process2.exit(shownErrors > 0 || strict && shownWarnings > 0 ? 1 : 0);
     }
@@ -17162,7 +11485,7 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
       const sev = fs_[0].severity === "error" ? C.r("ERROR") : C.y("WARN ");
       console.log(`${sev} ${C.b(rule)} \xD7${fs_.length}${fs_[0].autofixable ? C.g(" [--fix]") : ""}`);
       console.log(`      ${C.d(fs_[0].message.slice(0, 150))}`);
-      for (const f of fs_.slice(0, 6)) console.log(`      \xB7 ${f.id.padEnd(9)} ${C.d(path32.relative(process2.cwd(), f.filePath))}`);
+      for (const f of fs_.slice(0, 6)) console.log(`      \xB7 ${f.id.padEnd(9)} ${C.d(path19.relative(process2.cwd(), f.filePath))}`);
       if (fs_.length > 6) console.log(C.d(`      \u2026 and ${fs_.length - 6} more`));
       console.log();
     }
@@ -17204,7 +11527,7 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
     }
     const rank = { ok: 0, behind: 1, downgrade: 1, "foreign-builder": 1, damaged: 1, busy: 2, unreadable: 2 };
     const describe = (v2) => {
-      const base = `${path32.basename(v2.file)}: ${C.b(v2.state)}`;
+      const base = `${path19.basename(v2.file)}: ${C.b(v2.state)}`;
       const why = v2.faults.length ? v2.faults.map((f) => `${f.code}: ${f.detail}`).join("; ") : v2.detail ?? "";
       return why ? `${base} \u2014 ${why}` : base;
     };
@@ -17220,7 +11543,7 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
       const { isInTreeLocal: isInTreeLocal2 } = await Promise.resolve().then(() => (init_index_decision(), index_decision_exports));
       const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => e.path) : [];
       const corpora = [designDir, userDesignRoot2(), ...registered].filter((c) => !isInTreeLocal2(c));
-      const dirs = [...new Set(corpora.map((c) => path32.dirname(indexFileFor3(c))))];
+      const dirs = [...new Set(corpora.map((c) => path19.dirname(indexFileFor3(c))))];
       const rs = dirs.map((dir) => mod.runIndexVerifySweep({ dir }));
       const r = { dir: dirs.join(", "), verdicts: rs.flatMap((x) => x.verdicts), recorded: rs.flatMap((x) => x.recorded) };
       if (r.verdicts.length === 0) {
@@ -17280,18 +11603,18 @@ no index for this corpus yet \u2014 built on the first index-backed query
         db = openIndex2(file, { verify: "full", takeoverForeign: takeOver });
       } catch (err) {
         if (err?.fault?.code === "busy") {
-          console.error(`${path32.basename(file)}: busy \u2014 another writer holds it; retry`);
+          console.error(`${path19.basename(file)}: busy \u2014 another writer holds it; retry`);
           process2.exit(2);
         }
         if (err?.fault?.code === "foreign-builder") {
           if (takeOver) {
-            console.error(`${path32.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it); stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), then retry`);
+            console.error(`${path19.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it); stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), then retry`);
             process2.exit(2);
           }
           const { SCHEMA_DIGEST: SCHEMA_DIGEST2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
           const theirs = /digest (\d+)/.exec(err.fault.detail ?? "")?.[1] ?? "?";
           console.error(
-            `${path32.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST2}) \u2014 rerun with --repair --take-over-foreign to delete and rebuild it; first stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), or it can corrupt the rebuilt index`
+            `${path19.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST2}) \u2014 rerun with --repair --take-over-foreign to delete and rebuild it; first stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), or it can corrupt the rebuilt index`
           );
           process2.exit(2);
         }
@@ -17442,21 +11765,21 @@ no index for this corpus yet \u2014 built on the first index-backed query
       console.error(`trddgrep: refusing to create \u2014 ${err?.message ?? err}`);
       process2.exit(2);
     }
-    const written = fs28.readFileSync(result.file, "utf-8");
+    const written = fs19.readFileSync(result.file, "utf-8");
     const violations = validateTrddCandidate2(candidateFrontmatter2(written.split("\n")), result.zone);
     if (!parseTrddFile3(result.file, result.zone)) {
       violations.push("the TRDD store cannot parse the file just written \u2014 it would be invisible to every board query");
     }
     if (violations.length) {
-      fs28.unlinkSync(result.file);
+      fs19.unlinkSync(result.file);
       console.error(`trddgrep: refusing to leave an invalid TRDD \u2014 created and REMOVED ${result.file}:`);
       for (const v of violations) console.error(`  \u2022 ${v}`);
       process2.exit(2);
     }
-    console.log(C.g(`created ${C.b(result.id)}  ${path32.relative(process2.cwd(), result.file)}`));
+    console.log(C.g(`created ${C.b(result.id)}  ${path19.relative(process2.cwd(), result.file)}`));
     console.log(C.d(`  zone=${result.zone}  column=${result.column}`));
     if (result.warning) console.error(C.y(`trddgrep: ${result.warning}`));
-    console.log(C.y(`  git add ${path32.relative(process2.cwd(), result.file)} && git commit`));
+    console.log(C.y(`  git add ${path19.relative(process2.cwd(), result.file)} && git commit`));
     process2.exit(0);
   }
   // ---- SET one frontmatter field. The verb that removes the LINE NUMBER from a field edit.
@@ -17498,7 +11821,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       process2.exit(res.status === 404 ? 1 : 2);
     }
     console.log(C.g(`${C.b(res.id)}  ${field}: ${value}`));
-    console.log(C.d(`  ${path32.relative(process2.cwd(), res.filePath)}${noBump ? "  (mechanical \u2014 updated: untouched)" : ""}`));
+    console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}${noBump ? "  (mechanical \u2014 updated: untouched)" : ""}`));
     if (res.stagedRename) console.log(`staged rename: ${res.stagedRename.from} -> ${res.stagedRename.to}`);
     process2.exit(0);
   }
@@ -17527,7 +11850,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     }
     const marker = heading.startsWith("## ") ? heading : `## ${heading}`;
     console.log(C.g(`${C.b(res.id)}  ${res.created ? "created" : "appended to existing"} ${marker}`));
-    console.log(C.d(`  ${path32.relative(process2.cwd(), res.filePath)}`));
+    console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}`));
     process2.exit(0);
   }
   case "check-box": {
@@ -17552,7 +11875,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       process2.exit(res.status === 404 && /TRDD not found/.test(res.error ?? "") ? 1 : 2);
     }
     console.log(C.g(`${C.b(res.id)}  box ${ordinal} \u2192 [${uncheck ? " " : "x"}]`));
-    console.log(C.d(`  ${path32.relative(process2.cwd(), res.filePath)}`));
+    console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}`));
     process2.exit(0);
   }
   // ---- MOVE. The column edit AND the zone `git mv`, as ONE operation.
@@ -17637,7 +11960,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     }
     const moved = res.from && res.to && res.from !== res.to;
     console.log(C.g(`${C.b(res.id)} \u2192 column ${res.column}${moved ? `  (design/${res.from}/ \u2192 design/${res.to}/)` : ""}`));
-    console.log(C.d(`  ${path32.relative(process2.cwd(), res.filePath)}`));
+    console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}`));
     if (moved) console.log(C.y("  the rename is STAGED \u2014 commit it with the content in one commit"));
     process2.exit(0);
   }
@@ -17645,9 +11968,13 @@ no index for this corpus yet \u2014 built on the first index-backed query
   // target column is a finished one (TRDD-4NISAY49) — but `move` never authorizes: it
   // trusts whoever is holding the keyboard. `archive` is the FIRST CLI write verb that
   // decides who may act, because the act it performs is IRREVERSIBLE (TRDD-MQE5D28T D8 —
-  // an archived card can never be un-archived). It reuses `decideTrddVerb`
-  // (lib/trdd-authz.ts), the exact decision the HTTP route makes, so the CLI and the API
-  // cannot disagree about who may archive a card.
+  // an archived card can never be un-archived).
+  //
+  // WHY it no longer reuses `decideTrddVerb` (TRDD-TJ5EON8O): that was the one edge that
+  // dragged the ai-maestro authority stack (agent-registry, governance, team-registry,
+  // host-keys, key-rotation, signed-ledger) into this bundle, and those modules write under
+  // ~/.aimaestro on their own. The CLI decides nothing about harness authority any more: a
+  // verified ai-maestro agent is REFUSED and pointed at the server, which keeps its own.
   //
   // Target may be an id OR a file path (a worker handed a path by its own tooling should
   // not have to reverse-engineer the id first). A path is realpath-resolved and MUST
@@ -17658,9 +11985,9 @@ no index for this corpus yet \u2014 built on the first index-backed query
   //   `user`             → the human owner — always allowed (mirrors authorize()'s
   //                         own `!auth.agentId` system-owner grant).
   //   `main-agent@<pid>` → a project's main session — same grant, no registered agentId.
-  //   AID-resolved        → the ONE verifiable agent identity a CLI can produce: the
-  //                         caller proved it holds a live agent's session secret. Runs
-  //                         through `decideTrddVerb` exactly as the route would.
+  //   AID-resolved        → REFUSED (TRDD-TJ5EON8O): the CLI runs no harness authority, and
+  //                         merely resolving the identity loaded the modules that write to
+  //                         ~/.aimaestro. The refusal fires before the lock, before any write.
   //   an explicit `--approver <name>#<uuid>` → SELF-DECLARED, unverifiable from a CLI
   //                         with no session to check it against — refused. An agent
   //                         proves who it is with AID_AUTH, not by typing a name.
@@ -17680,23 +12007,23 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const { TRDD_ZONES: TRDD_ZONES3, trddIdFromFilename: trddIdFromFilename2, TRDD_KIND: TRDD_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
     const { listTrddFiles: listTrddFiles3, isoLocal: isoLocal2, archiveTrdd: archiveTrdd2, withTrddLock: withTrddLock2, findTrdd: findTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
     let id;
-    const asPath = path32.resolve(process2.cwd(), target);
-    if (fs28.existsSync(asPath) && fs28.statSync(asPath).isFile()) {
+    const asPath = path19.resolve(process2.cwd(), target);
+    if (fs19.existsSync(asPath) && fs19.statSync(asPath).isFile()) {
       let resolved;
       try {
-        resolved = fs28.realpathSync.native(asPath);
+        resolved = fs19.realpathSync.native(asPath);
       } catch {
         console.error(`trddgrep: could not resolve path '${target}'`);
         process2.exit(2);
       }
-      const corpusReal = fs28.realpathSync.native(designDir);
-      const rel = path32.relative(corpusReal, resolved);
-      const zoneDir = rel.split(path32.sep)[0];
-      if (rel.startsWith("..") || path32.isAbsolute(rel) || !TRDD_ZONES3.includes(zoneDir)) {
+      const corpusReal = fs19.realpathSync.native(designDir);
+      const rel = path19.relative(corpusReal, resolved);
+      const zoneDir = rel.split(path19.sep)[0];
+      if (rel.startsWith("..") || path19.isAbsolute(rel) || !TRDD_ZONES3.includes(zoneDir)) {
         console.error(`trddgrep: '${target}' is not inside ${designDir}/{${TRDD_ZONES3.join(",")}} \u2014 refusing to archive a path outside the corpus`);
         process2.exit(2);
       }
-      const fromName = trddIdFromFilename2(path32.basename(resolved));
+      const fromName = trddIdFromFilename2(path19.basename(resolved));
       if (!fromName) {
         console.error(`trddgrep: '${target}' is not a TRDD file`);
         process2.exit(2);
@@ -17709,7 +12036,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const matches = [];
     for (const zone of TRDD_ZONES3) {
       for (const file of listTrddFiles3(designDir, zone)) {
-        if (trddIdFromFilename2(path32.basename(file)) === want) matches.push(file);
+        if (trddIdFromFilename2(path19.basename(file)) === want) matches.push(file);
       }
     }
     if (matches.length > 1) {
@@ -17742,6 +12069,12 @@ no index for this corpus yet \u2014 built on the first index-backed query
       process2.exit(2);
     }
     const identity = parseTrddIdentity2(who.identity);
+    if (who.source === "aid") {
+      console.error(
+        "trddgrep: archive by an ai-maestro agent is refused here \u2014 this CLI runs no ai-maestro authority. Unset AID_AUTH and re-run with --approver user (or another explicit identity), or let the ai-maestro server archive through its own API."
+      );
+      process2.exit(2);
+    }
     const outcome = await withTrddLock2(designDir, id, async () => {
       if (who.source === "flag" && identity?.kind === "agent") {
         return {
@@ -17750,16 +12083,6 @@ no index for this corpus yet \u2014 built on the first index-backed query
           error: "an agent must prove its identity with AID_AUTH to archive \u2014 a self-declared --approver name#uuid cannot be verified from the CLI"
         };
       }
-      if (who.source === "aid") {
-        const { decideTrddVerb: decideTrddVerb2 } = await Promise.resolve().then(() => (init_trdd_verb_decision(), trdd_verb_decision_exports));
-        if (!identity || identity.kind !== "agent") {
-          return { ok: false, status: 2, error: "internal error \u2014 AID-resolved identity is not an agent identity" };
-        }
-        const decision = decideTrddVerb2({ agentId: identity.uuid }, designDir, id, "archive");
-        if (!decision.allowed) {
-          return { ok: false, status: decision.status === 404 ? 1 : 2, error: decision.reason };
-        }
-      }
       return await archiveTrdd2(designDir, id, { approver: who.identity, state: asStateNorm, reason, supersededBy, iso, clearBlocker });
     });
     if (!outcome.ok) {
@@ -17767,7 +12090,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       process2.exit(outcome.status === 404 ? 1 : 2);
     }
     console.log(C.g(`${C.b(outcome.id)}  archived (design/${outcome.from}/ \u2192 design/${outcome.to}/)  column: ${outcome.column}`));
-    console.log(C.d(`  ${path32.relative(process2.cwd(), outcome.filePath)}`));
+    console.log(C.d(`  ${path19.relative(process2.cwd(), outcome.filePath)}`));
     process2.exit(0);
   }
   // ---- which corpus am I, and why. The USER's mandate (2026-07-30) is that the tools
@@ -18019,19 +12342,5 @@ strip-bom-string/index.js:
    *
    * Copyright (c) 2015, 2017, Jon Schlinkert.
    * Released under the MIT License.
-   *)
-
-fast-json-patch/commonjs/helpers.js:
-  (*!
-   * https://github.com/Starcounter-Jack/JSON-Patch
-   * (c) 2017-2022 Joachim Wester
-   * MIT licensed
-   *)
-
-fast-json-patch/commonjs/duplex.js:
-  (*!
-   * https://github.com/Starcounter-Jack/JSON-Patch
-   * (c) 2017-2021 Joachim Wester
-   * MIT license
    *)
 */

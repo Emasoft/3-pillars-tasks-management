@@ -3974,12 +3974,12 @@ var require_stringify = __commonJS({
         throw new TypeError('expected "' + language + '.stringify" to be a function');
       }
       data = Object.assign({}, file.data, data);
-      const open2 = opts.delimiters[0];
+      const open3 = opts.delimiters[0];
       const close = opts.delimiters[1];
       const matter2 = engine.stringify(data, options2).trim();
       let buf = "";
       if (matter2 !== "{}") {
-        buf = newline(open2) + newline(matter2) + newline(close);
+        buf = newline(open3) + newline(matter2) + newline(close);
       }
       if (typeof file.excerpt === "string" && file.excerpt !== "") {
         if (str2.indexOf(file.excerpt.trim()) === -1) {
@@ -4103,18 +4103,18 @@ var require_gray_matter = __commonJS({
     }
     function parseMatter(file, options2) {
       const opts = defaults(options2);
-      const open2 = opts.delimiters[0];
+      const open3 = opts.delimiters[0];
       const close = "\n" + opts.delimiters[1];
       let str2 = file.content;
       if (opts.language) {
         file.language = opts.language;
       }
-      const openLen = open2.length;
-      if (!utils.startsWith(str2, open2, openLen)) {
+      const openLen = open3.length;
+      if (!utils.startsWith(str2, open3, openLen)) {
         excerpt(file, opts);
         return file;
       }
-      if (str2.charAt(openLen) === open2.slice(-1)) {
+      if (str2.charAt(openLen) === open3.slice(-1)) {
         return file;
       }
       str2 = str2.slice(openLen);
@@ -4170,9 +4170,9 @@ var require_gray_matter = __commonJS({
     };
     matter2.language = function(str2, options2) {
       const opts = defaults(options2);
-      const open2 = opts.delimiters[0];
+      const open3 = opts.delimiters[0];
       if (matter2.test(str2)) {
-        str2 = str2.slice(open2.length);
+        str2 = str2.slice(open3.length);
       }
       const language = str2.slice(0, str2.search(/\r?\n/));
       return {
@@ -4451,7 +4451,8 @@ var init_json_io = __esm({
 });
 
 // src/lib/pillar/edit.ts
-import { readFile as readFile2, writeFile as writeFile2, rename as rename2, unlink as unlink2, stat as stat2, chmod } from "fs/promises";
+import cryptoSync from "crypto";
+import { readFile as readFile2, rename as rename2, unlink as unlink2, stat as stat2, open as open2 } from "fs/promises";
 import { basename as basename2, join as join2 } from "path";
 function documentLockKey(corpusRoot, kind, id) {
   return join2(corpusRoot, `.${kind}-lock-${id}`);
@@ -4601,20 +4602,43 @@ async function insertLines(filePath, plan, opts = {}) {
   );
 }
 async function atomicWrite(filePath, content) {
-  const tmp = `${filePath}.tmp.${process.pid}`;
-  let mode;
+  let mode = 420;
   try {
     mode = (await stat2(filePath)).mode & 4095;
   } catch {
-    mode = void 0;
   }
+  let tmp = "";
+  let fd = null;
+  let created = false;
   try {
-    await writeFile2(tmp, content, "utf-8");
-    if (mode !== void 0) await chmod(tmp, mode);
+    for (; ; ) {
+      tmp = `${filePath}.tmp-${cryptoSync.randomBytes(8).toString("hex")}`;
+      try {
+        fd = await open2(tmp, "wx", 384);
+        created = true;
+        break;
+      } catch (err) {
+        if (err.code !== "EEXIST") throw err;
+      }
+    }
+    await fd.chmod(mode);
+    await fd.writeFile(content, "utf-8");
+    await fd.close();
+    fd = null;
     await rename2(tmp, filePath);
   } catch (err) {
-    await unlink2(tmp).catch(() => {
-    });
+    if (fd !== null) {
+      try {
+        await fd.close();
+      } catch {
+      }
+    }
+    if (created) {
+      try {
+        await unlink2(tmp);
+      } catch {
+      }
+    }
     throw err;
   }
 }
@@ -5393,16 +5417,16 @@ function noPrrdHint(missing, rule) {
 }
 function fencedLineMask(lines) {
   const mask = [];
-  let open2 = null;
+  let open3 = null;
   for (const l of lines) {
     const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
-    if (open2 === null) {
-      if (m && !(m[1][0] === "`" && m[2].includes("`"))) open2 = { ch: m[1][0], len: m[1].length };
-      mask.push(open2 !== null);
+    if (open3 === null) {
+      if (m && !(m[1][0] === "`" && m[2].includes("`"))) open3 = { ch: m[1][0], len: m[1].length };
+      mask.push(open3 !== null);
       continue;
     }
     mask.push(true);
-    if (m && m[1][0] === open2.ch && m[1].length >= open2.len && m[2].trim() === "") open2 = null;
+    if (m && m[1][0] === open3.ch && m[1].length >= open3.len && m[2].trim() === "") open3 = null;
   }
   return mask;
 }
