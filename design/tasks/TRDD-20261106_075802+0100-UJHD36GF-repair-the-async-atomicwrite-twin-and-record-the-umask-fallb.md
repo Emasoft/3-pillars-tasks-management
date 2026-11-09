@@ -4,7 +4,7 @@ title: repair the async atomicWrite twin and record the umask-fallback decision
 column: human_review
 status: tasked
 created: 2026-11-06T07:58:02+0100
-updated: 2026-11-09T20:46:24+0100
+updated: 2026-11-09T20:46:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -95,3 +95,4 @@ Re-verified after every fix: both contract suites 16/16, full suite 588/588, npm
 - Mechanism SETTLED, and the review's predicted alternative is falsified. esbuild's metafile shows src/lib/pillar/edit.ts IS in the input graph of ALL THREE bundles (trddgrep, prrdgrep, specgrep), while src/lib/trdd-store.ts is in trddgrep ONLY — and trdd-store.ts is the sole importer of atomicWriteSync (9 call sites; no entry point references it). So edit.ts is linked everywhere and the unused EXPORT is dropped where nothing imports it. That is unused-export elimination, not graph-level unreachability; 'DCE' is the right word. Provable statement now on record: the two entry points do not reference atomicWriteSync.
 - The 0o600 cause SETTLED and the review's guess was wrong: esbuild DOES normalise the octal literal. The emitted bundles read  and  — and 384 is exactly 0o600. So grep -c '0o600' returning 0 was the literal being rewritten to decimal, precisely as originally recorded; the predicate is unusable for that reason and no other.
 - One claim of mine IS corrected: 'scripts/find-node.sh like every other test in this suite' was an overgeneralisation. Measured: 25 of 37 test files reference find-node.sh, so the habit is common but NOT universal. Recorded on TRDD-RXMJ89G6 as a constraint, so that card's wording needs the same softening.
+- The 0o600 cause SETTLED and the review guess was wrong: esbuild DOES normalise the octal literal. The emitted bundles read open(path20, "w", 384) and openSync(tmp, "wx", 384) — and 384 is exactly 0o600. So grep -c returning 0 was the literal rewritten to decimal, as originally recorded; the predicate is unusable for that reason and no other.
