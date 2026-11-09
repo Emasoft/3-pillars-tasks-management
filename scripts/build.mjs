@@ -10,20 +10,22 @@
 // this build gains a `define`, an `external` or code splitting, and the guard would then measure a
 // bundle nobody ships — green and decorative. Both read the same object.
 import { build } from 'esbuild'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { buildOptions, root, tools } from './build-options.mjs'
+import { buildOptions, pluginVersion, tools } from './build-options.mjs'
 
 // WHY embed the version (TRDD-E5TV4T47): `<tool> --version` is a frozen contract the janitor checks on an explicit
 // path, and an installed bundle must answer it with no plugin.json lookup at run time. A plugin.json without a
 // version string fails the build rather than shipping a bundle that prints "undefined".
-const pluginVersion = JSON.parse(readFileSync(join(root, '.claude-plugin/plugin.json'), 'utf8')).version
-if (typeof pluginVersion !== 'string' || pluginVersion === '') {
-  console.error('build: .claude-plugin/plugin.json has no version string')
+// The read is shared with scripts/check-dist.mjs (pluginVersion in build-options.mjs), so the two cannot
+// disagree about __PLUGIN_VERSION__ and turn a drift between them into a red over dist/.
+let version
+try {
+  version = pluginVersion()
+} catch (err) {
+  console.error(`build: ${err.message}`)
   process.exit(1)
 }
 
-const result = await build(buildOptions({ version: pluginVersion }))
+const result = await build(buildOptions({ version }))
 if (result.warnings.length || result.errors.length) {
   console.error(`build: ${result.warnings.length} warning(s), ${result.errors.length} error(s)`)
   process.exit(1)

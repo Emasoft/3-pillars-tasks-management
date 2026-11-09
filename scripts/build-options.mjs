@@ -6,6 +6,7 @@
 // `banner` or code splitting, and the guard would then be measuring a graph the shipped bundle no
 // longer matches: green, and decorative. A guard that re-implements the thing it guards is not a
 // guard, so both the build and the test read the options from here.
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -34,4 +35,18 @@ export function buildOptions({ version, outdir = join(root, 'dist'), write = tru
     logLevel: 'warning',
     write,
   }
+}
+
+/**
+ * The plugin version, read from .claude-plugin/plugin.json — the ONE place the build and the dist-freshness
+ * check both take it from (TRDD-RXMJ89G6). A copy in either caller could define a different
+ * __PLUGIN_VERSION__ than the other, and the freshness comparison would then red on dist/ instead of naming
+ * the drift. Throws when the field is not a non-empty string.
+ */
+export function pluginVersion() {
+  const version = JSON.parse(readFileSync(join(root, '.claude-plugin/plugin.json'), 'utf8')).version
+  if (typeof version !== 'string' || version === '') {
+    throw new Error('.claude-plugin/plugin.json has no version string')
+  }
+  return version
 }

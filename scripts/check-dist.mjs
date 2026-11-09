@@ -1,8 +1,13 @@
 // WHY this check exists (TRDD-RXMJ89G6): npm test builds dist/ IN PLACE before it runs a single test, so a
-// freshness check written AS a test can never fail — the rebuild that runs first makes the stale bundles match
-// again, and that is exactly how a stale bundle once shipped past four commits. A comparison that lives inside
-// the test run is therefore decorative. This script must run BEFORE scripts/build.mjs, which is why package.json
-// puts check-dist first in the test script and gives it its own check:dist entry.
+// freshness check that reads dist/ AFTER that build can never fail — the rebuild makes the stale bundles match
+// again, and that is exactly how a stale bundle once shipped past four commits. A test-shaped check is not
+// impossible in principle: a snapshot taken BEFORE the build and compared after it would fail correctly. It still
+// cannot live inside `node --test`, because the snapshot must be captured before scripts/build.mjs runs and
+// `node --test` starts after it in the npm script — so the snapshot itself is necessarily a separate step, and
+// this script is that step. package.json calls it ahead of the build in the "test" script — as `"$N" scripts/check-dist.mjs`,
+// not `npm run check:dist`: a nested npm invocation re-runs find-node.sh and can pick a DIFFERENT Node than the
+// $N this script already has, and it would also add an npm-on-PATH requirement to a suite that needs only bash
+// and node. The standalone check:dist entry stays, so it can also be run on its own.
 //
 // WHY there is no checked-in hash baseline: esbuild output bytes legitimately move on an esbuild upgrade or a
 // plugin upgrade (the helper preamble, the __toESM shim), so a stored hash would go red on a version bump and
@@ -13,18 +18,21 @@ import { build } from "esbuild"
 import { readFileSync } from "node:fs"
 import { createHash } from "node:crypto"
 import { basename, join } from "node:path"
-import { buildOptions, root, tools } from "./build-options.mjs"
+import { buildOptions, pluginVersion, root, tools } from "./build-options.mjs"
 
-// Mirrors scripts/build.mjs: a plugin.json without a version makes __PLUGIN_VERSION__ undefined, and all three
-// bundles would then mismatch for the wrong reason — a missing version is its own failure, reported as one.
-const pluginVersion = JSON.parse(readFileSync(join(root, ".claude-plugin/plugin.json"), "utf8")).version
-if (typeof pluginVersion !== "string" || pluginVersion === "") {
-  console.error("check-dist: .claude-plugin/plugin.json has no version string")
+// The version comes from the SAME reader the build uses (pluginVersion in build-options.mjs): a copy here could
+// define a different __PLUGIN_VERSION__, and the comparison below would then red on dist/ for a drift that lives
+// between the two scripts. A missing version is its own failure, reported as one.
+let version
+try {
+  version = pluginVersion()
+} catch (err) {
+  console.error(`check-dist: ${err.message}`)
   process.exit(1)
 }
 
 // write:false keeps the esbuild output in memory, so this script never touches dist/ — it reports, it cannot repair.
-const result = await build(buildOptions({ version: pluginVersion, write: false }))
+const result = await build(buildOptions({ version, write: false }))
 if (result.warnings.length || result.errors.length) {
   console.error(`check-dist: ${result.warnings.length} warning(s), ${result.errors.length} error(s)`)
   process.exit(1)
@@ -46,15 +54,23 @@ if (produced.length !== expected.length || produced.some((name, i) => name !== e
 
 const sha12 = (bytes) => createHash("sha256").update(bytes).digest("hex").slice(0, 12)
 let stale = false
+let unreadable = false
 let total = 0
 for (const name of expected) {
   const freshBytes = fresh.get(name)
   let distBytes
   try {
     distBytes = readFileSync(join(root, "dist", name))
-  } catch {
-    stale = true
-    console.error(`check-dist: ${name} is missing from dist/ (a fresh build of src produces it)`)
+  } catch (err) {
+    // Only ENOENT means the bundle is genuinely absent. EACCES, EISDIR and ELOOP are not "missing", and the
+    // rebuild named below cannot fix any of them — so they set their own flag and get no remediation line.
+    if (err?.code === "ENOENT") {
+      stale = true
+      console.error(`check-dist: ${name} is missing from dist/ (a fresh build of src produces it)`)
+    } else {
+      unreadable = true
+      console.error(`check-dist: ${name} cannot be read from dist/ (${err?.code ?? err})`)
+    }
     continue
   }
   total += distBytes.length
@@ -67,8 +83,12 @@ for (const name of expected) {
   }
 }
 
+// Staleness is the ONLY thing a rebuild fixes: a directory or a permission problem in dist/ is not, and naming
+// `npm run build` there would send the reader after a cause that cannot be it.
 if (stale) {
   console.error("dist/ is stale: run npm run build, then commit dist/")
+}
+if (stale || unreadable) {
   process.exit(1)
 }
 console.log(`dist/ is up to date (${expected.length} bundles, ${total} bytes)`)
