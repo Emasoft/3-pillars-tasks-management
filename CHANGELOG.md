@@ -22,6 +22,7 @@
 ### Fixed
 
 - A card whose frontmatter does not parse is refused by every write verb that reads the header (`set`, `append`, `check-box`, `move`, `archive`): exit 2, nothing written, the card byte-identical, and `trddgrep edit` named as the repair path. Before, such a card was read as an empty header, so the blocked-by gate, the open npt/eht completion gate and the archive route were all skipped (TRDD-A56JNREB).
+- `trddgrep archive` runs no ai-maestro authority: the verb no longer calls `decideTrddVerb`, `authorize`, the agent/team registries, the governance loader or the signed ledgers, so it cannot create `~/.aimaestro` state. An archive is refused (exit 2) when an `AID_AUTH` agent is the caller, before the lock and before any harness module is loaded. Measured before the fix: a refused archive still wrote `governance.json`, `governance.ledger.json` and a fresh Ed25519 host key into a fake HOME (TRDD-TJ5EON8O).
 
 ### Security
 
