@@ -38,10 +38,16 @@ test("replaces content with a regular file", () => withWriter((dir, atomicWriteS
 // Replacement preserves the existing POSIX permission bits.
 test("preserves existing POSIX mode", { skip: process.platform === "win32" }, () => withWriter((dir, atomicWriteSync) => {
   const file = path.join(dir, "document")
-  fs.writeFileSync(file, "old")
-  fs.chmodSync(file, 0o640)
-  atomicWriteSync(file, "new")
-  assert.equal(fs.statSync(file).mode & 0o7777, 0o640)
+  // 0o4755 / 0o2755 guard the setuid/setgid bits: writing through a descriptor CLEARS
+  // S_ISUID/S_ISGID, so an fchmod applied BEFORE the write silently strips them (measured:
+  // 0o4755 -> 0o755). The final mode must therefore be applied AFTER the write, and this
+  // loop is what makes that ordering non-negotiable.
+  for (const mode of [0o640, 0o4755, 0o2755]) {
+    fs.writeFileSync(file, "old")
+    fs.chmodSync(file, mode)
+    atomicWriteSync(file, "new")
+    assert.equal(fs.statSync(file).mode & 0o7777, mode, `mode 0${mode.toString(8)} was not preserved`)
+  }
 }))
 
 // A missing parent causes an error without creating the destination.

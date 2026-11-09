@@ -521,9 +521,10 @@ export async function atomicWrite(filePath: string, content: string): Promise<vo
       tmp = `${filePath}.tmp-${cryptoSync.randomBytes(8).toString('hex')}`
       try {
         // Open at 0o600: the temp is private even before the explicit mode set,
-        // and open()'s mode argument is umask-masked — chmod (via the handle's
-        // chmod()) is NOT umask-masked, so the exact final mode is applied on the
-        // owned descriptor afterwards.
+        // and open()'s mode argument is umask-masked. The exact final mode is
+        // applied on the owned descriptor AFTER the write, never before: writing
+        // through a descriptor clears S_ISUID/S_ISGID, so chmod-then-write would
+        // silently strip a setuid/setgid target (measured: 0o4755 -> 0o755).
         fd = await open(tmp, 'wx', 0o600)
         created = true
         break
@@ -531,8 +532,8 @@ export async function atomicWrite(filePath: string, content: string): Promise<vo
         if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
       }
     }
-    await fd!.chmod(mode)
     await fd!.writeFile(content, 'utf-8')
+    await fd!.chmod(mode)
     await fd!.close()
     fd = null
     await rename(tmp, filePath)
@@ -596,9 +597,10 @@ export function atomicWriteSync(filePath: string, content: string): void {
       tmp = `${filePath}.tmp-${cryptoSync.randomBytes(8).toString('hex')}`
       try {
         // Open at 0o600: the temp is private even before the fchmod, and
-        // openSync's mode argument is umask-masked, so the exact final mode
-        // is set on the owned descriptor afterwards — chmod is NOT
-        // umask-masked, which is why fchmodSync stays.
+        // openSync's mode argument is umask-masked. The exact final mode is
+        // set on the owned descriptor AFTER the write, never before: writing
+        // through a descriptor clears S_ISUID/S_ISGID, so fchmod-then-write
+        // would silently strip a setuid/setgid target (measured: 0o4755 -> 0o755).
         fd = fsSync.openSync(tmp, 'wx', 0o600)
         created = true
         break
@@ -606,8 +608,8 @@ export function atomicWriteSync(filePath: string, content: string): void {
         if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
       }
     }
-    fsSync.fchmodSync(fd, mode)
     fsSync.writeFileSync(fd, content, 'utf-8')
+    fsSync.fchmodSync(fd, mode)
     fsSync.closeSync(fd)
     fd = -1
     fsSync.renameSync(tmp, filePath)
