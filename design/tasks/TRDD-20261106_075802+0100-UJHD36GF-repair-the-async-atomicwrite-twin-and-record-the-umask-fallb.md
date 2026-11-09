@@ -1,10 +1,10 @@
 ---
 trdd-id: UJHD36GF
 title: repair the async atomicWrite twin and record the umask-fallback decision
-column: ai_review
+column: testing
 status: tasked
 created: 2026-11-06T07:58:02+0100
-updated: 2026-11-09T11:21:56+0100
+updated: 2026-11-09T11:30:51+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -48,3 +48,9 @@ The async twin `atomicWrite` in src/lib/pillar/edit.ts (~line 455) carries the i
 - 2026-11-06T09:22:21+0100 — column → dev. pulled as the next card after A56JNREB entered testing; mandate pre-approved (none)
 - 2026-11-09T10:22:57+0100 — column → testing. all 5 Done-when boxes ticked; 13/13 contract tests verified by orchestrator run; tsc identical to 27-baseline; caller inventory records per-caller mode evidence
 - 2026-11-09T11:21:56+0100 — column → ai_review. async twin repair verified: 13/13 contract tests pass, tsc at 27-baseline, both callers pass arguments unchanged
+- 2026-11-09T11:30:51+0100 — column → testing. review found the proof circular; re-verified red-first (3-of-9 fail on 81a9fe5^), sync-twin comparison made explicitly, dist confirmed to carry the repair
+
+## Verification (2026-11-09)
+
+- An adversarial review of the ai_review move found the proof circular: the async contract test was born in the same commit as the repair (81a9fe5) and had never been seen red, and its residue filters matched only the NEW temp spelling (`name.tmp-<hex>`), so they could not see the OLD one (`name.tmp.<pid>`). Both re-checked, red-first. (1) dist/ DOES carry the repair: `tmp-${cryptoSync.randomBytes(8)}` appears in all three bundles, so the "shipped" claim was true but had not been checked. (2) The suite now runs against 81a9fe5^ in a throwaway clone at /tmp (old function exported so the import resolves, which is the only edit) and goes 3-of-9 RED there, 9-of-9 green here. The three genuine discriminators: the 8-writer concurrency test (a predictable temp is truncated); a new test that plants a file at the legacy `${target}.tmp.${pid}` name and requires it to survive untouched; and a new test that creates a missing target under umask 0o077 and requires exactly 0o644 (old code measured 384 = 0o600, new 420 = 0o644). The six remaining green-on-old tests are regression guards rather than discriminators, and the file says so at each one.
+- Two other findings from that review were checked rather than assumed. The claim "the shipped shape matches the sync twin" was UNVERIFIED when first written — I had read only the async function. Both were read in full and compared point by point: same 0o644 mode resolution, same random 8-byte hex temp, same exclusive `wx` open at 0o600, same EEXIST-only retry, same exact-mode set (handle.chmod vs fchmodSync — chmod is not umask-masked, open mode is), same close-once sentinel, same rename, same unlink-only-when-created. The claim now holds on a real comparison. Separately, the review predicted dist/ might be stale because 81a9fe5 touched no dist/ path: refuted — `tmp-${cryptoSync.randomBytes(8)}` is present in all three bundles, and the earlier bundle rebuild (8f7728d) carried it. NOTE for a future reader: `src/lib/json-io.ts` still uses predictable `${path}.tmp.${pid}.${counter}` temps at :510, :577 and :622, plus a pid-stamped backup name at :313. That is a DIFFERENT module with a different locking contract and is NOT covered by this card; if it needs the same repair it wants its own card.

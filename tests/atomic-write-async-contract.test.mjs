@@ -50,7 +50,9 @@ test("rejects a missing destination parent", async () => withWriter(async (dir, 
   const file = path.join(dir, "missing", "document")
   await assert.rejects(() => atomicWrite(file, "new"), { code: "ENOENT" })
   assert.equal(fs.existsSync(file), false)
-  assert.deepEqual(fs.readdirSync(dir).filter(n => n.includes(".tmp-")), [])
+  // Any temp residue, not only the new `name.tmp-<hex>` spelling: the pre-repair writer left
+  // `name.tmp.<pid>`, and a filter that matches only the new spelling cannot see the old bug.
+  assert.deepEqual(fs.readdirSync(dir).filter(n => n.includes(".tmp")), [])
 }))
 
 // T1 — the random-temp discriminator, adapted: two writers race the SAME target.
@@ -67,7 +69,7 @@ test("two concurrent writers both succeed without truncation", async () => withW
   for (const r of results) assert.equal(r.status, "fulfilled")
   const final = fs.readFileSync(file, "utf8")
   assert.ok(payloads.includes(final), `final content is neither writer's full payload: ${final.slice(0, 40)}...`)
-  assert.deepEqual(fs.readdirSync(dir).filter(n => n.startsWith("document.tmp-")), [])
+  assert.deepEqual(fs.readdirSync(dir).filter(n => n.includes(".tmp")), [])
 }))
 
 // T2 — a directory-shaped target must fail with a platform-tolerant errno and leave no
@@ -77,7 +79,7 @@ test("fails on a directory-shaped target without residue", { skip: process.platf
   fs.mkdirSync(sub)
   await assert.rejects(() => atomicWrite(sub, "x"), (err) =>
     ["EISDIR", "ENOTDIR", "EPERM"].includes(err.code))
-  assert.deepEqual(fs.readdirSync(dir).filter(n => n.startsWith("subdir.tmp-")), [])
+  assert.deepEqual(fs.readdirSync(dir).filter(n => n.includes(".tmp")), [])
   assert.ok(fs.statSync(sub).isDirectory())
 }))
 
@@ -98,9 +100,39 @@ test("leaves no temp residue after a mid-write failure", { skip: process.platfor
   fs.chmodSync(sub, 0o500) // read-only directory: the final rename() fails
   try {
     await assert.rejects(() => atomicWrite(file, "after"))
-    assert.deepEqual(fs.readdirSync(sub).filter(n => n.startsWith("document.tmp-")), [])
+    assert.deepEqual(fs.readdirSync(sub).filter(n => n.includes(".tmp")), [])
     assert.equal(fs.readFileSync(file, "utf8"), "before")
   } finally {
     fs.chmodSync(sub, 0o700)
   }
+}))
+
+// T5 — the PREDICTABLE-TEMP discriminator. The pre-repair writer's temp was `<target>.tmp.<pid>` and it
+// opened it with a plain writeFile, which TRUNCATES. A foreign file sitting at that predictable name was
+// therefore silently overwritten and renamed onto the target. A random name cannot collide with it, so the
+// squatter must survive with its content intact. This is the one property the old code cannot satisfy, which
+// is why it is asserted directly instead of inferred from "the write succeeded".
+test("a file at the legacy predictable temp name is neither truncated nor consumed", async () => withWriter(async (dir, atomicWrite) => {
+  const file = path.join(dir, "document")
+  fs.writeFileSync(file, "original")
+  const squatter = `${file}.tmp.${process.pid}`
+  fs.writeFileSync(squatter, "squatter-owned-by-someone-else")
+  await atomicWrite(file, "rewritten")
+  assert.equal(fs.readFileSync(file, "utf8"), "rewritten")
+  assert.equal(fs.readFileSync(squatter, "utf8"), "squatter-owned-by-someone-else",
+    "the write consumed a file at the legacy predictable temp name")
+}))
+
+// T6 — the ACCEPTED created-target decision, pinned so it stays a decision rather than an accident: a
+// MISSING target is created at exactly 0o644, umask-BLIND (the pre-repair code got 0o666 & ~umask, i.e.
+// 0o600 under umask 0o077). Does not run on Windows, which has no POSIX mode bits.
+test("a created target is exactly 0o644 even under a restrictive umask", { skip: process.platform === "win32" }, async () => withWriter(async (dir, atomicWrite) => {
+  const file = path.join(dir, "created")
+  const previous = process.umask(0o077)
+  try {
+    await atomicWrite(file, "fresh")
+  } finally {
+    process.umask(previous)
+  }
+  assert.equal(fs.statSync(file).mode & 0o7777, 0o644)
 }))

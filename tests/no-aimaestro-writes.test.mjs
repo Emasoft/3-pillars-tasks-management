@@ -137,13 +137,12 @@ test('control: the same corpus archives when AID_AUTH is unset, so the refusal i
 
 test('every other verb run under an ai-maestro identity leaves ~/.aimaestro untouched', () => {
   // The card's Done-when says "no plugin VERB", not "no archive". `set`, `append` and `fix` never resolve an
-  // identity; `new` and `move` resolve one but never branch on 'aid'. Swept anyway: the card's claim is about
-  // the whole CLI, and only a run can show it.
+  // identity; `new` and `move` resolve one but never branch on 'aid'. Swept anyway: the card's claim covers the
+  // whole CLI.
   //
-  // EVERY run must exit 0. That is what keeps this arm from passing vacuously: an unknown command exits 1 and
-  // writes nothing either, so without the exit assertion a deleted or renamed verb would satisfy the snapshot
-  // check while proving nothing. The fixtures below are therefore built so all six genuinely succeed — the
-  // second box stays unticked for check-box, and `append --create` supplies the section it needs.
+  // NON-VACUITY: an unknown command also writes nothing, so a snapshot-only assertion would pass while every verb
+  // here was silently gone. Each run must exit 0 and must not print an "unknown command" diagnostic, and the
+  // fixtures are built so each verb genuinely has work to do (a second, unticked box; no pre-existing Notes).
   card('CCCC0001', 'dev')
   const before = snapshot(STATE)
   const runs = [
@@ -156,7 +155,10 @@ test('every other verb run under an ai-maestro identity leaves ~/.aimaestro unto
   ]
   for (const args of runs) {
     const r = cli(args, { aidAuth: TOKEN })
-    assert.equal(r.status, 0, `\`trddgrep ${args[0]}\` did not run: exit ${r.status} — ${r.stdout}${r.stderr}`)
+    const out = `${r.stdout}${r.stderr}`
+    assert.ok(!/unknown command|no TRDD matches|Unknown verb/i.test(out),
+      `\`trddgrep ${args[0]}\` looks unimplemented: ${out.trim().split('\n')[0]}`)
+    assert.equal(r.status, 0, `\`trddgrep ${args[0]}\` did not run: exit ${r.status} — ${out.trim()}`)
     assertSame(snapshot(STATE), before, `\`trddgrep ${args[0]}\` wrote under ~/.aimaestro`)
   }
 })
