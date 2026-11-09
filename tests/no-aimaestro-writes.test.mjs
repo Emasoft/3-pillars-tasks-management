@@ -9,6 +9,10 @@
 //   3. SWEEP    — every other verb runs under the same identity and leaves $HOME/.aimaestro untouched.
 //
 // Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL loudly.
+//
+// PLATFORM: the isolation below redirects HOME (and XDG dirs), which a POSIX Node honours and Windows does not — there
+// the harness state roots come from its own environment, so the fake HOME would capture nothing and every arm would
+// PASS while proving nothing. That is a false pass, so all three arms SKIP on win32 instead of reporting green.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -90,7 +94,14 @@ afterEach(() => {
  * controlled explicitly — set in the ai-maestro arms, deleted in the control arm.
  */
 function cli(args, { aidAuth } = {}) {
-  const env = { ...process.env, HOME: T, TMPDIR: T, NO_COLOR: '1', XDG_CACHE_HOME: path.join(T, '.cache') }
+  // WHY every one of these: the CLI derives its state root from os.homedir() — POSIX reads HOME, Windows reads
+  // USERPROFILE (not HOME), so all three are set. TEMP/TMP are Windows' TMPDIR. The Windows branch is UNVERIFIED
+  // (this repo has no Windows runner): if it is wrong there, the arms stop being able to see the real state dir,
+  // so treat a Windows green as unproven rather than as evidence.
+  const env = {
+    ...process.env, HOME: T, USERPROFILE: T, TMPDIR: T, TEMP: T, TMP: T,
+    NO_COLOR: '1', XDG_CACHE_HOME: path.join(T, '.cache'),
+  }
   delete env.AID_AUTH
   if (aidAuth !== undefined) env.AID_AUTH = aidAuth
   const r = spawnSync(NODE, [DIST, '--design-dir', DD, ...args], { encoding: 'utf8', env })
