@@ -56,8 +56,10 @@ test("rejects a missing destination parent", async () => withWriter(async (dir, 
   const file = path.join(dir, "missing", "document")
   await assert.rejects(() => atomicWrite(file, "new"), { code: "ENOENT" })
   assert.equal(fs.existsSync(file), false)
-  // Any temp residue, not only the new `name.tmp-<hex>` spelling: the pre-repair writer left
-  // `name.tmp.<pid>`, and a filter that matches only the new spelling cannot see the old bug.
+  // The failing open is aimed at `dir/missing/document.tmp-<hex>`, so it never reaches `dir`:
+  // scanning `dir` alone is vacuous. Assert the thing that CAN be violated — the writer must not
+  // create the absent parent — and keep the residue scan for the pre-repair `name.tmp.<pid>` spelling.
+  assert.equal(fs.existsSync(path.join(dir, "missing")), false, "the writer created a missing parent directory")
   assert.deepEqual(fs.readdirSync(dir).filter(n => n.includes(".tmp")), [])
 }))
 
@@ -96,14 +98,23 @@ test("creates a missing target", async () => withWriter(async (dir, atomicWrite)
   assert.equal(fs.readFileSync(file, "utf8"), "seed")
 }))
 
-// T4 — a mid-write failure (here: unwritable target directory so the rename
-// cannot proceed) leaves no temp residue behind the error.
-test("leaves no temp residue after a mid-write failure", { skip: process.platform === "win32" }, async () => withWriter(async (dir, atomicWrite) => {
+// T4 — a write into an unwritable directory FAILS LOUDLY and leaves the target
+// byte-identical, with no temp residue.
+//
+// The mode below is the whole point, and it is NOT the rename that fails: measured
+// EACCES on open("document.tmp-<hex>"), so the temp is never created, `created` stays
+// false and the cleanup branch is never entered. A test that says "the rename fails"
+// would be asserting a path it does not reach. What this DOES prove — and the reason
+// it is kept rather than dropped — is that a mid-flight failure propagates instead of
+// being swallowed, and that the target is untouched. Residue on the cleanup path is
+// covered by `fails on a directory-shaped target without residue`, where the temp
+// really exists.
+test("rejects an unwritable directory and leaves the target byte-identical", { skip: process.platform === "win32" }, async () => withWriter(async (dir, atomicWrite) => {
   const sub = path.join(dir, "locked")
   fs.mkdirSync(sub)
   const file = path.join(sub, "document")
   fs.writeFileSync(file, "before")
-  fs.chmodSync(sub, 0o500) // read-only directory: the final rename() fails
+  fs.chmodSync(sub, 0o500) // read-only directory: open() of the temp fails EACCES
   try {
     await assert.rejects(() => atomicWrite(file, "after"))
     assert.deepEqual(fs.readdirSync(sub).filter(n => n.includes(".tmp")), [])

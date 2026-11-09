@@ -72,8 +72,10 @@ test("leaves a stale pid-shaped temp of another process alone", () => withWriter
     "process.stdin.on('data', c => chunks.push(c));",
     "process.stdin.on('end', () => {",
     "  mod.atomicWriteSync(process.argv[3], 'new content');",
-    "  process.stdout.write('done');",
-    "  process.exit(0);",
+    "  process.stdout.write(\"done\");",
+    // exitCode, not process.exit(): an explicit exit does NOT flush a pending async
+    // pipe write, so `done` could be truncated and the assertion below would flake.
+    "  process.exitCode = 0;",
     "});",
   ].join("\n"))
   const child = spawn(process.execPath, [childScript, pathToFileURL(bundlePath).href, file], {

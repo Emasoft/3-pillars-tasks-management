@@ -488,9 +488,14 @@ export async function insertLines(
 }
 
 /**
- * Write via temp + rename, so a crash mid-write can never leave a half-written
- * document. `rename(2)` is atomic within a filesystem, and the temp file is a
- * sibling precisely so it lands on the same one.
+ * Write via temp + rename, so a PROCESS crash mid-write can never leave a
+ * half-written document. `rename(2)` is atomic within a filesystem, and the temp
+ * file is a sibling precisely so it lands on the same one.
+ *
+ * PROCESS, not power: there is no fsync before the rename, so a power loss or
+ * kernel panic can still surface a zero-length or stale file. That is a deliberate
+ * scope choice for a markdown corpus (json-io.ts DOES fsync, because a torn JSON
+ * state file is unrecoverable); do not read this comment as a durability claim.
  *
  * The temp name is RANDOM and the open is EXCLUSIVE: two processes that somehow
  * reach here for the same path (a stale-broken lock, per json-io's documented
