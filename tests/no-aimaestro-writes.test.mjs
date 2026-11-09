@@ -10,9 +10,12 @@
 //
 // Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL loudly.
 //
-// PLATFORM: the isolation below redirects HOME (and XDG dirs), which a POSIX Node honours and Windows does not — there
-// the harness state roots come from its own environment, so the fake HOME would capture nothing and every arm would
-// PASS while proving nothing. That is a false pass, so all three arms SKIP on win32 instead of reporting green.
+// PLATFORM: the isolation is done by REDIRECTING the state roots, not by skipping. HOME, USERPROFILE, TMPDIR,
+// TEMP, TMP and XDG_CACHE_HOME all point at the temp dir, so whichever one a platform reads resolves inside the
+// sandbox. Windows honours USERPROFILE rather than HOME, and that branch is UNVERIFIED (this repository has no
+// Windows runner): a Windows green means the redirect worked, not that the arms were exercised — treat it as
+// unproven rather than as evidence. Nothing here skips, because a skipped arm reports as green while proving
+// nothing, and the one thing this file exists to prove is that no verb writes under ~/.aimaestro.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
