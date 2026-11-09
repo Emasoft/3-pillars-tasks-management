@@ -37,7 +37,7 @@ trddgrep help      prrdgrep help      specgrep help      # the full, authoritati
 <tool> --version   # prints "3-pillars-tasks-management <version>"; it must be the only argument
 ```
 
-**trddgrep** reads: *(no verb)* the board, `next`, `why <id>`, `unblocks <id>`, `roots`, `show <id>` (`--json` for one JSON object), `<pattern>` (ranked search; several words are one phrase), `lint`, `validate` (the write gate), `env`, `index-verify`. It writes: `new`, `set`, `append`, `check-box`, `move`, `edit`, `fix`.
+**trddgrep** reads: *(no verb)* the board, `next`, `why <id>`, `unblocks <id>`, `roots`, `show <id>` (`--json` for one JSON object), `<pattern>` (ranked search; several words are one phrase), `lint`, `doctor` (an alias of `lint`), `validate` (the write gate), `env`, `index-verify`. It writes: `new`, `set`, `append`, `check-box`, `move`, `edit`, `fix`.
 
 The board has no separate subcommand: a bare `trddgrep` prints it, and `trddgrep board` prints the byte-identical listing (measured) because `board` is the internal default verb; only the bare form is documented in `trddgrep help`.
 
@@ -67,7 +67,7 @@ A caller that reads tool output must read stdout and stderr TOGETHER, with a tim
 | local | `<project>/.claude/local/design/` (a command started under `.claude/local` works on this corpus and never walks up to the project one) | no, gitignored |
 | user | the first that applies: `$PILLARS_USER_DESIGN_DIR`; else the `design/` folder of the ai-maestro-janitor plugin data directory when that folder exists; else `~/.claude/3-pillars/design/` | no |
 
-`--design-dir <dir>` points a command at any corpus. `prrdgrep init` creates the `design/` tree and an empty PRRD for a scope. Corpora the tools open are registered in `~/.claude/3-pillars/corpora.json`.
+`--design-dir <dir>` points a command at any corpus. `prrdgrep init` creates the `design/` tree and an empty PRRD for a scope. Every corpus `trddgrep` opens is registered in `~/.claude/3-pillars/corpora.json`, a cache that only `index-verify` marks `missing`; `prrdgrep` and `specgrep` neither read nor write it.
 
 The SQLite index is a rebuildable cache, never the truth (the cards are):
 
