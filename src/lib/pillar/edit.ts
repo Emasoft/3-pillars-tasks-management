@@ -33,7 +33,7 @@
  */
 import fsSync from 'fs'
 import cryptoSync from 'crypto'
-import { readFile, writeFile, rename, unlink, stat, chmod } from 'fs/promises'
+import { readFile, rename, unlink, stat, open } from 'fs/promises'
 import { basename, join } from 'path'
 import { withJsonLock, type JsonLockOpts } from '../json-io'
 import type { PillarKind, PillarName } from './kinds'
@@ -492,33 +492,63 @@ export async function insertLines(
  * document. `rename(2)` is atomic within a filesystem, and the temp file is a
  * sibling precisely so it lands on the same one.
  *
- * The temp name carries the pid: two processes that somehow reach here for the same
- * path (a stale-broken lock, per json-io's documented two-holders hazard) then
- * clobber each other's TEMP file rather than interleaving into the real one.
+ * The temp name is RANDOM and the open is EXCLUSIVE: two processes that somehow
+ * reach here for the same path (a stale-broken lock, per json-io's documented
+ * two-holders hazard) then collide on EEXIST only — a predictable `tmp.<pid>`
+ * name would let one writer silently truncate the other's in-flight temp.
  */
-async function atomicWrite(filePath: string, content: string): Promise<void> {
-  const tmp = `${filePath}.tmp.${process.pid}`
-  // PRESERVE THE ORIGINAL'S MODE. `writeFile` creates the temp at the default
-  // `0666 & ~umask`, and `rename` carries the TEMP's mode onto the document — so a
-  // tmp+rename write silently REPLACES the permissions of the file it rewrites.
-  // Measured: a 0444 (write-protected) governance document came back 0644 after one
-  // `edit`, i.e. the tool that edits rule files also quietly unprotects them, and the
-  // next writer no longer meets the refusal the 0444 existed to raise.
-  let mode: number | undefined
+export async function atomicWrite(filePath: string, content: string): Promise<void> {
+  // PRESERVE THE ORIGINAL'S MODE. A temp created at the default `0666 & ~umask`
+  // and renamed onto the document would silently REPLACE the permissions of the
+  // file it rewrites. Measured: a 0444 (write-protected) governance document came
+  // back 0644 after one `edit`, i.e. the tool that edits rule files also quietly
+  // unprotects them, and the next writer no longer meets the refusal the 0444
+  // existed to raise. Fallback 0o644 is mode-EXACT (umask-blind) when the target
+  // is absent — the ACCEPTED decision, mirroring the sync twin below.
+  let mode = 0o644
   try {
     mode = (await stat(filePath)).mode & 0o7777
   } catch {
-    mode = undefined // the document is new or unreadable; let the default stand
+    // Original absent: the new file is created with 0o644 regardless of umask.
   }
+  let tmp = ''
+  let fd: Awaited<ReturnType<typeof open>> | null = null
+  let created = false
   try {
-    await writeFile(tmp, content, 'utf-8')
-    if (mode !== undefined) await chmod(tmp, mode)
+    // Retry ONLY on EEXIST (2^-64 per attempt); every other error (EACCES,
+    // ENOENT) throws so an unwritable directory fails loudly, not loops.
+    for (;;) {
+      tmp = `${filePath}.tmp-${cryptoSync.randomBytes(8).toString('hex')}`
+      try {
+        // Open at 0o600: the temp is private even before the explicit mode set,
+        // and open()'s mode argument is umask-masked — chmod (via the handle's
+        // chmod()) is NOT umask-masked, so the exact final mode is applied on the
+        // owned descriptor afterwards.
+        fd = await open(tmp, 'wx', 0o600)
+        created = true
+        break
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+      }
+    }
+    await fd!.chmod(mode)
+    await fd!.writeFile(content, 'utf-8')
+    await fd!.close()
+    fd = null
     await rename(tmp, filePath)
   } catch (err) {
-    // Best-effort cleanup: a failed rename leaves the temp behind, and a stray
-    // `*.tmp.<pid>` beside a corpus document is exactly the kind of litter that
-    // makes a later `walkDocuments` count wrong.
-    await unlink(tmp).catch(() => {})
+    // Best-effort cleanup, mirroring the sync twin: close any still-open
+    // descriptor, and remove only a temp THIS call created — a stray
+    // `*.tmp-<hex>` beside a corpus document is exactly the kind of litter that
+    // makes a later `walkDocuments` count wrong. The temp sits in filePath's own
+    // directory, so on a directory-shaped target residue lands in the parent
+    // dir — the tests scan there.
+    if (fd !== null) {
+      try { await fd.close() } catch { /* already closed */ }
+    }
+    if (created) {
+      try { await unlink(tmp) } catch { /* best effort */ }
+    }
     throw err
   }
 }
@@ -551,8 +581,10 @@ export function atomicWriteSync(filePath: string, content: string): void {
   try {
     mode = fsSync.statSync(filePath).mode & 0o7777
   } catch {
-    // Original absent: the old code also created the target in that case
-    // (statSync only fed the chmod) — keep that semantics.
+    // Original absent. EXISTENCE semantics kept (the old code created the target too
+    // — statSync only fed the chmod); MODE semantics CHANGED to exactly 0o644, umask-blind: the
+    // old code got 0o666 & ~umask (0o600 under umask 0o077). Accepted (TRDD-UJHD36GF), mirrored 1:1
+    // by the async twin above.
   }
   let tmp = ''
   let fd = -1

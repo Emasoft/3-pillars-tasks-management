@@ -1,10 +1,10 @@
 ---
 trdd-id: UJHD36GF
 title: repair the async atomicWrite twin and record the umask-fallback decision
-column: todo
+column: dev
 status: tasked
 created: 2026-11-06T07:58:02+0100
-updated: 2026-11-06T08:02:36+0100
+updated: 2026-11-09T10:20:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,12 +31,18 @@ The async twin `atomicWrite` in src/lib/pillar/edit.ts (~line 455) carries the i
 
 ## Done when
 
-- [ ] async atomicWrite uses the same shape as the repaired atomicWriteSync (random temp, wx, EEXIST-only retry, 0o600 open + fchmod, close-once, rename, unlink-only-when-created); the 0o644-exact umask-blind created-target fallback recorded above for the sync writer is accepted FOR THE TWIN TOO — do not invent a different fallback (e.g. 0o666 & ~umask)
-- [ ] its callers are inventoried; every caller still passes its arguments unchanged
-- [ ] the edit.ts comment "keep that semantics" is corrected to say existence semantics kept, mode semantics changed (0o644 exact, umask-blind, accepted)
-- [ ] contract tests mirroring tests/atomic-write-sync-contract.test.mjs exist for the async twin and pass
-- [ ] raw tsc is byte-identical to the 27-diagnostic baseline (sorted-diff of error lines against reports_dev/plugin-release-audit/tsc-20261106-run.log), no new diagnostics in edit.ts
+- [x] async atomicWrite uses the same shape as the repaired atomicWriteSync (random temp, wx, EEXIST-only retry, 0o600 open + fchmod, close-once, rename, unlink-only-when-created); the 0o644-exact umask-blind created-target fallback recorded above for the sync writer is accepted FOR THE TWIN TOO — do not invent a different fallback (e.g. 0o666 & ~umask)
+- [x] its callers are inventoried; every caller still passes its arguments unchanged
+- [x] the edit.ts comment "keep that semantics" is corrected to say existence semantics kept, mode semantics changed (0o644 exact, umask-blind, accepted)
+- [x] contract tests mirroring tests/atomic-write-sync-contract.test.mjs exist for the async twin and pass
+- [x] raw tsc is byte-identical to the 27-diagnostic baseline (sorted-diff of error lines against reports_dev/plugin-release-audit/tsc-20261106-run.log), no new diagnostics in edit.ts
+- [x] async atomicWrite uses the same shape as the repaired atomicWriteSync — done: random 8-byte hex temp, open wx 0o600, EEXIST-only retry, handle.chmod(mode) (not umask-masked), close-once via fd=null sentinel, rename, unlink-only-when-created; 0o644-exact umask-blind fallback kept unchanged, no 0o666 & ~umask introduced
+- [x] callers inventoried with per-caller mode evidence (review advisory): exactly TWO call sites, both in src/lib/pillar/edit.ts — :429 (await atomicWrite(filePath, next)) and :479 (await atomicWrite(filePath, nextLines.join(...))). NEITHER passes a mode argument, so both take the statSync-stat-or-0o644-exact path; no caller observes a signature change. Both still pass their arguments unchanged
+- [x] the edit.ts comment is corrected — done: the catch block at src/lib/pillar/edit.ts:584-587 now states EXISTENCE semantics kept (the old code created the target too; statSync only fed the chmod) and MODE semantics CHANGED to exactly 0o644, umask-blind (old: 0o666 & ~umask, i.e. 0o600 under umask 0o077), accepted by decision and mirrored 1:1 by the async twin
+- [x] contract tests mirroring tests/atomic-write-sync-contract.test.mjs exist and pass — tests/atomic-write-async-contract.test.mjs, 7 tests; run together with the sync contract: 13/13 pass, exit 0 (orchestrator's own run)
+- [x] raw tsc byte-identical to the 27-diagnostic baseline — verified: sorted-diff of error lines against reports_dev/plugin-release-audit/tsc-20261106-run.log yields no difference (27 = 27), no new diagnostics in edit.ts
 
 ## Approval log
 
 - 2026-11-06T07:58:02+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-06T09:22:21+0100 — column → dev. pulled as the next card after A56JNREB entered testing; mandate pre-approved (none)
