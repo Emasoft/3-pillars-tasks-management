@@ -1,10 +1,10 @@
 ---
 trdd-id: HT0NH0SX
 title: Ignore the native target dir and mark binaries
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-11-05T05:48:39+0100
-updated: 2026-11-09T22:47:48+0100
+updated: 2026-11-09T22:50:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -34,3 +34,4 @@ Template: T-INFRA (plan rev 3, section 8)
 ## Approval log
 
 - 2026-11-05T05:48:39+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-09T22:50:03+0100 — COMPLETE by main-agent@3-pillars-tasks-management. P07 delivered in 6aa6c32: both gates run and passing.
