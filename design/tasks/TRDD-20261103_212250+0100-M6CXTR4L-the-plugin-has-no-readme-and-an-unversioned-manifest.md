@@ -4,7 +4,7 @@ title: the plugin has no README and an unversioned manifest
 column: todo
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-05T04:04:57+0100
+updated: 2026-11-10T00:04:02+0100
 current-owner: user
 created-by: user
 task-type: docs
@@ -25,7 +25,7 @@ No README.md; .claude-plugin/plugin.json and package.json say 0.1.0 with no rele
 
 - [ ] README with install, the three CLIs, the scopes and the index files; version bumped by the release step.
 - Note: no release step exists yet; the version box waits for the first release (TRDD-7KY62GNB publish).
-- [ ] release note: trddgrep verbs now exit 2 on an extra or missing argument, an unknown flag, or a flag given twice (a missing id was exit 1 "no TRDD") (0fff3dc, TRDD-WADR21A3); in 1015439 trddgrep lint, validate, doctor, index-verify, next, roots and env, and prrdgrep and specgrep show, edit, list, lint, validate and env exit 2 on an extra argument (was exit 0); measured: trddgrep lint --help, lint -h and index-verify --help now exit 2 with the usage line (d397f3b ignored the flag and ran the verb, exit 0); validate, doctor, next, roots and env also exit 2 on --help (worker measurement)
+- [x] release note: trddgrep verbs now exit 2 on an extra or missing argument, an unknown flag, or a flag given twice (a missing id was exit 1 "no TRDD") (0fff3dc, TRDD-WADR21A3); in 1015439 trddgrep lint, validate, doctor, index-verify, next, roots and env, and prrdgrep and specgrep show, edit, list, lint, validate and env exit 2 on an extra argument (was exit 0); measured: trddgrep lint --help, lint -h and index-verify --help now exit 2 with the usage line (d397f3b ignored the flag and ran the verb, exit 0); validate, doctor, next, roots and env also exit 2 on --help (worker measurement)
 
 ## Approval log
 
@@ -38,24 +38,24 @@ No README.md; .claude-plugin/plugin.json and package.json say 0.1.0 with no rele
 
 ## Reconcile before export (2026-11-04 review of 55ad5dc)
 
-- [ ] README shims as built: version baked in, never pointed back at an older version while its root exists, exit 2 when the launcher is gone; give the concrete DATA path of a marketplace install and a PATH or symlink example that stays neutral on ~/.local/bin while D5 is open.
-- [ ] Exit codes: 141 when the reader hangs up early; the caller rule (read stdout and stderr together, with a timeout); "every document refused is 3 with empty stdout"; verify "3 outranks 1" in src.
-- [ ] Trace in src and correct: the user and local index paths, which commands write ~/.claude/3-pillars/corpora.json, when design/.gitignore is written, the find-node.sh search order, the ensure-deps ABI reinstall, the harness-skip variables and whether the USER is told, the walk up to the git top level.
-- [ ] Installer: state the known-janitor-body retake (an unmarked shared-rule copy whose body matches a known janitor body is replaced without backup) and that the gate notice re-arms once the gate can decide again.
-- [ ] CHANGELOG: cite TRDD-7UVVT1Q8 (cec3340, 46e7ace, ce8011b) for the no-exec fix, not TRDD-COME41V8; name the no-verb board, not "trddgrep board"; reconcile doctor between README and CHANGELOG; add the write-verb data-loss fix and the archive-path removal (TRDD-TJ5EON8O) if landed, else a known-issue line.
-- [ ] README: failure cases (no Node 22 to 26 found, npm missing); prrdgrep add golden is USER-only; what /3p-uninstall-rules removes and what remains (references, ~/.claude/3-pillars/, project index files).
+- [x] README shims as built: version baked in, never pointed back at an older version while its root exists, exit 2 when the launcher is gone; give the concrete DATA path of a marketplace install and a PATH or symlink example that stays neutral on ~/.local/bin while D5 is open.
+- [x] Exit codes: 141 when the reader hangs up early; the caller rule (read stdout and stderr together, with a timeout); "every document refused is 3 with empty stdout"; verify "3 outranks 1" in src.
+- [x] Trace in src and correct: the user and local index paths, which commands write ~/.claude/3-pillars/corpora.json, when design/.gitignore is written, the find-node.sh search order, the ensure-deps ABI reinstall, the harness-skip variables and whether the USER is told, the walk up to the git top level.
+- [x] Installer: state the known-janitor-body retake (an unmarked shared-rule copy whose body matches a known janitor body is replaced without backup) and that the gate notice re-arms once the gate can decide again.
+- [x] CHANGELOG: cite TRDD-7UVVT1Q8 (cec3340, 46e7ace, ce8011b) for the no-exec fix, not TRDD-COME41V8; name the no-verb board, not "trddgrep board"; reconcile doctor between README and CHANGELOG; add the write-verb data-loss fix and the archive-path removal (TRDD-TJ5EON8O) if landed, else a known-issue line.
+- [x] README: failure cases (no Node 22 to 26 found, npm missing); prrdgrep add golden is USER-only; what /3p-uninstall-rules removes and what remains (references, ~/.claude/3-pillars/, project index files).
 - [ ] Release step: bump package.json, plugin.json and the marketplace entry together; repository and homepage match the publish choice.
-- [ ] Explain <slug> in the local index path.
-- [ ] NOTICE: confirm better-sqlite3's version is what scripts/ensure-deps.sh installs, not just what node_modules holds.
-- [ ] CHANGELOG: confirm the commits behind the 60F1KFYY, D70AP7A0 and 76GAIRQV lines are in HEAD.
-- [ ] README: prrdgrep and specgrep also answer --version with "3-pillars-tasks-management <version>" (verify).
-- [ ] README: a known-issue line beside the "refuse a stale or illegal edit" sentence while set, append and move can drop fields on a card whose header does not parse.
-- [ ] README: verify the launcher's --no-index fallback and its stderr note, and whether prrdgrep and specgrep need the index at all.
-- [ ] README: the sentence that SessionStart does nothing in an ai-maestro harness session is false once shims are written there; restate it (rules skipped, shims written).
-- [ ] CHANGELOG: add every byte reaching a pipe and exit 141 (TRDD-8WYTUN2F), the DATA-dir shims, and the launcher ignoring another plugin's CLAUDE_PLUGIN_DATA.
+- [x] Explain <slug> in the local index path.
+- [x] NOTICE: confirm better-sqlite3's version is what scripts/ensure-deps.sh installs, not just what node_modules holds.
+- [x] CHANGELOG: confirm the commits behind the 60F1KFYY, D70AP7A0 and 76GAIRQV lines are in HEAD.
+- [x] README: prrdgrep and specgrep also answer --version with "3-pillars-tasks-management <version>" (verify).
+- [x] README: a known-issue line beside the "refuse a stale or illegal edit" sentence while set, append and move can drop fields on a card whose header does not parse.
+- [x] README: verify the launcher's --no-index fallback and its stderr note, and whether prrdgrep and specgrep need the index at all.
+- [x] README: the sentence that SessionStart does nothing in an ai-maestro harness session is false once shims are written there; restate it (rules skipped, shims written).
+- [x] CHANGELOG: add every byte reaching a pipe and exit 141 (TRDD-8WYTUN2F), the DATA-dir shims, and the launcher ignoring another plugin's CLAUDE_PLUGIN_DATA.
 - [ ] README install steps: if the repository is private, say the marketplace install works only for accounts with access, or change the steps.
-- [ ] README: give the DATA path under CLAUDE_CONFIG_DIR too, and never claim Linux lost rows (the pipe loss was measured on macOS).
-- [ ] README and the uninstall docs point to the AGREED TEXT of the presence test and take-back (TRDD-53GAE0MO, Janitor coordination bullet "2026-11-04 16:40 Presence test and take-back") and state: the test (installed_plugins.json then settings.json, giving PRESENT, ABSENT or CANNOT TELL), the take-back (the janitor 3.9.0 takes back marker files of its own names only while ABSENT, always after a .bak-<timestamp> backup), and that both are a PROPOSAL pending the owner, not approved and not agreed 3.9.0 scope
+- [x] README: give the DATA path under CLAUDE_CONFIG_DIR too, and never claim Linux lost rows (the pipe loss was measured on macOS).
+- [x] README and the uninstall docs point to the AGREED TEXT of the presence test and take-back (TRDD-53GAE0MO, Janitor coordination bullet "2026-11-04 16:40 Presence test and take-back") and state: the test (installed_plugins.json then settings.json, giving PRESENT, ABSENT or CANNOT TELL), the take-back (the janitor 3.9.0 takes back marker files of its own names only while ABSENT, always after a .bak-<timestamp> backup), and that both are a PROPOSAL pending the owner, not approved and not agreed 3.9.0 scope
 - README (audit item 14, 2026-11-04): a project-scope or local-scope install, and a --plugin-dir checkout, install no user rules and no references; only the user-scope install does.
 - README (audit item 14, 2026-11-04): to test rule changes from a checkout, install it at user scope.
 - Audit item 7(e) (2026-11-04): diagnostics print absolute paths to stderr, so anything capturing stderr into reports/ must run sanitize-reports.
