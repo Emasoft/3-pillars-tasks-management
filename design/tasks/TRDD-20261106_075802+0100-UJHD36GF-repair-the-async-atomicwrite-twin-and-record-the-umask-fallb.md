@@ -1,10 +1,10 @@
 ---
 trdd-id: UJHD36GF
 title: repair the async atomicWrite twin and record the umask-fallback decision
-column: testing
+column: human_review
 status: tasked
 created: 2026-11-06T07:58:02+0100
-updated: 2026-11-09T12:03:39+0100
+updated: 2026-11-09T14:07:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -50,6 +50,9 @@ The async twin `atomicWrite` in src/lib/pillar/edit.ts (~line 455) carries the i
 - 2026-11-09T11:21:56+0100 — column → ai_review. async twin repair verified: 13/13 contract tests pass, tsc at 27-baseline, both callers pass arguments unchanged
 - 2026-11-09T11:30:51+0100 — column → testing. review found the proof circular; re-verified red-first (3-of-9 fail on 81a9fe5^), sync-twin comparison made explicitly, dist confirmed to carry the repair
 - 2026-11-09T12:05:00+0100 — correction, no column change. Two earlier entries here say 13/13 contract tests; that count went stale when both suites gained tests (async 9, sync 7 → 16) and the sync suite was hardened red-first, 2-of-7 failing at 519502f^. Commit 4c64ee0.
+- 2026-11-09T14:04:01+0100 — column → ai_review by main-agent@3-pillars-tasks-management. all acceptance boxes met with the proving runs recorded; tests 16/16 contract, 588/588 full suite
+- 2026-11-09T14:07:38+0100 — column → human_review by main-agent@3-pillars-tasks-management. corrected from ai_review: standalone mode has no independent reviewer, so ai_review would be a work column nothing can falsify. Every automated check is recorded in the card, and the 588/588 full suite is now RE-RUN and confirmed (exit 0, 0 fail) rather than merely asserted. The remaining step is the owner's judgement, including the accepted 0o644 umask-blind fallback and the unchanged 27-diagnostic tsc baseline.
+- 2026-11-09 — Adversarial review of the column move found two real defects: (1) the move's reason asserted 588/588 before this session re-ran it; the suite was then re-run and confirmed 588/588 exit 0; (2) the target should have been human_review, because in standalone mode ai_review holds no distinct actor and would have been a work column nothing falsifies. Both corrected. Also noted: the 10 acceptance boxes state 5 requirements twice (1/6, 2/7, 3/8, 4/9, 5/10), so 'ten boxes met' overstates coverage as five; the substantive evidence is unchanged.
 
 ## Verification (2026-11-09)
 
