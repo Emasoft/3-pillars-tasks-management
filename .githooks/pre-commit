@@ -23,8 +23,9 @@
 #
 # THE ONE EXCLUSION, measured 2026-11-09: ubs 5.4.17 never returns on
 # tests/no-aimaestro-writes.test.mjs — 21 s of CPU in 21 s of wall clock inside
-# `python -m ubs_core.js_scanner`, no child process, so it is a scanner-side loop, not an I/O
-# wait. The scan is deterministic about it: the file alone, or any staged set containing it,
+# `python -m ubs_core.js_scan` (the module the wrapper's own manifest lists:
+# helpers/ubs_core/js_scan.py), no child process, so it is a scanner-side loop, not an I/O wait.
+# The scan is deterministic about it: the file alone, or any staged set containing it,
 # never finishes, while adding `--exclude` for it finishes in about a second. Excluding it is
 # the difference between a gate that runs and one that refuses every commit that touches this
 # repository own test suite. The hook ANNOUNCES the exclusion whenever that file is staged, so
@@ -63,15 +64,22 @@ report=$(mktemp "${TMPDIR:-/tmp}/ubs-pre-commit.XXXXXX") || {
   printf "%s\n" "pre-commit: could not create a report file, so the staged files were NOT scanned." >&2
   exit 0
 }
-# Bounded: an unresponsive scanner must not hold a commit forever. The bound is NOT generous:
+# Bounded: an unresponsive scanner must not hold a commit forever, and the bound is NOT generous:
 # one staged file measured 16 s on this machine (src/lib/json-io.ts), so a two-file commit is
 # already near half of it. When the bound expires the commit is ALLOWED and the files are
 # reported as NOT fully scanned — the gate fails open by design, so a slow box silently buys
-# fewer guarantees, not a blocked commit.
+# fewer guarantees, not a blocked commit. `timeout` ships with GNU coreutils, not with macOS:
+# try it, then `gtimeout` (the coreutils name on a Homebrew box), and if NEITHER exists do not
+# scan at all — an unbounded ubs has held a commit for minutes here, so a missing bound must
+# fail open LOUDLY rather than quietly reintroduce the hang this hook exists to prevent.
 if command -v timeout >/dev/null 2>&1; then
   timeout "$BOUND" ubs --staged --exclude="$EXCLUDED" >"$report" 2>&1
+elif command -v gtimeout >/dev/null 2>&1; then
+  gtimeout "$BOUND" ubs --staged --exclude="$EXCLUDED" >"$report" 2>&1
 else
-  ubs --staged --exclude="$EXCLUDED" >"$report" 2>&1
+  printf "%s\n" "pre-commit: neither timeout nor gtimeout is on PATH, so the staged files were NOT scanned (an unbounded ubs has held a commit for minutes here; install coreutils or commit with --no-verify)." >&2
+  rm -f "$report"
+  exit 0
 fi
 status=$?
 
