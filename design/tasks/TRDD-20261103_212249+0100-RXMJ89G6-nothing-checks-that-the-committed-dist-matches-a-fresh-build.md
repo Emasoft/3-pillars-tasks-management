@@ -4,7 +4,7 @@ title: nothing checks that the committed dist matches a fresh build of src
 column: todo
 status: tasked
 created: 2026-11-03T21:22:49+0100
-updated: 2026-11-03T21:34:54+0100
+updated: 2026-11-09T20:44:50+0100
 current-owner: user
 created-by: user
 task-type: infra
@@ -32,3 +32,10 @@ approval-datetime: 2026-11-03T21:22:49+0100
 
 - File:line citations are at commit 215246d of this repository; they drift as the code changes.
 - Split 2026-11-03 from TRDD-CZHZH4S4; order: after TRDD-HGBAMGGS (D4) lifts the 8 type modules.
+
+## Measured constraints (2026-11-09)
+
+- The guard is feasible and the measurement is done. scripts/build-options.mjs exposes buildOptions({version, write}) and the build is BYTE-DETERMINISTIC on this toolchain: repeated builds, including with no esbuild disk cache present, hash identically (sha256/16 trddgrep ce293a119e849c7b, prrdgrep fe7f9251efb7727a, specgrep e58b01eaced24c96), and all three match the checked-in dist/ exactly.
+- Do NOT implement this as a checked-in hash or a committed .sha256 baseline. esbuild output bytes move on a legitimate esbuild or plugin-version change (helper preamble, __toESM shim), so a stored hash reds on an upgrade, and the first reaction is to re-run npm run build and commit — which silences it — after which it gets deleted. The guard must REBUILD LIVE from source and compare in-process against dist/, exactly as tests/bundle-no-aimaestro-stack.test.mjs already does with write:false (it asserts the INPUT GRAPH; this guard asserts the BYTES).
+- Why this matters here: package.json test already runs scripts/build.mjs, which writes dist/ IN PLACE, so every npm test leaves three modified tracked blobs; commits stage by name, so an unstaged rebuild is silently dropped. That is not hypothetical — it shipped a stale bundle past four commits (see TRDD-UJHD36GF, third-pass section), which is the defect this card exists to catch.
+- The version define must come from .claude-plugin/plugin.json the same way scripts/build.mjs reads it, or the guard compares against a different __PLUGIN_VERSION__ and reds spuriously. Node must come from scripts/find-node.sh, like every other test in this suite.
