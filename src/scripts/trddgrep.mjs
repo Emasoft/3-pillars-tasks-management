@@ -2045,9 +2045,13 @@ switch (cmd) {
   // target column is a finished one (TRDD-4NISAY49) — but `move` never authorizes: it
   // trusts whoever is holding the keyboard. `archive` is the FIRST CLI write verb that
   // decides who may act, because the act it performs is IRREVERSIBLE (TRDD-MQE5D28T D8 —
-  // an archived card can never be un-archived). It reuses `decideTrddVerb`
-  // (lib/trdd-authz.ts), the exact decision the HTTP route makes, so the CLI and the API
-  // cannot disagree about who may archive a card.
+  // an archived card can never be un-archived).
+  //
+  // WHY it no longer reuses `decideTrddVerb` (TRDD-TJ5EON8O): that was the one edge that
+  // dragged the ai-maestro authority stack (agent-registry, governance, team-registry,
+  // host-keys, key-rotation, signed-ledger) into this bundle, and those modules write under
+  // ~/.aimaestro on their own. The CLI decides nothing about harness authority any more: a
+  // verified ai-maestro agent is REFUSED and pointed at the server, which keeps its own.
   //
   // Target may be an id OR a file path (a worker handed a path by its own tooling should
   // not have to reverse-engineer the id first). A path is realpath-resolved and MUST
@@ -2058,9 +2062,9 @@ switch (cmd) {
   //   `user`             → the human owner — always allowed (mirrors authorize()'s
   //                         own `!auth.agentId` system-owner grant).
   //   `main-agent@<pid>` → a project's main session — same grant, no registered agentId.
-  //   AID-resolved        → the ONE verifiable agent identity a CLI can produce: the
-  //                         caller proved it holds a live agent's session secret. Runs
-  //                         through `decideTrddVerb` exactly as the route would.
+  //   AID-resolved        → REFUSED (TRDD-TJ5EON8O): the CLI runs no harness authority, and
+  //                         merely resolving the identity loaded the modules that write to
+  //                         ~/.aimaestro. The refusal fires before the lock, before any write.
   //   an explicit `--approver <name>#<uuid>` → SELF-DECLARED, unverifiable from a CLI
   //                         with no session to check it against — refused. An agent
   //                         proves who it is with AID_AUTH, not by typing a name.
@@ -2159,6 +2163,27 @@ switch (cmd) {
     }
     const identity = parseTrddIdentity(who.identity)
 
+    // TRDD-TJ5EON8O: the standalone CLI runs NO ai-maestro authority. Deciding this verb through
+    // decideTrddVerb pulled agent-registry, governance, team-registry, host-keys, key-rotation,
+    // signed-ledger and their imports into the shipped bundle, and those are the modules that can
+    // rewrite ~/.aimaestro. MEASURED (2026-11-09), not merely read: a refused archive under a
+    // resolvable AID_AUTH wrote governance.json, governance.ledger.json and a fresh Ed25519
+    // host-keys/{public,private}.hex into a fake HOME BEFORE it refused — the old check sat inside
+    // the lock below, past those writes. The refusal therefore runs HERE, before withTrddLock and
+    // before any module that touches the harness state is loaded.
+    //
+    // WHY the advice names the flag too: unsetting AID_AUTH alone does not complete an archive on a
+    // machine that hosts the harness (the 'default' branch needs a PRRD project-id, and a corpus may
+    // have none) — `--approver user` (or another explicit identity) is what the caller must pass.
+    // Naming only "unset" would be a second dead end.
+    if (who.source === 'aid') {
+      console.error(
+        'trddgrep: archive by an ai-maestro agent is refused here — this CLI runs no ai-maestro authority. ' +
+          'Unset AID_AUTH and re-run with --approver user (or another explicit identity), or let the ai-maestro server archive through its own API.',
+      )
+      process.exit(2)
+    }
+
     // Authorize and archive as ONE critical section (TRDD-6D6SQNI6's own reasoning
     // applied here): `withTrddLock` is reentrant, so nesting inside `archiveTrdd`'s own
     // acquisition is safe, and it means the decision is made against the exact on-disk
@@ -2169,18 +2194,6 @@ switch (cmd) {
           ok: false,
           status: 2,
           error: 'an agent must prove its identity with AID_AUTH to archive — a self-declared --approver name#uuid cannot be verified from the CLI',
-        }
-      }
-      if (who.source === 'aid') {
-        // Loaded only for a verified agent: the standalone archive path never pulls the
-        // harness decision (lib/trdd-verb-decision.ts) in; that still pulls agent-registry/argon2 until Step 3 removes it.
-        const { decideTrddVerb } = await import('../lib/trdd-verb-decision.ts')
-        if (!identity || identity.kind !== 'agent') {
-          return { ok: false, status: 2, error: 'internal error — AID-resolved identity is not an agent identity' }
-        }
-        const decision = decideTrddVerb({ agentId: identity.uuid }, designDir, id, 'archive')
-        if (!decision.allowed) {
-          return { ok: false, status: decision.status === 404 ? 1 : 2, error: decision.reason }
         }
       }
       // 'default' (main-agent@<pid>) and 'flag' + user/main-agent bypass — no registered
