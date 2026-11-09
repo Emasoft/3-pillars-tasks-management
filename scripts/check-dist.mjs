@@ -11,7 +11,7 @@
 // $N this script already has, and it would also add an npm-on-PATH requirement to a suite that needs only bash
 // and node. The standalone check:dist entry stays so it can be run on its own, and it DOES pick its own Node too — accepted,
 // because a wrapper that runs the wrong Node still fails LOUDLY (pick_node || exit 1), whereas a version VALUE that
-// differed between build and check would fail SILENTLY by reddening dist/. That distinction, not drift risk, is why
+// differed between build and check would fail SILENTLY by going red on dist/. That distinction, not drift risk, is why
 // the version read is shared and the three-token wrapper is not.
 //
 // PROVEN 2026-11-09: pluginVersion()'s throw reaches BOTH callers. Setting .version to "" in plugin.json and running
