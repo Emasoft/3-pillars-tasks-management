@@ -4621,8 +4621,8 @@ async function atomicWrite(filePath, content) {
         if (err.code !== "EEXIST") throw err;
       }
     }
-    await fd.chmod(mode);
     await fd.writeFile(content, "utf-8");
+    await fd.chmod(mode);
     await fd.close();
     fd = null;
     await rename2(tmp, filePath);

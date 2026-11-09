@@ -5087,8 +5087,8 @@ async function atomicWrite(filePath, content) {
         if (err.code !== "EEXIST") throw err;
       }
     }
-    await fd.chmod(mode);
     await fd.writeFile(content, "utf-8");
+    await fd.chmod(mode);
     await fd.close();
     fd = null;
     await rename2(tmp, filePath);
@@ -5128,8 +5128,8 @@ function atomicWriteSync(filePath, content) {
         if (err.code !== "EEXIST") throw err;
       }
     }
-    fsSync.fchmodSync(fd, mode);
     fsSync.writeFileSync(fd, content, "utf-8");
+    fsSync.fchmodSync(fd, mode);
     fsSync.closeSync(fd);
     fd = -1;
     fsSync.renameSync(tmp, filePath);
