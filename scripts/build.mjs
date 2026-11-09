@@ -4,13 +4,16 @@
 // unless a real require is in scope (proven in the Step 3 relocatability run).
 // Why better-sqlite3 is external: it is a native addon, installed per node ABI
 // into ${CLAUDE_PLUGIN_DATA} by scripts/ensure-deps.sh.
+//
+// WHY the options live in build-options.mjs (TRDD-TJ5EON8O): tests/bundle-no-aimaestro-stack.test.mjs
+// asserts on the esbuild INPUT GRAPH. A hand-copied option set in that test would drift the first time
+// this build gains a `define`, an `external` or code splitting, and the guard would then measure a
+// bundle nobody ships — green and decorative. Both read the same object.
 import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
+import { buildOptions, root, tools } from './build-options.mjs'
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const tools = ['trddgrep', 'prrdgrep', 'specgrep']
 // WHY embed the version (TRDD-E5TV4T47): `<tool> --version` is a frozen contract the janitor checks on an explicit
 // path, and an installed bundle must answer it with no plugin.json lookup at run time. A plugin.json without a
 // version string fails the build rather than shipping a bundle that prints "undefined".
@@ -20,20 +23,7 @@ if (typeof pluginVersion !== 'string' || pluginVersion === '') {
   process.exit(1)
 }
 
-const result = await build({
-  entryPoints: tools.map((t) => join(root, 'src/scripts', `${t}.mjs`)),
-  outdir: join(root, 'dist'),
-  outExtension: { '.js': '.mjs' },
-  tsconfig: join(root, 'tsconfig.json'),
-  bundle: true,
-  format: 'esm',
-  platform: 'node',
-  target: 'node22',
-  external: ['better-sqlite3'],
-  define: { __PLUGIN_VERSION__: JSON.stringify(pluginVersion) },
-  banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
-  logLevel: 'warning',
-})
+const result = await build(buildOptions({ version: pluginVersion }))
 if (result.warnings.length || result.errors.length) {
   console.error(`build: ${result.warnings.length} warning(s), ${result.errors.length} error(s)`)
   process.exit(1)

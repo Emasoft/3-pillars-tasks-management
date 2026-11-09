@@ -2179,7 +2179,7 @@ switch (cmd) {
     if (who.source === 'aid') {
       console.error(
         'trddgrep: archive by an ai-maestro agent is refused here — this CLI runs no ai-maestro authority. ' +
-          'Unset AID_AUTH and re-run with --approver user (or another explicit identity), or let the ai-maestro server archive through its own API.',
+          'Unset AID_AUTH and re-run with --approver user (or another explicit identity); an ai-maestro agent archives through the ai-maestro server, which owns that authority.',
       )
       process.exit(2)
     }

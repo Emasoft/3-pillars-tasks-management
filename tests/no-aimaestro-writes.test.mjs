@@ -27,7 +27,7 @@ const NODE = picked.stdout.trim()
 // EQUALITY, not by a substring like "refused": an unrelated early exit must not be able to satisfy this arm.
 const REFUSAL =
   'trddgrep: archive by an ai-maestro agent is refused here — this CLI runs no ai-maestro authority. ' +
-  'Unset AID_AUTH and re-run with --approver user (or another explicit identity), or let the ai-maestro server archive through its own API.'
+  'Unset AID_AUTH and re-run with --approver user (or another explicit identity); an ai-maestro agent archives through the ai-maestro server, which owns that authority.'
 
 // A session secret is `mst_` + hex; validateSessionSecret refuses any other prefix, so a token without it would
 // never resolve and every arm below would pass while proving nothing.
@@ -60,6 +60,12 @@ function assertSame(actual, expected, label) {
 
 beforeEach(() => {
   assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  // WHY this runs before the first spawn: the arms below execute the BUILT bundle, so a stale dist/ would let them
+  // pass against code the source no longer contains. `npm test` builds first, but run alone this file must not
+  // validate yesterday's bundle — the refusal string must be IN the bundle the CLI actually runs.
+  assert.ok(fs.existsSync(DIST), `dist/trddgrep.mjs is missing — run npm run build (looked at ${DIST})`)
+  assert.ok(fs.readFileSync(DIST, 'utf8').includes('this CLI runs no ai-maestro authority'),
+    'dist/trddgrep.mjs does not carry the TRDD-TJ5EON8O refusal — it is stale, run npm run build')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'no-aimaestro-'))
   DD = path.join(T, 'proj', 'design')
   STATE = path.join(T, '.aimaestro')
@@ -79,7 +85,7 @@ afterEach(() => {
 })
 
 /**
- * WHY env is built from scratch instead of `{...process.env}`: move-gate.test.mjs merges the parent env, so a
+ * WHY the identity is stripped from a COPY of process.env: move-gate.test.mjs spreads the parent env, so a
  * developer shell that exports AID_AUTH leaks an ai-maestro identity into every child. Here the identity is
  * controlled explicitly — set in the ai-maestro arms, deleted in the control arm.
  */
@@ -100,7 +106,7 @@ function card(id, column = 'dev') {
     'current-owner: main', 'assignee: main', 'task-type: feature', 'min-approval-requirement: none',
     'release-via: none', 'parent-trdd: null', 'npt: []', 'eht: []', 'blocked-by: []',
     'implementation-commits: []', 'created-by: main',
-    '---', '', `# TRDD-${id} probe`, '', '## Done when', '- [x] item 1', '',
+    '---', '', `# TRDD-${id} probe`, '', '## Done when', '- [x] item 1', '- [ ] item 2', '',
   ]
   fs.writeFileSync(fileOf(id), lines.join('\n'))
 }
@@ -133,19 +139,24 @@ test('every other verb run under an ai-maestro identity leaves ~/.aimaestro unto
   // The card's Done-when says "no plugin VERB", not "no archive". `set`, `append` and `fix` never resolve an
   // identity; `new` and `move` resolve one but never branch on 'aid'. Swept anyway: the card's claim is about
   // the whole CLI, and only a run can show it.
+  //
+  // EVERY run must exit 0. That is what keeps this arm from passing vacuously: an unknown command exits 1 and
+  // writes nothing either, so without the exit assertion a deleted or renamed verb would satisfy the snapshot
+  // check while proving nothing. The fixtures below are therefore built so all six genuinely succeed — the
+  // second box stays unticked for check-box, and `append --create` supplies the section it needs.
   card('CCCC0001', 'dev')
   const before = snapshot(STATE)
   const runs = [
     ['new', '--title', 'probe card from the sweep', '--task-type', 'feature', '--author', `${AGENT_NAME}#${AGENT_UUID}`],
     ['set', 'CCCC0001', 'task-type', 'bugfix'],
-    ['append', 'CCCC0001', 'Notes', 'swept by the no-aimaestro-writes test'],
-    ['check-box', 'CCCC0001', '1'],
-    ['move', 'CCCC0001', 'testing', '--reason', 'sweep'],
+    ['append', 'CCCC0001', 'Notes', 'swept by the no-aimaestro-writes test', '--create'],
+    ['check-box', 'CCCC0001', '2'],
     ['fix', 'CCCC0001'],
+    ['move', 'CCCC0001', 'testing', '--reason', 'sweep'],
   ]
   for (const args of runs) {
     const r = cli(args, { aidAuth: TOKEN })
-    // Not every verb must succeed here (some legitimately refuse); the claim is only that NONE of them writes.
-    assertSame(snapshot(STATE), before, `\`trddgrep ${args[0]}\` wrote under ~/.aimaestro (exit ${r.status})`)
+    assert.equal(r.status, 0, `\`trddgrep ${args[0]}\` did not run: exit ${r.status} — ${r.stdout}${r.stderr}`)
+    assertSame(snapshot(STATE), before, `\`trddgrep ${args[0]}\` wrote under ~/.aimaestro`)
   }
 })
