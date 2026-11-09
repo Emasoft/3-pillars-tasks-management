@@ -4,7 +4,7 @@ title: repair the async atomicWrite twin and record the umask-fallback decision
 column: human_review
 status: tasked
 created: 2026-11-06T07:58:02+0100
-updated: 2026-11-09T20:20:54+0100
+updated: 2026-11-09T20:34:31+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -76,3 +76,9 @@ Re-verified after every fix: both contract suites 16/16, full suite 588/588, npm
 - 0o444 added to the mode cases, and each iteration unlinks first: without the reset a 0o444 entry made the NEXT setup write fail EACCES, redding the test for a harness reason the message would have blamed on the writer. The unlink comment in both files records why.
 - { timeout: 10_000 } on every test, with a MEASURED scope: against an unconditional-EEXIST-retry mutant the spinning tests report 'test timed out after 10000ms' and their names appear in TAP; the process does NOT exit (the abandoned loop keeps the event loop alive), so an outer kill is still needed. The comment states that rather than claiming a hang guard.
 - Re-verified at a728143: typecheck exits 0 with the 27-error baseline unchanged; full suite 588 pass / 0 fail / 0 skipped; the mode-probe passes on this volume (setuid honoured here), so the setuid cases actually RAN rather than skipping.
+
+## Independent code review (2026-11-09, third pass — the workflow gap)
+
+- ROOT CAUSE of the staleness, diagnosed rather than restated. package.json test = ensure-dev-binding.sh && scripts/build.mjs && node --test tests/*.test.mjs. The build WRITES dist/ in place, so every npm test leaves three modified tracked blobs in the working tree; commits stage by name, so unless someone stages dist/ the modification is left behind. That is what happened: 0265b57, d7f2422, 5c9cea5 and 2e2cb8f each staged 0 dist/ paths. dist/ was last rebuilt at 8f7728d (the archive cut), before the chmod ordering changed.
+- The missing guard, and it is buildable: no test compares dist/ to a fresh build. bundle-no-aimaestro-stack.test.mjs rebuilds from source with write:false and asserts the INPUT GRAPH only; its comment already warns that a guard which re-implements the thing it guards measures a bundle nobody ships. MEASURED: the build is byte-deterministic (two consecutive in-memory builds hash identically), and all three on-disk bundles match a fresh build exactly (sha256/16: trddgrep ce293a119e849c7b, prrdgrep fe7f9251efb7727a, specgrep e58b01eaced24c96). So a byte-equality freshness guard is possible and would have redded at 5c9cea5.
+- Other findings from this pass. (a) claim C's proxy read is closed: all three bundles were line-checked and are ordered-OK; prrdgrep and specgrep carry the async twin only (atomicWriteSync references: 0), which is why the awk on the sync markers reported STALE/WRONG there — the probe was wrong, not the bundles. (b) NIT accepted: the second-pass appends folded third-pass findings under a second-pass heading; this section corrects that. (c) NIT accepted: the commit message cited only dist/trddgrep.mjs:5131-5132 while the async twin at :5090-5091 was also verified. (d) The capability-probe skip branch is UNEXERCISED code on this machine (bits are honoured here), so it is a guard by construction, not by observation; no volume that drops the bits was available. (e) The sentinel process.exitCode comment asserts a mechanism not re-measured this turn — left as a plausible hazard, stated as such.
