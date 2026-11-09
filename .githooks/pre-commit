@@ -63,10 +63,11 @@ report=$(mktemp "${TMPDIR:-/tmp}/ubs-pre-commit.XXXXXX") || {
   printf "%s\n" "pre-commit: could not create a report file, so the staged files were NOT scanned." >&2
   exit 0
 }
-
-# Bounded: an unresponsive scanner must not hold a commit forever. Measured cost of a staged
-# set in this repository is under a second to a few seconds, so this bound is 20x or more
-# above the expected work while still finite.
+# Bounded: an unresponsive scanner must not hold a commit forever. The bound is NOT generous:
+# one staged file measured 16 s on this machine (src/lib/json-io.ts), so a two-file commit is
+# already near half of it. When the bound expires the commit is ALLOWED and the files are
+# reported as NOT fully scanned — the gate fails open by design, so a slow box silently buys
+# fewer guarantees, not a blocked commit.
 if command -v timeout >/dev/null 2>&1; then
   timeout "$BOUND" ubs --staged --exclude="$EXCLUDED" >"$report" 2>&1
 else
