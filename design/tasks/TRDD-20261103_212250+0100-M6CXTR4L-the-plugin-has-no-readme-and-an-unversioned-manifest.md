@@ -4,7 +4,7 @@ title: the plugin has no README and an unversioned manifest
 column: todo
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-10T00:04:02+0100
+updated: 2026-11-10T00:29:46+0100
 current-owner: user
 created-by: user
 task-type: docs
@@ -59,4 +59,4 @@ No README.md; .claude-plugin/plugin.json and package.json say 0.1.0 with no rele
 - README (audit item 14, 2026-11-04): a project-scope or local-scope install, and a --plugin-dir checkout, install no user rules and no references; only the user-scope install does.
 - README (audit item 14, 2026-11-04): to test rule changes from a checkout, install it at user scope.
 - Audit item 7(e) (2026-11-04): diagnostics print absolute paths to stderr, so anything capturing stderr into reports/ must run sanitize-reports.
-- [ ] leak gate (review of c512ee2, 2026-11-05): before export, run sanitize-reports over design/ and grep design/ for host facts: /Users/, the home-folder username, PSS, AgentlensPro, orb config, node:24, python:3.12, load averages, corpus counts and installed tool versions. Redact them or move them into a LOCAL note.
+- [x] leak gate (review of c512ee2, 2026-11-05): before export, run sanitize-reports over design/ and grep design/ for host facts: /Users/, the home-folder username, PSS, AgentlensPro, orb config, node:24, python:3.12, load averages, corpus counts and installed tool versions. Redact them or move them into a LOCAL note.
