@@ -128,6 +128,10 @@ test("a file at the legacy predictable temp name is neither truncated nor consum
 // 0o600 under umask 0o077). Does not run on Windows, which has no POSIX mode bits.
 test("a created target is exactly 0o644 even under a restrictive umask", { skip: process.platform === "win32" }, async () => withWriter(async (dir, atomicWrite) => {
   const file = path.join(dir, "created")
+  // process.umask is PROCESS-WIDE. No other test in this file asserts a CREATED file's mode today (T2 and T4
+  // assert content and residue only; "preserves existing POSIX mode" sets its mode explicitly), so this is safe
+  // only because node --test runs one file's tests serially by default. Add `concurrency` here, or a test that
+  // relies on the default creation mode, and this mutation starts poisoning that test in file order.
   const previous = process.umask(0o077)
   try {
     await atomicWrite(file, "fresh")

@@ -89,7 +89,13 @@ test("leaves a stale pid-shaped temp of another process alone", () => withWriter
     assert.match(stdout, /done/)
     assert.equal(fs.readFileSync(file, "utf8"), "new content")
     assert.equal(fs.readFileSync(sentinel, "utf8"), "SENTINEL")
-    assert.deepEqual(fs.readdirSync(dir).filter(n => n.startsWith("document.tmp-")), [])
+    // Any temp residue OTHER THAN the sentinel this test planted: the pre-repair writer left `name.tmp.<pid>`,
+    // so a filter matching only the new `name.tmp-<hex>` spelling cannot see the old bug — and the sentinel is
+    // itself one of those names, so it must be excluded by identity rather than by spelling.
+    assert.deepEqual(
+      fs.readdirSync(dir).filter(n => n.includes(".tmp") && n !== path.basename(sentinel)),
+      [],
+    )
   } finally {
     if (child.exitCode === null && !child.killed) child.kill()
   }
@@ -102,8 +108,27 @@ test("fails on a directory-shaped target without residue", { skip: process.platf
   fs.mkdirSync(sub)
   assert.throws(() => atomicWriteSync(sub, "x"), (err) =>
     ["EISDIR", "ENOTDIR", "EPERM"].includes(err.code))
-  assert.deepEqual(fs.readdirSync(dir).filter(n => n.startsWith("subdir.tmp-")), [])
+  // Any temp spelling, not only `subdir.tmp-<hex>`: the old writer's residue was `subdir.tmp.<pid>`.
+  assert.deepEqual(fs.readdirSync(dir).filter(n => n.includes(".tmp")), [])
   assert.ok(fs.statSync(sub).isDirectory())
+}))
+
+// T4 — the ACCEPTED created-target decision, pinned on the writer it was made FOR. The card records that a
+// MISSING target is created at exactly 0o644, umask-BLIND (the pre-repair code got 0o666 & ~umask, i.e. 0o600
+// under umask 0o077) and that the async twin mirrors it; pinning it only on the mirror leaves the original free
+// to drift back. Not on Windows, which has no POSIX mode bits.
+test("a created target is exactly 0o644 even under a restrictive umask", { skip: process.platform === "win32" }, () => withWriter((dir, atomicWriteSync) => {
+  const file = path.join(dir, "created")
+  // process.umask is PROCESS-WIDE, so this must not run concurrently with another test that creates a file and
+  // asserts its mode (T1's child writer). node --test runs one file's tests serially by default — that is what
+  // keeps this sound; do not add `concurrency` to this file without replacing the umask trick.
+  const previous = process.umask(0o077)
+  try {
+    atomicWriteSync(file, "fresh")
+  } finally {
+    process.umask(previous)
+  }
+  assert.equal(fs.statSync(file).mode & 0o7777, 0o644)
 }))
 
 // T3 — an absent target is CREATED (the old semantics this repair preserves).
