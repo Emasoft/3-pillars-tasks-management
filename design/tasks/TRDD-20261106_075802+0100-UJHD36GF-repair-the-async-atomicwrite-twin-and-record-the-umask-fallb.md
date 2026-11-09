@@ -1,10 +1,10 @@
 ---
 trdd-id: UJHD36GF
 title: repair the async atomicWrite twin and record the umask-fallback decision
-column: testing
+column: ai_review
 status: tasked
 created: 2026-11-06T07:58:02+0100
-updated: 2026-11-09T10:22:57+0100
+updated: 2026-11-09T11:21:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -47,3 +47,4 @@ The async twin `atomicWrite` in src/lib/pillar/edit.ts (~line 455) carries the i
 - 2026-11-06T07:58:02+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-06T09:22:21+0100 — column → dev. pulled as the next card after A56JNREB entered testing; mandate pre-approved (none)
 - 2026-11-09T10:22:57+0100 — column → testing. all 5 Done-when boxes ticked; 13/13 contract tests verified by orchestrator run; tsc identical to 27-baseline; caller inventory records per-caller mode evidence
+- 2026-11-09T11:21:56+0100 — column → ai_review. async twin repair verified: 13/13 contract tests pass, tsc at 27-baseline, both callers pass arguments unchanged
