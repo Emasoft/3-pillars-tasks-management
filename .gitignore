@@ -3,5 +3,8 @@ node_modules/
 reports/
 reports_dev/
 *_dev/
+# Why an explicit target/ line when there is no crate yet: the Rust build creates it the first time anyone runs
+# cargo, and a binary in the tree would otherwise be staged by name. Ignore it before that can happen.
+native/kanbangrep/target/
 .janitor/
 .DS_Store
