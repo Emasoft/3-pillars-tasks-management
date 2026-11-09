@@ -4,10 +4,21 @@
 // impossible in principle: a snapshot taken BEFORE the build and compared after it would fail correctly. It still
 // cannot live inside `node --test`, because the snapshot must be captured before scripts/build.mjs runs and
 // `node --test` starts after it in the npm script — so the snapshot itself is necessarily a separate step, and
-// this script is that step. package.json calls it ahead of the build in the "test" script — as `"$N" scripts/check-dist.mjs`,
+// this script is that step. (A DIRECT `node --test` run skips scripts/build.mjs entirely, so the snapshot COULD live inside
+// the test run there — but the guard is wanted on that path too, for a stronger reason: the dist it would compare was
+// produced by nobody in that run.) package.json calls it ahead of the build in the "test" script — as `"$N" scripts/check-dist.mjs`,
 // not `npm run check:dist`: a nested npm invocation re-runs find-node.sh and can pick a DIFFERENT Node than the
 // $N this script already has, and it would also add an npm-on-PATH requirement to a suite that needs only bash
-// and node. The standalone check:dist entry stays, so it can also be run on its own.
+// and node. The standalone check:dist entry stays so it can be run on its own, and it DOES pick its own Node too — accepted,
+// because a wrapper that runs the wrong Node still fails LOUDLY (pick_node || exit 1), whereas a version VALUE that
+// differed between build and check would fail SILENTLY by reddening dist/. That distinction, not drift risk, is why
+// the version read is shared and the three-token wrapper is not.
+//
+// PROVEN 2026-11-09: pluginVersion()'s throw reaches BOTH callers. Setting .version to "" in plugin.json and running
+// each script gave exit 1 with its OWN prefix — "check-dist: .claude-plugin/plugin.json has no version string" and
+// "build: .claude-plugin/plugin.json has no version string" — and the file was then restored. No test pins this: the
+// proof was a manual run, so it is measured rather than regression-guarded, and an empty version is still not a state
+// any run should be trusted to reproduce unasked.
 //
 // WHY there is no checked-in hash baseline: esbuild output bytes legitimately move on an esbuild upgrade or a
 // plugin upgrade (the helper preamble, the __toESM shim), so a stored hash would go red on a version bump and
