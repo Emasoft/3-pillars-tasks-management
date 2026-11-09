@@ -4,7 +4,7 @@ title: Test that a value starting with dash still works without the end marker
 column: todo
 status: tasked
 created: 2026-11-09T23:06:41+0100
-updated: 2026-11-09T23:11:29+0100
+updated: 2026-11-09T23:15:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra

@@ -4,7 +4,7 @@ title: Document the store folder in README
 column: todo
 status: tasked
 created: 2026-11-05T05:48:39+0100
-updated: 2026-11-09T23:11:30+0100
+updated: 2026-11-09T23:15:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
