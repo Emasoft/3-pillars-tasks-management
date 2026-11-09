@@ -29,7 +29,7 @@ The count of stalling files is NOT recorded here, because it is not established 
 
 - The spinner is `python -m ubs_core.js_scan` (not `js_scanner`, as an earlier reading of this said), a GRANDCHILD of the `bash /opt/homebrew/bin/ubs` wrapper. It sustains ~100% CPU: sampled at 6 s, at 16 s and at 26 s it had accumulated 5.30 s, 13.27 s and 27.71 s of CPU respectively. It is a busy loop, not I/O wait.
 
-- Killing the `ubs` wrapper does NOT kill that grandchild, so each abandoned measurement leaves a Python process burning a core until it is killed by pid. Every run recorded here was killed by process group, and the process table was re-checked afterwards to confirm none survived.
+- Killing the `ubs` WRAPPER by pid does NOT kill that grandchild: a sweep that killed only the wrapper left 21 grandchildren burning the box (load average 59). This is a property of killing the wrapper, NOT of the hook: `timeout 10 ubs <file>` exited 124 and left nothing behind when tested directly, because timeout signals the process group. The damage came from hand-written kill loops in this session's measurements, and the hook was never the source.
 - Deterministic within the measurements that survived: the file alone stalled in every sweep, and any staged set containing it stalled. This is the ONE file whose behaviour was consistent across every run.
 - NOT neutralised by: `--skip-type-narrowing`, `UBS_SKIP_TYPE_NARROWING=1`, `--skip=js.debug`, `--skip=js.type-narrowing`.
 - Neutralised by `--exclude=tests/no-aimaestro-writes.test.mjs` — the same run then finishes in about 1 s.
