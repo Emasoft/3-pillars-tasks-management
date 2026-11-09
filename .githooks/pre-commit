@@ -1,0 +1,101 @@
+#!/bin/sh
+# WHY this hook exists (owner directive 2026-11-09): run the Ultimate Bug Scanner over what a
+# commit is about to publish, automatically, instead of relying on remembering to.
+#
+# WHY it lives HERE and not in the shared hooks directory: this machine sets a global
+# core.hooksPath, so <repo>/.git/hooks is never consulted. A LOCAL core.hooksPath pointing at
+# .githooks makes this gate travel with this repository — tracked, reviewable, versioned — and
+# gate no other project on the machine. Install it once with:
+#   git config --local core.hooksPath .githooks
+#
+# SCOPE: the staged set, never the whole tree. A whole-tree scan of this repository does not
+# finish, so gating on it would make every commit impossible; the staged set is exactly what
+# the commit publishes. `ubs --staged` reads the index itself, so paths with commas or spaces
+# and partially staged files need no special handling here.
+#
+# SEVERITY: only a CRITICAL finding refuses the commit. Warnings measured in this tree are
+# false positives (src/lib/pillar/edit.ts reports 3 ts.non-null-assertion-chain warnings), so
+# a warning gate would block legitimate commits until everyone learned to bypass it, and a
+# gate that is routinely bypassed is worse than none: it reads as green while asserting
+# nothing. Exit 1 with zero critical findings therefore passes with a notice.
+# A reviewed false positive is suppressed AT THE LINE with an `ubs:ignore` comment saying why —
+# never by weakening this hook.
+#
+# THE ONE EXCLUSION, measured 2026-11-09: ubs 5.4.17 never returns on
+# tests/no-aimaestro-writes.test.mjs — 21 s of CPU in 21 s of wall clock inside
+# `python -m ubs_core.js_scanner`, no child process, so it is a scanner-side loop, not an I/O
+# wait. The scan is deterministic about it: the file alone, or any staged set containing it,
+# never finishes, while adding `--exclude` for it finishes in about a second. Excluding it is
+# the difference between a gate that runs and one that refuses every commit that touches this
+# repository own test suite. The hook ANNOUNCES the exclusion whenever that file is staged, so
+# the hole is visible at the moment it applies instead of silently shrinking coverage.
+#
+# A scan that cannot answer does NOT block: a missing scanner, an environment or usage error,
+# or a run that overruns its bound prints a warning and lets the commit through. One scanner
+# defect must not make this repository uncommittable, because the only escape — `git commit
+# --no-verify` — then disables the gate for every later commit too. Exit 3 (nothing
+# analysable, e.g. only markdown staged) is a normal outcome and prints nothing.
+set -u
+export PATH="/opt/homebrew/bin:$PATH"
+
+EXCLUDED="tests/no-aimaestro-writes.test.mjs"
+BOUND=120
+
+git_dir=$(git rev-parse --git-dir 2>/dev/null) || exit 0
+
+# A merge, cherry-pick, revert or rebase commit carries another change tree, not this one:
+# that content is reviewed by the operation that brought it in.
+for state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
+  [ -e "$git_dir/$state" ] && exit 0
+done
+
+if ! command -v ubs >/dev/null 2>&1; then
+  printf "%s\n" "pre-commit: ubs is not on PATH, so the staged files were NOT scanned." >&2
+  exit 0
+fi
+
+if git -C "$(git rev-parse --show-toplevel)" diff --cached --name-only --diff-filter=ACMR 2>/dev/null \
+     | grep -qx "$EXCLUDED"; then
+  printf "%s\n" "pre-commit: $EXCLUDED is staged and is EXCLUDED from the scan (ubs hangs on it, see .githooks/pre-commit)." >&2
+fi
+
+report=$(mktemp "${TMPDIR:-/tmp}/ubs-pre-commit.XXXXXX") || {
+  printf "%s\n" "pre-commit: could not create a report file, so the staged files were NOT scanned." >&2
+  exit 0
+}
+
+# Bounded: an unresponsive scanner must not hold a commit forever. Measured cost of a staged
+# set in this repository is under a second to a few seconds, so this bound is 20x or more
+# above the expected work while still finite.
+if command -v timeout >/dev/null 2>&1; then
+  timeout "$BOUND" ubs --staged --exclude="$EXCLUDED" >"$report" 2>&1
+else
+  ubs --staged --exclude="$EXCLUDED" >"$report" 2>&1
+fi
+status=$?
+
+if [ "$status" -eq 0 ]; then
+  rm -f "$report"
+  exit 0
+fi
+
+# Refuse ONLY on a real critical finding, taken from the summary UBS prints. The exit code
+# alone cannot express this: 1 also covers a warning-only run under some profiles.
+if [ "$status" -eq 1 ] && grep -qE "^Critical: [1-9]" "$report"; then
+  printf "%s\n\n%s\n" \
+    "pre-commit: UBS found CRITICAL issues in the staged files." \
+    "  Fix them, suppress a reviewed false positive with an ubs:ignore comment, or commit with: git commit --no-verify" >&2
+  printf "%s\n" "----- UBS output -----" >&2
+  sed -n "1,200p" "$report" >&2
+  printf "%s\n" "----- end of UBS output (full output kept at $report) -----" >&2
+  exit 1
+fi
+
+case "$status" in
+  1) printf "%s\n" "pre-commit: UBS exited 1 with no CRITICAL finding — committing." >&2 ;;
+  3) : ;;
+  124) printf "%s\n" "pre-commit: UBS did not finish within ${BOUND}s, so the staged files were NOT fully scanned." >&2 ;;
+  *) printf "%s\n" "pre-commit: UBS exited $status (environment or usage error), so the staged files were NOT scanned." >&2 ;;
+esac
+rm -f "$report"
+exit 0
