@@ -4,7 +4,7 @@ title: nothing checks that the committed dist matches a fresh build of src
 column: testing
 status: tasked
 created: 2026-11-03T21:22:49+0100
-updated: 2026-11-09T21:49:42+0100
+updated: 2026-11-09T22:11:26+0100
 current-owner: user
 created-by: user
 task-type: infra
@@ -21,7 +21,7 @@ approval-datetime: 2026-11-03T21:22:49+0100
 
 ## Done when
 
-- [x] a check fails when dist/*.mjs differs from a fresh build; run before each release. — scripts/check-dist.mjs (5890c68): rebuilds from source with write:false and byte-compares against dist/. Runs FIRST in the "test" script, before scripts/build.mjs, and standalone as npm run check:dist. Proved by three runs, not asserted: green exit 0 "dist/ is up to date (3 bundles, 974374 bytes)"; one byte appended to dist/trddgrep.mjs exit 1 naming the file with both sizes and sha256 10f40ad0054b vs ce293a119e84; dist/specgrep.mjs moved aside exit 1 "specgrep.mjs is missing from dist/". Both reds undone by byte-identical restore, git status empty after each. Full suite 588/588 exit 0 with a CLEAN tree after (previously every npm test left three modified dist blobs); typecheck exit 0 at the 27-diagnostic baseline.
+- [x] a check fails when dist/*.mjs differs from a fresh build — DELIVERED (scripts/check-dist.mjs, 5890c68, hardened in b63cb3b): rebuilds from source with write:false and byte-compares against dist/, and runs FIRST in the "test" script, before scripts/build.mjs. Proved by four runs, not asserted: green exit 0 "dist/ is up to date (3 bundles, 974374 bytes)"; one byte appended to dist/trddgrep.mjs exit 1 naming the file with both sizes and sha256 10f40ad0054b vs ce293a119e84; dist/specgrep.mjs moved aside exit 1 "is missing"; a directory created at dist/prrdgrep.mjs exit 1 "cannot be read (EISDIR)" printing no rebuild line. Every red undone by byte-identical restore, git status empty after each. Full suite 588/588 exit 0; typecheck exit 0 at the 27-diagnostic baseline. — SECOND CLAUSE "run before each release" NOT DELIVERED: it runs before npm test and nothing else, and no release script exists (TRDD-M6CXTR4L records "no release step exists yet"), so that half is deferred to the release-step card rather than claimed here.
 
 ## Approval log
 
@@ -45,3 +45,9 @@ approval-datetime: 2026-11-03T21:22:49+0100
 ## Verification (2026-11-09)
 
 - Independent re-run by the orchestrator, not the worker: npm run check:dist exit 0; red-first by appending one byte to dist/trddgrep.mjs -> exit 1 with both sizes and sha256 10f40ad0054b vs ce293a119e84; missing-bundle case by moving dist/specgrep.mjs aside -> exit 1 "specgrep.mjs is missing from dist/"; both restored byte-identically with git status empty; npm test exit 0 at 588 tests / 588 pass / 0 fail, tree CLEAN after the run; npm run typecheck exit 0 with the 27-diagnostic baseline. Worker report: reports_dev/3-pillars-plugin/20261109_214408+0100-dist-freshness-guard.md.
+
+## Review dispositions (2026-11-09, first pass)
+
+- No BLOCKER. APPLIED in b63cb3b (a code reader can `git show b63cb3b`): (1) the duplicated version read is now ONE pluginVersion() in scripts/build-options.mjs that both callers throw from; (2) the catch that called EACCES, EISDIR and ELOOP "missing" and printed "run npm run build" now says "cannot be read (<code>)" for them and prints that line only for ENOENT; (3) the header no longer claims a test-shaped check can never fail — it states the narrower true claim and why the snapshot still cannot live inside node --test. (4) REJECTED on review: package.json briefly called `npm run --silent check:dist` and was reverted, because a nested npm re-enters find-node.sh and can pick a different Node than the $N the test script holds, and adds an npm-on-PATH requirement to a suite needing only bash and node. (5) the Done-when box was corrected at the box itself: its second clause is marked NOT DELIVERED and deferred to the release-step card, rather than announced as fixed.
+- REJECTED, with reasons: a stray-file check on dist/ (the rule is the three bundles matching a build of src, not owning dist/ inventory); a test file guarding the guard (root derives from the script location, and making it injectable widens the API for test-only reasons — the same trade TRDD-UJHD36GF rejected); the finding that moving to testing on a fork of the same session is not independent corroboration is CORRECT and is already a recorded standing weakness on TRDD-UJHD36GF, and it does not change what the three runs showed.
+- NOTED, kept deliberately: when src/ is ahead of dist/ npm test now stops before running any test. That is fail-fast working as intended, but it is a behaviour change and the commit message states it. CORRECTION to the earlier box wording: "previously every npm test left three modified dist blobs" was FALSE — a rebuild of unchanged source produces identical bytes and dirties nothing; the three blobs appeared only when src/ had moved ahead of dist/, which is the bug state, not the normal one. The real property is that a stale dist is no longer silently rebuilt into a clean-looking tree. The reports_dev/ pointer in Verification is a local path and is not portable to a cloner.
