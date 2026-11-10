@@ -1,10 +1,10 @@
 ---
 trdd-id: GPKCJ7PG
 title: SessionStart installer and uninstall for the 3-pillars rules
-column: dev
+column: backburner
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-11-10T21:07:11+0100
+updated: 2026-11-10T21:15:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -27,6 +27,7 @@ blocked-by: []
 
 - 2026-11-04T12:50:19+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-10T21:07:11+0100 — column → dev. review: 2 of 5 open boxes (launcher cache-layout, uninstall-no-rules-dir) are workable without publish; publish-gated boxes noted in card body Cleared blocked-by (--clear-blocker override).
+- 2026-11-10T21:15:22+0100 — column → backburner. review: 2 independent boxes workable but not being worked this session; publish-gated boxes need owner decision first; backburner is honest deferral, dev claims activity that is not happening
 
 ## Acceptance
 
