@@ -1,10 +1,10 @@
 ---
 trdd-id: WSJZJBMS
 title: Launchers refuse Node 26 and do not check the native module ABI
-column: dev
+column: blocked
 status: tasked
 created: 2026-11-04T14:17:58+0100
-updated: 2026-11-05T04:33:45+0100
+updated: 2026-11-10T21:01:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -16,6 +16,8 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-04T14:17:58+0100
 implementation-commits: [8d48815]
+pre-block-column: dev
+blocked-by: ["decision:dual-ABI test strategy — one binding per ABI, or npm test under each Node (box at line 55)"]
 ---
 
 # Launchers refuse Node 26 and do not check the native module ABI

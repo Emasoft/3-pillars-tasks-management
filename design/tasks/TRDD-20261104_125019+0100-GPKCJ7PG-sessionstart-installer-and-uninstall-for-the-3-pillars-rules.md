@@ -1,10 +1,10 @@
 ---
 trdd-id: GPKCJ7PG
 title: SessionStart installer and uninstall for the 3-pillars rules
-column: dev
+column: blocked
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-11-05T03:42:39+0100
+updated: 2026-11-10T21:02:01+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,6 +17,8 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-04T12:50:19+0100
 parent-trdd: 53GAE0MO
 implementation-commits: [8d48815, 4fe6e38]
+pre-block-column: dev
+blocked-by: ["decision:owner publish decision — open boxes are install/verification work that overlaps the publish step (TRDD-M6CXTR4L)"]
 ---
 
 # SessionStart installer and uninstall for the 3-pillars rules
