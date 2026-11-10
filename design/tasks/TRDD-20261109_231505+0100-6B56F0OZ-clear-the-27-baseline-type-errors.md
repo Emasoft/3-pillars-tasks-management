@@ -4,7 +4,7 @@ title: Clear the 27 baseline type errors
 column: blocked
 status: tasked
 created: 2026-11-09T23:15:05+0100
-updated: 2026-11-10T04:02:33+0100
+updated: 2026-11-10T05:58:45+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -16,13 +16,21 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:15:05+0100
 labels: [kanbangrep, kgrep-p]
-blocked-by: [XZ9YG6EU]
-pre-block-column: dev
-blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-XZ9YG6EU-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
-blocker-holds-if: not-match:^column:\s*(complete|completed|publish|published|deploy|live)$
+blocked-by: ["decision:B8 — keep or delete the vendored ai-maestro authority stack"]
+pre-block-column: todo
+blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel); f=$(find "$root/design/tasks" -maxdepth 1 -type f -name "*-XZ9YG6EU-*.md" | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "B8 decided" "$f"; fi'
+blocker-holds-if: not-match:^- \[x\] B8 decided
 ---
 
 # Clear the 27 baseline type errors
+
+## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-10
+
+NEXT ACTION: the OWNER answers B8 — keep the vendored ai-maestro authority stack for Step 8, or delete the 28-file dead set here (which would close most of TRDD-XZ9YG6EU). Everything else on this card is measured and ready to execute; see `## Blocker`.
+
+WHY THAT IS NOT THIS SESSION'S DECISION, in one clause: plan §5.5 (design/specs/proposals/20261023-3-pillars-multiscope-workgroup-revision-plan.md:500) says Zesty Step 8 keeps ai-maestro's server copy of `lib/pillar` running until a separate card removes it, so whether these modules are dead at all depends on a bundle re-point that belongs to ai-maestro's scope, not to a type-check chore in this repository.
+
+THE OLD EDGE WAS FALSE, and must not be re-added. Until 2026-11-10 this card carried `blocked-by: [XZ9YG6EU]`; completing that card would not decide B8, because its own Done-when asks for "B8 decided first" as a PRECONDITION, so the dependency ran backwards and the doctor would have released this card on a terminal column while B8 was still open (review fork, 2026-11-10). The blocked-by is now a `decision:` ref — the one blocker kind that never auto-clears (BLOCKER-DECISION-PENDING) — and `blocker-holds-if` reads XZ9YG6EU's "B8 decided" box, so the recipe's verdict and the real release condition are the same fact.
 
 Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kanbangrep-plan-rev3.md), section 9, card P09.
 Template: T-FEAT (plan rev 3, section 8)
@@ -50,7 +58,7 @@ Template: T-FEAT (plan rev 3, section 8)
 
 **Reproducing the zero.** `tsc` must be pointed at a temporary config whose `include`, `exclude`, `paths` and `typeRoots` are all ABSOLUTE; a relative `exclude` list is resolved against the temp config's own directory, excludes nothing, and fails with TS18003. With the 28 absolute paths excluded, tsc prints zero errors.
 
-**What stops it is a decision, not a measurement.** The plan (section 5.5, and Step 8) reserves whether this vendored authority stack stays in this repository at all, because Step 8 may re-point ai-maestro at the plugin bundle and make parts of it live again. TRDD-XZ9YG6EU is the card that records that reservation ("Dead in the bundle is not dead … decide after TRDD-TJ5EON8O and Step 8", with the box "B8 decided first for the vendored libraries" unchecked), but note what it actually asks: its subject is trimming dead EXPORTS inside the stack, and its own Done-when boxes order removals. Deleting the stack does not answer its question, it moots it. So the choice between "keep the stack for Step 8" and "delete it and close XZ9YG6EU with it" belongs to whoever decides B8, and that is the USER: it is a scope decision about ai-maestro coexistence, not a type-check chore. This card waits for that answer rather than making it.
+**What stops it is a decision, not a measurement.** The plan (section 5.5, and Step 8) reserves whether this vendored authority stack stays in this repository at all, because Step 8 may re-point ai-maestro at the plugin bundle and make parts of it live again. TRDD-XZ9YG6EU is the card that records that reservation ("Dead in the bundle is not dead … decide after TRDD-TJ5EON8O and Step 8", with the box "B8 decided first for the vendored libraries" unchecked), but note what it actually asks: its subject is trimming dead EXPORTS inside the stack, and its own Done-when boxes order removals. Deleting the stack does not answer its question, it moots most of it: deleting the stack would satisfy the vendored-libraries half of its removals and answer its box 3, but its box 4 (json-io.ts saveJsonSafe and restoreRawSnapshot) is LIVE code reached from trdd-store.ts, so that box survives the deletion and stays open either way, and its pillar-core half (the dozen dead exports listed in its body) is untouched by it. So the choice between "keep the stack for Step 8" and "delete it and close XZ9YG6EU with it" belongs to whoever decides B8, and that is the USER: plan section 5.5 says Step 8 keeps ai-maestro's server copy of lib/pillar running until a separate card removes it, so the answer re-points ANOTHER project's bundle, and a session working in this repository has no standing to decide it. This card waits for that answer rather than making it.
 
 **Cost of waiting, stated.** P09 sits on the plan's critical path: section 10 orders P01-P09 and holds the E17 Node-side cards until P09 lands, and section 11's end-to-end verification requires `npm run typecheck` to exit 0 with an empty baseline. Until B8 is answered, 27 baseline errors stay in the gate.
 
