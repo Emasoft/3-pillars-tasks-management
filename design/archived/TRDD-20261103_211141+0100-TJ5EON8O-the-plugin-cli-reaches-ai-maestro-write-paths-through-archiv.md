@@ -1,10 +1,10 @@
 ---
 trdd-id: TJ5EON8O
 title: the plugin CLI reaches ai-maestro write paths through archive under AID_AUTH
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-11-03T21:11:41+0100
-updated: 2026-11-09T11:19:45+0100
+updated: 2026-11-10T20:06:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: user
 task-type: refactor
@@ -34,6 +34,7 @@ implementation-commits: [a5cecdd, 8f7728d]
 - 2026-11-04T15:33:00+0100 — column → todo by user. decision recorded 2026-11-04; next src increment after the write-verb data-loss fix
 - 2026-11-04 CORRECTION — the line above says "column → todo by user"; the move was made by main-agent@3-pillars-tasks-management under the USER /goal of 2026-11-04 (a worker passed --approver user by mistake); the USER did not act.
 - 2026-11-09T11:04:38+0100 — column → testing. both Done-when boxes ticked on measured evidence; commit a5cecdd/8f7728d
+- 2026-11-10T20:06:40+0100 — COMPLETE by main-agent@3-pillars-tasks-management. verified: both done-when boxes ticked, fake-HOME test proves no plugin verb writes under ~/.aimaestro.
 
 ## Provenance
 
