@@ -99,7 +99,6 @@ What remains in every case: `~/.claude/3-pillars/` (the corpus registry `corpora
 
 MIT, see `LICENSE`. Third-party software bundled into `dist/` or installed at run time is listed, with its license, in `NOTICE`.
 
-
 ## Known issues
 
 - **Code-side cleanup in progress** — the installer and hooks still contain coexistence logic for the ai-maestro-janitor plugin (a rule-install gate, a presence test, a harness-detection skip). That logic is tracked for removal (TRDD-QOTJU5XU); until then, rule installation may be withheld when the janitor is also installed at user scope. The tools and the index are unaffected.
