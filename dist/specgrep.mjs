@@ -5349,7 +5349,14 @@ function parseEditFlags(argv) {
   let current = null;
   const field = (flag) => flag === "--at-line" ? "line" : flag === "--expect" ? "expect" : flag === "--replace" ? "replace" : null;
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--allow-empty-replace") {
+    if (argv[i] === "--") {
+      rest.push("--", ...argv.slice(i + 1));
+      break;
+    }
+    const eqAt = argv[i].startsWith("--") ? argv[i].indexOf("=") : -1;
+    const token = eqAt < 0 ? argv[i] : argv[i].slice(0, eqAt);
+    const inline = eqAt < 0 ? void 0 : argv[i].slice(eqAt + 1);
+    if (token === "--allow-empty-replace" && inline === void 0) {
       if (!current || current.replace === void 0) {
         const where = current ? ` \u2014 edit #${edits.length} has no --replace yet` : " \u2014 no edit has started yet (it must follow an edit's --replace)";
         throw new UsageError(
@@ -5362,7 +5369,7 @@ function parseEditFlags(argv) {
       current.allowEmptyReplace = true;
       continue;
     }
-    if (argv[i] === "--expect-blank") {
+    if (token === "--expect-blank" && inline === void 0) {
       if (!current || current.line === void 0) {
         const where = current ? ` \u2014 edit #${edits.length} has no --at-line yet` : " \u2014 no edit has started yet (it must follow an edit's --at-line)";
         throw new UsageError(
@@ -5378,7 +5385,7 @@ function parseEditFlags(argv) {
       current.expectBlank = true;
       continue;
     }
-    const key = field(argv[i]);
+    const key = field(token);
     if (!key) {
       rest.push(argv[i]);
       continue;
@@ -5390,8 +5397,9 @@ function parseEditFlags(argv) {
     if (key === "expect" && current.expectBlank) {
       throw new UsageError(expectBothMessage(edits.length));
     }
-    const value = argv[++i];
-    if (value === void 0) throw new UsageError(`${argv[i - 1]} needs a value`);
+    const raw = inline !== void 0 ? inline : argv[++i];
+    const value = raw === void 0 || inline === void 0 && raw === "--" ? void 0 : raw;
+    if (value === void 0) throw new UsageError(`${token} needs a value`);
     if (key === "line") {
       const n = Number(value);
       if (!Number.isInteger(n) || n < 1) {
@@ -5404,11 +5412,29 @@ function parseEditFlags(argv) {
   }
   return { edits, rest };
 }
-function takeFlag(list, name) {
+function optionsEnd(list) {
+  const i = list.indexOf("--");
+  return i < 0 ? list.length : i;
+}
+function takeSwitch(list, name) {
   const i = list.indexOf(name);
-  if (i < 0) return [void 0, list];
+  if (i < 0 || i >= optionsEnd(list)) return [false, list];
+  return [true, [...list.slice(0, i), ...list.slice(i + 1)]];
+}
+function takeFlag(list, name) {
+  const end = optionsEnd(list);
+  const at = [];
+  for (let i2 = 0; i2 < end; i2++) if (list[i2] === name || list[i2].startsWith(`${name}=`)) at.push(i2);
+  if (at.length === 0) return [void 0, list];
+  if (at.length > 1) throw new UsageError(`${name} given twice`);
+  const i = at[0];
+  if (list[i] !== name) {
+    const inline = list[i].slice(name.length + 1);
+    if (inline === "") throw new UsageError(`${name} needs a value`);
+    return [inline, [...list.slice(0, i), ...list.slice(i + 1)]];
+  }
   const value = list[i + 1];
-  if (value === void 0) throw new UsageError(`${name} needs a value`);
+  if (value === void 0 || value === "--") throw new UsageError(`${name} needs a value`);
   return [value, [...list.slice(0, i), ...list.slice(i + 2)]];
 }
 function noPrrdHint(missing, rule) {
@@ -5454,9 +5480,9 @@ async function runPillarCli(kind, argv) {
     [limitVal, rest] = takeFlag(rest, "--limit");
     let scopeVal;
     [scopeVal, rest] = takeFlag(rest, "--scope");
-    const porcelainIdx = rest.indexOf("--porcelain");
-    const porcelain = porcelainIdx !== -1;
-    if (porcelain) rest = [...rest.slice(0, porcelainIdx), ...rest.slice(porcelainIdx + 1)];
+    const porcelainSwitch = takeSwitch(rest, "--porcelain");
+    const porcelain = porcelainSwitch[0];
+    rest = porcelainSwitch[1];
     const found = designDirVal ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot();
     const designDir = path9.resolve(designDirVal ?? found.designDir);
     if (found.rule === "walk-up") {
@@ -5471,8 +5497,11 @@ async function runPillarCli(kind, argv) {
       throw new UsageError(`--limit takes a non-negative integer (0 = no limit), not ${JSON.stringify(limitVal)}`);
     }
     const { edits: rawEdits, rest: withUser } = parseEditFlags(rest);
-    const userAuthority = withUser.includes("--user");
-    const positional = withUser.filter((t) => t !== "--user");
+    const userSwitch = takeSwitch(withUser, "--user");
+    const userAuthority = userSwitch[0];
+    const marked = userSwitch[1];
+    const markerAt = optionsEnd(marked);
+    const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)];
     const cmd = positional[0] ?? "list";
     if (cmd !== "edit" && rawEdits.length > 0) {
       const present = [
@@ -5487,7 +5516,7 @@ async function runPillarCli(kind, argv) {
     const FIXED_ARITY = /* @__PURE__ */ new Map([["show", 1], ["edit", 1], ["list", 0], ["lint", 0], ["validate", 0], ["env", 0], ["init", 0]]);
     const arity = FIXED_ARITY.get(cmd);
     if (arity !== void 0) {
-      const extra = positional.slice(1).filter((t) => !t.startsWith("--")).slice(arity);
+      const extra = [...positional.slice(1, markerAt).filter((t) => !t.startsWith("--")), ...positional.slice(markerAt)].slice(arity);
       if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd}\`: ${extra.join(" ")} \u2014 see \`${tool} help\``);
     }
     if (scopeVal !== void 0 && cmd !== "init") throw new UsageError(`--scope applies only to \`init\` (got it on \`${cmd}\`)`);
@@ -5506,7 +5535,7 @@ async function runPillarCli(kind, argv) {
           2
         );
       }
-      const unknownInit = positional.find((t) => t.startsWith("--"));
+      const unknownInit = positional.slice(0, markerAt).find((t) => t.startsWith("--"));
       if (unknownInit) throw new UsageError(`unknown option ${unknownInit} \u2014 see \`${tool} help\``);
       const home = os3.homedir();
       let initDesignDir;
@@ -5545,7 +5574,7 @@ async function runPillarCli(kind, argv) {
       console.log(`corpus_rule=${found.rule}`);
       return process.exit(0);
     }
-    const unknown = positional.find((t) => t.startsWith("--"));
+    const unknown = positional.slice(0, markerAt).find((t) => t.startsWith("--"));
     if (unknown) throw new UsageError(`unknown option ${unknown} \u2014 see \`${tool} help\``);
     if (found.rule === "not-found" && !fs8.existsSync(root)) {
       console.error(`${tool}: no design/ found from ${process.cwd()} up to git toplevel ${found.boundary}`);

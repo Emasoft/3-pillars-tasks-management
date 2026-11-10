@@ -88,13 +88,25 @@ export function parseEditFlags(argv: string[]): { edits: ParsedEdit[]; rest: str
     flag === '--at-line' ? 'line' : flag === '--expect' ? 'expect' : flag === '--replace' ? 'replace' : null
 
   for (let i = 0; i < argv.length; i++) {
+    // POSIX END OF OPTIONS (TRDD-5XA4KO31): the marker is COPIED into the rest along with everything after it,
+    // so the caller's own positional parse sees exactly where the caller put it, and a marker inside a value
+    // slot is still a value. Nothing after it is read as an edit flag here.
+    if (argv[i] === "--") {
+      rest.push("--", ...argv.slice(i + 1))
+      break
+    }
+    // `--at-line=3` is `--at-line 3` (TRDD-5XA4KO31). Only the three VALUE fields take the `=` form, so
+    // `--expect-blank=1` is not a switch: it falls through to the rest and is refused there as an unknown token.
+    const eqAt = argv[i].startsWith("--") ? argv[i].indexOf("=") : -1
+    const token = eqAt < 0 ? argv[i] : argv[i].slice(0, eqAt)
+    const inline = eqAt < 0 ? undefined : argv[i].slice(eqAt + 1)
     // `--allow-empty-replace` is VALUELESS and binds to the edit whose `--replace` it follows
     // (TRDD-T27443EX): a batch where edit 1 opts in must not let edit 2 write an empty
     // replacement too. It is legal ONLY after that edit's `--replace`; it never opens an edit
     // and never consumes the next token. Why strict: binding by bare position let a misplaced
     // flag (before `--at-line`, or at the start of a later edit) open a phantom edit or opt the
     // WRONG edit in, so a failed `$(...)` in edit 1 could still write empty.
-    if (argv[i] === '--allow-empty-replace') {
+    if (token === "--allow-empty-replace" && inline === undefined) {
       if (!current || current.replace === undefined) {
         // The suffix says WHICH misplacement it was; the bare prefix left a batch author guessing
         // which of several edits the flag was attached to (TRDD-CFNN5M55).
@@ -123,7 +135,7 @@ export function parseEditFlags(argv: string[]): { edits: ParsedEdit[]; rest: str
     // being assembled, and it is legal only AFTER that edit's `--at-line` — a flag
     // before any edit has started would attach to nothing, and one after a finished
     // edit would attach to the wrong one.
-    if (argv[i] === '--expect-blank') {
+    if (token === '--expect-blank' && inline === undefined) {
       if (!current || current.line === undefined) {
         const where = current
           ? ` — edit #${edits.length} has no --at-line yet`
@@ -148,7 +160,7 @@ export function parseEditFlags(argv: string[]): { edits: ParsedEdit[]; rest: str
       current.expectBlank = true
       continue
     }
-    const key = field(argv[i])
+    const key = field(token)
     if (!key) {
       rest.push(argv[i])
       continue
@@ -170,8 +182,12 @@ export function parseEditFlags(argv: string[]): { edits: ParsedEdit[]; rest: str
     if (key === 'expect' && current.expectBlank) {
       throw new UsageError(expectBothMessage(edits.length))
     }
-    const value = argv[++i]
-    if (value === undefined) throw new UsageError(`${argv[i - 1]} needs a value`)
+    // A marker as the space-form value is a MISSING value, never the literal '--' in the document; an empty
+    // value is still legal here (--allow-empty-replace exists for exactly that), while `--replace=` — the POSIX
+    // twin with nothing after the `=` — is a truncated flag, so it takes the missing-value path (TRDD-5XA4KO31).
+    const raw = inline !== undefined ? inline : argv[++i]
+    const value = raw === undefined || (inline === undefined && raw === '--') ? undefined : raw
+    if (value === undefined) throw new UsageError(`${token} needs a value`)
     if (key === 'line') {
       const n = Number(value)
       if (!Number.isInteger(n) || n < 1) {
@@ -196,20 +212,52 @@ export type ParsedEdit = Partial<LineEdit> & { allowEmptyReplace?: boolean }
 export class UsageError extends Error {}
 
 /**
- * Pull `--name <value>` out of the list.
+ * POSIX END OF OPTIONS (`--`, TRDD-5XA4KO31) — the ONE predicate for this core, as trddgrep keeps its own.
+ * The first marker ends option parsing: every token after it is a POSITIONAL, even one spelled `-x` or
+ * `--foo`, a second marker included. It is never a flag and never a flag's value.
+ */
+function optionsEnd(list: readonly string[]): number {
+  const i = list.indexOf("--")
+  return i < 0 ? list.length : i
+}
+
+/** Strip the first VALUELESS `--name` BEFORE the marker; one after it is a positional. */
+function takeSwitch(list: string[], name: string): [boolean, string[]] {
+  const i = list.indexOf(name)
+  if (i < 0 || i >= optionsEnd(list)) return [false, list]
+  return [true, [...list.slice(0, i), ...list.slice(i + 1)]]
+}
+
+/**
+ * Pull `--name <value>` — or its POSIX twin `--name=<value>` — out of the list BEFORE the end-of-options
+ * marker. The two spellings are ONE branch (TRDD-5XA4KO31), so a flag can never be honoured in one form
+ * and silently dropped in the other.
  *
  * A MISSING value is a UsageError, never `''`. The old `?? ''` failed OPEN in both
  * callers and neither failure was visible: `Number('') === 0`, and `0` is `--limit`'s
  * documented "no limit" sentinel, so a truncated `--limit` UNCAPPED the output the cap
  * exists to bound (measured: 60 of 60 records instead of the 50-row cap). `path.resolve('')`
  * is the cwd, so a valueless `--design-dir` silently pointed the tool at `<cwd>` instead of
- * `<cwd>/design` and then blamed the working directory in its diagnostic.
+ * `<cwd>/design` and then blamed the working directory in its diagnostic. `--limit=` is that same
+ * truncation, so an EMPTY `=` value takes this path too, never the empty string; and the marker is
+ * never consumed as a value.
  */
 function takeFlag(list: string[], name: string): [string | undefined, string[]] {
-  const i = list.indexOf(name)
-  if (i < 0) return [undefined, list]
+  const end = optionsEnd(list)
+  const at: number[] = []
+  for (let i = 0; i < end; i++) if (list[i] === name || list[i].startsWith(`${name}=`)) at.push(i)
+  if (at.length === 0) return [undefined, list]
+  // A REPEAT is a could-not-run, never a silent last-wins: both spellings are ONE flag, so `--limit 5 --limit=6`
+  // is the same flag given twice (TRDD-5XA4KO31).
+  if (at.length > 1) throw new UsageError(`${name} given twice`)
+  const i = at[0]
+  if (list[i] !== name) {
+    const inline = list[i].slice(name.length + 1)
+    if (inline === "") throw new UsageError(`${name} needs a value`)
+    return [inline, [...list.slice(0, i), ...list.slice(i + 1)]]
+  }
   const value = list[i + 1]
-  if (value === undefined) throw new UsageError(`${name} needs a value`)
+  if (value === undefined || value === "--") throw new UsageError(`${name} needs a value`)
   return [value, [...list.slice(0, i), ...list.slice(i + 2)]]
 }
 
@@ -295,14 +343,15 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     let scopeVal: string | undefined
     ;[scopeVal, rest] = takeFlag(rest, '--scope')
 
-    // `--porcelain` is a VALUELESS flag, so it cannot go through `takeFlag` (which would
+    // `--porcelain` is VALUELESS, so it cannot go through `takeFlag` (which would
     // eat the next token as its value — the exact truncated-flag bug takeFlag's own
     // comment records). One record per line, TAB-separated, path FIRST, no prose — the
     // machine-readable mode library consumers parse instead of the ranked human output
-    // (TRDD-IPSNDKGM; AMOA's F1/F3 declined migrating until this existed).
-    const porcelainIdx = rest.indexOf('--porcelain')
-    const porcelain = porcelainIdx !== -1
-    if (porcelain) rest = [...rest.slice(0, porcelainIdx), ...rest.slice(porcelainIdx + 1)]
+    // (TRDD-IPSNDKGM; AMOA's F1/F3 declined migrating until this existed). `takeSwitch` stops at
+    // the end-of-options marker, so a `--porcelain` typed after `--` stays a positional (TRDD-5XA4KO31).
+    const porcelainSwitch = takeSwitch(rest, '--porcelain')
+    const porcelain = porcelainSwitch[0]
+    rest = porcelainSwitch[1]
 
     // WHY walk-up (TRDD-7KY62GNB Step 1): run from a subdirectory the tool used to look at
     // <cwd>/design only and report a missing corpus; findDesignRoot stops at the git toplevel.
@@ -325,9 +374,17 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // `--user` is VALUELESS and is stripped before the unknown-option check, so it cannot
     // be folded into a search pattern. It asserts "a human is at the keyboard", which is
     // the only thing that may add a GOLDEN rule — the offline equivalent of the
-    // `$AID_AUTH` resolution `prrd-edit.py` performs against the server.
-    const userAuthority = withUser.includes('--user')
-    const positional = withUser.filter((t) => t !== '--user')
+    // `$AID_AUTH` resolution `prrd-edit.py` performs against the server. Read BEFORE the marker
+    // only: after it, `--user` is a positional and is searched like any other word.
+    const userSwitch = takeSwitch(withUser, '--user')
+    const userAuthority = userSwitch[0]
+    // POSIX END OF OPTIONS (TRDD-5XA4KO31): split ONCE here, where `cmd` and the positionals are bound, so no
+    // verb re-implements the rule. The FIRST marker is dropped and every token after it is a positional, even
+    // one spelled `--foo` or `-x`; a SECOND marker is an ordinary positional. `markerAt` is the boundary the
+    // scans below test against: an index BELOW it is in flag position, at or above it is a positional.
+    const marked = userSwitch[1]
+    const markerAt = optionsEnd(marked)
+    const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)]
     const cmd = positional[0] ?? 'list'
     // WHY (TRDD-CFNN5M55): silently ignoring a consumed write flag on a read verb hid typos such as
     // `prrdgrep show S7 --replace x` (exit 0, nothing written, nothing said). The parser has already
@@ -355,7 +412,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     const FIXED_ARITY = new Map([['show', 1], ['edit', 1], ['list', 0], ['lint', 0], ['validate', 0], ['env', 0], ['init', 0]])
     const arity = FIXED_ARITY.get(cmd)
     if (arity !== undefined) {
-      const extra = positional.slice(1).filter((t) => !t.startsWith('--')).slice(arity)
+      // Positionals in command order, whichever side of the end marker they sit on: a pre-marker `--` token is
+      // still an unknown option (refused below), but a POST-marker one is a positional and counts here (TRDD-5XA4KO31).
+      const extra = [...positional.slice(1, markerAt).filter((t) => !t.startsWith('--')), ...positional.slice(markerAt)].slice(arity)
       if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd}\`: ${extra.join(' ')} — see \`${tool} help\``)
     }
     // `--scope` names WHICH corpus init creates (TRDD-H4MWHRP0). On any other verb it would be silently
@@ -391,7 +450,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
           2,
         )
       }
-      const unknownInit = positional.find((t) => t.startsWith('--'))
+      // Before the end marker only: after it a `--foo` token is a positional (TRDD-5XA4KO31).
+      const unknownInit = positional.slice(0, markerAt).find((t) => t.startsWith('--'))
       if (unknownInit) throw new UsageError(`unknown option ${unknownInit} — see \`${tool} help\``)
       // WHY one home read here and handed to both userDesignRoot and initPrrdScope (TRDD-H4MWHRP0 review of
       // 60f5500): each reading os.homedir() on its own could compare a root of one home with the DD6 root of another.
@@ -448,9 +508,11 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // branch below would otherwise fold it into the SEARCH PATTERN and report exit 1,
     // "no record matches". That is the forbidden collapse, in the direction that lies to a
     // caller: measured, `prrdgrep G1.1 --limt 5` answered "no PRRD record matches
+    // caller: measured, `prrdgrep G1.1 --limt 5` answered "no PRRD record matches
     // \"G1.1 --limt 5\"" with exit 1, telling a gate that rule G1.1 does not exist because
-    // the gate's own flag had a typo in it.
-    const unknown = positional.find((t) => t.startsWith('--'))
+    // the gate's own flag had a typo in it. Before the end marker only: a token after `--` is the
+    // search word the caller meant, never a flag (TRDD-5XA4KO31).
+    const unknown = positional.slice(0, markerAt).find((t) => t.startsWith('--'))
     if (unknown) throw new UsageError(`unknown option ${unknown} — see \`${tool} help\``)
 
     // Throws with the kind's own label on an absent or unreadable root. This is what

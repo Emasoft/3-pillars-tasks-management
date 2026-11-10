@@ -99,21 +99,66 @@ if (rawArgv.length === 1 && rawArgv[0] === '--version') {
   console.log(versionLine())
   process.exit(0)
 }
-const noIndex = rawArgv.includes('--no-index')
-let rest = rawArgv.filter((a) => a !== '--no-index')
+/**
+ * POSIX END OF OPTIONS (`--`, TRDD-5XA4KO31): the first `--` ends option parsing, so every token after it is a
+ * POSITIONAL — even one spelled `-x` or `--foo`, a second `--` included — and it is never a flag and never a
+ * flag's value. ONE predicate serves every scan below: takeFlag and takeSwitch read only what comes before
+ * the marker, the verb parsers drop it and push what follows, and the unknown-option scans stop at it.
+ */
+function optionsEnd(list) {
+  const i = list.indexOf("--")
+  return i < 0 ? list.length : i
+}
 
-/** Take `--name <value>` out of the list; returns the value (or undefined) and the rest. */
-function takeFlag(list, name) {
+/** Strip the first VALUELESS `--name` BEFORE the end marker; a `--name` after it is a positional. */
+function takeSwitch(list, name) {
   const i = list.indexOf(name)
-  if (i < 0) return [undefined, list]
-  // A MISSING value is a could-not-run, not ''. "Each consumer validates its own value"
-  // was the theory; measured, none of them can: `Number('') === 0` and `0` is `--limit`'s
-  // documented "no limit", so a truncated `--limit` UNCAPPED the output the cap exists to
-  // bound (129 lines vs the 112-line cap), and `path.resolve('')` is the cwd, so a
-  // valueless `--design-dir` silently retargets the corpus and then blames the working
-  // directory in its diagnostic.
+  if (i < 0 || i >= optionsEnd(list)) return [false, list]
+  return [true, [...list.slice(0, i), ...list.slice(i + 1)]]
+}
+
+// A marker IN FRONT of the line is legal POSIX too (`trddgrep -- show <id>`): every token after it is a
+// positional, the verb included. Re-anchored behind that verb so ONE rule serves both spellings.
+const argLine = rawArgv[0] === "--" ? (rawArgv.length > 1 ? [rawArgv[1], "--", ...rawArgv.slice(2)] : []) : rawArgv
+
+const noIndexSwitch = takeSwitch(argLine, "--no-index")
+const noIndex = noIndexSwitch[0]
+let rest = noIndexSwitch[1]
+
+/**
+ * Take `--name <value>` or its POSIX twin `--name=<value>` out of the list before the end marker; returns the
+ * value (or undefined) and the rest. The two spellings are ONE branch (TRDD-5XA4KO31), so a flag can never be
+ * honoured in one form and silently dropped in the other, and a repeat through either form is "given twice".
+ *
+ * A MISSING value is a could-not-run, not ''. "Each consumer validates its own value" was the theory;
+ * measured, none of them can: `Number('') === 0` and `0` is `--limit`'s documented "no limit", so a
+ * truncated `--limit` UNCAPPED the output the cap exists to bound (129 lines vs the 112-line cap), and
+ * `path.resolve('')` is the cwd, so a valueless `--design-dir` silently retargets the corpus and then
+ * blames the working directory in its diagnostic. `--limit=` is the same truncation, so an EMPTY value takes
+ * this path too, never the empty string. The end marker is never consumed as a value.
+ */
+function takeFlag(list, name) {
+  const end = optionsEnd(list)
+  const at = []
+  for (let i = 0; i < end; i++) if (list[i] === name || list[i].startsWith(`${name}=`)) at.push(i)
+  if (at.length === 0) return [undefined, list]
+  // A REPEAT is a could-not-run, never a silent last-wins: the two spellings are one flag, so
+  // `--limit 5 --limit=6` is the same flag given twice (TRDD-5XA4KO31).
+  if (at.length > 1) {
+    console.error(`trddgrep: ${name} given twice`)
+    process.exit(2)
+  }
+  const i = at[0]
+  if (list[i] !== name) {
+    const fromEq = list[i].slice(name.length + 1)
+    if (fromEq === "") {
+      console.error(`trddgrep: ${name} needs a value`)
+      process.exit(2)
+    }
+    return [fromEq, [...list.slice(0, i), ...list.slice(i + 1)]]
+  }
   const value = list[i + 1]
-  if (value === undefined) {
+  if (value === undefined || value === "--") {
     console.error(`trddgrep: ${name} needs a value`)
     process.exit(2)
   }
@@ -153,17 +198,32 @@ function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, 
     console.error(`trddgrep: ${msg} — usage: ${usage}`)
     process.exit(2)
   }
+  // POSIX end of options (TRDD-5XA4KO31): the first marker drops out and every token after it is a
+  // POSITIONAL, even one spelled `-x` or `--foo` — a second marker included. The COUNT checks below still run,
+  // so `show -- a b` is still a refusal.
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]
-    if (switches.includes(t)) {
-      sw.add(t)
-    } else if (valued.includes(t)) {
-      const v = tokens[i + 1]
-      if (v === undefined || own.has(v)) fail(`${t} needs a value`)
-      if (t in values) fail(`${t} given twice on \`${verb}\``)
-      values[t] = v
-      i++
-    } else if (strictFlags && t.startsWith('--')) {
+    if (t === "--") {
+      pos.push(...tokens.slice(i + 1))
+      break
+    }
+    // `--opt=value` is `--opt value` for a VALUED flag (TRDD-5XA4KO31). The canonical name keys `values`, so
+    // both spellings are ONE flag: a repeat through either form is still "given twice". Only a valued flag takes
+    // the `=` form, so `--strict=1` and `--nope=1` both fall through and are refused naming the WHOLE token.
+    const eqAt = t.startsWith("--") ? t.indexOf("=") : -1
+    const name = eqAt < 0 ? t : t.slice(0, eqAt)
+    if (switches.includes(name) && eqAt < 0) {
+      sw.add(name)
+    } else if (valued.includes(name)) {
+      const inline = eqAt < 0 ? undefined : t.slice(eqAt + 1)
+      const v = inline ?? tokens[i + 1]
+      // A marker, a missing token and an EMPTY `=` value are a MISSING value; an empty SPACE-form value stays
+      // legal (a free-text field may be cleared with one), and `--limit=` can never mean the 0 that uncaps output.
+      if (v === undefined || v === '--' || inline === '' || own.has(v)) fail(`${name} needs a value`)
+      if (name in values) fail(`${name} given twice on \`${verb}\``)
+      values[name] = v
+      if (eqAt < 0) i++
+    } else if (strictFlags && t.startsWith("--")) {
       fail(`unrecognised option ${t} on \`${verb}\``)
     } else {
       pos.push(t)
@@ -190,17 +250,17 @@ let designDirVal, limitVal, columnVal, minSeverityVal, ruleVal
 // next token as its value). Machine-readable mode for `show` and the default search:
 // one record per line, TAB-separated, path FIRST (TRDD-IPSNDKGM — the mode library
 // consumers parse instead of the ranked human output).
-const porcelainIdx = rest.indexOf('--porcelain')
-const porcelain = porcelainIdx !== -1
-if (porcelain) rest = [...rest.slice(0, porcelainIdx), ...rest.slice(porcelainIdx + 1)]
+const porcelainSwitch = takeSwitch(rest, '--porcelain')
+const porcelain = porcelainSwitch[0]
+rest = porcelainSwitch[1]
 
 // `--json` — valueless, stripped like `--porcelain` for the same reason. `show <id> --json` prints the whole card as ONE
 // JSON object, a frozen machine contract the janitor consumes (TRDD-E5TV4T47). Every other verb refuses it below, and so
 // does `show` combined with `--porcelain` or a body-scope flag: picking one of two output modes silently answers a
 // question the caller did not ask.
-const jsonIdx = rest.indexOf('--json')
-const json = jsonIdx !== -1
-if (json) rest = [...rest.slice(0, jsonIdx), ...rest.slice(jsonIdx + 1)]
+const jsonSwitch = takeSwitch(rest, '--json')
+const json = jsonSwitch[0]
+rest = jsonSwitch[1]
 
 // `--design-body` / `--no-design-body` — which HALF of a card's body this run reads.
 //
@@ -216,17 +276,19 @@ if (json) rest = [...rest.slice(0, jsonIdx), ...rest.slice(jsonIdx + 1)]
 // sees them, and a flag whose acceptance depends on the order two filters run in is the
 // index-arithmetic hazard `takeFlag`'s own comment records.
 const DESIGN_DIVIDER = '<!-- @trdd:design-body -->'
-const designBodyIdx = rest.indexOf('--design-body')
-const noDesignBodyIdx = rest.indexOf('--no-design-body')
+const designBodySwitch = takeSwitch(rest, '--design-body')
+const noDesignBodySwitch = takeSwitch(designBodySwitch[1], '--no-design-body')
+const designBodyFlag = designBodySwitch[0]
+const noDesignBodyFlag = noDesignBodySwitch[0]
 // BOTH is a could-not-run, never a silent pick. They ask opposite questions, so choosing
 // one would answer a question the caller did not ask — with an exit code that looks like
 // a verdict (the `--min-severity` defect this file already carries the scar of).
-if (designBodyIdx !== -1 && noDesignBodyIdx !== -1) {
+if (designBodyFlag && noDesignBodyFlag) {
   console.error('trddgrep: --design-body and --no-design-body are mutually exclusive — pass one')
   process.exit(2)
 }
-const bodyScope = designBodyIdx !== -1 ? 'design' : noDesignBodyIdx !== -1 ? 'original' : 'all'
-rest = rest.filter((t) => t !== '--design-body' && t !== '--no-design-body')
+const bodyScope = designBodyFlag ? 'design' : noDesignBodyFlag ? 'original' : 'all'
+rest = noDesignBodySwitch[1]
 
 /**
  * The half of `body` this run is asking about — or `null` for "this card has none".
@@ -266,6 +328,10 @@ if (found.rule === 'local-walk-up') {
   console.error(`trddgrep: corpus ${designDir} (found by walk-up from ${process.cwd()}, bounded at ${found.boundary})`)
 }
 const argv = rest
+// What the per-LEVEL scans below may examine: everything BEFORE the end marker. A token after it is a positional
+// (`show -- --foo` names a card, it does not pass a flag), so it is never refused as an unknown option and never
+// read as a switch (TRDD-5XA4KO31).
+const argvOptions = argv.slice(0, optionsEnd(argv))
 const cmd = argv[0] ?? 'board'
 // No `arg = argv[1]`: each verb reads its positionals through parseVerbArgs (TRDD-WADR21A3).
 
@@ -353,7 +419,7 @@ if (MUTATING_VERB_USAGE.has(cmd) && (argv[1] === '--help' || argv[1] === '-h')) 
   process.exit(0)
 }
 if (!STRICT_PARSE_VERBS.has(cmd)) {
-  const unknownFlag = argv.find((t) => t.startsWith('--') && !KNOWN_FLAGS.has(t))
+  const unknownFlag = argvOptions.find((t) => t.startsWith('--') && !KNOWN_FLAGS.has(t))
   if (unknownFlag) {
     console.error(`trddgrep: could not run — unknown option ${unknownFlag} — see \`trddgrep help\``)
     process.exit(2)
@@ -533,7 +599,7 @@ if (cmd !== 'env' && found.rule === 'local-scope') {
 }
 // WHY refuse writes (TRDD-18X03E6N): a realpath-only LOCAL start (boundary null) resolves no real
 // corpus; a write must never land at <symlink>/design or anywhere else from there.
-if (found.rule === 'local-scope' && found.boundary === null && (STRICT_PARSE_VERBS.has(cmd) || cmd === 'fix' || (cmd === 'index-verify' && argv.includes('--repair')))) {
+if (found.rule === 'local-scope' && found.boundary === null && (STRICT_PARSE_VERBS.has(cmd) || cmd === 'fix' || (cmd === 'index-verify' && argvOptions.includes('--repair')))) {
   process.exit(2)
 }
 if (cmd !== 'env') assertDesignDir(designDir)
@@ -1372,7 +1438,7 @@ switch (cmd) {
       )
       process.exit(2)
     }
-    const strict = argv.includes('--strict')
+    const strict = argvOptions.includes('--strict')
     // The exit code answers "did what was ASKED FOR turn up anything", not "is the whole
     // corpus clean" — `--min-severity error` with zero errors present exits 0, same as a
     // clean corpus, because from that query's point of view nothing was found. Recomputed
@@ -1428,9 +1494,9 @@ switch (cmd) {
   // ALREADY-TESTED self-heal do the work. A second "is this healable?" decision is exactly
   // what drifted apart once before and cost a healthy index (see NEVER_HEALED).
   case 'index-verify': {
-    const all = argv.includes('--all')
-    const repair = argv.includes('--repair')
-    const takeOver = argv.includes('--take-over-foreign')
+    const all = argvOptions.includes('--all')
+    const repair = argvOptions.includes('--repair')
+    const takeOver = argvOptions.includes('--take-over-foreign')
     if (takeOver && !repair) {
       console.error('trddgrep: usage: index-verify --repair --take-over-foreign (--take-over-foreign is only valid together with --repair)')
       process.exit(2)
@@ -1668,16 +1734,13 @@ switch (cmd) {
     const { parseTrddFile } = await import('../lib/trdd-store.ts')
 
     let list = argv.slice(1)
+    // ONE flag reader for the whole CLI (TRDD-5XA4KO31): `--title X` and `--title=X` are the same flag here
+    // because they are read by the same `takeFlag`, and it stops at the end-of-options marker, so `--` makes the
+    // rest positional and the stray-token refusal below names it.
     const take = (name) => {
-      const i = list.indexOf(name)
-      if (i < 0) return undefined
-      const v = list[i + 1]
-      if (v === undefined) {
-        console.error(`trddgrep: ${name} needs a value`)
-        process.exit(2)
-      }
-      list = [...list.slice(0, i), ...list.slice(i + 2)]
-      return v
+      const [value, next] = takeFlag(list, name)
+      if (value !== undefined) list = next
+      return value
     }
     const title = take('--title')
     const taskType = take('--task-type')
@@ -2406,12 +2469,14 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
     // It used to be filtered out of the phrase without a word: `alpha --strict beta` answered as if --strict were
     // never typed, and `--strict alpha` searched /--strict alpha/i. Same words, same exit as prrdgrep's refusal
     // (lib/pillar/cli.ts), so the three tools answer one mistake one way. `cmd` is checked too: it is argv[0].
-    const strayFlag = argv.find((t) => t.startsWith('--'))
+    // Only what comes BEFORE the end marker can be a flag; a post-marker token is a search word, even one spelled
+    // `--foo` (TRDD-5XA4KO31), and the marker itself is never part of the phrase.
+    const strayFlag = argvOptions.find((t) => t.startsWith('--'))
     if (strayFlag) {
       console.error(`trddgrep: could not run — unknown option ${strayFlag} — see \`trddgrep help\``)
       process.exit(2)
     }
-    const pattern = argv.join(' ')
+    const pattern = [...argv.slice(0, optionsEnd(argv)), ...argv.slice(optionsEnd(argv) + 1)].join(' ')
     // An invalid regex is the CALLER's pattern at fault, so it is named as that (TRDD-D70AP7A0, review of a2a0007).
     // It already exited 2 through the uncaughtException handler, but as a bare "Invalid regular expression", which
     // reads like an internal fault; this says which input to fix, on one line, exit 2, never a stack trace.

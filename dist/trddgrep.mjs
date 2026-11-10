@@ -9652,7 +9652,14 @@ function parseEditFlags(argv2) {
   let current = null;
   const field = (flag) => flag === "--at-line" ? "line" : flag === "--expect" ? "expect" : flag === "--replace" ? "replace" : null;
   for (let i = 0; i < argv2.length; i++) {
-    if (argv2[i] === "--allow-empty-replace") {
+    if (argv2[i] === "--") {
+      rest2.push("--", ...argv2.slice(i + 1));
+      break;
+    }
+    const eqAt = argv2[i].startsWith("--") ? argv2[i].indexOf("=") : -1;
+    const token = eqAt < 0 ? argv2[i] : argv2[i].slice(0, eqAt);
+    const inline = eqAt < 0 ? void 0 : argv2[i].slice(eqAt + 1);
+    if (token === "--allow-empty-replace" && inline === void 0) {
       if (!current || current.replace === void 0) {
         const where = current ? ` \u2014 edit #${edits.length} has no --replace yet` : " \u2014 no edit has started yet (it must follow an edit's --replace)";
         throw new UsageError(
@@ -9665,7 +9672,7 @@ function parseEditFlags(argv2) {
       current.allowEmptyReplace = true;
       continue;
     }
-    if (argv2[i] === "--expect-blank") {
+    if (token === "--expect-blank" && inline === void 0) {
       if (!current || current.line === void 0) {
         const where = current ? ` \u2014 edit #${edits.length} has no --at-line yet` : " \u2014 no edit has started yet (it must follow an edit's --at-line)";
         throw new UsageError(
@@ -9681,7 +9688,7 @@ function parseEditFlags(argv2) {
       current.expectBlank = true;
       continue;
     }
-    const key = field(argv2[i]);
+    const key = field(token);
     if (!key) {
       rest2.push(argv2[i]);
       continue;
@@ -9693,8 +9700,9 @@ function parseEditFlags(argv2) {
     if (key === "expect" && current.expectBlank) {
       throw new UsageError(expectBothMessage(edits.length));
     }
-    const value = argv2[++i];
-    if (value === void 0) throw new UsageError(`${argv2[i - 1]} needs a value`);
+    const raw = inline !== void 0 ? inline : argv2[++i];
+    const value = raw === void 0 || inline === void 0 && raw === "--" ? void 0 : raw;
+    if (value === void 0) throw new UsageError(`${token} needs a value`);
     if (key === "line") {
       const n = Number(value);
       if (!Number.isInteger(n) || n < 1) {
@@ -9707,11 +9715,29 @@ function parseEditFlags(argv2) {
   }
   return { edits, rest: rest2 };
 }
-function takeFlag(list, name) {
+function optionsEnd(list) {
+  const i = list.indexOf("--");
+  return i < 0 ? list.length : i;
+}
+function takeSwitch(list, name) {
   const i = list.indexOf(name);
-  if (i < 0) return [void 0, list];
+  if (i < 0 || i >= optionsEnd(list)) return [false, list];
+  return [true, [...list.slice(0, i), ...list.slice(i + 1)]];
+}
+function takeFlag(list, name) {
+  const end = optionsEnd(list);
+  const at2 = [];
+  for (let i2 = 0; i2 < end; i2++) if (list[i2] === name || list[i2].startsWith(`${name}=`)) at2.push(i2);
+  if (at2.length === 0) return [void 0, list];
+  if (at2.length > 1) throw new UsageError(`${name} given twice`);
+  const i = at2[0];
+  if (list[i] !== name) {
+    const inline = list[i].slice(name.length + 1);
+    if (inline === "") throw new UsageError(`${name} needs a value`);
+    return [inline, [...list.slice(0, i), ...list.slice(i + 1)]];
+  }
   const value = list[i + 1];
-  if (value === void 0) throw new UsageError(`${name} needs a value`);
+  if (value === void 0 || value === "--") throw new UsageError(`${name} needs a value`);
   return [value, [...list.slice(0, i), ...list.slice(i + 2)]];
 }
 function noPrrdHint(missing, rule) {
@@ -9757,9 +9783,9 @@ async function runPillarCli(kind, argv2) {
     [limitVal2, rest2] = takeFlag(rest2, "--limit");
     let scopeVal;
     [scopeVal, rest2] = takeFlag(rest2, "--scope");
-    const porcelainIdx2 = rest2.indexOf("--porcelain");
-    const porcelain2 = porcelainIdx2 !== -1;
-    if (porcelain2) rest2 = [...rest2.slice(0, porcelainIdx2), ...rest2.slice(porcelainIdx2 + 1)];
+    const porcelainSwitch2 = takeSwitch(rest2, "--porcelain");
+    const porcelain2 = porcelainSwitch2[0];
+    rest2 = porcelainSwitch2[1];
     const found2 = designDirVal2 ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot();
     const designDir2 = path17.resolve(designDirVal2 ?? found2.designDir);
     if (found2.rule === "walk-up") {
@@ -9774,8 +9800,11 @@ async function runPillarCli(kind, argv2) {
       throw new UsageError(`--limit takes a non-negative integer (0 = no limit), not ${JSON.stringify(limitVal2)}`);
     }
     const { edits: rawEdits, rest: withUser } = parseEditFlags(rest2);
-    const userAuthority = withUser.includes("--user");
-    const positional = withUser.filter((t) => t !== "--user");
+    const userSwitch = takeSwitch(withUser, "--user");
+    const userAuthority = userSwitch[0];
+    const marked = userSwitch[1];
+    const markerAt = optionsEnd(marked);
+    const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)];
     const cmd2 = positional[0] ?? "list";
     if (cmd2 !== "edit" && rawEdits.length > 0) {
       const present = [
@@ -9790,7 +9819,7 @@ async function runPillarCli(kind, argv2) {
     const FIXED_ARITY = /* @__PURE__ */ new Map([["show", 1], ["edit", 1], ["list", 0], ["lint", 0], ["validate", 0], ["env", 0], ["init", 0]]);
     const arity = FIXED_ARITY.get(cmd2);
     if (arity !== void 0) {
-      const extra = positional.slice(1).filter((t) => !t.startsWith("--")).slice(arity);
+      const extra = [...positional.slice(1, markerAt).filter((t) => !t.startsWith("--")), ...positional.slice(markerAt)].slice(arity);
       if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd2}\`: ${extra.join(" ")} \u2014 see \`${tool} help\``);
     }
     if (scopeVal !== void 0 && cmd2 !== "init") throw new UsageError(`--scope applies only to \`init\` (got it on \`${cmd2}\`)`);
@@ -9809,7 +9838,7 @@ async function runPillarCli(kind, argv2) {
           2
         );
       }
-      const unknownInit = positional.find((t) => t.startsWith("--"));
+      const unknownInit = positional.slice(0, markerAt).find((t) => t.startsWith("--"));
       if (unknownInit) throw new UsageError(`unknown option ${unknownInit} \u2014 see \`${tool} help\``);
       const home = os6.homedir();
       let initDesignDir;
@@ -9848,7 +9877,7 @@ async function runPillarCli(kind, argv2) {
       console.log(`corpus_rule=${found2.rule}`);
       return process.exit(0);
     }
-    const unknown = positional.find((t) => t.startsWith("--"));
+    const unknown = positional.slice(0, markerAt).find((t) => t.startsWith("--"));
     if (unknown) throw new UsageError(`unknown option ${unknown} \u2014 see \`${tool} help\``);
     if (found2.rule === "not-found" && !fs16.existsSync(root)) {
       console.error(`${tool}: no design/ found from ${process.cwd()} up to git toplevel ${found2.boundary}`);
@@ -10650,13 +10679,39 @@ if (rawArgv.length === 1 && rawArgv[0] === "--version") {
   console.log(versionLine2());
   process2.exit(0);
 }
-var noIndex = rawArgv.includes("--no-index");
-var rest = rawArgv.filter((a) => a !== "--no-index");
-function takeFlag2(list, name) {
+function optionsEnd2(list) {
+  const i = list.indexOf("--");
+  return i < 0 ? list.length : i;
+}
+function takeSwitch2(list, name) {
   const i = list.indexOf(name);
-  if (i < 0) return [void 0, list];
+  if (i < 0 || i >= optionsEnd2(list)) return [false, list];
+  return [true, [...list.slice(0, i), ...list.slice(i + 1)]];
+}
+var argLine = rawArgv[0] === "--" ? rawArgv.length > 1 ? [rawArgv[1], "--", ...rawArgv.slice(2)] : [] : rawArgv;
+var noIndexSwitch = takeSwitch2(argLine, "--no-index");
+var noIndex = noIndexSwitch[0];
+var rest = noIndexSwitch[1];
+function takeFlag2(list, name) {
+  const end = optionsEnd2(list);
+  const at2 = [];
+  for (let i2 = 0; i2 < end; i2++) if (list[i2] === name || list[i2].startsWith(`${name}=`)) at2.push(i2);
+  if (at2.length === 0) return [void 0, list];
+  if (at2.length > 1) {
+    console.error(`trddgrep: ${name} given twice`);
+    process2.exit(2);
+  }
+  const i = at2[0];
+  if (list[i] !== name) {
+    const fromEq = list[i].slice(name.length + 1);
+    if (fromEq === "") {
+      console.error(`trddgrep: ${name} needs a value`);
+      process2.exit(2);
+    }
+    return [fromEq, [...list.slice(0, i), ...list.slice(i + 1)]];
+  }
   const value = list[i + 1];
-  if (value === void 0) {
+  if (value === void 0 || value === "--") {
     console.error(`trddgrep: ${name} needs a value`);
     process2.exit(2);
   }
@@ -10673,14 +10728,21 @@ function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, 
   };
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
-    if (switches.includes(t)) {
-      sw.add(t);
-    } else if (valued.includes(t)) {
-      const v = tokens[i + 1];
-      if (v === void 0 || own.has(v)) fail(`${t} needs a value`);
-      if (t in values) fail(`${t} given twice on \`${verb}\``);
-      values[t] = v;
-      i++;
+    if (t === "--") {
+      pos.push(...tokens.slice(i + 1));
+      break;
+    }
+    const eqAt = t.startsWith("--") ? t.indexOf("=") : -1;
+    const name = eqAt < 0 ? t : t.slice(0, eqAt);
+    if (switches.includes(name) && eqAt < 0) {
+      sw.add(name);
+    } else if (valued.includes(name)) {
+      const inline = eqAt < 0 ? void 0 : t.slice(eqAt + 1);
+      const v = inline ?? tokens[i + 1];
+      if (v === void 0 || v === "--" || inline === "" || own.has(v)) fail(`${name} needs a value`);
+      if (name in values) fail(`${name} given twice on \`${verb}\``);
+      values[name] = v;
+      if (eqAt < 0) i++;
     } else if (strictFlags && t.startsWith("--")) {
       fail(`unrecognised option ${t} on \`${verb}\``);
     } else {
@@ -10703,21 +10765,23 @@ var ruleVal;
 [columnVal, rest] = takeFlag2(rest, "--column");
 [minSeverityVal, rest] = takeFlag2(rest, "--min-severity");
 [ruleVal, rest] = takeFlag2(rest, "--rule");
-var porcelainIdx = rest.indexOf("--porcelain");
-var porcelain = porcelainIdx !== -1;
-if (porcelain) rest = [...rest.slice(0, porcelainIdx), ...rest.slice(porcelainIdx + 1)];
-var jsonIdx = rest.indexOf("--json");
-var json = jsonIdx !== -1;
-if (json) rest = [...rest.slice(0, jsonIdx), ...rest.slice(jsonIdx + 1)];
+var porcelainSwitch = takeSwitch2(rest, "--porcelain");
+var porcelain = porcelainSwitch[0];
+rest = porcelainSwitch[1];
+var jsonSwitch = takeSwitch2(rest, "--json");
+var json = jsonSwitch[0];
+rest = jsonSwitch[1];
 var DESIGN_DIVIDER = "<!-- @trdd:design-body -->";
-var designBodyIdx = rest.indexOf("--design-body");
-var noDesignBodyIdx = rest.indexOf("--no-design-body");
-if (designBodyIdx !== -1 && noDesignBodyIdx !== -1) {
+var designBodySwitch = takeSwitch2(rest, "--design-body");
+var noDesignBodySwitch = takeSwitch2(designBodySwitch[1], "--no-design-body");
+var designBodyFlag = designBodySwitch[0];
+var noDesignBodyFlag = noDesignBodySwitch[0];
+if (designBodyFlag && noDesignBodyFlag) {
   console.error("trddgrep: --design-body and --no-design-body are mutually exclusive \u2014 pass one");
   process2.exit(2);
 }
-var bodyScope = designBodyIdx !== -1 ? "design" : noDesignBodyIdx !== -1 ? "original" : "all";
-rest = rest.filter((t) => t !== "--design-body" && t !== "--no-design-body");
+var bodyScope = designBodyFlag ? "design" : noDesignBodyFlag ? "original" : "all";
+rest = noDesignBodySwitch[1];
 function hasDesignDivider(body) {
   return body.split("\n").some((l) => l.trim() === DESIGN_DIVIDER);
 }
@@ -10737,6 +10801,7 @@ if (found.rule === "local-walk-up") {
   console.error(`trddgrep: corpus ${designDir} (found by walk-up from ${process2.cwd()}, bounded at ${found.boundary})`);
 }
 var argv = rest;
+var argvOptions = argv.slice(0, optionsEnd2(argv));
 var cmd = argv[0] ?? "board";
 var EDIT_FLAGS = /* @__PURE__ */ new Set(["--at-line", "--expect", "--replace", "--allow-empty-replace", "--expect-blank"]);
 if (EDIT_FLAGS.has(cmd)) {
@@ -10782,7 +10847,7 @@ if (MUTATING_VERB_USAGE.has(cmd) && (argv[1] === "--help" || argv[1] === "-h")) 
   process2.exit(0);
 }
 if (!STRICT_PARSE_VERBS.has(cmd)) {
-  const unknownFlag = argv.find((t) => t.startsWith("--") && !KNOWN_FLAGS.has(t));
+  const unknownFlag = argvOptions.find((t) => t.startsWith("--") && !KNOWN_FLAGS.has(t));
   if (unknownFlag) {
     console.error(`trddgrep: could not run \u2014 unknown option ${unknownFlag} \u2014 see \`trddgrep help\``);
     process2.exit(2);
@@ -10892,7 +10957,7 @@ if (cmd !== "env" && found.rule === "not-found" && !fs19.existsSync(designDir)) 
 if (cmd !== "env" && found.rule === "local-scope") {
   console.error(`trddgrep: start ${process2.cwd()} is under .claude/local (LOCAL scope); no walk-up to the project design/`);
 }
-if (found.rule === "local-scope" && found.boundary === null && (STRICT_PARSE_VERBS.has(cmd) || cmd === "fix" || cmd === "index-verify" && argv.includes("--repair"))) {
+if (found.rule === "local-scope" && found.boundary === null && (STRICT_PARSE_VERBS.has(cmd) || cmd === "fix" || cmd === "index-verify" && argvOptions.includes("--repair"))) {
   process2.exit(2);
 }
 if (cmd !== "env") assertDesignDir2(designDir);
@@ -11458,7 +11523,7 @@ ${n} open cards (design/tasks${filtered})
       );
       process2.exit(2);
     }
-    const strict = argv.includes("--strict");
+    const strict = argvOptions.includes("--strict");
     const shown = filterFindings(report.findings);
     const shownErrors = shown.filter((f) => f.severity === "error").length;
     const shownWarnings = shown.length - shownErrors;
@@ -11503,9 +11568,9 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
   // ALREADY-TESTED self-heal do the work. A second "is this healable?" decision is exactly
   // what drifted apart once before and cost a healthy index (see NEVER_HEALED).
   case "index-verify": {
-    const all = argv.includes("--all");
-    const repair = argv.includes("--repair");
-    const takeOver = argv.includes("--take-over-foreign");
+    const all = argvOptions.includes("--all");
+    const repair = argvOptions.includes("--repair");
+    const takeOver = argvOptions.includes("--take-over-foreign");
     if (takeOver && !repair) {
       console.error("trddgrep: usage: index-verify --repair --take-over-foreign (--take-over-foreign is only valid together with --repair)");
       process2.exit(2);
@@ -11692,15 +11757,9 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const { parseTrddFile: parseTrddFile3 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
     let list = argv.slice(1);
     const take = (name) => {
-      const i = list.indexOf(name);
-      if (i < 0) return void 0;
-      const v = list[i + 1];
-      if (v === void 0) {
-        console.error(`trddgrep: ${name} needs a value`);
-        process2.exit(2);
-      }
-      list = [...list.slice(0, i), ...list.slice(i + 2)];
-      return v;
+      const [value, next] = takeFlag2(list, name);
+      if (value !== void 0) list = next;
+      return value;
     };
     const title = take("--title");
     const taskType = take("--task-type");
@@ -12266,12 +12325,12 @@ Repair of the mechanically-derivable findings: ${C.c("yarn trdd:fix")}
 `);
     break;
   default: {
-    const strayFlag = argv.find((t) => t.startsWith("--"));
+    const strayFlag = argvOptions.find((t) => t.startsWith("--"));
     if (strayFlag) {
       console.error(`trddgrep: could not run \u2014 unknown option ${strayFlag} \u2014 see \`trddgrep help\``);
       process2.exit(2);
     }
-    const pattern = argv.join(" ");
+    const pattern = [...argv.slice(0, optionsEnd2(argv)), ...argv.slice(optionsEnd2(argv) + 1)].join(" ");
     let rx, rxAll;
     try {
       rx = new RegExp(pattern, "i");
