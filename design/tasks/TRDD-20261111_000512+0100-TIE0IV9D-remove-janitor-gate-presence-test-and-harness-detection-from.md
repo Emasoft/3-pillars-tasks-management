@@ -4,7 +4,7 @@ title: remove janitor gate, presence test and harness detection from install-rul
 column: todo
 status: tasked
 created: 2026-11-11T00:05:12+0100
-updated: 2026-11-11T00:22:12+0100
+updated: 2026-11-11T00:32:23+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -33,6 +33,7 @@ parent-trdd: QOTJU5XU
 - [ ] isStrayCacheCopy removed if it only served the presence gate
 - [ ] all tests pass, typecheck clean
 - [ ] parseSemver, cmpSemver, namedDataDirs: remove if only used by the gate/presence machinery (check callers first)
+- [ ] BLOCKER: migrate the 17 USER-scope cards from ~/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design/ to ~/.claude/3-pillars/design/ BEFORE committing the rung (b) removal — see ## Migration
 
 ## Migration
 
