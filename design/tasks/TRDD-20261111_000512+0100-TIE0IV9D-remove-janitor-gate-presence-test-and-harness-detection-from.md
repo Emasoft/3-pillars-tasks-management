@@ -4,7 +4,7 @@ title: remove janitor gate, presence test and harness detection from install-rul
 column: todo
 status: tasked
 created: 2026-11-11T00:05:12+0100
-updated: 2026-11-11T00:10:33+0100
+updated: 2026-11-11T00:22:12+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -32,3 +32,8 @@ parent-trdd: QOTJU5XU
 - [ ] the KNOWN janitor body retake logic (loadKnownBodies and its call site) is removed — the plugin no longer recognizes janitor rule bodies
 - [ ] isStrayCacheCopy removed if it only served the presence gate
 - [ ] all tests pass, typecheck clean
+- [ ] parseSemver, cmpSemver, namedDataDirs: remove if only used by the gate/presence machinery (check callers first)
+
+## Migration
+
+17 USER-scope cards exist at ~/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design/ (5 active tasks, 12 archived). Removing rung (b) hides them from the tools. They must be MIGRATED to ~/.claude/3-pillars/design/ (preserving tasks/ and archived/ structure) before, or in the same change as, the rung (b) removal. An index rebuild (trddgrep index-verify --repair) follows the move.
