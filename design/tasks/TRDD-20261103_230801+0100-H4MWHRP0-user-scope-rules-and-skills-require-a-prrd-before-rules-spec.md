@@ -1,10 +1,10 @@
 ---
 trdd-id: H4MWHRP0
 title: user-scope rules and skills require a PRRD before rules specs or TRDDs but forbid creating one without user requirements
-column: dev
+column: blocked
 status: tasked
 created: 2026-11-03T23:08:01+0100
-updated: 2026-11-04T03:00:27+0100
+updated: 2026-11-10T21:07:13+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -16,6 +16,8 @@ approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T23:08:01+0100
 implementation-commits: [07a2d6f, 2a803bc, 60f5500, 675d67b]
+pre-block-column: dev
+blocked-by: ["decision:owner cross-repo authorization — open boxes need edits in the repos that ship each rules/skills file (janitor repo, ai-maestro repo), not only this plugin"]
 ---
 
 # user-scope rules and skills require a PRRD before rules specs or TRDDs but forbid creating one without user requirements

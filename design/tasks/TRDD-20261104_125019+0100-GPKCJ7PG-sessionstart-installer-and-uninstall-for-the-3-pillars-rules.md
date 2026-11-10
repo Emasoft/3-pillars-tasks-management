@@ -1,10 +1,10 @@
 ---
 trdd-id: GPKCJ7PG
 title: SessionStart installer and uninstall for the 3-pillars rules
-column: blocked
+column: dev
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-11-10T21:02:01+0100
+updated: 2026-11-10T21:07:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,8 +17,8 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-04T12:50:19+0100
 parent-trdd: 53GAE0MO
 implementation-commits: [8d48815, 4fe6e38]
-pre-block-column: dev
-blocked-by: ["decision:owner publish decision — open boxes are install/verification work that overlaps the publish step (TRDD-M6CXTR4L)"]
+pre-block-column: 
+blocked-by: []
 ---
 
 # SessionStart installer and uninstall for the 3-pillars rules
@@ -26,6 +26,7 @@ blocked-by: ["decision:owner publish decision — open boxes are install/verific
 ## Approval log
 
 - 2026-11-04T12:50:19+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-10T21:07:11+0100 — column → dev. review: 2 of 5 open boxes (launcher cache-layout, uninstall-no-rules-dir) are workable without publish; publish-gated boxes noted in card body Cleared blocked-by (--clear-blocker override).
 
 ## Acceptance
 
