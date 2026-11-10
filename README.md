@@ -102,3 +102,5 @@ MIT, see `LICENSE`. Third-party software bundled into `dist/` or installed at ru
 ## Roadmap
 
 - **Kanban viewer** — a read-only board view that renders the TRDD cards as columns. Not an editor; column moves still go through `trddgrep move`. Planned, not yet built.
+
+- **Code-side cleanup in progress** — the installer and hooks still contain coexistence logic for the ai-maestro-janitor plugin (a rule-install gate, a presence test, a harness-detection skip). That logic is being removed; until then, rule installation may be withheld when the janitor is also installed at user scope. The tools and the index are unaffected.
