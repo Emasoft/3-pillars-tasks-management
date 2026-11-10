@@ -1,10 +1,10 @@
 ---
 trdd-id: A56JNREB
 title: move and set title act on an empty header when the card header does not parse
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-11-04T16:02:37+0100
-updated: 2026-11-06T09:22:05+0100
+updated: 2026-11-10T20:26:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,6 +25,7 @@ implementation-commits: [12deecd]
 - 2026-11-04T16:02:37+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-04T16:03:30+0100 — column → dev. a worker is implementing the guard
 - 2026-11-06T09:22:05+0100 — column → testing. all 13 Done-when boxes ticked; 106/106 tests verified by two independent runs; review advisories resolved (1 fixed in-card, 2-3 deferred to later touches per review, 4 no action)
+- 2026-11-10T20:26:09+0100 — COMPLETE by main-agent@3-pillars-tasks-management. all 5 done-when boxes ticked: header-parse refusal on every write verb, edit repair path, per-verb tests for duplicate key/unterminated quote/no-colon, two regression tests (s1 unblock, s2 archive).
 
 ## Problem
 
