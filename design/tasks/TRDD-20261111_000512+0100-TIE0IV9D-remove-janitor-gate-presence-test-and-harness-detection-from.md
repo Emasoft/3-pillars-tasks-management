@@ -37,4 +37,4 @@ parent-trdd: QOTJU5XU
 
 ## Migration
 
-17 USER-scope cards exist at ~/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design/ (5 active tasks, 12 archived). Removing rung (b) hides them from the tools. They must be MIGRATED to ~/.claude/3-pillars/design/ (preserving tasks/ and archived/ structure) before, or in the same change as, the rung (b) removal. An index rebuild (trddgrep index-verify --repair) follows the move.
+17 USER-scope items exist at ~/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design/: 6 tasks, 4 archived, 7 specs. Removing rung (b) hides them from the tools. They must be MIGRATED to ~/.claude/3-pillars/design/ (preserving tasks/, archived/ and specs/ structure) before, or in the same change as, the rung (b) removal. An index rebuild (trddgrep index-verify --repair) follows the move.

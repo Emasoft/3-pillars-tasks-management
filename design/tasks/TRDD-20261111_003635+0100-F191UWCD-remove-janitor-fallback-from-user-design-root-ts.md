@@ -4,7 +4,7 @@ title: remove janitor fallback from user-design-root.ts
 column: blocked
 status: tasked
 created: 2026-11-11T00:36:35+0100
-updated: 2026-11-11T00:40:41+0100
+updated: 2026-11-11T00:59:22+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -16,7 +16,7 @@ approved: true
 approval-judge: user
 approval-datetime: 2026-11-11T00:36:35+0100
 parent-trdd: QOTJU5XU
-blocked-by: ["decision:migrate 17 USER-scope cards from janitor design path to ~/.claude/3-pillars/design/"]
+blocked-by: ["CQB20SZ8"]
 pre-block-column: backburner
 ---
 
