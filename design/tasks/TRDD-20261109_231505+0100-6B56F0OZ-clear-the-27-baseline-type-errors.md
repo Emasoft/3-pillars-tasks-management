@@ -1,10 +1,10 @@
 ---
 trdd-id: 6B56F0OZ
 title: Clear the 27 baseline type errors
-column: dev
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:05+0100
-updated: 2026-11-10T03:32:41+0100
+updated: 2026-11-10T04:02:33+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -16,6 +16,10 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:15:05+0100
 labels: [kanbangrep, kgrep-p]
+blocked-by: [XZ9YG6EU]
+pre-block-column: dev
+blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-XZ9YG6EU-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
+blocker-holds-if: not-match:^column:\s*(complete|completed|publish|published|deploy|live)$
 ---
 
 # Clear the 27 baseline type errors
@@ -36,7 +40,22 @@ Template: T-FEAT (plan rev 3, section 8)
 
 - 2026-11-09T23:15:05+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-10T02:35:04+0100 — column → dev by main-agent@3-pillars-tasks-management.
+- 2026-11-10T03:58:34+0100 — column → blocked by main-agent@3-pillars-tasks-management.
 
 ## Blocker
 
-2026-11-10 — all 27 baseline errors live in 28 files no entry point reaches (an import-graph walk from the three CLI entries reaches 39 of the 67 files under src/; compiling with exactly the other 28 excluded prints zero errors; all 28 are git-tracked and clean, so a removal is restorable from HEAD; a second independent measurement confirmed six assumptions: tracked+clean, nothing reachable imports them, none in any esbuild input graph, zero tsc errors when excluded, no run-time import outside the set, no test depends on them). What stops it is a recorded decision, not a measurement: TRDD-XZ9YG6EU owns this exact question, is blocked on TRDD-TJ5EON8O (still testing), and its provenance says 'Dead in the bundle is not dead: plan Step 8 and section 5.5 may re-point ai-maestro at the plugin bundle, making exports it uses live again; decide after TRDD-TJ5EON8O and Step 8', with the Done-when box 'B8 decided first for the vendored libraries' unchecked. Deleting the whole vendored authority stack is the largest form of that decision, so it is not taken here while the decision is parked. Two other cards own these files: TRDD-4RA6VW47 audits them and cannot audit what no longer exists, and TRDD-AWA3FMWF owns the three devDependencies (argon2, bcryptjs, fast-json-patch) the deletion would leave unused. Two measurement corrections for whoever executes it: the baseline must be emptied to ZERO BYTES, not given a comment line (scripts/typecheck.mjs:31 splits on newlines and filters only blank lines, so a comment becomes a baseline entry that never matched an error and is reported 'resolved (remove from baseline)' on every run), and emptying the file before deleting the set turns the gate red with '27 NEW error(s)' exit 1, so both edits must land in one commit.
+**Where the errors are.** All 27 baseline entries live in 14 of the 28 files: `agent-registry`, `aid-ledger-authority`, `amp-inbox-writer`, `authorization`, `governance-sync`, `governance`, `hosts-config`, `ledger-emit`, `signed-ledger`, `team-registry`, `trdd-verb-decision`, `user-registry`, `types/agent`, `types/governance`. Every one is a TS2307 against a sibling module this repository never carried (`../types/json-patch`, `../types/team`, `./agent-auth`, `./types/marketplace`, …) or a TS7006 in the same closure. The other 14 of the 28 are type-clean.
+
+**The set is all-or-nothing, measured.** Deleting only the 14 erroring files leaves 25 errors, because the survivors import them. Deleting all 28 is the only shape that reaches zero. The 28 are exactly the files no entry point reaches: an import-graph walk from the three CLI entries (static `from`, `import()` and `require()`) reaches 39 of the 67 files under `src/`, and `src/` contains no non-literal `require(` or `import(` at all, so the walk's blind spot is closed. All 28 are git-tracked and clean, so a deletion is restorable from HEAD.
+
+**Reproducing the zero.** `tsc` must be pointed at a temporary config whose `include`, `exclude`, `paths` and `typeRoots` are all ABSOLUTE; a relative `exclude` list is resolved against the temp config's own directory, excludes nothing, and fails with TS18003. With the 28 absolute paths excluded, tsc prints zero errors.
+
+**What stops it is a decision, not a measurement.** The plan (section 5.5, and Step 8) reserves whether this vendored authority stack stays in this repository at all, because Step 8 may re-point ai-maestro at the plugin bundle and make parts of it live again. TRDD-XZ9YG6EU is the card that records that reservation ("Dead in the bundle is not dead … decide after TRDD-TJ5EON8O and Step 8", with the box "B8 decided first for the vendored libraries" unchecked), but note what it actually asks: its subject is trimming dead EXPORTS inside the stack, and its own Done-when boxes order removals. Deleting the stack does not answer its question, it moots it. So the choice between "keep the stack for Step 8" and "delete it and close XZ9YG6EU with it" belongs to whoever decides B8, and that is the USER: it is a scope decision about ai-maestro coexistence, not a type-check chore. This card waits for that answer rather than making it.
+
+**Cost of waiting, stated.** P09 sits on the plan's critical path: section 10 orders P01-P09 and holds the E17 Node-side cards until P09 lands, and section 11's end-to-end verification requires `npm run typecheck` to exit 0 with an empty baseline. Until B8 is answered, 27 baseline errors stay in the gate.
+
+**Two cards share this ground.** TRDD-4RA6VW47 audits these same files and cannot audit what no longer exists, so it must land (or be closed) first; TRDD-AWA3FMWF owns the three devDependencies (`argon2`, `bcryptjs`, `fast-json-patch`) the deletion would leave unused, and that deferral belongs on that card.
+
+**Two execution notes for whoever does it.** The baseline file must be emptied to ZERO BYTES, not given a comment line: `scripts/typecheck.mjs:31` splits on newlines and filters only blank lines, so a comment becomes a baseline entry that never matched an error and is reported `resolved (remove from baseline)` on every run. And emptying the file before deleting the set turns the gate red — "27 NEW error(s)", exit 1 — so both edits land in one commit.
+
+**Shipped bundles are unaffected.** An esbuild probe over the real build options (the one `tests/bundle-no-aimaestro-stack.test.mjs` runs) lists none of the 28 in any of the three input graphs, so the deletion cannot change a bundle byte.
