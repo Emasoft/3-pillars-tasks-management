@@ -1,0 +1,38 @@
+---
+trdd-id: F191UWCD
+title: remove janitor fallback from user-design-root.ts
+column: blocked
+status: tasked
+created: 2026-11-11T00:36:35+0100
+updated: 2026-11-11T00:40:41+0100
+current-owner: user
+created-by: user
+task-type: refactor
+min-approval-requirement: none
+assignee: user
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: user
+approval-datetime: 2026-11-11T00:36:35+0100
+parent-trdd: QOTJU5XU
+blocked-by: ["decision:migrate 17 USER-scope cards from janitor design path to ~/.claude/3-pillars/design/"]
+pre-block-column: backburner
+---
+
+# remove janitor fallback from user-design-root.ts
+
+## Approval log
+
+- 2026-11-11T00:36:35+0100 — MANDATE issued by user (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-11T00:40:41+0100 — column → blocked. migration must land first
+
+## Done when
+
+- [ ] src/lib/pillar/user-design-root.ts: remove rung (b) — the janitor data-directory fallback. Keep (a) PILLARS_USER_DESIGN_DIR override and (c) default ~/.claude/3-pillars/design/. Remove unused fs import.
+- [ ] BLOCKER: migrate 17 USER-scope cards from janitor design path to ~/.claude/3-pillars/design/ BEFORE this code change is committed
+- [ ] typecheck clean, grep for janitor/ai-maestro returns zero
+
+## Worker report
+
+Code change done: rung (b) removed, fs import gone, docblock renumbered, zero janitor/ai-maestro matches. Typecheck clean (27 baseline errors, none in this file). NOT committed — migration blocks it. Stale janitor refs remain in: src/lib/pillar/kinds.ts:428,459-460, src/lib/pillar/prrd-init.ts:238, dist/*.mjs (rebuilt from src), 4 test files. Report: reports_dev/user-design-root/20261111_003658+0100-janitor-fallback-removed.md
