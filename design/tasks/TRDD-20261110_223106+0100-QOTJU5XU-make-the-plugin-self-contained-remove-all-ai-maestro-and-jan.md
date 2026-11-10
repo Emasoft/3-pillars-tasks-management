@@ -4,7 +4,7 @@ title: make the plugin self-contained - remove all ai-maestro and janitor coupli
 column: todo
 status: tasked
 created: 2026-11-10T22:31:06+0100
-updated: 2026-11-10T22:41:38+0100
+updated: 2026-11-10T23:00:23+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -34,7 +34,9 @@ The plugin has zero references to ai-maestro or the janitor in its source, scrip
 - [ ] README, CHANGELOG, NOTICE: zero ai-maestro/janitor mentions
 - [ ] kanban viewer (read-only board render) — separate card, referenced here
 - [ ] all tests pass, typecheck clean after the sweep
+- [ ] reconcile the installed rules (trdd-design-tasks.md, universal-kanban.md) with removed agent code — the rules describe MANAGER/CHIEF-OF-STAFF/ORCHESTRATOR approval tiers that may not apply to a standalone plugin; decide whether to keep, simplify, or remove those tiers
+- [ ] NOTE: phase 2 depends on phase 1 (README rewrite) landing first — the README settles the product scope (whether agent-registry/authorization stack is needed at all); do not start the code sweep until the README is committed
 
 ## Owner directive
 
-2026-11-10, three messages: (1) the plugin is independent from ai-maestro, README must not refer to ai-maestro at all. (2) the janitor is also a separate independent plugin, README must not refer to the janitor plugin at all. (3) the plugin must work as a self-contained, self-sufficient task management system — a drop-in task manager for any Claude install (local or user scope) that handles task management from requirements to TRDDs, plus a kanban viewer (not editor for now).
+2026-11-10, three verbatim messages from the owner: (1) "while this plugin is a dependency of ai-maestro, this plugin is independent from ai-maestro. so the readme should not refer to ai-maestro at all." (2) "the janitor is also a separate independent plugin. the readme should not refer to the janitor plugin at all." (3) "this plugin must work as a self-contained, self-sufficient task management system. a drop in task manager to install in any claude (localky or user scope) that will automatically handle the task management for the user. from the requirements to the trdds. and a nice kanban viewer (not editor for now)"

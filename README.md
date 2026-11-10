@@ -65,7 +65,7 @@ A caller that reads tool output must read stdout and stderr TOGETHER, with a tim
 |---|---|---|
 | project (default) | `<project>/design/`, found from the current directory by walking up to the git top level | yes |
 | local | `<project>/.claude/local/design/` (a command started under `.claude/local` works on this corpus and never walks up to the project one) | no, gitignored |
-| user | the first that applies: `$PILLARS_USER_DESIGN_DIR`; else the `design/` folder of the ai-maestro-janitor plugin data directory when that folder exists; else `~/.claude/3-pillars/design/` | no |
+| user | the first that applies: `$PILLARS_USER_DESIGN_DIR`; else `~/.claude/3-pillars/design/` | no |
 
 `--design-dir <dir>` points a command at any corpus. `prrdgrep init` creates the `design/` tree and an empty PRRD for a scope. Every corpus `trddgrep` opens is registered in `~/.claude/3-pillars/corpora.json`, a cache that only `index-verify` marks `missing`; `prrdgrep` and `specgrep` neither read nor write it.
 
@@ -81,18 +81,11 @@ The SQLite index is a rebuildable cache, never the truth (the cards are):
 
 Two hooks run at each session start (`hooks/hooks.json`): `scripts/ensure-deps.sh` (the native dependency) and `scripts/install-rules.sh`, which installs:
 
-- **Rules** into `<config dir>/rules/` (`$CLAUDE_CONFIG_DIR`, else `~/.claude`): `prrd-design-rules.md`, `trdd-design-tasks.md`, `universal-kanban.md`. Each starts with a first-line marker `<!-- 3-pillars-tasks-management:installed-rule version=... sha256=... -->`. A copy you edited is saved as `<name>.bak-<timestamp>` before it is replaced; a same-named file without a marker is left untouched and reported. The one exception is a copy that is a KNOWN janitor body — an unmarked file whose bytes match a rule body the janitor shipped: it is retaken without a backup, because it is shipped text you did not write.
+- **Rules** into `<config dir>/rules/` (`$CLAUDE_CONFIG_DIR`, else `~/.claude`): `prrd-design-rules.md`, `trdd-design-tasks.md`, `universal-kanban.md`. Each starts with a first-line marker `<!-- 3-pillars-tasks-management:installed-rule version=... sha256=... -->`. A copy you edited is saved as `<name>.bak-<timestamp>` before it is replaced; a same-named file without a marker is left untouched and reported.
 - **References** into `<CLAUDE_PLUGIN_DATA>/rules-reference/`, which the rules point at.
 - **Tool shims** at `<CLAUDE_PLUGIN_DATA>/bin/{trddgrep,prrdgrep,specgrep}`: a stable path for scripts, refreshed at each SessionStart. [CC] passes `<config dir>/plugins/data/<plugin>-<marketplace>/` as that variable — `<config dir>` is `$CLAUDE_CONFIG_DIR` when set, else `~/.claude`; the plugin id has every character outside `[A-Za-z0-9_-]` replaced by `-`, so a marketplace called `emasoft-plugins` gives `…/plugins/data/3-pillars-tasks-management-emasoft-plugins/bin/`. Each shim bakes the launcher path and the plugin version, rewrites itself at SessionStart, never points back at an older version while that version is still on disk, and prints so and exits 2 when the launcher it bakes is gone rather than guessing another version. Putting that `bin/` on `PATH`, or symlinking one tool out of it, gives a stable name without committing to `~/.local/bin`.
 
-In a session that looks like an ai-maestro harness agent (`AIMAESTRO_AGENT` or `THIS_IS_AIMAESTRO` truthy, or `AMP_AGENT_ID` or `AID_AUTH` set) the rules and the references are skipped, because the ai-maestro overlays own them there; the tool shims are still written. With no `CLAUDE_PLUGIN_DATA` there is nowhere to write them, so nothing is installed at all.
-
-### Coexistence with ai-maestro-janitor
-
-The janitor also installs three rules of the same names. To avoid a rewrite war, this plugin writes those three rules only when no user-scope `ai-maestro-janitor` is listed in `<config dir>/plugins/installed_plugins.json`, or every such entry is version 3.9.0 or newer. If the list is missing, unreadable or odd, or a version is not semver, the check fails closed: the three rules are not written, and you are told once per plugin version. That once-per-version record is dropped the moment the gate can decide again, so a list that breaks, is repaired, and breaks again at the same version is announced again rather than silently. The references are installed either way. It never touches `governance-trdd-kanban.md`, `trdd-read-whole-card.md` or `governance-trdd-kanban-full.md`.
-**Presence test.** Both plugins decide on every SessionStart whether this plugin is installed at user scope, from `<config dir>/plugins/installed_plugins.json` and then `<config dir>/settings.json`, answering PRESENT, ABSENT or CANNOT TELL: a missing or unparsable list, a matching key whose value is not a list, or a settings file that does not say `true` or `false` for a user-scope key is CANNOT TELL, and this plugin then writes nothing and says so. The three contested rules are written only when that answer is PRESENT *and* the running copy is the user-scope install (same realpath) *and* the janitor gate above is open. **Take-back.** From 3.9.0 the janitor takes back the rule and reference files that carry its own marker names, only while this plugin reads ABSENT, and always after saving `<name>.bak-<timestamp>`.
-
-**Status of that text.** This side's half is implemented and measured (the presence gate in `scripts/install-rules.mjs`, commit 4fe6e38, plus the parity fixture under `tests/fixtures/presence-parity/`). The janitor half is its own STATED 3.9.0 design intent, adopted by its session on 2026-11-04 and not verified here — the janitor reported 3.9.0 not started — and the whole text still awaits the owner's approval. The parity fixture is what both sides check, so a disagreement shows up as a failing case rather than a rewrite war.
+With no `CLAUDE_PLUGIN_DATA` there is nowhere to write them, so nothing is installed at all.
 
 ## Uninstall
 
@@ -100,8 +93,12 @@ The janitor also installs three rules of the same names. To avoid a rewrite war,
 
 `/3p-uninstall-rules` removes ONLY files that carry the plugin marker on their first line: the three rules in `<config dir>/rules/`, the references under `<CLAUDE_PLUGIN_DATA>/rules-reference/`, and the tool shims in `<CLAUDE_PLUGIN_DATA>/bin/`. A copy you edited is first saved as `<name>.bak-<timestamp>` beside it and removed only after that backup reads back byte-identical; an unmarked file is left alone. A reference is removed only when its DATA dir is found — given by `--data-dir` or `CLAUDE_PLUGIN_DATA`, named by an installed rule, or a `<config dir>/plugins/data/3-pillars-tasks-management-*` directory — so references in any other DATA dir remain.
 
-What remains in every case: `~/.claude/3-pillars/` (the corpus registry `corpora.json`, the USER design and its index) and, in each project, the `design/` folder with its index files (`*_index_3ps.db`) and the `design/.gitignore` line the tools put there. `governance-trdd-kanban.md`, `trdd-read-whole-card.md` and `governance-trdd-kanban-full.md` are never touched.
+What remains in every case: `~/.claude/3-pillars/` (the corpus registry `corpora.json`, the USER design and its index) and, in each project, the `design/` folder with its index files (`*_index_3ps.db`) and the `design/.gitignore` line the tools put there.
 
 ## License
 
 MIT, see `LICENSE`. Third-party software bundled into `dist/` or installed at run time is listed, with its license, in `NOTICE`.
+
+## Roadmap
+
+- **Kanban viewer** — a read-only board view that renders the TRDD cards as columns. Not an editor; column moves still go through `trddgrep move`. Planned, not yet built.
