@@ -95,4 +95,4 @@ Rejected, no change: the outside model's suggestion that a missing rules/known-j
 
 ## Publish-gated boxes
 
-Boxes 72 (user-scope install verification), 73 (README known limitation, TRDD-M6CXTR4L), 75 (D7 takeover behind PRESENT) are publish-gated. Boxes 71 (launcher cache-layout anchoring) and 76 (uninstall with no rules dir test) are workable without publish.
+Boxes 72 (user-scope install verification), 73 (README known limitation, TRDD-M6CXTR4L), 75 (D7 takeover behind PRESENT) are publish-gated until TRDD-M6CXTR4L reaches complete or published. Boxes 71 (launcher cache-layout anchoring) and 76 (uninstall with no rules dir test) are workable without publish.
