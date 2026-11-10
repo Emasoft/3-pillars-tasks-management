@@ -4,7 +4,7 @@ title: SessionStart installer and uninstall for the 3-pillars rules
 column: todo
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-11-10T21:20:50+0100
+updated: 2026-11-10T21:27:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -92,3 +92,7 @@ Rejected, no change: the outside model's suggestion that a missing rules/known-j
 - Correction to 4fe6e38: "could overwrite" applies to a newer copy or a first write, not to a same-version copy that names another existing DATA dir (per the plan section 4 ping-pong contract, not a measurement).
 - Correction to 4fe6e38 and 8d48815: the typecheck matched by count (27), not by error list.
 - Correction to 4fe6e38 and 8d48815: per-file counts were read from the raw logs: all 31 files show fail=0 on Node 22 and on Node 26.
+
+## Publish-gated boxes
+
+Boxes 72 (user-scope install verification), 73 (README known limitation, TRDD-M6CXTR4L), 75 (D7 takeover behind PRESENT) are publish-gated. Boxes 71 (launcher cache-layout anchoring) and 76 (uninstall with no rules dir test) are workable without publish.
