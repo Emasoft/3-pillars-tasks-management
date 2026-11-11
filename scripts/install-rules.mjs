@@ -391,17 +391,6 @@ export function releaseLock(lock, token, notes) {
   removeQuiet(lock, notes)
 }
 
-// True the first time it is asked at this plugin version, and records the version in <dir>/<name>; error is set when the
-// record could not be written (the caller then says so, and the notice repeats next session).
-function firstAtVersion(dir, name, version) {
-  const file = path.join(dir, name)
-  try { if (JSON.parse(fs.readFileSync(file, "utf8")).version === version) return { first: false } } catch { /* never shown */ }
-  try {
-    fs.mkdirSync(dir, { recursive: true })
-    atomicWrite(file, Buffer.from(JSON.stringify({ version }) + "\n"))
-  } catch (e) { return { first: true, error: e.message } }
-  return { first: true }
-}
 
 export function install(env = process.env) {
   const tag = `${PLUGIN} rules installer`

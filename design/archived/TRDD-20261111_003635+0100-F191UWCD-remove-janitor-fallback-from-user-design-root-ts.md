@@ -1,10 +1,10 @@
 ---
 trdd-id: F191UWCD
 title: remove janitor fallback from user-design-root.ts
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-11-11T00:36:35+0100
-updated: 2026-11-11T01:10:52+0100
+updated: 2026-11-11T03:37:35+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -27,12 +27,13 @@ pre-block-column:
 - 2026-11-11T00:36:35+0100 — MANDATE issued by user (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-11T00:40:41+0100 — column → blocked. migration must land first
 - 2026-11-11T01:10:28+0100 — column → todo by user. blocker CQB20SZ8 complete: 17 USER-scope items migrated to ~/.claude/3-pillars/design/ Cleared blocked-by (all blockers terminal).
+- 2026-11-11T03:37:35+0100 — COMPLETE by user. rung (b) removed (commit 29a7301), migration CQB20SZ8 complete, typecheck clean, zero janitor refs.
 
 ## Done when
 
-- [ ] src/lib/pillar/user-design-root.ts: remove rung (b) — the janitor data-directory fallback. Keep (a) PILLARS_USER_DESIGN_DIR override and (c) default ~/.claude/3-pillars/design/. Remove unused fs import.
-- [ ] BLOCKER: migrate 17 USER-scope cards from janitor design path to ~/.claude/3-pillars/design/ BEFORE this code change is committed
-- [ ] typecheck clean, grep for janitor/ai-maestro returns zero
+- [x] src/lib/pillar/user-design-root.ts: remove rung (b) — the janitor data-directory fallback. Keep (a) PILLARS_USER_DESIGN_DIR override and (c) default ~/.claude/3-pillars/design/. Remove unused fs import.
+- [x] BLOCKER: migrate 17 USER-scope cards from janitor design path to ~/.claude/3-pillars/design/ BEFORE this code change is committed
+- [x] typecheck clean, grep for janitor/ai-maestro returns zero
 
 ## Worker report
 
