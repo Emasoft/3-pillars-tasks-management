@@ -1,10 +1,10 @@
 ---
 trdd-id: F191UWCD
 title: remove janitor fallback from user-design-root.ts
-column: blocked
+column: todo
 status: tasked
 created: 2026-11-11T00:36:35+0100
-updated: 2026-11-11T00:59:22+0100
+updated: 2026-11-11T01:10:52+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -16,8 +16,8 @@ approved: true
 approval-judge: user
 approval-datetime: 2026-11-11T00:36:35+0100
 parent-trdd: QOTJU5XU
-blocked-by: ["CQB20SZ8"]
-pre-block-column: backburner
+blocked-by: []
+pre-block-column: 
 ---
 
 # remove janitor fallback from user-design-root.ts
@@ -26,6 +26,7 @@ pre-block-column: backburner
 
 - 2026-11-11T00:36:35+0100 — MANDATE issued by user (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-11T00:40:41+0100 — column → blocked. migration must land first
+- 2026-11-11T01:10:28+0100 — column → todo by user. blocker CQB20SZ8 complete: 17 USER-scope items migrated to ~/.claude/3-pillars/design/ Cleared blocked-by (all blockers terminal).
 
 ## Done when
 

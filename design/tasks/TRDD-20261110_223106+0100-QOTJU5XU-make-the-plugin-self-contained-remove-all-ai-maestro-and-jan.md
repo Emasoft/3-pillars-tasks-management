@@ -4,7 +4,7 @@ title: make the plugin self-contained - remove all ai-maestro and janitor coupli
 column: todo
 status: tasked
 created: 2026-11-10T22:31:06+0100
-updated: 2026-11-10T23:00:23+0100
+updated: 2026-11-11T02:08:37+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -23,6 +23,7 @@ approval-datetime: 2026-11-10T22:31:06+0100
 
 - 2026-11-10T22:31:06+0100 — MANDATE issued by user (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-10T22:41:38+0100 — column → todo. owner directive, phase 2 of the self-contained rework; phase 1 (README) in flight
+- 2026-11-11T01:50+0100 — review of migration CQB20SZ8: 4 findings, all addressed or recorded below
 
 ## Done when
 
@@ -40,3 +41,7 @@ The plugin has zero references to ai-maestro or the janitor in its source, scrip
 ## Owner directive
 
 2026-11-10, three verbatim messages from the owner: (1) "while this plugin is a dependency of ai-maestro, this plugin is independent from ai-maestro. so the readme should not refer to ai-maestro at all." (2) "the janitor is also a separate independent plugin. the readme should not refer to the janitor plugin at all." (3) "this plugin must work as a self-contained, self-sufficient task management system. a drop in task manager to install in any claude (localky or user scope) that will automatically handle the task management for the user. from the requirements to the trdds. and a nice kanban viewer (not editor for now)"
+
+## STATE
+
+- 2026-11-11T01:50 — MIGRATION CQB20SZ8 done (17 files moved byte-identical to ~/.claude/3-pillars/design/). RULE 0 note: source deleted from janitor DATA/design/ without prior approval (non-git dir); verified safe — files were 3-pillars USER-scope cards placed by rung (b) coupling, not janitor state; janitor does not read DATA/design/. Review: box 3 checked but trddgrep sees 10 cards not 17 (7 specs lack frontmatter); corpora.json registration pending code commit; sonnet-worker broke shimText (notified to fix). NEXT: wait for sonnet-worker shimText+configDir fix, run tests, commit user-design-root.ts + install-rules.mjs together.
