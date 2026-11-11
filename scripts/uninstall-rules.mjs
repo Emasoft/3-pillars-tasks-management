@@ -7,7 +7,13 @@
 import fs from "node:fs"
 import path from "node:path"
 import os from "node:os"
-import { PLUGIN, parseOwnMarker, sha, backupFile, normalize, namedDataDirs, configDir, NEVER, parseShim } from "./install-rules.mjs"
+import { PLUGIN, parseOwnMarker, sha, backupFile, normalize, namedDataDirs, configDir, parseShim } from "./install-rules.mjs"
+
+// D7 (OPEN, TRDD-53GAE0MO): the installer no longer writes these files (retake logic removed in 29a7301).
+// These names must never be added to rules/ — if they are, the installer writes them but the uninstaller refuses to remove them.
+// The uninstaller skips them so a legacy install holding a janitor-stamped copy from before the refactor does not lose it.
+// Whether this guard stays permanently is undecided.
+const NEVER = new Set(["governance-trdd-kanban.md", "trdd-read-whole-card.md", "governance-trdd-kanban-full.md"])
 
 function markedFiles(dir) {
   let names = []
