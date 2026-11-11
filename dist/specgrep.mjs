@@ -56,7 +56,6 @@ var init_corpus_identity = __esm({
 });
 
 // src/lib/pillar/user-design-root.ts
-import fs2 from "fs";
 import os from "os";
 import path2 from "path";
 function defaultUserDesignRoot(home = os.homedir()) {
@@ -65,8 +64,6 @@ function defaultUserDesignRoot(home = os.homedir()) {
 function userDesignRoot(env = process.env, home = os.homedir()) {
   const override = env.PILLARS_USER_DESIGN_DIR;
   if (override) return path2.resolve(override);
-  const janitorDesign = path2.join(home, ".claude", "plugins", "data", "ai-maestro-janitor-ai-maestro-plugins", "design");
-  if (fs2.existsSync(janitorDesign) && fs2.statSync(janitorDesign).isDirectory()) return janitorDesign;
   return defaultUserDesignRoot(home);
 }
 var init_user_design_root = __esm({
@@ -237,7 +234,7 @@ var init_freshness = __esm({
 });
 
 // src/lib/pillar/design-root.ts
-import fs3 from "fs";
+import fs2 from "fs";
 import path4 from "path";
 function findDesignRoot(start = process.cwd()) {
   const lexStart = path4.resolve(start);
@@ -252,7 +249,7 @@ function findDesignRoot(start = process.cwd()) {
   };
   let realTop;
   try {
-    realTop = fs3.realpathSync(top);
+    realTop = fs2.realpathSync(top);
   } catch {
     return notFound;
   }
@@ -265,7 +262,7 @@ function findDesignRoot(start = process.cwd()) {
     }
     let realA;
     try {
-      realA = fs3.realpathSync(a);
+      realA = fs2.realpathSync(a);
     } catch {
       break;
     }
@@ -273,7 +270,7 @@ function findDesignRoot(start = process.cwd()) {
   }
   if (localDir === null) {
     try {
-      const segs = path4.relative(realTop, fs3.realpathSync(lexStart)).split(path4.sep);
+      const segs = path4.relative(realTop, fs2.realpathSync(lexStart)).split(path4.sep);
       for (let i = 0; i + 1 < segs.length; i++) {
         if (segs[i] === ".claude" && segs[i + 1] === "local") {
           return { designDir: path4.join(lexStart, DESIGN_DIRNAME), rule: "local-scope", boundary: null };
@@ -286,14 +283,14 @@ function findDesignRoot(start = process.cwd()) {
   for (; ; ) {
     let realD;
     try {
-      realD = fs3.realpathSync(d);
+      realD = fs2.realpathSync(d);
     } catch {
       return notFound;
     }
     const rel = path4.relative(realTop, realD);
     if (rel === ".." || rel.startsWith(".." + path4.sep) || path4.isAbsolute(rel)) return notFound;
     const cand = path4.join(d, DESIGN_DIRNAME);
-    if (fs3.existsSync(cand) && fs3.statSync(cand).isDirectory()) {
+    if (fs2.existsSync(cand) && fs2.statSync(cand).isDirectory()) {
       if (d === lexStart) return { designDir: cand, rule: "cwd", boundary: localDir ?? top };
       return { designDir: cand, rule: localDir === null ? "walk-up" : "local-walk-up", boundary: localDir ?? top };
     }
@@ -511,7 +508,7 @@ var init_trdd_vocabulary = __esm({
 });
 
 // src/lib/pillar/prrd-init.ts
-import fs4 from "fs";
+import fs3 from "fs";
 import path5 from "path";
 import { spawnSync } from "child_process";
 function normalizeProjectId(name) {
@@ -559,18 +556,18 @@ function prrdSkeleton(project, canonicalSource, projectId, now = /* @__PURE__ */
 }
 function ensureDir(dir, recursive, steps) {
   try {
-    fs4.mkdirSync(dir, { recursive: false });
+    fs3.mkdirSync(dir, { recursive: false });
     steps.push({ action: "created", path: dir });
     return;
   } catch (err) {
     const code = err.code;
     if (code === "ENOENT" && recursive) {
-      fs4.mkdirSync(path5.dirname(dir), { recursive: true });
+      fs3.mkdirSync(path5.dirname(dir), { recursive: true });
       return ensureDir(dir, false, steps);
     }
     if (code !== "EEXIST") throw err;
   }
-  if (!fs4.statSync(dir).isDirectory()) {
+  if (!fs3.statSync(dir).isDirectory()) {
     throw new Error(`init refused: ${dir} exists and is not a directory \u2014 nothing there was changed`);
   }
   steps.push({ action: "kept", path: dir });
@@ -595,9 +592,9 @@ function ensureLocalIgnored(projectRoot, prrdPath, steps, warnings) {
     steps.push({ action: "gitignore-already-ignored", path: gitignore });
     return;
   }
-  const before = fs4.existsSync(gitignore) ? fs4.readFileSync(gitignore, "utf8") : "";
+  const before = fs3.existsSync(gitignore) ? fs3.readFileSync(gitignore, "utf8") : "";
   const sep = before === "" || before.endsWith("\n") ? "" : "\n";
-  fs4.appendFileSync(gitignore, `${sep}${LOCAL_SCOPE_IGNORE_PATTERN}
+  fs3.appendFileSync(gitignore, `${sep}${LOCAL_SCOPE_IGNORE_PATTERN}
 `);
   if (!isIgnored(projectRoot, rel)) {
     throw new Error(`init refused: appended ${LOCAL_SCOPE_IGNORE_PATTERN} to ${gitignore} but git still does not ignore ${rel}`);
@@ -622,7 +619,7 @@ function initPrrdScope(scope, designDir, home, now = /* @__PURE__ */ new Date())
   if (scope === "user") {
     const isDir = (p) => {
       try {
-        return fs4.statSync(p).isDirectory();
+        return fs3.statSync(p).isDirectory();
       } catch {
         return false;
       }
@@ -653,7 +650,7 @@ function initPrrdScope(scope, designDir, home, now = /* @__PURE__ */ new Date())
   const project = scope === "user" ? "user" : path5.basename(path5.resolve(ownerRoot));
   const projectId = scope === "user" ? null : normalizeProjectId(path5.basename(mainCheckoutRoot(ownerRoot) ?? path5.resolve(ownerRoot)));
   try {
-    fs4.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: "wx" });
+    fs3.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: "wx" });
     steps.push({ action: "created", path: prrdPath });
     if (projectId !== null) steps.push({ action: "project-id", path: projectId });
     if (scope !== "user" && projectId === null) {
@@ -4076,7 +4073,7 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/gray-matter/index.js"(exports2, module2) {
     "use strict";
-    var fs9 = __require("fs");
+    var fs8 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
@@ -4160,7 +4157,7 @@ var require_gray_matter = __commonJS({
       return stringify(file, data, options2);
     };
     matter2.read = function(filepath, options2) {
-      const str2 = fs9.readFileSync(filepath, "utf8");
+      const str2 = fs8.readFileSync(filepath, "utf8");
       const file = matter2(str2, options2);
       file.path = filepath;
       return file;
@@ -4238,12 +4235,12 @@ var init_gray_matter_nocache = __esm({
 });
 
 // src/lib/pillar/store.ts
-import fs5 from "fs";
+import fs4 from "fs";
 import path6 from "path";
 function assertCorpusRoot(root, kind) {
   let st;
   try {
-    st = fs5.statSync(root);
+    st = fs4.statSync(root);
   } catch (err) {
     const code = err?.code;
     throw new Error(
@@ -4256,7 +4253,7 @@ function listDocuments(root, kind, zone) {
   const dir = zone ? path6.join(root, zone) : root;
   let names;
   try {
-    names = fs5.readdirSync(dir);
+    names = fs4.readdirSync(dir);
   } catch (err) {
     if (err?.code === "ENOENT") return [];
     throw new Error(`cannot read ${kind.label} zone ${dir}: ${err.message}`);
@@ -4266,7 +4263,7 @@ function listDocuments(root, kind, zone) {
 function readDocument(filePath, kind, zone) {
   let raw;
   try {
-    raw = fs5.readFileSync(filePath, "utf-8");
+    raw = fs4.readFileSync(filePath, "utf-8");
   } catch (err) {
     if (err?.code === "ENOENT") return null;
     throw new Error(`cannot read ${kind.label} ${filePath}: ${err.message}`);
@@ -4862,7 +4859,7 @@ var init_trdd_candidate = __esm({
 });
 
 // src/lib/pillar/edit-guard.ts
-import fs6 from "fs";
+import fs5 from "fs";
 import path7 from "path";
 function prrdParts(id) {
   const m = /^([GS])(\d+)\.(\d+)$/.exec(id);
@@ -5141,7 +5138,7 @@ function lintPillarCorpus(root, kind) {
     if (doc.parseError) {
       findings.push({ filePath: doc.filePath, line: 1, message: `frontmatter does not parse: ${doc.parseError}` });
     }
-    const raw = fs6.readFileSync(doc.filePath, "utf-8");
+    const raw = fs5.readFileSync(doc.filePath, "utf-8");
     findings.push(...lintPillarLines(kind, raw.split("\n"), { filePath: doc.filePath, corpusRecords }));
   }
   return { documents, records: corpusRecords.length, findings };
@@ -5264,11 +5261,11 @@ var environment_exports = {};
 __export(environment_exports, {
   resolvePillarEnvironment: () => resolvePillarEnvironment
 });
-import fs7 from "fs";
+import fs6 from "fs";
 import path8 from "path";
 function canonical(p) {
   try {
-    return fs7.realpathSync.native(p);
+    return fs6.realpathSync.native(p);
   } catch {
     return path8.resolve(p);
   }
@@ -5283,7 +5280,7 @@ function isPathologicalWorkdir(resolved) {
 }
 function resolvePillarEnvironment(cwd = process.cwd()) {
   const registryFile = statePath("agents", "registry.json");
-  if (!fs7.existsSync(registryFile)) {
+  if (!fs6.existsSync(registryFile)) {
     return {
       mode: "standalone",
       reason: `no ai-maestro agent registry on this host (${registryFile})`
@@ -5291,7 +5288,7 @@ function resolvePillarEnvironment(cwd = process.cwd()) {
   }
   let rows;
   try {
-    const parsed = JSON.parse(fs7.readFileSync(registryFile, "utf-8"));
+    const parsed = JSON.parse(fs6.readFileSync(registryFile, "utf-8"));
     if (!Array.isArray(parsed)) {
       return { mode: "standalone", reason: `agent registry is not an array (${registryFile})` };
     }
@@ -5336,7 +5333,7 @@ __export(cli_exports, {
   runPillarCli: () => runPillarCli,
   runPillarEdit: () => runPillarEdit
 });
-import fs8 from "fs";
+import fs7 from "fs";
 import os3 from "os";
 import path9 from "path";
 function palette(useColour) {
@@ -5576,7 +5573,7 @@ async function runPillarCli(kind, argv) {
     }
     const unknown = positional.slice(0, markerAt).find((t) => t.startsWith("--"));
     if (unknown) throw new UsageError(`unknown option ${unknown} \u2014 see \`${tool} help\``);
-    if (found.rule === "not-found" && !fs8.existsSync(root)) {
+    if (found.rule === "not-found" && !fs7.existsSync(root)) {
       console.error(`${tool}: no design/ found from ${process.cwd()} up to git toplevel ${found.boundary}`);
     }
     if (found.rule === "local-scope") {
@@ -5585,7 +5582,7 @@ async function runPillarCli(kind, argv) {
     if (found.rule === "local-scope" && found.boundary === null && (cmd === "edit" || cmd === "add")) {
       process.exit(2);
     }
-    if (kind.name === "prrd" && !fs8.existsSync(root)) return die(noPrrdHint(root, found.rule), 2);
+    if (kind.name === "prrd" && !fs7.existsSync(root)) return die(noPrrdHint(root, found.rule), 2);
     assertCorpusRoot(root, kind);
     switch (cmd) {
       case "edit":
@@ -5647,7 +5644,7 @@ async function runPillarCli(kind, argv) {
           );
         }
         const docPath = path9.join(root, PRRD_DOCUMENT_NAME);
-        if (!fs8.existsSync(docPath)) return die(noPrrdHint(docPath, found.rule), 2);
+        if (!fs7.existsSync(docPath)) return die(noPrrdHint(docPath, found.rule), 2);
         if (kind.source.mode !== "per-line") return die(`${kind.label} is not a per-line pillar`, 2);
         const { declarationRe, idFromMatch } = kind.source;
         const isTierHeading = (lines, fenced, i, re) => !fenced[i] && /^##\s/.test(lines[i]) && re.test(lines[i]);
@@ -5840,7 +5837,7 @@ function fenceGated(filePath, check) {
   return (ctx) => {
     let onDisk = "";
     try {
-      onDisk = fs8.readFileSync(filePath, "utf8");
+      onDisk = fs7.readFileSync(filePath, "utf8");
     } catch (err) {
       if (err?.code !== "ENOENT") throw err;
     }
