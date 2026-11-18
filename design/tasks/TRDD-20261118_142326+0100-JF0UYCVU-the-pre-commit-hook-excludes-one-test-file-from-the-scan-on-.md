@@ -4,7 +4,7 @@ title: The pre-commit hook excludes one test file from the scan on a measurement
 column: backburner
 status: tasked
 created: 2026-11-18T14:23:26+0100
-updated: 2026-11-18T14:26:31+0100
+updated: 2026-11-18T14:43:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -43,3 +43,7 @@ Measure the installed scanner on `tests/no-aimaestro-writes.test.mjs` alone, und
 ## Approval log
 
 - 2026-11-18T14:23:26+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Hand scans of later commits (2026-11-18)
+
+Since the hook's silence shows no scan, the main session scanned by hand, with ubs 5.5.26 and one file per run, the files of two later commits: the six files of ef5ce18 (`hooks/handoffs/register.ts`, `hooks/handoffs/logic.ts`, `hooks/requirements-drafts/register.ts`, `hooks/real-path.ts`, `hooks/tests/handoffs.test.ts`, `hooks/tests/handoffs-logic.test.ts`) and the one file of 2f38e33 (`tests/move-gate.test.mjs`): each exit 0 with Critical 0. Outputs under `reports_dev/main-verify/inc3-verify/` (files `05-ubs-*`), read whole but for the banner. These runs are not the hook's `--staged` mode.

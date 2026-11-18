@@ -4,7 +4,7 @@ title: A branch ref that holds no hash reads as a repository with no commit in t
 column: backburner
 status: tasked
 created: 2026-11-18T14:32:29+0100
-updated: 2026-11-18T14:34:50+0100
+updated: 2026-11-18T14:43:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -50,3 +50,7 @@ Not seen at all: any of these exit codes as `$.process.run` reports them inside 
 ## How it was measured
 
 The scratch repositories were made under `tests_dev/`, inside the project. A fourth case, HEAD itself holding text that is no ref, measured nothing: git no longer took the scratch folder for a repository, walked up, and printed the commits of the PROJECT repository (a read; nothing was written there). So a scratch repository nested in the project falls through to the project when its `.git` is broken: such probes belong outside the tree, or must stay read-only as these did. The seed commit of the scratch repository was made with `git commit --no-verify`, against the standing rule of this project never to use that flag; it was an empty commit in a throwaway repository under the machine's global hooks path, and later scratch repositories are seeded without the flag.
+
+## Matrix measured before the fix (2026-11-18)
+
+MEASURED by the main session with git 2.56.0 in a shell, in scratch repositories OUTSIDE the project tree, seeded with plumbing (`mktree`, `commit-tree`, `update-ref`: no hook runs, no flag needed), by `scripts_dev/RQBX73CD-git-matrix.sh`; output `reports_dev/main-verify/RQBX73CD-git-matrix/matrix.txt` (87 lines, read whole). Nine states, eight calls each. THE DISCRIMINATOR is `git symbolic-ref -q HEAD`, asked only after the log failed AND `rev-parse --verify -q HEAD` exited 1 with no output: (a) repository with no commit, and (b) an orphan branch made with `git checkout --orphan` beside a branch that has a commit: exit 0, prints the ref name (and `show-ref --verify -q` on that name exits 1, its loose ref file does not exist); (c) branch ref file holding text that is no hash, and (d) branch ref file of 0 bytes: exit 128, "fatal: No such ref: HEAD". So exit 0 of that third call means an unborn branch and exit 128 means a broken ref. NOT a discriminator: `git status --porcelain=v2 --branch` prints "# branch.oid (initial)" for (a), (b), (c) and (d) alike. A ref holding the hash of no object: the log exits 128, `rev-parse` exits 0, so the rule of today already keeps it as a git that failed. Detached HEAD and a healthy repository: the log exits 0. A folder that is no repository, and a repository whose HEAD file is garbage: every call exits 128 "not a git repository". FOR THE WORDING (box 2): `git rev-list -n 1 --all` prints nothing in (a) and a hash in (b), but no extra call is needed if the line says "The current branch has no commit yet.", which is true in both. COST of the fix: three calls on the failure path, 15 s at most. Still not seen: any of this through `$.process.run` inside a hook.
