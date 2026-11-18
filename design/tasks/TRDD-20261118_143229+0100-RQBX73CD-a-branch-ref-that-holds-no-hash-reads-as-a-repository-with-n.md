@@ -4,7 +4,7 @@ title: A branch ref that holds no hash reads as a repository with no commit in t
 column: backburner
 status: tasked
 created: 2026-11-18T14:32:29+0100
-updated: 2026-11-18T16:50:42+0100
+updated: 2026-11-18T16:53:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -58,3 +58,7 @@ MEASURED by the main session with git 2.56.0 in a shell, in scratch repositories
 ## Limits of the matrix (2026-11-18)
 
 LIMITS of the section "Matrix measured before the fix", recorded after its commit 9f4df28. (1) The broken refs measured were loose ref files only; a branch whose ref lives in `packed-refs`, and a reftable repository, were not measured, so the table says nothing about them. (2) The scratch commits were made with plumbing AND with `GIT_CONFIG_GLOBAL=/dev/null`; the words "no hook runs, no flag needed" do not separate which of the two kept the hooks out. (3) "Eight calls each" overstates it: up to eight calls per state. (4) Nothing was seen through `$.process.run` inside a hook. NEXT: add a packed-refs state to `scripts_dev/RQBX73CD-git-matrix.sh`, run it in a fresh folder outside the project, and record the rows here before the brief of increment 4 rests on the table.
+
+## Matrix run 2, packed refs and reftable (2026-11-18)
+
+MEASURED by the main session, same script with five more states (output `reports_dev/main-verify/RQBX73CD-git-matrix/run-2/matrix.txt`, 136 lines, read whole; the first run's `matrix.txt` is kept one folder up; rows s1 to s9 came out the same as in the first run). (s10) branch ref only in `packed-refs`, healthy: the log exits 0. (s11) a `packed-refs` line with no hash: the log, `rev-parse --verify -q HEAD` and `symbolic-ref -q HEAD` all exit 128 "fatal: unexpected line in .git/packed-refs", so the rule of today already keeps it as a git that failed, and the planned third call would not even be reached. (s12) a `packed-refs` line with the hash of no object: the log exits 128, `rev-parse` exits 0, so it is kept as a git that failed, the same as the loose case s5. (s13) a reftable repository with no commit: the same rows as s1 (log 128, `rev-parse` 1 with no output, `symbolic-ref` 0 printing the ref). (s14) a reftable repository with one commit: the log exits 0. So the discriminator of the first table holds for every state measured, loose and packed refs and reftable alike. STILL NOT MEASURED: a broken reftable repository; the ref format of s13 and s14 was set by `git init --ref-format=reftable` and not read back (s14 shows no loose ref file although its branch has a commit, which fits reftable); and nothing through `$.process.run` inside a hook.
