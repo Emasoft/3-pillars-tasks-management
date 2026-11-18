@@ -12,11 +12,13 @@ import {
   TASKS_HEAD_BYTES,
   TASKS_MAX_FILES,
   TASKS_MAX_MS,
+  afterUnsavedDispatch,
   alreadySaved,
   compactionIdentity,
   compactionRefused,
   createdOf,
   frontmatterIsOpen,
+  gitHeadArgs,
   gitLogArgs,
   handoffIsComplete,
   handoffLogLine,
@@ -24,6 +26,7 @@ import {
   handoffTarget,
   handoffsFolder,
   handoffsWithKey,
+  headSaysNoCommit,
   inWorkPointer,
   parseCommits,
   relativeHandoffFile,
@@ -215,6 +218,19 @@ describe('what a handoff points to', () => {
   test('the git call asks for the last ten commits, hash and subject only', () => {
     expect(gitLogArgs()).toEqual(['log', '-n', '10', '--format=%h%x09%s'])
     expect(MAX_COMMITS).toBe(10)
+  })
+  test('after a log that failed one more call asks whether HEAD names a commit, and writes nothing when it names none', () => {
+    expect(gitHeadArgs()).toEqual(['rev-parse', '--verify', '-q', 'HEAD'])
+  })
+  test('the repository has no commit only when that call exits 1 with no output', () => {
+    expect(headSaysNoCommit(1, '')).toBe(true)
+    expect(headSaysNoCommit(1, '\n')).toBe(true)
+    // HEAD names a commit; a git call that failed; exit 1 with an output.
+    expect(headSaysNoCommit(0, 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\n')).toBe(false)
+    expect(headSaysNoCommit(0, '')).toBe(false)
+    expect(headSaysNoCommit(128, '')).toBe(false)
+    expect(headSaysNoCommit(2, '')).toBe(false)
+    expect(headSaysNoCommit(1, 'a1b2c3d\n')).toBe(false)
   })
   test('the commits are read from the output of that call, a tab inside a subject kept', () => {
     const out = '54244b8\trefactor: remove dead code (TRDD-4CMN5E0B)\nb21381e\tfix: a\ttab\ne623d97\t\n'
@@ -485,6 +501,22 @@ describe('a compaction that was refused and comes back', () => {
   test('the last save was for this very compaction: its file is the one to look at, refused or not', () => {
     expect(handoffTarget({ name, key: 'k1', refused: false }, 'k1')).toEqual({ kind: 'same', name })
     expect(handoffTarget({ name, key: 'k1', refused: true }, 'k1')).toEqual({ kind: 'same', name })
+  })
+  test('a dispatch passed on with no save ends a pending compaction when it went through, and not when it was refused further down', () => {
+    const pending = { name, key: 'k1', refused: true }
+    expect(afterUnsavedDispatch(pending, false)).toEqual({ name, key: 'k1', refused: false })
+    expect(afterUnsavedDispatch(pending, true)).toEqual({ name, key: 'k1', refused: true })
+    // The mark is cleared in a copy: the entry passed in is not changed.
+    expect(pending.refused).toBe(true)
+    // Nothing pending, or nothing saved yet: nothing changes.
+    const done = { name, key: 'k1', refused: false }
+    expect(afterUnsavedDispatch(done, false)).toEqual({ name, key: 'k1', refused: false })
+    expect(afterUnsavedDispatch(done, true)).toEqual({ name, key: 'k1', refused: false })
+    expect(afterUnsavedDispatch(undefined, false)).toBe(undefined)
+    expect(afterUnsavedDispatch(undefined, true)).toBe(undefined)
+    // Once the mark is cleared the next compaction gets a file of its own; with the mark it would get that file.
+    expect(handoffTarget(afterUnsavedDispatch(pending, false), 'k2')).toEqual({ kind: 'new' })
+    expect(handoffTarget(afterUnsavedDispatch(pending, true), 'k2')).toEqual({ kind: 'update', name })
   })
   test('a result is a refusal only when its skip is a string', () => {
     expect(compactionRefused({ skip: 'refused by a mod' })).toBe(true)

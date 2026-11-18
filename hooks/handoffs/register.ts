@@ -26,17 +26,20 @@ import {
   type HandoffOutcome,
   type SavedHandoff,
   type TrddPointer,
+  afterUnsavedDispatch,
   alreadySaved,
   compactionIdentity,
   compactionRefused,
   createdOf,
   frontmatterIsOpen,
+  gitHeadArgs,
   gitLogArgs,
   handoffLogLine,
   handoffName,
   handoffTarget,
   handoffsFolder,
   handoffsWithKey,
+  headSaysNoCommit,
   inWorkPointer,
   parseCommits,
   relativeHandoffFile,
@@ -47,6 +50,7 @@ import {
 } from './logic'
 import { debugLogSwitch } from '../debug-log/logic'
 import { logEvent } from '../debug-log/register'
+import { realPathOf } from '../real-path'
 import { hex, isoLocal } from '../requirements-drafts/logic'
 import { type SwitchDef } from '../switches/logic'
 import { defineSwitches, isOn } from '../switches/register'
@@ -82,17 +86,6 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 async function debugLine($: EngineInterface, outcome: HandoffOutcome, home: string | undefined): Promise<void> {
   if (!(await isOn($, DEBUG_LOG))) return
   logEvent($, MOD, handoffLogLine(outcome, home), { to: 'debug' })
-}
-
-/**
- * Where `path` lands, every link followed; rejects when it cannot be resolved. The same call as realPathOf of the
- * requirements-drafts wiring, written out here because that one is not exported: handoffsFolder compares two resolved
- * paths as exact text to tell the home folder from a project, so both sides must come from this one resolver.
- */
-async function realPathOf($: EngineInterface, path: string): Promise<string> {
-  const real = (await $.fs.stat(path, { resolve: true })).realPath
-  if (real === undefined) throw new Error(`${path} cannot be resolved to a real path`)
-  return real
 }
 
 type InWork = { pointers: TrddPointer[]; unread: number }
@@ -141,12 +134,13 @@ type CommitsRead = { commits: Commit[] } | { unread: string }
  * that is missing, fails or runs out of time must not cost the handoff, so the failure is returned, never thrown; the
  * handoff then says the commits were not read, and the debug line says why.
  *
- * Seen in a run, on the automatic and on the manual path (TRDD-XHHL29MP, tests_dev/compact-probe-plugin-2): this
- * call with these arguments and { cwd, timeoutMs } answers inside the hook, exit 0, in 13 to 59 ms on a loaded host.
- * A git that fails was not tried there. From the API chapter and the generated types: no shell; the call resolves
- * whatever the exit code, so a failed git is asked for by its exit code and is no rejection; it rejects when git
- * cannot start or still runs at the timeout. The hook's own budget does not count a $ call (types, HookBudget), so
- * GIT_TIMEOUT_MS is the only thing that ends a git that hangs, and the compaction waits for this hook.
+ * Seen in a run, on the automatic and on the manual path (TRDD-XHHL29MP, tests_dev/compact-probe-plugin-2): the
+ * first call with these arguments and { cwd, timeoutMs } answers inside the hook, exit 0, in 13 to 59 ms on a loaded
+ * host. A git that fails was not tried there. From the API chapter and the generated types: no shell; the call
+ * resolves whatever the exit code, so a failed git is asked for by its exit code and is no rejection; it rejects
+ * when git cannot start or still runs at the timeout. The hook's own budget does not count a $ call (types,
+ * HookBudget), so GIT_TIMEOUT_MS is the only thing that ends a git that hangs, and the compaction waits for this
+ * hook: for both calls, when the first one fails, so for twice that time at most.
  */
 async function lastCommits($: EngineInterface, base: string): Promise<CommitsRead> {
   let result: { exitCode: number; stdout: string; stderr: string }
@@ -155,8 +149,23 @@ async function lastCommits($: EngineInterface, base: string): Promise<CommitsRea
   } catch (error) {
     return { unread: `git could not be started or ran out of time: ${messageOf(error)}` }
   }
-  if (result.exitCode !== 0) return { unread: `git exited with ${result.exitCode}: ${result.stderr.trim()}` }
-  return { commits: parseCommits(result.stdout) }
+  if (result.exitCode === 0) return { commits: parseCommits(result.stdout) }
+  const failed = { unread: `git exited with ${result.exitCode}: ${result.stderr.trim()}` }
+  // A repository with no commit yet is no failure (TRDD-BBWS28YG): git log fails there too, so a second, cheap call
+  // asks whether HEAD names a commit, and only its answer "none" (headSaysNoCommit) gives the empty list, for which
+  // the handoff says "The repository has no commit." It is made only after the first call failed. The exit code is
+  // asked and not the text of the failed log: that text holds the branch name and changes with the git version.
+  // NOT SEEN as $.process.run reports it inside a hook: the two exit codes (128 of the log, 1 of this call) are
+  // reported by the main session from git 2.56.0 in a shell; here they are answers of the test kit only.
+  let head: { exitCode: number; stdout: string }
+  try {
+    head = await $.process.run(['git', ...gitHeadArgs()], { cwd: base, timeoutMs: GIT_TIMEOUT_MS })
+  } catch {
+    // The second call could not start or ran out of time: nothing says the repository is empty, so the commits
+    // stay unread, with the reason of the first call.
+    return failed
+  }
+  return headSaysNoCommit(head.exitCode, head.stdout) ? { commits: [] } : failed
 }
 
 /** What one dispatch did, one outcome per debug line, and the handoff its session now holds as its last, if any. */
@@ -306,7 +315,18 @@ export function registerHandoffs(on: On): void {
       await debugLine($, { kind: 'unsaved', trigger: e.trigger, reason, skipped }, home)
       // The reason in the answer is masked, on one line and cut to SKIP_REASON_MAX by unsavedAnswer.
       if (skipped) return { skip: answer.skip }
-      return next(e)
+      // The compaction goes on with no handoff of this dispatch. If it goes through while this session's last save
+      // is marked pending, that mark is cleared (afterUnsavedDispatch, TRDD-TH0E6PR9): the pending compaction then
+      // happened here, the file of its earlier dispatch is its only handoff, and with the mark left in place the
+      // next compaction of the session would be written over that file. The session id is read BEFORE next(e): a
+      // read that fails then fails the hook before it passed the compaction on, the catch handler below says so and
+      // passes it on, and the mark stays, since nothing names the session to clear it for. After next(e) only a Map
+      // is read and written, which cannot fail.
+      const session = await $.session.id()
+      const result = await next(e)
+      const last = afterUnsavedDispatch(lastSaved.get(session), compactionRefused(result))
+      if (last !== undefined) lastSaved.set(session, last)
+      return result
     }
     for (const outcome of saved.outcomes) await debugLine($, outcome, home)
     const kept = saved.kept

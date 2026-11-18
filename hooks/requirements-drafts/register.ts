@@ -28,6 +28,7 @@ import {
 } from './logic'
 import { debugLogSwitch } from '../debug-log/logic'
 import { logEvent, maskedLine, maskedLog } from '../debug-log/register'
+import { realPathOf } from '../real-path'
 import { type SwitchDef, byOf } from '../switches/logic'
 import { allOn, defineSwitches, isOn, readSigned, setSwitches, writeSigned } from '../switches/register'
 
@@ -77,19 +78,6 @@ async function markSaved($: EngineInterface, requestId: string, id: string): Pro
   const rows = savedRowsBySession.get(session) ?? new Map<string, string>()
   rows.set(requestId, id)
   savedRowsBySession.set(session, rows)
-}
-
-/**
- * Where `path` lands, every link followed. Rejects when it cannot be resolved: the save fails loudly. saveDraft
- * resolves the home folder, the session root and the repository root all through this one call, and it must stay so:
- * draftsFolder compares two resolved paths as exact text to tell the home folder from a project, so both sides of
- * that comparison have to come from the same resolver, or a difference in spelling alone would pass the home folder
- * as a project.
- */
-async function realPathOf($: EngineInterface, path: string): Promise<string> {
-  const real = (await $.fs.stat(path, { resolve: true })).realPath
-  if (real === undefined) throw new Error(`${path} cannot be resolved to a real path`)
-  return real
 }
 
 type Saved = { id: string } | undefined

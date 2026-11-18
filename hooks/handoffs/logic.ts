@@ -51,8 +51,10 @@ export const IN_WORK_COLUMNS: ReadonlySet<string> = new Set([
 export const SKIP_REASON_MAX = 300
 
 /**
- * How long the git call that reads the last commits may run, in milliseconds, before it is killed and the handoff is
- * written without them. A person's /compact waits for it, so it is short; the engine's own default is 30 seconds.
+ * How long each git call of a handoff may run, in milliseconds, before it is killed and the handoff is written
+ * without the commits: the call that reads them (gitLogArgs) and, only after that one failed, the call that asks
+ * whether the repository has a commit at all (gitHeadArgs). A person's /compact waits for them, so it is short; the
+ * engine's own default is 30 seconds.
  */
 export const GIT_TIMEOUT_MS = 5_000
 /**
@@ -190,7 +192,10 @@ export type SavedHandoff = {
   name: string
   /** The key of the compaction whose handoff the file now holds. After an update it is not the key in the name. */
   key: string
-  /** True when the compaction the file was saved for did not happen: next(e) came back with a skip (compactionRefused). */
+  /**
+   * True when the compaction the file was saved for did not happen: next(e) came back with a skip (compactionRefused).
+   * False again once a later dispatch of the session went through with no handoff saved (afterUnsavedDispatch).
+   */
   refused: boolean
 }
 
@@ -220,9 +225,31 @@ export function handoffTarget(last: SavedHandoff | undefined, key: string): Hand
 }
 
 /**
+ * What a session's last save becomes after one of its dispatches was PASSED ON WITH NO HANDOFF SAVED (the save failed
+ * on a trigger that is not skipped). `refusedBelow` says whether that dispatch was then refused further down.
+ * - Refused further down, or no pending mark: nothing changes. A refused compaction is still pending.
+ * - It went through while the last save was marked pending: the mark is cleared (TRDD-TH0E6PR9). The pending
+ *   compaction happened at this dispatch, and the file of its earlier dispatch is the only handoff it has. With the
+ *   mark left in place the NEXT compaction of the session would be taken for that pending one coming back
+ *   (handoffTarget answers `update`) and would be written over that file: the handoff of a compaction that happened
+ *   would be lost. Cleared, the next compaction gets a file of its own, and a wrong answer can only be a second file.
+ * Seen in a run of the test kit only (the sequence test of handoffs.test.ts was red before this rule), not live.
+ */
+export function afterUnsavedDispatch(last: SavedHandoff | undefined, refusedBelow: boolean): SavedHandoff | undefined {
+  if (last === undefined || !last.refused || refusedBelow) return last
+  return { ...last, refused: false }
+}
+
+/**
  * True when what next(e) resolved to is a compaction that was refused: a result whose `skip` is a string
- * (SessionCompactSkipped in the generated types of Claude Code 2.1.327; core answers it too when a classic PreCompact
- * hook blocks). READ in the types, not shown by a run: no run had a second mod below this one in the chain.
+ * (SessionCompactSkipped in the generated types of Claude Code 2.1.327).
+ *
+ * WHAT RUNS SHOWED (TRDD-XHHL29MP, 2026-11-18, Claude Code 2.1.327, with throwaway plugins and not with this mod;
+ * this function itself did not run there): next(e) did not throw and resolved to an object whose only key is
+ * `skip`, a string, (a) when a second mod FURTHER DOWN the chain refused a manual /compact (the watching mod was
+ * passed before the refusing one; the reverse order was not run), and (b) when a classic PreCompact command hook
+ * blocked a manual /compact with exit 2 (the string begins "Compaction blocked by PreCompact hook:").
+ * NOT SHOWN by a run: the reverse order of the two mods, an automatic trigger, a block through a JSON decision.
  */
 export function compactionRefused(result: unknown): boolean {
   return typeof result === 'object' && result !== null && typeof (result as { skip?: unknown }).skip === 'string'
@@ -313,6 +340,27 @@ export function parseCommits(stdout: string): Commit[] {
     commits.push({ sha, subject: tab < 0 ? '' : line.slice(tab + 1) })
   }
   return commits
+}
+
+/**
+ * The arguments of the second git call of a handoff, made only after the call of gitLogArgs exited with a failure
+ * (TRDD-BBWS28YG): whether HEAD names a commit. With -q it writes nothing when HEAD names none.
+ */
+export function gitHeadArgs(): string[] {
+  return ['rev-parse', '--verify', '-q', 'HEAD']
+}
+
+/**
+ * True when the answer of the call gitHeadArgs names says that the repository has no commit yet: exit code 1 and
+ * nothing on stdout. Every other answer says no such thing, and the commits then stay "not read": exit 0 means HEAD
+ * names a commit, so the log failed for another reason; any other code is a git call that failed. The text git
+ * writes for the failed log is not asked: it holds the branch name and changes with the version.
+ * REPORTED by the main session, not seen by the builder and not seen through $.process.run (TRDD-BBWS28YG, git 2.56.0
+ * in a shell, 2026-11-18): in a fresh repository with no commit the log call exits 128 with nothing on stdout, and
+ * this call exits 1 with no output.
+ */
+export function headSaysNoCommit(exitCode: number, stdout: string): boolean {
+  return exitCode === 1 && stdout.trim() === ''
 }
 
 export type HandoffFacts = {
