@@ -1,0 +1,33 @@
+---
+trdd-id: L75NW63W
+title: the help and error messages of the three tools tell the reader to run a bare trddgrep, prrdgrep or specgrep
+column: todo
+status: tasked
+created: 2026-11-19T00:11:17+0100
+updated: 2026-11-19T00:11:17+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-19T00:11:17+0100
+---
+
+# the help and error messages of the three tools tell the reader to run a bare trddgrep, prrdgrep or specgrep
+
+## Issue
+Audit row I5 (`reports_dev/sonnet-worker/20261118_204119+0100-selfcontained-audit.md`): the output text of the bundles names the tool bare, as in "run `trddgrep ...`". The audit counted 82 hits in `dist/trddgrep.mjs`, 10 in `dist/prrdgrep.mjs` and 10 in `dist/specgrep.mjs`; a recount by the main session on 2026-11-19 with the pattern `(^|[^/A-Za-z_-])<tool> [a-z-]` counted 69, 5 and 1 lines. Neither count is classified into commands the reader is told to run and prose naming the tool. On a host where another product launcher of the same name comes first on PATH (TRDD-0NOVKVWW), a reader who follows such a message runs the other tool. TRDD-N7IYLXR1 fixed the same fault in the installed rules only.
+## Task
+Classify the hits. For every message that tells the reader to run a tool, print a form that runs this plugin copy (for example the path of the launcher actually running, or the `<DATA>/bin` shim), and pin it with a test.
+## Acceptance
+- [ ] No help or error message of the three tools tells the reader to run a bare tool name that PATH may resolve to another copy.
+
+## Approval log
+
+- 2026-11-19T00:11:17+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
