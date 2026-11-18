@@ -4,7 +4,7 @@ title: The line for a repository without a commit may be unreachable in the hand
 column: backburner
 status: tasked
 created: 2026-11-18T12:54:34+0100
-updated: 2026-11-18T12:54:34+0100
+updated: 2026-11-18T13:50:29+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,9 +30,13 @@ From the report of the builder of TRDD-0AL0B4Z0 increment 2 (issue 6), read, not
 
 ## Acceptance
 
-- [ ] The exit code of the empty-repository case is recorded from a run.
+- [x] The exit code of the empty-repository case is recorded from a run.
 - [ ] A handoff written in a repository with no commit says so, shown by a test, or the line is removed.
 
 ## Approval log
 
 - 2026-11-18T12:54:34+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Task 1, run (2026-11-18)
+
+RUN by the main session in its scratch folder with git 2.56.0, in a shell and not through `$.process.run`: in a fresh repository with no commit, `git log -n 10 --format=%h%x09%s` exits 128 with nothing on stdout and one line on stderr, `fatal: your current branch 'master' does not have any commits yet` (the same text with `LC_ALL=C`; the branch name in it is the one of the repository). `git rev-parse --verify -q HEAD` exits 1 there with no output, so it is a cheap second call that tells "no commit yet" from a git call that failed. So the line "The repository has no commit." of `hooks/handoffs/logic.ts` is not reached through the wiring as it is. Not seen: the same exit code as `$.process.run` reports it inside a hook.
