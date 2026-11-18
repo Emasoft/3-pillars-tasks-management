@@ -4,7 +4,7 @@ title: Move the saved requirement drafts into the design folder of their project
 column: blocked
 status: tasked
 created: 2026-11-18T01:05:27+0100
-updated: 2026-11-18T10:22:04+0100
+updated: 2026-11-18T10:44:38+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -22,7 +22,7 @@ derived: true
 derived-kind: eht
 blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-4CMN5E0B-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
 blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|superseded)$
-implementation-commits: [e623d97]
+implementation-commits: [e623d97, b21381e]
 ---
 
 # Move the saved requirement drafts into the design folder of their project
@@ -78,3 +78,5 @@ USER order (2026-11-18): "the existing requirement drafts can be moved in each r
 
 * PROPOSED FOR THIS STEP (TRDD-4CMN5E0B, section "Design answers (2026-11-18)", default U2 of the main session, open to the USER): a draft in `design/requirements-drafts/` is pushed with the repository, so step 2 writes the frontmatter values `project-root` and `repo` empty. The old drafts carry absolute local paths in those two values; PROPOSED, following U2 and open to the USER like it: moving them into a project folder empties the two values on the move, after the project of provenance was read from them. That changes the frontmatter of a saved draft (not its message text), which the USER's order for this step ("can be moved") does not mention, so it is asked before it is done. The helpers that read a stored `project-root` in the mod (`draftProjectRoot`, `frontmatterValue`, the scope helpers) are kept until the design of this step says whether it uses them; step 2 would otherwise delete them as unused.
 * DESIGNED AND DISPATCHED by the main session on 2026-11-18, after increment 4 of step 2 (commit 9827711) settled the folder and the base rule: the mover is a Python script beside the list script (`skills/mods-requirements-drafts-list/scripts/move_old_drafts.py`) that imports the decoding and the base rule from `drafts.py`, so it needs none of the mod's TypeScript helpers and increment 3 of step 2 may remove them. Plan only by default, `--apply` to move; the base of a recorded root is the main working tree of its repository; a draft is copied with exclusive create, compared byte for byte, and its original is renamed into a dated folder beside the old one; nothing is deleted, staged or committed; `--skip-root` leaves the test samples where they are. The frontmatter is NOT changed (emptying `project-root` and `repo` on the move still waits for the USER). A worker builds the script and 15 tests; it never runs it on the real folder. The real run waits for two things: the mod that writes to the old folder is off, and the USER's word. The column of this card still says `blocked`; it is corrected when the build is verified.
+* AFTER THE COMMIT (2026-11-18): the main session read tests/test_move_old_drafts.py whole (no mock, data only under tmp_path). The harness review found that `decide()` tests `--skip-root` before it tests that the recorded root is absolute, so a relative root is resolved against the working directory; a fix (the absolute test first, one more test) was dispatched to a worker and is NOT committed when this line is written. The two guards without a test have a card of their own (minted with this line, TRDD-CZRIZMOT). HOW TO SWITCH OFF the mod of the installed mods-expert-developer release before the real run is not known: the card of step 6 (TRDD-DTCZQXNH) says the switch exists only in the newest version; disabling that plugin for the time of the move is the fallback, and it is the USER's action.
+* THE CHECK ORDER IS FIXED AND COMMITTED (b21381e, 2026-11-18, TRDD-V6BVJZSK): `decide()` tests that the recorded root is absolute before the skip test. Run by the main session: tests/test_move_old_drafts.py alone, 16 passed; the same file against the script of e623d97 on a scratch copy, 1 failed, 15 passed. THE HELPERS OF THE MOD that read a stored `project-root` (`draftProjectRoot`, `frontmatterValue`, the scope helpers), which the body of this TRDD says are kept until this design is settled, WERE REMOVED in 54244b8: the mover decodes the frontmatter itself. The question of a draft whose recorded project is a deleted worktree is TRDD-HR2XXX8C.

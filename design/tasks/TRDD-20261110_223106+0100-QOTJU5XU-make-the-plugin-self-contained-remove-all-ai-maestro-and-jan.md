@@ -1,10 +1,10 @@
 ---
 trdd-id: QOTJU5XU
 title: make the plugin self-contained - remove all ai-maestro and janitor coupling
-column: todo
+column: dev
 status: tasked
 created: 2026-11-10T22:31:06+0100
-updated: 2026-11-18T09:24:44+0100
+updated: 2026-11-18T10:44:44+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-10T22:31:06+0100
-implementation-commits: [188bd64, 5a83cd7, 7829a57, f286a5e, 29a7301, a0db667, a3142a6, 487afe9]
+implementation-commits: [188bd64, 5a83cd7, 7829a57, f286a5e, 29a7301, a0db667, a3142a6, 487afe9, 3a7bfe4, e1c1db4, b633b5c]
 ---
 
 # make the plugin self-contained - remove all ai-maestro and janitor coupling
@@ -25,6 +25,7 @@ implementation-commits: [188bd64, 5a83cd7, 7829a57, f286a5e, 29a7301, a0db667, a
 - 2026-11-10T22:31:06+0100 — MANDATE issued by user (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-10T22:41:38+0100 — column → todo. owner directive, phase 2 of the self-contained rework; phase 1 (README) in flight
 - 2026-11-11T01:50+0100 — review of migration CQB20SZ8: 4 findings, all addressed or recorded below
+- 2026-11-18T10:44:44+0100 — column → dev by main-agent@3-pillars-tasks-management. Three increments of this TRDD are committed (3a7bfe4, e1c1db4, b633b5c on top of the earlier eight) and its left-over points are TRDDs in work order; the column todo was untrue.
 
 ## Done when
 
@@ -55,3 +56,5 @@ The plugin has zero references to ai-maestro or the janitor in its source, scrip
 * 2026-11-18 — THREE FAILING TESTS OF tests/data-bin-shim.test.mjs, seen while the rule texts of TRDD-4JWNJQEE were changed (16 of 19 pass, run alone by the main session at commit 23de08e; the same three names fail in a worker's run made before that change). By that worker's report, which read their bodies: in paraphrase, not the copied test names: shims with a deferred gate; a harness session gets shims but no rules; a broken plugin.json message. That they belong to this card's removed gate and harness behaviour is an INFERENCE from those names and that report, not a read of the bodies by the main session. tests/installer.test.mjs was run alone at the same commit: 22 of 34, the 12 failures already recorded above.
 * 2026-11-18 — A STALE TABLE: rules/known-janitor-bodies.json still says in its comment that copies of the janitor whose body is listed are "retaken without a backup". By a worker's report (it read the installer whole and ran `git show 29a7301`): no code on main reads the table since commit 29a7301 removed the reader from scripts/install-rules.mjs; only tests read it (tests/installer.test.mjs, tests/data-bin-shim.test.mjs). READ by the main session: `installOne` of the installer refuses a same-named file without this plugin's marker and has no branch for the table. Whether the file and its test readers are removed belongs to increment 3 or 4 of this card. The card TRDD-GPKCJ7PG (its point R4) describes the retake; whether it was superseded on purpose was not read.
 * 2026-11-18 — TWO STALE TEXTS about the removed gate, met while TRDD-2EE3BIQY was built: the README (its section on known limits, line 104 at commit 045d66a) still says the installer contains coexistence logic for the janitor and that rule installation may be withheld; the CHANGELOG entry under 0.2.0 on the SessionStart install still says "with a janitor coexistence gate". Measured the same day: `grep -c -i janitor scripts/install-rules.mjs` prints 0. The main session believed the README sentence and wrote a false line on TRDD-2EE3BIQY, corrected there. Both texts belong to the README phase of this card.
+* 2026-11-18 — INCREMENT 3 of the test rewrite and the two stale texts, done by four workers and committed by the main session: 3a7bfe4 (README known-issues bullet and the 0.2.0 changelog entry describe the installer as it is; no janitor text in the README), e1c1db4 (tests/data-bin-shim.test.mjs, 19 of 19), b633b5c (tests/installer.test.mjs 26 of 26 after 8 deletions and 4 rewrites; tests/index-location-gaps.test.mjs 25 of 25; tests/prrd-init.test.mjs 35 of 35). Each file was run alone by the main session and each diff read whole; the commit messages hold what rests on the workers' reports. The three bodies near index-location-gaps line 191 and 620 and prrd-init line 376 were read whole by a worker: all three asserted the removed rung, none showed a product defect; the second is rewritten to "the janitor DATA design folder is an ordinary PROJECT corpus". LEFT OPEN, for increment 4: (a) comments in passing tests of tests/installer.test.mjs still name the janitor gate (header, `mkHome`, `writeCfg`, above test 15); (b) rules/known-janitor-bodies.json has no reader in product code, the test plugin roots of installer.test.mjs and data-bin-shim.test.mjs still copy it and two installer tests pin its contents: remove the table with those readers; (c) src/lib/pillar/kinds.ts near lines 473 and 504 still describes the janitor rung in comments; (d) one line of the 0.2.0 section of CHANGELOG.md (line 26 at 3a7bfe4) still names the janitor; (e) the README bullet on rule installation sits under "Known issues" although it describes behaviour; (f) no test sets AIMAESTRO_AGENT=0 any more. The full suite was not run.
+* 2026-11-18 — each point LEFT OPEN in the line above is a TRDD of its own now: (a) TRDD-2OKXDKWB, (b) TRDD-6EM6C0EH, (c) TRDD-ESDHYA2R, (d) TRDD-QYWKYZM0 (it also holds the word "unconditionally" of the install entry), (e) TRDD-H4QT9EBW, (f) TRDD-1V2Q1SZC. Two more of the same increment: TRDD-FGWU5EUR (a test title with the old rung wording) and TRDD-PM2P2LWL (a PROJECT index is written into another plugin's data folder; a question for the USER that commit b633b5c pinned without the USER's word).

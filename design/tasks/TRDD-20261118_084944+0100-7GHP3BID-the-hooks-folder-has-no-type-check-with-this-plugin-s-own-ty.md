@@ -4,7 +4,7 @@ title: The hooks folder has no type-check with this plugin's own types and no li
 column: backburner
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-11-18T08:58:35+0100
+updated: 2026-11-18T10:44:41+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -22,6 +22,7 @@ approval-datetime: 2026-11-18T08:49:44+0100
 ## Issue
 
 `npm run typecheck` covers `src/` and reports "27 baseline errors remain" (TRDD-6B56F0OZ). The mods under `hooks/` are TypeScript that only the engine compiles: their type-check needs the types the engine generates on a live load of this plugin. For the commits 0d8bcc0, 6b65940 and 7e14520 the only type-check of `hooks/` was a proxy run with the generated types of another plugin. No lint is configured for `hooks/` (see also TRDD-CCBU7HOP and TRDD-CZHZH4S4, which name `src/` and the CLI scripts).
+Further case, 2026-11-18 (commit 54244b8, TRDD-4CMN5E0B): 232 lines were removed from two hooks modules and one test file, and no compiler saw the result, because the types of the mod API are not generated in this repository; "no unused import, no dangling reference" rests on a grep by whole word and on the test runner, which does not check types.
 
 ## Task
 
