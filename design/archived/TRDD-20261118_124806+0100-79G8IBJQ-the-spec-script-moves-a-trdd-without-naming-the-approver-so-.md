@@ -1,10 +1,10 @@
 ---
 trdd-id: 79G8IBJQ
 title: The spec script moves a TRDD without naming the approver so a move to a terminal column stops the run
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T12:48:06+0100
-updated: 2026-11-18T13:34:18+0100
+updated: 2026-11-18T13:52:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -38,6 +38,7 @@ Two things are open. The script has two move paths that behave differently, and 
 ## Approval log
 
 - 2026-11-18T12:48:06+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T13:52:17+0100 — COMPLETE by main-agent@3-pillars-tasks-management. both boxes are met: the spec script moves with the approver and a reason, a move to complete went through it (spec 84), and the rule for the approver is written down from the source and compared with the copy of the tool on PATH.
 
 ## Work done (2026-11-18)
 
