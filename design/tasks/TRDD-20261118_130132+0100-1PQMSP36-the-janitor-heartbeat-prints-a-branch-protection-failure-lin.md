@@ -21,7 +21,7 @@ approval-datetime: 2026-11-18T13:01:32+0100
 
 ## Issue
 
-Seen by the main session on 2026-11-18 in the output of a janitor heartbeat in this repository: `⟦branch_protection_lib⟧ detect_default_branch rc=1 stderr=gh: Not Found (HTTP 404): gh`. This repository has 0 remotes and nothing is pushed, so a detector that asks GitHub for the default branch has nothing to ask about, and the line can come back at every full fire. The detector belongs to the janitor plugin, another project; the standing order is that the janitor is not messaged from here about such things without the USER.
+Seen by the main session on 2026-11-18 in the output of a janitor heartbeat in this repository: `⟦branch_protection_lib⟧ detect_default_branch rc=1 stderr=gh: Not Found (HTTP 404): gh`. This repository has 0 remotes and nothing is pushed, so a detector that asks GitHub for the default branch has nothing to ask about, and the line can come back at every full fire. The detector belongs to the janitor plugin, another project; the recorded standing order covers one thing only, that the janitor is not messaged about the removal of fixtures; that the same holds for this line is a reading of the main session and not a USER ruling.
 
 Not established: whether the line comes at every full fire or only at some, and what the detector asks for in a repository with no remote (the 404 names `gh`, not a repository).
 

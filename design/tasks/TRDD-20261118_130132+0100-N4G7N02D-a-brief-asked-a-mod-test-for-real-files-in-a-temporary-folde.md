@@ -4,7 +4,7 @@ title: A brief asked a mod test for real files in a temporary folder which the t
 column: backburner
 status: tasked
 created: 2026-11-18T13:01:32+0100
-updated: 2026-11-18T13:01:32+0100
+updated: 2026-11-18T13:10:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -34,3 +34,7 @@ Change the wording in the brief template and in the briefs still to be sent (con
 ## Approval log
 
 - 2026-11-18T13:01:32+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Progress (2026-11-18)
+
+The corrected wording is written down for the next brief in `docs_dev/briefs/_mod-test-recipe.md` (an in-memory world of the test kit; a test file imports only its own files and `claude-code`). The box stays open until a brief that asks for mod tests is sent with it.

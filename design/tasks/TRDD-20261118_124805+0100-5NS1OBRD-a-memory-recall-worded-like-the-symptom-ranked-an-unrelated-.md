@@ -4,7 +4,7 @@ title: A memory recall worded like the symptom ranked an unrelated page above th
 column: backburner
 status: tasked
 created: 2026-11-18T12:48:05+0100
-updated: 2026-11-18T12:48:05+0100
+updated: 2026-11-18T13:10:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -38,3 +38,7 @@ Not established: why the unrelated page scored higher (a guess, not measured: it
 ## Approval log
 
 - 2026-11-18T12:48:05+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Note (2026-11-18)
+
+The page `recursive-grep-skips-gitignored-folders.md` named in this TRDD was split by the memory chore of the janitor on 2026-11-18: it now holds two atoms, ATOM-7M60-CYR7 and ATOM-VKLQ-LS7T (ids read by the main session in the page). After the split `memgrep validate` on the page prints NONE with exit 0 and `memgrep lint` prints 0 findings with exit 0. A recall test of this TRDD has to name the atoms as they are now.
