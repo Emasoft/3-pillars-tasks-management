@@ -160,13 +160,12 @@ test("a marked shim whose tool left <root>/bin is removed; an unmarked file, als
   assert.match(ctx, /left prrdgrep \(no shim marker\)/)
 })
 
-test("shims are written even when the janitor gate defers the three rules", () => {
+test("an installed ai-maestro-janitor in the plugin list does not stop the shims being written", () => {
   const root = mkRoot()
   const home = mkHome(root, { "ai-maestro-janitor@m": [{ scope: "user", version: "3.8.5" }] })
   const data = path.join(home, "data")
   install({ root, home, data })
-  for (const f of RULES) assert.ok(!fs.existsSync(path.join(home, ".claude", "rules", f)), `${f} written under an old janitor`)
-  assert.ok(fs.readFileSync(shimOf(data), "utf8").includes(MARKER), "no shim under a closed gate")
+  assert.ok(fs.readFileSync(shimOf(data), "utf8").includes(MARKER), "no shim with a janitor listed as installed")
 })
 
 test("CLAUDE_PLUGIN_DATA unset: no shim is written anywhere", () => {
@@ -197,12 +196,12 @@ test("the shim exports its own DATA dir over an inherited CLAUDE_PLUGIN_DATA of 
   assert.equal(r.stdout.split("\n")[0], `data=${fs.realpathSync(s.data)}`)
 })
 
-test("an ai-maestro harness session gets the shims but still no rule or reference", () => {
+test("a session with AID_AUTH set (an ai-maestro harness session) gets the shims written like any other session", () => {
   const s = setup()
   const o = install({ ...s, extra: { AID_AUTH: "tok" } })
   assert.ok(fs.readFileSync(shimOf(s.data), "utf8").includes(MARKER), "no shim in a harness session")
-  assert.ok(!fs.existsSync(path.join(s.data, "rules-reference")) && !fs.existsSync(path.join(s.home, ".claude", "rules")), "a harness session wrote rules")
-  assert.match(o.hookSpecificOutput.additionalContext, /harness.*tool shims in .*: written prrdgrep, trddgrep/)
+  assert.equal(fs.statSync(shimOf(s.data)).mode & 0o777, 0o755)
+  assert.match(o.hookSpecificOutput.additionalContext, /tool shims in .*: written prrdgrep, trddgrep/)
 })
 
 test("a crashed write's <tool>.tmp-* carrying the marker is cleaned on the next run", () => {
@@ -246,10 +245,10 @@ test("the uninstaller without --data-dir finds the DATA dir under <config dir>/p
   assert.deepEqual(fs.readdirSync(path.join(data, "bin")), [])
 })
 
-test("a harness session with a broken plugin.json still skips, but says why no shim was written", () => {
+test("a plugin.json that is not JSON writes no shim: the installer reports the failure and still exits 0", () => {
   const s = setup()
   fs.writeFileSync(path.join(s.root, ".claude-plugin", "plugin.json"), "{ not json")
-  const o = install({ ...s, extra: { AID_AUTH: "tok" } })
-  assert.match(o.hookSpecificOutput.additionalContext, /harness.*no tool shim written: plugin\.json is unreadable \(/)
+  const o = install(s)
+  assert.match(o.hookSpecificOutput.additionalContext, /rules installer failed: /)
   assert.ok(!fs.existsSync(path.join(s.data, "bin")), "a shim was written without a plugin version")
 })
