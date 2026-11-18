@@ -4,7 +4,7 @@ title: The mods API chapter lists the entries of a folder listing without the mo
 column: backburner
 status: tasked
 created: 2026-11-18T14:32:27+0100
-updated: 2026-11-18T14:32:27+0100
+updated: 2026-11-18T17:58:50+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -38,3 +38,7 @@ Put the difference before the USER, who decides whether it goes to the owner of 
 ## Approval log
 
 - 2026-11-18T14:32:27+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Probe result (2026-11-18)
+
+Shown by a run (the probe recorded on TRDD-XHHL29MP, section "Probes owed after increment 3"): every file entry of `$.fs.list` carries `mtimeMs`, equal to `$.fs.stat`, and a folder entry carries 0, as the generated types say; the API chapter of the mods docs that omits it is behind. The box stays for the USER: whether this goes to the owner of those docs.

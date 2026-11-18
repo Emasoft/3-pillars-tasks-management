@@ -1,10 +1,10 @@
 ---
 trdd-id: RQBX73CD
 title: A branch ref that holds no hash reads as a repository with no commit in the handoff
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T14:32:29+0100
-updated: 2026-11-18T17:43:03+0100
+updated: 2026-11-18T17:58:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -42,11 +42,12 @@ Not seen at all: any of these exit codes as `$.process.run` reports them inside 
 
 - [x] A branch ref that holds no hash gives "commits not read" with the reason, shown by a test.
 - [x] The line for an unborn branch is true when other branches have commits.
-- [ ] The two exit codes of the no-commit case are recorded from a run through `$.process.run` inside a hook.
+- [x] The two exit codes of the no-commit case are recorded from a run through `$.process.run` inside a hook.
 
 ## Approval log
 
 - 2026-11-18T14:32:29+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T17:58:49+0100 — COMPLETE by main-agent@3-pillars-tasks-management. its three boxes are met, box 3 by the live hook probe recorded on TRDD-XHHL29MP and checked by the main session.
 
 ## How it was measured
 
@@ -67,3 +68,4 @@ MEASURED by the main session, same script with five more states (output `reports
 ## Increment 4 result (2026-11-18)
 
 Built in 062b68a (increment 4 of TRDD-0AL0B4Z0): after a failed log and a second call that says HEAD names no commit, a third call `git symbolic-ref -q HEAD` decides; only its exit 0 gives the empty list, and the line is now "The current branch has no commit yet.". Tests in `hooks/tests/handoffs.test.ts` (the branch with no commit, the broken ref with exit 128 and the log's reason on the debug line, no third call after exit 0 or 128 of the second, and a third call refused, timed out, exit 1 or exit 2) and `hooks/tests/handoffs-logic.test.ts` (`gitBranchArgs`, `branchIsUnborn`, the new line and the old one absent). The builder's mutants that drop the third call, empty its catch, or count any exit as unborn each fail those tests (reported by the builder). Checked by the main session: the source and test diffs read whole; the seven hooks test files pass one at a time on 062b68a's tree. Box 3 stays open: every exit code in the tests is an answer of the test kit, from the shell matrix of this TRDD; a run through `$.process.run` inside a live hook belongs to the live probe of TRDD-XHHL29MP. Not measured: a broken reftable repository.
+Box 3 met by the probe of 2026-11-18 recorded on TRDD-XHHL29MP (section "Probes owed after increment 3"): inside a session.compact hook on Claude Code 2.1.327, `$.process.run` gave for the no-commit case log 128 and rev-parse 1 with empty stdout, and for all four states (healthy, no commit, ref file of text, empty ref file) the same exit codes as the shell matrix of this TRDD, including symbolic-ref 0 for no commit and 128 for a broken ref; checked by the main session in the four hook records. Not measured: a broken reftable repository.
