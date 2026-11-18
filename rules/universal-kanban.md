@@ -101,6 +101,9 @@ Render it for the USER as a compact table (column → cards with
 - **Column moves follow the TRDD rules** — the transition table, the
   folder lifecycle, and the `updated:` bump live in
   `trdd-design-tasks.md`; this rule adds no second state machine.
+- **Every issue is a card.** An issue met while working is minted as a TRDD in the turn it
+  is met (`trdd-design-tasks.md` step 16). An issue that is not on the board cannot be
+  pulled, so it is not being solved.
 
 ## Why this exists
 

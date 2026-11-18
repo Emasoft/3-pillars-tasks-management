@@ -8,7 +8,8 @@
 > overlay `aimaestro-trdd-approval.md` EXPANDS this base with multi-agent transition
 > authority, approval tiers and title-based routing; it never restates this base.
 
-**Rule:** every non-trivial feature spec, backlog item, or deferred-work design note is
+**Rule:** every non-trivial feature spec, backlog item, or deferred-work design note, and
+every issue met while working (step 16), is
 saved as a **TRDD** — one `.md` file in a `design/tasks/` folder, with a grep-first YAML
 frontmatter carrying the structured state and a body carrying the prose. A TRDD is
 **PROJECT-**, **LOCAL-**, or **USER-scoped** — see step 1 for the roots and their git status.
@@ -107,6 +108,21 @@ frontmatter carrying the structured state and a body carrying the prose. A TRDD 
 15. **A LOCAL TRDD needs no approval** — a chore on the user's own machine, no MANAGER for it.
     Sole exception: **destructive or irreversible** work (credential rotation, store deletion,
     history purge) needs **USER** approval, waiting in local `proposals/`.
+16. **Every issue met while working becomes a TRDD, in the turn it is met.** USER, 2026-11-18:
+    "all issues you encounter must be converted into TRDDs to be solved." An issue is anything
+    met during the work that is wrong, fails, is flaky, is unexplained, breaks a rule, is
+    accepted as a risk or is left open: a defect, a failed check, a tool that misbehaves, an
+    open question, a review finding that is accepted and that the same change does not fix.
+    Mint its card at once, name the id in the reply, then go on. A line in the card in work, a
+    chat sentence, a report, a commit message, a memory note or a `TODO:` comment is NOT a
+    substitute: none of them is on the board, so none can be pulled and solved. Not an issue:
+    a mistake of the change being written, fixed before that change is committed. The same
+    issue as an OPEN card (verified, not guessed from a title): append the evidence there; a
+    terminal card is frozen, so mint a new card that cites it. An issue caused by the card in
+    work is its derived card (step 9: in its `eht:`; when the card in work is itself derived,
+    in the parent's `eht:` and in its own `blocked-by:`); one that stops the work goes in its
+    `blocked-by:`; any other stands alone. The card enters like every card (`backburner`,
+    scope by step 1). The cases (fixed on the spot, another project's issue): the reference.
 
 ## `review-after:` — the expiring, self-releasing park
 
@@ -148,5 +164,7 @@ frontmatter (hand-edits beat stale fields) — then fix the frontmatter. Exact c
 ## Does NOT apply to
 
 Session handoffs (`docs_dev/`), scenario tests, proposal reports, inline `TODO:` comments, or
-trivial same-session tasks (track those in-session; they need no TRDD). This rule is for
-**non-trivial design tasks that must survive as tracked project artifacts**.
+trivial same-session tasks (track those in-session; they need no TRDD). An ISSUE is never one
+of these: it gets its card however small it is, and a `TODO:` comment that records one carries
+its `TRDD-<id8>` (step 16). This rule is for **non-trivial design tasks, and for every issue
+met while working,** that must survive as tracked project artifacts.

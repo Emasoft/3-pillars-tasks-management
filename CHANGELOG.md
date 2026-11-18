@@ -11,6 +11,7 @@
 - Exit code 141 when the reader hangs up early (`… | head -1`), and every byte of output reaches a pipe: stdout and stderr block on a pipe, so a listing is no longer truncated at the 64 KiB pipe buffer. A caller must read stdout and stderr together, with a timeout (TRDD-8WYTUN2F).
 - SessionStart installs the `prrd-design-rules.md`, `trdd-design-tasks.md` and `universal-kanban.md` rules and their references, and the tool shims at `<CLAUDE_PLUGIN_DATA>/bin/{trddgrep,prrdgrep,specgrep}`, with a janitor coexistence gate; `/3p-uninstall-rules` removes them. See README.
 - Node 22 to 26 are accepted, and the launchers run the Node that `better-sqlite3` was built for (when none matches, `trddgrep` answers without the index). `NODE_PATH` and the ABI stamp come from the data directory derived from the launcher's own install path, so an installed copy ignores an inherited `CLAUDE_PLUGIN_DATA`; a dev checkout keeps one only when its last path segment starts with `3-pillars-tasks-management-`.
+- Rules: every issue met while working becomes a TRDD card in the turn it is met. It is step 16 of `trdd-design-tasks.md`, a bullet under Card discipline in `universal-kanban.md`, and a section of the TRDD reference. An unedited installed copy is rewritten at the next session start. (TRDD-2EE3BIQY)
 
 ### Changed
 

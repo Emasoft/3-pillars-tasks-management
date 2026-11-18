@@ -78,3 +78,27 @@ test('the three rules carry the left-over notice right under the H1, rule kept i
     assert.ok(!/inert|janitor/i.test(callout), `rules/${rel}: notice says inert or names the janitor`)
   }
 })
+
+// TRDD-2EE3BIQY: USER, 2026-11-18, "all issues you encounter must be converted into TRDDs to be solved." WHY these checks: the
+// rule only works if it is in the shipped text where an agent reads it (step 16), is not undone by the "does not apply" section,
+// is echoed by the kanban rule, and has its reasoning in the reference; a missing piece lets a later edit drop it unnoticed.
+test('the every-issue rule is step 16 of the TRDD rule with the USER sentence, the kanban rule points at it, the reference has its section', () => {
+  const SENTENCE = 'all issues you encounter must be converted into TRDDs to be solved.'
+  const trdd = read('trdd-design-tasks.md')
+  assert.match(trdd, /^16\. \*\*Every issue met while working becomes a TRDD, in the turn it is met\.\*\*/m, 'rules/trdd-design-tasks.md: step 16 heading missing')
+  assert.ok(trdd.includes(SENTENCE), 'rules/trdd-design-tasks.md: the USER sentence is missing')
+  const notApplyAt = trdd.indexOf('## Does NOT apply to')
+  assert.ok(notApplyAt >= 0, 'rules/trdd-design-tasks.md: the section "Does NOT apply to" is missing')
+  assert.ok(trdd.slice(notApplyAt).includes('An ISSUE is never one'), 'rules/trdd-design-tasks.md: "Does NOT apply to" does not exclude issues ("An ISSUE is never one")')
+  const kanban = read('universal-kanban.md')
+  const from = kanban.indexOf('## Card discipline')
+  const to = kanban.indexOf('## Why this exists')
+  assert.ok(from >= 0 && to > from, 'rules/universal-kanban.md: the sections "Card discipline" and "Why this exists" are missing or out of order')
+  const discipline = kanban.slice(from, to)
+  assert.ok(discipline.includes('**Every issue is a card.**'), 'rules/universal-kanban.md: the "Every issue is a card" bullet is missing under Card discipline')
+  assert.ok(discipline.includes('`trdd-design-tasks.md` step 16'), 'rules/universal-kanban.md: the bullet does not point at step 16 of trdd-design-tasks.md')
+  const reference = read('references/trdd-design-tasks-full.md')
+  assert.ok(reference.split('\n').includes('## Every issue met while working becomes a TRDD'), 'rules/references/trdd-design-tasks-full.md: the section heading is missing')
+  // The reference wraps the quote across two lines, so compare with whitespace collapsed.
+  assert.ok(reference.replace(/\s+/g, ' ').includes(SENTENCE), 'rules/references/trdd-design-tasks-full.md: the USER sentence is missing')
+})

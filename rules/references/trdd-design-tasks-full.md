@@ -502,6 +502,57 @@ not a plan. The moment a report leads to a DECISION, that decision MUST
 be written into a TRDD — a NEW TRDD, or by EXTENDING an existing TRDD's
 STATE block / plan steps.
 
+## Every issue met while working becomes a TRDD
+
+USER, 2026-11-18 (verbatim): "all issues you encounter must be converted into TRDDs to be
+solved. do you understand this fundamental rule of the 3-pillars tasks management system?"
+and, to make it permanent: "write that rule into the dna of this plugin".
+
+Everything below the quote is the reading of the agent that wrote this section; the USER can
+change it.
+
+**Why.** The board is the only place work is pulled from. An issue that exists as a line in
+another card, a chat sentence, a report or a commit message cannot be assigned, cannot be
+moved and blocks nothing, so nobody is solving it. The rule comes from a session that met
+about seventeen issues while it built one card and left each of them as a line in that card
+or in the conversation.
+
+**What counts.** A defect. A failed or flaky check, also when a rerun passes. A tool that
+misbehaves, also when a workaround exists. A result nobody can explain. A rule that was
+broken, also when the agent itself broke it. A risk that was accepted. A question left open.
+A review finding that is accepted and that the same change does not fix.
+
+**What does not.** A mistake of the change being written that is fixed before that change
+is committed (a compile error, a test of the new code that fails while it is written): that
+is the work itself. A review finding that is rejected: it is answered with its reason.
+
+**Fixed on the spot.** An issue that is not part of the change being written still gets its
+card when it is fixed at once. The card is closed with the fix commit in
+`implementation-commits:`: that field is how a later bug is traced back, and one atomic task
+per TRDD keeps the fix out of the card in work.
+
+**Another project's issue.** It gets a card here that holds the evidence (the command, the
+output, the versions). Reporting it to its owner is an outward-facing act and stays with the
+USER.
+
+**Recurrence.** Search the board first. When an OPEN card covers the same issue, and reading
+that card confirms it (a similar title is not proof), append the new evidence there. A
+terminal card is frozen: mint a new card that cites it.
+
+**Relation to the card in work.** An issue caused by the change of the card in work is a
+hole that change opened, so it is a derived card: listed in that card's `eht:`, and the work
+cannot reach `complete` while it is open. When the card in work is itself derived, the issue
+is its sibling: in the parent's `eht:` and in the `blocked-by:` of the card in work (see "A
+derived TRDD has no derived TRDDs"). An issue that stops the work goes in `blocked-by:`. An
+issue only met along the way stands alone.
+
+**Column and scope.** The card enters like every card: `backburner`, with the scope routing
+of the Location section (events of one machine or one session are LOCAL). Minting is not
+solving: the card is then pulled like any other.
+
+**What tools cannot do.** No lint can find an issue that was never written down. This rule
+binds the agent, not a detector.
+
 ## Todo list cross-reference
 
 > **The dedicated todo tools are gone by default.** Claude Code 2.1.233 removed
@@ -892,6 +943,9 @@ itself blocked?") prefer `findtrdd.py --where ...` over chained `grep`.
   the board misleading.
 - **Marking a TRDD `complete` while its EHTs are open.** EHTs are
   post-conditions; the parent's transition to `complete` must wait.
+- **Recording an issue only as a line in the card in work, in chat, in a report or in a
+  commit message.** It is not on the board, so nobody can pull it. Mint its card (see
+  "Every issue met while working becomes a TRDD").
 
 ## Does NOT apply to
 
@@ -901,11 +955,14 @@ itself blocked?") prefer `findtrdd.py --where ...` over chained `grep`.
   with sequential numbers, tracked in the scenarios folder.
 - **Proposal reports** — `tests/scenarios/reports/*_<timestamp>.md`.
 - **Trivial TODOs** that will be done in the current session — track them
-  in-session, no TRDD needed.
-- **Inline code comments / TODOs** — those are fine where they are.
+  in-session, no TRDD needed. An issue is never one of these: it gets its card
+  however small it is.
+- **Inline code comments / TODOs** — those are fine where they are. A comment
+  that records an issue carries the `TRDD-<id8>` of its card.
 
-TRDDs are specifically for **non-trivial design tasks** that will be
-picked up later and need to survive as tracked artifacts of the project.
+TRDDs are specifically for **non-trivial design tasks**, and for **every issue met while
+working**, that will be picked up later and need to survive as tracked artifacts of the
+project.
 
 ## Why the collision check is `find -iname`, and never `ls <glob>`
 
