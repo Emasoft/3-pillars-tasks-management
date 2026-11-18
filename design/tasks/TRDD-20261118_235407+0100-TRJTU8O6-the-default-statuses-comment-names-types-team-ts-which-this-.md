@@ -1,0 +1,33 @@
+---
+trdd-id: TRJTU8O6
+title: the DEFAULT_STATUSES comment names types/team.ts which this repository does not have
+column: backburner
+status: tasked
+created: 2026-11-18T23:54:07+0100
+updated: 2026-11-18T23:54:07+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: docs
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-18T23:54:07+0100
+---
+
+# the DEFAULT_STATUSES comment names types/team.ts which this repository does not have
+
+## Issue
+`src/types/task.ts` lines 25-31 say the order of the 22 default statuses "matches DEFAULT_KANBAN_COLUMNS in types/team.ts so the two sources stay aligned". `src/types/` holds only `task.ts` (listed by the main session 2026-11-18), so the comment points at a file of another project and promises an alignment nothing checks.
+## Task
+Reword the comment to name the source of truth in this repository (the 3-pillars spec clause it already cites), and drop the team.ts reference.
+## Acceptance
+- [ ] The comment names no file that does not exist in this repository.
+
+## Approval log
+
+- 2026-11-18T23:54:07+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
