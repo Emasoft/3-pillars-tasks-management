@@ -4,7 +4,7 @@ title: Build the converter mod that turns requirement drafts into golden PRRD ru
 column: blocked
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-18T04:32:42+0100
+updated: 2026-11-18T04:38:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -51,6 +51,7 @@ The USER's orders for this process are quoted whole in TRDD-N1WOZXB3 (the sixth 
 1. Can a mod run the llm-ext CLI and start a background Haiku subagent, and how. The USER's rule prefers native mod libraries to external scripts. ANSWERED by the design consult of 2026-11-18 (last section of this card): yes, with `$.process.run` and `$.model.complete`, both native mod calls; from reading, not run.
 2. Which llm-ext commands serve (b), (c) and (d). The llm-externalizer repository documents a requirements pipeline in `skills/llm-externalizer-cli-reference/references/requirements-pipeline.md` and `classify.md`. requirements-pipeline.md was read whole by the main session on 2026-11-18 and what it says is recorded in the last lines of this card; classify.md was not read. What follows in this point is by a research report of 2026-11-18 and is superseded by those lines where they differ. `classify requirements` finds the requirement sentences. The reference's own recipe for duplicate, updated version or new is one `classify label` run with three classes, which conflicts with the USER's order of two different requests and modes. `classify find` in json mode takes 2 to 250 candidates per call, which conflicts with the USER's order of one candidate and one existing rule per request; TRDD-N1WOZXB3 names it as an example for run 1, and that example is unresolved. Whether `llm sem-deduplicate` fits was not tested.
 3. Prerequisite: the user messages of session 09828771 of the mods-expert-developer project are read without a keyword filter for further orders (12 matched messages were not read).
+4. (added 2026-11-18) Existing rules that span several lines. `list --json` gives the first line of a rule as `text`; increment E of TRDD-4JWNJQEE adds `lines`, which only says that a rule has more than its first line. In one hand-written PRRD 11 of 12 declared rules are followed directly by an indented line (a count; the lines were not read). In such a PRRD the duplicate check could compare almost nothing, and nearly every candidate would wait for a person. To decide in the design of this card: what the check takes as the wording of an existing rule that spans several lines (the whole span, which needs a tighter span rule than the flag has, or the first line with the verdict marked as partial), or whether the converter only serves a PRRD whose rules are one line each, as the rules it writes are.
 
 ## Constraints
 
