@@ -293,7 +293,14 @@ export const SPEC_KIND: PillarKind = {
 // The number is globally unique across G and S; promote/demote flips ONLY the letter.
 // So the canonical id is the NUMBER — `normalizeId` drops the letter, which is what
 // makes a citation by number resolve regardless of the tier it currently sits in.
-const PRRD_DECLARATION_RE = /^\s*-\s+\*\*([GS])(\d+\.\d+)\*\*/
+// WHY exported (TRDD-4JWNJQEE C2): `ruleData` (prrd-meta.ts) reads the id parts and the wording through THIS pattern, so the
+// rules-as-data output cannot describe a rule line a second way.
+export const PRRD_DECLARATION_RE = /^\s*-\s+\*\*([GS])(\d+\.\d+)\*\*/
+
+// WHY one constant (TRDD-4JWNJQEE C2): `prrdgrep add` writes `- **<id>** — <text>` and `--json` cuts that same dash from the
+// wording, so the character that separates an id from its text has ONE source. The pattern above stops at the closing `**`
+// and says nothing about what follows, which is why the dash could not be read from it.
+export const PRRD_RULE_DASH = '—'
 
 // TRDD-4JWNJQEE — the PRRD metadata block: `- **S2.1** — rule text {implemented:false, created:2026-11-18T00:24:05+0100}`.
 // The block is the LAST thing on the declaration line, after at least one space: `{`, one ENTRY, then zero or more

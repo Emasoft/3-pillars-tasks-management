@@ -41,11 +41,11 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import type { CorpusScope, PillarKind } from './kinds'
-import { corpusRootFor, DESIGN_DIRNAME, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING } from './kinds'
+import { corpusRootFor, DESIGN_DIRNAME, PRRD_DOCUMENT_NAME, PRRD_RULE_DASH, PRRD_TIER_HEADING } from './kinds'
 import { findDesignRoot, type DesignRootRule } from './design-root'
 import { userDesignRoot } from './user-design-root'
 import { initPrrdScope, isoLocalNow } from './prrd-init'
-import { MetaSetError, setMetaKey } from './prrd-meta'
+import { MetaSetError, ruleData, setMetaKey } from './prrd-meta'
 import { assertCorpusRoot, findRecord, recordsOf, walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isFenceRefusal, refuseLanguageFence } from '../gray-matter-nocache'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
@@ -353,6 +353,11 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     const porcelainSwitch = takeSwitch(rest, '--porcelain')
     const porcelain = porcelainSwitch[0]
     rest = porcelainSwitch[1]
+    // `--json` is VALUELESS like `--porcelain`, so it goes through `takeSwitch` for the same reason, and a `--json` typed
+    // after the end marker stays a positional (TRDD-4JWNJQEE C2). Where it is refused is decided below, once `cmd` is bound.
+    const jsonSwitch = takeSwitch(rest, '--json')
+    const json = jsonSwitch[0]
+    rest = jsonSwitch[1]
 
     // WHY walk-up (TRDD-7KY62GNB Step 1): run from a subdirectory the tool used to look at
     // <cwd>/design only and report a missing corpus; findDesignRoot stops at the git toplevel.
@@ -370,6 +375,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     if (!Number.isInteger(limit) || limit < 0) {
       throw new UsageError(`--limit takes a non-negative integer (0 = no limit), not ${JSON.stringify(limitVal)}`)
     }
+    // WHY 0 (no cap) when --limit was not typed, in JSON mode only: see `printRulesJson`.
+    const jsonLimit = limitVal === undefined ? 0 : limit
 
     const { edits: rawEdits, rest: withUser } = parseEditFlags(rest)
     // `--user` is VALUELESS and is stripped before the unknown-option check, so it cannot
@@ -406,6 +413,15 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // WHY (TRDD-4JWNJQEE): `--no-bump` only means something to `set` (it keeps `updated` as it is). On any other verb it
     // would be swallowed and ignored, the CFNN5M55 class of bug above, so it is refused there and named.
     if (noBump && cmd !== 'set') throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd}\`)`)
+    // WHY refused, not ignored (TRDD-4JWNJQEE C2; the CFNN5M55 class of bug above): `--json` was already swallowed by its
+    // switch, so on a verb that does not print records it would be dropped with an exit 0 and a human-format answer. It
+    // exists for PRRD records only (a spec clause has no id/tier/block), and `--porcelain` is the other output format of the
+    // same two verbs, so asking for both has no meaning.
+    if (json) {
+      if (kind.name !== 'prrd') throw new UsageError(`--json applies only to prrdgrep (got it on ${tool})`)
+      if (porcelain) throw new UsageError('--json and --porcelain are two output formats of list and show: give one')
+      if (cmd !== 'list' && cmd !== 'show') throw new UsageError(`--json applies only to \`list\` and \`show\` (got it on \`${cmd}\`)`)
+    }
     const arg = positional[1]
     // A FIXED-COUNT verb refuses an extra positional (TRDD-WADR21A3). Measured at 0fff3dc on a fixture
     // PRRD and spec corpus: `show G1.1 extra` and `show G1.1 G2.1` printed G1.1, `lint extra`,
@@ -649,7 +665,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
               if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split('.')[0]))
             }
             newId = `${tier === 'golden' ? 'G' : 'S'}${maxNumber + 1}.1`
-            newLine = `- **${newId}** — ${text}`
+            newLine = `- **${newId}** ${PRRD_RULE_DASH} ${text}`
             const fenced = fencedLineMask(lines)
             const blankBefore = (at: number) => (at > 0 && lines[at - 1].trim() !== '' ? [''] : [])
             const place = (index: number, block: string[]) => {
@@ -747,7 +763,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1)
         // TRDD-7UVVT1Q8: a record of a language-fenced file is refused before anything reaches stdout.
         if (isFenceRefusal(rec.parseError)) return die(rec.parseError as string, 2)
-        if (porcelain) {
+        if (json) {
+          printRulesJson([rec], 0, root, tool)
+        } else if (porcelain) {
           console.log(porcelainLine(rec))
         } else {
           printRecord(rec, root, C)
@@ -760,6 +778,15 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       // the exit-1 "nothing here": a corpus whose only document was refused did not answer, so that is 3 with empty stdout.
       case 'list': {
         const { records: all, refused } = readableRecords(root, kind)
+        // WHY a document even when empty (TRDD-4JWNJQEE C2): `[]` is the answer "this PRRD has no rule", which a consumer
+        // must tell from "the tool failed", so it exits 0, unlike the plain listing's exit 1. A refused (language-fenced)
+        // file keeps the plain contract: nothing on stdout, named on stderr, exit 3.
+        if (json) {
+          // WHY all-or-nothing: a consumer must never act on a partial PRRD, so one refused file means no document at all.
+          if (refused.length === 0) printRulesJson(all, jsonLimit, root, tool)
+          if (refused.length) return dieRefused(refused)
+          return process.exit(0)
+        }
         if (all.length) printRecords(all, limit, root, C, tool, porcelain)
         if (refused.length) return dieRefused(refused)
         // The root EXISTS (assertCorpusRoot passed) and holds no records. That is a
@@ -1041,6 +1068,28 @@ function printRecords(
   }
 }
 
+/**
+ * `list --json` and `show <id> --json` (TRDD-4JWNJQEE C2): ONE JSON document, `{"schema": 1, "records": [...]}`, and nothing
+ * else on stdout, so a consumer (the converter mod) reads the rules as data instead of parsing a rule line itself.
+ * WHY every field comes from `ruleData` (prrd-meta.ts) and the record: that is the one reader of a rule line, shared with
+ * lint and the edit gate. WHY `limit` is 0 unless the caller typed --limit: the plain listing caps at 50 so a terminal is
+ * not flooded, but a data consumer that silently got the first 50 rules would act on a partial PRRD; an explicit --limit is
+ * still honoured and says what it dropped on stderr, like --porcelain. WHY `schema`: the document shape may grow, and a
+ * consumer can then refuse a version it does not know instead of misreading it.
+ */
+function printRulesJson(recs: PillarRecord[], limit: number, root: string, tool: string): void {
+  const shown = limit === 0 ? recs : recs.slice(0, limit)
+  const records = shown.map((rec) => {
+    const { tier, number, version, text, meta } = ruleData(rec.text)
+    // WHY relative to the corpus root, the form `show` prints in its place line: the document may be passed on by the converter, and an
+    // absolute path would carry the home folder and the project location with it.
+    const where = path.relative(root, rec.filePath) || path.basename(rec.filePath)
+    return { id: rec.id, tier, number, version, text, meta, line: rec.line, path: where }
+  })
+  console.log(JSON.stringify({ schema: 1, records }, null, 2))
+  if (limit > 0 && recs.length > limit) console.error(`  … +${recs.length - limit} more not shown (${tool} --limit 0)`)
+}
+
 function printRecord(rec: PillarRecord, root: string, C: ReturnType<typeof palette>): void {
   console.log(C.b(rec.id))
   console.log(C.d(`${path.relative(root, rec.filePath) || path.basename(rec.filePath)}:${rec.line ?? '-'}`))
@@ -1125,6 +1174,16 @@ ${kind.name === 'prrd' ? `
       rule text, its id and its version do not change. Unless --no-bump (or the key is updated) it
       also sets updated to the local time now; created is never invented and never changed once
       present. A golden rule needs --user. Same lock, same staleness guard and same gate as edit.
+  ${C.c(`${t} list --json`)}
+  ${C.c(`${t} show <id> --json`)}
+      The rules as data: ONE JSON document on stdout and nothing else there, {"schema": 1, "records": [...]}.
+      One record per rule, in file order: id, tier (golden or silver), number, version (integers), text (the
+      wording alone: no id, no dash, no metadata block, no trailing spaces), meta (the block's entries by key,
+      every value a string as written; {} when the rule has none), line, path (relative to the corpus
+      root, as show prints it). list --json with no rule prints an empty records array and exits 0;
+      show --json of an unknown id exits 1 with nothing on stdout. Every rule is printed unless
+      --limit N is given. A rule that spans several lines gives its first line as text. Refused with
+      exit 2 together with --porcelain and on every other verb.
 ` : ''}
 
   ${C.c(`${t} lint`)}                 grammar + uniqueness over the whole corpus

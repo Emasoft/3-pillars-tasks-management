@@ -10,6 +10,7 @@
  * functions, so "what is a block" has a single answer.
  */
 import {
+  PRRD_DECLARATION_RE,
   PRRD_META_BOOLEAN_KEYS,
   PRRD_META_DATE_KEYS,
   PRRD_META_KEY_PAIR_RE,
@@ -17,6 +18,7 @@ import {
   PRRD_META_TAIL_RE,
   PRRD_META_TRAILING_GROUP_RE,
   PRRD_META_VALUE_RE,
+  PRRD_RULE_DASH,
 } from './kinds'
 import { ISO_OFFSET_RE } from './trdd-candidate'
 
@@ -165,4 +167,37 @@ export function setMetaKey(line: string, key: string, value: string): string {
   const leading = /^[ \t]+/.exec(m[0])![0]
   const trailing = m[0].slice(m[0].lastIndexOf('}') + 1)
   return `${line.slice(0, m.index)}${leading}{${entries.map((entry) => `${entry.key}:${entry.value}`).join(', ')}}${trailing}`
+}
+
+/** One rule as data (TRDD-4JWNJQEE C2, `--json`): the fields that come from the declaration line alone. */
+export interface RuleData {
+  tier: 'golden' | 'silver'
+  number: number
+  version: number
+  /** The wording alone: no id prefix, no dash, no block, no whitespace at either end. */
+  text: string
+  /** The entries of the well-formed block by key, every value a string as written; empty when the line has none. */
+  meta: Record<string, string>
+}
+
+/**
+ * The fields of one rule, read from its declaration line.
+ *
+ * WHY no parser of its own: the id parts come from the captures of the kind's own declaration pattern, the block from
+ * `splitMeta` and the wording from `stripMeta` (the cut the edit gate makes), so the rules-as-data output cannot read a line
+ * differently from lint, `show` and the gate. WHY the dash is cut when present and nothing else is guessed: `add` writes
+ * `- **<id>** <dash> <text>` (PRRD_RULE_DASH), but the declaration pattern accepts any text after the id, so a hand-written
+ * line without a dash keeps everything after the id as its wording. WHY trim: the whitespace around the wording (and the
+ * `\r` of a CRLF line) is not wording.
+ */
+export function ruleData(line: string): RuleData {
+  const m = PRRD_DECLARATION_RE.exec(line)
+  // Cannot happen for a record the store built from this pattern; a throw is better than a record with invented fields.
+  if (!m) throw new Error(`not a PRRD rule declaration line: ${JSON.stringify(line)}`)
+  const [number, version] = m[2].split('.').map(Number)
+  const afterId = stripMeta(line.slice(m[0].length)).trim()
+  const text = afterId.startsWith(PRRD_RULE_DASH) ? afterId.slice(PRRD_RULE_DASH.length).trimStart() : afterId
+  const meta: Record<string, string> = {}
+  for (const { key, value } of splitMeta(line)?.entries ?? []) meta[key] = value
+  return { tier: m[1] === 'G' ? 'golden' : 'silver', number, version, text, meta }
 }

@@ -458,3 +458,144 @@ test('set of created on a rule with no block lands, and a later set of another k
   assert.equal(read(), BASE.replace(S3, `${S3} {created:2026-11-18T00:24:05+0100, implemented:true}`))
   assertLintClean()
 })
+
+// TRDD-4JWNJQEE increment C2: `list --json` and `show <id> --json` give the rules as data. Line numbers are those of BASE:
+// G1.1 is on line 10, S2.1 on line 16, S3.1 on line 17. `path` is relative to the corpus root, as `show` prints it.
+const rule = (id, tier, number, version, text, meta, line) => ({ id, tier, number, version, text, meta, line, path: 'PRRD.md' })
+const BASE_RECORDS = [
+  rule('G1.1', 'golden', 1, 1, 'golden one', { implemented: 'false', created: '2026-11-18T00:24:05+0100' }, 10),
+  rule('S2.1', 'silver', 2, 1, 'silver two', { implemented: 'false', created: '2026-11-18T00:24:05+0100' }, 16),
+  rule('S3.1', 'silver', 3, 1, 'silver three', {}, 17),
+]
+const jsonOk = (...args) => {
+  const r = prrd(...args, '--json')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  return JSON.parse(r.stdout)
+}
+
+test('list --json prints one document with every rule in file order: golden, silver with a block, silver without one', () => {
+  put(BASE)
+  assert.deepEqual(jsonOk('list'), { schema: 1, records: BASE_RECORDS })
+})
+
+test('show <id> --json prints the same document shape with the one record', () => {
+  put(BASE)
+  assert.deepEqual(jsonOk('show', 'S2.1'), { schema: 1, records: [BASE_RECORDS[1]] })
+})
+
+test('text is the wording alone: no id, no dash, no block, no spaces at the end, even when the line ends with spaces', () => {
+  put(prrdOf(G1, '- **S2.1** — silver two {implemented:false}  \n- **S3.1** — silver three  '))
+  assert.deepEqual(jsonOk('list').records.map((r) => r.text), ['golden one', 'silver two', 'silver three'])
+})
+
+test('a rule written without the dash keeps its wording as written, only the spaces after the id are dropped', () => {
+  put(prrdOf(G1, '- **S2.1**   silver two without a dash'))
+  assert.equal(jsonOk('show', 'S2.1').records[0].text, 'silver two without a dash')
+})
+
+test('meta is {} for a rule without a block and for a malformed trailing group, which stays in the text', () => {
+  put(prrdOf(G1, '- **S2.1** — silver two {implemented: true}\n- **S3.1** — silver three'))
+  const [, malformed, none] = jsonOk('list').records
+  assert.deepEqual(malformed.meta, {})
+  assert.equal(malformed.text, 'silver two {implemented: true}')
+  assert.deepEqual(none.meta, {})
+})
+
+test('meta values are strings as written, and on a duplicate key the first entry wins', () => {
+  put(prrdOf(G1, '- **S2.1** — silver two {weight:3, ok:true, owner:ana+bob, weight:9}'))
+  assert.deepEqual(jsonOk('show', 'S2.1').records[0].meta, { weight: '3', ok: 'true', owner: 'ana+bob' })
+})
+
+test('a CRLF file gives the same document as the LF file, with no carriage return in any text or value', () => {
+  put(BASE.replace(/\n/g, '\r\n'))
+  const r = prrd('list', '--json')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.ok(!r.stdout.includes('\\r'), r.stdout)
+  assert.deepEqual(JSON.parse(r.stdout), { schema: 1, records: BASE_RECORDS })
+})
+
+test('list --json on a PRRD with no rule prints an empty records array and exits 0, where the plain list exits 1', () => {
+  put(`${FM}${GOLDEN_H}\n\n---\n\n${SILVER_H}\n`)
+  assert.deepEqual(jsonOk('list'), { schema: 1, records: [] })
+  assert.equal(prrd('list').status, 1)
+})
+
+test('show --json of an unknown id exits 1 with nothing on stdout', () => {
+  put(BASE)
+  const r = prrd('show', 'S9.9', '--json')
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.equal(r.stdout, '')
+})
+
+test('list --json prints every rule of a large PRRD: no cap at 50 and no output lost at exit', () => {
+  // WHY 1200 rules: the plain listing caps at 50, and a document of a few hundred KB is larger than a pipe buffer,
+  // which is where a process.exit right after the write would cut it.
+  const rules = Array.from({ length: 1200 }, (_, i) => `- **S${i + 2}.1** — silver rule number ${i + 2} {implemented:false}`).join('\n')
+  put(prrdOf(G1, rules))
+  const r = prrd('list', '--json')
+  assert.equal(r.status, 0, r.stderr)
+  assert.ok(r.stdout.length > 200000, String(r.stdout.length))
+  const doc = JSON.parse(r.stdout)
+  assert.equal(doc.records.length, 1201)
+  assert.equal(doc.records[1200].text, 'silver rule number 1201')
+})
+
+test('list --json --limit 2 prints two records and names what it dropped on stderr', () => {
+  put(BASE)
+  const r = prrd('list', '--json', '--limit', '2')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout), { schema: 1, records: BASE_RECORDS.slice(0, 2) })
+  assert.match(r.stderr, /\+1 more not shown/)
+})
+
+for (const [label, args, message] of [
+  ['--json with --porcelain on list', ['list', '--json', '--porcelain'], /--json and --porcelain/],
+  ['--json with --porcelain on show', ['show', 'S2.1', '--json', '--porcelain'], /--json and --porcelain/],
+  ['--json on lint', ['lint', '--json'], /--json applies only to `list` and `show` \(got it on `lint`\)/],
+  ['--json on a search', ['silver', '--json'], /--json applies only to `list` and `show` \(got it on `silver`\)/],
+  ['--json on edit', ['edit', 'S2.1', '--expect', 'silver two', '--replace', 'x', '--json'], /--json applies only to `list` and `show` \(got it on `edit`\)/],
+]) {
+  test(`${label} is refused with exit 2 and a line that names it, stdout empty, file byte-identical`, () => {
+    put(BASE)
+    const r = prrd(...args)
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.equal(r.stdout, '')
+    assert.match(r.stderr, message)
+    assert.equal(read(), BASE)
+  })
+}
+
+test('specgrep list --json is refused with exit 2 and a line that names it', () => {
+  fs.writeFileSync(path.join(DD, 'specs', 's.md'), '# Spec\n\n`AB-CD-01` **one** — first clause\n')
+  const r = spawnSync(NODE, [path.join(ROOT, 'dist', 'specgrep.mjs'), '--design-dir', DD, 'list', '--json'], {
+    encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') },
+  })
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.equal(r.stdout, '')
+  assert.match(r.stderr, /--json applies only to prrdgrep \(got it on specgrep\)/)
+})
+
+test('the plain list prints exactly what it printed before --json existed: id, place, whole line', () => {
+  put(BASE)
+  const r = prrd('list')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(r.stdout, `G1.1${' '.repeat(7)}PRRD.md:10${' '.repeat(19)}${G1}\nS2.1${' '.repeat(7)}PRRD.md:16${' '.repeat(19)}${S2}\nS3.1${' '.repeat(7)}PRRD.md:17${' '.repeat(19)}${S3}\n`)
+})
+
+test('list --porcelain prints exactly what it printed before --json existed: path, id, line, zone, no rule text', () => {
+  put(BASE)
+  const r = prrd('list', '--porcelain')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(r.stdout, `${PRRD()}\tG1.1\t10\t\n${PRRD()}\tS2.1\t16\t\n${PRRD()}\tS3.1\t17\t\n`)
+})
+test('list --json and show --json on a language-fenced PRRD print nothing on stdout and exit 3 and 2, like the plain verbs', () => {
+  // WHY: a refused file must never yield a partial document; a PRRD corpus holds one file, so this is the every-file-refused case.
+  put(`---js\n{ "prrd-version": "0.1" }\n---\n${BASE}`)
+  const list = prrd('list', '--json')
+  assert.equal(list.status, 3, list.stdout + list.stderr)
+  assert.equal(list.stdout, '')
+  assert.match(list.stderr, /PRRD\.md/)
+  const show = prrd('show', 'S2.1', '--json')
+  assert.equal(show.status, 2, show.stdout + show.stderr)
+  assert.equal(show.stdout, '')
+})

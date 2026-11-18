@@ -118,6 +118,7 @@ var kinds_exports = {};
 __export(kinds_exports, {
   DESIGN_DIRNAME: () => DESIGN_DIRNAME,
   PILLAR_KINDS: () => PILLAR_KINDS,
+  PRRD_DECLARATION_RE: () => PRRD_DECLARATION_RE,
   PRRD_DOCUMENT_NAME: () => PRRD_DOCUMENT_NAME,
   PRRD_KIND: () => PRRD_KIND,
   PRRD_META_BOOLEAN_KEYS: () => PRRD_META_BOOLEAN_KEYS,
@@ -127,6 +128,7 @@ __export(kinds_exports, {
   PRRD_META_TAIL_RE: () => PRRD_META_TAIL_RE,
   PRRD_META_TRAILING_GROUP_RE: () => PRRD_META_TRAILING_GROUP_RE,
   PRRD_META_VALUE_RE: () => PRRD_META_VALUE_RE,
+  PRRD_RULE_DASH: () => PRRD_RULE_DASH,
   PRRD_TIER_HEADING: () => PRRD_TIER_HEADING,
   SPEC_KIND: () => SPEC_KIND,
   TRDD_KIND: () => TRDD_KIND,
@@ -186,7 +188,7 @@ function scopeOfDesignDir(designDir2, env = process.env, home) {
   }
   return "project";
 }
-var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_META_KEY, PRRD_META_VALUE, PRRD_META_ENTRY, PRRD_META_KEY_RE, PRRD_META_VALUE_RE, PRRD_META_TAIL_RE, PRRD_META_TRAILING_GROUP_RE, PRRD_META_KEY_PAIR_RE, PRRD_META_BOOLEAN_KEYS, PRRD_META_DATE_KEYS, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_KIND, PILLAR_KINDS, DESIGN_DIRNAME;
+var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_RULE_DASH, PRRD_META_KEY, PRRD_META_VALUE, PRRD_META_ENTRY, PRRD_META_KEY_RE, PRRD_META_VALUE_RE, PRRD_META_TAIL_RE, PRRD_META_TRAILING_GROUP_RE, PRRD_META_KEY_PAIR_RE, PRRD_META_BOOLEAN_KEYS, PRRD_META_DATE_KEYS, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_KIND, PILLAR_KINDS, DESIGN_DIRNAME;
 var init_kinds = __esm({
   "src/lib/pillar/kinds.ts"() {
     init_corpus_identity();
@@ -234,6 +236,7 @@ var init_kinds = __esm({
       citationRe: /\b([A-Z0-9]{2,4}-[A-Z]{2,8}-\d{2})\b/g
     };
     PRRD_DECLARATION_RE = /^\s*-\s+\*\*([GS])(\d+\.\d+)\*\*/;
+    PRRD_RULE_DASH = "\u2014";
     PRRD_META_KEY = "[a-z][a-z0-9-]*";
     PRRD_META_VALUE = "[^\\s,{}]+";
     PRRD_META_ENTRY = `${PRRD_META_KEY}:${PRRD_META_VALUE}`;
@@ -4472,6 +4475,16 @@ function setMetaKey(line, key, value) {
   const leading = /^[ \t]+/.exec(m[0])[0];
   const trailing = m[0].slice(m[0].lastIndexOf("}") + 1);
   return `${line.slice(0, m.index)}${leading}{${entries.map((entry) => `${entry.key}:${entry.value}`).join(", ")}}${trailing}`;
+}
+function ruleData(line) {
+  const m = PRRD_DECLARATION_RE.exec(line);
+  if (!m) throw new Error(`not a PRRD rule declaration line: ${JSON.stringify(line)}`);
+  const [number, version] = m[2].split(".").map(Number);
+  const afterId = stripMeta(line.slice(m[0].length)).trim();
+  const text = afterId.startsWith(PRRD_RULE_DASH) ? afterId.slice(PRRD_RULE_DASH.length).trimStart() : afterId;
+  const meta = {};
+  for (const { key, value } of splitMeta(line)?.entries ?? []) meta[key] = value;
+  return { tier: m[1] === "G" ? "golden" : "silver", number, version, text, meta };
 }
 var MetaSetError;
 var init_prrd_meta = __esm({
@@ -9908,6 +9921,9 @@ async function runPillarCli(kind, argv2) {
     const porcelainSwitch2 = takeSwitch(rest2, "--porcelain");
     const porcelain2 = porcelainSwitch2[0];
     rest2 = porcelainSwitch2[1];
+    const jsonSwitch2 = takeSwitch(rest2, "--json");
+    const json2 = jsonSwitch2[0];
+    rest2 = jsonSwitch2[1];
     const found2 = designDirVal2 ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot();
     const designDir2 = path17.resolve(designDirVal2 ?? found2.designDir);
     if (found2.rule === "walk-up") {
@@ -9921,6 +9937,7 @@ async function runPillarCli(kind, argv2) {
     if (!Number.isInteger(limit2) || limit2 < 0) {
       throw new UsageError(`--limit takes a non-negative integer (0 = no limit), not ${JSON.stringify(limitVal2)}`);
     }
+    const jsonLimit = limitVal2 === void 0 ? 0 : limit2;
     const { edits: rawEdits, rest: withUser } = parseEditFlags(rest2);
     const userSwitch = takeSwitch(withUser, "--user");
     const userAuthority = userSwitch[0];
@@ -9940,6 +9957,11 @@ async function runPillarCli(kind, argv2) {
       throw new UsageError(`${present.join("/")} apply only to \`edit\` (got them on \`${cmd2}\`)`);
     }
     if (noBump && cmd2 !== "set") throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd2}\`)`);
+    if (json2) {
+      if (kind.name !== "prrd") throw new UsageError(`--json applies only to prrdgrep (got it on ${tool})`);
+      if (porcelain2) throw new UsageError("--json and --porcelain are two output formats of list and show: give one");
+      if (cmd2 !== "list" && cmd2 !== "show") throw new UsageError(`--json applies only to \`list\` and \`show\` (got it on \`${cmd2}\`)`);
+    }
     const arg = positional[1];
     const FIXED_ARITY = /* @__PURE__ */ new Map([["show", 1], ["edit", 1], ["set", 3], ["list", 0], ["lint", 0], ["validate", 0], ["env", 0], ["init", 0]]);
     const arity = FIXED_ARITY.get(cmd2);
@@ -10093,7 +10115,7 @@ async function runPillarCli(kind, argv2) {
               if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split(".")[0]));
             }
             newId = `${tier === "golden" ? "G" : "S"}${maxNumber + 1}.1`;
-            newLine = `- **${newId}** \u2014 ${text}`;
+            newLine = `- **${newId}** ${PRRD_RULE_DASH} ${text}`;
             const fenced = fencedLineMask(lines);
             const blankBefore = (at2) => at2 > 0 && lines[at2 - 1].trim() !== "" ? [""] : [];
             const place = (index, block) => {
@@ -10176,7 +10198,9 @@ async function runPillarCli(kind, argv2) {
         const rec = findRecord(root, kind, arg);
         if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1);
         if (isFenceRefusal(rec.parseError)) return die(rec.parseError, 2);
-        if (porcelain2) {
+        if (json2) {
+          printRulesJson([rec], 0, root, tool);
+        } else if (porcelain2) {
           console.log(porcelainLine(rec));
         } else {
           printRecord(rec, root, C2);
@@ -10188,6 +10212,11 @@ async function runPillarCli(kind, argv2) {
       // the exit-1 "nothing here": a corpus whose only document was refused did not answer, so that is 3 with empty stdout.
       case "list": {
         const { records: all, refused } = readableRecords(root, kind);
+        if (json2) {
+          if (refused.length === 0) printRulesJson(all, jsonLimit, root, tool);
+          if (refused.length) return dieRefused(refused);
+          return process.exit(0);
+        }
         if (all.length) printRecords(all, limit2, root, C2, tool, porcelain2);
         if (refused.length) return dieRefused(refused);
         if (all.length === 0) return die(`no ${kind.label} records under ${root}`, 1);
@@ -10360,6 +10389,16 @@ function printRecords(recs, limit2, root, C2, tool, porcelain2 = false) {
     else console.log(C2.y(`  \u2026 +${recs.length - limit2} more not shown`) + C2.d(` (${tool} --limit 0)`));
   }
 }
+function printRulesJson(recs, limit2, root, tool) {
+  const shown = limit2 === 0 ? recs : recs.slice(0, limit2);
+  const records = shown.map((rec) => {
+    const { tier, number, version, text, meta } = ruleData(rec.text);
+    const where = path17.relative(root, rec.filePath) || path17.basename(rec.filePath);
+    return { id: rec.id, tier, number, version, text, meta, line: rec.line, path: where };
+  });
+  console.log(JSON.stringify({ schema: 1, records }, null, 2));
+  if (limit2 > 0 && recs.length > limit2) console.error(`  \u2026 +${recs.length - limit2} more not shown (${tool} --limit 0)`);
+}
 function printRecord(rec, root, C2) {
   console.log(C2.b(rec.id));
   console.log(C2.d(`${path17.relative(root, rec.filePath) || path17.basename(rec.filePath)}:${rec.line ?? "-"}`));
@@ -10437,6 +10476,16 @@ ${kind.name === "prrd" ? `
       rule text, its id and its version do not change. Unless --no-bump (or the key is updated) it
       also sets updated to the local time now; created is never invented and never changed once
       present. A golden rule needs --user. Same lock, same staleness guard and same gate as edit.
+  ${C2.c(`${t} list --json`)}
+  ${C2.c(`${t} show <id> --json`)}
+      The rules as data: ONE JSON document on stdout and nothing else there, {"schema": 1, "records": [...]}.
+      One record per rule, in file order: id, tier (golden or silver), number, version (integers), text (the
+      wording alone: no id, no dash, no metadata block, no trailing spaces), meta (the block's entries by key,
+      every value a string as written; {} when the rule has none), line, path (relative to the corpus
+      root, as show prints it). list --json with no rule prints an empty records array and exits 0;
+      show --json of an unknown id exits 1 with nothing on stdout. Every rule is printed unless
+      --limit N is given. A rule that spans several lines gives its first line as text. Refused with
+      exit 2 together with --porcelain and on every other verb.
 ` : ""}
 
   ${C2.c(`${t} lint`)}                 grammar + uniqueness over the whole corpus
