@@ -51,12 +51,11 @@ import process from 'process'
 // reader that hangs up (`| head -1`) ends the run with exit 141, no stack trace. Why, measured: lib/pillar/stdio.ts (TRDD-8WYTUN2F).
 const { makeStdioPipeSafe } = await import('../lib/pillar/stdio.ts')
 makeStdioPipeSafe('trddgrep')
-const { TRDD_ZONES, listTrddFiles, parseTrddFile, assertDesignDir, STATE_HEADING_SOURCE, findTrddInSibling } =
-  await import('../lib/trdd-store.ts')
+const { TRDD_ZONES, parseTrddFile, assertDesignDir, STATE_HEADING_SOURCE } = await import('../lib/trdd-store.ts')
 const { parseFrontmatterUntyped } = await import('../lib/gray-matter-nocache.ts')
-const { SHIPPED, normalizeTrddRef, localRefList, normalizePriority, comparePriority, BLOCKER_FIELDS, classifyBlockerRef } =
-  await import('../lib/trdd-graph.ts')
+const { normalizeTrddRef, comparePriority, classifyBlockerRef } = await import('../lib/trdd-graph.ts')
 const { readyQueueFrom } = await import('../lib/trdd-doctor.ts')
+const { walkCards, cardGraph, readyQueueInput } = await import('../lib/pillar/card-graph.ts')
 const { findDesignRoot } = await import('../lib/pillar/design-root.ts')
 
 const C = {
@@ -618,82 +617,9 @@ if (!['help', '--help', '-h', 'env'].includes(cmd) && fs.existsSync(designDir)) 
   }
 }
 
-// ---- the corpus walk, through the ONE owner ----
-//
-// LAZY and BODY-FREE. Two separate wins, and the second is the one that scales:
-//
-//  · LAZY — this ran at top level, before the switch, so `trddgrep help` walked
-//    all four zones to print a usage string, and `trddgrep next` walked them to
-//    answer a question it then re-asks of `lib/trdd-doctor.ts` anyway.
-//  · BODY-FREE — an array of cards carrying `body` IS the memory wall. Measured
-//    on the linter, which had the identical defect: at 100 000 cards x ~10 KB it
-//    did not run slowly, it CRASHED — exit 134, 4.45 GB (TRDD-BQC8NQSW). This is
-//    that same bug in the second consumer, so it gets that same fix: the body is
-//    YIELDED as a transient, never retained. Only `show` and the default search
-//    read prose at all, and each reduces it — to a STATE block, to a hit count —
-//    before letting it go.
+// ---- the corpus walk, through the ONE owner (walkCards, lib/pillar/card-graph.ts) ----
+// The files that vanished mid-scan, pushed by the walk and reported once after it (reportVanished).
 const vanished = []
-
-/**
- * The three frontmatter facts these subcommands actually read, REDUCED at parse time.
- *
- * Retaining `fm` whole is the other half of the memory wall: at 10⁵ the object is
- * ~15 KB of fields nothing here looks at, which is why `board` still held 1.52 GB
- * after the bodies were freed. Reducing to three scalars also makes the card shape
- * something the INDEX can reproduce EXACTLY — the precondition for a walk-vs-index
- * differential, because a comparison against a shape only the walk can build proves
- * nothing about the index.
- */
-function cardFieldsFrom(fm) {
-  return {
-    // A STRING or null, never a number — the one form the index's TEXT column can
-    // round-trip to. Invisible at the surface: `P${0}` and `P${'0'}` print the same.
-    priority: normalizePriority(fm.priority),
-    // The refs that impose ORDER, through the graph's OWN helpers. trddgrep carried a
-    // private `list()` that accepted ONLY arrays, so a scalar `npt: TRDD-X` was a
-    // reference to `lib/trdd-graph.ts` and to the pillar index but NOT to this file —
-    // the same "two consumers of one store, divergent on identical input" bug Phase 1
-    // fixed one layer down. This tool owns nothing: `BLOCKER_FIELDS` names the fields
-    // and `localRefList` reads them, and the INDEX filters its edge rows on the same tuple.
-    // `localRefList` so a non-local `blocked-by:` spelling is dropped here exactly as the
-    // graph and the index drop it (TRDD-PTFPGSLV) — the walk-vs-index differential depends
-    // on the two feeders sharing one notion of an edge.
-    blockerRefs: BLOCKER_FIELDS.flatMap((f) => localRefList(f, fm[f])),
-    // Scored only by the default SEARCH, which is walk-only by design — so this is
-    // the one card field the index does not carry (see `lib/pillar/index-open.ts`).
-    labels: String(fm.labels ?? ''),
-  }
-}
-
-function* walkCards() {
-  for (const zone of TRDD_ZONES) {
-    for (const file of listTrddFiles(designDir, zone)) {
-      const t = parseTrddFile(file, zone)
-      // Post-fail-loud, a null here means exactly one thing: the file was listed
-      // and then moved by a concurrent `git mv` lifecycle transition. Every other
-      // read fault throws. `lib/trdd-doctor.ts` has always reported these; this
-      // tool used to `continue` past them silently, so two consumers of one store
-      // gave different answers about identical input.
-      if (!t) {
-        vanished.push(file)
-        continue
-      }
-      yield [
-        {
-          id: normalizeTrddRef(t.id),
-          zone,
-          filePath: file,
-          column: String(t.column ?? '').trim() || '(none)',
-          title: String(t.title ?? '').trim(),
-          ...cardFieldsFrom(t.frontmatter ?? {}),
-          // S12: carried, never retained as text — the read verbs omit this card's row and name it on stderr.
-          ...(t.parseError ? { parseError: t.parseError } : {}),
-        },
-        t.body ?? '',
-      ]
-    }
-  }
-}
 
 /** The mid-scan casualties, reported once — after the walk that found them. */
 function reportVanished() {
@@ -812,7 +738,7 @@ if (cmd === 'fix') {
 }
 
 const cards = []
-let byId = new Map()
+const byId = new Map()
 
 /**
  * The index path — tried FIRST, and never silently.
@@ -865,57 +791,15 @@ async function loadGraph() {
       const t = parseTrddFile(c.filePath, c.zone)
       if (t?.parseError) c.parseError = t.parseError
     }
-    byId = new Map(cards.map((c) => [c.id, c]))
+    for (const c of cards) byId.set(c.id, c)
     return
   }
-  for (const [c] of walkCards()) cards.push(c)
-  byId = new Map(cards.map((c) => [c.id, c]))
+  for (const [c] of walkCards(designDir, vanished)) cards.push(c)
+  for (const c of cards) byId.set(c.id, c)
   reportVanished()
 }
-/**
- * The PROJECT-sibling card a LOCAL card's ref names, or null (TRDD-HQJDM7TH) — LOOKUP-ONLY.
- *
- * WHY: the graph above holds ONE root, so before this a LOCAL card whose npt/blocked-by named an
- * OPEN PROJECT card read that ref as done, and next/why called the card READY. The miss path asks
- * `findTrddInSibling` (the one owner of the LOCAL→PROJECT rule; null on a PROJECT, USER or slug-dir
- * root, so a PROJECT root never looks into LOCAL). The node is NEVER added to `cards`/`byId`: it is
- * never ranked by `next`, never counted, and it is a LEAF — `blockerRefs: []`, because resolving its
- * own refs against THIS root's byId would drop them as done and misname it a root cause. Both feeders
- * (walk and index) hand over UNFILTERED `blockerRefs`, so resolving here covers both paths at once.
- * `crossRoot` is the PROJECT design dir, derived from the card's own path for the hints.
- */
-const outsideCache = new Map()
-const outside = (id) => {
-  if (!outsideCache.has(id)) {
-    const t = findTrddInSibling(designDir, id)
-    outsideCache.set(id, t ? {
-      id: normalizeTrddRef(t.id),
-      zone: t.zone,
-      filePath: t.filePath,
-      column: String(t.column ?? '').trim() || '(none)',
-      title: String(t.title ?? '').trim(),
-      priority: normalizePriority(t.frontmatter?.priority),
-      blockerRefs: [],
-      crossRoot: path.dirname(path.dirname(t.filePath)),
-    } : null)
-  }
-  return outsideCache.get(id)
-}
-const cardOf = (id) => byId.get(id) ?? outside(id)
-const done = (id) => {
-  const c = cardOf(id)
-  return !c || SHIPPED.has(c.column)
-}
-/**
- * The edges that impose ORDER: this card cannot proceed until those do.
- *
- * A ref to a card that is in NEITHER root (this one, or the PROJECT sibling of a LOCAL
- * root) is DROPPED, not treated as a blocker — a dangling reference is a lint finding
- * (`DANGLING-REF`, the doctor's), never a reason to call work unstartable. The index-backed
- * reader carries the same unfiltered refs, so both paths drop the same rows.
- */
-const blockers = (c) => c.blockerRefs.filter((k) => cardOf(k))
-const openBlockers = (c) => blockers(c).filter((k) => !done(k))
+// The blocker graph over the cards above (lib/pillar/card-graph.ts): the PROJECT-sibling lookup, the open blockers.
+const { outside, cardOf, done, blockers, openBlockers } = cardGraph(designDir, byId)
 /** The hint every cross-root holdup prints: its own chain lives in its own root. */
 const crossLine = (c) => `PROJECT card ${c.id}, column ${c.column}; its own chain: trddgrep --design-dir ${c.crossRoot} why ${c.id}`
 
@@ -1155,20 +1039,10 @@ switch (cmd) {
 
   case 'next': {
     // Ranked by `lib/trdd-doctor.ts`'s ONE ranker, over the graph this tool already
-    // loaded — index-backed when there is an index. `blockerRefs` IS the ranker's
-    // `orderEdges`: both are exactly `BLOCKER_FIELDS` (`blocked-by` + `npt`) read
-    // through `localRefList`, which is why the two feeders can be held byte-identical.
+    // loaded — index-backed when there is an index. The cards are mapped to the ranker's
+    // shape by `readyQueueInput` (lib/pillar/card-graph.ts).
     const q = readyQueueFrom(
-      cards.map((c) => ({
-        id: c.id,
-        column: c.column,
-        title: c.title,
-        priority: c.priority,
-        orderEdges: c.blockerRefs,
-        // An archived card keeps whatever column it had (TRDD-MQE5D28T D2); without its
-        // zone the ranker would list an archived `dev` card as ready work.
-        zone: c.zone,
-      })),
+      readyQueueInput(cards),
       // A ref outside this graph resolves in the PROJECT sibling (TRDD-HQJDM7TH), lookup-only:
       // an OPEN PROJECT npt/blocked-by holds the LOCAL card, and the sibling is never ranked.
       outside,
@@ -2499,7 +2373,7 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
     // the count of matches, never the prose that produced it. Streaming here also
     // means an unmatched corpus costs no more memory than a matched one.
     const hits = []
-    for (const [c, fullBody] of walkCards()) {
+    for (const [c, fullBody] of walkCards(designDir, vanished)) {
       // A card whose frontmatter does not parse has no title, labels or column to score or print (S12): omitted from
       // stdout, named on stderr, and the search exits 3. Every such card, since any of them might have matched.
       if (c.parseError) {
