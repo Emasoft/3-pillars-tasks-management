@@ -4,7 +4,7 @@ title: The probe runner of the main session ends in a traceback when nothing is 
 column: backburner
 status: tasked
 created: 2026-11-18T13:34:13+0100
-updated: 2026-11-18T13:34:13+0100
+updated: 2026-11-18T14:04:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -29,8 +29,12 @@ Make the seed commit pass on an empty seed (an empty commit) or refuse the start
 
 ## Acceptance
 
-- [ ] A start with nothing seeded either runs or stops with one clear line.
+- [x] A start with nothing seeded either runs or stops with one clear line.
 
 ## Approval log
 
 - 2026-11-18T13:34:13+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Work done (2026-11-18)
+
+REPRODUCED by the main session before the fix: the runner's own `seed()`, called with nothing seeded in a scratch repository, ends in the `CalledProcessError` traceback at line 232 (`git commit` exit 1, "nothing to commit"). FIX in `scripts_dev/probe-autocompact.py` (gitignored, so no commit holds it): the seed commit passes `--allow-empty`, with a comment that says why. AFTER: the same call returns and the scratch repository has the one commit; with one flag file seeded the commit holds that file. A WHOLE START with nothing seeded (one haiku session, the throwaway plugin `compact-probe-plugin-3`, one step) ran to its end: runner exit 0, the step answered, report `reports_dev/main-verify/MCIH9JQW/start-with-nothing-seeded.md` (read up to its transcript part; the transcript part was not read). Left behind by that start and never committed: the session's transcript folder under the configuration folder of the person, and a copy under `reports_dev/main-verify/MCIH9JQW/raw`, which holds the person's e-mail address. The cost of the session was not read.

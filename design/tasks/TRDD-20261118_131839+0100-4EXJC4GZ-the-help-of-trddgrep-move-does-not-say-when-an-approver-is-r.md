@@ -4,7 +4,7 @@ title: The help of trddgrep move does not say when an approver is required
 column: backburner
 status: tasked
 created: 2026-11-18T13:18:39+0100
-updated: 2026-11-18T13:18:39+0100
+updated: 2026-11-18T14:04:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -34,3 +34,7 @@ Add to the help of `move` one or two lines that say which moves need `--approver
 ## Approval log
 
 - 2026-11-18T13:18:39+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Follow-up for TRDD-79G8IBJQ (2026-11-18)
+
+TRDD-79G8IBJQ is archived and takes no further line. Its last line concludes that the rule read in this repository's source is the rule of the tool on PATH, from 18 byte-identical lines and an identical `trdd-identity.ts`, while the two `trddgrep.mjs` files differ as wholes (2564 against 1901 lines). Compared afterwards by the main session, the helpers those 18 lines call: `lib/trdd-create.ts` (`readProjectId`) is byte-identical in both copies; `expectedZone` sits at line 374 of `trdd-vocabulary.ts` in both, and the diff of that file has hunks only from line 674 on (`splitFlowList` and `blockedWithoutBlockerViolation`), so that function and what it uses are identical. Not compared: the rest of the move code around those 18 lines (how the flags are parsed, what happens after the identity is resolved). FOR THE HELP LINE of this TRDD: the help text of `move` is at lines 2390 to 2400 of `src/scripts/trddgrep.mjs`, and no other file under `src/` or `tests/` holds its text (searched for two of its phrases), so no test pins it. The tool on PATH is the ai-maestro copy, so a help line added here shows only in this repository's build.
