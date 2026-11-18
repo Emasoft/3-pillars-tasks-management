@@ -1,10 +1,10 @@
 ---
 trdd-id: 2VQ0KVFU
 title: The edit tool dropped the trailing empty line of an inserted section
-column: backburner
-status: tasked
+column: cancelled
+status: archived
 created: 2026-11-18T09:29:40+0100
-updated: 2026-11-18T09:29:40+0100
+updated: 2026-11-18T09:40:31+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -34,3 +34,4 @@ Reproduce it on a scratch file (insert a snippet that ends with an empty line be
 ## Approval log
 
 - 2026-11-18T09:29:40+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T09:40:31+0100 — CANCELLED by main-agent@3-pillars-tasks-management. Duplicate of TRDD-W5654UBF, whose second defect is the same one ("a trailing blank line of a snippet was dropped"). Minted on 2026-11-18 before that card was read; its evidence is appended there..
