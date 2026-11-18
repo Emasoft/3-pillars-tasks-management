@@ -213,7 +213,8 @@ var init_kinds = __esm({
         declarationRe: PRRD_DECLARATION_RE,
         // Keep the letter in the record id so a reader can see the tier; comparison
         // goes through normalizeId, which drops it.
-        idFromMatch: (m) => `${m[1]}${m[2]}`
+        idFromMatch: (m) => `${m[1]}${m[2]}`,
+        hasMetaBlock: true
       },
       normalizeId: (raw) => raw.trim().replace(/^PRRD\s+/i, "").replace(/^[GS]/i, ""),
       citationRe: /\bPRRD\s+([GS]\d+(?:\.\d+)?)\b/g
@@ -4246,6 +4247,267 @@ var init_gray_matter_nocache = __esm({
   }
 });
 
+// src/lib/trdd-body.ts
+function parseBodyStateClaimLine(line) {
+  if (line === void 0) return null;
+  const m = line.match(/^\s*(?:\*\*(?:Status|Column):\*\*|(?:Status|Column):)\s*(\S.*)$/i);
+  return m ? (m[1] ?? "").trim() : null;
+}
+var init_trdd_body = __esm({
+  "src/lib/trdd-body.ts"() {
+  }
+});
+
+// src/lib/pillar/trdd-candidate.ts
+function archivedCorrectionVerdict(prevLines, nextLines, changedLines, column) {
+  if (changedLines.length !== 1) {
+    return {
+      ok: false,
+      reason: "not-a-claim",
+      detail: `the exception covers exactly ONE body line, and this edit touches ${changedLines.length} (${changedLines.join(", ")})`
+    };
+  }
+  const lineNo = changedLines[0];
+  if (lineNo === void 0) {
+    return { ok: false, reason: "not-a-claim", detail: "the edit names no line" };
+  }
+  const idx = lineNo - 1;
+  const prevLine = prevLines[idx];
+  const nextLine = nextLines[idx];
+  if (prevLine === void 0 || nextLine === void 0) {
+    return { ok: false, reason: "not-a-claim", detail: `line ${lineNo} is not in the document` };
+  }
+  if (prevLine === nextLine) {
+    return { ok: false, reason: "not-a-claim", detail: `line ${lineNo} is unchanged \u2014 this is a no-op, not a correction` };
+  }
+  const claim = parseBodyStateClaimLine(prevLine);
+  if (claim === null) {
+    return {
+      ok: false,
+      reason: "not-a-claim",
+      detail: `line ${lineNo} carries no pipeline-state claim (${JSON.stringify(prevLine.slice(0, 80))}) \u2014 the exception covers a body line that falsely states the card's own state, and this line states none`
+    };
+  }
+  const verdict = bodyClaimVerdict(claim, column);
+  if (verdict === "agrees") {
+    return {
+      ok: false,
+      reason: "agrees",
+      detail: `the claim "${claim}" AGREES with \`column: ${column}\` \u2014 it is a redundant second copy, not a false one, and rule 12's exception is for a contradiction`
+    };
+  }
+  if (verdict === "unprovable") {
+    return {
+      ok: false,
+      reason: "unprovable",
+      detail: `the claim "${claim}" cannot be MACHINE-VERIFIABLY proven false against \`column: ${column}\` \u2014 it names no pipeline position the vocabulary knows, so a tool cannot prove the contradiction (a human's word is not a proof)`
+    };
+  }
+  if (nextLine.trim() !== "") {
+    const nextClaim = parseBodyStateClaimLine(nextLine);
+    if (nextClaim === null) {
+      return {
+        ok: false,
+        reason: "not-a-claim",
+        detail: `the replacement is arbitrary prose (${JSON.stringify(nextLine.slice(0, 80))}) \u2014 the exception permits REMOVING the false line or CORRECTING it to a claim that agrees with \`column: ${column}\`, and nothing else`
+      };
+    }
+    if (bodyClaimVerdict(nextClaim, column) !== "agrees") {
+      return {
+        ok: false,
+        reason: "not-a-claim",
+        detail: `the replacement claims "${nextClaim}", which does not AGREE with \`column: ${column}\` \u2014 the exception permits removing the false line or correcting it to the true position, and nothing else`
+      };
+    }
+  }
+  return { ok: true, claim, lineIndex: idx };
+}
+function archivedEditRefusal(verdict, column) {
+  const frozen = "the card is in design/archived/ \u2014 archived cards are immutable, definitive history (TRDD-MQE5D28T D8)";
+  if (verdict.reason === "not-a-claim") {
+    return `refusing the edit: ${frozen}. The ONE exception IND rule 12 allows is removing (or correcting) a body line that FALSELY and MACHINE-VERIFIABLY contradicts the card's \`column:\` \u2014 and this edit does not qualify: ${verdict.detail}. To be permitted it would have to touch exactly ONE body line carrying a pipeline-state claim whose leading clause names a pipeline position that DIFFERS from \`column: ${column}\`, and replace it either with nothing (a removal) or with a claim that AGREES with that column.`;
+  }
+  return `refusing the edit: ${frozen}, with ONE exception: a body line that FALSELY and MACHINE-VERIFIABLY contradicts \`column: ${column}\` may be removed or corrected. This edit targets a pipeline-state claim, but it does not qualify: ${verdict.detail}. The check the tool performs is mechanical: the claim's leading clause must name a pipeline position the TRDD vocabulary KNOWS (the ratified column set, or the v1 \`status:\` map), and that position must DIFFER from the card's \`column:\`. A claim that merely disagrees in wording, adds context, or names an action rather than a pipeline position cannot be proven false by a machine, so it is not removable.`;
+}
+function recordOnlyRefusal(field) {
+  return `${field}: is written only by the create/approve code paths, never by a generic field write`;
+}
+function protectedFieldViolations(prev, next, opts = {}) {
+  const before = prev ?? {};
+  const after = next ?? {};
+  const bad = [];
+  for (const field of WRITE_ONCE_FIELDS) {
+    const was = before[field] ?? "";
+    if (!was || (after[field] ?? "") === was) continue;
+    if (field === "created-by" && opts.identityMigration) continue;
+    bad.push(`${field}: is write-once \u2014 it was ${JSON.stringify(was)} and may not be changed or removed`);
+  }
+  for (const field of RECORD_ONLY_FIELDS) {
+    if ((after[field] ?? "") !== (before[field] ?? "")) {
+      bad.push(recordOnlyRefusal(field));
+    }
+  }
+  return bad;
+}
+function candidateFrontmatter(lines) {
+  if ((lines[0] ?? "").trim() !== "---") return null;
+  const fm = {};
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (line.trim() === "---") return fm;
+    const m = line.match(/^([A-Za-z][A-Za-z0-9_-]*):\s?(.*)$/);
+    if (m) fm[m[1]] = m[2].trim();
+  }
+  return null;
+}
+function validateTrddCandidate(fm, zone) {
+  if (fm === null) return ["no frontmatter block \u2014 a TRDD without frontmatter is invisible to every board query"];
+  const bad = [];
+  const has = (k) => typeof fm[k] === "string" && fm[k] !== "";
+  const column = fm["column"] ?? "";
+  if (!column) {
+    bad.push("no `column:` \u2014 the board has no state to place this card in");
+  } else if (!VALID_COLUMNS.includes(column)) {
+    bad.push(
+      `column ${JSON.stringify(column)} is not one of the ratified values (${VALID_COLUMNS.join(" ")})`
+    );
+  } else {
+    const want = expectedZone(column, fm);
+    if (want && want !== zone) {
+      bad.push(
+        `column '${column}' belongs in design/${want}/ but this file is in design/${zone}/ \u2014 move it with \`trddgrep move\`, which does the column edit and the \`git mv\` as one operation`
+      );
+    }
+  }
+  if (has("status") && isPipelineStateValue(fm["status"])) {
+    bad.push(
+      `status: may not hold the pipeline value ${JSON.stringify(fm["status"])} \u2014 pipeline state lives in a TRDD's column:, never in status:`
+    );
+  } else if (has("status")) {
+    const status = fm["status"];
+    if (!TRDD_STATUSES.includes(status)) {
+      bad.push(`status ${JSON.stringify(status)} is not a life stage (${TRDD_STATUSES.join(" ")})`);
+    } else if (status !== statusForZone(zone)) {
+      const home = TRDD_ZONES.find((z) => statusForZone(z) === status);
+      bad.push(`status '${status}' belongs in design/${home}/ but this file is in design/${zone}/`);
+    }
+  }
+  if (has("trdd-id") && !ID_RE.test(fm["trdd-id"])) {
+    bad.push(
+      `trdd-id ${JSON.stringify(fm["trdd-id"])} is not 8-char UPPERCASE base36 \u2014 uppercase is load-bearing: macOS and Windows filenames are case-insensitive, so a lowercase id can fold onto an existing one`
+    );
+  }
+  if (has("title") && fm["title"].includes(":")) {
+    bad.push("title contains a colon \u2014 it breaks grep-first flow-style frontmatter parsing");
+  }
+  for (const field of ["created", "updated", "approval-datetime"]) {
+    if (has(field) && !ISO_OFFSET_RE.test(fm[field])) {
+      bad.push(
+        `${field}: ${JSON.stringify(fm[field])} is not ISO 8601 with a local offset (YYYY-MM-DDTHH:MM:SS\xB1HHMM) \u2014 a bare or \`Z\` stamp sorts the board wrong`
+      );
+    }
+  }
+  if (has("blocked-by")) {
+    const decisionViolation = decisionBlockerViolation("blocked-by", fm["blocked-by"]);
+    if (decisionViolation) bad.push(decisionViolation);
+  }
+  {
+    const blockedViolation = blockedWithoutBlockerViolation(column, fm["blocked-by"] ?? "");
+    if (blockedViolation) bad.push(blockedViolation);
+  }
+  if (has("min-approval-requirement") && !Object.hasOwn(AUTHORITY_RANK, fm["min-approval-requirement"])) {
+    bad.push(
+      `min-approval-requirement ${JSON.stringify(fm["min-approval-requirement"])} is not a governance title (${Object.keys(AUTHORITY_RANK).join(" ")})`
+    );
+  }
+  return bad;
+}
+function introducedViolations(prev, next, zone, opts = {}) {
+  const before = new Set(validateTrddCandidate(prev, zone));
+  return [
+    ...validateTrddCandidate(next, zone).filter((v) => !before.has(v)),
+    ...protectedFieldViolations(prev, next, opts)
+  ];
+}
+var WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, ISO_OFFSET_RE, ID_RE;
+var init_trdd_candidate = __esm({
+  "src/lib/pillar/trdd-candidate.ts"() {
+    init_trdd_vocabulary();
+    init_trdd_body();
+    init_kinds();
+    WRITE_ONCE_FIELDS = ["created-by", "created"];
+    RECORD_ONLY_FIELDS = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "verdict-token", "approval-token", "mandate-token"];
+    ISO_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/;
+    ID_RE = /^[A-Z0-9]{8}$/;
+  }
+});
+
+// src/lib/pillar/prrd-meta.ts
+function rawEntries(inside) {
+  return inside.split(",").map((part) => {
+    const entry = part.trimStart();
+    const colon = entry.indexOf(":");
+    return { key: entry.slice(0, colon), value: entry.slice(colon + 1) };
+  });
+}
+function splitMeta(line) {
+  const m = PRRD_META_TAIL_RE.exec(line);
+  if (!m) return null;
+  const seen = /* @__PURE__ */ new Set();
+  const entries = [];
+  for (const entry of rawEntries(m[1])) {
+    if (seen.has(entry.key)) continue;
+    seen.add(entry.key);
+    entries.push(entry);
+  }
+  return { body: line.slice(0, m.index), entries };
+}
+function stripMeta(line) {
+  return line.replace(PRRD_META_TAIL_RE, (tail) => tail.endsWith("\r") ? "\r" : "");
+}
+function isRealCalendarDate(iso) {
+  const year = Number(iso.slice(0, 4));
+  const month = Number(iso.slice(5, 7));
+  const day = Number(iso.slice(8, 10));
+  const rolled = new Date(Date.UTC(year, month - 1, day));
+  return rolled.getUTCFullYear() === year && rolled.getUTCMonth() === month - 1 && rolled.getUTCDate() === day;
+}
+function metaViolations(line) {
+  const m = PRRD_META_TAIL_RE.exec(line);
+  if (!m) {
+    const group = PRRD_META_TRAILING_GROUP_RE.exec(line);
+    if (group && PRRD_META_KEY_PAIR_RE.test(group[1])) {
+      return [
+        `malformed metadata block ${JSON.stringify(group[0].trim())} \u2014 a block is \`{key:value, key:value}\` after a space, at the end of the line: a lowercase kebab-case key, a colon, then a value with no space, comma or brace`
+      ];
+    }
+    return [];
+  }
+  const bad = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const { key, value } of rawEntries(m[1])) {
+    if (seen.has(key)) bad.push(`metadata key ${JSON.stringify(key)} appears more than once`);
+    seen.add(key);
+    if (PRRD_META_BOOLEAN_KEYS.includes(key) && value !== "true" && value !== "false") {
+      bad.push(`metadata key ${JSON.stringify(key)} takes true or false, got ${JSON.stringify(value)}`);
+    }
+    if (PRRD_META_DATE_KEYS.includes(key)) {
+      if (!ISO_OFFSET_RE.test(value)) {
+        bad.push(`metadata key ${JSON.stringify(key)} takes YYYY-MM-DDTHH:MM:SS+HHMM, got ${JSON.stringify(value)}`);
+      } else if (!isRealCalendarDate(value)) {
+        bad.push(`metadata key ${JSON.stringify(key)} names a day that does not exist: ${JSON.stringify(value)}`);
+      }
+    }
+  }
+  return bad;
+}
+var init_prrd_meta = __esm({
+  "src/lib/pillar/prrd-meta.ts"() {
+    init_kinds();
+    init_trdd_candidate();
+  }
+});
+
 // src/lib/pillar/store.ts
 import fs4 from "fs";
 import path6 from "path";
@@ -4328,12 +4590,16 @@ function* recordsOf(doc, kind) {
     if (id) yield { ...base, id, line: null, text: doc.body };
     return;
   }
-  const { declarationRe, idFromMatch, preferDeclaration } = kind.source;
+  const { declarationRe, idFromMatch, preferDeclaration, hasMetaBlock } = kind.source;
+  const metaOf = (line) => {
+    const split = hasMetaBlock ? splitMeta(line) : null;
+    return split ? { meta: split.entries } : {};
+  };
   const lines = doc.body.split("\n");
   if (!preferDeclaration) {
     for (let i = 0; i < lines.length; i++) {
       const m = declarationRe.exec(lines[i]);
-      if (m) yield { ...base, id: idFromMatch(m), line: i + 1 + doc.bodyLineOffset, text: lines[i] };
+      if (m) yield { ...base, id: idFromMatch(m), line: i + 1 + doc.bodyLineOffset, text: lines[i], ...metaOf(lines[i]) };
     }
     return;
   }
@@ -4348,7 +4614,7 @@ function* recordsOf(doc, kind) {
     if (!prev || !prev.preferred && preferred) winners.set(key, { i, id, preferred });
   }
   for (const w of [...winners.values()].sort((a, b) => a.i - b.i)) {
-    yield { ...base, id: w.id, line: w.i + 1 + doc.bodyLineOffset, text: lines[w.i] };
+    yield { ...base, id: w.id, line: w.i + 1 + doc.bodyLineOffset, text: lines[w.i], ...metaOf(lines[w.i]) };
   }
 }
 function* walkRecords(root, kind, zones) {
@@ -4380,6 +4646,7 @@ function findRecord(root, kind, id) {
 var init_store = __esm({
   "src/lib/pillar/store.ts"() {
     init_gray_matter_nocache();
+    init_prrd_meta();
   }
 });
 
@@ -4672,255 +4939,6 @@ var init_edit = __esm({
         this.name = "StaleDocumentError";
       }
     };
-  }
-});
-
-// src/lib/trdd-body.ts
-function parseBodyStateClaimLine(line) {
-  if (line === void 0) return null;
-  const m = line.match(/^\s*(?:\*\*(?:Status|Column):\*\*|(?:Status|Column):)\s*(\S.*)$/i);
-  return m ? (m[1] ?? "").trim() : null;
-}
-var init_trdd_body = __esm({
-  "src/lib/trdd-body.ts"() {
-  }
-});
-
-// src/lib/pillar/trdd-candidate.ts
-function archivedCorrectionVerdict(prevLines, nextLines, changedLines, column) {
-  if (changedLines.length !== 1) {
-    return {
-      ok: false,
-      reason: "not-a-claim",
-      detail: `the exception covers exactly ONE body line, and this edit touches ${changedLines.length} (${changedLines.join(", ")})`
-    };
-  }
-  const lineNo = changedLines[0];
-  if (lineNo === void 0) {
-    return { ok: false, reason: "not-a-claim", detail: "the edit names no line" };
-  }
-  const idx = lineNo - 1;
-  const prevLine = prevLines[idx];
-  const nextLine = nextLines[idx];
-  if (prevLine === void 0 || nextLine === void 0) {
-    return { ok: false, reason: "not-a-claim", detail: `line ${lineNo} is not in the document` };
-  }
-  if (prevLine === nextLine) {
-    return { ok: false, reason: "not-a-claim", detail: `line ${lineNo} is unchanged \u2014 this is a no-op, not a correction` };
-  }
-  const claim = parseBodyStateClaimLine(prevLine);
-  if (claim === null) {
-    return {
-      ok: false,
-      reason: "not-a-claim",
-      detail: `line ${lineNo} carries no pipeline-state claim (${JSON.stringify(prevLine.slice(0, 80))}) \u2014 the exception covers a body line that falsely states the card's own state, and this line states none`
-    };
-  }
-  const verdict = bodyClaimVerdict(claim, column);
-  if (verdict === "agrees") {
-    return {
-      ok: false,
-      reason: "agrees",
-      detail: `the claim "${claim}" AGREES with \`column: ${column}\` \u2014 it is a redundant second copy, not a false one, and rule 12's exception is for a contradiction`
-    };
-  }
-  if (verdict === "unprovable") {
-    return {
-      ok: false,
-      reason: "unprovable",
-      detail: `the claim "${claim}" cannot be MACHINE-VERIFIABLY proven false against \`column: ${column}\` \u2014 it names no pipeline position the vocabulary knows, so a tool cannot prove the contradiction (a human's word is not a proof)`
-    };
-  }
-  if (nextLine.trim() !== "") {
-    const nextClaim = parseBodyStateClaimLine(nextLine);
-    if (nextClaim === null) {
-      return {
-        ok: false,
-        reason: "not-a-claim",
-        detail: `the replacement is arbitrary prose (${JSON.stringify(nextLine.slice(0, 80))}) \u2014 the exception permits REMOVING the false line or CORRECTING it to a claim that agrees with \`column: ${column}\`, and nothing else`
-      };
-    }
-    if (bodyClaimVerdict(nextClaim, column) !== "agrees") {
-      return {
-        ok: false,
-        reason: "not-a-claim",
-        detail: `the replacement claims "${nextClaim}", which does not AGREE with \`column: ${column}\` \u2014 the exception permits removing the false line or correcting it to the true position, and nothing else`
-      };
-    }
-  }
-  return { ok: true, claim, lineIndex: idx };
-}
-function archivedEditRefusal(verdict, column) {
-  const frozen = "the card is in design/archived/ \u2014 archived cards are immutable, definitive history (TRDD-MQE5D28T D8)";
-  if (verdict.reason === "not-a-claim") {
-    return `refusing the edit: ${frozen}. The ONE exception IND rule 12 allows is removing (or correcting) a body line that FALSELY and MACHINE-VERIFIABLY contradicts the card's \`column:\` \u2014 and this edit does not qualify: ${verdict.detail}. To be permitted it would have to touch exactly ONE body line carrying a pipeline-state claim whose leading clause names a pipeline position that DIFFERS from \`column: ${column}\`, and replace it either with nothing (a removal) or with a claim that AGREES with that column.`;
-  }
-  return `refusing the edit: ${frozen}, with ONE exception: a body line that FALSELY and MACHINE-VERIFIABLY contradicts \`column: ${column}\` may be removed or corrected. This edit targets a pipeline-state claim, but it does not qualify: ${verdict.detail}. The check the tool performs is mechanical: the claim's leading clause must name a pipeline position the TRDD vocabulary KNOWS (the ratified column set, or the v1 \`status:\` map), and that position must DIFFER from the card's \`column:\`. A claim that merely disagrees in wording, adds context, or names an action rather than a pipeline position cannot be proven false by a machine, so it is not removable.`;
-}
-function recordOnlyRefusal(field) {
-  return `${field}: is written only by the create/approve code paths, never by a generic field write`;
-}
-function protectedFieldViolations(prev, next, opts = {}) {
-  const before = prev ?? {};
-  const after = next ?? {};
-  const bad = [];
-  for (const field of WRITE_ONCE_FIELDS) {
-    const was = before[field] ?? "";
-    if (!was || (after[field] ?? "") === was) continue;
-    if (field === "created-by" && opts.identityMigration) continue;
-    bad.push(`${field}: is write-once \u2014 it was ${JSON.stringify(was)} and may not be changed or removed`);
-  }
-  for (const field of RECORD_ONLY_FIELDS) {
-    if ((after[field] ?? "") !== (before[field] ?? "")) {
-      bad.push(recordOnlyRefusal(field));
-    }
-  }
-  return bad;
-}
-function candidateFrontmatter(lines) {
-  if ((lines[0] ?? "").trim() !== "---") return null;
-  const fm = {};
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (line.trim() === "---") return fm;
-    const m = line.match(/^([A-Za-z][A-Za-z0-9_-]*):\s?(.*)$/);
-    if (m) fm[m[1]] = m[2].trim();
-  }
-  return null;
-}
-function validateTrddCandidate(fm, zone) {
-  if (fm === null) return ["no frontmatter block \u2014 a TRDD without frontmatter is invisible to every board query"];
-  const bad = [];
-  const has = (k) => typeof fm[k] === "string" && fm[k] !== "";
-  const column = fm["column"] ?? "";
-  if (!column) {
-    bad.push("no `column:` \u2014 the board has no state to place this card in");
-  } else if (!VALID_COLUMNS.includes(column)) {
-    bad.push(
-      `column ${JSON.stringify(column)} is not one of the ratified values (${VALID_COLUMNS.join(" ")})`
-    );
-  } else {
-    const want = expectedZone(column, fm);
-    if (want && want !== zone) {
-      bad.push(
-        `column '${column}' belongs in design/${want}/ but this file is in design/${zone}/ \u2014 move it with \`trddgrep move\`, which does the column edit and the \`git mv\` as one operation`
-      );
-    }
-  }
-  if (has("status") && isPipelineStateValue(fm["status"])) {
-    bad.push(
-      `status: may not hold the pipeline value ${JSON.stringify(fm["status"])} \u2014 pipeline state lives in a TRDD's column:, never in status:`
-    );
-  } else if (has("status")) {
-    const status = fm["status"];
-    if (!TRDD_STATUSES.includes(status)) {
-      bad.push(`status ${JSON.stringify(status)} is not a life stage (${TRDD_STATUSES.join(" ")})`);
-    } else if (status !== statusForZone(zone)) {
-      const home = TRDD_ZONES.find((z) => statusForZone(z) === status);
-      bad.push(`status '${status}' belongs in design/${home}/ but this file is in design/${zone}/`);
-    }
-  }
-  if (has("trdd-id") && !ID_RE.test(fm["trdd-id"])) {
-    bad.push(
-      `trdd-id ${JSON.stringify(fm["trdd-id"])} is not 8-char UPPERCASE base36 \u2014 uppercase is load-bearing: macOS and Windows filenames are case-insensitive, so a lowercase id can fold onto an existing one`
-    );
-  }
-  if (has("title") && fm["title"].includes(":")) {
-    bad.push("title contains a colon \u2014 it breaks grep-first flow-style frontmatter parsing");
-  }
-  for (const field of ["created", "updated", "approval-datetime"]) {
-    if (has(field) && !ISO_OFFSET_RE.test(fm[field])) {
-      bad.push(
-        `${field}: ${JSON.stringify(fm[field])} is not ISO 8601 with a local offset (YYYY-MM-DDTHH:MM:SS\xB1HHMM) \u2014 a bare or \`Z\` stamp sorts the board wrong`
-      );
-    }
-  }
-  if (has("blocked-by")) {
-    const decisionViolation = decisionBlockerViolation("blocked-by", fm["blocked-by"]);
-    if (decisionViolation) bad.push(decisionViolation);
-  }
-  {
-    const blockedViolation = blockedWithoutBlockerViolation(column, fm["blocked-by"] ?? "");
-    if (blockedViolation) bad.push(blockedViolation);
-  }
-  if (has("min-approval-requirement") && !Object.hasOwn(AUTHORITY_RANK, fm["min-approval-requirement"])) {
-    bad.push(
-      `min-approval-requirement ${JSON.stringify(fm["min-approval-requirement"])} is not a governance title (${Object.keys(AUTHORITY_RANK).join(" ")})`
-    );
-  }
-  return bad;
-}
-function introducedViolations(prev, next, zone, opts = {}) {
-  const before = new Set(validateTrddCandidate(prev, zone));
-  return [
-    ...validateTrddCandidate(next, zone).filter((v) => !before.has(v)),
-    ...protectedFieldViolations(prev, next, opts)
-  ];
-}
-var WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, ISO_OFFSET_RE, ID_RE;
-var init_trdd_candidate = __esm({
-  "src/lib/pillar/trdd-candidate.ts"() {
-    init_trdd_vocabulary();
-    init_trdd_body();
-    init_kinds();
-    WRITE_ONCE_FIELDS = ["created-by", "created"];
-    RECORD_ONLY_FIELDS = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "verdict-token", "approval-token", "mandate-token"];
-    ISO_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/;
-    ID_RE = /^[A-Z0-9]{8}$/;
-  }
-});
-
-// src/lib/pillar/prrd-meta.ts
-function rawEntries(inside) {
-  return inside.split(",").map((part) => {
-    const entry = part.trimStart();
-    const colon = entry.indexOf(":");
-    return { key: entry.slice(0, colon), value: entry.slice(colon + 1) };
-  });
-}
-function stripMeta(line) {
-  return line.replace(PRRD_META_TAIL_RE, (tail) => tail.endsWith("\r") ? "\r" : "");
-}
-function isRealCalendarDate(iso) {
-  const year = Number(iso.slice(0, 4));
-  const month = Number(iso.slice(5, 7));
-  const day = Number(iso.slice(8, 10));
-  const rolled = new Date(Date.UTC(year, month - 1, day));
-  return rolled.getUTCFullYear() === year && rolled.getUTCMonth() === month - 1 && rolled.getUTCDate() === day;
-}
-function metaViolations(line) {
-  const m = PRRD_META_TAIL_RE.exec(line);
-  if (!m) {
-    const group = PRRD_META_TRAILING_GROUP_RE.exec(line);
-    if (group && PRRD_META_KEY_PAIR_RE.test(group[1])) {
-      return [
-        `malformed metadata block ${JSON.stringify(group[0].trim())} \u2014 a block is \`{key:value, key:value}\` after a space, at the end of the line: a lowercase kebab-case key, a colon, then a value with no space, comma or brace`
-      ];
-    }
-    return [];
-  }
-  const bad = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const { key, value } of rawEntries(m[1])) {
-    if (seen.has(key)) bad.push(`metadata key ${JSON.stringify(key)} appears more than once`);
-    seen.add(key);
-    if (PRRD_META_BOOLEAN_KEYS.includes(key) && value !== "true" && value !== "false") {
-      bad.push(`metadata key ${JSON.stringify(key)} takes true or false, got ${JSON.stringify(value)}`);
-    }
-    if (PRRD_META_DATE_KEYS.includes(key)) {
-      if (!ISO_OFFSET_RE.test(value)) {
-        bad.push(`metadata key ${JSON.stringify(key)} takes YYYY-MM-DDTHH:MM:SS+HHMM, got ${JSON.stringify(value)}`);
-      } else if (!isRealCalendarDate(value)) {
-        bad.push(`metadata key ${JSON.stringify(key)} names a day that does not exist: ${JSON.stringify(value)}`);
-      }
-    }
-  }
-  return bad;
-}
-var init_prrd_meta = __esm({
-  "src/lib/pillar/prrd-meta.ts"() {
-    init_kinds();
-    init_trdd_candidate();
   }
 });
 
@@ -5969,6 +5987,7 @@ function printRecord(rec, root, C) {
   console.log(C.d(`${path9.relative(root, rec.filePath) || path9.basename(rec.filePath)}:${rec.line ?? "-"}`));
   console.log("");
   console.log(rec.text);
+  for (const { key, value } of rec.meta ?? []) console.log(`${key}: ${value}`);
 }
 function printHelp(kind, C) {
   const t = `${kind.name}grep`;

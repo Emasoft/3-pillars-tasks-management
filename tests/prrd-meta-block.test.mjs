@@ -165,3 +165,60 @@ test('a block-only edit of a GOLDEN rule is refused without --user (file unchang
   assert.equal(yes.status, 0, yes.stdout + yes.stderr)
   assert.equal(read(), BASE.replace(G1, G1.replace('implemented:false', 'implemented:true')))
 })
+
+// TRDD-4JWNJQEE increment B: `show` prints the entries of the block, one `key: value` row each, after the line.
+// The line numbers are those of BASE: S2.1 is on line 16 and S3.1 on line 17 of the file.
+test('show of a rule with a block prints the line, then one key: value row per entry in written order', () => {
+  put(BASE)
+  const r = prrd('show', 'S2.1')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(r.stdout, `S2.1\nPRRD.md:16\n\n${S2}\nimplemented: false\ncreated: 2026-11-18T00:24:05+0100\n`)
+})
+
+test('show of a rule without a block prints exactly the id, the place and the line, no extra row', () => {
+  put(BASE)
+  const r = prrd('show', 'S3.1')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(r.stdout, `S3.1\nPRRD.md:17\n\n${S3}\n`)
+})
+
+test('show of a rule with a duplicate key prints the first entry of that key only', () => {
+  put(prrdOf(G1, '- **S2.1** — silver two {implemented:false, owner:ana, implemented:true}'))
+  const r = prrd('show', 'S2.1')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(r.stdout, 'S2.1\nPRRD.md:16\n\n- **S2.1** — silver two {implemented:false, owner:ana, implemented:true}\nimplemented: false\nowner: ana\n')
+})
+
+test('show --porcelain of a rule with a block has the same four TAB fields as one without, and no entry row', () => {
+  put(BASE)
+  // WHY the one-line assertion: splitting on TAB alone still gives four fields if an entry row followed the record line.
+  const lineOf = (id) => { const out = prrd('show', id, '--porcelain').stdout; assert.equal(out.split('\n').length, 2, out); return out.replace(/\n$/, '') }
+  const fields = (id) => lineOf(id).split('\t')
+  const withBlock = fields('S2.1')
+  const without = fields('S3.1')
+  assert.equal(withBlock.length, 4)
+  assert.equal(without.length, 4)
+  assert.equal(withBlock[0], without[0])
+  assert.ok(withBlock[0].endsWith(path.join('requirements', 'PRRD.md')), withBlock[0])
+  assert.deepEqual(withBlock.slice(1), ['S2.1', '16', ''])
+  assert.deepEqual(without.slice(1), ['S3.1', '17', ''])
+})
+
+test('show of a CRLF rule prints the same entry rows as the LF rule, with no carriage return in any value', () => {
+  // WHY: `meta` comes from the same tail pattern the gate and lint judge; a trailing \r on the line must not leak into the last value.
+  put(BASE.replace(/\n/g, '\r\n'))
+  const r = prrd('show', 'S2.1')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const rows = r.stdout.split('\n').slice(4)
+  assert.deepEqual(rows, ['implemented: false', 'created: 2026-11-18T00:24:05+0100', ''])
+})
+
+test('specgrep show of a clause whose line ends with a brace group prints no entry rows: the block is PRRD-only', () => {
+  const clause = '`AB-CD-01` **one** — first clause {implemented:false}'
+  fs.writeFileSync(path.join(DD, 'specs', 's.md'), `# Spec\n\n${clause}\n`)
+  const r = spawnSync(NODE, [path.join(ROOT, 'dist', 'specgrep.mjs'), '--design-dir', DD, 'show', 'AB-CD-01'], {
+    encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') },
+  })
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(r.stdout, `AB-CD-01\ns.md:3\n\n${clause}\n`)
+})

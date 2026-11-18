@@ -255,7 +255,8 @@ var init_kinds = __esm({
         declarationRe: PRRD_DECLARATION_RE,
         // Keep the letter in the record id so a reader can see the tier; comparison
         // goes through normalizeId, which drops it.
-        idFromMatch: (m) => `${m[1]}${m[2]}`
+        idFromMatch: (m) => `${m[1]}${m[2]}`,
+        hasMetaBlock: true
       },
       normalizeId: (raw) => raw.trim().replace(/^PRRD\s+/i, "").replace(/^[GS]/i, ""),
       citationRe: /\bPRRD\s+([GS]\d+(?:\.\d+)?)\b/g
@@ -3829,143 +3830,6 @@ var init_gray_matter_nocache = __esm({
   }
 });
 
-// src/lib/pillar/store.ts
-import fs2 from "fs";
-import path4 from "path";
-function assertCorpusRoot(root, kind) {
-  let st;
-  try {
-    st = fs2.statSync(root);
-  } catch (err) {
-    const code = err?.code;
-    throw new Error(
-      code === "ENOENT" ? `no ${kind.label} corpus at ${root} \u2014 wrong working directory, or pass --design-dir` : `cannot stat ${kind.label} corpus ${root}: ${err.message}`
-    );
-  }
-  if (!st.isDirectory()) throw new Error(`${kind.label} corpus path is not a directory: ${root}`);
-}
-function listDocuments(root, kind, zone) {
-  const dir = zone ? path4.join(root, zone) : root;
-  let names;
-  try {
-    names = fs2.readdirSync(dir);
-  } catch (err) {
-    if (err?.code === "ENOENT") return [];
-    throw new Error(`cannot read ${kind.label} zone ${dir}: ${err.message}`);
-  }
-  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path4.join(dir, n));
-}
-function readDocument(filePath, kind, zone) {
-  let raw;
-  try {
-    raw = fs2.readFileSync(filePath, "utf-8");
-  } catch (err) {
-    if (err?.code === "ENOENT") return null;
-    throw new Error(`cannot read ${kind.label} ${filePath}: ${err.message}`);
-  }
-  let data = {};
-  let content = "";
-  let parseError;
-  try {
-    const parsed = parseFrontmatter(raw, filePath);
-    data = parsed.data;
-    content = parsed.content;
-  } catch (err) {
-    data = {};
-    content = raw;
-    parseError = err?.message || String(err);
-  }
-  return {
-    kind: kind.name,
-    zone,
-    filePath,
-    frontmatter: data,
-    body: content,
-    bodyLineOffset: bodyLineOffset(raw, content),
-    ...parseError ? { parseError } : {}
-  };
-}
-function bodyLineOffset(raw, content) {
-  if (!raw.endsWith(content)) return 0;
-  const prefix = raw.slice(0, raw.length - content.length);
-  return prefix.split("\n").length - 1;
-}
-function* walkDocuments(root, kind, zones) {
-  for (const zone of zones ?? kind.zones) {
-    for (const file of listDocuments(root, kind, zone)) {
-      const doc = readDocument(file, kind, zone);
-      if (doc) yield doc;
-    }
-  }
-}
-function* recordsOf(doc, kind) {
-  const base = {
-    kind: kind.name,
-    zone: doc.zone,
-    filePath: doc.filePath,
-    frontmatter: doc.frontmatter,
-    ...doc.parseError ? { parseError: doc.parseError } : {}
-  };
-  if (kind.source.mode === "per-document") {
-    const id = kind.source.idFromFilename(path4.basename(doc.filePath));
-    if (id) yield { ...base, id, line: null, text: doc.body };
-    return;
-  }
-  const { declarationRe, idFromMatch, preferDeclaration } = kind.source;
-  const lines = doc.body.split("\n");
-  if (!preferDeclaration) {
-    for (let i = 0; i < lines.length; i++) {
-      const m = declarationRe.exec(lines[i]);
-      if (m) yield { ...base, id: idFromMatch(m), line: i + 1 + doc.bodyLineOffset, text: lines[i] };
-    }
-    return;
-  }
-  const winners = /* @__PURE__ */ new Map();
-  for (let i = 0; i < lines.length; i++) {
-    const m = declarationRe.exec(lines[i]);
-    if (!m) continue;
-    const id = idFromMatch(m);
-    const key = kind.normalizeId(id);
-    const preferred = preferDeclaration.test(lines[i]);
-    const prev = winners.get(key);
-    if (!prev || !prev.preferred && preferred) winners.set(key, { i, id, preferred });
-  }
-  for (const w of [...winners.values()].sort((a, b) => a.i - b.i)) {
-    yield { ...base, id: w.id, line: w.i + 1 + doc.bodyLineOffset, text: lines[w.i] };
-  }
-}
-function* walkRecords(root, kind, zones) {
-  for (const doc of walkDocuments(root, kind, zones)) {
-    yield* recordsOf(doc, kind);
-  }
-}
-function findRecord(root, kind, id) {
-  const want = kind.normalizeId(id);
-  if (kind.source.mode === "per-document") {
-    const { idFromFilename: idFromFilename2 } = kind.source;
-    for (const zone of kind.zones) {
-      for (const file of listDocuments(root, kind, zone)) {
-        const found2 = idFromFilename2(path4.basename(file));
-        if (found2 && kind.normalizeId(found2) === want) {
-          const doc = readDocument(file, kind, zone);
-          if (!doc) return null;
-          for (const rec of recordsOf(doc, kind)) return rec;
-        }
-      }
-    }
-    return null;
-  }
-  for (const rec of walkRecords(root, kind)) {
-    if (kind.normalizeId(rec.id) === want) return rec;
-  }
-  return null;
-}
-var init_store = __esm({
-  "src/lib/pillar/store.ts"() {
-    init_gray_matter_nocache();
-  }
-});
-
 // src/types/task.ts
 var DEFAULT_STATUSES;
 var init_task = __esm({
@@ -4514,6 +4378,214 @@ var init_trdd_candidate = __esm({
     RECORD_ONLY_FIELDS = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "verdict-token", "approval-token", "mandate-token"];
     ISO_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/;
     ID_RE = /^[A-Z0-9]{8}$/;
+  }
+});
+
+// src/lib/pillar/prrd-meta.ts
+function rawEntries(inside) {
+  return inside.split(",").map((part) => {
+    const entry = part.trimStart();
+    const colon = entry.indexOf(":");
+    return { key: entry.slice(0, colon), value: entry.slice(colon + 1) };
+  });
+}
+function splitMeta(line) {
+  const m = PRRD_META_TAIL_RE.exec(line);
+  if (!m) return null;
+  const seen = /* @__PURE__ */ new Set();
+  const entries = [];
+  for (const entry of rawEntries(m[1])) {
+    if (seen.has(entry.key)) continue;
+    seen.add(entry.key);
+    entries.push(entry);
+  }
+  return { body: line.slice(0, m.index), entries };
+}
+function stripMeta(line) {
+  return line.replace(PRRD_META_TAIL_RE, (tail) => tail.endsWith("\r") ? "\r" : "");
+}
+function isRealCalendarDate(iso) {
+  const year = Number(iso.slice(0, 4));
+  const month = Number(iso.slice(5, 7));
+  const day = Number(iso.slice(8, 10));
+  const rolled = new Date(Date.UTC(year, month - 1, day));
+  return rolled.getUTCFullYear() === year && rolled.getUTCMonth() === month - 1 && rolled.getUTCDate() === day;
+}
+function metaViolations(line) {
+  const m = PRRD_META_TAIL_RE.exec(line);
+  if (!m) {
+    const group = PRRD_META_TRAILING_GROUP_RE.exec(line);
+    if (group && PRRD_META_KEY_PAIR_RE.test(group[1])) {
+      return [
+        `malformed metadata block ${JSON.stringify(group[0].trim())} \u2014 a block is \`{key:value, key:value}\` after a space, at the end of the line: a lowercase kebab-case key, a colon, then a value with no space, comma or brace`
+      ];
+    }
+    return [];
+  }
+  const bad = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const { key, value } of rawEntries(m[1])) {
+    if (seen.has(key)) bad.push(`metadata key ${JSON.stringify(key)} appears more than once`);
+    seen.add(key);
+    if (PRRD_META_BOOLEAN_KEYS.includes(key) && value !== "true" && value !== "false") {
+      bad.push(`metadata key ${JSON.stringify(key)} takes true or false, got ${JSON.stringify(value)}`);
+    }
+    if (PRRD_META_DATE_KEYS.includes(key)) {
+      if (!ISO_OFFSET_RE.test(value)) {
+        bad.push(`metadata key ${JSON.stringify(key)} takes YYYY-MM-DDTHH:MM:SS+HHMM, got ${JSON.stringify(value)}`);
+      } else if (!isRealCalendarDate(value)) {
+        bad.push(`metadata key ${JSON.stringify(key)} names a day that does not exist: ${JSON.stringify(value)}`);
+      }
+    }
+  }
+  return bad;
+}
+var init_prrd_meta = __esm({
+  "src/lib/pillar/prrd-meta.ts"() {
+    init_kinds();
+    init_trdd_candidate();
+  }
+});
+
+// src/lib/pillar/store.ts
+import fs2 from "fs";
+import path4 from "path";
+function assertCorpusRoot(root, kind) {
+  let st;
+  try {
+    st = fs2.statSync(root);
+  } catch (err) {
+    const code = err?.code;
+    throw new Error(
+      code === "ENOENT" ? `no ${kind.label} corpus at ${root} \u2014 wrong working directory, or pass --design-dir` : `cannot stat ${kind.label} corpus ${root}: ${err.message}`
+    );
+  }
+  if (!st.isDirectory()) throw new Error(`${kind.label} corpus path is not a directory: ${root}`);
+}
+function listDocuments(root, kind, zone) {
+  const dir = zone ? path4.join(root, zone) : root;
+  let names;
+  try {
+    names = fs2.readdirSync(dir);
+  } catch (err) {
+    if (err?.code === "ENOENT") return [];
+    throw new Error(`cannot read ${kind.label} zone ${dir}: ${err.message}`);
+  }
+  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path4.join(dir, n));
+}
+function readDocument(filePath, kind, zone) {
+  let raw;
+  try {
+    raw = fs2.readFileSync(filePath, "utf-8");
+  } catch (err) {
+    if (err?.code === "ENOENT") return null;
+    throw new Error(`cannot read ${kind.label} ${filePath}: ${err.message}`);
+  }
+  let data = {};
+  let content = "";
+  let parseError;
+  try {
+    const parsed = parseFrontmatter(raw, filePath);
+    data = parsed.data;
+    content = parsed.content;
+  } catch (err) {
+    data = {};
+    content = raw;
+    parseError = err?.message || String(err);
+  }
+  return {
+    kind: kind.name,
+    zone,
+    filePath,
+    frontmatter: data,
+    body: content,
+    bodyLineOffset: bodyLineOffset(raw, content),
+    ...parseError ? { parseError } : {}
+  };
+}
+function bodyLineOffset(raw, content) {
+  if (!raw.endsWith(content)) return 0;
+  const prefix = raw.slice(0, raw.length - content.length);
+  return prefix.split("\n").length - 1;
+}
+function* walkDocuments(root, kind, zones) {
+  for (const zone of zones ?? kind.zones) {
+    for (const file of listDocuments(root, kind, zone)) {
+      const doc = readDocument(file, kind, zone);
+      if (doc) yield doc;
+    }
+  }
+}
+function* recordsOf(doc, kind) {
+  const base = {
+    kind: kind.name,
+    zone: doc.zone,
+    filePath: doc.filePath,
+    frontmatter: doc.frontmatter,
+    ...doc.parseError ? { parseError: doc.parseError } : {}
+  };
+  if (kind.source.mode === "per-document") {
+    const id = kind.source.idFromFilename(path4.basename(doc.filePath));
+    if (id) yield { ...base, id, line: null, text: doc.body };
+    return;
+  }
+  const { declarationRe, idFromMatch, preferDeclaration, hasMetaBlock } = kind.source;
+  const metaOf = (line) => {
+    const split = hasMetaBlock ? splitMeta(line) : null;
+    return split ? { meta: split.entries } : {};
+  };
+  const lines = doc.body.split("\n");
+  if (!preferDeclaration) {
+    for (let i = 0; i < lines.length; i++) {
+      const m = declarationRe.exec(lines[i]);
+      if (m) yield { ...base, id: idFromMatch(m), line: i + 1 + doc.bodyLineOffset, text: lines[i], ...metaOf(lines[i]) };
+    }
+    return;
+  }
+  const winners = /* @__PURE__ */ new Map();
+  for (let i = 0; i < lines.length; i++) {
+    const m = declarationRe.exec(lines[i]);
+    if (!m) continue;
+    const id = idFromMatch(m);
+    const key = kind.normalizeId(id);
+    const preferred = preferDeclaration.test(lines[i]);
+    const prev = winners.get(key);
+    if (!prev || !prev.preferred && preferred) winners.set(key, { i, id, preferred });
+  }
+  for (const w of [...winners.values()].sort((a, b) => a.i - b.i)) {
+    yield { ...base, id: w.id, line: w.i + 1 + doc.bodyLineOffset, text: lines[w.i], ...metaOf(lines[w.i]) };
+  }
+}
+function* walkRecords(root, kind, zones) {
+  for (const doc of walkDocuments(root, kind, zones)) {
+    yield* recordsOf(doc, kind);
+  }
+}
+function findRecord(root, kind, id) {
+  const want = kind.normalizeId(id);
+  if (kind.source.mode === "per-document") {
+    const { idFromFilename: idFromFilename2 } = kind.source;
+    for (const zone of kind.zones) {
+      for (const file of listDocuments(root, kind, zone)) {
+        const found2 = idFromFilename2(path4.basename(file));
+        if (found2 && kind.normalizeId(found2) === want) {
+          const doc = readDocument(file, kind, zone);
+          if (!doc) return null;
+          for (const rec of recordsOf(doc, kind)) return rec;
+        }
+      }
+    }
+    return null;
+  }
+  for (const rec of walkRecords(root, kind)) {
+    if (kind.normalizeId(rec.id) === want) return rec;
+  }
+  return null;
+}
+var init_store = __esm({
+  "src/lib/pillar/store.ts"() {
+    init_gray_matter_nocache();
+    init_prrd_meta();
   }
 });
 
@@ -9218,60 +9290,6 @@ var init_prrd_init = __esm({
   }
 });
 
-// src/lib/pillar/prrd-meta.ts
-function rawEntries(inside) {
-  return inside.split(",").map((part) => {
-    const entry = part.trimStart();
-    const colon = entry.indexOf(":");
-    return { key: entry.slice(0, colon), value: entry.slice(colon + 1) };
-  });
-}
-function stripMeta(line) {
-  return line.replace(PRRD_META_TAIL_RE, (tail) => tail.endsWith("\r") ? "\r" : "");
-}
-function isRealCalendarDate(iso) {
-  const year = Number(iso.slice(0, 4));
-  const month = Number(iso.slice(5, 7));
-  const day = Number(iso.slice(8, 10));
-  const rolled = new Date(Date.UTC(year, month - 1, day));
-  return rolled.getUTCFullYear() === year && rolled.getUTCMonth() === month - 1 && rolled.getUTCDate() === day;
-}
-function metaViolations(line) {
-  const m = PRRD_META_TAIL_RE.exec(line);
-  if (!m) {
-    const group = PRRD_META_TRAILING_GROUP_RE.exec(line);
-    if (group && PRRD_META_KEY_PAIR_RE.test(group[1])) {
-      return [
-        `malformed metadata block ${JSON.stringify(group[0].trim())} \u2014 a block is \`{key:value, key:value}\` after a space, at the end of the line: a lowercase kebab-case key, a colon, then a value with no space, comma or brace`
-      ];
-    }
-    return [];
-  }
-  const bad = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const { key, value } of rawEntries(m[1])) {
-    if (seen.has(key)) bad.push(`metadata key ${JSON.stringify(key)} appears more than once`);
-    seen.add(key);
-    if (PRRD_META_BOOLEAN_KEYS.includes(key) && value !== "true" && value !== "false") {
-      bad.push(`metadata key ${JSON.stringify(key)} takes true or false, got ${JSON.stringify(value)}`);
-    }
-    if (PRRD_META_DATE_KEYS.includes(key)) {
-      if (!ISO_OFFSET_RE.test(value)) {
-        bad.push(`metadata key ${JSON.stringify(key)} takes YYYY-MM-DDTHH:MM:SS+HHMM, got ${JSON.stringify(value)}`);
-      } else if (!isRealCalendarDate(value)) {
-        bad.push(`metadata key ${JSON.stringify(key)} names a day that does not exist: ${JSON.stringify(value)}`);
-      }
-    }
-  }
-  return bad;
-}
-var init_prrd_meta = __esm({
-  "src/lib/pillar/prrd-meta.ts"() {
-    init_kinds();
-    init_trdd_candidate();
-  }
-});
-
 // src/lib/pillar/edit-guard.ts
 import fs13 from "fs";
 import path15 from "path";
@@ -10273,6 +10291,7 @@ function printRecord(rec, root, C2) {
   console.log(C2.d(`${path17.relative(root, rec.filePath) || path17.basename(rec.filePath)}:${rec.line ?? "-"}`));
   console.log("");
   console.log(rec.text);
+  for (const { key, value } of rec.meta ?? []) console.log(`${key}: ${value}`);
 }
 function printHelp(kind, C2) {
   const t = `${kind.name}grep`;

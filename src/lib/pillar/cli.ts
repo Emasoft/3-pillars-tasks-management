@@ -998,6 +998,10 @@ function printRecord(rec: PillarRecord, root: string, C: ReturnType<typeof palet
   console.log(C.d(`${path.relative(root, rec.filePath) || path.basename(rec.filePath)}:${rec.line ?? '-'}`))
   console.log('')
   console.log(rec.text)
+  // TRDD-4JWNJQEE: one `key: value` row per metadata entry, after the line, in written order. WHY only here: `show` is the
+  // human view of one record, and the block is already visible in `rec.text`; the rows make each entry greppable. `list`,
+  // search and `--porcelain` print one line per record whose fields are a contract (porcelainLine), so they stay unchanged.
+  for (const { key, value } of rec.meta ?? []) console.log(`${key}: ${value}`)
 }
 
 function printHelp(kind: PillarKind, C: ReturnType<typeof palette>): void {

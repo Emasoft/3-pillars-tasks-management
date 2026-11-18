@@ -36,6 +36,7 @@ import fs from 'fs'
 import path from 'path'
 import { parseFrontmatter } from '../gray-matter-nocache'
 import type { PillarKind, PillarName } from './kinds'
+import { splitMeta, type MetaEntry } from './prrd-meta'
 
 export interface PillarDocument {
   kind: PillarName
@@ -87,6 +88,12 @@ export interface PillarRecord {
   frontmatter: Record<string, unknown>
   /** per-document: the whole body. per-line: the declaration line. */
   text: string
+  /**
+   * PRRD only (TRDD-4JWNJQEE): the entries of the rule's metadata block, in written order, the first entry kept on a
+   * duplicate key. Absent when the rule has no well-formed block, and never set on another kind. `text` is still the
+   * whole line, block included: this field is a view of it, not a second copy to keep in step.
+   */
+  meta?: MetaEntry[]
   /**
    * The owning document's `parseError`, when set (TRDD-7UVVT1Q8). A record of a document whose frontmatter did not parse
    * was cut from the RAW text, frontmatter included, so a reader that serves records must see this: a language-fenced
@@ -266,7 +273,13 @@ export function* recordsOf(doc: PillarDocument, kind: PillarKind): Generator<Pil
     if (id) yield { ...base, id, line: null, text: doc.body }
     return
   }
-  const { declarationRe, idFromMatch, preferDeclaration } = kind.source
+  const { declarationRe, idFromMatch, preferDeclaration, hasMetaBlock } = kind.source
+  // WHY one helper at both yield sites below: the record carries `meta` whichever way its line was picked, and two
+  // inline copies would drift. Spread into the record so a line without a block has no `meta` key at all.
+  const metaOf = (line: string): { meta?: MetaEntry[] } => {
+    const split = hasMetaBlock ? splitMeta(line) : null
+    return split ? { meta: split.entries } : {}
+  }
   const lines = doc.body.split('\n')
   if (!preferDeclaration) {
     for (let i = 0; i < lines.length; i++) {
@@ -275,7 +288,7 @@ export function* recordsOf(doc: PillarDocument, kind: PillarKind): Generator<Pil
       // `replaceAtLines`'s compare-and-swap all mean by a line number, so a body-relative
       // value here is not an off-by-N in a display string — it aims a WRITE at the wrong
       // line. It shipped that way and only the CAS refusing an edit exposed it.
-      if (m) yield { ...base, id: idFromMatch(m), line: i + 1 + doc.bodyLineOffset, text: lines[i] }
+      if (m) yield { ...base, id: idFromMatch(m), line: i + 1 + doc.bodyLineOffset, text: lines[i], ...metaOf(lines[i]) }
     }
     return
   }
@@ -293,7 +306,7 @@ export function* recordsOf(doc: PillarDocument, kind: PillarKind): Generator<Pil
     if (!prev || (!prev.preferred && preferred)) winners.set(key, { i, id, preferred })
   }
   for (const w of [...winners.values()].sort((a, b) => a.i - b.i)) {
-    yield { ...base, id: w.id, line: w.i + 1 + doc.bodyLineOffset, text: lines[w.i] }
+    yield { ...base, id: w.id, line: w.i + 1 + doc.bodyLineOffset, text: lines[w.i], ...metaOf(lines[w.i]) }
   }
 }
 

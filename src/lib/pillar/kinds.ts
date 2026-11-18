@@ -59,6 +59,12 @@ export type RecordSource =
        * yields (PRRD keeps duplicates VISIBLE so the lint can report them).
        */
       preferDeclaration?: RegExp
+      /**
+       * True when a declaration line may end with a metadata block (TRDD-4JWNJQEE: PRRD). WHY a flag and not a hook that
+       * calls `splitMeta`: `prrd-meta.ts` imports this file, so a function here that imports it back would be a cycle;
+       * a flag keeps the dependency one-way and the record source (store.ts) is the one caller that acts on it.
+       */
+      hasMetaBlock?: boolean
     }
 
 export interface PillarKind {
@@ -338,6 +344,7 @@ export const PRRD_KIND: PillarKind = {
     // Keep the letter in the record id so a reader can see the tier; comparison
     // goes through normalizeId, which drops it.
     idFromMatch: (m) => `${m[1]}${m[2]}`,
+    hasMetaBlock: true,
   },
   normalizeId: (raw) => raw.trim().replace(/^PRRD\s+/i, '').replace(/^[GS]/i, ''),
   citationRe: /\bPRRD\s+([GS]\d+(?:\.\d+)?)\b/g,
