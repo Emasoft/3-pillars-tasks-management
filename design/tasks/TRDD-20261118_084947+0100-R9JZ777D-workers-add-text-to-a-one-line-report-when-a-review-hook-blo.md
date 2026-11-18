@@ -4,7 +4,7 @@ title: Workers add text to a one-line report when a review hook blocks them
 column: backburner
 status: tasked
 created: 2026-11-18T08:49:47+0100
-updated: 2026-11-18T08:58:36+0100
+updated: 2026-11-18T09:11:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -22,6 +22,7 @@ approval-datetime: 2026-11-18T08:49:47+0100
 ## Issue
 
 On 2026-11-18 workers that were told to answer with exactly one line added sentences about the findings of the review hook when it blocked their stop (twice for the worker that applies card specs, more for the builders). The report of a worker is read again on every later request of the main session, so each extra word is paid for again.
+Further cases on 2026-11-18, after this card was minted: three more fast-worker runs (card specs 49, 50 and 51) each added text to the one-line report when the review hook blocked them, although each brief said the one line holds also then. Each gave the bare line as its last message.
 
 ## Task
 

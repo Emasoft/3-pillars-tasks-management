@@ -4,7 +4,7 @@ title: Build the converter mod that turns requirement drafts into golden PRRD ru
 column: blocked
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-18T07:26:36+0100
+updated: 2026-11-18T09:07:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -134,3 +134,4 @@ The USER's orders for this process are quoted whole in TRDD-N1WOZXB3 (the sixth 
 
 * WHAT STEP 2 DECIDES FOR THIS CARD (TRDD-4CMN5E0B, section "Design answers (2026-11-18)"; defaults of the main session, open to the USER): the drafts folder is `<base>/design/requirements-drafts/`, where base is the repository root, and in a linked worktree the MAIN working tree. The converter must find the folder with the same rule and pass the same tree's design folder to `prrdgrep --design-dir`, so that in a worktree session it reads the drafts and writes the PRRD of the main checkout, not of the worktree. The draft format keeps its eight frontmatter keys; `project-root` and `repo` are written empty from step 2 on, so the converter must not read the project from them.
 * RULE-CHECK MEASUREMENTS (2026-11-18, from a message of the llm-externalizer session; not verified in this project, the report stays in that one): on the build released as 14.7.0, with the Jev model, 5 runs per set (counts of 5: samples, not rates). A phrase that contradicts a rule arrived as `updated_version` of that rule with `conflict true` in 5 of 5, never as a duplicate. A new phrase against 25 rules came out `new` in 5 of 5. A paraphrase came out `duplicate` in 5 of 5. A rule with one detail added came out `updated_version` in 5 of 5, at 0.67 to 0.74. In the two-rule example one rule was labelled `new` at 0.37 to 0.55, which is not a confident `new`, so it stays a candidate. The unit test this session asked for already exists there. Whether a conflicting phrase is merged or put to the USER stays the USER's call (an open point of that project's card LFTQCFUX).
+* From the llm-externalizer session, 2026-11-18 (its messages, not verified in this project): llm-ext 14.7.1 leaves the question text of `classify rule-check` unchanged, but its token estimator changed (its commit ceb16c5c), so inputs with long random base64, hex or UUID runs can be packed into requests differently and `--estimate` figures can differ. A planned fix there will name `shared.context` in the injection guard, which changes the question text of every `--context` call. Two USER decisions open there touch this converter: the packing default (packed, or one rule per request), and whether a contradicting phrase (`updated_version` with `conflict true`) is merged or put to the owner. This converter is not built; it pins no score and no question text.
