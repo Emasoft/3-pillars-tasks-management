@@ -101,7 +101,7 @@ MIT, see `LICENSE`. Third-party software bundled into `dist/` or installed at ru
 
 ## Known issues
 
-- **Code-side cleanup in progress** — the installer and hooks still contain coexistence logic for the ai-maestro-janitor plugin (a rule-install gate, a presence test, a harness-detection skip). That logic is tracked for removal (TRDD-QOTJU5XU); until then, rule installation may be withheld when the janitor is also installed at user scope. The tools and the index are unaffected.
+- **Rule installation is unconditional** — the installer installs the rules and references at every SessionStart. It installs nothing when `CLAUDE_PLUGIN_DATA` is not set, and no rule when a reference fails to install. A rule copy it wrote that you did not edit is rewritten at the next SessionStart without a backup, also at the same version. A copy you edited is saved as `<name>.bak-<timestamp>` before it is replaced. A copy of the same version that names another existing data directory is left as it is. A file with the same name as a shipped rule but without the plugin marker is refused and left untouched.
 
 ## Roadmap
 
