@@ -12599,6 +12599,12 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
 
   ${C.c("trddgrep move <id> <column>")}   the column edit AND the zone git-mv, as ONE operation
   ${C.d("  --approver W --reason TEXT --superseded-by ID --clear-blocker")}
+  ${C.d("  --approver is needed by a move that RECORDS an approver: into archived/, to `refused`, or a")}
+  ${C.d("  proposal to `planned`. Without the flag such a move takes the identity of AID_AUTH, or, on a")}
+  ${C.d("  machine with no agent registry, main-agent@<project-id>; otherwise it is REFUSED. A project")}
+  ${C.d("  main session passes `--approver main-agent@<project-id>`. Any other move needs no approver.")}
+  ${C.d("  With AID_AUTH set, the flag must name the identity AID_AUTH resolves to, and an AID_AUTH")}
+  ${C.d("  that does not resolve is REFUSED (it never falls back to the default).")}
   ${C.d("  Doing one half without the other is how a card ends terminal in the OPEN zone, which")}
   ${C.d("  makes the open count a lie. The target zone comes from the same table the linter")}
   ${C.d("  reads, so the two cannot disagree. Archiving as complete/published/live requires a")}

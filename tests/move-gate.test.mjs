@@ -209,3 +209,16 @@ test('move and lint agree on every flock case: the move refuses exactly where li
     assert.equal(mv.status === 2, expectOpen, `${label}: move ${mv.status === 2 ? 'refused' : 'accepted'}: ${mv.stderr}`)
   }
 })
+
+// TRDD-4EXJC4GZ: the help of `move` says which moves need --approver. A caller met the rule only as a refusal (a move
+// to `dev` passed, a move to `complete` was refused, with the same command shape), because the help named the flag
+// and nothing else. Pinned like the help sentence of `set` (tests/set-title-rename.test.mjs).
+test('the help text of move says which moves need --approver and what a main session passes', () => {
+  const r = cli(['help'])
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  // The help wraps its prose over several indented lines; compare with the whitespace collapsed.
+  const flat = r.stdout.replace(/\s+/g, ' ')
+  assert.ok(flat.includes('--approver is needed by a move that RECORDS an approver: into archived/, to `refused`, or a proposal to `planned`.'), r.stdout)
+  assert.ok(flat.includes('A project main session passes `--approver main-agent@<project-id>`. Any other move needs no approver.'), r.stdout)
+  assert.ok(flat.includes('With AID_AUTH set, the flag must name the identity AID_AUTH resolves to'), r.stdout)
+})
