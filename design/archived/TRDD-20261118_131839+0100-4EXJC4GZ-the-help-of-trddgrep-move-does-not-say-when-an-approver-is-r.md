@@ -1,10 +1,10 @@
 ---
 trdd-id: 4EXJC4GZ
 title: The help of trddgrep move does not say when an approver is required
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T13:18:39+0100
-updated: 2026-11-18T14:26:30+0100
+updated: 2026-11-18T14:28:19+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -35,6 +35,7 @@ Add to the help of `move` one or two lines that say which moves need `--approver
 ## Approval log
 
 - 2026-11-18T13:18:39+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T14:28:19+0100 — COMPLETE by main-agent@3-pillars-tasks-management. The help of `trddgrep move` states when --approver is required (commit f8f73ab), a test pins the whole text (commits f8f73ab and 2f38e33, single file 23 passed 0 failed), and the one acceptance box is ticked. The two things met in the pre-commit hook on the way are TRDD-JF0UYCVU..
 
 ## Follow-up for TRDD-79G8IBJQ (2026-11-18)
 
