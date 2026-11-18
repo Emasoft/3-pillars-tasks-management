@@ -1197,47 +1197,6 @@ export function existingDraft(names: readonly string[], sha256Hex: string): stri
   return found === undefined ? undefined : found.slice(0, -'.md'.length)
 }
 
-const PROJECT_ROOT_KEY = 'project-root'
-
-/**
- * A frontmatter value decoded the way drafts.py decode_value does: a quoted value is JSON-decoded,
- * and a value that is not quoted, or does not decode to a string, is kept as written. The rule is
- * the list skill's own, not a fallback: the duplicate check must file a draft under the same
- * project the list shows it under.
- */
-function frontmatterValue(raw: string): string {
-  if (!raw.startsWith('"')) return raw
-  let decoded: unknown
-  try {
-    decoded = JSON.parse(raw)
-  } catch {
-    return raw
-  }
-  // Valid JSON that starts with a quote is always a string, so `: raw` cannot be reached at run
-  // time; it stays because it narrows `unknown` to string for the type checker.
-  return typeof decoded === 'string' ? decoded : raw
-}
-
-/**
- * The project-root a draft names, read as drafts.py split_frontmatter reads it: a first line of
- * ---, top-level key: value lines, a closing ---. undefined when the text has no frontmatter, no
- * closing fence or no project-root line. Every draft the mod has written carries the field: the
- * frontmatter has been the same since the mod's first commit (35383fb).
- */
-export function draftProjectRoot(draft: string): string | undefined {
-  const lines = draft.split('\n')
-  if (lines[0]?.trim() !== '---') return undefined
-  let root: string | undefined
-  for (const line of lines.slice(1)) {
-    if (line.trim() === '---') return root
-    const colon = line.indexOf(':')
-    if (colon < 0 || line.startsWith(' ')) continue
-    // ubs:ignore -- a frontmatter key compared with the name project-root, a public literal: no secret compared and nothing authenticated.
-    if (line.slice(0, colon).trim() === PROJECT_ROOT_KEY) root = frontmatterValue(line.slice(colon + 1).trim())
-  }
-  return undefined
-}
-
 /**
  * True when a draft file was written to its end: its last non-blank line is END_LINE, the rule
  * drafts.py parse() uses (review finding L2, 2026-10-24). drafts.py reports an incomplete file
@@ -1251,41 +1210,6 @@ export function draftIsComplete(draft: string): boolean {
   return kept.slice(kept.lastIndexOf('\n') + 1).trim() === END_LINE
 }
 
-/**
- * The project the list skill shows by default, as real paths (review, 2026-10-24). drafts.py
- * default_project() takes the git top level and counts its subfolders, unless that top is the home
- * folder (a dotfiles repo), and outside git takes the working folder, matched exactly; run() then
- * resolves both sides with realpath and tests "inside" by path components (drafts.py:40-51,
- * 118-139). An empty base names no project.
- */
-export type ProjectScope = { base: string; subfolders: boolean }
-
-/**
- * True when `path` is `base` or lies under it by whole path components: /x/proj2 is not under /x/proj.
- * Case-sensitive, and it does not equate "/" with "\\", so on Windows it differs from drafts.py's
- * PureWindowsPath.is_relative_to, which ignores case and mixes separators: a difference that can
- * only make an extra draft, never lose one.
- */
-export function isUnderPath(path: string, base: string): boolean {
-  if (path === base) return true
-  if (!path.startsWith(base)) return false
-  const last = base.charAt(base.length - 1)
-  if (last === '/' || last === '\\') return true
-  const next = path.charAt(base.length)
-  // ubs:ignore -- a path character compared with a separator: no secret compared and nothing authenticated.
-  return next === '/' || next === '\\'
-}
-
-/**
- * True when a saved draft, whose project-root resolved to `storedReal` (undefined when it could not
- * be resolved), is one the list shows in this scope. An empty stored root never matches, as in
- * drafts.py, and neither does an empty base.
- */
-export function inProjectScope(storedReal: string | undefined, scope: ProjectScope): boolean {
-  if (storedReal === undefined || storedReal === '' || scope.base === '') return false
-  return scope.subfolders ? isUnderPath(storedReal, scope.base) : storedReal === scope.base
-}
-
 /** True for a drive name with no separator after it, such as "C:". */
 function isDriveName(text: string): boolean {
   return text.length === 2 && text.charAt(1) === ':' && /^[A-Za-z]$/.test(text.charAt(0))
@@ -1293,8 +1217,8 @@ function isDriveName(text: string): boolean {
 
 /**
  * The folder `path` sits in, by spelling, or undefined at a root or for a bare name: "/a/b" gives
- * "/a", "/a" gives "/", "C:\\a" gives "C:\\", and "/a/b/" gives "/a". Used to walk up to the
- * deepest ancestor that exists, as Python's non-strict realpath does (review MAJOR, 2026-10-24).
+ * "/a", "/a" gives "/", "C:\\a" gives "C:\\", and "/a/b/" gives "/a". draftsFolder asks it to tell
+ * a filesystem root, which has no folder above it, from a project folder.
  */
 export function parentPath(path: string): string | undefined {
   const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
@@ -1398,18 +1322,6 @@ export function firstSaveNotice(dir: string, inRepository: boolean): string {
     'A draft holds your message as sent: secret shapes are masked, paths, names and e-mail addresses are not.',
     'Read a draft before you commit it.',
   ].join(' ')
-}
-
-/**
- * The rest of `path` after its ancestor `ancestor`, kept as written, placed under `real`, where the
- * ancestor lands: ("/real/repo", "/repo/sub/x", "/repo") gives "/real/repo/sub/x", and a root
- * ancestor ("/", "/gone", "/") gives "/gone". `ancestor` is a parentPath step of `path`.
- */
-export function appendRest(real: string, path: string, ancestor: string): string {
-  const rest = path.slice(ancestor.length)
-  const base = real.endsWith('/') || real.endsWith('\\') ? real.slice(0, -1) : real
-  const first = rest.charAt(0)
-  return first === '/' || first === '\\' ? base + rest : base + ancestor.charAt(ancestor.length - 1) + rest
 }
 
 export type DraftFacts = {

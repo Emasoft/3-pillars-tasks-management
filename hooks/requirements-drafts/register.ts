@@ -1,13 +1,11 @@
 // requirements-drafts (TRDD-O5LUMKPW): save the messages the person sends as Markdown drafts
 // in <base>/design/requirements-drafts/ of the project (TRDD-4CMN5E0B), one file per draft, for every agent and session to read.
 // Thin wiring only: every decision is a function in ./logic.ts.
-import type { EngineInterface, On, PromptSubmitInput, SessionRepo } from 'claude-code'
+import type { EngineInterface, On, PromptSubmitInput } from 'claude-code'
 
 import {
   HOTKEYS,
-  type ProjectScope,
   type Via,
-  appendRest,
   draftId,
   draftIsComplete,
   draftsFolder,
@@ -17,7 +15,6 @@ import {
   firstSaveNotice,
   hex,
   isoLocal,
-  parentPath,
   parseSwitch,
   preview,
   pushRecent,
@@ -95,86 +92,6 @@ async function realPathOf($: EngineInterface, path: string): Promise<string> {
   return real
 }
 
-// Unused since increment 2 of TRDD-4CMN5E0B: projectScopeOf, nonStrictRealPath and storedRealPath below, with what they
-// import, are called by nothing now that saveDraft finds duplicates by folder. They are kept until the design of step
-// 7 (TRDD-DLD9SKY0) says whether moving the old drafts reads their `project-root` with them. Do not delete them before.
-/**
- * The project the list skill would show here, by drafts.py default_project() and run(): the git top
- * level with its subfolders, unless its real path is the home folder's; else the session root,
- * matched exactly. This session's paths are resolved at most once per save, and only when some file
- * carries the message's hash (see saveDraft); then a failure fails the save.
- *
- * Known gap: for a linked git worktree, $.session.repo().root is the MAIN working tree's root (the
- * SessionRepo type says so), while drafts.py's `git rev-parse --show-toplevel` answers the
- * worktree's own folder; what root a submodule gets is undocumented in the types. In those cases the
- * two rules can disagree, so a draft may be taken as saved here that the list in the worktree or
- * submodule does not show.
- */
-async function projectScopeOf(
-  $: EngineInterface,
-  home: string,
-  root: string,
-  repo: SessionRepo | null,
-): Promise<ProjectScope> {
-  if (repo !== null) {
-    const top = await realPathOf($, repo.root)
-    if (top !== await realPathOf($, home)) return { base: top, subfolders: true }
-  }
-  return { base: root === '' ? '' : await realPathOf($, root), subfolders: false }
-}
-
-/**
- * Where `path` lands, the way Python's os.path.realpath (strict=False) answers it, which drafts.py
- * uses (review MAJOR, 2026-10-24): a path that exists resolves in full; a path that does not exist
- * resolves its deepest existing ancestor and keeps the rest as written, so a draft whose subfolder
- * was deleted is still filed under its project. "Does not exist" is told apart from a refusal by
- * $.fs.exists, which the types document as answering whether a path exists: a stat that rejects on
- * a path that exists (a hook's refusal, an OS error) rejects here too. undefined when the path, or
- * the ancestor it ends on, stats but leads nowhere, or when no ancestor exists at all. Unlike Python
- * it does not fold ".." or "." in the kept rest; the mod stores absolute session roots, which carry
- * neither. Known gaps, unverified and reachable only through a hand-edited or unusual root: a
- * dangling symlink most likely makes stat reject and exists answer false, so its own spelling is kept
- * under its ancestor where Python follows the link's text (if exists does not follow links, it is a
- * logged no-match instead); a relative root is made absolute against the engine's working folder,
- * which can differ from the folder drafts.py runs in; per the types, a network (UNC) root makes
- * $.fs.exists reject, which is logged. A stat refused on a path that does not exist is walked past
- * silently, as Python would; a refusal on a path that exists is logged with no match, where Python
- * keeps its spelling, a difference that can only make an extra draft.
- */
-async function nonStrictRealPath($: EngineInterface, path: string): Promise<string | undefined> {
-  let at = path
-  for (;;) {
-    let real: string | undefined
-    try {
-      real = (await $.fs.stat(at, { resolve: true })).realPath
-    } catch (error) {
-      if (await $.fs.exists(at)) throw error
-      const up = parentPath(at)
-      if (up === undefined) return undefined
-      at = up
-      continue
-    }
-    if (real === undefined) return undefined
-    return at === path ? real : appendRest(real, path, at)
-  }
-}
-
-/**
- * Where a saved draft's project-root lands now, or undefined for no match. A refused or failed
- * resolve is logged with the path and the error, and only means that draft does not match: it must
- * not fail this save, because the folder is another draft's project, and another project's folder
- * must not block saving in this one (coordinator ruling, 2026-10-24).
- */
-async function storedRealPath($: EngineInterface, root: string | undefined): Promise<string | undefined> {
-  if (root === undefined || root === '') return undefined
-  try {
-    return await nonStrictRealPath($, root)
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
-    logEvent($, MOD, `requirements-drafts: a saved draft's project-root ${root} could not be resolved, so it is not compared: ${reason}`)
-    return undefined
-  }
-}
 type Saved = { id: string } | undefined
 
 /**
