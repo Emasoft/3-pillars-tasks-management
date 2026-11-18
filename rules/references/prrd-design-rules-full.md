@@ -175,9 +175,9 @@ A rule line may end with a metadata block that tracks the life of the rule. It i
 ### The rules as data
 
 - `prrdgrep list --json` and `prrdgrep show <id> --json` print one JSON document on stdout and nothing else there: `{"schema": 1, "records": [...]}`.
-- One record per rule, in file order: `id` (as written), `tier` (`golden` or `silver`), `number` and `version` (integers), `text` (the wording alone: no id, no dash, no block, no trailing spaces), `meta` (the entries by key, every value a string as written, the first entry kept on a duplicate key, `{}` when the rule has no block), `line`, and `path` (relative to the requirements folder, as `show` prints it).
+- One record per rule, in file order: `id` (as written), `tier` (`golden` or `silver`), `number` and `version` (integers), `text` (the wording alone: no id, no dash, no block, no trailing spaces), `meta` (the entries by key, every value a string as written, the first entry kept on a duplicate key, `{}` when the rule has no block), `line`, `lines` (how many lines of the file the rule spans, 1 or more), and `path` (relative to the requirements folder, as `show` prints it).
 - `list --json` with no rule prints an empty `records` array and exits 0. `show --json` of an unknown id exits 1 with nothing on stdout. Every rule is printed unless `--limit N` is given.
-- Limit: a rule that spans several lines gives only its first line as `text`.
+- Limit: a rule that spans several lines gives only its first line as `text`. `lines` says how many it spans: from its declaration line to the last non-blank line before the next rule declaration, Markdown heading or `---` divider (a heading or divider inside a code fence does not end it; blank lines inside the span count). Prose that follows the last rule of a section, with no heading or divider between, counts as part of that rule. `lines` says "more than the first line"; it is not a parse of the rule.
 - `--json` is refused with exit 2 together with `--porcelain` and on every other verb. `--porcelain` is unchanged.
 
 ## Citation grammar

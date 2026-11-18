@@ -83,7 +83,7 @@ not rule text: changing it does not bump the version, and a citation never inclu
 - Never write a block by hand. `prrdgrep set <id> <key> <value>` sets one entry and moves `updated`;
   `prrdgrep add <tier> "<text>" --meta <key:value>` writes entries with a new rule, which is always
   stamped with `created` and `updated`; `prrdgrep list --json` and `prrdgrep show <id> --json` give the
-  rules as data (`text` without the block, `meta` with its entries).
+  rules as data (`text` without the block, `meta` with its entries, `lines` for how many lines a rule spans).
 - The block of a golden rule is part of the golden rule: any change of it needs `--user`.
 - Full grammar, edge cases and refusals: the reference.
 

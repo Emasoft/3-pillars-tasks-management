@@ -9933,6 +9933,15 @@ function fencedLineMask(lines) {
   }
   return mask;
 }
+function ruleSpanEnd(lines, fenced, declIndex) {
+  let last = declIndex;
+  for (let i = declIndex + 1; i < lines.length; i++) {
+    if (PRRD_DECLARATION_RE.test(lines[i])) break;
+    if (!fenced[i] && (/^#{1,6} /.test(lines[i]) || /^---\s*$/.test(lines[i]))) break;
+    if (lines[i].trim() !== "") last = i;
+  }
+  return last + 1;
+}
 async function runPillarCli(kind, argv2) {
   makeStdioPipeSafe(`${kind.name}grep`);
   const C2 = palette(Boolean(process.stdout.isTTY) && !process.env.NO_COLOR);
@@ -10470,10 +10479,20 @@ function printRecords(recs, limit2, root, C2, tool, porcelain2 = false) {
 }
 function printRulesJson(recs, limit2, root, tool) {
   const shown = limit2 === 0 ? recs : recs.slice(0, limit2);
+  const views = /* @__PURE__ */ new Map();
   const records = shown.map((rec) => {
     const { tier, number, version, text, meta } = ruleData(rec.text);
     const where = path17.relative(root, rec.filePath) || path17.basename(rec.filePath);
-    return { id: rec.id, tier, number, version, text, meta, line: rec.line, path: where };
+    let view = views.get(rec.filePath);
+    if (!view) {
+      const lines = fs15.readFileSync(rec.filePath, "utf8").replace(/^\u{FEFF}/u, "").split("\n");
+      view = { lines, fenced: fencedLineMask(lines) };
+      views.set(rec.filePath, view);
+    }
+    if (rec.line === null || view.lines[rec.line - 1] !== rec.text) {
+      throw new Error(`${rec.filePath}: line ${rec.line} is not the declaration of ${rec.id} \u2014 the file changed while it was read, or its line number is off`);
+    }
+    return { id: rec.id, tier, number, version, text, meta, line: rec.line, lines: ruleSpanEnd(view.lines, view.fenced, rec.line - 1) - rec.line + 1, path: where };
   });
   console.log(JSON.stringify({ schema: 1, records }, null, 2));
   if (limit2 > 0 && recs.length > limit2) console.error(`  \u2026 +${recs.length - limit2} more not shown (${tool} --limit 0)`);
@@ -10578,10 +10597,13 @@ ${kind.name === "prrd" ? `
       The rules as data: ONE JSON document on stdout and nothing else there, {"schema": 1, "records": [...]}.
       One record per rule, in file order: id, tier (golden or silver), number, version (integers), text (the
       wording alone: no id, no dash, no metadata block, no trailing spaces), meta (the block's entries by key,
-      every value a string as written; {} when the rule has none), line, path (relative to the corpus
-      root, as show prints it). list --json with no rule prints an empty records array and exits 0;
+      every value a string as written; {} when the rule has none), line, lines (how many lines of the file the rule spans,
+      1 or more), path (relative to the corpus root, as show prints it). list --json with no rule prints an empty
+      records array and exits 0;
       show --json of an unknown id exits 1 with nothing on stdout. Every rule is printed unless
-      --limit N is given. A rule that spans several lines gives its first line as text. Refused with
+      --limit N is given. A rule that spans several lines gives its first line as text; lines says how many it spans:
+      from its declaration line to the last non-blank line before the next rule, heading or --- divider, so prose
+      after the last rule of a section counts as part of that rule. Refused with
       exit 2 together with --porcelain and on every other verb.
 ` : ""}
 

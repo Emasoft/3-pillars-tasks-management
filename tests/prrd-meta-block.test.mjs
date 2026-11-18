@@ -461,11 +461,11 @@ test('set of created on a rule with no block lands, and a later set of another k
 
 // TRDD-4JWNJQEE increment C2: `list --json` and `show <id> --json` give the rules as data. Line numbers are those of BASE:
 // G1.1 is on line 10, S2.1 on line 16, S3.1 on line 17. `path` is relative to the corpus root, as `show` prints it.
-const rule = (id, tier, number, version, text, meta, line) => ({ id, tier, number, version, text, meta, line, path: 'PRRD.md' })
+const rule = (id, tier, number, version, text, meta, line, lines) => ({ id, tier, number, version, text, meta, line, lines, path: 'PRRD.md' })
 const BASE_RECORDS = [
-  rule('G1.1', 'golden', 1, 1, 'golden one', { implemented: 'false', created: '2026-11-18T00:24:05+0100' }, 10),
-  rule('S2.1', 'silver', 2, 1, 'silver two', { implemented: 'false', created: '2026-11-18T00:24:05+0100' }, 16),
-  rule('S3.1', 'silver', 3, 1, 'silver three', {}, 17),
+  rule('G1.1', 'golden', 1, 1, 'golden one', { implemented: 'false', created: '2026-11-18T00:24:05+0100' }, 10, 1),
+  rule('S2.1', 'silver', 2, 1, 'silver two', { implemented: 'false', created: '2026-11-18T00:24:05+0100' }, 16, 1),
+  rule('S3.1', 'silver', 3, 1, 'silver three', {}, 17, 1),
 ]
 const jsonOk = (...args) => {
   const r = prrd(...args, '--json')
@@ -884,4 +884,97 @@ test('add golden with --meta source-draft: refused without --user, lands in the 
   assertLintClean()
   addRefused(prrd('add', 'golden', '--user', 'golden from a draft', ...SOURCE), /rule G4\.1 \(line \d+\) already has this text and source-draft:D1/)
   assert.equal(read(), text)
+})
+
+// TRDD-4JWNJQEE increment E: every record of `list --json` and `show <id> --json` carries `lines`, the number of lines of the FILE the rule
+// spans: from its declaration line to the last non-blank line before the next rule declaration, a heading or a `---` divider outside a
+// code fence, or the end of the file. Blank lines inside the span count. The `lines` of every rule of BASE is asserted by BASE_RECORDS.
+const spansOf = () => jsonOk('list').records.map((r) => r.lines)
+
+test('a rule alone on its line spans 1 line, and the record keys are in the order id, tier, number, version, text, meta, line, lines, path', () => {
+  put(BASE)
+  assert.deepEqual(spansOf(), [1, 1, 1])
+  assert.deepEqual(Object.keys(jsonOk('show', 'S2.1').records[0]), ['id', 'tier', 'number', 'version', 'text', 'meta', 'line', 'lines', 'path'])
+})
+
+test('two indented continuation lines under a rule make it span 3 lines, and the next rule starts its own span', () => {
+  put(prrdOf(G1, '- **S2.1** — silver two\n  continuation one\n  continuation two\n- **S3.1** — silver three'))
+  assert.deepEqual(spansOf(), [1, 3, 1])
+})
+
+test('continuation lines, a blank line, then the next rule: the blank line before the next rule is not counted', () => {
+  put(prrdOf(G1, '- **S2.1** — silver two\n  continuation one\n  continuation two\n\n- **S3.1** — silver three'))
+  assert.deepEqual(spansOf(), [1, 3, 1])
+})
+
+test('the last rule of a section before a --- divider and before a heading does not count the trailing blank lines, nor the heading or what follows it', () => {
+  // WHY column 0 for `## Notes` and the divider: that is where a heading or divider ends a section, so only the span rule decides here.
+  put(`${FM}${GOLDEN_H}\n\n${G1}\n  golden continuation\n\n\n---\n\n${SILVER_H}\n\n- **S2.1** — silver two\n  silver continuation\n\n\n## Notes\n\nprose after the heading\n`)
+  assert.deepEqual(spansOf(), [2, 2])
+})
+
+test('the last rule of the file with blank lines at the end of the file does not count them', () => {
+  put(prrdOf(G1, '- **S2.1** — silver two\n  continuation one\n\n\n\n').replace(/\n$/, ''))
+  assert.deepEqual(spansOf(), [1, 2])
+})
+
+test('a code fence inside a rule that holds a ## heading line and a --- line: both count, and the span ends at the next rule', () => {
+  // WHY the heading and the divider at column 0 inside the fence: indented, they would not match the heading or divider pattern and the
+  // test would pass without a fence rule. The fence is 2 spaces in, which is still a fence (up to 3 spaces of indent).
+  put(prrdOf(G1, '- **S2.1** — silver two\n  ```\n## not a heading\n---\n  ```\n- **S3.1** — silver three'))
+  assert.deepEqual(spansOf(), [1, 5, 1])
+})
+
+test('a blank line inside a span counts: continuation, blank, indented continuation, next rule', () => {
+  put(prrdOf(G1, '- **S2.1** — silver two\n  continuation one\n\n  continuation two\n- **S3.1** — silver three'))
+  assert.deepEqual(spansOf(), [1, 4, 1])
+})
+
+test('show <id> --json gives the same record as list --json for a rule over several lines', () => {
+  put(prrdOf(G1, '- **S2.1** — silver two\n  continuation one\n  continuation two\n- **S3.1** — silver three'))
+  const shown = jsonOk('show', 'S2.1').records[0]
+  assert.equal(shown.lines, 3)
+  assert.deepEqual(shown, jsonOk('list').records[1])
+})
+
+test('a PRRD that starts with a YAML frontmatter block: line is the line of the FILE, lines counts from it, and the closing --- of the frontmatter ends nothing', () => {
+  // WHY the rule right after the closing --- of the frontmatter: `line` is file-relative (the store adds the frontmatter offset) while the
+  // record scan runs on the body, so a span computed on the wrong offset passes every test that has no frontmatter. Here it would read the
+  // frontmatter lines or the divider instead of the rule.
+  put('---\nprrd-version: 0.1\nproject: probe\n---\n- **S1.1** — one\n  two\n  three\n\n- **S2.1** — next\n')
+  const records = jsonOk('list').records
+  assert.deepEqual(records.map((r) => [r.id, r.line, r.lines]), [['S1.1', 5, 3], ['S2.1', 9, 1]])
+})
+
+test('add silver with quotes, backticks, a colon, braces in the middle and a double space, with --meta source-draft:D1: show --json gives the text back unchanged and the same call is refused', () => {
+  // NOT about `lines`: the round trip the converter depends on (text in with `add`, the same text out of `show --json`).
+  put(BASE)
+  const text = 'use `code` with "double" and \'single\' quotes: {not a block} then  two spaces here'
+  const r = prrd('add', 'silver', '--meta', 'source-draft:D1', '--', text)
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(jsonOk('show', 'S4.1').records[0].text, text, `stored line: ${lineAt(read(), 'S4.1')}`)
+  const again = prrd('add', 'silver', '--meta', 'source-draft:D1', '--', text)
+  assert.equal(again.status, 2, again.stdout + again.stderr)
+  assert.equal(again.stdout, '')
+  assert.match(again.stderr, /rule S4\.1 \(line 18\) already has this text and source-draft:D1/)
+})
+
+test('a PRRD that starts with a byte order mark: a rule on line 1 and a rule after frontmatter both get their line and lines, and list --json exits 0', () => {
+  // WHY: the parser strips the BOM from the body, so without the strip in the JSON printer the declaration on line 1 never equals the raw
+  // line and `list --json` exits 2 (the regression of the first build of increment E). The BOM is written as an escape, never as an invisible character.
+  const BOM = '\u{FEFF}'
+  put(`${BOM}- **S1.1** — one\n  two\n- **S2.1** — next\n`)
+  assert.deepEqual(jsonOk('list').records.map((r) => [r.id, r.line, r.lines]), [['S1.1', 1, 2], ['S2.1', 3, 1]])
+  put(`${BOM}---\nprrd-version: 0.1\n---\n- **S1.1** — one\n  two\n  three\n- **S2.1** — next\n`)
+  assert.deepEqual(jsonOk('list').records.map((r) => [r.id, r.line, r.lines]), [['S1.1', 4, 3], ['S2.1', 7, 1]])
+})
+
+test('a PRRD with CRLF line ends: a rule with a blank line inside its span gets the right lines, the next rule starts its own, and text holds no carriage return', () => {
+  // WHY: the file is split on \n only, on both sides of the comparison, so the \r stays in both and the line-equality check must still
+  // hold, and a blank line inside a multi-line span must still count. NOT covered here: a blank CRLF line BEFORE the next rule (the
+  // trim() blank test of the span end); a mutation that drops trim() leaves this test green, and only the CRLF test of increment C2 fails.
+  put('# Rules\r\n\r\n- **S1.1** — one\r\n  two\r\n\r\n  three\r\n- **S2.1** — next\r\n')
+  const records = jsonOk('list').records
+  assert.deepEqual(records.map((r) => [r.id, r.line, r.lines]), [['S1.1', 3, 4], ['S2.1', 7, 1]])
+  assert.ok(!records[0].text.includes('\r'), JSON.stringify(records[0].text))
 })
