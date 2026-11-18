@@ -1,21 +1,21 @@
 // requirements-drafts (TRDD-O5LUMKPW): save the messages the person sends as Markdown drafts
-// in ~/.claude/requirements-drafts/, one file per draft, for every agent and session to read.
+// in <base>/design/requirements-drafts/ of the project (TRDD-4CMN5E0B), one file per draft, for every agent and session to read.
 // Thin wiring only: every decision is a function in ./logic.ts.
 import type { EngineInterface, On, PromptSubmitInput, SessionRepo } from 'claude-code'
 
 import {
-  DRAFTS_SUBDIR,
   HOTKEYS,
   type ProjectScope,
   type Via,
   appendRest,
   draftId,
   draftIsComplete,
-  draftProjectRoot,
+  draftsFolder,
   draftsWithHash,
   existingDraft,
+  firstSaveKey,
+  firstSaveNotice,
   hex,
-  inProjectScope,
   isoLocal,
   parentPath,
   parseSwitch,
@@ -30,9 +30,9 @@ import {
   storedText,
 } from './logic'
 import { debugLogSwitch } from '../debug-log/logic'
-import { logEvent, maskedLine } from '../debug-log/register'
+import { logEvent, maskedLine, maskedLog } from '../debug-log/register'
 import { type SwitchDef, byOf } from '../switches/logic'
-import { allOn, defineSwitches, isOn, setSwitches } from '../switches/register'
+import { allOn, defineSwitches, isOn, readSigned, setSwitches, writeSigned } from '../switches/register'
 
 const PANE = 'requirements-drafts-pick'
 const MOD = 'requirements-drafts'
@@ -82,13 +82,22 @@ async function markSaved($: EngineInterface, requestId: string, id: string): Pro
   savedRowsBySession.set(session, rows)
 }
 
-/** Where `path` lands, every link followed. Rejects when it cannot be resolved: the save fails loudly. */
+/**
+ * Where `path` lands, every link followed. Rejects when it cannot be resolved: the save fails loudly. saveDraft
+ * resolves the home folder, the session root and the repository root all through this one call, and it must stay so:
+ * draftsFolder compares two resolved paths as exact text to tell the home folder from a project, so both sides of
+ * that comparison have to come from the same resolver, or a difference in spelling alone would pass the home folder
+ * as a project.
+ */
 async function realPathOf($: EngineInterface, path: string): Promise<string> {
   const real = (await $.fs.stat(path, { resolve: true })).realPath
   if (real === undefined) throw new Error(`${path} cannot be resolved to a real path`)
   return real
 }
 
+// Unused since increment 2 of TRDD-4CMN5E0B: projectScopeOf, nonStrictRealPath and storedRealPath below, with what they
+// import, are called by nothing now that saveDraft finds duplicates by folder. They are kept until the design of step
+// 7 (TRDD-DLD9SKY0) says whether moving the old drafts reads their `project-root` with them. Do not delete them before.
 /**
  * The project the list skill would show here, by drafts.py default_project() and run(): the git top
  * level with its subfolders, unless its real path is the home folder's; else the session root,
@@ -168,7 +177,41 @@ async function storedRealPath($: EngineInterface, root: string | undefined): Pro
 }
 type Saved = { id: string } | undefined
 
-/** Shared by the row, the command and the picker: redact, refuse, dedup by hash within this project, then write once. */
+/**
+ * The first-save notice of a project (TRDD-4CMN5E0B): one transcript line after the first draft saved there, then a
+ * signed mark under `key`, so that later saves in that project stay quiet. It runs after the draft is written, so it
+ * must not reject: a draft that was saved must not reach the catch of trySave, which would toast "Not saved" and
+ * leave the row without its saved mark. The two store calls are the only calls awaited here, and each has its own
+ * catch; the log calls return nothing to await. A store that cannot be read or written is logged, and the notice is
+ * then shown once more rather than never.
+ */
+async function tellFirstSave($: EngineInterface, key: string, dir: string, inRepository: boolean): Promise<void> {
+  let told = false
+  try {
+    const mark = await readSigned($, key)
+    // Told only by a value this plugin signed: the store is a file anything can write, and a `true` put there from
+    // outside must not silence the notice, which says what a pushed draft can hold.
+    told = mark.value === true && !mark.outside
+  } catch (error) {
+    // A mark that cannot be read is not "told": the notice is shown, once, in this save.
+    logEvent($, MOD, `requirements-drafts: the first-save mark of this project could not be read, so the notice is shown: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  if (told) return
+  // maskedLog, not logEvent: the notice is no error, so it is one masked line of the transcript whatever the debug
+  // switch says, and no line of the debug file.
+  maskedLog($, firstSaveNotice(dir, inRepository))
+  try {
+    await writeSigned($, key, true)
+  } catch (error) {
+    // Without this catch a store that cannot be written would fail a save whose draft is already on disk.
+    logEvent($, MOD, `requirements-drafts: the first-save mark of this project could not be written, so the notice shows again at the next save here: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/**
+ * Shared by the row, the command and the picker: redact, refuse, find the drafts folder of the project, dedup by hash
+ * within that folder, then write once.
+ */
 async function saveDraft(
   $: EngineInterface,
   text: string,
@@ -186,35 +229,46 @@ async function saveDraft(
     return undefined
   }
   const home = await $.env.get('HOME')
+  // Without the home folder the folder rule cannot tell it from a project, and a draft must never land in ~/design:
+  // the save is refused rather than the home folder guessed.
   if (home === undefined || home === '') {
-    $.ui.toast('Not saved: HOME is not set, so the drafts folder cannot be found.')
+    $.ui.toast('Not saved: HOME is not set, so the home folder cannot be told from a project folder.')
     return undefined
   }
-  const dir = `${home}/${DRAFTS_SUBDIR}`
+  const root = await $.session.root()
+  const repo = await $.session.repo()
+  // Every save now decides a folder, so no save has "nothing to compare": the real paths are resolved on every save,
+  // and a $.fs.stat that a hook refuses, or a path that resolves nowhere, throws here and reaches trySave. The save
+  // then fails loudly, before anything is listed or written (cost accepted on the card TRDD-4CMN5E0B as default U4).
+  const realHome = await realPathOf($, home)
+  // An empty root is not statted: it names no path, and draftsFolder refuses it by its text.
+  const realRoot = root === '' ? '' : await realPathOf($, root)
+  const folder = draftsFolder(
+    repo === null
+      ? { root, realRoot, realHome, repoRoot: null, realRepoRoot: null }
+      : { root, realRoot, realHome, repoRoot: repo.root, realRepoRoot: await realPathOf($, repo.root) },
+  )
+  // A session with no project has no drafts folder: the rule's answer is the whole toast text, and nothing is listed
+  // or written. Without this return the save would go on with no folder to write to.
+  if ('refuse' in folder) {
+    $.ui.toast(folder.refuse)
+    return undefined
+  }
   // The hash covers the text exactly as the file stores it (finding L3): "X" and "X" plus a newline
   // are one draft. See storedText for why no saved draft is orphaned by this.
   const digest = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(storedText(redacted.text))))
-  const names = (await $.fs.exists(dir)) ? (await $.fs.list(dir)).map((entry) => entry.name) : []
-  const projectRoot = await $.session.root()
-  const repo = await $.session.repo()
-  // Dedup per project, not per machine (review finding M6, 2026-10-24): a draft with this hash
-  // counts as "already saved" only when the list skill would show it in this project, by its own
-  // rule (projectScopeOf). A read that fails (the file vanished, a mod refused the read) rejects,
-  // and trySave reports it.
+  // A project with no draft yet has no drafts folder, and a folder that is not there cannot be listed: it holds no
+  // draft. $.fs.write makes the folder with the first draft.
+  const names = (await $.fs.exists(folder.dir)) ? (await $.fs.list(folder.dir)).map((entry) => entry.name) : []
+  // Dedup by folder (TRDD-4CMN5E0B): the folder is the project's own, so every complete draft in it that carries this
+  // hash is this project's draft, whatever project-root it names: an older draft names an absolute path, a draft
+  // saved here names none. A read that fails (the file vanished, a mod refused the read) rejects, and trySave
+  // reports it.
   const mine: string[] = []
-  const candidates = draftsWithHash(names, digest)
-  // The project scope is resolved only when some file carries this hash (coordinator decision after
-  // the 2b review, 2026-10-24): a save with nothing to compare must not depend on $.fs.stat, so a
-  // stat that a hook refuses or a path that resolves nowhere cannot stop it. With candidates present,
-  // a failure to resolve this session's own paths still fails the save loudly.
-  if (candidates.length > 0) {
-    const scope = await projectScopeOf($, home, projectRoot, repo)
-    for (const name of candidates) {
-      const draft = await $.fs.read(`${dir}/${name}`)
-      // drafts.py never lists a file without its end line (finding L2): such a file gets a fresh draft.
-      if (!draftIsComplete(draft)) continue
-      if (inProjectScope(await storedRealPath($, draftProjectRoot(draft)), scope)) mine.push(name)
-    }
+  for (const name of draftsWithHash(names, digest)) {
+    // The list skill never lists a file without its end line (finding L2), so taking such a file as "already saved"
+    // would leave the message in no list: it is passed over, and the message gets a fresh draft.
+    if (draftIsComplete(await $.fs.read(`${folder.dir}/${name}`))) mine.push(name)
   }
   const already = existingDraft(mine, digest)
   if (already !== undefined) {
@@ -226,31 +280,40 @@ async function saveDraft(
   // Minutes east of UTC; getTimezoneOffset counts the other way.
   const offset = -new Date(now).getTimezoneOffset()
   const id = draftId(now, offset, digest)
-  // The id is <stamp>-<hash12>, so the same text saved from another project in the same second gets
-  // this very name. The duplicate check above is per project, so a file of that name here was not
-  // recognised as this project's draft (another project's, this project's under another spelling of
-  // its root, or a file without a readable project-root), and $.fs.write would silently replace it
-  // (adversarial review, 2026-10-24). Refuse loudly instead: no rename, since drafts.py expects the
-  // id shape as it is. This covers only files already listed above; a file another session writes
-  // between the list and the write is not covered.
-  if (names.includes(`${id}.md`)) {
-    throw new Error(`a file named ${id}.md already exists; save again in a second to make a separate draft`)
-  }
   const body = renderDraft({
     id,
     created: isoLocal(now, offset),
-    projectRoot,
-    repo: repo === null ? '' : repo.root,
+    // Both stay empty (default U2 of the card TRDD-4CMN5E0B): the file lies in the project's design folder, which is
+    // pushed, and an absolute local path in a pushed file cannot be taken back. The file's own place says its
+    // project. The keys and their order stay as they were.
+    projectRoot: '',
+    repo: '',
     session: await $.session.id(),
     messageId,
     via,
     surface,
     text: redacted.text,
   })
-  await $.fs.write(`${dir}/${id}.md`, body)
+  // Built before the write, because nothing that can reject may stand between the write and the end of the save. The
+  // key holds the start of a hash of the real path of the base, never the path (firstSaveKey).
+  const toldKey = firstSaveKey(hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(folder.realBase))))
+  const target = `${folder.dir}/${id}.md`
+  // The id is <stamp>-<hash12>, so the same text saved in the same second gets this very name, and $.fs.write would
+  // silently replace a file of that name: one the duplicate check passed over (it has no end line, so it is not
+  // "already saved"), or one another session wrote after the listing above. Asked right before the write, this
+  // narrows the window between the listing and the write. It does not close it: $.fs has no create-only write. The
+  // save is refused loudly, with no rename, since the list skill expects the id shape as it is.
+  if (await $.fs.exists(target)) {
+    throw new Error(`a file named ${id}.md already exists; save again in a second to make a separate draft`)
+  }
+  await $.fs.write(target, body)
   // The summary says the stored text differs from the message sent, and what was replaced, so a
   // redacted draft is no surprise (owner ruling of 2026-11-03, item 4): one line, kinds in plain words.
   $.ui.toast(redacted.count > 0 ? `Saved requirement draft ${id} (masked ${redactedSummary(redacted.kinds)})` : `Saved requirement draft ${id}`)
+  // "In a repository" is whether the session has one, not whether its root is the base: with a repository at the home
+  // folder the base is the session root, which still lies in that working tree. tellFirstSave catches a failure of
+  // each of its two store calls; its log calls are not guarded.
+  await tellFirstSave($, toldKey, folder.dir, repo !== null)
   return { id }
 }
 

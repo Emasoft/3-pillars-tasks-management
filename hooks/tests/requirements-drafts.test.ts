@@ -8,7 +8,14 @@ import { seedMasters } from './masters'
 
 const PLUGIN = '3-pillars-tasks-management'
 const HOME = '/home/tester'
-const DIR = `${HOME}/.claude/requirements-drafts`
+// The drafts folder of the default project of these tests: session root /work, repository /work (TRDD-4CMN5E0B).
+const DIR = '/work/design/requirements-drafts'
+// Where the mod saved drafts before step 2 of TRDD-4CMN5E0B. Nothing may be written, listed or read there now.
+const OLD_DIR = `${HOME}/.claude/requirements-drafts`
+// Every store key of the first-save notice starts with this (logic.ts firstSaveKey).
+const FIRST_SAVE = 'requirements-drafts.first-save-told.'
+// How the first-save notice starts; the drafts folder follows.
+const NOTICE = 'requirements-drafts: first draft saved in this project, in '
 const SURFACES = ['terminal', 'desktop'] as const
 const WIDTHS = [40, 160] as const
 // The store keys of the mod's three function switches (TRDD-5IK59SQ2).
@@ -20,9 +27,16 @@ type World = {
   toasts: string[]
   logs: string[]
   store: Map<string, unknown>
+  /** The names of the files in DIR. */
   files: string[]
-  /** File name -> text, for $.fs.read: every seeded file and every file the mod wrote. */
+  /** File name -> text, for $.fs.read of a file in DIR: every seeded file and every file the mod wrote there. */
   contents: Map<string, string>
+  /** Full path -> text of every file outside DIR: one a test seeds (the old folder), or a draft of another project. */
+  elsewhere: Map<string, string>
+  /** Every path $.fs.exists, $.fs.list and $.fs.read were asked about, in order. */
+  looked: string[]
+  /** Run once, right after a listing was answered: a test plays another session that writes a file at that moment. */
+  afterList: (() => void) | undefined
   closed: string[]
   /** What $.session.id() answers; a test switches it to play a second session in the same module. */
   session: string
@@ -30,6 +44,8 @@ type World = {
   writeError: string | undefined
   /** When set, $.session.id() rejects with this reason. */
   sessionError: string | undefined
+  /** What $.env.get('HOME') answers. */
+  home: string | undefined
   /** What $.session.root() answers. */
   root: string
   /** The root $.session.repo() answers, or null outside a repository. */
@@ -44,24 +60,27 @@ type World = {
   stats: string[]
   /** When set, $.fs.stat rejects every path, as when a hook refuses the call. */
   statRefused: boolean
-  /** Paths that exist but whose $.fs.stat a hook refuses. */
-  refused: Set<string>
+  /** When set, $.store.get of a first-save key rejects with this reason; the switches' keys still read. */
+  storeGetError: string | undefined
+  /** When set, $.store.set of a first-save key rejects with this reason; the switches' keys are still written. */
+  storeSetError: string | undefined
 }
 
 // Register every stub the mod's calls need; the kit wants them before the first call on $.
-// A seeded name with no text of its own holds a draft of this test's project, /work, the root the
-// session.root stub answers, so a hash match there is this project's draft.
+// A seeded name is a file in DIR. With no text of its own it holds a complete draft that names /work,
+// the root the session.root stub answers.
 function stubs(on: any, files: string[] = [], contents: Record<string, string> = {}): World {
-  const world: World = { writes: [], toasts: [], logs: [], store: new Map(), files: [...files], contents: new Map(), closed: [], session: 'sess-1', writeError: undefined, sessionError: undefined, root: '/work', repoRoot: '/work', realPaths: new Map(), missing: new Set(), nowhere: new Set(), stats: [], statRefused: false, refused: new Set() }
+  const world: World = { writes: [], toasts: [], logs: [], store: new Map(), files: [...files], contents: new Map(), elsewhere: new Map(), looked: [], afterList: undefined, closed: [], session: 'sess-1', writeError: undefined, sessionError: undefined, home: HOME, root: '/work', repoRoot: '/work', realPaths: new Map(), missing: new Set(), nowhere: new Set(), stats: [], statRefused: false, storeGetError: undefined, storeSetError: undefined }
   for (const name of files) world.contents.set(name, contents[name] ?? firstReleaseDraft(name.slice(0, -'.md'.length), '/work', 'a seeded draft'))
   mock.clock(on, { now: Date.UTC(2026, 9, 23, 16, 1, 9) })
   seedMasters(on, { read: (key) => (world.store.has(key) ? { value: world.store.get(key) } : undefined) })
-  on('store.get', ($: any, e: any) => ({ value: world.store.get(e.key) }))
+  on('store.get', ($: any, e: any) => (world.storeGetError !== undefined && e.key.startsWith(FIRST_SAVE) ? { deny: world.storeGetError } : { value: world.store.get(e.key) }))
   on('store.set', ($: any, e: any) => {
+    if (world.storeSetError !== undefined && e.key.startsWith(FIRST_SAVE)) return { deny: world.storeSetError }
     world.store.set(e.key, e.value)
     return { value: undefined }
   })
-  on('env.get', ($: any, e: any) => ({ value: e.name === 'HOME' ? HOME : undefined }))
+  on('env.get', ($: any, e: any) => ({ value: e.name === 'HOME' ? world.home : undefined }))
   // The switch registry drops the older release's key once each function holds its own (TRDD-5IK59SQ2).
   on('store.delete', ($: any, e: any) => {
     world.store.delete(e.key)
@@ -69,32 +88,53 @@ function stubs(on: any, files: string[] = [], contents: Record<string, string> =
   })
   // The switches tool registers at every start, from the same hooks module.
   on('tool.register', ($: any, e: any) => ({ value: { tool: `mcp__${PLUGIN}__${e.name}` } }))
-  // The drafts folder exists when it holds files; any other path exists unless it is in missing.
-  on('fs.exists', ($: any, e: any) => ({ value: e.path === DIR ? world.files.length > 0 : !world.missing.has(e.path) }))
-  on('fs.list', () => ({ value: world.files.map((name) => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })) }))
-  // A draft file the mod reads to learn its project; a name with no content is a file that cannot be read.
+  // Files are answered by their exact path, and every path asked is recorded. A file in DIR is a name in world.files;
+  // any other file is a full path in world.elsewhere. A folder exists when it holds a file, so the old folder, and
+  // the drafts folder of a project with no draft yet, hold nothing unless a test seeds them.
+  const nameInDir = (path: string): string | undefined => (path.startsWith(`${DIR}/`) ? path.slice(DIR.length + 1) : undefined)
+  const parentOf = (path: string): string => path.slice(0, path.lastIndexOf('/'))
+  on('fs.exists', ($: any, e: any) => {
+    world.looked.push(e.path)
+    const name = nameInDir(e.path)
+    if (name !== undefined) return { value: world.files.includes(name) }
+    if (e.path === DIR) return { value: world.files.length > 0 }
+    return { value: [...world.elsewhere.keys()].some((file) => file === e.path || file.startsWith(`${e.path}/`)) }
+  })
+  on('fs.list', ($: any, e: any) => {
+    world.looked.push(e.path)
+    const names = e.path === DIR ? [...world.files] : [...world.elsewhere.keys()].filter((file) => parentOf(file) === e.path).map((file) => file.slice(e.path.length + 1))
+    const after = world.afterList
+    world.afterList = undefined
+    after?.()
+    return { value: names.map((name) => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })) }
+  })
   // Where a path lands: a spelling in realPaths lands on its target, any other path on itself. A path
   // in missing does not exist (stat rejects); one in nowhere stats but resolves to no realPath.
   on('fs.stat', ($: any, e: any) => {
     world.stats.push(e.path)
     if (world.statRefused) return { deny: 'a hook refused fs.stat' }
-    if (world.refused.has(e.path)) return { deny: `a hook refused fs.stat of ${e.path}` }
     if (world.missing.has(e.path)) return { deny: `ENOENT: no such file or directory, stat '${e.path}'` }
     const stat = { kind: 'dir', size: 0, mtimeMs: 0, isLink: world.realPaths.has(e.path) }
     if (!e.resolve || world.nowhere.has(e.path)) return { value: stat }
     return { value: { ...stat, realPath: world.realPaths.get(e.path) ?? e.path } }
   })
+  // A draft file the mod reads to see whether it was written to its end; a file with no text cannot be read.
   on('fs.read', ($: any, e: any) => {
-    const text = world.contents.get(e.path.slice(e.path.lastIndexOf('/') + 1))
+    world.looked.push(e.path)
+    const name = nameInDir(e.path)
+    const text = name === undefined ? world.elsewhere.get(e.path) : world.contents.get(name)
     return text === undefined ? { deny: `cannot read ${e.path}` } : { value: text }
   })
   on('fs.write', ($: any, e: any) => {
     // A throwing test hook is skipped by the kit; { deny } is how a call on $ is made to reject.
     if (world.writeError !== undefined) return { deny: world.writeError }
     world.writes.push({ path: e.path, text: e.text })
-    const name = e.path.slice(e.path.lastIndexOf('/') + 1)
-    world.files.push(name)
-    world.contents.set(name, e.text)
+    const name = nameInDir(e.path)
+    if (name === undefined) world.elsewhere.set(e.path, e.text)
+    else {
+      world.files.push(name)
+      world.contents.set(name, e.text)
+    }
     return { value: undefined }
   })
   on('session.repo', () => ({ value: world.repoRoot === null ? null : { root: world.repoRoot, remote: null, internal: false, name: null } }))
@@ -183,6 +223,30 @@ function pane(surface: 'terminal' | 'desktop', columns: number) {
   } as any
 }
 
+/** One press of the save button under a sent message; answers whether the row then shows its saved mark. */
+async function press($: any, id: string, text: string): Promise<boolean> {
+  const ui = await $.ui.mount(row('terminal', 80, id, text))
+  await ui.press({ key: `rd-save-${id}` })
+  const saved = (await ui.find({ type: 'Text', text: /^✓ saved as requirement draft / })) !== undefined
+  await ui.unmount()
+  return saved
+}
+
+/**
+ * The store key of the first-save notice of a project whose base folder lands on `realBase`: the prefix, then 16 hex
+ * characters of the SHA-256 of that path. Built here, not with firstSaveKey: a change of the key's shape must turn
+ * the notice tests red.
+ */
+async function firstSaveKeyOf(realBase: string): Promise<string> {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(realBase)))
+  return FIRST_SAVE + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16)
+}
+
+/** The first-save notices the transcript got, in order. */
+function notices(world: World): string[] {
+  return world.logs.filter((line) => line.startsWith(NOTICE))
+}
+
 describe('row button under a sent message', () => {
   test('draws, saves the message with its frontmatter, then shows the saved mark', async ($, on) => {
     const world = stubs(on)
@@ -209,7 +273,9 @@ describe('row button under a sent message', () => {
         expect(written!.text).toContain(`message-id: "${id}"`)
         expect(written!.text).toContain('via: "row"')
         expect(written!.text).toContain(`surface: "${surface}"`)
-        expect(written!.text).toContain('project-root: "/work"')
+        // Both stay empty since step 2 of TRDD-4CMN5E0B: the file is pushed, and an absolute local path in it cannot be taken back.
+        expect(written!.text).toContain('project-root: ""')
+        expect(written!.text).toContain('repo: ""')
         expect(written!.text).toContain('session: "sess-1"')
         expect(written!.text).toContain(text)
         expect(written!.text.endsWith('<!-- requirements-drafts:end -->\n')).toBe(true)
@@ -261,26 +327,24 @@ describe('row button under a sent message', () => {
     expect(world.toasts).toEqual(Array(5).fill(`already saved as ${existing}`))
   })
 
-  test('the same text saved from another project gets its own draft here, and a repeat here is already saved', async ($, on) => {
-    const text = 'one requirement sent in two repositories'
-    const elsewhere = `20261001_090000+0200-${await hash12(text)}`
-    const world = stubs(on, [`${elsewhere}.md`], { [`${elsewhere}.md`]: firstReleaseDraft(elsewhere, '/elsewhere', text) })
+  test('a draft with this hash is already saved whatever project-root it names', async ($, on) => {
+    // The drafts folder is the project's own, so a complete draft in it is this project's draft: one written before
+    // step 2 names an absolute path, here another project's, and a draft saved since names none.
+    const text = 'one requirement in the drafts folder of this project'
+    const existing = `20261001_090000+0200-${await hash12(text)}`
+    const world = stubs(on, [`${existing}.md`], { [`${existing}.md`]: firstReleaseDraft(existing, '/elsewhere', text) })
     await start($)
     for (const surface of SURFACES) {
       for (const columns of WIDTHS) {
-        const id = `two-${surface}-${columns}`
+        const id = `named-${surface}-${columns}`
         const ui = await $.ui.mount(row(surface, columns, id, text))
         await ui.press({ key: `rd-save-${id}` })
+        expect(await ui.find({ type: 'Text', text: `✓ saved as requirement draft ${existing}` })).toBeDefined()
         await ui.unmount()
       }
     }
-    expect(world.writes.length).toBe(1)
-    const written = world.writes[0]!
-    expect(written.text).toContain('project-root: "/work"')
-    expect(written.text).toContain(text)
-    const ours = written.path.slice(written.path.lastIndexOf('/') + 1, -'.md'.length)
-    expect(ours).not.toBe(elsewhere)
-    expect(world.toasts).toEqual([`Saved requirement draft ${ours}`, ...Array(3).fill(`already saved as ${ours}`)])
+    expect(world.writes.length).toBe(0)
+    expect(world.toasts).toEqual(Array(4).fill(`already saved as ${existing}`))
   })
 
   test('a failed read of a draft with this hash is a toast and no file, never a silent duplicate', async ($, on) => {
@@ -297,14 +361,16 @@ describe('row button under a sent message', () => {
     expect(await ui.find({ key: 'rd-save-unreadable' })).toBeDefined()
     await ui.unmount()
   })
-  test('the same text saved from another project in the same second is refused, and that draft is left as it was', async ($, on) => {
-    const text = 'a requirement two projects save in one second'
+  test('an incomplete file with the very name of the new draft is not replaced', async ($, on) => {
+    const text = 'a requirement whose draft was cut off in this very second'
     const now = Date.UTC(2026, 9, 23, 16, 1, 9)
     const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('')
     // The clock stubs() fixes, with the host's own offset, as saveDraft computes it.
     const colliding = draftId(now, -new Date(now).getTimezoneOffset(), digest)
-    const theirs = firstReleaseDraft(colliding, '/elsewhere', text)
-    const world = stubs(on, [`${colliding}.md`], { [`${colliding}.md`]: theirs })
+    // Without its end line the file is no saved draft (a complete one would be "already saved"), so the new draft
+    // gets its very name, and a write would replace it.
+    const partial = firstReleaseDraft(colliding, '/work', text).replace('<!-- requirements-drafts:end -->\n', '')
+    const world = stubs(on, [`${colliding}.md`], { [`${colliding}.md`]: partial })
     await start($)
     const ui = await $.ui.mount(row('terminal', 80, 'collide', text))
     await ui.press({ key: 'rd-save-collide' })
@@ -312,152 +378,40 @@ describe('row button under a sent message', () => {
     expect(world.toasts.length).toBe(1)
     expect(world.toasts[0]!.startsWith('Not saved: ')).toBe(true)
     expect(world.toasts[0]!).toContain(`${colliding}.md`)
-    expect(world.contents.get(`${colliding}.md`)).toBe(theirs)
+    expect(world.contents.get(`${colliding}.md`)).toBe(partial)
     expect(await ui.find({ key: 'rd-save-collide' })).toBeDefined()
     await ui.unmount()
   })
-  // Increment 2b: "already saved here" follows the list skill's own project rule (drafts.py
-  // default_project and run): the git top and its subfolders by real path, unless the top is the
-  // home folder; else the session root exactly. Each seed is a complete first-release draft of `text`.
-  async function pressWith($: any, on: any, text: string, roots: string[], setup: (world: World) => void = () => {}) {
-    const h = await hash12(text)
-    const names = roots.map((_, i) => `20261001_09000${i}+0200-${h}.md`)
-    const world = stubs(on, names, Object.fromEntries(names.map((name, i) => [name, firstReleaseDraft(name.slice(0, -'.md'.length), roots[i]!, text)])))
-    setup(world)
-    await start($)
-    const ui = await $.ui.mount(row('terminal', 80, 'scope', text))
-    await ui.press({ key: 'rd-save-scope' })
-    await ui.unmount()
-    return { world, names }
-  }
 
-  test('scope: a draft saved from a subfolder of this repository is already saved', async ($, on) => {
-    const { world, names } = await pressWith($, on, 'saved from a subfolder', ['/work/sub'])
-    expect(world.writes.length).toBe(0)
-    expect(world.toasts).toEqual([`already saved as ${names[0]!.slice(0, -'.md'.length)}`])
-  })
-
-  test('scope: a sibling folder whose name starts like the repository is another project', async ($, on) => {
-    const { world } = await pressWith($, on, 'saved from a sibling', ['/work2', '/work2/sub'])
-    expect(world.writes.length).toBe(1)
-    expect(world.toasts[0]!.startsWith('Saved requirement draft ')).toBe(true)
-  })
-
-  test('scope: symlinked spellings on both sides are compared by real path', async ($, on) => {
-    const { world, names } = await pressWith($, on, 'saved under a link', ['/other/link'], (w) => {
-      w.repoRoot = '/link/work'
-      w.realPaths.set('/link/work', '/real/work')
-      w.realPaths.set('/other/link', '/real/work/pkg')
-    })
-    expect(world.writes.length).toBe(0)
-    expect(world.toasts).toEqual([`already saved as ${names[0]!.slice(0, -'.md'.length)}`])
-  })
-
-  test('scope: a repository at the home folder counts only the session root, exactly', async ($, on) => {
-    // The subfolder draft sorts first, so an answer naming the second proves the subfolder did not match.
-    const { world, names } = await pressWith($, on, 'a home repository', [`${HOME}/proj/sub`, `${HOME}/proj`], (w) => {
-      w.repoRoot = HOME
-      w.root = `${HOME}/proj`
-    })
-    expect(world.writes.length).toBe(0)
-    expect(world.toasts).toEqual([`already saved as ${names[1]!.slice(0, -'.md'.length)}`])
-  })
-
-  test('scope: outside git, the exact session root is already saved and a subfolder is not', async ($, on) => {
-    const { world, names } = await pressWith($, on, 'outside git', ['/work/sub', '/work'], (w) => {
-      w.repoRoot = null
-    })
-    expect(world.writes.length).toBe(0)
-    expect(world.toasts).toEqual([`already saved as ${names[1]!.slice(0, -'.md'.length)}`])
-  })
-
-  test('scope: a stored root that is gone or resolves nowhere does not match, and the save goes on', async ($, on) => {
-    const { world } = await pressWith($, on, 'its project folder is gone', ['/gone', '/work/nowhere'], (w) => {
-      w.missing.add('/gone')
-      w.nowhere.add('/work/nowhere')
-    })
-    expect(world.writes.length).toBe(1)
-    expect(world.toasts.length).toBe(1)
-    expect(world.toasts[0]!.startsWith('Saved requirement draft ')).toBe(true)
-  })
-
-  test('scope: a draft whose subfolder of this repository was deleted is still already saved', async ($, on) => {
-    // drafts.py resolves a missing path as Python's non-strict realpath does: the deepest existing
-    // ancestor resolved, the rest kept as written. Here two levels are gone under a symlinked repo.
-    const { world, names } = await pressWith($, on, 'saved from a deleted subfolder', ['/link/work/gone/deeper'], (w) => {
-      w.repoRoot = '/link/work'
-      w.realPaths.set('/link/work', '/real/work')
-      w.missing.add('/link/work/gone/deeper')
-      w.missing.add('/link/work/gone')
-    })
-    expect(world.writes.length).toBe(0)
-    expect(world.toasts).toEqual([`already saved as ${names[0]!.slice(0, -'.md'.length)}`])
-    expect(world.logs).toEqual([])
-  })
-
-  test('scope: a refused stat on a stored root does not match, leaves one log line, and the save goes on', async ($, on) => {
-    const { world } = await pressWith($, on, 'its project folder is refused', ['/work/guarded'], (w) => {
-      w.refused.add('/work/guarded')
-    })
-    expect(world.writes.length).toBe(1)
-    expect(world.toasts.length).toBe(1)
-    expect(world.toasts[0]!.startsWith('Saved requirement draft ')).toBe(true)
-    expect(world.logs.length).toBe(1)
-    expect(world.logs[0]!).toContain('/work/guarded')
-    expect(world.logs[0]!).toContain('a hook refused fs.stat of /work/guarded')
-  })
-  test('scope: a stored root with no existing ancestor gives no match, silently, and the save goes on', async ($, on) => {
-    // Every level up to the root is missing, so the walk ends without an ancestor. A relative root
-    // is the real-world case (only a hand-edited file has one); a missing root folder reaches the
-    // same branch without depending on how the kit spells a relative path.
-    const { world } = await pressWith($, on, 'no ancestor exists', ['/gone/deeper'], (w) => {
-      w.missing.add('/gone/deeper')
-      w.missing.add('/gone')
-      w.missing.add('/')
-    })
-    expect(world.writes.length).toBe(1)
-    expect(world.toasts[0]!.startsWith('Saved requirement draft ')).toBe(true)
-    expect(world.logs).toEqual([])
-  })
-
-  test('scope: with a candidate present, this session\'s own path that cannot be resolved fails the save loudly', async ($, on) => {
-    const text = 'the own root cannot be resolved'
-    // A file carrying this hash, so the save must resolve this session's scope to compare it.
-    const seeded = `20261001_090000+0200-${await hash12(text)}.md`
-    const world = stubs(on, [seeded], { [seeded]: firstReleaseDraft(seeded.slice(0, -'.md'.length), '/work', text) })
+  test('a refused $.fs.stat fails the save with a toast and a log line', async ($, on) => {
+    // No file carries the hash here. Every save decides its folder, so every save needs the real paths of this
+    // session, and one that cannot be had fails the save before anything is listed or written.
+    const world = stubs(on)
     await start($)
     const steps: Array<(w: World) => void> = [
       (w) => w.missing.add('/work'),
       (w) => { w.missing.clear(); w.nowhere.add('/work') },
       (w) => { w.nowhere.clear(); w.repoRoot = null; w.missing.add('/work') },
+      (w) => { w.missing.clear(); w.statRefused = true },
     ]
     for (const [i, step] of steps.entries()) {
       step(world)
-      const ui = await $.ui.mount(row('terminal', 80, `own-${i}`, text))
-      await ui.press({ key: `rd-save-own-${i}` })
+      const ui = await $.ui.mount(row('terminal', 80, `stat-${i}`, 'the folder of this session cannot be resolved'))
+      await ui.press({ key: `rd-save-stat-${i}` })
+      // Not saved, so the button stays for another try.
+      expect(await ui.find({ key: `rd-save-stat-${i}` })).toBeDefined()
       await ui.unmount()
     }
     expect(world.writes.length).toBe(0)
-    expect(world.toasts.length).toBe(3)
+    expect(world.toasts.length).toBe(4)
     for (const toast of world.toasts) expect(toast.startsWith('Not saved: ')).toBe(true)
-    expect(world.toasts[1]!).toContain('/work cannot be resolved to a real path')
-    // Cases 1 and 3 are refused stats of this session's own /work, not some other failure in the save.
+    // Cases 1 and 3 are refused stats of this session's own /work, with and without a repository.
     expect(world.toasts[0]!).toContain("stat '/work'")
+    expect(world.toasts[1]!).toContain('/work cannot be resolved to a real path')
     expect(world.toasts[2]!).toContain("stat '/work'")
-  })
-
-  test('scope: with no file carrying the hash, a refused $.fs.stat does not stop the save', async ($, on) => {
-    // Another draft is in the folder, so the list is read, but its hash differs: nothing to compare.
-    const world = stubs(on, ['20261001_090000+0200-0123456789ab.md'])
-    world.statRefused = true
-    await start($)
-    const ui = await $.ui.mount(row('terminal', 80, 'no-stat', 'no candidate, no stat'))
-    await ui.press({ key: 'rd-save-no-stat' })
-    await ui.unmount()
-    expect(world.writes.length).toBe(1)
-    expect(world.toasts.length).toBe(1)
-    expect(world.toasts[0]!.startsWith('Saved requirement draft ')).toBe(true)
-    expect(world.stats).toEqual([])
+    expect(world.toasts[3]!).toContain('a hook refused fs.stat')
+    expect(world.logs.filter((line) => line.startsWith('requirements-drafts: save failed: ')).length).toBe(4)
+    expect(world.looked).toEqual([])
   })
 
   test('an incomplete draft of this project is not already saved: a fresh draft is written beside it', async ($, on) => {
@@ -638,6 +592,231 @@ describe('row button under a sent message', () => {
     await ui.press({ key: 'rd-save-grown' })
     expect(world.writes.length).toBe(0)
     expect(world.toasts).toEqual(['Not saved: the message is larger than 4 MiB (counted after redaction).'])
+  })
+})
+
+// Step 2 of TRDD-4CMN5E0B: a draft goes to design/requirements-drafts under the base folder of its project, never
+// under the home folder. Each expected folder is a literal, not built from DIR.
+describe('the drafts folder of the project', () => {
+  test('a draft lands in design/requirements-drafts of the repository root and nowhere else', async ($, on) => {
+    const world = stubs(on)
+    await start($)
+    expect(await press($, 'lands', 'a requirement saved from its row')).toBe(true)
+    await typed($, 'a requirement saved by the command')
+    await command($, 'requirements-drafts-save')
+    await typed($, 'a requirement saved from the picker')
+    await command($, 'requirements-drafts-pick')
+    const picker = await $.ui.mount(pane('terminal', 80))
+    await picker.press({ key: 'pick-0' })
+    expect(world.writes.length).toBe(3)
+    for (const written of world.writes) expect(written.path.startsWith('/work/design/requirements-drafts/')).toBe(true)
+    // Nothing under the home folder is written, and nothing there is listed or read either.
+    expect(world.looked.length).toBeGreaterThan(0)
+    for (const path of [...world.writes.map((written) => written.path), ...world.looked]) expect(path.startsWith(HOME)).toBe(false)
+  })
+
+  test('a session started in a subfolder saves to the repository root\'s folder', async ($, on) => {
+    const world = stubs(on)
+    world.root = '/work/packages/app'
+    await start($)
+    expect(await press($, 'sub', 'a requirement sent from a subfolder')).toBe(true)
+    expect(world.writes.length).toBe(1)
+    expect(world.writes[0]!.path.startsWith('/work/design/requirements-drafts/')).toBe(true)
+  })
+
+  test('outside git the session root\'s folder is used', async ($, on) => {
+    const world = stubs(on)
+    world.root = '/notes'
+    world.repoRoot = null
+    await start($)
+    expect(await press($, 'plain', 'a requirement sent outside a repository')).toBe(true)
+    expect(world.writes.length).toBe(1)
+    expect(world.writes[0]!.path.startsWith('/notes/design/requirements-drafts/')).toBe(true)
+  })
+
+  test('a repository at the home folder: the session root\'s folder, never the home folder\'s', async ($, on) => {
+    const world = stubs(on)
+    world.root = `${HOME}/proj`
+    world.repoRoot = HOME
+    await start($)
+    expect(await press($, 'dotfiles', 'a requirement sent under a dotfiles repository')).toBe(true)
+    expect(world.writes.length).toBe(1)
+    expect(world.writes[0]!.path.startsWith('/home/tester/proj/design/requirements-drafts/')).toBe(true)
+  })
+
+  test('the home folder is no project: a toast with the reason, no write', async ($, on) => {
+    const world = stubs(on)
+    world.root = HOME
+    await start($)
+    // Outside a repository, then in a repository whose root is the home folder: the base is the home folder both times.
+    for (const [i, repoRoot] of [null, HOME].entries()) {
+      world.repoRoot = repoRoot
+      expect(await press($, `home-${i}`, 'a requirement sent from the home folder')).toBe(false)
+    }
+    expect(world.writes.length).toBe(0)
+    expect(world.toasts).toEqual(Array(2).fill('Not saved: this session runs in the home folder, which is no project, so there is no design folder to save to.'))
+  })
+
+  test('the home folder reached through a link is still no project', async ($, on) => {
+    const world = stubs(on)
+    world.root = '/link/to/home'
+    world.repoRoot = null
+    world.realPaths.set('/link/to/home', HOME)
+    await start($)
+    expect(await press($, 'linked', 'a requirement sent from a link to the home folder')).toBe(false)
+    expect(world.writes.length).toBe(0)
+    expect(world.toasts).toEqual(['Not saved: this session runs in the home folder, which is no project, so there is no design folder to save to.'])
+  })
+
+  test('an empty session root is no project: a toast, no write, no stat of an empty path', async ($, on) => {
+    const world = stubs(on)
+    world.root = ''
+    world.repoRoot = null
+    await start($)
+    expect(await press($, 'rootless', 'a requirement sent with no session root')).toBe(false)
+    expect(world.writes.length).toBe(0)
+    expect(world.toasts).toEqual(['Not saved: this session has no project folder, so there is no design folder to save to.'])
+    // Only the home folder was resolved: an empty root names no path to stat.
+    expect(world.stats).toEqual([HOME])
+  })
+
+  test('HOME not set: the toast, no write', async ($, on) => {
+    const world = stubs(on)
+    await start($)
+    for (const [i, home] of [undefined, ''].entries()) {
+      world.home = home
+      expect(await press($, `homeless-${i}`, 'a requirement sent with no HOME')).toBe(false)
+    }
+    expect(world.writes.length).toBe(0)
+    expect(world.toasts).toEqual(Array(2).fill('Not saved: HOME is not set, so the home folder cannot be told from a project folder.'))
+    expect(world.stats).toEqual([])
+  })
+
+  test('the old folder is never listed or read, and a same-hash file there does not count', async ($, on) => {
+    const text = 'a requirement the old folder already holds'
+    const old = `20261001_090000+0200-${await hash12(text)}`
+    const world = stubs(on)
+    world.elsewhere.set(`${OLD_DIR}/${old}.md`, firstReleaseDraft(old, '/work', text))
+    await start($)
+    expect(await press($, 'old', text)).toBe(true)
+    expect(world.writes.length).toBe(1)
+    expect(world.writes[0]!.path.startsWith('/work/design/requirements-drafts/')).toBe(true)
+    expect(world.toasts.length).toBe(1)
+    expect(world.toasts[0]!.startsWith('Saved requirement draft ')).toBe(true)
+    expect(world.looked.length).toBeGreaterThan(0)
+    for (const path of world.looked) expect(path.startsWith(OLD_DIR)).toBe(false)
+  })
+
+  test('a file that appears between the list and the write is not replaced', async ($, on) => {
+    const text = 'a requirement two sessions save in one second'
+    const now = Date.UTC(2026, 9, 23, 16, 1, 9)
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('')
+    // The clock stubs() fixes, with the host's own offset, as saveDraft computes it.
+    const colliding = draftId(now, -new Date(now).getTimezoneOffset(), digest)
+    const theirs = firstReleaseDraft(colliding, '/work', text)
+    // Another draft is in the folder, so the folder is listed. The other session's file is written right after
+    // that listing was answered: the listing does not hold it, and only a look at the path itself finds it.
+    const world = stubs(on, ['20261001_090000+0200-0123456789ab.md'])
+    world.afterList = () => {
+      world.files.push(`${colliding}.md`)
+      world.contents.set(`${colliding}.md`, theirs)
+    }
+    await start($)
+    expect(await press($, 'race', text)).toBe(false)
+    expect(world.writes.length).toBe(0)
+    expect(world.toasts.length).toBe(1)
+    expect(world.toasts[0]!.startsWith('Not saved: ')).toBe(true)
+    expect(world.toasts[0]!).toContain(`${colliding}.md`)
+    expect(world.contents.get(`${colliding}.md`)).toBe(theirs)
+  })
+})
+
+describe('the first-save notice', () => {
+  test('the first save in a project adds one transcript line, with the home folder masked; the second adds none', async ($, on) => {
+    const world = stubs(on)
+    world.root = `${HOME}/proj`
+    world.repoRoot = `${HOME}/proj`
+    await start($)
+    expect(await press($, 'first', 'the first requirement of this project')).toBe(true)
+    expect(world.logs).toEqual([
+      'requirements-drafts: first draft saved in this project, in ~/proj/design/requirements-drafts. The design folder is meant to be tracked by git and pushed. This mod never stages or commits a draft; you do. A draft holds your message as sent: secret shapes are masked, paths, names and e-mail addresses are not. Read a draft before you commit it.',
+    ])
+    expect(world.store.get(await firstSaveKeyOf(`${HOME}/proj`))).toMatchObject({ v: true })
+    // Another message, so the second save writes a draft too and reads the mark, where a repeat would stop at "already saved".
+    expect(await press($, 'second', 'the second requirement of this project')).toBe(true)
+    expect(world.writes.length).toBe(2)
+    expect(world.logs.length).toBe(1)
+  })
+
+  test('a second project is told too', async ($, on) => {
+    const world = stubs(on)
+    await start($)
+    expect(await press($, 'one', 'a requirement of the first project')).toBe(true)
+    world.root = '/other'
+    world.repoRoot = '/other'
+    expect(await press($, 'two', 'a requirement of the second project')).toBe(true)
+    expect(notices(world).length).toBe(2)
+    expect(notices(world)[0]!).toContain('in /work/design/requirements-drafts. ')
+    expect(notices(world)[1]!).toContain('in /other/design/requirements-drafts. ')
+    // Back in the first project nothing is said again: each project has its own mark.
+    world.root = '/work'
+    world.repoRoot = '/work'
+    expect(await press($, 'three', 'another requirement of the first project')).toBe(true)
+    expect(world.writes.length).toBe(3)
+    expect(notices(world).length).toBe(2)
+  })
+
+  test('a store that cannot be read: the draft is saved, the notice shown, the failure logged', async ($, on) => {
+    const world = stubs(on)
+    world.storeGetError = 'the store is locked'
+    await start($)
+    expect(await press($, 'unread', 'a requirement saved while the store cannot be read')).toBe(true)
+    expect(world.writes.length).toBe(1)
+    expect(world.toasts.length).toBe(1)
+    expect(world.toasts[0]!.startsWith('Saved requirement draft ')).toBe(true)
+    expect(notices(world).length).toBe(1)
+    const line = world.logs.find((l) => l.startsWith('requirements-drafts: the first-save mark of this project could not be read'))
+    expect(line).toBeDefined()
+    expect(line).toContain('the store is locked')
+  })
+
+  test('a store that cannot be written: the row gets its saved mark, no "Not saved" toast, the failure logged', async ($, on) => {
+    const world = stubs(on)
+    world.storeSetError = 'the store is full'
+    await start($)
+    expect(await press($, 'unwritten', 'a requirement saved while the store cannot be written')).toBe(true)
+    expect(world.writes.length).toBe(1)
+    expect(world.toasts.length).toBe(1)
+    expect(world.toasts[0]!.startsWith('Saved requirement draft ')).toBe(true)
+    expect(notices(world).length).toBe(1)
+    const line = world.logs.find((l) => l.startsWith('requirements-drafts: the first-save mark of this project could not be written'))
+    expect(line).toBeDefined()
+    expect(line).toContain('the store is full')
+  })
+
+  test('a first-save value written outside the plugin (unsigned) does not count: the person is told again', async ($, on) => {
+    const world = stubs(on)
+    const key = await firstSaveKeyOf('/work')
+    // What an edit of the store file leaves: the value that says "told", without this plugin's signature.
+    world.store.set(key, { v: true, at: 1, sig: 'not this plugin' })
+    await start($)
+    expect(await press($, 'unsigned', 'a requirement saved over an unsigned mark')).toBe(true)
+    expect(notices(world).length).toBe(1)
+    // The mark is then this plugin's own, so the next save here is quiet.
+    expect(world.store.get(key)).toMatchObject({ v: true })
+    expect((world.store.get(key) as { sig: string }).sig).not.toBe('not this plugin')
+    expect(await press($, 'signed', 'the next requirement of this project')).toBe(true)
+    expect(notices(world).length).toBe(1)
+  })
+
+  test('outside a repository the notice does not name git', async ($, on) => {
+    const world = stubs(on)
+    world.repoRoot = null
+    await start($)
+    expect(await press($, 'no-git', 'a requirement sent outside a repository')).toBe(true)
+    expect(notices(world).length).toBe(1)
+    expect(notices(world)[0]!.includes('git')).toBe(false)
+    expect(notices(world)[0]!).toContain('This mod never stages or commits a draft; you do.')
   })
 })
 

@@ -3,10 +3,8 @@
 
 import { oneLine } from '../mod-manager/logic'
 
-export const DRAFTS_SUBDIR = '.claude/requirements-drafts'
-// Where a draft goes under the base folder of its project (TRDD-4CMN5E0B, increment 1). A new name
-// beside DRAFTS_SUBDIR, which saveDraft still uses: this value is no longer a place under the home
-// folder.
+// Where a draft goes under the base folder of its project (TRDD-4CMN5E0B). saveDraft writes there
+// since increment 2: a draft is no longer saved to a folder under the home folder.
 export const DRAFTS_FOLDER = 'design/requirements-drafts'
 export const END_LINE = '<!-- requirements-drafts:end -->'
 // $.fs.write rejects over 4 MiB; the frontmatter needs room, so the message itself gets less.

@@ -7,29 +7,38 @@
 hooks: session.start, prompt.submit, classic.SessionStart, command.run{command=requirements-drafts}, command.run{command=requirements-drafts-save}, command.run{command=requirements-drafts-pick}, ui.render{component=Pane, requestId=requirements-drafts-pick}, ui.render{component=UserMessage}
 #
 # Do, each call and what breaks without it:
-#   $.store.get/set     through ../switches (TRDD-5IK59SQ2): the function switches would not survive a restart
+#   $.store.get/set     through ../switches (TRDD-5IK59SQ2): the function switches would not survive a restart; and
+#                       the signed first-save key of each project (TRDD-4CMN5E0B): the first-save notice would be
+#                       shown at every save
+#   $.store.delete      through ../switches: an older release's switch key would stay beside the new ones
 #   $.fs.exists, $.fs.read, $.fs.write and $.clock.now  through ../debug-log
 #                       (TRDD-RWD5PW76), only while the mod's debug-log switch is on: no debug log of its errors
 #   $.env.get (HOME, USERPROFILE, CLAUDE_CONFIG_DIR)   the same debug log, its environment lookups
 #   $.command.register  the three commands would not exist
-#   $.env.get (HOME)    the drafts folder ~/.claude/requirements-drafts could not be found
-#   $.fs.exists/list    no dedup by hash: a second save would write a second file; and exists tells a
-#                       deleted project folder (resolved as drafts.py does) from a refused stat
-#   $.fs.read           dedup per project: a draft from another project would be taken as already saved
-#   $.fs.stat           real paths, as the list skill compares them: a symlinked checkout, a repo
-#                       subfolder or the home-folder rule would disagree with what the list shows
+#   $.tool.register     through ../switches: the agent would have no typed tool to read and set the switches
+#   $.env.get (HOME)    the home folder could not be told from a project folder, so a draft could land in ~/design:
+#                       without it the save is refused
+#   $.fs.exists/list    no dedup by hash: a second save would write a second file; and exists, asked on the new
+#                       draft's own path right before the write, keeps a file of that name from being replaced
+#   $.fs.read           a file with this hash that was not written to its end would be taken as already saved
+#   $.fs.stat           the real paths of the home folder, the session root and the repository root: by spelling
+#                       alone the home folder reached through a link would pass as a project
 #   $.fs.write          no draft file at all
 #   $.clock.now         no created time and no file name
-#   $.session.root/repo  the frontmatter would lack project-root and repo, and the duplicate check
-#                       its project (git top, or the session root)
+#   $.session.root/repo  no base folder for <base>/design/requirements-drafts (the repository root, or the
+#                       session root), and the first-save notice could not tell a repository from none
 #   $.session.id        no session in the frontmatter, and no per-session typed-message lists:
 #                       one session's message could be saved from another
 #   $.ui.toast          saves, refusals, "already saved" and a failed write would be silent
 #   $.ui.open/close     no picker pane, and it would stay open after a pick
 #   $.ui.invalidate     a row would keep its button after a save, the picker its old list
 #   $.ui.resolve        no elements to draw with
-#   $.ui.log            a failed start, command registration, write, record or reset would leave no trace,
-#                       nor would a stored project-root that could not be resolved
-calls: $.clock.now (via saveDraft), $.command.register (via startRequirementsDrafts), $.env.get (via saveDraft), $.fs.exists (via nonStrictRealPath, saveDraft), $.fs.list (via saveDraft), $.fs.read (via saveDraft), $.fs.stat (via nonStrictRealPath, realPathOf), $.fs.write (via saveDraft), $.session.id, $.session.repo (via saveDraft), $.session.root (via saveDraft), $.ui.close, $.ui.invalidate, $.ui.log, $.ui.open, $.ui.resolve, $.ui.toast
+#   $.ui.log            a failed start, command registration, write, record or reset would leave no trace, nor
+#                       would a first-save mark that cannot be read or written; and the first-save notice of a
+#                       project (TRDD-4CMN5E0B), one masked transcript line, would not be shown
+# The two calls lines are pasted as `claude plugin validate` (2.1.327) prints them for the whole hooks module,
+# so they also hold the calls of ../switches and ../debug-log, which the hooks line above leaves out.
+calls: $.clock.now (via appendToLog, keepShown, migrateLegacy, saveDraft, setSwitch, writeSigned), $.command.register (via startRequirementsDrafts, startSwitches), $.env.get (via configFolder, homeFolder, saveDraft), $.fs.exists (via appendToLog, saveDraft), $.fs.list (via saveDraft), $.fs.read (via appendToLog, saveDraft), $.fs.stat (via realPathOf), $.fs.write (via appendToLog, saveDraft), $.session.id, $.session.repo (via saveDraft), $.session.root (via saveDraft), $.store.delete (via dropLegacy), $.store.get (via dropLegacy, readFull, readSigned, writeSigned), $.store.set (via keepShown, migrateLegacy, setSwitch, writeSigned), $.tool.register (via startSwitches), $.ui.close
+calls: $.ui.invalidate, $.ui.log (via logEvent, noticeNow, sendLog, startSwitches), $.ui.open, $.ui.resolve, $.ui.toast
 env reads: HOME, USERPROFILE, CLAUDE_CONFIG_DIR
 env writes: nothing
