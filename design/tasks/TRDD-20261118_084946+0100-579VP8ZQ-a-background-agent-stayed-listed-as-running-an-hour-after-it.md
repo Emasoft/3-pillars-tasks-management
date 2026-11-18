@@ -21,7 +21,7 @@ approval-datetime: 2026-11-18T08:49:46+0100
 
 ## Issue
 
-On 2026-11-18 a mods-expert-developer agent that repaired a test world last wrote its report at 07:35. At 08:41 the list of agents still showed it as running, and no completion notice had arrived. The main session stopped it; its handback line ("DONE") arrived with the stop. In between, the session waited on a result that was already on disk.
+On 2026-11-18 a mods-expert-developer agent that repaired a test world last wrote its report at 07:35. At 08:41 the list of agents still showed it as running, and no completion notice had arrived. The main session stopped it; its handback line ("DONE") arrived with the stop. In between, the result was on disk and the main session did not read it; the USER's interrupts of the main turn fell in the same hour, so how much of that hour the stale listing cost is not measured.
 
 ## Task
 

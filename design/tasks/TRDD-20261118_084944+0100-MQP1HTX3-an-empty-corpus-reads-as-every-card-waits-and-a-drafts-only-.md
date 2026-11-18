@@ -1,10 +1,10 @@
 ---
 trdd-id: MQP1HTX3
 title: An empty corpus reads as every card waits and a drafts-only design folder cannot be validated
-column: todo
+column: backburner
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-11-18T08:49:44+0100
+updated: 2026-11-18T08:58:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,3 +34,4 @@ Say what the tools answer on a corpus with no card (a message that says so, and 
 ## Approval log
 
 - 2026-11-18T08:49:44+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T08:58:35+0100 — column → backburner. Back to the entry column of the shipped rule (rules/trdd-design-tasks.md: a new card starts in backburner). The card was minted straight into todo on 2026-11-18 with no design step; open point 7 of TRDD-2EE3BIQY decides the column of an issue card.
