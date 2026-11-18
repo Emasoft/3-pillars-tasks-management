@@ -4,7 +4,7 @@ title: A branch ref that holds no hash reads as a repository with no commit in t
 column: backburner
 status: tasked
 created: 2026-11-18T14:32:29+0100
-updated: 2026-11-18T16:53:22+0100
+updated: 2026-11-18T17:43:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T14:32:29+0100
+implementation-commits: [062b68a]
 ---
 
 # A branch ref that holds no hash reads as a repository with no commit in the handoff
@@ -39,8 +40,8 @@ Not seen at all: any of these exit codes as `$.process.run` reports them inside 
 
 ## Acceptance
 
-- [ ] A branch ref that holds no hash gives "commits not read" with the reason, shown by a test.
-- [ ] The line for an unborn branch is true when other branches have commits.
+- [x] A branch ref that holds no hash gives "commits not read" with the reason, shown by a test.
+- [x] The line for an unborn branch is true when other branches have commits.
 - [ ] The two exit codes of the no-commit case are recorded from a run through `$.process.run` inside a hook.
 
 ## Approval log
@@ -62,3 +63,7 @@ LIMITS of the section "Matrix measured before the fix", recorded after its commi
 ## Matrix run 2, packed refs and reftable (2026-11-18)
 
 MEASURED by the main session, same script with five more states (output `reports_dev/main-verify/RQBX73CD-git-matrix/run-2/matrix.txt`, 136 lines, read whole; the first run's `matrix.txt` is kept one folder up; rows s1 to s9 came out the same as in the first run). (s10) branch ref only in `packed-refs`, healthy: the log exits 0. (s11) a `packed-refs` line with no hash: the log, `rev-parse --verify -q HEAD` and `symbolic-ref -q HEAD` all exit 128 "fatal: unexpected line in .git/packed-refs", so the rule of today already keeps it as a git that failed, and the planned third call would not even be reached. (s12) a `packed-refs` line with the hash of no object: the log exits 128, `rev-parse` exits 0, so it is kept as a git that failed, the same as the loose case s5. (s13) a reftable repository with no commit: the same rows as s1 (log 128, `rev-parse` 1 with no output, `symbolic-ref` 0 printing the ref). (s14) a reftable repository with one commit: the log exits 0. So the discriminator of the first table holds for every state measured, loose and packed refs and reftable alike. STILL NOT MEASURED: a broken reftable repository; the ref format of s13 and s14 was set by `git init --ref-format=reftable` and not read back (s14 shows no loose ref file although its branch has a commit, which fits reftable); and nothing through `$.process.run` inside a hook.
+
+## Increment 4 result (2026-11-18)
+
+Built in 062b68a (increment 4 of TRDD-0AL0B4Z0): after a failed log and a second call that says HEAD names no commit, a third call `git symbolic-ref -q HEAD` decides; only its exit 0 gives the empty list, and the line is now "The current branch has no commit yet.". Tests in `hooks/tests/handoffs.test.ts` (the branch with no commit, the broken ref with exit 128 and the log's reason on the debug line, no third call after exit 0 or 128 of the second, and a third call refused, timed out, exit 1 or exit 2) and `hooks/tests/handoffs-logic.test.ts` (`gitBranchArgs`, `branchIsUnborn`, the new line and the old one absent). The builder's mutants that drop the third call, empty its catch, or count any exit as unborn each fail those tests (reported by the builder). Checked by the main session: the source and test diffs read whole; the seven hooks test files pass one at a time on 062b68a's tree. Box 3 stays open: every exit code in the tests is an answer of the test kit, from the shell matrix of this TRDD; a run through `$.process.run` inside a live hook belongs to the live probe of TRDD-XHHL29MP. Not measured: a broken reftable repository.

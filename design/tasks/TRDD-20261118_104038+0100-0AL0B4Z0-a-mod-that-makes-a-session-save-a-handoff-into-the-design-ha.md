@@ -4,7 +4,7 @@ title: A mod that makes a session save a handoff into the design handoffs folder
 column: dev
 status: tasked
 created: 2026-11-18T10:40:38+0100
-updated: 2026-11-18T16:50:41+0100
+updated: 2026-11-18T17:45:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T10:40:38+0100
-implementation-commits: [2966de0, 4f9f6c8, ef5ce18]
+implementation-commits: [2966de0, 4f9f6c8, ef5ce18, 062b68a]
 ---
 
 # A mod that makes a session save a handoff into the design handoffs folder before every compaction
@@ -82,3 +82,8 @@ COMMITTED as ef5ce18, built by the mods-expert-developer agent (report `reports_
 ## Increment 4, scope and order (2026-11-18)
 
 PLAN by the main session, 2026-11-18, not yet built. Increment 4 is ONE brief to the mods-expert-developer agent, in this order. (1) TRDD-RQBX73CD: after a failed log and a `rev-parse --verify -q HEAD` that exits 1 with no output, a third call `git symbolic-ref -q HEAD`; exit 0 means the current branch has no commit, any other exit keeps the case as a git that failed; the handoff line becomes "The current branch has no commit yet."; the brief carries the measured table, with the packed-refs rows once they are measured. (2) TRDD-N1AFK0HX: the catch handler, the save switch off and the no-project path no longer leave a pending mark. (3) TRDD-OJJB1BE8: a debug line that throws after a save does not undo the record of that save. (4) TRDD-WU4BZ4F6: a home-link test and a refused-stat test in the handoffs tests. (5) TRDD-2OTT9439: the stale "not shown by a run" comments. TRDD-LJCSHLPO is left out: it waits for the owner's choice. The builder may run the seven test files of `hooks/tests` and ubs; it may not run git. After it, the main session verifies (diffs read whole, the seven test files, the type-check on borrowed types, ubs by hand per file), commits and records. Then the live probe of TRDD-XHHL29MP. Then the handoffs mod stops for the USER: no fifth increment without the USER's word on box 2 and on the live load.
+
+## Increment 4, result (2026-11-18)
+
+Committed as 062b68a after the main session read the source and test diffs whole and ran the seven hooks test files one at a time (switches 33, debug-log 21, logic 50, converter-logic 38, handoffs-logic 67, handoffs 46, requirements-drafts 50; 0 fail), the type-check on the borrowed types of 2.1.327 (0 error lines) and ubs on the four files (0 critical). TRDD-N1AFK0HX, TRDD-OJJB1BE8, TRDD-WU4BZ4F6 and TRDD-2OTT9439 are complete; TRDD-RQBX73CD has its two test boxes ticked and waits for a run through `$.process.run` in the live probe of TRDD-XHHL29MP. The builder's mutants were cut before its last two edits (the hook-failed wording and the not-wanted branch), which were not run as mutants. The builder's open issues are TRDD-SY0JLBZ3, TRDD-5AXZ03WK, TRDD-J29UO1OT, TRDD-IQZ5MOOG and TRDD-TCMHUJ55. Next: the live probe of TRDD-XHHL29MP on this tree, then the mod stops for the USER (box 2 and live load).
+A correction to the archived TRDD-WU4BZ4F6, whose result says the main session did not run the mutant (an archived card cannot be edited): after the close, the main session ran the mutant "realPathOf returns the spelling" (`return path` as the first line of `realPathOf` in `hooks/real-path.ts`, copy `tests_dev/inc4-mut-M4-realpath-spelling-r2`) with the builder's runner, and `handoffs.test.ts` exited 1 with 42 pass and 4 fail, the four tests of "handoffs: real paths". `diff -r` of that copy against `hooks/` shows the one mutated line plus the builder's last two edits, which the copy predates. The other ten mutants are the builder's runs only.

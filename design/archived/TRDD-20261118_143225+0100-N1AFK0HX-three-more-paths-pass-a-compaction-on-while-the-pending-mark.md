@@ -1,10 +1,10 @@
 ---
 trdd-id: N1AFK0HX
 title: Three more paths pass a compaction on while the pending mark of an older handoff stays
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T14:32:25+0100
-updated: 2026-11-18T14:32:25+0100
+updated: 2026-11-18T17:43:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T14:32:25+0100
+implementation-commits: [062b68a]
 ---
 
 # Three more paths pass a compaction on while the pending mark of an older handoff stays
@@ -35,10 +36,15 @@ For each path: write the sequence as a test in `hooks/tests/handoffs.test.ts` (a
 
 ## Acceptance
 
-- [ ] The sequence through the catch handler is a test, and no handoff of a compaction that happened is written over in it.
-- [ ] The sequence with the save switch turned off and on again is a test, with the same outcome.
-- [ ] The no-project path is a test with the same outcome, or it is recorded here why it cannot be reached with a pending mark.
+- [x] The sequence through the catch handler is a test, and no handoff of a compaction that happened is written over in it.
+- [x] The sequence with the save switch turned off and on again is a test, with the same outcome.
+- [x] The no-project path is a test with the same outcome, or it is recorded here why it cannot be reached with a pending mark.
 
 ## Approval log
 
 - 2026-11-18T14:32:25+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T17:43:13+0100 — COMPLETE by main-agent@3-pillars-tasks-management. the three sequences are tests in 062b68a and the main session saw them pass.
+
+## Result (2026-11-18)
+
+Built in 062b68a (increment 4 of TRDD-0AL0B4Z0): every path that passes a compaction on with no save of its own (failed save, switch off, no project folder, catch handler, and the not-wanted branch) now goes through one rule, `passOnUnsaved` in `hooks/handoffs/register.ts`, which clears a pending mark when the compaction goes through. Tests in `hooks/tests/handoffs.test.ts`, describe "a compaction that was refused further down and comes back": the catch handler, the switch off and on, the no-project path (the kit changes the session root between dispatches; whether a live root can change is TRDD-IQZ5MOOG), and a subagent's compaction that leaves the session's mark alone. A mutant that puts a plain `next(e)` back on each path fails its own test (reported by the builder). The not-wanted branch is reached today only by a subagent, so no test can tell its revert apart. Checked by the main session: the diffs read whole and the seven hooks test files pass one at a time on 062b68a's tree. Left open as their own TRDDs: TRDD-SY0JLBZ3 (a save written before the throw is not marked pending), TRDD-5AXZ03WK (a catch handler that cannot finish leaves the mark), TRDD-J29UO1OT (the switch off still reads the session id).
