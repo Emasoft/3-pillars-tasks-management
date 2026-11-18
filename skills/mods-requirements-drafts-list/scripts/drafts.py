@@ -34,15 +34,18 @@ class Draft:
     body: str
 
 
-def default_base() -> str:
+def default_base(cwd: str | None = None) -> str:
     """The project folder when --project is not given: the git main working tree, else the working directory.
 
     The first `worktree <path>` line of `git worktree list --porcelain` names the main working tree, also
     from a subfolder and from a linked worktree: that is the repository root the mod saves under
     (draftsFolder in hooks/requirements-drafts/logic.ts). `git rev-parse --show-toplevel` would answer a
     linked worktree's own folder, where the mod never writes.
+    `cwd` is the folder git is asked from and the fallback answer; None means the working directory.
     """
-    result = subprocess.run(["git", "worktree", "list", "--porcelain"], capture_output=True, text=True, check=False)
+    result = subprocess.run(
+        ["git", "worktree", "list", "--porcelain"], capture_output=True, text=True, check=False, cwd=cwd
+    )
     first = result.stdout.split("\n", 1)[0]
     # Only a line that starts with `worktree ` names a folder: with any other first line, or none, git named no main tree.
     if result.returncode == 0 and first.startswith("worktree "):
@@ -51,7 +54,7 @@ def default_base() -> str:
         # stays the base. Real paths on both sides, never spellings: the home folder can be reached through a link.
         if os.path.realpath(main_tree) != os.path.realpath(Path.home()):
             return main_tree
-    return os.getcwd()
+    return cwd if cwd is not None else os.getcwd()
 
 
 def no_project_reason(base: str) -> str | None:
