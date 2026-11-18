@@ -388,13 +388,13 @@ test('user init on a janitor host with no DATA/design: the tree lands at ~/.clau
   assertLintClean(dd)
 })
 
-test('user init on a janitor host whose DATA/design already exists: the legacy USER root is used (rung b), DD6 root untouched', () => {
+test('user init on a janitor host whose DATA/design already exists: the janitor folder is an ordinary folder, the tree lands at ~/.claude/3-pillars/design (DD6) and the janitor folder stays empty', () => {
   const legacy = path.join(JANITOR_DATA(T), 'design')
   fs.mkdirSync(legacy, { recursive: true })
   const r = prrd(['init', '--scope', 'user'])
   assert.equal(r.status, 0, out(r))
-  assertTree(legacy)
-  assert.ok(!fs.existsSync(path.join(T, '.claude', '3-pillars')), 'user init skipped the legacy root that holds the cards')
+  assertTree(path.join(T, '.claude', '3-pillars', 'design'))
+  assert.deepEqual(fs.readdirSync(legacy), [], 'user init wrote into the janitor DATA design dir')
 })
 
 test('project-id: folder names a YAML parser reads as a non-string get no project-id line, a warning, exit 0', () => {

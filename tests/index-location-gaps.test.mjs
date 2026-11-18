@@ -1,5 +1,5 @@
 // C1 (TRDD-G8X0AJ8X) open boxes, plan 0.2.12 C1 row: the DD2 exit-128 and step-(2) cases, the seeded-failure order, the
-// dotfiles ~/.claude, the USER cards in the janitor DATA folder, the no-old-location sweep over four verbs, the LOCAL
+// dotfiles ~/.claude, the janitor DATA folder as an ordinary PROJECT corpus, the no-old-location sweep over four verbs, the LOCAL
 // slug against literal expected slugs (DD14), and two characterization snapshots (alias spellings, prrdgrep/specgrep env).
 // Runs the BUILT CLI (dist/*.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
@@ -185,18 +185,6 @@ test('a ~/.claude kept inside a git repository (dotfiles): USER and LOCAL builds
     assert.match(r.stderr, /the index is NOT built and this answer comes from the full card walk/)
     assert.deepEqual(dbsIn(indexDir), [], dd)
   }
-  assert.deepEqual(gitignoresUnder(T), [])
-})
-
-test('USER cards in the janitor DATA design folder (userDesignRoot rung b): the USER index still lands in ~/.claude/3-pillars/design', () => {
-  const janitor = path.join(T, '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins', 'design')
-  put(janitor, 'JJJJ0001')
-  const r = cli(['--design-dir', janitor, 'board'], { userDir: null })
-  assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.match(r.stdout, /JJJJ0001/)
-  assert.equal(r.stderr, '')
-  assert.deepEqual(dbsIn(path.join(T, '.claude', '3-pillars', 'design')), ['user_scope_index_3ps.db'])
-  assert.deepEqual(fs.readdirSync(janitor), ['tasks'], 'the USER cards folder holds no index')
   assert.deepEqual(gitignoresUnder(T), [])
 })
 
@@ -615,9 +603,10 @@ test('bootstrap in a specs-only design/: board writes and registers nothing; new
   }
 })
 
-// §5.1 scope table, row 1: the janitor DATA design/ (userDesignRoot rung (b)). With cards, gaps "USER cards in the janitor
-// DATA design folder" proves the build; here env must print the USER index path, and with no cards nothing is created.
-test('§5.1 row 1, janitor DATA design/: env prints the USER index path in ~/.claude/3-pillars/design; with no cards nothing is created', () => {
+// §5.1 scope table: the janitor DATA design/ is no longer a USER rung (userDesignRoot has only the override and the DD6
+// default), so it is an ordinary folder and classes as PROJECT by the fallback. With no cards nothing is created; with cards
+// env predicts, and the build makes, a PROJECT index inside that folder and never a USER index in ~/.claude/3-pillars/design.
+test('§5.1 janitor DATA design/ is an ordinary PROJECT corpus: env and the build place project_scope_index_3ps.db inside it, no USER index appears; with no cards nothing is created', () => {
   const janitor = path.join(T, '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins', 'design')
   fs.mkdirSync(path.join(janitor, 'specs'), { recursive: true })
   const before = everything(T)
@@ -626,17 +615,24 @@ test('§5.1 row 1, janitor DATA design/: env prints the USER index path in ~/.cl
   assert.equal(empty.stderr, '')
   assert.deepEqual(everything(T), before, 'no cards: nothing created')
   put(janitor, 'JJJJ0002')
+  const file = path.join(fs.realpathSync(janitor), 'project_scope_index_3ps.db')
   const e = cli(['--design-dir', janitor, 'env'], { userDir: null })
   assert.equal(e.status, 0, e.stdout + e.stderr)
-  assert.equal(indexLine(e.stdout), `index=${path.join(T, '.claude', '3-pillars', 'design', 'user_scope_index_3ps.db')}`)
-  assert.equal(cli(['--design-dir', janitor, 'board'], { userDir: null }).status, 0)
-  assert.deepEqual(fs.readdirSync(janitor).sort(), ['specs', 'tasks'], 'the index is not inside X')
-  assert.deepEqual(gitignoresUnder(T), [])
+  assert.equal(indexLine(e.stdout), `index=${file} (ignore line not yet present)`)
+  const b = cli(['--design-dir', janitor, 'board'], { userDir: null })
+  assert.equal(b.status, 0, b.stdout + b.stderr)
+  assert.match(b.stdout, /JJJJ0002/)
+  assert.equal(b.stderr, '')
+  assert.deepEqual(dbsIn(janitor), ['project_scope_index_3ps.db'])
+  assert.deepEqual(dbsIn(path.join(T, '.claude', '3-pillars', 'design')), [], 'no USER index: the janitor folder is not a USER root')
+  assert.equal(fs.readFileSync(path.join(janitor, '.gitignore'), 'utf8'), `${IGNORE_LINE}\n`)
+  assert.equal(indexLine(cli(['--design-dir', janitor, 'env'], { userDir: null }).stdout), `index=${file}`)
 })
 
-// §5.1 row 3: ~/.claude/3-pillars/design on rung (c). The cards case is index-location "classed USER on userDesignRoot() rung
-// (c)"; here X exists with no cards: nothing is created in X and no folder beyond X.
-test('§5.1 row 3, ~/.claude/3-pillars/design on rung (c) with no cards: nothing is created', () => {
+// §5.1 row 3: ~/.claude/3-pillars/design, the DD6 default USER root (userDesignRoot has only the override and this default). The
+// cards case is index-location.test.mjs "is classed USER on userDesignRoot() rung ..."; here X exists with no cards: nothing is
+// created in X and no folder beyond X.
+test('§5.1 row 3, ~/.claude/3-pillars/design (the DD6 default USER root) with no cards: nothing is created', () => {
   const dd = path.join(T, '.claude', '3-pillars', 'design')
   fs.mkdirSync(path.join(dd, 'specs'), { recursive: true })
   const before = everything(T)
