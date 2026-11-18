@@ -1,10 +1,10 @@
 ---
 trdd-id: WIHPDJLZ
-title: The report of a probe run started by the main session did not reach it
+title: The report of a probe run reached the main session late and the run was cut after four of its six steps
 column: backburner
 status: tasked
 created: 2026-11-18T11:44:22+0100
-updated: 2026-11-18T12:05:34+0100
+updated: 2026-11-18T12:13:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,7 +17,7 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T11:44:22+0100
 ---
 
-# The report of a probe run started by the main session did not reach it
+# The report of a probe run reached the main session late and the run was cut after four of its six steps
 
 ## Issue
 

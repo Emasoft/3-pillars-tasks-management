@@ -1,10 +1,10 @@
 ---
 trdd-id: QUU3UU8Y
-title: The recursive grep of this shell skips gitignored folders and returns no hit without a word
+title: The recursive grep of this shell leaves out what a gitignore file at or below the search root covers and says nothing
 column: backburner
 status: tasked
 created: 2026-11-18T12:09:29+0100
-updated: 2026-11-18T12:09:29+0100
+updated: 2026-11-18T12:13:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,13 +17,15 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T12:09:29+0100
 ---
 
-# The recursive grep of this shell skips gitignored folders and returns no hit without a word
+# The recursive grep of this shell leaves out what a gitignore file at or below the search root covers and says nothing
 
 ## Issue
 
 Seen by the main session on 2026-11-18. In the shell of the Bash tool on this machine `grep` is a shell function over ugrep 7.8.4 (`type grep` says "grep is a shell function", `grep --version` names ugrep). A recursive search `grep -rn -a -i 'compact' <folder>` over `tests_dev/compact-probe-plugin/.claude-plugin/types` returned 0 lines, while the same search on the one file `claude-code/index.d.ts` of that folder by its own path returned 94 lines. The folder holds a `.gitignore` with the one line `*`. So a recursive search leaves out what a `.gitignore` covers and prints nothing about it. A "no hit" from a recursive search over a tree that holds ignored files is therefore no proof of absence.
 
 Open: which earlier recursive searches of this project ran over ignored trees (`reports_dev/`, `tests_dev/`, `docs_dev/`, `scripts_dev/`, a staged copy) and gave a zero that was then written down as a fact. The search behind box 4 of TRDD-4CMN5E0B ran over `hooks/`, which is tracked; whether it holds a nested `.gitignore` was not looked at.
+THE MECHANISM, shown on 2026-11-18 after this TRDD was written; it narrows the words "skips gitignored folders" of the first title and of commit 2138d8d, which named a cause from one folder. The body of the function was printed (`whence -f grep`): it calls the ugrep bundled with Claude Code with `-G --ignore-files --hidden -I --encoding=UTF-8` and six `--exclude-dir` switches for version-control folders. Experiment in a scratch folder with one marker file per case, function grep against `/usr/bin/grep` (BSD grep 2.6.0): a plain folder 3 and 3 hit lines (a hidden file and a file under a hidden folder among them); a folder with its own `.gitignore` holding `*` 0 and 1; a hidden folder 1 and 1. In this repository: a search started INSIDE `tests_dev/` or `reports_dev/` finds the files (1 and 1, 5 and 5 lines), a search started at the repository ROOT finds 0 files under `reports_dev/` and `tests_dev/`, where 3 and 1 files hold the string by a search by path. So: an ignore file AT OR BELOW the folder the search starts in is applied; hidden files are searched; `-I` leaves out binary files (not tried here). Task 1 is answered so far: the plain binary is `/usr/bin/grep`; the switch of ugrep that turns the ignore files off was not looked up.
+REDONE on 2026-11-18, the search behind box 4 of TRDD-4CMN5E0B: `hooks/` and `src/` hold no `.gitignore` file; a recursive search over `hooks/` with the function grep and with `/usr/bin/grep` gave the same 14 files for a broad pattern, so that search was not cut short; and the 12 code files of `hooks/` outside the tests, the handoffs and the converter folders, each searched by its own path with `/usr/bin/grep` for the process spellings (`$.process`, `child_process`, `spawn(`, `execFile`, `execSync`, `exec(`, `$.shell`, `$.git`, `Bun.spawn`, `Deno.Command`), gave 9 lines, all of them `.exec(` calls of regular expressions in `hooks/requirements-drafts/logic.ts`. The box stands. Done after the builder of TRDD-0AL0B4Z0 had begun to change `hooks/index.ts` and `hooks/switch-followers.ts`, which are among the 12.
 
 ## Task
 

@@ -4,7 +4,7 @@ title: A refused automatic compaction shows the person nothing although the type
 column: backburner
 status: tasked
 created: 2026-11-18T12:09:30+0100
-updated: 2026-11-18T12:09:30+0100
+updated: 2026-11-18T12:13:51+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -26,6 +26,7 @@ Seen on 2026-11-18 in run B of the automatic probes of TRDD-XHHL29MP (Claude Cod
 The generated type declarations of the same build say of a skipped compaction: "on `precompute` nothing is computed or kept; on any other trigger the conversation stays as it is and one line says why" (`claude-code/index.d.ts`, the comment above `SessionCompactSkipped`, read by the main session). For the trigger `auto` the run shows no such line. Not tried: the trigger `plugin`; a refusal by a classic PreCompact hook; whether the line goes somewhere the pane capture misses.
 
 What follows for this plugin: a mod of this plugin that ever refuses a compaction which is not manual must tell the person itself why. The handoffs mod (TRDD-0AL0B4Z0) never refuses one by its design, so nothing changes there now.
+TWO LIMITS of what was seen, to be kept wherever this is quoted: the refusal was seen only with a window of 100000 set by the launch flag, never at the model's real limit; and "shows nothing" means nothing in a capture of the tmux pane and nothing in the transcript, so a line shown somewhere the capture misses is not ruled out.
 
 ## Task
 
