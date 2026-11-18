@@ -32,7 +32,7 @@ or **USER-scoped** — see step 1 for the roots and their git status.
    |---|---|---|
    | `project` (default) | `<project-root>/design/` | tracked + pushed |
    | `local` | `<project-root>/.claude/local/design/` | gitignored, never committed |
-   | `user` | what this plugin's `userDesignRoot` (`src/lib/pillar/user-design-root.ts`) resolves, first match wins: (a) `PILLARS_USER_DESIGN_DIR` when non-empty, even if that directory is absent; (b) `~/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design/` when it is a directory (the legacy home of existing USER TRDDs); (c) `~/.claude/3-pillars/design/`. Other tools (the ai-maestro-janitor detectors, an older trddgrep on PATH) may resolve USER differently until they converge. | host-only, never pushed |
+   | `user` | what this plugin's `userDesignRoot` (`src/lib/pillar/user-design-root.ts`) resolves, first match wins: (a) `PILLARS_USER_DESIGN_DIR` when non-empty, even if that directory is absent; (b) `~/.claude/3-pillars/design/`. Other tools (the ai-maestro-janitor detectors, an older trddgrep on PATH) may resolve USER differently until they converge. | host-only, never pushed |
 
    All three share the SAME three lifecycle folders (`proposals/ tasks/ archived/`; no `refused/` folder, refused is a `column:`),
    plus `requirements/`, `specs/` and `handoffs/` (no lifecycle of their own). Every handoff of a session is saved in `handoffs/` (USER, 2026-11-18: "All handoffs must go there."); in a PROJECT design root the board, a search, lint, validate and show never read a file there as a TRDD. PROJECT `design/` MUST NOT be

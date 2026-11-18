@@ -670,7 +670,7 @@ reorder the whole board around cards nobody actually touched.
    permanently valid):
 
    ```bash
-   find design .claude/local/design ~/.claude/3-pillars/design ~/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design \
+   find design .claude/local/design ~/.claude/3-pillars/design \
      -iname 'TRDD-*-<id8>-*.md'
    ```
 
@@ -1001,10 +1001,8 @@ move below), so it no longer shares the per-slug `~/.claude/projects/<slug>/` ro
 
 **The `user` root is what this plugin's `userDesignRoot` (`src/lib/pillar/user-design-root.ts`) resolves**, first
 match wins: (a) `PILLARS_USER_DESIGN_DIR` when non-empty, returned even if that directory is absent (an explicit
-override); (b) `~/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design/` when it is a directory, the
-legacy holder of a host's existing USER cards (the sibling of the janitor's USER *memory* root, janitor#103), kept so
-those cards stay reachable; (c) `~/.claude/3-pillars/design/`, where every new USER corpus starts. Nothing in the
-resolver creates a directory (`prrdgrep init --scope user` creates the rung (c) root). Other tools (the
+override); (b) `~/.claude/3-pillars/design/`, where every new USER corpus starts. Nothing in the
+resolver creates a directory (`prrdgrep init --scope user` creates the rung (b) root). Other tools (the
 ai-maestro-janitor detectors, an older trddgrep on PATH) may resolve USER differently until they converge.
 
 **Why `UNSURE → LOCAL`, not PROJECT:** a leaked machine-private TRDD is already pushed — the
