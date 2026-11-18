@@ -1002,7 +1002,7 @@ move below), so it no longer shares the per-slug `~/.claude/projects/<slug>/` ro
 **The `user` root is what this plugin's `userDesignRoot` (`src/lib/pillar/user-design-root.ts`) resolves**, first
 match wins: (a) `PILLARS_USER_DESIGN_DIR` when non-empty, returned even if that directory is absent (an explicit
 override); (b) `~/.claude/3-pillars/design/`, where every new USER corpus starts. Nothing in the
-resolver creates a directory (`prrdgrep init --scope user` creates the rung (b) root). Other tools (the
+resolver creates a directory (`{{3P_BIN_DIR}}/prrdgrep init --scope user` creates the rung (b) root). Other tools (the
 ai-maestro-janitor detectors, an older trddgrep on PATH) may resolve USER differently until they converge.
 
 **Why `UNSURE → LOCAL`, not PROJECT:** a leaked machine-private TRDD is already pushed — the

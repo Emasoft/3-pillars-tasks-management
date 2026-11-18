@@ -11,7 +11,7 @@
 > queues — it never restates this base.
 
 **Rule:** a project has at most ONE authoritative rules document — the **PRRD** — at
-`<project-root>/design/requirements/PRRD.md` (`prrdgrep init` creates it when missing),
+`<project-root>/design/requirements/PRRD.md` (`{{3P_BIN_DIR}}/prrdgrep init` creates it when missing),
 git-tracked, never gitignored. Every agent that authors a TRDD, writes code, produces an
 artifact, or proposes a design decision in that project MUST read the PRRD (if any) first and
 adhere to it. The PRRD is the project's constitution; it overrides any general convention an
@@ -26,13 +26,13 @@ agent would otherwise apply. When a PRRD exists, there is no substitute for it.
 
 ## No PRRD.md, or no design folder at all
 
-Run `prrdgrep init --scope project` (or `--scope local` / `--scope user`) if `prrdgrep help`
+Run `{{3P_BIN_DIR}}/prrdgrep init --scope project` (or `--scope local` / `--scope user`) if `{{3P_BIN_DIR}}/prrdgrep help`
 lists it: it creates that scope's design folders and an empty PRRD.md. If not, say so once and
 proceed — per USER directive 2026-11-03, an exception to "file the missing verb and stop". No
 PRRD, or an empty one, means no project rules: proceed unconstrained, never waiting for the
 USER's requirements.
-Golden rules come later, only from the USER (`prrdgrep add golden "<text>" --user`); silver
-from the project's own Claude outside the harness (`prrdgrep add silver "<text>"`), the MANAGER
+Golden rules come later, only from the USER (`{{3P_BIN_DIR}}/prrdgrep add golden "<text>" --user`); silver
+from the project's own Claude outside the harness (`{{3P_BIN_DIR}}/prrdgrep add silver "<text>"`), the MANAGER
 inside it.
 
 ## The two tiers
@@ -80,9 +80,9 @@ not rule text: changing it does not bump the version, and a citation never inclu
 - Keys are open (`[a-z][a-z0-9-]*`); a value holds no space, comma or brace. Known keys:
   `converted-to-trdd`, `need-specs`, `specs-written`, `implemented` (`true` or `false`); `created`,
   `updated` (ISO 8601 with the local offset).
-- Never write a block by hand. `prrdgrep set <id> <key> <value>` sets one entry and moves `updated`;
-  `prrdgrep add <tier> "<text>" --meta <key:value>` writes entries with a new rule, which is always
-  stamped with `created` and `updated`; `prrdgrep list --json` and `prrdgrep show <id> --json` give the
+- Never write a block by hand. `{{3P_BIN_DIR}}/prrdgrep set <id> <key> <value>` sets one entry and moves `updated`;
+  `{{3P_BIN_DIR}}/prrdgrep add <tier> "<text>" --meta <key:value>` writes entries with a new rule, which is always
+  stamped with `created` and `updated`; `{{3P_BIN_DIR}}/prrdgrep list --json` and `{{3P_BIN_DIR}}/prrdgrep show <id> --json` give the
   rules as data (`text` without the block, `meta` with its entries, `lines` for how many lines a rule spans).
 - The block of a golden rule is part of the golden rule: any change of it needs `--user`.
 - Full grammar, edge cases and refusals: the reference.

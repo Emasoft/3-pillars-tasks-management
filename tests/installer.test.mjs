@@ -331,7 +331,15 @@ test("6 installers started together on one HOME and DATA dir all exit 0 with one
   run(one)
   const files = (x) => [...REFS.map((f) => path.join(x.data, "rules-reference", f)), ...RULES.map((f) => path.join(rulesDir(x.home), f))]
   const [a, b] = [files(s), files(one)]
-  for (let i = 0; i < a.length; i++) assert.ok(fs.readFileSync(a[i]).equals(fs.readFileSync(b[i])), `${a[i]} differs from a single run`)
+  // TRDD-N7IYLXR1: the absolute {{3P_BIN_DIR}} path differs between the two HOMEs, and the marker hash covers it, so the marker
+  // line is dropped and that path masked; every other byte must be identical.
+  const masked = (x, f) => fs.readFileSync(f, "utf8").split("\n").slice(1).join("\n").split(path.join(fs.realpathSync(x.data), "bin")).join("<BIN>")
+  for (let i = 0; i < a.length; i++) assert.equal(masked(s, a[i]), masked(one, b[i]), `${a[i]} differs from a single run`)
+  // The marker line is dropped above, so check separately that every file of both runs carries the hash of its own body.
+  for (const f of [...a, ...b]) {
+    const buf = fs.readFileSync(f)
+    assert.equal(buf.subarray(0, buf.indexOf(0x0a)).toString("utf8").match(/sha256=([0-9a-f]{64})/)[1], sha(after1(buf)), `${f}: marker hash is not the hash of its body`)
+  }
   assert.deepEqual(fs.readdirSync(rulesDir(s.home)).sort(), [...RULES].sort(), "a temp or backup file was left in the rules dir")
   assert.deepEqual(fs.readdirSync(path.join(s.data, "rules-reference")).sort(), [...REFS].sort(), "a temp file was left in rules-reference")
   assert.deepEqual(leftovers(s.data), [], "a lock or temp file was left in the DATA dir")
@@ -483,4 +491,42 @@ test("an unmarked file named like a shipped rule is refused: its bytes stay, no 
   assert.match(o.systemMessage, /refused .*universal-kanban\.md: same-named file without a 3-pillars marker, left untouched/)
   assert.match(o.hookSpecificOutput.additionalContext, /refused .*universal-kanban\.md: same-named file without a 3-pillars marker, left untouched/)
   for (const r of RULES.filter((x) => x !== "universal-kanban.md")) assert.ok(fs.readFileSync(path.join(rulesDir(s.home), r), "utf8").startsWith(MARK), `${r} not written next to a refused file`)
+})
+
+// WHY (TRDD-N7IYLXR1): a bare tool name in a rule resolves through PATH, where another product launcher can sit first, so the
+// installer turns {{3P_BIN_DIR}} into the absolute <DATA>/bin dir that holds this plugin shims. It is the absolute form even
+// for a DATA dir under HOME (the {{3P_DATA_DIR}} pointers use ~/), so the shell runs the command as written.
+test("{{3P_BIN_DIR}} becomes the absolute <DATA>/bin path in the installed rules and references; no token is left in any installed file", () => {
+  for (const outside of [false, true]) {
+    const s = setup()
+    const data = outside ? fs.realpathSync(tmp("bin-outside")) : s.data
+    run({ ...s, data })
+    const bin = path.join(fs.realpathSync(data), "bin")
+    assert.ok(path.isAbsolute(bin), "the expected shim dir is not absolute")
+    const rule = fs.readFileSync(path.join(rulesDir(s.home), "prrd-design-rules.md"), "utf8")
+    assert.ok(rule.includes(`${bin}/prrdgrep init --scope project`), `the PRRD rule does not run ${bin}/prrdgrep`)
+    const ref = fs.readFileSync(path.join(data, "rules-reference", "prrd-design-rules-full.md"), "utf8")
+    assert.ok(ref.includes(`${bin}/prrdgrep add <tier>`), `the PRRD reference does not run ${bin}/prrdgrep`)
+    assert.ok(!/`(?:prrdgrep|trddgrep|specgrep) |^(?:prrdgrep|trddgrep|specgrep) /m.test(rule + ref), "an installed text still runs a bare tool name")
+    const files = [...REFS.map((f) => path.join(data, "rules-reference", f)), ...RULES.map((f) => path.join(rulesDir(s.home), f))]
+    for (const f of files) {
+      const t = fs.readFileSync(f, "utf8")
+      assert.ok(!t.includes("{{3P_BIN_DIR}}") && !t.includes("{{3P_DATA_DIR}}"), `${f} still holds an unsubstituted token`)
+    }
+  }
+})
+
+// WHY (TRDD-N7IYLXR1): a DATA dir with a space would split the command at the space, so the installer single-quotes the dir
+// part: `'/a b/bin'/prrdgrep init` runs as one word. A plain path stays unquoted (the test above).
+test("a DATA dir with a space is single-quoted in the installed commands, and the rule still carries a valid marker hash", () => {
+  const s = setup()
+  const data = path.join(fs.realpathSync(tmp("dir with space")), "d")
+  run({ ...s, data })
+  const bin = path.join(fs.realpathSync(data), "bin")
+  assert.ok(bin.includes(" "), "the test DATA dir has no space")
+  const rule = fs.readFileSync(path.join(rulesDir(s.home), "prrd-design-rules.md"), "utf8")
+  assert.ok(rule.includes(`\x27${bin}\x27/prrdgrep init --scope project`), `the PRRD rule does not run \x27${bin}\x27/prrdgrep`)
+  assert.ok(!rule.includes(` ${bin}/prrdgrep`) && !rule.includes(`\`${bin}/prrdgrep`), "an unquoted spaced path was written")
+  const b = Buffer.from(rule)
+  assert.equal(b.subarray(0, b.indexOf(0x0a)).toString("utf8").match(/sha256=([0-9a-f]{64})/)[1], sha(after1(b)), "marker hash is not the hash of the body")
 })

@@ -10,7 +10,7 @@
 
 **Rule:** A project has at most ONE authoritative rules document — the
 **PRRD** (Project Requirements & Rules Document) — at
-`<project-root>/design/requirements/PRRD.md`, created by `prrdgrep init`
+`<project-root>/design/requirements/PRRD.md`, created by `{{3P_BIN_DIR}}/prrdgrep init`
 when missing. Every agent that authors a TRDD, writes code, produces an
 artifact, or proposes a design decision in that project MUST read the PRRD
 (if any) first and adhere to its rules. The PRRD is the project's
@@ -31,7 +31,7 @@ describes **what is required of THIS project**.
   per-feature variants. Sub-project rules belong inside the single PRRD.
 
 If `design/requirements/` (or `design/` itself) does not exist, run
-`prrdgrep init --scope project` — see "Bootstrap" below.
+`{{3P_BIN_DIR}}/prrdgrep init --scope project` — see "Bootstrap" below.
 
 ## File anatomy
 
@@ -159,14 +159,14 @@ A rule line may end with a metadata block that tracks the life of the rule. It i
 
 - A change of the block alone, adding a block, and removing a block are not a text change. The version does not move, and `edit` needs no version bump for them. A change of the wording still needs one.
 - Golden rules: any change of a golden line, its block included, needs `--user`.
-- `prrdgrep set <id> <key> <value> [--no-bump] [--user]` sets one entry. It replaces the value, appends the key, or creates the block. The rule text, its id and its version do not change.
+- `{{3P_BIN_DIR}}/prrdgrep set <id> <key> <value> [--no-bump] [--user]` sets one entry. It replaces the value, appends the key, or creates the block. The rule text, its id and its version do not change.
 - `set` moves `updated` to the local time of the call, unless `--no-bump` is given or the key is `updated`. A `set` whose value is already there writes nothing, stamps nothing and exits 0.
 - `created` is written once: `set` never invents it, and refuses to change one that is present.
 - `set` uses the same lock, staleness guard and gate as `edit`. An unknown id exits 1. A refusal exits 2 and writes nothing: a golden rule without `--user`, a key outside the grammar, a bad value of a known key, an extra argument.
 
 ### Adding a rule with a block
 
-- `prrdgrep add <tier> "<text>" [--meta <key:value>]... [--porcelain] [--user]`. `--meta` is repeatable and is split at its first colon. After the `--` end marker it is rule text.
+- `{{3P_BIN_DIR}}/prrdgrep add <tier> "<text>" [--meta <key:value>]... [--porcelain] [--user]`. `--meta` is repeatable and is split at its first colon. After the `--` end marker it is rule text.
 - The block of the new rule is the `--meta` entries in the order typed, then `created`, then `updated`, both set from one reading of the local clock. A `created` or `updated` given with `--meta` is kept where typed and not stamped again.
 - Refused with exit 2 and nothing written: a key or value outside the grammar, a key given twice, a bad value of a known key, and a text that itself ends with a well-formed or malformed block. A text that ends with another brace group such as `{x}` is wording and is written.
 - Double-add guard: when `--meta` gives `source-draft:<id>`, `add` refuses a rule of either tier that has the same `source-draft` value and the same text (the wording without id, dash or block). It exits 2, prints nothing on stdout, and names the existing id and its line on stderr. The check runs inside the document lock, so two sessions adding the same rule end with one rule. Without `source-draft` the same text may be added twice.
@@ -174,7 +174,7 @@ A rule line may end with a metadata block that tracks the life of the rule. It i
 
 ### The rules as data
 
-- `prrdgrep list --json` and `prrdgrep show <id> --json` print one JSON document on stdout and nothing else there: `{"schema": 1, "records": [...]}`.
+- `{{3P_BIN_DIR}}/prrdgrep list --json` and `{{3P_BIN_DIR}}/prrdgrep show <id> --json` print one JSON document on stdout and nothing else there: `{"schema": 1, "records": [...]}`.
 - One record per rule, in file order: `id` (as written), `tier` (`golden` or `silver`), `number` and `version` (integers), `text` (the wording alone: no id, no dash, no block, no trailing spaces), `meta` (the entries by key, every value a string as written, the first entry kept on a duplicate key, `{}` when the rule has no block), `line`, `lines` (how many lines of the file the rule spans, 1 or more), and `path` (relative to the requirements folder, as `show` prints it).
 - `list --json` with no rule prints an empty `records` array and exits 0. `show --json` of an unknown id exits 1 with nothing on stdout. Every rule is printed unless `--limit N` is given.
 - Limit: a rule that spans several lines gives only its first line as `text`. `lines` says how many it spans: from its declaration line to the last non-blank line before the next rule declaration, Markdown heading or `---` divider (a heading or divider inside a code fence does not end it; blank lines inside the span count). Prose that follows the last rule of a section, with no heading or divider between, counts as part of that rule. `lines` says "more than the first line"; it is not a parse of the rule.
@@ -362,15 +362,15 @@ A project without a PRRD (or without a `design/` folder at all) is a project
 without rules. To bootstrap:
 
 ```bash
-prrdgrep init --scope project         # or --scope local / --scope user: creates
+{{3P_BIN_DIR}}/prrdgrep init --scope project         # or --scope local / --scope user: creates
                                       # that scope's design folders and an empty
                                       # PRRD.md (no rules)
 ```
 
 The project's Claude adds silver rules as needed; golden rules are added
-only by the USER (`prrdgrep add golden "<text>" --user`); an empty golden
+only by the USER (`{{3P_BIN_DIR}}/prrdgrep add golden "<text>" --user`); an empty golden
 section is valid. If the installed prrdgrep has no `init` verb yet
-(`prrdgrep help` lists it), proceed without a PRRD and say so once — a
+(`{{3P_BIN_DIR}}/prrdgrep help` lists it), proceed without a PRRD and say so once — a
 missing PRRD never blocks work, and never wait for the USER to supply
 requirements first.
 

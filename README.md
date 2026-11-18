@@ -30,7 +30,7 @@ The three tools are self-contained bundles in `dist/`; everything else they need
 
 ## The three tools
 
-`bin/trddgrep`, `bin/prrdgrep` and `bin/specgrep` are launchers of the bundles. Put the flag before the verb when pointing at another corpus: `trddgrep --design-dir <dir> help`. A bare `trddgrep` on your PATH may be a different tool on some hosts; for scripts use the launcher by path, or the shim path listed under "What SessionStart installs".
+`bin/trddgrep`, `bin/prrdgrep` and `bin/specgrep` are launchers of the bundles. Put the flag before the verb when pointing at another corpus: `trddgrep --design-dir <dir> help`. A bare `trddgrep` on your PATH may be a different tool on some hosts: another copy of `trddgrep`, `prrdgrep` or `specgrep` (for example another product's launcher) can come first on PATH, and then the examples in this README run that copy. This plugin's own launchers are the shims in `<CLAUDE_PLUGIN_DATA>/bin/` (see "What SessionStart installs"), and the installed rules name them by that absolute path; for scripts use that path or the launcher by path.
 
 ```
 trddgrep help      prrdgrep help      specgrep help      # the full, authoritative usage

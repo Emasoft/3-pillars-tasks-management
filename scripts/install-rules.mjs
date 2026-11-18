@@ -150,6 +150,9 @@ export const SHIM_MARKER = `# ${PLUGIN}:data-bin-shim`
 const BAKED_ROOT = "# baked-root="
 // Single-quoted for bash: a path with spaces, $, backticks or quotes is taken literally.
 const shq = (s) => `'${String(s).split("'").join("'\\''")}'`
+// A path is written into a rule as a command prefix (TRDD-N7IYLXR1): shell-safe characters stay as they are, anything else
+// (a space, a $, a quote) is single-quoted, and `'/a b/bin'/prrdgrep` still runs as one word.
+const shArg = (s) => (/^[A-Za-z0-9_.\/@%+=:,-]+$/.test(s) ? s : shq(s))
 
 export function shimText(root, name, version, dataDir) {
   const launcher = path.join(root, "bin", name)
@@ -272,7 +275,9 @@ function shimReport(shims, dataNorm) {
 // Decides and performs the install of one file. Returns { action, file, backup?, why? }.
 function installOne(item, ctx) {
   const { src, dest, shared } = item
-  const text = fs.readFileSync(src, "utf8").replace(/^\uFEFF/, "").split("{{3P_DATA_DIR}}").join(ctx.shown)
+  // {{3P_BIN_DIR}}: the absolute <DATA>/bin dir the shims are installed in (same dataNorm), never the ~/ form, so a command
+  // in a rule is a path the shell runs as written; WHY: a bare tool name resolves through PATH, where another product may sit first.
+  const text = fs.readFileSync(src, "utf8").replace(/^\uFEFF/, "").split("{{3P_DATA_DIR}}").join(ctx.shown).split("{{3P_BIN_DIR}}").join(ctx.binDir)
   if (text.includes("{{")) return { action: "error", file: dest, why: "an unsubstituted {{ token is left in the shipped text" }
   const body = Buffer.from(text, "utf8")
   const want = Buffer.concat([Buffer.from(`<!-- ${PLUGIN}:installed-rule version=${ctx.version} sha256=${sha(body)} -->\n`, "utf8"), body])
@@ -430,7 +435,7 @@ function installLocked({ root, home, cfg, dataNorm, version, semver, tag }) {
   // Shims first, kept apart from results (and before the rules setup can throw), so a shim error never blocks the
   // rules and a rules failure never blocks the shims.
   const shims = runShims(root, dataNorm, version, semver)
-  const ctx = { home, dataNorm, version, semver, shown: shownDataDir(dataNorm, home) }
+  const ctx = { home, dataNorm, version, semver, shown: shownDataDir(dataNorm, home), binDir: shArg(path.join(dataNorm, "bin")) } // binDir: where installShims writes, shell-ready
   const refDir = path.join(dataNorm, "rules-reference")
   const rulesDir = path.join(cfg, "rules")
   fs.mkdirSync(refDir, { recursive: true })

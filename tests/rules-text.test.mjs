@@ -50,12 +50,34 @@ test('every {{3P_DATA_DIR}}/rules-reference/<file> pointer names a file shipped 
   assert.ok(pointers >= 3, `expected at least 3 reference pointers, found ${pointers}`)
 })
 
-test('no {{...}} token other than {{3P_DATA_DIR}} appears', () => {
+test('no {{...}} token other than {{3P_DATA_DIR}} and {{3P_BIN_DIR}} appears', () => {
   for (const rel of FILES) {
     for (const m of read(rel).matchAll(/\{\{([^}]*)\}\}/g)) {
-      assert.equal(m[1], '3P_DATA_DIR', `rules/${rel} holds an unknown token {{${m[1]}}}`)
+      assert.ok(['3P_DATA_DIR', '3P_BIN_DIR'].includes(m[1]), `rules/${rel} holds an unknown token {{${m[1]}}}`)
     }
   }
+})
+
+// TRDD-N7IYLXR1: on a host where another product's launcher of the same name comes first on PATH, a bare tool name in a
+// command an agent is told to run starts the wrong tool; the installer turns {{3P_BIN_DIR}} into the absolute shim dir.
+// A command is the tool name, after a line start, whitespace, a backtick, $, &, |, ; or (, followed by a verb or a flag; a tool named in
+// prose ("trddgrep reads", "an older trddgrep on PATH") or as `prrdgrep` alone is not a command.
+const BARE_TOOL = /(?:^|[\s`$&|;(])(?:prrdgrep|trddgrep|specgrep)\s+(?:--?[a-z]|(?:init|add|set|list|show|help|move|new|edit|lint|validate|fix|append|check-box|next|why|unblocks|roots|env|index-verify|doctor|board|archive)\b)/m
+test('no command in a rule or reference runs a bare prrdgrep, trddgrep or specgrep: it names {{3P_BIN_DIR}}/<tool>', () => {
+  let tokens = 0
+  for (const rel of FILES) {
+    const text = read(rel)
+    const bare = text.match(BARE_TOOL)
+    assert.ok(!bare, `rules/${rel} runs a bare tool name: ${bare && bare[0]}`)
+    tokens += (text.match(/\{\{3P_BIN_DIR\}\}\/(?:prrdgrep|trddgrep|specgrep)\b/g) || []).length
+  }
+  assert.ok(tokens >= 10, `expected at least 10 {{3P_BIN_DIR}} commands, found ${tokens}`)
+})
+
+// The guard above can only fail if its pattern matches a bare command; this pins the pattern on seeded lines.
+test('the bare-tool pattern matches seeded bare commands and ignores the token form and prose', () => {
+  for (const s of ['`prrdgrep init --scope project`', '$ trddgrep show X1', '  trddgrep --design-dir d help', 'cd x && specgrep lint', '| trddgrep move X done', '- run prrdgrep add silver', 'prrdgrep list --json']) assert.match(s, BARE_TOOL, s)
+  for (const s of ['`{{3P_BIN_DIR}}/prrdgrep init`', '{{3P_BIN_DIR}}/trddgrep show X1', 'trddgrep reads a field', 'an older trddgrep on PATH', '`prrdgrep` (this plugin write path)']) assert.doesNotMatch(s, BARE_TOOL, s)
 })
 
 // F1 (TRDD-DZRRWNRH follow-up): Claude Code does not clean ~/.claude/rules/ on uninstall, so each rule names the
