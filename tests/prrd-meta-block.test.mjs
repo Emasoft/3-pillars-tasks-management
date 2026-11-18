@@ -862,3 +862,26 @@ test('with a clock that moves 1.1 s on every new Date(), add still stamps create
   assert.ok(m, lineAt(read(), 'S4.1'))
   assert.equal(m[1], m[2])
 })
+
+test('add golden with --meta source-draft: refused without --user, lands in the GOLDEN section with its block with --user, prints the porcelain row, and a second run is refused', () => {
+  // The converter mod adds a golden rule with the id of its source draft in one write: this is that exact call.
+  put(BASE)
+  addRefused(prrd('add', 'golden', 'golden from a draft', ...SOURCE), /golden rules are USER-only/)
+  assert.equal(read(), BASE)
+  const r = prrd('add', 'golden', '--user', 'golden from a draft', ...SOURCE, '--porcelain')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const text = read()
+  const line = lineAt(text, 'G4.1')
+  assert.match(line, new RegExp(`^- \\*\\*G4\\.1\\*\\* — golden from a draft \\{source-draft:D1, created:(${ISO}), updated:\\1\\}$`))
+  // In the GOLDEN section: before the SILVER heading.
+  assert.ok(text.indexOf(line) < text.search(/^## .*SILVER/m), 'the golden rule must sit before the SILVER heading')
+  const listed = prrd('list', '--porcelain').stdout.split('\n').find((l) => l.split('\t')[1] === 'G4.1')
+  assert.equal(r.stdout, `${listed}\n`)
+  const [record] = jsonOk('show', 'G4.1').records
+  assert.equal(record.tier, 'golden')
+  assert.equal(record.text, 'golden from a draft')
+  assert.equal(record.meta['source-draft'], 'D1')
+  assertLintClean()
+  addRefused(prrd('add', 'golden', '--user', 'golden from a draft', ...SOURCE), /rule G4\.1 \(line \d+\) already has this text and source-draft:D1/)
+  assert.equal(read(), text)
+})
