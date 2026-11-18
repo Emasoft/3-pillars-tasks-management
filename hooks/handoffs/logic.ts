@@ -1,6 +1,6 @@
 // Pure decisions of the handoffs mod (TRDD-0AL0B4Z0; its folder is TRDD-X07RDUFF). No `$` here and nothing is
 // registered: increment 1 holds only the rules, so each one can be tested as a plain function. The wiring, a
-// session.compact hook that writes the file before it calls next, is a later increment.
+// session.compact hook that writes the file before it calls next, is ./register.ts (increment 2).
 //
 // USER, 2026-11-18: "create a mod that enforce the saving of an handoff before every compacting in that folder."
 // A handoff POINTS to the records, the TRDDs in work by id and the last commits. It copies no state out of a TRDD,
@@ -49,6 +49,24 @@ export const IN_WORK_COLUMNS: ReadonlySet<string> = new Set([
 ])
 /** The longest reason, in code points, in the line that says why a compaction was skipped. */
 export const SKIP_REASON_MAX = 300
+
+/**
+ * How long the git call that reads the last commits may run, in milliseconds, before it is killed and the handoff is
+ * written without them. A person's /compact waits for it, so it is short; the engine's own default is 30 seconds.
+ */
+export const GIT_TIMEOUT_MS = 5_000
+/**
+ * The most bytes read of each file of the tasks folder. Only the frontmatter is asked, and it is at the start: the
+ * hook runs before every compaction and a board holds hundreds of TRDDs, so no file is read whole.
+ */
+export const TASKS_HEAD_BYTES = 4096
+/** The most files of the tasks folder whose head is read for one handoff, newest first (tasksToRead). */
+export const TASKS_MAX_FILES = 500
+/**
+ * The most time, in milliseconds, the reading of the tasks folder may take for one handoff. It is asked before each
+ * file, so the step ends at most one read after it. The files not read are counted, and the handoff says so.
+ */
+export const TASKS_MAX_MS = 2_000
 
 /**
  * `base` is the folder of the project as the session spells it, `realBase` where it lands, `dir` the handoffs folder
@@ -163,6 +181,70 @@ export function alreadySaved(texts: readonly string[]): boolean {
   return texts.some(handoffIsComplete)
 }
 
+/**
+ * What a session last saved, kept by the wiring between two dispatches of the event (in the memory of the module, so
+ * it is gone after a reload of the plugin: the next dispatch then writes a new file).
+ */
+export type SavedHandoff = {
+  /** The name of the handoff file. */
+  name: string
+  /** The key of the compaction whose handoff the file now holds. After an update it is not the key in the name. */
+  key: string
+  /** True when the compaction the file was saved for did not happen: next(e) came back with a skip (compactionRefused). */
+  refused: boolean
+}
+
+/**
+ * Where the handoff of the compaction with `key` goes, given what this session saved last:
+ * - `same`: the last save was for this very compaction. Its file counts as the handoff when it is complete on disk,
+ *   which the caller reads; the name of that file can hold another key (after an update), so only this answer finds it.
+ * - `update`: the compaction of the last save was refused, so it is still pending and this dispatch is it coming back
+ *   with more messages. Its file is written again under its name: one file per pending compaction, not one per
+ *   dispatch (seen in a run, TRDD-XHHL29MP: a refused automatic compaction is dispatched again at later requests,
+ *   each time with a higher message count and another last handle).
+ * - `new`: a compaction of its own, a file of its own.
+ *
+ * The trigger is not asked: a refused precompute computed and kept nothing (the types), so it is pending like any
+ * other; one that went through is not taken for pending, since no run shows whether the event fires again before
+ * its result is installed, and writing over the handoff of a compaction that did happen would lose it.
+ *
+ * A default of the main session (2026-11-18) that the USER has not ruled on.
+ */
+export type HandoffTarget = { kind: 'new' } | { kind: 'same'; name: string } | { kind: 'update'; name: string }
+
+export function handoffTarget(last: SavedHandoff | undefined, key: string): HandoffTarget {
+  if (last === undefined) return { kind: 'new' }
+  if (last.key === key) return { kind: 'same', name: last.name }
+  if (last.refused) return { kind: 'update', name: last.name }
+  return { kind: 'new' }
+}
+
+/**
+ * True when what next(e) resolved to is a compaction that was refused: a result whose `skip` is a string
+ * (SessionCompactSkipped in the generated types of Claude Code 2.1.327; core answers it too when a classic PreCompact
+ * hook blocks). READ in the types, not shown by a run: no run had a second mod below this one in the chain.
+ */
+export function compactionRefused(result: unknown): boolean {
+  return typeof result === 'object' && result !== null && typeof (result as { skip?: unknown }).skip === 'string'
+}
+
+/**
+ * `created` of a handoff as its header holds it, or undefined: no header, a header that does not close, no such
+ * line, or a value that is no isoLocal stamp. Read back when a handoff is written again, so the stamp is checked by
+ * its shape and no other text of an old file can reach the new one.
+ */
+export function createdOf(text: string): string | undefined {
+  const lines = text.split(/\r?\n/)
+  if (lines[0] !== '---') return undefined
+  const end = lines.indexOf('---', 1)
+  if (end < 0) return undefined
+  for (const line of lines.slice(1, end)) {
+    const stamp = /^created: "(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4})"$/.exec(line)
+    if (stamp !== null) return stamp[1]
+  }
+  return undefined
+}
+
 /** A TRDD in work, as a handoff points to it: its id and its file under the base. No column, no title, no state. */
 export type TrddPointer = { id: string; file: string }
 
@@ -190,6 +272,28 @@ export function inWorkPointer(name: string, text: string): TrddPointer | undefin
   return { id: id.toUpperCase(), file: `${TASKS_FOLDER}/${name}` }
 }
 
+/** A TRDD file by its name: `TRDD-<stamp>-<id>-<slug>.md`. Any other file of the tasks folder is never read. */
+const TRDD_FILE = /^TRDD-.+\.md$/
+
+/**
+ * The files of the tasks folder whose head is read, and how many TRDD files the cap leaves out. Newest first: a
+ * TRDD's name starts with the time it was made, and when a board holds more than TASKS_MAX_FILES the ones left out
+ * are the oldest. A TRDD in work can be among those, which is why the handoff then says its list is partial.
+ */
+export function tasksToRead(names: readonly string[]): { names: string[]; left: number } {
+  const cards = names.filter((name) => TRDD_FILE.test(name)).sort().reverse()
+  return { names: cards.slice(0, TASKS_MAX_FILES), left: Math.max(0, cards.length - TASKS_MAX_FILES) }
+}
+
+/**
+ * True when `head` opens a frontmatter that does not close within it. For a file longer than the head that was read,
+ * its column was then not seen, so the caller counts the file as not read and never as "not in work".
+ */
+export function frontmatterIsOpen(head: string): boolean {
+  const lines = head.split(/\r?\n/)
+  return lines[0] === '---' && lines.indexOf('---', 1) < 0
+}
+
 export type Commit = { sha: string; subject: string }
 
 /** The arguments of the git call that reads the last commits: one line each, the short hash, a tab, the subject. No author, no e-mail. */
@@ -214,13 +318,26 @@ export function parseCommits(stdout: string): Commit[] {
 export type HandoffFacts = {
   /** The file's name without `.md`. */
   id: string
-  /** isoLocal of the moment the handoff is written. */
+  /** isoLocal of the moment the handoff was first written. */
   created: string
+  /**
+   * isoLocal of the moment the file is written again, when it is: the compaction it was first saved for was refused
+   * and came back (handoffTarget). Absent in a handoff written once.
+   */
+  updated?: string
   session: string
   trigger: string
   inWork: readonly TrddPointer[]
-  /** The last commits, or undefined when the project is no git repository and so none could be read. */
-  commits: readonly Commit[] | undefined
+  /**
+   * How many TRDD files of the tasks folder were not read to their column: left out by TASKS_MAX_FILES, not reached
+   * within TASKS_MAX_MS, or with a frontmatter longer than TASKS_HEAD_BYTES. Absent or 0 when every one was read.
+   */
+  tasksUnread?: number
+  /**
+   * The last commits; undefined when the project is no git repository and so none could be read; 'unread' when it is
+   * one and the git call failed, was missing or ran out of time (GIT_TIMEOUT_MS).
+   */
+  commits: readonly Commit[] | undefined | 'unread'
 }
 
 /** `redacted` is how many secret values were replaced by their label in the text. */
@@ -238,11 +355,25 @@ export function renderHandoff(f: HandoffFacts): Handoff {
   const field = (key: string, value: string) => `${key}: ${JSON.stringify(value)}`
   let redacted = 0
   const inWork = [...f.inWork].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0))
-  const work = inWork.length === 0
-    ? [`No TRDD in ${TASKS_FOLDER} is in a work column (${[...IN_WORK_COLUMNS].join(', ')}).`]
-    : inWork.map((pointer) => `- TRDD-${pointer.id}: ${pointer.file}`)
+  const unread = f.tasksUnread ?? 0
+  const columns = [...IN_WORK_COLUMNS].join(', ')
+  let work: string[]
+  if (inWork.length > 0) work = inWork.map((pointer) => `- TRDD-${pointer.id}: ${pointer.file}`)
+  // With files not read, "no TRDD is in a work column" would be a claim about files nobody looked at.
+  else if (unread > 0) work = [`No TRDD in a work column (${columns}) is among the files of ${TASKS_FOLDER} that were read.`]
+  else work = [`No TRDD in ${TASKS_FOLDER} is in a work column (${columns}).`]
+  // The list is cut short, so it says so: a reader must not take a TRDD that is missing here for one not in work.
+  if (unread > 0) {
+    work.push(
+      '',
+      `This list is partial: ${unread} TRDD ${unread === 1 ? 'file' : 'files'} of ${TASKS_FOLDER} ${unread === 1 ? 'was' : 'were'} not read (at most ${TASKS_MAX_FILES} files, ${TASKS_MAX_MS} ms and the first ${TASKS_HEAD_BYTES} bytes of each are read), so a TRDD in work can be missing from it.`,
+    )
+  }
   let commits: string[]
-  if (f.commits === undefined) commits = ['Not read: this project is no git repository.']
+  // 'unread' is asked first: it is a string, and its length must never be taken for a number of commits. The reason
+  // git gave is not written here: it can quote a path, and this file is pushed. The debug-log line holds it, masked.
+  if (f.commits === 'unread') commits = ['Not read: the git call failed or ran out of time, so the last commits are not listed here.']
+  else if (f.commits === undefined) commits = ['Not read: this project is no git repository.']
   else if (f.commits.length === 0) commits = ['The repository has no commit.']
   else {
     commits = f.commits.map((commit) => {
@@ -251,10 +382,12 @@ export function renderHandoff(f: HandoffFacts): Handoff {
       return `- ${commit.sha} ${subject.text}`
     })
   }
+  const listed = f.commits === undefined || f.commits === 'unread' ? 0 : f.commits.length
   const text = [
     '---',
     field('id', f.id),
     field('created', f.created),
+    ...(f.updated === undefined ? [] : [field('updated', f.updated)]),
     field('session', f.session),
     field('trigger', f.trigger),
     '---',
@@ -268,7 +401,7 @@ export function renderHandoff(f: HandoffFacts): Handoff {
     '',
     ...work,
     '',
-    `## Last commits (${f.commits?.length ?? 0})`,
+    `## Last commits (${listed})`,
     '',
     ...commits,
     '',
@@ -291,11 +424,13 @@ export function unsavedAnswer(trigger: string, reason: string, home: string | un
 
 /** What happened to the handoff of one compaction, for the debug log. `file` is relativeHandoffFile's answer. */
 export type HandoffOutcome =
-  | { kind: 'saved'; file: string; trigger: string; inWork: number; commits: number | undefined; redacted: number }
+  | { kind: 'saved'; file: string; trigger: string; inWork: number; commits: number | undefined | 'unread'; redacted: number; tasksUnread?: number; updated?: boolean }
   | { kind: 'already-saved'; file: string; trigger: string }
   | { kind: 'not-wanted'; why: string }
   | { kind: 'no-project'; why: string }
   | { kind: 'unsaved'; trigger: string; reason: string; skipped: boolean }
+  | { kind: 'commits-unread'; reason: string }
+  | { kind: 'hook-failed'; reason: string }
 
 /**
  * The debug-log line of one compaction, masked here and not only where it is written (PRRD G14.1: a log line is
@@ -307,8 +442,11 @@ export function handoffLogLine(outcome: HandoffOutcome, home: string | undefined
   let line: string
   switch (outcome.kind) {
     case 'saved': {
-      const commits = outcome.commits === undefined ? 'no git repository' : `commits listed: ${outcome.commits}`
-      line = `saved ${outcome.file} before the compaction (trigger ${outcome.trigger}; TRDDs in work: ${outcome.inWork}; ${commits}; secret values masked: ${outcome.redacted})`
+      const commits = outcome.commits === undefined ? 'no git repository' : outcome.commits === 'unread' ? 'commits not read' : `commits listed: ${outcome.commits}`
+      const unread = (outcome.tasksUnread ?? 0) > 0 ? `; TRDD files not read: ${outcome.tasksUnread}` : ''
+      // "updated" is the same file written again: the compaction it was first saved for was refused (handoffTarget).
+      const verb = outcome.updated === true ? 'updated' : 'saved'
+      line = `${verb} ${outcome.file} before the compaction (trigger ${outcome.trigger}; TRDDs in work: ${outcome.inWork}${unread}; ${commits}; secret values masked: ${outcome.redacted})`
       break
     }
     case 'already-saved':
@@ -322,6 +460,12 @@ export function handoffLogLine(outcome: HandoffOutcome, home: string | undefined
       break
     case 'unsaved':
       line = `the handoff could not be saved, the compaction ${outcome.skipped ? 'was skipped' : 'goes on'} (trigger ${outcome.trigger}): ${outcome.reason}`
+      break
+    case 'commits-unread':
+      line = `the last commits could not be read, so the handoff is written without them: ${outcome.reason}`
+      break
+    case 'hook-failed':
+      line = `the hook failed before it passed the compaction on, so it saved no handoff and the compaction goes on: ${outcome.reason}`
       break
   }
   return cleanMasked(`handoffs: ${line}`, home)

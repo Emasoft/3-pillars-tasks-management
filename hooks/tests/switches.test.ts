@@ -500,7 +500,9 @@ describe('/mods-switches', () => {
     await start($)
     const ui = await $.ui.mount(pane('terminal', 160))
     const mods = (await ui.findAll({ type: 'Button' })).map((button) => button.key).filter((key): key is string => key !== undefined && key.startsWith('sw-mod-'))
-    expect(mods).toEqual(['sw-mod-requirements-drafts'])
+    // Every integrated mod, in the order index.ts registers them: requirements-drafts, then handoffs (TRDD-0AL0B4Z0).
+    // A mod added to the registry turns this red until it is named here, and the loop below then holds for it too.
+    expect(mods).toEqual(['sw-mod-requirements-drafts', 'sw-mod-handoffs'])
     for (const key of mods) {
       await ui.press({ key })
       const mod = key.slice('sw-mod-'.length)
@@ -516,7 +518,13 @@ describe('/mods-switches', () => {
       expect(after.slice(rows).filter((item) => item !== `text ${NEXT_SESSION_NOTE}`)).toEqual(['text Esc closes'])
     }
     await ui.unmount()
-    expect(String((await $.tool.call({ tool: TOOL } as any)).result)).not.toContain('(notice:')
+    const listing = String((await $.tool.call({ tool: TOOL } as any)).result)
+    expect(listing).not.toContain('(notice:')
+    // Each mod is named alone on its line, with its switches under it.
+    for (const key of mods) {
+      const mod = key.slice('sw-mod-'.length)
+      expect(listing).toContain(`\n${mod}:\n  ${mod}.`)
+    }
   })
   test('a press on a view another session has since switched off does not turn it back on', async ($, on) => {
     const w = world(on)

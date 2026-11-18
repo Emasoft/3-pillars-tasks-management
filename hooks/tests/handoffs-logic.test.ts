@@ -6,20 +6,29 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import {
   END_LINE,
+  GIT_TIMEOUT_MS,
   MAX_COMMITS,
   SKIP_REASON_MAX,
+  TASKS_HEAD_BYTES,
+  TASKS_MAX_FILES,
+  TASKS_MAX_MS,
   alreadySaved,
   compactionIdentity,
+  compactionRefused,
+  createdOf,
+  frontmatterIsOpen,
   gitLogArgs,
   handoffIsComplete,
   handoffLogLine,
   handoffName,
+  handoffTarget,
   handoffsFolder,
   handoffsWithKey,
   inWorkPointer,
   parseCommits,
   relativeHandoffFile,
   renderHandoff,
+  tasksToRead,
   unsavedAnswer,
   wantsHandoff,
 } from '../handoffs/logic'
@@ -363,5 +372,154 @@ describe('the debug-log line', () => {
     for (const secret of [GITHUB, EMAIL, HOME, 'alice', 'carol']) expect(line).not.toContain(secret)
     expect(line).toContain('EACCES ~/proj/design/handoffs for [REDACTED:email] with [REDACTED:')
     expect(line).not.toContain('\n')
+  })
+})
+
+// Increment 2 (the wiring, ../handoffs/register.ts): the bounds of the step that reads the tasks folder, commits that
+// could not be read, and the lines both add. Each one is a rule the wiring needed and increment 1 did not hold.
+describe('the bounds of reading the tasks folder', () => {
+  test('the caps are these: 500 files, 2 seconds, the first 4096 bytes of each file; git gets 5 seconds', () => {
+    expect(TASKS_MAX_FILES).toBe(500)
+    expect(TASKS_MAX_MS).toBe(2000)
+    expect(TASKS_HEAD_BYTES).toBe(4096)
+    expect(GIT_TIMEOUT_MS).toBe(5000)
+  })
+  test('only TRDD files are read, the newest name first', () => {
+    const names = ['README.md', 'TRDD-20261116_090000+0100-AAAA1111-a.md', 'notes.txt', 'TRDD-20261118_104038+0100-0AL0B4Z0-b.md', 'TRDD-20261117_090000+0100-BBBB2222-c.md.bak', 'trdd-lower.md']
+    expect(tasksToRead(names)).toEqual({ names: ['TRDD-20261118_104038+0100-0AL0B4Z0-b.md', 'TRDD-20261116_090000+0100-AAAA1111-a.md'], left: 0 })
+    expect(tasksToRead([])).toEqual({ names: [], left: 0 })
+  })
+  test('past the cap of files the oldest are left out, and counted', () => {
+    const names = Array.from({ length: 503 }, (_, i) => `TRDD-2026${String(1000 + i)}_000000+0100-${String(i).padStart(8, '0')}-x.md`)
+    const plan = tasksToRead(names)
+    expect(plan.names.length).toBe(500)
+    expect(plan.left).toBe(3)
+    expect(plan.names[0]).toBe(names[502])
+    expect(plan.names[499]).toBe(names[3])
+    expect(tasksToRead(names.slice(0, 500))).toEqual({ names: [...names.slice(0, 500)].reverse(), left: 0 })
+  })
+  test('a head whose frontmatter does not close was cut before its column: it is open', () => {
+    expect(frontmatterIsOpen('---\ntrdd-id: 0AL0B4Z0\ntitle: a very long ti')).toBe(true)
+    expect(frontmatterIsOpen('---\r\ntrdd-id: 0AL0B4Z0\r\ncolumn: de')).toBe(true)
+    expect(frontmatterIsOpen('---\ntrdd-id: 0AL0B4Z0\ncolumn: dev\n---\n\nbody cut he')).toBe(false)
+    // A file that opens no frontmatter is no TRDD, cut or not.
+    expect(frontmatterIsOpen('# A note\n\ntext')).toBe(false)
+    expect(frontmatterIsOpen('')).toBe(false)
+  })
+})
+
+describe('a handoff whose list is partial or whose commits were not read', () => {
+  const facts = {
+    id: '20261118_114038+0100-abcdef012345',
+    created: '2026-11-18T11:40:38+0100',
+    session: 'sess-1',
+    trigger: 'auto',
+    inWork: [{ id: '0AL0B4Z0', file: 'design/tasks/TRDD-20261118_104038+0100-0AL0B4Z0-a-mod.md' }],
+    commits: [{ sha: '54244b8', subject: 'fix: a root' }],
+  }
+  const PARTIAL_7 = 'This list is partial: 7 TRDD files of design/tasks were not read (at most 500 files, 2000 ms and the first 4096 bytes of each are read), so a TRDD in work can be missing from it.'
+  test('with TRDD files not read the list says it is partial, after the TRDDs that were found', () => {
+    const text = renderHandoff({ ...facts, tasksUnread: 7 }).text
+    expect(text).toContain(`## TRDDs in work (1)\n\n- TRDD-0AL0B4Z0: design/tasks/TRDD-20261118_104038+0100-0AL0B4Z0-a-mod.md\n\n${PARTIAL_7}\n\n## Last commits (1)\n`)
+    expect(handoffIsComplete(text)).toBe(true)
+  })
+  test('one file not read is said in the singular', () => {
+    expect(renderHandoff({ ...facts, tasksUnread: 1 }).text)
+      .toContain('\nThis list is partial: 1 TRDD file of design/tasks was not read (at most 500 files, 2000 ms and the first 4096 bytes of each are read), so a TRDD in work can be missing from it.\n')
+  })
+  test('with files not read and no TRDD found, the handoff does not say that none is in work', () => {
+    const text = renderHandoff({ ...facts, inWork: [], tasksUnread: 7 }).text
+    expect(text).toContain(`## TRDDs in work (0)\n\nNo TRDD in a work column (verify_assumptions, plan, dispatch, dev, testing, ai_review, human_review) is among the files of design/tasks that were read.\n\n${PARTIAL_7}\n`)
+    expect(text).not.toContain('No TRDD in design/tasks is in a work column')
+  })
+  test('with every file read, 0 or absent, the text is the one of increment 1', () => {
+    expect(renderHandoff({ ...facts, tasksUnread: 0 })).toEqual(renderHandoff(facts))
+    expect(renderHandoff(facts).text).not.toContain('partial')
+  })
+  test('commits that could not be read: the handoff says so, counts none, and holds no reason', () => {
+    const handoff = renderHandoff({ ...facts, commits: 'unread' })
+    expect(handoff.text).toContain('## Last commits (0)\n\nNot read: the git call failed or ran out of time, so the last commits are not listed here.\n')
+    expect(handoff.text).not.toContain('no git repository')
+    expect(handoff.redacted).toBe(0)
+    expect(handoffIsComplete(handoff.text)).toBe(true)
+  })
+})
+
+describe('the debug-log lines of increment 2', () => {
+  const file = 'design/handoffs/20261118_114038+0100-abcdef012345.md'
+  test('a saved handoff says when the commits were not read and how many TRDD files were not read', () => {
+    expect(handoffLogLine({ kind: 'saved', file, trigger: 'auto', inWork: 3, commits: 'unread', redacted: 0 }, HOME))
+      .toBe(`handoffs: saved ${file} before the compaction (trigger auto; TRDDs in work: 3; commits not read; secret values masked: 0)`)
+    expect(handoffLogLine({ kind: 'saved', file, trigger: 'auto', inWork: 3, commits: 10, redacted: 0, tasksUnread: 7 }, HOME))
+      .toBe(`handoffs: saved ${file} before the compaction (trigger auto; TRDDs in work: 3; TRDD files not read: 7; commits listed: 10; secret values masked: 0)`)
+    expect(handoffLogLine({ kind: 'saved', file, trigger: 'auto', inWork: 3, commits: 10, redacted: 0, tasksUnread: 0 }, HOME))
+      .toBe(`handoffs: saved ${file} before the compaction (trigger auto; TRDDs in work: 3; commits listed: 10; secret values masked: 0)`)
+  })
+  test('commits that could not be read, and a hook that failed: each with its reason, masked and on one line', () => {
+    expect(handoffLogLine({ kind: 'commits-unread', reason: 'git exited with 128: fatal: not a git repository' }, HOME))
+      .toBe('handoffs: the last commits could not be read, so the handoff is written without them: git exited with 128: fatal: not a git repository')
+    expect(handoffLogLine({ kind: 'hook-failed', reason: 'the store is locked' }, HOME))
+      .toBe('handoffs: the hook failed before it passed the compaction on, so it saved no handoff and the compaction goes on: the store is locked')
+    for (const kind of ['commits-unread', 'hook-failed'] as const) {
+      const line = handoffLogLine({ kind, reason: `fatal: ${HOME}/proj/.git\nfor ${EMAIL} with ${GITHUB}` }, HOME)
+      for (const secret of [GITHUB, EMAIL, HOME, 'alice']) expect(line).not.toContain(secret)
+      expect(line).toContain('fatal: ~/proj/.git for [REDACTED:email] with [REDACTED:')
+      expect(line).not.toContain('\n')
+    }
+  })
+})
+
+// One handoff file per compaction that is still pending (a default of the main session, 2026-11-18, not ruled on by
+// the USER): the rule, how a refused compaction is told, and the file written again.
+describe('a compaction that was refused and comes back', () => {
+  const name = '20261118_114038+0100-abcdef012345.md'
+  test('with nothing saved by this session yet, the handoff gets a file of its own', () => {
+    expect(handoffTarget(undefined, 'k2')).toEqual({ kind: 'new' })
+  })
+  test('the compaction of the last save was refused: its file is written again', () => {
+    expect(handoffTarget({ name, key: 'k1', refused: true }, 'k2')).toEqual({ kind: 'update', name })
+  })
+  test('the compaction of the last save went through: this one gets a file of its own', () => {
+    expect(handoffTarget({ name, key: 'k1', refused: false }, 'k2')).toEqual({ kind: 'new' })
+  })
+  test('the last save was for this very compaction: its file is the one to look at, refused or not', () => {
+    expect(handoffTarget({ name, key: 'k1', refused: false }, 'k1')).toEqual({ kind: 'same', name })
+    expect(handoffTarget({ name, key: 'k1', refused: true }, 'k1')).toEqual({ kind: 'same', name })
+  })
+  test('a result is a refusal only when its skip is a string', () => {
+    expect(compactionRefused({ skip: 'refused by a mod' })).toBe(true)
+    expect(compactionRefused({ skip: '' })).toBe(true)
+    expect(compactionRefused({ messages: [{ role: 'user', text: 'the summary' }], tokensBefore: 100, tokensAfter: 10 })).toBe(false)
+    expect(compactionRefused({ messages: [], skip: undefined })).toBe(false)
+    for (const none of [undefined, null, 'skip', 0, { skip: true }]) expect(compactionRefused(none)).toBe(false)
+  })
+  test('created is read back from the header of a handoff, and from nothing else', () => {
+    const text = renderHandoff({ id: name.slice(0, -3), created: '2026-11-18T11:40:38+0100', session: 's', trigger: 'auto', inWork: [], commits: [] }).text
+    expect(createdOf(text)).toBe('2026-11-18T11:40:38+0100')
+    expect(createdOf(text.replace(/\n/g, '\r\n'))).toBe('2026-11-18T11:40:38+0100')
+    // No header, a header that does not close, no such line, a value that is no stamp, a line in the body.
+    expect(createdOf('')).toBe(undefined)
+    expect(createdOf('# A note\ncreated: "2026-11-18T11:40:38+0100"\n')).toBe(undefined)
+    expect(createdOf('---\ncreated: "2026-11-18T11:40:38+0100"\n')).toBe(undefined)
+    expect(createdOf('---\nid: "x"\n---\n')).toBe(undefined)
+    expect(createdOf(`---\ncreated: "yesterday with ${GITHUB}"\n---\n`)).toBe(undefined)
+    expect(createdOf('---\ncreated: 2026-11-18T11:40:38+0100\n---\n')).toBe(undefined)
+    expect(createdOf('---\nid: "x"\n---\n\ncreated: "2026-11-18T11:40:38+0100"\n')).toBe(undefined)
+  })
+  test('a handoff written again says when, after created; one written once has no such line', () => {
+    const facts = { id: name.slice(0, -3), created: '2026-11-18T11:40:38+0100', session: 's', trigger: 'auto', inWork: [], commits: [] }
+    const again = renderHandoff({ ...facts, updated: '2026-11-18T11:45:02+0100' }).text
+    expect(again.startsWith('---\nid: "20261118_114038+0100-abcdef012345"\ncreated: "2026-11-18T11:40:38+0100"\nupdated: "2026-11-18T11:45:02+0100"\nsession: "s"\ntrigger: "auto"\n---\n')).toBe(true)
+    expect(handoffIsComplete(again)).toBe(true)
+    expect(createdOf(again)).toBe('2026-11-18T11:40:38+0100')
+    expect(renderHandoff(facts).text).not.toContain('updated')
+    expect(renderHandoff({ ...facts, updated: undefined })).toEqual(renderHandoff(facts))
+  })
+  test('the debug-log line of a handoff written again says updated, not saved', () => {
+    const file = `design/handoffs/${name}`
+    expect(handoffLogLine({ kind: 'saved', file, trigger: 'auto', inWork: 3, commits: 10, redacted: 0, updated: true }, HOME))
+      .toBe(`handoffs: updated ${file} before the compaction (trigger auto; TRDDs in work: 3; commits listed: 10; secret values masked: 0)`)
+    expect(handoffLogLine({ kind: 'saved', file, trigger: 'auto', inWork: 3, commits: 10, redacted: 0, updated: false }, HOME))
+      .toBe(`handoffs: saved ${file} before the compaction (trigger auto; TRDDs in work: 3; commits listed: 10; secret values masked: 0)`)
   })
 })

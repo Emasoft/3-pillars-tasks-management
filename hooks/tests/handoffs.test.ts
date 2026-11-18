@@ -1,0 +1,824 @@
+// Wiring tests of the handoffs mod through the kit (hooks/handoffs/register.ts, TRDD-0AL0B4Z0 increment 2): each test
+// fires session.compact as Claude Code would and reads what the hook answered, wrote, read and asked of git.
+//
+// The files are a Map in this file, not files on disk: the kit refuses a test file that imports node:fs ("a hooks
+// module imports its own files by relative path and "claude-code", nothing else", claude plugin test 2.1.327,
+// 2026-11-18), and every $.fs call of a mod under test must be answered by a stub. So what $.fs.write does with a
+// missing folder here is this file's own answer and no evidence about Claude Code (that was seen in a live run,
+// TRDD-XHHL29MP run 1). No git runs either: the answers of $.process.run are written out below.
+//
+// Every expected text is written out, never built from a constant of the mod, so a changed default turns these red.
+// The secrets are fake but have the real shapes; each is joined at run time so no scanner reads a whole one here.
+import { describe, expect, mock, test, type MockClock } from 'claude-code/testing'
+
+import { engineAnswers } from './engine-answers'
+import { seedMasters } from './masters'
+import { HOME, PLUGIN, keyFor, signed, start } from './switch-world'
+
+const ROOT = '/work/proj'
+const DIR = `${ROOT}/design/handoffs`
+const TASKS = `${ROOT}/design/tasks`
+const SAVE = 'handoffs.save'
+const DEBUG = 'handoffs.debug-log'
+// The kit runs the plugin from a folder of its own, so its data folder is <name>@inline with the @ replaced.
+const LOG = `${HOME}/.claude/plugins/data/${PLUGIN}-inline/debug/handoffs.log`
+const END = '<!-- handoff:end -->'
+// 2026-11-18T10:40:38Z. The file name and `created` hold this moment in the machine's own zone, so both are matched
+// by their shape and never by a literal local time.
+const AT = Date.UTC(2026, 10, 18, 10, 40, 38)
+const SLOW = { timeoutMs: 60_000 }
+
+const GITHUB = ['ghp', '_', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('')
+
+const CARD_DEV = 'TRDD-20261118_104038+0100-0AL0B4Z0-a-mod.md'
+const CARD_TODO = 'TRDD-20261117_090000+0100-AAAA1111-a-todo-card.md'
+const CARD_REVIEW = 'TRDD-20261116_090000+0100-bbbb2222-a-review.md'
+const CARD_LINK = 'TRDD-20261101_000000+0100-LINK0001-a-link.md'
+
+/** A TRDD file as the board holds it: frontmatter, then a body the hook has no reason to read. */
+function card(id: string, column: string, bodyBytes = 6000): string {
+  return ['---', `trdd-id: ${id}`, 'title: A card of the test board', `column: ${column}`, 'task-type: feature', '---', '', '# A card', '', 'x'.repeat(bodyBytes), ''].join('\n')
+}
+
+type Run = { exitCode: number; stdout: string; stderr: string; isStdoutTruncated: boolean; isStderrTruncated: boolean }
+const ran = (exitCode: number, stdout: string, stderr = ''): { value: Run } => ({ value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } })
+const TWO_COMMITS = ran(0, 'a1b2c3d\tfeat: the first\n9f8e7d6\tfix: the second\n')
+
+type World = {
+  clock: MockClock
+  store: Map<string, unknown>
+  /** Every file, by its absolute path. A folder exists when a file lies under it. */
+  files: Map<string, string>
+  /** Paths a listing shows as a link (`other`), which the hook must never read. */
+  links: Set<string>
+  writes: Array<{ path: string; text: string }>
+  reads: Array<{ path: string; offset: unknown; length: unknown }>
+  listed: string[]
+  logs: string[]
+  logSinks: string[]
+  toasts: string[]
+  processCalls: Array<{ argv: string[]; cwd: unknown; timeoutMs: unknown }>
+  /** What $.process.run answers: a result, or a rejection (git missing, or still running at the timeout). */
+  git: { value: Run } | { deny: string }
+  refuseWrite: (path: string) => string | undefined
+  refuseStoreGet: (key: string) => string | undefined
+  /** How long, on the engine's clock, one read of a file of the tasks folder takes. */
+  readCostMs: number
+  session: string
+  root: string
+  repoRoot: string | null
+  env: Record<string, string | undefined>
+  /** Each time the event reached Claude Code's own compaction: the event, and the complete handoffs on disk then. */
+  compactions: Array<{ e: any; complete: string[] }>
+  /** What Claude Code's own compaction answers. */
+  engineAnswer: unknown
+}
+
+const ENGINE_ANSWER = { messages: [{ role: 'user', text: 'the summary', toolUses: [] }], tokensBefore: 100, tokensAfter: 10 }
+const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text)
+
+// Each world is a session of its own. The mod keeps, by session id, what the session saved last, and nothing here
+// says whether the kit loads the plugin anew for each test: with one id per world no test can meet another's.
+let worlds = 0
+
+// Register every stub the plugin's calls need; the kit wants them before the first call on $.
+// `engine: false` leaves Claude Code's own compaction out, so nothing beneath the hook implements the event.
+function world(on: any, store: Record<string, unknown> = {}, engine = true): World {
+  const w: World = {
+    clock: mock.clock(on, { now: AT }),
+    store: new Map(Object.entries(store)),
+    files: new Map(),
+    links: new Set(),
+    writes: [],
+    reads: [],
+    listed: [],
+    logs: [],
+    logSinks: [],
+    toasts: [],
+    processCalls: [],
+    git: TWO_COMMITS,
+    refuseWrite: () => undefined,
+    refuseStoreGet: () => undefined,
+    readCostMs: 0,
+    session: `sess-${(worlds += 1)}`,
+    root: ROOT,
+    repoRoot: ROOT,
+    env: { HOME },
+    compactions: [],
+    engineAnswer: ENGINE_ANSWER,
+  }
+  seedMasters(on, { read: (key) => (w.store.has(key) ? { value: w.store.get(key) } : undefined) })
+  on('store.get', ($: any, e: any) => {
+    const refused = w.refuseStoreGet(e.key)
+    return refused === undefined ? { value: w.store.get(e.key) } : { deny: refused }
+  })
+  on('store.set', ($: any, e: any) => {
+    w.store.set(e.key, e.value)
+    return { value: undefined }
+  })
+  on('store.delete', ($: any, e: any) => {
+    w.store.delete(e.key)
+    return { value: undefined }
+  })
+  on('tool.register', ($: any, e: any) => ({ value: { tool: `mcp__${PLUGIN}__${e.name}` } }))
+  on('command.register', ($: any, e: any) => ({ value: { command: e.name } }))
+  on('env.get', ($: any, e: any) => ({ value: w.env[e.name] }))
+  on('session.id', () => ({ value: w.session }))
+  on('session.root', () => ({ value: w.root }))
+  on('session.repo', () => ({ value: w.repoRoot === null ? null : { root: w.repoRoot, remote: null, internal: false, name: null } }))
+  const under = (folder: string): string[] => [...w.files.keys(), ...w.links].filter((file) => file.startsWith(`${folder}/`))
+  on('fs.exists', ($: any, e: any) => ({ value: w.files.has(e.path) || under(e.path).length > 0 }))
+  // Each path lands on itself: no test here plays a link to the home folder (the folder rule has its own tests).
+  on('fs.stat', ($: any, e: any) => {
+    const stat = { kind: 'dir', size: 0, mtimeMs: 0, isLink: false }
+    return { value: e.resolve ? { ...stat, realPath: e.path } : stat }
+  })
+  on('fs.list', ($: any, e: any) => {
+    w.listed.push(e.path)
+    const names = new Set(under(e.path).map((file) => file.slice(e.path.length + 1).split('/')[0]!))
+    return {
+      value: [...names].map((name) => {
+        const full = `${e.path}/${name}`
+        if (w.links.has(full)) return { name, kind: 'other', size: 0, mtimeMs: 0, isLink: true }
+        const text = w.files.get(full)
+        return text === undefined ? { name, kind: 'dir', size: 0, mtimeMs: 0, isLink: false } : { name, kind: 'file', size: bytesOf(text).length, mtimeMs: 1, isLink: false }
+      }),
+    }
+  })
+  // A read with a range answers that range of the file's bytes, as Claude Code's own read does (types, fs.read).
+  on('fs.read', async ($: any, e: any) => {
+    w.reads.push({ path: e.path, offset: e.offset, length: e.length })
+    const text = w.files.get(e.path)
+    if (text === undefined) return { deny: `ENOENT: no such file or directory, open '${e.path}'` }
+    if (String(e.path).startsWith(`${TASKS}/`) && w.readCostMs > 0) await w.clock.advance(w.readCostMs)
+    if (e.offset === undefined && e.length === undefined) return { value: text }
+    const from = e.offset ?? 0
+    return { value: new TextDecoder().decode(bytesOf(text).slice(from, e.length === undefined ? undefined : from + e.length)) }
+  })
+  on('fs.write', ($: any, e: any) => {
+    // A throwing test hook is skipped by the kit; { deny } is how a call on $ is made to reject.
+    const refused = w.refuseWrite(e.path)
+    if (refused !== undefined) return { deny: refused }
+    w.writes.push({ path: e.path, text: e.text })
+    w.files.set(e.path, e.text)
+    return { value: undefined }
+  })
+  on('process.run', ($: any, e: any) => {
+    w.processCalls.push({ argv: [...e.argv], cwd: e.init?.cwd, timeoutMs: e.init?.timeoutMs })
+    return w.git
+  })
+  on('ui.toast', ($: any, e: any) => {
+    w.toasts.push(e.text)
+    return { value: undefined }
+  })
+  on('ui.log', ($: any, e: any) => {
+    w.logs.push(e.text)
+    w.logSinks.push(String(e.to))
+    return { value: undefined }
+  })
+  on('ui.panes', () => ({ value: [] }))
+  // Claude Code's own compaction, beneath the hook: it records what was on disk at the moment it was reached, which
+  // is how a test shows that the handoff was written BEFORE the compaction and not after it.
+  if (engine) {
+    on('session.compact', ($: any, e: any) => {
+      w.compactions.push({ e, complete: handoffs(w).filter((file) => w.files.get(file)!.trimEnd().endsWith(END)) })
+      return w.engineAnswer
+    })
+  }
+  engineAnswers(on)
+  return w
+}
+
+/** The files in the handoffs folder, in the order they were written. */
+const handoffs = (w: World): string[] => [...w.files.keys()].filter((file) => file.startsWith(`${DIR}/`))
+const handoffLines = (w: World): string[] => w.logs.filter((line) => line.startsWith('handoffs:'))
+const dataWrites = (w: World): string[] => w.writes.map((write) => write.path).filter((file) => file.includes('/plugins/data/'))
+/** The path of every write into the handoffs folder, in order: one entry per time a handoff was written. */
+const saves = (w: World): string[] => w.writes.map((write) => write.path).filter((file) => file.startsWith(`${DIR}/`))
+
+/** A transcript of `n` messages, each with the handle Claude Code stamps on it; the last one's is `h-<n>`. */
+const transcript = (n: number): any[] => Array.from({ length: n }, (_, i) => ({ role: i % 2 === 0 ? 'user' : 'assistant', text: `message ${i + 1}`, toolUses: [], handle: `h-${i + 1}` }))
+const compact = ($: any, trigger = 'manual', messages = 4, more: Record<string, unknown> = {}): Promise<any> => $.session.compact({ trigger, messages: transcript(messages), ...more })
+
+/**
+ * The 12 characters a handoff's name holds of its compaction: the start of the SHA-256 of the JSON list of the
+ * session id, the message count and the last handle. Built here, not with compactionIdentity: a change of the key's
+ * shape must turn these tests red.
+ */
+async function key12(session: string, count: number, lastHandle: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytesOf(JSON.stringify([session, count, lastHandle]))))
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 12)
+}
+
+/** The name of a handoff file: local time, offset, the key. */
+const nameOf = (key: string): RegExp => new RegExp(`^${DIR}/\\d{8}_\\d{6}[+-]\\d{4}-${key}\\.md$`)
+
+/**
+ * The whole text of a handoff with these two sections, for the file at `file`; `created` is matched by its shape.
+ * `updated` says whether the file must hold the line of a handoff written again, also matched by its shape.
+ */
+function expectHandoff(w: World, file: string, trigger: string, work: string[], commits: string[], updated = false): void {
+  const text = w.files.get(file)!
+  expect(text).toMatch(/^created: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}"$/m)
+  if (updated) expect(text).toMatch(/^updated: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}"$/m)
+  expect(text.replace(/^created: ".*"$/m, 'created: "<when>"').replace(/^updated: ".*"$/m, 'updated: "<then>"')).toBe(
+    [
+      '---',
+      `id: "${file.slice(DIR.length + 1, -'.md'.length)}"`,
+      'created: "<when>"',
+      ...(updated ? ['updated: "<then>"'] : []),
+      `session: "${w.session}"`,
+      `trigger: "${trigger}"`,
+      '---',
+      '',
+      '# Handoff before a compaction',
+      '',
+      'Written by the handoffs mod before the conversation of this session was compacted. It points to the records and',
+      'copies no state out of them: the STATE block of each TRDD below is the record, so read that first.',
+      '',
+      ...work,
+      '',
+      ...commits,
+      '',
+      END,
+      '',
+    ].join('\n'),
+  )
+}
+
+const NO_WORK = ['## TRDDs in work (0)', '', 'No TRDD in design/tasks is in a work column (verify_assumptions, plan, dispatch, dev, testing, ai_review, human_review).']
+const TWO_LISTED = ['## Last commits (2)', '', '- a1b2c3d feat: the first', '- 9f8e7d6 fix: the second']
+const COMMITS_UNREAD = ['## Last commits (0)', '', 'Not read: the git call failed or ran out of time, so the last commits are not listed here.']
+
+/** The board of most tests: one TRDD in dev, one in human_review, one in todo, a file that is no TRDD, and a link. */
+function board(w: World): void {
+  w.files.set(`${TASKS}/${CARD_DEV}`, card('0AL0B4Z0', 'dev'))
+  w.files.set(`${TASKS}/${CARD_TODO}`, card('AAAA1111', 'todo'))
+  w.files.set(`${TASKS}/${CARD_REVIEW}`, card('bbbb2222', 'human_review'))
+  w.files.set(`${TASKS}/README.md`, card('ZZZZ9999', 'dev'))
+  w.links.add(`${TASKS}/${CARD_LINK}`)
+}
+const BOARD_WORK = ['## TRDDs in work (2)', '', `- TRDD-BBBB2222: design/tasks/${CARD_REVIEW}`, `- TRDD-0AL0B4Z0: design/tasks/${CARD_DEV}`]
+
+/**
+ * The debug file is written after the event returns, through calls a test cannot await: settle the clock, each move
+ * letting the event loop run, until the condition holds (as debug-log.test.ts does).
+ */
+async function until(w: World, what: string, holds: () => boolean): Promise<void> {
+  for (let look = 0; look < 2000; look++) {
+    await w.clock.advance(0)
+    if (holds()) return
+  }
+  throw new Error(`timed out waiting until ${what}`)
+}
+
+describe('handoffs: the save before a compaction', () => {
+  test('a compaction saves one handoff before it is passed on: the TRDDs in work by id and file, the last commits', SLOW, async ($, on) => {
+    const w = world(on)
+    board(w)
+    await start($)
+    const out = await compact($, 'manual')
+    expect(out).toEqual(ENGINE_ANSWER)
+    const key = await key12(w.session, 4, 'h-4')
+    const files = handoffs(w)
+    expect(files.length).toBe(1)
+    expect(files[0]).toMatch(nameOf(key))
+    expectHandoff(w, files[0]!, 'manual', BOARD_WORK, TWO_LISTED)
+    // Claude Code's own compaction was reached once, and the handoff was complete on disk at that moment.
+    expect(w.compactions.length).toBe(1)
+    expect(w.compactions[0]!.complete).toEqual(files)
+    expect(w.compactions[0]!.e.trigger).toBe('manual')
+    // Git was asked once, with no shell, in the project folder, with the timeout of the mod.
+    expect(w.processCalls).toEqual([{ argv: ['git', 'log', '-n', '10', '--format=%h%x09%s'], cwd: ROOT, timeoutMs: 5000 }])
+    // Only the head of each TRDD file was read, newest first; the file that is no TRDD and the link were not read.
+    expect(w.reads).toEqual([CARD_DEV, CARD_TODO, CARD_REVIEW].map((name) => ({ path: `${TASKS}/${name}`, offset: 0, length: 4096 })))
+    // The debug log is off by default: no line anywhere, no file in the plugin's data folder, no toast.
+    await until(w, 'the clock settled', () => true)
+    expect(handoffLines(w)).toEqual([])
+    expect(dataWrites(w)).toEqual([])
+    expect(w.toasts).toEqual([])
+  })
+
+  test('with the switch handoffs.save off the compaction is passed on, and nothing is listed, read, asked of git or written', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(SAVE)]: await signed(SAVE, false, 5_000) })
+    board(w)
+    await start($)
+    const out = await compact($, 'manual')
+    expect(out).toEqual(ENGINE_ANSWER)
+    expect(w.compactions.length).toBe(1)
+    expect(w.listed).toEqual([])
+    expect(w.reads).toEqual([])
+    expect(w.processCalls).toEqual([])
+    expect(handoffs(w)).toEqual([])
+  })
+
+  test("a subagent's own compaction gets no handoff and is passed on", SLOW, async ($, on) => {
+    const w = world(on)
+    board(w)
+    await start($)
+    const out = await compact($, 'auto', 4, { agentId: 'agent-7' })
+    expect(out).toEqual(ENGINE_ANSWER)
+    expect(w.compactions.length).toBe(1)
+    expect(w.compactions[0]!.e.agentId).toBe('agent-7')
+    expect(w.listed).toEqual([])
+    expect(w.processCalls).toEqual([])
+    expect(handoffs(w)).toEqual([])
+  })
+
+  test('a compaction already saved is not saved again; a file not written to its end does not count; another compaction gets its own file', SLOW, async ($, on) => {
+    const w = world(on)
+    board(w)
+    await start($)
+    await compact($, 'precompute')
+    const first = handoffs(w)
+    expect(first.length).toBe(1)
+    // The same session, message count and last handle: the same compaction. It is passed on, and nothing is written.
+    expect(await compact($, 'auto')).toEqual(ENGINE_ANSWER)
+    expect(w.writes.length).toBe(1)
+    expect(w.compactions.length).toBe(2)
+    expect(w.processCalls.length).toBe(1)
+    // The file cut short (no end line) is no handoff: the same compaction, a second later, is saved again.
+    w.files.set(first[0]!, w.files.get(first[0]!)!.replace(`${END}\n`, ''))
+    await w.clock.advance(1000)
+    await compact($, 'auto')
+    const second = handoffs(w)
+    expect(second.length).toBe(2)
+    expect(second[1]).toMatch(nameOf(await key12(w.session, 4, 'h-4')))
+    expectHandoff(w, second[1]!, 'auto', BOARD_WORK, TWO_LISTED)
+    expect(w.compactions[2]!.complete).toEqual([second[1]])
+    // One more message: another compaction, another key, another file.
+    await compact($, 'manual', 5)
+    const third = handoffs(w)
+    expect(third.length).toBe(3)
+    expect(third[2]).toMatch(nameOf(await key12(w.session, 5, 'h-5')))
+  })
+
+  // A transcript with no message is no case: next refuses it ("next() passed an argument with an empty messages (a
+  // compaction leaves at least one)", claude plugin test 2.1.327). A message without a handle is one: by the types,
+  // a message a mod above built carries none.
+  test('a last message that carries no handle is saved under the key of an empty last handle', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    await start($)
+    const messages = transcript(3)
+    delete messages[2].handle
+    expect(await $.session.compact({ trigger: 'manual', messages })).toEqual(ENGINE_ANSWER)
+    expect(w.compactions.length).toBe(1)
+    const files = handoffs(w)
+    expect(files.length).toBe(1)
+    expect(files[0]).toMatch(nameOf(await key12(w.session, 3, '')))
+    // The one line is the save's: the hook did not fail on the way (its failure would be a line of its own).
+    expect(handoffLines(w)).toEqual([`handoffs: saved design/handoffs/${files[0]!.slice(DIR.length + 1)} before the compaction (trigger manual; TRDDs in work: 0; commits listed: 2; secret values masked: 0)`])
+  })
+
+  test('a project with neither design/tasks nor design/handoffs is saved with an empty list, and no folder is asked for first', SLOW, async ($, on) => {
+    const w = world(on)
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    const files = handoffs(w)
+    expect(files.length).toBe(1)
+    expectHandoff(w, files[0]!, 'manual', NO_WORK, TWO_LISTED)
+    // Neither folder exists, so neither was listed, and the one write is the handoff itself.
+    expect(w.listed).toEqual([])
+    expect(w.writes.map((write) => write.path)).toEqual(files)
+  })
+})
+
+describe('handoffs: git', () => {
+  test('a git that exits with a failure does not cost the handoff, and what it wrote is not in the file', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    board(w)
+    w.git = ran(128, 'not-a-hash\tthis line must not be listed\n', `fatal: not a git repository: ${HOME}/proj/.git with ${GITHUB}`)
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    const files = handoffs(w)
+    expect(files.length).toBe(1)
+    expectHandoff(w, files[0]!, 'manual', BOARD_WORK, COMMITS_UNREAD)
+    expect(w.compactions[0]!.complete).toEqual(files)
+    // The reason goes to the debug log only, masked: no secret and no home folder.
+    const lines = handoffLines(w)
+    expect(lines[0]).toBe('handoffs: the last commits could not be read, so the handoff is written without them: git exited with 128: fatal: not a git repository: ~/proj/.git with [REDACTED:github-token]')
+    expect(lines[1]).toBe(`handoffs: saved design/handoffs/${files[0]!.slice(DIR.length + 1)} before the compaction (trigger manual; TRDDs in work: 2; commits not read; secret values masked: 0)`)
+    expect(lines.length).toBe(2)
+  })
+
+  test('a git that is missing or still runs at the timeout (the call rejects) does not cost the handoff', SLOW, async ($, on) => {
+    const w = world(on)
+    board(w)
+    w.git = { deny: 'git: command not found' }
+    await start($)
+    expect(await compact($, 'auto')).toEqual(ENGINE_ANSWER)
+    const files = handoffs(w)
+    expect(files.length).toBe(1)
+    expectHandoff(w, files[0]!, 'auto', BOARD_WORK, COMMITS_UNREAD)
+    expect(w.compactions[0]!.complete).toEqual(files)
+    expect(w.processCalls.length).toBe(1)
+  })
+
+  test('outside a repository git is not asked, and the handoff says the project is none', SLOW, async ($, on) => {
+    const w = world(on)
+    board(w)
+    w.repoRoot = null
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    const files = handoffs(w)
+    expect(files.length).toBe(1)
+    expectHandoff(w, files[0]!, 'manual', BOARD_WORK, ['## Last commits (0)', '', 'Not read: this project is no git repository.'])
+    expect(w.processCalls).toEqual([])
+  })
+
+  test('with a repository at the home folder the base is the session root, and git is not asked for the commits of the home folder', SLOW, async ($, on) => {
+    const w = world(on)
+    w.root = `${HOME}/proj`
+    w.repoRoot = HOME
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(w.processCalls).toEqual([])
+    const written = w.writes.map((write) => write.path)
+    expect(written.length).toBe(1)
+    expect(written[0]!.startsWith(`${HOME}/proj/design/handoffs/`)).toBe(true)
+    expect(w.writes[0]!.text).toContain('\n## Last commits (0)\n\nNot read: this project is no git repository.\n')
+  })
+
+  test('a secret in a commit subject is not in the file: its label is', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    w.git = ran(0, `a1b2c3d\tfix: rotate the token ${GITHUB} of the bot\n9f8e7d6\tfix: the second\n`)
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    const files = handoffs(w)
+    expect(files.length).toBe(1)
+    expectHandoff(w, files[0]!, 'manual', NO_WORK, ['## Last commits (2)', '', '- a1b2c3d fix: rotate the token [REDACTED:github-token] of the bot', '- 9f8e7d6 fix: the second'])
+    for (const file of w.files.values()) expect(file).not.toContain(GITHUB)
+    for (const line of w.logs) expect(line).not.toContain(GITHUB)
+    expect(handoffLines(w)).toEqual([`handoffs: saved design/handoffs/${files[0]!.slice(DIR.length + 1)} before the compaction (trigger manual; TRDDs in work: 0; commits listed: 2; secret values masked: 1)`])
+  })
+})
+
+describe('handoffs: a save that failed', () => {
+  // What a refused write says: a path in the home folder, a secret, a second line, and more than the cap holds.
+  const REFUSAL = `EACCES: permission denied, open '${HOME}/proj/x.md' while ${GITHUB} was set\nsecond line ${'y'.repeat(600)}`
+
+  test("a person's own /compact whose handoff cannot be written is skipped, and the reason is masked, on one line and cut", SLOW, async ($, on) => {
+    const w = world(on)
+    board(w)
+    w.refuseWrite = (file) => (file.startsWith(`${DIR}/`) ? REFUSAL : undefined)
+    await start($)
+    const out = await compact($, 'manual')
+    // Skipped: Claude Code's own compaction was never reached.
+    expect(w.compactions).toEqual([])
+    expect(Object.keys(out)).toEqual(['skip'])
+    const head = 'Not compacted: the handoff of this compaction could not be saved ('
+    expect(out.skip.startsWith(head)).toBe(true)
+    expect(out.skip.endsWith(').')).toBe(true)
+    const reason = out.skip.slice(head.length, -2)
+    expect(reason).toContain("EACCES: permission denied, open '~/proj/x.md' while [REDACTED:github-token] was set second line yyyy")
+    expect(reason).not.toContain(GITHUB)
+    expect(reason).not.toContain(HOME)
+    expect(reason).not.toContain('\n')
+    expect(Array.from(reason).length <= 300).toBe(true)
+    expect(Array.from(reason).length > 250).toBe(true)
+    expect(handoffs(w)).toEqual([])
+  })
+
+  test('on every other trigger a handoff that cannot be written does not stop the compaction', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    board(w)
+    w.refuseWrite = (file) => (file.startsWith(`${DIR}/`) ? REFUSAL : undefined)
+    await start($)
+    let count = 3
+    for (const trigger of ['auto', 'plugin', 'precompute']) {
+      count += 1
+      expect(await compact($, trigger, count)).toEqual(ENGINE_ANSWER)
+    }
+    expect(w.compactions.map((seen) => seen.e.trigger)).toEqual(['auto', 'plugin', 'precompute'])
+    expect(handoffs(w)).toEqual([])
+    // With the debug log on, each failure is one masked line that says the compaction went on.
+    const lines = handoffLines(w)
+    expect(lines.length).toBe(3)
+    expect(lines[0]!.startsWith('handoffs: the handoff could not be saved, the compaction goes on (trigger auto): ')).toBe(true)
+    for (const line of lines) {
+      expect(line).not.toContain(GITHUB)
+      expect(line).not.toContain(HOME)
+    }
+  })
+
+  test("without a home folder a person's /compact is skipped and says why; nothing is written", SLOW, async ($, on) => {
+    const w = world(on)
+    board(w)
+    await start($)
+    w.env = {}
+    const out = await compact($, 'manual')
+    expect(out).toEqual({ skip: 'Not compacted: the handoff of this compaction could not be saved (neither HOME nor USERPROFILE is set, so the home folder cannot be told from a project folder).' })
+    expect(w.compactions).toEqual([])
+    expect(w.writes).toEqual([])
+  })
+
+  test('a session in the home folder has no project: no handoff, and the compaction is passed on, also a person\'s own', SLOW, async ($, on) => {
+    const w = world(on)
+    w.root = HOME
+    w.repoRoot = null
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(w.compactions.length).toBe(1)
+    expect(w.writes).toEqual([])
+    expect(w.listed).toEqual([])
+  })
+
+  test('a throw inside the hook passes the compaction on: the save switch cannot be read', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    board(w)
+    await start($)
+    w.refuseStoreGet = (key) => (key === keyFor(SAVE) ? `the store is locked by ${GITHUB}` : undefined)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(w.compactions.length).toBe(1)
+    expect(handoffs(w)).toEqual([])
+    const lines = handoffLines(w)
+    expect(lines.length).toBe(1)
+    expect(lines[0]!.startsWith('handoffs: the hook failed before it passed the compaction on, so it saved no handoff and the compaction goes on: ')).toBe(true)
+    expect(lines[0]).not.toContain(GITHUB)
+  })
+
+  test('a throw inside the hook passes the compaction on also when its failure line cannot be raised: no switch can be read', SLOW, async ($, on) => {
+    const w = world(on)
+    board(w)
+    await start($)
+    w.refuseStoreGet = () => 'the store cannot be read'
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(w.compactions.length).toBe(1)
+    expect(handoffs(w)).toEqual([])
+  })
+
+  test('a compaction that fails beneath the hook fails as it would without the mod: the handoff is saved, nothing is refused, and no failure of the hook is logged', SLOW, async ($, on) => {
+    // No stub of Claude Code's own compaction: nothing beneath the hook implements the event, so next(e) rejects and
+    // the hook failed after it had passed the compaction on.
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) }, false)
+    await start($)
+    let out: unknown
+    let failure = ''
+    try {
+      out = await compact($, 'auto', 4)
+    } catch (error) {
+      failure = String(error)
+    }
+    expect(out).toBe(undefined)
+    expect(failure).toContain('no implementation for session.compact')
+    const files = handoffs(w)
+    expect(files.length).toBe(1)
+    expect(handoffLines(w)).toEqual([`handoffs: saved design/handoffs/${files[0]!.slice(DIR.length + 1)} before the compaction (trigger auto; TRDDs in work: 0; commits listed: 2; secret values masked: 0)`])
+  })
+})
+
+// What Claude Code does with a refused automatic compaction was seen in a run (TRDD-XHHL29MP): it comes back at later
+// requests with more messages and another last handle. That next(e) resolves to a skip when something further down
+// refused is read in the generated types, not shown by a run; the engine stub below answers it.
+describe('handoffs: a compaction that was refused further down and comes back', () => {
+  const REFUSED = { skip: 'Refused by a mod further down the chain.' }
+  const createdLine = (text: string): string => /^created: ".*"$/m.exec(text)![0]
+  const updatedLine = (text: string): string => /^updated: ".*"$/m.exec(text)![0]
+
+  test('it is written into the same file at each dispatch, not into a new one; once it went through, the next compaction gets its own', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    board(w)
+    w.engineAnswer = REFUSED
+    await start($)
+    // Dispatch 1: saved, then refused further down. The refusal goes back to Claude Code as it came.
+    expect(await compact($, 'auto', 11)).toEqual(REFUSED)
+    expect(handoffs(w).length).toBe(1)
+    const file = handoffs(w)[0]!
+    expect(file).toMatch(nameOf(await key12(w.session, 11, 'h-11')))
+    expectHandoff(w, file, 'auto', BOARD_WORK, TWO_LISTED)
+    const first = w.files.get(file)!
+    // Dispatch 2, as the run showed it: later, more messages, another last handle. The board and the commits moved.
+    await w.clock.advance(2_000)
+    w.files.set(`${TASKS}/${CARD_TODO}`, card('AAAA1111', 'testing'))
+    w.git = ran(0, 'c0ffee1\tfeat: the third\n')
+    expect(await compact($, 'auto', 13)).toEqual(REFUSED)
+    expect(handoffs(w)).toEqual([file])
+    expect(saves(w)).toEqual([file, file])
+    const WORK_3 = ['## TRDDs in work (3)', '', `- TRDD-BBBB2222: design/tasks/${CARD_REVIEW}`, `- TRDD-AAAA1111: design/tasks/${CARD_TODO}`, `- TRDD-0AL0B4Z0: design/tasks/${CARD_DEV}`]
+    const ONE_LISTED = ['## Last commits (1)', '', '- c0ffee1 feat: the third']
+    expectHandoff(w, file, 'auto', WORK_3, ONE_LISTED, true)
+    // The file keeps the moment it was first written, and says when it was written again.
+    const second = w.files.get(file)!
+    expect(createdLine(second)).toBe(createdLine(first))
+    expect(updatedLine(second).slice('updated: '.length)).not.toBe(createdLine(first).slice('created: '.length))
+    // It was complete on the disk when the compaction was reached the second time.
+    expect(w.compactions[1]!.complete).toEqual([file])
+    // Dispatch 3 goes through. It is still that pending compaction, so still that file.
+    w.engineAnswer = ENGINE_ANSWER
+    await w.clock.advance(2_000)
+    expect(await compact($, 'manual', 14)).toEqual(ENGINE_ANSWER)
+    expect(handoffs(w)).toEqual([file])
+    expect(saves(w)).toEqual([file, file, file])
+    expectHandoff(w, file, 'manual', WORK_3, ONE_LISTED, true)
+    // The same compaction dispatched once more. The name of its file holds the key of dispatch 1, so only what the
+    // session saved last finds it; nothing is written.
+    expect(await compact($, 'auto', 14)).toEqual(ENGINE_ANSWER)
+    expect(saves(w)).toEqual([file, file, file])
+    // That compaction went through, so the next dispatch is another compaction and gets a file of its own.
+    await w.clock.advance(2_000)
+    expect(await compact($, 'auto', 8)).toEqual(ENGINE_ANSWER)
+    const files = handoffs(w)
+    expect(files.length).toBe(2)
+    expect(files[1]).toMatch(nameOf(await key12(w.session, 8, 'h-8')))
+    expectHandoff(w, files[1]!, 'auto', WORK_3, ONE_LISTED)
+    const rel = (path: string): string => `design/handoffs/${path.slice(DIR.length + 1)}`
+    expect(handoffLines(w)).toEqual([
+      `handoffs: saved ${rel(file)} before the compaction (trigger auto; TRDDs in work: 2; commits listed: 2; secret values masked: 0)`,
+      `handoffs: updated ${rel(file)} before the compaction (trigger auto; TRDDs in work: 3; commits listed: 1; secret values masked: 0)`,
+      `handoffs: updated ${rel(file)} before the compaction (trigger manual; TRDDs in work: 3; commits listed: 1; secret values masked: 0)`,
+      `handoffs: ${rel(file)} already holds the handoff of this compaction (trigger auto); nothing written`,
+      `handoffs: saved ${rel(files[1]!)} before the compaction (trigger auto; TRDDs in work: 3; commits listed: 1; secret values masked: 0)`,
+    ])
+  })
+
+  test('a refused precompute is pending like any other; one that went through is not, and the compaction after it gets its own file', SLOW, async ($, on) => {
+    const w = world(on)
+    w.engineAnswer = REFUSED
+    await start($)
+    expect(await compact($, 'precompute', 6)).toEqual(REFUSED)
+    await w.clock.advance(2_000)
+    w.engineAnswer = ENGINE_ANSWER
+    expect(await compact($, 'precompute', 8)).toEqual(ENGINE_ANSWER)
+    expect(handoffs(w).length).toBe(1)
+    expect(saves(w).length).toBe(2)
+    await w.clock.advance(2_000)
+    expect(await compact($, 'auto', 10)).toEqual(ENGINE_ANSWER)
+    const files = handoffs(w)
+    expect(files.length).toBe(2)
+    expect(files[1]).toMatch(nameOf(await key12(w.session, 10, 'h-10')))
+  })
+
+  test('a compaction whose handoff already existed and that is then refused is pending too', SLOW, async ($, on) => {
+    const w = world(on)
+    await start($)
+    expect(await compact($, 'precompute', 6)).toEqual(ENGINE_ANSWER)
+    const file = handoffs(w)[0]!
+    // The same compaction again: its handoff is on the disk, nothing is written. This time it is refused.
+    w.engineAnswer = REFUSED
+    expect(await compact($, 'auto', 6)).toEqual(REFUSED)
+    expect(saves(w)).toEqual([file])
+    // It comes back with more messages: the same file.
+    await w.clock.advance(2_000)
+    w.engineAnswer = ENGINE_ANSWER
+    expect(await compact($, 'auto', 8)).toEqual(ENGINE_ANSWER)
+    expect(handoffs(w)).toEqual([file])
+    expect(saves(w)).toEqual([file, file])
+    expect(updatedLine(w.files.get(file)!)).toMatch(/^updated: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}"$/)
+  })
+
+  test("what happens to a subagent's compaction changes nothing in what the session saved last", SLOW, async ($, on) => {
+    const w = world(on)
+    await start($)
+    expect(await compact($, 'auto', 4)).toEqual(ENGINE_ANSWER)
+    // A subagent's compaction is refused: the session's own, which went through, is not pending for that.
+    w.engineAnswer = REFUSED
+    expect(await compact($, 'auto', 6, { agentId: 'agent-7' })).toEqual(REFUSED)
+    await w.clock.advance(2_000)
+    expect(await compact($, 'auto', 8)).toEqual(REFUSED)
+    expect(handoffs(w).length).toBe(2)
+    // The session's own is now pending, and a subagent's compaction that goes through does not end that.
+    w.engineAnswer = ENGINE_ANSWER
+    expect(await compact($, 'auto', 3, { agentId: 'agent-7' })).toEqual(ENGINE_ANSWER)
+    await w.clock.advance(2_000)
+    expect(await compact($, 'auto', 10)).toEqual(ENGINE_ANSWER)
+    expect(handoffs(w).length).toBe(2)
+    expect(saves(w).length).toBe(3)
+  })
+
+  test('a pending handoff that is gone from the disk is not written again: the dispatch gets a file of its own', SLOW, async ($, on) => {
+    const w = world(on)
+    w.engineAnswer = REFUSED
+    await start($)
+    expect(await compact($, 'auto', 5)).toEqual(REFUSED)
+    const gone = handoffs(w)[0]!
+    w.files.delete(gone)
+    await w.clock.advance(2_000)
+    w.engineAnswer = ENGINE_ANSWER
+    expect(await compact($, 'auto', 7)).toEqual(ENGINE_ANSWER)
+    const files = handoffs(w)
+    expect(files.length).toBe(1)
+    expect(files[0]).toMatch(nameOf(await key12(w.session, 7, 'h-7')))
+    expect(files[0]).not.toBe(gone)
+    expect(w.files.get(files[0]!)).not.toContain('\nupdated: ')
+    expect(w.compactions[1]!.complete).toEqual(files)
+  })
+})
+
+describe('handoffs: the debug log', () => {
+  test('with handoffs.debug-log on a saved handoff raises one masked line, to the debug output and to the file of the mod', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    board(w)
+    await start($)
+    await compact($, 'manual')
+    const files = handoffs(w)
+    const line = `handoffs: saved design/handoffs/${files[0]!.slice(DIR.length + 1)} before the compaction (trigger manual; TRDDs in work: 2; commits listed: 2; secret values masked: 0)`
+    expect(handoffLines(w)).toEqual([line])
+    expect(w.logSinks[w.logs.indexOf(line)]).toBe('debug')
+    await until(w, 'the debug file was written', () => w.files.has(LOG))
+    expect(w.files.get(LOG)!.replace(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z /, '')).toBe(`handoffs ${line}\n`)
+    expect(dataWrites(w)).toEqual([LOG])
+  })
+
+  test('with handoffs.debug-log off, its default, no line is raised and no file is written, whatever happened', SLOW, async ($, on) => {
+    const w = world(on)
+    board(w)
+    w.git = { deny: 'git: command not found' }
+    await start($)
+    await compact($, 'manual')
+    await compact($, 'auto', 4, { agentId: 'agent-7' })
+    w.refuseWrite = (file) => (file.startsWith(`${DIR}/`) ? 'the disk is full' : undefined)
+    await compact($, 'auto', 6)
+    for (let i = 0; i < 20; i++) await w.clock.settle()
+    expect(handoffLines(w)).toEqual([])
+    expect(dataWrites(w)).toEqual([])
+  })
+})
+
+describe('handoffs: the bounded reading of the tasks folder', () => {
+  /** `count` TRDD files, each in dev, numbered so that a higher number is a newer name. */
+  function manyCards(w: World, count: number): string[] {
+    const names: string[] = []
+    for (let i = 1; i <= count; i++) {
+      const name = `TRDD-2026${String(1000 + i)}_000000+0100-${String(i).padStart(8, '0')}-card.md`
+      names.push(name)
+      w.files.set(`${TASKS}/${name}`, card(String(i).padStart(8, '0'), 'dev'))
+    }
+    return names
+  }
+
+  test('no read starts once the time cap has passed: the newest files are read, and the handoff says its list is partial', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    const names = manyCards(w, 10)
+    // Each read takes 600 ms of the engine's clock: reads start at 0, 600, 1200 and 1800 ms, and none after 2000.
+    w.readCostMs = 600
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(w.reads.filter((read) => read.path.startsWith(`${TASKS}/`)).map((read) => read.path)).toEqual([names[9], names[8], names[7], names[6]].map((name) => `${TASKS}/${name}`))
+    const files = handoffs(w)
+    expect(files.length).toBe(1)
+    expectHandoff(
+      w,
+      files[0]!,
+      'manual',
+      [
+        '## TRDDs in work (4)',
+        '',
+        ...[names[6], names[7], names[8], names[9]].map((name) => `- TRDD-${name!.slice(26, 34)}: design/tasks/${name}`),
+        '',
+        'This list is partial: 6 TRDD files of design/tasks were not read (at most 500 files, 2000 ms and the first 4096 bytes of each are read), so a TRDD in work can be missing from it.',
+      ],
+      TWO_LISTED,
+    )
+    expect(handoffLines(w)).toEqual([`handoffs: saved design/handoffs/${files[0]!.slice(DIR.length + 1)} before the compaction (trigger manual; TRDDs in work: 4; TRDD files not read: 6; commits listed: 2; secret values masked: 0)`])
+  })
+
+  test('at most 500 files are read, the newest: the one left out is counted, and the handoff says its list is partial', SLOW, async ($, on) => {
+    const w = world(on)
+    const names = manyCards(w, 501)
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    const read = w.reads.filter((entry) => entry.path.startsWith(`${TASKS}/`)).map((entry) => entry.path)
+    expect(read.length).toBe(500)
+    expect(read[0]).toBe(`${TASKS}/${names[500]}`)
+    expect(read.includes(`${TASKS}/${names[0]}`)).toBe(false)
+    const text = w.files.get(handoffs(w)[0]!)!
+    expect(text).toContain('## TRDDs in work (500)')
+    expect(text).toContain('\nThis list is partial: 1 TRDD file of design/tasks was not read (at most 500 files, 2000 ms and the first 4096 bytes of each are read), so a TRDD in work can be missing from it.\n')
+    expect(text).not.toContain(`design/tasks/${names[0]}`)
+  })
+
+  test('a frontmatter longer than the head that is read is counted as not read, never as not in work', SLOW, async ($, on) => {
+    const w = world(on)
+    const name = 'TRDD-20261118_000000+0100-LONG0001-a-long-head.md'
+    w.files.set(`${TASKS}/${name}`, ['---', 'trdd-id: LONG0001', `title: ${'t'.repeat(5000)}`, 'column: dev', '---', '', 'body', ''].join('\n'))
+    w.files.set(`${TASKS}/${CARD_TODO}`, card('AAAA1111', 'todo'))
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    const files = handoffs(w)
+    expectHandoff(
+      w,
+      files[0]!,
+      'manual',
+      [
+        '## TRDDs in work (0)',
+        '',
+        'No TRDD in a work column (verify_assumptions, plan, dispatch, dev, testing, ai_review, human_review) is among the files of design/tasks that were read.',
+        '',
+        'This list is partial: 1 TRDD file of design/tasks was not read (at most 500 files, 2000 ms and the first 4096 bytes of each are read), so a TRDD in work can be missing from it.',
+      ],
+      TWO_LISTED,
+    )
+  })
+
+  test('a folder of 200 TRDD files is read whole within the caps', SLOW, async ($, on) => {
+    const w = world(on)
+    manyCards(w, 200)
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(w.reads.filter((read) => read.path.startsWith(`${TASKS}/`)).length).toBe(200)
+    const text = w.files.get(handoffs(w)[0]!)!
+    expect(text).toContain('## TRDDs in work (200)')
+    expect(text).not.toContain('This list is partial')
+    expect(handoffs(w).length).toBe(1)
+  })
+})

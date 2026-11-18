@@ -3,10 +3,12 @@
 // cannot keep the others from starting. The debug-log start runs first, so every line
 // after it is masked with this session's home folder (TRDD-RWD5PW76); the switches
 // start runs next, so every mod after it reads migrated switches (TRDD-5IK59SQ2);
-// requirements-drafts, the one mod of this plugin, starts last (port card TRDD-SODNXZNY).
+// requirements-drafts starts last (port card TRDD-SODNXZNY). The handoffs mod (TRDD-0AL0B4Z0) starts nothing: it only
+// registers its session.compact hook and its switches, below.
 import type { Register } from 'claude-code'
 
 import { logEvent, maskedLog, startDebugLog } from './debug-log/register'
+import { registerHandoffs } from './handoffs/register'
 import { observeSentMessage, registerRequirementsDrafts, sentMessageFailed, startRequirementsDrafts } from './requirements-drafts/register'
 import { registerSwitches, startSwitches } from './switches/register'
 
@@ -34,6 +36,9 @@ export const register: Register = (on) => {
   })
   registerSwitches(on)
   registerRequirementsDrafts(on)
+  // handoffs (TRDD-0AL0B4Z0): one session.compact hook that saves a handoff before a compaction. It registers no
+  // command and no tool, so it has no step in the session.start hook above; its two switches are defined here.
+  registerHandoffs(on)
 
   // The observer of a sent message, in this module's one prompt.submit hook: the engine refuses a module with two plain
   // hooks on one event, so a mod added later that observes it joins this hook, in a try of its own. The hook passes the
