@@ -4,7 +4,7 @@ title: A memory page was hand-made outside the memgrep verbs on a brief of the m
 column: backburner
 status: tasked
 created: 2026-11-18T12:26:21+0100
-updated: 2026-11-18T12:26:21+0100
+updated: 2026-11-18T12:37:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,8 @@ Done by the main session on 2026-11-18. To keep the lesson of TRDD-QUU3UU8Y, the
 Result on disk: one page that `memgrep validate` accepts and `memgrep lint` rejects with four errors (no `ocd`, no `lmd`, no notes section, a description with too few phrases) and one warning (a one-sided link), plus one hand-added line in `MEMORY.md`. A first repair by a worker stopped at its second step (the page description had 8 phrases where 15 are the minimum) and changed nothing but a backup copy under `docs_dev/memory-retired/`.
 
 Two more things seen on the way: a later `memgrep update-mem-topic` on the malformed page reported success, so a verb accepted a page no verb had made; and the worker of the first repair wrote one stray empty file under `/tmp` by a mistaken redirect and removed it.
+TASK 1 DONE on 2026-11-18, in two runs of prepared scripts, every write by a memgrep verb; the two logs of these runs were read whole by the main session (`reports_dev/cheap-worker/memory-grep-note2.log`, `memory-grep-note3.log`; the log of the first repair, the one that stopped, is `reports_dev/lean-worker/memory-grep-note.log` and was read whole before). Run 1: the backup compared equal, `delete-mem-topic --force` moved the hand-made page into the trashcan folder of the memory folder (the log prints the restore command), `new-mem-topic` wrote the page under the same name with 16 description phrases, and `new-mem-atom` refused a `--desc` of 208 characters (the cap is 200). Run 2: `new-mem-atom` with a `--desc` of 192 characters wrote one atom; `memgrep validate` printed NONE (exit 0); `memgrep lint` printed "1 finding(s), none at or above ERROR" (exit 0). The one finding is INFO `atom-oversized`: the atom body has 1778 characters where 1500 is the budget; it was written anyway, by the tool's own warning, and is left to be split. A recall by the symptom "grep -r returns 0 hits although the text is there" returns the page and the atom (run by the main session, exit 0). The line in `MEMORY.md` that was added by hand still points at the page, since the name is the same; tasks 2 and 3 are open. Seen on the way: the page name still says "skips gitignored folders", which is narrower than what the atom states (ignore files at or below the search root are applied); the name was kept so that the index line stays valid.
+CHECKED after the rebuild, by commands of the main session on 2026-11-18: the description of the new page has 16 phrases (counted by splitting on the separator); the hand-made page is in the trashcan folder as one file of 1972 bytes that compares equal to the backup copy under `docs_dev/memory-retired/`; two recalls worded differently from the description find the page ("search found nothing in an ignored folder" puts it first; "ripgrep says no matches but the file has the word" puts it second, below the page about issues and TRDDs, which has nothing to do with the question). The first recall reported before these used the opening phrase of the description itself and showed only that the index works.
 
 ## Task
 
@@ -35,7 +37,7 @@ Two more things seen on the way: a later `memgrep update-mem-topic` on the malfo
 
 ## Acceptance
 
-- [ ] The page passes `memgrep lint` with no ERROR line, shown by the saved output.
+- [x] The page passes `memgrep lint` with no ERROR line, shown by the saved output.
 - [ ] The rule is in the common rules for workers.
 - [ ] The question about `MEMORY.md` is answered, or is with the USER.
 

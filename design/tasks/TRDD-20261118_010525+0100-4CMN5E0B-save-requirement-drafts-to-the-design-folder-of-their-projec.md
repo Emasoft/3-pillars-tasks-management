@@ -4,7 +4,7 @@ title: Save requirement drafts to the design folder of their project
 column: human_review
 status: tasked
 created: 2026-11-18T01:05:25+0100
-updated: 2026-11-18T12:26:53+0100
+updated: 2026-11-18T12:35:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -37,6 +37,7 @@ INCREMENT 5, THE CLOSING (2026-11-18). DIFFERENCES FROM THE PORT (commit 0d8bcc0
 CORRECTION of the commit message of c056133: its words "each new text was found once in its file" hold across two checks, not one: the seven texts of the first correction were counted before the second correction ran, the two texts of the second after it.
 BOX 4, the search redone on 2026-11-18 because the grep of this shell applies ignore files (TRDD-QUU3UU8Y): no `.gitignore` under `hooks/`, the same 14 files by both greps, and the 12 code files outside the tests, handoffs and converter folders searched by path with `/usr/bin/grep` show no process call (9 lines, all regular-expression `.exec(` calls). The box stands; the details are on TRDD-QUU3UU8Y.
 BOX 4, wording corrected: it rests on the coverage check (the function grep and `/usr/bin/grep` give the same 14 files over `hooks/`, which holds no `.gitignore`) together with the first search; the redo by path used a narrower spelling list and is an addition, not the ground.
+BOX 6, progress on 2026-11-18: a type-check of `hooks/` with the types written by Claude Code 2.1.327 now runs on a staged copy (TRDD-7GHP3BID has the route and its limits). The hooks folder exported from commit 5f3bbc4 passes with 0 errors, 21 of 21 files checked by tsc 7.0.2; that folder holds the drafts mod of this TRDD as committed. The box stays open until the command is tracked (TRDD-7GHP3BID).
 
 ## Task
 
