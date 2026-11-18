@@ -4,7 +4,7 @@ title: kanbangrep the fourth 3-pillars tool for kanban queries and a live kanban
 column: backburner
 status: tasked
 created: 2026-11-05T03:36:20+0100
-updated: 2026-11-18T01:50:14+0100
+updated: 2026-11-18T17:14:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -44,3 +44,7 @@ The user-wide rule governance-trdd-kanban.md says "No kanban CLI, board=trddgrep
 
 - The plan copy committed in c512ee2 is a read-only snapshot. Once P06 creates the plan cards, the cards are canonical, and each names this card in its body. Inventory refinements go onto the cards with trddgrep. Extra tool-usability cards are filed after P06, outside its count gate.
 - 2026-11-18: step P02 of plan rev 3 (section 9: build the presence-parity fixture, then send the janitor its SHA and digest) is CANCELLED with its two cards TRDD-MATJV4UL and TRDD-RM8LFBHI. TRDD-QOTJU5XU removed the presence gate that the fixture tested (commit 29a7301) and then the fixture itself (commit 487afe9). Checked on 2026-11-18: one line of the plan file names P02 (its own entry) and no other card names it as a prerequisite. The plan file was not edited.
+
+## Decisions of 2026-11-18
+
+Rulings of the main session, reversible, the owner may change them. (1) ORDER: P09 (TRDD-6B56F0OZ, blocked on the USER's B8) holds, by its own STATE block, the E17 Node-side cards and the end-to-end check of section 11, not the Rust crate; so the crate work starts while P09 waits. K94 (TRDD-8ZVBIW66) is first, and it now waits for TRDD-N5LFRS19 (the oracle must import the code trddgrep runs, not a copy). K01 waits for K94 as its npt says. (2) P05 (TRDD-F9FGTKMK) is met: the plan is tracked since c512ee2 and the tool inventory exists under `reports_dev/3pillars-tools/`. P04 (TRDD-6ZKGLRQ5) is met: TRDD-V77D8U7G sits in `refused` since 2026-11-05 with the owner's verbatim reason of 2026-11-04. (3) P01 (TRDD-BXID5RVP): the eight decisions of revision 2's Phase 0 were not found in `design/specs`, `reports_dev/kanbangrep`, `reports_dev/3pillars-tools`, `docs_dev`, nor in `~/.claude/plans` (only files modified 2026-11-04 to 11-06 were searched; that folder holds revision 3 only). Four session transcripts of this project contain the words "eight decisions" and were not mined yet; P01 stays open until they are. (4) SCOPE under the owner's self-contained order of 2026-11-10: no kanbangrep card serves the janitor as such. K129 (TRDD-APYLCZR9) is read as keeping the porcelain row compatible with its own frozen contract, without naming any consumer. K130 (TRDD-H5GGQD0D, "Report health for the janitor") contradicts the order as written and is not worked before the USER rules on it. P08 step 4 (reply to the janitor) fell with P08, which is archived.

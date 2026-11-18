@@ -1,0 +1,40 @@
+---
+trdd-id: N5LFRS19
+title: Move the card reader blocker graph and next feeder of trddgrep into src lib so the K94 oracle can import them
+column: todo
+status: tasked
+created: 2026-11-18T17:12:12+0100
+updated: 2026-11-18T17:14:39+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: refactor
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-18T17:12:12+0100
+---
+
+# Move the card reader blocker graph and next feeder of trddgrep into src lib so the K94 oracle can import them
+
+## Issue
+K94 of the kanbangrep plan (TRDD-8ZVBIW66) asks for an oracle that "reads cards through the dist modules and writes nothing". Its worker stopped after step 1 (report `reports_dev/kanbangrep/20261118_170410+0100-K94-oracle.md`, read whole by the main session): `dist/trddgrep.mjs` exports nothing and importing it runs the CLI; the typed card fields (`cardFieldsFrom`, `walkCards`), the open blockers (`outside`, `cardOf`, `done`, `blockers`, `openBlockers`) and the feeder of `next` are script-local in `src/scripts/trddgrep.mjs` (lines 647-700 and 880-920 read by the main session); `src/lib` cannot be imported by plain Node (extensionless imports, `ERR_MODULE_NOT_FOUND`, run by the worker). Of the three options in the report, B is chosen (main session, after the advisor): with A or C the oracle would hold a copy of about 60 lines, so K96-K98 "equal to the oracle" would compare the Rust tool to that copy and prove nothing about trddgrep. The cut is clean: the pieces to move only read (`listTrddFiles`, `parseTrddFile`, `findTrddInSibling`); they depend on the module globals `designDir`, `byId`, `vanished` and `outsideCache`, and none of them sits on the registry write (startup hook, lines 607-620) or on the index and its `.gitignore` (`tryIndex`, `loadGraph`, lines 830-856).
+## Task
+(0) Remove the dead code of `src/scripts/trddgrep.mjs` first, as its own commit, before the move (user rule for a refactor of a file over 300 lines). (1) Move those pieces into one module of `src/lib/pillar/` as functions that take the design dir and the card list as parameters; the CLI imports them; `tryIndex`, `loadGraph` and the registry hook keep their behaviour. A pure move: no change of output. (2) Add a library entry to the build that `scripts/kanbangrep-oracle.mjs` can import; update what enumerates `dist/` (`scripts/check-dist.mjs`, the bundle tests); re-run the import walk of TRDD-6B56F0OZ and record there what the fourth bundle changes. (3) Proof of the move: the `dist/trddgrep.mjs` of HEAD before the change against the new build, on a copy of `design/` with a temporary HOME, Node pinned by path and `--no-index`, for every verb that uses the moved code; anything short of byte-identical rejects the move.
+## Acceptance
+- [ ] The dead code of `src/scripts/trddgrep.mjs` is removed in its own commit, and the single test files that run the CLI still pass.
+- [ ] The card reader, blocker graph and next feeder live in one module of `src/lib/pillar/`, the CLI imports them, and the outputs of every verb that uses them are byte-identical before and after, on a copy of `design/` with `--no-index`.
+- [ ] A library bundle under `dist/` exposes them, importing it runs no CLI and writes nothing, and `scripts/check-dist.mjs` and the bundle tests know it.
+- [ ] The effect of the fourth bundle on the import walk of TRDD-6B56F0OZ is recorded there.
+
+## Approval log
+
+- 2026-11-18T17:12:12+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Checks behind the cut, read by the main session (2026-11-18)
+
+The sentence "The cut is clean" in the Issue section was written after reading only `src/scripts/trddgrep.mjs` lines 640-700 and 855-925; it was checked afterwards, the same day, by reading: `listTrddFiles`, `parseTrddFile`, `findTrdd`, `findTrddAcrossRoots` and `findTrddInSibling` (`src/lib/trdd-store.ts` 179-240 and 324-349) call only `listDocuments`, `readDocument` (`src/lib/pillar/store.ts` 149 and 176), `projectDesignDirForLocal` (`src/lib/pillar/kinds.ts` 447) and each other; `store.ts` and `kinds.ts` hold no write call at all (grep for writeFileSync, renameSync, mkdirSync, appendFileSync, rmSync, unlinkSync, atomicWriteSync); the write calls of `trdd-store.ts` (lines 651-1052) sit in `editTrdd`, the move and rename helpers and `editAt`, which none of the readers calls; the `next` feeder (`trddgrep.mjs` 1156-1180) only maps cards for `readyQueueFrom` (`src/lib/trdd-doctor.ts` 1802-1842), whose body holds no `fs` or write call. NOT read: the body of `tryIndex` (830-854), which stays in the CLI unchanged; the bodies of `listDocuments` and `readDocument` beyond the grep. The plan rows that the reading tool elided (errors 6-23, assumptions A12-A32) were covered only by a search of the whole plan for "oracle", "in-process" and "dist" (8 hits, each line read): none says more about what "dist modules" means.
