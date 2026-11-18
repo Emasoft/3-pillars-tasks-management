@@ -4,7 +4,7 @@ title: Clear the 27 baseline type errors
 column: blocked
 status: tasked
 created: 2026-11-09T23:15:05+0100
-updated: 2026-11-10T15:51:27+0100
+updated: 2026-11-18T18:39:32+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -72,3 +72,7 @@ Template: T-FEAT (plan rev 3, section 8)
 **Two execution notes for whoever does it.** The baseline file must be emptied to ZERO BYTES, not given a comment line: `scripts/typecheck.mjs:31` splits on newlines and filters only blank lines, so a comment becomes a baseline entry that never matched an error and is reported `resolved (remove from baseline)` on every run. And emptying the file before deleting the set turns the gate red — "27 NEW error(s)", exit 1 — so both edits land in one commit.
 
 **Shipped bundles are unaffected.** An esbuild probe over the real build options (the one `tests/bundle-no-aimaestro-stack.test.mjs` runs) lists none of the 28 in any of the three input graphs that exist today, so the deletion cannot change a byte of those three bundles — it is not a claim about a fourth entry point added later.
+
+## Import walk after the fourth bundle (2026-11-18)
+
+TRDD-N5LFRS19 step 2 (commit b5daea3) added a fourth bundle, `dist/card-graph.mjs`, entry `src/lib/pillar/card-graph.ts`, built through `libraryBuildOptions` of `scripts/build-options.mjs`. Run by the main session the same day: an esbuild input walk over the shared options (metafile inputs, `write: false`) gives 16 inputs under `src/` for the library bundle and 41 for the three CLI bundles together, and every one of the 16 is among the 41. So the fourth bundle reaches no file the CLI bundles do not, and the dead set of this card is not changed by it; the sentence "for the three bundles that exist now" above holds for four. Not done: the dead set itself was not recomputed (41 is not the 39 of 2026-11-10, because files were added since, `card-graph.ts` among them); re-run the walk before any deletion, as this card says.

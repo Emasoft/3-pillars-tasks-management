@@ -1,10 +1,10 @@
 ---
 trdd-id: N5LFRS19
 title: Move the card reader blocker graph and next feeder of trddgrep into src lib so the K94 oracle can import them
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T17:12:12+0100
-updated: 2026-11-18T18:24:53+0100
+updated: 2026-11-18T18:39:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -28,12 +28,13 @@ K94 of the kanbangrep plan (TRDD-8ZVBIW66) asks for an oracle that "reads cards 
 ## Acceptance
 - [x] The dead code of `src/scripts/trddgrep.mjs` is looked for and, if any is found, removed in its own commit, and the single test files that run the CLI still pass (step 0 found none; see "Step 0 result").
 - [x] The card reader, blocker graph and next feeder live in one module of `src/lib/pillar/`, the CLI imports them, and the outputs of every verb that uses them are byte-identical before and after, on a copy of `design/` with `--no-index`.
-- [ ] A library bundle under `dist/` exposes them, importing it runs no CLI and writes nothing, and `scripts/check-dist.mjs` and the bundle tests know it.
-- [ ] The effect of the fourth bundle on the import walk of TRDD-6B56F0OZ is recorded there.
+- [x] A library bundle under `dist/` exposes them, importing it runs no CLI and writes nothing, and `scripts/check-dist.mjs` and the bundle tests know it.
+- [x] The effect of the fourth bundle on the import walk of TRDD-6B56F0OZ is recorded there.
 
 ## Approval log
 
 - 2026-11-18T17:12:12+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T18:39:35+0100 — COMPLETE by main-agent@3-pillars-tasks-management. its four boxes are met; step 1 in dc67a84 and step 2 in b5daea3, each read by the main session.
 
 ## Checks behind the cut, read by the main session (2026-11-18)
 
@@ -54,3 +55,8 @@ Findings of the worker: the unused import of `parseDecisionBlocker` and the colo
 
 Commit dc67a84 (sonnet-worker; report `reports_dev/sonnet-worker/20261118_181559+0100-N5LFRS19-step1.md`). New module `src/lib/pillar/card-graph.ts`: `cardFieldsFrom`, `walkCards(designDir, vanished)`, `cardGraph(designDir, byId)` returning `outside`, `cardOf`, `done`, `blockers`, `openBlockers`, and `readyQueueInput(cards)`; the CLI calls `cardGraph` once at top level, so the sibling cache keeps its one-per-run lifetime; `byId` is now a const Map filled with `set()` (last id wins, as before); `reportVanished` stays in the CLI. SEEN in runs: the parity harness (sha256 3a5b0b95…, unchanged) gave 23 of 23 calls the same on a copy with `--no-index` (board, porcelain, column, next, roots, why, unblocks and show of five ids, search, lint, validate), snapshot unchanged; `dist/prrdgrep.mjs` and `dist/specgrep.mjs` hashes unchanged; the six step-0 test files pass; typecheck 27, the baseline. An index-backed hand run matched too, except its porcelain call, which passed its flags as one argument in both runs and proves nothing for that case. READ by the main session: the module whole and the CLI diff; no removed name is still used. For step 2: the module only calls read functions, but its import of `../trdd-store` reaches write code in the import graph (`trdd-store.ts` imports `./pillar/edit`), so the library bundle of box 3 must show that importing it writes nothing, or split the read functions out of `trdd-store.ts` first.
 CORRECTION (same day): "SEEN in runs" above is true only for the parity log, the bundle hashes and the index-backed hand run, which the main session read. The six step-0 test files passing and the type-check at 27 are reported by the worker, not rerun by the main session. Box 2's "every verb that uses them": the main session mapped every use of `outside`, `cardOf`, `done`, `blockers`, `openBlockers`, `rootsOf` and `printChain` in `src/scripts/trddgrep.mjs` at dc67a84 to the cases why, unblocks, roots, next, show and board; no write verb, lint or validate uses them, and all six are among the 23 parity calls. The import-graph concern for step 2 is its own TRDD, minted in batch 20261118aj (title "the card graph module reaches write code through its import of trdd-store").
+The TRDD minted for the import-graph concern is TRDD-P983VJ59. The logs of spec 115 and of mint batch 20261118aj, called "read whole" in commit a38f51e, had their validate rows checked by a key diff (severity, rule, id) only; their messages were not read.
+
+## Step 2 result (2026-11-18)
+
+Commit b5daea3 (sonnet-workers; reports `reports_dev/sonnet-worker/20261118_183159+0100-N5LFRS19-step2.md` and `reports_dev/sonnet-worker/20261118_183620+0100-N5LFRS19-step2b.md`, both read whole by the main session, with the whole diff and the new test file). `dist/card-graph.mjs` exports `cardFieldsFrom`, `walkCards`, `cardGraph`, `readyQueueInput`; it is built by a second esbuild call through `library` and `libraryBuildOptions` of `scripts/build-options.mjs` (a fourth entry would move the CLI outputs to `dist/scripts/`), and `scripts/build.mjs`, `scripts/check-dist.mjs` and `tests/bundle-no-aimaestro-stack.test.mjs` use that one definition. Reported by the workers, not rerun by the main session: build and check-dist exit 0 with 4 bundles; the three CLI bundles byte-identical to step 1, so the parity harness was not rerun; the bundle holds none of the write names (tree shaking drops them, though the module's import graph reaches `trdd-store.ts` and `pillar/edit.ts`); importing it and calling the readers on a copy of `design/` changed no file; the new `tests/card-graph-bundle-read-only.test.mjs` passes and fails on three mutated copies; bundle-no-aimaestro-stack and priority-order pass; typecheck at the 27 baseline errors with the same error list. Known gap of the guard (TRDD-P983VJ59): a write with a built-up name to a path outside the sandbox passes both tests. Box 4: recorded on TRDD-6B56F0OZ (the library bundle reaches no src file the CLI bundles do not; walk run by the main session). Task point (3) is the parity proof of step 1 (bundle of HEAD before the change against the new build, copy of `design/`, temporary HOME, Node by path, `--no-index`, 23 calls of every verb that uses the moved code).
