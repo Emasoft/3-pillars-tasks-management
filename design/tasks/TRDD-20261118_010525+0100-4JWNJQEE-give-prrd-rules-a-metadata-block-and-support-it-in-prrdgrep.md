@@ -1,10 +1,10 @@
 ---
 trdd-id: 4JWNJQEE
 title: Give PRRD rules a metadata block and support it in prrdgrep
-column: design
+column: dev
 status: tasked
 created: 2026-11-18T01:05:25+0100
-updated: 2026-11-18T01:57:38+0100
+updated: 2026-11-18T02:25:38+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -30,7 +30,7 @@ derived-kind: npt
 
 Derived card of TRDD-N1WOZXB3 (step 3 of its plan). It has no derived cards of its own: further work found here becomes a sibling card under TRDD-N1WOZXB3.
 
-Nothing is built yet. UNBLOCKED on 2026-11-18: the USER decided the rule id format and the datetime (quoted below under "Decided by the USER, and what still waits", and in the STATE block of TRDD-N1WOZXB3). The design is in the section "Design (2026-11-18)" at the end of this card. NEXT ACTION: build it, starting with the one test named there as the first action. Three points of the design wait for the USER (D1, D2, D5 below); each has a default that the build follows until the USER answers, and the default of D2 loosens nothing. HARD GATE of the build: the first-action test is run and its result read before `ruleTextOf` or the gate is touched.
+IN BUILD since 2026-11-18, in four increments: A, the parser, lint and the edit guard (dispatched to a worker); B, the store record and `show`; C, the `set` verb; D, the rule texts and `add`. The first-action test is done; its result is the last line of the section "Design (2026-11-18)". UNBLOCKED on 2026-11-18: the USER decided the rule id format and the datetime (quoted below under "Decided by the USER, and what still waits", and in the STATE block of TRDD-N1WOZXB3). The design is in the section "Design (2026-11-18)" at the end of this card. NEXT ACTION: read the report of increment A, check it against this design, commit source, test file and dist/ together, then dispatch increment B. Three points of the design wait for the USER (D1, D2, D5 below); each has a default that the build follows until the USER answers, and the default of D2 loosens nothing. HARD GATE of the build: the first-action test is run and its result read before `ruleTextOf` or the gate is touched.
 
 ## Task
 
@@ -80,3 +80,4 @@ USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "add an additional metad
 * TEST CASES to cover: a rule with a block and a rule without one both lint clean; `show` prints the entries; `edit` of a block value alone at the same version lands; `edit` of text and block at the same version is still refused; `edit` that adds a block to a rule lands; `edit` that writes a malformed tail is refused and the file stays byte-identical; lint reports a duplicate key, a bad date, a bad boolean; an unknown key survives a `set` of another key; `set` changes only the block (id, version and text byte-identical); `set` creates a block, and a second `set` of the same key replaces it; `set` moves `updated` and `--no-bump` does not; `set` on a golden rule per D2; unknown id, bad key, bad value, extra token and specgrep are refused; a rule text that ends with `{x}` is neither a block nor a finding; a CRLF line keeps its ending; `add` per D5.
 * RISKS named by the study: nothing was built or run; the malformed-tail lint can misfire on prose that ends with `{k: v}`; a second parser of the block must not appear in the mod of step 1 or in the converter (they call `prrdgrep`); a fifth `--porcelain` field would also change specgrep output.
 * READ BY THE MAIN SESSION on 2026-11-18 (edit-guard.ts lines 200 to 300; src/ is unchanged since commit 048a10a): the golden clause adds a violation for every targeted line whose old or new id is golden when `--user` is absent, whatever part of the line changed. The version clause adds a violation when number and version are equal and `ruleTextOf` differs between the old and the new line, and `ruleTextOf` is the line minus the declaration prefix, so a trailing block is part of it. Both premises of this design hold in the source as read. Neither was run; the first-action test runs them.
+* FIRST-ACTION TEST, RUN by the main session on 2026-11-18 on the built dist/prrdgrep.mjs (a scratch probe on a throwaway PRRD under a throwaway HOME; the probe and its output stay on the authoring machine). MEASURED: rules that end with a block lint and validate clean ("3 record(s) — clean"), and `show` prints the line whole. A silver `edit` that changes only a block value at the same version exits 2 with "rule S2.1's TEXT changed but its version did not"; an `edit` that adds a block to a rule exits 2 the same way; the same change with the version bumped lands. A golden block-only `edit` without `--user` exits 2 with the golden refusal and the version refusal, and with `--user` exits 2 with the version refusal alone. Both premises of this design are now measured, so code sites (4) and (5) stay as designed. The golden refusal ends: "Re-run with --user if you ARE the user at the keyboard; an agent files a proposal instead."
