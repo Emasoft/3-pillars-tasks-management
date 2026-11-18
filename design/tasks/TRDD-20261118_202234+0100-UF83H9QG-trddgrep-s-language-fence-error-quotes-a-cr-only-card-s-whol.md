@@ -4,7 +4,7 @@ title: trddgrep's language fence error quotes a CR-only card's whole frontmatter
 column: backburner
 status: tasked
 created: 2026-11-18T20:22:34+0100
-updated: 2026-11-18T20:22:34+0100
+updated: 2026-11-18T20:30:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -22,7 +22,7 @@ approval-datetime: 2026-11-18T20:22:34+0100
 # trddgrep's language fence error quotes a CR-only card's whole frontmatter as if it were the first line
 
 ## Issue
-On a card file whose line ends are bare CR, gray-matter sees the whole file as one line, so trddgrep's refusal "frontmatter fence names a language" (`src/lib/gray-matter-nocache.ts`, the fence check) quotes the rest of that "line": every frontmatter field run together, then ` — <file>`. Seen in the oracle's answers on the K01 mutation set (TRDD-DO90L9NE, worker report `reports_dev/sonnet-worker/20261118_201921+0100-DO90L9NE-mutations.md`, 2026-11-18). The message is misleading (the card names no language; its line ends are wrong) and can print a long run of card text.
+On a card file whose line ends are bare CR, trddgrep's refusal "frontmatter fence names a language" quotes every frontmatter field run together, then ` — <file>`. Seen in the oracle's answers on the K01 mutation set (TRDD-DO90L9NE, worker report `reports_dev/sonnet-worker/20261118_201921+0100-DO90L9NE-mutations.md`, 2026-11-18). Cause, read by the main session in `refuseLanguageFence` (`src/lib/gray-matter-nocache.ts` 106-117): the end of line 1 is found with `/\r?\n/`, so a bare CR is not a line end and `rest` becomes the whole rest of the file; the strip of control characters (`UNPRINTABLE`, line 99) then removes the CRs, which runs the fields together. The message is misleading (the card names no language; its line ends are wrong) and can print a long run of card text.
 ## Task
 Read the fence check; decide whether a CR-only opener gets its own message ("line ends are bare CR") and whether the quoted text is capped. Change trddgrep, and keep the kanbangrep parse layer's message in step (plan E3).
 ## Acceptance
