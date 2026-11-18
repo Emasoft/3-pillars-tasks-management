@@ -1,0 +1,61 @@
+// The plugin's one hooks module. hooks.json lists only this file; it owns the only
+// session.start hook and starts each mod in its own try/catch, so one failing mod
+// cannot keep the others from starting. The debug-log start runs first, so every line
+// after it is masked with this session's home folder (TRDD-RWD5PW76); the switches
+// start runs next, so every mod after it reads migrated switches (TRDD-5IK59SQ2);
+// requirements-drafts, the one mod of this plugin, starts last (port card TRDD-SODNXZNY).
+import type { Register } from 'claude-code'
+
+import { logEvent, maskedLog, startDebugLog } from './debug-log/register'
+import { observeSentMessage, registerRequirementsDrafts, sentMessageFailed, startRequirementsDrafts } from './requirements-drafts/register'
+import { registerSwitches, startSwitches } from './switches/register'
+
+export const register: Register = (on) => {
+  on('session.start', async ($, e, next) => {
+    // Every start failure is masked (PRRD G14.1): an error message can carry a path or a token. A mod wired to the
+    // debug log (TRDD-RWD5PW76) also adds the line to its own file while its debug-log switch is on.
+    try {
+      await startDebugLog($)
+    } catch (error) {
+      maskedLog($, `mods-debug-log: start failed: ${String(error)}`)
+    }
+    // Next: it signs what an older release kept, so every mod after it reads migrated switches (TRDD-5IK59SQ2).
+    try {
+      await startSwitches($)
+    } catch (error) {
+      maskedLog($, `mods-switches: start failed: ${String(error)}`)
+    }
+    try {
+      await startRequirementsDrafts($)
+    } catch (error) {
+      logEvent($, 'requirements-drafts', `requirements-drafts: start failed: ${String(error)}`)
+    }
+    return next(e)
+  })
+  registerSwitches(on)
+  registerRequirementsDrafts(on)
+
+  // The observer of a sent message, in this module's one prompt.submit hook: the engine refuses a module with two plain
+  // hooks on one event, so a mod added later that observes it joins this hook, in a try of its own. The hook passes the
+  // prompt on exactly once, whatever the observer did. The hook's 10 s budget counts only its own time, not its $ calls
+  // or next (types, HookBudget), so an observer's hung $ call holds the prompt: the observer makes only short $ calls.
+  on('prompt.submit', async ($, e, next) => {
+    try {
+      await observeSentMessage($, e, next.origin.plugin)
+    } catch (error) {
+      sentMessageFailed($, error)
+    }
+    return next(e)
+  }).catch(async ($, e, next) => {
+    // A failure beneath this hook, after it passed the prompt on, is not this hook's: next is replay-safe here (types,
+    // Caught), so next(e) settles as that call did and runs nothing beneath again, and the prompt went on exactly once
+    // (ruling 8 as amended). Measured in the kit with the engine's own answer beneath throwing: it ran once. A plugin's
+    // hook beneath that throws is skipped by the engine, so next resolves and this .catch does not run. Logging the
+    // failure as this hook's would also claim the prompt passed on when it did not.
+    if (next.called) return next(e)
+    // This hook failed before passing the prompt on (its budget ran out, or an observer's failure line threw): it cannot
+    // tell which observer was running without a record the engine does not document, so it names none (D1b delta, H).
+    maskedLog($, `prompt.submit observers: the hook failed: ${next.error.message || next.error.kind}; the prompt passed on`)
+    return next(e)
+  })
+}

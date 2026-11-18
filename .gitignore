@@ -8,3 +8,4 @@ reports_dev/
 native/kanbangrep/target/
 .janitor/
 .DS_Store
+/.claude-plugin/types/
