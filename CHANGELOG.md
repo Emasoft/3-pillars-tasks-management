@@ -13,6 +13,7 @@
 - Node 22 to 26 are accepted, and the launchers run the Node that `better-sqlite3` was built for (when none matches, `trddgrep` answers without the index). `NODE_PATH` and the ABI stamp come from the data directory derived from the launcher's own install path, so an installed copy ignores an inherited `CLAUDE_PLUGIN_DATA`; a dev checkout keeps one only when its last path segment starts with `3-pillars-tasks-management-`.
 - Rules: every issue met while working becomes a TRDD in the turn it is met. It is step 16 of `trdd-design-tasks.md`, a bullet under TRDD discipline in `universal-kanban.md`, and a section of the TRDD reference. An unedited installed copy is rewritten at the next session start. (TRDD-2EE3BIQY)
 - Rules: the TRDD is the unit of all work. Every piece of work is a TRDD before it starts, a small task gets a small TRDD, and the two rule files no longer call a TRDD a card. An unedited installed copy is rewritten at the next session start. (TRDD-JEYSRYVK)
+- Rules: `design/handoffs/` is the one home of session handoffs; in a PROJECT design root the board, a search, lint, validate and show do not read a file there as a TRDD. (TRDD-X07RDUFF)
 
 ### Changed
 

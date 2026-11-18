@@ -122,3 +122,20 @@ test('the TRDD rule says everything is a TRDD, exempts no small task, and neithe
   assert.ok(reference.replace(/\s+/g, ' ').includes(SENTENCE), 'rules/references/trdd-design-tasks-full.md: the USER sentence is missing')
   assert.ok(reference.split('\n').includes('## Everything is a TRDD'), 'rules/references/trdd-design-tasks-full.md: the section "Everything is a TRDD" is missing')
 })
+
+
+// TRDD-X07RDUFF: USER, 2026-11-18, "All handoffs must go there." WHY these checks: the order makes design/handoffs/ the one home of
+// handoffs; an earlier rule text sent session handoffs to docs_dev/ (that sentence is already gone from both files, so the last check
+// is a guard against its return, not proof of a removal), and a later edit that drops the folder or brings that sentence back
+// would undo the order unnoticed.
+test('the TRDD rule and its reference name handoffs/ as the home of handoffs and no longer send them to docs_dev/', () => {
+  const SENTENCE = 'All handoffs must go there.'
+  const trdd = read('trdd-design-tasks.md')
+  assert.ok(trdd.includes('`handoffs/`'), 'rules/trdd-design-tasks.md: the folder `handoffs/` is not named')
+  assert.ok(trdd.includes(SENTENCE), 'rules/trdd-design-tasks.md: the USER sentence is missing')
+  const reference = read('references/trdd-design-tasks-full.md')
+  assert.ok(reference.replace(/\s+/g, ' ').includes(SENTENCE), 'rules/references/trdd-design-tasks-full.md: the USER sentence is missing')
+  for (const [rel, text] of [['trdd-design-tasks.md', trdd], ['references/trdd-design-tasks-full.md', reference]]) {
+    assert.ok(!/handoff[^.\n]*docs_dev/i.test(text), `rules/${rel}: sends session handoffs to docs_dev/ again`)
+  }
+})

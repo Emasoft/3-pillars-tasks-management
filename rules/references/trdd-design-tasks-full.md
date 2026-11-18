@@ -52,6 +52,7 @@ new TRDDs use v2.
 
 - `design/tasks/` lives at the project root and is committed to the repo.
 - It MUST NOT be in the project's `.gitignore` — fix the gitignore if it is.
+- `design/handoffs/` is the one home of the handoffs of a session. USER, 2026-11-18 (verbatim): "also add a new subfolder to the design folder: ./design/handoffs/ . All handoffs must go there." It has no lifecycle; in a PROJECT design root the board, a search, lint, validate and show never read a file there as a TRDD (tests/handoffs-folder.test.mjs). The same for the LOCAL and USER roots is not tested: the default board lists the PROJECT root only.
 - TRDDs are NEVER saved in `docs_dev/` (gitignored) or `~/.claude/`
   (not project-scoped).
 
