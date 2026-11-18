@@ -1,10 +1,10 @@
 ---
 trdd-id: MATJV4UL
 title: Build the 41-case presence-parity fixture
-column: todo
-status: tasked
+column: cancelled
+status: archived
 created: 2026-11-09T23:15:04+0100
-updated: 2026-11-09T23:16:13+0100
+updated: 2026-11-18T01:24:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -38,3 +38,4 @@ Template: T-INFRA (plan rev 3, section 8)
 ## Approval log
 
 - 2026-11-09T23:15:04+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T01:24:03+0100 — CANCELLED by main-agent@3-pillars-tasks-management. the presence gate this fixture tested was removed in commit 29a7301 (TRDD-QOTJU5XU, owner directive of 2026-11-10 that this plugin knows no other plugin); the fixture and its two tests were removed on 2026-11-18.

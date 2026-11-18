@@ -192,8 +192,7 @@ test("janitor gate: user-scope janitor < 3.9.0 (numeric) defers the three rules,
 
 // Round 2 R2: "cannot tell" must never read as "janitor absent", or the three rules land under a 3.8.x janitor. Only the
 // causes that survive the single list read are reachable here (a janitor entry that is not a list, a version that is not
-// semver); a missing, unreadable or non-JSON list, or plugins not an object, is the PRESENCE gate's CANNOT TELL and is
-// asserted in tests/installer-presence.test.mjs. Every regex names the janitor gate, not the presence one.
+// semver); the presence gate CANNOT TELL cases went with that gate (TRDD-QOTJU5XU). Every regex names the janitor gate.
 test("janitor gate fails closed: janitor entry not a list, version not semver or absent", () => {
   const cases = [
     ["janitor entry not a list", (s) => janitorNotList(s.home, s.root), /entry ai-maestro-janitor@m is not a list/],
@@ -539,8 +538,7 @@ test("a gate that cannot be decided tells the USER once per plugin version; an o
 // Round 4 I6: the record of a shown notice must not outlive the undecidable state it announced. janitor entry breaks (notice)
 // -> repaired (a run where the gate could decide) -> breaks again at the SAME plugin version: the USER must hear it again,
 // or they are left without three rules and without a notice. Repaired two ways: open, and closed by an old janitor. The
-// break is a janitor entry that is not a list, which only the JANITOR gate reads (the presence test of this plugin is
-// decidable throughout); the same record logic for the presence test is in tests/installer-presence.test.mjs.
+// break is a janitor entry that is not a list, which only the JANITOR gate reads (the presence gate it once shared this record logic with was removed, TRDD-QOTJU5XU).
 test("a gate notice is shown again when the janitor entry breaks again at the same plugin version after a run that could decide", () => {
   const notice = /not installed: prrd-design-rules\.md, trdd-design-tasks\.md, universal-kanban\.md \(.*whether a 3\.8\.x ai-maestro-janitor is installed cannot be told/
   for (const [label, repair] of [["repaired to no janitor (gate open)", (s) => setJanitor(s.home, {}, s.root)], ["repaired to a 3.8.13 janitor (closed, decidable)", (s) => setJanitor(s.home, { "ai-maestro-janitor@m": [{ scope: "user", version: "3.8.13" }] }, s.root)]]) {
@@ -583,4 +581,40 @@ test("a leftover 0.1.0 lock directory is judged by its age and never makes the i
   assert.ok(!fs.existsSync(rulesDir(fresh.home)) && !fs.existsSync(path.join(fresh.data, "rules-reference")), "wrote while a fresh lock dir was held")
   assert.match(o2.hookSpecificOutput.additionalContext, /holds .*rules-install\.lock/)
   assert.ok(fs.statSync(lockOf(fresh)).isDirectory(), "a fresh lock dir was removed")
+})
+
+// WHY (TRDD-QOTJU5XU inc 2): the removed presence gate read installed_plugins.json; without that file the rules must still land.
+test("no installed_plugins.json in the config dir: the references and the three rules are still written", () => {
+  const s = setup()
+  fs.rmSync(path.join(s.home, ".claude", "plugins", "installed_plugins.json"))
+  const o = run(s)
+  for (const f of REFS) assert.ok(fs.existsSync(path.join(s.data, "rules-reference", f)), `${f} not written without installed_plugins.json`)
+  for (const f of RULES) assert.ok(fs.readFileSync(path.join(rulesDir(s.home), f), "utf8").startsWith(MARK), `${f} not written without installed_plugins.json`)
+  assert.ok(o.systemMessage && o.systemMessage.includes("installed or updated"), "the install is reported to the USER")
+})
+
+// WHY: the removed harness detection skipped the install on these four ai-maestro variables; the installer is now unconditional.
+test("ai-maestro harness environment variables set: the references and the three rules are still written", () => {
+  for (const extra of [{ AIMAESTRO_AGENT: "1" }, { THIS_IS_AIMAESTRO: "true" }, { AMP_AGENT_ID: "x1" }, { AID_AUTH: "tok" }]) {
+    const s = setup()
+    const o = run({ ...s, extra })
+    for (const f of REFS) assert.ok(fs.existsSync(path.join(s.data, "rules-reference", f)), `${f} not written under ${JSON.stringify(extra)}`)
+    for (const f of RULES) assert.ok(fs.readFileSync(path.join(rulesDir(s.home), f), "utf8").startsWith(MARK), `${f} not written under ${JSON.stringify(extra)}`)
+    assert.doesNotMatch(o.hookSpecificOutput.additionalContext, /skipped|harness/, `a skip was reported under ${JSON.stringify(extra)}`)
+  }
+})
+
+// WHY: the marker check is the only guard left between a USER file and the installer, so an unmarked same-named file must survive.
+test("an unmarked file named like a shipped rule is refused: its bytes stay, no backup, the refusal is reported, the other rules land", () => {
+  const s = setup()
+  fs.mkdirSync(rulesDir(s.home), { recursive: true })
+  const f = path.join(rulesDir(s.home), "universal-kanban.md")
+  const mine = Buffer.from("# my own kanban rule, no marker\r\nkeep me\n")
+  fs.writeFileSync(f, mine)
+  const o = run(s)
+  assert.ok(fs.readFileSync(f).equals(mine), "the unmarked file was overwritten")
+  assert.deepEqual(baks(rulesDir(s.home)), [], "an unmarked file was backed up, so it was treated as ours")
+  assert.match(o.systemMessage, /refused .*universal-kanban\.md: same-named file without a 3-pillars marker, left untouched/)
+  assert.match(o.hookSpecificOutput.additionalContext, /refused .*universal-kanban\.md: same-named file without a 3-pillars marker, left untouched/)
+  for (const r of RULES.filter((x) => x !== "universal-kanban.md")) assert.ok(fs.readFileSync(path.join(rulesDir(s.home), r), "utf8").startsWith(MARK), `${r} not written next to a refused file`)
 })

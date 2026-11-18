@@ -1,5 +1,3 @@
-# WHY: the presence-parity fixture is a byte-exact contract shared with the janitor plugin (sha256 MANIFEST); no checkout may rewrite line endings.
-tests/fixtures/presence-parity/** -text
 # Why: the staged kanbangrep binaries are committed artifacts that no build in this repo produces on a checkout;
 # marking them binary stops diff/merge from treating a stale-vs-fresh binary as text and keeps `git show` usable.
 bin/native/** binary -diff
