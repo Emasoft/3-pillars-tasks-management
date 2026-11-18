@@ -1,0 +1,65 @@
+---
+trdd-id: DTCZQXNH
+title: Remove the requirements-drafts mod from the mods-expert-developer plugin
+column: blocked
+status: tasked
+created: 2026-11-18T01:05:26+0100
+updated: 2026-11-18T01:06:58+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: refactor
+min-approval-requirement: none
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-18T01:05:26+0100
+parent-trdd: N1WOZXB3
+blocked-by: ["decision:USER go-ahead for the edit in the mods-expert-developer repository", SODNXZNY, 4CMN5E0B]
+blocker-probe: sh -c 'f=$(find "$(git rev-parse --show-toplevel)/design" -type f -name "*-N1WOZXB3-*.md"); grep -c "^STEP 6 GO-AHEAD GIVEN" "$f"'
+blocker-holds-if: not-match:^[1-9]
+pre-block-column: design
+derived: true
+derived-kind: eht
+---
+
+# Remove the requirements-drafts mod from the mods-expert-developer plugin
+
+## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-18
+
+Derived card of TRDD-N1WOZXB3 (step 6 of its plan). It has no derived cards of its own: further work found here becomes a sibling card under TRDD-N1WOZXB3.
+
+Nothing is done yet. BLOCKED on steps 1 and 2 (the mod works in this plugin and saves to the design folder) and on the USER's go-ahead for an edit in the mods-expert-developer repository, where another session may be working. The go-ahead is recorded as a line that starts "STEP 6 GO-AHEAD GIVEN" in the STATE block of TRDD-N1WOZXB3.
+
+## Task
+
+Remove the requirements-drafts mod from the mods-expert-developer plugin, so a message is saved by one mod only.
+
+USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "move it out of the mods-expert-developer-plugin and into this plugin, since it belongs to the 3-pillars-tasks-system, not to the mods-expert plugin."
+
+## Facts read on 2026-11-18
+
+- That repository has three versions of the mod (release 0.6.2, the branch `requirements/integrated-mod-controls`, and a local `main` that is not pushed). They are listed in the card of step 1.
+- On the checked-out branch 4 files were modified and not committed, and the repository has more than 20 worktrees.
+- Beside the files of the mod, these files name it there: `hooks/index.ts`, `hooks/self-command/pane.ts`, `hooks/tests/logic.test.ts`, the skills menu and its catalog, the README, the changelog and three Python tests.
+- The release 0.6.2 is the copy installed on the authoring machine.
+
+## Rules
+
+- The work in that repository follows that repository's own rules and cards (its card for the mod is TRDD-O5LUMKPW). It is done by, or agreed with, the session that works there.
+- Which branch receives the removal, and a new release of that plugin, are the USER's call.
+- Until the removal is released, the mod of the installed mods-expert plugin is switched off once the mod of this plugin is on. The switch exists only in the newest version; for release 0.6.2 the way to switch the mod off is a design question of this card.
+- Nothing is pushed.
+
+## Acceptance
+
+- [ ] The USER's go-ahead is recorded in TRDD-N1WOZXB3.
+- [ ] No tracked file of the mods-expert-developer plugin names the mod, except its changelog and its archived cards.
+- [ ] The tests of that plugin that named the mod are removed or changed, and the checks of that repository report no new finding.
+- [ ] With both plugins installed, one message marked as a requirement is saved once.
+
+## Approval log
+
+- 2026-11-18T01:05:26+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T01:05:32+0100 — column → blocked. waits for steps 1 and 2 and the USER's go-ahead for the edit in the other repository

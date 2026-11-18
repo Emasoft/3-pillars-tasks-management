@@ -1,0 +1,74 @@
+---
+trdd-id: DLD9SKY0
+title: Move the saved requirement drafts into the design folder of their project
+column: blocked
+status: tasked
+created: 2026-11-18T01:05:27+0100
+updated: 2026-11-18T01:07:02+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: infra
+min-approval-requirement: none
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-18T01:05:27+0100
+parent-trdd: N1WOZXB3
+blocked-by: [4CMN5E0B]
+pre-block-column: design
+derived: true
+derived-kind: eht
+blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-4CMN5E0B-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
+blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|superseded)$
+---
+
+# Move the saved requirement drafts into the design folder of their project
+
+## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-18
+
+Derived card of TRDD-N1WOZXB3 (step 7 of its plan). It has no derived cards of its own: further work found here becomes a sibling card under TRDD-N1WOZXB3.
+
+Nothing is done yet. It waits for step 2 (the mod saves to the design folder of the project).
+
+## Task
+
+Move the drafts already saved under `~/.claude/requirements-drafts/` into the `design/requirements-drafts/` folder of their project of provenance.
+
+USER order (2026-11-18): "the existing requirement drafts can be moved in each respective project of provenience, and saved into the design/requirements-drafts/ folder."
+
+## Facts read on 2026-11-18
+
+- 118 drafts in 16 project roots were counted, while the folder was still receiving drafts.
+- Each draft records its `project-root` in its frontmatter, as a JSON string.
+
+## Rules
+
+- The mod that writes to the old folder is switched off first, so no new draft lands there during the move.
+- The drafts are listed again at run time; the count above is not used.
+- `project-root` is decoded as JSON, the way `drafts.py` does.
+- Each draft is copied, then compared byte for byte with its original.
+- A file that already exists at the destination is never overwritten; it is reported.
+- The originals are kept in a dated folder beside the old location until the USER confirms their removal.
+- Nothing is staged or committed in any project.
+- The moved drafts hold whatever the redaction of secret shapes did not cover (paths, names, email addresses), and the destination folders are git-tracked.
+
+## Defaults for three roots, each open to a USER veto
+
+- A root that is a git repository with no design folder (one draft): a new `design/requirements-drafts/` folder is made.
+- A root that is not a git repository and has no design folder (two drafts): the same.
+- The one draft whose root is a samples folder of the mods-expert-developer repository is a test sample of the mod (it begins "Requirement test one") and stays where it is.
+
+## Acceptance
+
+- [ ] Every draft listed at run time is at its destination and is byte-identical to its original, or is reported with the reason it was not moved.
+- [ ] No file at a destination was overwritten.
+- [ ] The ported mod lists a moved draft as a draft of its project.
+- [ ] The originals are in the dated folder, and their removal waits for the USER.
+- [ ] No project has a staged or committed change from the move.
+
+## Approval log
+
+- 2026-11-18T01:05:27+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T01:05:32+0100 — column → blocked. waits for step 2, the new save destination (TRDD-4CMN5E0B)

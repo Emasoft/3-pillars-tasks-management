@@ -1,10 +1,10 @@
 ---
 trdd-id: N1WOZXB3
 title: Move the requirements-drafts mod into this plugin and turn drafts into golden PRRD rules
-column: design
+column: blocked
 status: tasked
 created: 2026-11-18T00:32:47+0100
-updated: 2026-11-18T00:54:46+0100
+updated: 2026-11-18T01:07:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -15,6 +15,12 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T00:32:47+0100
+npt: [SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, B87C07JF]
+eht: [DTCZQXNH, DLD9SKY0]
+blocked-by: [SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, B87C07JF, DTCZQXNH, DLD9SKY0]
+pre-block-column: design
+blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); n=0; for id in SODNXZNY 4CMN5E0B 4JWNJQEE WYTB5TM5 B87C07JF DTCZQXNH DLD9SKY0; do f=$(find "$root/design" -type f -name "*-$id-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; exit 0; fi; grep -q -E "^column:[[:space:]]*(complete|completed|published|live|superseded)$" "$f" || n=$((n+1)); done; echo OPEN-CHILDREN=$n'
+blocker-holds-if: not-match:^OPEN-CHILDREN=0$
 ---
 
 # Move the requirements-drafts mod into this plugin and turn drafts into golden PRRD rules
@@ -23,7 +29,7 @@ approval-datetime: 2026-11-18T00:32:47+0100
 
 Nothing is built yet. This card records the USER order, the facts read on 2026-11-18 and the plan.
 
-NEXT ACTION: mint the seven derived cards listed under "Plan", then dispatch step 1 to the mods-expert-developer agent.
+NEXT ACTION: write the answers of the read-only design dispatch into TRDD-SODNXZNY (step 1), then dispatch the port. Steps 3, 4 and 6 wait for the USER (see the line DERIVED CARDS below).
 
 Open decisions for the USER. Decisions 1 and 2 BLOCK step 3 (the USER wrote an explicit format in the order) and decision 3 BLOCKS step 4: neither step is built until the USER answers. Steps 1 and 2 do not depend on them and proceed. Decisions 4 and 5 are answered. Three more points wait for the USER: the meanings of the metadata keys (decision 2), the new design folder in itab and itermbug (step 7), and the removal of the original drafts and any edit in the mods-expert-developer repository (steps 6 and 7).
 
@@ -32,9 +38,11 @@ Open decisions for the USER. Decisions 1 and 2 BLOCK step 3 (the USER wrote an e
 3. Authority to add golden rules. BLOCKS step 4. The standing rule is that golden rules are USER-only, and `prrdgrep add golden` refuses without `--user` (src/lib/pillar/cli.ts, the `add` case at line 581). The order tells a Haiku subagent to add golden rules. Proposed reading, not taken: the USER's own act of saving a message as a requirement draft is the authority for the rules derived from that draft; the converter gets its own path that checks the source draft, never a blanket `--user`, and every rule it adds names its source draft id, so a wrong extraction can be traced and corrected by the USER.
 4. Where the raw drafts are stored. ANSWERED on 2026-11-18 (fifth order below): `<project>/design/requirements-drafts/`. That folder is git-tracked and is pushed with the repository. The mod redacts secret shapes; it does not redact paths, names or email addresses. Drafts are never committed automatically.
 5. The drafts already saved under `~/.claude/requirements-drafts/`. ANSWERED on 2026-11-18 (fifth order below): they are moved into the `design/requirements-drafts/` folder of their project of provenance (step 7).
-PENDING, recorded 2026-11-18: no derived card is minted yet and step 1 is not dispatched. The session stopped at its context limit, not on a blocker; steps 1 and 2 are not blocked. Order of work: mint the seven derived cards, dispatch step 1 to the mods-expert-developer agent, then resume TRDD-QOTJU5XU.
+SUPERSEDED on 2026-11-18 by the line DERIVED CARDS below. This line said that no derived card was minted and that step 1 was not dispatched.
 SOURCE FOR STEP 4, found 2026-11-18: the llm-externalizer repository documents this pipeline in two tracked files, skills/llm-externalizer-cli-reference/references/requirements-pipeline.md and classify.md. What follows is by a research report kept only on the authoring machine (reports_dev/cheap-worker/20261118_004451+0100-llm-ext-classifier-commands.md, gitignored; its section a was read, its sections b to f were not; some of its quotes were located from clipped searches, so each one must be checked against the two tracked files before use). Stage (b), finding the requirement sentences: `classify requirements` (the prompt is split into sentences in code; `--context`; `--min_confidence`, default 0.6; two sentences that form one requirement come back as two rows). Duplicate, updated version or new: the reference's recipe is `classify label` with three classes (duplicate, updated_version, new), one run per existing rule, the item holding the new phrase and one existing rule; the reference states "Gap: no single command returns duplicate / updated version / new yet". `classify find` in json mode detected a duplicate and did not report an earlier version in the reference's own runs (2 to 250 candidates per call). `llm sem-deduplicate` takes one list of phrases and has no candidate-versus-rule input. OPEN DESIGN POINT: the USER ordered two different Jev requests and modes for the duplicate check and the version check, while the reference's recipe is one `classify label` run with three classes. The mods-expert-developer agent reads requirements-pipeline.md whole and chooses, for example `classify find` for run 1 and `classify label` for run 2.
 Checked on 2026-11-18 after commit 19ed52d: six of the seven conversion quotes dated 20:07 to 20:29 UTC match their saved drafts line for line (211603, 211540, 211945, 212343, 212612, 212950, one match each). The 20:21 quote and the rules block of 18:55 UTC have no saved draft; they were typed from the session text and were not compared mechanically. The research worker's searches left nothing in the design folder of the llm-externalizer repository (no file newer than their start; the only ignored entry is .DS_Store).
+DERIVED CARDS, minted 2026-11-18, one per step of the plan: step 1 TRDD-SODNXZNY (design; a read-only design dispatch to the mods-expert-developer agent was sent), step 2 TRDD-4CMN5E0B (waits for step 1), step 3 TRDD-4JWNJQEE (waits for decisions 1 and 2), step 4 TRDD-WYTB5TM5 (waits for step 3 and decision 3), step 5 TRDD-B87C07JF (waits for step 3), step 6 TRDD-DTCZQXNH (waits for steps 1 and 2 and the USER's go-ahead), step 7 TRDD-DLD9SKY0 (waits for step 2). Steps 1 to 5 are the npt of this card, steps 6 and 7 its eht. How a decision block is released: the USER's answer is quoted in this STATE block on a line that starts with DECISIONS 1 AND 2 ANSWERED, with DECISION 3 ANSWERED or with STEP 6 GO-AHEAD GIVEN; the blocker probe of the waiting card looks for that line.
+CORRECTION of the line SOURCE FOR STEP 4, 2026-11-18: its example of classify find for run 1 is unresolved. By the same research report, classify find in json mode takes 2 to 250 candidates per call, which conflicts with the USER's order that each Jev request holds only the candidate and one existing rule. Whether llm sem-deduplicate fits was not tested; only its help text was read. The open design points are in TRDD-WYTB5TM5.
 
 ## USER orders (verbatim)
 
@@ -102,6 +110,7 @@ Reading of the sixth order by this session, for the USER to confirm: "added to t
 * TRDD-QC1CPVQ5 (column testing on 2026-11-11) is the card for the report that prrdgrep appended a new rule into the last rule. `add` and `edit` are separate cases in src/lib/pillar/cli.ts; the reported behaviour was not tested again on 2026-11-18.
 * A message that arrives while a turn is running is not stored as a user entry of the session transcript: the third order was absent from a read of the user entries and present in the raw file. The saved drafts and a raw-text search of the session file are the sources for the USER's words.
 * Six more drafts that matched a search for dedup, duplicate, integrat, prrd and rule (mods-expert 20261031_131033, 20261110_025533, 20261111_131153, 20261112_004400; AgentlensPro 20261114_203753, 20261115_015613) and the nine drafts saved for this project were read whole on 2026-11-18. None of them adds to the conversion process.
+* CORRECTION, 2026-11-18: the mod exists in three versions in the mods-expert-developer repository (release 0.6.2, the checked-out branch, and a local main that is not pushed and is the newest). The line counts above (logic.ts 1143, register.ts 395) are of the checked-out branch, and the copy of release 0.6.2 installed on the authoring machine is the oldest. The versions and the proposed port source are in TRDD-SODNXZNY.
 
 ## Plan (one derived card per step, in this order)
 
@@ -125,3 +134,4 @@ Reading of the sixth order by this session, for the USER to confirm: "added to t
 ## Approval log
 
 - 2026-11-18T00:32:47+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T01:05:34+0100 — column → blocked. its own design is written; it waits for its seven derived cards
