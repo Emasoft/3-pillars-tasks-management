@@ -3758,10 +3758,17 @@ function refValues(v) {
   const single = one(v);
   return single === null ? [] : [single];
 }
-var SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, DECISION_BLOCKER_PREFIX;
+var TERMINAL_DONE, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, DECISION_BLOCKER_PREFIX;
 var init_trdd_vocabulary = __esm({
   "src/lib/trdd-vocabulary.ts"() {
     init_task();
+    TERMINAL_DONE = /* @__PURE__ */ new Set([
+      "complete",
+      "completed",
+      "published",
+      "live",
+      "superseded"
+    ]);
     SHIPPED = /* @__PURE__ */ new Set([
       "complete",
       "completed",
@@ -3970,12 +3977,40 @@ function refList(v) {
 function normalizePriority(v) {
   return v === void 0 || v === null ? null : String(v);
 }
-var UUID_REMAINDER_RE, V1_DERIVED_SLUG_RE, EXTERNAL_ISSUE_RE, CROSS_PROJECT_RE, BLOCKER_FIELDS;
+function comparePriority(a, b) {
+  return priorityRank(a) - priorityRank(b);
+}
+function priorityRank(v) {
+  const s = v === void 0 || v === null ? "" : String(v).trim();
+  return /^\d+$/.test(s) ? Number(s) : Number.MAX_SAFE_INTEGER;
+}
+var VIOLATION_KINDS, UUID_REMAINDER_RE, V1_DERIVED_SLUG_RE, EXTERNAL_ISSUE_RE, CROSS_PROJECT_RE, BLOCKER_FIELDS;
 var init_trdd_graph = __esm({
   "src/lib/trdd-graph.ts"() {
     init_trdd_store();
     init_trdd_vocabulary();
     init_trdd_vocabulary();
+    VIOLATION_KINDS = [
+      "depth1",
+      "parentIsDerived",
+      "unclaimed",
+      "twoParents",
+      "cycle",
+      "kindMismatch",
+      "parentMismatch",
+      "childMissing",
+      "danglingV1Slug",
+      "childDerivedFalse",
+      "falseComplete",
+      "orderCycle",
+      "blockedNotBlocked",
+      "danglingBlocker",
+      "unknownBlocker",
+      "externalBlocker",
+      "crossProjectBlocker",
+      "decisionBlocker",
+      "malformedDecisionBlocker"
+    ];
     UUID_REMAINDER_RE = /^-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     V1_DERIVED_SLUG_RE = /^[0-9A-F]{8}-(?:NPT|EHT)-/;
     EXTERNAL_ISSUE_RE = /^gh:[^\s#]+#\d+$/i;
@@ -3987,7 +4022,124 @@ var init_trdd_graph = __esm({
 // src/lib/pillar/card-graph.ts
 init_trdd_store();
 init_trdd_graph();
+init_gray_matter_nocache();
+import path7 from "path";
+
+// src/lib/pillar/registry.ts
+init_corpus_identity();
+init_json_io();
+import os3 from "os";
 import path6 from "path";
+
+// src/lib/pillar/index-decision.ts
+init_corpus_identity();
+
+// src/lib/pillar/state-dir.ts
+init_corpus_identity();
+init_kinds();
+var INDEX_FILE_SUFFIX = "_index_3ps.db";
+
+// src/lib/pillar/index-decision.ts
+init_kinds();
+var PROJECT_IGNORE_LINE = `*${INDEX_FILE_SUFFIX}*`;
+
+// src/lib/pillar/registry.ts
+init_kinds();
+function registryPath(home = os3.homedir()) {
+  return path6.join(home, ".claude", "3-pillars", "corpora.json");
+}
+
+// src/lib/pillar/card-graph.ts
+init_kinds();
+
+// src/lib/trdd-doctor.ts
+init_trdd_body();
+init_trdd_store();
+init_trdd_graph();
+init_trdd_vocabulary();
+init_trdd_vocabulary();
+init_kinds();
+init_corpus_identity();
+var TERMINAL_DONE3 = [...TERMINAL_DONE];
+var REQUIRED_DATE_FIELDS = ["created", "updated"];
+var dateMissingRule = (req) => `${req.toUpperCase()}-MISSING`;
+var graphRuleCode = (kind) => `GRAPH-${kind.replace(/([A-Z])/g, "-$1").toUpperCase()}`;
+var LINT_RULE_CODES = /* @__PURE__ */ new Set([
+  "UNPARSEABLE",
+  "ID-DUPLICATE",
+  "LEGACY-REFUSED-FOLDER",
+  "COLUMN-MISSING",
+  "COLUMN-UNKNOWN",
+  "STATUS-HOLDS-COLUMN-VALUE",
+  "STATUS-INVALID",
+  "STATUS-ZONE-MISMATCH",
+  "STATUS-MISSING",
+  "SCOPE-CONTRADICTS-PATH",
+  "CARD-STORED-OUTSIDE-CORPUS",
+  "DATE-NOT-LOCAL-OFFSET",
+  "BODY-STATE-CLAIM",
+  "DESIGN-BODY-DIVIDER-DUPLICATE",
+  "DESIGN-INCLUDED-MISMATCH",
+  "DESIGN-APPROVED-WITHOUT-INCLUDED",
+  "DESIGN-DRAFT-WITHOUT-INCLUDED",
+  "DESIGN-REVISION-BEFORE-DRAFT",
+  "APPROVAL-FIELD-CONFLICT",
+  "APPROVAL-TIER-DEPRECATED",
+  "META-MISSING",
+  "TITLE-MISSING",
+  "TITLE-COLON",
+  "ID-SHAPE",
+  "ZONE-MISMATCH",
+  "TERMINAL-WITHOUT-CHECKLIST",
+  "TERMINAL-WITH-OPEN-BOX",
+  "UPDATED-IN-THE-FUTURE",
+  "BLOCKED-WITHOUT-BLOCKER",
+  "BLOCKED-NO-RESTORE-POINT",
+  "BLOCKED-WITHOUT-PROBE",
+  "BLOCKER-PROBE-BAD-PREDICATE",
+  "BLOCKER-PROBE-NO-CANARY",
+  "BLOCKER-UNRESOLVED",
+  "BLOCKER-DECISION-PENDING",
+  "BLOCKER-RELEASED",
+  "ORDER-NPT-VIOLATED",
+  "DERIVED-FLAG-MISSING",
+  "MANDATE-UNKNOWN-AUTHORITY",
+  "MANDATE-FORGED",
+  "APPROVAL-INCONSISTENT",
+  "APPROVAL-NO-JUDGE",
+  "APPROVAL-NO-TOKEN",
+  "APPROVAL-UNAPPROVED-IN-WORK-ZONE",
+  "DANGLING-REF",
+  "GRAPH-BLOCKED-BY-DEFINITIVE",
+  "STALE-COLUMN",
+  ...REQUIRED_DATE_FIELDS.map(dateMissingRule),
+  ...VIOLATION_KINDS.map(graphRuleCode)
+]);
+function readyQueueFrom(inputs, outside) {
+  const byId = new Map(inputs.map((c) => [c.id, c]));
+  const isDone = (id) => {
+    const c = byId.get(id) ?? outside(id);
+    return !c || SHIPPED.has(c.column);
+  };
+  const unblocks = /* @__PURE__ */ new Map();
+  for (const c of inputs) {
+    if (TERMINAL_DONE3.includes(c.column) || c.zone === "archived") continue;
+    for (const dep of c.orderEdges) unblocks.set(dep, (unblocks.get(dep) ?? 0) + 1);
+  }
+  return inputs.filter((c) => c.zone !== "archived" && WORKING_COLUMNS.includes(c.column) && c.column !== "blocked").filter((c) => c.orderEdges.every(isDone)).map((c) => ({
+    id: c.id,
+    column: c.column,
+    title: c.title,
+    priority: c.priority,
+    unblocks: unblocks.get(c.id) ?? 0
+  })).sort(
+    (a, b) => b.unblocks - a.unblocks || // Numeric, unprioritised last — the ONE comparator `board` uses too (TRDD-60F1KFYY);
+    // a text compare ranked P10 before P2.
+    comparePriority(a.priority, b.priority)
+  );
+}
+
+// src/lib/pillar/card-graph.ts
 function cardFieldsFrom(fm) {
   return {
     // A STRING or null, never a number — the one form the index's TEXT column can
@@ -4045,7 +4197,7 @@ function cardGraph(designDir, byId) {
         title: String(t.title ?? "").trim(),
         priority: normalizePriority(t.frontmatter?.priority),
         blockerRefs: [],
-        crossRoot: path6.dirname(path6.dirname(t.filePath))
+        crossRoot: path7.dirname(path7.dirname(t.filePath))
       } : null);
     }
     return outsideCache.get(id) ?? null;
@@ -4074,7 +4226,11 @@ function readyQueueInput(cards) {
 export {
   cardFieldsFrom,
   cardGraph,
+  parseFrontmatter,
+  projectDesignDirForLocal,
+  readyQueueFrom,
   readyQueueInput,
+  registryPath,
   walkCards
 };
 /*! Bundled license information:

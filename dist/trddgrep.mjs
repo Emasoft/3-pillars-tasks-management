@@ -7797,15 +7797,254 @@ var init_trdd_doctor = __esm({
   }
 });
 
+// src/lib/pillar/state-dir.ts
+var state_dir_exports = {};
+__export(state_dir_exports, {
+  INDEX_FILE_SUFFIX: () => INDEX_FILE_SUFFIX,
+  LOCAL_INDEX_FILE: () => LOCAL_INDEX_FILE,
+  PROJECT_INDEX_FILE: () => PROJECT_INDEX_FILE,
+  USER_INDEX_FILE: () => USER_INDEX_FILE,
+  indexFileFor: () => indexFileFor,
+  localLayout: () => localLayout,
+  localSlugDir: () => localSlugDir,
+  slugOf: () => slugOf,
+  typedProjectDir: () => typedProjectDir
+});
+import fs5 from "fs";
+import os3 from "os";
+import path7 from "path";
+function indexFileFor(designDir2, env = process.env, home = os3.homedir()) {
+  const scope = scopeOfDesignDir(designDir2, env, home);
+  if (scope === "user") return path7.join(home, ".claude", "3-pillars", "design", USER_INDEX_FILE);
+  if (scope === "project") return path7.join(corpusIdentity(designDir2), PROJECT_INDEX_FILE);
+  const found2 = localLayout(path7.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2));
+  if (!found2) throw new Error(`not a LOCAL corpus layout: ${designDir2}`);
+  const slugDir = found2.slugDir ?? localSlugDir(found2.projectDir, env, home);
+  return path7.join(slugDir, "design", LOCAL_INDEX_FILE);
+}
+function slugOf(p) {
+  return p.replace(/[^A-Za-z0-9]/g, "-");
+}
+function localSlugDir(projectDir, env = process.env, home = env.HOME ?? os3.homedir()) {
+  return path7.join(home, ".claude", "projects", slugOf(typedProjectDir(projectDir, env)));
+}
+function typedProjectDir(found2, env) {
+  const typed = env.CLAUDE_PROJECT_DIR;
+  if (!typed) return found2;
+  const t = path7.resolve(typed);
+  try {
+    return fs5.realpathSync(t) === fs5.realpathSync(found2) ? t : found2;
+  } catch (err) {
+    const code = err.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return found2;
+    throw err;
+  }
+}
+function localLayout(p) {
+  const segs = p.split(path7.sep);
+  for (let i = 0; i + 3 <= segs.length; i++) {
+    if (segs[i] === ".claude" && segs[i + 1] === "local" && segs[i + 2] === "design") return { projectDir: segs.slice(0, i).join(path7.sep) || path7.sep };
+    if (segs[i] === ".claude" && segs[i + 1] === "projects" && segs[i + 3] === "design") return { slugDir: segs.slice(0, i + 3).join(path7.sep), projectDir: "" };
+  }
+  return null;
+}
+var PROJECT_INDEX_FILE, LOCAL_INDEX_FILE, USER_INDEX_FILE, INDEX_FILE_SUFFIX;
+var init_state_dir = __esm({
+  "src/lib/pillar/state-dir.ts"() {
+    init_corpus_identity();
+    init_kinds();
+    PROJECT_INDEX_FILE = "project_scope_index_3ps.db";
+    LOCAL_INDEX_FILE = "local_scope_index_3ps.db";
+    USER_INDEX_FILE = "user_scope_index_3ps.db";
+    INDEX_FILE_SUFFIX = "_index_3ps.db";
+  }
+});
+
+// src/lib/pillar/index-decision.ts
+var index_decision_exports = {};
+__export(index_decision_exports, {
+  PROJECT_IGNORE_LINE: () => PROJECT_IGNORE_LINE,
+  ensureProjectIndexIgnore: () => ensureProjectIndexIgnore,
+  isCorpusRoot: () => isCorpusRoot,
+  isInTreeLocal: () => isInTreeLocal,
+  resolveIndex: () => resolveIndex
+});
+import fs6 from "fs";
+import os4 from "os";
+import path8 from "path";
+import { spawnSync } from "child_process";
+function isCorpusRoot(designDir2) {
+  let names;
+  try {
+    names = fs6.readdirSync(designDir2, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  return names.some((e) => e.isDirectory() && CORPUS_ZONES.includes(e.name) || e.isFile() && /^TRDD-.*\.md$/.test(e.name));
+}
+function isInTreeLocal(designDir2, env = process.env, home = env.HOME ?? os4.homedir()) {
+  if (scopeOfDesignDir(designDir2, env, home) !== "local") return false;
+  return (localLayout(path8.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2)))?.slugDir === void 0;
+}
+function ensureProjectIndexIgnore(designDir2) {
+  const ignoreFile = path8.join(designDir2, ".gitignore");
+  let existing = "";
+  try {
+    existing = fs6.readFileSync(ignoreFile, "utf8");
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
+  if (existing.split(/\r?\n/).some((l) => l.trim() === PROJECT_IGNORE_LINE)) return;
+  const lead = existing === "" || existing.endsWith("\n") ? "" : "\n";
+  fs6.appendFileSync(ignoreFile, `${lead}${PROJECT_IGNORE_LINE}
+`);
+}
+function hasIgnoreLine(designDir2) {
+  try {
+    return fs6.readFileSync(path8.join(designDir2, ".gitignore"), "utf8").split(/\r?\n/).some((l) => l.trim() === PROJECT_IGNORE_LINE);
+  } catch {
+    return false;
+  }
+}
+function nearestExisting(dir) {
+  let d = dir;
+  while (!fs6.existsSync(d)) d = path8.dirname(d);
+  return d;
+}
+function hasGitEntry(dir) {
+  for (let d = nearestExisting(dir); ; d = path8.dirname(d)) {
+    if (fs6.existsSync(path8.join(d, ".git"))) return true;
+    if (path8.dirname(d) === d) return false;
+  }
+}
+function checkIgnore(indexFile) {
+  const base = nearestExisting(path8.dirname(indexFile));
+  const rel = path8.relative(base, indexFile);
+  const r = spawnSync("git", ["-C", base, "check-ignore", "-q", rel], { encoding: "utf8" });
+  if (r.error || r.status === null || r.status === 127) return 128;
+  return r.status === 0 ? 0 : r.status === 1 ? 1 : 128;
+}
+function resolveIndex(designDir2, mode, env = process.env, home = os4.homedir()) {
+  if (isInTreeLocal(designDir2, env, home) || !isCorpusRoot(designDir2)) return { kind: "none", reason: "not-a-corpus" };
+  const file = indexFileFor(designDir2, env, home);
+  const folder = path8.dirname(file);
+  const project = path8.basename(file) === PROJECT_INDEX_FILE;
+  if (project) {
+    if (mode === "predict") {
+      if (!hasIgnoreLine(folder)) return { kind: "index", file, note: "(ignore line not yet present)" };
+    } else {
+      try {
+        ensureProjectIndexIgnore(folder);
+      } catch (err) {
+        return { kind: "none", reason: "ignore-unwritable", warning: `cannot write ${path8.join(folder, ".gitignore")} (${err.message}); the index is NOT built and this answer comes from the full card walk` };
+      }
+      if (!hasIgnoreLine(folder)) {
+        return { kind: "none", reason: "ignore-unwritable", warning: `${path8.join(folder, ".gitignore")} does not hold the line ${PROJECT_IGNORE_LINE} after writing it; the index is NOT built and this answer comes from the full card walk` };
+      }
+    }
+  }
+  const code = checkIgnore(file);
+  if (code === 0) return { kind: "index", file };
+  const addLine = project ? "" : `; add the line ${PROJECT_IGNORE_LINE} to a .gitignore that covers ${folder}`;
+  if (code === 1) {
+    return { kind: "none", reason: "not-ignored", warning: `git does not ignore ${file} (it is tracked or un-ignored)${addLine}; the index is NOT built and this answer comes from the full card walk` };
+  }
+  const repo = hasGitEntry(folder);
+  const warning = repo ? `git could not answer \`check-ignore\` for ${file} although a .git entry exists${addLine}` : void 0;
+  if (project) return { kind: "index", file, ...repo ? { note: "git-unavailable", warning } : {} };
+  return repo ? { kind: "none", reason: "git-unavailable", warning: `${warning}; the index is NOT built and this answer comes from the full card walk` } : { kind: "index", file };
+}
+var PROJECT_IGNORE_LINE, CORPUS_ZONES;
+var init_index_decision = __esm({
+  "src/lib/pillar/index-decision.ts"() {
+    init_corpus_identity();
+    init_state_dir();
+    init_kinds();
+    PROJECT_IGNORE_LINE = `*${INDEX_FILE_SUFFIX}*`;
+    CORPUS_ZONES = ["proposals", "tasks", "archived"];
+  }
+});
+
+// src/lib/pillar/registry.ts
+var registry_exports = {};
+__export(registry_exports, {
+  observeCorpus: () => observeCorpus,
+  readRegistry: () => readRegistry,
+  registryPath: () => registryPath,
+  registrySummary: () => registrySummary
+});
+import fs7 from "fs";
+import os5 from "os";
+import path9 from "path";
+function registryPath(home = os5.homedir()) {
+  return path9.join(home, ".claude", "3-pillars", "corpora.json");
+}
+async function readRegistry(home = os5.homedir()) {
+  const r = await readJson(registryPath(home));
+  if (r.ok) return { ok: true, corpora: r.data.corpora ?? {} };
+  if (r.reason === "missing") return { ok: true, corpora: {} };
+  return { ok: false, error: r.error ?? "unreadable" };
+}
+function underTempRoot(key) {
+  return [os5.tmpdir(), "/tmp"].some((t) => {
+    let root = path9.resolve(t);
+    try {
+      root = fs7.realpathSync(root);
+    } catch {
+    }
+    return key === root || key.startsWith(root.endsWith(path9.sep) ? root : root + path9.sep);
+  });
+}
+async function observeCorpus(designDir2, mode, env = process.env, home = os5.homedir()) {
+  const key = corpusIdentity(designDir2);
+  const cur = await readRegistry(home);
+  if (!cur.ok) throw new Error(`${registryPath(home)} does not parse (${cur.error}); not touching it`);
+  const append = !(key in cur.corpora) && isCorpusRoot(designDir2) && !underTempRoot(key);
+  const flips = (corpora) => mode === "verify" ? Object.entries(corpora).filter(([k, e]) => fs7.existsSync(k) === Boolean(e.missing)) : [];
+  if (!append && flips(cur.corpora).length === 0) return [];
+  const scope = scopeOfDesignDir(designDir2, env, home);
+  const warnings = [];
+  await updateJson(registryPath(home), (data) => {
+    warnings.length = 0;
+    const corpora = data.corpora ??= {};
+    data.version = 1;
+    if (append) corpora[key] ??= { path: path9.resolve(designDir2), scope, firstSeen: (/* @__PURE__ */ new Date()).toISOString() };
+    for (const [k, e] of flips(corpora)) {
+      if (e.missing) delete e.missing;
+      else {
+        e.missing = (/* @__PURE__ */ new Date()).toISOString();
+        warnings.push(`registry corpus ${k} no longer exists; marked missing (it stays listed)`);
+      }
+    }
+  }, { createIfMissing: true });
+  return warnings;
+}
+function registrySummary(corpora) {
+  const all = Object.values(corpora);
+  return { total: all.length, missing: all.filter((e) => e.missing).length };
+}
+var init_registry = __esm({
+  "src/lib/pillar/registry.ts"() {
+    init_corpus_identity();
+    init_json_io();
+    init_index_decision();
+    init_kinds();
+  }
+});
+
 // src/lib/pillar/card-graph.ts
 var card_graph_exports = {};
 __export(card_graph_exports, {
   cardFieldsFrom: () => cardFieldsFrom,
   cardGraph: () => cardGraph,
+  parseFrontmatter: () => parseFrontmatter,
+  projectDesignDirForLocal: () => projectDesignDirForLocal,
+  readyQueueFrom: () => readyQueueFrom,
   readyQueueInput: () => readyQueueInput,
+  registryPath: () => registryPath,
   walkCards: () => walkCards
 });
-import path7 from "path";
+import path10 from "path";
 function cardFieldsFrom(fm) {
   return {
     // A STRING or null, never a number — the one form the index's TEXT column can
@@ -7863,7 +8102,7 @@ function cardGraph(designDir2, byId2) {
         title: String(t.title ?? "").trim(),
         priority: normalizePriority(t.frontmatter?.priority),
         blockerRefs: [],
-        crossRoot: path7.dirname(path7.dirname(t.filePath))
+        crossRoot: path10.dirname(path10.dirname(t.filePath))
       } : null);
     }
     return outsideCache.get(id) ?? null;
@@ -7893,16 +8132,20 @@ var init_card_graph = __esm({
   "src/lib/pillar/card-graph.ts"() {
     init_trdd_store();
     init_trdd_graph();
+    init_gray_matter_nocache();
+    init_registry();
+    init_kinds();
+    init_trdd_doctor();
   }
 });
 
 // src/lib/pillar/freshness.ts
-import fs5 from "fs";
-import path8 from "path";
+import fs8 from "fs";
+import path11 from "path";
 import { execFileSync as execFileSync3 } from "child_process";
 function realpathOrSelf(p) {
   try {
-    return fs5.realpathSync(p);
+    return fs8.realpathSync(p);
   } catch {
     return p;
   }
@@ -7937,7 +8180,7 @@ function gitBlobShas(repoRoot) {
     if (tab === -1) continue;
     const meta = entry.slice(0, tab).split(" ");
     if (meta.length < 2) continue;
-    out.set(path8.join(repoRoot, entry.slice(tab + 1)), meta[1]);
+    out.set(path11.join(repoRoot, entry.slice(tab + 1)), meta[1]);
   }
   return out;
 }
@@ -7959,13 +8202,13 @@ function gitDirtyPaths(repoRoot) {
   }
   for (const entry of raw.split("\0")) {
     if (entry.length < 4) continue;
-    out.add(path8.join(repoRoot, entry.slice(3)));
+    out.add(path11.join(repoRoot, entry.slice(3)));
   }
   return out;
 }
 function statIdentity(file) {
   try {
-    const st = fs5.statSync(file, { bigint: true });
+    const st = fs8.statSync(file, { bigint: true });
     return { id: `stat:${st.size}:${st.mtimeNs}`, source: "stat" };
   } catch (err) {
     if (err?.code === "ENOENT") return null;
@@ -7974,7 +8217,7 @@ function statIdentity(file) {
 }
 function identifyFiles(files, corpusRoot) {
   const out = /* @__PURE__ */ new Map();
-  const absRoot = path8.resolve(corpusRoot);
+  const absRoot = path11.resolve(corpusRoot);
   const realRoot = realpathOrSelf(absRoot);
   const needsRemap = absRoot !== realRoot;
   const root = gitRoot(realRoot);
@@ -7983,7 +8226,7 @@ function identifyFiles(files, corpusRoot) {
   const canBeGit = shas.size > 0 && dirty !== null;
   for (const file of files) {
     if (canBeGit) {
-      const abs = path8.resolve(file);
+      const abs = path11.resolve(file);
       const key = needsRemap && abs.startsWith(absRoot) ? realRoot + abs.slice(absRoot.length) : abs;
       const sha = shas.get(key);
       if (sha && !dirty.has(key)) {
@@ -8018,46 +8261,46 @@ var design_root_exports = {};
 __export(design_root_exports, {
   findDesignRoot: () => findDesignRoot
 });
-import fs6 from "fs";
-import path9 from "path";
+import fs9 from "fs";
+import path12 from "path";
 function findDesignRoot(start = process.cwd()) {
-  const lexStart = path9.resolve(start);
+  const lexStart = path12.resolve(start);
   const top = gitRoot(lexStart);
   if (top === null) {
-    return { designDir: path9.join(lexStart, DESIGN_DIRNAME), rule: "no-git", boundary: null };
+    return { designDir: path12.join(lexStart, DESIGN_DIRNAME), rule: "no-git", boundary: null };
   }
   const notFound = {
-    designDir: path9.join(lexStart, DESIGN_DIRNAME),
+    designDir: path12.join(lexStart, DESIGN_DIRNAME),
     rule: "not-found",
     boundary: top
   };
   let realTop;
   try {
-    realTop = fs6.realpathSync(top);
+    realTop = fs9.realpathSync(top);
   } catch {
     return notFound;
   }
-  const localSuffix = path9.sep + path9.join(".claude", "local");
+  const localSuffix = path12.sep + path12.join(".claude", "local");
   let localDir = null;
-  for (let a = lexStart; ; a = path9.dirname(a)) {
+  for (let a = lexStart; ; a = path12.dirname(a)) {
     if (a.endsWith(localSuffix)) {
       localDir = a;
       break;
     }
     let realA;
     try {
-      realA = fs6.realpathSync(a);
+      realA = fs9.realpathSync(a);
     } catch {
       break;
     }
-    if (realA === realTop || path9.dirname(a) === a) break;
+    if (realA === realTop || path12.dirname(a) === a) break;
   }
   if (localDir === null) {
     try {
-      const segs = path9.relative(realTop, fs6.realpathSync(lexStart)).split(path9.sep);
+      const segs = path12.relative(realTop, fs9.realpathSync(lexStart)).split(path12.sep);
       for (let i = 0; i + 1 < segs.length; i++) {
         if (segs[i] === ".claude" && segs[i + 1] === "local") {
-          return { designDir: path9.join(lexStart, DESIGN_DIRNAME), rule: "local-scope", boundary: null };
+          return { designDir: path12.join(lexStart, DESIGN_DIRNAME), rule: "local-scope", boundary: null };
         }
       }
     } catch {
@@ -8067,22 +8310,22 @@ function findDesignRoot(start = process.cwd()) {
   for (; ; ) {
     let realD;
     try {
-      realD = fs6.realpathSync(d);
+      realD = fs9.realpathSync(d);
     } catch {
       return notFound;
     }
-    const rel = path9.relative(realTop, realD);
-    if (rel === ".." || rel.startsWith(".." + path9.sep) || path9.isAbsolute(rel)) return notFound;
-    const cand = path9.join(d, DESIGN_DIRNAME);
-    if (fs6.existsSync(cand) && fs6.statSync(cand).isDirectory()) {
+    const rel = path12.relative(realTop, realD);
+    if (rel === ".." || rel.startsWith(".." + path12.sep) || path12.isAbsolute(rel)) return notFound;
+    const cand = path12.join(d, DESIGN_DIRNAME);
+    if (fs9.existsSync(cand) && fs9.statSync(cand).isDirectory()) {
       if (d === lexStart) return { designDir: cand, rule: "cwd", boundary: localDir ?? top };
       return { designDir: cand, rule: localDir === null ? "walk-up" : "local-walk-up", boundary: localDir ?? top };
     }
     if (localDir !== null && d === localDir) {
-      return { designDir: path9.join(localDir, DESIGN_DIRNAME), rule: "local-scope", boundary: localDir };
+      return { designDir: path12.join(localDir, DESIGN_DIRNAME), rule: "local-scope", boundary: localDir };
     }
     if (realD === realTop) return notFound;
-    const parent = path9.dirname(d);
+    const parent = path12.dirname(d);
     if (parent === d) return notFound;
     d = parent;
   }
@@ -8107,241 +8350,6 @@ var PLUGIN_NAME;
 var init_plugin_version = __esm({
   "src/lib/pillar/plugin-version.ts"() {
     PLUGIN_NAME = "3-pillars-tasks-management";
-  }
-});
-
-// src/lib/pillar/state-dir.ts
-var state_dir_exports = {};
-__export(state_dir_exports, {
-  INDEX_FILE_SUFFIX: () => INDEX_FILE_SUFFIX,
-  LOCAL_INDEX_FILE: () => LOCAL_INDEX_FILE,
-  PROJECT_INDEX_FILE: () => PROJECT_INDEX_FILE,
-  USER_INDEX_FILE: () => USER_INDEX_FILE,
-  indexFileFor: () => indexFileFor,
-  localLayout: () => localLayout,
-  localSlugDir: () => localSlugDir,
-  slugOf: () => slugOf,
-  typedProjectDir: () => typedProjectDir
-});
-import fs7 from "fs";
-import os3 from "os";
-import path10 from "path";
-function indexFileFor(designDir2, env = process.env, home = os3.homedir()) {
-  const scope = scopeOfDesignDir(designDir2, env, home);
-  if (scope === "user") return path10.join(home, ".claude", "3-pillars", "design", USER_INDEX_FILE);
-  if (scope === "project") return path10.join(corpusIdentity(designDir2), PROJECT_INDEX_FILE);
-  const found2 = localLayout(path10.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2));
-  if (!found2) throw new Error(`not a LOCAL corpus layout: ${designDir2}`);
-  const slugDir = found2.slugDir ?? localSlugDir(found2.projectDir, env, home);
-  return path10.join(slugDir, "design", LOCAL_INDEX_FILE);
-}
-function slugOf(p) {
-  return p.replace(/[^A-Za-z0-9]/g, "-");
-}
-function localSlugDir(projectDir, env = process.env, home = env.HOME ?? os3.homedir()) {
-  return path10.join(home, ".claude", "projects", slugOf(typedProjectDir(projectDir, env)));
-}
-function typedProjectDir(found2, env) {
-  const typed = env.CLAUDE_PROJECT_DIR;
-  if (!typed) return found2;
-  const t = path10.resolve(typed);
-  try {
-    return fs7.realpathSync(t) === fs7.realpathSync(found2) ? t : found2;
-  } catch (err) {
-    const code = err.code;
-    if (code === "ENOENT" || code === "ENOTDIR") return found2;
-    throw err;
-  }
-}
-function localLayout(p) {
-  const segs = p.split(path10.sep);
-  for (let i = 0; i + 3 <= segs.length; i++) {
-    if (segs[i] === ".claude" && segs[i + 1] === "local" && segs[i + 2] === "design") return { projectDir: segs.slice(0, i).join(path10.sep) || path10.sep };
-    if (segs[i] === ".claude" && segs[i + 1] === "projects" && segs[i + 3] === "design") return { slugDir: segs.slice(0, i + 3).join(path10.sep), projectDir: "" };
-  }
-  return null;
-}
-var PROJECT_INDEX_FILE, LOCAL_INDEX_FILE, USER_INDEX_FILE, INDEX_FILE_SUFFIX;
-var init_state_dir = __esm({
-  "src/lib/pillar/state-dir.ts"() {
-    init_corpus_identity();
-    init_kinds();
-    PROJECT_INDEX_FILE = "project_scope_index_3ps.db";
-    LOCAL_INDEX_FILE = "local_scope_index_3ps.db";
-    USER_INDEX_FILE = "user_scope_index_3ps.db";
-    INDEX_FILE_SUFFIX = "_index_3ps.db";
-  }
-});
-
-// src/lib/pillar/index-decision.ts
-var index_decision_exports = {};
-__export(index_decision_exports, {
-  PROJECT_IGNORE_LINE: () => PROJECT_IGNORE_LINE,
-  ensureProjectIndexIgnore: () => ensureProjectIndexIgnore,
-  isCorpusRoot: () => isCorpusRoot,
-  isInTreeLocal: () => isInTreeLocal,
-  resolveIndex: () => resolveIndex
-});
-import fs8 from "fs";
-import os4 from "os";
-import path11 from "path";
-import { spawnSync } from "child_process";
-function isCorpusRoot(designDir2) {
-  let names;
-  try {
-    names = fs8.readdirSync(designDir2, { withFileTypes: true });
-  } catch {
-    return false;
-  }
-  return names.some((e) => e.isDirectory() && CORPUS_ZONES.includes(e.name) || e.isFile() && /^TRDD-.*\.md$/.test(e.name));
-}
-function isInTreeLocal(designDir2, env = process.env, home = env.HOME ?? os4.homedir()) {
-  if (scopeOfDesignDir(designDir2, env, home) !== "local") return false;
-  return (localLayout(path11.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2)))?.slugDir === void 0;
-}
-function ensureProjectIndexIgnore(designDir2) {
-  const ignoreFile = path11.join(designDir2, ".gitignore");
-  let existing = "";
-  try {
-    existing = fs8.readFileSync(ignoreFile, "utf8");
-  } catch (err) {
-    if (err.code !== "ENOENT") throw err;
-  }
-  if (existing.split(/\r?\n/).some((l) => l.trim() === PROJECT_IGNORE_LINE)) return;
-  const lead = existing === "" || existing.endsWith("\n") ? "" : "\n";
-  fs8.appendFileSync(ignoreFile, `${lead}${PROJECT_IGNORE_LINE}
-`);
-}
-function hasIgnoreLine(designDir2) {
-  try {
-    return fs8.readFileSync(path11.join(designDir2, ".gitignore"), "utf8").split(/\r?\n/).some((l) => l.trim() === PROJECT_IGNORE_LINE);
-  } catch {
-    return false;
-  }
-}
-function nearestExisting(dir) {
-  let d = dir;
-  while (!fs8.existsSync(d)) d = path11.dirname(d);
-  return d;
-}
-function hasGitEntry(dir) {
-  for (let d = nearestExisting(dir); ; d = path11.dirname(d)) {
-    if (fs8.existsSync(path11.join(d, ".git"))) return true;
-    if (path11.dirname(d) === d) return false;
-  }
-}
-function checkIgnore(indexFile) {
-  const base = nearestExisting(path11.dirname(indexFile));
-  const rel = path11.relative(base, indexFile);
-  const r = spawnSync("git", ["-C", base, "check-ignore", "-q", rel], { encoding: "utf8" });
-  if (r.error || r.status === null || r.status === 127) return 128;
-  return r.status === 0 ? 0 : r.status === 1 ? 1 : 128;
-}
-function resolveIndex(designDir2, mode, env = process.env, home = os4.homedir()) {
-  if (isInTreeLocal(designDir2, env, home) || !isCorpusRoot(designDir2)) return { kind: "none", reason: "not-a-corpus" };
-  const file = indexFileFor(designDir2, env, home);
-  const folder = path11.dirname(file);
-  const project = path11.basename(file) === PROJECT_INDEX_FILE;
-  if (project) {
-    if (mode === "predict") {
-      if (!hasIgnoreLine(folder)) return { kind: "index", file, note: "(ignore line not yet present)" };
-    } else {
-      try {
-        ensureProjectIndexIgnore(folder);
-      } catch (err) {
-        return { kind: "none", reason: "ignore-unwritable", warning: `cannot write ${path11.join(folder, ".gitignore")} (${err.message}); the index is NOT built and this answer comes from the full card walk` };
-      }
-      if (!hasIgnoreLine(folder)) {
-        return { kind: "none", reason: "ignore-unwritable", warning: `${path11.join(folder, ".gitignore")} does not hold the line ${PROJECT_IGNORE_LINE} after writing it; the index is NOT built and this answer comes from the full card walk` };
-      }
-    }
-  }
-  const code = checkIgnore(file);
-  if (code === 0) return { kind: "index", file };
-  const addLine = project ? "" : `; add the line ${PROJECT_IGNORE_LINE} to a .gitignore that covers ${folder}`;
-  if (code === 1) {
-    return { kind: "none", reason: "not-ignored", warning: `git does not ignore ${file} (it is tracked or un-ignored)${addLine}; the index is NOT built and this answer comes from the full card walk` };
-  }
-  const repo = hasGitEntry(folder);
-  const warning = repo ? `git could not answer \`check-ignore\` for ${file} although a .git entry exists${addLine}` : void 0;
-  if (project) return { kind: "index", file, ...repo ? { note: "git-unavailable", warning } : {} };
-  return repo ? { kind: "none", reason: "git-unavailable", warning: `${warning}; the index is NOT built and this answer comes from the full card walk` } : { kind: "index", file };
-}
-var PROJECT_IGNORE_LINE, CORPUS_ZONES;
-var init_index_decision = __esm({
-  "src/lib/pillar/index-decision.ts"() {
-    init_corpus_identity();
-    init_state_dir();
-    init_kinds();
-    PROJECT_IGNORE_LINE = `*${INDEX_FILE_SUFFIX}*`;
-    CORPUS_ZONES = ["proposals", "tasks", "archived"];
-  }
-});
-
-// src/lib/pillar/registry.ts
-var registry_exports = {};
-__export(registry_exports, {
-  observeCorpus: () => observeCorpus,
-  readRegistry: () => readRegistry,
-  registryPath: () => registryPath,
-  registrySummary: () => registrySummary
-});
-import fs9 from "fs";
-import os5 from "os";
-import path12 from "path";
-function registryPath(home = os5.homedir()) {
-  return path12.join(home, ".claude", "3-pillars", "corpora.json");
-}
-async function readRegistry(home = os5.homedir()) {
-  const r = await readJson(registryPath(home));
-  if (r.ok) return { ok: true, corpora: r.data.corpora ?? {} };
-  if (r.reason === "missing") return { ok: true, corpora: {} };
-  return { ok: false, error: r.error ?? "unreadable" };
-}
-function underTempRoot(key) {
-  return [os5.tmpdir(), "/tmp"].some((t) => {
-    let root = path12.resolve(t);
-    try {
-      root = fs9.realpathSync(root);
-    } catch {
-    }
-    return key === root || key.startsWith(root.endsWith(path12.sep) ? root : root + path12.sep);
-  });
-}
-async function observeCorpus(designDir2, mode, env = process.env, home = os5.homedir()) {
-  const key = corpusIdentity(designDir2);
-  const cur = await readRegistry(home);
-  if (!cur.ok) throw new Error(`${registryPath(home)} does not parse (${cur.error}); not touching it`);
-  const append = !(key in cur.corpora) && isCorpusRoot(designDir2) && !underTempRoot(key);
-  const flips = (corpora) => mode === "verify" ? Object.entries(corpora).filter(([k, e]) => fs9.existsSync(k) === Boolean(e.missing)) : [];
-  if (!append && flips(cur.corpora).length === 0) return [];
-  const scope = scopeOfDesignDir(designDir2, env, home);
-  const warnings = [];
-  await updateJson(registryPath(home), (data) => {
-    warnings.length = 0;
-    const corpora = data.corpora ??= {};
-    data.version = 1;
-    if (append) corpora[key] ??= { path: path12.resolve(designDir2), scope, firstSeen: (/* @__PURE__ */ new Date()).toISOString() };
-    for (const [k, e] of flips(corpora)) {
-      if (e.missing) delete e.missing;
-      else {
-        e.missing = (/* @__PURE__ */ new Date()).toISOString();
-        warnings.push(`registry corpus ${k} no longer exists; marked missing (it stays listed)`);
-      }
-    }
-  }, { createIfMissing: true });
-  return warnings;
-}
-function registrySummary(corpora) {
-  const all = Object.values(corpora);
-  return { total: all.length, missing: all.filter((e) => e.missing).length };
-}
-var init_registry = __esm({
-  "src/lib/pillar/registry.ts"() {
-    init_corpus_identity();
-    init_json_io();
-    init_index_decision();
-    init_kinds();
   }
 });
 

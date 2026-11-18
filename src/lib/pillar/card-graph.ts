@@ -12,6 +12,13 @@
 import path from 'path'
 import { TRDD_ZONES, listTrddFiles, parseTrddFile, findTrddInSibling } from '../trdd-store'
 import { SHIPPED, normalizeTrddRef, localRefList, normalizePriority, BLOCKER_FIELDS } from '../trdd-graph'
+// Re-exported (TRDD-8ZVBIW66, K94 step 2), so the oracle calls trddgrep's own frontmatter parse, registry path and PROJECT-sibling rule instead of copies that can drift.
+export { parseFrontmatter } from '../gray-matter-nocache'
+export { registryPath } from './registry'
+export { projectDesignDirForLocal } from './kinds'
+// The ranker `next` prints with (TRDD-8ZVBIW66, K94): re-exported, not copied, so the Node oracle ranks with the very function trddgrep runs.
+// Feed it `readyQueueFrom(readyQueueInput(cards), outside)`, exactly as the `next` case of scripts/trddgrep.mjs does.
+export { readyQueueFrom } from '../trdd-doctor'
 
 /** A card of the graph: the three frontmatter facts plus the identity fields the verbs print. */
 export interface Card {
