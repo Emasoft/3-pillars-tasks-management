@@ -1,0 +1,116 @@
+/**
+ * TRDD-4JWNJQEE — the PRRD metadata block, pure line functions (no I/O, no state).
+ *
+ * A rule's declaration line may end with `{key:value, key:value}`. The SHAPE of the block (the tail
+ * pattern, the known keys) lives in `kinds.ts` beside the declaration pattern; this module only applies
+ * it to one line. It takes a declaration line, so the caller has already decided that the line declares
+ * a rule — a block is never looked for on a continuation line.
+ *
+ * ONE PARSER: the gate (`edit-guard.ts`), the lint and every later reader of a block go through these
+ * functions, so "what is a block" has a single answer.
+ */
+import {
+  PRRD_META_BOOLEAN_KEYS,
+  PRRD_META_DATE_KEYS,
+  PRRD_META_KEY_PAIR_RE,
+  PRRD_META_TAIL_RE,
+  PRRD_META_TRAILING_GROUP_RE,
+} from './kinds'
+import { ISO_OFFSET_RE } from './trdd-candidate'
+
+export interface MetaEntry {
+  key: string
+  value: string
+}
+
+/** A declaration line cut into the text before its block and the entries of the block. */
+export interface SplitLine {
+  /** The line up to, and not including, the whitespace before the block. */
+  body: string
+  /** Entries in written order; on a duplicate key the first one is kept. */
+  entries: MetaEntry[]
+}
+
+/**
+ * Every entry of a well-formed block's inside, in written order, duplicates kept. Safe to split at a
+ * comma and at the FIRST colon: the grammar allows neither in a value, and none in a key.
+ */
+function rawEntries(inside: string): MetaEntry[] {
+  return inside.split(',').map((part) => {
+    const entry = part.trimStart()
+    const colon = entry.indexOf(':')
+    return { key: entry.slice(0, colon), value: entry.slice(colon + 1) }
+  })
+}
+
+/** The line cut into body and entries, or null when it carries no well-formed block. */
+export function splitMeta(line: string): SplitLine | null {
+  const m = PRRD_META_TAIL_RE.exec(line)
+  if (!m) return null
+  const seen = new Set<string>()
+  const entries: MetaEntry[] = []
+  for (const entry of rawEntries(m[1])) {
+    if (seen.has(entry.key)) continue
+    seen.add(entry.key)
+    entries.push(entry)
+  }
+  return { body: line.slice(0, m.index), entries }
+}
+
+/**
+ * The line without its well-formed block and the whitespace around it; the line is unchanged when it has none.
+ * A `\r` ending a CRLF line is kept: without it the same rule would compare unequal to itself the moment a
+ * block is added or removed, because only the line with the block would lose its `\r`.
+ */
+export function stripMeta(line: string): string {
+  return line.replace(PRRD_META_TAIL_RE, (tail) => (tail.endsWith('\r') ? '\r' : ''))
+}
+
+/** True when `YYYY-MM-DD...` names a day that exists (2026-02-30 and month 00 do not). */
+function isRealCalendarDate(iso: string): boolean {
+  const year = Number(iso.slice(0, 4))
+  const month = Number(iso.slice(5, 7))
+  const day = Number(iso.slice(8, 10))
+  // Date.UTC rolls an impossible day over to the next month, so the round trip is the test.
+  const rolled = new Date(Date.UTC(year, month - 1, day))
+  return rolled.getUTCFullYear() === year && rolled.getUTCMonth() === month - 1 && rolled.getUTCDate() === day
+}
+
+/**
+ * What is wrong with the metadata block of one declaration line, as messages without a line prefix; empty
+ * when the line has no block, or a sound one. Judges the line it is given: the gate passes the NEW line only.
+ *
+ * A trailing brace group that fails the grammar is a finding only when it holds a `key:` pair — the
+ * parser never guesses, and a rule text that merely ends with `{x}` is prose, neither block nor finding.
+ * An unknown key is accepted with any value: the key set is open.
+ */
+export function metaViolations(line: string): string[] {
+  const m = PRRD_META_TAIL_RE.exec(line)
+  if (!m) {
+    const group = PRRD_META_TRAILING_GROUP_RE.exec(line)
+    if (group && PRRD_META_KEY_PAIR_RE.test(group[1])) {
+      return [
+        `malformed metadata block ${JSON.stringify(group[0].trim())} — a block is \`{key:value, key:value}\` after a space, ` +
+          `at the end of the line: a lowercase kebab-case key, a colon, then a value with no space, comma or brace`,
+      ]
+    }
+    return []
+  }
+  const bad: string[] = []
+  const seen = new Set<string>()
+  for (const { key, value } of rawEntries(m[1])) {
+    if (seen.has(key)) bad.push(`metadata key ${JSON.stringify(key)} appears more than once`)
+    seen.add(key)
+    if (PRRD_META_BOOLEAN_KEYS.includes(key) && value !== 'true' && value !== 'false') {
+      bad.push(`metadata key ${JSON.stringify(key)} takes true or false, got ${JSON.stringify(value)}`)
+    }
+    if (PRRD_META_DATE_KEYS.includes(key)) {
+      if (!ISO_OFFSET_RE.test(value)) {
+        bad.push(`metadata key ${JSON.stringify(key)} takes YYYY-MM-DDTHH:MM:SS+HHMM, got ${JSON.stringify(value)}`)
+      } else if (!isRealCalendarDate(value)) {
+        bad.push(`metadata key ${JSON.stringify(key)} names a day that does not exist: ${JSON.stringify(value)}`)
+      }
+    }
+  }
+  return bad
+}

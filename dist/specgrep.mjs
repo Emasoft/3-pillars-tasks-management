@@ -78,6 +78,11 @@ __export(kinds_exports, {
   PILLAR_KINDS: () => PILLAR_KINDS,
   PRRD_DOCUMENT_NAME: () => PRRD_DOCUMENT_NAME,
   PRRD_KIND: () => PRRD_KIND,
+  PRRD_META_BOOLEAN_KEYS: () => PRRD_META_BOOLEAN_KEYS,
+  PRRD_META_DATE_KEYS: () => PRRD_META_DATE_KEYS,
+  PRRD_META_KEY_PAIR_RE: () => PRRD_META_KEY_PAIR_RE,
+  PRRD_META_TAIL_RE: () => PRRD_META_TAIL_RE,
+  PRRD_META_TRAILING_GROUP_RE: () => PRRD_META_TRAILING_GROUP_RE,
   PRRD_TIER_HEADING: () => PRRD_TIER_HEADING,
   SPEC_KIND: () => SPEC_KIND,
   TRDD_KIND: () => TRDD_KIND,
@@ -137,7 +142,7 @@ function scopeOfDesignDir(designDir, env = process.env, home) {
   }
   return "project";
 }
-var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_KIND, PILLAR_KINDS, DESIGN_DIRNAME;
+var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_META_KEY, PRRD_META_ENTRY, PRRD_META_TAIL_RE, PRRD_META_TRAILING_GROUP_RE, PRRD_META_KEY_PAIR_RE, PRRD_META_BOOLEAN_KEYS, PRRD_META_DATE_KEYS, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_KIND, PILLAR_KINDS, DESIGN_DIRNAME;
 var init_kinds = __esm({
   "src/lib/pillar/kinds.ts"() {
     init_corpus_identity();
@@ -185,6 +190,13 @@ var init_kinds = __esm({
       citationRe: /\b([A-Z0-9]{2,4}-[A-Z]{2,8}-\d{2})\b/g
     };
     PRRD_DECLARATION_RE = /^\s*-\s+\*\*([GS])(\d+\.\d+)\*\*/;
+    PRRD_META_KEY = "[a-z][a-z0-9-]*";
+    PRRD_META_ENTRY = `${PRRD_META_KEY}:[^\\s,{}]+`;
+    PRRD_META_TAIL_RE = new RegExp(`[ \\t]+\\{(${PRRD_META_ENTRY}(?:, *${PRRD_META_ENTRY})*)\\}\\s*$`);
+    PRRD_META_TRAILING_GROUP_RE = /\{([^{}]*)\}\s*$/;
+    PRRD_META_KEY_PAIR_RE = new RegExp(`(?:^|[\\s,])${PRRD_META_KEY}:`);
+    PRRD_META_BOOLEAN_KEYS = ["converted-to-trdd", "need-specs", "specs-written", "implemented"];
+    PRRD_META_DATE_KEYS = ["created", "updated"];
     PRRD_DOCUMENT_NAME = "PRRD.md";
     PRRD_TIER_HEADING = {
       golden: "## \u{1F947} GOLDEN \u2014 set by the USER (immutable to any agent)",
@@ -4858,6 +4870,60 @@ var init_trdd_candidate = __esm({
   }
 });
 
+// src/lib/pillar/prrd-meta.ts
+function rawEntries(inside) {
+  return inside.split(",").map((part) => {
+    const entry = part.trimStart();
+    const colon = entry.indexOf(":");
+    return { key: entry.slice(0, colon), value: entry.slice(colon + 1) };
+  });
+}
+function stripMeta(line) {
+  return line.replace(PRRD_META_TAIL_RE, (tail) => tail.endsWith("\r") ? "\r" : "");
+}
+function isRealCalendarDate(iso) {
+  const year = Number(iso.slice(0, 4));
+  const month = Number(iso.slice(5, 7));
+  const day = Number(iso.slice(8, 10));
+  const rolled = new Date(Date.UTC(year, month - 1, day));
+  return rolled.getUTCFullYear() === year && rolled.getUTCMonth() === month - 1 && rolled.getUTCDate() === day;
+}
+function metaViolations(line) {
+  const m = PRRD_META_TAIL_RE.exec(line);
+  if (!m) {
+    const group = PRRD_META_TRAILING_GROUP_RE.exec(line);
+    if (group && PRRD_META_KEY_PAIR_RE.test(group[1])) {
+      return [
+        `malformed metadata block ${JSON.stringify(group[0].trim())} \u2014 a block is \`{key:value, key:value}\` after a space, at the end of the line: a lowercase kebab-case key, a colon, then a value with no space, comma or brace`
+      ];
+    }
+    return [];
+  }
+  const bad = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const { key, value } of rawEntries(m[1])) {
+    if (seen.has(key)) bad.push(`metadata key ${JSON.stringify(key)} appears more than once`);
+    seen.add(key);
+    if (PRRD_META_BOOLEAN_KEYS.includes(key) && value !== "true" && value !== "false") {
+      bad.push(`metadata key ${JSON.stringify(key)} takes true or false, got ${JSON.stringify(value)}`);
+    }
+    if (PRRD_META_DATE_KEYS.includes(key)) {
+      if (!ISO_OFFSET_RE.test(value)) {
+        bad.push(`metadata key ${JSON.stringify(key)} takes YYYY-MM-DDTHH:MM:SS+HHMM, got ${JSON.stringify(value)}`);
+      } else if (!isRealCalendarDate(value)) {
+        bad.push(`metadata key ${JSON.stringify(key)} names a day that does not exist: ${JSON.stringify(value)}`);
+      }
+    }
+  }
+  return bad;
+}
+var init_prrd_meta = __esm({
+  "src/lib/pillar/prrd-meta.ts"() {
+    init_kinds();
+    init_trdd_candidate();
+  }
+});
+
 // src/lib/pillar/edit-guard.ts
 import fs5 from "fs";
 import path7 from "path";
@@ -4938,7 +5004,7 @@ function pillarPreWriteCheck(kind, opts) {
   };
   const declIdAt = declIdReader(kind);
   const declRe = kind.source.declarationRe;
-  const ruleTextOf = (line) => (line ?? "").replace(declRe, "");
+  const ruleTextOf = (line) => stripMeta((line ?? "").replace(declRe, ""));
   return ({ prevLines, nextLines, changedLines }) => {
     const violations = [];
     for (const lineNo of changedLines) {
@@ -4959,6 +5025,7 @@ function pillarPreWriteCheck(kind, opts) {
             violations.push(`line ${lineNo}: rule id ${JSON.stringify(nextId)} does not parse as [GS]<n>.<v>`);
             continue;
           }
+          for (const v of metaViolations(next)) violations.push(`line ${lineNo}: ${v}`);
           const declLines = prrdNumberLines(kind, nextLines).get(parts.number) ?? [];
           if (declLines.length > 1) {
             violations.push(
@@ -5082,7 +5149,9 @@ function lintPillarLines(kind, lines, opts) {
   if (kind.name === "prrd") {
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      if (!declIdAt(line) && PRRD_NEAR_MISS_STATIC_RE.test(line)) {
+      if (declIdAt(line)) {
+        for (const v of metaViolations(line)) at(i + 1, v);
+      } else if (PRRD_NEAR_MISS_STATIC_RE.test(line)) {
         at(i + 1, `malformed rule declaration \u2014 a digit-bearing bold bullet that does not parse as \`- **[GS]<n>.<v>** \u2014 \u2026\``);
       }
     }
@@ -5150,6 +5219,7 @@ var init_edit_guard = __esm({
     init_trdd_vocabulary();
     init_kinds();
     init_trdd_candidate();
+    init_prrd_meta();
     GuardedEditError = class extends Error {
       constructor(message) {
         super(message);

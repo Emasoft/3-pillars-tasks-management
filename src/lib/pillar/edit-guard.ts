@@ -33,6 +33,7 @@ import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isPipelineStateValue } from '../trdd-vocabulary'
 import { TRDD_ZONES, type TrddZone } from './kinds'
 import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, introducedViolations, validateTrddCandidate } from './trdd-candidate'
+import { metaViolations, stripMeta } from './prrd-meta'
 
 /** A refused pillar edit — the CLIs print it as `BLOCKED <tool>: …` and exit 2. */
 export class GuardedEditError extends Error {
@@ -202,7 +203,11 @@ export function pillarPreWriteCheck(
   // would refuse a legal tier PROMOTE (`S2.3 -> G2.3` keeps number+version and changes
   // only the letter, per the PRRD format).
   const declRe = kind.source.declarationRe
-  const ruleTextOf = (line: string | undefined): string => (line ?? '').replace(declRe, '')
+  // The line minus the declaration prefix AND minus a well-formed metadata block (TRDD-4JWNJQEE). WHY the block is cut:
+  // it is tracking state (implemented, created, updated ...), not the rule's wording, and a citation `PRRD S2.1` pins the
+  // wording. Counting it as text made flipping `implemented` demand a version bump, which re-pins every citation of the
+  // rule for a change that did not touch what it says; adding or removing a block was refused the same way.
+  const ruleTextOf = (line: string | undefined): string => stripMeta((line ?? '').replace(declRe, ''))
 
   return ({ prevLines, nextLines, changedLines }) => {
     const violations: string[] = []
@@ -232,6 +237,10 @@ export function pillarPreWriteCheck(
             violations.push(`line ${lineNo}: rule id ${JSON.stringify(nextId)} does not parse as [GS]<n>.<v>`)
             continue
           }
+          // The metadata block of the NEW line only (TRDD-4JWNJQEE). WHY new only: the old line is gone after the write, and
+          // an edit that repairs a bad block must not be refused for the damage it removes. Inside `if (nextId)` so a line
+          // that no longer declares a rule is judged by the near-miss clause below, not as a rule with a block.
+          for (const v of metaViolations(next)) violations.push(`line ${lineNo}: ${v}`)
           // Number uniqueness ACROSS BOTH TIERS, over the whole resulting file —
           // G7 and S7 cannot coexist, and a number is never reused. Shared finder
           // (the lint runs the same one), so gate and lint cannot disagree.
@@ -469,7 +478,11 @@ export function lintPillarLines(
   if (kind.name === 'prrd') {
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]
-      if (!declIdAt(line) && PRRD_NEAR_MISS_STATIC_RE.test(line)) {
+      if (declIdAt(line)) {
+        // TRDD-4JWNJQEE: the same block checks the gate runs on a changed line, here for every declaration line,
+        // so a block written by hand (not through `edit`) is judged too and lint cannot disagree with the gate.
+        for (const v of metaViolations(line)) at(i + 1, v)
+      } else if (PRRD_NEAR_MISS_STATIC_RE.test(line)) {
         at(i + 1, `malformed rule declaration — a digit-bearing bold bullet that does not parse as \`- **[GS]<n>.<v>** — …\``)
       }
     }

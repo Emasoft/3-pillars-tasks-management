@@ -266,7 +266,7 @@ export function protectedFieldViolations(
 }
 
 /** ISO 8601 with a LOCAL offset — never bare, never `Z` (TRDD-ZRRDCQ52). */
-const ISO_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/
+export const ISO_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/
 const ID_RE = /^[A-Z0-9]{8}$/
 
 /**

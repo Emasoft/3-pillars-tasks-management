@@ -289,6 +289,26 @@ export const SPEC_KIND: PillarKind = {
 // makes a citation by number resolve regardless of the tier it currently sits in.
 const PRRD_DECLARATION_RE = /^\s*-\s+\*\*([GS])(\d+\.\d+)\*\*/
 
+// TRDD-4JWNJQEE — the PRRD metadata block: `- **S2.1** — rule text {implemented:false, created:2026-11-18T00:24:05+0100}`.
+// The block is the LAST thing on the declaration line, after at least one space: `{`, one ENTRY, then zero or more
+// (a comma, optional spaces, an ENTRY), `}`, optional trailing whitespace (the `\r` of a CRLF line included). An ENTRY is
+// KEY `:` VALUE; KEY is lowercase kebab-case, VALUE is one or more characters that are not whitespace, comma or brace
+// (so a colon and a plus sign fit an ISO date). The parser never guesses: a trailing group that fails this exact shape
+// is rule text for the parser, and a finding for lint when it holds a `key:` pair (PRRD_META_KEY_PAIR_RE).
+// WHY one KEY source string: the tail pattern and the key-pair check must agree on what a key is, so they are built
+// from the same pieces and cannot drift.
+const PRRD_META_KEY = '[a-z][a-z0-9-]*'
+const PRRD_META_ENTRY = `${PRRD_META_KEY}:[^\\s,{}]+`
+export const PRRD_META_TAIL_RE = new RegExp(`[ \\t]+\\{(${PRRD_META_ENTRY}(?:, *${PRRD_META_ENTRY})*)\\}\\s*$`)
+/** Any brace group that ends the line, well-formed or not; group 1 is its inside. */
+export const PRRD_META_TRAILING_GROUP_RE = /\{([^{}]*)\}\s*$/
+/** A `key:` pair inside a brace group — what separates a malformed block from prose such as `{x}`. */
+export const PRRD_META_KEY_PAIR_RE = new RegExp(`(?:^|[\\s,])${PRRD_META_KEY}:`)
+/** Keys that take only `true` or `false`. Any other key is accepted with any value (the key set is open). */
+export const PRRD_META_BOOLEAN_KEYS: readonly string[] = ['converted-to-trdd', 'need-specs', 'specs-written', 'implemented']
+/** Keys that take an ISO 8601 datetime with the local offset (`YYYY-MM-DDTHH:MM:SS+HHMM`) and a real calendar date. */
+export const PRRD_META_DATE_KEYS: readonly string[] = ['created', 'updated']
+
 /**
  * The PRRD's one document name. WHY a constant (TRDD-H4MWHRP0): `isDocument`, `prrdgrep add` (which
  * targets the document by name, so a PRRD with no rules is still addressable) and `prrdgrep init`
