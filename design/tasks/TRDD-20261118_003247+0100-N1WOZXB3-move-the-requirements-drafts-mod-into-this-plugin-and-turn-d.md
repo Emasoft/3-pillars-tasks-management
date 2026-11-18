@@ -4,7 +4,7 @@ title: Move the requirements-drafts mod into this plugin and turn drafts into go
 column: blocked
 status: tasked
 created: 2026-11-18T00:32:47+0100
-updated: 2026-11-18T01:14:11+0100
+updated: 2026-11-18T01:50:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -46,6 +46,7 @@ CORRECTION of the line SOURCE FOR STEP 4, 2026-11-18: its example of classify fi
 DECISIONS 1 AND 2 ANSWERED by the USER on 2026-11-18, verbatim: "1 . keep existing plus {}" and "2. created+updated in iso". Reading: the PRRD grammar `- **G34.1** — <rule text>` stays and the metadata block in braces is appended to the rule; the block holds two datetime fields, `created` and `updated`, in ISO 8601 with the local offset. Step 3 (TRDD-4JWNJQEE) is unblocked. The meanings of the other keys (`converted-to-trdd`, `need-specs`, `specs-written`, `implemented`) were not part of the answer and remain the reading of this session.
 DECISION 3 ANSWERED by the USER on 2026-11-18, verbatim: "3. yes. drafts must be converted and formatted to golden rules, but only after the process of integration/update/deduplication that uses llm-ext classifier commands. i will make this clearer as soon as i find my instructions for the llm-ext commands designs. i made them exactly for this." The question asked was whether saving a draft is the authority for a Haiku agent to add golden rules from it. Step 4 (TRDD-WYTB5TM5) now waits only for step 3; its choice of llm-ext commands waits for the instructions the USER will send.
 STEP 6 GO-AHEAD GIVEN by the USER on 2026-11-18, verbatim: "4. go ahead, the mods plugin is not developed under any claude instance at the moment. the folder is not in use." Step 6 (TRDD-DTCZQXNH) now waits only for steps 1 and 2. Which branch of that repository receives the removal and a new release of that plugin were not part of the answer; nothing is pushed.
+LLM-EXT DESIGN FOUND 2026-11-18: the USER named the four llm-externalizer cards that hold the design of the classifier commands (quoted under "USER orders (verbatim)"; recorded whole on TRDD-WYTB5TM5). Step 4 no longer waits for the USER; it waits for step 3 only.
 
 ## USER orders (verbatim)
 
@@ -97,6 +98,7 @@ Reading of the sixth order by this session, for the USER to confirm: "added to t
 > Be sure to write this down in the TRDD.
 * 20261103_230130+0100-2dd5c4bf8aa5 (saved for this project): "you should also improve the prrdgrep tools, since it has been reported that it enforces the addition of new rules as part of the last rule, appending it, instead of creating a new rule. modify an existing rule and create a new rule should be distinct commands of prrdgrep."
 * 20261110_220244+0100-baeb08978edc (saved for this project; it states the scope this card serves): "this plugin must work as a self-contained, self-sufficient task management system. a drop in task manager to install in any claude (localky or user scope) that will automatically handle the task management for the user. from the requirements to the trdds. and a nice kanban viewer (not editor for now)"
+* 2026-11-18 (after the four answers of that day): "ah, i found them.. they were into TRDD cards of the llm-externalizer project. search for them:", followed by a pasted list of four cards of that project: LFTQCFUX, Q2VTMG4P, EB1XGLMJ, PN7F00RF. They hold the USER's design of the llm-ext classifier commands for the integration, update and deduplication process. The cards and the directive they quote are recorded on TRDD-WYTB5TM5 (step 4), section "The USER's llm-ext command design (2026-11-18)".
 
 ## Facts read on 2026-11-18
 

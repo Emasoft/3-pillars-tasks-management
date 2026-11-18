@@ -4,7 +4,7 @@ title: kanbangrep the fourth 3-pillars tool for kanban queries and a live kanban
 column: backburner
 status: tasked
 created: 2026-11-05T03:36:20+0100
-updated: 2026-11-05T04:05:02+0100
+updated: 2026-11-18T01:50:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -43,3 +43,4 @@ The user-wide rule governance-trdd-kanban.md says "No kanban CLI, board=trddgrep
 ## Decisions (2026-11-05)
 
 - The plan copy committed in c512ee2 is a read-only snapshot. Once P06 creates the plan cards, the cards are canonical, and each names this card in its body. Inventory refinements go onto the cards with trddgrep. Extra tool-usability cards are filed after P06, outside its count gate.
+- 2026-11-18: step P02 of plan rev 3 (section 9: build the presence-parity fixture, then send the janitor its SHA and digest) is CANCELLED with its two cards TRDD-MATJV4UL and TRDD-RM8LFBHI. TRDD-QOTJU5XU removed the presence gate that the fixture tested (commit 29a7301) and then the fixture itself (commit 487afe9). Checked on 2026-11-18: one line of the plan file names P02 (its own entry) and no other card names it as a prerequisite. The plan file was not edited.

@@ -4,7 +4,7 @@ title: Give PRRD rules a metadata block and support it in prrdgrep
 column: design
 status: tasked
 created: 2026-11-18T01:05:25+0100
-updated: 2026-11-18T01:14:13+0100
+updated: 2026-11-18T01:50:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -51,6 +51,7 @@ USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "add an additional metad
 - The parser, lint, validate, show and the edit guard of `prrdgrep` read and keep the block. A rule without a block stays valid.
 - A project without a PRRD gets one from `prrdgrep init --scope project`. This repository has no `design/requirements/` folder today.
 - TRDD-QC1CPVQ5 (a report that `prrdgrep` appended a new rule into the last rule) is related and is not part of this card.
+- Source of the lines above: "the key set is open" follows the USER's "you can add other metadata is you need to". That unknown keys are kept, and that a change inside the block does not bump the version of the rule, are the reading of the session that wrote this card, not the USER's words; both are put to the USER with the question of which change moves `updated`.
 
 ## Acceptance
 
