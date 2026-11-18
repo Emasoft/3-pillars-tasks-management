@@ -4,7 +4,7 @@ title: A worker read files with cat and head and cut output although the common 
 column: backburner
 status: tasked
 created: 2026-11-18T13:18:40+0100
-updated: 2026-11-18T13:18:40+0100
+updated: 2026-11-18T13:34:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -36,3 +36,7 @@ From the harness review of the sonnet worker that built the tracked type-check c
 ## Approval log
 
 - 2026-11-18T13:18:40+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## The main session did the same (2026-11-18)
+
+Found by the harness review of 2026-11-18, in the very stretch in which the main session minted this TRDD: its own commands cut output with `cut -c1-260`, `cut -c1-200`, `cut -c1-220`, `cut -c1-170`, `cut -c1-60`, `head -2` and `tail -n 1`, and one cut line was then used (the list of the callers of `resolveCliIdentity`, where the line of `trddgrep.mjs` 2029 arrived cut; those lines were read whole afterwards with `tldr body`). It also wrote snippets and commit messages with `cat > file <<'EOF'` into its scratch folder. A second worker of the same day (the probes of TRDD-XHHL29MP) did the same, by its review and its own report. So the cause is not one worker's: the rule is not held by the session that wrote it. Task 1 has to count the main session's own commands too.

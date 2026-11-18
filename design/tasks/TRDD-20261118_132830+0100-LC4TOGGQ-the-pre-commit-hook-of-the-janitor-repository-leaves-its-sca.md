@@ -4,7 +4,7 @@ title: The pre-commit hook of the janitor repository leaves its scanner report i
 column: backburner
 status: tasked
 created: 2026-11-18T13:28:30+0100
-updated: 2026-11-18T13:28:30+0100
+updated: 2026-11-18T13:34:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -38,3 +38,7 @@ Put the observation before the USER, who decides whether it goes to the owner of
 ## Approval log
 
 - 2026-11-18T13:28:30+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Established after minting (2026-11-18)
+
+WHICH REPOSITORY: each of the 23 files names the project folder `AI-MAESTRO-JANITOR` (between 46 and 2401 lines per file) and none has a line naming this repository (count per file: `reports_dev/main-verify/ubs-commit-projects.txt`; only counts and folder names were printed, no contents). So the files are made by commits in the janitor's repository, which corrects the words "which repository's commits made these 23 files" of the Issue above. LIMITS of the earlier ground: the search of the plugin cache for the name was ended by its timeout (exit 124, its last line cut), so that search did not exclude other holders of the name; six files carry a time within a minute of a commit of this repository, which is chance, as the count per file shows. ALSO the follow-up for TRDD-RUDBD4TC, which is archived and takes no further line (the tool refused an append to its Approval log on 2026-11-18): its conclusion "they come from other work on this machine" was written on two watched commits only and with step 1 of its task skipped; the count above is what it stands on.
