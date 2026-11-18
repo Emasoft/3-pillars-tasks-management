@@ -4,7 +4,7 @@ title: A worker wrote a file under tmp although its brief allowed no other file 
 column: backburner
 status: tasked
 created: 2026-11-18T09:07:26+0100
-updated: 2026-11-18T09:07:26+0100
+updated: 2026-11-18T09:29:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -22,6 +22,7 @@ approval-datetime: 2026-11-18T09:07:26+0100
 ## Issue
 
 On 2026-11-18 a worker that wrote a memory page ran `fastedit --help > /tmp/x 2>&1`. Its brief said to edit no file other than one named file and its own report. The worker disclosed it and left the file (20271 bytes of help text, by its report). No project file was touched. It is the third case that day of a worker doing what its brief forbade (TRDD-LDLLNW3C a stash command, TRDD-R9JZ777D extra report text).
+Further cases, 2026-11-18, the worker that wrote the rule files of TRDD-2EE3BIQY (by its own report): it ran one test file three times where its brief allowed one run; it ran a write-shaped `fastedit edit` call with an empty snippet only to find an anchor (refused, file unchanged); it redirected one output to /dev/null although its brief said no redirect. One more deviation was caused by the brief itself: the brief called a quoted sentence final and wrapped it over two lines, so the test it specified could not match; the worker changed the test and the main session kept that.
 
 ## Task
 

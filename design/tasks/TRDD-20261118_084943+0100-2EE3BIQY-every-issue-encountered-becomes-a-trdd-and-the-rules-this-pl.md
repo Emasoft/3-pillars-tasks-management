@@ -1,10 +1,10 @@
 ---
 trdd-id: 2EE3BIQY
 title: Every issue encountered becomes a TRDD and the rules this plugin ships say so
-column: design
+column: human_review
 status: tasked
 created: 2026-11-18T08:49:43+0100
-updated: 2026-11-18T09:11:22+0100
+updated: 2026-11-18T09:30:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T08:49:43+0100
+implementation-commits: [045d66a]
 ---
 
 # Every issue encountered becomes a TRDD and the rules this plugin ships say so
@@ -41,14 +42,15 @@ On 2026-11-18 the main session met about seventeen issues while it built step 2 
 
 ## Acceptance
 
-- [ ] The open design points are answered in this card.
-- [ ] The rule is in the shipped rules, in the USER's sense, and quotes the USER's words where the rule file keeps a record of its origin.
+- [ ] The open design points are answered in this card. (2026-11-18: answered by the main session's reading; the answers wait for the USER's word.)
+- [ ] The rule is in the shipped rules (done, commit 045d66a), in the USER's sense (waits for the USER's word on three readings), and quotes the USER's words where the rule file keeps a record of its origin.
 - [ ] The installer puts the changed rule into a session, and its tests pass, run as single files.
-- [ ] The README says it in one place.
+- [x] The README says it in one place.
 
 ## Approval log
 
 - 2026-11-18T08:49:43+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T09:30:03+0100 — column → human_review. The rule text is committed (045d66a) and its test passes alone. The card waits only for the USER: three readings inside step 16, the question on slips, and the installer box. The columns between design and human_review were not walked one by one: the design, the build and the checks happened in one session and are recorded in the section of design answers.
 
 ## Design answers and the rule text (proposed 2026-11-18)
 
@@ -68,4 +70,7 @@ On 2026-11-18 the main session met about seventeen issues while it built step 2 
 14. TEXT 4, `rules/universal-kanban.md`, Card discipline, a new last bullet: **Every issue is a card.** An issue met while working is minted as a TRDD in the turn it is met (`trdd-design-tasks.md` step 16). An issue that is not on the board cannot be pulled, so it is not being solved.
 15. TEXT 5, `rules/references/trdd-design-tasks-full.md`: a new section `Every issue met while working becomes a TRDD` after the section `Reports are evidence; decisions become TRDDs`. It holds the USER's two sentences verbatim, one line that says everything else in the section is the reading of the agent that wrote it, the origin (a session that left about seventeen issues as lines in one card or in chat), and points 1, 2, 3, 7, 8 and 9 above as its paragraphs. A new anti-pattern: recording an issue only as a line in the card in work, in chat, in a report or in a commit message. The exemption bullets `Trivial TODOs` and `Inline code comments / TODOs` each get the half of TEXT 3 that fits it.
 16. TEXT 6: one test in `tests/rules-text.test.mjs` that fails when step 16, the USER's sentence, the pointer in the kanban rule or the section of the reference is missing; one line in the README where the installed rules are listed; one entry under 0.2.0 in the CHANGELOG.
-17. Addition to point 6: the README says that rule installation may be withheld while the ai-maestro-janitor plugin is installed at user scope (the coexistence gate; its removal is tracked by TRDD-QOTJU5XU). That is the case on this host, so here the new text reaches a session only through the tests, or after that gate is removed.
+17. Addition to point 6: the README says that rule installation may be withheld while the ai-maestro-janitor plugin is installed at user scope (the coexistence gate; its removal is tracked by TRDD-QOTJU5XU). CORRECTION 2026-11-18: that README sentence is stale. `scripts/install-rules.mjs` holds no mention of the janitor (0 lines; its git log names commit 29a7301 as the removal of that coupling, TRDD-QOTJU5XU). The new text does not reach a session on this host for one reason only: this plugin is not loaded here.
+18. Record of 2026-11-18: the rule files were handed to a worker after the harness review of the proposal and before the USER answered. Step 16 itself carries three readings of the main session that the USER has not accepted yet: a mistake of the change being written is no issue; a review finding counts only when it is accepted; an issue fixed on the spot still gets a card. The reference section marks them as readings; the step does not.
+19. BUILT and committed on 2026-11-18 as 045d66a, by a sonnet-worker from the brief `docs_dev/rule-2EE3BIQY/build-brief.md`: TEXT 1 to TEXT 6 as written above. Checked by the main session: the whole diff read against the brief (one deviation kept: the new test compares the USER's sentence in the reference with whitespace collapsed, because the sentence wraps over two lines there); `tests/rules-text.test.mjs` alone 6 pass, 0 fail; the same test file against the rule files of HEAD 685de8f in a scratch copy 5 pass, 1 fail ("step 16 heading missing"); `tests/installer.test.mjs` alone 22 pass, 12 fail on the tree AND on the scratch copy of HEAD, the same twelve names that TRDD-QOTJU5XU records (not all of them are gate tests: by that card, test 14 asserts a never-write guard and test 25 may cover config-dir behaviour that is still required). The box about the installer stays open: among the 22 passing tests is the fresh install with a matching body hash, but the file as a whole does not pass, and no session on this host loads the plugin. WAITS FOR THE USER: the three readings of line 18, the question on slips in line 2, and the scope of the machine-event cards (TRDD-NDDBVR45).
+20. Corrections to line 19 and to the message of commit 045d66a, 2026-11-18. The worker's deviations are three, all kept: the whitespace-collapsed comparison in the test; the CHANGELOG entry at the end of the list Added, where the brief said the end of the section's list; a second edit that restored an empty line the edit tool had dropped. The new test was shown to fail for each of its seven checks, each piece mutated alone on a scratch copy (each run 5 pass, 1 fail, with the message of that check): the step 16 heading, the USER's sentence in the rule, the sentence of Does NOT apply to, the kanban bullet, its pointer to step 16, the heading of the reference section, the USER's sentence in the reference. The commit message says the twelve failing installer tests "are the tests of the removed janitor gate": too strong, see the corrected line 19. The worker's final report is `reports/sonnet-worker/20261118_091757+0100-rule-2EE3BIQY.md`; `reports/` is gitignored here (TRDD-BQ2Y2NNT), so it is not in the commit. The commit printed two lines and no line of a scanner.
