@@ -4,7 +4,7 @@ title: The report of a probe run started by the main session did not reach it
 column: backburner
 status: tasked
 created: 2026-11-18T11:44:22+0100
-updated: 2026-11-18T11:45:49+0100
+updated: 2026-11-18T12:05:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,6 +25,7 @@ Seen by the main session on 2026-11-18. The probe tool of the mods-expert-develo
 
 The same tool is the route for later probes of mods, so a report that can be lost without a trace is a risk for every later probe. The automatic-compaction probes of TRDD-XHHL29MP were given a runner of their own that writes its report to a file.
 CORRECTION of the same day, a few minutes after this TRDD was written: the report of run 2 DID reach the main session (probe `probe-runner-if9dkbvr`, model haiku, 94 s). So the title is wrong in its words "did not reach it"; what stands is this. (1) LATE: by the pane the run was at its second reply at 11:30, and by the names of its record files its two dispatches came 104 s and 129 s after the first dispatch of run 1; the report was delivered after 11:38, at a time that was not measured, while the report of run 1 had come within minutes. What held it back is not known; the main session was in the middle of turns and of workers' notifications in that time. (2) CUT: only four of the six steps ran. The fifth, `/compact` with no text, is shown typed in the input field with the menu of slash commands open under it and was not submitted; the sixth does not appear. The same step was submitted and ran in run 1. The tool reported no error and no reason. (3) A RISK seen in that menu: `/autocompact` stands directly under `/compact`, and `/autocompact <value>` saves a value into the person's settings; nothing of the kind happened in this run. The key lines, copied verbatim, are in `reports_dev/mods-expert-developer-agent/XHHL29MP-probe/run2-key-lines.md` (gitignored). The task and the acceptance below hold with "late and cut" in place of "missing".
+A LEAD for the cut run, by the report of the sonnet-worker of TRDD-XHHL29MP (2026-11-18; not verified by the main session in the code of the tool): at a load average near 70 the input field of a fresh session did not take typed keys for a long time after the prompt first showed, and two of its own sessions stopped at their first step for that reason until its runner waited 15 s after the prompt and up to 40 s for the typed text to show; the plugin's probe runner types after its first idle look and may lose a step the same way. Also seen there: a probe session had no Glob tool, so a step that asks for Glob must name another way to list files.
 
 ## Task
 
