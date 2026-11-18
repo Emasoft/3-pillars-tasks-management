@@ -4,7 +4,7 @@ title: The main session recorded issues as lines on other cards and never minted
 column: backburner
 status: tasked
 created: 2026-11-18T10:34:13+0100
-updated: 2026-11-18T10:44:42+0100
+updated: 2026-11-18T10:55:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,6 +27,7 @@ USER, 2026-11-18, after the fan-out wave: "i told you to convert all issues into
 
 Make the minting mechanical: after every worker report and every review, each item under "Issues met", "left open" or a review finding that is accepted and not fixed in the same commit goes into the next mint batch before the commit is made.
 Further order of the USER, 2026-11-18, the TRDD of its own is TRDD-JEYSRYVK: "everything is inside a TRDD and a TRDD can be anything. cards are temporary scratch files."
+The mint step is used since 2026-11-18: every item of a worker's "Issues met", of a review finding accepted and not fixed in the same commit, and of a "left open" list is minted as a TRDD before or with the commit (commits 169720a and the mint after c112640).
 
 ## Acceptance
 
