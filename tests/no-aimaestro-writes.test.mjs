@@ -1,12 +1,13 @@
-// TRDD-TJ5EON8O: no plugin verb may write under ~/.aimaestro. Measured before the fix (2026-11-09): a REFUSED
-// `archive` under a resolvable AID_AUTH still wrote governance.json, governance.ledger.json and a fresh Ed25519
-// keypair (host-keys/{public,private}.hex) into the fake HOME, because the identity decision ran INSIDE withTrddLock,
-// past those writes. The refusal now fires before the lock, so the same run must leave the state dir byte-identical.
+// TRDD-TJ5EON8O + TRDD-F541RZWA: the plugin reads and writes nothing of ai-maestro. No verb may touch $HOME/.aimaestro,
+// and no verb may resolve the writer from it: the identity of `new`, `move` and `archive` is the flag value, else
+// `main-agent@<project-id>`, even when a registry file sits under HOME and AID_AUTH is set (TRDD-F541RZWA removed both
+// reads). Before TRDD-F541RZWA the same setup refused to default the identity, and an archive by an AID_AUTH agent was refused.
 //
-// Three arms, each able to fail for its own reason:
-//   1. NEGATIVE — an ai-maestro identity is refused with the exact message, and $HOME/.aimaestro is untouched.
-//   2. CONTROL  — the same corpus with AID_AUTH unset archives fine, so arm 1 cannot pass by the verb being broken.
-//   3. SWEEP    — every other verb runs under the same identity and leaves $HOME/.aimaestro untouched.
+// Four arms, each able to fail for its own reason:
+//   1. DEFAULT  — registry seeded + AID_AUTH set, `archive` with no --approver archives as main-agent@<project-id>.
+//   2. FLAG     — the same setup, `--approver <name>#<uuid>` is recorded as given (no AID_AUTH agreement check).
+//   3. SWEEP    — every other verb runs under the same setup and leaves $HOME/.aimaestro byte-identical.
+//   4. ENV      — `env` prints the corpus lines only: no mode, agent, workdir or reason from the registry.
 //
 // Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL loudly.
 //
@@ -15,13 +16,12 @@
 // sandbox. Windows honours USERPROFILE rather than HOME, and that branch is UNVERIFIED (this repository has no
 // Windows runner): a Windows green means the redirect worked, not that the arms were exercised — treat it as
 // unproven rather than as evidence. Nothing here skips, because a skipped arm reports as green while proving
-// nothing, and the one thing this file exists to prove is that no verb writes under ~/.aimaestro.
+// nothing, and the one thing this file exists to prove is that no verb touches ~/.aimaestro.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
@@ -30,18 +30,13 @@ const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 
-// The exact refusal the CLI emits (src/scripts/trddgrep.mjs, the `who.source === 'aid'` branch). Asserted by
-// EQUALITY, not by a substring like "refused": an unrelated early exit must not be able to satisfy this arm.
-const REFUSAL =
-  'trddgrep: archive by an ai-maestro agent is refused here — this CLI runs no ai-maestro authority. ' +
-  'Unset AID_AUTH and re-run with --approver user (or another explicit identity); an ai-maestro agent archives through the ai-maestro server, which owns that authority.'
-
-// A session secret is `mst_` + hex; validateSessionSecret refuses any other prefix, so a token without it would
-// never resolve and every arm below would pass while proving nothing.
-const TOKEN = 'mst_' + crypto.randomBytes(32).toString('hex')
-const TOKEN_HASH = 'sha256:' + crypto.createHash('sha256').update(TOKEN).digest('hex')
+// An AID_AUTH value in the shape the retired resolver accepted, and a registry row whose hash matches it: before
+// TRDD-F541RZWA this pair resolved to the agent below, so every arm would behave differently if the read came back.
+const TOKEN = 'mst_' + 'ab'.repeat(32)
+const TOKEN_HASH = 'sha256:' + 'cd'.repeat(32)
 const AGENT_UUID = 'aaaa1111-2222-3333-4444-555555555555'
 const AGENT_NAME = 'probeagent'
+const PROJECT_ID = 'probeproj'
 
 let T, DD, STATE
 
@@ -69,20 +64,21 @@ beforeEach(() => {
   assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   // WHY this runs before the first spawn: the arms below execute the BUILT bundle, so a stale dist/ would let them
   // pass against code the source no longer contains. `npm test` builds first, but run alone this file must not
-  // validate yesterday's bundle — the refusal string must be IN the bundle the CLI actually runs.
+  // validate yesterday's bundle.
   assert.ok(fs.existsSync(DIST), `dist/trddgrep.mjs is missing — run npm run build (looked at ${DIST})`)
-  assert.ok(fs.readFileSync(DIST, 'utf8').includes('this CLI runs no ai-maestro authority'),
-    'dist/trddgrep.mjs does not carry the TRDD-TJ5EON8O refusal — it is stale, run npm run build')
+  assert.ok(!fs.readFileSync(DIST, 'utf8').includes('this CLI runs no ai-maestro authority'),
+    'dist/trddgrep.mjs still carries the retired AID_AUTH refusal — it is stale, run npm run build')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'no-aimaestro-'))
   DD = path.join(T, 'proj', 'design')
   STATE = path.join(T, '.aimaestro')
-  for (const z of ['tasks', 'archived']) fs.mkdirSync(path.join(DD, z), { recursive: true })
-  // Seed ONE resolvable agent row. `deletedAt` must be absent and the hash must be the exact `sha256:` form.
+  for (const z of ['tasks', 'archived', 'requirements']) fs.mkdirSync(path.join(DD, z), { recursive: true })
+  fs.writeFileSync(path.join(DD, 'requirements', 'PRRD.md'), `---\nproject-id: ${PROJECT_ID}\n---\n\n# PRRD probe\n`)
+  // Seed ONE agent row whose workingDirectory is the corpus's project, so the retired env detection would have said agent.
   fs.mkdirSync(path.join(STATE, 'agents'), { recursive: true })
   fs.writeFileSync(
     path.join(STATE, 'agents', 'registry.json'),
     JSON.stringify([
-      { id: AGENT_UUID, name: AGENT_NAME, metadata: { sessionSecretHash: TOKEN_HASH } },
+      { id: AGENT_UUID, name: AGENT_NAME, workingDirectory: path.join(T, 'proj'), metadata: { sessionSecretHash: TOKEN_HASH } },
     ]),
   )
 })
@@ -92,22 +88,17 @@ afterEach(() => {
 })
 
 /**
- * WHY the identity is stripped from a COPY of process.env: move-gate.test.mjs spreads the parent env, so a
- * developer shell that exports AID_AUTH leaks an ai-maestro identity into every child. Here the identity is
- * controlled explicitly — set in the ai-maestro arms, deleted in the control arm.
+ * WHY AID_AUTH is set on every call: move-gate.test.mjs spreads the parent env, so a developer shell that exports
+ * AID_AUTH leaks into every child. Here it is set explicitly, to prove the CLI ignores it.
  */
-function cli(args, { aidAuth } = {}) {
+function cli(args, { cwd } = {}) {
   // WHY every one of these: the CLI derives its state root from os.homedir() — POSIX reads HOME, Windows reads
-  // USERPROFILE (not HOME), so all three are set. TEMP/TMP are Windows' TMPDIR. The Windows branch is UNVERIFIED
-  // (this repo has no Windows runner): if it is wrong there, the arms stop being able to see the real state dir,
-  // so treat a Windows green as unproven rather than as evidence.
+  // USERPROFILE (not HOME), so all three are set. TEMP/TMP are Windows' TMPDIR.
   const env = {
     ...process.env, HOME: T, USERPROFILE: T, TMPDIR: T, TEMP: T, TMP: T,
-    NO_COLOR: '1', XDG_CACHE_HOME: path.join(T, '.cache'),
+    NO_COLOR: '1', XDG_CACHE_HOME: path.join(T, '.cache'), AID_AUTH: TOKEN,
   }
-  delete env.AID_AUTH
-  if (aidAuth !== undefined) env.AID_AUTH = aidAuth
-  const r = spawnSync(NODE, [DIST, '--design-dir', DD, ...args], { encoding: 'utf8', env })
+  const r = spawnSync(NODE, [DIST, '--design-dir', DD, ...args], { encoding: 'utf8', env, cwd })
   const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '')
   return { ...r, stdout: strip(r.stdout), stderr: strip(r.stderr) }
 }
@@ -125,35 +116,33 @@ function card(id, column = 'dev') {
   fs.writeFileSync(fileOf(id), lines.join('\n'))
 }
 
-test('an ai-maestro identity is refused, and the refused run leaves ~/.aimaestro byte-identical', () => {
+test('with a registry row and AID_AUTH set, archive without --approver archives as main-agent@<project-id> and leaves ~/.aimaestro byte-identical', () => {
   card('AAAA0001')
   // The snapshot is taken AFTER seeding the registry row and BEFORE the run — taken earlier it could not fail.
   const before = snapshot(STATE)
   assert.ok(before.size > 0, 'the seeded registry must be in the snapshot, or this arm proves nothing')
 
-  const r = cli(['archive', 'AAAA0001', '--approver', `${AGENT_NAME}#${AGENT_UUID}`], { aidAuth: TOKEN })
+  const r = cli(['archive', 'AAAA0001'])
 
-  assert.equal(r.status, 2, `expected exit 2, got ${r.status}: ${r.stdout}${r.stderr}`)
-  // EQUALITY on the refusal line: the CLI prefixes nothing else, so a stray warning cannot sneak past it.
-  const refusals = r.stderr.split('\n').filter((l) => l.startsWith('trddgrep:'))
-  assert.deepEqual(refusals, [REFUSAL], `the refusal must be exactly the TRDD-TJ5EON8O message: ${r.stderr}`)
-  // The card is still in tasks/: not vacuous, because the same arm already pinned the exit and the message.
-  assert.ok(fs.existsSync(fileOf('AAAA0001')), 'the refused archive moved the card out of tasks/')
-  assertSame(snapshot(STATE), before, 'the refused archive wrote under ~/.aimaestro')
-})
-
-test('control: the same corpus archives when AID_AUTH is unset, so the refusal is not just a broken verb', () => {
-  card('BBBB0001')
-  const r = cli(['archive', 'BBBB0001', '--approver', 'user'])
   assert.equal(r.status, 0, `expected exit 0, got ${r.status}: ${r.stdout}${r.stderr}`)
-  assert.ok(fs.existsSync(fileOf('BBBB0001', 'archived')), 'the control archive did not move the card to archived/')
+  assert.ok(fs.existsSync(fileOf('AAAA0001', 'archived')), 'the card did not move to archived/')
+  const text = fs.readFileSync(fileOf('AAAA0001', 'archived'), 'utf8')
+  assert.ok(text.includes(`main-agent@${PROJECT_ID}`), `the archive did not record main-agent@${PROJECT_ID}:\n${text}`)
+  assert.ok(!text.includes(AGENT_UUID) && !text.includes(AGENT_NAME), `the registry agent leaked into the card:\n${text}`)
+  assertSame(snapshot(STATE), before, 'archive touched ~/.aimaestro')
 })
 
-test('every other verb run under an ai-maestro identity leaves ~/.aimaestro untouched', () => {
-  // The card's Done-when says "no plugin VERB", not "no archive". `set`, `append` and `fix` never resolve an
-  // identity; `new` and `move` resolve one but never branch on 'aid'. Swept anyway: the card's claim covers the
-  // whole CLI.
-  //
+test('an explicit --approver <name>#<uuid> is recorded as given under AID_AUTH: no AID_AUTH agreement check, no refusal', () => {
+  card('BBBB0001')
+  const before = snapshot(STATE)
+  const r = cli(['archive', 'BBBB0001', '--approver', `othername#${AGENT_UUID}`])
+  assert.equal(r.status, 0, `expected exit 0, got ${r.status}: ${r.stdout}${r.stderr}`)
+  assert.ok(!/AID_AUTH|ai-maestro/.test(`${r.stdout}${r.stderr}`), `output still names AID_AUTH or ai-maestro: ${r.stdout}${r.stderr}`)
+  assert.ok(fs.readFileSync(fileOf('BBBB0001', 'archived'), 'utf8').includes(`othername#${AGENT_UUID}`), 'the flag identity was not recorded')
+  assertSame(snapshot(STATE), before, 'archive touched ~/.aimaestro')
+})
+
+test('every other verb run with a registry row and AID_AUTH set leaves ~/.aimaestro untouched and records the flag or main-agent@<project-id>', () => {
   // NON-VACUITY: an unknown command also writes nothing, so a snapshot-only assertion would pass while every verb
   // here was silently gone. Each run must exit 0 and must not print an "unknown command" diagnostic, and the
   // fixtures are built so each verb genuinely has work to do (a second, unticked box; no pre-existing Notes).
@@ -161,6 +150,7 @@ test('every other verb run under an ai-maestro identity leaves ~/.aimaestro unto
   const before = snapshot(STATE)
   const runs = [
     ['new', '--title', 'probe card from the sweep', '--task-type', 'feature', '--author', `${AGENT_NAME}#${AGENT_UUID}`],
+    ['new', '--title', 'probe card with the default author', '--task-type', 'feature'],
     ['set', 'CCCC0001', 'task-type', 'bugfix'],
     ['append', 'CCCC0001', 'Notes', 'swept by the no-aimaestro-writes test', '--create'],
     ['check-box', 'CCCC0001', '2'],
@@ -168,11 +158,28 @@ test('every other verb run under an ai-maestro identity leaves ~/.aimaestro unto
     ['move', 'CCCC0001', 'testing', '--reason', 'sweep'],
   ]
   for (const args of runs) {
-    const r = cli(args, { aidAuth: TOKEN })
+    const r = cli(args)
     const out = `${r.stdout}${r.stderr}`
     assert.ok(!/unknown command|no TRDD matches|Unknown verb/i.test(out),
       `\`trddgrep ${args[0]}\` looks unimplemented: ${out.trim().split('\n')[0]}`)
     assert.equal(r.status, 0, `\`trddgrep ${args[0]}\` did not run: exit ${r.status} — ${out.trim()}`)
-    assertSame(snapshot(STATE), before, `\`trddgrep ${args[0]}\` wrote under ~/.aimaestro`)
+    assertSame(snapshot(STATE), before, `\`trddgrep ${args[0]}\` touched ~/.aimaestro`)
   }
+  const created = fs.readdirSync(path.join(DD, 'tasks')).filter((f) => f.includes('probe-card')).map((f) => fs.readFileSync(path.join(DD, 'tasks', f), 'utf8'))
+  const proposals = fs.existsSync(path.join(DD, 'proposals')) ? fs.readdirSync(path.join(DD, 'proposals')).filter((f) => f.includes('probe-card')).map((f) => fs.readFileSync(path.join(DD, 'proposals', f), 'utf8')) : []
+  const cards = [...created, ...proposals]
+  assert.equal(cards.length, 2, `expected the two new cards, found ${cards.length}`)
+  assert.ok(cards.some((t) => t.includes(`created-by: ${AGENT_NAME}#${AGENT_UUID}`)), 'the --author value was not recorded')
+  assert.ok(cards.some((t) => t.includes(`created-by: main-agent@${PROJECT_ID}`)), `the default author is not main-agent@${PROJECT_ID}`)
+})
+
+test('env prints the corpus lines only: no mode, agent, workdir or reason is read from a registry row naming this very project', () => {
+  const before = snapshot(STATE)
+  // cwd is the registered workdir: the retired detection answered mode=agent here.
+  const r = cli(['env'], { cwd: path.join(T, 'proj') })
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  const keys = r.stdout.split('\n').filter(Boolean).map((l) => l.split('=')[0])
+  assert.deepEqual(keys.filter((k) => ['mode', 'agent', 'workdir', 'reason'].includes(k)), [], `env still prints registry-derived lines: ${r.stdout}`)
+  assert.ok(keys.includes('corpus') && keys.includes('corpus_rule'), `env lost its corpus lines: ${r.stdout}`)
+  assertSame(snapshot(STATE), before, 'env touched ~/.aimaestro')
 })

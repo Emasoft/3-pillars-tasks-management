@@ -220,7 +220,8 @@ test('the help text of move says which moves need --approver and what a main ses
   const flat = r.stdout.replace(/\s+/g, ' ')
   assert.ok(flat.includes('--approver is needed by a move that RECORDS an approver: into archived/, to `refused`, or a proposal to `planned`.'), r.stdout)
   assert.ok(flat.includes('A project main session passes `--approver main-agent@<project-id>`. Any other move needs no approver.'), r.stdout)
-  // The whole sentence is pinned: its second clause (an AID_AUTH that does not resolve is refused) is the one a
-  // caller cannot guess, and a help that lost it would still pass a check of the first clause alone.
-  assert.ok(flat.includes('With AID_AUTH set, the flag must name the identity AID_AUTH resolves to, and an AID_AUTH that does not resolve is REFUSED (it never falls back to the default).'), r.stdout)
+  // TRDD-F541RZWA: the identity is the flag or main-agent@<project-id>, nothing else. The whole sentence is pinned so a
+  // help that still described an AID_AUTH or registry route (or lost the refusal clause) fails here.
+  assert.ok(flat.includes('Without the flag such a move takes the identity main-agent@<project-id>, and is REFUSED when the corpus declares no PRRD project-id.'), r.stdout)
+  assert.ok(!/AID_AUTH|agent registry/.test(flat), `the help still names AID_AUTH or an agent registry: ${r.stdout}`)
 })

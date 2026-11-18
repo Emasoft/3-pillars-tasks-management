@@ -437,8 +437,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     const { edits: rawEdits, rest: withUser } = parseEditFlags(rest)
     // `--user` is VALUELESS and is stripped before the unknown-option check, so it cannot
     // be folded into a search pattern. It asserts "a human is at the keyboard", which is
-    // the only thing that may add a GOLDEN rule — the offline equivalent of the
-    // `$AID_AUTH` resolution `prrd-edit.py` performs against the server. Read BEFORE the marker
+    // the only thing that may add a GOLDEN rule — an explicit, offline claim. Read BEFORE the marker
     // only: after it, `--user` is a positional and is searched like any other word.
     const userSwitch = takeSwitch(withUser, '--user')
     const userAuthority = userSwitch[0]
@@ -585,14 +584,6 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       return process.exit(0)
     }
     if (cmd === 'env') {
-      const { resolvePillarEnvironment } = await import('./environment')
-      const env = resolvePillarEnvironment()
-      console.log(`mode=${env.mode}`)
-      if (env.mode === 'agent') {
-        console.log(`agent=${env.agentName}`)
-        console.log(`workdir=${env.workdir}`)
-      }
-      console.log(`reason=${env.reason}`)
       console.log(`corpus=${root}`)
       console.log(`corpus_rule=${found.rule}`)
       return process.exit(0)
@@ -692,9 +683,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         if (/[\r\n\u0000-\u001f]/.test(text)) {
           return die('the rule text must be ONE line — the PRRD is a flat bullet list and a newline would split the rule in two', 2)
         }
-        // GOLDEN IS USER-ONLY, and this tool cannot tell who is running it. `prrd-edit.py`
-        // enforces the same split by resolving $AID_AUTH against the server; offline, the
-        // honest equivalent is an explicit claim by the caller. Without it a golden rule
+        // GOLDEN IS USER-ONLY, and this tool cannot tell who is running it, so the honest
+        // check is an explicit claim by the caller. Without it a golden rule
         // could be minted by any agent, which is precisely the authority the tier exists to
         // reserve — and an agent that would type `--user` untruthfully has forged an
         // approval, which is a governance violation with a name, not an accident.

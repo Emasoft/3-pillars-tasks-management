@@ -4,8 +4,8 @@
 // under ~/.aimaestro on their own. This test bundles from SOURCE each time it runs, so re-introducing any edge from
 // trddgrep.mjs into that stack fails here instead of shipping silently.
 //
-// session-secret.ts is the ONE deliberate survivor: trdd-identity.ts needs it to validate an AID_AUTH token, and that
-// resolution is what the CLI still does (to refuse an unset-identity write). It imports nothing that touches state.
+// TRDD-F541RZWA removed the last survivor of that area (session-secret.ts, the AID_AUTH token check): NO bundle carries
+// any module of it any more, and the writer identity is resolved without reading anything outside the corpus.
 //
 // The esbuild options come from scripts/build-options.mjs — the SAME object scripts/build.mjs builds with. That shared
 // import is the point: a copy of the options here would drift on the next `define`/`external`, and this guard would
@@ -30,14 +30,15 @@ const FORBIDDEN = [
   'agent-registry', 'authorization', 'governance', 'team-registry', 'host-keys', 'key-rotation',
   'session-auth', 'security-config', 'hosts-config', 'governance-sync', 'signed-ledger',
   'aid-ledger-authority', 'amp-inbox-writer', 'user-registry',
+  // src/lib/session-secret.ts validated an AID_AUTH token against the agent registry and src/lib/ecosystem-constants.ts
+  // named the ~/.aimaestro state dir; TRDD-F541RZWA removed their callers, so no bundle may carry them again.
+  'session-secret', 'ecosystem-constants',
   // src/lib/argon2.ts is this repo's wrapper around the `argon2` package; it is in the same authority area and must
   // not ship either. The package itself is checked separately because it lives under node_modules.
   'argon2',
 ]
 /** Bare npm packages of the same stack, matched on their node_modules path rather than on `src/lib/`. */
 const FORBIDDEN_PACKAGES = ['argon2']
-/** The one module of that area a bundle MAY carry, and why. */
-const ALLOWED = 'session-secret'
 /** The three CLI bundles this test requires the probe to produce (plus LIBRARY below). */
 const TOOLS = ['trddgrep', 'prrdgrep', 'specgrep']
 
@@ -76,10 +77,5 @@ test('no pillar bundle reaches the ai-maestro authority stack', () => {
     assert.deepEqual(found, [], `${name} bundles the ai-maestro authority stack: ${found.join(', ')}`)
     const pkgs = FORBIDDEN_PACKAGES.filter((m) => inputs.some((p) => p.includes(`node_modules/${m}/`)))
     assert.deepEqual(pkgs, [], `${name} bundles the ai-maestro crypto package: ${pkgs.join(', ')}`)
-    // session-secret.ts is the ONE exception, and only trddgrep may carry it: trdd-identity.ts needs it to validate an
-    // AID_AUTH token. A pillar that gains it without needing it is a new edge into harness code.
-    if (inputs.some((p) => p.endsWith(`/lib/${ALLOWED}.ts`))) {
-      assert.equal(name, 'trddgrep.mjs', `${name} carries ${ALLOWED}.ts — only trddgrep resolves an AID_AUTH token`)
-    }
   }
 })

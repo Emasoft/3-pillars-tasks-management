@@ -4420,7 +4420,7 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/gray-matter/index.js"(exports2, module2) {
     "use strict";
-    var fs8 = __require("fs");
+    var fs7 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
@@ -4504,7 +4504,7 @@ var require_gray_matter = __commonJS({
       return stringify(file, data, options2);
     };
     matter2.read = function(filepath, options2) {
-      const str2 = fs8.readFileSync(filepath, "utf8");
+      const str2 = fs7.readFileSync(filepath, "utf8");
       const file = matter2(str2, options2);
       file.path = filepath;
       return file;
@@ -4996,15 +4996,15 @@ var init_edit = __esm({
   "src/lib/pillar/edit.ts"() {
     init_json_io();
     StaleDocumentError = class extends Error {
-      constructor(path10, line, expected, actual, comparand = "text") {
+      constructor(path9, line, expected, actual, comparand = "text") {
         super(
           `The content of the TRDD/PRRD/SPEC file changed since your command was enqueued. Please reread the file first.
-  file: ${path10}` + (comparand === "blank" ? `
+  file: ${path9}` + (comparand === "blank" ? `
   line ${line} expected to be BLANK` : `
   line ${line} expected to contain: ${JSON.stringify(expected)}`) + `
   line ${line} actually reads:      ${actual === void 0 ? "<past end of file>" : JSON.stringify(actual)}`
         );
-        this.path = path10;
+        this.path = path9;
         this.line = line;
         this.expected = expected;
         this.actual = actual;
@@ -5368,120 +5368,6 @@ var init_stdio = __esm({
   }
 });
 
-// src/lib/ecosystem-constants.ts
-import { homedir } from "os";
-import { join as join3 } from "path";
-function getStateDir() {
-  return join3(homedir(), STATE_DIR_NAME);
-}
-function statePath(...segments) {
-  return join3(getStateDir(), ...segments);
-}
-var STATE_DIR_NAME, MARKETPLACE_REPO, ROLE_PLUGIN_MANAGER, ROLE_PLUGIN_COS, ROLE_PLUGIN_ARCHITECT, ROLE_PLUGIN_INTEGRATOR, ROLE_PLUGIN_ORCHESTRATOR, ROLE_PLUGIN_PROGRAMMER, ROLE_PLUGIN_MAINTAINER, ROLE_PLUGIN_AUTONOMOUS, ROLE_PLUGIN_ASSISTANT, ROLE_PLUGIN_MAIN_AGENTS, PLUGIN_COMPATIBLE_TITLES, MARKETPLACE_REPO_URL;
-var init_ecosystem_constants = __esm({
-  "src/lib/ecosystem-constants.ts"() {
-    STATE_DIR_NAME = ".aimaestro";
-    MARKETPLACE_REPO = "Emasoft/ai-maestro-plugins";
-    ROLE_PLUGIN_MANAGER = "ai-maestro-assistant-manager-agent";
-    ROLE_PLUGIN_COS = "ai-maestro-chief-of-staff";
-    ROLE_PLUGIN_ARCHITECT = "ai-maestro-architect-agent";
-    ROLE_PLUGIN_INTEGRATOR = "ai-maestro-integrator-agent";
-    ROLE_PLUGIN_ORCHESTRATOR = "ai-maestro-orchestrator-agent";
-    ROLE_PLUGIN_PROGRAMMER = "ai-maestro-programmer-agent";
-    ROLE_PLUGIN_MAINTAINER = "ai-maestro-maintainer-agent";
-    ROLE_PLUGIN_AUTONOMOUS = "ai-maestro-autonomous-agent";
-    ROLE_PLUGIN_ASSISTANT = "ai-maestro-assistant-role-agent";
-    ROLE_PLUGIN_MAIN_AGENTS = {
-      [ROLE_PLUGIN_MANAGER]: "amama-assistant-manager-main-agent",
-      [ROLE_PLUGIN_COS]: "ai-maestro-chief-of-staff-main-agent",
-      [ROLE_PLUGIN_ARCHITECT]: "ai-maestro-architect-agent-main-agent",
-      [ROLE_PLUGIN_INTEGRATOR]: "ai-maestro-integrator-agent-main-agent",
-      [ROLE_PLUGIN_ORCHESTRATOR]: "ai-maestro-orchestrator-agent-main-agent",
-      [ROLE_PLUGIN_PROGRAMMER]: "ai-maestro-programmer-agent-main-agent",
-      [ROLE_PLUGIN_MAINTAINER]: "ai-maestro-maintainer-agent-main-agent",
-      [ROLE_PLUGIN_AUTONOMOUS]: "ai-maestro-autonomous-agent-main-agent",
-      [ROLE_PLUGIN_ASSISTANT]: "ai-maestro-assistant-role-agent-main-agent"
-    };
-    PLUGIN_COMPATIBLE_TITLES = {
-      [ROLE_PLUGIN_MANAGER]: ["MANAGER"],
-      [ROLE_PLUGIN_COS]: ["CHIEF-OF-STAFF"],
-      [ROLE_PLUGIN_ARCHITECT]: ["ARCHITECT"],
-      [ROLE_PLUGIN_ORCHESTRATOR]: ["ORCHESTRATOR"],
-      [ROLE_PLUGIN_INTEGRATOR]: ["INTEGRATOR"],
-      [ROLE_PLUGIN_PROGRAMMER]: ["MEMBER"],
-      [ROLE_PLUGIN_MAINTAINER]: ["MAINTAINER"],
-      [ROLE_PLUGIN_AUTONOMOUS]: ["AUTONOMOUS"],
-      [ROLE_PLUGIN_ASSISTANT]: ["ASSISTANT"]
-    };
-    MARKETPLACE_REPO_URL = `https://github.com/${MARKETPLACE_REPO}`;
-  }
-});
-
-// src/lib/pillar/environment.ts
-var environment_exports = {};
-__export(environment_exports, {
-  resolvePillarEnvironment: () => resolvePillarEnvironment
-});
-import fs6 from "fs";
-import path8 from "path";
-function canonical(p) {
-  try {
-    return fs6.realpathSync.native(p);
-  } catch {
-    return path8.resolve(p);
-  }
-}
-function isUnder(child, parent) {
-  const c = canonical(child);
-  const p = canonical(parent);
-  return c === p || c.startsWith(p.endsWith(path8.sep) ? p : p + path8.sep);
-}
-function isPathologicalWorkdir(resolved) {
-  return resolved === path8.parse(resolved).root || resolved === canonical(process.env.HOME ?? "~");
-}
-function resolvePillarEnvironment(cwd = process.cwd()) {
-  const registryFile = statePath("agents", "registry.json");
-  if (!fs6.existsSync(registryFile)) {
-    return {
-      mode: "standalone",
-      reason: `no ai-maestro agent registry on this host (${registryFile})`
-    };
-  }
-  let rows;
-  try {
-    const parsed = JSON.parse(fs6.readFileSync(registryFile, "utf-8"));
-    if (!Array.isArray(parsed)) {
-      return { mode: "standalone", reason: `agent registry is not an array (${registryFile})` };
-    }
-    rows = parsed;
-  } catch (err) {
-    return {
-      mode: "standalone",
-      reason: `agent registry unreadable, treating as a plain project (${err.message})`
-    };
-  }
-  const resolvedCwd = canonical(cwd);
-  const candidates = rows.filter((r) => !r.deletedAt && typeof r.workingDirectory === "string" && r.workingDirectory).map((r) => ({ name: String(r.name ?? "(unnamed)"), workdir: canonical(r.workingDirectory) })).filter((r) => !isPathologicalWorkdir(r.workdir)).filter((r) => isUnder(resolvedCwd, r.workdir)).sort((a, b) => b.workdir.length - a.workdir.length);
-  const match = candidates[0];
-  if (!match) {
-    return {
-      mode: "standalone",
-      reason: `${resolvedCwd} is not the registered working directory of any live agent`
-    };
-  }
-  return {
-    mode: "agent",
-    agentName: match.name,
-    workdir: match.workdir,
-    reason: `registered working directory of agent "${match.name}" (${match.workdir})`
-  };
-}
-var init_environment = __esm({
-  "src/lib/pillar/environment.ts"() {
-    init_ecosystem_constants();
-  }
-});
-
 // src/lib/pillar/cli.ts
 var cli_exports = {};
 __export(cli_exports, {
@@ -5494,9 +5380,9 @@ __export(cli_exports, {
   runPillarCli: () => runPillarCli,
   runPillarEdit: () => runPillarEdit
 });
-import fs7 from "fs";
+import fs6 from "fs";
 import os3 from "os";
-import path9 from "path";
+import path8 from "path";
 function palette(useColour) {
   const w = (code) => (s) => useColour ? `\x1B[${code}m${s}\x1B[0m` : s;
   return { b: w("1"), d: w("2"), r: w("31"), g: w("32"), y: w("33"), c: w("36") };
@@ -5672,7 +5558,7 @@ async function runPillarCli(kind, argv) {
     const metaArgs = metaTaken[0];
     rest = metaTaken[1];
     const found = designDirVal ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot();
-    const designDir = path9.resolve(designDirVal ?? found.designDir);
+    const designDir = path8.resolve(designDirVal ?? found.designDir);
     if (found.rule === "walk-up") {
       console.error(`${tool}: corpus ${designDir} (found by walk-up from ${process.cwd()})`);
     }
@@ -5758,7 +5644,7 @@ async function runPillarCli(kind, argv) {
       } else if (found.rule === "local-scope" || found.rule === "local-walk-up") {
         return die(`init: ${process.cwd()} is inside .claude/local \u2014 run init from the project (or pass --design-dir <project>/design)`, 2);
       } else if (found.rule === "not-found" && found.boundary !== null) {
-        initDesignDir = path9.join(found.boundary, DESIGN_DIRNAME);
+        initDesignDir = path8.join(found.boundary, DESIGN_DIRNAME);
       } else {
         initDesignDir = designDir;
       }
@@ -5771,21 +5657,13 @@ async function runPillarCli(kind, argv) {
       return process.exit(0);
     }
     if (cmd === "env") {
-      const { resolvePillarEnvironment: resolvePillarEnvironment2 } = await Promise.resolve().then(() => (init_environment(), environment_exports));
-      const env = resolvePillarEnvironment2();
-      console.log(`mode=${env.mode}`);
-      if (env.mode === "agent") {
-        console.log(`agent=${env.agentName}`);
-        console.log(`workdir=${env.workdir}`);
-      }
-      console.log(`reason=${env.reason}`);
       console.log(`corpus=${root}`);
       console.log(`corpus_rule=${found.rule}`);
       return process.exit(0);
     }
     const unknown = positional.slice(0, markerAt).find((t) => t.startsWith("--"));
     if (unknown) throw new UsageError(`unknown option ${unknown} \u2014 see \`${tool} help\``);
-    if (found.rule === "not-found" && !fs7.existsSync(root)) {
+    if (found.rule === "not-found" && !fs6.existsSync(root)) {
       console.error(`${tool}: no design/ found from ${process.cwd()} up to git toplevel ${found.boundary}`);
     }
     if (found.rule === "local-scope") {
@@ -5794,7 +5672,7 @@ async function runPillarCli(kind, argv) {
     if (found.rule === "local-scope" && found.boundary === null && (cmd === "edit" || cmd === "add" || cmd === "set")) {
       process.exit(2);
     }
-    if (kind.name === "prrd" && !fs7.existsSync(root)) return die(noPrrdHint(root, found.rule), 2);
+    if (kind.name === "prrd" && !fs6.existsSync(root)) return die(noPrrdHint(root, found.rule), 2);
     assertCorpusRoot(root, kind);
     switch (cmd) {
       case "edit":
@@ -5806,11 +5684,11 @@ async function runPillarCli(kind, argv) {
       case "validate": {
         const { documents, records, findings } = lintPillarCorpus(root, kind);
         if (documents === 0) {
-          if (kind.name === "prrd") return die(noPrrdHint(path9.join(root, PRRD_DOCUMENT_NAME), found.rule), 2);
+          if (kind.name === "prrd") return die(noPrrdHint(path8.join(root, PRRD_DOCUMENT_NAME), found.rule), 2);
           return die(`no ${kind.label} documents under ${root} \u2014 nothing was linted`, 2);
         }
         for (const f of findings) {
-          const where = `${path9.relative(root, f.filePath) || path9.basename(f.filePath)}:${f.line}`;
+          const where = `${path8.relative(root, f.filePath) || path8.basename(f.filePath)}:${f.line}`;
           console.log(`${C.r("ERROR")} ${C.d(where.padEnd(28))} ${f.message}`);
         }
         if (findings.length) {
@@ -5855,8 +5733,8 @@ async function runPillarCli(kind, argv) {
             2
           );
         }
-        const docPath = path9.join(root, PRRD_DOCUMENT_NAME);
-        if (!fs7.existsSync(docPath)) return die(noPrrdHint(docPath, found.rule), 2);
+        const docPath = path8.join(root, PRRD_DOCUMENT_NAME);
+        if (!fs6.existsSync(docPath)) return die(noPrrdHint(docPath, found.rule), 2);
         if (kind.source.mode !== "per-line") return die(`${kind.label} is not a per-line pillar`, 2);
         const { declarationRe, idFromMatch } = kind.source;
         const isTierHeading = (lines, fenced, i, re) => !fenced[i] && /^##\s/.test(lines[i]) && re.test(lines[i]);
@@ -5937,7 +5815,7 @@ async function runPillarCli(kind, argv) {
         if (porcelain) {
           console.log(porcelainLine({ id: newId, zone: kind.zones[0], filePath: result.path, line: newLineNo }));
         } else {
-          console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path9.relative(root, result.path) || path9.basename(result.path)} (line ${newLineNo})`));
+          console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path8.relative(root, result.path) || path8.basename(result.path)} (line ${newLineNo})`));
           console.log(C.d(`  ${newLine}`));
         }
         return process.exit(0);
@@ -6108,7 +5986,7 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
       userAuthority: opts.userAuthority === true
     }))
   });
-  console.log(C.g(`edited ${path9.relative(root, result.path) || path9.basename(result.path)}`));
+  console.log(C.g(`edited ${path8.relative(root, result.path) || path8.basename(result.path)}`));
   console.log(result.diff);
   return process.exit(0);
 }
@@ -6116,7 +5994,7 @@ function fenceGated(filePath, check) {
   return (ctx) => {
     let onDisk = "";
     try {
-      onDisk = fs7.readFileSync(filePath, "utf8");
+      onDisk = fs6.readFileSync(filePath, "utf8");
     } catch (err) {
       if (err?.code !== "ENOENT") throw err;
     }
@@ -6164,7 +6042,7 @@ function printRecords(recs, limit, root, C, tool, porcelain = false) {
       console.log(porcelainLine(rec));
       continue;
     }
-    const where = `${path9.relative(root, rec.filePath) || path9.basename(rec.filePath)}:${rec.line ?? "-"}`;
+    const where = `${path8.relative(root, rec.filePath) || path8.basename(rec.filePath)}:${rec.line ?? "-"}`;
     console.log(`${C.c(rec.id.padEnd(10))} ${C.d(where.padEnd(28))} ${rec.text.trim()}`);
   }
   if (limit > 0 && recs.length > limit) {
@@ -6178,10 +6056,10 @@ function printRulesJson(recs, limit, root, tool) {
   const views = /* @__PURE__ */ new Map();
   const records = shown.map((rec) => {
     const { tier, number, version, text, meta } = ruleData(rec.text);
-    const where = path9.relative(root, rec.filePath) || path9.basename(rec.filePath);
+    const where = path8.relative(root, rec.filePath) || path8.basename(rec.filePath);
     let view = views.get(rec.filePath);
     if (!view) {
-      const lines = fs7.readFileSync(rec.filePath, "utf8").replace(/^\u{FEFF}/u, "").split("\n");
+      const lines = fs6.readFileSync(rec.filePath, "utf8").replace(/^\u{FEFF}/u, "").split("\n");
       view = { lines, fenced: fencedLineMask(lines) };
       views.set(rec.filePath, view);
     }
@@ -6195,7 +6073,7 @@ function printRulesJson(recs, limit, root, tool) {
 }
 function printRecord(rec, root, C) {
   console.log(C.b(rec.id));
-  console.log(C.d(`${path9.relative(root, rec.filePath) || path9.basename(rec.filePath)}:${rec.line ?? "-"}`));
+  console.log(C.d(`${path8.relative(root, rec.filePath) || path8.basename(rec.filePath)}:${rec.line ?? "-"}`));
   console.log("");
   console.log(rec.text);
   for (const { key, value } of rec.meta ?? []) console.log(`${key}: ${value}`);

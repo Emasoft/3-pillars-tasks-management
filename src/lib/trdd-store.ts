@@ -1309,7 +1309,7 @@ export function advanceColumn(
      *
      * DISTINCT FROM `approver`, and the distinction is the whole fix. `approver` is
      * the identity of whoever ACTED — the "by" in the Approval-log line — and it
-     * DEFAULTS to `main-agent@<project-id>` on a machine with no agent registry, so
+     * DEFAULTS to `main-agent@<project-id>` when the CLI got no flag, so
      * it cannot answer "was a judge named?". This option is set ONLY by a caller that
      * received a judge BY NAME (the CLI's `--approver` flag); its absence means "no
      * ruling was named", and no approval record is written.
@@ -1440,8 +1440,8 @@ export function advanceColumn(
   //
   // `opts.approval` is set ONLY by a caller that was given a judge BY NAME — the
   // CLI's `--approver` flag. It is deliberately NOT `opts.approver`: that one is the
-  // identity of whoever ACTED (the "by" in the Approval-log line), and on a machine
-  // with no agent registry it DEFAULTS to `main-agent@<project-id>` even when nobody
+  // identity of whoever ACTED (the "by" in the Approval-log line), and it
+  // DEFAULTS to `main-agent@<project-id>` even when nobody
   // named a judge. Deriving the record from it would stamp an approval nobody gave —
   // on every plain `move <id> complete` — and the field would then assert a ruling
   // that never happened. The gate is the FLAG.

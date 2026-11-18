@@ -27,8 +27,6 @@ function run(tool, args, { cwd = PROJ, env = {} } = {}) {
   const e = { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules'), ...env }
   // WHY delete: a host that sets it would silently move every USER-scope test away from the fake HOME.
   if (!('PILLARS_USER_DESIGN_DIR' in env)) delete e.PILLARS_USER_DESIGN_DIR
-  // WHY delete AID_AUTH: trddgrep new derives `main-agent@<project-id>` only when no agent identity is set.
-  if (!('AID_AUTH' in env)) delete e.AID_AUTH
   return spawnSync(NODE, [BIN[tool], ...args], { cwd, encoding: 'utf8', env: e })
 }
 const prrd = (args, o) => run('prrdgrep', args, o)

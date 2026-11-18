@@ -1664,9 +1664,8 @@ switch (cmd) {
     // would let any caller mint a manager-floor mandate by omitting a flag. `none` can
     // only ever route a card to the MORE gated of the two zones.
     const splitIds = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean)
-    // WHO IS WRITING (ai-maestro#168): explicit --author, else the caller's AID, else
-    // `main-agent@<project-id>` only on a machine with no agent registry, else refuse.
-    // Never `process.env.USER` — the OS login is the leak #168 reports.
+    // WHO IS WRITING: explicit --author, else `main-agent@<project-id>`, else refuse
+    // (the corpus declares no project-id). Never `process.env.USER` — the OS login leaks the account.
     const { resolveCliIdentity, mainAgentProjectMismatch } = await import('../lib/trdd-identity.ts')
     const pid = readProjectId(designDir)
     const projectId = 'id' in pid ? pid.id : null
@@ -1894,7 +1893,7 @@ switch (cmd) {
       process.exit(2)
     }
     const { iso } = isoLocal()
-    // WHO DECIDES (ai-maestro#168) — the same identity order as `new`, resolved only for the
+    // WHO DECIDES — the same identity order as `new`, resolved only for the
     // transitions that RECORD an approver. Never `process.env.USER`.
     const { resolveCliIdentity } = await import('../lib/trdd-identity.ts')
     const { readProjectId } = await import('../lib/trdd-create.ts')
@@ -1914,8 +1913,8 @@ switch (cmd) {
     const who = recordsApprover ? identityOrDie() : approver === undefined ? undefined : identityOrDie()
     // THE APPROVAL RECORD, WHEN AN APPROVER WAS NAMED (ai-maestro#181).
     //
-    // `who` CANNOT answer "was an approver named?", because on a machine with no agent
-    // registry `identityOrDie()` DEFAULTS to `main-agent@<project-id>` — so a move with
+    // `who` CANNOT answer "was an approver named?", because `identityOrDie()` DEFAULTS to
+    // `main-agent@<project-id>` when the flag is absent — so a move with
     // no `--approver` still has an identity. The distinction the store needs is the
     // PRESENCE OF THE FLAG, and only the CLI knows that: `approver !== undefined`.
     //
@@ -1979,32 +1978,17 @@ switch (cmd) {
   }
 
   // ---- ARCHIVE. A dedicated verb for the terminal move `move` already performs when the
-  // target column is a finished one (TRDD-4NISAY49) — but `move` never authorizes: it
-  // trusts whoever is holding the keyboard. `archive` is the FIRST CLI write verb that
-  // decides who may act, because the act it performs is IRREVERSIBLE (TRDD-MQE5D28T D8 —
-  // an archived card can never be un-archived).
+  // target column is a finished one (TRDD-4NISAY49), kept separate because the act it
+  // performs is IRREVERSIBLE (TRDD-MQE5D28T D8 — an archived card can never be un-archived).
   //
-  // WHY it no longer reuses `decideTrddVerb` (TRDD-TJ5EON8O): that was the one edge that
-  // dragged the ai-maestro authority stack (agent-registry, governance, team-registry,
-  // host-keys, key-rotation, signed-ledger) into this bundle, and those modules write under
-  // ~/.aimaestro on their own. The CLI decides nothing about harness authority any more: a
-  // verified ai-maestro agent is REFUSED and pointed at the server, which keeps its own.
+  // It no longer reuses `decideTrddVerb` (TRDD-TJ5EON8O) and no longer resolves a harness
+  // identity (TRDD-F541RZWA): the CLI reads no state outside the corpus, so the writer is the
+  // `--approver` value or `main-agent@<project-id>`, exactly as for `move`.
   //
   // Target may be an id OR a file path (a worker handed a path by its own tooling should
   // not have to reverse-engineer the id first). A path is realpath-resolved and MUST
   // land inside proposals/, tasks/ or archived/ of the resolved corpus — never used to
   // reach outside it.
-  //
-  // WHO MAY ARCHIVE, from the CLI's identity (ai-maestro#168 grammar):
-  //   `user`             → the human owner — always allowed (mirrors authorize()'s
-  //                         own `!auth.agentId` system-owner grant).
-  //   `main-agent@<pid>` → a project's main session — same grant, no registered agentId.
-  //   AID-resolved        → REFUSED (TRDD-TJ5EON8O): the CLI runs no harness authority, and
-  //                         merely resolving the identity loaded the modules that write to
-  //                         ~/.aimaestro. The refusal fires before the lock, before any write.
-  //   an explicit `--approver <name>#<uuid>` → SELF-DECLARED, unverifiable from a CLI
-  //                         with no session to check it against — refused. An agent
-  //                         proves who it is with AID_AUTH, not by typing a name.
   case 'archive': {
     const ar = parseVerbArgs('archive', argv.slice(1), {
       switches: ['--clear-blocker'],
@@ -2078,7 +2062,6 @@ switch (cmd) {
     const { iso } = isoLocal()
     const { resolveCliIdentity } = await import('../lib/trdd-identity.ts')
     const { readProjectId } = await import('../lib/trdd-create.ts')
-    const { parseTrddIdentity } = await import('../lib/trdd-vocabulary.ts')
     const { ARCHIVABLE_STATES } = await import('../lib/trdd-archivable-states.ts')
 
     // The same DATA invariant the API route enforces (trdd-authz.ts's own
@@ -2098,43 +2081,13 @@ switch (cmd) {
       console.error(`trddgrep: refusing to archive — ${who.error}`)
       process.exit(2)
     }
-    const identity = parseTrddIdentity(who.identity)
-
-    // TRDD-TJ5EON8O: the standalone CLI runs NO ai-maestro authority. Deciding this verb through
-    // decideTrddVerb pulled agent-registry, governance, team-registry, host-keys, key-rotation,
-    // signed-ledger and their imports into the shipped bundle, and those are the modules that can
-    // rewrite ~/.aimaestro. MEASURED (2026-11-09), not merely read: a refused archive under a
-    // resolvable AID_AUTH wrote governance.json, governance.ledger.json and a fresh Ed25519
-    // host-keys/{public,private}.hex into a fake HOME BEFORE it refused — the old check sat inside
-    // the lock below, past those writes. The refusal therefore runs HERE, before withTrddLock and
-    // before any module that touches the harness state is loaded.
+    // TRDD-F541RZWA: the writer is the --approver value, else main-agent@<project-id>. The CLI authenticates
+    // nobody and reads no state outside the corpus; a self-declared identity is recorded as given.
     //
-    // WHY the advice names the flag too: unsetting AID_AUTH alone does not complete an archive on a
-    // machine that hosts the harness (the 'default' branch needs a PRRD project-id, and a corpus may
-    // have none) — `--approver user` (or another explicit identity) is what the caller must pass.
-    // Naming only "unset" would be a second dead end.
-    if (who.source === 'aid') {
-      console.error(
-        'trddgrep: archive by an ai-maestro agent is refused here — this CLI runs no ai-maestro authority. ' +
-          'Unset AID_AUTH and re-run with --approver user (or another explicit identity); an ai-maestro agent archives through the ai-maestro server, which owns that authority.',
-      )
-      process.exit(2)
-    }
-
-    // Authorize and archive as ONE critical section (TRDD-6D6SQNI6's own reasoning
-    // applied here): `withTrddLock` is reentrant, so nesting inside `archiveTrdd`'s own
-    // acquisition is safe, and it means the decision is made against the exact on-disk
-    // state the write then acts on.
+    // Archive as ONE critical section (TRDD-6D6SQNI6's own reasoning applied here):
+    // `withTrddLock` is reentrant, so nesting inside `archiveTrdd`'s own acquisition is safe, and
+    // it means the write acts on the exact on-disk state the lock was taken against.
     const outcome = await withTrddLock(designDir, id, async () => {
-      if (who.source === 'flag' && identity?.kind === 'agent') {
-        return {
-          ok: false,
-          status: 2,
-          error: 'an agent must prove its identity with AID_AUTH to archive — a self-declared --approver name#uuid cannot be verified from the CLI',
-        }
-      }
-      // 'default' (main-agent@<pid>) and 'flag' + user/main-agent bypass — no registered
-      // agentId, same grant `authorize()` itself gives the human/main-agent caller.
       return await archiveTrdd(designDir, id, { approver: who.identity, state: asStateNorm, reason, supersededBy, iso, clearBlocker })
     })
 
@@ -2147,20 +2100,10 @@ switch (cmd) {
     process.exit(0)
   }
 
-  // ---- which corpus am I, and why. The USER's mandate (2026-07-30) is that the tools
-  // DETECT their environment rather than being configured per project, so that detection
-  // has to be inspectable: an agent that cannot see what the tool concluded cannot tell
-  // "standalone project" from "the registry was unreadable". Read-only by construction —
-  // resolvePillarEnvironment never creates the state dir it looks in.
+  // ---- which corpus am I, and why. The corpus is resolved from the flag, the cwd walk-up
+  // or the git root; this verb makes that answer inspectable. Read-only by construction:
+  // nothing is created and no state of any other product is read.
   case 'env': {
-    const { resolvePillarEnvironment } = await import('../lib/pillar/environment.ts')
-    const env = resolvePillarEnvironment()
-    console.log(`mode=${env.mode}`)
-    if (env.mode === 'agent') {
-      console.log(`agent=${env.agentName}`)
-      console.log(`workdir=${env.workdir}`)
-    }
-    console.log(`reason=${env.reason}`)
     console.log(`corpus=${designDir}`)
     console.log(`corpus_rule=${found.rule}`)
     // PREDICTS the index decision, never performs it: resolveIndex in 'predict' mode writes no index, no .gitignore, no folder.
@@ -2264,11 +2207,9 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.c('trddgrep move <id> <column>')}   the column edit AND the zone git-mv, as ONE operation
   ${C.d('  --approver W --reason TEXT --superseded-by ID --clear-blocker')}
   ${C.d('  --approver is needed by a move that RECORDS an approver: into archived/, to `refused`, or a')}
-  ${C.d('  proposal to `planned`. Without the flag such a move takes the identity of AID_AUTH, or, on a')}
-  ${C.d('  machine with no agent registry, main-agent@<project-id>; otherwise it is REFUSED. A project')}
+  ${C.d('  proposal to `planned`. Without the flag such a move takes the identity main-agent@<project-id>,')}
+  ${C.d('  and is REFUSED when the corpus declares no PRRD project-id. A project')}
   ${C.d('  main session passes `--approver main-agent@<project-id>`. Any other move needs no approver.')}
-  ${C.d('  With AID_AUTH set, the flag must name the identity AID_AUTH resolves to, and an AID_AUTH')}
-  ${C.d('  that does not resolve is REFUSED (it never falls back to the default).')}
   ${C.d('  Doing one half without the other is how a card ends terminal in the OPEN zone, which')}
   ${C.d('  makes the open count a lie. The target zone comes from the same table the linter')}
   ${C.d('  reads, so the two cannot disagree. Archiving as complete/published/live requires a')}
@@ -2296,7 +2237,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  An edit that targets the `updated:` line itself writes YOUR value, with no extra bump.')}
   ${C.d('  A card with no `updated:` field is refused unless you pass --no-bump.')}
 
-  ${C.c('trddgrep env')}              which corpus this is — standalone project or ai-maestro agent
+  ${C.c('trddgrep env')}              which corpus this is, how it was found, and where its index lives
 
   ${C.c('trddgrep index-verify')}     the FULL index check (integrity_check) for this corpus
   ${C.d('  --repair   rebuild it if damaged — the only path that CAN, it holds the corpus')}

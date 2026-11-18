@@ -494,9 +494,8 @@ test('alias characterization: ~/Code-like and /Volumes-like spellings, normal an
 
 // CHARACTERIZATION (DD2: the corpus test never gates the resolver prrdgrep and specgrep may share), measured 2026-11-03:
 // on a specs-only design/ both env verbs print the same lines with --design-dir and from the project cwd, write nothing.
-// PRE-C1 PROVENANCE (plan C1 done-when, 2026-11-03): the pre-C1 tree (git archive 1cd9282, built with its own scripts/build.mjs)
-// printed byte-identical stdout, stderr and exit codes to the C1 build for all four runs (prrdgrep/specgrep x flag/cwd) on this
-// fixture, same fake HOME and flags; the pinned lines below are therefore the pre-C1 output too.
+// TRDD-F541RZWA (2026-11-18) removed the registry-derived `mode=` and `reason=` lines: env reports the corpus only, so the
+// pinned lines below are the corpus and corpus_rule lines the pre-C1 output also carried.
 test('prrdgrep env and specgrep env on a specs-only design/: pinned output, nothing written', () => {
   const proj = path.join(T, 'proj')
   gitInit(proj)
@@ -504,16 +503,15 @@ test('prrdgrep env and specgrep env on a specs-only design/: pinned output, noth
   fs.mkdirSync(path.join(dd, 'specs'), { recursive: true })
   fs.writeFileSync(path.join(dd, 'specs', 's.md'), '# spec\n')
   const before = everything(T)
-  const reason = `reason=no ai-maestro agent registry on this host (${path.join(T, '.aimaestro', 'agents', 'registry.json')})`
   for (const [tool, sub] of [['prrdgrep', 'requirements'], ['specgrep', 'specs']]) {
     const flag = run(tool, ['--design-dir', dd, 'env'])
     assert.equal(flag.status, 0, flag.stdout + flag.stderr)
     assert.equal(flag.stderr, '')
-    assert.deepEqual(lines(flag.stdout), ['mode=standalone', reason, `corpus=${path.join(dd, sub)}`, 'corpus_rule=flag'], tool)
+    assert.deepEqual(lines(flag.stdout), [`corpus=${path.join(dd, sub)}`, 'corpus_rule=flag'], tool)
     const cwd = run(tool, ['env'], { cwd: proj })
     assert.equal(cwd.status, 0, cwd.stdout + cwd.stderr)
     assert.equal(cwd.stderr, '')
-    assert.deepEqual(lines(cwd.stdout), ['mode=standalone', reason, `corpus=${path.join(fs.realpathSync(dd), sub)}`, 'corpus_rule=cwd'], tool)
+    assert.deepEqual(lines(cwd.stdout), [`corpus=${path.join(fs.realpathSync(dd), sub)}`, 'corpus_rule=cwd'], tool)
   }
   assert.deepEqual(everything(T), before, 'env writes nothing')
 })
@@ -564,7 +562,7 @@ test('a design/ holding only requirements/ or only a PRRD gets no index and no .
 
 // The three-verb bootstrap of the C1 row (session decision). FIXTURE OUTSIDE os.tmpdir(): the registry refuses corpora under
 // the temp roots, so under T the "registers nothing" assertions would hold vacuously; the final board's registration is the
-// positive control that proves they can fail. `new` gets --author user: a fake HOME has no agent registry and the fixture no
+// positive control that proves they can fail. `new` gets --author user: the fixture has no
 // PRRD project-id. The registry block runs BEFORE the verb (trddgrep.mjs, "Host corpus registry"), so `new` observes the
 // pre-card folder and registers nothing either; the next board is the first sight of a corpus.
 test('bootstrap in a specs-only design/: board writes and registers nothing; new creates the zone folder and the card and builds no index; board then builds the index and the .gitignore and registers the corpus', () => {

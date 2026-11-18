@@ -3664,7 +3664,7 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/gray-matter/index.js"(exports2, module2) {
     "use strict";
-    var fs19 = __require("fs");
+    var fs17 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
@@ -3748,7 +3748,7 @@ var require_gray_matter = __commonJS({
       return stringify(file, data, options2);
     };
     matter2.read = function(filepath, options2) {
-      const str2 = fs19.readFileSync(filepath, "utf8");
+      const str2 = fs17.readFileSync(filepath, "utf8");
       const file = matter2(str2, options2);
       file.path = filepath;
       return file;
@@ -4840,11 +4840,11 @@ import { existsSync } from "fs";
 import { readFile, writeFile, rename, mkdir, rm, open, readdir, unlink, stat } from "fs/promises";
 import { AsyncLocalStorage } from "async_hooks";
 import { join, basename, dirname } from "path";
-async function readJson(path21) {
-  if (!existsSync(path21)) return { ok: false, reason: "missing" };
+async function readJson(path20) {
+  if (!existsSync(path20)) return { ok: false, reason: "missing" };
   let parsed;
   try {
-    parsed = JSON.parse(await readFile(path21, "utf-8"));
+    parsed = JSON.parse(await readFile(path20, "utf-8"));
   } catch (err) {
     return { ok: false, reason: "unreadable", error: err instanceof Error ? err.message : String(err) };
   }
@@ -4918,8 +4918,8 @@ async function withJsonLock(filePath, fn, opts = {}) {
     if (inProcessQueue.get(filePath) === mine) inProcessQueue.delete(filePath);
   }
 }
-async function fsyncWrite(path21, raw) {
-  const fh = await open(path21, "w", 384);
+async function fsyncWrite(path20, raw) {
+  const fh = await open(path20, "w", 384);
   try {
     await fh.writeFile(raw, "utf-8");
     await fh.sync();
@@ -4927,29 +4927,29 @@ async function fsyncWrite(path21, raw) {
     await fh.close();
   }
 }
-function parseOrRefuse(path21, raw) {
+function parseOrRefuse(path20, raw) {
   let parsed;
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    throw new UnreadableTargetError(path21, err instanceof Error ? err.message : String(err));
+    throw new UnreadableTargetError(path20, err instanceof Error ? err.message : String(err));
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new UnreadableTargetError(
-      path21,
+      path20,
       `parses as ${Array.isArray(parsed) ? "an array" : parsed === null ? "null" : typeof parsed}, not a JSON object`
     );
   }
   return parsed;
 }
-async function keepBackup(path21, raw) {
+async function keepBackup(path20, raw) {
   const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "").replace("T", "_").slice(0, 15);
-  const backup = `${path21}.aim-bak-${stamp}-${process.pid}-${String(++_atomicWriteCounter).padStart(6, "0")}`;
+  const backup = `${path20}.aim-bak-${stamp}-${process.pid}-${String(++_atomicWriteCounter).padStart(6, "0")}`;
   try {
     const tmp = `${backup}.tmp`;
     await fsyncWrite(tmp, raw);
     await rename(tmp, backup);
-    const dir = dirname(path21), prefix = `${basename(path21)}.aim-bak-`;
+    const dir = dirname(path20), prefix = `${basename(path20)}.aim-bak-`;
     const mine = (await readdir(dir)).filter((f) => f.startsWith(prefix)).sort();
     for (const old of mine.slice(0, Math.max(0, mine.length - BACKUP_KEEP))) {
       try {
@@ -4962,26 +4962,26 @@ async function keepBackup(path21, raw) {
     return null;
   }
 }
-async function updateJson(path21, mutator, opts = {}) {
+async function updateJson(path20, mutator, opts = {}) {
   const maxRetries = Math.max(0, opts.retries ?? 3);
   let readFailures = 0;
   let staleFailures = 0;
   let attempt = 0;
-  return withJsonLock(path21, async () => {
+  return withJsonLock(path20, async () => {
     for (; ; ) {
       attempt++;
       let rawBefore = null;
       try {
-        rawBefore = await readFile(path21, "utf-8");
+        rawBefore = await readFile(path20, "utf-8");
       } catch (err) {
         if (err?.code !== "ENOENT") throw err;
         if (!opts.createIfMissing) {
-          throw new Error(`${path21} does not exist (pass { createIfMissing: true } to allow creation)`);
+          throw new Error(`${path20} does not exist (pass { createIfMissing: true } to allow creation)`);
         }
       }
       let baseData;
       try {
-        baseData = rawBefore === null ? {} : parseOrRefuse(path21, rawBefore);
+        baseData = rawBefore === null ? {} : parseOrRefuse(path20, rawBefore);
       } catch (err) {
         if (!(err instanceof UnreadableTargetError)) throw err;
         readFailures++;
@@ -4993,7 +4993,7 @@ async function updateJson(path21, mutator, opts = {}) {
       const ret = await mutator(data);
       if (ret !== void 0) {
         throw new TypeError(
-          `updateJson(${path21}): the mutator RETURNED a value. It must MUTATE the object it is given and return nothing \u2014 a returned object is silently discarded, and rebuilding one is the minimal-object shape that wipes configs.`
+          `updateJson(${path20}): the mutator RETURNED a value. It must MUTATE the object it is given and return nothing \u2014 a returned object is silently discarded, and rebuilding one is the minimal-object shape that wipes configs.`
         );
       }
       const serialized = JSON.stringify(data, null, 2) + "\n";
@@ -5002,31 +5002,31 @@ async function updateJson(path21, mutator, opts = {}) {
       }
       if (!opts.allowKeyLoss && rawBefore !== null) {
         const lost = Object.keys(baseData).filter((k) => !(k in data));
-        if (lost.length > 0) throw new KeyLossRefused(path21, lost);
+        if (lost.length > 0) throw new KeyLossRefused(path20, lost);
       }
-      const backupPath = rawBefore !== null ? await keepBackup(path21, rawBefore) : null;
-      const tmp = `${path21}.tmp.${process.pid}.${++_atomicWriteCounter}`;
+      const backupPath = rawBefore !== null ? await keepBackup(path20, rawBefore) : null;
+      const tmp = `${path20}.tmp.${process.pid}.${++_atomicWriteCounter}`;
       try {
         await fsyncWrite(tmp, serialized);
-        const rawNow = await readFile(path21, "utf-8").catch(() => null);
+        const rawNow = await readFile(path20, "utf-8").catch(() => null);
         if (rawNow !== rawBefore) {
           await rm(tmp, { force: true });
           staleFailures++;
-          if (staleFailures > maxRetries) throw new ConcurrentModificationError(path21, staleFailures);
+          if (staleFailures > maxRetries) throw new ConcurrentModificationError(path20, staleFailures);
           await new Promise((r) => setTimeout(r, 200 * staleFailures));
           continue;
         }
-        await rename(tmp, path21);
+        await rename(tmp, path20);
       } catch (err) {
         await rm(tmp, { force: true }).catch(() => {
         });
         throw err;
       }
-      const after = await readJson(path21);
+      const after = await readJson(path20);
       const auditOk = after.ok && JSON.stringify(after.data) === JSON.stringify(data);
       if (!auditOk) {
         console.warn(
-          `[json-io] POST-COMMIT AUDIT MISMATCH on ${path21} \u2014 the file does not match what we just wrote. NOT rolling back: the most likely cause is a non-participating writer (the claude CLI takes no lock of ours) whose change would be destroyed by a restore. Backup: ${backupPath ?? "(none)"}`
+          `[json-io] POST-COMMIT AUDIT MISMATCH on ${path20} \u2014 the file does not match what we just wrote. NOT rolling back: the most likely cause is a non-participating writer (the claude CLI takes no lock of ours) whose change would be destroyed by a restore. Backup: ${backupPath ?? "(none)"}`
         );
       }
       return { changed: true, backupPath, attempts: attempt, auditOk };
@@ -5037,9 +5037,9 @@ var UnreadableTargetError, _atomicWriteCounter, STALE_LOCK_MS, LOCK_MAX_WAIT_MS,
 var init_json_io = __esm({
   "src/lib/json-io.ts"() {
     UnreadableTargetError = class extends Error {
-      constructor(path21, cause) {
-        super(`${path21} exists but does not parse (${cause}); refusing to overwrite it \u2014 the state is UNKNOWN, not absent`);
-        this.path = path21;
+      constructor(path20, cause) {
+        super(`${path20} exists but does not parse (${cause}); refusing to overwrite it \u2014 the state is UNKNOWN, not absent`);
+        this.path = path20;
         this.cause = cause;
         this.name = "UnreadableTargetError";
       }
@@ -5052,17 +5052,17 @@ var init_json_io = __esm({
     inProcessQueue = /* @__PURE__ */ new Map();
     heldLocks = new AsyncLocalStorage();
     ConcurrentModificationError = class extends Error {
-      constructor(path21, attempts) {
-        super(`${path21} kept changing underneath us across ${attempts} attempts \u2014 giving up rather than clobbering a writer we do not control`);
-        this.path = path21;
+      constructor(path20, attempts) {
+        super(`${path20} kept changing underneath us across ${attempts} attempts \u2014 giving up rather than clobbering a writer we do not control`);
+        this.path = path20;
         this.attempts = attempts;
         this.name = "ConcurrentModificationError";
       }
     };
     KeyLossRefused = class extends Error {
-      constructor(path21, lost) {
-        super(`refusing to write ${path21}: the mutation drops top-level keys ${JSON.stringify(lost)} \u2014 pass { allowKeyLoss: true } if that is genuinely intended`);
-        this.path = path21;
+      constructor(path20, lost) {
+        super(`refusing to write ${path20}: the mutation drops top-level keys ${JSON.stringify(lost)} \u2014 pass { allowKeyLoss: true } if that is genuinely intended`);
+        this.path = path20;
         this.lost = lost;
         this.name = "KeyLossRefused";
       }
@@ -5309,15 +5309,15 @@ var init_edit = __esm({
   "src/lib/pillar/edit.ts"() {
     init_json_io();
     StaleDocumentError = class extends Error {
-      constructor(path21, line, expected, actual, comparand = "text") {
+      constructor(path20, line, expected, actual, comparand = "text") {
         super(
           `The content of the TRDD/PRRD/SPEC file changed since your command was enqueued. Please reread the file first.
-  file: ${path21}` + (comparand === "blank" ? `
+  file: ${path20}` + (comparand === "blank" ? `
   line ${line} expected to be BLANK` : `
   line ${line} expected to contain: ${JSON.stringify(expected)}`) + `
   line ${line} actually reads:      ${actual === void 0 ? "<past end of file>" : JSON.stringify(actual)}`
         );
-        this.path = path21;
+        this.path = path20;
         this.line = line;
         this.expected = expected;
         this.actual = actual;
@@ -5574,24 +5574,24 @@ function findOrderCycles(nodes) {
   const out = [];
   for (const start of nodes) {
     if (state.get(start.id)) continue;
-    const path21 = [];
+    const path20 = [];
     const stack = [{ id: start.id, next: 0 }];
     state.set(start.id, "open");
-    path21.push(start.id);
+    path20.push(start.id);
     while (stack.length) {
       const top = stack[stack.length - 1];
       const edges = waitsOn(top.id);
       if (top.next >= edges.length) {
         state.set(top.id, "done");
         stack.pop();
-        path21.pop();
+        path20.pop();
         continue;
       }
       const nxt = edges[top.next++];
       const s = state.get(nxt);
       if (s === "done") continue;
       if (s === "open") {
-        const ring = path21.slice(path21.indexOf(nxt));
+        const ring = path20.slice(path20.indexOf(nxt));
         const min = ring.indexOf([...ring].sort()[0]);
         const rot = [...ring.slice(min), ...ring.slice(0, min)];
         const key = rot.join(">");
@@ -5606,7 +5606,7 @@ function findOrderCycles(nodes) {
         continue;
       }
       state.set(nxt, "open");
-      path21.push(nxt);
+      path20.push(nxt);
       stack.push({ id: nxt, next: 0 });
     }
   }
@@ -8928,7 +8928,7 @@ function syncIndex(db, root, kind) {
 }
 function syncWithin(db, root, kind) {
   const files = kind.zones.flatMap(
-    (zone) => listDocuments(root, kind, zone).map((path21) => ({ path: path21, zone }))
+    (zone) => listDocuments(root, kind, zone).map((path20) => ({ path: path20, zone }))
   );
   const zoneOf = new Map(files.map((f) => [f.path, f.zone]));
   const live = identifyFiles(
@@ -8942,14 +8942,14 @@ function syncWithin(db, root, kind) {
   const delta = diffIdentities(indexed, live);
   const toRead = [...delta.added, ...delta.changed];
   const pending = [];
-  for (const path21 of toRead) {
-    const zone = zoneOf.get(path21) ?? "";
-    const doc = readDocument(path21, kind, zone);
+  for (const path20 of toRead) {
+    const zone = zoneOf.get(path20) ?? "";
+    const doc = readDocument(path20, kind, zone);
     if (!doc) continue;
     const row = {
-      path: path21,
+      path: path20,
       zone,
-      identity: live.get(path21).id,
+      identity: live.get(path20).id,
       records: [],
       edges: []
     };
@@ -8984,14 +8984,14 @@ function syncWithin(db, root, kind) {
   const insFile = db.prepare(`INSERT INTO files VALUES (?, ?, ?, ?, ?)`);
   const insRecord = db.prepare(`INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?)`);
   const insEdge = db.prepare(`INSERT INTO edges VALUES (?, ?, ?, ?, ?, ?)`);
-  const evict = (path21) => {
-    delRecords.run(path21);
-    delEdges.run(path21);
-    delFts.run(path21);
-    delFiles.run(path21);
+  const evict = (path20) => {
+    delRecords.run(path20);
+    delEdges.run(path20);
+    delFts.run(path20);
+    delFiles.run(path20);
   };
   const now = Date.now();
-  for (const path21 of delta.removed) evict(path21);
+  for (const path20 of delta.removed) evict(path20);
   for (const row of pending) {
     evict(row.path);
     insFile.run(row.path, kind.name, row.zone, row.identity, now);
@@ -9779,120 +9779,6 @@ var init_edit_guard = __esm({
   }
 });
 
-// src/lib/ecosystem-constants.ts
-import { homedir } from "os";
-import { join as join3 } from "path";
-function getStateDir() {
-  return join3(homedir(), STATE_DIR_NAME);
-}
-function statePath(...segments) {
-  return join3(getStateDir(), ...segments);
-}
-var STATE_DIR_NAME, MARKETPLACE_REPO, ROLE_PLUGIN_MANAGER, ROLE_PLUGIN_COS, ROLE_PLUGIN_ARCHITECT, ROLE_PLUGIN_INTEGRATOR, ROLE_PLUGIN_ORCHESTRATOR, ROLE_PLUGIN_PROGRAMMER, ROLE_PLUGIN_MAINTAINER, ROLE_PLUGIN_AUTONOMOUS, ROLE_PLUGIN_ASSISTANT, ROLE_PLUGIN_MAIN_AGENTS, PLUGIN_COMPATIBLE_TITLES, MARKETPLACE_REPO_URL;
-var init_ecosystem_constants = __esm({
-  "src/lib/ecosystem-constants.ts"() {
-    STATE_DIR_NAME = ".aimaestro";
-    MARKETPLACE_REPO = "Emasoft/ai-maestro-plugins";
-    ROLE_PLUGIN_MANAGER = "ai-maestro-assistant-manager-agent";
-    ROLE_PLUGIN_COS = "ai-maestro-chief-of-staff";
-    ROLE_PLUGIN_ARCHITECT = "ai-maestro-architect-agent";
-    ROLE_PLUGIN_INTEGRATOR = "ai-maestro-integrator-agent";
-    ROLE_PLUGIN_ORCHESTRATOR = "ai-maestro-orchestrator-agent";
-    ROLE_PLUGIN_PROGRAMMER = "ai-maestro-programmer-agent";
-    ROLE_PLUGIN_MAINTAINER = "ai-maestro-maintainer-agent";
-    ROLE_PLUGIN_AUTONOMOUS = "ai-maestro-autonomous-agent";
-    ROLE_PLUGIN_ASSISTANT = "ai-maestro-assistant-role-agent";
-    ROLE_PLUGIN_MAIN_AGENTS = {
-      [ROLE_PLUGIN_MANAGER]: "amama-assistant-manager-main-agent",
-      [ROLE_PLUGIN_COS]: "ai-maestro-chief-of-staff-main-agent",
-      [ROLE_PLUGIN_ARCHITECT]: "ai-maestro-architect-agent-main-agent",
-      [ROLE_PLUGIN_INTEGRATOR]: "ai-maestro-integrator-agent-main-agent",
-      [ROLE_PLUGIN_ORCHESTRATOR]: "ai-maestro-orchestrator-agent-main-agent",
-      [ROLE_PLUGIN_PROGRAMMER]: "ai-maestro-programmer-agent-main-agent",
-      [ROLE_PLUGIN_MAINTAINER]: "ai-maestro-maintainer-agent-main-agent",
-      [ROLE_PLUGIN_AUTONOMOUS]: "ai-maestro-autonomous-agent-main-agent",
-      [ROLE_PLUGIN_ASSISTANT]: "ai-maestro-assistant-role-agent-main-agent"
-    };
-    PLUGIN_COMPATIBLE_TITLES = {
-      [ROLE_PLUGIN_MANAGER]: ["MANAGER"],
-      [ROLE_PLUGIN_COS]: ["CHIEF-OF-STAFF"],
-      [ROLE_PLUGIN_ARCHITECT]: ["ARCHITECT"],
-      [ROLE_PLUGIN_ORCHESTRATOR]: ["ORCHESTRATOR"],
-      [ROLE_PLUGIN_INTEGRATOR]: ["INTEGRATOR"],
-      [ROLE_PLUGIN_PROGRAMMER]: ["MEMBER"],
-      [ROLE_PLUGIN_MAINTAINER]: ["MAINTAINER"],
-      [ROLE_PLUGIN_AUTONOMOUS]: ["AUTONOMOUS"],
-      [ROLE_PLUGIN_ASSISTANT]: ["ASSISTANT"]
-    };
-    MARKETPLACE_REPO_URL = `https://github.com/${MARKETPLACE_REPO}`;
-  }
-});
-
-// src/lib/pillar/environment.ts
-var environment_exports = {};
-__export(environment_exports, {
-  resolvePillarEnvironment: () => resolvePillarEnvironment
-});
-import fs14 from "fs";
-import path17 from "path";
-function canonical(p) {
-  try {
-    return fs14.realpathSync.native(p);
-  } catch {
-    return path17.resolve(p);
-  }
-}
-function isUnder(child, parent) {
-  const c = canonical(child);
-  const p = canonical(parent);
-  return c === p || c.startsWith(p.endsWith(path17.sep) ? p : p + path17.sep);
-}
-function isPathologicalWorkdir(resolved) {
-  return resolved === path17.parse(resolved).root || resolved === canonical(process.env.HOME ?? "~");
-}
-function resolvePillarEnvironment(cwd = process.cwd()) {
-  const registryFile = statePath("agents", "registry.json");
-  if (!fs14.existsSync(registryFile)) {
-    return {
-      mode: "standalone",
-      reason: `no ai-maestro agent registry on this host (${registryFile})`
-    };
-  }
-  let rows;
-  try {
-    const parsed = JSON.parse(fs14.readFileSync(registryFile, "utf-8"));
-    if (!Array.isArray(parsed)) {
-      return { mode: "standalone", reason: `agent registry is not an array (${registryFile})` };
-    }
-    rows = parsed;
-  } catch (err) {
-    return {
-      mode: "standalone",
-      reason: `agent registry unreadable, treating as a plain project (${err.message})`
-    };
-  }
-  const resolvedCwd = canonical(cwd);
-  const candidates = rows.filter((r) => !r.deletedAt && typeof r.workingDirectory === "string" && r.workingDirectory).map((r) => ({ name: String(r.name ?? "(unnamed)"), workdir: canonical(r.workingDirectory) })).filter((r) => !isPathologicalWorkdir(r.workdir)).filter((r) => isUnder(resolvedCwd, r.workdir)).sort((a, b) => b.workdir.length - a.workdir.length);
-  const match = candidates[0];
-  if (!match) {
-    return {
-      mode: "standalone",
-      reason: `${resolvedCwd} is not the registered working directory of any live agent`
-    };
-  }
-  return {
-    mode: "agent",
-    agentName: match.name,
-    workdir: match.workdir,
-    reason: `registered working directory of agent "${match.name}" (${match.workdir})`
-  };
-}
-var init_environment = __esm({
-  "src/lib/pillar/environment.ts"() {
-    init_ecosystem_constants();
-  }
-});
-
 // src/lib/pillar/cli.ts
 var cli_exports = {};
 __export(cli_exports, {
@@ -9905,9 +9791,9 @@ __export(cli_exports, {
   runPillarCli: () => runPillarCli,
   runPillarEdit: () => runPillarEdit
 });
-import fs15 from "fs";
+import fs14 from "fs";
 import os6 from "os";
-import path18 from "path";
+import path17 from "path";
 function palette(useColour) {
   const w = (code) => (s) => useColour ? `\x1B[${code}m${s}\x1B[0m` : s;
   return { b: w("1"), d: w("2"), r: w("31"), g: w("32"), y: w("33"), c: w("36") };
@@ -10083,7 +9969,7 @@ async function runPillarCli(kind, argv2) {
     const metaArgs = metaTaken[0];
     rest2 = metaTaken[1];
     const found2 = designDirVal2 ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot();
-    const designDir2 = path18.resolve(designDirVal2 ?? found2.designDir);
+    const designDir2 = path17.resolve(designDirVal2 ?? found2.designDir);
     if (found2.rule === "walk-up") {
       console.error(`${tool}: corpus ${designDir2} (found by walk-up from ${process.cwd()})`);
     }
@@ -10169,7 +10055,7 @@ async function runPillarCli(kind, argv2) {
       } else if (found2.rule === "local-scope" || found2.rule === "local-walk-up") {
         return die(`init: ${process.cwd()} is inside .claude/local \u2014 run init from the project (or pass --design-dir <project>/design)`, 2);
       } else if (found2.rule === "not-found" && found2.boundary !== null) {
-        initDesignDir = path18.join(found2.boundary, DESIGN_DIRNAME);
+        initDesignDir = path17.join(found2.boundary, DESIGN_DIRNAME);
       } else {
         initDesignDir = designDir2;
       }
@@ -10182,21 +10068,13 @@ async function runPillarCli(kind, argv2) {
       return process.exit(0);
     }
     if (cmd2 === "env") {
-      const { resolvePillarEnvironment: resolvePillarEnvironment2 } = await Promise.resolve().then(() => (init_environment(), environment_exports));
-      const env = resolvePillarEnvironment2();
-      console.log(`mode=${env.mode}`);
-      if (env.mode === "agent") {
-        console.log(`agent=${env.agentName}`);
-        console.log(`workdir=${env.workdir}`);
-      }
-      console.log(`reason=${env.reason}`);
       console.log(`corpus=${root}`);
       console.log(`corpus_rule=${found2.rule}`);
       return process.exit(0);
     }
     const unknown = positional.slice(0, markerAt).find((t) => t.startsWith("--"));
     if (unknown) throw new UsageError(`unknown option ${unknown} \u2014 see \`${tool} help\``);
-    if (found2.rule === "not-found" && !fs15.existsSync(root)) {
+    if (found2.rule === "not-found" && !fs14.existsSync(root)) {
       console.error(`${tool}: no design/ found from ${process.cwd()} up to git toplevel ${found2.boundary}`);
     }
     if (found2.rule === "local-scope") {
@@ -10205,7 +10083,7 @@ async function runPillarCli(kind, argv2) {
     if (found2.rule === "local-scope" && found2.boundary === null && (cmd2 === "edit" || cmd2 === "add" || cmd2 === "set")) {
       process.exit(2);
     }
-    if (kind.name === "prrd" && !fs15.existsSync(root)) return die(noPrrdHint(root, found2.rule), 2);
+    if (kind.name === "prrd" && !fs14.existsSync(root)) return die(noPrrdHint(root, found2.rule), 2);
     assertCorpusRoot(root, kind);
     switch (cmd2) {
       case "edit":
@@ -10217,11 +10095,11 @@ async function runPillarCli(kind, argv2) {
       case "validate": {
         const { documents, records, findings } = lintPillarCorpus(root, kind);
         if (documents === 0) {
-          if (kind.name === "prrd") return die(noPrrdHint(path18.join(root, PRRD_DOCUMENT_NAME), found2.rule), 2);
+          if (kind.name === "prrd") return die(noPrrdHint(path17.join(root, PRRD_DOCUMENT_NAME), found2.rule), 2);
           return die(`no ${kind.label} documents under ${root} \u2014 nothing was linted`, 2);
         }
         for (const f of findings) {
-          const where = `${path18.relative(root, f.filePath) || path18.basename(f.filePath)}:${f.line}`;
+          const where = `${path17.relative(root, f.filePath) || path17.basename(f.filePath)}:${f.line}`;
           console.log(`${C2.r("ERROR")} ${C2.d(where.padEnd(28))} ${f.message}`);
         }
         if (findings.length) {
@@ -10266,8 +10144,8 @@ async function runPillarCli(kind, argv2) {
             2
           );
         }
-        const docPath = path18.join(root, PRRD_DOCUMENT_NAME);
-        if (!fs15.existsSync(docPath)) return die(noPrrdHint(docPath, found2.rule), 2);
+        const docPath = path17.join(root, PRRD_DOCUMENT_NAME);
+        if (!fs14.existsSync(docPath)) return die(noPrrdHint(docPath, found2.rule), 2);
         if (kind.source.mode !== "per-line") return die(`${kind.label} is not a per-line pillar`, 2);
         const { declarationRe, idFromMatch } = kind.source;
         const isTierHeading = (lines, fenced, i, re) => !fenced[i] && /^##\s/.test(lines[i]) && re.test(lines[i]);
@@ -10348,7 +10226,7 @@ async function runPillarCli(kind, argv2) {
         if (porcelain2) {
           console.log(porcelainLine({ id: newId, zone: kind.zones[0], filePath: result.path, line: newLineNo }));
         } else {
-          console.log(C2.g(`added ${C2.b(newId)} to the ${tier.toUpperCase()} section of ${path18.relative(root, result.path) || path18.basename(result.path)} (line ${newLineNo})`));
+          console.log(C2.g(`added ${C2.b(newId)} to the ${tier.toUpperCase()} section of ${path17.relative(root, result.path) || path17.basename(result.path)} (line ${newLineNo})`));
           console.log(C2.d(`  ${newLine}`));
         }
         return process.exit(0);
@@ -10519,7 +10397,7 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
       userAuthority: opts.userAuthority === true
     }))
   });
-  console.log(C2.g(`edited ${path18.relative(root, result.path) || path18.basename(result.path)}`));
+  console.log(C2.g(`edited ${path17.relative(root, result.path) || path17.basename(result.path)}`));
   console.log(result.diff);
   return process.exit(0);
 }
@@ -10527,7 +10405,7 @@ function fenceGated(filePath, check) {
   return (ctx) => {
     let onDisk = "";
     try {
-      onDisk = fs15.readFileSync(filePath, "utf8");
+      onDisk = fs14.readFileSync(filePath, "utf8");
     } catch (err) {
       if (err?.code !== "ENOENT") throw err;
     }
@@ -10575,7 +10453,7 @@ function printRecords(recs, limit2, root, C2, tool, porcelain2 = false) {
       console.log(porcelainLine(rec));
       continue;
     }
-    const where = `${path18.relative(root, rec.filePath) || path18.basename(rec.filePath)}:${rec.line ?? "-"}`;
+    const where = `${path17.relative(root, rec.filePath) || path17.basename(rec.filePath)}:${rec.line ?? "-"}`;
     console.log(`${C2.c(rec.id.padEnd(10))} ${C2.d(where.padEnd(28))} ${rec.text.trim()}`);
   }
   if (limit2 > 0 && recs.length > limit2) {
@@ -10589,10 +10467,10 @@ function printRulesJson(recs, limit2, root, tool) {
   const views = /* @__PURE__ */ new Map();
   const records = shown.map((rec) => {
     const { tier, number, version, text, meta } = ruleData(rec.text);
-    const where = path18.relative(root, rec.filePath) || path18.basename(rec.filePath);
+    const where = path17.relative(root, rec.filePath) || path17.basename(rec.filePath);
     let view = views.get(rec.filePath);
     if (!view) {
-      const lines = fs15.readFileSync(rec.filePath, "utf8").replace(/^\u{FEFF}/u, "").split("\n");
+      const lines = fs14.readFileSync(rec.filePath, "utf8").replace(/^\u{FEFF}/u, "").split("\n");
       view = { lines, fenced: fencedLineMask(lines) };
       views.set(rec.filePath, view);
     }
@@ -10606,7 +10484,7 @@ function printRulesJson(recs, limit2, root, tool) {
 }
 function printRecord(rec, root, C2) {
   console.log(C2.b(rec.id));
-  console.log(C2.d(`${path18.relative(root, rec.filePath) || path18.basename(rec.filePath)}:${rec.line ?? "-"}`));
+  console.log(C2.d(`${path17.relative(root, rec.filePath) || path17.basename(rec.filePath)}:${rec.line ?? "-"}`));
   console.log("");
   console.log(rec.text);
   for (const { key, value } of rec.meta ?? []) console.log(`${key}: ${value}`);
@@ -10750,125 +10628,40 @@ var init_cli = __esm({
   }
 });
 
-// src/lib/session-secret.ts
-import { createHash, randomBytes, timingSafeEqual } from "crypto";
-function validateSessionSecret(secret, storedHash) {
-  if (!secret || !storedHash) return false;
-  if (!secret.startsWith(TOKEN_PREFIX)) return false;
-  const computedHash = hashSecret(secret);
-  const a = Buffer.from(computedHash);
-  const b = Buffer.from(storedHash);
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
-}
-function hashSecret(secret) {
-  return "sha256:" + createHash("sha256").update(secret).digest("hex");
-}
-var TOKEN_PREFIX;
-var init_session_secret = __esm({
-  "src/lib/session-secret.ts"() {
-    TOKEN_PREFIX = "mst_";
-  }
-});
-
 // src/lib/trdd-identity.ts
 var trdd_identity_exports = {};
 __export(trdd_identity_exports, {
   mainAgentProjectMismatch: () => mainAgentProjectMismatch,
   resolveCliIdentity: () => resolveCliIdentity
 });
-import fs16 from "fs";
-function readRegistry2(file) {
-  if (!fs16.existsSync(file)) return { state: "absent" };
-  try {
-    const parsed = JSON.parse(fs16.readFileSync(file, "utf-8"));
-    return Array.isArray(parsed) ? { state: "rows", rows: parsed } : { state: "unreadable" };
-  } catch {
-    return { state: "unreadable" };
-  }
-}
 function mainAgentProjectMismatch(value, projectId) {
   const id = parseTrddIdentity(value);
   if (!id || id.kind !== "main-agent" || !projectId || id.projectId === projectId) return null;
   return `\`${value}\` names project "${id.projectId}", but this corpus's PRRD project-id is "${projectId}" \u2014 use \`main-agent@${projectId}\``;
 }
-function resolveAidAgent(secret, rows) {
-  for (const row of rows) {
-    if (row.deletedAt) continue;
-    const hash = row.metadata?.sessionSecretHash;
-    if (typeof hash !== "string" || !validateSessionSecret(secret, hash)) continue;
-    const parsed = typeof row.id === "string" && typeof row.name === "string" ? parseTrddIdentity(`${row.name}#${row.id}`) : null;
-    if (parsed) return formatTrddIdentity(parsed);
-  }
-  return null;
-}
-function aidUnresolvedReason(registry) {
-  const harnessHere = registry.state === "unreadable" || registry.state === "rows" && registry.rows.length > 0;
-  if (!harnessHere) return "there is no agent registry on this machine (absent or empty) to resolve it";
-  return registry.state === "unreadable" ? "the agent registry could not be read to resolve it" : "it does not resolve to a registered agent (stale or invalid token)";
-}
-function aidUnresolvedError(registry, flag) {
-  const harnessHere = registry.state === "unreadable" || registry.state === "rows" && registry.rows.length > 0;
-  if (!harnessHere) {
-    return `AID_AUTH is set, but there is no agent registry on this machine (absent or empty) to resolve it \u2014 refusing to guess who is writing (a default here could record a harness agent under someone else's name). Pass ${flag} (${TRDD_IDENTITY_FORMS}); a project's main session passes \`${flag} main-agent@<project-id>\`.`;
-  }
-  const why = registry.state === "unreadable" ? "AID_AUTH is set, but the agent registry could not be read to resolve it" : "AID_AUTH is set but does not resolve to a registered agent (stale or invalid token)";
-  return `${why}, on a machine that hosts the ai-maestro harness \u2014 refusing to guess who is writing (a default here could record a harness agent under someone else's name). Pass ${flag} (${TRDD_IDENTITY_FORMS}); a project's main session passes \`${flag} main-agent@<project-id>\`.`;
-}
 function resolveCliIdentity(opts) {
-  const env = opts.env ?? process.env;
-  const registry = readRegistry2(opts.registryFile ?? statePath("agents", "registry.json"));
-  const secret = env.AID_AUTH;
-  const resolvedAid = secret && registry.state === "rows" ? resolveAidAgent(secret, registry.rows) : null;
   if (opts.explicit !== void 0) {
-    if (secret && !resolvedAid) {
-      return {
-        ok: false,
-        error: `${opts.flag} was given, but AID_AUTH is set and ${aidUnresolvedReason(registry)} \u2014 unset AID_AUTH, or omit ${opts.flag}, to proceed (ai-maestro#168)`
-      };
-    }
     const parsed = parseTrddIdentity(opts.explicit);
     if (!parsed) {
       return {
         ok: false,
-        error: `${opts.flag} ${JSON.stringify(opts.explicit)} is not an identity \u2014 use ${TRDD_IDENTITY_FORMS} (ai-maestro#168)`
+        error: `${opts.flag} ${JSON.stringify(opts.explicit)} is not an identity \u2014 use ${TRDD_IDENTITY_FORMS}`
       };
     }
     const mismatch = mainAgentProjectMismatch(opts.explicit, opts.projectId);
     if (mismatch) return { ok: false, error: `${opts.flag} ${mismatch}` };
-    const identity = formatTrddIdentity(parsed);
-    if (resolvedAid && resolvedAid !== identity) {
-      return {
-        ok: false,
-        error: `${opts.flag} ${JSON.stringify(opts.explicit)} does not match the agent AID_AUTH verifies as \`${resolvedAid}\` \u2014 an authenticated agent may not claim a different identity via ${opts.flag}; omit ${opts.flag} \u2014 AID_AUTH already identifies you as \`${resolvedAid}\` (ai-maestro#168)`
-      };
-    }
-    return { ok: true, identity, source: resolvedAid ? "aid" : "flag" };
+    return { ok: true, identity: formatTrddIdentity(parsed), source: "flag" };
   }
-  if (resolvedAid) return { ok: true, identity: resolvedAid, source: "aid" };
-  const harnessHere = registry.state === "unreadable" || registry.state === "rows" && registry.rows.length > 0;
-  if (!harnessHere && !secret) {
-    if (!opts.projectId) {
-      return {
-        ok: false,
-        error: `no ${opts.flag} given and this corpus has no project-id in its PRRD to derive \`main-agent@<project-id>\` from \u2014 pass ${opts.flag} (${TRDD_IDENTITY_FORMS})`
-      };
-    }
-    return { ok: true, identity: `main-agent@${opts.projectId}`, source: "default" };
+  if (!opts.projectId) {
+    return {
+      ok: false,
+      error: `no ${opts.flag} given and this corpus has no project-id in its PRRD to derive \`main-agent@<project-id>\` from \u2014 pass ${opts.flag} (${TRDD_IDENTITY_FORMS})`
+    };
   }
-  if (!harnessHere) {
-    return { ok: false, error: aidUnresolvedError(registry, opts.flag) };
-  }
-  if (secret) return { ok: false, error: aidUnresolvedError(registry, opts.flag) };
-  return {
-    ok: false,
-    error: `no ${opts.flag} given and no AID_AUTH set, on a machine that hosts the ai-maestro harness \u2014 refusing to guess who is writing (a default here could record a harness agent under someone else's name). Pass ${opts.flag} (${TRDD_IDENTITY_FORMS}); a project's main session passes \`${opts.flag} main-agent@<project-id>\`.`
-  };
+  return { ok: true, identity: `main-agent@${opts.projectId}`, source: "default" };
 }
 var init_trdd_identity = __esm({
   "src/lib/trdd-identity.ts"() {
-    init_ecosystem_constants();
-    init_session_secret();
     init_trdd_vocabulary();
   }
 });
@@ -10882,34 +10675,34 @@ __export(trdd_create_exports, {
   mintTrddId: () => mintTrddId,
   readProjectId: () => readProjectId
 });
-import { randomBytes as randomBytes2 } from "crypto";
-import fs17 from "fs";
-import path19 from "path";
+import { randomBytes } from "crypto";
+import fs15 from "fs";
+import path18 from "path";
 import os7 from "os";
 function mintTrddId() {
-  const bytes = randomBytes2(8);
+  const bytes = randomBytes(8);
   let id = "";
   for (let i = 0; i < 8; i++) id += ID_ALPHABET[bytes[i] % 36];
   return id;
 }
 function collisionRoots(projectDesignDir) {
   const home = os7.homedir();
-  const slug = path19.resolve(projectDesignDir, "..").replace(/[^a-zA-Z0-9]/g, "-");
+  const slug = path18.resolve(projectDesignDir, "..").replace(/[^a-zA-Z0-9]/g, "-");
   const roots = [
     projectDesignDir,
-    path19.join(home, ".claude", "projects", slug, "design"),
+    path18.join(home, ".claude", "projects", slug, "design"),
     userDesignRoot()
   ];
-  return roots.filter((r) => fs17.existsSync(r));
+  return roots.filter((r) => fs15.existsSync(r));
 }
 function idTaken(id, roots) {
   const needle = id.toUpperCase();
   for (const root of roots) {
     for (const zone of TRDD_ZONES) {
-      const dir = path19.join(root, zone);
+      const dir = path18.join(root, zone);
       let entries;
       try {
-        entries = fs17.readdirSync(dir);
+        entries = fs15.readdirSync(dir);
       } catch (err) {
         if (err.code === "ENOENT") continue;
         throw err;
@@ -10920,10 +10713,10 @@ function idTaken(id, roots) {
   return false;
 }
 function readProjectId(designDir2) {
-  const prrd = path19.join(designDir2, "requirements", "PRRD.md");
+  const prrd = path18.join(designDir2, "requirements", "PRRD.md");
   let text;
   try {
-    text = fs17.readFileSync(prrd, "utf8");
+    text = fs15.readFileSync(prrd, "utf8");
   } catch {
     return { why: `no project-id: ${prrd} is unreadable or absent` };
   }
@@ -10995,9 +10788,9 @@ function createTrdd(designDir2, opts) {
   if (!id) throw new Error("could not mint a collision-free id in 10 tries \u2014 check the RNG");
   const { iso, stamp } = isoNow();
   const slugPart = trddSlugFromTitle(title);
-  const dir = path19.join(designDir2, zone);
-  fs17.mkdirSync(dir, { recursive: true });
-  const file = path19.join(dir, `TRDD-${stamp}-${id}-${slugPart}.md`);
+  const dir = path18.join(designDir2, zone);
+  fs15.mkdirSync(dir, { recursive: true });
+  const file = path18.join(dir, `TRDD-${stamp}-${id}-${slugPart}.md`);
   const lines = [
     "---",
     `trdd-id: ${id}`,
@@ -11062,8 +10855,8 @@ ${mandateLine}` : h), "");
     if (mandateLine) lines.push(mandateLine, "");
   }
   const tmp = `${file}.tmp`;
-  fs17.writeFileSync(tmp, lines.join("\n"), "utf8");
-  fs17.renameSync(tmp, file);
+  fs15.writeFileSync(tmp, lines.join("\n"), "utf8");
+  fs15.renameSync(tmp, file);
   return { id, file, zone, column, minApproval, mandate: isMandate, ...projectId && "why" in projectId ? { warning: projectId.why } : {} };
 }
 var ID_ALPHABET, isoNow, TASK_TYPES;
@@ -11093,8 +10886,8 @@ var init_trdd_archivable_states = __esm({
 });
 
 // src/scripts/trddgrep.mjs
-import fs18 from "fs";
-import path20 from "path";
+import fs16 from "fs";
+import path19 from "path";
 import process2 from "process";
 var { makeStdioPipeSafe: makeStdioPipeSafe2 } = await Promise.resolve().then(() => (init_stdio(), stdio_exports));
 makeStdioPipeSafe2("trddgrep");
@@ -11238,7 +11031,7 @@ function bodySlice(body) {
   return bodyScope === "design" ? lines.slice(i + 1).join("\n") : lines.slice(0, i).join("\n");
 }
 var found = designDirVal ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot2();
-var designDir = path20.resolve(designDirVal ?? found.designDir);
+var designDir = path19.resolve(designDirVal ?? found.designDir);
 if (found.rule === "walk-up") {
   console.error(`trddgrep: corpus ${designDir} (found by walk-up from ${process2.cwd()})`);
 }
@@ -11396,7 +11189,7 @@ if (cmd === "help" || cmd === "--help" || cmd === "-h") {
     process2.exit(0);
   }
 }
-if (cmd !== "env" && found.rule === "not-found" && !fs18.existsSync(designDir)) {
+if (cmd !== "env" && found.rule === "not-found" && !fs16.existsSync(designDir)) {
   console.error(`trddgrep: no design/ found from ${process2.cwd()} up to git toplevel ${found.boundary}`);
 }
 if (cmd !== "env" && found.rule === "local-scope") {
@@ -11406,7 +11199,7 @@ if (found.rule === "local-scope" && found.boundary === null && (STRICT_PARSE_VER
   process2.exit(2);
 }
 if (cmd !== "env") assertDesignDir2(designDir);
-if (!["help", "--help", "-h", "env"].includes(cmd) && fs18.existsSync(designDir)) {
+if (!["help", "--help", "-h", "env"].includes(cmd) && fs16.existsSync(designDir)) {
   try {
     const { observeCorpus: observeCorpus2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
     for (const w of await observeCorpus2(designDir, cmd === "index-verify" ? "verify" : "first-sight")) console.error(`trddgrep: ${w}`);
@@ -11418,7 +11211,7 @@ var vanished = [];
 function reportVanished() {
   if (!vanished.length) return;
   console.error(`trddgrep: ${vanished.length} file(s) vanished mid-scan and were skipped:`);
-  for (const f of vanished.slice(0, 5)) console.error(`  \xB7 ${path20.relative(process2.cwd(), f)}`);
+  for (const f of vanished.slice(0, 5)) console.error(`  \xB7 ${path19.relative(process2.cwd(), f)}`);
   if (vanished.length > 5) console.error(`  \u2026 and ${vanished.length - 5} more`);
 }
 var omitted = /* @__PURE__ */ new Map();
@@ -11432,7 +11225,7 @@ var keep = (c) => {
 };
 var UNPRINTABLE2 = /[\p{Cc}\p{Cf}]/gu;
 var oneLine2 = (s) => String(s).replace(/\s*\n\s*/g, " ").replace(UNPRINTABLE2, "").trim();
-var unparsedLine = (c, msg) => `trddgrep: ${c.id} omitted \u2014 frontmatter does not parse: ${oneLine2(path20.resolve(c.filePath))} \u2014 ${oneLine2(msg)}`;
+var unparsedLine = (c, msg) => `trddgrep: ${c.id} omitted \u2014 frontmatter does not parse: ${oneLine2(path19.resolve(c.filePath))} \u2014 ${oneLine2(msg)}`;
 function exitPartial() {
   for (const c of omitted.values()) console.error(unparsedLine(c, c.parseError));
   process2.exit(3);
@@ -11456,7 +11249,7 @@ if (cmd === "fix") {
   if (pathVal) {
     let resolved;
     try {
-      resolved = fs18.realpathSync.native(path20.resolve(pathVal));
+      resolved = fs16.realpathSync.native(path19.resolve(pathVal));
     } catch (err) {
       if (err?.code !== "ENOENT" && err?.code !== "ENOTDIR") throw err;
       console.log(C.r(`
@@ -11464,7 +11257,7 @@ no TRDD at path '${pathVal}'
 `));
       process2.exit(1);
     }
-    target = allCards.find((c) => fs18.realpathSync.native(c.filePath) === resolved);
+    target = allCards.find((c) => fs16.realpathSync.native(c.filePath) === resolved);
     if (!target) {
       console.log(C.r(`
 no TRDD at path '${pathVal}'
@@ -11498,7 +11291,7 @@ ${dryRun ? "WOULD REPAIR" : "REPAIRED"} ${results.length} file(s):
 `));
   for (const r of results) {
     const badge = r.bumped ? C.y("  [updated: bumped]") : C.d("  [mechanical]");
-    console.log(`  ${C.b(r.id)}  ${C.d(path20.relative(process2.cwd(), r.filePath))}${badge}`);
+    console.log(`  ${C.b(r.id)}  ${C.d(path19.relative(process2.cwd(), r.filePath))}${badge}`);
     for (const c of r.changes) console.log(`      \u2022 ${c}`);
   }
   const after = dryRun ? before : lintCorpus2(designDir).findings.filter((f) => f.id === target.id);
@@ -11542,7 +11335,7 @@ async function loadGraph() {
 }
 var { outside, cardOf, done, blockers, openBlockers } = cardGraph2(designDir, byId);
 var crossLine = (c) => `PROJECT card ${c.id}, column ${c.column}; its own chain: trddgrep --design-dir ${c.crossRoot} why ${c.id}`;
-var porcelainRow = (c) => [path20.resolve(c.filePath), c.id, c.column, c.zone, c.title].join("	");
+var porcelainRow = (c) => [path19.resolve(c.filePath), c.id, c.column, c.zone, c.title].join("	");
 var stateMatch = (body) => body.match(new RegExp(`${STATE_HEADING_SOURCE2}[^\\n]*\\n([\\s\\S]*?)(?=\\n## |(?![\\s\\S]))`, "im"));
 var fmt = (c) => `${C.b(c.id)} ${C.d(`P${c.priority ?? "?"}`)} ${String(c.column).padEnd(13)} ${String(c.title).slice(0, 62)}${c.crossRoot ? "  [PROJECT]" : ""}`;
 var need = (id) => {
@@ -11574,9 +11367,9 @@ function rootsOf(c, seen = /* @__PURE__ */ new Set(), depth = 0, out = []) {
   for (const k of open3) rootsOf(cardOf(k), new Set(seen), depth + 1, out);
   return out;
 }
-function printChain(c, depth = 0, path21 = /* @__PURE__ */ new Set(), shown = /* @__PURE__ */ new Set()) {
+function printChain(c, depth = 0, path20 = /* @__PURE__ */ new Set(), shown = /* @__PURE__ */ new Set()) {
   const pad = "  ".repeat(depth + 1);
-  if (path21.has(c.id)) {
+  if (path20.has(c.id)) {
     console.log(`${pad}${C.r("\u21BB CYCLE back to")} ${c.id} \u2014 nothing in this ring can EVER start`);
     return;
   }
@@ -11595,7 +11388,7 @@ function printChain(c, depth = 0, path21 = /* @__PURE__ */ new Set(), shown = /*
     return;
   }
   const open3 = [...new Set(openBlockers(c))];
-  path21 = /* @__PURE__ */ new Set([...path21, c.id]);
+  path20 = /* @__PURE__ */ new Set([...path20, c.id]);
   shown.add(c.id);
   if (open3.length === 0) {
     console.log(`${pad}${C.g("\u25C6 ROOT")} ${fmt(c)}`);
@@ -11609,7 +11402,7 @@ function printChain(c, depth = 0, path21 = /* @__PURE__ */ new Set(), shown = /*
   }
   if (depth > 0) console.log(`${pad}${fmt(c)}`);
   console.log(`${pad}${C.d("\u2514\u2500 blocked by")}`);
-  for (const k of open3) printChain(cardOf(k), depth + 1, path21, shown);
+  for (const k of open3) printChain(cardOf(k), depth + 1, path20, shown);
 }
 if (["why", "unblocks", "roots", "show", "board", "next"].includes(cmd)) await loadGraph();
 switch (cmd) {
@@ -11753,7 +11546,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
       const state2 = stateMatch(t.body ?? "");
       let raw;
       try {
-        raw = fs18.readFileSync(t.filePath, "utf8");
+        raw = fs16.readFileSync(t.filePath, "utf8");
       } catch (err) {
         if (err?.code !== "ENOENT") throw err;
         console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) \u2014 re-run`);
@@ -11772,7 +11565,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
       };
       console.log(JSON.stringify({
         id: c.id,
-        path: path20.resolve(c.filePath),
+        path: path19.resolve(c.filePath),
         column: c.column,
         zone: c.zone,
         title: c.title,
@@ -11791,7 +11584,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
     }
     console.log(`
 ${fmt(c)}`);
-    console.log(C.d(`  ${path20.relative(process2.cwd(), c.filePath)}`));
+    console.log(C.d(`  ${path19.relative(process2.cwd(), c.filePath)}`));
     const ob = openBlockers(c);
     if (ob.length) console.log(`  ${C.r("blocked by")} ${ob.join(", ")}   ${C.d("(trddgrep why " + c.id + ")")}`);
     const fresh = bodyScope === "all" ? parseTrddFile2(c.filePath, c.zone) : { body: scoped };
@@ -11898,7 +11691,7 @@ ${n} open cards (design/tasks${filtered})
     const shownWarnings = shown.length - shownErrors;
     if (cmd === "validate") {
       for (const f of shown) {
-        console.log([f.severity.toUpperCase(), f.rule, f.id, path20.relative(process2.cwd(), f.filePath), f.message].join("	"));
+        console.log([f.severity.toUpperCase(), f.rule, f.id, path19.relative(process2.cwd(), f.filePath), f.message].join("	"));
       }
       process2.exit(shownErrors > 0 || strict && shownWarnings > 0 ? 1 : 0);
     }
@@ -11919,7 +11712,7 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
       const sev = fs_[0].severity === "error" ? C.r("ERROR") : C.y("WARN ");
       console.log(`${sev} ${C.b(rule)} \xD7${fs_.length}${fs_[0].autofixable ? C.g(" [--fix]") : ""}`);
       console.log(`      ${C.d(fs_[0].message.slice(0, 150))}`);
-      for (const f of fs_.slice(0, 6)) console.log(`      \xB7 ${f.id.padEnd(9)} ${C.d(path20.relative(process2.cwd(), f.filePath))}`);
+      for (const f of fs_.slice(0, 6)) console.log(`      \xB7 ${f.id.padEnd(9)} ${C.d(path19.relative(process2.cwd(), f.filePath))}`);
       if (fs_.length > 6) console.log(C.d(`      \u2026 and ${fs_.length - 6} more`));
       console.log();
     }
@@ -11961,15 +11754,15 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
     }
     const rank = { ok: 0, behind: 1, downgrade: 1, "foreign-builder": 1, damaged: 1, busy: 2, unreadable: 2 };
     const describe = (v2) => {
-      const base = `${path20.basename(v2.file)}: ${C.b(v2.state)}`;
+      const base = `${path19.basename(v2.file)}: ${C.b(v2.state)}`;
       const why = v2.faults.length ? v2.faults.map((f) => `${f.code}: ${f.detail}`).join("; ") : v2.detail ?? "";
       return why ? `${base} \u2014 ${why}` : base;
     };
     if (all) {
       const { indexFileFor: indexFileFor3 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
       const { userDesignRoot: userDesignRoot2 } = await Promise.resolve().then(() => (init_user_design_root(), user_design_root_exports));
-      const { readRegistry: readRegistry3 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
-      const reg = await readRegistry3();
+      const { readRegistry: readRegistry2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
+      const reg = await readRegistry2();
       if (!reg.ok) console.error(`trddgrep: corpus registry unreadable (${reg.error}) \u2014 sweeping this corpus and the USER one only`);
       if (reg.ok) {
         for (const [k, e] of Object.entries(reg.corpora)) if (e.missing) console.log(C.y(`registry corpus ${k} is missing (since ${e.missing})`));
@@ -11977,7 +11770,7 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
       const { isInTreeLocal: isInTreeLocal2 } = await Promise.resolve().then(() => (init_index_decision(), index_decision_exports));
       const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => e.path) : [];
       const corpora = [designDir, userDesignRoot2(), ...registered].filter((c) => !isInTreeLocal2(c));
-      const dirs = [...new Set(corpora.map((c) => path20.dirname(indexFileFor3(c))))];
+      const dirs = [...new Set(corpora.map((c) => path19.dirname(indexFileFor3(c))))];
       const rs = dirs.map((dir) => mod.runIndexVerifySweep({ dir }));
       const r = { dir: dirs.join(", "), verdicts: rs.flatMap((x) => x.verdicts), recorded: rs.flatMap((x) => x.recorded) };
       if (r.verdicts.length === 0) {
@@ -12037,18 +11830,18 @@ no index for this corpus yet \u2014 built on the first index-backed query
         db = openIndex2(file, { verify: "full", takeoverForeign: takeOver });
       } catch (err) {
         if (err?.fault?.code === "busy") {
-          console.error(`${path20.basename(file)}: busy \u2014 another writer holds it; retry`);
+          console.error(`${path19.basename(file)}: busy \u2014 another writer holds it; retry`);
           process2.exit(2);
         }
         if (err?.fault?.code === "foreign-builder") {
           if (takeOver) {
-            console.error(`${path20.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it); stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), then retry`);
+            console.error(`${path19.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it); stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), then retry`);
             process2.exit(2);
           }
           const { SCHEMA_DIGEST: SCHEMA_DIGEST2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
           const theirs = /digest (\d+)/.exec(err.fault.detail ?? "")?.[1] ?? "?";
           console.error(
-            `${path20.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST2}) \u2014 rerun with --repair --take-over-foreign to delete and rebuild it; first stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), or it can corrupt the rebuilt index`
+            `${path19.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST2}) \u2014 rerun with --repair --take-over-foreign to delete and rebuild it; first stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), or it can corrupt the rebuilt index`
           );
           process2.exit(2);
         }
@@ -12193,21 +11986,21 @@ no index for this corpus yet \u2014 built on the first index-backed query
       console.error(`trddgrep: refusing to create \u2014 ${err?.message ?? err}`);
       process2.exit(2);
     }
-    const written = fs18.readFileSync(result.file, "utf-8");
+    const written = fs16.readFileSync(result.file, "utf-8");
     const violations = validateTrddCandidate2(candidateFrontmatter2(written.split("\n")), result.zone);
     if (!parseTrddFile3(result.file, result.zone)) {
       violations.push("the TRDD store cannot parse the file just written \u2014 it would be invisible to every board query");
     }
     if (violations.length) {
-      fs18.unlinkSync(result.file);
+      fs16.unlinkSync(result.file);
       console.error(`trddgrep: refusing to leave an invalid TRDD \u2014 created and REMOVED ${result.file}:`);
       for (const v of violations) console.error(`  \u2022 ${v}`);
       process2.exit(2);
     }
-    console.log(C.g(`created ${C.b(result.id)}  ${path20.relative(process2.cwd(), result.file)}`));
+    console.log(C.g(`created ${C.b(result.id)}  ${path19.relative(process2.cwd(), result.file)}`));
     console.log(C.d(`  zone=${result.zone}  column=${result.column}`));
     if (result.warning) console.error(C.y(`trddgrep: ${result.warning}`));
-    console.log(C.y(`  git add ${path20.relative(process2.cwd(), result.file)} && git commit`));
+    console.log(C.y(`  git add ${path19.relative(process2.cwd(), result.file)} && git commit`));
     process2.exit(0);
   }
   // ---- SET one frontmatter field. The verb that removes the LINE NUMBER from a field edit.
@@ -12249,7 +12042,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       process2.exit(res.status === 404 ? 1 : 2);
     }
     console.log(C.g(`${C.b(res.id)}  ${field}: ${value}`));
-    console.log(C.d(`  ${path20.relative(process2.cwd(), res.filePath)}${noBump ? "  (mechanical \u2014 updated: untouched)" : ""}`));
+    console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}${noBump ? "  (mechanical \u2014 updated: untouched)" : ""}`));
     if (res.stagedRename) console.log(`staged rename: ${res.stagedRename.from} -> ${res.stagedRename.to}`);
     process2.exit(0);
   }
@@ -12278,7 +12071,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     }
     const marker = heading.startsWith("## ") ? heading : `## ${heading}`;
     console.log(C.g(`${C.b(res.id)}  ${res.created ? "created" : "appended to existing"} ${marker}`));
-    console.log(C.d(`  ${path20.relative(process2.cwd(), res.filePath)}`));
+    console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}`));
     process2.exit(0);
   }
   case "check-box": {
@@ -12303,7 +12096,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       process2.exit(res.status === 404 && /TRDD not found/.test(res.error ?? "") ? 1 : 2);
     }
     console.log(C.g(`${C.b(res.id)}  box ${ordinal} \u2192 [${uncheck ? " " : "x"}]`));
-    console.log(C.d(`  ${path20.relative(process2.cwd(), res.filePath)}`));
+    console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}`));
     process2.exit(0);
   }
   // ---- MOVE. The column edit AND the zone `git mv`, as ONE operation.
@@ -12388,37 +12181,22 @@ no index for this corpus yet \u2014 built on the first index-backed query
     }
     const moved = res.from && res.to && res.from !== res.to;
     console.log(C.g(`${C.b(res.id)} \u2192 column ${res.column}${moved ? `  (design/${res.from}/ \u2192 design/${res.to}/)` : ""}`));
-    console.log(C.d(`  ${path20.relative(process2.cwd(), res.filePath)}`));
+    console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}`));
     if (moved) console.log(C.y("  the rename is STAGED \u2014 commit it with the content in one commit"));
     process2.exit(0);
   }
   // ---- ARCHIVE. A dedicated verb for the terminal move `move` already performs when the
-  // target column is a finished one (TRDD-4NISAY49) — but `move` never authorizes: it
-  // trusts whoever is holding the keyboard. `archive` is the FIRST CLI write verb that
-  // decides who may act, because the act it performs is IRREVERSIBLE (TRDD-MQE5D28T D8 —
-  // an archived card can never be un-archived).
+  // target column is a finished one (TRDD-4NISAY49), kept separate because the act it
+  // performs is IRREVERSIBLE (TRDD-MQE5D28T D8 — an archived card can never be un-archived).
   //
-  // WHY it no longer reuses `decideTrddVerb` (TRDD-TJ5EON8O): that was the one edge that
-  // dragged the ai-maestro authority stack (agent-registry, governance, team-registry,
-  // host-keys, key-rotation, signed-ledger) into this bundle, and those modules write under
-  // ~/.aimaestro on their own. The CLI decides nothing about harness authority any more: a
-  // verified ai-maestro agent is REFUSED and pointed at the server, which keeps its own.
+  // It no longer reuses `decideTrddVerb` (TRDD-TJ5EON8O) and no longer resolves a harness
+  // identity (TRDD-F541RZWA): the CLI reads no state outside the corpus, so the writer is the
+  // `--approver` value or `main-agent@<project-id>`, exactly as for `move`.
   //
   // Target may be an id OR a file path (a worker handed a path by its own tooling should
   // not have to reverse-engineer the id first). A path is realpath-resolved and MUST
   // land inside proposals/, tasks/ or archived/ of the resolved corpus — never used to
   // reach outside it.
-  //
-  // WHO MAY ARCHIVE, from the CLI's identity (ai-maestro#168 grammar):
-  //   `user`             → the human owner — always allowed (mirrors authorize()'s
-  //                         own `!auth.agentId` system-owner grant).
-  //   `main-agent@<pid>` → a project's main session — same grant, no registered agentId.
-  //   AID-resolved        → REFUSED (TRDD-TJ5EON8O): the CLI runs no harness authority, and
-  //                         merely resolving the identity loaded the modules that write to
-  //                         ~/.aimaestro. The refusal fires before the lock, before any write.
-  //   an explicit `--approver <name>#<uuid>` → SELF-DECLARED, unverifiable from a CLI
-  //                         with no session to check it against — refused. An agent
-  //                         proves who it is with AID_AUTH, not by typing a name.
   case "archive": {
     const ar = parseVerbArgs("archive", argv.slice(1), {
       switches: ["--clear-blocker"],
@@ -12435,23 +12213,23 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const { TRDD_ZONES: TRDD_ZONES3, trddIdFromFilename: trddIdFromFilename2, TRDD_KIND: TRDD_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
     const { listTrddFiles: listTrddFiles2, isoLocal: isoLocal2, archiveTrdd: archiveTrdd2, withTrddLock: withTrddLock2, findTrdd: findTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
     let id;
-    const asPath = path20.resolve(process2.cwd(), target);
-    if (fs18.existsSync(asPath) && fs18.statSync(asPath).isFile()) {
+    const asPath = path19.resolve(process2.cwd(), target);
+    if (fs16.existsSync(asPath) && fs16.statSync(asPath).isFile()) {
       let resolved;
       try {
-        resolved = fs18.realpathSync.native(asPath);
+        resolved = fs16.realpathSync.native(asPath);
       } catch {
         console.error(`trddgrep: could not resolve path '${target}'`);
         process2.exit(2);
       }
-      const corpusReal = fs18.realpathSync.native(designDir);
-      const rel = path20.relative(corpusReal, resolved);
-      const zoneDir = rel.split(path20.sep)[0];
-      if (rel.startsWith("..") || path20.isAbsolute(rel) || !TRDD_ZONES3.includes(zoneDir)) {
+      const corpusReal = fs16.realpathSync.native(designDir);
+      const rel = path19.relative(corpusReal, resolved);
+      const zoneDir = rel.split(path19.sep)[0];
+      if (rel.startsWith("..") || path19.isAbsolute(rel) || !TRDD_ZONES3.includes(zoneDir)) {
         console.error(`trddgrep: '${target}' is not inside ${designDir}/{${TRDD_ZONES3.join(",")}} \u2014 refusing to archive a path outside the corpus`);
         process2.exit(2);
       }
-      const fromName = trddIdFromFilename2(path20.basename(resolved));
+      const fromName = trddIdFromFilename2(path19.basename(resolved));
       if (!fromName) {
         console.error(`trddgrep: '${target}' is not a TRDD file`);
         process2.exit(2);
@@ -12464,7 +12242,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const matches = [];
     for (const zone of TRDD_ZONES3) {
       for (const file of listTrddFiles2(designDir, zone)) {
-        if (trddIdFromFilename2(path20.basename(file)) === want) matches.push(file);
+        if (trddIdFromFilename2(path19.basename(file)) === want) matches.push(file);
       }
     }
     if (matches.length > 1) {
@@ -12483,7 +12261,6 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const { iso } = isoLocal2();
     const { resolveCliIdentity: resolveCliIdentity2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
     const { readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
-    const { parseTrddIdentity: parseTrddIdentity2 } = await Promise.resolve().then(() => (init_trdd_vocabulary(), trdd_vocabulary_exports));
     const { ARCHIVABLE_STATES: ARCHIVABLE_STATES2 } = await Promise.resolve().then(() => (init_trdd_archivable_states(), trdd_archivable_states_exports));
     const asStateNorm = asState === void 0 ? void 0 : asState.toLowerCase();
     if (asStateNorm !== void 0 && !ARCHIVABLE_STATES2.has(asStateNorm)) {
@@ -12496,21 +12273,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       console.error(`trddgrep: refusing to archive \u2014 ${who.error}`);
       process2.exit(2);
     }
-    const identity = parseTrddIdentity2(who.identity);
-    if (who.source === "aid") {
-      console.error(
-        "trddgrep: archive by an ai-maestro agent is refused here \u2014 this CLI runs no ai-maestro authority. Unset AID_AUTH and re-run with --approver user (or another explicit identity); an ai-maestro agent archives through the ai-maestro server, which owns that authority."
-      );
-      process2.exit(2);
-    }
     const outcome = await withTrddLock2(designDir, id, async () => {
-      if (who.source === "flag" && identity?.kind === "agent") {
-        return {
-          ok: false,
-          status: 2,
-          error: "an agent must prove its identity with AID_AUTH to archive \u2014 a self-declared --approver name#uuid cannot be verified from the CLI"
-        };
-      }
       return await archiveTrdd2(designDir, id, { approver: who.identity, state: asStateNorm, reason, supersededBy, iso, clearBlocker });
     });
     if (!outcome.ok) {
@@ -12518,30 +12281,20 @@ no index for this corpus yet \u2014 built on the first index-backed query
       process2.exit(outcome.status === 404 ? 1 : 2);
     }
     console.log(C.g(`${C.b(outcome.id)}  archived (design/${outcome.from}/ \u2192 design/${outcome.to}/)  column: ${outcome.column}`));
-    console.log(C.d(`  ${path20.relative(process2.cwd(), outcome.filePath)}`));
+    console.log(C.d(`  ${path19.relative(process2.cwd(), outcome.filePath)}`));
     process2.exit(0);
   }
-  // ---- which corpus am I, and why. The USER's mandate (2026-07-30) is that the tools
-  // DETECT their environment rather than being configured per project, so that detection
-  // has to be inspectable: an agent that cannot see what the tool concluded cannot tell
-  // "standalone project" from "the registry was unreadable". Read-only by construction —
-  // resolvePillarEnvironment never creates the state dir it looks in.
+  // ---- which corpus am I, and why. The corpus is resolved from the flag, the cwd walk-up
+  // or the git root; this verb makes that answer inspectable. Read-only by construction:
+  // nothing is created and no state of any other product is read.
   case "env": {
-    const { resolvePillarEnvironment: resolvePillarEnvironment2 } = await Promise.resolve().then(() => (init_environment(), environment_exports));
-    const env = resolvePillarEnvironment2();
-    console.log(`mode=${env.mode}`);
-    if (env.mode === "agent") {
-      console.log(`agent=${env.agentName}`);
-      console.log(`workdir=${env.workdir}`);
-    }
-    console.log(`reason=${env.reason}`);
     console.log(`corpus=${designDir}`);
     console.log(`corpus_rule=${found.rule}`);
     const { resolveIndex: resolveIndex2 } = await Promise.resolve().then(() => (init_index_decision(), index_decision_exports));
     const predicted = resolveIndex2(designDir, "predict");
     console.log(predicted.kind === "index" ? `index=${predicted.file}${predicted.note ? ` ${predicted.note}` : ""}` : `index=none ${predicted.reason}`);
-    const { readRegistry: readRegistry3, registryPath: registryPath2, registrySummary: registrySummary2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
-    const reg = await readRegistry3();
+    const { readRegistry: readRegistry2, registryPath: registryPath2, registrySummary: registrySummary2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
+    const reg = await readRegistry2();
     if (reg.ok) {
       const s = registrySummary2(reg.corpora);
       console.log(`registry=${registryPath2()} ${s.total} corpora (${s.missing} missing)`);
@@ -12632,11 +12385,9 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.c("trddgrep move <id> <column>")}   the column edit AND the zone git-mv, as ONE operation
   ${C.d("  --approver W --reason TEXT --superseded-by ID --clear-blocker")}
   ${C.d("  --approver is needed by a move that RECORDS an approver: into archived/, to `refused`, or a")}
-  ${C.d("  proposal to `planned`. Without the flag such a move takes the identity of AID_AUTH, or, on a")}
-  ${C.d("  machine with no agent registry, main-agent@<project-id>; otherwise it is REFUSED. A project")}
+  ${C.d("  proposal to `planned`. Without the flag such a move takes the identity main-agent@<project-id>,")}
+  ${C.d("  and is REFUSED when the corpus declares no PRRD project-id. A project")}
   ${C.d("  main session passes `--approver main-agent@<project-id>`. Any other move needs no approver.")}
-  ${C.d("  With AID_AUTH set, the flag must name the identity AID_AUTH resolves to, and an AID_AUTH")}
-  ${C.d("  that does not resolve is REFUSED (it never falls back to the default).")}
   ${C.d("  Doing one half without the other is how a card ends terminal in the OPEN zone, which")}
   ${C.d("  makes the open count a lie. The target zone comes from the same table the linter")}
   ${C.d("  reads, so the two cannot disagree. Archiving as complete/published/live requires a")}
@@ -12664,7 +12415,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  An edit that targets the `updated:` line itself writes YOUR value, with no extra bump.")}
   ${C.d("  A card with no `updated:` field is refused unless you pass --no-bump.")}
 
-  ${C.c("trddgrep env")}              which corpus this is \u2014 standalone project or ai-maestro agent
+  ${C.c("trddgrep env")}              which corpus this is, how it was found, and where its index lives
 
   ${C.c("trddgrep index-verify")}     the FULL index check (integrity_check) for this corpus
   ${C.d("  --repair   rebuild it if damaged \u2014 the only path that CAN, it holds the corpus")}
