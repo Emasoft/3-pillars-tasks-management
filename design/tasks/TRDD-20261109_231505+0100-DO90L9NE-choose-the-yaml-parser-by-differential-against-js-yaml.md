@@ -4,7 +4,7 @@ title: Choose the YAML parser by differential against js-yaml
 column: dev
 status: tasked
 created: 2026-11-09T23:15:05+0100
-updated: 2026-11-18T20:27:49+0100
+updated: 2026-11-18T20:37:05+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -26,7 +26,7 @@ Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kan
 Template: T-SPIKE (plan rev 3, section 8)
 Order (plan section 10): after K94.
 ## Done when
-- [ ] rule C6 is applied and the winner is recorded
+- [x] rule C6 is applied and the winner is recorded
 ## Steps
 - (1) The oracle prints, for each fixture file, `{data, error}` as JSON through gray-matter and js-yaml from R/node_modules.
   Gate: it runs over the 4710 real frontmatters and writes nothing (mtimes compared).
@@ -66,3 +66,7 @@ Worker report `reports_dev/sonnet-worker/20261118_201921+0100-DO90L9NE-mutations
 ## Stage 2 result (2026-11-18)
 
 Worker report `reports_dev/sonnet-worker/20261118_202314+0100-DO90L9NE-stage2.md`, read whole by the main session. The shared crate `fm` stayed byte-identical (its 7 files hashed before and after); the fixtures were re-hashed before and after, 0 mismatches. On the 5677 real files, the 80 stage 1 smoke cases and 70 more hand-made cases of the worker's own: saphyr-parser =0.3.3 0 / 4 / 5 divergent; yaml-rust2 =0.13.0 (default features off; event API `Parser` with an `EventReceiver`, loader unused; 0 crate downloads, its 4 dependencies came from the local cache; no build script and no network crate by grep) first run 0 / 4 / 6, its 4 smoke cases the same as saphyr's; the hand subset parser (std only, its subset and refusal codes written into CONTRACT.md before its first run) first run 11 / 22 / 24. All 11 subset divergences on the real files are one construct: a one-pair mapping inside a flow sequence (`[a: b]`), which plan A7 does not list (own TRDD). A labelled round r1 added that construct after the 11 failures were seen: 0 / 22 / 15, a fit to the real set, not evidence the subset is complete. Every divergence of every probe is "js-yaml has data, the probe refuses", except the quoted control character (TRDD-QPCDG9CU). js-yaml accepts and both libraries refuse `[,]`, `[a,,b]`, `"x"#c`, a lone-surrogate escape and a flow continuation line at indent 0; yaml-rust2 alone refuses `[x: [1, 2]]`; both libraries accept an anchor on a first block key that js-yaml refuses. Under rule C6 the subset parser's first run fails the real-set gate (11, not 0); saphyr and yaml-rust2 pass it, so the mutation set decides between them. The worker disclosed a heredoc file write, `head`/`sed -n`/`cut` on its own outputs and crate sources (never on the fixtures) and three `cd /tmp` with no write there.
+
+## Stage 3 result and decision (2026-11-18)
+
+Worker report `reports_dev/sonnet-worker/20261118_202951+0100-DO90L9NE-stage3.md`, read whole by the main session. All four binaries of stage 2 over the 2000 mutation files, inputs and binaries hashed before and after (unchanged): saphyr-parser =0.3.3 159 divergent, yaml-rust2 =0.13.0 159 divergent (the same 159 files, compared file by file), subset r0 and r1 962 each; 0 crashes, 0 panics (depth 70 included), and every divergence of every candidate is "js-yaml has data, the probe refuses" (0 wrong accepts, 0 value differences). The 159 are tab after `:` (84), tab indentation (60) and a comment glued to a double-quoted scalar (15, the variant `double-quoted-hash-glued`; its `"x"#c` shape inferred from the variant name and the scanner message). The subset parser's mutation count mostly measures its subset, not the mutations: the synthetic cards use flow maps and other constructs outside it (116 of 140 unmutated controls refused). DECISION (rule C6, applied by the main session): gate 1, 0 divergences on the real set, is passed by saphyr-parser and yaml-rust2 and failed by the subset parser (11 on its first run); gate 2, fewest mutation divergences, is a tie at 159; the tie goes to saphyr-parser 0.3.3 with our resolvers and duplicate-key check (the shared `fm` layer fed by its events). Also for saphyr: on the worker's own 70 extra cases yaml-rust2 refuses `[x: [1, 2]]` and saphyr does not. Known limit of the winner, to handle in the parse layer (own TRDD): it refuses a tab after `:`, tab indentation and `"x"#c`, which trddgrep accepts; 0 real cards hold them. saphyr-parser 0.3.4 exists and was not measured; the pin is `=0.3.3`. Rejected: yaml-rust2 0.13.0 (tie, lost on the C6 tie rule), the hand subset parser (failed gate 1). The EHT TRDD-OUUP1GD8 records this in the crate design doc when the crate exists.
