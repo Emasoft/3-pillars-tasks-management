@@ -4,7 +4,7 @@ title: The help of trddgrep move does not say when an approver is required
 column: backburner
 status: tasked
 created: 2026-11-18T13:18:39+0100
-updated: 2026-11-18T14:15:58+0100
+updated: 2026-11-18T14:26:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T13:18:39+0100
-implementation-commits: [f8f73ab]
+implementation-commits: [f8f73ab, 2f38e33]
 ---
 
 # The help of trddgrep move does not say when an approver is required
@@ -43,3 +43,6 @@ TRDD-79G8IBJQ is archived and takes no further line. Its last line concludes tha
 ## Work done (2026-11-18)
 
 DONE in commit f8f73ab. Six help lines under the flags line of `move` in `src/scripts/trddgrep.mjs` state the rule: a move that records an approver (into archived/, to `refused`, a proposal to `planned`) needs an identity; without the flag it takes the one of AID_AUTH, or `main-agent@<project-id>` on a machine with no agent registry; otherwise it is refused; a set AID_AUTH must agree with the flag, and one that does not resolve is refused (these last two lines were added after a review found the agreement rule missing). `dist/trddgrep.mjs` is rebuilt (`check:dist` says up to date) and committed with it. CORRECTION of the words "so no test pins it" above: they hold for the text of `move`, but the repository pins help sentences of other verbs in tests (`tests/set-title-rename.test.mjs`, `tests/positional-args.test.mjs`), so one test was added to `tests/move-gate.test.mjs`; that single file ran with 23 passed and 0 failed, and the bundle of the commit before holds the pinned phrase 0 times. LIMIT: the help shows in this repository's build only; the `trddgrep` on PATH is the ai-maestro copy. ALSO CHECKED for the follow-up above: the first branch of the launcher (`~/.local/scripts/trddgrep.mjs`) does not exist, so the launcher takes the install recorded in `install-root`; and `WORKING_COLUMNS`, which `expectedZone` uses, is defined at line 331 of `trdd-vocabulary.ts` in both copies, outside the hunks of their diff.
+TEST EXTENDED in commit 2f38e33. A review found that the test of f8f73ab pinned the last help sentence only up to "the flag must name the identity AID_AUTH resolves to", so a help that lost the clause "an AID_AUTH that does not resolve is REFUSED (it never falls back to the default)" would still have passed. The assertion now holds the whole sentence. The single file `tests/move-gate.test.mjs` ran again: 23 pass lines, "pass 23", "fail 0", output read whole. No other test file was run.
+SCANNER, checked after f8f73ab was committed. The commit output of f8f73ab held no line of the pre-commit hook. `git config --show-origin --show-scope --get-all core.hooksPath` prints a global value and the local value `.githooks` from `.git/config`, so `.githooks/pre-commit` is the hook git runs here; `ubs`, `timeout` and `gtimeout` resolve in `/bin/sh` with the hook's PATH. That hook, read whole, is silent when `ubs --staged` exits 0 or 3, when `git rev-parse --git-dir` fails, and during a merge, cherry-pick, revert or rebase; in every other case it prints a line. So the silence is what a scan with no critical finding gives, and also what "nothing analysable" gives; it does not show which. Two of the three files were scanned by hand afterwards with ubs 5.5.26, one file per run and not in the hook's `--staged` mode: `src/scripts/trddgrep.mjs` exit 0, Critical 0; `tests/move-gate.test.mjs` exit 0, Critical 0. `dist/trddgrep.mjs` was not scanned by hand. This does not show what the hook did at commit time. The two things met in the hook are TRDD-JF0UYCVU.
+CORRECTION of the commit message of f8f73ab, which says "so the test fails on the old build" and is typed `docs`: the new test was never run against the old bundle; the old bundle holds the pinned phrase 0 times, so the test is expected to fail there. The commit changed a source file, a tracked bundle and a test, with no change of behaviour; its type should have covered code and test. The history is not rewritten.

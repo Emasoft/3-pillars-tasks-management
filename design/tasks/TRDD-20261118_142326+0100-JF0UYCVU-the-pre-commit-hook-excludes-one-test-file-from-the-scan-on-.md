@@ -4,7 +4,7 @@ title: The pre-commit hook excludes one test file from the scan on a measurement
 column: backburner
 status: tasked
 created: 2026-11-18T14:23:26+0100
-updated: 2026-11-18T14:23:26+0100
+updated: 2026-11-18T14:26:31+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,6 +28,7 @@ Seen by the main session on 2026-11-18 while checking whether the bug scanner ra
 1. The hook excludes `tests/no-aimaestro-writes.test.mjs` from `ubs --staged`. Its comment says the hang on that file was measured on 2026-11-09 with ubs 5.4.17. The scanner installed now prints "UBS Meta-Runner v5.5.26" (header of the two hand runs kept under `reports_dev/main-verify/4EXJC4GZ-ubs/`). Not measured: whether 5.5.26 still fails to return on that file. While the exclusion stands, every commit that stages that file goes in with it unscanned (the hook announces this each time).
 
 2. The hook prints nothing when the scan exits 0 (no finding) and nothing when it exits 3 (nothing analysable). So a silent commit output cannot tell "scanned, nothing critical" from "nothing to analyse". Met on f8f73ab: its commit output held no hook line, and the main session had to run the scanner by hand on `src/scripts/trddgrep.mjs` and `tests/move-gate.test.mjs` (both exit 0, Critical 0) to have evidence.
+CHECKED after the mint (2026-11-18). `git config --show-origin --show-scope --get-all core.hooksPath` prints the global value and the local value `.githooks` from `.git/config`, so this hook is the one git runs in this repository. `ubs`, `timeout` and `gtimeout` resolve in `/bin/sh` with the hook's PATH. The hook is silent in two more cases than point 2 names: when `git rev-parse --git-dir` fails, and during a merge, cherry-pick, revert or rebase (both exit 0 with no output). The two hand runs named in point 2 were one file per run, not the hook's `--staged` mode, and left out `dist/trddgrep.mjs`.
 
 ## Task
 
