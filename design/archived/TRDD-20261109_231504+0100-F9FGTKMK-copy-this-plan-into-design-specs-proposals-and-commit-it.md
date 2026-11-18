@@ -1,10 +1,10 @@
 ---
 trdd-id: F9FGTKMK
 title: Copy this plan into design/specs/proposals and commit it
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-11-09T23:15:04+0100
-updated: 2026-11-09T23:16:14+0100
+updated: 2026-11-18T17:17:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -23,7 +23,7 @@ labels: [kanbangrep, kgrep-p]
 Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kanbangrep-plan-rev3.md), section 9, card P05.
 Template: T-DOCS (plan rev 3, section 8)
 ## Done when
-- [ ] the plan exists as a tracked file
+- [x] the plan exists as a tracked file
 ## Steps
 - (1) Copy it.
   Gate: `cmp` with the plan file passes.
@@ -35,3 +35,4 @@ Template: T-DOCS (plan rev 3, section 8)
 ## Approval log
 
 - 2026-11-09T23:15:04+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T17:17:25+0100 — COMPLETE by main-agent@3-pillars-tasks-management. The plan is a tracked file since c512ee2 (last touched by ddd5107), and the tool inventory exists at reports_dev/3pillars-tools/20261105_033624+0100-tool-inventory.md, in a gitignored folder; checked by the main session on 2026-11-18.
