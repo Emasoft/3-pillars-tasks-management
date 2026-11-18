@@ -1,10 +1,10 @@
 ---
 trdd-id: 7AKJPQI0
 title: The resolver of real paths is written twice in the mods of this plugin
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T12:54:36+0100
-updated: 2026-11-18T14:37:05+0100
+updated: 2026-11-18T14:41:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -35,6 +35,7 @@ Export one `realPathOf` from one module and use it in both wirings, with the tes
 ## Approval log
 
 - 2026-11-18T12:54:36+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T14:41:03+0100 — COMPLETE by main-agent@3-pillars-tasks-management. The one box is met by commit ef5ce18: one `realPathOf` in `hooks/real-path.ts`, two users, and the single test files of both mods pass. The missing test of the handoffs mod for it is TRDD-WU4BZ4F6..
 
 ## Work done (2026-11-18)
 

@@ -1,10 +1,10 @@
 ---
 trdd-id: DCAM2WGC
 title: The name of a debug log test of the handoffs mod says its line is masked while the line holds no secret
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T13:10:51+0100
-updated: 2026-11-18T14:37:06+0100
+updated: 2026-11-18T14:41:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -35,6 +35,7 @@ Either put a secret and a path under the home folder into what this test saves a
 ## Approval log
 
 - 2026-11-18T13:10:51+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T14:41:06+0100 — COMPLETE by main-agent@3-pillars-tasks-management. The one box is met by commit ef5ce18: the test is renamed and now asserts what its name says, with a secret and a home path masked in both sinks..
 
 ## Work done (2026-11-18)
 

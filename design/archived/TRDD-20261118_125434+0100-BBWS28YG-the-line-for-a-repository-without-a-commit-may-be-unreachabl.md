@@ -1,10 +1,10 @@
 ---
 trdd-id: BBWS28YG
 title: The line for a repository without a commit may be unreachable in the handoff rules
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T12:54:34+0100
-updated: 2026-11-18T14:37:04+0100
+updated: 2026-11-18T14:41:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -37,6 +37,7 @@ From the report of the builder of TRDD-0AL0B4Z0 increment 2 (issue 6), read, not
 ## Approval log
 
 - 2026-11-18T12:54:34+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T14:41:02+0100 — COMPLETE by main-agent@3-pillars-tasks-management. Both boxes are met: the exit codes are recorded from a run, and commit ef5ce18 makes a handoff in a repository with no commit say so, shown by a test. The limits of the rule (a branch ref that holds no hash, the wording, the exit codes through the engine) are TRDD-RQBX73CD..
 
 ## Task 1, run (2026-11-18)
 

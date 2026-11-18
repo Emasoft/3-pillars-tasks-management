@@ -1,10 +1,10 @@
 ---
 trdd-id: TH0E6PR9
 title: The handoff of a compaction that happened can be written over after a failed save while an older handoff is pending
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T12:54:34+0100
-updated: 2026-11-18T14:37:04+0100
+updated: 2026-11-18T14:41:01+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -39,6 +39,7 @@ The rule "one handoff file per pending compaction" is a default of the main sess
 ## Approval log
 
 - 2026-11-18T12:54:34+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T14:41:01+0100 — COMPLETE by main-agent@3-pillars-tasks-management. Both boxes are met by commit ef5ce18: the sequence is a test, and no handoff of a compaction that happened is written over in it (34 pass, 0 fail on the committed tree). What it does not cover is TRDD-N1AFK0HX and TRDD-LJCSHLPO..
 
 ## Work done (2026-11-18)
 
