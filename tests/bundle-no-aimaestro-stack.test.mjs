@@ -18,6 +18,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+// The library bundle's name (TRDD-N5LFRS19 step 2) comes from the one definition, not a second spelling here.
+import { library as LIBRARY } from '../scripts/build-options.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
@@ -36,7 +38,7 @@ const FORBIDDEN = [
 const FORBIDDEN_PACKAGES = ['argon2']
 /** The one module of that area a bundle MAY carry, and why. */
 const ALLOWED = 'session-secret'
-/** The three bundles this test requires the probe to produce. */
+/** The three CLI bundles this test requires the probe to produce (plus LIBRARY below). */
 const TOOLS = ['trddgrep', 'prrdgrep', 'specgrep']
 
 test('no pillar bundle reaches the ai-maestro authority stack', () => {
@@ -48,11 +50,14 @@ test('no pillar bundle reaches the ai-maestro authority stack', () => {
   const probe = `
     import { build } from 'esbuild'
     import { readFileSync } from 'node:fs'
-    import { buildOptions, root } from './scripts/build-options.mjs'
+    import { buildOptions, libraryBuildOptions, root } from './scripts/build-options.mjs'
     const version = JSON.parse(readFileSync(root + '/.claude-plugin/plugin.json', 'utf8')).version
-    const r = await build({ ...buildOptions({ version, write: false }), metafile: true })
+    // Two builds, as scripts/build.mjs does: a fourth entry would move the CLI outputs under dist/scripts/.
     const out = {}
-    for (const [file, o] of Object.entries(r.metafile?.outputs ?? {})) out[file] = Object.keys(o.inputs ?? {})
+    for (const options of [buildOptions({ version, write: false }), libraryBuildOptions({ version, write: false })]) {
+      const r = await build({ ...options, metafile: true })
+      for (const [file, o] of Object.entries(r.metafile?.outputs ?? {})) out[file] = Object.keys(o.inputs ?? {})
+    }
     console.log(JSON.stringify(out))
   `
   const r = spawnSync(NODE, ['--input-type=module', '-e', probe], { cwd: ROOT, encoding: 'utf8' })
@@ -62,8 +67,8 @@ test('no pillar bundle reaches the ai-maestro authority stack', () => {
   // Guard the guard: an empty or partial outputs map makes every assertion below vacuously true, and a build that
   // silently produces nothing is exactly the state this test must not bless.
   const produced = Object.keys(outputs).map((f) => path.basename(f)).sort()
-  assert.deepEqual(produced, TOOLS.map((t) => `${t}.mjs`).sort(),
-    `the probe did not produce all three bundles: ${JSON.stringify(Object.keys(outputs))}`)
+  assert.deepEqual(produced, [...TOOLS, LIBRARY].map((t) => `${t}.mjs`).sort(),
+    `the probe did not produce all four bundles: ${JSON.stringify(Object.keys(outputs))}`)
 
   for (const [file, inputs] of Object.entries(outputs)) {
     const name = path.basename(file)

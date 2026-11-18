@@ -29,7 +29,7 @@ import { build } from "esbuild"
 import { readFileSync } from "node:fs"
 import { createHash } from "node:crypto"
 import { basename, join } from "node:path"
-import { buildOptions, pluginVersion, root, tools } from "./build-options.mjs"
+import { buildOptions, library, libraryBuildOptions, pluginVersion, root, tools } from "./build-options.mjs"
 
 // The version comes from the SAME reader the build uses (pluginVersion in build-options.mjs): a copy here could
 // define a different __PLUGIN_VERSION__, and the comparison below would then red on dist/ for a drift that lives
@@ -43,20 +43,29 @@ try {
 }
 
 // write:false keeps the esbuild output in memory, so this script never touches dist/ — it reports, it cannot repair.
-const result = await build(buildOptions({ version, write: false }))
-if (result.warnings.length || result.errors.length) {
-  console.error(`check-dist: ${result.warnings.length} warning(s), ${result.errors.length} error(s)`)
-  process.exit(1)
+// The library bundle (TRDD-N5LFRS19 step 2) is a second build call over the same options, as in scripts/build.mjs
+// (why a second call: libraryBuildOptions in build-options.mjs).
+const results = [
+  await build(buildOptions({ version, write: false })),
+  await build(libraryBuildOptions({ version, write: false })),
+]
+for (const result of results) {
+  if (result.warnings.length || result.errors.length) {
+    console.error(`check-dist: ${result.warnings.length} warning(s), ${result.errors.length} error(s)`)
+    process.exit(1)
+  }
 }
 
 const fresh = new Map()
-for (const outputFile of result.outputFiles ?? []) {
-  fresh.set(basename(outputFile.path), Buffer.from(outputFile.contents))
+for (const result of results) {
+  for (const outputFile of result.outputFiles ?? []) {
+    fresh.set(basename(outputFile.path), Buffer.from(outputFile.contents))
+  }
 }
 
 // Guard the guard: an empty or partial output set would make every comparison below vacuously pass, and a build
 // that silently produces nothing is exactly the state this check must not bless.
-const expected = tools.map((tool) => `${tool}.mjs`).sort()
+const expected = [...tools, library].map((tool) => `${tool}.mjs`).sort()
 const produced = [...fresh.keys()].sort()
 if (produced.length !== expected.length || produced.some((name, i) => name !== expected[i])) {
   console.error(`check-dist: a fresh build of src produced ${JSON.stringify(produced)}, expected ${JSON.stringify(expected)}`)

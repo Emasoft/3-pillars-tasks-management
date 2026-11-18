@@ -12,6 +12,9 @@ import { fileURLToPath } from 'node:url'
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const tools = ['trddgrep', 'prrdgrep', 'specgrep']
+// The importable library bundle (TRDD-N5LFRS19 step 2): dist/<library>.mjs. Named here ONCE so build.mjs, check-dist.mjs
+// and the bundle tests cannot each spell the name or the entry path and drift apart.
+export const library = 'card-graph'
 
 /**
  * Shared esbuild options.
@@ -35,6 +38,17 @@ export function buildOptions({ version, outdir = join(root, 'dist'), write = tru
     logLevel: 'warning',
     write,
   }
+}
+
+/**
+ * Options for the library bundle: the CLI options with only the entry replaced.
+ * WHY a second build call and not a fourth entry in `tools` (TRDD-N5LFRS19 step 2): esbuild names an output from the
+ * common ancestor of ALL entry points, so mixing src/scripts/* with src/lib/pillar/* would move the three CLI
+ * bundles to dist/scripts/*.mjs. The library bundle is the importable card reader for the K94 oracle (it exports
+ * walkCards, cardGraph, readyQueueInput and runs no CLI); it shares every other option so it cannot drift from the CLIs.
+ */
+export function libraryBuildOptions(opts) {
+  return { ...buildOptions(opts), entryPoints: [join(root, 'src/lib/pillar/card-graph.ts')] }
 }
 
 /**
