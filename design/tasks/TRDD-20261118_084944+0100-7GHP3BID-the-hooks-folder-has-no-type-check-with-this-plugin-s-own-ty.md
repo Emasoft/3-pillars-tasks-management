@@ -4,7 +4,7 @@ title: The hooks folder has no type-check with this plugin's own types and no li
 column: backburner
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-11-18T11:23:20+0100
+updated: 2026-11-18T11:32:27+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -25,6 +25,7 @@ approval-datetime: 2026-11-18T08:49:44+0100
 Further case, 2026-11-18 (commit 54244b8, TRDD-4CMN5E0B): 232 lines were removed from two hooks modules and one test file, and no compiler saw the result, because the types of the mod API are not generated in this repository; "no unused import, no dangling reference" rests on a grep by whole word and on the test runner, which does not check types.
 Met again on 2026-11-18, by the report of the builder of TRDD-WYTB5TM5 increment 1, not run by the main session: `tsc` with `--noPropertyAccessFromIndexSignature` reports TS4111 at `hooks/switches/logic.ts` (280,20) and (281,20) for the properties `switch` and `on`; whether the tsconfig generated for mods sets that flag is unknown. The evidence file is named in `reports_dev/mods-expert-developer-agent/20261118_105616+0100-converter-logic-increment-1.md` (section Issues met).
 Read by the main session on 2026-11-18: the folder `.claude-plugin/` of this repository holds only plugin.json, and line 2 of `hooks/tsconfig.json` extends `../.claude-plugin/types/tsconfig.json`, which does not exist; so no type-check of hooks/ can run in the repository as it stands. By the report of the builder of TRDD-0AL0B4Z0 its own type-check used the types of 2.1.317 copied into a staged copy.
+A LEAD, not a route yet (2026-11-18). Read by the main session: the throwaway plugin of TRDD-XHHL29MP has a folder `.claude-plugin/types/` with declarations whose first line is "Written by Claude Code 2.1.327", a tsconfig.json and a `.gitignore` that ignores the whole folder; what generated it was not established. TRIED by the main session at c056133: on a staged copy of this plugin with a wired hooks.json, under a throwaway home, `claude plugin validate` passed (exit 0) and generated NO types folder; `tsc` 7.0.2 over hooks/ then failed with TS5083 (the extended tsconfig cannot be read) and 213 output lines that follow from the missing declarations. A staged copy made for `claude plugin test` had no types folder either (one copy looked at). NEXT: find which command writes the folder (the agent ran its commands under the real home, the trial under a throwaway one).
 
 ## Task
 
