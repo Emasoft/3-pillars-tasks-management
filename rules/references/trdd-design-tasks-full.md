@@ -10,14 +10,15 @@
 > authority, approval tiers, and title-based routing — the overlay never
 > restates this base.
 
-**Rule:** Every non-trivial feature spec, backlog item, or deferred-work
-design note MUST be saved as a **Task Requirement Design Document (TRDD)**
-in `<project-root>/design/tasks/`. TRDDs are git-tracked artifacts of the
-project. Every TRDD is a single `.md` file with a YAML frontmatter that
-captures all the structured state (column, ownership, dependencies, test
-requirements, deploy/publish target, commit hashes, …) and a body that
-captures the prose. The frontmatter is **grep-first**; tools never need
-to parse anything else to answer ordinary questions about a TRDD.
+**Rule:** the TRDD is the unit of work of a project. USER, 2026-11-18:
+"everything is inside a TRDD and a TRDD can be anything." Every piece of work — an order of the
+user, a feature, a fix, a plan, a decision, a question that waits for an answer, an idea, an
+audit, an issue met while working (step 16) — is a **TRDD** before work on it starts: one `.md`
+file under `design/`, with a grep-first YAML frontmatter carrying the structured
+state and a body carrying the prose. It moves through the kanban columns as the stages of its
+development. Nothing about the development of the project lives only in a chat, a todo list, a
+scratch file, a report, a memory note or a commit message. A TRDD is **PROJECT-**, **LOCAL-**,
+or **USER-scoped** — see step 1 for the roots and their git status.
 
 This is **v2** of the TRDD rule. It supersedes v1
 (`status:`-based enum + minimal frontmatter). v1 TRDDs continue to work
@@ -502,6 +503,13 @@ not a plan. The moment a report leads to a DECISION, that decision MUST
 be written into a TRDD — a NEW TRDD, or by EXTENDING an existing TRDD's
 STATE block / plan steps.
 
+## Everything is a TRDD
+
+USER, 2026-11-18 (verbatim): "in the 3-pillars-tasks-management system TRDDs are the blood cells of the project development. everything is inside a TRDD and a TRDD can be anything. cards are temporary scratch files. TRDDs are the building blocks of a projet, each one moving through the kanban columns as stages of development. don't waste time on cards. this very plugin must instruct with rules the agents to use the TRDDs for everything."
+
+Why: what is not a TRDD is not on the board, so it cannot be pulled, moved through the stages or
+closed. The board's columns are the stages of a TRDD's development.
+
 ## Every issue met while working becomes a TRDD
 
 USER, 2026-11-18 (verbatim): "all issues you encounter must be converted into TRDDs to be
@@ -949,20 +957,17 @@ itself blocked?") prefer `findtrdd.py --where ...` over chained `grep`.
 
 ## Does NOT apply to
 
-- **Session handoff files** — `docs_dev/YYYY-MM-DD-handoff-*.md` is
-  still fine for session state not committed.
-- **Scenario test files** — use `tests/scenarios/SCEN-NNN_*.scen.md`
-  with sequential numbers, tracked in the scenarios folder.
-- **Proposal reports** — `tests/scenarios/reports/*_<timestamp>.md`.
-- **Trivial TODOs** that will be done in the current session — track them
-  in-session, no TRDD needed. An issue is never one of these: it gets its card
-  however small it is.
-- **Inline code comments / TODOs** — those are fine where they are. A comment
-  that records an issue carries the `TRDD-<id8>` of its card.
+Only what is not work: answering a question, reading, reporting a status. Everything else is a
+TRDD, however small.
 
-TRDDs are specifically for **non-trivial design tasks**, and for **every issue met while
-working**, that will be picked up later and need to survive as tracked artifacts of the
-project.
+- **A small task** — gets a small TRDD (the minimal frontmatter of step 5), never an exemption.
+- **A scratch file** (a brief for a worker, a batch input, a draft) is temporary and is never the
+  record.
+- **A scenario test and a report** are files of their own kind; the work that produces them or
+  follows from them is a TRDD.
+- **An issue** is never one of the exceptions: it gets its TRDD however small it is.
+- **Inline code comments / TODOs** — fine where they are. A comment that records an issue carries
+  the `TRDD-<id8>` of its TRDD.
 
 ## Why the collision check is `find -iname`, and never `ls <glob>`
 

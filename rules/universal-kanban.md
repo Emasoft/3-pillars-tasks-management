@@ -11,9 +11,9 @@
 > never restates this base.
 
 **Rule:** Every project runs ONE kanban board, and that board is not a
-separate tool — it is a **VIEW over the TRDD corpus**. The cards are
-the TRDD files under `design/`; a card's column is its frontmatter
-`column:` field; moving a card = editing `column:` (plus the `git mv`
+separate tool — it is a **VIEW over the TRDD corpus**. What a column shows is
+the TRDD file itself, under `design/`: its column is its frontmatter
+`column:` field; moving it = editing `column:` (plus the `git mv`
 between design/ folders when the move crosses a lifecycle zone, per
 the TRDD folder-lifecycle rules). There is no second task database to
 drift out of sync — the TRDDs ARE the board.
@@ -38,7 +38,7 @@ Identifiers are snake_case; hyphenated spellings are prose-only
 (3P-KAN-17). The five 3.0.0 additions' normative meanings
 (3P-KAN-18/-19) live in
 `{{3P_DATA_DIR}}/rules-reference/universal-kanban-3p300-columns.md` — READ IT before
-moving any card into one of them (`design` now precedes `todo`).
+moving any TRDD into one of them (`design` now precedes `todo`).
 
 **The LEGAL SET for `column:` is 27, not 22** (3P-KAN-20): five
 BRACKET values sit outside the board — `proposal`, `planned`,
@@ -46,9 +46,9 @@ BRACKET values sit outside the board — `proposal`, `planned`,
 in `trdd-design-tasks.md`. `proposal`/`planned` are the intake
 antechamber ahead of `backburner`; terminal values leave the board,
 each archived AS ITSELF (3P-ZON-05) into `design/archived/`
-(except `refused`: a refused card stays in `design/proposals/`, owner ruling 2026-09-24).
+(except `refused`: a refused TRDD stays in `design/proposals/`, owner ruling 2026-09-24).
 
-**Pre-3.0.0 cards are grandfathered** (3P-KAN-21): entered `todo`,
+**Pre-3.0.0 TRDDs are grandfathered** (3P-KAN-21): entered `todo`,
 `design` or `backburner` on or before 2026-08-23 ⇒ conformant under
 that column's OLD meaning — never flagged, never auto-migrated.
 
@@ -63,18 +63,18 @@ In a standalone project there is exactly ONE schedule and ONE worker:
 - **Single assignee.** Every task's `assignee:` is the project's own
   Claude. There is no dispatch decision to make — `dispatch → dev` is
   a self-assignment.
-- **Self-managed.** The same Claude authors the cards (TRDDs), moves
+- **Self-managed.** The same Claude authors the TRDDs, moves
   them through the columns as it works, and reports the board state to
   the USER. The USER steers by approving proposals and reviewing
-  `human_review` cards; the Claude does everything else.
-- **WIP discipline.** Keep few cards in the WORK columns
+  `human_review` TRDDs; the Claude does everything else.
+- **WIP discipline.** Keep few TRDDs in the WORK columns
   (`dev`/`testing`/`ai_review`) at once; a mono-agent board with ten
-  parallel `dev` cards is a sign of context-thrash, not throughput.
-- **Exception columns are signals to the USER.** `blocked` cards list
-  their `blocked-by:`; `failed` cards stay on the board (retryable —
+  parallel `dev` TRDDs is a sign of context-thrash, not throughput.
+- **Exception columns are signals to the USER.** `blocked` TRDDs list
+  their `blocked-by:`; `failed` TRDDs stay on the board (retryable —
   never archived automatically or routinely; only an EXPRESS give-up decision by the USER or
   main agent archives one, definitively, 3P-ZON-06 spec 4.0.0; `cancelled` is the non-archiving
-  way out); `superseded` cards leave the board on the
+  way out); `superseded` TRDDs leave the board on the
   next archival pass.
 
 ## Rendering the board
@@ -82,26 +82,26 @@ In a standalone project there is exactly ONE schedule and ONE worker:
 The board is greppable — no server required:
 
 ```bash
-# The whole board in one shot (column per card)
+# The whole board in one shot (column per TRDD)
 grep -H "^column:" design/tasks/*.md design/proposals/*.md 2>/dev/null
 # Needs attention
 grep -lE "^column: (blocked|failed)$" design/tasks/*.md
 ```
 
-Render it for the USER as a compact table (column → cards with
+Render it for the USER as a compact table (column → TRDDs with
 `TRDD-<id8>` + title) whenever asked "what's on the board" / "status".
 
-## Card discipline
+## TRDD discipline
 
-- **One card = one TRDD.** No cards without a TRDD file behind them;
-  no TRDD that should be worked on without appearing on the board.
-- **Todo-list entries reference their card** (`TRDD-<id8>` in the
+- **One TRDD per piece of work.** No work without a TRDD file behind it; no TRDD that should be
+  worked on without appearing on the board.
+- **Todo-list entries reference their TRDD** (`TRDD-<id8>` in the
   subject) so the ephemeral session todo list and the durable board
   stay linked.
 - **Column moves follow the TRDD rules** — the transition table, the
   folder lifecycle, and the `updated:` bump live in
   `trdd-design-tasks.md`; this rule adds no second state machine.
-- **Every issue is a card.** An issue met while working is minted as a TRDD in the turn it
+- **Every issue is a TRDD.** An issue met while working is minted as a TRDD in the turn it
   is met (`trdd-design-tasks.md` step 16). An issue that is not on the board cannot be
   pulled, so it is not being solved.
 
@@ -110,4 +110,4 @@ Render it for the USER as a compact table (column → cards with
 One source of truth (a kanban that IS the TRDD corpus cannot drift),
 portability (git + markdown + grep is the whole stack), and an upgrade
 path (the ai-maestro overlay turns the same board multi-agent without
-migrating any data — the cards were TRDDs all along).
+migrating any data — the board was made of TRDDs all along).

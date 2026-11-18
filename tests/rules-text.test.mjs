@@ -91,14 +91,34 @@ test('the every-issue rule is step 16 of the TRDD rule with the USER sentence, t
   assert.ok(notApplyAt >= 0, 'rules/trdd-design-tasks.md: the section "Does NOT apply to" is missing')
   assert.ok(trdd.slice(notApplyAt).includes('An ISSUE is never one'), 'rules/trdd-design-tasks.md: "Does NOT apply to" does not exclude issues ("An ISSUE is never one")')
   const kanban = read('universal-kanban.md')
-  const from = kanban.indexOf('## Card discipline')
+  const from = kanban.indexOf('## TRDD discipline')
   const to = kanban.indexOf('## Why this exists')
-  assert.ok(from >= 0 && to > from, 'rules/universal-kanban.md: the sections "Card discipline" and "Why this exists" are missing or out of order')
+  assert.ok(from >= 0 && to > from, 'rules/universal-kanban.md: the sections "TRDD discipline" and "Why this exists" are missing or out of order')
   const discipline = kanban.slice(from, to)
-  assert.ok(discipline.includes('**Every issue is a card.**'), 'rules/universal-kanban.md: the "Every issue is a card" bullet is missing under Card discipline')
+  assert.ok(discipline.includes('**Every issue is a TRDD.**'), 'rules/universal-kanban.md: the "Every issue is a TRDD" bullet is missing under TRDD discipline')
   assert.ok(discipline.includes('`trdd-design-tasks.md` step 16'), 'rules/universal-kanban.md: the bullet does not point at step 16 of trdd-design-tasks.md')
   const reference = read('references/trdd-design-tasks-full.md')
   assert.ok(reference.split('\n').includes('## Every issue met while working becomes a TRDD'), 'rules/references/trdd-design-tasks-full.md: the section heading is missing')
   // The reference wraps the quote across two lines, so compare with whitespace collapsed.
   assert.ok(reference.replace(/\s+/g, ' ').includes(SENTENCE), 'rules/references/trdd-design-tasks-full.md: the USER sentence is missing')
+})
+
+// TRDD-JEYSRYVK: USER, 2026-11-18, "everything is inside a TRDD and a TRDD can be anything." WHY these checks: the order widens the
+// rule from non-trivial work to all work, and says a card is a scratch file, not a TRDD; a later edit that brings back the
+// "non-trivial" scope, a "trivial same-session" exemption or the word card for a TRDD in the two rule files would undo it unnoticed.
+test('the TRDD rule says everything is a TRDD, exempts no small task, and neither rule file calls a TRDD a card', () => {
+  const SENTENCE = 'everything is inside a TRDD and a TRDD can be anything.'
+  const trdd = read('trdd-design-tasks.md')
+  assert.ok(trdd.includes(SENTENCE), 'rules/trdd-design-tasks.md: the USER sentence is missing')
+  assert.ok(!trdd.includes('non-trivial'), 'rules/trdd-design-tasks.md: still scopes the rule to non-trivial work')
+  const notApplyAt = trdd.indexOf('## Does NOT apply to')
+  assert.ok(notApplyAt >= 0, 'rules/trdd-design-tasks.md: the section "Does NOT apply to" is missing')
+  assert.ok(!trdd.slice(notApplyAt).includes('trivial same-session'), 'rules/trdd-design-tasks.md: "Does NOT apply to" still exempts a trivial same-session task')
+  for (const rel of ['trdd-design-tasks.md', 'universal-kanban.md']) {
+    const m = read(rel).match(/\bcards?\b/i)
+    assert.ok(!m, `rules/${rel}: the word "${m && m[0]}" is back; a TRDD is not a card`)
+  }
+  const reference = read('references/trdd-design-tasks-full.md')
+  assert.ok(reference.replace(/\s+/g, ' ').includes(SENTENCE), 'rules/references/trdd-design-tasks-full.md: the USER sentence is missing')
+  assert.ok(reference.split('\n').includes('## Everything is a TRDD'), 'rules/references/trdd-design-tasks-full.md: the section "Everything is a TRDD" is missing')
 })

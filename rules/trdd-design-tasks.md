@@ -8,11 +8,15 @@
 > overlay `aimaestro-trdd-approval.md` EXPANDS this base with multi-agent transition
 > authority, approval tiers and title-based routing; it never restates this base.
 
-**Rule:** every non-trivial feature spec, backlog item, or deferred-work design note, and
-every issue met while working (step 16), is
-saved as a **TRDD** — one `.md` file in a `design/tasks/` folder, with a grep-first YAML
-frontmatter carrying the structured state and a body carrying the prose. A TRDD is
-**PROJECT-**, **LOCAL-**, or **USER-scoped** — see step 1 for the roots and their git status.
+**Rule:** the TRDD is the unit of work of a project. USER, 2026-11-18:
+"everything is inside a TRDD and a TRDD can be anything." Every piece of work — an order of the
+user, a feature, a fix, a plan, a decision, a question that waits for an answer, an idea, an
+audit, an issue met while working (step 16) — is a **TRDD** before work on it starts: one `.md`
+file under `design/`, with a grep-first YAML frontmatter carrying the structured
+state and a body carrying the prose. It moves through the kanban columns as the stages of its
+development. Nothing about the development of the project lives only in a chat, a todo list, a
+scratch file, a report, a memory note or a commit message. A TRDD is **PROJECT-**, **LOCAL-**,
+or **USER-scoped** — see step 1 for the roots and their git status.
 
 > **FULL REFERENCE (read on demand — do NOT paste it here):**
 > `{{3P_DATA_DIR}}/rules-reference/trdd-design-tasks-full.md`
@@ -28,7 +32,7 @@ frontmatter carrying the structured state and a body carrying the prose. A TRDD 
    |---|---|---|
    | `project` (default) | `<project-root>/design/` | tracked + pushed |
    | `local` | `<project-root>/.claude/local/design/` | gitignored, never committed |
-   | `user` | what this plugin's `userDesignRoot` (`src/lib/pillar/user-design-root.ts`) resolves, first match wins: (a) `PILLARS_USER_DESIGN_DIR` when non-empty, even if that directory is absent; (b) `~/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design/` when it is a directory (the legacy home of existing USER cards); (c) `~/.claude/3-pillars/design/`. Other tools (the ai-maestro-janitor detectors, an older trddgrep on PATH) may resolve USER differently until they converge. | host-only, never pushed |
+   | `user` | what this plugin's `userDesignRoot` (`src/lib/pillar/user-design-root.ts`) resolves, first match wins: (a) `PILLARS_USER_DESIGN_DIR` when non-empty, even if that directory is absent; (b) `~/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/design/` when it is a directory (the legacy home of existing USER TRDDs); (c) `~/.claude/3-pillars/design/`. Other tools (the ai-maestro-janitor detectors, an older trddgrep on PATH) may resolve USER differently until they converge. | host-only, never pushed |
 
    All three share the SAME three lifecycle folders (`proposals/ tasks/ archived/`; no `refused/` folder, refused is a `column:`),
    plus `requirements/`/`specs/` (no lifecycle of their own). PROJECT `design/` MUST NOT be
@@ -71,7 +75,7 @@ frontmatter carrying the structured state and a body carrying the prose. A TRDD 
 6. **`column:` is the state machine.** v2 moved pipeline state here from v1's `status:` (not
    retired — specs carry `status: normative`): the residue is a VALUE, never the field
    NAME — never key on the name, `column:` wins, a missing field gets no synthesized value,
-   one pipeline claim per card. The 22-column vocabulary lives in `universal-kanban.md`;
+   one pipeline claim per TRDD. The 22-column vocabulary lives in `universal-kanban.md`;
    terminal branch follows `release-via: publish|deploy|none`; `blocked` applies whenever
    `blocked-by:` is non-empty (record `pre-block-column:`, restore when cleared).
 7. **BUMP `updated:` on every edit that CHANGES WHAT THE TRDD ASSERTS** — not just column
@@ -92,8 +96,8 @@ frontmatter carrying the structured state and a body carrying the prose. A TRDD 
     and lives in `reports/` (git-tracked, succinct, run through `sanitize-reports`; raw or private material goes to gitignored `reports_dev/`). The moment it leads to a DECISION, that decision goes
     into a TRDD — a new one, or an existing TRDD's STATE block.
 12. **Terminal columns are frozen — AFTER the transition that made them terminal.** No body
-    edits on `complete`/`completed`/`cancelled`/`superseded`/`published`/`live`, nor on any card
-    in `design/archived/` (an archived `failed` card is definitive; a `failed` card in
+    edits on `complete`/`completed`/`cancelled`/`superseded`/`published`/`live`, nor on any TRDD
+    in `design/archived/` (an archived `failed` TRDD is definitive; a `failed` TRDD in
     `design/tasks/` stays open for retry); new work = new TRDD. Only
     `updated:` (and, when superseding, `superseded-by:`) may change. Narrow exceptions: the
     closing edit itself; `## Approval log` (append-only, EXEMPT); every terminal column
@@ -113,15 +117,15 @@ frontmatter carrying the structured state and a body carrying the prose. A TRDD 
     met during the work that is wrong, fails, is flaky, is unexplained, breaks a rule, is
     accepted as a risk or is left open: a defect, a failed check, a tool that misbehaves, an
     open question, a review finding that is accepted and that the same change does not fix.
-    Mint its card at once, name the id in the reply, then go on. A line in the card in work, a
+    Mint its TRDD at once, name the id in the reply, then go on. A line in the TRDD in work, a
     chat sentence, a report, a commit message, a memory note or a `TODO:` comment is NOT a
     substitute: none of them is on the board, so none can be pulled and solved. Not an issue:
     a mistake of the change being written, fixed before that change is committed. The same
-    issue as an OPEN card (verified, not guessed from a title): append the evidence there; a
-    terminal card is frozen, so mint a new card that cites it. An issue caused by the card in
-    work is its derived card (step 9: in its `eht:`; when the card in work is itself derived,
+    issue as an OPEN TRDD (verified, not guessed from a title): append the evidence there; a
+    terminal TRDD is frozen, so mint a new TRDD that cites it. An issue caused by the TRDD in
+    work is its derived TRDD (step 9: in its `eht:`; when the TRDD in work is itself derived,
     in the parent's `eht:` and in its own `blocked-by:`); one that stops the work goes in its
-    `blocked-by:`; any other stands alone. The card enters like every card (`backburner`,
+    `blocked-by:`; any other stands alone. The TRDD enters like every TRDD (`backburner`,
     scope by step 1). The cases (fixed on the spot, another project's issue): the reference.
 
 ## `review-after:` — the expiring, self-releasing park
@@ -132,10 +136,10 @@ OPEN on a malformed date. Full grammar + rationale: the reference.
 Implementation today: ai-maestro-janitor `scripts/detectors/trdd-drift.py::review_after_epoch` (the
 detectors move into this plugin later, migration decision D2).
 
-## `unblock-when:` — machine-checkable wait conditions on a `blocked` card
+## `unblock-when:` — machine-checkable wait conditions on a `blocked` TRDD
 
 `unblock-when: [<pred>, ...]` (kinds: `trdd:`, `issue:`, `file:`, `log:`, `date:`, `decision:` —
-the only human-only kind, never auto-clears) lets `trdd-drift` auto-restore a `blocked` card
+the only human-only kind, never auto-clears) lets `trdd-drift` auto-restore a `blocked` TRDD
 once ALL predicates hold; malformed MUST fail OPEN (stay blocked). Full grammar + migration:
 the reference. Implementation today: ai-maestro-janitor `scripts/detectors/trdd-drift.py::evaluate_unblock_when`
 (the detectors move into this plugin later, migration decision D2).
@@ -144,7 +148,7 @@ the reference. Implementation today: ai-maestro-janitor `scripts/detectors/trdd-
 
 Additive, lint-enforced incrementally: `project-id:` — PROJECT discriminator (`scope:
 project` SHOULD carry it; `scope: user`/`local` MUST NOT). `host-id:` — the `scope: user`
-discriminator. `repo:` — per-card annotation, not a discriminator. Full grammar: the
+discriminator. `repo:` — per-TRDD annotation, not a discriminator. Full grammar: the
 reference.
 
 ## Authoring, in short
@@ -163,8 +167,9 @@ frontmatter (hand-edits beat stale fields) — then fix the frontmatter. Exact c
 
 ## Does NOT apply to
 
-Session handoffs (`docs_dev/`), scenario tests, proposal reports, inline `TODO:` comments, or
-trivial same-session tasks (track those in-session; they need no TRDD). An ISSUE is never one
-of these: it gets its card however small it is, and a `TODO:` comment that records one carries
-its `TRDD-<id8>` (step 16). This rule is for **non-trivial design tasks, and for every issue
-met while working,** that must survive as tracked project artifacts.
+Only what is not work: answering a question, reading, reporting a status. Everything else is a
+TRDD, however small: a small task gets a small TRDD (the minimal frontmatter of step 5), never an
+exemption. A scratch file (a brief for a worker, a batch input, a draft) is temporary and is never
+the record. A scenario test and a report are files of their own kind; the work that produces them
+or follows from them is a TRDD. An ISSUE is never one of the exceptions: it gets its TRDD however
+small it is, and a `TODO:` comment that records one carries its `TRDD-<id8>` (step 16).
