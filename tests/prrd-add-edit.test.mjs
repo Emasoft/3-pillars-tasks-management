@@ -51,6 +51,22 @@ function assertLintClean() {
   }
 }
 
+// TRDD-4JWNJQEE increment D (D5): `add` now ends every new rule line with a block `{created:T, updated:T}`, so the exact bytes of
+// the file differ from the plain line by that block alone. ONE helper checks the stamp — exactly one stamped line in the file, both
+// dates in the ISO shape, created equal to updated — and returns the file with the stamp cut, so each test below still asserts every
+// byte it asserted before. WHY exactly one: each fixture has no block of its own, so `add` is the only line that can carry one.
+const STAMPED = /^(- \*\*[GS]\d+\.\d+\*\*.*) \{created:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}), updated:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4})\}$/gm
+function unstamp(text) {
+  let stamped = 0
+  const plain = text.replace(STAMPED, (_, line, created, updated) => {
+    stamped++
+    assert.equal(created, updated, 'created and updated of a new rule must be equal')
+    return line
+  })
+  assert.equal(stamped, 1, `expected exactly one stamped rule line, found ${stamped}`)
+  return plain
+}
+
 beforeEach(() => {
   assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'prrd-add-edit-'))
@@ -76,7 +92,7 @@ test('add silver on a SILVER section running to end of file appends at EOF, prev
   put(FIX.toEof)
   const r = prrd('add', 'silver', 'silver four')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), FIX.toEof + '- **S4.1** — silver four\n')
+  assert.equal(unstamp(read()), FIX.toEof + '- **S4.1** — silver four\n')
   assertLintClean()
 })
 
@@ -84,7 +100,7 @@ test('add silver on a PRRD with no rules creates S1.1 under the SILVER heading, 
   put(FIX.empty)
   const r = prrd('add', 'silver', 'first silver')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), FIX.empty.replace('Silver rules are revisable.\n', 'Silver rules are revisable.\n\n- **S1.1** — first silver\n'))
+  assert.equal(unstamp(read()), FIX.empty.replace('Silver rules are revisable.\n', 'Silver rules are revisable.\n\n- **S1.1** — first silver\n'))
   assertLintClean()
 })
 
@@ -92,7 +108,7 @@ test('add golden --user on ---terminated sections: number is max+1 over BOTH tie
   put(FIX.dashed)
   const r = prrd('add', 'golden', '--user', 'golden eight')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), FIX.dashed.replace('  continuation of G2, line B.\n', '  continuation of G2, line B.\n- **G8.1** — golden eight\n'))
+  assert.equal(unstamp(read()), FIX.dashed.replace('  continuation of G2, line B.\n', '  continuation of G2, line B.\n- **G8.1** — golden eight\n'))
   assertLintClean()
 })
 
@@ -100,7 +116,7 @@ test('add silver on a ZERO-BYTE PRRD writes the SILVER heading and S1.1, lint an
   put(FIX.zero)
   const r = prrd('add', 'silver', 'very first')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), `${SILVER_H}\n\n- **S1.1** — very first\n`)
+  assert.equal(unstamp(read()), `${SILVER_H}\n\n- **S1.1** — very first\n`)
   assertLintClean()
 })
 
@@ -108,7 +124,7 @@ test('add golden --user on a PRRD with no GOLDEN heading inserts it BEFORE the S
   put(FIX.silverOnly)
   const r = prrd('add', 'golden', '--user', 'first golden')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), FIX.silverOnly.replace(SILVER_H, `${GOLDEN_H}\n\n- **G2.1** — first golden\n\n${SILVER_H}`))
+  assert.equal(unstamp(read()), FIX.silverOnly.replace(SILVER_H, `${GOLDEN_H}\n\n- **G2.1** — first golden\n\n${SILVER_H}`))
   assertLintClean()
 })
 
@@ -116,7 +132,7 @@ test('add golden --user on a GOLDEN section running to end of file appends at EO
   put(FIX.goldenOnly)
   const r = prrd('add', 'golden', '--user', 'golden two')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), FIX.goldenOnly + '- **G2.1** — golden two\n')
+  assert.equal(unstamp(read()), FIX.goldenOnly + '- **G2.1** — golden two\n')
   assertLintClean()
 })
 
@@ -124,7 +140,7 @@ test('add golden --user on a PRRD with no rules creates G1.1 at the end of the G
   put(FIX.empty)
   const r = prrd('add', 'golden', '--user', 'first golden')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), FIX.empty.replace("Golden rules are the user's.\n", "Golden rules are the user's.\n\n- **G1.1** — first golden\n"))
+  assert.equal(unstamp(read()), FIX.empty.replace("Golden rules are the user's.\n", "Golden rules are the user's.\n\n- **G1.1** — first golden\n"))
   assertLintClean()
 })
 
@@ -133,7 +149,7 @@ test('add silver on a prose-only PRRD with no tier heading appends the SILVER he
   put(FIX.prose)
   const r = prrd('add', 'silver', 'first silver')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), `${FIX.prose}\n${SILVER_H}\n\n- **S1.1** — first silver\n`)
+  assert.equal(unstamp(read()), `${FIX.prose}\n${SILVER_H}\n\n- **S1.1** — first silver\n`)
   assertLintClean()
 })
 
@@ -141,7 +157,7 @@ test('add golden --user on a prose-only PRRD with no tier heading appends the GO
   put(FIX.prose)
   const r = prrd('add', 'golden', '--user', 'first golden')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), `${FIX.prose}\n${GOLDEN_H}\n\n- **G1.1** — first golden\n`)
+  assert.equal(unstamp(read()), `${FIX.prose}\n${GOLDEN_H}\n\n- **G1.1** — first golden\n`)
   assertLintClean()
 })
 

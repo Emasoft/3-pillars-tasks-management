@@ -328,6 +328,11 @@ export const PRRD_META_BOOLEAN_KEYS: readonly string[] = ['converted-to-trdd', '
 /** Keys that take an ISO 8601 datetime with the local offset (`YYYY-MM-DDTHH:MM:SS+HHMM`) and a real calendar date. */
 export const PRRD_META_DATE_KEYS: readonly string[] = ['created', 'updated']
 
+// WHY one constant (TRDD-4JWNJQEE increment D): the double-add guard of `prrdgrep add` keys on the entry that names the draft a rule
+// was converted from, and the converter writes that same entry through `add --meta`. Two spellings of the key (here and in the
+// mod) would make the guard silently miss every rule the other one wrote. The name waits for the USER (question U8 of TRDD-WYTB5TM5).
+export const PRRD_META_SOURCE_KEY = 'source-draft'
+
 /**
  * The PRRD's one document name. WHY a constant (TRDD-H4MWHRP0): `isDocument`, `prrdgrep add` (which
  * targets the document by name, so a PRRD with no rules is still addressable) and `prrdgrep init`

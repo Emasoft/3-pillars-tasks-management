@@ -119,7 +119,7 @@ export function metaViolations(line: string): string[] {
   return bad
 }
 
-/** `setMetaKey` refused: a key or value outside the grammar, a write-once key, or a line whose block is already malformed. */
+/** `setMetaKey` or `parseMetaArg` refused: a key or value outside the grammar, a write-once key, or a line whose block is already malformed. */
 export class MetaSetError extends Error {}
 
 /**
@@ -166,7 +166,7 @@ export function setMetaKey(line: string, key: string, value: string): string {
   }
   const leading = /^[ \t]+/.exec(m[0])![0]
   const trailing = m[0].slice(m[0].lastIndexOf('}') + 1)
-  return `${line.slice(0, m.index)}${leading}{${entries.map((entry) => `${entry.key}:${entry.value}`).join(', ')}}${trailing}`
+  return `${line.slice(0, m.index)}${leading}${formatMetaBlock(entries)}${trailing}`
 }
 
 /** One rule as data (TRDD-4JWNJQEE C2, `--json`): the fields that come from the declaration line alone. */
@@ -200,4 +200,44 @@ export function ruleData(line: string): RuleData {
   const meta: Record<string, string> = {}
   for (const { key, value } of splitMeta(line)?.entries ?? []) meta[key] = value
   return { tier: m[1] === 'G' ? 'golden' : 'silver', number, version, text, meta }
+}
+
+/**
+ * One `--meta <key:value>` argument of `prrdgrep add`, as an entry (TRDD-4JWNJQEE increment D).
+ *
+ * WHY split at the FIRST colon: a value may hold colons (an ISO datetime does), a key never does, so the first colon is the one
+ * boundary that cannot be ambiguous. WHY the two existing patterns and no message-only check: a key or value accepted here must
+ * be one the tail pattern reads back, or the line `add` writes would not be a block (the same reason `setMetaKey` uses them).
+ */
+export function parseMetaArg(raw: string): MetaEntry {
+  const colon = raw.indexOf(':')
+  if (colon < 0) throw new MetaSetError(`--meta ${JSON.stringify(raw)} has no colon — it is <key:value>`)
+  const key = raw.slice(0, colon)
+  const value = raw.slice(colon + 1)
+  if (!PRRD_META_KEY_RE.test(key)) {
+    throw new MetaSetError(`--meta key ${JSON.stringify(key)} is outside the grammar: lowercase letters, digits and hyphens, starting with a letter`)
+  }
+  if (!PRRD_META_VALUE_RE.test(value)) {
+    throw new MetaSetError(`--meta value ${JSON.stringify(value)} is outside the grammar: one or more characters that are not whitespace, comma or brace`)
+  }
+  return { key, value }
+}
+
+/**
+ * The block of a NEW rule: the typed entries in the order typed, then `created`, then `updated`, both stamped with the ONE time the
+ * caller read (D5). A `created` or `updated` the caller typed is kept where it was typed and is not stamped again.
+ *
+ * WHY the time is a parameter and not read here: `created` and `updated` of a new rule must be EQUAL, and two clock reads can
+ * straddle a second. The caller reads the clock once.
+ */
+export function newRuleMeta(typed: readonly MetaEntry[], now: string): MetaEntry[] {
+  const entries = [...typed]
+  if (!entries.some((e) => e.key === 'created')) entries.push({ key: 'created', value: now })
+  if (!entries.some((e) => e.key === 'updated')) entries.push({ key: 'updated', value: now })
+  return entries
+}
+
+/** The block as written: `{key:value, key:value}`, entries joined by a comma and one space (the card's GRAMMAR line). */
+export function formatMetaBlock(entries: readonly MetaEntry[]): string {
+  return `{${entries.map((e) => `${e.key}:${e.value}`).join(', ')}}`
 }

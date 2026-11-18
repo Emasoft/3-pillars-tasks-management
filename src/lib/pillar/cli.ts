@@ -41,11 +41,11 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import type { CorpusScope, PillarKind } from './kinds'
-import { corpusRootFor, DESIGN_DIRNAME, PRRD_DOCUMENT_NAME, PRRD_RULE_DASH, PRRD_TIER_HEADING } from './kinds'
+import { corpusRootFor, DESIGN_DIRNAME, PRRD_DOCUMENT_NAME, PRRD_META_SOURCE_KEY, PRRD_RULE_DASH, PRRD_TIER_HEADING } from './kinds'
 import { findDesignRoot, type DesignRootRule } from './design-root'
 import { userDesignRoot } from './user-design-root'
 import { initPrrdScope, isoLocalNow } from './prrd-init'
-import { MetaSetError, ruleData, setMetaKey } from './prrd-meta'
+import { formatMetaBlock, MetaSetError, metaViolations, newRuleMeta, parseMetaArg, ruleData, setMetaKey, splitMeta, type MetaEntry } from './prrd-meta'
 import { assertCorpusRoot, findRecord, recordsOf, walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isFenceRefusal, refuseLanguageFence } from '../gray-matter-nocache'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
@@ -251,7 +251,16 @@ function takeFlag(list: string[], name: string): [string | undefined, string[]] 
   // A REPEAT is a could-not-run, never a silent last-wins: both spellings are ONE flag, so `--limit 5 --limit=6`
   // is the same flag given twice (TRDD-5XA4KO31).
   if (at.length > 1) throw new UsageError(`${name} given twice`)
-  const i = at[0]
+  return takeFlagAt(list, name, at[0])
+}
+
+/**
+ * Remove the ONE occurrence of `--name <value>` / `--name=<value>` found at index `i`, and return its value and the rest.
+ * WHY its own function (TRDD-4JWNJQEE increment D): `takeFlag` (given twice is an error) and `takeRepeatedFlag` (`--meta`,
+ * given any number of times) must read a value by the SAME rules — the `=` form, an empty `=` value and a marker as the value
+ * are all a missing value — so the rule lives here once and the two callers differ only in how many occurrences they accept.
+ */
+function takeFlagAt(list: string[], name: string, i: number): [string, string[]] {
   if (list[i] !== name) {
     const inline = list[i].slice(name.length + 1)
     if (inline === "") throw new UsageError(`${name} needs a value`)
@@ -260,6 +269,25 @@ function takeFlag(list: string[], name: string): [string | undefined, string[]] 
   const value = list[i + 1]
   if (value === undefined || value === "--") throw new UsageError(`${name} needs a value`)
   return [value, [...list.slice(0, i), ...list.slice(i + 2)]]
+}
+
+/**
+ * Pull EVERY `--name <value>` / `--name=<value>` out of the list BEFORE the end-of-options marker, in the order typed
+ * (TRDD-4JWNJQEE increment D: `prrdgrep add --meta a:b --meta c:d`). A token after the marker is a positional, so rule text
+ * that happens to read `--meta` stays rule text.
+ */
+function takeRepeatedFlag(list: string[], name: string): [string[], string[]] {
+  const values: string[] = []
+  let rest = list
+  for (;;) {
+    const end = optionsEnd(rest)
+    let i = 0
+    while (i < end && rest[i] !== name && !rest[i].startsWith(`${name}=`)) i++
+    if (i >= end) return [values, rest]
+    const [value, after] = takeFlagAt(rest, name, i)
+    values.push(value)
+    rest = after
+  }
 }
 
 /**
@@ -359,6 +387,14 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     const json = jsonSwitch[0]
     rest = jsonSwitch[1]
 
+    // `--meta <key:value>` is REPEATABLE and VALUE-taking (TRDD-4JWNJQEE increment D), so it goes through `takeRepeatedFlag`, which
+    // stops at the end-of-options marker: a `--meta` typed after `--` stays rule text. Taken HERE, before the edit-flag parse
+    // and before the positionals are bound, so its value can never be folded into the rule text or an id. Where it is refused
+    // is decided below, once `cmd` is bound.
+    const metaTaken = takeRepeatedFlag(rest, '--meta')
+    const metaArgs = metaTaken[0]
+    rest = metaTaken[1]
+
     // WHY walk-up (TRDD-7KY62GNB Step 1): run from a subdirectory the tool used to look at
     // <cwd>/design only and report a missing corpus; findDesignRoot stops at the git toplevel.
     const found = designDirVal ? { rule: 'flag' as const, designDir: '', boundary: null } : findDesignRoot()
@@ -413,6 +449,23 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // WHY (TRDD-4JWNJQEE): `--no-bump` only means something to `set` (it keeps `updated` as it is). On any other verb it
     // would be swallowed and ignored, the CFNN5M55 class of bug above, so it is refused there and named.
     if (noBump && cmd !== 'set') throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd}\`)`)
+    // WHY refused, not ignored (the CFNN5M55 class of bug above): `--meta` was already swallowed by its flag taker, so on any
+    // verb but `add` it would be dropped with an exit 0 and nothing written. WHY parsed here and not in the `add` case: a bad
+    // entry must be refused (exit 2) before the corpus is looked up or read, so the file cannot be touched by an `add` that
+    // was never going to be legal. WHY the duplicate key is refused here: the block would carry the key twice, and the gate
+    // reports a duplicate only after the write was planned.
+    if (metaArgs.length > 0 && cmd !== 'add') throw new UsageError(`--meta applies only to \`add\` (got it on \`${cmd}\`)`)
+    const typedMeta: MetaEntry[] = []
+    try {
+      for (const raw of metaArgs) {
+        const entry = parseMetaArg(raw)
+        if (typedMeta.some((e) => e.key === entry.key)) throw new MetaSetError(`--meta key ${JSON.stringify(entry.key)} given twice`)
+        typedMeta.push(entry)
+      }
+    } catch (e) {
+      if (e instanceof MetaSetError) throw new UsageError(e.message)
+      throw e
+    }
     // WHY refused, not ignored (TRDD-4JWNJQEE C2; the CFNN5M55 class of bug above): `--json` was already swallowed by its
     // switch, so on a verb that does not print records it would be dropped with an exit 0 and a human-format answer. It
     // exists for PRRD records only (a spec clause has no id/tier/block), and `--porcelain` is the other output format of the
@@ -649,6 +702,13 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         let newId = ''
         let newLine = ''
         let newLineNo = 0
+        // THE BLOCK of the new rule (D5): the typed entries, then `created` and `updated`. WHY the clock is read HERE, once, and
+        // handed to `newRuleMeta`: the two dates of a new rule must be equal, and two reads can straddle a second. WHY outside the
+        // planner: the planner runs inside the lock and the time of the call is the time of the rule, not of the lock wait.
+        const block = formatMetaBlock(newRuleMeta(typedMeta, isoLocalNow()))
+        // The entry the double-add guard keys on, when the caller gave one (P3). Without it the guard does not apply and the same
+        // text can be added twice, as before.
+        const sourceValue = typedMeta.find((e) => e.key === PRRD_META_SOURCE_KEY)?.value
         const result = await insertLines(
           docPath,
           // Planned on the bytes read INSIDE the lock, so the number and the place cannot go stale.
@@ -665,7 +725,37 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
               if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split('.')[0]))
             }
             newId = `${tier === 'golden' ? 'G' : 'S'}${maxNumber + 1}.1`
-            newLine = `- **${newId}** ${PRRD_RULE_DASH} ${text}`
+            const bare = `- **${newId}** ${PRRD_RULE_DASH} ${text}`
+            // WHY a text that ends with a brace group is refused: the stamped block is appended after the wording, and the parser
+            // reads only the LAST group as the block, so a group the text itself ends with would silently become wording, and
+            // the GRAMMAR says a rule text must not end with a block. Judged on the line as it would be written WITHOUT the new
+            // block, by the two functions that already tell the cases apart (a well-formed block; a malformed one that lint
+            // would flag). A group that is neither, such as `{x}`, is plain wording and lands.
+            if (splitMeta(bare) !== null || metaViolations(bare).length > 0) {
+              throw new UsageError(
+                'the rule text ends with a brace group that reads as a metadata block — the block of a new rule is appended after ' +
+                  `the text, so that group would become wording. Pass metadata entries with \`--meta <key:value>\` and end the text with something else`,
+              )
+            }
+            newLine = `${bare} ${block}`
+            // THE DOUBLE-ADD GUARD (P3), judged HERE on the lines read inside the lock: two sessions converting the same draft
+            // both pass any check made before the lock, and only the one that takes the lock second sees the other's rule.
+            // "Same text" is `ruleData(...).text` on both sides (the wording without id, dash or block), so a block or trailing
+            // whitespace cannot hide a duplicate. Every declared rule of EITHER tier counts: a draft converted to a golden rule
+            // must not come back as a silver one. The refusal throws before the write, so the file stays byte-identical.
+            if (sourceValue !== undefined) {
+              const newText = ruleData(newLine).text
+              for (let i = 0; i < lines.length; i++) {
+                const existing = declarationRe.exec(lines[i])
+                if (!existing) continue
+                const data = ruleData(lines[i])
+                if (data.meta[PRRD_META_SOURCE_KEY] === sourceValue && data.text === newText) {
+                  throw new GuardedEditError(
+                    `rule ${idFromMatch(existing)} (line ${i + 1}) already has this text and ${PRRD_META_SOURCE_KEY}:${sourceValue} — nothing was added`,
+                  )
+                }
+              }
+            }
             const fenced = fencedLineMask(lines)
             const blankBefore = (at: number) => (at > 0 && lines[at - 1].trim() !== '' ? [''] : [])
             const place = (index: number, block: string[]) => {
@@ -712,8 +802,15 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
             })),
           },
         )
-        console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path.relative(root, result.path) || path.basename(result.path)} (line ${newLineNo})`))
-        console.log(C.d(`  ${newLine}`))
+        // THE MACHINE LINE (P2): with `--porcelain` stdout is exactly ONE line, the row `list --porcelain` prints for this rule, built
+        // by the same `porcelainLine` so there is no third format, and the new id is read from it instead of from prose. The path is
+        // the document the write landed in. Without it the two human lines stay, the second now showing the block.
+        if (porcelain) {
+          console.log(porcelainLine({ id: newId, zone: kind.zones[0], filePath: result.path, line: newLineNo }))
+        } else {
+          console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path.relative(root, result.path) || path.basename(result.path)} (line ${newLineNo})`))
+          console.log(C.d(`  ${newLine}`))
+        }
         return process.exit(0)
       }
 
@@ -1036,8 +1133,11 @@ function search(all: PillarRecord[], pattern: string, kind: PillarKind): PillarR
  * The `--porcelain` record line: `path<TAB>id<TAB>line<TAB>zone`. The field ORDER is the
  * contract (path FIRST, per TRDD-IPSNDKGM) — documented in help, changed only additively.
  * The path is ABSOLUTE, because a library consumer's cwd is anywhere.
+ * WHY Pick and not PillarRecord (TRDD-4JWNJQEE increment D): `add` prints the row of a rule it has just written, which no walk has
+ * read yet, so it has these four fields and no record; faking the rest of a record would be a second description of one.
+ * The row stays ONE format, built here for `list`, `show` and `add` alike.
  */
-function porcelainLine(rec: PillarRecord): string {
+function porcelainLine(rec: Pick<PillarRecord, 'filePath' | 'id' | 'line' | 'zone'>): string {
   return [rec.filePath, rec.id, rec.line ?? '', rec.zone].join('\t')
 }
 
@@ -1159,7 +1259,7 @@ ${kind.name === 'prrd' ? `
       (refused when that parent is absent). Prints the project-id it derived from the
       folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
-  ${C.c(`${t} add golden|silver "<text>" [--user]`)}
+  ${C.c(`${t} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
       CREATE a new rule — the only way to add one (edit changes ONE existing line and
       refuses a --expect/--replace carrying a line break). Number = max+1 over BOTH
       tiers (numbers are never reused), version .1, placed at the end of the tier's
@@ -1167,6 +1267,24 @@ ${kind.name === 'prrd' ? `
       heading is created. GOLDEN is USER-only: add golden needs --user, and so does
       every edit, promote (S->G) or demote (G->S) that touches a golden rule. To CHANGE
       a rule, edit it and bump its version (S9.1 -> S9.2); never fold a new rule into it.
+      --meta <key:value> (repeatable) writes one entry of the metadata block in the same
+      write; it splits at the FIRST colon, so a value may hold colons (a date); a key or
+      value outside the block grammar, a key given twice and a bad value of a known key
+      (true/false, a real date) are refused with exit 2 and nothing written. The block is
+      the entries in the order typed, then created, then updated, both set to the local
+      time of the call (one clock read); a created or updated given with --meta is kept
+      where typed and not stamped again. After the end marker --meta is rule text. A text
+      that itself ends with a {key:value} block, well-formed or malformed, is refused (exit
+      2): pass the entries with --meta. A text that ends with another brace group such as
+      {x} is wording and lands.
+      When --meta gives source-draft:<id>, add refuses (exit 2, nothing on stdout, nothing
+      written) a rule of EITHER tier that has the same source-draft value and the same text
+      (the wording without id, dash or block); stderr names the existing id and its line. The
+      check runs inside the document lock, so two sessions adding the same rule end with one
+      rule. Without source-draft the same text may be added twice.
+      --porcelain: stdout is exactly ONE line, the row of the new rule as list --porcelain
+      prints it (path · id · line · zone, TAB-separated, nothing else); without it add prints
+      two human lines. --json is refused on add.
   ${C.c(`${t} set <id> <key> <value> [--no-bump] [--user]`)}
       Set ONE entry of the rule's metadata block, the {key:value, key:value} at the end of its line
       (created, updated, implemented, converted-to-trdd, need-specs, specs-written, any other

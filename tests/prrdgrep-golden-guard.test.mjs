@@ -23,6 +23,20 @@ let T, DD
 
 const PRRD = () => path.join(DD, "requirements", "PRRD.md")
 const read = () => fs.readFileSync(PRRD(), "utf8")
+// TRDD-4JWNJQEE increment D (D5): `add` ends every new rule line with a block {created:T, updated:T}. The helper checks the stamp (exactly
+// one stamped line, both dates in the ISO shape, created equal to updated) and returns the file with the stamp cut, so the `add golden`
+// case below still asserts every byte it asserted before.
+const STAMPED = /^(- \*\*[GS]\d+\.\d+\*\*.*) \{created:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}), updated:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4})\}$/gm
+function unstamp(text) {
+  let stamped = 0
+  const plain = text.replace(STAMPED, (_, line, created, updated) => {
+    stamped++
+    assert.equal(created, updated, "created and updated of a new rule must be equal")
+    return line
+  })
+  assert.equal(stamped, 1, `expected exactly one stamped rule line, found ${stamped}`)
+  return plain
+}
 function prrd(...args) {
   return spawnSync(NODE, [BIN, "--design-dir", DD, ...args], {
     encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1", NODE_PATH: path.join(ROOT, "node_modules") },
@@ -57,6 +71,7 @@ for (const [label, argv, after] of CASES) {
   test(`${label} with --user is written`, () => {
     const r = prrd(...argv, "--user")
     assert.equal(r.status, 0, r.stdout + r.stderr)
-    assert.equal(read(), after)
+    // Only `add` stamps a block; an edit writes exactly the bytes it was given.
+    assert.equal(argv[0] === "add" ? unstamp(read()) : read(), after)
   })
 }

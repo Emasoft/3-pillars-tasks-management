@@ -125,6 +125,7 @@ __export(kinds_exports, {
   PRRD_META_DATE_KEYS: () => PRRD_META_DATE_KEYS,
   PRRD_META_KEY_PAIR_RE: () => PRRD_META_KEY_PAIR_RE,
   PRRD_META_KEY_RE: () => PRRD_META_KEY_RE,
+  PRRD_META_SOURCE_KEY: () => PRRD_META_SOURCE_KEY,
   PRRD_META_TAIL_RE: () => PRRD_META_TAIL_RE,
   PRRD_META_TRAILING_GROUP_RE: () => PRRD_META_TRAILING_GROUP_RE,
   PRRD_META_VALUE_RE: () => PRRD_META_VALUE_RE,
@@ -188,7 +189,7 @@ function scopeOfDesignDir(designDir2, env = process.env, home) {
   }
   return "project";
 }
-var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_RULE_DASH, PRRD_META_KEY, PRRD_META_VALUE, PRRD_META_ENTRY, PRRD_META_KEY_RE, PRRD_META_VALUE_RE, PRRD_META_TAIL_RE, PRRD_META_TRAILING_GROUP_RE, PRRD_META_KEY_PAIR_RE, PRRD_META_BOOLEAN_KEYS, PRRD_META_DATE_KEYS, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_KIND, PILLAR_KINDS, DESIGN_DIRNAME;
+var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_RULE_DASH, PRRD_META_KEY, PRRD_META_VALUE, PRRD_META_ENTRY, PRRD_META_KEY_RE, PRRD_META_VALUE_RE, PRRD_META_TAIL_RE, PRRD_META_TRAILING_GROUP_RE, PRRD_META_KEY_PAIR_RE, PRRD_META_BOOLEAN_KEYS, PRRD_META_DATE_KEYS, PRRD_META_SOURCE_KEY, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_KIND, PILLAR_KINDS, DESIGN_DIRNAME;
 var init_kinds = __esm({
   "src/lib/pillar/kinds.ts"() {
     init_corpus_identity();
@@ -247,6 +248,7 @@ var init_kinds = __esm({
     PRRD_META_KEY_PAIR_RE = new RegExp(`(?:^|[\\s,])${PRRD_META_KEY}:`);
     PRRD_META_BOOLEAN_KEYS = ["converted-to-trdd", "need-specs", "specs-written", "implemented"];
     PRRD_META_DATE_KEYS = ["created", "updated"];
+    PRRD_META_SOURCE_KEY = "source-draft";
     PRRD_DOCUMENT_NAME = "PRRD.md";
     PRRD_TIER_HEADING = {
       golden: "## \u{1F947} GOLDEN \u2014 set by the USER (immutable to any agent)",
@@ -4474,7 +4476,7 @@ function setMetaKey(line, key, value) {
   }
   const leading = /^[ \t]+/.exec(m[0])[0];
   const trailing = m[0].slice(m[0].lastIndexOf("}") + 1);
-  return `${line.slice(0, m.index)}${leading}{${entries.map((entry) => `${entry.key}:${entry.value}`).join(", ")}}${trailing}`;
+  return `${line.slice(0, m.index)}${leading}${formatMetaBlock(entries)}${trailing}`;
 }
 function ruleData(line) {
   const m = PRRD_DECLARATION_RE.exec(line);
@@ -4485,6 +4487,28 @@ function ruleData(line) {
   const meta = {};
   for (const { key, value } of splitMeta(line)?.entries ?? []) meta[key] = value;
   return { tier: m[1] === "G" ? "golden" : "silver", number, version, text, meta };
+}
+function parseMetaArg(raw) {
+  const colon = raw.indexOf(":");
+  if (colon < 0) throw new MetaSetError(`--meta ${JSON.stringify(raw)} has no colon \u2014 it is <key:value>`);
+  const key = raw.slice(0, colon);
+  const value = raw.slice(colon + 1);
+  if (!PRRD_META_KEY_RE.test(key)) {
+    throw new MetaSetError(`--meta key ${JSON.stringify(key)} is outside the grammar: lowercase letters, digits and hyphens, starting with a letter`);
+  }
+  if (!PRRD_META_VALUE_RE.test(value)) {
+    throw new MetaSetError(`--meta value ${JSON.stringify(value)} is outside the grammar: one or more characters that are not whitespace, comma or brace`);
+  }
+  return { key, value };
+}
+function newRuleMeta(typed, now) {
+  const entries = [...typed];
+  if (!entries.some((e) => e.key === "created")) entries.push({ key: "created", value: now });
+  if (!entries.some((e) => e.key === "updated")) entries.push({ key: "updated", value: now });
+  return entries;
+}
+function formatMetaBlock(entries) {
+  return `{${entries.map((e) => `${e.key}:${e.value}`).join(", ")}}`;
 }
 var MetaSetError;
 var init_prrd_meta = __esm({
@@ -9862,10 +9886,12 @@ function takeSwitch(list, name) {
 function takeFlag(list, name) {
   const end = optionsEnd(list);
   const at2 = [];
-  for (let i2 = 0; i2 < end; i2++) if (list[i2] === name || list[i2].startsWith(`${name}=`)) at2.push(i2);
+  for (let i = 0; i < end; i++) if (list[i] === name || list[i].startsWith(`${name}=`)) at2.push(i);
   if (at2.length === 0) return [void 0, list];
   if (at2.length > 1) throw new UsageError(`${name} given twice`);
-  const i = at2[0];
+  return takeFlagAt(list, name, at2[0]);
+}
+function takeFlagAt(list, name, i) {
   if (list[i] !== name) {
     const inline = list[i].slice(name.length + 1);
     if (inline === "") throw new UsageError(`${name} needs a value`);
@@ -9874,6 +9900,19 @@ function takeFlag(list, name) {
   const value = list[i + 1];
   if (value === void 0 || value === "--") throw new UsageError(`${name} needs a value`);
   return [value, [...list.slice(0, i), ...list.slice(i + 2)]];
+}
+function takeRepeatedFlag(list, name) {
+  const values = [];
+  let rest2 = list;
+  for (; ; ) {
+    const end = optionsEnd(rest2);
+    let i = 0;
+    while (i < end && rest2[i] !== name && !rest2[i].startsWith(`${name}=`)) i++;
+    if (i >= end) return [values, rest2];
+    const [value, after] = takeFlagAt(rest2, name, i);
+    values.push(value);
+    rest2 = after;
+  }
 }
 function noPrrdHint(missing, rule) {
   const scope = rule === "local-scope" || rule === "local-walk-up" ? "local" : "project";
@@ -9924,6 +9963,9 @@ async function runPillarCli(kind, argv2) {
     const jsonSwitch2 = takeSwitch(rest2, "--json");
     const json2 = jsonSwitch2[0];
     rest2 = jsonSwitch2[1];
+    const metaTaken = takeRepeatedFlag(rest2, "--meta");
+    const metaArgs = metaTaken[0];
+    rest2 = metaTaken[1];
     const found2 = designDirVal2 ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot();
     const designDir2 = path17.resolve(designDirVal2 ?? found2.designDir);
     if (found2.rule === "walk-up") {
@@ -9957,6 +9999,18 @@ async function runPillarCli(kind, argv2) {
       throw new UsageError(`${present.join("/")} apply only to \`edit\` (got them on \`${cmd2}\`)`);
     }
     if (noBump && cmd2 !== "set") throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd2}\`)`);
+    if (metaArgs.length > 0 && cmd2 !== "add") throw new UsageError(`--meta applies only to \`add\` (got it on \`${cmd2}\`)`);
+    const typedMeta = [];
+    try {
+      for (const raw of metaArgs) {
+        const entry = parseMetaArg(raw);
+        if (typedMeta.some((e) => e.key === entry.key)) throw new MetaSetError(`--meta key ${JSON.stringify(entry.key)} given twice`);
+        typedMeta.push(entry);
+      }
+    } catch (e) {
+      if (e instanceof MetaSetError) throw new UsageError(e.message);
+      throw e;
+    }
     if (json2) {
       if (kind.name !== "prrd") throw new UsageError(`--json applies only to prrdgrep (got it on ${tool})`);
       if (porcelain2) throw new UsageError("--json and --porcelain are two output formats of list and show: give one");
@@ -10105,6 +10159,8 @@ async function runPillarCli(kind, argv2) {
         let newId = "";
         let newLine = "";
         let newLineNo = 0;
+        const block = formatMetaBlock(newRuleMeta(typedMeta, isoLocalNow()));
+        const sourceValue = typedMeta.find((e) => e.key === PRRD_META_SOURCE_KEY)?.value;
         const result = await insertLines(
           docPath,
           // Planned on the bytes read INSIDE the lock, so the number and the place cannot go stale.
@@ -10115,12 +10171,31 @@ async function runPillarCli(kind, argv2) {
               if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split(".")[0]));
             }
             newId = `${tier === "golden" ? "G" : "S"}${maxNumber + 1}.1`;
-            newLine = `- **${newId}** ${PRRD_RULE_DASH} ${text}`;
+            const bare = `- **${newId}** ${PRRD_RULE_DASH} ${text}`;
+            if (splitMeta(bare) !== null || metaViolations(bare).length > 0) {
+              throw new UsageError(
+                `the rule text ends with a brace group that reads as a metadata block \u2014 the block of a new rule is appended after the text, so that group would become wording. Pass metadata entries with \`--meta <key:value>\` and end the text with something else`
+              );
+            }
+            newLine = `${bare} ${block}`;
+            if (sourceValue !== void 0) {
+              const newText = ruleData(newLine).text;
+              for (let i = 0; i < lines.length; i++) {
+                const existing = declarationRe.exec(lines[i]);
+                if (!existing) continue;
+                const data = ruleData(lines[i]);
+                if (data.meta[PRRD_META_SOURCE_KEY] === sourceValue && data.text === newText) {
+                  throw new GuardedEditError(
+                    `rule ${idFromMatch(existing)} (line ${i + 1}) already has this text and ${PRRD_META_SOURCE_KEY}:${sourceValue} \u2014 nothing was added`
+                  );
+                }
+              }
+            }
             const fenced = fencedLineMask(lines);
             const blankBefore = (at2) => at2 > 0 && lines[at2 - 1].trim() !== "" ? [""] : [];
-            const place = (index, block) => {
-              newLineNo = index + block.indexOf(newLine) + 1;
-              return { index, lines: block };
+            const place = (index, block2) => {
+              newLineNo = index + block2.indexOf(newLine) + 1;
+              return { index, lines: block2 };
             };
             const findHeading = (re) => lines.findIndex((_, i) => isTierHeading(lines, fenced, i, re));
             const headingIdx = findHeading(wanted);
@@ -10154,8 +10229,12 @@ async function runPillarCli(kind, argv2) {
             }))
           }
         );
-        console.log(C2.g(`added ${C2.b(newId)} to the ${tier.toUpperCase()} section of ${path17.relative(root, result.path) || path17.basename(result.path)} (line ${newLineNo})`));
-        console.log(C2.d(`  ${newLine}`));
+        if (porcelain2) {
+          console.log(porcelainLine({ id: newId, zone: kind.zones[0], filePath: result.path, line: newLineNo }));
+        } else {
+          console.log(C2.g(`added ${C2.b(newId)} to the ${tier.toUpperCase()} section of ${path17.relative(root, result.path) || path17.basename(result.path)} (line ${newLineNo})`));
+          console.log(C2.d(`  ${newLine}`));
+        }
         return process.exit(0);
       }
       // ---- SET one entry of a rule's metadata block (TRDD-4JWNJQEE). PRRD only: a clause of a spec has no block.
@@ -10461,7 +10540,7 @@ ${kind.name === "prrd" ? `
       (refused when that parent is absent). Prints the project-id it derived from the
       folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
-  ${C2.c(`${t} add golden|silver "<text>" [--user]`)}
+  ${C2.c(`${t} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
       CREATE a new rule \u2014 the only way to add one (edit changes ONE existing line and
       refuses a --expect/--replace carrying a line break). Number = max+1 over BOTH
       tiers (numbers are never reused), version .1, placed at the end of the tier's
@@ -10469,6 +10548,24 @@ ${kind.name === "prrd" ? `
       heading is created. GOLDEN is USER-only: add golden needs --user, and so does
       every edit, promote (S->G) or demote (G->S) that touches a golden rule. To CHANGE
       a rule, edit it and bump its version (S9.1 -> S9.2); never fold a new rule into it.
+      --meta <key:value> (repeatable) writes one entry of the metadata block in the same
+      write; it splits at the FIRST colon, so a value may hold colons (a date); a key or
+      value outside the block grammar, a key given twice and a bad value of a known key
+      (true/false, a real date) are refused with exit 2 and nothing written. The block is
+      the entries in the order typed, then created, then updated, both set to the local
+      time of the call (one clock read); a created or updated given with --meta is kept
+      where typed and not stamped again. After the end marker --meta is rule text. A text
+      that itself ends with a {key:value} block, well-formed or malformed, is refused (exit
+      2): pass the entries with --meta. A text that ends with another brace group such as
+      {x} is wording and lands.
+      When --meta gives source-draft:<id>, add refuses (exit 2, nothing on stdout, nothing
+      written) a rule of EITHER tier that has the same source-draft value and the same text
+      (the wording without id, dash or block); stderr names the existing id and its line. The
+      check runs inside the document lock, so two sessions adding the same rule end with one
+      rule. Without source-draft the same text may be added twice.
+      --porcelain: stdout is exactly ONE line, the row of the new rule as list --porcelain
+      prints it (path \xB7 id \xB7 line \xB7 zone, TAB-separated, nothing else); without it add prints
+      two human lines. --json is refused on add.
   ${C2.c(`${t} set <id> <key> <value> [--no-bump] [--user]`)}
       Set ONE entry of the rule's metadata block, the {key:value, key:value} at the end of its line
       (created, updated, implemented, converted-to-trdd, need-specs, specs-written, any other

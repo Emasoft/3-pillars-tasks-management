@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -598,4 +598,267 @@ test('list --json and show --json on a language-fenced PRRD print nothing on std
   const show = prrd('show', 'S2.1', '--json')
   assert.equal(show.status, 2, show.stdout + show.stderr)
   assert.equal(show.stdout, '')
+})
+
+// TRDD-4JWNJQEE increment D: `add` takes a repeatable --meta <key:value>, stamps {created, updated} from ONE clock read, refuses a text
+// that ends with a block, refuses a second add of the same text and source-draft inside its lock, and prints one machine line with
+// --porcelain. BASE has S3.1 on line 17 as its last rule and its SILVER section runs to the end of the file, so the first rule `add`
+// writes is S4.1 on line 18.
+const isoMs = (s) => Date.parse(s.replace(/([+-]\d{2})(\d{2})$/, '$1:$2'))
+const NEW_TAIL = new RegExp(` \\{created:(${ISO}), updated:(${ISO})\\}$`)
+const addSilver = (text, ...flags) => prrd('add', 'silver', text, ...flags)
+const addRefused = (r, message) => {
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.equal(r.stdout, '')
+  assert.match(r.stderr, message)
+}
+
+test('add --meta writes the entries in typed order, then created and updated equal to each other and within the time of the call', () => {
+  put(BASE)
+  const before = Date.now()
+  const r = addSilver('new rule', '--meta', 'a:b', '--meta', 'source-draft:D1')
+  const after = Date.now()
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const line = lineAt(read(), 'S4.1')
+  const m = new RegExp(`^- \\*\\*S4\\.1\\*\\* — new rule \\{a:b, source-draft:D1, created:(${ISO}), updated:(${ISO})\\}$`).exec(line)
+  assert.ok(m, line)
+  assert.equal(m[1], m[2])
+  // The stamp has one-second resolution, so the window is the call's own time widened by a second on each side.
+  assert.ok(isoMs(m[1]) >= before - 1000 && isoMs(m[1]) <= after + 1000, `${m[1]} outside [${before}, ${after}]`)
+  assert.equal(read(), `${BASE}${line}\n`)
+  assertLintClean()
+})
+
+test('add with no --meta writes the block {created:T, updated:T} and nothing else', () => {
+  put(BASE)
+  const r = addSilver('plain rule')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const line = lineAt(read(), 'S4.1')
+  const m = NEW_TAIL.exec(line)
+  assert.ok(m, line)
+  assert.equal(m[1], m[2])
+  assert.equal(line, `- **S4.1** — plain rule {created:${m[1]}, updated:${m[2]}}`)
+  assertLintClean()
+})
+
+test('a created given by --meta is kept where it was typed and is not stamped again; updated is still stamped', () => {
+  put(BASE)
+  const r = addSilver('dated rule', '--meta', 'x:1', '--meta', 'created:2020-01-02T03:04:05+0100')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const line = lineAt(read(), 'S4.1')
+  assert.match(line, new RegExp(`^- \\*\\*S4\\.1\\*\\* — dated rule \\{x:1, created:2020-01-02T03:04:05\\+0100, updated:${ISO}\\}$`))
+  assertLintClean()
+})
+
+test('an updated given by --meta is kept where it was typed and is not stamped again; created is still stamped', () => {
+  put(BASE)
+  const r = addSilver('dated rule', '--meta', 'updated:2020-01-02T03:04:05+0100')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const line = lineAt(read(), 'S4.1')
+  assert.match(line, new RegExp(`^- \\*\\*S4\\.1\\*\\* — dated rule \\{updated:2020-01-02T03:04:05\\+0100, created:${ISO}\\}$`))
+  assertLintClean()
+})
+
+test('a --meta value with colons (an ISO date) splits at the first colon: the key stays whole, the value keeps every colon', () => {
+  put(BASE)
+  const r = addSilver('colon rule', '--meta', 'when:2026-11-18T01:02:03+0100')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(lineAt(read(), 'S4.1'), /^- \*\*S4\.1\*\* — colon rule \{when:2026-11-18T01:02:03\+0100, created:/)
+  assert.equal(jsonOk('show', 'S4.1').records[0].meta.when, '2026-11-18T01:02:03+0100')
+})
+
+test('--meta=<key:value> is the same flag as --meta <key:value>', () => {
+  put(BASE)
+  const r = addSilver('equals rule', '--meta=a:b')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(lineAt(read(), 'S4.1'), /^- \*\*S4\.1\*\* — equals rule \{a:b, created:/)
+})
+
+for (const [label, flags, message] of [
+  ['a --meta with no colon', ['--meta', 'nocolon'], /has no colon/],
+  ['a --meta with an uppercase key', ['--meta', 'Bad:x'], /key "Bad" is outside the grammar/],
+  ['a --meta with an empty key', ['--meta', ':x'], /key "" is outside the grammar/],
+  ['a --meta with an empty value', ['--meta', 'k:'], /value "" is outside the grammar/],
+  ['a --meta value with a space', ['--meta', 'k:a b'], /value "a b" is outside the grammar/],
+  ['a --meta value with a comma', ['--meta', 'k:a,b'], /value "a,b" is outside the grammar/],
+  ['the same key given twice', ['--meta', 'a:1', '--meta', 'a:2'], /key "a" given twice/],
+  ['a known boolean key with a bad value (the gate)', ['--meta', 'implemented:maybe'], /"implemented" takes true or false, got "maybe"/],
+  ['a known date key with a bad value (the gate)', ['--meta', 'created:yesterday'], /"created" takes YYYY-MM-DDTHH:MM:SS\+HHMM/],
+  ['a --meta with no value', ['--meta'], /--meta needs a value/],
+]) {
+  test(`add with ${label} is refused with exit 2, stdout empty, file byte-identical`, () => {
+    put(BASE)
+    addRefused(addSilver('refused rule', ...flags), message)
+    assert.equal(read(), BASE)
+  })
+}
+
+for (const [label, args] of [
+  ['list', ['list', '--meta', 'a:b']],
+  ['show', ['show', 'S2.1', '--meta', 'a:b']],
+  ['set', ['set', 'S2.1', 'k', 'v', '--meta', 'a:b']],
+  ['edit', ['edit', 'S2.1', '--expect', 'silver two', '--replace', 'x', '--meta', 'a:b']],
+]) {
+  test(`--meta on ${label} is refused with exit 2 and a line that names it, file byte-identical`, () => {
+    put(BASE)
+    addRefused(prrd(...args), new RegExp(`--meta applies only to \`add\` \\(got it on \`${label}\`\\)`))
+    assert.equal(read(), BASE)
+  })
+}
+
+test('--meta after the -- end marker is rule text, not an option', () => {
+  put(BASE)
+  const r = prrd('add', 'silver', '--', 'text', '--meta', 'a:b')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(lineAt(read(), 'S4.1'), /^- \*\*S4\.1\*\* — text --meta a:b \{created:/)
+})
+
+test('a rule text that ends with a well-formed block is refused with exit 2, the message names --meta, file byte-identical', () => {
+  put(BASE)
+  addRefused(addSilver('rule {a:b}'), /--meta/)
+  assert.equal(read(), BASE)
+})
+
+test('a rule text that ends with a malformed block is refused with exit 2, the message names --meta, file byte-identical', () => {
+  put(BASE)
+  addRefused(addSilver('rule {a: b}'), /--meta/)
+  assert.equal(read(), BASE)
+})
+
+test('a rule text that ends with {x} lands with {x} in its wording, and show --json gives the wording whole', () => {
+  put(BASE)
+  const r = addSilver('rule {x}')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(lineAt(read(), 'S4.1'), /^- \*\*S4\.1\*\* — rule \{x\} \{created:/)
+  assert.equal(jsonOk('show', 'S4.1').records[0].text, 'rule {x}')
+  assertLintClean()
+})
+
+const SOURCE = ['--meta', 'source-draft:D1']
+
+test('a second add of the same text and the same source entry exits 2, stdout empty, stderr names the existing id and line, file byte-identical', () => {
+  put(BASE)
+  assert.equal(addSilver('same rule', ...SOURCE).status, 0)
+  const once = read()
+  addRefused(addSilver('same rule', ...SOURCE), /rule S4\.1 \(line 18\) already has this text and source-draft:D1/)
+  assert.equal(read(), once)
+})
+
+test('the same text with ANOTHER source entry lands as a new rule', () => {
+  put(BASE)
+  assert.equal(addSilver('same rule', ...SOURCE).status, 0)
+  const r = addSilver('same rule', '--meta', 'source-draft:D2')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(lineAt(read(), 'S5.1'), /^- \*\*S5\.1\*\* — same rule \{source-draft:D2, created:/)
+  assertLintClean()
+})
+
+test('another text with the same source entry lands as a new rule', () => {
+  put(BASE)
+  assert.equal(addSilver('first rule', ...SOURCE).status, 0)
+  const r = addSilver('second rule', ...SOURCE)
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(lineAt(read(), 'S5.1'), /^- \*\*S5\.1\*\* — second rule \{source-draft:D1, created:/)
+  assertLintClean()
+})
+
+test('the same text and source entry in the OTHER tier is refused, naming the rule of the first tier', () => {
+  put(BASE)
+  assert.equal(addSilver('same rule', ...SOURCE).status, 0)
+  const once = read()
+  addRefused(prrd('add', 'golden', '--user', 'same rule', ...SOURCE), /rule S4\.1 \(line 18\) already has this text and source-draft:D1/)
+  assert.equal(read(), once)
+})
+
+test('without a source entry the same text lands twice: the guard does not apply', () => {
+  put(BASE)
+  assert.equal(addSilver('same rule').status, 0)
+  const r = addSilver('same rule')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(lineAt(read(), 'S5.1'), /^- \*\*S5\.1\*\* — same rule \{created:/)
+  assertLintClean()
+})
+
+test('8 add processes started together with the same text and source entry end with exactly one exit 0, one rule in the file, lint clean', async () => {
+  // WHY concurrent and not a sequential double add: a sequential second add would also be refused by a check made BEFORE the lock.
+  // Only a check made on the lines read INSIDE the lock sees the rule a peer wrote while this process waited for it.
+  put(BASE)
+  const one = () => new Promise((resolve) => {
+    const child = spawn(NODE, [BIN, '--design-dir', DD, 'add', 'silver', 'raced rule', ...SOURCE], {
+      env: { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') },
+    })
+    let stdout = '', stderr = ''
+    child.stdout.on('data', (d) => { stdout += d })
+    child.stderr.on('data', (d) => { stderr += d })
+    child.on('close', (status) => resolve({ status, stdout, stderr }))
+  })
+  const results = await Promise.all(Array.from({ length: 8 }, one))
+  const statuses = results.map((x) => x.status).sort()
+  assert.deepEqual(statuses, [0, 2, 2, 2, 2, 2, 2, 2], JSON.stringify(results))
+  for (const loser of results.filter((x) => x.status === 2)) {
+    assert.equal(loser.stdout, '')
+    assert.match(loser.stderr, /already has this text and source-draft:D1/)
+  }
+  assert.equal(read().split('\n').filter((l) => l.includes('raced rule')).length, 1)
+  assertLintClean()
+})
+
+test('add --porcelain prints exactly one line, the row list --porcelain prints for that rule, and nothing on stderr', () => {
+  put(BASE)
+  const r = addSilver('machine rule', '--porcelain')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(r.stderr, '')
+  assert.equal(r.stdout, `${PRRD()}\tS4.1\t18\t\n`)
+  const listed = prrd('list', '--porcelain').stdout.split('\n').find((l) => l.split('\t')[1] === 'S4.1')
+  assert.equal(r.stdout, `${listed}\n`)
+})
+
+test('add --json is refused with exit 2 and a line that names it, file byte-identical', () => {
+  put(BASE)
+  addRefused(addSilver('json rule', '--json'), /--json applies only to `list` and `show` \(got it on `add`\)/)
+  assert.equal(read(), BASE)
+})
+
+test('show <new id> --json after add --meta: meta holds the typed entries and the two dates in order, text is the wording alone', () => {
+  put(BASE)
+  assert.equal(addSilver('new rule', '--meta', 'a:b', '--meta', 'source-draft:D1').status, 0)
+  const [record] = jsonOk('show', 'S4.1').records
+  assert.equal(record.text, 'new rule')
+  assert.deepEqual(Object.keys(record.meta), ['a', 'source-draft', 'created', 'updated'])
+  assert.equal(record.meta.a, 'b')
+  assert.equal(record.meta['source-draft'], 'D1')
+  assert.match(record.meta.created, new RegExp(`^${ISO}$`))
+  assert.equal(record.meta.created, record.meta.updated)
+})
+
+test('add --meta created: with a well-shaped date that is not on the calendar is refused with exit 2 by the gate, stdout empty, file byte-identical', () => {
+  put(BASE)
+  addRefused(addSilver('refused rule', '--meta', 'created:2026-02-30T10:00:00+0100'), /"created" names a day that does not exist: "2026-02-30T10:00:00\+0100"/)
+  assert.equal(read(), BASE)
+})
+
+test('with a clock that moves 1.1 s on every new Date(), add still stamps created and updated equal: the clock is read once', () => {
+  // WHY a preload that steps the clock: created and updated have one-second resolution, so two back-to-back reads of a real clock are
+  // equal and a second read for `updated` would pass every equality test. Under this preload every `new Date()` with no argument is
+  // 1.1 s later than the one before, so a second read gives a different second and the equality fails. Date.now() stays real.
+  const preload = path.join(T, 'step-date.cjs')
+  fs.writeFileSync(preload, [
+    'const RealDate = Date',
+    'let calls = 0',
+    'class StepDate extends RealDate {',
+    '  constructor(...args) { if (args.length === 0) { super(RealDate.now() + calls++ * 1100) } else { super(...args) } }',
+    '}',
+    'globalThis.Date = StepDate',
+  ].join('\n'))
+  const env = { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules'), NODE_OPTIONS: `--require ${preload}` }
+  // Control: the preload really steps the clock, so a passing run below is not a run with a frozen clock.
+  const probe = spawnSync(NODE, ['-e', 'const a = new Date(); const b = new Date(); console.log(b.getTime() - a.getTime())'], { encoding: 'utf8', env })
+  assert.equal(probe.status, 0, probe.stdout + probe.stderr)
+  assert.ok(Number(probe.stdout) >= 1100, `the preload does not step the clock: ${probe.stdout}`)
+  put(BASE)
+  const r = spawnSync(NODE, [BIN, '--design-dir', DD, 'add', 'silver', 'stepped rule'], { encoding: 'utf8', env })
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const m = NEW_TAIL.exec(lineAt(read(), 'S4.1'))
+  assert.ok(m, lineAt(read(), 'S4.1'))
+  assert.equal(m[1], m[2])
 })

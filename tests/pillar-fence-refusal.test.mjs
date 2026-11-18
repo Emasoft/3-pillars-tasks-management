@@ -81,7 +81,8 @@ test("prrdgrep add refuses a language-fenced PRRD: exit 2, stderr names it, byte
   fs.writeFileSync(prrd, `---\nprrd-version: "0.1"\n---\n${PRRD_BODY}`)
   const ok = run("prrdgrep", ["add", "silver", "a new rule"])
   assert.equal(ok.status, 0, ok.stdout + ok.stderr)
-  assert.match(fs.readFileSync(prrd, "utf8"), /^- \*\*S3\.1\*\* — a new rule$/m)
+  // The new rule ends with the stamped block (TRDD-4JWNJQEE increment D, D5): created and updated in the ISO shape, equal (the backreference).
+  assert.match(fs.readFileSync(prrd, "utf8"), /^- \*\*S3\.1\*\* — a new rule \{created:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}), updated:\1\}$/m)
 })
 
 test("edit cannot CREATE a language fence: prrdgrep and specgrep edit turning line 1 into ---js are BLOCKED, bytes unchanged", () => {

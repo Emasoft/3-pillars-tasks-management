@@ -46,6 +46,21 @@ function assertLintClean(designDir, o) {
   }
 }
 
+// TRDD-4JWNJQEE increment D (D5): `add` ends every new rule line with a block {created:T, updated:T}. The helper checks the stamp (exactly
+// `expected` stamped lines, both dates in the ISO shape, created equal to updated) and returns the file with the stamps cut, so the tests
+// below still assert every byte they asserted before.
+const STAMPED = /^(- \*\*[GS]\d+\.\d+\*\*.*) \{created:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}), updated:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4})\}$/gm
+function unstamp(text, expected) {
+  let stamped = 0
+  const plain = text.replace(STAMPED, (_, line, created, updated) => {
+    stamped++
+    assert.equal(created, updated, 'created and updated of a new rule must be equal')
+    return line
+  })
+  assert.equal(stamped, expected, `expected ${expected} stamped rule line(s), found ${stamped}`)
+  return plain
+}
+
 beforeEach(() => {
   assert.ok(NODE, 'no Node 22-26 found: this test must not be skipped')
   T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'prrd-init-')))
@@ -125,10 +140,10 @@ test('project init passes lint and validate, env detects the corpus, and add sil
   const a = prrd(['add', 'silver', 'x'])
   assert.equal(a.status, 0, out(a))
   assert.match(a.stdout, /added S1\.1 to the SILVER section/)
-  assert.ok(fs.readFileSync(prrdPath(dd), 'utf8').endsWith(`${SILVER_H}\n\n- **S1.1** — x\n\n---\n`))
+  assert.ok(unstamp(fs.readFileSync(prrdPath(dd), 'utf8'), 1).endsWith(`${SILVER_H}\n\n- **S1.1** — x\n\n---\n`))
   const g = prrd(['add', 'golden', 'y', '--user'])
   assert.equal(g.status, 0, out(g))
-  assert.ok(fs.readFileSync(prrdPath(dd), 'utf8').includes(`${GOLDEN_H}\n\n- **G2.1** — y\n\n---\n`))
+  assert.ok(unstamp(fs.readFileSync(prrdPath(dd), 'utf8'), 2).includes(`${GOLDEN_H}\n\n- **G2.1** — y\n\n---\n`))
   assertLintClean(dd)
 })
 
@@ -277,7 +292,7 @@ test('add skips a fenced heading and a fenced ---, but numbers past a fenced dec
   assert.equal(a.status, 0, out(a))
   assert.match(a.stdout, /added S10\.1/)
   const after = fs.readFileSync(p, 'utf8')
-  assert.ok(after.endsWith(`${SILVER_H}\n\n- **S10.1** — real\n\n---\n`), JSON.stringify(after.slice(-160)))
+  assert.ok(unstamp(after, 1).endsWith(`${SILVER_H}\n\n- **S10.1** — real\n\n---\n`), JSON.stringify(after.slice(-160)))
   assert.ok(after.includes(`\`\`\`markdown\n${SILVER_H}\n\n- **S9.1** — example\n\n---\n\`\`\``), 'the fence was edited')
 })
 
@@ -292,7 +307,7 @@ test('add ends the section at the real ---, not at a --- or ## inside a fence wi
   fs.writeFileSync(p, doc)
   const a = prrd(['add', 'silver', 'two'])
   assert.equal(a.status, 0, out(a))
-  assert.ok(fs.readFileSync(p, 'utf8').endsWith('~~~\n---\n## Notes\n~~~\n\n- **S2.1** — two\n\n---\n'), fs.readFileSync(p, 'utf8'))
+  assert.ok(unstamp(fs.readFileSync(p, 'utf8'), 1).endsWith('~~~\n---\n## Notes\n~~~\n\n- **S2.1** — two\n\n---\n'), fs.readFileSync(p, 'utf8'))
 })
 
 test('init from inside .claude/local is refused (exit 2) and nests nothing', () => {
