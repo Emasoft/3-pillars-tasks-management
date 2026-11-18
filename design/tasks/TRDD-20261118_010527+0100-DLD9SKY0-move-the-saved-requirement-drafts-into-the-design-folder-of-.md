@@ -4,7 +4,7 @@ title: Move the saved requirement drafts into the design folder of their project
 column: blocked
 status: tasked
 created: 2026-11-18T01:05:27+0100
-updated: 2026-11-18T10:13:58+0100
+updated: 2026-11-18T10:22:04+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -22,6 +22,7 @@ derived: true
 derived-kind: eht
 blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-4CMN5E0B-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
 blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|superseded)$
+implementation-commits: [e623d97]
 ---
 
 # Move the saved requirement drafts into the design folder of their project
@@ -30,7 +31,7 @@ blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|supers
 
 Derived card of TRDD-N1WOZXB3 (step 7 of its plan). It has no derived cards of its own: further work found here becomes a sibling card under TRDD-N1WOZXB3.
 
-Nothing is done yet. It waits for step 2 (the mod saves to the design folder of the project).
+THE MOVER IS BUILT AND COMMITTED (e623d97, 2026-11-18) and was NOT RUN on the real folder: `skills/mods-requirements-drafts-list/scripts/move_old_drafts.py`, plan only by default, `--apply` to move, with 15 tests; the commit message holds what the main session checked (one guard, the read-back compare after the write, has no test). NEXT ACTION, both parts wait for the USER: switch off the mod that still writes to the old folder (the installed mods-expert-developer plugin), then say the word for the run; the main session then runs the plan (no `--apply`) and shows the table before anything moves. Open for the USER: a draft whose recorded root no longer exists (a deleted worktree) stays in the old folder and is reported; the frontmatter is moved unchanged. The column of this card says `blocked` by step 2, whose folder rule is committed (9827711); it is corrected with the next move of this card.
 
 ## Task
 
