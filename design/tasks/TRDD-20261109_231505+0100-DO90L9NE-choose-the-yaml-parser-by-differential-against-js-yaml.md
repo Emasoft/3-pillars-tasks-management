@@ -4,7 +4,7 @@ title: Choose the YAML parser by differential against js-yaml
 column: dev
 status: tasked
 created: 2026-11-09T23:15:05+0100
-updated: 2026-11-18T20:37:05+0100
+updated: 2026-11-18T20:50:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -70,3 +70,4 @@ Worker report `reports_dev/sonnet-worker/20261118_202314+0100-DO90L9NE-stage2.md
 ## Stage 3 result and decision (2026-11-18)
 
 Worker report `reports_dev/sonnet-worker/20261118_202951+0100-DO90L9NE-stage3.md`, read whole by the main session. All four binaries of stage 2 over the 2000 mutation files, inputs and binaries hashed before and after (unchanged): saphyr-parser =0.3.3 159 divergent, yaml-rust2 =0.13.0 159 divergent (the same 159 files, compared file by file), subset r0 and r1 962 each; 0 crashes, 0 panics (depth 70 included), and every divergence of every candidate is "js-yaml has data, the probe refuses" (0 wrong accepts, 0 value differences). The 159 are tab after `:` (84), tab indentation (60) and a comment glued to a double-quoted scalar (15, the variant `double-quoted-hash-glued`; its `"x"#c` shape inferred from the variant name and the scanner message). The subset parser's mutation count mostly measures its subset, not the mutations: the synthetic cards use flow maps and other constructs outside it (116 of 140 unmutated controls refused). DECISION (rule C6, applied by the main session): gate 1, 0 divergences on the real set, is passed by saphyr-parser and yaml-rust2 and failed by the subset parser (11 on its first run); gate 2, fewest mutation divergences, is a tie at 159; the tie goes to saphyr-parser 0.3.3 with our resolvers and duplicate-key check (the shared `fm` layer fed by its events). Also for saphyr: on the worker's own 70 extra cases yaml-rust2 refuses `[x: [1, 2]]` and saphyr does not. Known limit of the winner, to handle in the parse layer (own TRDD): it refuses a tab after `:`, tab indentation and `"x"#c`, which trddgrep accepts; 0 real cards hold them. saphyr-parser 0.3.4 exists and was not measured; the pin is `=0.3.3`. Rejected: yaml-rust2 0.13.0 (tie, lost on the C6 tie rule), the hand subset parser (failed gate 1). The EHT TRDD-OUUP1GD8 records this in the crate design doc when the crate exists.
+The parse-layer limit named above as its own TRDD is TRDD-2Y21BOFM (minted 2026-11-18).
