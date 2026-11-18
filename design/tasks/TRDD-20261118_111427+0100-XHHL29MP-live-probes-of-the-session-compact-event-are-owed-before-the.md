@@ -4,7 +4,7 @@ title: Live probes of the session.compact event are owed before the handoffs mod
 column: dev
 status: tasked
 created: 2026-11-18T11:14:27+0100
-updated: 2026-11-18T12:09:32+0100
+updated: 2026-11-18T12:54:41+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -55,3 +55,7 @@ ADDED after the automatic probes (2026-11-18), each seen or read by the main ses
 
 - 2026-11-18T11:14:27+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T11:23:24+0100 — column → dev by main-agent@3-pillars-tasks-management. Probes 1 to 4 were dispatched to the mods-expert-developer agent on 2026-11-18.
+
+## Probes owed after increment 2 of TRDD-0AL0B4Z0
+
+ADDED 2026-11-18 from the report of the builder of TRDD-0AL0B4Z0 increment 2 (`reports_dev/mods-expert-developer-agent/20261118_123359+0100-0AL0B4Z0-handoffs-inc2.md`, read whole by the main session). The wiring rests on three things that no live run has shown, and each needs a probe here before the mod is loaded for real: (a) that `next(e)` resolves to a skip when something further down the chain refuses the compaction (two mods in one chain, or a classic PreCompact hook that blocks); it is read in the generated types only, and the rule "one handoff file per pending compaction" rests on it; (b) `$.fs.read` with an offset and a length, which the bounded reading of `design/tasks` uses; (c) the real time of that reading on a board of this size (329 TRDD files on 2026-11-18), since the only times measured came from the test kit with answers from memory. Also still not seen: a precompute dispatch, a compaction a plugin asks for, a subagent's compaction, a write that fails and a git that fails inside the hook.
