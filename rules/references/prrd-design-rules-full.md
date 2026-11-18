@@ -129,6 +129,57 @@ Tools that look up rules MUST accept the number alone (`70.3`,
 `70`) and ignore any G/S the caller provided. The letter is for
 HUMAN readers; the number is for MACHINES.
 
+## The metadata block
+
+A rule line may end with a metadata block that tracks the life of the rule. It is not rule text. The short rule shows an example; this section is the full grammar and the commands that write it.
+
+### Grammar
+
+- The block is the last thing on the declaration line (the line that starts `- **G34.1**`): at least one space, then the block, then only optional whitespace.
+- A block is `{`, one entry, then zero or more times a comma, optional spaces and an entry, then `}`.
+- An entry is `key:value`. A key matches `[a-z][a-z0-9-]*`. A value is one or more characters that are not whitespace, comma or brace, so a colon or a plus sign may appear in a value. An entry is split at its first colon, so an ISO date fits as a value.
+- The written form joins the entries with a comma and one space, in their original order. Keys that the tools do not know are kept as they are.
+
+### Edge cases
+
+- A trailing brace group that does not have this exact shape is rule text; the parser never guesses. `{}` and a value with a space are not a block.
+- A well-formed group at the end of a rule is a block by definition, so a rule text must not end with one.
+- Lint reports "malformed metadata block" for a trailing group that holds a `key:` pair and still fails the grammar, for example a space after the colon or a trailing comma. Prose that ends with such a group, for example `{see: foo}`, is reported and refused the same way.
+- A duplicate key is a lint finding. The parser keeps the first entry.
+- A rule that spans several lines carries its block on its first line.
+- Whitespace at the end of a declaration line is not rule text for the version check.
+
+### Known keys
+
+- `converted-to-trdd`, `need-specs`, `specs-written` and `implemented` take only `true` or `false`.
+- `created` and `updated` take `YYYY-MM-DDTHH:MM:SS+HHMM` (ISO 8601 with the local offset) and a real calendar date.
+- Every other key that fits the grammar is legal and is kept.
+
+### Changing a block
+
+- A change of the block alone, adding a block, and removing a block are not a text change. The version does not move, and `edit` needs no version bump for them. A change of the wording still needs one.
+- Golden rules: any change of a golden line, its block included, needs `--user`.
+- `prrdgrep set <id> <key> <value> [--no-bump] [--user]` sets one entry. It replaces the value, appends the key, or creates the block. The rule text, its id and its version do not change.
+- `set` moves `updated` to the local time of the call, unless `--no-bump` is given or the key is `updated`. A `set` whose value is already there writes nothing, stamps nothing and exits 0.
+- `created` is written once: `set` never invents it, and refuses to change one that is present.
+- `set` uses the same lock, staleness guard and gate as `edit`. An unknown id exits 1. A refusal exits 2 and writes nothing: a golden rule without `--user`, a key outside the grammar, a bad value of a known key, an extra argument.
+
+### Adding a rule with a block
+
+- `prrdgrep add <tier> "<text>" [--meta <key:value>]... [--porcelain] [--user]`. `--meta` is repeatable and is split at its first colon. After the `--` end marker it is rule text.
+- The block of the new rule is the `--meta` entries in the order typed, then `created`, then `updated`, both set from one reading of the local clock. A `created` or `updated` given with `--meta` is kept where typed and not stamped again.
+- Refused with exit 2 and nothing written: a key or value outside the grammar, a key given twice, a bad value of a known key, and a text that itself ends with a well-formed or malformed block. A text that ends with another brace group such as `{x}` is wording and is written.
+- Double-add guard: when `--meta` gives `source-draft:<id>`, `add` refuses a rule of either tier that has the same `source-draft` value and the same text (the wording without id, dash or block). It exits 2, prints nothing on stdout, and names the existing id and its line on stderr. The check runs inside the document lock, so two sessions adding the same rule end with one rule. Without `source-draft` the same text may be added twice.
+- `--porcelain`: stdout is exactly one line, the row of the new rule as `list --porcelain` prints it (path, id, line, zone, TAB-separated). Without it `add` prints two human lines. `--json` is refused on `add`.
+
+### The rules as data
+
+- `prrdgrep list --json` and `prrdgrep show <id> --json` print one JSON document on stdout and nothing else there: `{"schema": 1, "records": [...]}`.
+- One record per rule, in file order: `id` (as written), `tier` (`golden` or `silver`), `number` and `version` (integers), `text` (the wording alone: no id, no dash, no block, no trailing spaces), `meta` (the entries by key, every value a string as written, the first entry kept on a duplicate key, `{}` when the rule has no block), `line`, and `path` (relative to the requirements folder, as `show` prints it).
+- `list --json` with no rule prints an empty `records` array and exits 0. `show --json` of an unknown id exits 1 with nothing on stdout. Every rule is printed unless `--limit N` is given.
+- Limit: a rule that spans several lines gives only its first line as `text`.
+- `--json` is refused with exit 2 together with `--porcelain` and on every other verb. `--porcelain` is unchanged.
+
 ## Citation grammar
 
 | Form | Meaning | When to use |

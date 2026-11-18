@@ -68,6 +68,25 @@ the text bumps only the version (`S70.3` → `S70.4`).
 regardless of the letter in front of it. Tools MUST accept the number alone and ignore any
 G/S the caller supplied — the letter is for human readers, the number is for machines.
 
+## The metadata block: `{key:value, ...}` at the end of a rule
+
+```
+- **G34.1** — all the toolbar buttons must be green {implemented:false, created:2026-11-18T00:24:05+0100, updated:2026-11-18T00:24:05+0100}
+```
+
+A rule line may end with ONE block of `key:value` entries that track the life of the rule. The block is
+not rule text: changing it does not bump the version, and a citation never includes it.
+
+- Keys are open (`[a-z][a-z0-9-]*`); a value holds no space, comma or brace. Known keys:
+  `converted-to-trdd`, `need-specs`, `specs-written`, `implemented` (`true` or `false`); `created`,
+  `updated` (ISO 8601 with the local offset).
+- Never write a block by hand. `prrdgrep set <id> <key> <value>` sets one entry and moves `updated`;
+  `prrdgrep add <tier> "<text>" --meta <key:value>` writes entries with a new rule, which is always
+  stamped with `created` and `updated`; `prrdgrep list --json` and `prrdgrep show <id> --json` give the
+  rules as data (`text` without the block, `meta` with its entries).
+- The block of a golden rule is part of the golden rule: any change of it needs `--user`.
+- Full grammar, edge cases and refusals: the reference.
+
 ## Citation grammar
 
 `PRRD G64.134` — space mandatory (for grep), letter written for the
