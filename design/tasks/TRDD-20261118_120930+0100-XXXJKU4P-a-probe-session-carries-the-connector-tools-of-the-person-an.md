@@ -4,7 +4,7 @@ title: A probe session carries the connector tools of the person and the easel t
 column: backburner
 status: tasked
 created: 2026-11-18T12:09:30+0100
-updated: 2026-11-18T12:09:30+0100
+updated: 2026-11-18T13:37:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -39,3 +39,7 @@ So the installed plugins of the person named above stayed out, as TRDD-XHHL29MP 
 ## Approval log
 
 - 2026-11-18T12:09:30+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Seen again (2026-11-18)
+
+The chain probes of TRDD-XHHL29MP seeded a copy of `design/tasks` (346 tracked TRDD files) into the temporary repository of such a session, which carries the person's connector tools. No secret is expected in tracked TRDD files and the hook read them locally, but a later probe that seeds project files must weigh this. The cost stop of those probes (0.50 USD per session) was read by the worker from its own records; the main session saw only the two lower bounds in its report.
