@@ -1,10 +1,10 @@
 ---
 trdd-id: QC1CPVQ5
 title: prrdgrep appends a new rule into the last rule instead of creating a new rule
-column: testing
+column: human_review
 status: tasked
 created: 2026-11-03T23:02:46+0100
-updated: 2026-11-04T02:48:47+0100
+updated: 2026-11-18T17:09:06+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -33,6 +33,7 @@ implementation-commits: [1fa9a2a, 6a2cd2c]
 - 2026-11-03T23:33:48+0100 — column → dispatch. USER directive 2026-11-03: fix all the tools issues
 - 2026-11-03T23:33:48+0100 — column → dev. USER directive 2026-11-03: fix all the tools issues
 - 2026-11-03T23:33:49+0100 — column → testing. 1fa9a2a: 155/155 tests, type-check 27 baseline
+- 2026-11-18T17:09:06+0100 — column → human_review by main-agent@3-pillars-tasks-management. The code is done and tested (1fa9a2a, 6a2cd2c); its two open boxes are the README, which waits for TRDD-M6CXTR4L, and the USER's decision on a high-water mark for never-reused rule numbers; nobody is testing it
 
 ## USER directive
 

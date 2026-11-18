@@ -1,10 +1,10 @@
 ---
 trdd-id: QOTJU5XU
 title: make the plugin self-contained - remove all ai-maestro and janitor coupling
-column: dev
+column: todo
 status: tasked
 created: 2026-11-10T22:31:06+0100
-updated: 2026-11-18T10:44:44+0100
+updated: 2026-11-18T17:09:07+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -26,6 +26,7 @@ implementation-commits: [188bd64, 5a83cd7, 7829a57, f286a5e, 29a7301, a0db667, a
 - 2026-11-10T22:41:38+0100 — column → todo. owner directive, phase 2 of the self-contained rework; phase 1 (README) in flight
 - 2026-11-11T01:50+0100 — review of migration CQB20SZ8: 4 findings, all addressed or recorded below
 - 2026-11-18T10:44:44+0100 — column → dev by main-agent@3-pillars-tasks-management. Three increments of this TRDD are committed (3a7bfe4, e1c1db4, b633b5c on top of the earlier eight) and its left-over points are TRDDs in work order; the column todo was untrue.
+- 2026-11-18T17:09:07+0100 — column → todo by main-agent@3-pillars-tasks-management. Its three increments are committed and every point left open is a TRDD of its own (2OKXDKWB, 6EM6C0EH, ESDHYA2R, QYWKYZM0, H4QT9EBW, 1V2Q1SZC, FGWU5EUR, PM2P2LWL), none of them in work now; it cannot complete before they close, and a dev column must not claim work that is not happening
 
 ## Done when
 

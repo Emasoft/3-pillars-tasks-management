@@ -1,10 +1,10 @@
 ---
 trdd-id: SODNXZNY
 title: Port the requirements-drafts mod into this plugin with its tests
-column: dev
+column: backburner
 status: tasked
 created: 2026-11-18T01:01:39+0100
-updated: 2026-11-18T04:32:44+0100
+updated: 2026-11-18T17:09:05+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -73,6 +73,7 @@ Files of the mod: `hooks/requirements-drafts/logic.ts`, `register.ts` and `footp
 ## Approval log
 
 - 2026-11-18T01:01:39+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T17:09:05+0100 — column → backburner by main-agent@3-pillars-tasks-management. Built and committed (0d8bcc0) and not wired; its NEXT ACTION waits for a live load of this plugin and for the USER's answers on D1 and D3, so nobody can work it now; a dev column must not claim work that is not happening
 
 ## Design answers (2026-11-18)
 
