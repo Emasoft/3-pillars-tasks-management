@@ -1,10 +1,10 @@
 ---
 trdd-id: 4CMN5E0B
 title: Save requirement drafts to the design folder of their project
-column: dev
+column: human_review
 status: tasked
 created: 2026-11-18T01:05:25+0100
-updated: 2026-11-18T10:44:40+0100
+updated: 2026-11-18T11:23:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -33,6 +33,7 @@ Derived card of TRDD-N1WOZXB3 (step 2 of its plan). It has no derived cards of i
 
 UNBLOCKED on 2026-11-18: step 1 (the port, TRDD-SODNXZNY) is built and committed as 0d8bcc0, and this step changes that committed code; it needs no live load to be designed, built and tested with single test files. The wiring of the port waits for the USER and holds only a live run. DESIGNED on 2026-11-18: the answers are in the section "Design answers (2026-11-18)" at the end of this card; where it differs from the sections above, it wins. INCREMENT 1 IS BUILT AND COMMITTED (6b65940, 2026-11-18): the pure folder rule, the first-save key and notice text, 12 tests; nothing is wired yet (the line "INCREMENT 1, commit 6b65940" at the end of the Design answers). INCREMENT 2 IS BUILT AND COMMITTED (7e14520, 2026-11-18): `saveDraft` writes a draft to `<base>/design/requirements-drafts/` of the project. The main session ran the four test files of hooks/tests, each alone on a staged copy of that tree: 50, 57, 33 and 21 pass, 0 fail. The line "INCREMENT 2, RULINGS BEFORE THE COMMIT" holds the rulings; its counts 30 pass 3 fail and 20 pass 1 fail are from before the test world was repaired, and its words "the port card records 33 and 21" were not read on the port card by the main session. INCREMENT 4 IS BUILT AND COMMITTED (9827711, 2026-11-18): the list script reads `<base>/design/requirements-drafts` of one project; the line "INCREMENT 4, commit 9827711" at the end of the Design answers holds the checks and the rulings. INCREMENT 3 (the helpers nothing calls, the stale comments) was dispatched to the mods-expert-developer agent on 2026-11-18, after step 7 was designed without those helpers (the mover is a Python script, TRDD-DLD9SKY0); its result is not on this card yet. NEXT ACTION: verify and commit increment 3, then increment 5 (this card: the differences from the port pin with their reasons, the probes). The issues met on 2026-11-18 have cards of their own, minted that day; the first of them is TRDD-2EE3BIQY, the rule of the USER that every issue becomes a TRDD. Before any dispatch, check the tree for uncommitted changes. CEILING of this card before the USER's live load: the acceptance boxes "lands in ... and nowhere else" and "Type-check and lint" can be met against test stubs only; six points can only be seen live (listed in the Design answers). The fields `blocker-probe` and `blocker-holds-if` of this card still name TRDD-SODNXZNY; they are left by the override and are inert while `blocked-by` is empty (`trddgrep next` lists this card as workable, read on 2026-11-18).
 * 2026-11-18 — INCREMENT 3 IS COMMITTED (54244b8): the stored-root scope code that nothing called is removed from logic.ts, register.ts and logic.test.ts (57 tests before, 50 now). The commit message holds what the main session checked itself and what rests on the builder's report. NOT type-checked (TRDD-7GHP3BID). LEFT of step 2: increment 5, the closing of this TRDD (boxes, column).
+INCREMENT 5, THE CLOSING (2026-11-18). DIFFERENCES FROM THE PORT (commit 0d8bcc0, the copy of the mod as pinned), from `git diff --stat 0d8bcc0 HEAD` over the files of the mod, read by the main session: hooks/requirements-drafts/logic.ts, register.ts and footprint-plan.txt; hooks/tests/logic.test.ts, requirements-drafts.test.ts and switch-world.ts; skills/mods-requirements-drafts-list/SKILL.md and scripts/drafts.py; skills/mods-requirements-drafts-search/SKILL.md; tests/test_requirements_drafts.py; and one new file, scripts/move_old_drafts.py, which is step 7 (TRDD-DLD9SKY0). REASONS: increment 1 (6b65940) the folder rule and the first-save notice; increment 2 (7e14520) the save writes to `design/requirements-drafts/` of the project; increment 4 (9827711) the list script reads that folder; increment 3 (54244b8) the stored-root code that nothing called is removed. A later comparison of these files with the pinned source must expect these differences. RUN by the main session at 2966de0, each file alone on its own staged copy (five single-file runs, not the suite): logic.test.ts 50 pass, requirements-drafts.test.ts 50 pass, switches.test.ts 33 pass, debug-log.test.ts 21 pass, tests/test_requirements_drafts.py 31 passed, 0 fail in each. BOXES: 3 is ticked (the list and the search script read the new folder, shown by the Python tests on real files in a temporary folder; the duplicate check is shown against the test stubs only); 4 is ticked (a search of hooks/requirements-drafts finds no process call, and the save has one write); 5 is ticked (the runs above). OPEN: box 2 can be met against stubs only and waits for the USER's live load; box 6 waits for a type-check that this repository does not have (TRDD-7GHP3BID). COLUMN human_review: built, tested with single files, not wired, not live; it cannot reach complete before the USER's live load. TRDD-WYTB5TM5 stays blocked behind this TRDD for its wiring.
 
 ## Task
 
@@ -59,9 +60,9 @@ PROBE (2026-11-18, by the main session, before any design): draft files under `d
 
 - [x] The design questions are answered in this card. (the section "Design answers (2026-11-18)"; answered from source and type reading, not from a run; six points are live only)
 - [ ] A saved draft lands in `design/requirements-drafts/` of the project the message was sent in, and nowhere else.
-- [ ] The list skill, the search skill and the duplicate check read the new folder.
-- [ ] Nothing is staged or committed by a save.
-- [ ] The tests of the changed behaviour pass, run as single files.
+- [x] The list skill, the search skill and the duplicate check read the new folder.
+- [x] Nothing is staged or committed by a save.
+- [x] The tests of the changed behaviour pass, run as single files.
 - [ ] Type-check and lint of this repository report no new finding.
 
 ## Approval log
@@ -70,6 +71,7 @@ PROBE (2026-11-18, by the main session, before any design): draft files under `d
 - 2026-11-18T01:05:28+0100 — column → blocked. waits for step 1, the port of the mod (TRDD-SODNXZNY)
 - 2026-11-18T05:11:07+0100 — column → design. step 1 (TRDD-SODNXZNY) is built and committed as 0d8bcc0; this step changes that committed code and needs no live load; the wiring of the port waits for the USER and holds only a live run Cleared blocked-by (--clear-blocker override).
 - 2026-11-18T06:38:01+0100 — column → dev. One `trddgrep move` from `design` straight to `dev`: the columns between them (the design reviews, `todo`, `verify_assumptions`, `plan`, `dispatch`) were skipped, and it was the tool that allowed the hop, not a transition rule read by the main session. The move gave no reason, so the tool wrote no line; this line was added afterwards with `trddgrep append`. Why: increment 1 of the build is committed (6b65940).
+- 2026-11-18T11:23:24+0100 — column → human_review by main-agent@3-pillars-tasks-management. Built in four increments and tested with single files; boxes 2 and 6 wait for the USER's live load and for a type-check this repository does not have (TRDD-7GHP3BID).
 
 ## Notes for the design consult (2026-11-18)
 

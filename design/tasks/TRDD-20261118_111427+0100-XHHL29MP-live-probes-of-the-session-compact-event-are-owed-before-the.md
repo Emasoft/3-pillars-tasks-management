@@ -1,10 +1,10 @@
 ---
 trdd-id: XHHL29MP
 title: Live probes of the session.compact event are owed before the handoffs mod is wired
-column: todo
+column: dev
 status: tasked
 created: 2026-11-18T11:14:27+0100
-updated: 2026-11-18T11:14:27+0100
+updated: 2026-11-18T11:23:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -34,6 +34,7 @@ One throwaway plugin (not this plugin, so not this plugin's live load) whose `se
 5. On a machine where the built-in guard loads (managed settings): does the hook of an installed mod run at all. Needs such a machine; the USER decides whether it matters.
 6. On Desktop: does the event fire, and does a git call through `$.process` work.
 7. What a mod's `{ skip }` does to an automatic compaction at the context limit (by the hooks reference a blocked one can fail the request).
+DISPATCHED on 2026-11-18 to the mods-expert-developer agent: probes 1 to 4 with a throwaway plugin under the gitignored tests folder, run with the probe tool of the mods-expert-developer plugin in a fresh session, model haiku, at most 6 runs, and a stop when one probe session shows more than 200k tokens; the cost of the first run is to be written into its report. Read by the main session in the probe runner (scripts/probe.py of plugin 0.6.2, lines 5 and 273): the session is started with `--setting-sources project` and only the named plugin folders, so the person's installed plugins, the installed drafts mod among them, stay out; that was read, not run. This is not a live load of this plugin. The result is not on this TRDD yet.
 
 ## Acceptance
 
@@ -44,3 +45,4 @@ One throwaway plugin (not this plugin, so not this plugin's live load) whose `se
 ## Approval log
 
 - 2026-11-18T11:14:27+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T11:23:24+0100 — column → dev by main-agent@3-pillars-tasks-management. Probes 1 to 4 were dispatched to the mods-expert-developer agent on 2026-11-18.

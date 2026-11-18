@@ -4,7 +4,7 @@ title: The converter logic rests on a rule-check reply and a stdin request form 
 column: backburner
 status: tasked
 created: 2026-11-18T11:06:50+0100
-updated: 2026-11-18T11:06:50+0100
+updated: 2026-11-18T11:23:20+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -28,6 +28,7 @@ Left open by increment 1 of the converter (TRDD-WYTB5TM5, commit 08aa602). `hook
 1. With an `llm-ext` that has `rule-check` (the USER updates the install; this session does not), run the command once on a small fixed request against a temporary PRRD, with no credential-bearing file, and save the whole reply under `reports_dev/`.
 2. Compare the saved reply with each of the five points; correct the reader where it differs, with a test built from the saved reply.
 3. Ask the USER point 5 if the run does not answer it.
+RUN on 2026-11-18 by a Sonnet worker (its report and the saved requests and replies stay on the authoring machine, in the gitignored reports folder): four real runs of `classify rule-check` with the released llm-externalizer 14.7.1 by its absolute path in the plugin cache, default profile, invented rules of a made-up shop, the flags of `ruleCheckCall` plus `--command_timeout 180`; each exit 0 in 5 to 10 s, answered by the remote model typesafe/jev-1.14-20261014, about 1140 input tokens and 0.00005 USD per run. The main session read the report whole and the request, the command and the reply of the fourth run whole. POINT 1 VERIFIED: the top-level keys are schema, decision, snapshots, usage, cost, warnings, degraded, stopped; the keys of decision are outcome, rule_id, ambiguous, conflict, unanswered, candidates, confident_new_count, reason; a candidate has id, label, confidence, probabilities, contradicts, unanswered, invalid. POINT 2 VERIFIED: `stopped` is present and null on a normal run (4 of 4). POINT 3 NOT SEEN: no run gave a candidate without an answer. POINT 4 VERIFIED IN PART: the request with `phrase` and `rules` on stdin was taken; a request with the `context` key was not sent. POINT 5, one sample: a phrase that contradicts rule G1.1 gave the outcome `updated_version`, rule_id G1.1, conflict true, one candidate whose `contradicts.yes` is true, confident_new_count 3; by a walk of `readRuleCheck` by hand (not executed) that reply gives uncertain with the reason conflict and the rule id. LIMITS: one run per case, easy phrases, confidences 0.98 to 1; the walk of the code is by hand; the unanswered and the stopped paths, the `context` key and any exit other than 0 were not seen; the defect of llm-externalizer's own TRDD-FS5WW86J (an earlier version reported as uncertain) was not tried. The `llm-ext` on PATH is 14.6.4 (read with `--version` by the main session), which by this TRDD has no `rule-check`; `ruleCheckCall` takes the program as a parameter, so which build the converter calls is decided at the wiring. LEFT: a test that feeds the saved replies to `readRuleCheck`; a run with `context`.
 
 ## Acceptance
 

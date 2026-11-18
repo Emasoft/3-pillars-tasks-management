@@ -4,7 +4,7 @@ title: The hooks folder has no type-check with this plugin's own types and no li
 column: backburner
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-11-18T11:08:35+0100
+updated: 2026-11-18T11:23:20+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -24,6 +24,7 @@ approval-datetime: 2026-11-18T08:49:44+0100
 `npm run typecheck` covers `src/` and reports "27 baseline errors remain" (TRDD-6B56F0OZ). The mods under `hooks/` are TypeScript that only the engine compiles: their type-check needs the types the engine generates on a live load of this plugin. For the commits 0d8bcc0, 6b65940 and 7e14520 the only type-check of `hooks/` was a proxy run with the generated types of another plugin. No lint is configured for `hooks/` (see also TRDD-CCBU7HOP and TRDD-CZHZH4S4, which name `src/` and the CLI scripts).
 Further case, 2026-11-18 (commit 54244b8, TRDD-4CMN5E0B): 232 lines were removed from two hooks modules and one test file, and no compiler saw the result, because the types of the mod API are not generated in this repository; "no unused import, no dangling reference" rests on a grep by whole word and on the test runner, which does not check types.
 Met again on 2026-11-18, by the report of the builder of TRDD-WYTB5TM5 increment 1, not run by the main session: `tsc` with `--noPropertyAccessFromIndexSignature` reports TS4111 at `hooks/switches/logic.ts` (280,20) and (281,20) for the properties `switch` and `on`; whether the tsconfig generated for mods sets that flag is unknown. The evidence file is named in `reports_dev/mods-expert-developer-agent/20261118_105616+0100-converter-logic-increment-1.md` (section Issues met).
+Read by the main session on 2026-11-18: the folder `.claude-plugin/` of this repository holds only plugin.json, and line 2 of `hooks/tsconfig.json` extends `../.claude-plugin/types/tsconfig.json`, which does not exist; so no type-check of hooks/ can run in the repository as it stands. By the report of the builder of TRDD-0AL0B4Z0 its own type-check used the types of 2.1.317 copied into a staged copy.
 
 ## Task
 
