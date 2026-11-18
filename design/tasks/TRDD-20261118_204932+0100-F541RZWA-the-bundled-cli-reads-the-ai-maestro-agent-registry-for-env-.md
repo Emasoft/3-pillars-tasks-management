@@ -4,7 +4,7 @@ title: the bundled CLI reads the ai-maestro agent registry for env and for the w
 column: todo
 status: tasked
 created: 2026-11-18T20:49:32+0100
-updated: 2026-11-18T20:49:32+0100
+updated: 2026-11-18T20:54:55+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,7 +26,7 @@ Found by the self-containment audit of 2026-11-18 (worker report `reports_dev/so
 ## Task
 Remove the registry read and `AID_AUTH` resolution: `env` reports the corpus only, and the writer identity is the flag value or `main-agent@<project-id>`. Delete the modules left unused, rebuild the three bundles, and rewrite the tests that assert the removed behaviour.
 ## Acceptance
-- [ ] No bundle reads `~/.aimaestro` or `AID_AUTH` (grep of `dist/*.mjs` prints nothing), typecheck and lint are clean, and the changed test files pass run alone.
+- [ ] No bundle reads the ai-maestro agent registry or resolves the writer from `AID_AUTH` (a grep of `dist/*.mjs` for `registry.json` and for reads of `AID_AUTH` prints nothing; help and message text naming them is removed or reworded in the same change), typecheck and lint are clean, and the changed test files pass run alone.
 
 ## Approval log
 
