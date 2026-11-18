@@ -4,7 +4,7 @@ title: Move the requirements-drafts mod into this plugin and turn drafts into go
 column: blocked
 status: tasked
 created: 2026-11-18T00:32:47+0100
-updated: 2026-11-18T01:50:10+0100
+updated: 2026-11-18T02:11:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -99,6 +99,7 @@ Reading of the sixth order by this session, for the USER to confirm: "added to t
 * 20261103_230130+0100-2dd5c4bf8aa5 (saved for this project): "you should also improve the prrdgrep tools, since it has been reported that it enforces the addition of new rules as part of the last rule, appending it, instead of creating a new rule. modify an existing rule and create a new rule should be distinct commands of prrdgrep."
 * 20261110_220244+0100-baeb08978edc (saved for this project; it states the scope this card serves): "this plugin must work as a self-contained, self-sufficient task management system. a drop in task manager to install in any claude (localky or user scope) that will automatically handle the task management for the user. from the requirements to the trdds. and a nice kanban viewer (not editor for now)"
 * 2026-11-18 (after the four answers of that day): "ah, i found them.. they were into TRDD cards of the llm-externalizer project. search for them:", followed by a pasted list of four cards of that project: LFTQCFUX, Q2VTMG4P, EB1XGLMJ, PN7F00RF. They hold the USER's design of the llm-ext classifier commands for the integration, update and deduplication process. The cards and the directive they quote are recorded on TRDD-WYTB5TM5 (step 4), section "The USER's llm-ext command design (2026-11-18)".
+* USER message of 2026-11-18, later than the one above, verbatim: "have you discussed with the mods-expert-development agent how to implement the changes to the requirements-drafs mod so that it follows my requirements and use the llm-ext? in case you need also the opinion of the llm-externalizer you can use sendmessage to message it, and ask the state of the development of the llm-ext command relaative to the prrd.md and rules insertions/updates/deduplication we need." What was done on it: the llm-externalizer session was asked and answered (recorded on TRDD-WYTB5TM5); the design of the converter is put to the mods-expert-developer agent after its work on the port commit.
 
 ## Facts read on 2026-11-18
 
