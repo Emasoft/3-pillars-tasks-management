@@ -4,7 +4,7 @@ title: Record the measured census
 column: todo
 status: tasked
 created: 2026-11-09T23:15:06+0100
-updated: 2026-11-09T23:16:16+0100
+updated: 2026-11-18T19:47:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -31,3 +31,7 @@ Template: T-DOCS (plan rev 3, section 8)
 ## Approval log
 
 - 2026-11-09T23:15:06+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Census drift (2026-11-18)
+
+2026-11-18: the plan's census (60 corpora, 4737 cards, 2026-11-05) is stale; the same discovery gave 62 corpora and 5677 card files on 2026-11-18 (TRDD-03LAU6AB, archived), with the 2 extra corpora not identified.
