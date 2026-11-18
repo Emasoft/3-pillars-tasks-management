@@ -4,7 +4,7 @@ title: The hooks folder has no type-check with this plugin's own types and no li
 column: dev
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-11-18T12:48:07+0100
+updated: 2026-11-18T13:18:41+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T08:49:44+0100
+implementation-commits: [7d4dc49]
 ---
 
 # The hooks folder has no type-check with this plugin's own types and no lint
@@ -43,3 +44,7 @@ Make a type-check of `hooks/` that runs in this repository without a live sessio
 
 - 2026-11-18T08:49:44+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T08:58:35+0100 — column → backburner. Back to the entry column of the shipped rule (rules/trdd-design-tasks.md: a new card starts in backburner). The card was minted straight into todo on 2026-11-18 with no design step; open point 7 of TRDD-2EE3BIQY decides the column of an issue card.
+
+## Progress (2026-11-18), the tracked command
+
+BUILT AND COMMITTED as 7d4dc49 (2026-11-18): `scripts/typecheck-hooks.mjs` and the script entry `typecheck:hooks` of `package.json` (`npm run typecheck:hooks -- [<types-folder>]`), by a sonnet worker from the brief `docs_dev/briefs/7GHP3BID-typecheck-hooks-command-brief.md`, in the shape decided above: the plugin's own `.claude-plugin/types` first, else a folder given as argument or in `THREEP_HOOKS_TYPES` (printed as borrowed), else exit 2 with a how-to line; types written by another Claude Code version are refused (exit 3); a wrapper tsconfig in a fresh temporary folder that is removed afterwards, so the real files are checked in place and nothing is copied or written into `.claude-plugin/types`; the repository's own tsc; every hooks file must be among the files tsc lists. RUN BY THE MAIN SESSION on the tree of that commit, each exit read directly (outputs `reports_dev/main-verify/typecheck-hooks-cmd/`): no folder, exit 2; the borrowed folder `tests_dev/compact-probe-plugin/.claude-plugin/types` (written by 2.1.327, installed 2.1.327, tsc 7.0.2), exit 0 with 0 error lines and 23 of 23 hooks files; a folder with the version changed to 0.0.1, exit 3; a control copy with one planted type error, exit 1 with the planted line printed; a folder that is no types folder, exit 2; the npm entry with the argument, exit 0; 0 temporary folders left. The script (145 lines) was read whole. BY THE WORKER'S REPORT ONLY (`reports_dev/sonnet-worker/20261118_131449+0100-7GHP3BID-typecheck-hooks-command.md`, read whole): the own-types branch, in a control copy, exit 0. NOT EXERCISED: `claude` missing from PATH, a missing compiler, a signal during tsc. KNOWN: when the own folder exists an argument is not looked at and nothing says so. THE BOX STAYS OPEN: the result recorded is with borrowed types; "this plugin's own types" exist only after one interactive load, which waits for the USER. The scratch script `scripts_dev/typecheck-hooks.sh` stays for checking an export of a commit (its `HOOKS_SRC`).

@@ -1,0 +1,36 @@
+---
+trdd-id: P9GXNDD6
+title: The common rules for workers do not say whether a heredoc piped into fastedit create is a forbidden heredoc
+column: backburner
+status: tasked
+created: 2026-11-18T13:18:40+0100
+updated: 2026-11-18T13:18:40+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: docs
+min-approval-requirement: none
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-18T13:18:40+0100
+---
+
+# The common rules for workers do not say whether a heredoc piped into fastedit create is a forbidden heredoc
+
+## Issue
+
+From the same review and report (TRDD-7GHP3BID, 2026-11-18): the worker created a tracked file with `cat <<'EOF' | fastedit create <path>`. Rule 4 of `docs_dev/worker-common-rules.md` forbids a heredoc into a repository file; the user's rule on fastedit names content on stdin as the way to create a file. The two can be read against each other, the reviewer called it "arguably" a breach, and the worker said the same. The main session itself hit the neighbouring case on the same day: `fastedit create` has no flag for literal content, and content that begins with `@` may be read as a path.
+
+## Task
+
+State in rule 4 which forms are allowed for creating a file (content on stdin from a heredoc: allowed or not; `--content`; a snippet file) and what to do with content that begins with `@`, after trying each form once on a scratch file.
+
+## Acceptance
+
+- [ ] Rule 4 names the allowed forms, each tried once.
+
+## Approval log
+
+- 2026-11-18T13:18:40+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

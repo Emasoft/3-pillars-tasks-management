@@ -4,7 +4,7 @@ title: The spec script moves a TRDD without naming the approver so a move to a t
 column: backburner
 status: tasked
 created: 2026-11-18T12:48:06+0100
-updated: 2026-11-18T12:48:06+0100
+updated: 2026-11-18T13:18:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,8 +33,12 @@ Two things are open. The script has two move paths that behave differently, and 
 ## Acceptance
 
 - [ ] One move path, shown by a move to a terminal column that succeeds through it.
-- [ ] The rule for when an approver is required is stated from the tool's own help.
+- [x] The rule for when an approver is required is stated from the tool's own help.
 
 ## Approval log
 
 - 2026-11-18T12:48:06+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Work done (2026-11-18)
+
+DONE by the main session. (1) The `@@MOVE` block of `scripts_dev/cards-apply-spec.sh` now takes the reason on the next line and calls `trddgrep move --approver main-agent@3-pillars-tasks-management --reason`, the same call as `scripts_dev/move-cards.sh`, with a comment that says why (`bash -n` exit 0, the changed lines read back). Its first use is the move of TRDD-RUDBD4TC to `complete` in spec 84, the spec that adds this line; box 1 is ticked only after the log of that move is read. (2) THE RULE, read in the source of this repository because the help of `trddgrep move` names `--approver` and does not say when it is required (the help lines of `move` were read whole): `src/scripts/trddgrep.mjs`, lines 2023 to 2040, resolves an identity for a move that records an approver, which is a move whose target column lives in the archived zone, a move to `refused`, and a move of a proposal to `planned`; any other move resolves one only when `--approver` is given. `src/lib/trdd-identity.ts` (`resolveCliIdentity`, read from line 142 to the end of the file) refuses to default the identity when neither the flag nor `AID_AUTH` is given on a machine whose agent registry has rows. That explains both observations: the move to `dev` recorded no approver and asked for none, the move to `complete` records one. The behaviour does not contradict the help; the help is silent, which has a TRDD of its own, titled "The help of trddgrep move does not say when an approver is required". Read in the source tree; that the `trddgrep` on PATH runs this same code was not checked. Box 2 is ticked on the source, since the help states no rule.
