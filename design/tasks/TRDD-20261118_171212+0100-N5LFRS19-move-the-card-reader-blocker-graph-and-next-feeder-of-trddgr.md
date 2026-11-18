@@ -4,7 +4,7 @@ title: Move the card reader blocker graph and next feeder of trddgrep into src l
 column: todo
 status: tasked
 created: 2026-11-18T17:12:12+0100
-updated: 2026-11-18T17:14:39+0100
+updated: 2026-11-18T17:18:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -38,3 +38,7 @@ K94 of the kanbangrep plan (TRDD-8ZVBIW66) asks for an oracle that "reads cards 
 ## Checks behind the cut, read by the main session (2026-11-18)
 
 The sentence "The cut is clean" in the Issue section was written after reading only `src/scripts/trddgrep.mjs` lines 640-700 and 855-925; it was checked afterwards, the same day, by reading: `listTrddFiles`, `parseTrddFile`, `findTrdd`, `findTrddAcrossRoots` and `findTrddInSibling` (`src/lib/trdd-store.ts` 179-240 and 324-349) call only `listDocuments`, `readDocument` (`src/lib/pillar/store.ts` 149 and 176), `projectDesignDirForLocal` (`src/lib/pillar/kinds.ts` 447) and each other; `store.ts` and `kinds.ts` hold no write call at all (grep for writeFileSync, renameSync, mkdirSync, appendFileSync, rmSync, unlinkSync, atomicWriteSync); the write calls of `trdd-store.ts` (lines 651-1052) sit in `editTrdd`, the move and rename helpers and `editAt`, which none of the readers calls; the `next` feeder (`trddgrep.mjs` 1156-1180) only maps cards for `readyQueueFrom` (`src/lib/trdd-doctor.ts` 1802-1842), whose body holds no `fs` or write call. NOT read: the body of `tryIndex` (830-854), which stays in the CLI unchanged; the bodies of `listDocuments` and `readDocument` beyond the grep. The plan rows that the reading tool elided (errors 6-23, assumptions A12-A32) were covered only by a search of the whole plan for "oracle", "in-process" and "dist" (8 hits, each line read): none says more about what "dist modules" means.
+
+## Step 0 dispatch (2026-11-18)
+
+The brief of step 0 is `docs_dev/briefs/N5LFRS19-step0-dead-code-brief.md` (gitignored scratch; this TRDD holds what it rests on). Baselines for the proof, measured by the main session on the tree of 2272fe7 (e85901d changed design files only; `src/scripts/prrdgrep.mjs` and `specgrep.mjs` name trddgrep only in comments and import nothing from it): `tests_dev/n5lfrs19/baseline-trddgrep.mjs` is `git show HEAD:dist/trddgrep.mjs` saved at 2272fe7, sha256 8d8ec102c3d74bf2ccee94bb2e744d57cb754d6b6ccfdcbbc5360652eb574755, the same as `dist/trddgrep.mjs`; `dist/prrdgrep.mjs` 34de8184b374e0f725c8516b8335efb3c0207e62a19143c9f14663012fe19f1d; `dist/specgrep.mjs` 7ada42d14a2d4de7704d37541d99f9a2ac3123f318ac1cfae1d4f42e57365ce9. The step: a parity harness `scripts_dev/n5lfrs19-parity.sh` (a copy of `design/`, mtimes and inodes compared, a fresh HOME per bundle, Node by absolute path, `--no-index`, the board, porcelain, a column, next, roots, why, unblocks and show on 5 ids, a search, lint and validate, compared call by call), a self-check of the baseline against itself, a rebuild BEFORE any change to show the build is deterministic, the removal, parity of the new trddgrep bundle against the baseline, prrdgrep and specgrep byte-identical, six single test files (priority-order, cross-scope-refs, filter-flags, positional-args, trddgrep-unparsed-omission, end-of-options) and the type-check against its 27-error baseline.
