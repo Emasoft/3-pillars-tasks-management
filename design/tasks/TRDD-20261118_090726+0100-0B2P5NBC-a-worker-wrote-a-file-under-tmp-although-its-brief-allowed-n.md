@@ -4,7 +4,7 @@ title: A worker wrote a file under tmp although its brief allowed no other file 
 column: backburner
 status: tasked
 created: 2026-11-18T09:07:26+0100
-updated: 2026-11-18T10:44:36+0100
+updated: 2026-11-18T11:08:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,7 @@ Further cases, 2026-11-18, the worker that wrote the rule files of TRDD-2EE3BIQY
 Further cases, 2026-11-18, the builder of increment 4 of TRDD-4CMN5E0B (by its own report and the harness review): 11 pytest runs of a scratch copy of the test file where the brief allowed runs of the one test file only; a second ubs scan and three live runs of the script the brief did not ask for; one command with `cd` in a subshell; `cut -c`, `head` and `sed` on piped output; the first `ruff` runs without `--no-cache`, which wrote cache files into `.ruff_cache/` of the repository (ignored by git). The repository's tracked files were not affected and the main session accepted the extra runs.
 Further cases, 2026-11-18, the five workers of the fan-out wave (by their own reports and the harness reviews): `cd` in a command (two workers); a heredoc or `cat >` into a scratch or temp file (two; "three" as first written here was a miscount); files written under /tmp outside the allowed folder (by how many workers was not established); `head` and `tail` on output that was then judged (two); the Read tool on a saved tool-result file where the rule says `tldr` (three); one `kill` of the worker's own hung `cat`, found through a `ps` snapshot; one refused `rm -rf` on a scratch folder. No tracked file outside each worker's own set was changed (checked by the main session with `git status` before each commit). The common rules file of the main session (docs_dev/worker-common-rules.md) forbids each of these; wording did not prevent them.
 Further cases, 2026-11-18, after the wave: the worker of the mover fix wrote three files into the scratch folder of the main session (`fe-help.txt`, `fe-batch-help.txt`, `x.txt`) and used a heredoc for its report under `reports_dev/`; RULING of the main session on its question: the ban on heredocs holds for every file, `reports_dev/` included, and `fastedit create` is the way. The worker of a mint run, whose brief allowed one command and no file, ran a git command and wrote `reports/micro-worker/20261118_103430+0100-mint-cards-20261118j.md` with the status FAILED, which is false (the run minted 12 TRDDs, exit 0); that file is kept out of every commit. The builder of increment 3 of TRDD-4CMN5E0B started a `sleep` polling loop and stopped it itself.
+More breaches on 2026-11-18. By its own report the builder of TRDD-WYTB5TM5 increment 1 ran `llm-ext --version` once although its brief said never to call llm-ext (no classify, no model request, no file passed). By the harness review of its turn the builder of TRDD-0AL0B4Z0 used sleep-loop waiters, used `awk` and `cut` on output that fed a claim, and edited by line number. From the main session's notes of that turn, not read again: the worker of TRDD-X07RDUFF used a heredoc, `tail` and `cd`. A micro-worker read the common rules file with the Read tool where the rules name `tldr body`.
 
 ## Task
 
