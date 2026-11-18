@@ -4,7 +4,7 @@ title: The tasks reading of the handoffs mod can pass its bound of 2 s on this b
 column: backburner
 status: tasked
 created: 2026-11-18T13:34:13+0100
-updated: 2026-11-18T13:48:10+0100
+updated: 2026-11-18T14:37:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -40,3 +40,7 @@ Related: TRDD-VLYRJJ78 (a TRDD in work past the cap of 500 files is left out), w
 ## Approval log
 
 - 2026-11-18T13:34:13+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Design answer of the builder (2026-11-18)
+
+From the report of the builder of increment 3 of TRDD-0AL0B4Z0: read in the mods docs and the generated types, nothing built and nothing run. (1) Ranged reads in parallel inside one hook, and a stated limit: not in the docs. The API chapter and the chapter "Limits" give per-call rules only (4 MiB per read, 10 s of a hook's own time); the types of Claude Code 2.1.327 (HookBudget) say the hook's clock stops while a `$` call is in flight, and nothing about calls in flight at once. (2) A listing returns sizes by both sources and modification times by the types only (TRDD-QKTN9DXR). (3) There is no search, glob or index call in `$.fs`; the only way to cut the number of calls is one `$.process.run`. PROPOSED, one change: one process call as a FILTER, then today's head read for its hits only. The call: `git grep --no-index -l -E '^column:[[:space:]]*(verify_assumptions|plan|dispatch|dev|testing|ai_review|human_review)[[:space:]]*$' -- design/tasks`, with the base as its working folder and a timeout; every flag and exit code of it is from the builder's memory, UNVERIFIED. Each hit that is a regular TRDD file of the `$.fs.list` listing gets the ranged head read as today, so a link is never read; a file that is no hit holds no such line and is not in work, so the cap of 500 files does not apply to it (this also answers TRDD-VLYRJJ78). When the call fails, rejects or its output is cut: today's bounded reading with its "partial" line. A LIVE PROBE has to measure, before the change is taken: the time of that call through `$.process.run` inside a session.compact hook on the copy of the board (346 files), in 3 dispatches or more under load, beside the current pattern in the same dispatches; its exit code with no match and with a missing folder; `isStdoutTruncated` for a long list of hits; that the hits include every file the reading of every head finds; untracked and gitignored files, and a base that is no repository; a file with Windows line ends; git absent. NOT DECIDED: the main session has not taken the proposal; the probe comes first (list of TRDD-XHHL29MP).

@@ -4,7 +4,7 @@ title: A mod that makes a session save a handoff into the design handoffs folder
 column: dev
 status: tasked
 created: 2026-11-18T10:40:38+0100
-updated: 2026-11-18T13:48:11+0100
+updated: 2026-11-18T14:37:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T10:40:38+0100
-implementation-commits: [2966de0, 4f9f6c8]
+implementation-commits: [2966de0, 4f9f6c8, ef5ce18]
 ---
 
 # A mod that makes a session save a handoff into the design handoffs folder before every compaction
@@ -74,3 +74,7 @@ PROBES AFTER THE COMMIT (2026-11-18, recorded in full on TRDD-XHHL29MP): a run s
 ## Increment 3, what it takes in (2026-11-18)
 
 NEXT INCREMENT, for the builder (the mods-expert-developer agent), from the issues found since increment 2, each with a TRDD of its own: TRDD-TH0E6PR9, TRDD-BBWS28YG, TRDD-VLYRJJ78, TRDD-7AKJPQI0, TRDD-DCAM2WGC and TRDD-E5UTGA3X; plus the comment over `compactionRefused` in `hooks/handoffs/logic.ts` (line 227), which still says "READ in the types, not shown by a run" and is to say what the probes of TRDD-XHHL29MP showed, for the one order of the two mods that was run. Box 2 stays open.
+
+## Increment 3, result (2026-11-18)
+
+COMMITTED as ef5ce18, built by the mods-expert-developer agent (report `reports_dev/mods-expert-developer-agent/20261118_141814+0100-0AL0B4Z0-handoffs-inc3.md`: its first version read whole by the main session, and of its last version the parts Result, Tests, Runs, Mutants, Issues and the review answers). ITEMS: TRDD-TH0E6PR9, TRDD-BBWS28YG, TRDD-7AKJPQI0, TRDD-DCAM2WGC, and the comment over `compactionRefused`. VERIFIED by the main session on the committed tree: the source diff and the test diff read whole; the seven files of hooks/tests one by one, each exit 0 (switches 33, debug-log 21, logic 50, converter-logic 38, handoffs-logic 65, handoffs 34, requirements-drafts 50 pass; 0 fail in each); the type-check exit 0 with 0 error lines over 24 files, on borrowed types of Claude Code 2.1.327. SCANNER: the commit output held no line of the pre-commit hook, which does not show a scan (TRDD-JF0UYCVU); run by hand afterwards with ubs 5.5.26, one file per run, the six files of the commit each exit 0 with Critical 0. MUTANTS by the builder's report, 11 in all (CORRECTION of the commit message of ef5ce18, which counts ten and says each is red in a test file): nine are red in `handoffs.test.ts`; two pass `handoffs.test.ts` and are red only in another file: the mod's own masking removed (red in `handoffs-logic.test.ts`) and the resolver returning the spelling (red in `requirements-drafts.test.ts`, TRDD-WU4BZ4F6). The commit message also names follow-up TRDDs "in the batch that follows"; they did not exist at commit time and are these: TRDD-2OTT9439, TRDD-N1AFK0HX, TRDD-OJJB1BE8, TRDD-WU4BZ4F6, TRDD-QKTN9DXR, TRDD-ZFF3H25N, TRDD-EH63WTIK, TRDD-LJCSHLPO, TRDD-RQBX73CD. Of these TRDD-RQBX73CD comes first before a live load: the no-commit rule answers "no commit" for a branch ref that holds no hash, measured by the main session in a shell before the commit and disclosed in its message. BOX 2 STAYS OPEN: by the design of the mod a compaction still ends without a handoff when its save fails on a trigger that is not a person's own, and nothing ran live (the live load waits for the USER). SCRATCH left in place by the builder: 29 folders `tests_dev/inc3-mut-*`.

@@ -4,7 +4,7 @@ title: A TRDD in work older than the newest 500 files is left out of a handoff
 column: backburner
 status: tasked
 created: 2026-11-18T12:54:35+0100
-updated: 2026-11-18T12:54:35+0100
+updated: 2026-11-18T14:37:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,3 +35,7 @@ From the report of the builder of TRDD-0AL0B4Z0 increment 2 (issue 7). The readi
 ## Approval log
 
 - 2026-11-18T12:54:35+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Design answer of the builder (2026-11-18)
+
+The builder's design answer for the tasks reading (written out on TRDD-E5UTGA3X, same date) proposes one `git grep` call as a filter before the head reads. With it a file that holds no `column:` line of a work column is known not to be in work, so the cap of 500 files would no longer leave out an old TRDD in work. Unverified and not built; a live probe comes first.
