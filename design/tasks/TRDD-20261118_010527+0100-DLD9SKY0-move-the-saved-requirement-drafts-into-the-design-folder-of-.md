@@ -4,7 +4,7 @@ title: Move the saved requirement drafts into the design folder of their project
 column: blocked
 status: tasked
 created: 2026-11-18T01:05:27+0100
-updated: 2026-11-18T01:07:02+0100
+updated: 2026-11-18T05:41:55+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -72,3 +72,7 @@ USER order (2026-11-18): "the existing requirement drafts can be moved in each r
 
 - 2026-11-18T01:05:27+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T01:05:32+0100 — column → blocked. waits for step 2, the new save destination (TRDD-4CMN5E0B)
+
+## Notes from the step 2 design (2026-11-18)
+
+* PROPOSED FOR THIS STEP (TRDD-4CMN5E0B, section "Design answers (2026-11-18)", default U2 of the main session, open to the USER): a draft in `design/requirements-drafts/` is pushed with the repository, so step 2 writes the frontmatter values `project-root` and `repo` empty. The old drafts carry absolute local paths in those two values; PROPOSED, following U2 and open to the USER like it: moving them into a project folder empties the two values on the move, after the project of provenance was read from them. That changes the frontmatter of a saved draft (not its message text), which the USER's order for this step ("can be moved") does not mention, so it is asked before it is done. The helpers that read a stored `project-root` in the mod (`draftProjectRoot`, `frontmatterValue`, the scope helpers) are kept until the design of this step says whether it uses them; step 2 would otherwise delete them as unused.
