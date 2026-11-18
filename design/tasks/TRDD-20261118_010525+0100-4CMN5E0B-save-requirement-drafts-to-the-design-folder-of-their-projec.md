@@ -4,7 +4,7 @@ title: Save requirement drafts to the design folder of their project
 column: dev
 status: tasked
 created: 2026-11-18T01:05:25+0100
-updated: 2026-11-18T07:26:36+0100
+updated: 2026-11-18T08:52:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -22,7 +22,7 @@ derived: true
 derived-kind: npt
 blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-SODNXZNY-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
 blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|superseded)$
-implementation-commits: [6b65940]
+implementation-commits: [6b65940, 7e14520]
 ---
 
 # Save requirement drafts to the design folder of their project
@@ -31,7 +31,7 @@ implementation-commits: [6b65940]
 
 Derived card of TRDD-N1WOZXB3 (step 2 of its plan). It has no derived cards of its own: further work found here becomes a sibling card under TRDD-N1WOZXB3.
 
-Nothing is built yet. UNBLOCKED on 2026-11-18: step 1 (the port, TRDD-SODNXZNY) is built and committed as 0d8bcc0, and this step changes that committed code; it needs no live load to be designed, built and tested with single test files. The wiring of the port waits for the USER and holds only a live run. DESIGNED on 2026-11-18: the answers are in the section "Design answers (2026-11-18)" at the end of this card; where it differs from the sections above, it wins. INCREMENT 1 IS BUILT AND COMMITTED (6b65940, 2026-11-18): the pure folder rule, the first-save key and notice text, 12 tests; nothing is wired yet (the line "INCREMENT 1, commit 6b65940" at the end of the Design answers). INCREMENT 2 IS BUILT AND NOT COMMITTED (2026-11-18; the code is in the working tree of the authoring machine): four files were changed by the mods-expert-developer agent, which then stopped by the stop rule of its brief, because a fifth file must change (the test world hooks/tests/switch-world.ts answers no `fs.stat`, so four tests of switches.test.ts and debug-log.test.ts fail; seen in the main session's own runs). The rulings so far are in the line "INCREMENT 2, RULINGS BEFORE THE COMMIT" at the end of the Design answers. NEXT ACTION: the repair of that test world by the mods-expert-developer agent; then the main session's own runs of the four test files; then the commit; then the record of increment 2 on this card. After that, increment 4 (the list script, its two skills, the Python tests): its builder is the mods-expert-developer agent unless the USER names another. Before any dispatch, check the tree for uncommitted changes. CEILING of this card before the USER's live load: the acceptance boxes "lands in ... and nowhere else" and "Type-check and lint" can be met against test stubs only; six points can only be seen live (listed in the Design answers). The fields `blocker-probe` and `blocker-holds-if` of this card still name TRDD-SODNXZNY; they are left by the override and are inert while `blocked-by` is empty (`trddgrep next` lists this card as workable, read on 2026-11-18).
+Nothing is built yet. UNBLOCKED on 2026-11-18: step 1 (the port, TRDD-SODNXZNY) is built and committed as 0d8bcc0, and this step changes that committed code; it needs no live load to be designed, built and tested with single test files. The wiring of the port waits for the USER and holds only a live run. DESIGNED on 2026-11-18: the answers are in the section "Design answers (2026-11-18)" at the end of this card; where it differs from the sections above, it wins. INCREMENT 1 IS BUILT AND COMMITTED (6b65940, 2026-11-18): the pure folder rule, the first-save key and notice text, 12 tests; nothing is wired yet (the line "INCREMENT 1, commit 6b65940" at the end of the Design answers). INCREMENT 2 IS BUILT AND COMMITTED (7e14520, 2026-11-18): `saveDraft` writes a draft to `<base>/design/requirements-drafts/` of the project. The main session ran the four test files of hooks/tests, each alone on a staged copy of that tree: 50, 57, 33 and 21 pass, 0 fail. The line "INCREMENT 2, RULINGS BEFORE THE COMMIT" holds the rulings; its counts 30 pass 3 fail and 20 pass 1 fail are from before the test world was repaired, and its words "the port card records 33 and 21" were not read on the port card by the main session. The list and search skills still read the old folder. NEXT ACTION: increment 4 (the list script, its two skills, the Python tests), from the brief the main session wrote for it, built by the mods-expert-developer agent unless the USER names another; the expected cost is stated before the dispatch. The issues met on 2026-11-18 have cards of their own, minted that day; the first of them is TRDD-2EE3BIQY, the rule of the USER that every issue becomes a TRDD. Before any dispatch, check the tree for uncommitted changes. CEILING of this card before the USER's live load: the acceptance boxes "lands in ... and nowhere else" and "Type-check and lint" can be met against test stubs only; six points can only be seen live (listed in the Design answers). The fields `blocker-probe` and `blocker-holds-if` of this card still name TRDD-SODNXZNY; they are left by the override and are inert while `blocked-by` is empty (`trddgrep next` lists this card as workable, read on 2026-11-18).
 
 ## Task
 

@@ -1,0 +1,36 @@
+---
+trdd-id: 7GHP3BID
+title: The hooks folder has no type-check with this plugin's own types and no lint
+column: todo
+status: tasked
+created: 2026-11-18T08:49:44+0100
+updated: 2026-11-18T08:49:44+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: infra
+min-approval-requirement: none
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-18T08:49:44+0100
+---
+
+# The hooks folder has no type-check with this plugin's own types and no lint
+
+## Issue
+
+`npm run typecheck` covers `src/` and reports "27 baseline errors remain" (TRDD-6B56F0OZ). The mods under `hooks/` are TypeScript that only the engine compiles: their type-check needs the types the engine generates on a live load of this plugin. For the commits 0d8bcc0, 6b65940 and 7e14520 the only type-check of `hooks/` was a proxy run with the generated types of another plugin. No lint is configured for `hooks/` (see also TRDD-CCBU7HOP and TRDD-CZHZH4S4, which name `src/` and the CLI scripts).
+
+## Task
+
+Make a type-check of `hooks/` that runs in this repository without a live session (a committed or generated copy of the types, with a check that it is current), and say what lints it.
+
+## Acceptance
+
+- [ ] One command type-checks `hooks/` with this plugin's own types, and its result is recorded for the current tree.
+
+## Approval log
+
+- 2026-11-18T08:49:44+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

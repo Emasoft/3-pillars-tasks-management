@@ -1,0 +1,36 @@
+---
+trdd-id: MQP1HTX3
+title: An empty corpus reads as every card waits and a drafts-only design folder cannot be validated
+column: todo
+status: tasked
+created: 2026-11-18T08:49:44+0100
+updated: 2026-11-18T08:49:44+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-18T08:49:44+0100
+---
+
+# An empty corpus reads as every card waits and a drafts-only design folder cannot be validated
+
+## Issue
+
+Probe of 2026-11-18 (two throwaway folders, this plugin's bundles and the tools on PATH, without the index): in a project whose `design/` folder holds only `requirements-drafts/` with one draft, `trddgrep next` exits 0 with "NOTHING IS READY — every open card waits on another", which is false for a corpus with no card; `validate` and `lint` exit 2 ("scanned 0 TRDDs ... refusing to certify a corpus it never read"); `prrdgrep` and `specgrep` exit 2. Since commit 7e14520 the first saved draft creates exactly such a folder in a project that had no `design/`.
+
+## Task
+
+Say what the tools answer on a corpus with no card (a message that says so, and an exit code a caller can tell from a failure), and make the first save of a draft leave the tools in a state they describe correctly.
+
+## Acceptance
+
+- [ ] `next`, `validate` and `lint` on a drafts-only design folder print what is true and exit with a documented code; a test holds it.
+
+## Approval log
+
+- 2026-11-18T08:49:44+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

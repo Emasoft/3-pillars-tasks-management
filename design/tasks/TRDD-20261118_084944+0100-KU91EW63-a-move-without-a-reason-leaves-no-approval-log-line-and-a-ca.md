@@ -1,0 +1,36 @@
+---
+trdd-id: KU91EW63
+title: A move without a reason leaves no Approval log line and a card can skip columns
+column: todo
+status: tasked
+created: 2026-11-18T08:49:44+0100
+updated: 2026-11-18T08:49:44+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-18T08:49:44+0100
+---
+
+# A move without a reason leaves no Approval log line and a card can skip columns
+
+## Issue
+
+On 2026-11-18 `trddgrep move` took TRDD-4CMN5E0B from `design` straight to `dev` in one call, past the design reviews, `todo`, `verify_assumptions`, `plan` and `dispatch`, and wrote no line in the Approval log because no reason was given. The same day TRDD-4JWNJQEE went `dev`, `testing`, `ai_review`, `human_review` in three calls with no log line. The lines were written by hand afterwards. The tool that ran was the one on PATH, which is another implementation than this plugin's bundle; this plugin's own `move` was not tried.
+
+## Task
+
+Check what this plugin's `trddgrep move` does in both cases, compare it with the transition table of the shipped rule, and either refuse a hop the table does not allow or record every move in the Approval log with or without a reason.
+
+## Acceptance
+
+- [ ] Every move leaves a log line, and a hop outside the transition table is refused or needs an explicit override; tests hold both.
+
+## Approval log
+
+- 2026-11-18T08:49:44+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
