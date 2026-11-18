@@ -14,10 +14,12 @@ import {
   TASKS_MAX_MS,
   afterUnsavedDispatch,
   alreadySaved,
+  branchIsUnborn,
   compactionIdentity,
   compactionRefused,
   createdOf,
   frontmatterIsOpen,
+  gitBranchArgs,
   gitHeadArgs,
   gitLogArgs,
   handoffIsComplete,
@@ -222,7 +224,7 @@ describe('what a handoff points to', () => {
   test('after a log that failed one more call asks whether HEAD names a commit, and writes nothing when it names none', () => {
     expect(gitHeadArgs()).toEqual(['rev-parse', '--verify', '-q', 'HEAD'])
   })
-  test('the repository has no commit only when that call exits 1 with no output', () => {
+  test('HEAD names no commit only when that call exits 1 with no output', () => {
     expect(headSaysNoCommit(1, '')).toBe(true)
     expect(headSaysNoCommit(1, '\n')).toBe(true)
     // HEAD names a commit; a git call that failed; exit 1 with an output.
@@ -231,6 +233,13 @@ describe('what a handoff points to', () => {
     expect(headSaysNoCommit(128, '')).toBe(false)
     expect(headSaysNoCommit(2, '')).toBe(false)
     expect(headSaysNoCommit(1, 'a1b2c3d\n')).toBe(false)
+  })
+  test('after HEAD names no commit a third call asks whether HEAD names a branch (TRDD-RQBX73CD)', () => {
+    expect(gitBranchArgs()).toEqual(['symbolic-ref', '-q', 'HEAD'])
+  })
+  test('the current branch has no commit only when that third call exits 0; a broken ref exits 128, and any other code is no proof', () => {
+    expect(branchIsUnborn(0)).toBe(true)
+    for (const code of [128, 1, 2, -1]) expect(branchIsUnborn(code)).toBe(false)
   })
   test('the commits are read from the output of that call, a tab inside a subject kept', () => {
     const out = '54244b8\trefactor: remove dead code (TRDD-4CMN5E0B)\nb21381e\tfix: a\ttab\ne623d97\t\n'
@@ -327,9 +336,10 @@ describe('the text of a handoff', () => {
     const text = renderHandoff({ ...facts, commits: undefined }).text
     expect(text).toContain('## Last commits (0)\n\nNot read: this project is no git repository.\n')
   })
-  test('in a repository with no commit the handoff says so', () => {
+  test('when the current branch has no commit the handoff says so, in words that hold beside branches that have commits', () => {
     const text = renderHandoff({ ...facts, commits: [] }).text
-    expect(text).toContain('## Last commits (0)\n\nThe repository has no commit.\n')
+    expect(text).toContain('## Last commits (0)\n\nThe current branch has no commit yet.\n')
+    expect(text).not.toContain('The repository has no commit')
   })
 })
 
@@ -475,7 +485,7 @@ describe('the debug-log lines of increment 2', () => {
     expect(handoffLogLine({ kind: 'commits-unread', reason: 'git exited with 128: fatal: not a git repository' }, HOME))
       .toBe('handoffs: the last commits could not be read, so the handoff is written without them: git exited with 128: fatal: not a git repository')
     expect(handoffLogLine({ kind: 'hook-failed', reason: 'the store is locked' }, HOME))
-      .toBe('handoffs: the hook failed before it passed the compaction on, so it saved no handoff and the compaction goes on: the store is locked')
+      .toBe('handoffs: the hook failed before it passed the compaction on, and the compaction goes on: the store is locked')
     for (const kind of ['commits-unread', 'hook-failed'] as const) {
       const line = handoffLogLine({ kind, reason: `fatal: ${HOME}/proj/.git\nfor ${EMAIL} with ${GITHUB}` }, HOME)
       for (const secret of [GITHUB, EMAIL, HOME, 'alice']) expect(line).not.toContain(secret)

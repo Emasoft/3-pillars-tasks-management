@@ -45,6 +45,8 @@ const ran = (exitCode: number, stdout: string, stderr = ''): { value: Run } => (
 const TWO_COMMITS = ran(0, 'a1b2c3d\tfeat: the first\n9f8e7d6\tfix: the second\n')
 // What `git rev-parse --verify -q HEAD` answers in a repository that has a commit: exit 0 and the hash.
 const HEAD_NAMES_A_COMMIT = ran(0, 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\n')
+// What `git symbolic-ref -q HEAD` answers when HEAD names a branch: exit 0 and the ref (TRDD-RQBX73CD).
+const HEAD_NAMES_A_BRANCH = ran(0, 'refs/heads/master\n')
 
 type World = {
   clock: MockClock
@@ -64,6 +66,14 @@ type World = {
   git: { value: Run } | { deny: string }
   /** What the second git call answers, the one that asks whether HEAD names a commit; it is made only after a log that failed. */
   gitHead: { value: Run } | { deny: string }
+  /** What the third git call answers, the one that asks whether HEAD names a branch; it is made only after the second said HEAD names no commit. */
+  gitBranch: { value: Run } | { deny: string }
+  /** For $.fs.stat with resolve: a path spelling and the real path it lands on. Any other path lands on itself. */
+  realPaths: Map<string, string>
+  /** When set, every $.fs.stat is refused with this reason, as when a hook refuses the call. */
+  statDeny: string | undefined
+  /** Paths $.fs.stat answers without a realPath. */
+  unresolved: Set<string>
   /** When set, $.session.id is refused with this reason. */
   sessionDeny: string | undefined
   refuseWrite: (path: string) => string | undefined
@@ -104,6 +114,10 @@ function world(on: any, store: Record<string, unknown> = {}, engine = true): Wor
     processCalls: [],
     git: TWO_COMMITS,
     gitHead: HEAD_NAMES_A_COMMIT,
+    gitBranch: HEAD_NAMES_A_BRANCH,
+    realPaths: new Map(),
+    statDeny: undefined,
+    unresolved: new Set(),
     sessionDeny: undefined,
     refuseWrite: () => undefined,
     refuseStoreGet: () => undefined,
@@ -136,10 +150,13 @@ function world(on: any, store: Record<string, unknown> = {}, engine = true): Wor
   on('session.repo', () => ({ value: w.repoRoot === null ? null : { root: w.repoRoot, remote: null, internal: false, name: null } }))
   const under = (folder: string): string[] => [...w.files.keys(), ...w.links].filter((file) => file.startsWith(`${folder}/`))
   on('fs.exists', ($: any, e: any) => ({ value: w.files.has(e.path) || under(e.path).length > 0 }))
-  // Each path lands on itself: no test here plays a link to the home folder (the folder rule has its own tests).
+  // A path lands on what `realPaths` names for it, any other on itself (TRDD-WU4BZ4F6, as the drafts tests have it).
+  // With `statDeny` set every stat is refused; a path in `unresolved` stats but has no real path.
   on('fs.stat', ($: any, e: any) => {
-    const stat = { kind: 'dir', size: 0, mtimeMs: 0, isLink: false }
-    return { value: e.resolve ? { ...stat, realPath: e.path } : stat }
+    if (w.statDeny !== undefined) return { deny: w.statDeny }
+    const stat = { kind: 'dir', size: 0, mtimeMs: 0, isLink: w.realPaths.has(e.path) }
+    if (!e.resolve || w.unresolved.has(e.path)) return { value: stat }
+    return { value: { ...stat, realPath: w.realPaths.get(e.path) ?? e.path } }
   })
   on('fs.list', ($: any, e: any) => {
     w.listed.push(e.path)
@@ -173,8 +190,9 @@ function world(on: any, store: Record<string, unknown> = {}, engine = true): Wor
   })
   on('process.run', ($: any, e: any) => {
     w.processCalls.push({ argv: [...e.argv], cwd: e.init?.cwd, timeoutMs: e.init?.timeoutMs })
-    // Answered by its arguments: the call that asks whether HEAD names a commit gets `gitHead`, the log gets `git`.
-    return e.argv[1] === 'rev-parse' ? w.gitHead : w.git
+    // Answered by its arguments: the call that asks whether HEAD names a commit gets `gitHead`, the one that asks
+    // whether HEAD names a branch gets `gitBranch`, the log gets `git`.
+    return e.argv[1] === 'rev-parse' ? w.gitHead : e.argv[1] === 'symbolic-ref' ? w.gitBranch : w.git
   })
   on('ui.toast', ($: any, e: any) => {
     w.toasts.push(e.text)
@@ -417,25 +435,90 @@ describe('handoffs: git', () => {
     ])
   })
 
-  // TRDD-BBWS28YG. The two answers are the ones the main session reported from git 2.56.0 in a shell, in a fresh
-  // repository with no commit; they were not seen as $.process.run reports them inside a hook.
-  test('a repository with no commit yet is no git that failed: after the failed log one call asks whether HEAD names a commit, and the handoff says the repository has none', SLOW, async ($, on) => {
+  // TRDD-BBWS28YG and TRDD-RQBX73CD. The answers are the ones the main session measured with git 2.56.0 in a shell
+  // (the matrix of TRDD-RQBX73CD), in a repository with no commit; they were not seen as $.process.run reports them
+  // inside a hook.
+  test('a branch with no commit yet is no git that failed: after the failed log one call asks whether HEAD names a commit, a third whether HEAD names a branch, and the handoff says the current branch has none', SLOW, async ($, on) => {
     const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
     board(w)
     w.git = ran(128, '', "fatal: your current branch 'master' does not have any commits yet")
     w.gitHead = ran(1, '')
+    w.gitBranch = ran(0, 'refs/heads/master\n')
     await start($)
     expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
     const files = handoffs(w)
     expect(files.length).toBe(1)
-    expectHandoff(w, files[0]!, 'manual', BOARD_WORK, ['## Last commits (0)', '', 'The repository has no commit.'])
+    expectHandoff(w, files[0]!, 'manual', BOARD_WORK, ['## Last commits (0)', '', 'The current branch has no commit yet.'])
     expect(w.compactions[0]!.complete).toEqual(files)
     expect(w.processCalls).toEqual([
       { argv: ['git', 'log', '-n', '10', '--format=%h%x09%s'], cwd: ROOT, timeoutMs: 5000 },
       { argv: ['git', 'rev-parse', '--verify', '-q', 'HEAD'], cwd: ROOT, timeoutMs: 5000 },
+      { argv: ['git', 'symbolic-ref', '-q', 'HEAD'], cwd: ROOT, timeoutMs: 5000 },
     ])
     // No line says the commits could not be read: the one line is the save's, with no commit listed.
     expect(handoffLines(w)).toEqual([`handoffs: saved design/handoffs/${files[0]!.slice(DIR.length + 1)} before the compaction (trigger manual; TRDDs in work: 2; commits listed: 0; secret values masked: 0)`])
+  })
+
+  // TRDD-RQBX73CD, cases (c) and (d) of its matrix: a branch ref file that holds text that is no hash, or is empty.
+  // The log and the second call answer as for a branch with no commit; the third call exits 128.
+  test('a branch ref that holds no hash is a git that failed: the third call exits 128, the commits are not read, and the reason of the log is on the debug line', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    board(w)
+    w.git = ran(128, '', 'fatal: your current branch appears to be broken')
+    w.gitHead = ran(1, '')
+    w.gitBranch = ran(128, '', 'fatal: No such ref: HEAD')
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    const files = handoffs(w)
+    expect(files.length).toBe(1)
+    expectHandoff(w, files[0]!, 'manual', BOARD_WORK, COMMITS_UNREAD)
+    expect(w.processCalls).toEqual([
+      { argv: ['git', 'log', '-n', '10', '--format=%h%x09%s'], cwd: ROOT, timeoutMs: 5000 },
+      { argv: ['git', 'rev-parse', '--verify', '-q', 'HEAD'], cwd: ROOT, timeoutMs: 5000 },
+      { argv: ['git', 'symbolic-ref', '-q', 'HEAD'], cwd: ROOT, timeoutMs: 5000 },
+    ])
+    expect(handoffLines(w)).toEqual([
+      'handoffs: the last commits could not be read, so the handoff is written without them: git exited with 128: fatal: your current branch appears to be broken',
+      `handoffs: saved design/handoffs/${files[0]!.slice(DIR.length + 1)} before the compaction (trigger manual; TRDDs in work: 2; commits not read; secret values masked: 0)`,
+    ])
+  })
+
+  test('the third call is not made when the second exits 0 (HEAD names a commit) or 128 (a git that failed)', SLOW, async ($, on) => {
+    const w = world(on)
+    w.git = ran(128, '', 'fatal: bad object HEAD')
+    await start($)
+    let count = 3
+    for (const answer of [ran(0, '0123456789abcdef0123456789abcdef01234567\n'), ran(128, '', 'fatal: unexpected line in .git/packed-refs')]) {
+      count += 1
+      w.gitHead = answer
+      expect(await compact($, 'auto', count)).toEqual(ENGINE_ANSWER)
+    }
+    const files = handoffs(w)
+    expect(files.length).toBe(2)
+    for (const file of files) expectHandoff(w, file, 'auto', NO_WORK, COMMITS_UNREAD)
+    expect(w.processCalls.map((call) => call.argv[1])).toEqual(['log', 'rev-parse', 'log', 'rev-parse'])
+  })
+
+  test('a third call that is refused, runs out of time or exits with a code other than 0 keeps the case a git that failed', SLOW, async ($, on) => {
+    const w = world(on)
+    w.git = ran(128, '', 'fatal: your current branch appears to be broken')
+    w.gitHead = ran(1, '')
+    await start($)
+    // A rejection is how the call reports a git that cannot start and one still running at its timeout (types).
+    const answers: Array<{ value: Run } | { deny: string }> = [{ deny: 'git: command not found' }, { deny: 'the process ran out of time after 5000 ms' }, ran(1, ''), ran(2, '')]
+    let count = 3
+    for (const answer of answers) {
+      count += 1
+      w.gitBranch = answer
+      expect(await compact($, 'auto', count)).toEqual(ENGINE_ANSWER)
+    }
+    const files = handoffs(w)
+    expect(files.length).toBe(4)
+    for (const file of files) expectHandoff(w, file, 'auto', NO_WORK, COMMITS_UNREAD)
+    // Three calls for each of the four compactions, the third with the bound of the mod.
+    const triple = ['log', 'rev-parse', 'symbolic-ref']
+    expect(w.processCalls.map((call) => call.argv[1])).toEqual([...triple, ...triple, ...triple, ...triple])
+    for (const call of w.processCalls) expect({ cwd: call.cwd, timeoutMs: call.timeoutMs }).toEqual({ cwd: ROOT, timeoutMs: 5000 })
   })
 
   test('a failed log stays a git that failed unless the second call exits 1 with no output: another exit code, an output with exit 1, or a call that rejects', SLOW, async ($, on) => {
@@ -589,7 +672,7 @@ describe('handoffs: a save that failed', () => {
     expect(handoffs(w)).toEqual([])
     const lines = handoffLines(w)
     expect(lines.length).toBe(1)
-    expect(lines[0]!.startsWith('handoffs: the hook failed before it passed the compaction on, so it saved no handoff and the compaction goes on: ')).toBe(true)
+    expect(lines[0]!.startsWith('handoffs: the hook failed before it passed the compaction on, and the compaction goes on: ')).toBe(true)
     expect(lines[0]).not.toContain(GITHUB)
   })
 
@@ -617,7 +700,7 @@ describe('handoffs: a save that failed', () => {
     const lines = handoffLines(w)
     expect(lines.length).toBe(2)
     expect(lines[0]!.startsWith('handoffs: the handoff could not be saved, the compaction goes on (trigger auto): ')).toBe(true)
-    expect(lines[1]!.startsWith('handoffs: the hook failed before it passed the compaction on, so it saved no handoff and the compaction goes on: ')).toBe(true)
+    expect(lines[1]!.startsWith('handoffs: the hook failed before it passed the compaction on, and the compaction goes on: ')).toBe(true)
   })
 
   test('a compaction that fails beneath the hook fails as it would without the mod: the handoff is saved, nothing is refused, and no failure of the hook is logged', SLOW, async ($, on) => {
@@ -641,8 +724,11 @@ describe('handoffs: a save that failed', () => {
 })
 
 // What Claude Code does with a refused automatic compaction was seen in a run (TRDD-XHHL29MP): it comes back at later
-// requests with more messages and another last handle. That next(e) resolves to a skip when something further down
-// refused is read in the generated types, not shown by a run; the engine stub below answers it.
+// requests with more messages and another last handle. That next(e) resolves to an object whose only key is `skip`, a
+// string, when something further down refused was seen in runs of the same TRDD for a manual /compact (a second mod
+// further down, passed after the watching one; a classic PreCompact hook that exits 2), with throwaway plugins and not
+// this mod. Not run: the reverse order of the two mods, an automatic trigger with a block, a block through a JSON
+// decision. The engine stub below answers that shape.
 describe('handoffs: a compaction that was refused further down and comes back', () => {
   const REFUSED = { skip: 'Refused by a mod further down the chain.' }
   const createdLine = (text: string): string => /^created: ".*"$/m.exec(text)![0]
@@ -847,6 +933,200 @@ describe('handoffs: a compaction that was refused further down and comes back', 
     expect(files[0]).not.toBe(gone)
     expect(w.files.get(files[0]!)).not.toContain('\nupdated: ')
     expect(w.compactions[1]!.complete).toEqual(files)
+  })
+
+  // TRDD-N1AFK0HX. The sequence of each path that passes a compaction on with no save of its own: a compaction saved
+  // and refused further down (pending), then a dispatch on that path that goes through, then another compaction. The
+  // handoff of the compaction that happened at dispatch 2 is the file of dispatch 1: it must stay as it was, and the
+  // compaction of dispatch 3 must get a file of its own. `onPath` sets the path up for dispatch 2, `offPath` ends it.
+  async function pendingThenPassedOn(w: World, $: any, onPath: () => Promise<void>, offPath: () => void): Promise<void> {
+    w.engineAnswer = REFUSED
+    await start($)
+    expect(await compact($, 'auto', 11)).toEqual(REFUSED)
+    const first = handoffs(w)
+    expect(first.length).toBe(1)
+    const kept = w.files.get(first[0]!)!
+    await w.clock.advance(2_000)
+    w.engineAnswer = ENGINE_ANSWER
+    await onPath()
+    expect(await compact($, 'auto', 13)).toEqual(ENGINE_ANSWER)
+    // Dispatch 2 went through and wrote nothing.
+    expect(w.compactions.length).toBe(2)
+    expect(saves(w)).toEqual(first)
+    await w.clock.advance(2_000)
+    offPath()
+    expect(await compact($, 'auto', 6)).toEqual(ENGINE_ANSWER)
+    const files = handoffs(w)
+    expect(files.length).toBe(2)
+    expect(files[0]).toBe(first[0])
+    expect(w.files.get(first[0]!)).toBe(kept)
+    expect(files[1]).toMatch(nameOf(await key12(w.session, 6, 'h-6')))
+    expect(saves(w)).toEqual([first[0], files[1]])
+    expect(w.files.get(files[1]!)).not.toContain('\nupdated: ')
+  }
+
+  test('a dispatch passed on by the catch handler ends the pending compaction: the next compaction gets its own file, and the handoff of the one that happened is not written over', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    await pendingThenPassedOn(
+      w,
+      $,
+      async () => {
+        // The save switch cannot be read: the hook throws before its save, and its catch handler passes it on.
+        w.refuseStoreGet = (key) => (key === keyFor(SAVE) ? 'the store is locked' : undefined)
+      },
+      () => {
+        w.refuseStoreGet = () => undefined
+      },
+    )
+    expect(handoffLines(w).filter((line) => line.startsWith('handoffs: the hook failed before it passed the compaction on')).length).toBe(1)
+  })
+
+  test('a dispatch passed on while handoffs.save is off ends the pending compaction: with the switch on again, the next compaction gets its own file', SLOW, async ($, on) => {
+    const w = world(on)
+    await pendingThenPassedOn(
+      w,
+      $,
+      async () => {
+        w.store.set(keyFor(SAVE), await signed(SAVE, false, 5_000))
+      },
+      () => {
+        // No value: the switch is at its default, on.
+        w.store.delete(keyFor(SAVE))
+      },
+    )
+  })
+
+  // A session's root is read at every dispatch; the kit lets it change between two. Whether a live session's root can
+  // change was not looked for (TRDD-N1AFK0HX): this is the path as the wiring has it.
+  test('a dispatch passed on because the session has no project folder ends the pending compaction: back in the project, the next compaction gets its own file', SLOW, async ($, on) => {
+    const w = world(on)
+    await pendingThenPassedOn(
+      w,
+      $,
+      async () => {
+        w.root = HOME
+        w.repoRoot = null
+      },
+      () => {
+        w.root = ROOT
+        w.repoRoot = ROOT
+      },
+    )
+  })
+
+  test("a subagent's compaction passed on while handoffs.save is off does not end the session's pending compaction: its next dispatch is written into the same file", SLOW, async ($, on) => {
+    const w = world(on)
+    w.engineAnswer = REFUSED
+    await start($)
+    expect(await compact($, 'auto', 11)).toEqual(REFUSED)
+    const file = handoffs(w)[0]!
+    w.engineAnswer = ENGINE_ANSWER
+    w.store.set(keyFor(SAVE), await signed(SAVE, false, 5_000))
+    expect(await compact($, 'auto', 3, { agentId: 'agent-7' })).toEqual(ENGINE_ANSWER)
+    w.store.delete(keyFor(SAVE))
+    await w.clock.advance(2_000)
+    expect(await compact($, 'auto', 13)).toEqual(ENGINE_ANSWER)
+    expect(handoffs(w)).toEqual([file])
+    expect(saves(w)).toEqual([file, file])
+    expect(updatedLine(w.files.get(file)!)).toMatch(/^updated: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}"$/)
+  })
+
+  // TRDD-OJJB1BE8. The save of dispatch 2 UPDATES the file of a pending compaction, whose name holds the key of
+  // dispatch 1, and then the first read of the debug switch, the one of the save's own line, is refused: the hook
+  // throws after the save, and its catch handler passes the compaction on. Dispatch 3 is that same compaction once
+  // more. The memory must hold the key of dispatch 2 for dispatch 3 to find the file; with the save recorded after
+  // the debug lines it held the key of dispatch 1, its mark was cleared by the catch handler, and dispatch 3 wrote a
+  // second file. Only the write list shows it in every order, so that is what is asserted.
+  test('a debug line that throws after a save leaves the memory of that save right: the same compaction dispatched again writes nothing', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    w.engineAnswer = REFUSED
+    await start($)
+    expect(await compact($, 'auto', 11)).toEqual(REFUSED)
+    const file = handoffs(w)[0]!
+    // The debug file of dispatch 1 is written after the event returned, and that write reads the switch too.
+    for (let i = 0; i < 20; i++) await w.clock.settle()
+    await w.clock.advance(2_000)
+    w.engineAnswer = ENGINE_ANSWER
+    let refuseOnce = true
+    w.refuseStoreGet = (key) => {
+      if (key !== keyFor(DEBUG) || !refuseOnce) return undefined
+      refuseOnce = false
+      return 'the store is locked'
+    }
+    expect(await compact($, 'auto', 13)).toEqual(ENGINE_ANSWER)
+    expect(refuseOnce).toBe(false)
+    expect(w.compactions.length).toBe(2)
+    expect(saves(w)).toEqual([file, file])
+    // The save's own line was not raised; the catch handler's was.
+    const lines = handoffLines(w)
+    expect(lines.some((line) => line.startsWith('handoffs: updated '))).toBe(false)
+    expect(lines.filter((line) => line.startsWith('handoffs: the hook failed before it passed the compaction on')).length).toBe(1)
+    expect(await compact($, 'auto', 13)).toEqual(ENGINE_ANSWER)
+    expect(w.compactions.length).toBe(3)
+    expect(handoffs(w)).toEqual([file])
+    expect(saves(w)).toEqual([file, file])
+  })
+})
+
+// TRDD-WU4BZ4F6. The real paths of the save, as the drafts mod has them tested: realPathOf (../real-path.ts) follows
+// every link, and a stat that cannot be had fails the save. The stub of fs.stat answers what `realPaths`,
+// `statDeny` and `unresolved` say.
+describe('handoffs: real paths', () => {
+  const LINK = '/link/to/home'
+
+  test("a session root that is a link to the home folder is no project: nothing is written, nothing is asked, and the compaction is passed on, also a person's own", SLOW, async ($, on) => {
+    const w = world(on)
+    w.root = LINK
+    w.repoRoot = null
+    w.realPaths.set(LINK, HOME)
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(w.compactions.length).toBe(1)
+    expect(w.writes).toEqual([])
+    expect(w.listed).toEqual([])
+    expect(w.processCalls).toEqual([])
+  })
+
+  test('a repository root that is a link to the home folder is not the base: the handoff goes under the session root, and git is not asked', SLOW, async ($, on) => {
+    const w = world(on)
+    w.root = `${LINK}/notes`
+    w.repoRoot = LINK
+    w.realPaths.set(LINK, HOME)
+    w.realPaths.set(`${LINK}/notes`, `${HOME}/notes`)
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    const written = w.writes.map((write) => write.path)
+    expect(written.length).toBe(1)
+    expect(written[0]!.startsWith(`${LINK}/notes/design/handoffs/`)).toBe(true)
+    expect(w.processCalls).toEqual([])
+    expect(w.writes[0]!.text).toContain('\n## Last commits (0)\n\nNot read: this project is no git repository.\n')
+  })
+
+  test("a stat that is refused fails the save loudly: a person's /compact is skipped with the reason, any other goes on with the failure on a debug line, and nothing is written", SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    w.statDeny = 'a hook refused fs.stat'
+    await start($)
+    const out = await compact($, 'manual')
+    expect(Object.keys(out)).toEqual(['skip'])
+    expect(out.skip.startsWith('Not compacted: the handoff of this compaction could not be saved (')).toBe(true)
+    expect(out.skip).toContain('a hook refused fs.stat')
+    expect(w.compactions).toEqual([])
+    expect(await compact($, 'auto', 5)).toEqual(ENGINE_ANSWER)
+    expect(w.compactions.length).toBe(1)
+    expect(saves(w)).toEqual([])
+    const lines = handoffLines(w)
+    expect(lines.length).toBe(2)
+    expect(lines[1]!.startsWith('handoffs: the handoff could not be saved, the compaction goes on (trigger auto): ')).toBe(true)
+    expect(lines[1]).toContain('a hook refused fs.stat')
+  })
+
+  test("a path that resolves to no real path fails the save loudly too: a person's /compact is skipped and says which path", SLOW, async ($, on) => {
+    const w = world(on)
+    w.unresolved.add(ROOT)
+    await start($)
+    expect(await compact($, 'manual')).toEqual({ skip: 'Not compacted: the handoff of this compaction could not be saved (/work/proj cannot be resolved to a real path).' })
+    expect(w.compactions).toEqual([])
+    expect(w.writes).toEqual([])
   })
 })
 

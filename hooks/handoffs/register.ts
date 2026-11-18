@@ -9,12 +9,16 @@
 // two automatic compactions of one session that go through have a dispatch each;
 // every message carries a handle; agentId is not set in the main session; $.fs.write makes the missing design/ and
 // design/handoffs/, so no folder is made here; $.process.run, $.fs.exists and $.fs.list answer inside the hook; a
-// module's own variable lives across the dispatches of a session.
+// module's own variable lives across the dispatches of a session. In the chain probes of the same TRDD (manual
+// /compact only, throwaway plugins, not this mod): next(e) resolved to an object whose only key is `skip`, a string,
+// when a second mod further down, passed after the watching one, refused, and when a classic PreCompact hook blocked
+// with exit 2; and $.fs.read with an offset and a length returned the asked range of an ASCII file.
 // NOT SHOWN BY A RUN (TRDD-XHHL29MP): a precompute, a compaction a plugin asks for, a subagent's compaction, a write
-// that fails, a git that fails, a hook that fails and its catch handler (seen in the test kit only), next(e)
-// resolving to a skip because something further down refused (read in the types), and $.fs.read with a range. Each
-// of those paths below is built from the documentation and the generated types only, and says so where it starts.
-import type { EngineInterface, On, SessionCompactInput } from 'claude-code'
+// that fails, a git that fails, a hook that fails and its catch handler (seen in the test kit only); a skip from
+// further down in the reverse order of two mods, on an automatic trigger or through a JSON decision; and a ranged read
+// of text whose characters take more than one byte. Each of those paths below is built from the documentation and the
+// generated types only, and says so where it starts.
+import type { EngineInterface, On, SessionCompactInput, SessionCompactResult } from 'claude-code'
 
 import {
   GIT_TIMEOUT_MS,
@@ -28,10 +32,12 @@ import {
   type TrddPointer,
   afterUnsavedDispatch,
   alreadySaved,
+  branchIsUnborn,
   compactionIdentity,
   compactionRefused,
   createdOf,
   frontmatterIsOpen,
+  gitBranchArgs,
   gitHeadArgs,
   gitLogArgs,
   handoffLogLine,
@@ -116,7 +122,8 @@ async function inWorkOf($: EngineInterface, handoffsDir: string): Promise<InWork
       break
     }
     const name = plan.names[at]!
-    // A read with a range is in the generated types and the documentation; not shown by a run (TRDD-XHHL29MP).
+    // A read with a range answered the asked range inside a hook (TRDD-XHHL29MP, Claude Code 2.1.327, a throwaway
+    // plugin, an ASCII file of 10000 bytes); text whose characters take more than one byte was not run.
     const head = await $.fs.read(`${dir}/${name}`, { offset: 0, length: TASKS_HEAD_BYTES })
     const pointer = inWorkPointer(name, head)
     if (pointer !== undefined) pointers.push(pointer)
@@ -140,7 +147,7 @@ type CommitsRead = { commits: Commit[] } | { unread: string }
  * resolves whatever the exit code, so a failed git is asked for by its exit code and is no rejection; it rejects
  * when git cannot start or still runs at the timeout. The hook's own budget does not count a $ call (types,
  * HookBudget), so GIT_TIMEOUT_MS is the only thing that ends a git that hangs, and the compaction waits for this
- * hook: for both calls, when the first one fails, so for twice that time at most.
+ * hook: for all three calls when the first two fail, so for three times that time at most.
  */
 async function lastCommits($: EngineInterface, base: string): Promise<CommitsRead> {
   let result: { exitCode: number; stdout: string; stderr: string }
@@ -151,21 +158,32 @@ async function lastCommits($: EngineInterface, base: string): Promise<CommitsRea
   }
   if (result.exitCode === 0) return { commits: parseCommits(result.stdout) }
   const failed = { unread: `git exited with ${result.exitCode}: ${result.stderr.trim()}` }
-  // A repository with no commit yet is no failure (TRDD-BBWS28YG): git log fails there too, so a second, cheap call
-  // asks whether HEAD names a commit, and only its answer "none" (headSaysNoCommit) gives the empty list, for which
-  // the handoff says "The repository has no commit." It is made only after the first call failed. The exit code is
-  // asked and not the text of the failed log: that text holds the branch name and changes with the git version.
-  // NOT SEEN as $.process.run reports it inside a hook: the two exit codes (128 of the log, 1 of this call) are
-  // reported by the main session from git 2.56.0 in a shell; here they are answers of the test kit only.
+  // A branch with no commit yet is no failure (TRDD-BBWS28YG): git log fails there too. A second, cheap call asks
+  // whether HEAD names a commit; its answer "none" (headSaysNoCommit) comes from a branch with no commit AND from a
+  // branch ref file that holds no hash or is empty (TRDD-RQBX73CD), so a third call, made only after that answer,
+  // asks whether HEAD names a branch: only its exit 0 (branchIsUnborn) gives the empty list, for which the handoff
+  // says "The current branch has no commit yet."; a broken ref keeps the reason of the log. The exit codes are asked
+  // and not the text of the failed log: that text holds the branch name and changes with the git version.
+  // NOT SEEN as $.process.run reports them inside a hook: the exit codes of the three calls (128 of the log; 1 with no
+  // output of the second; 0 of the third for a branch with no commit, 128 for a broken ref) were measured by the main
+  // session with git 2.56.0 in a shell (the matrix of TRDD-RQBX73CD); here they are answers of the test kit only.
   let head: { exitCode: number; stdout: string }
   try {
     head = await $.process.run(['git', ...gitHeadArgs()], { cwd: base, timeoutMs: GIT_TIMEOUT_MS })
   } catch {
-    // The second call could not start or ran out of time: nothing says the repository is empty, so the commits
-    // stay unread, with the reason of the first call.
+    // The second call could not start or ran out of time: nothing says the branch is empty, so the commits stay
+    // unread, with the reason of the first call.
     return failed
   }
-  return headSaysNoCommit(head.exitCode, head.stdout) ? { commits: [] } : failed
+  if (!headSaysNoCommit(head.exitCode, head.stdout)) return failed
+  let branch: { exitCode: number }
+  try {
+    branch = await $.process.run(['git', ...gitBranchArgs()], { cwd: base, timeoutMs: GIT_TIMEOUT_MS })
+  } catch {
+    // The third call could not start or ran out of time: the same, a git that failed, with the reason of the log.
+    return failed
+  }
+  return branchIsUnborn(branch.exitCode) ? { commits: [] } : failed
 }
 
 /** What one dispatch did, one outcome per debug line, and the handoff its session now holds as its last, if any. */
@@ -277,6 +295,33 @@ async function saveHandoff($: EngineInterface, e: SessionCompactInput, home: str
   return { outcomes, kept: { session, handoff: { name, key, refused: false } } }
 }
 
+/** How a hook passes a compaction on: its `next`. */
+type Pass = (e: SessionCompactInput) => Promise<SessionCompactResult>
+
+/**
+ * Passes on a compaction for which this dispatch saved no handoff, and keeps what the session saved last true after
+ * it (TRDD-N1AFK0HX). The one rule of every path that passes a compaction on with no save of its own: the save that
+ * failed on a trigger that is not skipped (TRDD-TH0E6PR9), the switch handoffs.save turned off, a session with no
+ * project folder, and the catch handler. If the compaction goes through while the session's last save is marked
+ * pending, the mark is cleared (afterUnsavedDispatch): the pending compaction then happened here, the file of its
+ * earlier dispatch is its only handoff, and with the mark left in place the next compaction of the session would be
+ * written over that file. Refused further down, it is still pending, and the mark stays.
+ *
+ * A subagent's compaction is passed on as it is: what happens to it changes nothing in what the session saved last
+ * (default D5), on these paths as on the one of wantsHandoff. The session id is read BEFORE next(e): a read that fails
+ * then fails before the compaction was passed on, and the catch handler passes it on (or, when the handler itself
+ * fails, the engine does, events chapter "Handle a hook that fails"), with the mark left in place, since nothing
+ * names the session to clear it for. After next(e) only a Map is read and written, which cannot fail.
+ */
+async function passOnUnsaved($: EngineInterface, e: SessionCompactInput, next: Pass): Promise<SessionCompactResult> {
+  if (e.agentId !== undefined) return next(e)
+  const session = await $.session.id()
+  const result = await next(e)
+  const last = afterUnsavedDispatch(lastSaved.get(session), compactionRefused(result))
+  if (last !== undefined) lastSaved.set(session, last)
+  return result
+}
+
 export function registerHandoffs(on: On): void {
   defineSwitches(SWITCHES)
 
@@ -284,14 +329,19 @@ export function registerHandoffs(on: On): void {
   // before every compaction. A compaction is refused in one case only, a person's own /compact whose handoff could
   // not be saved (unsavedAnswer); on every other path this hook returns what next(e) returns, unchanged.
   on('session.compact', async ($, e, next) => {
-    // Read at every compaction, never kept (B4): a switch turned off in any session holds from the next one.
-    if (!(await isOn($, SAVE))) return next(e)
+    // Read at every compaction, never kept (B4): a switch turned off in any session holds from the next one. Off, the
+    // save lists, reads and writes nothing, and the compaction is passed on by the rule of a dispatch with no save
+    // (passOnUnsaved, TRDD-N1AFK0HX): a pending mark left from before must not make the save, once it is on again,
+    // write over the handoff of a compaction that went through while it was off.
+    if (!(await isOn($, SAVE))) return passOnUnsaved($, e, next)
     // A subagent that compacts its own transcript gets no handoff (default D5), and what happens to its compaction
     // changes nothing in what the session saved last. Not shown by a run (TRDD-XHHL29MP).
     const wanted = wantsHandoff({ trigger: e.trigger, agentId: e.agentId })
     if (!wanted.wanted) {
       await debugLine($, { kind: 'not-wanted', why: wanted.why }, undefined)
-      return next(e)
+      // The rule of every path with no save (TRDD-N1AFK0HX). Today only a subagent reaches this line, which passOnUnsaved
+      // passes on as it is; a trigger put into NO_HANDOFF_TRIGGERS would then clear a pending mark like the switch off.
+      return passOnUnsaved($, e, next)
     }
     let home: string | undefined
     let saved: Saved
@@ -315,28 +365,30 @@ export function registerHandoffs(on: On): void {
       await debugLine($, { kind: 'unsaved', trigger: e.trigger, reason, skipped }, home)
       // The reason in the answer is masked, on one line and cut to SKIP_REASON_MAX by unsavedAnswer.
       if (skipped) return { skip: answer.skip }
-      // The compaction goes on with no handoff of this dispatch. If it goes through while this session's last save
-      // is marked pending, that mark is cleared (afterUnsavedDispatch, TRDD-TH0E6PR9): the pending compaction then
-      // happened here, the file of its earlier dispatch is its only handoff, and with the mark left in place the
-      // next compaction of the session would be written over that file. The session id is read BEFORE next(e): a
-      // read that fails then fails the hook before it passed the compaction on, the catch handler below says so and
-      // passes it on, and the mark stays, since nothing names the session to clear it for. After next(e) only a Map
-      // is read and written, which cannot fail.
-      const session = await $.session.id()
-      const result = await next(e)
-      const last = afterUnsavedDispatch(lastSaved.get(session), compactionRefused(result))
-      if (last !== undefined) lastSaved.set(session, last)
-      return result
+      // The compaction goes on with no handoff of this dispatch (TRDD-TH0E6PR9), by the rule of every such path.
+      return passOnUnsaved($, e, next)
     }
-    for (const outcome of saved.outcomes) await debugLine($, outcome, home)
     const kept = saved.kept
+    // Recorded BEFORE the debug lines are raised (TRDD-OJJB1BE8). A debug line can throw (its switch is read from the
+    // store), and the hook then goes to its catch handler with this handoff on disk. If the memory did not name it
+    // yet, a dispatch that UPDATED the file of a pending compaction would leave the memory at the key of the earlier
+    // dispatch, still marked pending: the catch handler clears that mark when the compaction goes through, and the
+    // same compaction dispatched once more would then get a second file, since the name of the file holds the earlier
+    // key. Recorded first, the memory holds this compaction's key, and that dispatch finds its file.
     if (kept !== undefined) lastSaved.set(kept.session, kept.handoff)
+    for (const outcome of saved.outcomes) await debugLine($, outcome, home)
+    // Nothing saved, because the session has no project folder (the one answer of saveHandoff without `kept`): passed
+    // on by the same rule (TRDD-N1AFK0HX).
+    if (kept === undefined) return passOnUnsaved($, e, next)
     const result = await next(e)
     // Something further down refused the compaction (another mod, or core for a classic PreCompact hook that
     // blocks): it is still pending and comes back, so the next dispatch of this session writes into the same file
-    // (handoffTarget). That next(e) resolves to a skip then is READ in the types and not shown by a run. Only a Map
-    // is written here, which cannot fail, and the result goes back as it came.
-    if (kept !== undefined && compactionRefused(result)) lastSaved.set(kept.session, { ...kept.handoff, refused: true })
+    // (handoffTarget). That next(e) then resolves to a skip was SEEN in runs of TRDD-XHHL29MP (Claude Code 2.1.327,
+    // throwaway plugins, not this mod) for a manual /compact refused by a mod further down, passed after the watching
+    // one, and by a classic PreCompact hook that exits 2. NOT RUN: the reverse order of the two mods, an automatic
+    // trigger with a block, a block through a JSON decision. Only a Map is written here, which cannot fail, and the
+    // result goes back as it came.
+    if (compactionRefused(result)) lastSaved.set(kept.session, { ...kept.handoff, refused: true })
     return result
   }).catch(async ($, e, next) => {
     // Asked when the hook above threw outside its save (a switch that cannot be read), ran out of its budget or
@@ -345,8 +397,12 @@ export function registerHandoffs(on: On): void {
     // Caught): next(e) settles as that call did and compacts nothing a second time.
     if (next.called) return next(e)
     // If this line cannot be raised either (the same store that failed the hook), the handler fails, and the engine
-    // then treats the hook as absent and runs next(e) on its behalf (events chapter, "Handle a hook that fails").
+    // then treats the hook as absent and runs next(e) on its behalf (events chapter, "Handle a hook that fails"); the
+    // pending mark then stays, as for a session id that cannot be read (passOnUnsaved).
     await debugLine($, { kind: 'hook-failed', reason: next.error.message || next.error.kind }, undefined)
-    return next(e)
+    // The hook threw before it passed the compaction on, so this dispatch has no save that a mark could stand for:
+    // the rule of every path with no save (passOnUnsaved, TRDD-N1AFK0HX). A save that was written before the throw
+    // (a debug line after it, TRDD-OJJB1BE8) is already in the memory, unmarked, and stays so.
+    return passOnUnsaved($, e, next)
   })
 }

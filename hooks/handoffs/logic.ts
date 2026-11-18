@@ -53,7 +53,8 @@ export const SKIP_REASON_MAX = 300
 /**
  * How long each git call of a handoff may run, in milliseconds, before it is killed and the handoff is written
  * without the commits: the call that reads them (gitLogArgs) and, only after that one failed, the call that asks
- * whether the repository has a commit at all (gitHeadArgs). A person's /compact waits for them, so it is short; the
+ * whether HEAD names a commit (gitHeadArgs) and, only after that one said no, the call that asks whether HEAD names a
+ * branch (gitBranchArgs). A person's /compact waits for them, so it is short: three calls, 15 seconds at most. The
  * engine's own default is 30 seconds.
  */
 export const GIT_TIMEOUT_MS = 5_000
@@ -225,8 +226,11 @@ export function handoffTarget(last: SavedHandoff | undefined, key: string): Hand
 }
 
 /**
- * What a session's last save becomes after one of its dispatches was PASSED ON WITH NO HANDOFF SAVED (the save failed
- * on a trigger that is not skipped). `refusedBelow` says whether that dispatch was then refused further down.
+ * What a session's last save becomes after one of its dispatches was PASSED ON WITH NO HANDOFF SAVED by that dispatch:
+ * the save failed on a trigger that is not skipped, the switch handoffs.save was off, the session had no project
+ * folder, or the hook failed before it passed the compaction on (passOnUnsaved in ./register.ts, TRDD-N1AFK0HX); on that
+ * last path a save written before the throw is already in the memory and is left as it is.
+ * `refusedBelow` says whether that dispatch was then refused further down.
  * - Refused further down, or no pending mark: nothing changes. A refused compaction is still pending.
  * - It went through while the last save was marked pending: the mark is cleared (TRDD-TH0E6PR9). The pending
  *   compaction happened at this dispatch, and the file of its earlier dispatch is the only handoff it has. With the
@@ -351,16 +355,39 @@ export function gitHeadArgs(): string[] {
 }
 
 /**
- * True when the answer of the call gitHeadArgs names says that the repository has no commit yet: exit code 1 and
- * nothing on stdout. Every other answer says no such thing, and the commits then stay "not read": exit 0 means HEAD
- * names a commit, so the log failed for another reason; any other code is a git call that failed. The text git
- * writes for the failed log is not asked: it holds the branch name and changes with the version.
- * REPORTED by the main session, not seen by the builder and not seen through $.process.run (TRDD-BBWS28YG, git 2.56.0
- * in a shell, 2026-11-18): in a fresh repository with no commit the log call exits 128 with nothing on stdout, and
- * this call exits 1 with no output.
+ * True when the answer of the call gitHeadArgs names says that HEAD names no commit: exit code 1 and nothing on stdout.
+ * That is not enough to say the branch has no commit (TRDD-RQBX73CD): a branch ref file that holds text that is no
+ * hash, or that is empty, gives the same answer, so only after it is the third call made (gitBranchArgs). Every other
+ * answer says no such thing, and the commits then stay "not read": exit 0 means HEAD names a commit, so the log failed
+ * for another reason; any other code is a git call that failed. The text git writes for the failed log is not asked:
+ * it holds the branch name and changes with the version.
+ * MEASURED by the main session in a shell, not through $.process.run (git 2.56.0, the matrix of TRDD-RQBX73CD,
+ * 2026-11-18): exit 1 with no output for a repository with no commit, an orphan branch, a ref file of text and an
+ * empty ref file, loose refs and reftable alike.
  */
 export function headSaysNoCommit(exitCode: number, stdout: string): boolean {
   return exitCode === 1 && stdout.trim() === ''
+}
+
+/**
+ * The arguments of the third git call of a handoff, made only after the log failed AND headSaysNoCommit (TRDD-RQBX73CD):
+ * whether HEAD names a branch. With -q it writes nothing on stderr for a HEAD that names none.
+ */
+export function gitBranchArgs(): string[] {
+  return ['symbolic-ref', '-q', 'HEAD']
+}
+
+/**
+ * True when the exit code of the call gitBranchArgs names says that the current branch has no commit yet: exit 0, HEAD
+ * names a branch whose ref does not exist. Every other exit keeps the case a git that failed: 128 is a ref that exists
+ * and holds no hash ("fatal: No such ref: HEAD"), and a code nobody measured is no proof of an empty branch either.
+ * MEASURED by the main session in a shell, not through $.process.run (git 2.56.0, the matrix of TRDD-RQBX73CD, runs 1
+ * and 2, 2026-11-18): exit 0 for a repository with no commit, an orphan branch beside a branch with commits and a
+ * reftable repository with no commit; exit 128 for a ref file of text and an empty ref file. Not measured: a broken
+ * reftable repository.
+ */
+export function branchIsUnborn(exitCode: number): boolean {
+  return exitCode === 0
 }
 
 export type HandoffFacts = {
@@ -382,8 +409,9 @@ export type HandoffFacts = {
    */
   tasksUnread?: number
   /**
-   * The last commits; undefined when the project is no git repository and so none could be read; 'unread' when it is
-   * one and the git call failed, was missing or ran out of time (GIT_TIMEOUT_MS).
+   * The last commits; [] when the current branch has no commit yet (branchIsUnborn); undefined when the project is no
+   * git repository and so none could be read; 'unread' when it is one and a git call failed, was missing or ran out of
+   * time (GIT_TIMEOUT_MS).
    */
   commits: readonly Commit[] | undefined | 'unread'
 }
@@ -422,7 +450,9 @@ export function renderHandoff(f: HandoffFacts): Handoff {
   // git gave is not written here: it can quote a path, and this file is pushed. The debug-log line holds it, masked.
   if (f.commits === 'unread') commits = ['Not read: the git call failed or ran out of time, so the last commits are not listed here.']
   else if (f.commits === undefined) commits = ['Not read: this project is no git repository.']
-  else if (f.commits.length === 0) commits = ['The repository has no commit.']
+  // TRDD-RQBX73CD: the current branch, not the repository. An orphan branch beside a branch that has commits gives the
+  // same answers as a repository with no commit (the git matrix of that TRDD), and this line is true for both.
+  else if (f.commits.length === 0) commits = ['The current branch has no commit yet.']
   else {
     commits = f.commits.map((commit) => {
       const subject = redact(commit.subject)
@@ -513,7 +543,8 @@ export function handoffLogLine(outcome: HandoffOutcome, home: string | undefined
       line = `the last commits could not be read, so the handoff is written without them: ${outcome.reason}`
       break
     case 'hook-failed':
-      line = `the hook failed before it passed the compaction on, so it saved no handoff and the compaction goes on: ${outcome.reason}`
+      // No claim on the save: a hook that throws after its save (a debug line, TRDD-OJJB1BE8) raises this line too.
+      line = `the hook failed before it passed the compaction on, and the compaction goes on: ${outcome.reason}`
       break
   }
   return cleanMasked(`handoffs: ${line}`, home)
