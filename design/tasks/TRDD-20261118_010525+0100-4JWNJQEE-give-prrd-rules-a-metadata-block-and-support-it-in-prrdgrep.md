@@ -44,7 +44,7 @@ USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "add an additional metad
 2. Datetime, DECIDED on 2026-11-18. The USER: "created+updated in iso". The block holds two fields, `created` and `updated`, in ISO 8601 with the local offset (`2026-11-18T00:24:05+0100`), the form every other 3-pillars date uses.
 3. The meaning of each key, as read by the session that wrote this card: `converted-to-trdd` records that a TRDD card was minted from the rule, `need-specs` and `specs-written` track the specification of the rule, `implemented` means the work of the rule is done.
 
-## Scope once unblocked
+## Scope
 
 - The key set is open; the first keys are `converted-to-trdd`, `need-specs`, `specs-written`, `implemented` and the datetime.
 - A change inside the block does not bump the version of the rule.

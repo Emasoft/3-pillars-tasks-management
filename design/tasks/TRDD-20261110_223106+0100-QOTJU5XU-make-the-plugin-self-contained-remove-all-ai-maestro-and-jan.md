@@ -4,7 +4,7 @@ title: make the plugin self-contained - remove all ai-maestro and janitor coupli
 column: todo
 status: tasked
 created: 2026-11-10T22:31:06+0100
-updated: 2026-11-18T01:19:55+0100
+updated: 2026-11-18T01:26:37+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-10T22:31:06+0100
+implementation-commits: [188bd64, 5a83cd7, 7829a57, f286a5e, 29a7301, a0db667, a3142a6, 487afe9]
 ---
 
 # make the plugin self-contained - remove all ai-maestro and janitor coupling
