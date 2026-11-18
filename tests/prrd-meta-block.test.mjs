@@ -222,3 +222,239 @@ test('specgrep show of a clause whose line ends with a brace group prints no ent
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.equal(r.stdout, `AB-CD-01\ns.md:3\n\n${clause}\n`)
 })
+
+// TRDD-4JWNJQEE increment C1: `prrdgrep set <id> <key> <value> [--no-bump] [--user]` and the trailing-spaces gap.
+// --no-bump keeps `updated` out of the bytes, so the expected line of most tests is exact; the tests of `updated` itself follow.
+const S2_ID = '- **S2.1** — silver two'
+const lineAt = (text, id) => text.split('\n').find((l) => l.startsWith(`- **${id}**`))
+const ISO = '\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{4}'
+const setOk = (...args) => {
+  const r = prrd('set', ...args)
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  return r
+}
+
+test('set changes the value of a key that is in the block, nothing else moves', () => {
+  put(BASE)
+  setOk('S2.1', 'implemented', 'true', '--no-bump')
+  assert.equal(read(), BASE.replace(S2, `${S2_ID} {implemented:true, created:2026-11-18T00:24:05+0100}`))
+  assertLintClean()
+})
+
+test('set appends a key that is not in the block, after the others', () => {
+  put(BASE)
+  setOk('S2.1', 'owner', 'ana', '--no-bump')
+  assert.equal(read(), BASE.replace(S2, `${S2_ID} {implemented:false, created:2026-11-18T00:24:05+0100, owner:ana}`))
+  assertLintClean()
+})
+
+test('set creates the block on a rule that has none, with no created key', () => {
+  put(BASE)
+  setOk('S3.1', 'implemented', 'false', '--no-bump')
+  assert.equal(read(), BASE.replace(S3, `${S3} {implemented:false}`))
+  assertLintClean()
+})
+
+test('a second set of the same key replaces the first value instead of adding an entry', () => {
+  put(BASE)
+  setOk('S3.1', 'owner', 'ana', '--no-bump')
+  setOk('S3.1', 'owner', 'bob', '--no-bump')
+  assert.equal(read(), BASE.replace(S3, `${S3} {owner:bob}`))
+})
+
+test('an unknown key of the block survives a set of another key, in its place', () => {
+  put(prrdOf(G1, `${S2_ID} {owner:ana, implemented:false}`))
+  setOk('S2.1', 'implemented', 'true', '--no-bump')
+  assert.equal(read(), prrdOf(G1, `${S2_ID} {owner:ana, implemented:true}`))
+})
+
+test('set of another key leaves created byte-identical (D4)', () => {
+  put(BASE)
+  setOk('S2.1', 'implemented', 'true')
+  assert.match(lineAt(read(), 'S2.1'), new RegExp(`^- \\*\\*S2\\.1\\*\\* — silver two \\{implemented:true, created:2026-11-18T00:24:05\\+0100, updated:${ISO}\\}$`))
+})
+
+test('set of created on a rule that already has one is refused, file byte-identical (D4)', () => {
+  put(BASE)
+  const r = prrd('set', 'S2.1', 'created', '2027-01-01T00:00:00+0100')
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /metadata key "created" is write-once/)
+  assert.equal(read(), BASE)
+})
+
+test('--no-bump on a verb other than set is refused, naming it', () => {
+  put(BASE)
+  const r = prrd('show', 'S2.1', '--no-bump')
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /--no-bump applies only to `set` \(got it on `show`\)/)
+})
+
+test('set with an extra token is refused, file byte-identical', () => {
+  put(BASE)
+  const r = prrd('set', 'S2.1', 'implemented', 'true', 'extra')
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /unrecognised argument\(s\) on `set`: extra/)
+  assert.equal(read(), BASE)
+})
+
+test('set with a missing argument is refused with the usage line, file byte-identical', () => {
+  put(BASE)
+  const r = prrd('set', 'S2.1', 'implemented')
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /set needs an id, a key and a value/)
+  assert.equal(read(), BASE)
+})
+
+test('set also writes updated, in ISO form with the local offset (the shape, not the clock)', () => {
+  put(BASE)
+  setOk('S2.1', 'implemented', 'true')
+  assert.match(lineAt(read(), 'S2.1'), new RegExp(`, updated:${ISO}\\}$`))
+  assertLintClean()
+})
+
+test('set --no-bump does not write updated', () => {
+  put(BASE)
+  setOk('S2.1', 'implemented', 'true', '--no-bump')
+  assert.ok(!lineAt(read(), 'S2.1').includes('updated:'), lineAt(read(), 'S2.1'))
+})
+
+test('setting updated itself writes exactly the given value and no second stamp', () => {
+  put(BASE)
+  setOk('S2.1', 'updated', '2027-03-04T05:06:07+0100')
+  assert.equal(read(), BASE.replace(S2, `${S2_ID} {implemented:false, created:2026-11-18T00:24:05+0100, updated:2027-03-04T05:06:07+0100}`))
+})
+
+test('set leaves the id and version of the rule and every other line of the file byte-identical', () => {
+  put(BASE)
+  setOk('S2.1', 'implemented', 'true')
+  const before = BASE.split('\n')
+  const after = read().split('\n')
+  assert.equal(after.length, before.length)
+  const moved = before.flatMap((l, i) => (l === after[i] ? [] : [i]))
+  assert.deepEqual(moved.map((i) => before[i]), [S2])
+  assert.ok(after[moved[0]].startsWith(`${S2_ID} {`), after[moved[0]])
+})
+
+test('set on a GOLDEN rule is refused without --user (file byte-identical) and lands with it', () => {
+  put(BASE)
+  const no = prrd('set', 'G1.1', 'implemented', 'true', '--no-bump')
+  assert.equal(no.status, 2, no.stdout + no.stderr)
+  assert.match(no.stderr, /rule G1\.1 is GOLDEN — golden rules are USER-only/)
+  assert.equal(read(), BASE)
+  setOk('G1.1', 'implemented', 'true', '--no-bump', '--user')
+  assert.equal(read(), BASE.replace(G1, G1.replace('implemented:false', 'implemented:true')))
+})
+
+for (const [label, args, message] of [
+  ['a bad boolean for a known key', ['S2.1', 'implemented', 'maybe'], /metadata key "implemented" takes true or false, got "maybe"/],
+  ['a date of the wrong shape', ['S2.1', 'updated', '2026-11-18'], /metadata key "updated" takes YYYY-MM-DDTHH:MM:SS\+HHMM, got "2026-11-18"/],
+  ['a date that is not on the calendar', ['S2.1', 'updated', '2026-02-30T00:00:00+0100'], /metadata key "updated" names a day that does not exist/],
+  ['a key outside the grammar', ['S2.1', 'Bad_Key', 'x'], /metadata key "Bad_Key" is outside the grammar/],
+  ['a value with a space', ['S2.1', 'owner', 'ana bob'], /metadata value "ana bob" is outside the grammar/],
+]) {
+  test(`set with ${label} is refused with exit 2, file byte-identical`, () => {
+    put(BASE)
+    const r = prrd('set', ...args)
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.match(r.stderr, message)
+    assert.equal(read(), BASE)
+  })
+}
+
+test('a CRLF rule keeps its line ending after set', () => {
+  const crlf = BASE.replace(/\n/g, '\r\n')
+  put(crlf)
+  setOk('S2.1', 'implemented', 'true', '--no-bump')
+  assert.equal(read(), crlf.replace(`${S2}\r\n`, `${S2_ID} {implemented:true, created:2026-11-18T00:24:05+0100}\r\n`))
+  assertLintClean()
+})
+
+test('specgrep set is refused: a clause has no metadata block, file byte-identical', () => {
+  const specFile = path.join(DD, 'specs', 's.md')
+  const body = '# Spec\n\n`AB-CD-01` **one** — first clause\n'
+  fs.writeFileSync(specFile, body)
+  const r = spawnSync(NODE, [path.join(ROOT, 'dist', 'specgrep.mjs'), '--design-dir', DD, 'set', 'AB-CD-01', 'implemented', 'true'], {
+    encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') },
+  })
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /specgrep has no `set`/)
+  assert.equal(fs.readFileSync(specFile, 'utf8'), body)
+})
+
+// The trailing-spaces gap: spaces or tabs at the END of a declaration line are not rule text (the card, increment A checks).
+const S3_SP = `${S3}  `
+const SP_BASE = prrdOf(G1, `${S2}\n${S3_SP}`)
+
+test('a block added to a line that ends with spaces, before the spaces, lands at the same version', () => {
+  put(SP_BASE)
+  const r = prrd('edit', 'S3.1', '--expect', 'silver three', '--replace', 'silver three {implemented:false}')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(read(), SP_BASE.replace(S3_SP, `${S3} {implemented:false}  `))
+})
+
+test('a block added to a line that ends with spaces, in place of the spaces, lands at the same version', () => {
+  put(SP_BASE)
+  const r = prrd('edit', 'S3.1', '--expect', 'silver three  ', '--replace', 'silver three {implemented:false}')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(read(), SP_BASE.replace(S3_SP, `${S3} {implemented:false}`))
+})
+
+test('a block removed so that spaces stay at the end of the line lands at the same version', () => {
+  put(prrdOf(G1, `${S2}\n${S3} {implemented:false}`))
+  const r = prrd('edit', 'S3.1', '--expect', ' {implemented:false}', '--replace', '  ')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(read(), SP_BASE)
+})
+
+test('a change of the wording on a line that ends with spaces still needs a version bump', () => {
+  put(SP_BASE)
+  const r = prrd('edit', 'S3.1', '--expect', 'silver three', '--replace', 'silver THREE')
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /rule S3\.1's TEXT changed but its version did not/)
+  assert.equal(read(), SP_BASE)
+})
+
+test('set puts a new block before the trailing spaces of the line, which stay', () => {
+  put(SP_BASE)
+  setOk('S3.1', 'implemented', 'true', '--no-bump')
+  assert.equal(read(), SP_BASE.replace(S3_SP, `${S3} {implemented:true}  `))
+})
+
+// The reading of D1 the card gives ("any change of the block moves updated"): a set that changes nothing writes nothing, so it
+// stamps nothing. The brief of the increment says "every set"; this test pins the card's reading so the main session can see it.
+test('a set whose value is already there writes nothing and does not stamp updated', () => {
+  put(BASE)
+  const r = setOk('S2.1', 'implemented', 'false')
+  assert.match(r.stdout, /S2\.1: implemented is already false; nothing written/)
+  assert.equal(read(), BASE)
+})
+
+test('an edit that only adds or removes spaces at the end of a line lands at the same version, wording untouched', () => {
+  put(BASE)
+  const add = prrd('edit', 'S3.1', '--expect', 'silver three', '--replace', 'silver three  ')
+  assert.equal(add.status, 0, add.stdout + add.stderr)
+  assert.equal(read(), BASE.replace(S3, S3_SP))
+  const drop = prrd('edit', 'S3.1', '--expect', 'silver three  ', '--replace', 'silver three')
+  assert.equal(drop.status, 0, drop.stdout + drop.stderr)
+  assert.equal(read(), BASE)
+})
+
+// Decided by the main session: an unknown id exits 1 like `edit` and `show` (the tool's "no match" code); 2 stays "could not run".
+test('set of an unknown rule id exits 1 with the no-record message, like edit and show, file byte-identical', () => {
+  put(BASE)
+  const r = prrd('set', 'S9.9', 'implemented', 'true')
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.match(r.stderr, /no PRRD record "S9\.9"/)
+  assert.equal(read(), BASE)
+})
+
+// Decision (2) of the main session: an explicit `set <id> created <v>` on a rule with no `created` is allowed; once there it is write-once.
+test('set of created on a rule with no block lands, and a later set of another key leaves that created byte-identical', () => {
+  put(BASE)
+  setOk('S3.1', 'created', '2026-11-18T00:24:05+0100', '--no-bump')
+  assert.equal(read(), BASE.replace(S3, `${S3} {created:2026-11-18T00:24:05+0100}`))
+  assertLintClean()
+  setOk('S3.1', 'implemented', 'true', '--no-bump')
+  assert.equal(read(), BASE.replace(S3, `${S3} {created:2026-11-18T00:24:05+0100, implemented:true}`))
+  assertLintClean()
+})

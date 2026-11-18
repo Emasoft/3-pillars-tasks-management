@@ -13,8 +13,10 @@ import {
   PRRD_META_BOOLEAN_KEYS,
   PRRD_META_DATE_KEYS,
   PRRD_META_KEY_PAIR_RE,
+  PRRD_META_KEY_RE,
   PRRD_META_TAIL_RE,
   PRRD_META_TRAILING_GROUP_RE,
+  PRRD_META_VALUE_RE,
 } from './kinds'
 import { ISO_OFFSET_RE } from './trdd-candidate'
 
@@ -113,4 +115,54 @@ export function metaViolations(line: string): string[] {
     }
   }
   return bad
+}
+
+/** `setMetaKey` refused: a key or value outside the grammar, a write-once key, or a line whose block is already malformed. */
+export class MetaSetError extends Error {}
+
+/**
+ * The declaration line with ONE metadata entry set (TRDD-4JWNJQEE, `prrdgrep set`): the value replaced when the key is
+ * already in the block, the entry appended when it is not, the block created when the line has none. Every other entry
+ * keeps its place and its text, so an unknown key survives. The block is written in the card's form, entries joined by a
+ * comma and one space.
+ *
+ * WHY the block goes BEFORE the trailing spaces or tabs of a line that has none: those are not rule text, and the
+ * version clause compares the text with them cut, so this keeps the bytes the caller did not mean to touch. The
+ * carriage return of a CRLF line stays the last character, so the line keeps its ending.
+ *
+ * WHY the first entry of a duplicated key is the one set and the duplicate is left in place: `set` changes one entry,
+ * never repairs; the gate then judges the new line and refuses it for the duplicate, naming it.
+ *
+ * `created` is write-once (D4): it is never invented and never changed once present. Setting it to the value it
+ * already has is allowed, because that changes nothing.
+ */
+export function setMetaKey(line: string, key: string, value: string): string {
+  if (!PRRD_META_KEY_RE.test(key)) {
+    throw new MetaSetError(`metadata key ${JSON.stringify(key)} is outside the grammar: lowercase letters, digits and hyphens, starting with a letter`)
+  }
+  if (!PRRD_META_VALUE_RE.test(value)) {
+    throw new MetaSetError(`metadata value ${JSON.stringify(value)} is outside the grammar: one or more characters that are not whitespace, comma or brace`)
+  }
+  const m = PRRD_META_TAIL_RE.exec(line)
+  if (!m) {
+    // WHY refuse here: appending a block after a trailing group that already tries to be one would bury the malformed
+    // group in the rule text, where lint no longer sees it.
+    const bad = metaViolations(line)
+    if (bad.length > 0) throw new MetaSetError(`the line cannot take a new entry: ${bad[0]} — fix it with \`edit\` first`)
+    const ending = /[ \t]*\r?$/.exec(line)![0]
+    return `${line.slice(0, line.length - ending.length)} {${key}:${value}}${ending}`
+  }
+  const entries = rawEntries(m[1])
+  const at = entries.findIndex((entry) => entry.key === key)
+  if (at < 0) {
+    entries.push({ key, value })
+  } else {
+    if (key === 'created' && entries[at].value !== value) {
+      throw new MetaSetError(`metadata key "created" is write-once: it is ${JSON.stringify(entries[at].value)} and is not changed once present`)
+    }
+    entries[at] = { key, value }
+  }
+  const leading = /^[ \t]+/.exec(m[0])![0]
+  const trailing = m[0].slice(m[0].lastIndexOf('}') + 1)
+  return `${line.slice(0, m.index)}${leading}{${entries.map((entry) => `${entry.key}:${entry.value}`).join(', ')}}${trailing}`
 }

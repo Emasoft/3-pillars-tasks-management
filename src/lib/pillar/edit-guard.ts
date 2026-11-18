@@ -207,7 +207,12 @@ export function pillarPreWriteCheck(
   // it is tracking state (implemented, created, updated ...), not the rule's wording, and a citation `PRRD S2.1` pins the
   // wording. Counting it as text made flipping `implemented` demand a version bump, which re-pins every citation of the
   // rule for a change that did not touch what it says; adding or removing a block was refused the same way.
-  const ruleTextOf = (line: string | undefined): string => stripMeta((line ?? '').replace(declRe, ''))
+  // ALSO minus the spaces and tabs at the end of the line (a `\r` of a CRLF line stays). WHY: they are not wording, and
+  // `stripMeta` cuts the whitespace around a block but left the trailing whitespace of a line WITHOUT one, so the same
+  // rule compared unequal with and without a block whenever the line ended with spaces: a block added before them, in
+  // place of them, or removed leaving them was refused as a text change (measured, both directions). One place defines
+  // the rule text of the version clause, so the cut belongs here and nothing in the file is trimmed.
+  const ruleTextOf = (line: string | undefined): string => stripMeta((line ?? '').replace(declRe, '')).replace(/[ \t]+(\r?)$/, '$1')
 
   return ({ prevLines, nextLines, changedLines }) => {
     const violations: string[] = []

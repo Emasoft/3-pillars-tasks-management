@@ -123,8 +123,10 @@ __export(kinds_exports, {
   PRRD_META_BOOLEAN_KEYS: () => PRRD_META_BOOLEAN_KEYS,
   PRRD_META_DATE_KEYS: () => PRRD_META_DATE_KEYS,
   PRRD_META_KEY_PAIR_RE: () => PRRD_META_KEY_PAIR_RE,
+  PRRD_META_KEY_RE: () => PRRD_META_KEY_RE,
   PRRD_META_TAIL_RE: () => PRRD_META_TAIL_RE,
   PRRD_META_TRAILING_GROUP_RE: () => PRRD_META_TRAILING_GROUP_RE,
+  PRRD_META_VALUE_RE: () => PRRD_META_VALUE_RE,
   PRRD_TIER_HEADING: () => PRRD_TIER_HEADING,
   SPEC_KIND: () => SPEC_KIND,
   TRDD_KIND: () => TRDD_KIND,
@@ -184,7 +186,7 @@ function scopeOfDesignDir(designDir2, env = process.env, home) {
   }
   return "project";
 }
-var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_META_KEY, PRRD_META_ENTRY, PRRD_META_TAIL_RE, PRRD_META_TRAILING_GROUP_RE, PRRD_META_KEY_PAIR_RE, PRRD_META_BOOLEAN_KEYS, PRRD_META_DATE_KEYS, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_KIND, PILLAR_KINDS, DESIGN_DIRNAME;
+var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_META_KEY, PRRD_META_VALUE, PRRD_META_ENTRY, PRRD_META_KEY_RE, PRRD_META_VALUE_RE, PRRD_META_TAIL_RE, PRRD_META_TRAILING_GROUP_RE, PRRD_META_KEY_PAIR_RE, PRRD_META_BOOLEAN_KEYS, PRRD_META_DATE_KEYS, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_KIND, PILLAR_KINDS, DESIGN_DIRNAME;
 var init_kinds = __esm({
   "src/lib/pillar/kinds.ts"() {
     init_corpus_identity();
@@ -233,7 +235,10 @@ var init_kinds = __esm({
     };
     PRRD_DECLARATION_RE = /^\s*-\s+\*\*([GS])(\d+\.\d+)\*\*/;
     PRRD_META_KEY = "[a-z][a-z0-9-]*";
-    PRRD_META_ENTRY = `${PRRD_META_KEY}:[^\\s,{}]+`;
+    PRRD_META_VALUE = "[^\\s,{}]+";
+    PRRD_META_ENTRY = `${PRRD_META_KEY}:${PRRD_META_VALUE}`;
+    PRRD_META_KEY_RE = new RegExp(`^${PRRD_META_KEY}$`);
+    PRRD_META_VALUE_RE = new RegExp(`^${PRRD_META_VALUE}$`);
     PRRD_META_TAIL_RE = new RegExp(`[ \\t]+\\{(${PRRD_META_ENTRY}(?:, *${PRRD_META_ENTRY})*)\\}\\s*$`);
     PRRD_META_TRAILING_GROUP_RE = /\{([^{}]*)\}\s*$/;
     PRRD_META_KEY_PAIR_RE = new RegExp(`(?:^|[\\s,])${PRRD_META_KEY}:`);
@@ -4440,10 +4445,41 @@ function metaViolations(line) {
   }
   return bad;
 }
+function setMetaKey(line, key, value) {
+  if (!PRRD_META_KEY_RE.test(key)) {
+    throw new MetaSetError(`metadata key ${JSON.stringify(key)} is outside the grammar: lowercase letters, digits and hyphens, starting with a letter`);
+  }
+  if (!PRRD_META_VALUE_RE.test(value)) {
+    throw new MetaSetError(`metadata value ${JSON.stringify(value)} is outside the grammar: one or more characters that are not whitespace, comma or brace`);
+  }
+  const m = PRRD_META_TAIL_RE.exec(line);
+  if (!m) {
+    const bad = metaViolations(line);
+    if (bad.length > 0) throw new MetaSetError(`the line cannot take a new entry: ${bad[0]} \u2014 fix it with \`edit\` first`);
+    const ending = /[ \t]*\r?$/.exec(line)[0];
+    return `${line.slice(0, line.length - ending.length)} {${key}:${value}}${ending}`;
+  }
+  const entries = rawEntries(m[1]);
+  const at2 = entries.findIndex((entry) => entry.key === key);
+  if (at2 < 0) {
+    entries.push({ key, value });
+  } else {
+    if (key === "created" && entries[at2].value !== value) {
+      throw new MetaSetError(`metadata key "created" is write-once: it is ${JSON.stringify(entries[at2].value)} and is not changed once present`);
+    }
+    entries[at2] = { key, value };
+  }
+  const leading = /^[ \t]+/.exec(m[0])[0];
+  const trailing = m[0].slice(m[0].lastIndexOf("}") + 1);
+  return `${line.slice(0, m.index)}${leading}{${entries.map((entry) => `${entry.key}:${entry.value}`).join(", ")}}${trailing}`;
+}
+var MetaSetError;
 var init_prrd_meta = __esm({
   "src/lib/pillar/prrd-meta.ts"() {
     init_kinds();
     init_trdd_candidate();
+    MetaSetError = class extends Error {
+    };
   }
 });
 
@@ -9370,7 +9406,7 @@ function pillarPreWriteCheck(kind, opts) {
   };
   const declIdAt = declIdReader(kind);
   const declRe = kind.source.declarationRe;
-  const ruleTextOf = (line) => stripMeta((line ?? "").replace(declRe, ""));
+  const ruleTextOf = (line) => stripMeta((line ?? "").replace(declRe, "")).replace(/[ \t]+(\r?)$/, "$1");
   return ({ prevLines, nextLines, changedLines }) => {
     const violations = [];
     for (const lineNo of changedLines) {
@@ -9888,7 +9924,9 @@ async function runPillarCli(kind, argv2) {
     const { edits: rawEdits, rest: withUser } = parseEditFlags(rest2);
     const userSwitch = takeSwitch(withUser, "--user");
     const userAuthority = userSwitch[0];
-    const marked = userSwitch[1];
+    const noBumpSwitch = takeSwitch(userSwitch[1], "--no-bump");
+    const noBump = noBumpSwitch[0];
+    const marked = noBumpSwitch[1];
     const markerAt = optionsEnd(marked);
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)];
     const cmd2 = positional[0] ?? "list";
@@ -9901,8 +9939,9 @@ async function runPillarCli(kind, argv2) {
       ].filter((f) => f !== null);
       throw new UsageError(`${present.join("/")} apply only to \`edit\` (got them on \`${cmd2}\`)`);
     }
+    if (noBump && cmd2 !== "set") throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd2}\`)`);
     const arg = positional[1];
-    const FIXED_ARITY = /* @__PURE__ */ new Map([["show", 1], ["edit", 1], ["list", 0], ["lint", 0], ["validate", 0], ["env", 0], ["init", 0]]);
+    const FIXED_ARITY = /* @__PURE__ */ new Map([["show", 1], ["edit", 1], ["set", 3], ["list", 0], ["lint", 0], ["validate", 0], ["env", 0], ["init", 0]]);
     const arity = FIXED_ARITY.get(cmd2);
     if (arity !== void 0) {
       const extra = [...positional.slice(1, markerAt).filter((t) => !t.startsWith("--")), ...positional.slice(markerAt)].slice(arity);
@@ -9971,7 +10010,7 @@ async function runPillarCli(kind, argv2) {
     if (found2.rule === "local-scope") {
       console.error(`${tool}: start ${process.cwd()} is under .claude/local (LOCAL scope); no walk-up to the project design/`);
     }
-    if (found2.rule === "local-scope" && found2.boundary === null && (cmd2 === "edit" || cmd2 === "add")) {
+    if (found2.rule === "local-scope" && found2.boundary === null && (cmd2 === "edit" || cmd2 === "add" || cmd2 === "set")) {
       process.exit(2);
     }
     if (kind.name === "prrd" && !fs15.existsSync(root)) return die(noPrrdHint(root, found2.rule), 2);
@@ -10096,6 +10135,41 @@ async function runPillarCli(kind, argv2) {
         console.log(C2.g(`added ${C2.b(newId)} to the ${tier.toUpperCase()} section of ${path17.relative(root, result.path) || path17.basename(result.path)} (line ${newLineNo})`));
         console.log(C2.d(`  ${newLine}`));
         return process.exit(0);
+      }
+      // ---- SET one entry of a rule's metadata block (TRDD-4JWNJQEE). PRRD only: a clause of a spec has no block.
+      // WHY it is built on `runPillarEdit` and not on a second write path: the lock, the compare-and-swap on the whole old
+      // line, the fence refusal and the pre-write gate (golden needs --user, the block checks of the NEW line, the version
+      // clause) are then the SAME code `edit` runs, so `set` can neither bypass a guard nor drift from it. The rule text and
+      // the id are untouched, so the version does not change; the gate's `ruleTextOf` is what makes that legal.
+      // WHY exit 1 for an unknown id: `show` and `edit` exit 1 ("no match") when the id names no record, and 2 stays "could not
+      // run as asked" (a bad argument, a refused write). `set` is a write verb found by the same `findRecord`, so a caller that
+      // scripts on the exit code reads "no such rule" the same way on all three verbs.
+      case "set": {
+        if (kind.name !== "prrd") {
+          return die(`${tool} has no \`set\`: only a PRRD rule carries a metadata block`, 2);
+        }
+        const setKey = positional[2];
+        const setValue = positional[3];
+        if (!arg || setKey === void 0 || setValue === void 0) {
+          throw new UsageError(`set needs an id, a key and a value \u2014 \`${tool} set <id> <key> <value> [--no-bump] [--user]\``);
+        }
+        const rec = findRecord(root, kind, arg);
+        if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1);
+        if (isFenceRefusal(rec.parseError)) return die(rec.parseError, 2);
+        let newLine;
+        try {
+          newLine = setMetaKey(rec.text, setKey, setValue);
+          if (!noBump && setKey !== "updated" && newLine !== rec.text) newLine = setMetaKey(newLine, "updated", isoLocalNow());
+        } catch (e) {
+          if (e instanceof MetaSetError) throw new UsageError(e.message);
+          throw e;
+        }
+        if (newLine === rec.text) {
+          console.log(C2.d(`${rec.id}: ${setKey} is already ${setValue}; nothing written`));
+          return process.exit(0);
+        }
+        const withoutCr = (l) => l.endsWith("\r") ? l.slice(0, -1) : l;
+        return await runPillarEdit(kind, root, rec.id, [{ expect: withoutCr(rec.text), replace: withoutCr(newLine) }], C2, tool, { userAuthority });
       }
       case "show": {
         if (!arg) throw new UsageError(`show needs an id \u2014 try \`${tool} list\``);
@@ -10356,6 +10430,13 @@ ${kind.name === "prrd" ? `
       heading is created. GOLDEN is USER-only: add golden needs --user, and so does
       every edit, promote (S->G) or demote (G->S) that touches a golden rule. To CHANGE
       a rule, edit it and bump its version (S9.1 -> S9.2); never fold a new rule into it.
+  ${C2.c(`${t} set <id> <key> <value> [--no-bump] [--user]`)}
+      Set ONE entry of the rule's metadata block, the {key:value, key:value} at the end of its line
+      (created, updated, implemented, converted-to-trdd, need-specs, specs-written, any other
+      lowercase kebab-case key). Replaces the value, appends the key, or creates the block. The
+      rule text, its id and its version do not change. Unless --no-bump (or the key is updated) it
+      also sets updated to the local time now; created is never invented and never changed once
+      present. A golden rule needs --user. Same lock, same staleness guard and same gate as edit.
 ` : ""}
 
   ${C2.c(`${t} lint`)}                 grammar + uniqueness over the whole corpus
@@ -10381,6 +10462,7 @@ var init_cli = __esm({
     init_design_root();
     init_user_design_root();
     init_prrd_init();
+    init_prrd_meta();
     init_store();
     init_gray_matter_nocache();
     init_edit();

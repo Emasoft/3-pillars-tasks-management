@@ -304,7 +304,13 @@ const PRRD_DECLARATION_RE = /^\s*-\s+\*\*([GS])(\d+\.\d+)\*\*/
 // WHY one KEY source string: the tail pattern and the key-pair check must agree on what a key is, so they are built
 // from the same pieces and cannot drift.
 const PRRD_META_KEY = '[a-z][a-z0-9-]*'
-const PRRD_META_ENTRY = `${PRRD_META_KEY}:[^\\s,{}]+`
+const PRRD_META_VALUE = '[^\\s,{}]+'
+const PRRD_META_ENTRY = `${PRRD_META_KEY}:${PRRD_META_VALUE}`
+// TRDD-4JWNJQEE: whole-string forms of the same two pieces, for `prrdgrep set`, which takes a key and a value from the
+// command line. WHY built from the same strings: a key or value `set` accepts must be one the tail pattern reads back,
+// or the line it writes would not be a block.
+export const PRRD_META_KEY_RE = new RegExp(`^${PRRD_META_KEY}$`)
+export const PRRD_META_VALUE_RE = new RegExp(`^${PRRD_META_VALUE}$`)
 export const PRRD_META_TAIL_RE = new RegExp(`[ \\t]+\\{(${PRRD_META_ENTRY}(?:, *${PRRD_META_ENTRY})*)\\}\\s*$`)
 /** Any brace group that ends the line, well-formed or not; group 1 is its inside. */
 export const PRRD_META_TRAILING_GROUP_RE = /\{([^{}]*)\}\s*$/

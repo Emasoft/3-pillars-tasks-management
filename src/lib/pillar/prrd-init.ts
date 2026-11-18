@@ -93,8 +93,9 @@ const YAML_NON_STRING_SCALAR: RegExp[] = [
  * ISO 8601 with the local offset, no colon (`2026-11-03T23:08:01+0100`), the `updated:` form the anatomy
  * uses. WHY a local copy: the same helper (`isoLocal`) lives in lib/trdd-store.ts, which this change may
  * not touch and which would pull the whole TRDD store into the prrdgrep bundle for one date format.
+ * Exported (TRDD-4JWNJQEE) so `prrdgrep set` stamps `updated` with this one helper: a second copy of the format would drift.
  */
-function isoLocalNow(d: Date = new Date()): string {
+export function isoLocalNow(d: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   const offMin = -d.getTimezoneOffset() // getTimezoneOffset is inverted (UTC − local)
   const abs = Math.abs(offMin)

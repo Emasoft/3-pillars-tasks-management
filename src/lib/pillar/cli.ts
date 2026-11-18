@@ -44,7 +44,8 @@ import type { CorpusScope, PillarKind } from './kinds'
 import { corpusRootFor, DESIGN_DIRNAME, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING } from './kinds'
 import { findDesignRoot, type DesignRootRule } from './design-root'
 import { userDesignRoot } from './user-design-root'
-import { initPrrdScope } from './prrd-init'
+import { initPrrdScope, isoLocalNow } from './prrd-init'
+import { MetaSetError, setMetaKey } from './prrd-meta'
 import { assertCorpusRoot, findRecord, recordsOf, walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isFenceRefusal, refuseLanguageFence } from '../gray-matter-nocache'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
@@ -382,7 +383,11 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // verb re-implements the rule. The FIRST marker is dropped and every token after it is a positional, even
     // one spelled `--foo` or `-x`; a SECOND marker is an ordinary positional. `markerAt` is the boundary the
     // scans below test against: an index BELOW it is in flag position, at or above it is a positional.
-    const marked = userSwitch[1]
+    // `--no-bump` is VALUELESS like `--user`: stripped here, before the positionals are bound, so it can never be folded
+    // into an id, a key or a value. After the end marker it stays a positional (takeSwitch stops at the marker).
+    const noBumpSwitch = takeSwitch(userSwitch[1], '--no-bump')
+    const noBump = noBumpSwitch[0]
+    const marked = noBumpSwitch[1]
     const markerAt = optionsEnd(marked)
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)]
     const cmd = positional[0] ?? 'list'
@@ -398,6 +403,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       ].filter((f) => f !== null)
       throw new UsageError(`${present.join('/')} apply only to \`edit\` (got them on \`${cmd}\`)`)
     }
+    // WHY (TRDD-4JWNJQEE): `--no-bump` only means something to `set` (it keeps `updated` as it is). On any other verb it
+    // would be swallowed and ignored, the CFNN5M55 class of bug above, so it is refused there and named.
+    if (noBump && cmd !== 'set') throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd}\`)`)
     const arg = positional[1]
     // A FIXED-COUNT verb refuses an extra positional (TRDD-WADR21A3). Measured at 0fff3dc on a fixture
     // PRRD and spec corpus: `show G1.1 extra` and `show G1.1 G2.1` printed G1.1, `lint extra`,
@@ -409,7 +417,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // count and are not listed; `help` is not either, so `help edit` still prints the help. `--`
     // tokens are left to the unknown-option check below, which names them as options. A Map, never
     // `in` on an object: `prrdgrep toString` must stay a search (the TRDD-HDJBEYKP prototype scar).
-    const FIXED_ARITY = new Map([['show', 1], ['edit', 1], ['list', 0], ['lint', 0], ['validate', 0], ['env', 0], ['init', 0]])
+    const FIXED_ARITY = new Map([['show', 1], ['edit', 1], ['set', 3], ['list', 0], ['lint', 0], ['validate', 0], ['env', 0], ['init', 0]])
     const arity = FIXED_ARITY.get(cmd)
     if (arity !== undefined) {
       // Positionals in command order, whichever side of the end marker they sit on: a pre-marker `--` token is
@@ -527,7 +535,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       console.error(`${tool}: start ${process.cwd()} is under .claude/local (LOCAL scope); no walk-up to the project design/`)
     }
     // WHY refuse writes (TRDD-18X03E6N): see the trddgrep.mjs twin.
-    if (found.rule === 'local-scope' && found.boundary === null && (cmd === 'edit' || cmd === 'add')) {
+    if (found.rule === 'local-scope' && found.boundary === null && (cmd === 'edit' || cmd === 'add' || cmd === 'set')) {
       process.exit(2)
     }
     // WHY a PRRD-specific refusal (TRDD-H4MWHRP0): "wrong working directory, or pass --design-dir" told an
@@ -691,6 +699,46 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path.relative(root, result.path) || path.basename(result.path)} (line ${newLineNo})`))
         console.log(C.d(`  ${newLine}`))
         return process.exit(0)
+      }
+
+      // ---- SET one entry of a rule's metadata block (TRDD-4JWNJQEE). PRRD only: a clause of a spec has no block.
+      // WHY it is built on `runPillarEdit` and not on a second write path: the lock, the compare-and-swap on the whole old
+      // line, the fence refusal and the pre-write gate (golden needs --user, the block checks of the NEW line, the version
+      // clause) are then the SAME code `edit` runs, so `set` can neither bypass a guard nor drift from it. The rule text and
+      // the id are untouched, so the version does not change; the gate's `ruleTextOf` is what makes that legal.
+      // WHY exit 1 for an unknown id: `show` and `edit` exit 1 ("no match") when the id names no record, and 2 stays "could not
+      // run as asked" (a bad argument, a refused write). `set` is a write verb found by the same `findRecord`, so a caller that
+      // scripts on the exit code reads "no such rule" the same way on all three verbs.
+      case 'set': {
+        if (kind.name !== 'prrd') {
+          return die(`${tool} has no \`set\`: only a PRRD rule carries a metadata block`, 2)
+        }
+        const setKey = positional[2]
+        const setValue = positional[3]
+        if (!arg || setKey === undefined || setValue === undefined) {
+          throw new UsageError(`set needs an id, a key and a value — \`${tool} set <id> <key> <value> [--no-bump] [--user]\``)
+        }
+        const rec = findRecord(root, kind, arg)
+        if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1)
+        if (isFenceRefusal(rec.parseError)) return die(rec.parseError as string, 2)
+        let newLine: string
+        try {
+          newLine = setMetaKey(rec.text, setKey, setValue)
+          // D1: any change of the block moves `updated`, unless --no-bump or the key IS `updated` (the caller named its value).
+          // `created` is never touched here (D4).
+          if (!noBump && setKey !== 'updated' && newLine !== rec.text) newLine = setMetaKey(newLine, 'updated', isoLocalNow())
+        } catch (e) {
+          if (e instanceof MetaSetError) throw new UsageError(e.message)
+          throw e
+        }
+        if (newLine === rec.text) {
+          console.log(C.d(`${rec.id}: ${setKey} is already ${setValue}; nothing written`))
+          return process.exit(0)
+        }
+        // `edit` refuses a line break in --expect/--replace, and the `\r` of a CRLF line is one. Cut it from both: the
+        // compare is a substring match and the replace touches only the matched text, so the `\r` stays where it is.
+        const withoutCr = (l: string) => (l.endsWith('\r') ? l.slice(0, -1) : l)
+        return await runPillarEdit(kind, root, rec.id, [{ expect: withoutCr(rec.text), replace: withoutCr(newLine) }], C, tool, { userAuthority })
       }
 
       case 'show': {
@@ -1070,6 +1118,13 @@ ${kind.name === 'prrd' ? `
       heading is created. GOLDEN is USER-only: add golden needs --user, and so does
       every edit, promote (S->G) or demote (G->S) that touches a golden rule. To CHANGE
       a rule, edit it and bump its version (S9.1 -> S9.2); never fold a new rule into it.
+  ${C.c(`${t} set <id> <key> <value> [--no-bump] [--user]`)}
+      Set ONE entry of the rule's metadata block, the {key:value, key:value} at the end of its line
+      (created, updated, implemented, converted-to-trdd, need-specs, specs-written, any other
+      lowercase kebab-case key). Replaces the value, appends the key, or creates the block. The
+      rule text, its id and its version do not change. Unless --no-bump (or the key is updated) it
+      also sets updated to the local time now; created is never invented and never changed once
+      present. A golden rule needs --user. Same lock, same staleness guard and same gate as edit.
 ` : ''}
 
   ${C.c(`${t} lint`)}                 grammar + uniqueness over the whole corpus
