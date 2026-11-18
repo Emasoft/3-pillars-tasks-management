@@ -4,7 +4,7 @@ title: user-scope rules and skills require a PRRD before rules specs or TRDDs bu
 column: blocked
 status: tasked
 created: 2026-11-03T23:08:01+0100
-updated: 2026-11-10T21:07:13+0100
+updated: 2026-11-18T13:48:11+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -72,3 +72,7 @@ Review of 675d67b (2026-11-04):
 - noted: a PRRD already created inside a worktree keeps its old project-id, because init keeps an existing file;
 - noted: GIT_DIR set by a hook, and git older than 2.13 (relative --git-common-dir from a subfolder), could skew the path; --path-format=absolute (git 2.31+) would remove the second;
 - no change needed: os.homedir() honours HOME on POSIX, so the CLI behaves as before.
+
+## Seen in the repository of this plugin (2026-11-18)
+
+The repository of this plugin itself has no `design/requirements/PRRD.md`, so each mint of a TRDD there prints "no project-id". That has a TRDD of its own, TRDD-L1M4KRNF, which is to run `prrdgrep init --scope project` of this repository's build there, after the checks it lists.

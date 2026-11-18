@@ -4,7 +4,7 @@ title: The tasks reading of the handoffs mod can pass its bound of 2 s on this b
 column: backburner
 status: tasked
 created: 2026-11-18T13:34:13+0100
-updated: 2026-11-18T13:34:13+0100
+updated: 2026-11-18T13:48:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix

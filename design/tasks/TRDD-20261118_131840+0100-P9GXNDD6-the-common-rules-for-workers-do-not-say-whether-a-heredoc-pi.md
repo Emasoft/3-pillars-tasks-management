@@ -4,7 +4,7 @@ title: The common rules for workers do not say whether a heredoc piped into fast
 column: backburner
 status: tasked
 created: 2026-11-18T13:18:40+0100
-updated: 2026-11-18T13:37:06+0100
+updated: 2026-11-18T13:48:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -37,4 +37,4 @@ State in rule 4 which forms are allowed for creating a file (content on stdin fr
 
 ## The main session's own use (2026-11-18)
 
-The main session writes its spec and batch files under `docs_dev/` with the Write tool and its commit messages and snippets in its scratch folder with `printf` or a heredoc, although the user's rule names `fastedit` for every write. `fastedit create --content` was tried for a spec once on 2026-11-18 and refused the flag for literal content, and a spec begins with `@@`, which a content argument may read as a path. The rule to be written here has to cover the main session too.
+The main session writes its spec and batch files under `docs_dev/` with the Write tool and its commit messages and snippets in its scratch folder with `printf` or a heredoc, although the user's rule names `fastedit` for every write. `fastedit create` was tried for a spec once on 2026-11-18 with the flag `--snippet-is-literal`, which `create` does not accept (`--content` alone was not tried), and a spec begins with `@@`, which a content argument may read as a path. The rule to be written here has to cover the main session too.

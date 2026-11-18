@@ -4,7 +4,7 @@ title: Live probes of the session.compact event are owed before the handoffs mod
 column: dev
 status: tasked
 created: 2026-11-18T11:14:27+0100
-updated: 2026-11-18T13:34:14+0100
+updated: 2026-11-18T13:48:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike

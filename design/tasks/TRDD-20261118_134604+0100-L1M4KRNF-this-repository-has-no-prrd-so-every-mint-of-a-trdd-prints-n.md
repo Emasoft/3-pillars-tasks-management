@@ -4,7 +4,7 @@ title: This repository has no PRRD so every mint of a TRDD prints no project-id
 column: backburner
 status: tasked
 created: 2026-11-18T13:46:04+0100
-updated: 2026-11-18T13:46:04+0100
+updated: 2026-11-18T13:48:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -43,3 +43,7 @@ Not established: which build the installed `trddgrep` runs; what a project-id in
 ## Approval log
 
 - 2026-11-18T13:46:04+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Read before the init (2026-11-18)
+
+TASK 1, READ: `~/.local/bin/trddgrep` (121 lines, read whole by the main session) is one launcher for `trddgrep`, `prrdgrep` and `specgrep`; it runs `scripts/<tool>.mjs` of the ai-maestro install recorded in `~/.local/share/aimaestro/install-root` (here `~/ai-maestro`) through tsx, with the caller's folder as the corpus. So every TRDD write of this session goes through the ai-maestro copy, not through `dist/` of this repository. TASK 2, READ in that copy (all 34 lines of `lib/trdd-*.ts` that name `project-id`, and the lines around three of them): (1) lint has no finding for a TRDD without `project-id:` (the comment of `lib/trdd-doctor.ts` 992 to 997 says the field is deliberately not checked), so the existing TRDDs are expected to stay as they are in validate; (2) with a project-id in the PRRD, `new` writes `scope: project` and `project-id: <id>` on a project TRDD (`lib/trdd-create.ts` 347, read as one line and not in its function); (3) with a project-id in the PRRD, an identity of the form `main-agent@X` is refused unless X is that id (`mainAgentProjectMismatch`, `lib/trdd-identity.ts` 74 to 78), so the id that init derives has to equal `3-pillars-tasks-management`, or the two scripts of the main session are refused from then on. THE ID INIT WOULD DERIVE, read in `src/lib/pillar/prrd-init.ts` 72 to 77 and 300 of this repository: the folder name of the main checkout, with every run of characters outside letters, digits, `.`, `_` and `-` made one `-`; `3-pillars-tasks-management` passes unchanged and is none of the forms YAML reads as a number or a date. `git check-ignore design/requirements/PRRD.md` exits 1 (not ignored; `design/.gitignore` holds one line, for the index files). Not run yet: the init itself. Whether the ai-maestro copy reads a PRRD written by this repository's build is recorded as untested on TRDD-H4MWHRP0.
