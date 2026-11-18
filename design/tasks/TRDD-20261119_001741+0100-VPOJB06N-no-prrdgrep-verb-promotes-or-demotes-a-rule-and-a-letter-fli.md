@@ -4,7 +4,7 @@ title: no prrdgrep verb promotes or demotes a rule and a letter flip by edit lea
 column: todo
 status: tasked
 created: 2026-11-19T00:17:41+0100
-updated: 2026-11-19T00:17:41+0100
+updated: 2026-11-19T00:49:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -23,6 +23,7 @@ approval-datetime: 2026-11-19T00:17:41+0100
 
 ## Issue
 Measured on a scratch corpus made by `prrdgrep init` in the session scratchpad, 2026-11-19, main session: `edit 1.1 --expect "**S1.1**" --replace "**G1.1**" --user` exit 0 leaves G1.1 under the SILVER heading, and `lint` prints clean. Without `--user` it is BLOCKED (exit 2), as the rule wants. The base rule says each tier is one flat list in its own section, and the reference table describes promote and demote as operations; `prrdgrep help` lists no verb for them.
+Also measured (main session, 2026-11-19): `list --json` on the same scratch corpus reports G1.1 with `"tier": "golden"` and line 21, under the SILVER heading.
 ## Task
 Add a promote and a demote verb that flip the letter and move the line to the other section (USER-only), or make lint flag a rule whose letter does not match its section; test both.
 ## Acceptance

@@ -37,7 +37,7 @@ If `design/requirements/` (or `design/` itself) does not exist, run
 
 ```markdown
 ---
-prrd-version: 1.42                        # bumped on EVERY edit
+prrd-version: 1.42                        # bumped on EVERY edit; no prrdgrep write bumps it or updated today (TRDD-4ITW1FQL)
 updated: 2026-06-02T11:53:00+0200         # ISO 8601 + local TZ
 project: my-project-name
 canonical-source: design/requirements/PRRD.md
@@ -268,7 +268,8 @@ verb) and no other PRRD script. Where no verb does a job, the text says so.
 
 **Letter (G/S) is ignored on input.** `{{3P_BIN_DIR}}/prrdgrep show G70.3` and `{{3P_BIN_DIR}}/prrdgrep show S70.3` both look up
 rule 70.3 and return whatever is actually there. A bare number (`show 70`) does not resolve: give
-number and version. No verb prints a formatted citation: write `PRRD <letter><number>.<version>`
+number and version. This breaks the MUST in "Promote and demote" above (TRDD-YDII4J54). No verb
+prints a formatted citation: write `PRRD <letter><number>.<version>`
 from the id. No flag selects one tier: filter `tier` in `list --json`.
 
 ### Change the PRRD
@@ -284,10 +285,14 @@ from the id. No flag selects one tier: filter `tier` in `list --json`.
 ```
 
 No verb deletes by name, promotes, demotes or writes a proposal file: use `edit` as shown for a
-delete, and write the proposal file yourself. This plugin ships no promote or demote recipe: how a promoted
-rule moves between the GOLDEN and SILVER sections is undecided (a letter flip by `edit` leaves the line
-in its section). `{{3P_BIN_DIR}}/prrdgrep help` also lists `set` (one metadata entry) and `lint`.
-Git is the PRRD's history.
+delete, and write the proposal file yourself. A delete leaves a blank line. Remove it with
+`{{3P_BIN_DIR}}/prrdgrep edit <id of another rule in the file> --at-line <N> --expect-blank --replace "" --allow-empty-replace`;
+the id of the deleted rule no longer resolves, so it cannot address that line. Today the next `add`
+reuses the number of a deleted rule that had the highest number, against the never-reused rule
+(TRDD-RY9I7EKB). No verb promotes or demotes a rule (TRDD-VPOJB06N). A promoted rule belongs in the
+GOLDEN section, because each tier is one flat list in its own section. A letter flip by `edit` with
+`--user` leaves the line in its old section, and `lint` does not flag it. `{{3P_BIN_DIR}}/prrdgrep help`
+also lists `set` (one metadata entry) and `lint`. Git is the PRRD's history.
 
 ### Search
 
@@ -341,7 +346,7 @@ nobody reads the rules without seeing the index:
 
 | Path | Role | Update strategy |
 |---|---|---|
-| `design/requirements/PRRD.md` | **CANONICAL** | Edit first. Bump `prrd-version:`. Update `updated:`. |
+| `design/requirements/PRRD.md` | **CANONICAL** | Edit first. Bump `prrd-version:`. Update `updated:`. No `prrdgrep` write bumps either today (TRDD-4ITW1FQL). |
 | `<plugin>/skills/<skill>/references/PRRD-MIRROR.md` | Bundled mirror in plugin docs | Sync on every PRRD edit + plugin republish |
 | `<external-repo>/docs/our-rules.md` | Copy in a downstream tool's docs | Sync on every PRRD edit + external-repo PR |
 ```
