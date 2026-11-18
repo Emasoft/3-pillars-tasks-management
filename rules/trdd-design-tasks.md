@@ -93,7 +93,7 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     Single source of truth, kept current on every edit, and it WINS on disagreement with the
     frontmatter. Full contents (NEXT ACTION, gotchas, SUPERSEDED list): the reference.
 11. **Reports are evidence; decisions become TRDDs.** A report (audit, benchmark) presents DATA
-    and lives in `reports/` (git-tracked, succinct, run through `sanitize-reports`; raw or private material goes to gitignored `reports_dev/`). The moment it leads to a DECISION, that decision goes
+    and lives in `reports/` (git-tracked, succinct, with secrets redacted before it is committed — no command that redacts report files ships with this plugin; raw or private material goes to gitignored `reports_dev/`). The moment it leads to a DECISION, that decision goes
     into a TRDD — a new one, or an existing TRDD's STATE block.
 12. **Terminal columns are frozen — AFTER the transition that made them terminal.** No body
     edits on `complete`/`completed`/`cancelled`/`superseded`/`published`/`live`, nor on any TRDD
@@ -130,19 +130,19 @@ or **USER-scoped** — see step 1 for the roots and their git status.
 
 ## `review-after:` — the expiring, self-releasing park
 
-`review-after: YYYY-MM-DD` parks a TRDD from `trdd-drift` until that date — opt-in only
+`review-after: YYYY-MM-DD` parks a TRDD from drift checks until that date — opt-in only
 (`backburner` stays drift-eligible by default). MUST be a snooze, not a mute, and MUST fail
 OPEN on a malformed date. Full grammar + rationale: the reference.
-Implementation today: ai-maestro-janitor `scripts/detectors/trdd-drift.py::review_after_epoch` (the
-detectors move into this plugin later, migration decision D2).
+No checker that snoozes drift reports on this field ships with this plugin; trddgrep reads a
+FUTURE `review-after:` only as one park form (a TRDD may enter `blocked` with an empty `blocked-by:`).
 
 ## `unblock-when:` — machine-checkable wait conditions on a `blocked` TRDD
 
 `unblock-when: [<pred>, ...]` (kinds: `trdd:`, `issue:`, `file:`, `log:`, `date:`, `decision:` —
-the only human-only kind, never auto-clears) lets `trdd-drift` auto-restore a `blocked` TRDD
+the only human-only kind, never auto-clears) states when a `blocked` TRDD is to be restored:
 once ALL predicates hold; malformed MUST fail OPEN (stay blocked). Full grammar + migration:
-the reference. Implementation today: ai-maestro-janitor `scripts/detectors/trdd-drift.py::evaluate_unblock_when`
-(the detectors move into this plugin later, migration decision D2).
+the reference. No checker that evaluates these predicates or restores the TRDD automatically
+ships with this plugin; the only read of this field in trddgrep takes the `trdd:` predicates as TRDD references, for its reference-consistency repair.
 
 ## Cross-project scope discriminators
 

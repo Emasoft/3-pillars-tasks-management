@@ -117,7 +117,7 @@ trdd-id: K3QX9P2W                        # canonical id — 8-char UPPERCASE bas
 title: <single line, ≤80 chars, no colons>
 column: backburner                       # kanban state (see "Column enum" below)
 review-after: null                       # YYYY-MM-DD — opt-in, never inferred; snoozes
-                                          # trdd-drift until this date (see "review-after:" below)
+                                          # drift checks until this date (see "review-after:" below)
 created: 2026-06-02T11:53:00+0200        # ISO 8601 + local TZ
 updated: 2026-06-02T11:53:00+0200        # bump on EVERY edit
 scope: project                           # project | local | user (janitor#103); absent = project;
@@ -146,8 +146,8 @@ parent-trdd: null                        # the TRDD that spawned this one
 npt: [TRDD-K3QX9P2W, TRDD-M7BZ4X1Q]      # Necessary Prerequisite Tasks
 eht: [TRDD-71a2239a]                     # Effects Handling Tasks
 blocked-by: [TRDD-K3QX9P2W]              # runtime blockers (subset of npt while in-flight)
-unblock-when: []                         # machine-checkable predicates trdd-drift auto-clears
-                                          # `blocked` on (see "unblock-when:" below)
+unblock-when: []                         # machine-checkable predicates under which a card is released
+                                          # from `blocked` (see "unblock-when:" below)
 supersedes: []                           # TRDDs this one replaces
 superseded-by: []                        # populated when column=superseded
 pre-block-column: null                   # column to restore to when blockers clear
@@ -206,7 +206,7 @@ external-refs: []                        # e.g. ["github.com/.../issues/42", "ji
 
 ### `review-after:` — the expiring, self-releasing park (janitor#132)
 
-`review-after: YYYY-MM-DD` tells `trdd-drift` to honour a deliberately parked TRDD until that
+`review-after: YYYY-MM-DD` tells a drift check to honour a deliberately parked TRDD until that
 date, then check it normally again — the snooze expires on its own. It is **opt-in and never
 inferred**: `backburner` remains drift-eligible by default, exactly as before this field
 existed; a TRDD is only exempted when it carries the field explicitly.
@@ -224,34 +224,34 @@ Two properties are deliberate and MUST survive any reimplementation:
 
 The match is **line-anchored at column 0** (`^review-after:\s*YYYY-MM-DD\s*$`), so a body
 paragraph that merely *discusses* the field (e.g. quoting it in prose) is not mistaken for a
-real park. Implementation + tests, in ai-maestro-janitor today (migration decision D2 moves the
-detectors into this plugin): `scripts/detectors/trdd-drift.py::review_after_epoch`,
-`tests/test_trdd_drift_review_after.py`.
+real park. No checker that snoozes drift reports on this field ships with this plugin; trddgrep
+reads a FUTURE `review-after:` only as one park form (it lets a TRDD enter `blocked` with an empty
+`blocked-by:`, and its doctor counts the TRDD as parked).
 
 ### `unblock-when:` — machine-checkable wait conditions (RTRS704K, janitor#288)
 
 `blocked-by:` alone let a card name a DESCRIPTIVE token nothing could evaluate
 (`owner-decision-x`, `awaiting-live-429-observation`) — legal, and invisible to every drain
-mechanism. `unblock-when: [<pred>, ...]` fixes that: `trdd-drift` re-evaluates it on every
-fire and, once ALL predicates hold, restores `column: blocked` to `pre-block-column:` (or
-`todo` when unset). `blocked-by:` narrows to **TRDD/issue references only** going forward — a
-descriptive token migrates to `unblock-when: [decision:<who>]` on next touch, superseding the
-F4IBIDB6 accommodation (ai-maestro-janitor `scripts/lib/trdd_common.py::has_blocked_by_value`) for NEW cards; that
-function itself is untouched (existing non-TRDD-shaped blockers stay legible until migrated).
+mechanism. `unblock-when: [<pred>, ...]` fixes that: it names the conditions under which,
+once ALL predicates hold, a card is restored from `column: blocked` to `pre-block-column:`
+(or `todo` when unset). `blocked-by:` narrows to **TRDD/issue references only** going forward — a
+descriptive token migrates to `unblock-when: [decision:<who>]` on next touch, replacing the
+earlier accommodation of a non-TRDD-shaped `blocked-by:` value for NEW cards; existing
+non-TRDD-shaped blockers stay legible until migrated.
 
 Predicate kinds: `trdd:<id> terminal` (another TRDD reached `TERMINAL_COLUMNS`) ·
-`issue:<owner/repo#N> closed` (evaluated from `github-issues-watch`'s open-issue snapshot,
+`issue:<owner/repo#N> closed` (evaluated from an open-issue snapshot,
 **never** a live call; a repo other than this project's own is `decision:`-shaped until a
 cross-repo snapshot exists) · `file:<repo-relative path> exists` · `log:<repo-relative path>
 matches <regex>` · `date:>=YYYY-MM-DD` · `decision:<who>` — the **only** human-only kind,
 surfaced by the attention cue, and it never auto-clears. `file:`/`log:` paths MUST be
 repo-relative (a PROJECT card is pushed — an absolute or `..`-climbing path leaks local
 layout). A malformed predicate fails OPEN toward **staying blocked** — the inverse of
-`review-after:`'s stance, because here a typo must never accidentally unblock. Implementation +
-tests, in ai-maestro-janitor today (migration decision D2 moves the detectors into this plugin):
-`scripts/detectors/trdd-drift.py::evaluate_unblock_when`, `tests/test_trdd_drift_unblock_when.py`.
+`review-after:`'s stance, because here a typo must never accidentally unblock. No checker that
+evaluates these predicates or restores the TRDD automatically ships with this plugin; trddgrep
+reads only the `trdd:` predicates, and only as TRDD references for its reference-consistency repair.
 
-The list itself is split on `,` (`parse_flow_list`) — **no comma may appear inside a single
+The list itself is split on `,` — **no comma may appear inside a single
 predicate.** A `log:` regex written as `foo{2,3}` or `a,b` silently becomes two malformed
 tokens (fails safe: stays blocked, never unblocks on the typo — but not what the author meant).
 Write comma-free forms (`\{2,3\}` has no bare comma to split on either — escape doesn't help;
@@ -1017,11 +1017,11 @@ in every project that follows this repo's own gitignore convention; USER lives o
 previously `~/.claude/projects/<slug>/design/`, OUTSIDE the repo, which split-brained against
 ai-maestro's own pillar resolver (`corpusRootFor` in `lib/pillar/kinds.ts`) that already
 resolved LOCAL to `<project-root>/.claude/local/design/` (this plugin's copy: `corpusRootFor` in
-`src/lib/pillar/kinds.ts`). The janitor now agrees with the resolver. A SessionStart hook
-(`on-session-start-trdd-state.py::_migrate_local_design`, in ai-maestro-janitor today; migration
-decision D2 moves it into this plugin) migrates any pre-existing old-root corpus into the new
-one once, refusing the move when the target isn't actually gitignored (`_new_root_would_leak`)
-rather than silently creating the leak it exists to prevent.
+`src/lib/pillar/kinds.ts`). The janitor now agrees with the resolver. An ai-maestro-janitor
+SessionStart hook migrated any pre-existing old-root corpus into the new one once, refusing the
+move when the target isn't actually gitignored, rather than silently creating the leak it exists
+to prevent. No such hook ships with this plugin: move an old-root corpus by hand, and only after
+the new root is gitignored.
 
 ## Why "archive AS ITSELF" (3P-ZON-05) — no rename on the way into `design/archived/`
 
