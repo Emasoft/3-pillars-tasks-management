@@ -52,12 +52,16 @@ def decide(source_file: Path, skip_roots: list[str]) -> tuple[str, str, Path | N
     recorded = fields.get("project-root", "").strip()
     if not recorded:
         return "", "no project recorded", None
+    # A relative root would be read against this script's working directory, which is no project of that draft.
+    # It is refused before the skip test, because realpath below would resolve it against that working directory.
+    if not os.path.isabs(recorded):
+        return recorded, "project folder not found", None
     # Real paths, because a recorded root can be reached through a link; by parts, see is_under.
     real = os.path.realpath(recorded)
     if any(is_under(real, skip) for skip in skip_roots):
         return recorded, "skipped", None
-    # A relative root would be read against this script's working directory, which is no project of that draft.
-    if not os.path.isabs(recorded) or not os.path.isdir(recorded):
+    # The recorded folder is gone (for example a deleted worktree), so there is nowhere to move the draft.
+    if not os.path.isdir(recorded):
         return recorded, "project folder not found", None
     # The main working tree of the repository that holds the root, also for a subfolder or a linked worktree:
     # the folder the mod saves under; else the root itself.

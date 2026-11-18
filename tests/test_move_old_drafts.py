@@ -277,3 +277,21 @@ def test_the_list_script_lists_a_moved_draft(tmp_path: Path) -> None:
     )
     assert listed.returncode == 0, listed.stderr
     assert "a moved requirement" in listed.stdout and "1 of 1" in listed.stdout
+
+
+def test_a_relative_recorded_root_is_never_skipped_or_moved(tmp_path: Path) -> None:
+    """A relative project-root is reported project folder not found, never skipped and never moved, with or without --skip-root."""
+    root, source, env = _world(tmp_path)
+    project = root / "proj"
+    project.mkdir()
+    before = _draft(source, NAME, "proj").read_bytes()
+    result = _move(source, env, root, "--apply", "--skip-root", str(project))
+    assert result.returncode == 0, result.stderr
+    assert _rows(result.stdout)[NAME][1] == "project folder not found"
+    assert (source / NAME).read_bytes() == before
+    assert not (project / "design").exists() and _kept(source) == []
+    result = _move(source, env, root, "--apply")
+    assert result.returncode == 0, result.stderr
+    assert _rows(result.stdout)[NAME][1] == "project folder not found"
+    assert (source / NAME).read_bytes() == before
+    assert not (project / "design").exists() and _kept(source) == []
