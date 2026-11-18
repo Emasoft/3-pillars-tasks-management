@@ -1,10 +1,10 @@
 ---
 trdd-id: 7GHP3BID
 title: The hooks folder has no type-check with this plugin's own types and no lint
-column: dev
+column: backburner
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-11-18T13:18:41+0100
+updated: 2026-11-18T16:50:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -44,6 +44,7 @@ Make a type-check of `hooks/` that runs in this repository without a live sessio
 
 - 2026-11-18T08:49:44+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T08:58:35+0100 — column → backburner. Back to the entry column of the shipped rule (rules/trdd-design-tasks.md: a new card starts in backburner). The card was minted straight into todo on 2026-11-18 with no design step; open point 7 of TRDD-2EE3BIQY decides the column of an issue card.
+- 2026-11-18T16:50:42+0100 — column → backburner by main-agent@3-pillars-tasks-management. Nobody works it, and its one open box waits for a live load of this plugin, which only the USER allows; a dev column must not claim work that is not happening
 
 ## Progress (2026-11-18), the tracked command
 

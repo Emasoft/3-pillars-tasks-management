@@ -4,7 +4,7 @@ title: A branch ref that holds no hash reads as a repository with no commit in t
 column: backburner
 status: tasked
 created: 2026-11-18T14:32:29+0100
-updated: 2026-11-18T14:43:30+0100
+updated: 2026-11-18T16:50:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -54,3 +54,7 @@ The scratch repositories were made under `tests_dev/`, inside the project. A fou
 ## Matrix measured before the fix (2026-11-18)
 
 MEASURED by the main session with git 2.56.0 in a shell, in scratch repositories OUTSIDE the project tree, seeded with plumbing (`mktree`, `commit-tree`, `update-ref`: no hook runs, no flag needed), by `scripts_dev/RQBX73CD-git-matrix.sh`; output `reports_dev/main-verify/RQBX73CD-git-matrix/matrix.txt` (87 lines, read whole). Nine states, eight calls each. THE DISCRIMINATOR is `git symbolic-ref -q HEAD`, asked only after the log failed AND `rev-parse --verify -q HEAD` exited 1 with no output: (a) repository with no commit, and (b) an orphan branch made with `git checkout --orphan` beside a branch that has a commit: exit 0, prints the ref name (and `show-ref --verify -q` on that name exits 1, its loose ref file does not exist); (c) branch ref file holding text that is no hash, and (d) branch ref file of 0 bytes: exit 128, "fatal: No such ref: HEAD". So exit 0 of that third call means an unborn branch and exit 128 means a broken ref. NOT a discriminator: `git status --porcelain=v2 --branch` prints "# branch.oid (initial)" for (a), (b), (c) and (d) alike. A ref holding the hash of no object: the log exits 128, `rev-parse` exits 0, so the rule of today already keeps it as a git that failed. Detached HEAD and a healthy repository: the log exits 0. A folder that is no repository, and a repository whose HEAD file is garbage: every call exits 128 "not a git repository". FOR THE WORDING (box 2): `git rev-list -n 1 --all` prints nothing in (a) and a hash in (b), but no extra call is needed if the line says "The current branch has no commit yet.", which is true in both. COST of the fix: three calls on the failure path, 15 s at most. Still not seen: any of this through `$.process.run` inside a hook.
+
+## Limits of the matrix (2026-11-18)
+
+LIMITS of the section "Matrix measured before the fix", recorded after its commit 9f4df28. (1) The broken refs measured were loose ref files only; a branch whose ref lives in `packed-refs`, and a reftable repository, were not measured, so the table says nothing about them. (2) The scratch commits were made with plumbing AND with `GIT_CONFIG_GLOBAL=/dev/null`; the words "no hook runs, no flag needed" do not separate which of the two kept the hooks out. (3) "Eight calls each" overstates it: up to eight calls per state. (4) Nothing was seen through `$.process.run` inside a hook. NEXT: add a packed-refs state to `scripts_dev/RQBX73CD-git-matrix.sh`, run it in a fresh folder outside the project, and record the rows here before the brief of increment 4 rests on the table.
