@@ -4,7 +4,7 @@ title: Remove the requirements-drafts mod from the mods-expert-developer plugin
 column: blocked
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-18T01:06:58+0100
+updated: 2026-11-18T01:14:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -16,9 +16,9 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T01:05:26+0100
 parent-trdd: N1WOZXB3
-blocked-by: ["decision:USER go-ahead for the edit in the mods-expert-developer repository", SODNXZNY, 4CMN5E0B]
-blocker-probe: sh -c 'f=$(find "$(git rev-parse --show-toplevel)/design" -type f -name "*-N1WOZXB3-*.md"); grep -c "^STEP 6 GO-AHEAD GIVEN" "$f"'
-blocker-holds-if: not-match:^[1-9]
+blocked-by: [SODNXZNY, 4CMN5E0B]
+blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); n=0; for id in SODNXZNY 4CMN5E0B; do f=$(find "$root/design" -type f -name "*-$id-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; exit 0; fi; grep -q -E "^column:[[:space:]]*(complete|completed|published|live|superseded)$" "$f" || n=$((n+1)); done; echo OPEN-BLOCKERS=$n'
+blocker-holds-if: not-match:^OPEN-BLOCKERS=0$
 pre-block-column: design
 derived: true
 derived-kind: eht
@@ -30,7 +30,7 @@ derived-kind: eht
 
 Derived card of TRDD-N1WOZXB3 (step 6 of its plan). It has no derived cards of its own: further work found here becomes a sibling card under TRDD-N1WOZXB3.
 
-Nothing is done yet. BLOCKED on steps 1 and 2 (the mod works in this plugin and saves to the design folder) and on the USER's go-ahead for an edit in the mods-expert-developer repository, where another session may be working. The go-ahead is recorded as a line that starts "STEP 6 GO-AHEAD GIVEN" in the STATE block of TRDD-N1WOZXB3.
+Nothing is done yet. BLOCKED on steps 1 and 2 (the mod works in this plugin and saves to the design folder). The USER gave the go-ahead for the edit in the mods-expert-developer repository on 2026-11-18: "go ahead, the mods plugin is not developed under any claude instance at the moment. the folder is not in use."
 
 ## Task
 
@@ -47,14 +47,14 @@ USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "move it out of the mods
 
 ## Rules
 
-- The work in that repository follows that repository's own rules and cards (its card for the mod is TRDD-O5LUMKPW). It is done by, or agreed with, the session that works there.
+- The work in that repository follows that repository's own rules and cards (its card for the mod is TRDD-O5LUMKPW). By the USER on 2026-11-18 no session works in that repository. Its 4 modified and uncommitted files are not part of this work and are left as they are.
 - Which branch receives the removal, and a new release of that plugin, are the USER's call.
 - Until the removal is released, the mod of the installed mods-expert plugin is switched off once the mod of this plugin is on. The switch exists only in the newest version; for release 0.6.2 the way to switch the mod off is a design question of this card.
 - Nothing is pushed.
 
 ## Acceptance
 
-- [ ] The USER's go-ahead is recorded in TRDD-N1WOZXB3.
+- [x] The USER's go-ahead is recorded in TRDD-N1WOZXB3.
 - [ ] No tracked file of the mods-expert-developer plugin names the mod, except its changelog and its archived cards.
 - [ ] The tests of that plugin that named the mod are removed or changed, and the checks of that repository report no new finding.
 - [ ] With both plugins installed, one message marked as a requirement is saved once.

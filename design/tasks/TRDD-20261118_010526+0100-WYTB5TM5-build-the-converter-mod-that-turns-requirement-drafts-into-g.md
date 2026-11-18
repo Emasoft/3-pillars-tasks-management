@@ -4,7 +4,7 @@ title: Build the converter mod that turns requirement drafts into golden PRRD ru
 column: blocked
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-18T01:06:57+0100
+updated: 2026-11-18T01:14:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -16,9 +16,9 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T01:05:26+0100
 parent-trdd: N1WOZXB3
-blocked-by: ["decision:decision 3 of TRDD-N1WOZXB3 — the authority to add golden rules", 4JWNJQEE]
-blocker-probe: sh -c 'f=$(find "$(git rev-parse --show-toplevel)/design" -type f -name "*-N1WOZXB3-*.md"); grep -c "^DECISION 3 ANSWERED" "$f"'
-blocker-holds-if: not-match:^[1-9]
+blocked-by: [4JWNJQEE]
+blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-4JWNJQEE-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
+blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|superseded)$
 pre-block-column: design
 derived: true
 derived-kind: npt
@@ -30,7 +30,7 @@ derived-kind: npt
 
 Derived card of TRDD-N1WOZXB3 (step 4 of its plan). It has no derived cards of its own. Its stages (a) to (e) are one card today; if a stage needs its own card, that card is a sibling under TRDD-N1WOZXB3, never a child of this one.
 
-Nothing is built yet. BLOCKED on step 3 (the metadata block of a rule) and on decision 3 of TRDD-N1WOZXB3 (the authority to add golden rules), which only the USER can take. The decision block is released when a line that starts "DECISION 3 ANSWERED" is written in the STATE block of TRDD-N1WOZXB3.
+Nothing is built yet. BLOCKED on step 3 (the metadata block of a rule, TRDD-4JWNJQEE). Decision 3 was answered by the USER on 2026-11-18 (quoted whole in the STATE block of TRDD-N1WOZXB3): the authority to add golden rules from a saved draft is given, and a draft becomes golden rules only after the process of integration, update and deduplication that uses the llm-ext classifier commands. The USER will send the instructions written for the design of those llm-ext commands ("i made them exactly for this"); open design point 2 below waits for them.
 
 ## Task
 
@@ -61,7 +61,7 @@ The USER's orders for this process are quoted whole in TRDD-N1WOZXB3 (the sixth 
 
 ## Acceptance
 
-- [ ] Decision 3 is recorded in TRDD-N1WOZXB3 in the USER's words.
+- [x] Decision 3 is recorded in TRDD-N1WOZXB3 in the USER's words.
 - [ ] The open design points are answered in this card, each llm-ext command checked against its documentation.
 - [ ] The USER's three example cases (duplicate, previous version, no result) give the outcomes the USER wrote.
 - [ ] A prompt with no rule adds nothing; a prompt with several rules adds each one as its own rule.
