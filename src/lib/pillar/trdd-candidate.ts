@@ -217,8 +217,8 @@ export const WRITE_ONCE_FIELDS = ['created-by', 'created'] as const
  * The approval record (`approval-judge`, `approval-datetime`) and the mandate (`mandate`,
  * `mandated-by`) are written ONLY by the code paths that make those decisions — `createTrdd` at
  * mint, `promoteTrdd` at approval — never by a generic field write, where they would be a forged
- * approval the D4 watchdog then trusts. `verdict-token` is minted by `advanceColumn`'s callers
- * (TRDD-06G43RK2); a hand-written id is only caught by the verifier, so the tools refuse it too. `mandate-token` is
+ * approval the D4 watchdog then trusts. `verdict-token` and `approval-token` are record-only too: no verb of this plugin
+ * writes them (TRDD-CEZSHEZI, TRDD-06G43RK2), and a hand-written id would be forged proof, so the tools refuse it. `mandate-token` is
  * minted by the create route (TRDD-ADYYHLIC) for the same reason.
  */
 export const RECORD_ONLY_FIELDS = ['approval-judge', 'approval-datetime', 'mandate', 'mandated-by', 'verdict-token', 'approval-token', 'mandate-token'] as const

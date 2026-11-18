@@ -1171,7 +1171,7 @@ function approvalRecordEdits(
 export function promoteTrdd(
   designDir: string,
   id: string,
-  opts: { approver: string; rationale?: string; iso: string; approvalToken?: string | null },
+  opts: { approver: string; rationale?: string; iso: string },
 ): Promise<TrddResult> {
   return withTrddLock(designDir, id, () => {
   const trdd = findTrdd(designDir, id)
@@ -1189,11 +1189,8 @@ export function promoteTrdd(
   const reqStr = minApprovalSuffix(trdd.frontmatter)
 
   // The APPROVAL RECORD the governance rules define (`approved:` / `approval-judge:`
-  // / `approval-datetime:`), plus `approval-token:` — the id of the host-signed,
-  // ledger-anchored token that makes the decision VERIFIABLE rather than merely
-  // written down (ai-maestro#47). Every one of these fields is forgeable prose on
-  // its own; the token is the one thing that is not, and it is what a reader should
-  // check. The prose stays because humans read it.
+  // / `approval-datetime:`). No verb of this plugin writes an `approval-token:` (TRDD-CEZSHEZI): the record is
+  // prose, and `approval-token` stays a record-only field that no generic write may set.
   const fields: Array<[string, string]> = [
     ['column', 'planned'],
     ['updated', opts.iso],
@@ -1205,7 +1202,6 @@ export function promoteTrdd(
     // a promote is the one transition that actually CHANGES which zone-status applies.
     ['status', statusForZone('tasks')],
   ]
-  if (opts.approvalToken) fields.push(['approval-token', opts.approvalToken])
 
   editAfterMove(
     designDir,
@@ -1213,10 +1209,7 @@ export function promoteTrdd(
     newPath,
     tracked,
     fields,
-    `- ${opts.iso} — APPROVED by ${opts.approver}${reqStr}. ${opts.rationale ?? 'promoted proposal → planned'}.` +
-      (opts.approvalToken
-        ? ` Verifiable: approval-token ${opts.approvalToken} (aimaestro-trdd.sh verify ${trdd.id}).`
-        : ''),
+    `- ${opts.iso} — APPROVED by ${opts.approver}${reqStr}. ${opts.rationale ?? 'promoted proposal → planned'}.`,
   )
   if (tracked) stageMovedFile(designDir, newPath)
   return { ok: true, id: trdd.id, from: 'proposals', to: 'tasks', column: 'planned', filePath: newPath }
@@ -1303,7 +1296,6 @@ export function advanceColumn(
     note?: string
     approver?: string
     clearBlocker?: boolean
-    verdictToken?: string | null
     /**
      * THE APPROVAL RECORD TO WRITE, when a judge was NAMED (ai-maestro#181).
      *
@@ -1479,21 +1471,15 @@ export function advanceColumn(
       ? ' Cleared blocked-by (--clear-blocker override).'
       : ' Cleared blocked-by (all blockers terminal).'
   }
-  // TRDD-06G43RK2: a review verdict carries its own host-signed token, written in the SAME
-  // edit as the column so the card can never show the move without its proof (or the reverse).
-  // WHY it is removed otherwise: a token vouches for the ONE move it recorded; left on the card
-  // after a later non-verdict move it would outlive that move and read as a stale proof.
-  content = opts.verdictToken
-    ? setFrontmatterField(content, 'verdict-token', opts.verdictToken)
-    : removeFrontmatterField(content, 'verdict-token')
+  // WHY the stale token is removed: a `verdict-token:` vouches for the ONE move it recorded (TRDD-06G43RK2). No
+  // verb of this plugin writes one any more (TRDD-CEZSHEZI), so a token still on a card is a leftover of an earlier
+  // move; kept after this move it would read as a stale proof.
+  content = removeFrontmatterField(content, 'verdict-token')
   if (opts.note || opts.approver) {
     const who = opts.approver ? ` by ${opts.approver}` : ''
     content = appendApprovalLog(
       content,
-      (
-        `- ${opts.iso} — column → ${column}${who}. ${opts.note ?? ''}${clearNote}`.trimEnd() +
-        (opts.verdictToken ? ` Verifiable: verdict-token ${opts.verdictToken} (aimaestro-trdd.sh verify ${trdd.id}).` : '')
-      ),
+      `- ${opts.iso} — column → ${column}${who}. ${opts.note ?? ''}${clearNote}`.trimEnd(),
     )
   }
   atomicWriteSync(trdd.filePath, content)

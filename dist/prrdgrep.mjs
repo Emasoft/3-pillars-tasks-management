@@ -6083,7 +6083,7 @@ function printHelp(kind, C) {
   console.log(`
 ${C.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
 
-  ${C.y("MANDATORY \u2014 ai-maestro PRRD G12.1 (GOLDEN; the ai-maestro rule, not a rule of this project).")}
+  ${C.y("This tool is the supported way to read and write these files.")}
   Every write to a ${kind.label} goes through this
   tool. Hand edits (an editor, sed, a heredoc, a redirection) are forbidden \u2014 they
   bypass the document lock, the staleness guard and the pre-write field gate. If a

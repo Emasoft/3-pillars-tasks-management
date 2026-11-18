@@ -97,15 +97,16 @@ test('requirements/ without PRRD.md: lint and add exit 2 with the init hint', ()
   }
 })
 
-test('help lists init and names G12.1 as the ai-maestro rule; specgrep help does not list init', () => {
+test('help lists init and states the tool as the supported way to read and write, citing no other project rule; specgrep help does not list init', () => {
   const r = prrd(['help'])
   assert.equal(r.status, 0, r.stderr)
   assert.ok(r.stdout.includes('prrdgrep init [--scope project|local|user]'), r.stdout)
-  assert.ok(r.stdout.includes('MANDATORY — ai-maestro PRRD G12.1'), r.stdout)
+  assert.ok(r.stdout.includes('This tool is the supported way to read and write these files.'), r.stdout)
   const s = run('specgrep', ['help'])
   assert.equal(s.status, 0, s.stderr)
   assert.ok(!s.stdout.includes('init [--scope'), 'specgrep advertises a verb it refuses')
-  assert.ok(s.stdout.includes('MANDATORY — ai-maestro PRRD G12.1'), 'shared banner differs')
+  assert.ok(s.stdout.includes('This tool is the supported way to read and write these files.'), 'shared banner differs')
+  assert.doesNotMatch(r.stdout + s.stdout, /G12\.1|ai-maestro/, 'the help cites a rule of another project')
 })
 
 test('specgrep init is refused with exit 2 and creates nothing', () => {

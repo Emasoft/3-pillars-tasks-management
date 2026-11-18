@@ -1232,13 +1232,13 @@ function printRecord(rec: PillarRecord, root: string, C: ReturnType<typeof palet
 
 function printHelp(kind: PillarKind, C: ReturnType<typeof palette>): void {
   const t = `${kind.name}grep`
-  // WHY "ai-maestro PRRD" (TRDD-H4MWHRP0): G12.1 is a rule of the ai-maestro project's PRRD that these tools
-  // ship with, not a rule of the project they run in. Printed bare, it read as "this project already has a
-  // PRRD with golden rules", which in a project with no PRRD is false and part of the bootstrap catch-22.
+  // WHY no rule is cited (TRDD-GU5IJEI2, replacing the wording of TRDD-H4MWHRP0 that named a rule of another
+  // project): a project that runs these tools may have no PRRD at all, so the help states what the tool is for
+  // and nothing else.
   console.log(`
 ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
 
-  ${C.y('MANDATORY — ai-maestro PRRD G12.1 (GOLDEN; the ai-maestro rule, not a rule of this project).')}
+  ${C.y('This tool is the supported way to read and write these files.')}
   Every write to a ${kind.label} goes through this
   tool. Hand edits (an editor, sed, a heredoc, a redirection) are forbidden — they
   bypass the document lock, the staleness guard and the pre-write field gate. If a

@@ -6155,14 +6155,13 @@ function promoteTrdd(designDir2, id, opts) {
       // a promote is the one transition that actually CHANGES which zone-status applies.
       ["status", statusForZone("tasks")]
     ];
-    if (opts.approvalToken) fields.push(["approval-token", opts.approvalToken]);
     editAfterMove(
       designDir2,
       trdd.filePath,
       newPath,
       tracked,
       fields,
-      `- ${opts.iso} \u2014 APPROVED by ${opts.approver}${reqStr}. ${opts.rationale ?? "promoted proposal \u2192 planned"}.` + (opts.approvalToken ? ` Verifiable: approval-token ${opts.approvalToken} (aimaestro-trdd.sh verify ${trdd.id}).` : "")
+      `- ${opts.iso} \u2014 APPROVED by ${opts.approver}${reqStr}. ${opts.rationale ?? "promoted proposal \u2192 planned"}.`
     );
     if (tracked) stageMovedFile(designDir2, newPath);
     return { ok: true, id: trdd.id, from: "proposals", to: "tasks", column: "planned", filePath: newPath };
@@ -6285,12 +6284,12 @@ function advanceColumn(designDir2, id, column, opts) {
       }
       clearNote = opts.clearBlocker ? " Cleared blocked-by (--clear-blocker override)." : " Cleared blocked-by (all blockers terminal).";
     }
-    content = opts.verdictToken ? setFrontmatterField(content, "verdict-token", opts.verdictToken) : removeFrontmatterField(content, "verdict-token");
+    content = removeFrontmatterField(content, "verdict-token");
     if (opts.note || opts.approver) {
       const who = opts.approver ? ` by ${opts.approver}` : "";
       content = appendApprovalLog(
         content,
-        `- ${opts.iso} \u2014 column \u2192 ${column}${who}. ${opts.note ?? ""}${clearNote}`.trimEnd() + (opts.verdictToken ? ` Verifiable: verdict-token ${opts.verdictToken} (aimaestro-trdd.sh verify ${trdd.id}).` : "")
+        `- ${opts.iso} \u2014 column \u2192 ${column}${who}. ${opts.note ?? ""}${clearNote}`.trimEnd()
       );
     }
     atomicWriteSync(trdd.filePath, content);
@@ -7336,7 +7335,7 @@ function lintCorpus(designDir2) {
         severity: "warn",
         id: c.id,
         filePath: c.filePath,
-        message: inProposals ? "records an approval decision but no `approval-token:`/`mandate-token:` \u2014 a typed approval is prose anyone with repo write can forge (this lint catches the honest-but-wrong shape, not a fabricated token; verify() is the only authenticator); in this zone the repair is the approval round-trip itself (approve or refuse the proposal), not minting a token on a pending card" : "records an approval decision but no `approval-token:`/`mandate-token:` \u2014 a typed approval is prose anyone with repo write can forge (this lint catches the honest-but-wrong shape, not a fabricated token; verify() is the only authenticator); mint the token at the server (GFX57106 round-trip on the live MANAGER), or with `aimaestro-trdd.sh approve <id>` if your installed script layer carries the verb",
+        message: inProposals ? "records an approval decision but no `approval-token:`/`mandate-token:` \u2014 a typed approval is prose anyone with repo write can forge (this lint catches the honest-but-wrong shape, not a fabricated token; verify() is the only authenticator); in this zone the repair is the approval round-trip itself (approve or refuse the proposal), not minting a token on a pending card" : "records an approval decision but no `approval-token:`/`mandate-token:` \u2014 a typed approval is prose anyone with repo write can forge (this lint catches the honest-but-wrong shape, not a fabricated token; verify() is the only authenticator); mint the token at the server (GFX57106 round-trip on the live MANAGER)",
         autofixable: false
       });
     }
@@ -10494,7 +10493,7 @@ function printHelp(kind, C2) {
   console.log(`
 ${C2.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
 
-  ${C2.y("MANDATORY \u2014 ai-maestro PRRD G12.1 (GOLDEN; the ai-maestro rule, not a rule of this project).")}
+  ${C2.y("This tool is the supported way to read and write these files.")}
   Every write to a ${kind.label} goes through this
   tool. Hand edits (an editor, sed, a heredoc, a redirection) are forbidden \u2014 they
   bypass the document lock, the staleness guard and the pre-write field gate. If a
@@ -11900,7 +11899,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     await runPillarEdit2(TRDD_KIND2, designDir, editId, edits, palette2(false), "trddgrep", { deriveEdits });
     break;
   }
-  // ---- CREATE. The verb `PRRD G12.1` assumes exists (TRDD-I8UC56GZ).
+  // ---- CREATE. The verb that lets every card be written by this tool, never by hand (TRDD-I8UC56GZ).
   //
   // Every malformed card in this corpus was hand-written, and the failure is always the
   // same shape: a `cat > file <<EOF` writes a plausible card missing the two or three
@@ -12309,7 +12308,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     console.log(`
 ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offline; no server)
 
-  ${C.y("MANDATORY \u2014 PRRD G12.1 (GOLDEN).")} ${C.d("Every write to a TRDD goes through this tool:")}
+  ${C.y("This tool is the supported way to read and write TRDD cards.")} ${C.d("Every write to a TRDD goes through it:")}
   ${C.d("  new \xB7 move \xB7 edit \xB7 fix. Hand edits (an editor, sed, a heredoc, a redirection) are")}
   ${C.d("  forbidden \u2014 they bypass the lock, the staleness guard and the field gate, and every")}
   ${C.d("  malformed card in this corpus was hand-written. If a verb you need is MISSING, FILE")}

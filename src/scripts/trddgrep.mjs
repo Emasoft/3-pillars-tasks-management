@@ -25,9 +25,8 @@
  *                         is exactly the bug the doctor was built to catch, and which
  *                         the doctor itself committed by not looking first.
  *
- * It needs NO SERVER. `aimaestro-trdd.sh` goes through the HTTP API (and 403s an agent
- * on the write verbs); trddgrep reads the files, so it works in a cold repo, in CI, and
- * in an agent's tmux pane at 3am when the dashboard is down.
+ * It needs NO SERVER: trddgrep reads and writes the card files directly, so it works in a cold repo, in CI, and
+ * in an agent's tmux pane at 3am when no dashboard is running.
  *
  * THE CENTRAL QUERY IS `why`. Timing is noise — how long a card has waited says nothing.
  * ORDER is everything: a card is workable, or it is waiting on something, and that
@@ -1589,7 +1588,7 @@ switch (cmd) {
     break
   }
 
-  // ---- CREATE. The verb `PRRD G12.1` assumes exists (TRDD-I8UC56GZ).
+  // ---- CREATE. The verb that lets every card be written by this tool, never by hand (TRDD-I8UC56GZ).
   //
   // Every malformed card in this corpus was hand-written, and the failure is always the
   // same shape: a `cat > file <<EOF` writes a plausible card missing the two or three
@@ -2131,7 +2130,7 @@ switch (cmd) {
     console.log(`
 ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline; no server)
 
-  ${C.y('MANDATORY — PRRD G12.1 (GOLDEN).')} ${C.d('Every write to a TRDD goes through this tool:')}
+  ${C.y('This tool is the supported way to read and write TRDD cards.')} ${C.d('Every write to a TRDD goes through it:')}
   ${C.d('  new · move · edit · fix. Hand edits (an editor, sed, a heredoc, a redirection) are')}
   ${C.d('  forbidden — they bypass the lock, the staleness guard and the field gate, and every')}
   ${C.d('  malformed card in this corpus was hand-written. If a verb you need is MISSING, FILE')}
