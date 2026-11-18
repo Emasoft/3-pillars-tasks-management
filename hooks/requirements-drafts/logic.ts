@@ -4,6 +4,10 @@
 import { oneLine } from '../mod-manager/logic'
 
 export const DRAFTS_SUBDIR = '.claude/requirements-drafts'
+// Where a draft goes under the base folder of its project (TRDD-4CMN5E0B, increment 1). A new name
+// beside DRAFTS_SUBDIR, which saveDraft still uses: this value is no longer a place under the home
+// folder.
+export const DRAFTS_FOLDER = 'design/requirements-drafts'
 export const END_LINE = '<!-- requirements-drafts:end -->'
 // $.fs.write rejects over 4 MiB; the frontmatter needs room, so the message itself gets less.
 export const MAX_TEXT_BYTES = 4 * 1024 * 1024 - 8 * 1024
@@ -1302,6 +1306,100 @@ export function parentPath(path: string): string | undefined {
   // A trailing separator: a root ("/", "C:\\") has no parent; any other path drops it first.
   if (cut === path.length - 1) return atRoot ? undefined : parentPath(head)
   return atRoot ? path.slice(0, cut + 1) : head
+}
+
+/**
+ * What the folder rule reads (TRDD-4CMN5E0B). `root` is $.session.root(); `repoRoot` is
+ * $.session.repo().root, null outside a repository, and for a linked worktree it is the root of the
+ * main working tree. Each `real` field is where the path beside it lands with every link followed:
+ * the caller resolves them, so the rule stays pure. The two repository fields are null together, so
+ * a repository root cannot be passed without its real path. An empty `root` has an empty `realRoot`.
+ */
+export type DraftsFolderFacts = { root: string; realRoot: string; realHome: string } & (
+  | { repoRoot: null; realRepoRoot: null }
+  | { repoRoot: string; realRepoRoot: string }
+)
+
+/**
+ * `base` is the folder of the project as the session spells it, `realBase` where it lands (the
+ * caller hashes that for firstSaveKey), `dir` the drafts folder under `base`. `refuse` is the whole
+ * text of the toast for a session that has no project: it starts with "Not saved: ", as refusal()
+ * writes its own, so the caller adds no prefix.
+ */
+export type DraftsFolder = { base: string; realBase: string; dir: string } | { refuse: string }
+
+/**
+ * The folder a draft of this session is saved to, or why there is none (TRDD-4CMN5E0B, design
+ * answer 1). In a repository the base is the root of the repository, also for a session started in
+ * a subfolder and for a linked worktree. In a repository whose root is the home folder, and outside
+ * a repository, the base is the root of the session. A base that is empty, the home folder or a
+ * filesystem root is no project: the save is refused, each case with its own reason.
+ */
+export function draftsFolder(facts: DraftsFolderFacts): DraftsFolder {
+  let base = facts.root
+  let realBase = facts.realRoot
+  // A repository whose root is the home folder holds dotfiles, not a project, so there the folder of
+  // the session stays the base. Real paths are compared, never spellings: the home folder can be
+  // reached through a link, and by spelling that repository would pass as a project and get ~/design.
+  if (facts.repoRoot !== null && facts.realRepoRoot !== facts.realHome) {
+    base = facts.repoRoot
+    realBase = facts.realRepoRoot
+  }
+  // An empty base names no folder: the path built from it would be relative, and the write would
+  // land wherever the engine runs. Asked before the root rule, which has no answer for an empty text
+  // either, so that this case gets its own reason.
+  if (base === '') {
+    return { refuse: 'Not saved: this session has no project folder, so there is no design folder to save to.' }
+  }
+  // The home folder is no project (default U7 of the card): a draft there would make ~/design. By
+  // real path, for the reason given above: a session started in a link to the home folder is in it.
+  if (realBase === facts.realHome) {
+    return { refuse: 'Not saved: this session runs in the home folder, which is no project, so there is no design folder to save to.' }
+  }
+  // A filesystem root ("/", "C:\\") is no project. parentPath answers undefined exactly where a path
+  // has no folder above it. The real path is asked because a link can lead to the root. The spelling
+  // is asked because the folder is built from it: a drive name alone ("C:") or a name with no
+  // separator has no parent either, and a folder built from one would not be under the base.
+  if (parentPath(base) === undefined || parentPath(realBase) === undefined) {
+    return { refuse: 'Not saved: this session runs at the top of the filesystem, which is no project, so there is no design folder to save to.' }
+  }
+  // Exactly one separator between the base and the folder: a base that already ends with one gets
+  // none added, or the path would hold an empty component.
+  const last = base.charAt(base.length - 1)
+  const joint = last === '/' || last === '\\' ? '' : '/'
+  return { base, realBase, dir: `${base}${joint}${DRAFTS_FOLDER}` }
+}
+
+// Every $.store key of the first-save notice starts with this.
+const FIRST_SAVE_KEY_PREFIX = 'requirements-drafts.first-save-told.'
+// 16 hex characters are 64 bits of the hash: enough that two projects of one person do not share a
+// key, and short enough to read in the store file.
+const FIRST_SAVE_KEY_HASH_CHARS = 16
+
+/**
+ * The $.store key that remembers that the first-save notice was shown for one project. `sha256Hex`
+ * is the SHA-256 hex digest of the real path of the base, hashed by the caller. The key holds the
+ * start of that digest and never the path: the store is a readable file, and a path in a key would
+ * put a folder name of the person there.
+ */
+export function firstSaveKey(sha256Hex: string): string {
+  return `${FIRST_SAVE_KEY_PREFIX}${sha256Hex.slice(0, FIRST_SAVE_KEY_HASH_CHARS)}`
+}
+
+/**
+ * The one line shown after the first draft is saved in a project (TRDD-4CMN5E0B, "the first-save
+ * notice"). `dir` is the drafts folder; `inRepository` says whether the base is under git.
+ */
+export function firstSaveNotice(dir: string, inRepository: boolean): string {
+  return [
+    `requirements-drafts: first draft saved in this project, in ${dir}.`,
+    // Outside a repository nothing says the folder is under git, so this sentence is left out and
+    // the notice does not name git at all. The other sentences hold either way.
+    ...(inRepository ? ['The design folder is meant to be tracked by git and pushed.'] : []),
+    'This mod never stages or commits a draft; you do.',
+    'A draft holds your message as sent: secret shapes are masked, paths, names and e-mail addresses are not.',
+    'Read a draft before you commit it.',
+  ].join(' ')
 }
 
 /**

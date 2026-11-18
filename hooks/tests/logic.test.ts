@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
+  DRAFTS_FOLDER,
   END_LINE,
   MAX_RECENT,
   MAX_TEXT_BYTES,
@@ -10,8 +11,11 @@ import {
   draftId,
   draftIsComplete,
   draftProjectRoot,
+  draftsFolder,
   draftsWithHash,
   existingDraft,
+  firstSaveKey,
+  firstSaveNotice,
   inProjectScope,
   isCodeCall,
   isUnderPath,
@@ -1110,6 +1114,120 @@ describe('increment 2b: complete drafts, project scope, stored text', () => {
       id: 'X', created: 'c', projectRoot: '/p', repo: '', session: 's', messageId: 'm', via: 'row', surface: 'terminal', text: 'keep\n \n',
     })
     expect(body).toContain(`\n${storedText('keep\n \n')}\n\n${END_LINE}\n`)
+  })
+})
+describe('drafts folder', () => {
+  // TRDD-4CMN5E0B, increment 1. The home folder lands at /home/me unless a test says otherwise, and a
+  // real path equals its spelling unless a test puts a link in the way. Every expected folder is
+  // written out, never built from DRAFTS_FOLDER, so a changed constant turns these red.
+  const realHome = '/home/me'
+  const noRepo = { repoRoot: null, realRepoRoot: null }
+  const atHome = 'Not saved: this session runs in the home folder, which is no project, so there is no design folder to save to.'
+  const atTop = 'Not saved: this session runs at the top of the filesystem, which is no project, so there is no design folder to save to.'
+  const noFolder = 'Not saved: this session has no project folder, so there is no design folder to save to.'
+  test('the repository root wins over a session started in a subfolder', () => {
+    const top = { base: '/work/proj', realBase: '/work/proj', dir: '/work/proj/design/requirements-drafts' }
+    const repo = { repoRoot: '/work/proj', realRepoRoot: '/work/proj', realHome }
+    expect(draftsFolder({ root: '/work/proj', realRoot: '/work/proj', ...repo })).toEqual(top)
+    expect(draftsFolder({ root: '/work/proj/sub/deep', realRoot: '/work/proj/sub/deep', ...repo })).toEqual(top)
+    // A linked worktree: the session runs in the folder of the worktree, and the repository root the
+    // session reports is the one of the main working tree (default U1 of the card).
+    expect(draftsFolder({ root: '/work/proj-wt', realRoot: '/work/proj-wt', ...repo })).toEqual(top)
+  })
+  test('a repository at the home folder gives the session root', () => {
+    const session = { root: '/home/me/notes', realRoot: '/home/me/notes' }
+    const notes = { base: '/home/me/notes', realBase: '/home/me/notes', dir: '/home/me/notes/design/requirements-drafts' }
+    expect(draftsFolder({ ...session, repoRoot: '/home/me', realRepoRoot: '/home/me', realHome })).toEqual(notes)
+    // Told by real path: a repository root spelled through a link still lands on the home folder.
+    expect(draftsFolder({ ...session, repoRoot: '/links/home', realRepoRoot: '/home/me', realHome })).toEqual(notes)
+  })
+  test('outside a repository the session root is the base', () => {
+    expect(draftsFolder({ root: '/work/loose', realRoot: '/work/loose', realHome, ...noRepo }))
+      .toEqual({ base: '/work/loose', realBase: '/work/loose', dir: '/work/loose/design/requirements-drafts' })
+  })
+  test('the home folder is no project, by real path', () => {
+    expect(draftsFolder({ root: '/home/me', realRoot: '/home/me', realHome, ...noRepo })).toEqual({ refuse: atHome })
+    // The spellings differ and the real paths are equal: a session started in a link to the home folder.
+    expect(draftsFolder({ root: '/links/home', realRoot: '/home/me', realHome, ...noRepo })).toEqual({ refuse: atHome })
+    // A repository at the home folder, the session in the home folder itself: the base is the session
+    // root, and that is the home folder.
+    expect(draftsFolder({ root: '/home/me', realRoot: '/home/me', repoRoot: '/home/me', realRepoRoot: '/home/me', realHome }))
+      .toEqual({ refuse: atHome })
+    // The real paths differ, so this is a project, whatever its spelling looks like.
+    expect(draftsFolder({ root: '/home/me', realRoot: '/vol/projects/me', realHome: '/vol/users/me', ...noRepo }))
+      .toEqual({ base: '/home/me', realBase: '/vol/projects/me', dir: '/home/me/design/requirements-drafts' })
+  })
+  test('a filesystem root is no project, and so is an empty root', () => {
+    expect(draftsFolder({ root: '/', realRoot: '/', realHome, ...noRepo })).toEqual({ refuse: atTop })
+    // A repository at the filesystem root: its root is the base, wherever the session started.
+    expect(draftsFolder({ root: '/srv/app', realRoot: '/srv/app', repoRoot: '/', realRepoRoot: '/', realHome })).toEqual({ refuse: atTop })
+    // A link that leads to the root: the spelling has a parent, the real path has none.
+    expect(draftsFolder({ root: '/mnt/all', realRoot: '/', realHome, ...noRepo })).toEqual({ refuse: atTop })
+    // A name with no separator has no parent either, and a folder built from it would be relative.
+    expect(draftsFolder({ root: 'proj', realRoot: '/work/proj', realHome, ...noRepo })).toEqual({ refuse: atTop })
+    expect(draftsFolder({ root: '', realRoot: '', realHome, ...noRepo })).toEqual({ refuse: noFolder })
+  })
+  test('a drive root is no project', () => {
+    const drive = { realHome: 'C:\\Users\\me', ...noRepo }
+    expect(draftsFolder({ root: 'C:\\', realRoot: 'C:\\', ...drive })).toEqual({ refuse: atTop })
+    expect(draftsFolder({ root: 'D:/', realRoot: 'D:/', ...drive })).toEqual({ refuse: atTop })
+    // A drive name alone is the current folder of that drive: its real path has a parent, its
+    // spelling has none, and the folder is built from the spelling.
+    expect(draftsFolder({ root: 'C:', realRoot: 'C:\\work', ...drive })).toEqual({ refuse: atTop })
+    expect(draftsFolder({ root: 'C:\\work\\proj', realRoot: 'C:\\work\\proj', ...drive }))
+      .toEqual({ base: 'C:\\work\\proj', realBase: 'C:\\work\\proj', dir: 'C:\\work\\proj/design/requirements-drafts' })
+  })
+  test('each refusal is one line with its own reason, and starts as the save toast does', () => {
+    const refused = [
+      draftsFolder({ root: '/home/me', realRoot: '/home/me', realHome, ...noRepo }),
+      draftsFolder({ root: '/', realRoot: '/', realHome, ...noRepo }),
+      draftsFolder({ root: '', realRoot: '', realHome, ...noRepo }),
+    ].map((answer) => ('refuse' in answer ? answer.refuse : 'not refused'))
+    expect(new Set(refused).size).toBe(3)
+    for (const reason of refused) {
+      expect(reason.startsWith('Not saved: ')).toBe(true)
+      expect(reason).not.toContain('\n')
+    }
+  })
+  test('the folder is design/requirements-drafts under the base, one separator', () => {
+    expect(DRAFTS_FOLDER).toBe('design/requirements-drafts')
+    expect(draftsFolder({ root: '/work/proj', realRoot: '/work/proj', realHome, ...noRepo }))
+      .toEqual({ base: '/work/proj', realBase: '/work/proj', dir: '/work/proj/design/requirements-drafts' })
+  })
+  test('a trailing separator on the base adds no second one, and the base stays as given', () => {
+    expect(draftsFolder({ root: '/work/proj/', realRoot: '/work/proj', realHome, ...noRepo }))
+      .toEqual({ base: '/work/proj/', realBase: '/work/proj', dir: '/work/proj/design/requirements-drafts' })
+    expect(draftsFolder({ root: 'C:\\work\\proj\\', realRoot: 'C:\\work\\proj', realHome: 'C:\\Users\\me', ...noRepo }))
+      .toEqual({ base: 'C:\\work\\proj\\', realBase: 'C:\\work\\proj', dir: 'C:\\work\\proj\\design/requirements-drafts' })
+  })
+  test('the base is the repository root as given, not its real path', () => {
+    expect(draftsFolder({ root: '/links/proj/sub', realRoot: '/vol/proj/sub', repoRoot: '/links/proj', realRepoRoot: '/vol/proj', realHome }))
+      .toEqual({ base: '/links/proj', realBase: '/vol/proj', dir: '/links/proj/design/requirements-drafts' })
+  })
+  test('the notice names the folder and says who commits; outside a repository it does not name git', () => {
+    // The folder name holds no "git", so the last check below is about the sentences only.
+    const dir = '/work/proj/design/requirements-drafts'
+    const always = [
+      `first draft saved in this project, in ${dir}.`,
+      'This mod never stages or commits a draft; you do.',
+      'secret shapes are masked, paths, names and e-mail addresses are not.',
+      'Read a draft before you commit it.',
+    ]
+    const tracked = firstSaveNotice(dir, true)
+    const loose = firstSaveNotice(dir, false)
+    for (const notice of [tracked, loose]) {
+      for (const sentence of always) expect(notice).toContain(sentence)
+      expect(notice).not.toContain('\n')
+    }
+    expect(tracked).toContain('The design folder is meant to be tracked by git and pushed.')
+    expect(loose.toLowerCase()).not.toContain('git')
+  })
+  test('the key holds 16 hex characters and no path', () => {
+    // Characters 15, 16 and 17 of this digest differ, so a cut one short or one long changes the key.
+    const digest = '0123456789abcdef'.repeat(4)
+    expect(firstSaveKey(digest)).toBe('requirements-drafts.first-save-told.0123456789abcdef')
+    expect(firstSaveKey('f'.repeat(64))).toBe(`requirements-drafts.first-save-told.${'f'.repeat(16)}`)
+    expect(firstSaveKey(digest)).toMatch(/^requirements-drafts\.first-save-told\.[0-9a-f]{16}$/)
   })
 })
 describe('renderDraft', () => {
