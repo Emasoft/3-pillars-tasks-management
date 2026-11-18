@@ -1,10 +1,10 @@
 ---
 trdd-id: MCIH9JQW
 title: The probe runner of the main session ends in a traceback when nothing is seeded
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T13:34:13+0100
-updated: 2026-11-18T14:04:03+0100
+updated: 2026-11-18T14:05:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,6 +34,7 @@ Make the seed commit pass on an empty seed (an empty commit) or refuse the start
 ## Approval log
 
 - 2026-11-18T13:34:13+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T14:05:02+0100 — COMPLETE by main-agent@3-pillars-tasks-management. the box is met: one whole start of the probe runner with nothing seeded ran to its end after the seed commit was made to pass on an empty seed.
 
 ## Work done (2026-11-18)
 

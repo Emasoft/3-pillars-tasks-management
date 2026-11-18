@@ -1,10 +1,10 @@
 ---
 trdd-id: L1M4KRNF
 title: This repository has no PRRD so every mint of a TRDD prints no project-id
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T13:46:04+0100
-updated: 2026-11-18T14:04:02+0100
+updated: 2026-11-18T14:05:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -43,6 +43,7 @@ Not established: which build the installed `trddgrep` runs; what a project-id in
 ## Approval log
 
 - 2026-11-18T13:46:04+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-18T14:05:02+0100 — COMPLETE by main-agent@3-pillars-tasks-management. the three boxes are met: the PRRD exists with no rules and is tracked, the first mint after it prints no line with no project-id, and validate gives the baseline rows.
 
 ## Read before the init (2026-11-18)
 
