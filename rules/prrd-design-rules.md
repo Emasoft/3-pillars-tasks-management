@@ -19,8 +19,8 @@ agent would otherwise apply. When a PRRD exists, there is no substitute for it.
 
 > **FULL REFERENCE (read on demand — do NOT paste it here):**
 > `{{3P_DATA_DIR}}/rules-reference/prrd-design-rules-full.md`
-> It holds the file anatomy, the proposal-queue schema, the `get-prrd.py` /
-> `prrd-edit.py` / `findprrd.py` command surfaces, the mirror (§0) discipline, the
+> It holds the file anatomy, the proposal-queue schema, the `{{3P_BIN_DIR}}/prrdgrep` command surface
+> (read, search, add, change), the mirror (§0) discipline, the
 > bootstrap + migration procedures, the grep cheat-sheet, and the anti-patterns.
 > Everything below is normative on its own.
 
@@ -104,8 +104,9 @@ a floating claim. Use the pinned form for a claim about the rule as it exists to
 
 `prrdgrep` (this plugin's PRRD write path) enforces the golden half: `add golden`, and every edit,
 promote or demote that touches a golden rule, is refused without `--user` (golden rules are
-USER-only). The MANAGER/COS half is enforced in the harness: ai-maestro-plugin's `prrd-edit.py`
-refuses a non-MANAGER silver edit (`403 — propose via COS`) and a MANAGER golden edit (`403 —
+USER-only). The MANAGER/COS half is enforced in the harness, by the harness's own PRRD editing
+tool (not shipped by this plugin), which refuses a non-MANAGER silver edit (`403 — propose via COS`) and
+a MANAGER golden edit (`403 —
 golden rules are user-only`). Outside the harness the project's own Claude edits silver rules
 without `--user`; golden rules always need the USER (`--user`).
 

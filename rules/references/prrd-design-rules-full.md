@@ -212,7 +212,8 @@ based on whether you want the claim pinned or floating.
 | **USER** | YES — sole authority (edit, add, delete, promote, demote) | YES |
 | **The project's Claude** | NO — proposals only | YES — add, revise, delete without USER approval |
 
-`prrd-edit.py --user` trusts the local human user (the standalone mode).
+`--user` on `{{3P_BIN_DIR}}/prrdgrep` stands for the local human user (the standalone mode): `add golden` and
+every edit touching a golden rule need it.
 The per-title authority matrix and its `$AID_AUTH` enforcement against
 the ai-maestro server are defined by the overlay
 (`aimaestro-prrd-governance.md`).
@@ -243,7 +244,7 @@ When an agent wants to suggest a PRRD change but lacks authority:
 4. The USER reviews the proposal (the ai-maestro overlay inserts
    COS/MANAGER routing ahead of the USER when installed).
 5. The USER decides:
-   - **accept** → run `prrd-edit.py revise|add|delete|...`; proposal
+   - **accept** → run the `{{3P_BIN_DIR}}/prrdgrep add` or `edit` the proposal asks for (see Commands); proposal
      marked `accepted`.
    - **reject** → rationale recorded in the proposal body's
      `## Decision` section; proposal marked `rejected`.
@@ -251,52 +252,53 @@ When an agent wants to suggest a PRRD change but lacks authority:
 Proposals are git-tracked. The proposal directory is **NEVER** purged —
 it is the audit trail for who-asked-for-what-and-why.
 
-## Scripts
+## Commands
 
-Three first-class tools, shipped alongside this rule:
+This plugin ships one PRRD tool, `{{3P_BIN_DIR}}/prrdgrep` (`{{3P_BIN_DIR}}/prrdgrep help` lists every
+verb) and no other PRRD script. Where no verb does a job, the text says so.
 
-### `get-prrd.py` — read a rule
-
-```bash
-get-prrd.py 70.3          # text of rule 70 version 3
-get-prrd.py 70            # text of rule 70 at latest version
-get-prrd.py --cite 70.3   # formatted citation: "PRRD G70.3 — <text>" or "PRRD S70.3 — <text>"
-get-prrd.py --list        # all rules, sorted by number, one per line
-get-prrd.py --list --kind silver    # only silver
-get-prrd.py --json 70.3   # JSON object: {number: 70, version: 3, kind: G, text: "..."}
-```
-
-**Letter (G/S) is ignored on input.** `get-prrd.py G70.3` and
-`get-prrd.py S70.3` both look up rule 70.3 and return whatever's actually
-there.
-
-### `prrd-edit.py` — mutate the PRRD
+### Read a rule
 
 ```bash
-prrd-edit.py add silver "rule text here"          # assigns next free number, version 1
-prrd-edit.py add golden "rule text here"          # USER-only (or --user override)
-prrd-edit.py revise 70 "new rule text"            # bumps S70.3 → S70.4 or G70.3 → G70.4
-prrd-edit.py delete 70                            # removes rule 70; number retired forever
-prrd-edit.py promote 70                           # S70 → G70 (USER-only)
-prrd-edit.py demote 70                            # G70 → S70 (USER-only)
-prrd-edit.py propose silver "text" --target 70    # writes to proposals/, does not touch PRRD
+{{3P_BIN_DIR}}/prrdgrep show 70.3         # one rule and where it lives; id = number.version
+{{3P_BIN_DIR}}/prrdgrep show 70.3 --json  # the same as data: id, tier, number, version, text, meta, line, lines, path
+{{3P_BIN_DIR}}/prrdgrep list              # all rules, one per line, in file order
+{{3P_BIN_DIR}}/prrdgrep list --json       # all rules as data; "tier" is golden or silver
 ```
 
-Every successful mutation bumps the PRRD's `prrd-version:` (semver-style
-`major.minor` — major bumps for golden-rule changes, minor bumps for
-silver-rule changes), updates `updated:`, and writes a git-friendly
-single-line change. The PRRD is THE source of truth; git is its history.
+**Letter (G/S) is ignored on input.** `{{3P_BIN_DIR}}/prrdgrep show G70.3` and `{{3P_BIN_DIR}}/prrdgrep show S70.3` both look up
+rule 70.3 and return whatever is actually there. A bare number (`show 70`) does not resolve: give
+number and version. No verb prints a formatted citation: write `PRRD <letter><number>.<version>`
+from the id. No flag selects one tier: filter `tier` in `list --json`.
 
-### `findprrd.py` — search by metadata
+### Change the PRRD
 
 ```bash
-findprrd.py --kind golden                    # all golden rules
-findprrd.py --grep "credentials"             # all rules whose text matches
-findprrd.py --cited-in design/tasks/*.md     # all rules cited by any TRDD
-findprrd.py --unused                         # all rules NOT cited by any TRDD
-findprrd.py --since 2026-05-01               # rules whose version was bumped since date
-                                             # (requires consulting git log)
+{{3P_BIN_DIR}}/prrdgrep add silver "rule text here"         # next free number, version 1
+{{3P_BIN_DIR}}/prrdgrep add golden "rule text here" --user  # USER-only
+{{3P_BIN_DIR}}/prrdgrep edit 70.3 --expect "S70.3** — old text" --replace "S70.4** — new text"
+                                                           # revise: a change of the text without the
+                                                           # version bump (S70.3 → S70.4) is BLOCKED
+{{3P_BIN_DIR}}/prrdgrep edit 70.3 --expect "<the whole rule line>" --replace "" --allow-empty-replace
+                                                           # delete: leaves a blank line; a golden rule needs --user
 ```
+
+No verb deletes by name, promotes, demotes or writes a proposal file: use `edit` as shown for a
+delete, and write the proposal file yourself. This plugin ships no promote or demote recipe: how a promoted
+rule moves between the GOLDEN and SILVER sections is undecided (a letter flip by `edit` leaves the line
+in its section). `{{3P_BIN_DIR}}/prrdgrep help` also lists `set` (one metadata entry) and `lint`.
+Git is the PRRD's history.
+
+### Search
+
+```bash
+{{3P_BIN_DIR}}/prrdgrep "credentials"   # ranked search over rule id and text
+{{3P_BIN_DIR}}/prrdgrep list --json     # all golden or all silver rules: filter "tier"
+```
+
+No verb lists the rules cited by TRDDs, the rules cited by none, or the rules whose version changed
+since a date, and this plugin ships no other tool for them. The Grep cheat-sheet below lists every rule, every
+golden or silver rule and the TRDDs citing one rule; `git log -p design/requirements/PRRD.md` shows what changed since a date.
 
 ## Cross-reference with TRDDs
 
@@ -306,8 +308,7 @@ rule corpus it names — the base rule's summary is normative; here is the full 
 
 1. **Frontmatter** — `relevant-rules: [3, 27, 64.134, rule:no-nested-scrollbars]`:
    - a **bare number** (optionally `n.v` pinned) is a rule in THIS project's own PRRD — the
-     default, unchanged from before this class existed. This lets
-     `findtrdd.py --relevant-rule 64` find every TRDD that references PRRD rule 64.
+     default, unchanged from before this class existed. The Grep cheat-sheet below finds every TRDD that references PRRD rule 64.
    - `rule:<slug>` cites a shipped, project-independent `~/.claude/rules/<slug>.md` (e.g.
      `rule:no-nested-scrollbars` for `~/.claude/rules/no-nested-scrollbars.md`). These have no
      PRRD number to cite — the corpus evidence that motivated this class was an agent reaching
@@ -345,16 +346,9 @@ nobody reads the rules without seeing the index:
 | `<external-repo>/docs/our-rules.md` | Copy in a downstream tool's docs | Sync on every PRRD edit + external-repo PR |
 ```
 
-If `mirrors:` in the frontmatter is non-empty, mutation tools warn the
-editor at the end of a successful edit:
-
-```
-prrd-edit.py revise 70 "..."
-✓ Rule 70 revised: S70.3 → S70.4
-⚠ Mirrors require sync:
-    .../skills/example/references/PRRD-MIRROR.md
-    .../docs/our-rules.md
-```
+If `mirrors:` in the frontmatter is non-empty, the editor syncs every listed path by hand after
+each edit: this plugin ships no tool that warns about or syncs mirrors (`{{3P_BIN_DIR}}/prrdgrep help`
+lists none).
 
 ## Bootstrap — projects without a PRRD
 
@@ -422,7 +416,7 @@ grep "^prrd-version:" design/requirements/PRRD.md
   is exactly one rule. If you find yourself writing "and also ..." in
   a rule, split it into two rules.
 - **Sub-sections inside GOLDEN or SILVER**. Don't. The flat list is the
-  format. Numeric ordering plus the optional `findprrd.py --grep` is
+  format. Numeric ordering plus `{{3P_BIN_DIR}}/prrdgrep <pattern>` is
   enough for navigation.
 
 ## Why this exists
@@ -432,7 +426,7 @@ grep "^prrd-version:" design/requirements/PRRD.md
 - **Stable references.** A TRDD authored in May 2026 citing `PRRD G64.134`
   is still a valid citation in November 2027 — the rule's text may have
   been revised (bumping to `G64.140`) but `G64.134` is in git history
-  and `findprrd.py` can resolve it.
+  and git can resolve it (`git log -S "G64.134"`).
 - **Authority separation.** Golden vs Silver makes it explicit which
   rules can be iterated on without user friction. Without the split,
   the agent either gates everything on user approval (slow) or edits
@@ -470,9 +464,9 @@ If a project currently has rules scattered across `CLAUDE.md`,
    Golden or Silver placement.
 2. The project's Claude adds every found rule as SILVER right away; it
    proposes the ones it thinks should be GOLDEN, and the USER promotes them.
-3. Run `prrd-edit.py add <kind> "<text>"` once per accepted rule, in
-   order. Numbers are assigned automatically; the result is the initial
-   PRRD.
+3. Run `{{3P_BIN_DIR}}/prrdgrep add silver "<text>"` once per accepted rule, in
+   order (a golden rule is added by the USER: `{{3P_BIN_DIR}}/prrdgrep add golden "<text>" --user`).
+   Numbers are assigned automatically; the result is the initial PRRD.
 4. The original rule locations are updated to cite the PRRD instead of
    restating the rule (`See PRRD G3.1` rather than the rule text), so
    future drift becomes impossible.
@@ -480,20 +474,23 @@ If a project currently has rules scattered across `CLAUDE.md`,
 This migration is itself a TRDD with `task-type: docs` and
 `relevant-rules: []` (since PRRD doesn't yet exist).
 
-## How `prrd-edit.py` enforces the authority table
+## How the tools enforce the authority table
 
 Relocated from the base rule (2026-08-02) to keep the shipped corpus under its floor cap. The
 authority TABLE stays in the base rule — it is normative and every agent needs it. What lives
-here is the tool's behaviour when that table is violated:
+here is how the tools behave when that table is violated:
 
-- a non-MANAGER **silver** edit is refused — `403 — propose via COS`;
-- a MANAGER **golden** edit is refused — `403 — golden rules are user-only`;
+- this plugin's `{{3P_BIN_DIR}}/prrdgrep` refuses `add golden`, and every edit, promote or demote
+  that touches a golden rule, without `--user` (`BLOCKED`, exit 2): golden rules are USER-only;
+- inside the ai-maestro harness, that harness's own PRRD editing tool (not shipped by this plugin)
+  also refuses a non-MANAGER **silver** edit (`403 — propose via COS`) and a MANAGER **golden** edit
+  (`403 — golden rules are user-only`);
 - outside the harness the project's own Claude edits silver rules without `--user`; golden
   rules always need the USER (`--user`).
 
 The refusals are the reason an agent that believes a golden rule is wrong files a proposal and
 waits, rather than editing and explaining afterwards: the edit does not land, so there is nothing
-to explain. An agent that cannot reach `prrd-edit.py` must still behave as if these refusals
+to explain. An agent whose tool does not refuse must still behave as if these refusals
 applied — the tool enforces the rule, it is not the source of it.
 
 ## G1.1 — the recommended self-identification line, in full
