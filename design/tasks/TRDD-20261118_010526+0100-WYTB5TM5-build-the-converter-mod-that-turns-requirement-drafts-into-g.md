@@ -4,7 +4,7 @@ title: Build the converter mod that turns requirement drafts into golden PRRD ru
 column: blocked
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-18T04:58:45+0100
+updated: 2026-11-18T05:11:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -16,9 +16,9 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T01:05:26+0100
 parent-trdd: N1WOZXB3
-blocked-by: [4JWNJQEE]
-blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-4JWNJQEE-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
-blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|superseded)$
+blocked-by: [4CMN5E0B]
+blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-4CMN5E0B-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
+blocker-holds-if: not-match:^column:\s*(testing|ai_review|human_review|complete|completed|publish|published|deploy|live|live_auditing|superseded)$
 pre-block-column: design
 derived: true
 derived-kind: npt
@@ -30,7 +30,7 @@ derived-kind: npt
 
 Derived card of TRDD-N1WOZXB3 (step 4 of its plan). It has no derived cards of its own. Its stages (a) to (e) are one card today; if a stage needs its own card, that card is a sibling under TRDD-N1WOZXB3, never a child of this one.
 
-Nothing is built yet. BLOCKED on step 3 (the metadata block of a rule, TRDD-4JWNJQEE). Decision 3 was answered by the USER on 2026-11-18 (quoted whole in the STATE block of TRDD-N1WOZXB3): the authority to add golden rules from a saved draft is given, and a draft becomes golden rules only after the process of integration, update and deduplication that uses the llm-ext classifier commands. The USER pointed to those instructions on 2026-11-18: four TRDD cards of the llm-externalizer project, recorded at the end of this card in the section "The USER's llm-ext command design (2026-11-18)". Open design point 2 can now be answered. DONE on 2026-11-18: requirements-pipeline.md of the installed llm-ext 14.6.4 was read whole by the main session (recorded in the last lines of this card). DONE on 2026-11-18: the design consult with the mods-expert-developer agent, recorded in the last section of this card, "Converter design consult (2026-11-18)"; it answers open design point 1 and proposes the answer to point 2. NEXT ACTION while this card waits for step 3 and for the USER's answers U1 to U9 of that section: run `rule-check` once with the USER's loading-screen example when the llm-externalizer session sends the command; one `classify ping` is still owed.
+Nothing is built yet. Step 3 (the metadata block of a rule, TRDD-4JWNJQEE) is BUILT and committed (last source commit 65537f9) and sits in `human_review` for the USER's word on three defaults; it no longer holds this card. BLOCKED since 2026-11-18 on step 2 (TRDD-4CMN5E0B, the drafts folder under design/), which decides where the converter reads drafts and in what form; the probe releases this card when step 2 has left `dev` toward review. NOT in `blocked-by`, and still needed before this card can be accepted: the wiring of the port (TRDD-SODNXZNY: the `modules` line of hooks/hooks.json, which waits for the USER's one live load) for any live run of the converter, and the USER's answers U1 to U9 of the consult section. Decision 3 was answered by the USER on 2026-11-18 (quoted whole in the STATE block of TRDD-N1WOZXB3): the authority to add golden rules from a saved draft is given, and a draft becomes golden rules only after the process of integration, update and deduplication that uses the llm-ext classifier commands. The USER pointed to those instructions on 2026-11-18: four TRDD cards of the llm-externalizer project, recorded at the end of this card in the section "The USER's llm-ext command design (2026-11-18)". Open design point 2 can now be answered. DONE on 2026-11-18: requirements-pipeline.md of the installed llm-ext 14.6.4 was read whole by the main session (recorded in the last lines of this card). DONE on 2026-11-18: the design consult with the mods-expert-developer agent, recorded in the last section of this card, "Converter design consult (2026-11-18)"; it answers open design point 1 and proposes the answer to point 2. DONE on 2026-11-18: `rule-check` was run once on the released llm-ext 14.7.0 with the example command the llm-externalizer session sent (the line "THE EXAMPLE RUN ON THE RELEASE" in the section "The USER's llm-ext command design (2026-11-18)"). STILL OWED: one `classify ping`; open design point 4 (what the duplicate check takes as the wording of a rule that spans several lines). NEXT ACTION of the plan: the design of step 2 (TRDD-4CMN5E0B) with the mods-expert-developer agent; this card is taken up after it.
 
 ## Task
 

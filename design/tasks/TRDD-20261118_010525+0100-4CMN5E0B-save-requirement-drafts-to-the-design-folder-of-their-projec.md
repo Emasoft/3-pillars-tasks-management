@@ -1,10 +1,10 @@
 ---
 trdd-id: 4CMN5E0B
 title: Save requirement drafts to the design folder of their project
-column: blocked
+column: design
 status: tasked
 created: 2026-11-18T01:05:25+0100
-updated: 2026-11-18T04:32:43+0100
+updated: 2026-11-18T05:11:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -16,8 +16,8 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T01:05:25+0100
 parent-trdd: N1WOZXB3
-blocked-by: [SODNXZNY]
-pre-block-column: design
+blocked-by: []
+pre-block-column: 
 derived: true
 derived-kind: npt
 blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-SODNXZNY-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
@@ -30,7 +30,7 @@ blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|supers
 
 Derived card of TRDD-N1WOZXB3 (step 2 of its plan). It has no derived cards of its own: further work found here becomes a sibling card under TRDD-N1WOZXB3.
 
-Nothing is built yet. It waits for step 1 (the port of the mod into this plugin).
+Nothing is built yet. UNBLOCKED on 2026-11-18: step 1 (the port, TRDD-SODNXZNY) is built and committed as 0d8bcc0, and this step changes that committed code; it needs no live load to be designed, built and tested with single test files. The wiring of the port waits for the USER and holds only a live run. NEXT ACTION: the design consult with the mods-expert-developer agent on the design questions below (see the section "Notes for the design consult (2026-11-18)" at the end of this card), then the build.
 
 ## Task
 
@@ -66,3 +66,8 @@ PROBE (2026-11-18, by the main session, before any design): draft files under `d
 
 - 2026-11-18T01:05:25+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T01:05:28+0100 — column → blocked. waits for step 1, the port of the mod (TRDD-SODNXZNY)
+- 2026-11-18T05:11:07+0100 — column → design. step 1 (TRDD-SODNXZNY) is built and committed as 0d8bcc0; this step changes that committed code and needs no live load; the wiring of the port waits for the USER and holds only a live run Cleared blocked-by (--clear-blocker override).
+
+## Notes for the design consult (2026-11-18)
+
+* THE CONSULT AGENT AND THE PLUGIN RELOAD (2026-11-18): the design of this step continues the consult with the mods-expert-developer agent that answered the converter contract (recorded on TRDD-4JWNJQEE, the line "CONVERTER CONTRACT CONSULT"); in the session that ran it the agent could be continued with its context when this line was written; that was not tried again after that session's context was compacted. The janitor asked twice in that session for a plugin reload (the update of llm-externalizer to 14.7.0) and the main session deferred it both times. Reason: the janitor's own reload skill says, with a measurement of 2026-08-29, that a reload can drop the agents of plugins it did not rescan from the session's registry, and the mods-expert-developer agent is needed for this step. That loss was not measured in this session. Consequence, true on 2026-11-18 and stale after the next reload or restart of that session: its `llm-ext` on PATH is the older version, and the released 14.7.0 is called by its absolute path in the plugin cache. The reload is run once the consult of this step has returned.
