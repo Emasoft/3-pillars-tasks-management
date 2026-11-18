@@ -4,7 +4,7 @@ title: Choose the YAML parser by differential against js-yaml
 column: todo
 status: tasked
 created: 2026-11-09T23:15:05+0100
-updated: 2026-11-09T23:17:02+0100
+updated: 2026-11-18T19:09:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -42,3 +42,8 @@ Order (plan section 10): after K94.
 ## Approval log
 
 - 2026-11-09T23:15:05+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Mode 4 of the oracle (2026-11-18)
+
+The oracle of TRDD-8ZVBIW66 (K94, commit a7c5ef9, `scripts/kanbangrep-oracle.mjs frontmatter <file>...`) departs from the wording of K01 step 1 in the plan ("through gray-matter and js-yaml from node_modules"): its `{data, error}` comes from trddgrep's `parseFrontmatter` (`src/lib/gray-matter-nocache.ts`, re-exported by `dist/card-graph.mjs`), which is gray-matter 4.0.3 with js-yaml 3.15.2 plus the refusal of a language fence (`---yaml`, `---js`), throwing overrides for the javascript and coffee engines, and the refusal of a non-mapping top level. Decided by the main session: the Rust parser must accept and refuse what trddgrep does, so this is the reference; a parser that matches bare js-yaml but not these three checks fails the differential on the fence and mapping fixtures, and that is the wanted result. Error messages carry the file path as trddgrep's do (` — <file>` suffix).
+The versions above were read by the main session in `node_modules/gray-matter/package.json` and `node_modules/js-yaml/package.json`. The oracle was checked after its final build (main session, same day; TRDD-8ZVBIW66 is archived and cannot take it): on the committed bundles of a7c5ef9 and the copy `reports_dev/sonnet-worker/k94/design-copy`, `oracle next` and `trddgrep next --no-index --limit 0` give the same 329 rows in the same order, compared on id, column, unblocks and priority (titles not compared; 0 different; `reports_dev/sonnet-worker/k94b/next-oracle-final.txt`, `next-cli-final.txt`), and the oracle's `unparsedOpen` names the same six cards trddgrep omits on stderr.

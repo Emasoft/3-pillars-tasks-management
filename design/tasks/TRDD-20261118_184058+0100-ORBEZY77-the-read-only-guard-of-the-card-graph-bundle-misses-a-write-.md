@@ -4,7 +4,7 @@ title: the read-only guard of the card-graph bundle misses a write with a built-
 column: backburner
 status: tasked
 created: 2026-11-18T18:40:58+0100
-updated: 2026-11-18T18:40:58+0100
+updated: 2026-11-18T19:09:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -32,3 +32,8 @@ Close the gap at its cause: move the read functions the module needs (`listTrddF
 ## Approval log
 
 - 2026-11-18T18:40:58+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Growth of the bundle's import graph (2026-11-18)
+
+TRDD-8ZVBIW66 (commit a7c5ef9) re-exported `readyQueueFrom` from `src/lib/trdd-doctor.ts` and `parseFrontmatter`, `registryPath`, `projectDesignDirForLocal` through `src/lib/pillar/card-graph.ts`, so the esbuild inputs of `dist/card-graph.mjs` grew: `trdd-doctor.ts` and its init chain (first re-export), then `src/lib/pillar/registry.ts`, `index-decision.ts` and `state-dir.ts` (second, worker's metafile diff; `registry.ts` holds `observeCorpus`, which writes the registry, and imports `updateJson` of `json-io.ts`). The read-only guard still passes, so tree shaking keeps those writers out of the text; the gap of this card is now wider by those modules.
+Correction: the modules added by the `readyQueueFrom` re-export were not measured with a metafile (only the bundle text grew by 129 lines); only the three of the second re-export come from a measured input-list diff.
