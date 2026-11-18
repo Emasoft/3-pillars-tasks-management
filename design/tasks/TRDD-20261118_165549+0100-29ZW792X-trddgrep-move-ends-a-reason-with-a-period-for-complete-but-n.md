@@ -1,0 +1,34 @@
+---
+trdd-id: 29ZW792X
+title: trddgrep move ends a reason with a period for complete but not for backburner
+column: backburner
+status: tasked
+created: 2026-11-18T16:55:49+0100
+updated: 2026-11-18T16:55:49+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-18T16:55:49+0100
+---
+
+# trddgrep move ends a reason with a period for complete but not for backburner
+
+## Issue
+Seen by the main session on 2026-11-18 with the trddgrep on PATH (`~/.local/bin/trddgrep`, the copy of the ai-maestro repository). `trddgrep move <id> complete --reason "<text>."` writes the approval-log line "COMPLETE by <owner>. <text>.." (the four TRDDs archived in commit 56a8cb1 end in two periods: TRDD-TH0E6PR9 line 42, TRDD-BBWS28YG line 40, TRDD-7AKJPQI0 line 38, TRDD-DCAM2WGC line 38). `trddgrep move <id> backburner --reason "<text>"` writes "column → backburner by <owner>. <text>" with no period added (TRDD-7GHP3BID line 47, commit 4823c5b). So a writer cannot know whether to end a reason with a period: one kind of move doubles it, another leaves the sentence open. Only these two kinds of move were seen.
+## Task
+Decide where the fix goes: the trddgrep of the ai-maestro repository is not this project's code, so a change there is the USER's routing (an issue on that repository, or the copy this plugin will ship, see TRDD-53GAE0MO). The fix itself: one rule for every kind of move, adding a period only when the reason does not already end in one. Until then, writers of this project end no reason with a period and accept the open sentence on moves other than `complete`.
+## Acceptance
+- [ ] The USER's routing of the fix is recorded here.
+- [ ] Every kind of move writes a reason that ends in exactly one period, whether or not the given reason ended in one, shown by a run of each kind.
+
+## Approval log
+
+- 2026-11-18T16:55:49+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
