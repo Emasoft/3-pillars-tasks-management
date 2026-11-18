@@ -4,7 +4,7 @@ title: Move every 3-pillars rule skill hook and detector into this plugin
 column: todo
 status: tasked
 created: 2026-11-04T00:03:26+0100
-updated: 2026-11-05T04:33:45+0100
+updated: 2026-11-18T01:35:26+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -39,6 +39,8 @@ blocker-holds-if: not-match:^[1-9]
 - Presence test and take-back (2026-11-04 16:40, in section Janitor coordination): the write condition of the "Janitor coordination (2026-11-04): contracts 1-8" bullet and unconditional 3.9.0 skip are superseded; read the Presence test and take-back bullet for the current rule.
 - 2026-11-04: committed 8d48815 (launcher DATA-dir derivation, two Node 26 test fixes), 4fe6e38 (installer presence gate), 12deecd (write verbs refuse an unparsed card, TRDD-A56JNREB) and eb65514 (U+FEFF escapes); the installer-scope publish blocker is fixed in 4fe6e38 (alone-tests 2026-11-05 on Node 22, outside /tmp: 8d48815 398/398, 4fe6e38 414/414; the post-install check is pending); next: plan rev 3 (design/specs/proposals/20261105_033624+0100-kanbangrep-plan-rev3.md), P01-P09 then E1; the 0.2.0 publish comes only after kanbangrep gates A and B pass.
 - 2026-11-05: specgrep cannot address the migration plan (it has no spec record), so its D1-D6 edits stay PENDING (recorded under USER directives on this card, screened: two D5 sentences that describe this host's installed launcher were left out, and D3 and D4 share one source sentence). An owner decision on D7 is recorded on this card under USER directives as a line starting "- D7 DECIDED", which the blocker-probe counts.
+- 2026-11-18 — SUPERSEDED by TRDD-QOTJU5XU (owner directive of 2026-11-10: this plugin is self-contained and knows no other plugin): the presence test, the gate on the three contested rules and the self check described in the bullet "Presence test and take-back" and in its items (a) to (g) are no longer in this plugin. Commit 29a7301 removed them from the installer, which now installs the rules with no presence gate. Commit 487afe9 removed the shared parity fixture tests/fixtures/presence-parity and its two test files, and added a test (it passes in a run of this session under Node 22.23.4 and under Node 26.12.1) that a file without the marker of this plugin, named like a shipped rule, is refused and left byte-identical. Item (g) says that the janitor vendors the fixture and checks its hash: this card holds no record that the janitor session was told of either removal, and the janitor side was not read. Telling it is the call of the USER. The lines of this card about the 3.9.0 preconditions of the janitor ("both sides passing the fixture") describe an agreement this plugin no longer keeps.
+- 2026-11-18 — Step P02 of the kanbangrep plan rev 3 (section 9: build the fixture, then send the janitor its SHA and digest) is CANCELLED with its two cards TRDD-MATJV4UL and TRDD-RM8LFBHI, for the reason of the line above. The plan file still lists P02; it was not edited. The steps "P01-P09" named above are therefore P01 and P03 to P09.
 
 ## Approval log
 
