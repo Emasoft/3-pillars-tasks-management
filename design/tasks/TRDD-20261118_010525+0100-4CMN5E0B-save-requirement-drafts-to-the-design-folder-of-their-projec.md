@@ -4,7 +4,7 @@ title: Save requirement drafts to the design folder of their project
 column: blocked
 status: tasked
 created: 2026-11-18T01:05:25+0100
-updated: 2026-11-18T01:06:59+0100
+updated: 2026-11-18T04:32:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -43,6 +43,8 @@ USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "so it will always save 
 1. How the project root is found (the draft already records `project-root` and `repo`), and what happens in a session with no project root. Proposed, not taken: the draft is refused with a message that names the reason; nothing is written to the old folder.
 2. A project without a `design/` folder: the folder is created on the first save. A project that is not a git repository: the same.
 3. A draft found only in the old folder: it is not read by the ported mod. Moving the old drafts is step 7.
+4. (added 2026-11-18, deferred here by question 4 of TRDD-SODNXZNY) What becomes of `drafts.py`, its two skills and the `REQUIREMENTS_DRAFTS_DIR` override, once the machine-wide folder that the project filter of `drafts.py` exists for is gone.
+PROBE (2026-11-18, by the main session, before any design): draft files under `design/requirements-drafts/` are not picked up by this plugin's tools. Two throwaway corpora, equal but for that folder (two drafts in the format of `renderDraft`, one whose text held a `trdd-id:` line, a `column:` line, a rule line with a block and a GOLDEN heading), each with one card and one PRRD. The output of each run was the same on both: the bundles of this plugin, without the index: `trddgrep` validate, lint, board, two searches; `prrdgrep` list, lint, one search; with the index, under a throwaway home: `trddgrep` validate, lint, board, next, roots, one search, index-verify; the tools on PATH (another implementation), without the index: `trddgrep` validate, lint, one search; `prrdgrep` list, lint. NOT PROBED: `specgrep` on a corpus that holds a spec document (this repository has none to copy; every run reported no records), the tools on PATH with the index, the detectors of the janitor.
 
 ## Constraints
 
