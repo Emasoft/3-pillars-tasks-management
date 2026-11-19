@@ -4,7 +4,7 @@ title: the ported mods-switches command collides with the same command of the mo
 column: dev
 status: tasked
 created: 2026-11-19T13:37:39+0100
-updated: 2026-11-19T20:30:48+0100
+updated: 2026-11-19T20:31:19+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -50,3 +50,4 @@ Main agent ~20:30, the plan the ~20:20 move to plan should have recorded first: 
 ## Results (2026-11-19)
 
 mods-expert-developer agent (haiku high), report reports/mods-expert-developer-agent/20261119_202840+0100-IUD71JTO-rename.md, diff read whole by the main agent: overlap was the command mods-switches, the pane mods-switches and the tool switches; all three renamed to pillars-switches (hooks/switches/logic.ts constants, register.ts literals and matchers, the requirements-drafts toast texts, four test files). Module log labels 'mods-switches:' kept (no API registers them). Name lists of both plugins and the empty overlap: in the report (the other plugin's list came from a grep, so its non-overlapping rows may be imprecise). Tests, each file alone in a staged copy: switches 33/33, requirements-drafts 50/50, debug-log 21/21, handoffs 46/46; mutation of the command matcher and of the tool matcher each turns switches.test.ts red; typecheck:hooks exit 0; claude plugin validate passed. Box 2 (live probe with both plugins loaded) NOT run: held by the main agent at host load 75-104. Not swept: design cards (SODNXZNY D1 still names the old tool; a historical record). Open, not changed: both panes are titled 'Mods switches'.
+Main agent ~20:50: the tool rename is confirmed and noted on SODNXZNY under D1. Box 2 stays open until the live probe with both plugins loaded runs (held for host load). Open point, not part of this card: both plugins title their pane 'Mods switches'.
