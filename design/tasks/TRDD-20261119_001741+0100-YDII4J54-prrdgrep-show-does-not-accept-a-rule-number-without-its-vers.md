@@ -38,4 +38,4 @@ Resolve a bare number to the rule with that number (any version), or change the 
 
 ## Design (2026-11-19)
 
-Main-agent ruling: fix the tool, keep the rule text (rules/prrd-design-rules.md requires the bare number, and a citation with no version means the rule as it reads now). A bare number resolves to the one rule with that number whatever its letter and version; a write verb given a bare number still checks --expect against the current line, so the bare form adds no staleness risk. Duplicate card TRDD-9T9I8K65 is superseded by this one.
+Main-agent ruling: fix the tool, keep the rule text (rules/prrd-design-rules.md requires the bare number, and a citation with no version means the rule as it reads now). A bare number resolves to the one rule with that number whatever its letter and version. Only edit guards content with --expect; set has no --expect and is guarded by the document lock and staleness guard alone, so set given a bare number writes to the rule that carries that number now, as set given the full id does today. Duplicate card TRDD-9T9I8K65 is superseded by this one.
