@@ -1,10 +1,10 @@
 ---
 trdd-id: YEQ6XT3E
 title: env and the build disagree when the PROJECT index is already tracked
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-03T21:11:41+0100
-updated: 2026-11-19T22:26:52+0100
+updated: 2026-11-19T23:05:10+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T21:11:41+0100
+implementation-commits: [0187440]
 ---
 
 # env and the build disagree when the PROJECT index is already tracked
@@ -23,10 +24,10 @@ src/lib/pillar/index-decision.ts:101-104: predict answers index when the ignore 
 
 ## Done when
 - [x] DD2 re-read and the decision recorded here
-- [ ] env and build agree on a tracked-index fixture
-- [ ] test
-- [ ] predict tells a tracked index from an untracked one with a read-only check (git ls-files --error-unmatch), never by writing the ignore line.
-- [ ] on a git repo whose design/ is not writable (chmod 555) and has no .gitignore, env predicts no index with a reason such as ignore-unwritable, using only a read-only check (fs.accessSync W_OK); a writable fixture still predicts the index (index-decision.ts:119-120 at 7c89f1f; CLI-proved: env printed the index, board then refused to write .gitignore).
+- [x] env and build agree on a tracked-index fixture
+- [x] test
+- [x] predict tells a tracked index from an untracked one with a read-only check (git ls-files --error-unmatch), never by writing the ignore line.
+- [x] on a git repo whose design/ is not writable (chmod 555) and has no .gitignore, env predicts no index with a reason such as ignore-unwritable, using only a read-only check (fs.accessSync W_OK); a writable fixture still predicts the index (index-decision.ts:119-120 at 7c89f1f; CLI-proved: env printed the index, board then refused to write .gitignore).
 
 ## Approval log
 
@@ -36,6 +37,7 @@ src/lib/pillar/index-decision.ts:101-104: predict answers index when the ignore 
 - 2026-11-19T22:26:45+0100 — column → plan by main-agent@3-pillars-tasks-management. file sets split so parallel workers touch disjoint files
 - 2026-11-19T22:26:45+0100 — column → dispatch by main-agent@3-pillars-tasks-management. brief docs_dev/briefs/common-worker-rules.md plus a per-card prompt
 - 2026-11-19T22:26:45+0100 — column → dev by main-agent@3-pillars-tasks-management. dispatched to fast-worker on haiku at high effort in worktree w-YEQ6XT3E (YTMZIMXM split into A and B)
+- 2026-11-19T23:05:10+0100 — COMPLETE by main-agent@3-pillars-tasks-management. all five boxes met; boxes 2-5 by 0187440.
 
 ## Provenance
 
@@ -44,3 +46,4 @@ src/lib/pillar/index-decision.ts:101-104: predict answers index when the ignore 
 ## Decision (2026-11-19)
 
 DD2 re-read (plan design/specs/proposals/20261023-3-pillars-multiscope-workgroup-revision-plan.md line 108). DD2 says env never writes, runs steps (1) and (3) only, prints the path plus (ignore line not yet present) when the PROJECT line is absent, and does not predict the unwritable design/ outcome. This card's boxes 4 and 5, written after DD2, extend it, and the main agent adopts them: when the line is absent, env runs two read-only checks before printing the path. (a) git -C <designDir> ls-files --error-unmatch <index basename> exits 0 (the index file is tracked): env prints index=none not-ignored, which is what the build reaches after writing the line. (b) the line would have to be written but the target is not writable (fs.accessSync W_OK on design/.gitignore when it exists, else on design/): env prints index=none ignore-unwritable. Otherwise env keeps the DD2 output. Neither check writes anything.
+Correction, 23:10, main agent: the code checks (b) before (a). The build calls ensureProjectIndexIgnore before checkIgnore (resolveIndex build branch, src/lib/pillar/index-decision.ts, read by the main agent), so a tracked index in an unwritable design/ ends in ignore-unwritable there; env must give the same answer (box 2). The listing order above is superseded on this one case; the test for the combined case pins it. That test and the nested-repository test were not run against the code before the fix.
