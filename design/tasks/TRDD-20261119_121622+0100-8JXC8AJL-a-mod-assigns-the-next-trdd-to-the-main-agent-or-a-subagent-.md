@@ -4,7 +4,7 @@ title: a mod assigns the next TRDD to the main agent or a subagent with a defaul
 column: todo
 status: tasked
 created: 2026-11-19T12:16:22+0100
-updated: 2026-11-19T14:01:56+0100
+updated: 2026-11-19T18:55:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -51,3 +51,12 @@ When an external identity and approval system is pinned (for example the guarant
 ## Approval log
 
 - 2026-11-19T12:16:22+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Design (2026-11-19)
+
+2026-11-19 — main agent, the per-column default this session now uses by hand (dogfood), mapped from the USER's categories quoted above onto the 22 columns. It is a default the USER may change.
+todo (elaborate requirements): main agent, xhigh. design, plan, dispatch (planning, design, orchestration): main agent, high. Reading or writing TRDDs and specs: main agent.
+verify_assumptions, and spikes or research in any column: subagent, haiku, medium. dev (implementation, code writing): subagent, haiku, high. testing: subagent, haiku, medium.
+failed, and test results, eval or debugging: subagent, opus, high. design_ai_review and ai_review (reviewing): main agent, xhigh. Any card with task-type security: main agent, max.
+publish, published, deploy, live, CI and chores: subagent, haiku, medium. backburner, approval, design_human_review, human_review, live_auditing, blocked, superseded and the terminal columns are assigned to no subagent: they wait for a person, a blocker, or nothing.
+A mod is built only by the mods-expert-developer agent (PRRD G53.1), started with the model and effort of its column. When an external identity and approval system is interfaced, its MANAGER and CHIEF-OF-STAFF agents decide first and this table is only their default. The worker protocol used meanwhile is docs_dev/fanout/protocol.md (gitignored scratch; this section is the record).
