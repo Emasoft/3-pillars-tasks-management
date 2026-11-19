@@ -4,7 +4,7 @@ title: Move the requirements-drafts mod into this plugin and turn drafts into go
 column: blocked
 status: tasked
 created: 2026-11-18T00:32:47+0100
-updated: 2026-11-19T13:37:52+0100
+updated: 2026-11-19T14:01:55+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -16,10 +16,10 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T00:32:47+0100
 npt: [SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, B87C07JF, UZLWGS0T, IUD71JTO]
-eht: [DTCZQXNH, DLD9SKY0]
-blocked-by: [SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, B87C07JF, DTCZQXNH, DLD9SKY0, UZLWGS0T, IUD71JTO]
+eht: [DTCZQXNH, DLD9SKY0, LE2XG0CA]
+blocked-by: [SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, B87C07JF, DTCZQXNH, DLD9SKY0, UZLWGS0T, IUD71JTO, LE2XG0CA]
 pre-block-column: design
-blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); n=0; for id in SODNXZNY 4CMN5E0B 4JWNJQEE WYTB5TM5 B87C07JF DTCZQXNH DLD9SKY0 UZLWGS0T IUD71JTO; do f=$(find "$root/design" -type f -name "*-$id-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; exit 0; fi; grep -q -E "^column:[[:space:]]*(complete|completed|published|live|superseded)$" "$f" || n=$((n+1)); done; echo OPEN-CHILDREN=$n'
+blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); n=0; for id in SODNXZNY 4CMN5E0B 4JWNJQEE WYTB5TM5 B87C07JF DTCZQXNH DLD9SKY0 UZLWGS0T IUD71JTO LE2XG0CA; do f=$(find "$root/design" -type f -name "*-$id-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; exit 0; fi; grep -q -E "^column:[[:space:]]*(complete|completed|published|live|superseded)$" "$f" || n=$((n+1)); done; echo OPEN-CHILDREN=$n'
 blocker-holds-if: not-match:^OPEN-CHILDREN=0$
 ---
 

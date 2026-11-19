@@ -1,0 +1,40 @@
+---
+trdd-id: SD945Q0A
+title: trddgrep next has no machine output for a mod to read
+column: backburner
+status: tasked
+created: 2026-11-19T14:01:22+0100
+updated: 2026-11-19T14:01:28+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: feature
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-19T14:01:22+0100
+parent-trdd: 8JXC8AJL
+derived: true
+derived-kind: npt
+---
+
+# trddgrep next has no machine output for a mod to read
+
+## Issue
+Found on 2026-11-19 by the two-mods design pass (report reports_dev/mods-expert-developer-agent/20261119_133842+0100-two-mods-design.md, gitignored) and checked by the main agent: trddgrep next --porcelain --limit 2, run with output to a pipe, still prints ANSI color codes and the human layout, with titles cut short; the help gives --porcelain for show, search and the bare board only. The assignment mod of TRDD-8JXC8AJL has to read the ranked list of workable cards.
+
+## Task
+Add a machine form to trddgrep next: with --porcelain, one TAB-separated line per workable card holding the path, id, column, zone, rank and the whole title, with no color codes, honouring --limit, in the same order as the text output.
+
+## Acceptance
+- [ ] next --porcelain prints one line per workable card with those fields, no ANSI codes and whole titles.
+- [ ] next --porcelain --limit 0 prints every workable card, in the order of the text output.
+- [ ] One test per case, each failing on the code before the fix.
+
+## Approval log
+
+- 2026-11-19T14:01:22+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
