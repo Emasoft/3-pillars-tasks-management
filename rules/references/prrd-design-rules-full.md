@@ -277,7 +277,7 @@ from the id. No flag selects one tier: filter `tier` in `list --json`.
 ### Change the PRRD
 
 ```bash
-{{3P_BIN_DIR}}/prrdgrep add silver "rule text here"         # next free number, version 1
+{{3P_BIN_DIR}}/prrdgrep add silver "rule text here"         # one past the highest number ever declared, version 1
 {{3P_BIN_DIR}}/prrdgrep add golden "rule text here" --user  # USER-only
 {{3P_BIN_DIR}}/prrdgrep edit 70.3 --expect "S70.3** — old text" --replace "S70.4** — new text"
                                                            # revise: a change of the text without the
