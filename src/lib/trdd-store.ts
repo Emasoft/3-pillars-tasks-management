@@ -611,8 +611,10 @@ export function appendToSection(content: string, marker: string, logLine: string
     // #167 CLARIFICATION (review): this default (implicit creation) is UNCHANGED for every
     // existing library caller (`appendApprovalLog`, and anything else that never passes
     // `opts.create`) — `move`'s approval-log writes and the server's manage-trdd routes all
-    // rely on it. Only the CLI `append` verb (via `appendTrddSection`) opts OUT by passing
-    // `create: false`.
+    // rely on it. No caller in this repo passes `create: false`: `appendTrddSection` (the CLI
+    // `append` verb's backing function) refuses an unmatched heading itself (status 400, "pass
+    // --create to add it") unless create is set, then calls this with `create: true`. The
+    // `create: false` branch stays for library callers (TRDD-WAGFEZJW).
     if (!create) {
       throw new SectionNotFoundError(marker, existingSectionHeadings(content))
     }
@@ -1814,14 +1816,17 @@ export function setTrddField(
  * `updated:` is bumped by default for the same reason `set` bumps it: prose appended to a
  * card changes what the card asserts, and the board sorts on `updated:`.
  *
- * #167: this is the CLI `append` verb's backing function, and it — alone among callers of
- * `appendToSection` — defaults to `create: false`. An unmatched heading used to silently
- * append a brand-new `## <heading>` at EOF, so `append <id> STATE "x"` on a card whose
- * heading is `## ⏵ STATE — READ THIS FIRST ON RESUME` (no exact-text match) minted a
- * duplicate `## STATE` section instead of erroring — observed 4 times in one session. The
- * caller now must pass `--create` to opt back into that. Creating a NEW section on a
- * terminal-column card is refused too (IND base §12 freezes the body), except for
- * `## Approval log`, which is append-only and exempt from the freeze.
+ * #167: this is the CLI `append` verb's backing function. It checks the heading itself and
+ * refuses an unmatched one (status 400) unless opts.create is set, then calls
+ * `appendToSection` with `create: true` (TRDD-WAGFEZJW: no caller in this repo passes
+ * `create: false`).
+ * An unmatched heading used to silently append a brand-new `## <heading>` at EOF, so
+ * `append <id> STATE "x"` on a card whose heading is `## ⏵ STATE — READ THIS FIRST ON
+ * RESUME` (no exact-text match) minted a duplicate `## STATE` section instead of erroring —
+ * observed 4 times in one session. The caller now must pass `--create` to opt back into
+ * that. Creating a NEW section on a terminal-column card is refused too (IND base §12
+ * freezes the body), except for `## Approval log`, which is append-only and exempt from the
+ * freeze.
  */
 export function appendTrddSection(
   designDir: string,
