@@ -4,7 +4,7 @@ title: Resume the card worker with the eight decisions
 column: verify_assumptions
 status: tasked
 created: 2026-11-09T23:15:03+0100
-updated: 2026-11-19T19:38:35+0100
+updated: 2026-11-19T20:15:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -52,3 +52,8 @@ Context, verbatim: 'The card worker inherited plan mode and wrote nothing. It ma
 Searched: perl over all top-level .jsonl of the project transcript folder. 'eight decisions' hits: 0a117b63 9, 9a2ac72b 19, c014a132 13, 413657db 42 (all later references to P01, none lists the decisions). 'Phase 0' first hit 9a2ac72b:4416. 'Decisions on its 8 questions' 5 hits, 1 distinct text.
 NOT done (left for the main agent): Done-when box not ticked; applying the decisions (step 1, resume the worker), step 2 git diff --stat and step 3 lint not run. Items 11, 14, 15, 17 are numbered in the worker's plan file named above, not read by this worker; whether each decision is already applied on AWA3FMWF, WSJZJBMS, A56JNREB, M6CXTR4L, 53GAE0MO is not verified.
 Security note (after the coordinator's correction): scratch file reports_dev/fast-worker/bxid/413657db.txt was written by an unfiltered perl extract before the correction arrived and is left in place, not opened, read or quoted. Nothing from it reaches this card or the report; only its hit count (42) is used. The other scratch extracts were written without the filter; per-file counts of filter-pattern lines (counts only, content not printed): 0a117b63 1, 0f-first 1, 9a-4416 1, c014a132 4, the rest 0. No more extraction was needed.
+
+## Decision outcomes (main agent, 2026-11-19)
+
+Read by the main agent from reports/fast-worker/20261119_194604+0100-BXID5RVP-verify-v3.md (37 plan items) against the eight decisions above. 1 applied (D1 recorded on 53GAE0MO; the plan edits stay pending, specgrep cannot address the plan). 2 intent kept, target changed: AWA3FMWF is complete and archived (frozen), so the item 11 text is on GPKCJ7PG (lines 90-94) and no duplicate card was filed. 3 NOT applied: the WSJZJBMS boxes at lines 54 and 55 are ticked, while the decision said hold until the Node 26 failures are diagnosed (line 56, 2026-11-05: index-location-gaps fails at :386 and :470, ERR_DLOPEN_FAILED). 4 applied (stopped). 5 obsolete: A56JNREB is complete. 6 resolved: 8WYTUN2F line 29 now holds the measurement (Node 22 and 26, pass 9, fail 0); whether the 2026-11-04 'six' was the same test set is not verifiable, and the card carries the measured value. 7 applied, scope mismatch reported (49Y8BPHD line 26). 8 applied (M6CXTR4L lines 59-60).
+NEXT: box 1 stays open until decision 3 is settled: read WSJZJBMS whole and decide whether the two ticked boxes rest on evidence newer than line 56; untick them if not. Outside the eight decisions: plan item 12 (test commits 8d48815 and 4fe6e38 alone) was never run; it is not part of this card's done-when.
