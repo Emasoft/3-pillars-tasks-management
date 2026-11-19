@@ -4,7 +4,7 @@ title: Remove the requirements-drafts mod from the mods-expert-developer plugin
 column: dev
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-19T03:51:34+0100
+updated: 2026-11-19T04:09:55+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
