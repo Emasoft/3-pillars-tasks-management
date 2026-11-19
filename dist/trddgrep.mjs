@@ -11547,7 +11547,10 @@ var NO_POSITIONAL_VERBS = /* @__PURE__ */ new Map([
   ["env", []]
 ]);
 if (NO_POSITIONAL_VERBS.has(cmd)) {
-  const switches = NO_POSITIONAL_VERBS.get(cmd);
+  const switches = (
+    /** @type {string[]} */
+    NO_POSITIONAL_VERBS.get(cmd)
+  );
   parseVerbArgs(cmd, argv.slice(1), {
     switches,
     positionals: [],
@@ -11617,7 +11620,8 @@ if (!["help", "--help", "-h", "env"].includes(cmd) && fs16.existsSync(designDir)
     const { observeCorpus: observeCorpus2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
     for (const w of await observeCorpus2(designDir, cmd === "index-verify" ? "verify" : "first-sight")) console.error(`trddgrep: ${w}`);
   } catch (err) {
-    console.error(`trddgrep: corpus registry not updated \u2014 ${err?.message ?? err}`);
+    console.error(`trddgrep: corpus registry not updated \u2014 ${/** @type {Error} */
+    err?.message ?? err}`);
   }
 }
 var vanished = [];
@@ -11664,7 +11668,11 @@ if (cmd === "fix") {
     try {
       resolved = fs16.realpathSync.native(path19.resolve(pathVal));
     } catch (err) {
-      if (err?.code !== "ENOENT" && err?.code !== "ENOTDIR") throw err;
+      if (
+        /** @type {NodeJS.ErrnoException} */
+        err?.code !== "ENOENT" && /** @type {NodeJS.ErrnoException} */
+        err?.code !== "ENOTDIR"
+      ) throw err;
       console.log(C.r(`
 no TRDD at path '${pathVal}'
 `));
@@ -11725,7 +11733,8 @@ async function tryIndex() {
     if (decision.kind === "none") return null;
     return loadTrddGraphViaIndex2(decision.file, designDir);
   } catch (err) {
-    console.error(`trddgrep: the index could not answer \u2014 ${err?.message ?? err}`);
+    console.error(`trddgrep: the index could not answer \u2014 ${/** @type {Error} */
+    err?.message ?? err}`);
     console.error("trddgrep: falling back to the corpus walk (--no-index skips this attempt)");
     return null;
   }
@@ -11736,7 +11745,11 @@ async function loadGraph() {
     cards.push(...indexed);
     for (const c of cards) {
       if (c.column !== "(none)") continue;
-      const t = parseTrddFile2(c.filePath, c.zone);
+      const t = parseTrddFile2(
+        c.filePath,
+        /** @type {import('../lib/pillar/kinds.ts').TrddZone} */
+        c.zone
+      );
       if (t?.parseError) c.parseError = t.parseError;
     }
     for (const c of cards) byId.set(c.id, c);
@@ -11777,7 +11790,13 @@ function rootsOf(c, seen = /* @__PURE__ */ new Set(), depth = 0, out = []) {
     out.push({ card: c, depth, cyclic: false });
     return out;
   }
-  for (const k of open3) rootsOf(cardOf(k), new Set(seen), depth + 1, out);
+  for (const k of open3) rootsOf(
+    /** @type {Card} */
+    cardOf(k),
+    new Set(seen),
+    depth + 1,
+    out
+  );
   return out;
 }
 function printChain(c, depth = 0, path20 = /* @__PURE__ */ new Set(), shown = /* @__PURE__ */ new Set()) {
@@ -11815,7 +11834,13 @@ function printChain(c, depth = 0, path20 = /* @__PURE__ */ new Set(), shown = /*
   }
   if (depth > 0) console.log(`${pad}${fmt(c)}`);
   console.log(`${pad}${C.d("\u2514\u2500 blocked by")}`);
-  for (const k of open3) printChain(cardOf(k), depth + 1, path20, shown);
+  for (const k of open3) printChain(
+    /** @type {Card} */
+    cardOf(k),
+    depth + 1,
+    path20,
+    shown
+  );
 }
 if (["why", "unblocks", "roots", "show", "board", "next"].includes(cmd)) await loadGraph();
 switch (cmd) {
@@ -11872,7 +11897,10 @@ ${fmt(c)}
     const blocks = /* @__PURE__ */ new Map();
     for (const c of open3) for (const k of openBlockers(c)) blocks.set(k, (blocks.get(k) ?? 0) + 1);
     const roots = [...blocks.keys()].map((k) => byId.get(k)).filter((c) => c && keep(c) && openBlockers(c).length === 0).sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0));
-    const cross = [...blocks.keys()].filter((k) => !byId.has(k)).map(outside).sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0));
+    const cross = [...blocks.keys()].filter((k) => !byId.has(k)).map((k) => (
+      /** @type {import('../lib/pillar/card-graph.ts').OutsideCard} */
+      outside(k)
+    )).sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0));
     if (roots.length === 0 && cross.length === 0) {
       console.log(C.g("\nno root blockers \u2014 nothing on the board is waiting on anything\n"));
       break;
@@ -11898,7 +11926,10 @@ ${fmt(c)}
   }
   case "next": {
     const q = readyQueueFrom2(
-      readyQueueInput2(cards),
+      readyQueueInput2(
+        /** @type {import('../lib/pillar/card-graph.ts').Card[]} */
+        cards
+      ),
       // A ref outside this graph resolves in the PROJECT sibling (TRDD-HQJDM7TH), lookup-only:
       // an OPEN PROJECT npt/blocked-by holds the LOCAL card, and the sibling is never ranked.
       outside
@@ -11907,7 +11938,10 @@ ${fmt(c)}
     if (q.length === 0) {
       const say = porcelain ? console.error : console.log;
       const holdups = new Set(cards.filter((c) => c.zone !== "archived" && !done(c.id)).flatMap(openBlockers));
-      const xroots = [...new Set([...holdups].map((k) => byId.has(k) ? null : outside(k).crossRoot))];
+      const xroots = [...new Set([...holdups].map((k) => byId.has(k) ? null : (
+        /** @type {import('../lib/pillar/card-graph.ts').OutsideCard} */
+        outside(k).crossRoot
+      )))];
       if (holdups.size > 0 && !xroots.includes(null)) {
         say(C.y(`
 NOTHING IS READY \u2014 every holdup is a card in the PROJECT root. Work that board: ${xroots.map((d) => `trddgrep --design-dir ${d} next`).join(" ; ")}
@@ -11970,7 +12004,10 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
       try {
         raw = fs16.readFileSync(t.filePath, "utf8");
       } catch (err) {
-        if (err?.code !== "ENOENT") throw err;
+        if (
+          /** @type {NodeJS.ErrnoException} */
+          err?.code !== "ENOENT"
+        ) throw err;
         console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) \u2014 re-run`);
         process2.exit(2);
       }
@@ -11978,7 +12015,11 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
       try {
         frontmatter = parseFrontmatterUntyped2(raw, t.filePath);
       } catch (err) {
-        exitUnparsed(c, err?.message ?? err);
+        exitUnparsed(
+          c,
+          /** @type {Error} */
+          err?.message ?? err
+        );
       }
       const asWrittenUnlessLocal = (r) => {
         if (classifyBlockerRef2(r) !== "local") return r;
@@ -12009,7 +12050,10 @@ ${fmt(c)}`);
     console.log(C.d(`  ${path19.relative(process2.cwd(), c.filePath)}`));
     const ob = openBlockers(c);
     if (ob.length) console.log(`  ${C.r("blocked by")} ${ob.join(", ")}   ${C.d("(trddgrep why " + c.id + ")")}`);
-    const fresh = bodyScope === "all" ? parseTrddFile2(c.filePath, c.zone) : { body: scoped };
+    const fresh = bodyScope === "all" ? parseTrddFile2(c.filePath, c.zone) : { body: (
+      /** @type {string} */
+      scoped
+    ) };
     if (!fresh) {
       console.log(C.r("\n  the file moved mid-command (a concurrent git mv) \u2014 re-run\n"));
       break;
@@ -12041,7 +12085,10 @@ ${fmt(c)}`);
   }
   case "board": {
     if (porcelain) {
-      const zoneRank = (z) => TRDD_ZONES2.indexOf(z);
+      const zoneRank = (z) => (
+        /** @type {readonly string[]} */
+        TRDD_ZONES2.indexOf(z)
+      );
       const rows = cards.filter((c) => keep(c) && (columnVal === void 0 || c.column === columnVal)).sort((a, b) => zoneRank(a.zone) - zoneRank(b.zone) || (a.filePath < b.filePath ? -1 : a.filePath > b.filePath ? 1 : 0));
       const shown = limitVal === void 0 ? rows : capped(rows);
       for (const c of shown) console.log(porcelainRow(c));
@@ -12058,7 +12105,11 @@ ${fmt(c)}`);
       }
       if (columnVal !== void 0 && c.column !== columnVal) continue;
       if (!grouped.has(c.column)) grouped.set(c.column, []);
-      grouped.get(c.column).push(c);
+      const bucket = (
+        /** @type {Card[]} */
+        grouped.get(c.column)
+      );
+      bucket.push(c);
     }
     const n = [...grouped.values()].reduce((a, b) => a + b.length, 0);
     if (n === 0 && columnVal !== void 0) {
@@ -12173,7 +12224,10 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
         loadSqlite2();
       } catch (err) {
         console.error(
-          err?.code === "sqlite-unavailable" ? `trddgrep: ${err.message}` : `trddgrep: cannot load the index verifier \u2014 ${err?.message ?? err}`
+          /** @type {NodeJS.ErrnoException} */
+          err?.code === "sqlite-unavailable" ? `trddgrep: ${/** @type {Error} */
+          err.message}` : `trddgrep: cannot load the index verifier \u2014 ${/** @type {Error} */
+          err?.message ?? err}`
         );
         process2.exit(2);
       }
@@ -12223,7 +12277,8 @@ ${r.verdicts.length} index(es) under ${r.dir}
       try {
         file = indexFileFor2(designDir);
       } catch (err) {
-        console.error(`trddgrep: ${err?.message ?? err}`);
+        console.error(`trddgrep: ${/** @type {Error} */
+        err?.message ?? err}`);
         process2.exit(2);
       }
       const fsm = await import("fs");
@@ -12254,17 +12309,26 @@ no index for this corpus yet \u2014 built on the first index-backed query
         try {
           db = openIndex2(file, { verify: "full", takeoverForeign: takeOver });
         } catch (err) {
-          if (err?.fault?.code === "busy") {
+          if (
+            /** @type {{ fault: import('../lib/pillar/index-db.ts').IndexFault }} */
+            err?.fault?.code === "busy"
+          ) {
             console.error(`${path19.basename(file)}: busy \u2014 another writer holds it; retry`);
             process2.exit(2);
           }
-          if (err?.fault?.code === "foreign-builder") {
+          if (
+            /** @type {{ fault: import('../lib/pillar/index-db.ts').IndexFault }} */
+            err?.fault?.code === "foreign-builder"
+          ) {
             if (takeOver) {
               console.error(`${path19.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it); stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), then retry`);
               process2.exit(2);
             }
             const { SCHEMA_DIGEST: SCHEMA_DIGEST2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
-            const theirs = /digest (\d+)/.exec(err.fault.detail ?? "")?.[1] ?? "?";
+            const theirs = /digest (\d+)/.exec(
+              /** @type {{ fault: import('../lib/pillar/index-db.ts').IndexFault }} */
+              err.fault.detail ?? ""
+            )?.[1] ?? "?";
             console.error(
               `${path19.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST2}) \u2014 rerun with --repair --take-over-foreign to delete and rebuild it; first stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), or it can corrupt the rebuilt index`
             );
@@ -12410,7 +12474,8 @@ no index for this corpus yet \u2014 built on the first index-backed query
           ...body ? { body } : {}
         });
       } catch (err) {
-        console.error(`trddgrep: refusing to create \u2014 ${err?.message ?? err}`);
+        console.error(`trddgrep: refusing to create \u2014 ${/** @type {Error} */
+        err?.message ?? err}`);
         process2.exit(2);
       }
       const written = fs16.readFileSync(result.file, "utf-8");
@@ -12592,9 +12657,18 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const want = expectedZone2(targetColumn, card.frontmatter ?? {}) ?? "tasks";
       let res;
       if (want === "archived") {
-        res = await archiveTrdd2(designDir, card.id, { approver: who, state: targetColumn, reason, supersededBy, iso, clearBlocker, approval: namedApprover ? { judge: namedApprover } : void 0 });
+        res = await archiveTrdd2(designDir, card.id, { approver: (
+          /** @type {string} */
+          who
+        ), state: (
+          /** @type {import('../lib/trdd-store.ts').ArchiveState} */
+          targetColumn
+        ), reason, supersededBy, iso, clearBlocker, approval: namedApprover ? { judge: namedApprover } : void 0 });
       } else if (targetColumn === "refused") {
-        res = await refuseTrdd2(designDir, card.id, { approver: who, reason, iso });
+        res = await refuseTrdd2(designDir, card.id, { approver: (
+          /** @type {string} */
+          who
+        ), reason, iso });
       } else if (targetColumn === "proposal") {
         if (card.zone !== "proposals") {
           console.error(`trddgrep: moving a card BACK to column 'proposal' is not a supported transition \u2014 a card that left proposals/ was approved, and un-approving it is a governance decision, not a move`);
@@ -12606,7 +12680,10 @@ no index for this corpus yet \u2014 built on the first index-backed query
           console.error(`trddgrep: ${card.id} is a proposal \u2014 approve it first with \`trddgrep move ${card.id} planned\`, then advance it to ${targetColumn}`);
           process2.exit(2);
         }
-        res = await promoteTrdd2(designDir, card.id, { approver: who, rationale: reason, iso });
+        res = await promoteTrdd2(designDir, card.id, { approver: (
+          /** @type {string} */
+          who
+        ), rationale: reason, iso });
       } else {
         res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, approval: namedApprover ? { judge: namedApprover } : void 0 });
       }
@@ -12662,7 +12739,8 @@ no index for this corpus yet \u2014 built on the first index-backed query
         const corpusReal = fs16.realpathSync.native(designDir);
         const rel = path19.relative(corpusReal, resolved);
         const zoneDir = rel.split(path19.sep)[0];
-        if (rel.startsWith("..") || path19.isAbsolute(rel) || !TRDD_ZONES3.includes(zoneDir)) {
+        if (rel.startsWith("..") || path19.isAbsolute(rel) || !/** @type {readonly string[]} */
+        TRDD_ZONES3.includes(zoneDir)) {
           console.error(`trddgrep: '${target}' is not inside ${designDir}/{${TRDD_ZONES3.join(",")}} \u2014 refusing to archive a path outside the corpus`);
           process2.exit(2);
         }
@@ -12711,7 +12789,10 @@ no index for this corpus yet \u2014 built on the first index-backed query
         process2.exit(2);
       }
       const outcome = await withTrddLock2(designDir, id, async () => {
-        return await archiveTrdd2(designDir, id, { approver: who.identity, state: asStateNorm, reason, supersededBy, iso, clearBlocker });
+        return await archiveTrdd2(designDir, id, { approver: who.identity, state: (
+          /** @type {import('../lib/trdd-store.ts').ArchiveState | undefined} */
+          asStateNorm
+        ), reason, supersededBy, iso, clearBlocker });
       });
       if (!outcome.ok) {
         console.error(`trddgrep: ${outcome.error}`);
@@ -12905,7 +12986,8 @@ Repair of the mechanically-derivable findings: ${C.c("yarn trdd:fix")}
       rx = new RegExp(pattern, "i");
       rxAll = new RegExp(pattern, "gi");
     } catch (err) {
-      console.error(`trddgrep: could not run \u2014 invalid search pattern: ${err?.message ?? err}`);
+      console.error(`trddgrep: could not run \u2014 invalid search pattern: ${/** @type {Error} */
+      err?.message ?? err}`);
       process2.exit(2);
     }
     const hits = [];

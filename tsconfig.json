@@ -4,6 +4,8 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "allowJs": true,
+    "checkJs": true,
+    "allowImportingTsExtensions": true,
     "types": ["node"],
     "noEmit": true,
     "paths": { "@/*": ["./src/*"] }

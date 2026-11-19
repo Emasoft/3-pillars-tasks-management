@@ -57,6 +57,12 @@ const { readyQueueFrom } = await import('../lib/trdd-doctor.ts')
 const { walkCards, cardGraph, readyQueueInput } = await import('../lib/pillar/card-graph.ts')
 const { findDesignRoot } = await import('../lib/pillar/design-root.ts')
 
+/**
+ * A card as the graph carries it. The labels field is left out: the index path never supplies it (index-open.ts GraphCard).
+ * @typedef {Omit<import('../lib/pillar/card-graph.ts').Card, 'labels'>} Card
+ */
+/** @typedef {{ card: Card, depth: number, cyclic: boolean, crossRoot?: boolean }} RootHit */
+/** @type {Record<string, (s: string) => string>} */
 const C = {
   b: (s) => `\x1b[1m${s}\x1b[0m`,
   d: (s) => `\x1b[2m${s}\x1b[0m`,
@@ -102,13 +108,20 @@ if (rawArgv.length === 1 && rawArgv[0] === '--version') {
  * POSITIONAL — even one spelled `-x` or `--foo`, a second `--` included — and it is never a flag and never a
  * flag's value. ONE predicate serves every scan below: takeFlag and takeSwitch read only what comes before
  * the marker, the verb parsers drop it and push what follows, and the unknown-option scans stop at it.
+ * @param {string[]} list
+ * @returns {number}
  */
 function optionsEnd(list) {
   const i = list.indexOf("--")
   return i < 0 ? list.length : i
 }
 
-/** Strip the first VALUELESS `--name` BEFORE the end marker; a `--name` after it is a positional. */
+/**
+ * Strip the first VALUELESS `--name` BEFORE the end marker; a `--name` after it is a positional.
+ * @param {string[]} list
+ * @param {string} name
+ * @returns {[boolean, string[]]}
+ */
 function takeSwitch(list, name) {
   const i = list.indexOf(name)
   if (i < 0 || i >= optionsEnd(list)) return [false, list]
@@ -134,6 +147,9 @@ let rest = noIndexSwitch[1]
  * `path.resolve('')` is the cwd, so a valueless `--design-dir` silently retargets the corpus and then
  * blames the working directory in its diagnostic. `--limit=` is the same truncation, so an EMPTY value takes
  * this path too, never the empty string. The end marker is never consumed as a value.
+ * @param {string[]} list
+ * @param {string} name
+ * @returns {[string | undefined, string[]]}
  */
 function takeFlag(list, name) {
   const end = optionsEnd(list)
@@ -186,12 +202,18 @@ function takeFlag(list, name) {
  * of the verb's own flags. With `strictFlags` off (`set`, `append`) a misspelled switch such as
  * `--no-bmup` is taken as the value — accepted, because the positional COUNT still catches the
  * other typos: a misspelled switch anywhere but in the value slot is one positional too many.
+ * @param {string} verb
+ * @param {string[]} tokens
+ * @param {{ switches?: string[], valued?: string[], positionals: string[], usage?: string, strictFlags?: boolean }} opts
+ * @returns {{ switches: Set<string>, values: Record<string, string>, positionals: string[] }}
  */
 function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, usage, strictFlags = true }) {
   const sw = new Set()
+  /** @type {Record<string, string>} */
   const values = {}
   const pos = []
   const own = new Set([...switches, ...valued])
+  /** @param {string} msg */
   const fail = (msg) => {
     console.error(`trddgrep: ${msg} — usage: ${usage}`)
     process.exit(2)
@@ -302,11 +324,18 @@ rest = noDesignBodySwitch[1]
  */
 /** Does `body` carry a `@trdd:design-body` divider at all? The ONE divider predicate — both
  * `bodySlice` (below) and `show`'s no-flag rendering (#165 follow-up, #167 review) call this
- * instead of each running its own `.find`/`.some` over the same marker. */
+ * instead of each running its own `.find`/`.some` over the same marker.
+ * @param {string} body
+ * @returns {boolean}
+ */
 function hasDesignDivider(body) {
   return body.split('\n').some((l) => l.trim() === DESIGN_DIVIDER)
 }
 
+/**
+ * @param {string} body
+ * @returns {string | null}
+ */
 function bodySlice(body) {
   if (bodyScope === 'all') return body
   const lines = body.split('\n')
@@ -478,7 +507,7 @@ const NO_POSITIONAL_VERBS = new Map([
   ['env', []],
 ])
 if (NO_POSITIONAL_VERBS.has(cmd)) {
-  const switches = NO_POSITIONAL_VERBS.get(cmd)
+  const switches = /** @type {string[]} */ (NO_POSITIONAL_VERBS.get(cmd))
   parseVerbArgs(cmd, argv.slice(1), {
     switches,
     positionals: [],
@@ -503,8 +532,19 @@ if (!Number.isInteger(limit) || limit < 0) {
   )
   process.exit(2)
 }
+/**
+ * @template T
+ * @param {T[]} list
+ * @returns {T[]}
+ */
 const capped = (list) => (limit === 0 ? list : list.slice(0, limit))
-/** The line a truncation OWES its reader: what was dropped, and how to see it. */
+/**
+ * The line a truncation OWES its reader: what was dropped, and how to see it.
+ * @template T
+ * @param {T[]} list
+ * @param {string} hint
+ * @returns {string | null}
+ */
 const droppedNote = (list, hint) =>
   limit > 0 && list.length > limit
     ? `  ${C.y(`… +${list.length - limit} more not shown`)} ${C.d(hint)}`
@@ -536,7 +576,9 @@ const droppedNote = (list, hint) =>
 // case-sensitive (`ERROR`, `title-colon` are refused with the valid spellings listed), and an
 // EMPTY entry (`--rule ""`, `A,,B`, `A,`) is refused rather than dropped: a dropped entry is
 // a code the caller meant to type and did not, silently narrowing the question.
+/** @type {Set<string> | null} */
 let ruleFilter = null
+/** @type {(findings: import('../lib/trdd-doctor.ts').Finding[]) => import('../lib/trdd-doctor.ts').Finding[]} */
 let filterFindings = (findings) => findings
 if (minSeverityVal !== undefined || ruleVal !== undefined) {
   const { SEVERITIES, LINT_RULE_CODES } = await import('../lib/trdd-doctor.ts')
@@ -612,12 +654,13 @@ if (!['help', '--help', '-h', 'env'].includes(cmd) && fs.existsSync(designDir)) 
     const { observeCorpus } = await import('../lib/pillar/registry.ts')
     for (const w of await observeCorpus(designDir, cmd === 'index-verify' ? 'verify' : 'first-sight')) console.error(`trddgrep: ${w}`)
   } catch (err) {
-    console.error(`trddgrep: corpus registry not updated — ${err?.message ?? err}`)
+    console.error(`trddgrep: corpus registry not updated — ${/** @type {Error} */ (err)?.message ?? err}`)
   }
 }
 
 // ---- the corpus walk, through the ONE owner (walkCards, lib/pillar/card-graph.ts) ----
 // The files that vanished mid-scan, pushed by the walk and reported once after it (reportVanished).
+/** @type {string[]} */
 const vanished = []
 
 /** The mid-scan casualties, reported once — after the walk that found them. */
@@ -638,10 +681,14 @@ function reportVanished() {
  * (file + parse error), and the verb exits 3: a PARTIAL answer, the code prrdgrep and specgrep use for a refused file.
  */
 const omitted = new Map()
+/** @param {Card} c */
 const omit = (c) => {
   omitted.set(c.id, c)
 }
-/** A row filter: true for a readable card; an unparseable one is recorded as omitted and filtered out. */
+/**
+ * A row filter: true for a readable card; an unparseable one is recorded as omitted and filtered out.
+ * @param {Card} c
+ */
 const keep = (c) => {
   if (!c.parseError) return true
   omit(c)
@@ -651,7 +698,12 @@ const keep = (c) => {
 // U+202E) in it or in the path would be interpreted by the terminal instead of printed — the same strip the fence
 // refusal applies (lib/gray-matter-nocache.ts).
 const UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu
+/** @param {unknown} s */
 const oneLine = (s) => String(s).replace(/\s*\n\s*/g, ' ').replace(UNPRINTABLE, '').trim()
+/**
+ * @param {Card} c
+ * @param {unknown} msg
+ */
 const unparsedLine = (c, msg) =>
   `trddgrep: ${c.id} omitted — frontmatter does not parse: ${oneLine(path.resolve(c.filePath))} — ${oneLine(msg)}`
 /** Name every omitted card on stderr, then exit 3. Called once, after the verb printed every readable row. */
@@ -659,7 +711,11 @@ function exitPartial() {
   for (const c of omitted.values()) console.error(unparsedLine(c, c.parseError))
   process.exit(3)
 }
-/** The one-card form: `show`/`why`/`unblocks` of an unparseable card print nothing on stdout and exit 3. */
+/**
+ * The one-card form: `show`/`why`/`unblocks` of an unparseable card print nothing on stdout and exit 3.
+ * @param {Card} c
+ * @param {unknown} msg
+ */
 function exitUnparsed(c, msg) {
   console.error(unparsedLine(c, msg))
   process.exit(3)
@@ -692,7 +748,7 @@ if (cmd === 'fix') {
       resolved = fs.realpathSync.native(path.resolve(pathVal))
     } catch (err) {
       // Only a missing path is "no TRDD"; any other failure (EACCES, ELOOP) is a real error and propagates.
-      if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') throw err
+      if (/** @type {NodeJS.ErrnoException} */ (err)?.code !== 'ENOENT' && /** @type {NodeJS.ErrnoException} */ (err)?.code !== 'ENOTDIR') throw err
       console.log(C.r(`\nno TRDD at path '${pathVal}'\n`))
       process.exit(1)
     }
@@ -736,6 +792,7 @@ if (cmd === 'fix') {
   process.exit(0)
 }
 
+/** @type {Card[]} */
 const cards = []
 const byId = new Map()
 
@@ -763,7 +820,7 @@ async function tryIndex() {
     if (decision.kind === 'none') return null
     return loadTrddGraphViaIndex(decision.file, designDir)
   } catch (err) {
-    console.error(`trddgrep: the index could not answer — ${err?.message ?? err}`)
+    console.error(`trddgrep: the index could not answer — ${/** @type {Error} */ (err)?.message ?? err}`)
     console.error('trddgrep: falling back to the corpus walk (--no-index skips this attempt)')
     return null
   }
@@ -787,7 +844,7 @@ async function loadGraph() {
     // the switch the same cards, marked the same way.
     for (const c of cards) {
       if (c.column !== '(none)') continue
-      const t = parseTrddFile(c.filePath, c.zone)
+      const t = parseTrddFile(c.filePath, /** @type {import('../lib/pillar/kinds.ts').TrddZone} */ (c.zone))
       if (t?.parseError) c.parseError = t.parseError
     }
     for (const c of cards) byId.set(c.id, c)
@@ -799,22 +856,31 @@ async function loadGraph() {
 }
 // The blocker graph over the cards above (lib/pillar/card-graph.ts): the PROJECT-sibling lookup, the open blockers.
 const { outside, cardOf, done, blockers, openBlockers } = cardGraph(designDir, byId)
-/** The hint every cross-root holdup prints: its own chain lives in its own root. */
+/**
+ * The hint every cross-root holdup prints: its own chain lives in its own root.
+ * @param {Card} c
+ */
 const crossLine = (c) => `PROJECT card ${c.id}, column ${c.column}; its own chain: trddgrep --design-dir ${c.crossRoot} why ${c.id}`
 
 /**
  * THE ONE `--porcelain` row (TRDD-IPSNDKGM, frozen for the janitor by TRDD-E5TV4T47): `path<TAB>id<TAB>column<TAB>zone<TAB>title`.
  * Path ABSOLUTE (a consumer cwd is anywhere), title LAST so a rogue tab in it cannot shift the machine fields. The
  * field order is the contract (additive-only); `show`, the search and the bare board all print through this one line.
+ * @param {Card} c
  */
 const porcelainRow = (c) => [path.resolve(c.filePath), c.id, c.column, c.zone, c.title].join('\t')
 
-/** The STATE block of a body, by the same anchored heading the `append` STATE alias uses, or null. See `show`. */
+/**
+ * The STATE block of a body, by the same anchored heading the `append` STATE alias uses, or null. See `show`.
+ * @param {string} body
+ */
 const stateMatch = (body) => body.match(new RegExp(`${STATE_HEADING_SOURCE}[^\\n]*\\n([\\s\\S]*?)(?=\\n## |(?![\\s\\S]))`, 'im'))
 
+/** @param {Card} c */
 const fmt = (c) =>
   `${C.b(c.id)} ${C.d(`P${c.priority ?? '?'}`)} ${String(c.column).padEnd(13)} ${String(c.title).slice(0, 62)}${c.crossRoot ? '  [PROJECT]' : ''}`
 
+/** @param {string | undefined} id */
 const need = (id) => {
   const c = byId.get(normalizeTrddRef(id ?? ''))
   // S12: the card EXISTS, so "no TRDD with id" (exit 1) would be false; its row cannot be read, so it is omitted.
@@ -830,6 +896,11 @@ const need = (id) => {
  * Walk the blocker chain to its ROOTS — the cards that block others but are themselves
  * blocked by nothing. Those are the only things worth pushing on: everything else on the
  * chain moves for free once a root moves.
+ * @param {Card} c
+ * @param {Set<string>} [seen]
+ * @param {number} [depth]
+ * @param {RootHit[]} [out]
+ * @returns {RootHit[]}
  */
 function rootsOf(c, seen = new Set(), depth = 0, out = []) {
   if (seen.has(c.id)) {
@@ -849,7 +920,7 @@ function rootsOf(c, seen = new Set(), depth = 0, out = []) {
     out.push({ card: c, depth, cyclic: false })
     return out
   }
-  for (const k of open) rootsOf(cardOf(k), new Set(seen), depth + 1, out)
+  for (const k of open) rootsOf(/** @type {Card} */ (cardOf(k)), new Set(seen), depth + 1, out)
   return out
 }
 
@@ -867,6 +938,10 @@ function rootsOf(c, seen = new Set(), depth = 0, out = []) {
  * `shown` — every card already printed in THIS chain. A blocker shared by two cards is
  * printed ONCE per chain; the set is PER CHAIN, never global, so asking about a second
  * card still shows the shared blocker under it.
+ * @param {Card} c
+ * @param {number} [depth]
+ * @param {Set<string>} [path]
+ * @param {Set<string>} [shown]
  */
 function printChain(c, depth = 0, path = new Set(), shown = new Set()) {
   const pad = '  '.repeat(depth + 1)
@@ -922,7 +997,7 @@ function printChain(c, depth = 0, path = new Set(), shown = new Set()) {
   // chain starts from is the one exception: its row is the header the caller printed.
   if (depth > 0) console.log(`${pad}${fmt(c)}`)
   console.log(`${pad}${C.d('└─ blocked by')}`)
-  for (const k of open) printChain(cardOf(k), depth + 1, path, shown)
+  for (const k of open) printChain(/** @type {Card} */ (cardOf(k)), depth + 1, path, shown)
 }
 
 // Which subcommands need the graph — and, just as deliberately, which do not.
@@ -958,6 +1033,7 @@ switch (cmd) {
     }
     printChain(c)
     const roots = rootsOf(c).filter((r) => !r.cyclic)
+    /** @param {{ card: Card }[]} rs */
     const uniqOf = (rs) => [...new Map(rs.map((r) => [r.card.id, r.card])).values()]
     // A PROJECT-sibling leaf is never the ROOT CAUSE (TRDD-HQJDM7TH): it may itself be held in
     // its own root, so it is listed apart, with the command that shows its own chain.
@@ -1006,7 +1082,7 @@ switch (cmd) {
     // ROOT BLOCKERS — whether they are themselves held is visible only from their own root.
     const cross = [...blocks.keys()]
       .filter((k) => !byId.has(k))
-      .map(outside)
+      .map((k) => /** @type {import('../lib/pillar/card-graph.ts').OutsideCard} */ (outside(k)))
       .sort((a, b) => (blocks.get(b.id) ?? 0) - (blocks.get(a.id) ?? 0))
     if (roots.length === 0 && cross.length === 0) {
       console.log(C.g('\nno root blockers — nothing on the board is waiting on anything\n'))
@@ -1041,7 +1117,7 @@ switch (cmd) {
     // loaded — index-backed when there is an index. The cards are mapped to the ranker's
     // shape by `readyQueueInput` (lib/pillar/card-graph.ts).
     const q = readyQueueFrom(
-      readyQueueInput(cards),
+      readyQueueInput(/** @type {import('../lib/pillar/card-graph.ts').Card[]} */ (cards)),
       // A ref outside this graph resolves in the PROJECT sibling (TRDD-HQJDM7TH), lookup-only:
       // an OPEN PROJECT npt/blocked-by holds the LOCAL card, and the sibling is never ranked.
       outside,
@@ -1057,7 +1133,7 @@ switch (cmd) {
       // When every open holdup is a PROJECT-sibling card, "check for a cycle" is wrong advice:
       // nothing here can move until that board does, so name it (TRDD-HQJDM7TH).
       const holdups = new Set(cards.filter((c) => c.zone !== 'archived' && !done(c.id)).flatMap(openBlockers))
-      const xroots = [...new Set([...holdups].map((k) => (byId.has(k) ? null : outside(k).crossRoot)))]
+      const xroots = [...new Set([...holdups].map((k) => (byId.has(k) ? null : /** @type {import('../lib/pillar/card-graph.ts').OutsideCard} */ (outside(k)).crossRoot)))]
       if (holdups.size > 0 && !xroots.includes(null)) {
         say(C.y(`\nNOTHING IS READY — every holdup is a card in the PROJECT root. Work that board: ${xroots.map((d) => `trddgrep --design-dir ${d} next`).join(' ; ')}\n`))
         break
@@ -1141,7 +1217,7 @@ switch (cmd) {
       try {
         raw = fs.readFileSync(t.filePath, 'utf8')
       } catch (err) {
-        if (err?.code !== 'ENOENT') throw err
+        if (/** @type {NodeJS.ErrnoException} */ (err)?.code !== 'ENOENT') throw err
         console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) — re-run`)
         process.exit(2)
       }
@@ -1151,11 +1227,12 @@ switch (cmd) {
       } catch (err) {
         // S12: the card row is omitted (stdout stays empty), the file is named on stderr, exit 3 — the same answer the
         // board gives this card. Reached when the FAILSAFE read refuses what the typed read accepted (!!int and kin).
-        exitUnparsed(c, err?.message ?? err)
+        exitUnparsed(c, /** @type {Error} */ (err)?.message ?? err)
       }
       // The ref arrays still read the PARSED value (a flow list is a list there). A local ref is normalized ONLY when it
       // normalizes to a well-formed id (8 base36 characters, optionally a v1 -NPT-/-EHT- slug): normalizeTrddRef cuts
       // `TRDD-12` to "12", which names no card, so a malformed ref is kept as written for the consumer to see.
+      /** @param {string} r */
       const asWrittenUnlessLocal = (r) => {
         if (classifyBlockerRef(r) !== 'local') return r
         const id = normalizeTrddRef(r)
@@ -1188,7 +1265,7 @@ switch (cmd) {
     // the same store, so the semantics are the walk's: null means the file was
     // `git mv`d between the walk and now (benign, and worth saying out loud), while
     // every other read fault throws instead of reading as "no STATE block".
-    const fresh = bodyScope === 'all' ? parseTrddFile(c.filePath, c.zone) : { body: scoped }
+    const fresh = bodyScope === 'all' ? parseTrddFile(c.filePath, c.zone) : { body: /** @type {string} */ (scoped) }
     if (!fresh) {
       console.log(C.r('\n  the file moved mid-command (a concurrent git mv) — re-run\n'))
       break
@@ -1247,7 +1324,8 @@ switch (cmd) {
       // the graph holds — every zone, so a consumer filters on the zone field — sorted by zone order then path: the index
       // and the walk may hand the cards over in different orders, and a machine listing must not depend on which answered.
       // Uncapped unless --limit is GIVEN; a cap or an empty --column filter speaks on stderr only, stdout is records.
-      const zoneRank = (z) => TRDD_ZONES.indexOf(z)
+      /** @param {string} z */
+      const zoneRank = (z) => /** @type {readonly string[]} */ (TRDD_ZONES).indexOf(z)
       const rows = cards
         // S12: a card whose frontmatter does not parse is omitted (stderr names it, exit 3), whatever --column asks.
         .filter((c) => keep(c) && (columnVal === undefined || c.column === columnVal))
@@ -1258,6 +1336,7 @@ switch (cmd) {
       if (rows.length === 0 && columnVal !== undefined) console.error(`trddgrep: no cards in column ${JSON.stringify(columnVal)}`)
       break
     }
+    /** @type {Map<string, Card[]>} */
     const grouped = new Map()
     for (const c of cards) {
       if (c.zone !== 'tasks') continue
@@ -1269,7 +1348,8 @@ switch (cmd) {
       }
       if (columnVal !== undefined && c.column !== columnVal) continue
       if (!grouped.has(c.column)) grouped.set(c.column, [])
-      grouped.get(c.column).push(c)
+      const bucket = /** @type {Card[]} */ (grouped.get(c.column))
+      bucket.push(c)
     }
     const n = [...grouped.values()].reduce((a, b) => a + b.length, 0)
     // An empty board under a filter must not look like an empty board: "no cards match
@@ -1398,6 +1478,7 @@ switch (cmd) {
     // LAZY + guarded, like `tryIndex`: better-sqlite3 is native and caps at Node 25, and a
     // health command that dies because its own dependency is unavailable has told the
     // operator nothing about the thing they asked about.
+    /** @type {typeof import('../lib/pillar/index-verify.ts')} */
     let mod
     try {
       mod = await import('../lib/pillar/index-verify.ts')
@@ -1407,9 +1488,9 @@ switch (cmd) {
     } catch (err) {
       // One line: the SqliteUnavailableError message already names better-sqlite3, the Node range and the corpus being unaffected.
       console.error(
-        err?.code === 'sqlite-unavailable'
-          ? `trddgrep: ${err.message}`
-          : `trddgrep: cannot load the index verifier — ${err?.message ?? err}`,
+        /** @type {NodeJS.ErrnoException} */ (err)?.code === 'sqlite-unavailable'
+          ? `trddgrep: ${/** @type {Error} */ (err).message}`
+          : `trddgrep: cannot load the index verifier — ${/** @type {Error} */ (err)?.message ?? err}`,
       )
       process.exit(2)
     }
@@ -1417,7 +1498,9 @@ switch (cmd) {
     // EXIT CODES follow the trichotomy, and `2` OUTRANKS `1` when both occur — grep's own
     // precedence (`grep pat readable unreadable` exits 2 even though it matched). "I could
     // not finish looking" must not be reported as "I looked and here is the verdict".
+    /** @type {Partial<Record<import('../lib/pillar/index-verify.ts').IndexVerifyState, number>>} */
     const rank = { ok: 0, behind: 1, downgrade: 1, 'foreign-builder': 1, damaged: 1, busy: 2, unreadable: 2 }
+    /** @param {import('../lib/pillar/index-verify.ts').IndexVerdict} v */
     const describe = (v) => {
       const base = `${path.basename(v.file)}: ${C.b(v.state)}`
       const why = v.faults.length ? v.faults.map((f) => `${f.code}: ${f.detail}`).join('; ') : (v.detail ?? '')
@@ -1470,7 +1553,7 @@ switch (cmd) {
       file = indexFileFor(designDir)
     } catch (err) {
       // indexFileFor throws on a path it cannot place (an in-tree LOCAL corpus with a bad CLAUDE_PROJECT_DIR); report it on one line, never crash with a stack.
-      console.error(`trddgrep: ${err?.message ?? err}`)
+      console.error(`trddgrep: ${/** @type {Error} */ (err)?.message ?? err}`)
       process.exit(2)
     }
 
@@ -1509,11 +1592,11 @@ switch (cmd) {
         db = openIndex(file, { verify: 'full', takeoverForeign: takeOver })
       } catch (err) {
         // A busy takeover is contention, not a crash: say so and exit 2 (could not finish), file untouched.
-        if (err?.fault?.code === 'busy') {
+        if (/** @type {{ fault: import('../lib/pillar/index-db.ts').IndexFault }} */ (err)?.fault?.code === 'busy') {
           console.error(`${path.basename(file)}: busy — another writer holds it; retry`)
           process.exit(2)
         }
-        if (err?.fault?.code === 'foreign-builder') {
+        if (/** @type {{ fault: import('../lib/pillar/index-db.ts').IndexFault }} */ (err)?.fault?.code === 'foreign-builder') {
           // Already taking over: the takeover itself declined (the file at the path changed inode under us), so
           // "rerun with --take-over-foreign" would be advice the user just followed. The same text also covers another builder re-creating the foreign index right after our delete (at-most-once), where a bare "retry" would re-enter a ping-pong, so the message tells the user to stop other users of the index first.
           if (takeOver) {
@@ -1521,7 +1604,7 @@ switch (cmd) {
             process.exit(2)
           }
           const { SCHEMA_DIGEST } = await import('../lib/pillar/index-db.ts')
-          const theirs = /digest (\d+)/.exec(err.fault.detail ?? '')?.[1] ?? '?'
+          const theirs = /digest (\d+)/.exec(/** @type {{ fault: import('../lib/pillar/index-db.ts').IndexFault }} */ (err).fault.detail ?? '')?.[1] ?? '?'
           console.error(
             `${path.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST}) — rerun with --repair --take-over-foreign to delete and rebuild it; first stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), or it can corrupt the rebuilt index`,
           )
@@ -1628,6 +1711,7 @@ switch (cmd) {
     // ONE flag reader for the whole CLI (TRDD-5XA4KO31): `--title X` and `--title=X` are the same flag here
     // because they are read by the same `takeFlag`, and it stops at the end-of-options marker, so `--` makes the
     // rest positional and the stray-token refusal below names it.
+    /** @param {string} name */
     const take = (name) => {
       const [value, next] = takeFlag(list, name)
       if (value !== undefined) list = next
@@ -1680,6 +1764,7 @@ switch (cmd) {
     // self-approved MANDATE or a proposal awaiting an approver, so a permissive default
     // would let any caller mint a manager-floor mandate by omitting a flag. `none` can
     // only ever route a card to the MORE gated of the two zones.
+    /** @param {string | undefined} v */
     const splitIds = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean)
     // WHO IS WRITING: explicit --author, else `main-agent@<project-id>`, else refuse
     // (the corpus declares no project-id). Never `process.env.USER` — the OS login leaks the account.
@@ -1715,7 +1800,7 @@ switch (cmd) {
         ...(body ? { body } : {}),
       })
     } catch (err) {
-      console.error(`trddgrep: refusing to create — ${err?.message ?? err}`)
+      console.error(`trddgrep: refusing to create — ${/** @type {Error} */ (err)?.message ?? err}`)
       process.exit(2)
     }
 
@@ -1955,11 +2040,11 @@ switch (cmd) {
     const want = expectedZone(targetColumn, card.frontmatter ?? {}) ?? 'tasks'
     let res
     if (want === 'archived') {
-      res = await archiveTrdd(designDir, card.id, { approver: who, state: targetColumn, reason, supersededBy, iso, clearBlocker, approval: namedApprover ? { judge: namedApprover } : undefined })
+      res = await archiveTrdd(designDir, card.id, { approver: /** @type {string} */ (who), state: /** @type {import('../lib/trdd-store.ts').ArchiveState} */ (targetColumn), reason, supersededBy, iso, clearBlocker, approval: namedApprover ? { judge: namedApprover } : undefined })
     } else if (targetColumn === 'refused') {
       // `refused` is a column, not a zone (owner ruling 2026-09-24) — the card stays
       // in proposals/, so this is never a folder move.
-      res = await refuseTrdd(designDir, card.id, { approver: who, reason, iso })
+      res = await refuseTrdd(designDir, card.id, { approver: /** @type {string} */ (who), reason, iso })
     } else if (targetColumn === 'proposal') {
       // `want` is 'proposals' for BOTH 'proposal' and 'refused' targets now that
       // `refused` shares the same zone — so this branch is reached only by an actual
@@ -1982,7 +2067,7 @@ switch (cmd) {
         console.error(`trddgrep: ${card.id} is a proposal — approve it first with \`trddgrep move ${card.id} planned\`, then advance it to ${targetColumn}`)
         process.exit(2)
       }
-      res = await promoteTrdd(designDir, card.id, { approver: who, rationale: reason, iso })
+      res = await promoteTrdd(designDir, card.id, { approver: /** @type {string} */ (who), rationale: reason, iso })
     } else {
       res = await advanceColumn(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, approval: namedApprover ? { judge: namedApprover } : undefined })
     }
@@ -2043,7 +2128,7 @@ switch (cmd) {
       const corpusReal = fs.realpathSync.native(designDir)
       const rel = path.relative(corpusReal, resolved)
       const zoneDir = rel.split(path.sep)[0]
-      if (rel.startsWith('..') || path.isAbsolute(rel) || !TRDD_ZONES.includes(zoneDir)) {
+      if (rel.startsWith('..') || path.isAbsolute(rel) || !/** @type {readonly string[]} */ (TRDD_ZONES).includes(zoneDir)) {
         console.error(`trddgrep: '${target}' is not inside ${designDir}/{${TRDD_ZONES.join(',')}} — refusing to archive a path outside the corpus`)
         process.exit(2)
       }
@@ -2110,7 +2195,7 @@ switch (cmd) {
     // `withTrddLock` is reentrant, so nesting inside `archiveTrdd`'s own acquisition is safe, and
     // it means the write acts on the exact on-disk state the lock was taken against.
     const outcome = await withTrddLock(designDir, id, async () => {
-      return await archiveTrdd(designDir, id, { approver: who.identity, state: asStateNorm, reason, supersededBy, iso, clearBlocker })
+      return await archiveTrdd(designDir, id, { approver: who.identity, state: /** @type {import('../lib/trdd-store.ts').ArchiveState | undefined} */ (asStateNorm), reason, supersededBy, iso, clearBlocker })
     })
 
     if (!outcome.ok) {
@@ -2333,7 +2418,7 @@ Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
       rx = new RegExp(pattern, 'i')
       rxAll = new RegExp(pattern, 'gi')
     } catch (err) {
-      console.error(`trddgrep: could not run — invalid search pattern: ${err?.message ?? err}`)
+      console.error(`trddgrep: could not run — invalid search pattern: ${/** @type {Error} */ (err)?.message ?? err}`)
       process.exit(2)
     }
     // The ONE command that must read every body — so it is the one that must keep
