@@ -4,7 +4,7 @@ title: Test every refusal message and exit code
 column: todo
 status: tasked
 created: 2026-11-09T23:14:48+0100
-updated: 2026-11-09T23:15:57+0100
+updated: 2026-11-19T19:25:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -27,3 +27,7 @@ Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kan
 ## Approval log
 
 - 2026-11-09T23:14:48+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+- 2026-11-19 (main agent): carried from TRDD-JWJNKL5S, whose table is design/specs/kanbangrep/trddgrep-refusal-formats.md (6f12f10, 162 rows): the exits of rows 144, 145 and 160 are marked not traced, and the inner texts behind rows 142, 144 and 146 (json-io errors) and the guard and completion texts at the S: lines of spec section 5 are placeholders. Trace and pin each of them in this card's tests.
