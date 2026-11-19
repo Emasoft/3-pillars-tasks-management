@@ -4749,7 +4749,15 @@ function effectiveColumn(fm) {
 function isIsoDate(raw) {
   if (!raw.trim()) return false;
   const d = new Date(raw);
-  return !Number.isNaN(d.getTime());
+  if (Number.isNaN(d.getTime())) return false;
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw.trim());
+  if (!ymd) return true;
+  const year = Number(ymd[1]);
+  const month = Number(ymd[2]);
+  const day = Number(ymd[3]);
+  const cal = /* @__PURE__ */ new Date(0);
+  cal.setUTCFullYear(year, month - 1, day);
+  return cal.getUTCFullYear() === year && cal.getUTCMonth() === month - 1 && cal.getUTCDate() === day;
 }
 function validateTrddFieldEdits(fields, current, resolveId, zone) {
   const archived = archivedWriteRefusal(zone, "the field edit");
@@ -5456,6 +5464,13 @@ function normalizeTrddRef(ref) {
   if (tail && !UUID_REMAINDER_RE.test(tail) && V1_DERIVED_SLUG_RE.test(upper)) return upper;
   return stripped.slice(0, 8).toUpperCase();
 }
+function citedStemCard(ref, find) {
+  if (!V1_DERIVED_SLUG_RE.test(ref)) return null;
+  const card = find(ref.slice(0, 8));
+  if (!card) return null;
+  const stem = (card.filePath.split(/[\\/]/).pop() ?? "").replace(/\.md$/i, "").toUpperCase();
+  return stem.endsWith(`-${ref}`) ? card : null;
+}
 function classifyBlockerRef(raw) {
   const s = refValues(raw)[0] ?? String(raw ?? "").trim();
   if (isDecisionBlocker(s)) return "decision";
@@ -5541,7 +5556,7 @@ function missingFlockChildren(parent, lookup) {
 function flockChildLookup(designDir2, own) {
   const missNodes = /* @__PURE__ */ new Map();
   return (id) => {
-    const mine = own(id);
+    const mine = own(id) ?? citedStemCard(id, own);
     if (mine) return mine;
     if (!designDir2) return null;
     if (!missNodes.has(id)) {
@@ -5569,8 +5584,12 @@ function checkTrddInvariants(nodes, designDir2) {
   const v = [];
   const claims = /* @__PURE__ */ new Map();
   for (const n of nodes) {
-    for (const c of n.npt) claims.set(c, [...claims.get(c) ?? [], { parent: n.id, kind: "npt" }]);
-    for (const c of n.eht) claims.set(c, [...claims.get(c) ?? [], { parent: n.id, kind: "eht" }]);
+    for (const kind of ["npt", "eht"]) {
+      for (const c of n[kind]) {
+        const key = refOf(c)?.id ?? c;
+        claims.set(key, [...claims.get(key) ?? [], { parent: n.id, kind }]);
+      }
+    }
   }
   for (const n of nodes) {
     if (n.derived && (n.npt.length || n.eht.length)) {
@@ -5662,7 +5681,8 @@ function findOrderCycles(nodes) {
   const waitsOn = (id) => {
     const n = byId2.get(id);
     if (!n) return [];
-    return [.../* @__PURE__ */ new Set([...n.blockedBy, ...n.npt])].filter((x) => byId2.has(x));
+    const resolve = (x) => byId2.get(x) ?? citedStemCard(x, (k) => byId2.get(k));
+    return [...new Set([...n.blockedBy, ...n.npt, ...n.eht].map((x) => resolve(x)?.id))].filter((x) => x !== void 0);
   };
   const state = /* @__PURE__ */ new Map();
   const reported = /* @__PURE__ */ new Set();

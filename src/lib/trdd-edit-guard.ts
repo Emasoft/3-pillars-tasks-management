@@ -34,7 +34,6 @@ import {
   statusForZone,
   splitFlowList,
   isDecisionBlocker,
-  parseDecisionBlocker,
   decisionBlockerViolation,
   blockedWithoutBlockerViolation,
 } from './trdd-vocabulary'
@@ -113,7 +112,18 @@ function effectiveColumn(fm: Record<string, unknown>): string {
 function isIsoDate(raw: string): boolean {
   if (!raw.trim()) return false
   const d = new Date(raw)
-  return !Number.isNaN(d.getTime())
+  if (Number.isNaN(d.getTime())) return false
+  // WHY (TRDD-YTMZIMXM): JS Date rolls an impossible day forward (2026-02-30 becomes 2026-03-02) instead of rejecting it,
+  // so a leading Y-M-D must round-trip through the calendar. Checked on the calendar parts, not the instant, so an early
+  // +0200 stamp whose UTC day differs stays valid. A value with no leading Y-M-D keeps the Date parse alone.
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw.trim())
+  if (!ymd) return true
+  const year = Number(ymd[1])
+  const month = Number(ymd[2])
+  const day = Number(ymd[3])
+  const cal = new Date(0)
+  cal.setUTCFullYear(year, month - 1, day)
+  return cal.getUTCFullYear() === year && cal.getUTCMonth() === month - 1 && cal.getUTCDate() === day
 }
 
 /**

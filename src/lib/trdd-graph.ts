@@ -189,6 +189,23 @@ export function normalizeTrddRef(ref: unknown): string {
   return stripped.slice(0, 8).toUpperCase()
 }
 
+/**
+ * The card a v1-looking ref cites BY FILE STEM, or null (TRDD-YTMZIMXM).
+ *
+ * `normalizeTrddRef` cannot know whether the 8 hex chars name a card, so `ABCDEF12-NPT-…` stays whole. A v2 card whose
+ * file is `…-ABCDEF12-npt-foo.md` is cited exactly that way and must resolve to it. Folding only when that card's own
+ * file stem ends in the cited ref tells the two apart: a v1 slug names a prerequisite never minted as a card, and its
+ * prefix is usually the citing card's own id, whose stem does not carry the slug. Such a ref matches no card and keeps
+ * the DANGLING-V1-SLUG finding.
+ */
+function citedStemCard(ref: string, find: (id: string) => TrddNode | null | undefined): TrddNode | null {
+  if (!V1_DERIVED_SLUG_RE.test(ref)) return null
+  const card = find(ref.slice(0, 8))
+  if (!card) return null
+  const stem = (card.filePath.split(/[\\/]/).pop() ?? '').replace(/\.md$/i, '').toUpperCase()
+  return stem.endsWith(`-${ref}`) ? card : null
+}
+
 export { SHIPPED }
 
 import { SHIPPED } from './trdd-vocabulary'
@@ -455,7 +472,8 @@ export function flockChildLookup(
 ): (id: string) => TrddNode | null {
   const missNodes = new Map<string, TrddNode | null>()
   return (id) => {
-    const mine = own(id)
+    // TRDD-YTMZIMXM: a stem citation of an all-hex v2 card resolves here too (citedStemCard).
+    const mine = own(id) ?? citedStemCard(id, own)
     if (mine) return mine
     if (!designDir) return null
     if (!missNodes.has(id)) {
@@ -498,8 +516,14 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
   // Who names whom as a child.
   const claims = new Map<string, Claim[]>()
   for (const n of nodes) {
-    for (const c of n.npt) claims.set(c, [...(claims.get(c) ?? []), { parent: n.id, kind: 'npt' }])
-    for (const c of n.eht) claims.set(c, [...(claims.get(c) ?? []), { parent: n.id, kind: 'eht' }])
+    // WHY (TRDD-YTMZIMXM): key each claim by the card it resolves to, so a stem citation (TRDD-ABCDEF12-npt-foo) is a claim
+    // OF card ABCDEF12, not an unclaimed card; an unresolved ref keeps its own spelling.
+    for (const kind of ['npt', 'eht'] as const) {
+      for (const c of n[kind]) {
+        const key = refOf(c)?.id ?? c
+        claims.set(key, [...(claims.get(key) ?? []), { parent: n.id, kind }])
+      }
+    }
   }
 
   for (const n of nodes) {
@@ -650,8 +674,8 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
 /**
  * Rings in the WAIT-FOR graph, of any length.
  *
- * The edges are the two that impose ORDER: `blocked-by` (A cannot proceed until B
- * resolves) and `npt` (a parent cannot pass `dev` until its prerequisite does). A
+ * The edges are the three that impose ORDER: `blocked-by` (A cannot proceed until B
+ * resolves), `npt` and `eht` (a parent cannot pass `dev`, or reach `complete`, until its prerequisite or eht child does). A
  * ring in that graph is a deadlock — no member can EVER start, because each is
  * waiting on the next, forever. It is the one corpus defect that cannot resolve
  * itself with time, so it must be an error, not a warning.
@@ -665,8 +689,11 @@ function findOrderCycles(nodes: TrddNode[]): TrddViolation[] {
   const waitsOn = (id: string): string[] => {
     const n = byId.get(id)
     if (!n) return []
-    // Dedupe: a card may name the same id in both blocked-by and npt.
-    return [...new Set([...n.blockedBy, ...n.npt])].filter((x) => byId.has(x))
+    // WHY (TRDD-YTMZIMXM): eht is an ordering edge exactly like npt (a parent cannot reach complete before its eht children
+    // are terminal), so a ring through an eht edge is a deadlock and must be reported. Each ref resolves through citedStemCard,
+    // so a stem citation of an all-hex v2 card joins the ring under that card id. Dedupe: a card may name the same id in several fields.
+    const resolve = (x: string): TrddNode | null => byId.get(x) ?? citedStemCard(x, (k) => byId.get(k))
+    return [...new Set([...n.blockedBy, ...n.npt, ...n.eht].map((x) => resolve(x)?.id))].filter((x): x is string => x !== undefined)
   }
 
   const state = new Map<string, 'open' | 'done'>()
