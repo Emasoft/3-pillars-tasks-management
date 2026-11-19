@@ -234,3 +234,112 @@ test('specgrep keeps its multi-line --replace append (the newline refusal is PRR
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.equal(fs.readFileSync(spec, 'utf8'), '# Spec\n\n`AB-CD-01` **one** — first clause\n`AB-CD-02` **two** — second clause\n')
 })
+
+// TRDD-RY9I7EKB inc 2: `add` numbers by max(body, record)+1 and `edit` raises `highest-rule-number:` in the SAME write that removes a rule
+// declaration, so a deleted rule's number is never handed out again. Before: add used max(declared)+1 and the deletion left no trace.
+const FM_REC = (rec) => `---\nprrd-version: 0.1\nproject: probe\n${rec}---\n\n# Project Requirements & Rules\n\n`
+const THREE = (rec) => `${FM_REC(rec)}${SILVER_H}\n\n- **S1.1** — silver one\n- **S2.1** — silver two\n- **S3.1** — silver three\n`
+const lineNoOf = (prefix) => read().split('\n').findIndex((l) => l.startsWith(prefix)) + 1
+// Deletes a rule the way the card did: the whole line as --expect, an empty --replace that must be allowed explicitly.
+function deleteRule(id) {
+  const line = read().split('\n').find((l) => l.startsWith(`- **${id}**`))
+  assert.ok(line, `${id} not declared in the file`)
+  return prrd('edit', id, '--expect', line, '--replace', '', '--allow-empty-replace')
+}
+// Writes the frontmatter line through the CLI: `edit` takes --at-line, so any line of the document is reachable, the frontmatter included.
+const editRecord = (from, to) => prrd('edit', 'S1.1', '--at-line', String(lineNoOf('highest-rule-number:')), '--expect', from, '--replace', to)
+
+test('deleting the highest rule keeps its number: record 3 after deleting S3.1, the next add is S4.1 (no git repository involved)', () => {
+  // WHY asserted: the card's case must hold without git history, which is what made a git-based fix impossible.
+  assert.notEqual(spawnSync('git', ['-C', T, 'rev-parse', '--git-dir'], { encoding: 'utf8' }).status, 0, 'the fixture is inside a git repository')
+  const init = prrd('init')
+  assert.equal(init.status, 0, init.stdout + init.stderr)
+  for (const t of ['one', 'two', 'three']) assert.equal(prrd('add', 'silver', `silver ${t}`).status, 0)
+  const del = deleteRule('S3.1')
+  assert.equal(del.status, 0, del.stdout + del.stderr)
+  assert.match(read(), /^highest-rule-number: 3$/m)
+  assert.ok(!read().includes('S3.1'))
+  const add = prrd('add', 'silver', 'silver four')
+  assert.equal(add.status, 0, add.stdout + add.stderr)
+  assert.match(add.stdout, /added S4\.1 /)
+  assertLintClean()
+})
+
+test('a PRRD whose frontmatter lacks the record refuses a rule removal (exit 2, byte-identical, names init --upgrade); after init --upgrade the removal works and the next add is S4.1', () => {
+  put(THREE(''))
+  const no = deleteRule('S3.1')
+  assert.equal(no.status, 2, no.stdout + no.stderr)
+  assert.match(no.stderr, /init --upgrade/)
+  assert.equal(read(), THREE(''))
+  const up = prrd('init', '--upgrade')
+  assert.equal(up.status, 0, up.stdout + up.stderr)
+  assert.match(read(), /^highest-rule-number: 3$/m)
+  const yes = deleteRule('S3.1')
+  assert.equal(yes.status, 0, yes.stdout + yes.stderr)
+  assert.equal(prrd('add', 'silver', 'silver four').status, 0)
+  assert.match(read(), /- \*\*S4\.1\*\* — silver four/)
+})
+
+test('deleting the MIDDLE rule S2.1 of S1..S3 leaves the record at 3 and the next add is S4.1', () => {
+  put(THREE('highest-rule-number: 0\n'))
+  const del = deleteRule('S2.1')
+  assert.equal(del.status, 0, del.stdout + del.stderr)
+  assert.match(read(), /^highest-rule-number: 3$/m)
+  assert.equal(prrd('add', 'silver', 'silver four').status, 0)
+  assert.match(read(), /- \*\*S4\.1\*\* — silver four/)
+})
+
+test('deleting S3.1 then S2.1: the record stays 3 after the second deletion (it never falls) and the next add is S4.1', () => {
+  put(THREE('highest-rule-number: 0\n'))
+  assert.equal(deleteRule('S3.1').status, 0)
+  assert.match(read(), /^highest-rule-number: 3$/m)
+  assert.equal(deleteRule('S2.1').status, 0)
+  assert.match(read(), /^highest-rule-number: 3$/m)
+  assert.equal(prrd('add', 'silver', 'silver four').status, 0)
+  assert.match(read(), /- \*\*S4\.1\*\* — silver four/)
+})
+
+test('the pre-write guard refuses a write that lowers the record (3 -> 1) or removes its line, byte-identical; it reaches the frontmatter through edit --at-line, so this runs through the CLI', () => {
+  put(THREE('highest-rule-number: 3\n'))
+  const lower = editRecord('highest-rule-number: 3', 'highest-rule-number: 1')
+  assert.equal(lower.status, 2, lower.stdout + lower.stderr)
+  assert.match(lower.stderr, /only rise \(3 -> 1\)/)
+  assert.equal(read(), THREE('highest-rule-number: 3\n'))
+  const drop = prrd('edit', 'S1.1', '--at-line', String(lineNoOf('highest-rule-number:')), '--expect', 'highest-rule-number: 3', '--replace', '', '--allow-empty-replace')
+  assert.equal(drop.status, 2, drop.stdout + drop.stderr)
+  assert.match(drop.stderr, /may not be removed/)
+  assert.equal(read(), THREE('highest-rule-number: 3\n'))
+  const rise = editRecord('highest-rule-number: 3', 'highest-rule-number: 5')
+  assert.equal(rise.status, 0, rise.stdout + rise.stderr)
+  assert.match(read(), /^highest-rule-number: 5$/m)
+})
+
+test('a record above the body (9 over S1.1 and S2.1) makes the next add S10.1', () => {
+  put(`${FM_REC('highest-rule-number: 9\n')}${SILVER_H}\n\n- **S1.1** — silver one\n- **S2.1** — silver two\n`)
+  const r = prrd('add', 'silver', 'silver ten')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /added S10\.1 /)
+})
+
+test('a malformed record (`highest-rule-number: x`) makes add exit 2 and leaves the file byte-identical', () => {
+  const body = THREE('highest-rule-number: x\n')
+  put(body)
+  const r = prrd('add', 'silver', 'silver four')
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /highest-rule-number must be a non-negative integer/)
+  assert.equal(read(), body)
+})
+
+test('a malformed record stays repairable: edit replaces `highest-rule-number: x` with a valid number, and a rule removal on it is refused meanwhile', () => {
+  const body = THREE('highest-rule-number: x\n')
+  put(body)
+  const del = deleteRule('S3.1')
+  assert.equal(del.status, 2, del.stdout + del.stderr)
+  assert.equal(read(), body)
+  const fix = editRecord('highest-rule-number: x', 'highest-rule-number: 3')
+  assert.equal(fix.status, 0, fix.stdout + fix.stderr)
+  assert.match(read(), /^highest-rule-number: 3$/m)
+  const add = prrd('add', 'silver', 'silver four')
+  assert.equal(add.status, 0, add.stdout + add.stderr)
+  assert.match(add.stdout, /added S4\.1 /)
+})

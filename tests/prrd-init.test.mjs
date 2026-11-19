@@ -527,13 +527,17 @@ test('a second init --upgrade exits 0, reports kept and leaves the PRRD byte-ide
   assert.equal(fs.readFileSync(file, 'utf8'), once)
 })
 
-test('init --upgrade on a PRRD with no frontmatter exits 2, says so and leaves it byte-identical', () => {
-  const file = oldPrrd('', `# Project Requirements & Rules\n\n${SILVER_H}\n\n- **S1.1** — first silver\n`)
-  const before = fs.readFileSync(file, 'utf8')
+test('init --upgrade on a PRRD with NO frontmatter inserts `---`, the record and `---` at the top, keeps the rest byte-exact, lint clean', () => {
+  // WHY (coordinator ruling after increment 1): `edit` refuses a rule removal without the record and points at init --upgrade, so upgrade
+  // must work on a PRRD that has no frontmatter, or that PRRD could never delete a rule.
+  const body = `# Project Requirements & Rules\n\n${SILVER_H}\n\n- **S1.1** — first silver\n`
+  const file = oldPrrd('', body)
   const r = prrd(['init', '--upgrade'])
-  assert.equal(r.status, 2, out(r))
-  assert.match(r.stderr, /no YAML frontmatter/)
-  assert.equal(fs.readFileSync(file, 'utf8'), before)
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stdout, /upgraded\s+\S+PRRD\.md/)
+  assert.equal(fs.readFileSync(file, 'utf8'), `---\nhighest-rule-number: 1\n---\n${body}`)
+  const l = prrd(['--design-dir', path.join(PROJ, 'design'), 'lint'])
+  assert.equal(l.status, 0, out(l))
 })
 
 test('--upgrade on a verb other than init is refused with exit 2 naming --upgrade', () => {

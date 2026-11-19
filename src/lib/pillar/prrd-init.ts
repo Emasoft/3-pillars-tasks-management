@@ -37,6 +37,7 @@ import { gitRoot } from './freshness'
 import { defaultUserDesignRoot } from './user-design-root'
 import { parseTrddIdentity } from '../trdd-vocabulary'
 import { insertLines, type ReplaceOpts } from './edit'
+import { frontmatterClose, HIGHEST_RULE_NUMBER_KEY, NumberRecordError, readNumberRecord } from './prrd-number-record'
 
 /** The gitignore line that keeps the LOCAL scope out of every commit (ai-maestro#163). */
 export const LOCAL_SCOPE_IGNORE_PATTERN = '.claude/local/'
@@ -324,20 +325,21 @@ export function initPrrdScope(scope: CorpusScope, designDir: string, home: strin
   return { scopeDesignDir, prrdPath, steps, warnings }
 }
 
-/** The PRRD has no YAML frontmatter, so `highest-rule-number` has no place to live; nothing was changed. */
+/** The PRRD opens a frontmatter fence that is never closed, so `highest-rule-number` has no place to live; nothing was changed. */
 export class PrrdNoFrontmatterError extends Error {}
 
 /** Internal: the frontmatter already carries the record. Thrown before the write, so the file stays byte-identical. */
 class RecordPresent extends Error {}
 
-/** The frontmatter key `prrdgrep init --upgrade` adds (TRDD-RY9I7EKB). */
-const HIGHEST_RULE_NUMBER_KEY = 'highest-rule-number:'
-
 /**
- * `prrdgrep init --upgrade` (TRDD-RY9I7EKB): add `highest-rule-number: <N>` to an existing PRRD that lacks it, as the
- * LAST frontmatter line. Returns `upgraded`, or `kept` when the line is already there (file untouched).
- * Throws PrrdNoFrontmatterError when there is no frontmatter (zero-byte file, no `---` first line, no closing `---`).
+ * `prrdgrep init --upgrade` (TRDD-RY9I7EKB): add `highest-rule-number: <N>` to an existing PRRD that lacks it. Returns `upgraded`, or
+ * `kept` when the line is already there (file untouched). Throws PrrdNoFrontmatterError when line 1 opens a fence that is never closed.
  *
+ * WHY a PRRD with NO frontmatter gets one (coordinator ruling after increment 1): `edit` refuses to remove a rule from a PRRD that
+ * has no record, because the number could then be reused, and its advice is "run init --upgrade". If upgrade also refused a
+ * frontmatter-less PRRD (a zero-byte file, or prose first), such a PRRD could never delete a rule at all. So when line 1 is not a
+ * fence the three lines `---`, `highest-rule-number: <N>`, `---` are inserted at the top and the rest of the file is untouched.
+ * An UNCLOSED fence is different: the file already claims frontmatter, and adding fences around it would guess where it ends.
  * WHY everything is decided INSIDE the plan callback: it runs on the lines read under the lock, so a peer `add` cannot
  * move the highest number between the decision and the write. WHY N is the highest number declared ANYWHERE in the
  * file, by the very grammar and loop `add` uses (fenced lines included): the pre-write gate's uniqueness check counts a
@@ -345,7 +347,8 @@ const HIGHEST_RULE_NUMBER_KEY = 'highest-rule-number:'
  * WHY `opts` comes from the caller: it carries the same lock key and pre-write check `add` passes, which are built from
  * cli.ts helpers; importing them here would make this module and cli.ts import each other.
  * WHY `kept` is a throw: insertLines writes whenever the plan returns lines, and a throw before the write leaves the
- * file byte-identical and releases the lock.
+ * file byte-identical and releases the lock. A record line whose value is malformed also counts as present (`kept`): upgrade
+ * must not overwrite a value it cannot read; the add and edit verbs refuse it by name.
  */
 export async function upgradePrrd(prrdPath: string, opts: ReplaceOpts): Promise<'upgraded' | 'kept'> {
   const source = PRRD_KIND.source
@@ -355,21 +358,29 @@ export async function upgradePrrd(prrdPath: string, opts: ReplaceOpts): Promise<
     await insertLines(
       prrdPath,
       (lines) => {
-        // Frontmatter: line 1 is a fence and the FIRST later fence line closes it. WHY a fence is `---` OR `---\r`: the document is
-        // split on \n only, so in a CRLF PRRD every line keeps its \r; rejecting those lines called a valid CRLF PRRD "frontmatter-less",
-        // which is false. The `set` verb strips a trailing \r the same way (cli.ts withoutCr).
-        const withoutCr = (l: string) => (l.endsWith('\r') ? l.slice(0, -1) : l)
-        const close = withoutCr(lines[0] ?? '') === '---' ? lines.findIndex((l, i) => i > 0 && withoutCr(l) === '---') : -1
-        if (close < 0) {
+        const close = frontmatterClose(lines)
+        // WHY a fence is `---` OR `---\r`: see frontmatterClose. Line 0 that IS a fence with no closing fence is the refused case.
+        const opensFence = (lines[0] ?? '').replace(/\r$/, '') === '---'
+        if (close < 0 && opensFence) {
           throw new PrrdNoFrontmatterError(
-            `${prrdPath} has no YAML frontmatter, so there is no place for ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} — nothing was changed`,
+            `${prrdPath} has no YAML frontmatter (line 1 opens a fence that is never closed), so there is no place for ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} — nothing was changed`,
           )
         }
-        if (lines.slice(1, close).some((l) => withoutCr(l).startsWith(HIGHEST_RULE_NUMBER_KEY))) throw new RecordPresent()
+        try {
+          if (readNumberRecord(lines) !== null) throw new RecordPresent()
+        } catch (err) {
+          if (err instanceof NumberRecordError) throw new RecordPresent()
+          throw err
+        }
         let maxNumber = 0
         for (const l of lines) {
           const m = declarationRe.exec(l)
           if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split('.')[0]))
+        }
+        if (close < 0) {
+          // The new lines take the ending of the old line 1, so a CRLF file stays CRLF throughout and an LF or empty file stays LF.
+          const eol = (lines[0] ?? '').endsWith('\r') ? '\r' : ''
+          return { index: 0, lines: [`---${eol}`, `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}${eol}`, `---${eol}`] }
         }
         // The new line takes the ending of the closing fence, so a CRLF file stays CRLF throughout and an LF file stays LF.
         const eol = lines[close].endsWith('\r') ? '\r' : ''

@@ -9287,6 +9287,38 @@ var init_index_verify = __esm({
   }
 });
 
+// src/lib/pillar/prrd-number-record.ts
+function frontmatterClose(lines) {
+  if (withoutCr(lines[0] ?? "") !== "---") return -1;
+  return lines.findIndex((l, i) => i > 0 && withoutCr(l) === "---");
+}
+function readNumberRecord(lines) {
+  const close = frontmatterClose(lines);
+  if (close < 0) return null;
+  for (let i = 1; i < close; i++) {
+    const line = withoutCr(lines[i]);
+    if (!line.startsWith(HIGHEST_RULE_NUMBER_KEY)) continue;
+    const raw = line.slice(HIGHEST_RULE_NUMBER_KEY.length).replace(/^ +/, "");
+    const value = Number(raw);
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value)) {
+      throw new NumberRecordError(
+        `line ${i + 1} of the PRRD reads ${JSON.stringify(line)}: ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} must be a non-negative integer. Fix that line first \u2014 nothing was changed`
+      );
+    }
+    return { index: i, value };
+  }
+  return null;
+}
+var HIGHEST_RULE_NUMBER_KEY, NumberRecordError, withoutCr;
+var init_prrd_number_record = __esm({
+  "src/lib/pillar/prrd-number-record.ts"() {
+    HIGHEST_RULE_NUMBER_KEY = "highest-rule-number:";
+    NumberRecordError = class extends Error {
+    };
+    withoutCr = (l) => l.endsWith("\r") ? l.slice(0, -1) : l;
+  }
+});
+
 // src/lib/pillar/prrd-init.ts
 import fs12 from "fs";
 import path15 from "path";
@@ -9456,18 +9488,27 @@ async function upgradePrrd(prrdPath, opts) {
     await insertLines(
       prrdPath,
       (lines) => {
-        const withoutCr = (l) => l.endsWith("\r") ? l.slice(0, -1) : l;
-        const close = withoutCr(lines[0] ?? "") === "---" ? lines.findIndex((l, i) => i > 0 && withoutCr(l) === "---") : -1;
-        if (close < 0) {
+        const close = frontmatterClose(lines);
+        const opensFence = (lines[0] ?? "").replace(/\r$/, "") === "---";
+        if (close < 0 && opensFence) {
           throw new PrrdNoFrontmatterError(
-            `${prrdPath} has no YAML frontmatter, so there is no place for ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} \u2014 nothing was changed`
+            `${prrdPath} has no YAML frontmatter (line 1 opens a fence that is never closed), so there is no place for ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} \u2014 nothing was changed`
           );
         }
-        if (lines.slice(1, close).some((l) => withoutCr(l).startsWith(HIGHEST_RULE_NUMBER_KEY))) throw new RecordPresent();
+        try {
+          if (readNumberRecord(lines) !== null) throw new RecordPresent();
+        } catch (err) {
+          if (err instanceof NumberRecordError) throw new RecordPresent();
+          throw err;
+        }
         let maxNumber = 0;
         for (const l of lines) {
           const m = declarationRe.exec(l);
           if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split(".")[0]));
+        }
+        if (close < 0) {
+          const eol2 = (lines[0] ?? "").endsWith("\r") ? "\r" : "";
+          return { index: 0, lines: [`---${eol2}`, `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}${eol2}`, `---${eol2}`] };
         }
         const eol = lines[close].endsWith("\r") ? "\r" : "";
         return { index: close, lines: [`${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}${eol}`] };
@@ -9480,7 +9521,7 @@ async function upgradePrrd(prrdPath, opts) {
   }
   return "upgraded";
 }
-var LOCAL_SCOPE_IGNORE_PATTERN, YAML_NON_STRING_SCALAR, PrrdNoFrontmatterError, RecordPresent, HIGHEST_RULE_NUMBER_KEY;
+var LOCAL_SCOPE_IGNORE_PATTERN, YAML_NON_STRING_SCALAR, PrrdNoFrontmatterError, RecordPresent;
 var init_prrd_init = __esm({
   "src/lib/pillar/prrd-init.ts"() {
     init_kinds();
@@ -9488,6 +9529,7 @@ var init_prrd_init = __esm({
     init_user_design_root();
     init_trdd_vocabulary();
     init_edit();
+    init_prrd_number_record();
     LOCAL_SCOPE_IGNORE_PATTERN = ".claude/local/";
     YAML_NON_STRING_SCALAR = [
       /^(true|false|yes|no|on|off|y|n|null)$/i,
@@ -9507,7 +9549,6 @@ var init_prrd_init = __esm({
     };
     RecordPresent = class extends Error {
     };
-    HIGHEST_RULE_NUMBER_KEY = "highest-rule-number:";
   }
 });
 
@@ -9691,6 +9732,27 @@ function pillarPreWriteCheck(kind, opts) {
         }
       }
     }
+    if (kind.name === "prrd") {
+      let prevRecord = null;
+      try {
+        prevRecord = readNumberRecord(prevLines);
+      } catch (err) {
+        if (!(err instanceof NumberRecordError)) throw err;
+      }
+      if (prevRecord !== null) {
+        try {
+          const nextRecord = readNumberRecord(nextLines);
+          if (nextRecord === null) {
+            violations.push(`the highest-rule-number record (line ${prevRecord.index + 1}, value ${prevRecord.value}) may not be removed \u2014 it may only rise`);
+          } else if (nextRecord.value < prevRecord.value) {
+            violations.push(`the highest-rule-number record may only rise (${prevRecord.value} -> ${nextRecord.value}) \u2014 a lower value would let a deleted rule's number be reused`);
+          }
+        } catch (err) {
+          if (!(err instanceof NumberRecordError)) throw err;
+          violations.push(`the highest-rule-number record would no longer be a non-negative integer (${err.message})`);
+        }
+      }
+    }
     if (violations.length) {
       throw new GuardedEditError(
         `illegal ${kind.label} edit \u2014 refused before writing:
@@ -9807,6 +9869,7 @@ var init_edit_guard = __esm({
     init_kinds();
     init_trdd_candidate();
     init_prrd_meta();
+    init_prrd_number_record();
     GuardedEditError = class extends Error {
       constructor(message) {
         super(message);
@@ -10226,7 +10289,8 @@ async function runPillarCli(kind, argv2) {
               const m = declarationRe.exec(l);
               if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split(".")[0]));
             }
-            newId = `${tier === "golden" ? "G" : "S"}${maxNumber + 1}.1`;
+            const record = readNumberRecordOrBlock(lines);
+            newId = `${tier === "golden" ? "G" : "S"}${Math.max(maxNumber, record?.value ?? 0) + 1}.1`;
             const bare = `- **${newId}** ${PRRD_RULE_DASH} ${text}`;
             if (splitMeta(bare) !== null || metaViolations(bare).length > 0) {
               throw new UsageError(
@@ -10325,8 +10389,8 @@ async function runPillarCli(kind, argv2) {
           console.log(C2.d(`${rec.id}: ${setKey} is already ${setValue}; nothing written`));
           return process.exit(0);
         }
-        const withoutCr = (l) => l.endsWith("\r") ? l.slice(0, -1) : l;
-        return await runPillarEdit(kind, root, rec.id, [{ expect: withoutCr(rec.text), replace: withoutCr(newLine) }], C2, tool, { userAuthority });
+        const withoutCr2 = (l) => l.endsWith("\r") ? l.slice(0, -1) : l;
+        return await runPillarEdit(kind, root, rec.id, [{ expect: withoutCr2(rec.text), replace: withoutCr2(newLine) }], C2, tool, { userAuthority });
       }
       case "show": {
         if (!arg) throw new UsageError(`show needs an id \u2014 try \`${tool} list\``);
@@ -10444,7 +10508,7 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
   });
   const result = await replaceAtLines(rec.filePath, edits, {
     lockKey: documentLockKeyFor(root, kind, rec),
-    deriveEdits: opts.deriveEdits,
+    deriveEdits: kind.name === "prrd" ? prrdRecordEdits(kind) : opts.deriveEdits,
     // TRDD-2R34M8FA — the grammar gate, judged inside the lock on the exact bytes
     // that would land (rule-id grammar, tier-wide number uniqueness, forward-only
     // versions, stable clause ids, status: legality). A refusal exits 2 as
@@ -10479,6 +10543,47 @@ function fenceGated(filePath, check) {
       }
     }
     check(ctx);
+  };
+}
+function readNumberRecordOrBlock(lines) {
+  try {
+    return readNumberRecord(lines);
+  } catch (err) {
+    if (err instanceof NumberRecordError) throw new GuardedEditError(err.message);
+    throw err;
+  }
+}
+function prrdRecordEdits(kind) {
+  if (kind.source.mode !== "per-line") throw new Error("PRRD kind is not a per-line pillar");
+  const { declarationRe, idFromMatch } = kind.source;
+  return ({ lines, edits }) => {
+    let removedId = null;
+    for (const e of edits) {
+      const before = lines[e.line - 1];
+      if (before === void 0) continue;
+      const was = declarationRe.exec(before);
+      if (!was) continue;
+      const after = e.expectBlank ? "" : before.replace(e.expect, () => e.replace);
+      if (!declarationRe.exec(after)) {
+        removedId = idFromMatch(was);
+        break;
+      }
+    }
+    if (removedId === null) return [];
+    const record = readNumberRecordOrBlock(lines);
+    if (record === null) {
+      throw new GuardedEditError(
+        `removing rule ${removedId} from a PRRD without ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} would let its number be reused \u2014 run \`prrdgrep init --upgrade\` first. Nothing was changed.`
+      );
+    }
+    let bodyMax = 0;
+    for (const l of lines) {
+      const m = declarationRe.exec(l);
+      if (m) bodyMax = Math.max(bodyMax, Number(idFromMatch(m).slice(1).split(".")[0]));
+    }
+    const next = Math.max(record.value, bodyMax);
+    if (next === record.value) return [];
+    return [{ line: record.index + 1, expect: lines[record.index].replace(/\r$/, ""), replace: `${HIGHEST_RULE_NUMBER_KEY} ${next}` }];
   };
 }
 function readableRecords(root, kind) {
@@ -10683,6 +10788,7 @@ var init_cli = __esm({
     init_gray_matter_nocache();
     init_edit();
     init_edit_guard();
+    init_prrd_number_record();
     init_plugin_version();
     init_stdio();
     expectBothMessage = (n) => `edit #${n} has both --expect and --expect-blank \u2014 they are rival comparands for one line (--expect-blank would win and skip the --expect compare-and-swap); pass exactly one`;

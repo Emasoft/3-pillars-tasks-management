@@ -50,6 +50,7 @@ import { assertCorpusRoot, findRecord, recordsOf, walkDocuments, walkRecords, ty
 import { isFenceRefusal, refuseLanguageFence } from '../gray-matter-nocache'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
 import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-guard'
+import { HIGHEST_RULE_NUMBER_KEY, NumberRecordError, readNumberRecord } from './prrd-number-record'
 import { versionLine } from './plugin-version'
 import { makeStdioPipeSafe } from './stdio'
 
@@ -762,7 +763,11 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
               const m = declarationRe.exec(l)
               if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split('.')[0]))
             }
-            newId = `${tier === 'golden' ? 'G' : 'S'}${maxNumber + 1}.1`
+            // WHY the record too (TRDD-RY9I7EKB): a rule number is never reused, but a deleted rule leaves no declaration for the loop above to
+            // count, so max(declared)+1 handed the highest deleted number out again. `highest-rule-number:` in the frontmatter is the highest number
+            // ever declared; it is read on the lines of THIS locked read. A PRRD with no record (zero-byte, prose-only, older) numbers by the body alone.
+            const record = readNumberRecordOrBlock(lines)
+            newId = `${tier === 'golden' ? 'G' : 'S'}${Math.max(maxNumber, record?.value ?? 0) + 1}.1`
             const bare = `- **${newId}** ${PRRD_RULE_DASH} ${text}`
             // WHY a text that ends with a brace group is refused: the stamped block is appended after the wording, and the parser
             // reads only the LAST group as the block, so a group the text itself ends with would silently become wording, and
@@ -982,8 +987,8 @@ export async function runPillarEdit(
   C: ReturnType<typeof palette>,
   tool: string,
   // Optional, so a caller with nothing to add passes 6 arguments; `userAuthority` is read by PRRD only.
-  // `deriveEdits` is passed ONLY by trddgrep (its `updated:` bump, TRDD-76GAIRQV); prrdgrep and
-  // specgrep never pass it, so their edit stays the raw triple — they have no `updated:` field.
+  // `deriveEdits` is passed by trddgrep (its `updated:` bump, TRDD-76GAIRQV); specgrep never passes it. A PRRD gets its own hook
+  // (prrdRecordEdits) whatever the caller passes: the record rides the write of every PRRD edit, so no caller can skip it.
   opts: { userAuthority?: boolean; deriveEdits?: ReplaceOpts['deriveEdits'] } = {},
 ): Promise<never> {
   if (!id) throw new UsageError(`edit needs an id — \`${tool} edit <id> --expect X --replace Y\``)
@@ -1082,7 +1087,7 @@ export async function runPillarEdit(
 
   const result = await replaceAtLines(rec.filePath, edits, {
     lockKey: documentLockKeyFor(root, kind, rec),
-    deriveEdits: opts.deriveEdits,
+    deriveEdits: kind.name === 'prrd' ? prrdRecordEdits(kind) : opts.deriveEdits,
     // TRDD-2R34M8FA — the grammar gate, judged inside the lock on the exact bytes
     // that would land (rule-id grammar, tier-wide number uniqueness, forward-only
     // versions, stable clause ids, status: legality). A refusal exits 2 as
@@ -1132,6 +1137,69 @@ export function fenceGated(filePath: string, check: PreWriteCheck): PreWriteChec
       }
     }
     check(ctx)
+  }
+}
+
+
+/**
+ * `readNumberRecord` (prrd-number-record.ts) for a write verb: a record line whose value is not a number becomes a refusal (BLOCKED, exit 2,
+ * file untouched) instead of an uncaught error, because the file is the caller's to fix and the message says which line.
+ */
+function readNumberRecordOrBlock(lines: readonly string[]): ReturnType<typeof readNumberRecord> {
+  try {
+    return readNumberRecord(lines)
+  } catch (err) {
+    if (err instanceof NumberRecordError) throw new GuardedEditError(err.message)
+    throw err
+  }
+}
+
+/**
+ * The `deriveEdits` hook of `prrdgrep edit` (TRDD-RY9I7EKB): when an edit REMOVES a rule declaration, the same write raises
+ * `highest-rule-number:` to the highest number the file declares, so the removed number is never handed out again by `add`.
+ *
+ * WHY a derived edit and not a second write: the hook runs INSIDE replaceAtLines' lock on the bytes it just read, so the record rides
+ * the same lock, compare-and-swap, pre-write gate and ONE atomic write as the deletion. A second read-modify-write could be raced by
+ * a peer `add` between the two, or leave the deletion done and the record not (a crash between them).
+ * WHY only a removal is judged: an edit that keeps a declaration (a version bump, a promote) frees no number, so it must not need a
+ * record and must not throw on a malformed one (that file has to stay repairable by `edit`). WHY a PRRD with no record refuses the
+ * removal: with nowhere to keep the number, the deletion would silently make it reusable; `init --upgrade` creates the record.
+ * WHY the highest number counts EVERY line, fenced included: the shape of the `add` loop and of the gate's number-uniqueness check.
+ */
+function prrdRecordEdits(kind: PillarKind): NonNullable<ReplaceOpts['deriveEdits']> {
+  if (kind.source.mode !== 'per-line') throw new Error('PRRD kind is not a per-line pillar')
+  const { declarationRe, idFromMatch } = kind.source
+  return ({ lines, edits }) => {
+    let removedId: string | null = null
+    for (const e of edits) {
+      const before = lines[e.line - 1]
+      if (before === undefined) continue // past the end: PASS 1 of replaceAtLines reports it as STALE
+      const was = declarationRe.exec(before)
+      if (!was) continue
+      // The text after the edit, computed exactly as replaceAtLines does (first occurrence, replacer function so `$&` stays literal).
+      const after = e.expectBlank ? '' : before.replace(e.expect, () => e.replace)
+      if (!declarationRe.exec(after)) {
+        removedId = idFromMatch(was)
+        break
+      }
+    }
+    if (removedId === null) return []
+    const record = readNumberRecordOrBlock(lines)
+    if (record === null) {
+      throw new GuardedEditError(
+        `removing rule ${removedId} from a PRRD without ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} would let its number be reused — ` +
+          'run `prrdgrep init --upgrade` first. Nothing was changed.',
+      )
+    }
+    let bodyMax = 0
+    for (const l of lines) {
+      const m = declarationRe.exec(l)
+      if (m) bodyMax = Math.max(bodyMax, Number(idFromMatch(m).slice(1).split('.')[0]))
+    }
+    const next = Math.max(record.value, bodyMax)
+    if (next === record.value) return []
+    // The substring replace keeps a trailing \r of a CRLF line.
+    return [{ line: record.index + 1, expect: lines[record.index].replace(/\r$/, ''), replace: `${HIGHEST_RULE_NUMBER_KEY} ${next}` }]
   }
 }
 

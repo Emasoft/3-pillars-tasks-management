@@ -34,6 +34,7 @@ import { isPipelineStateValue } from '../trdd-vocabulary'
 import { TRDD_ZONES, type TrddZone } from './kinds'
 import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, introducedViolations, validateTrddCandidate } from './trdd-candidate'
 import { metaViolations, stripMeta } from './prrd-meta'
+import { NumberRecordError, readNumberRecord } from './prrd-number-record'
 
 /** A refused pillar edit — the CLIs print it as `BLOCKED <tool>: …` and exit 2. */
 export class GuardedEditError extends Error {
@@ -384,6 +385,32 @@ export function pillarPreWriteCheck(
       }
     }
 
+    // THE NUMBER RECORD MAY ONLY RISE (TRDD-RY9I7EKB). One whole-file check, not per changed line: the record is a frontmatter line, which
+    // no rule-declaration clause above looks at. A write that lowers `highest-rule-number:` or drops its line would make a deleted rule's
+    // number reusable again, so it is refused whoever asks (edit --at-line, set, add). Rising is legal: `edit` raises it itself on a removal.
+    // WHY a malformed record in the PREVIOUS file counts as none: the only way to repair it is a write, and refusing every write to a file
+    // whose record is unreadable would leave it unrepairable. A malformed record in the NEXT file is a violation when the previous one was valid.
+    if (kind.name === 'prrd') {
+      let prevRecord: ReturnType<typeof readNumberRecord> = null
+      try {
+        prevRecord = readNumberRecord(prevLines)
+      } catch (err) {
+        if (!(err instanceof NumberRecordError)) throw err
+      }
+      if (prevRecord !== null) {
+        try {
+          const nextRecord = readNumberRecord(nextLines)
+          if (nextRecord === null) {
+            violations.push(`the highest-rule-number record (line ${prevRecord.index + 1}, value ${prevRecord.value}) may not be removed — it may only rise`)
+          } else if (nextRecord.value < prevRecord.value) {
+            violations.push(`the highest-rule-number record may only rise (${prevRecord.value} -> ${nextRecord.value}) — a lower value would let a deleted rule's number be reused`)
+          }
+        } catch (err) {
+          if (!(err instanceof NumberRecordError)) throw err
+          violations.push(`the highest-rule-number record would no longer be a non-negative integer (${err.message})`)
+        }
+      }
+    }
     if (violations.length) {
       throw new GuardedEditError(
         `illegal ${kind.label} edit — refused before writing:\n  ` + violations.join('\n  '),
