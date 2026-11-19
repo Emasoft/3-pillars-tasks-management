@@ -1,10 +1,10 @@
 ---
 trdd-id: DHFJ9WSD
 title: ORDER-NPT-VIOLATED flags an npt child that the completion gate already treats as closed
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-19T13:37:37+0100
-updated: 2026-11-19T13:37:37+0100
+updated: 2026-11-19T13:53:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,8 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T13:37:37+0100
+blocked-by: ["decision:user — choose (a) or (b) in section Task; asked together with TRDD-3ADY4QB5"]
+pre-block-column: todo
 ---
 
 # ORDER-NPT-VIOLATED flags an npt child that the completion gate already treats as closed
@@ -25,14 +27,23 @@ approval-datetime: 2026-11-19T13:37:37+0100
 Reproduced on 2026-11-19 in a scratch corpus with this repo build, for TRDD-3ADY4QB5 (report reports_dev/sonnet-worker/20261119_133512+0100-3ady-repro.md, gitignored). The move gate (completionGateRefusal in src/lib/trdd-store.ts, through openFlockChildren in src/lib/trdd-graph.ts about lines 404-422) treats an npt child as closed when the child is archived or terminal-done, or when it is the recorded successor of the parent (superseded-by on the parent, supersedes on the child). ORDER-NPT-VIOLATED (src/lib/trdd-doctor.ts, about lines 1451-1469) counts an npt as open whenever its column is not in TERMINAL_DONE, and reads neither the zone nor the successor fields. So after `move <child> cancelled` (the child goes to design/archived/) the gate lets the parent `move complete`, and lint then reports ERROR ORDER-NPT-VIOLATED on the archived parent, which no verb can clear. The same happens with a recorded successor.
 
 ## Task
-Make ORDER-NPT-VIOLATED decide whether an npt is open with the same predicate the completion gate uses, so lint never reports an npt that the gate accepted as closed. One predicate, both callers.
+The completion gate and ORDER-NPT-VIOLATED disagree on when an npt child is closed, and the rules text does not settle it. The rules text (rules/references/trdd-design-tasks-full.md, the completion-gate block about line 377) counts a child as closed only in complete, published, live or superseded. The gate (isFlockChildOpen and isRecordedSuccessor in src/lib/trdd-vocabulary.ts, called by openFlockChildren in src/lib/trdd-graph.ts, which the falseComplete lint finding also calls) also counts as closed an archived child in any column, and the recorded successor of the parent. ORDER-NPT-VIOLATED (src/lib/trdd-doctor.ts) reads the column only. One predicate must serve all three callers and the rules text; which one is the choice of the USER, asked together with TRDD-3ADY4QB5.
+- Where the zone rule comes from: the code cites D2 of TRDD-MQE5D28T, an archived card of the ai-maestro repository, read there on 2026-11-19. D2 says that archiving keeps the column of a card as it was, and rests on two USER quotes of 2026-09-24: "An archived card can be in any column state" and "an archived trdd is automatically cancelled". It does not say whether an archived child closes the flock of its parent. The zone rule entered this repository with the import commit 9998c96.
+- Choice (a), the predicate of the gate everywhere: an archived child in any column, or the recorded successor, is closed, and the rules text gains both cases. Effect: moving a child to cancelled archives it and lets the parent reach complete with no edit on the parent; ORDER-NPT-VIOLATED stops flagging an archived parent whose npt child was cancelled, so the verb-only cases of TRDD-3ADY4QB5 clear.
+- Choice (b), the rules text everywhere: only complete, published, live and superseded close a child, plus the recorded successor if the USER keeps that case. Effect: a parent drops a cancelled child from npt or eht, with a dated reason, before it can complete; the gate and falseComplete get stricter, and an archived parent that completed under the old gate gains a finding that no verb can clear (the case of TRDD-3ADY4QB5).
+- Proposed by the main agent, not decided: (b) with the recorded-successor case kept. Reasons: the USER quote above makes an archived card cancelled, and cancelled is not in the list of the rules text; and (a) lets a parent close its flock by cancelling the children its own change made necessary.
 
 ## Acceptance
-- [ ] ORDER-NPT-VIOLATED and the completion gate share one predicate for an open npt.
-- [ ] A parent past dev whose npt child is cancelled and archived gets no ORDER-NPT-VIOLATED; a parent past dev whose npt child is in todo still gets it.
-- [ ] A parent whose npt child is its recorded successor gets no ORDER-NPT-VIOLATED.
-- [ ] One test per case, each failing on the code before the fix where the behaviour changes.
+- [ ] The choice of the USER between (a) and (b) is quoted in this card.
+- [ ] Before any code change, the cards of this repository whose findings or gate result change under the chosen predicate are listed here by id.
+- [ ] The completion gate, the falseComplete finding and ORDER-NPT-VIOLATED call one predicate, and the completion-gate block of the rules text states it.
+- [ ] One test per case the choice changes (a cancelled npt child, a cancelled eht child, a recorded successor, an npt child in todo), each failing on the code before the fix where the behaviour changes.
 
 ## Approval log
 
 - 2026-11-19T13:37:37+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T13:53:28+0100 — column → blocked. waits for the USER choice between (a) and (b) in section Task
+
+## Notes
+
+- 2026-11-19 — the first text of this card (commit 9185d59) asked to change only ORDER-NPT-VIOLATED, to match the gate. Rewritten the same day: the rules text lists only complete, published, live and superseded, so which side is wrong is a choice, not a bug fix.
