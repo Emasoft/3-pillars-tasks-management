@@ -4,7 +4,7 @@ title: Move the requirements-drafts mod into this plugin and turn drafts into go
 column: blocked
 status: tasked
 created: 2026-11-18T00:32:47+0100
-updated: 2026-11-19T04:14:55+0100
+updated: 2026-11-19T12:42:50+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -15,11 +15,11 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T00:32:47+0100
-npt: [SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, B87C07JF]
+npt: [SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, B87C07JF, UZLWGS0T]
 eht: [DTCZQXNH, DLD9SKY0]
-blocked-by: [SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, B87C07JF, DTCZQXNH, DLD9SKY0]
+blocked-by: [SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, B87C07JF, DTCZQXNH, DLD9SKY0, UZLWGS0T]
 pre-block-column: design
-blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); n=0; for id in SODNXZNY 4CMN5E0B 4JWNJQEE WYTB5TM5 B87C07JF DTCZQXNH DLD9SKY0; do f=$(find "$root/design" -type f -name "*-$id-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; exit 0; fi; grep -q -E "^column:[[:space:]]*(complete|completed|published|live|superseded)$" "$f" || n=$((n+1)); done; echo OPEN-CHILDREN=$n'
+blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); n=0; for id in SODNXZNY 4CMN5E0B 4JWNJQEE WYTB5TM5 B87C07JF DTCZQXNH DLD9SKY0 UZLWGS0T; do f=$(find "$root/design" -type f -name "*-$id-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; exit 0; fi; grep -q -E "^column:[[:space:]]*(complete|completed|published|live|superseded)$" "$f" || n=$((n+1)); done; echo OPEN-CHILDREN=$n'
 blocker-holds-if: not-match:^OPEN-CHILDREN=0$
 ---
 
@@ -47,6 +47,7 @@ DECISIONS 1 AND 2 ANSWERED by the USER on 2026-11-18, verbatim: "1 . keep existi
 DECISION 3 ANSWERED by the USER on 2026-11-18, verbatim: "3. yes. drafts must be converted and formatted to golden rules, but only after the process of integration/update/deduplication that uses llm-ext classifier commands. i will make this clearer as soon as i find my instructions for the llm-ext commands designs. i made them exactly for this." The question asked was whether saving a draft is the authority for a Haiku agent to add golden rules from it. Step 4 (TRDD-WYTB5TM5) now waits only for step 3; its choice of llm-ext commands waits for the instructions the USER will send.
 STEP 6 GO-AHEAD GIVEN by the USER on 2026-11-18, verbatim: "4. go ahead, the mods plugin is not developed under any claude instance at the moment. the folder is not in use." Step 6 (TRDD-DTCZQXNH) now waits only for steps 1 and 2. Which branch of that repository receives the removal and a new release of that plugin were not part of the answer; nothing is pushed.
 LLM-EXT DESIGN FOUND 2026-11-18: the USER named the four llm-externalizer cards that hold the design of the classifier commands (quoted under "USER orders (verbatim)"; recorded whole on TRDD-WYTB5TM5). Step 4 no longer waits for the USER; it waits for step 3 only.
+2026-11-19: TRDD-UZLWGS0T (probe $.model.complete from a mod in the Desktop app) joins the npt and the blocker probe; it decides whether the converter of step 4 (TRDD-WYTB5TM5) needs a Desktop fallback.
 
 ## USER orders (verbatim)
 

@@ -18,6 +18,8 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T12:36:44+0100
 parent-trdd: N1WOZXB3
+derived: true
+derived-kind: npt
 ---
 
 # probe $.model.complete from a mod in the Desktop app

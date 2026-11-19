@@ -1,10 +1,10 @@
 ---
 trdd-id: SODNXZNY
 title: Port the requirements-drafts mod into this plugin with its tests
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-18T01:01:39+0100
-updated: 2026-11-19T12:36:39+0100
+updated: 2026-11-19T12:58:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -28,6 +28,7 @@ implementation-commits: [0d8bcc0]
 Derived card of TRDD-N1WOZXB3 (step 1 of its plan). It has no derived cards of its own: further work found here becomes a sibling card under TRDD-N1WOZXB3.
 
 BUILT AND COMMITTED on 2026-11-18 as 0d8bcc0 (26 files), NOT WIRED: the `modules` line is in hooks/hooks.json neither in a commit nor in the working tree. The port agent had written it into the working tree; the main session took it out on 2026-11-18 with `git stash push -- hooks/hooks.json` (the stash entry whose message starts "TRDD-SODNXZNY: the modules line of hooks/hooks.json"; `git stash apply` on that entry brings it back, and the same change is kept as a patch file on the authoring machine). Why: a session started on this folder would have loaded the port next to the same mod of mods-expert-developer-plugin 0.6.2, which the USER's constraint forbids. The line goes back only as its own commit, after the three points below. The design questions are answered in the section "Design answers" at the end of this card (2026-11-18); where it differs from the sections above, it wins. What was built and checked is in the section "Port result (2026-11-18)". NEXT ACTION, in this order: (1) the plugin's own generated types: one session loads this folder, then `tsc --noEmit -p hooks/tsconfig.json`; a live load also runs the two SessionStart commands of hooks.json, both read whole by the main session: scripts/ensure-deps.sh installs better-sqlite3 with npm into the plugin data folder (or into `.deps` of this folder), and scripts/install-rules.sh runs scripts/install-rules.mjs, whose header comment says the rules go to the rules folder of the configuration folder (CLAUDE_CONFIG_DIR, else `~/.claude`); the code of that installer was not read for this. So a live load waits for the USER's word; (2) the USER's answers on D1 (the switches tool is kept, variant A) and D3 (the same commands exist in the mod still installed with mods-expert-developer-plugin 0.6.2); (3) the `modules` line as its own commit.
+2026-11-19: D1 and D3 are settled. D1 by the approved plan's reading of the USER's rule that every mod function can be switched on and off, so the switches tool stays. D3 because mods-expert-developer-plugin 1.0.1, now installed, no longer ships its drafts mod (TRDD-DTCZQXNH). The first live load runs now, in a probe session that loads only this plugin and uses the real configuration folder, so its SessionStart scripts write to the real plugin data folder and run the rules installer; its authority is the USER's approval of the plan on 2026-11-19 (step 2 of its section D, "wire and install this plugin's mod"). The modules line is applied in the working tree from stash@{0}, which is kept until that line gets its own commit. The user-scope install is not done: no marketplace lists this plugin, and whether its bin/ would shadow the trddgrep of the janitor is being checked first.
 
 ## Task
 
@@ -75,6 +76,7 @@ Files of the mod: `hooks/requirements-drafts/logic.ts`, `register.ts` and `footp
 
 - 2026-11-18T01:01:39+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T17:09:05+0100 — column → backburner by main-agent@3-pillars-tasks-management. Built and committed (0d8bcc0) and not wired; its NEXT ACTION waits for a live load of this plugin and for the USER's answers on D1 and D3, so nobody can work it now; a dev column must not claim work that is not happening
+- 2026-11-19T12:53:17+0100 — column → dev by main-agent@3-pillars-tasks-management. the live load of step 2 of plan D runs now; D1 and D3 are settled
 
 ## Design answers (2026-11-18)
 
