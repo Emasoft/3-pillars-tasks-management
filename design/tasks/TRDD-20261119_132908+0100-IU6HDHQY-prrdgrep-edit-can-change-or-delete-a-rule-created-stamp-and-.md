@@ -4,7 +4,7 @@ title: prrdgrep edit can change or delete a rule created stamp and leaves update
 column: todo
 status: tasked
 created: 2026-11-19T13:29:08+0100
-updated: 2026-11-19T13:29:08+0100
+updated: 2026-11-19T14:16:20+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -36,3 +36,8 @@ Make edit keep created fixed and move updated whenever a rule version rises, in 
 ## Approval log
 
 - 2026-11-19T13:29:08+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Decision
+
+2026-11-19 — decision: updated is stamped by a deriveEdits hook (updatedStampEdits in src/lib/pillar/cli.ts), not by refusing the edit. Reason: the stamp then rides the same locked write as the edit, as the highest-rule-number record does (TRDD-1GCB15D1), so no caller can forget it and the time comes from the tool, not from the caller; a refusal would turn every version raise into a two-step edit with a clock value typed by hand. The stamp sits on the rule line the caller edits, and a derived edit may not target a line the caller targets, so LineEdit gained a fold flag: replaceAtLines applies a folded edit to the output of the caller edit, after the --expect check of the caller against the bytes on disk; insertLines refuses a folded edit. The stamp is written only when the rule number stays the same, the version rises, and both the old and the new block hold updated with the value the caller left unchanged; a rule with no block, or a block without updated, gets no stamp (TRDD-3TNC3ENS). created stays write-once and updated cannot be removed: the pre-write gate (src/lib/pillar/edit-guard.ts, stampViolations in src/lib/pillar/prrd-meta.ts) compares the previous rule line with the next one.
+2026-11-19 — decision 2, after the full suite: edit also refuses to remove a whole block that holds created or updated. Reason: removing the block and then adding a new one would change created in two edits, so created stays write-once only if a stamped block cannot be removed; in this repository the USER golden rule G34.1 (each rule carries created and updated) confirms it. This narrows two defaults of TRDD-4JWNJQEE, recorded there too: its test that removed a stamped block at the same version now removes a block with no stamps, and removing a stamped block is refused; and its default D1, that edit never moves updated by itself, now holds only for an edit that does not raise the version. rules/references/prrd-design-rules-full.md says both.

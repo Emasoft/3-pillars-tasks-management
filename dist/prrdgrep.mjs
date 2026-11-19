@@ -661,12 +661,23 @@ async function replaceAtLines(filePath, edits, opts = {}) {
       const original = await readFile2(filePath, "utf-8");
       const { lines, trailingNewline } = splitLines(original);
       const derived = opts.deriveEdits ? opts.deriveEdits({ lines, edits }) : [];
+      const folded = /* @__PURE__ */ new Map();
+      const added = [];
       for (const d of derived) {
+        if (d.fold) {
+          const target = edits.find((e) => e.line === d.line);
+          if (!target || target.expectBlank || folded.has(d.line)) {
+            throw new Error(`replaceAtLines: a folded derived edit at line ${d.line} needs exactly one caller edit of that line that does not delete it`);
+          }
+          folded.set(d.line, d);
+          continue;
+        }
         if (seen.has(d.line)) {
           throw new Error(`replaceAtLines: a derived edit targets line ${d.line}, which the caller's batch already targets`);
         }
+        added.push(d);
       }
-      const batch = derived.length === 0 ? edits : [...edits, ...derived];
+      const batch = added.length === 0 ? edits : [...edits, ...added];
       for (const e of batch) {
         const actual = lines[e.line - 1];
         if (actual === void 0) {
@@ -704,7 +715,14 @@ async function replaceAtLines(filePath, edits, opts = {}) {
           alignedNext.push("");
           continue;
         }
-        const after = before.replace(e.expect, () => e.replace);
+        let after = before.replace(e.expect, () => e.replace);
+        const fold = folded.get(e.line);
+        if (fold) {
+          if (!after.includes(fold.expect)) {
+            throw new Error(`replaceAtLines: the folded derived edit at line ${e.line} expects text the caller's edit did not leave: ${JSON.stringify(fold.expect)}`);
+          }
+          after = after.replace(fold.expect, () => fold.replace);
+        }
         nextLines.push(after);
         alignedNext.push(after);
         diffParts.push(`@@ line ${e.line} @@
@@ -753,6 +771,7 @@ async function insertLines(filePath, plan, opts = {}) {
       const seen = /* @__PURE__ */ new Set();
       for (const d of derived) {
         if (d.expectBlank) throw new Error("insertLines: a derived edit may not use a blank comparand");
+        if (d.fold) throw new Error("insertLines: a folded derived edit is only supported by replaceAtLines");
         if (seen.has(d.line)) throw new Error(`insertLines: two derived edits target line ${d.line}`);
         seen.add(d.line);
         const actual = lines[d.line - 1];
@@ -1359,6 +1378,22 @@ function metaViolations(line) {
   }
   return bad;
 }
+function createdWriteOnceMessage(value) {
+  return `metadata key "created" is write-once: it is ${JSON.stringify(value)} and is not changed once present`;
+}
+function stampViolations(prevLine, nextLine) {
+  const was = splitMeta(prevLine)?.entries ?? [];
+  const now = splitMeta(nextLine)?.entries ?? [];
+  const valueIn = (entries, key) => entries.find((e) => e.key === key)?.value;
+  const bad = [];
+  const created = valueIn(was, "created");
+  if (created !== void 0 && valueIn(now, "created") !== created) bad.push(createdWriteOnceMessage(created));
+  const updated = valueIn(was, "updated");
+  if (updated !== void 0 && valueIn(now, "updated") === void 0) {
+    bad.push(`metadata key "updated" may not be removed: it is ${JSON.stringify(updated)} \u2014 it moves forward with the rule version and is never deleted`);
+  }
+  return bad;
+}
 function setMetaKey(line, key, value) {
   if (!PRRD_META_KEY_RE.test(key)) {
     throw new MetaSetError(`metadata key ${JSON.stringify(key)} is outside the grammar: lowercase letters, digits and hyphens, starting with a letter`);
@@ -1379,7 +1414,7 @@ function setMetaKey(line, key, value) {
     entries.push({ key, value });
   } else {
     if (key === "created" && entries[at].value !== value) {
-      throw new MetaSetError(`metadata key "created" is write-once: it is ${JSON.stringify(entries[at].value)} and is not changed once present`);
+      throw new MetaSetError(createdWriteOnceMessage(entries[at].value));
     }
     entries[at] = { key, value };
   }
@@ -5218,6 +5253,7 @@ function pillarPreWriteCheck(kind, opts) {
             continue;
           }
           for (const v of metaViolations(next)) violations.push(`line ${lineNo}: ${v}`);
+          if (prevId) for (const v of stampViolations(prev ?? "", next ?? "")) violations.push(`line ${lineNo}: ${v}`);
           const declLines = prrdNumberLines(kind, nextLines).get(parts.number) ?? [];
           if (declLines.length > 1) {
             violations.push(
@@ -6177,7 +6213,7 @@ function recordRaiseEdits(lines, record, next) {
 function prrdRecordEdits(kind) {
   if (kind.source.mode !== "per-line") throw new Error("PRRD kind is not a per-line pillar");
   const { declarationRe, idFromMatch } = kind.source;
-  return ({ lines, edits }) => {
+  const recordEdits = ({ lines, edits }) => {
     let removedId = null;
     for (const e of edits) {
       const before = lines[e.line - 1];
@@ -6204,6 +6240,30 @@ function prrdRecordEdits(kind) {
     }
     return recordRaiseEdits(lines, record, Math.max(record.value, bodyMax));
   };
+  return (ctx) => [...recordEdits(ctx), ...updatedStampEdits(kind, ctx.lines, ctx.edits)];
+}
+function updatedStampEdits(kind, lines, edits) {
+  if (kind.source.mode !== "per-line") throw new Error("PRRD kind is not a per-line pillar");
+  const { declarationRe, idFromMatch } = kind.source;
+  const partsOf = (m) => idFromMatch(m).slice(1).split(".").map(Number);
+  const stamps = [];
+  for (const e of edits) {
+    const before = lines[e.line - 1];
+    if (before === void 0 || e.expectBlank) continue;
+    const was = declarationRe.exec(before);
+    if (!was) continue;
+    const after = before.replace(e.expect, () => e.replace);
+    const now = declarationRe.exec(after);
+    if (!now) continue;
+    const [wasNumber, wasVersion] = partsOf(was);
+    const [nowNumber, nowVersion] = partsOf(now);
+    if (nowNumber !== wasNumber || nowVersion <= wasVersion) continue;
+    const wasUpdated = splitMeta(before)?.entries.find((m) => m.key === "updated");
+    const nowUpdated = splitMeta(after)?.entries.find((m) => m.key === "updated");
+    if (!wasUpdated || !nowUpdated || nowUpdated.value !== wasUpdated.value) continue;
+    stamps.push({ line: e.line, expect: after, replace: setMetaKey(after, "updated", isoLocalNow()), fold: true });
+  }
+  return stamps;
 }
 function readableRecords(root, kind) {
   const records = [];

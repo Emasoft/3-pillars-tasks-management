@@ -4,7 +4,7 @@ title: Give PRRD rules a metadata block and support it in prrdgrep
 column: human_review
 status: tasked
 created: 2026-11-18T01:05:25+0100
-updated: 2026-11-18T05:11:08+0100
+updated: 2026-11-19T14:16:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -44,6 +44,7 @@ USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "add an additional metad
 1. Rule id format, DECIDED on 2026-11-18. The USER: "keep existing plus {}". The grammar this repository parses, `- **G34.1** — <rule text>` (declaration pattern in src/lib/pillar/kinds.ts), stays, and the metadata block in braces is appended to the rule.
 2. Datetime, DECIDED on 2026-11-18. The USER: "created+updated in iso". The block holds two fields, `created` and `updated`, in ISO 8601 with the local offset (`2026-11-18T00:24:05+0100`), the form every other 3-pillars date uses.
 3. The meaning of each key, as read by the session that wrote this card: `converted-to-trdd` records that a TRDD card was minted from the rule, `need-specs` and `specs-written` track the specification of the rule, `implemented` means the work of the rule is done.
+2026-11-19 — TRDD-IU6HDHQY changes two defaults of this card. (1) D1: edit now moves updated in the same write when it raises a rule version and leaves updated as it was; an edit that does not raise the version still never moves it. (2) Site 4: edit no longer removes a block that holds created or updated, because removing it and adding a new block would change created in two edits; the test edit that removes the block of a rule lands at the same version now removes a block with no stamps. Reasons on TRDD-IU6HDHQY; in this repository the USER golden rule G34.1 says each rule carries created and updated. For the USER together with the open defaults of this card.
 
 ## Scope
 

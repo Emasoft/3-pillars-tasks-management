@@ -1190,7 +1190,7 @@ function recordRaiseEdits(lines: readonly string[], record: NonNullable<ReturnTy
 function prrdRecordEdits(kind: PillarKind): NonNullable<ReplaceOpts['deriveEdits']> {
   if (kind.source.mode !== 'per-line') throw new Error('PRRD kind is not a per-line pillar')
   const { declarationRe, idFromMatch } = kind.source
-  return ({ lines, edits }) => {
+  const recordEdits: NonNullable<ReplaceOpts['deriveEdits']> = ({ lines, edits }) => {
     let removedId: string | null = null
     for (const e of edits) {
       const before = lines[e.line - 1]
@@ -1219,6 +1219,44 @@ function prrdRecordEdits(kind: PillarKind): NonNullable<ReplaceOpts['deriveEdits
     }
     return recordRaiseEdits(lines, record, Math.max(record.value, bodyMax))
   }
+  return (ctx) => [...recordEdits(ctx), ...updatedStampEdits(kind, ctx.lines, ctx.edits)]
+}
+
+/**
+ * The folded edits that stamp `updated` on every rule an `edit` raises the version of (TRDD-IU6HDHQY): the version rose and the caller
+ * left that rule's `updated` value as it was, so the same write sets it to the time of the write (`isoLocalNow`, the clock `set` and `add`
+ * read). `created` is untouched here, and the gate (stampViolations) refuses a caller that changes it.
+ *
+ * WHY a hook and not a refusal of "bump updated yourself": a caller cannot know the time of the write, and a refusal would make every
+ * version bump a two-step the caller can get wrong, while a stamp the same lock derives cannot be forgotten, raced, or made up.
+ * WHY a FOLDED edit (LineEdit.fold): the rule line is the line the caller is already editing, so the stamp is applied to the text the
+ * caller's edit produced, inside the same lock, compare-and-swap, pre-write gate and atomic write.
+ * WHY only a block that already holds `updated`, unchanged by the caller: a caller that names a new `updated` has decided its value, and
+ * a rule with no block or no `updated` has no stamp to move (stamping the missing ones is TRDD-3TNC3ENS's, not this edit's).
+ * WHY the number must be the same: a promote or demote keeps number and version, and a different number is refused by the gate anyway.
+ */
+function updatedStampEdits(kind: PillarKind, lines: readonly string[], edits: readonly LineEdit[]): LineEdit[] {
+  if (kind.source.mode !== 'per-line') throw new Error('PRRD kind is not a per-line pillar')
+  const { declarationRe, idFromMatch } = kind.source
+  const partsOf = (m: RegExpExecArray) => idFromMatch(m).slice(1).split('.').map(Number)
+  const stamps: LineEdit[] = []
+  for (const e of edits) {
+    const before = lines[e.line - 1]
+    if (before === undefined || e.expectBlank) continue // past the end is STALE in PASS 1; a deletion has no version
+    const was = declarationRe.exec(before)
+    if (!was) continue
+    const after = before.replace(e.expect, () => e.replace)
+    const now = declarationRe.exec(after)
+    if (!now) continue
+    const [wasNumber, wasVersion] = partsOf(was)
+    const [nowNumber, nowVersion] = partsOf(now)
+    if (nowNumber !== wasNumber || nowVersion <= wasVersion) continue
+    const wasUpdated = splitMeta(before)?.entries.find((m) => m.key === 'updated')
+    const nowUpdated = splitMeta(after)?.entries.find((m) => m.key === 'updated')
+    if (!wasUpdated || !nowUpdated || nowUpdated.value !== wasUpdated.value) continue
+    stamps.push({ line: e.line, expect: after, replace: setMetaKey(after, 'updated', isoLocalNow()), fold: true })
+  }
+  return stamps
 }
 
 /**

@@ -484,3 +484,73 @@ test('a malformed record stays repairable: edit replaces `highest-rule-number: x
   assert.equal(add.status, 0, add.stdout + add.stderr)
   assert.match(add.stdout, /added S4\.1 /)
 })
+
+// TRDD-IU6HDHQY: `prrdgrep edit` could change or delete a rule's `created` stamp, delete `updated`, and leave `updated` at its old value
+// when the version rose, while `set` keeps `created` write-once and moves `updated`. The gate (edit-guard.ts) now refuses the first two,
+// and the edit hook (cli.ts, prrdRecordEdits, through updatedStampEdits) stamps `updated` in the same write when the version rises.
+const STAMP_OLD = '2020-01-01T00:00:00+0100'
+const STAMPED_RULE = `- **S1.1** — silver one {implemented:false, created:${STAMP_OLD}, updated:${STAMP_OLD}}`
+const STAMPED_DOC = `${FM}${SILVER_H}\n\n${STAMPED_RULE}\n`
+
+test('edit refuses a write that changes or removes created on a block that holds it, naming the write-once rule, byte-identical', () => {
+  put(STAMPED_DOC)
+  const change = prrd('edit', 'S1.1', '--expect', `created:${STAMP_OLD}`, '--replace', 'created:2025-06-06T06:06:06+0100')
+  assert.equal(change.status, 2, change.stdout + change.stderr)
+  assert.match(change.stderr, /metadata key "created" is write-once/)
+  assert.equal(read(), STAMPED_DOC)
+  const drop = prrd('edit', 'S1.1', '--expect', ` created:${STAMP_OLD},`, '--replace', '', '--allow-empty-replace')
+  assert.equal(drop.status, 2, drop.stdout + drop.stderr)
+  assert.match(drop.stderr, /metadata key "created" is write-once/)
+  assert.equal(read(), STAMPED_DOC)
+})
+
+test('edit refuses a write that removes updated from a block, byte-identical', () => {
+  put(STAMPED_DOC)
+  const r = prrd('edit', 'S1.1', '--expect', `, updated:${STAMP_OLD}`, '--replace', '', '--allow-empty-replace')
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /metadata key "updated" may not be removed/)
+  assert.equal(read(), STAMPED_DOC)
+})
+
+test('edit that raises the rule version stamps updated with the time of the write, in the same write; a caller-set updated and a version-less edit are left alone', () => {
+  put(STAMPED_DOC)
+  const before = Date.now() - 2000
+  const r = prrd('edit', 'S1.1', '--expect', '- **S1.1** — silver one', '--replace', '- **S1.2** — silver one, revised')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const m = /^- \*\*S1\.2\*\* — silver one, revised \{implemented:false, created:(\S+), updated:(\S+)\}$/m.exec(read())
+  assert.ok(m, read())
+  assert.equal(m[1], STAMP_OLD, 'created must stay fixed')
+  assert.match(m[2], /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/)
+  assert.notEqual(m[2], STAMP_OLD)
+  assert.ok(Date.parse(m[2].replace(/([+-]\d{2})(\d{2})$/, '$1:$2')) >= before, `updated ${m[2]} is not the time of the write`)
+  assertLintClean()
+  // A version-less edit (the flag flip) leaves updated as it is; a caller that names updated itself keeps its value.
+  put(STAMPED_DOC)
+  const flip = prrd('edit', 'S1.1', '--expect', 'implemented:false', '--replace', 'implemented:true')
+  assert.equal(flip.status, 0, flip.stdout + flip.stderr)
+  assert.equal(read(), STAMPED_DOC.replace('implemented:false', 'implemented:true'))
+  put(STAMPED_DOC)
+  const named = prrd('edit', 'S1.1', '--expect', '- **S1.1** — silver one {implemented:false, created:' + STAMP_OLD + ', updated:' + STAMP_OLD + '}',
+    '--replace', '- **S1.2** — silver one, revised {implemented:false, created:' + STAMP_OLD + ', updated:2021-02-03T04:05:06+0100}')
+  assert.equal(named.status, 0, named.stdout + named.stderr)
+  assert.match(read(), /updated:2021-02-03T04:05:06\+0100\}/)
+})
+
+
+test('edit that raises the version of a rule with NO metadata block writes no stamp: the line gains no block', () => {
+  put(FIX.silverOnly)
+  const r = prrd('edit', 'S1.1', '--expect', '- **S1.1** — silver one', '--replace', '- **S1.2** — silver one, revised')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(read(), FIX.silverOnly.replace('- **S1.1** — silver one', '- **S1.2** — silver one, revised'))
+  assert.ok(!/ \{[^{}]*\}\r?$/.test(read().split('\n').find((l) => l.startsWith('- **S1.2**'))), read())
+})
+
+test('edit that repairs a malformed block (a space in the value) is not refused by the stamp check, even though the repair names a different created', () => {
+  put(`${FM}${SILVER_H}\n\n- **S1.1** — silver one {created:2020-01-01 00:00:00}\n`)
+  const lint = prrd('lint')
+  assert.match(lint.stdout + lint.stderr, /malformed metadata block "\{created:2020-01-01 00:00:00\}"/, 'the fixture block must be malformed before the edit')
+  const r = prrd('edit', 'S1.1', '--expect', '- **S1.1** — silver one {created:2020-01-01 00:00:00}', '--replace', `- **S1.2** — silver one {created:${STAMP_OLD}, updated:${STAMP_OLD}}`)
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(read(), `${FM}${SILVER_H}\n\n- **S1.2** — silver one {created:${STAMP_OLD}, updated:${STAMP_OLD}}\n`)
+  assertLintClean()
+})

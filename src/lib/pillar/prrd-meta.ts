@@ -119,6 +119,38 @@ export function metaViolations(line: string): string[] {
   return bad
 }
 
+/**
+ * The refusal text for a change to a `created` stamp that is already there. ONE text for `set` (setMetaKey) and for the edit gate
+ * (stampViolations), so the two writers name the write-once rule in the same words.
+ */
+export function createdWriteOnceMessage(value: string): string {
+  return `metadata key "created" is write-once: it is ${JSON.stringify(value)} and is not changed once present`
+}
+
+/**
+ * What an edit of ONE rule line does to the stamps of its block, as messages without a line prefix; empty when it keeps them
+ * (TRDD-IU6HDHQY). Judges the pair the pre-write gate holds: the line as it was and as it would land.
+ *
+ * WHY here and in the gate: `set` kept `created` write-once and moved `updated`, but `edit` is a line primitive that rewrote either
+ * freely, and lint cannot tell, because from one file it sees only a well-formed stamp. Only a comparison of the two lines can; the
+ * gate sees both for every writer, so no verb can go around it. A block that was not well-formed before holds no stamp to protect,
+ * so the edit that repairs it is not refused. A block that is no longer well-formed after reads as having lost its stamps, and is
+ * refused for that and, by the grammar check, for the malformation.
+ */
+export function stampViolations(prevLine: string, nextLine: string): string[] {
+  const was = splitMeta(prevLine)?.entries ?? []
+  const now = splitMeta(nextLine)?.entries ?? []
+  const valueIn = (entries: readonly MetaEntry[], key: string) => entries.find((e) => e.key === key)?.value
+  const bad: string[] = []
+  const created = valueIn(was, 'created')
+  if (created !== undefined && valueIn(now, 'created') !== created) bad.push(createdWriteOnceMessage(created))
+  const updated = valueIn(was, 'updated')
+  if (updated !== undefined && valueIn(now, 'updated') === undefined) {
+    bad.push(`metadata key "updated" may not be removed: it is ${JSON.stringify(updated)} — it moves forward with the rule version and is never deleted`)
+  }
+  return bad
+}
+
 /** `setMetaKey` or `parseMetaArg` refused: a key or value outside the grammar, a write-once key, or a line whose block is already malformed. */
 export class MetaSetError extends Error {}
 
@@ -160,7 +192,7 @@ export function setMetaKey(line: string, key: string, value: string): string {
     entries.push({ key, value })
   } else {
     if (key === 'created' && entries[at].value !== value) {
-      throw new MetaSetError(`metadata key "created" is write-once: it is ${JSON.stringify(entries[at].value)} and is not changed once present`)
+      throw new MetaSetError(createdWriteOnceMessage(entries[at].value))
     }
     entries[at] = { key, value }
   }

@@ -33,7 +33,7 @@ import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isPipelineStateValue } from '../trdd-vocabulary'
 import { TRDD_ZONES, type TrddZone } from './kinds'
 import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, introducedViolations, validateTrddCandidate } from './trdd-candidate'
-import { metaViolations, stripMeta } from './prrd-meta'
+import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
 import { NumberRecordError, readNumberRecord } from './prrd-number-record'
 
 /** A refused pillar edit — the CLIs print it as `BLOCKED <tool>: …` and exit 2. */
@@ -247,6 +247,10 @@ export function pillarPreWriteCheck(
           // an edit that repairs a bad block must not be refused for the damage it removes. Inside `if (nextId)` so a line
           // that no longer declares a rule is judged by the near-miss clause below, not as a rule with a block.
           for (const v of metaViolations(next)) violations.push(`line ${lineNo}: ${v}`)
+          // TRDD-IU6HDHQY: the stamps of the block. `set` kept `created` write-once and moved `updated`, but `edit` rewrote or deleted
+          // either and exited 0, because the checks above judge the NEW line alone and only the pair of lines shows what was lost. Here, in
+          // the gate, so every writer that reaches it (edit, set, add) is covered and none can go around it.
+          if (prevId) for (const v of stampViolations(prev ?? '', next ?? '')) violations.push(`line ${lineNo}: ${v}`)
           // Number uniqueness ACROSS BOTH TIERS, over the whole resulting file —
           // G7 and S7 cannot coexist, and a number is never reused. Shared finder
           // (the lint runs the same one), so gate and lint cannot disagree.

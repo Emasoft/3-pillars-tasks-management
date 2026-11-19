@@ -119,6 +119,15 @@ export interface LineEdit {
    * and an EMPTY `replace` REMOVES the line.
    */
   expectBlank?: boolean
+  /**
+   * DERIVED edits only (`deriveEdits`, TRDD-IU6HDHQY): this edit does not take a line of its own, it is applied AFTER the caller's edit
+   * of the SAME line, to the text that edit produced. `expect` must then occur in that text, and is checked against it, not against
+   * the file. WHY: a hook that must change a line the caller is already changing (a rule's `updated` stamp, moved when the caller
+   * raises its version) cannot be a second edit of that line — two edits of one line are refused for their order-dependent result —
+   * and cannot rewrite the caller's edit either, which would drop that edit's staleness check on the text the caller read.
+   * Only `replaceAtLines` honours it; `insertLines` refuses a folded edit.
+   */
+  fold?: boolean
 }
 
 /**
@@ -310,12 +319,25 @@ export async function replaceAtLines(
       // be built from bytes a peer has since replaced. Each one is an ordinary LineEdit and
       // goes through PASS 1-3 with the caller's: one CAS, one gate, one write.
       const derived = opts.deriveEdits ? opts.deriveEdits({ lines, edits }) : []
+      // TRDD-IU6HDHQY: a FOLDED derived edit rides the caller's edit of the same line instead of taking a line of its own (see
+      // LineEdit.fold). It is applied in PASS 2, to the text the caller's edit produced, so PASS 1 still checks only what the caller read.
+      const folded = new Map<number, LineEdit>()
+      const added: LineEdit[] = []
       for (const d of derived) {
+        if (d.fold) {
+          const target = edits.find((e) => e.line === d.line)
+          if (!target || target.expectBlank || folded.has(d.line)) {
+            throw new Error(`replaceAtLines: a folded derived edit at line ${d.line} needs exactly one caller edit of that line that does not delete it`)
+          }
+          folded.set(d.line, d)
+          continue
+        }
         if (seen.has(d.line)) {
           throw new Error(`replaceAtLines: a derived edit targets line ${d.line}, which the caller's batch already targets`)
         }
+        added.push(d)
       }
-      const batch: readonly LineEdit[] = derived.length === 0 ? edits : [...edits, ...derived]
+      const batch: readonly LineEdit[] = added.length === 0 ? edits : [...edits, ...added]
 
       // PASS 1 — validate every edit. Nothing is mutated here.
       for (const e of batch) {
@@ -399,7 +421,16 @@ export async function replaceAtLines(
         // `use cite the rule twice` — bytes the caller never asked for, silently persisted to
         // a governance document. A replacer function's return value is used verbatim, which
         // is the only correct reading of a literal `--replace` argument from argv.
-        const after = before.replace(e.expect, () => e.replace)
+        let after = before.replace(e.expect, () => e.replace)
+        // TRDD-IU6HDHQY: the folded derived edit of this line, on the text the caller's edit just produced. Same literal first-occurrence
+        // replace, so a `$` in the stamp stays literal too.
+        const fold = folded.get(e.line)
+        if (fold) {
+          if (!after.includes(fold.expect)) {
+            throw new Error(`replaceAtLines: the folded derived edit at line ${e.line} expects text the caller's edit did not leave: ${JSON.stringify(fold.expect)}`)
+          }
+          after = after.replace(fold.expect, () => fold.replace)
+        }
         nextLines.push(after)
         alignedNext.push(after)
         diffParts.push(`@@ line ${e.line} @@\n-${before}\n+${after}`)
@@ -502,6 +533,8 @@ export async function insertLines(
       const seen = new Set<number>()
       for (const d of derived) {
         if (d.expectBlank) throw new Error('insertLines: a derived edit may not use a blank comparand')
+        // TRDD-IU6HDHQY: `fold` rides a caller's edit of the same line, and insertLines has no caller edit of a line to fold onto.
+        if (d.fold) throw new Error('insertLines: a folded derived edit is only supported by replaceAtLines')
         if (seen.has(d.line)) throw new Error(`insertLines: two derived edits target line ${d.line}`)
         seen.add(d.line)
         const actual = lines[d.line - 1]

@@ -1,7 +1,8 @@
 // TRDD-4JWNJQEE, increment A: the PRRD metadata block `{key:value, key:value}` at the end of a rule's declaration line.
 // Before: a block was plain rule text, so `edit` of a block value alone at the same version was refused as a TEXT change,
 // adding or removing a block likewise, and lint did not look inside it. Now the block is parsed, linted, and cut out of
-// the text the version clause compares; the golden clause is NOT loosened.
+// the text the version clause compares; the golden clause is NOT loosened. A block that holds `created` or `updated`
+// cannot be removed (TRDD-IU6HDHQY); adding a block and removing one without stamps stay legal at the same version.
 // Runs the BUILT CLI (dist/prrdgrep.mjs, or $PRRDGREP_BIN for a mutation run) under a fake HOME.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -76,11 +77,32 @@ test('edit that adds a block to a rule without one lands at the same version', (
   assertLintClean()
 })
 
-test('edit that removes the block of a rule lands at the same version', () => {
+// TRDD-IU6HDHQY: a block that holds `created` or `updated` can no longer be removed by `edit`, whole or key by key. The stamps are the
+// rule's history (`created` is written once, `updated` is never deleted), and allowing the block to go would let a second edit write a
+// new one with a different `created`. A block with neither stamp is still plain tracking state and still goes at the same version.
+test('edit that removes a block holding NO created/updated lands at the same version, lint clean', () => {
+  const S4 = '- **S4.1** — silver four {implemented:false}'
+  const base = prrdOf(G1, `${S2}\n${S3}\n${S4}`)
+  put(base)
+  const r = prrd('edit', 'S4.1', '--expect', 'silver four {implemented:false}', '--replace', 'silver four')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(read(), base.replace(S4, '- **S4.1** — silver four'))
+  assertLintClean()
+})
+
+test('edit that removes the block of a rule holding created is refused with the write-once message, file byte-identical', () => {
   put(BASE)
   const r = editS2(`silver two ${BLOCK}`, 'silver two')
-  assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), BASE.replace(S2, '- **S2.1** — silver two'))
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /metadata key "created" is write-once/)
+  assert.equal(read(), BASE)
+})
+
+test('edit that adds a first block with created and updated to a rule that has none lands: the refusal targets removal only', () => {
+  put(BASE)
+  const add = prrd('edit', 'S3.1', '--expect', 'silver three', '--replace', 'silver three {created:2026-11-19T00:00:00+0100, updated:2026-11-19T00:00:00+0100}')
+  assert.equal(add.status, 0, add.stdout + add.stderr)
+  assert.equal(read(), BASE.replace(S3, `${S3} {created:2026-11-19T00:00:00+0100, updated:2026-11-19T00:00:00+0100}`))
   assertLintClean()
 })
 

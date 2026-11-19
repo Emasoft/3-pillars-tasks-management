@@ -159,11 +159,14 @@ A rule line may end with a metadata block that tracks the life of the rule. It i
 
 ### Changing a block
 
-- A change of the block alone, adding a block, and removing a block are not a text change. The version does not move, and `edit` needs no version bump for them. A change of the wording still needs one.
+- A change of the block alone, adding a block, and removing a block that holds neither `created` nor `updated` are not a text change. The version does not move, and `edit` needs no version bump for them. A change of the wording still needs one. A block that holds `created` or `updated` cannot be removed (see the stamps below).
 - Golden rules: any change of a golden line, its block included, needs `--user`.
 - `{{3P_BIN_DIR}}/prrdgrep set <id> <key> <value> [--no-bump] [--user]` sets one entry. It replaces the value, appends the key, or creates the block. The rule text, its id and its version do not change.
 - `set` moves `updated` to the local time of the call, unless `--no-bump` is given or the key is `updated`. A `set` whose value is already there writes nothing, stamps nothing and exits 0.
 - `created` is written once: `set` never invents it, and refuses to change one that is present.
+- `edit` keeps both stamps too: it refuses, with exit 2 and nothing written, a write that changes or removes `created`, or removes `updated`, whether one key goes or the whole block does. Adding a first block with stamps to a rule that has none stays legal.
+- WHY the whole block may not go: removing it and then adding a new one would change `created` in two edits, so `created` stays write-once only if a block that holds a stamp cannot be removed.
+- When `edit` raises a rule version and leaves that rule's `updated` as it was, the same write sets `updated` to the local time of the write. A caller that names its own `updated` keeps it, and a rule with no block or no `updated` gets no stamp from `edit`.
 - `set` uses the same lock, staleness guard and gate as `edit`. An unknown id exits 1. A refusal exits 2 and writes nothing: a golden rule without `--user`, a key outside the grammar, a bad value of a known key, an extra argument.
 
 ### Adding a rule with a block
