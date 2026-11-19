@@ -5,12 +5,12 @@ project: "3-pillars-tasks-management"
 project-id: 3-pillars-tasks-management
 canonical-source: "design/requirements/PRRD.md"
 mirrors: []
-highest-rule-number: 0
+highest-rule-number: 62
 ---
 
 # Project Requirements & Rules
 
-This PRRD holds no rules yet, so until a rule is added there are no project rules here. Create a rule
+The rules of this project are the entries of the two tier lists below; while both lists are empty there are no project rules here. Create a rule
 with `prrdgrep add silver "<text>"`; golden rules are the USER's (`prrdgrep add golden "<text>" --user`).
 
 ## 🥇 GOLDEN — set by the USER (immutable to any agent)

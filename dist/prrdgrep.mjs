@@ -910,7 +910,10 @@ function prrdSkeleton(project, canonicalSource, projectId, now = /* @__PURE__ */
     "",
     "# Project Requirements & Rules",
     "",
-    "This PRRD holds no rules yet, so until a rule is added there are no project rules here. Create a rule",
+    // WHY (TRDD-7CYLO416): this line is copied into every new PRRD and nothing rewrites it when `add` runs, so it must stay true at any rule
+    // count. The old wording ("holds no rules yet ... until a rule is added") was false from the first add on. Keep the meaning only:
+    // the rules are the entries of the tier lists below, and empty lists mean no project rules. Never state a count or a "yet" here.
+    "The rules of this project are the entries of the two tier lists below; while both lists are empty there are no project rules here. Create a rule",
     'with `prrdgrep add silver "<text>"`; golden rules are the USER\'s (`prrdgrep add golden "<text>" --user`).',
     "",
     PRRD_TIER_HEADING.golden,

@@ -128,6 +128,16 @@ test('project init creates the five folders and a zero-rule PRRD: frontmatter, G
   assert.match(r.stdout, /created\s+\S+PRRD\.md/)
 })
 
+// TRDD-7CYLO416: the intro line of the init template is copied into every new PRRD and nothing rewrites it on `add`, so it must stay
+// true at any rule count. The old wording ("holds no rules yet ... until a rule is added") became false after the first rule.
+test('a fresh init PRRD states the two tier lists as the rules and carries no sentence that is false once a rule is added', () => {
+  assert.equal(prrd(['init']).status, 0)
+  const body = fs.readFileSync(prrdPath(path.join(PROJ, 'design')), 'utf8')
+  assert.ok(body.includes('The rules of this project are the entries of the two tier lists below'), 'the count-independent intro line is missing')
+  assert.ok(!body.includes('no rules yet'), 'the template says "no rules yet"')
+  assert.ok(!body.includes('until a rule is added'), 'the template says "until a rule is added"')
+})
+
 test('project init passes lint and validate, env detects the corpus, and add silver then lands S1.1 inside SILVER', () => {
   assert.equal(prrd(['init']).status, 0)
   const dd = path.join(PROJ, 'design')
