@@ -207,6 +207,7 @@ export function countDesignDividers(body: string): number {
 
 import { SHIPPED } from './trdd-vocabulary'
 import { scopeOfDesignDir } from './pillar/kinds'
+import { atomicWriteSync } from './pillar/edit'
 import { corpusIdentity } from './corpus-identity'
 
 /** A grep-first bool field is written `true`/`false` (bare or quoted). Anything else is undefined. */
@@ -457,6 +458,19 @@ const STATE_READS_DONE = {
 }
 
 /**
+ * The text a STATE block's verdict is read from: the STATE heading and what follows it, up to the next level-1 or level-2
+ * heading line or 1200 characters, whichever comes first (TRDD-YTMZIMXM box 15). WHY the heading cut: a fixed 1200-character window
+ * ran into the next `##` section, so a finished phrase in a later section made a not-done STATE block read as finished.
+ * Sub-headings (`###`, `####`) stay inside the block, and `#tag` lines without a space are not headings; a `# ` comment line
+ * inside a fenced block still ends the window (known limit, tested).
+ */
+function stateBlock(body: string): string {
+  const block = body.match(/##\s*⏵?\s*STATE[\s\S]{0,1200}/i)?.[0] ?? ''
+  const nextHeading = block.search(/\n#{1,2}(\s|$)/)
+  return nextHeading === -1 ? block : block.slice(0, nextHeading)
+}
+
+/**
  * Read every TRDD in every zone, through the store, REDUCING each file as it is read.
  *
  * WHY THE REDUCTION IS THE POINT (TRDD-BQC8NQSW). This used to return a `Card[]` whose
@@ -510,9 +524,7 @@ export function loadCorpus(designDir: string): { cards: Card[]; unparsed: string
         title: String(parsed.title ?? '').trim(),
         fm: parsed.frontmatter ?? {},
         ...(parsed.parseError ? { parseError: parsed.parseError } : {}),
-        stateReadsDone: STATE_READS_DONE.test(
-          body.match(/##\s*⏵?\s*STATE[\s\S]{0,1200}/i)?.[0] ?? '',
-        ),
+        stateReadsDone: STATE_READS_DONE.test(stateBlock(body)),
         h1: body.match(/^#\s+(.+)$/m)?.[1] ?? '',
         bodyStateClaim: findBodyStateClaim(body),
         boxes: countAcceptanceBoxes(body),
@@ -2437,7 +2449,11 @@ export function fixCorpus(
           ? text.replace(/^updated:.*$/m, `updated: ${stamp}`)
           : text.replace(/^(created:.*)$/m, `$1\nupdated: ${stamp}`)
       }
-      if (!opts.dryRun) fs.writeFileSync(c.filePath, text, 'utf8')
+      // WHY (TRDD-YTMZIMXM box 14): a plain writeFileSync truncates the card before it writes, so a crash mid-write leaves
+      // a truncated governance card. atomicWriteSync writes a temp file and renames it over the card.
+      // WHY the realpath (TRDD-YTMZIMXM box 14): rename() over a symlink replaces the link with a regular file, while
+      // writeFileSync followed it into the target. Resolving first keeps a symlinked card a symlink.
+      if (!opts.dryRun) atomicWriteSync(fs.realpathSync(c.filePath), text)
       results.push({ filePath: c.filePath, id: c.id, changes, bumped: semantic })
     }
   }

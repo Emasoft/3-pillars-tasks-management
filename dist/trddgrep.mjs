@@ -5003,17 +5003,24 @@ function parseOrRefuse(path20, raw) {
   return parsed;
 }
 async function keepBackup(path20, raw) {
-  const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "").replace("T", "_").slice(0, 15);
+  const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "").replace("T", "_").slice(0, 17);
   const backup = `${path20}.aim-bak-${stamp}-${process.pid}-${String(++_atomicWriteCounter).padStart(6, "0")}`;
   try {
     const tmp = `${backup}.tmp`;
     await fsyncWrite(tmp, raw);
     await rename(tmp, backup);
     const dir = dirname(path20), prefix = `${basename(path20)}.aim-bak-`;
-    const mine = (await readdir(dir)).filter((f) => f.startsWith(prefix)).sort();
-    for (const old of mine.slice(0, Math.max(0, mine.length - BACKUP_KEEP))) {
+    const aged = [];
+    for (const file of (await readdir(dir)).filter((f) => f.startsWith(prefix))) {
       try {
-        await unlink(join(dir, old));
+        aged.push({ file, stamp: file.slice(prefix.length).replace(/-\d+-\d+(\.tmp)?$/, ""), mtimeMs: (await stat(join(dir, file))).mtimeMs });
+      } catch {
+      }
+    }
+    aged.sort((a, b) => (a.stamp < b.stamp ? -1 : a.stamp > b.stamp ? 1 : a.mtimeMs - b.mtimeMs) || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+    for (const { file } of aged.slice(0, Math.max(0, aged.length - BACKUP_KEEP))) {
+      try {
+        await unlink(join(dir, file));
       } catch {
       }
     }
@@ -6812,6 +6819,11 @@ function offFormatDatetime(v) {
   const noTimeOfDay = v.getUTCHours() === 0 && v.getUTCMinutes() === 0 && v.getUTCSeconds() === 0 && v.getUTCMilliseconds() === 0;
   return noTimeOfDay ? null : v;
 }
+function stateBlock(body) {
+  const block = body.match(/##\s*⏵?\s*STATE[\s\S]{0,1200}/i)?.[0] ?? "";
+  const nextHeading = block.search(/\n#{1,2}(\s|$)/);
+  return nextHeading === -1 ? block : block.slice(0, nextHeading);
+}
 function loadCorpus(designDir2) {
   const cards2 = [];
   const unparsed = [];
@@ -6832,9 +6844,7 @@ function loadCorpus(designDir2) {
         title: String(parsed.title ?? "").trim(),
         fm: parsed.frontmatter ?? {},
         ...parsed.parseError ? { parseError: parsed.parseError } : {},
-        stateReadsDone: STATE_READS_DONE.test(
-          body.match(/##\s*⏵?\s*STATE[\s\S]{0,1200}/i)?.[0] ?? ""
-        ),
+        stateReadsDone: STATE_READS_DONE.test(stateBlock(body)),
         h1: body.match(/^#\s+(.+)$/m)?.[1] ?? "",
         bodyStateClaim: findBodyStateClaim(body),
         boxes: countAcceptanceBoxes(body),
@@ -7839,7 +7849,7 @@ derived-kind: ${kind}`);
         text = /^updated:/m.test(text) ? text.replace(/^updated:.*$/m, `updated: ${stamp}`) : text.replace(/^(created:.*)$/m, `$1
 updated: ${stamp}`);
       }
-      if (!opts.dryRun) fs4.writeFileSync(c.filePath, text, "utf8");
+      if (!opts.dryRun) atomicWriteSync(fs4.realpathSync(c.filePath), text);
       results.push({ filePath: c.filePath, id: c.id, changes, bumped: semantic });
     }
   }
@@ -7854,6 +7864,7 @@ var init_trdd_doctor = __esm({
     init_trdd_vocabulary();
     init_trdd_vocabulary();
     init_kinds();
+    init_edit();
     init_corpus_identity();
     TERMINAL_DONE3 = [...TERMINAL_DONE];
     SEVERITIES = ["warn", "error"];
@@ -9195,7 +9206,8 @@ var index_open_exports = {};
 __export(index_open_exports, {
   cardsFromIndex: () => cardsFromIndex,
   danglingTrddRefs: () => danglingTrddRefs,
-  loadTrddGraphViaIndex: () => loadTrddGraphViaIndex
+  loadTrddGraphViaIndex: () => loadTrddGraphViaIndex,
+  runThenClose: () => runThenClose
 });
 function cardsFromIndex(db, kindName = TRDD_KIND.name) {
   const rows = db.prepare(
@@ -9234,23 +9246,35 @@ function cardsFromIndex(db, kindName = TRDD_KIND.name) {
     blockerRefs: refsByPath.get(r.path) ?? []
   }));
 }
+function runThenClose(db, body) {
+  let result;
+  try {
+    result = body();
+  } catch (err) {
+    try {
+      db.close();
+    } catch (closeErr) {
+      process.stderr.write(`index close failed after an earlier error: ${String(closeErr)}
+`);
+    }
+    throw err;
+  }
+  db.close();
+  return result;
+}
 function loadTrddGraphViaIndex(file, designDir2) {
   const db = openIndex(file);
-  try {
+  return runThenClose(db, () => {
     syncIndex(db, designDir2, TRDD_KIND);
     return cardsFromIndex(db, TRDD_KIND.name);
-  } finally {
-    db.close();
-  }
+  });
 }
 function danglingTrddRefs(file, designDir2) {
   const db = openIndex(file);
-  try {
+  return runThenClose(db, () => {
     syncIndex(db, designDir2, TRDD_KIND);
     return danglingRefs(db, TRDD_KIND.name);
-  } finally {
-    db.close();
-  }
+  });
 }
 var ZONE_RANK_SQL;
 var init_index_open = __esm({

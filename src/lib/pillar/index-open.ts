@@ -118,6 +118,30 @@ export function cardsFromIndex(
 }
 
 /**
+ * Runs `body` against `db`, then closes `db` (TRDD-YTMZIMXM box 5).
+ *
+ * WHY NOT `try { ... } finally { db.close() }`: when the body threw, a close() that also throws REPLACES the body's
+ * error, so the caller reports the close failure and never the fault that stopped the query. So on the error path the
+ * close error is written to stderr and the body's error is rethrown. When the body succeeded, a close() error still
+ * propagates: a database that will not close is a fault, not a footnote.
+ */
+export function runThenClose<T>(db: { close(): void }, body: () => T): T {
+  let result: T
+  try {
+    result = body()
+  } catch (err) {
+    try {
+      db.close()
+    } catch (closeErr) {
+      process.stderr.write(`index close failed after an earlier error: ${String(closeErr)}\n`)
+    }
+    throw err
+  }
+  db.close()
+  return result
+}
+
+/**
  * Open (migrating and self-healing as needed), bring the index in line with the
  * corpus, and hand back the graph.
  *
@@ -134,12 +158,10 @@ export function cardsFromIndex(
  */
 export function loadTrddGraphViaIndex(file: string, designDir: string): GraphCard[] {
   const db = openIndex(file)
-  try {
+  return runThenClose(db, () => {
     syncIndex(db, designDir, TRDD_KIND)
     return cardsFromIndex(db, TRDD_KIND.name)
-  } finally {
-    db.close()
-  }
+  })
 }
 
 /**
@@ -165,10 +187,8 @@ export function loadTrddGraphViaIndex(file: string, designDir: string): GraphCar
  */
 export function danglingTrddRefs(file: string, designDir: string): DanglingRef[] {
   const db = openIndex(file)
-  try {
+  return runThenClose(db, () => {
     syncIndex(db, designDir, TRDD_KIND)
     return danglingRefs(db, TRDD_KIND.name)
-  } finally {
-    db.close()
-  }
+  })
 }

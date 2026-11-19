@@ -304,21 +304,29 @@ function parseOrRefuse(path: string, raw: string): Record<string, unknown> {
  *  because it is the artifact recovery depends on. The counter disambiguates two backups taken by
  *  the same pid within the same second, which would otherwise overwrite each other. */
 async function keepBackup(path: string, raw: string): Promise<string | null> {
-  const stamp = new Date().toISOString().replace(/[:.]/g, '').replace('T', '_').slice(0, 15)
-  // ZERO-PADDED, because the prune below sorts these names LEXICOGRAPHICALLY to decide what to keep.
-  // The stamp is second-precision, so a burst inside one second is ordered by the counter alone —
-  // and unpadded, "10" sorts before "2". The retained set then stops being "the newest BACKUP_KEEP":
-  // at 21 backups it keeps 2-9 and 20-21 while deleting 10-19, i.e. it discards the MIDDLE and keeps
-  // the oldest. Padding is what makes "we keep the most recent N" true rather than approximately true.
+  // SECOND precision (TRDD-YTMZIMXM box 16). slice(0, 15) kept only "YYYY-MM-DD_HHMM", so ten or more backups in one
+  // minute shared a stamp and were ordered by the counter alone. slice(0, 17) keeps HHMMSS; the stamp has no colon.
+  const stamp = new Date().toISOString().replace(/[:.]/g, '').replace('T', '_').slice(0, 17)
+  // Zero-padded so a directory listing shows one process's backups in write order. Pruning does NOT rely on the name.
   const backup = `${path}.aim-bak-${stamp}-${process.pid}-${String(++_atomicWriteCounter).padStart(6, '0')}`
   try {
     const tmp = `${backup}.tmp`
     await fsyncWrite(tmp, raw)
     await rename(tmp, backup)
+    // Prune to the newest BACKUP_KEEP. Order: the stamp first (chronological across seconds, and it survives a copy or
+    // restore that resets mtimes); then mtime, which can order only the backups that share one second (two processes
+    // in the same second, where the name's unpadded pid sorts "10" before "9"); then the name as a last tie-break.
     const dir = dirname(path), prefix = `${basename(path)}.aim-bak-`
-    const mine = (await readdir(dir)).filter(f => f.startsWith(prefix)).sort()
-    for (const old of mine.slice(0, Math.max(0, mine.length - BACKUP_KEEP))) {
-      try { await unlink(join(dir, old)) } catch { /* raced with another pruner */ }
+    const aged: Array<{ file: string; stamp: string; mtimeMs: number }> = []
+    for (const file of (await readdir(dir)).filter(f => f.startsWith(prefix))) {
+      try {
+        aged.push({ file, stamp: file.slice(prefix.length).replace(/-\d+-\d+(\.tmp)?$/, ''), mtimeMs: (await stat(join(dir, file))).mtimeMs })
+      } catch { /* raced with another pruner */ }
+    }
+    aged.sort((a, b) =>
+      (a.stamp < b.stamp ? -1 : a.stamp > b.stamp ? 1 : a.mtimeMs - b.mtimeMs) || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0))
+    for (const { file } of aged.slice(0, Math.max(0, aged.length - BACKUP_KEEP))) {
+      try { await unlink(join(dir, file)) } catch { /* raced with another pruner */ }
     }
     return backup
   } catch {

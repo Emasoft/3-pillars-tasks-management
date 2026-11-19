@@ -4059,6 +4059,7 @@ init_trdd_graph();
 init_trdd_vocabulary();
 init_trdd_vocabulary();
 init_kinds();
+init_edit();
 init_corpus_identity();
 var TERMINAL_DONE3 = [...TERMINAL_DONE];
 var REQUIRED_DATE_FIELDS = ["created", "updated"];
