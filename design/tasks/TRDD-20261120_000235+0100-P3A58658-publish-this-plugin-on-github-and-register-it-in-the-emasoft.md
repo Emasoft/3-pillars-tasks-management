@@ -4,7 +4,7 @@ title: Publish this plugin on GitHub and register it in the emasoft-plugins mark
 column: dev
 status: tasked
 created: 2026-11-20T00:02:35+0100
-updated: 2026-11-20T00:05:24+0100
+updated: 2026-11-20T00:36:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -40,3 +40,8 @@ The CPV agent (claude-plugins-validation:cpv-agent) sets up the canonical publis
 ## Secrets scan
 
 2026-11-20 — USER order (verbatim): "use the janitor /janitor-secrets-shield-scan skill. but you need to ask the janitor plugin claude via sendmessage to update the janitor plugin to enable it. ask it to do it. it should also able to add the scan as a pre-commit hook directly." Asked the ai-maestro-janitor session the same day. Its answer: the skill is on the janitor's main branch (a221ceb1) but in no release (installed 3.9.8 lacks it; the next release waits on its own bandit sweep); it does not scan git history (janitor TRDD-6WGL35TE) and has no chained pre-commit install mode (janitor TRDD-NYKNE7MY); both janitor cards carry the USER quote. It will message this session when they ship. Until then the history gate of this card is trufflehog in git mode (trufflehog git file://. --results=verified,unverified,unknown --fail, the janitor's own pre-push scanner), run in CPV phase 1; the janitor skill and its hook are added when released.
+2026-11-20 (main session): D5 checked. The values of AGENTROUTER_API_KEY (length 51) and BAI_API_KEY (length 35) were read from the session environment and searched as fixed strings, passed through a file descriptor and never printed, in `git log -p --all --reflog` and in `git log -p main`: 0 lines each. Neither key has entered tracked history; the files that hold them are outside the repository or gitignored.
+
+## USER decisions
+
+2026-11-20, USER answer to D1 (digit-first plugin and command names refused by CPV), verbatim: "Fix CPV first (Recommended)" — the option read: the CPV agent fixes the rule in Emasoft/claude-plugins-validation (allow a leading digit, as Claude Code does), releases CPV, then publishes this plugin under its current name; it also settles the userConfig multiple false positive (D2). D3 (dist next to src), D4 (full history or fresh root commit) and D6 (MARKETPLACE_PAT) were asked in the same prompt and got no answer; nothing is pushed until D4 is answered.
