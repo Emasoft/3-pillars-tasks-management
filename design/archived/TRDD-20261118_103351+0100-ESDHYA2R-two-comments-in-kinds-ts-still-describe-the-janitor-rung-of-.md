@@ -1,10 +1,10 @@
 ---
 trdd-id: ESDHYA2R
 title: Two comments in kinds.ts still describe the janitor rung of the user design root
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T10:33:51+0100
-updated: 2026-11-19T22:16:53+0100
+updated: 2026-11-19T22:22:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T10:33:51+0100
+implementation-commits: [3f7001c, 8d94b8b, bd4d9da]
 ---
 
 # Two comments in kinds.ts still describe the janitor rung of the user design root
@@ -29,12 +30,15 @@ Read both places, correct the comments, rebuild the bundles if a comment is insi
 
 ## Acceptance
 
-- [ ] No comment under `src/` describes the janitor folder as a USER root.
+- [x] No comment under `src/` describes the janitor folder as a USER root.
 
 ## Approval log
 
 - 2026-11-18T10:33:51+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T21:52:25+0100 — column → dev by main-agent@3-pillars-tasks-management. comment fix in src/lib/pillar/kinds.ts dispatched to a fast-worker at high effort, batched with TRDD-TRJTU8O6 and TRDD-FGWU5EUR so one build covers them
+- 2026-11-19T22:22:06+0100 — column → testing by main-agent@3-pillars-tasks-management. grep over src finds 25 janitor mentions; none calls the janitor folder a USER root (trdd-store.ts:568 and gray-matter-nocache.ts:155 name it as a measured corpus, trdd-doctor.ts:661 is the refused-folder message of MMWHLVN5)
+- 2026-11-19T22:22:06+0100 — column → ai_review by main-agent@3-pillars-tasks-management. the three commits read back whole: kinds.ts keeps the userRoots line, task.ts and prrd-init.ts comments no longer name the retired folder as a USER root
+- 2026-11-19T22:22:07+0100 — COMPLETE by main-agent@3-pillars-tasks-management. acceptance box 1 met; corrections for the false testing and ai_review reasons of TRJTU8O6 and FGWU5EUR stay recorded on this card.
 
 ## Corrections
 
