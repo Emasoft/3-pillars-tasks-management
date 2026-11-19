@@ -1,10 +1,10 @@
 ---
 trdd-id: I9WKZKLN
 title: trddgrep next lists a duplicate id once per copy while its blocker check uses only the last copy
-column: todo
+column: dev
 status: tasked
 created: 2026-11-19T20:06:38+0100
-updated: 2026-11-19T20:13:09+0100
+updated: 2026-11-19T20:37:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -32,3 +32,11 @@ Make `next` (and `blocked`, if it has the same split) show one row per id, built
 
 - 2026-11-19T20:06:38+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T20:13:09+0100 — column → todo by main-agent@3-pillars-tasks-management. prerequisite of K60 (TRDD-XA6YE7IY), per design/specs/kanbangrep/cross-corpus.md section 3
+- 2026-11-19T20:37:06+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. split measured on the card (QWPRF6EA research Q2); plan in ## Plan; dispatched to fast-worker haiku high in a worktree
+- 2026-11-19T20:37:09+0100 — column → plan by main-agent@3-pillars-tasks-management. split measured on the card (QWPRF6EA research Q2); plan in ## Plan; dispatched to fast-worker haiku high in a worktree
+- 2026-11-19T20:37:13+0100 — column → dispatch by main-agent@3-pillars-tasks-management. split measured on the card (QWPRF6EA research Q2); plan in ## Plan; dispatched to fast-worker haiku high in a worktree
+- 2026-11-19T20:37:16+0100 — column → dev by main-agent@3-pillars-tasks-management. split measured on the card (QWPRF6EA research Q2); plan in ## Plan; dispatched to fast-worker haiku high in a worktree
+
+## Plan (2026-11-19)
+
+Main agent ~21:05: worker (haiku high) in worktree .claude/worktrees/w-I9WKZKLN on branch wt/I9WKZKLN. 1. New test file tests/next-duplicate-id.test.mjs: a tasks/archived pair and a same-zone pair of one id; next shows at most one row for the id, from the copy show prints; run first against the unbuilt dist (must fail); 2. in src/lib/trdd-doctor.ts readyQueueFrom keeps one entry per id, the last in walk order, the same copy isDone and the id lookup use; 3. check whether trddgrep blocked has the same split and report it (no edit of trddgrep.mjs: another worker owns it); 4. build, re-run the test file alone.

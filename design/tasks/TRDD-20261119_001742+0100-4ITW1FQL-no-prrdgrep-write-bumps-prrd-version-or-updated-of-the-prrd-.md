@@ -4,7 +4,7 @@ title: no prrdgrep write bumps prrd-version or updated of the PRRD though the re
 column: dev
 status: tasked
 created: 2026-11-19T00:17:42+0100
-updated: 2026-11-19T20:03:25+0100
+updated: 2026-11-19T20:37:20+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -42,6 +42,7 @@ Not verified: whether A or B covers non-edit writes (set, add, delete, letter fl
 Correction (review of the same day): line 40 of R/rules/references/prrd-design-rules-full.md states the invariant (prrd-version bumped on EVERY edit) and names no actor. The actor is named only in the section 0 table, row 355 (section 0 starts at line 351): Edit first. Bump prrd-version. Update updated. By hand. The card cites line 344; the editor-bump text is at 355 in the current file. Source grep: the literal prrd-version appears only at R/src/lib/pillar/prrd-init.ts:118 across R/src/lib/pillar/*.ts. Measured only for add and edit on the HEAD build; set, delete and letter flip were not tried. Design question, not a finding: does the line 40 invariant hold by the tool on each write, or is it the editor by hand per row 355?
 Measured on the scratch PRRD (HEAD build, prrd-version 0.2 after the manual bump, updated stamped at init 2026-11-19T19:52:02+0100): set S1.2 updated (rule-level) leaves both file fields unchanged; letter flip S1.2 to G1.2 via edit --user leaves both unchanged; removal of S3.1 via edit --replace empty --allow-empty-replace leaves both unchanged; add S4.1 leaves both unchanged. So add, edit, set, flip and removal do not move the file-level fields. Reference context: line 40 (prrd-version 1.42 example, bumped on EVERY edit) and line 355 (Edit first. Bump prrd-version) both sit inside a markdown example block that opens at line 38 and at line 350, and both already carry the annotation no prrdgrep write bumps either today (TRDD-4ITW1FQL). So reference and code agree on today's behaviour; the open question is only the actor. The section 0 heading at line 51 is the real section; the line 351 copy is inside the template.
 Superseded in part by the paragraph above: the line 355 actor text and the line 40 text both sit inside markdown example blocks (lines 38 and 350-358), so the reference names no normative actor. The paragraph calling line 355 the editor assignment is withdrawn for that reason.
+Main agent ~21:05: re-dispatched now that CCBU7HOP is committed (458078b). Worker (haiku high) in worktree .claude/worktrees/w-4ITW1FQL on branch wt/4ITW1FQL builds the ## Decision exactly; tests first, failing against the unbuilt dist.
 
 ## Decision (main agent, 2026-11-19)
 
