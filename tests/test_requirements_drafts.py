@@ -391,12 +391,25 @@ def test_drafts_folder_matches_logic_ts() -> None:
     assert in_mod.group(1) == in_script.group(1) == DRAFTS_FOLDER
 
 
-def test_search_skill_script_path_exists_and_is_executable() -> None:
-    """The path the search skill runs resolves to drafts.py, which is executable."""
+def test_drafts_skills_grant_and_run_only_the_shipped_script() -> None:
+    """Both drafts skills run and grant only ${CLAUDE_PLUGIN_ROOT}/skills/mods-requirements-drafts-list/scripts/drafts.py, which is executable; no bare Bash grant (TRDD-5K39BFLR)."""
     root = Path(__file__).resolve().parent.parent
-    script = root / "skills/mods-requirements-drafts-search/../mods-requirements-drafts-list/scripts/drafts.py"
-    assert script.is_file()
-    assert os.access(script, os.X_OK)
+    base = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/mods-requirements-drafts-list/scripts/drafts.py"'
+    expected = {"list": {f"{base} list", f"{base} list *"}, "search": {f"{base} search *"}}
+    for skill, verb in (("mods-requirements-drafts-list", "list"), ("mods-requirements-drafts-search", "search")):
+        text = (root / f"skills/{skill}/SKILL.md").read_text(encoding="utf-8")
+        grant = re.search(r"^allowed-tools: (.+)$", text, re.MULTILINE)
+        assert grant is not None, skill
+        rules = re.findall(r"Bash\(([^)]*)\)", grant.group(1))
+        # A bare `Bash` grant lets the model run any command while the skill is active, so every
+        # entry must be a scoped Bash(...) rule naming the one script this skill runs.
+        assert rules and re.sub(r"Bash\([^)]*\)", "", grant.group(1)).strip(" ,") == "", skill
+        # An exact set: a prefix match would accept list-evil or searchfoo.
+        assert set(rules) == expected[verb], (skill, rules)
+        paths = set(re.findall(r'\$\{CLAUDE_PLUGIN_ROOT\}/([^"\s`]+)', text))
+        assert paths == {"skills/mods-requirements-drafts-list/scripts/drafts.py"}, (skill, paths)
+        script = root / "skills/mods-requirements-drafts-list/scripts/drafts.py"
+        assert script.is_file() and os.access(script, os.X_OK)
 
 
 def test_every_button_in_the_mod_is_bracketed() -> None:
