@@ -1,10 +1,10 @@
 ---
 trdd-id: DO90L9NE
 title: Choose the YAML parser by differential against js-yaml
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-11-09T23:15:05+0100
-updated: 2026-11-19T19:41:48+0100
+updated: 2026-11-19T19:56:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -46,6 +46,8 @@ Order (plan section 10): after K94.
 - 2026-11-19T19:37:20+0100 — column → testing by main-agent@3-pillars-tasks-management. dispatched worker: five steps recorded, box 1 ticked, no rerun; lock provenance open on card
 - 2026-11-19T19:39:37+0100 — column → dev by main-agent@3-pillars-tasks-management. returned to dev: lock provenance and k01 state await main-agent ruling; box 1 remains ticked
 - 2026-11-19T19:41:48+0100 — column → testing by main-agent@3-pillars-tasks-management. box 1 met; decision recorded; lock provenance is a note for the main agent, not a blocker
+- 2026-11-19T19:52:05+0100 — column → ai_review by main-agent@3-pillars-tasks-management. main ruled on lock provenance; box 1 met by the stage 1-3 reports
+- 2026-11-19T19:56:08+0100 — COMPLETE by main-agent@3-pillars-tasks-management. rule C6 applied, winner recorded on the card and in the crate design doc (d88d77d); eht OUUP1GD8 complete.
 
 ## Mode 4 of the oracle (2026-11-18)
 
@@ -81,3 +83,4 @@ Checked by fast-worker (read-only, no build, no probe rerun, no git writes). Sta
 State of scripts_dev/k01-yaml recorded at coordinator request; read-only, nothing changed there. Top level: workspace Cargo.toml 20:18 (members fm, probe-saphyr, probe-yamlrust2, probe-subset); Cargo.lock 20:18; CONTRACT.md 20:22; s2-extra-gen.mjs 20:21; s2-shape-count.mjs 20:20; mutations/ dir 20:21 (gen.mjs 20:18, manifest.jsonl 20:18, expected.jsonl 20:19, counts.json 20:19, cases/, superseded-run1/, scratch-a/ and scratch-b/); fm/ sources 19:56 to 20:02; probe-saphyr Cargo.toml 19:54, src/main.rs 19:59; probe-yamlrust2 Cargo.toml and src/main.rs 20:12; probe-subset Cargo.toml 20:18, src/main.rs 20:22; scratch/ 181 entries, newest 20:31; target/release binaries: probe-saphyr 20:22, probe-subset 20:22, probe-subset-r0 20:19, probe-subset-r1 20:21, probe-yamlrust2 20:14. Build: NOT run in this turn, so it is not known from this turn whether the tree builds now; a rebuild could overwrite binaries that the stage reports hashed. Last build evidence: Stage 2 report (20261118_202314) lines 36-37, and Stage 3 hashes of the binaries (unchanged across its run). Nothing in scripts_dev/k01-yaml was written or deleted in this turn.
 Corrections to the earlier Results line, from the reviewer: (1) the card cites Cargo.lock 06437eb1 only, in the Stage 1 result section; Cargo.toml e29c0f77 is in the Stage 1 report, not on this card. (2) The Stage 3 mutation hashes (gen.mjs 25283fa7, manifest.jsonl 5b5b169e, expected.jsonl af4d21de) match the full hashes in the Stage 3 report (line 53). (3) The fixture count 5677 is 5676 data lines plus 1 error line; the Mode 4 section above explains why 4710 (plan count of 2026-11-05) differs from 5677 (2026-11-18). (4) probe-saphyr binary 20:22 is later than the lock 20:18 (current cfce5ad8); consistent with the current lock, not proven by a rebuild. The Stage 2 statement that the lock change only adds 4 packages was not diffed.
 Correction to correction (2) above: it overstated. Stage 3 report line 53 carries only the prefixes 5b5b169e (manifest.jsonl) and af4d21de (expected.jsonl); gen.mjs 25283fa7 is on this card (Mutation set section), not in the Stage 3 report. No full-hash comparison was made, so the three hashes are matched by prefix only. Binary: probe-saphyr on disk is dated 20:22; Stage 3 report line 66 says it was rebuilt in stage 2 with the workspace. No binary hash is recorded in the stage reports (prefix e2c23ac48af32c0c of the disk file matches nothing), so the binary is not compared by hash. Lock diff (06437eb1 to cfce5ad8) not done; the stage 2 claim of 4 added packages is unverified. Return to testing: the earlier return to dev was my own choice; the card is in testing again because box 1 is met. The lock provenance question is for the main agent.
+Main agent ruling ~20:10 on lock provenance: accepted. Cargo.lock pins saphyr-parser 0.3.3 and yaml-rust2 0.13.0, the measured versions, with the saphyr pin exact (=0.3.3); the measured binary (20:22) postdates the lock (20:18). Packages added to the lock cannot change an exactly pinned crate's version. The kanbangrep crate re-runs the differential against the K94 oracle when it is built, so the choice is re-proven there. Decision stands: saphyr-parser 0.3.3 plus our resolvers and duplicate-key check.
