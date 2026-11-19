@@ -1,10 +1,10 @@
 ---
 trdd-id: 9T9I8K65
 title: prrdgrep show refuses a rule number given without its version
-column: backburner
-status: tasked
+column: superseded
+status: archived
 created: 2026-11-19T14:01:29+0100
-updated: 2026-11-19T14:01:29+0100
+updated: 2026-11-19T19:06:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T14:01:29+0100
+superseded-by: [YDII4J54]
 ---
 
 # prrdgrep show refuses a rule number given without its version
@@ -36,3 +37,4 @@ Make show, and every other verb that takes a rule id, resolve a number with no v
 ## Approval log
 
 - 2026-11-19T14:01:29+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T19:06:58+0100 — SUPERSEDED by main-agent@3-pillars-tasks-management. duplicate of TRDD-YDII4J54, which now carries its acceptance.

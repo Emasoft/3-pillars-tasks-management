@@ -4,7 +4,7 @@ title: prrdgrep show does not accept a rule number without its version as the PR
 column: todo
 status: tasked
 created: 2026-11-19T00:17:41+0100
-updated: 2026-11-19T00:17:41+0100
+updated: 2026-11-19T19:06:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,7 +27,15 @@ Measured on a scratch corpus made by `prrdgrep init` in the session scratchpad, 
 Resolve a bare number to the rule with that number (any version), or change the rule with the USER word; pin with a test.
 ## Acceptance
 - [ ] `show <number>` finds the rule, or the rule no longer requires it.
+- [ ] show G58, show 58 and show S58 print the current version of rule 58 (carried from TRDD-9T9I8K65).
+- [ ] A number with no version that names no rule still exits 1 with the not-found message.
+- [ ] Every other prrdgrep verb that takes a rule id (edit, set, show --json) accepts the same form, or this card lists the verbs that do not and why.
+- [ ] One test per case, each failing on the code before the fix.
 
 ## Approval log
 
 - 2026-11-19T00:17:41+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Design (2026-11-19)
+
+Main-agent ruling: fix the tool, keep the rule text (rules/prrd-design-rules.md requires the bare number, and a citation with no version means the rule as it reads now). A bare number resolves to the one rule with that number whatever its letter and version; a write verb given a bare number still checks --expect against the current line, so the bare form adds no staleness risk. Duplicate card TRDD-9T9I8K65 is superseded by this one.
