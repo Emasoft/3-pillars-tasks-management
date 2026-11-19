@@ -1,6 +1,6 @@
 // TRDD-GPKCJ7PG: the SessionStart rule installer (scripts/install-rules.mjs, launched by scripts/install-rules.sh), against
 // the contract of migration plan section 4. WHY each test: a wrong write here overwrites a USER edit in ~/.claude/rules
-// or starts a rewrite war with the 3.8.x janitor, so every decision branch is pinned. Every test runs in temp HOME,
+// or overwrites a same-named file that carries no 3-pillars marker, so every decision branch is pinned. Every test runs in temp HOME,
 // DATA and plugin-root dirs (never the real home), and every child process has a timeout so a hang cannot stall the suite.
 // THREEP_INSTALLER / THREEP_LAUNCHER may point at other copies (used to see each assertion fail on a neutered copy).
 import { test } from "node:test"
@@ -36,9 +36,9 @@ function mkRoot({ version = "0.1.0" } = {}) {
   return root
 }
 
-// The config dir always carries what the installer's presence gate and self check demand before it writes a rule: a
-// USER-scope entry of THIS plugin whose installPath is the test plugin root (one per root in `roots`) and a settings.json
-// whose enabledPlugins sets that key to true. Entries that bring their own key of this plugin replace the default one.
+// The config dir fixture holds a USER-scope entry of THIS plugin whose installPath is the test plugin root (one per root in `roots`),
+// and a settings.json whose enabledPlugins sets that key to true. The installer reads neither file; its config dir is CLAUDE_CONFIG_DIR, else ~/.claude.
+// Entries that bring their own key of this plugin replace the default one.
 const SELF_KEY = "3-pillars-tasks-management@test-market"
 const selfUser = (...roots) => ({ [SELF_KEY]: roots.map((r) => ({ scope: "user", version: "0.1.0", installPath: r })) })
 function writeCfg(cfg, entries, roots) {
@@ -80,7 +80,7 @@ function snapshot(...dirs) {
 
 const rulesDir = (home) => path.join(home, ".claude", "rules")
 const baks = (dir) => fs.readdirSync(dir).filter((f) => f.includes(".bak"))
-// A HOME whose installed_plugins.json lists no janitor, so the janitor gate is open.
+// A HOME whose config dir lists no janitor entry: installed_plugins.json holds only this plugin. The installer does not read that file.
 function mkHome(root) { const home = tmp("home"); setJanitor(home, {}, root); return home }
 function setup(opts) { const root = mkRoot(opts); const home = mkHome(root); const data = path.join(home, ".claude", "plugins", "data", "3p-test"); return { root, home, data } }
 
@@ -230,8 +230,8 @@ test("none of the three user-owned rule files is shipped anywhere under rules/",
   assert.deepEqual(shipped.filter((n) => userOwned.includes(n)), [], "a user-owned rule file is shipped under rules/")
 })
 
-// Both runs below are SELF copies, i.e. two DATA dirs of one user-scope install. A real --plugin-dir checkout is never self now,
-// and writes no rules.
+// Both runs below install the same plugin root into two DATA dirs (a dev and a marketplace stand-in). The test asserts that the two
+// installs stop writing after their first sessions, so neither rewrites the other.
 test("alternating dev and marketplace installs (two DATA dirs, same version) stop writing after their first sessions", () => {
   const root = mkRoot()
   const home = mkHome(root)
