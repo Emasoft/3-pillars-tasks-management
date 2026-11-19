@@ -1,0 +1,52 @@
+---
+trdd-id: 8JXC8AJL
+title: a mod assigns the next TRDD to the main agent or a subagent with a default model and effort per column
+column: todo
+status: tasked
+created: 2026-11-19T12:16:22+0100
+updated: 2026-11-19T12:16:22+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: feature
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-19T12:16:22+0100
+---
+
+# a mod assigns the next TRDD to the main agent or a subagent with a default model and effort per column
+
+## USER order (2026-11-19, 12:12 local, verbatim; typed into a worker's transcript view and recovered from it)
+- 1 mod that enforce the kanban assign of the next TRDDs to the main agent or the subagents (if no external system of identification and approval is present and interfaced, otherwise it will follow first the MANAGER role and CHIEF-OF-STAFF role agents instructions). For the normal case where only subagents are used, assign to each column a default model and effort. I don't remember the full list of columns for the kanban progress of the TRDDs, but assign the default to the columns following approximately this schema:
+
+ - ELABORATE REQUIREMENTS of TODOs columns --> you (main claude agent, xhigh effort)
+ - READ/WRITE TRDDs and SPECS --> you  (main claude agent)
+ - RESEARCH/MEASURE/VERIFY related columns --> haiku subagent medium effort
+ - PLANNING/DESIGN/ORCHESTRATE related columns --> you  (main claude agent, high effort)
+ - IMPLEMENTATION / CODE WRITING related columns -->  haiku subagent high effort
+ - TESTING related columns --> haiku subagent medium effort
+ - TESTS RESULTS/EVAL/DEBUGGING related columns --> opus subagent high effort
+ - REVIEWING related columns --> you  (main claude agent, xhigh effort)
+ - SECURITY related columns --> you  (main claude agent, max effort)
+ - BUILD/PUBLISH/DEPLOY/CI/CHORES related columns --> haiku subagent medium effort
+ etc. (i forgot surely some column category, i leave it to you)
+
+## Task
+Build a mod, shipped by this plugin, that assigns the next workable TRDD to the main agent or to a subagent, using a default model and effort per kanban column. The column list is VALID_COLUMNS in src/lib/trdd-vocabulary.ts (line 184: DEFAULT_STATUSES plus BRACKET_COLUMNS). Map every column to one of the USER's groups above, adding groups for the columns the schema does not cover. Only the mods-expert-developer agent develops it (USER rule of 2026-11-19).
+When an external identity and approval system is pinned (for example the guarantor contract of TRDD-BKF4CA49, a draft that still waits for the USER's approval), the mod follows the MANAGER and CHIEF-OF-STAFF agents' instructions first, and the table only fills the gaps.
+
+## Acceptance
+- [ ] A per-column default table covers every column of VALID_COLUMNS; columns that need no agent (terminal, blocked, human review) are marked so.
+- [ ] With no external system, the next TRDD is assigned to the main agent or to a subagent with the table's model and effort, and the assignment is written to the card through trddgrep.
+- [ ] With an external system pinned, MANAGER and CHIEF-OF-STAFF instructions take precedence over the table.
+- [ ] The table is a mod setting the USER can edit, and the mod can be switched off.
+- [ ] Tested live by the mods-expert-developer agent.
+
+## Approval log
+
+- 2026-11-19T12:16:22+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
