@@ -1,0 +1,10 @@
+# 3P-CPY checklist for kanbangrep
+
+Source: design/specs/proposals/20261023-3-pillars-multiscope-workgroup-revision-plan.md, section 3.3, read 2026-11-19. Rules found: 6 (3P-CPY-01 to 3P-CPY-06); a unique-id grep (grep -o "3P-CPY-[0-9]*" | sort -u) returns exactly these six. This list restates the rules; it does not map them to kanbangrep behaviour.
+
+- [ ] 3P-CPY-01 — Two files that share a card id in different corpora are treated as copies of one card, and kanbangrep never picks one as the master. (source line 210)
+- [ ] 3P-CPY-02 — kanbangrep reports only the copies it can see (the host registry plus its launch corpus), never claims to have updated a copy it cannot see, and its output names exactly the copies it wrote. (source line 212)
+- [ ] 3P-CPY-03 — A write applies to every known copy or to none: each copy is checked against the guard under its own lock in sorted realpath order, and one failing copy refuses the whole write, names both paths, and changes no copy. (source line 215)
+- [ ] 3P-CPY-04 — A read that meets two copies with different content warns on stderr naming both paths, never silently picks one, and the COPY-DIVERGES lint is an error. (source line 219)
+- [ ] 3P-CPY-05 — The corpus registry at ~/.claude/3-pillars/corpora.json is appended on each invocation (realpath, root kind, last-seen); the only read-path write is the first-time append, done by tmp+rename under a lockfile; a corpus is marked missing lazily, only by write verbs and index-verify; reads report a vanished corpus on stderr and write nothing; the registry is a cache. AMBIGUOUS: "appended on each invocation" conflicts with steady-state reads being read-only, so whether last-seen updates on every call is not settled. (source line 222)
+- [ ] 3P-CPY-06 — A move or archive moves the file in every copy corpus; the agent commits each moved file in its own repository (3P-ZON-10 applies per repo); the output lists every copy as tracked or ignored (a USER copy in a gitignored LOCAL root has nothing to commit). (source line 228)
