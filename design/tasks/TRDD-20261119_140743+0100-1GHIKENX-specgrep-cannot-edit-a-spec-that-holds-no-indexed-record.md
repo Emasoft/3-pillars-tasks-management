@@ -1,10 +1,10 @@
 ---
 trdd-id: 1GHIKENX
 title: specgrep cannot edit a spec that holds no indexed record
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-19T14:07:43+0100
-updated: 2026-11-19T20:13:13+0100
+updated: 2026-11-20T00:39:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -39,7 +39,17 @@ Give specgrep a supported way to edit a spec document that holds no indexed reco
 ## Approval log
 
 - 2026-11-19T14:07:43+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T00:39:34+0100 — column → design by main-agent@3-pillars-tasks-management. design recorded on the card; one worker in worktree w-1GHIKENX.
+- 2026-11-20T00:39:34+0100 — column → todo by main-agent@3-pillars-tasks-management. design recorded on the card; one worker in worktree w-1GHIKENX.
+- 2026-11-20T00:39:35+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. design recorded on the card; one worker in worktree w-1GHIKENX.
+- 2026-11-20T00:39:35+0100 — column → plan by main-agent@3-pillars-tasks-management. design recorded on the card; one worker in worktree w-1GHIKENX.
+- 2026-11-20T00:39:36+0100 — column → dispatch by main-agent@3-pillars-tasks-management. design recorded on the card; one worker in worktree w-1GHIKENX.
+- 2026-11-20T00:39:36+0100 — column → dev by main-agent@3-pillars-tasks-management. design recorded on the card; one worker in worktree w-1GHIKENX.
 
 ## Carried from TRDD-ZZ2TKYCP (2026-11-19)
 
 Same gap as TRDD-ZZ2TKYCP (superseded by this card). Its extra items: answer the llm-externalizer session with this card's id and the outcome (their spec decision D6, their TRDD-ZTO9K8EK); and check whether prrdgrep has the same gap on a PRRD with no rule ids. Also blocks TRDD-F7EU6NKX: the multiscope plan holds no specgrep record (its 3P-CPY rules are list items, not line-leading backtick clauses).
+
+## Design (2026-11-20)
+
+Chosen route, main session: `specgrep edit --path <document> --at-line N --expect X --replace Y`, and the same on prrdgrep. --path names a document of the tool's own kind inside the resolved corpus (compared by realpath against the documents the corpus walk lists); anything else exits 2 with nothing written. With --path every edit must carry --at-line, because there is no record line to default to. The write is the same replaceAtLines call as edit <id>: the document lock key of the file, the per-line compare-and-swap, the pre-write gate with the language-fence refusal, and on a PRRD the prrdRecordEdits hook (record and file stamps). --path together with an id exits 2. Why this route: it adds no second write path, and it also covers the PRRD lines no rule id can address (frontmatter, prose), the gap carried from TRDD-ZZ2TKYCP. Rejected: indexing bold 3P-GC- lines as records, which changes the spec grammar and is TRDD-5NB3TGXU's decision, not this card's.
