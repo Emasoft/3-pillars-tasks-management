@@ -1,10 +1,10 @@
 ---
 trdd-id: YDII4J54
 title: prrdgrep show does not accept a rule number without its version as the PRRD rule requires
-column: todo
+column: dev
 status: tasked
 created: 2026-11-19T00:17:41+0100
-updated: 2026-11-19T19:06:57+0100
+updated: 2026-11-19T19:12:23+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,7 +35,8 @@ Resolve a bare number to the rule with that number (any version), or change the 
 ## Approval log
 
 - 2026-11-19T00:17:41+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T19:12:23+0100 — column → dev by main-agent@3-pillars-tasks-management. dispatched by the main agent to fast-worker, haiku high
 
 ## Design (2026-11-19)
 
-Main-agent ruling: fix the tool, keep the rule text (rules/prrd-design-rules.md requires the bare number, and a citation with no version means the rule as it reads now). A bare number resolves to the one rule with that number whatever its letter and version. Only edit guards content with --expect; set has no --expect and is guarded by the document lock and staleness guard alone, so set given a bare number writes to the rule that carries that number now, as set given the full id does today. Duplicate card TRDD-9T9I8K65 is superseded by this one.
+Main-agent ruling (revised 2026-11-19): fix the tool, keep the rule text (rules/prrd-design-rules.md requires lookups to accept the bare number, and a citation with no version means the rule as it reads now). show and show --json resolve a bare number (or G58/S58) to the one rule with that number at its current version. edit accepts the bare form too, because its --expect guards the content. set does NOT: a full id pins the version, and that pin is the only staleness guard set has (it has no --expect), so set given a bare number refuses with exit 2 and names the full-id form. Duplicate card TRDD-9T9I8K65 is superseded by this one.

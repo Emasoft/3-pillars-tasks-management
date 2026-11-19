@@ -82,10 +82,10 @@ with `prrdgrep add silver "<text>"`; golden rules are the USER's (`prrdgrep add 
 
 ## 🥈 SILVER — revisable without USER approval
 
-- **S63.3** — The 3-pillars plugin ships a mod that lets an agent change the session permission mode on its own, bypassPermissions included (TRDD-DWX70ZX6). {converted-to-trdd:true, need-specs:true, specs-written:false, implemented:false}
+- **S63.3** — The 3-pillars plugin ships a mod that lets an agent change the session permission mode on its own, bypassPermissions included (TRDD-DWX70ZX6). {converted-to-trdd:true, need-specs:true, specs-written:false, implemented:false, created:2026-11-19T18:57:40+0100, updated:2026-11-19T19:02:37+0100}
 
-- **S64.3** — The 3-pillars plugin ships a mod that assigns the next TRDD of each kanban column to the main agent or to a subagent, with a default model and effort per column (TRDD-8JXC8AJL). {converted-to-trdd:true, need-specs:true, specs-written:false, implemented:false}
+- **S64.3** — The 3-pillars plugin ships a mod that assigns the next TRDD of each kanban column to the main agent or to a subagent, with a default model and effort per column (TRDD-8JXC8AJL). {converted-to-trdd:true, need-specs:true, specs-written:false, implemented:false, created:2026-11-19T18:57:40+0100, updated:2026-11-19T19:02:37+0100}
 
-- **S65.3** — When an external identification and approval system is interfaced, the kanban-assign mod follows the instructions of its MANAGER and CHIEF-OF-STAFF agents before the default per-column table (TRDD-8JXC8AJL). {converted-to-trdd:true, need-specs:true, specs-written:false, implemented:false}
+- **S65.3** — When an external identification and approval system is interfaced, the kanban-assign mod follows the instructions of its MANAGER and CHIEF-OF-STAFF agents before the default per-column table (TRDD-8JXC8AJL). {converted-to-trdd:true, need-specs:true, specs-written:false, implemented:false, created:2026-11-19T18:57:40+0100, updated:2026-11-19T19:02:37+0100}
 
 ---
