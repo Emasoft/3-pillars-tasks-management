@@ -4,7 +4,7 @@ title: the bypassPermissions and Desktop legs of the permission-mode mod
 column: todo
 status: tasked
 created: 2026-11-19T20:25:10+0100
-updated: 2026-11-19T20:28:09+0100
+updated: 2026-11-19T20:29:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -42,4 +42,5 @@ Split on 2026-11-19 from TRDD-DWX70ZX6 (acceptance boxes 1 and 4), after review.
 
 ## Design review (2026-11-19)
 
-Main agent ~20:35, the review the ~20:25 walk to todo stood for. Security, recorded for the USER: set_mode can be reached by any text that steers the model, a prompt injection in a tool result included. The nonce marker proves only that the request came through the model, not that the USER wanted it. With bypassPermissions in allowedModes, such text could move a session that was launched with bypass available into bypassPermissions with no human step. Interim default, set by the main agent at max effort under the USER's security row: allowedModes defaults to default, acceptEdits, plan, auto and dontAsk; bypassPermissions works only after the USER adds it to the plugin config. QUESTION for the USER: keep that default, put bypassPermissions in the default as the order's wording suggests, or require a USER confirmation on every switch into bypassPermissions.
+Main agent ~20:35, the review the ~20:25 walk to todo stood for. Security, recorded for the USER: set_mode can be reached by any text that steers the model, a prompt injection in a tool result included. The nonce marker proves only that the request came through the model, not that the USER wanted it. With bypassPermissions in allowedModes, such text could move a session that was launched with bypass available into bypassPermissions with no human step. Interim default, set by the main agent, which owns security under the USER's column table, after reading the plan and the probe results (no separate review was run): allowedModes defaults to default, acceptEdits, plan, auto and dontAsk; bypassPermissions works only after the USER adds it to the plugin config. QUESTION for the USER: keep that default, put bypassPermissions in the default as the order's wording suggests, or require a USER confirmation on every switch into bypassPermissions.
+Main agent ~20:40, risk widened after review: the same injection path reaches every mode that widens what runs without a dialog, not only bypassPermissions. acceptEdits accepts file edits with no dialog, and auto lets the classifier approve calls; both are in the interim default. dontAsk and plan narrow what runs, and default restores the prompts. QUESTION for the USER, widened: which modes may an agent enter through set_mode on its own: (a) all modes, bypassPermissions included, as the order says; (b) the interim default (all except bypassPermissions); (c) only modes that narrow what runs (plan, dontAsk, default), with acceptEdits, auto and bypassPermissions needing a USER confirmation each time.
