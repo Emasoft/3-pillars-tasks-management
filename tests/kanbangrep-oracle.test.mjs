@@ -130,6 +130,21 @@ test("oracle blocked: the open blockers of every card id", () => {
   })
 })
 
+/** blocked mode: a duplicate id (a live copy in tasks/, an archived copy last in the walk) gives ONE row, built from the last copy: its openBlockers, not the first copy's. */
+test("oracle blocked: a duplicate id gives one row, from its last copy", () => {
+  withFixture((T, dd, env) => {
+    fs.writeFileSync(path.join(dd, rel("tasks", "OPEN0002", "open-two")), card({ id: "OPEN0002", title: "open two", column: "dev" }))
+    fs.writeFileSync(path.join(dd, rel("tasks", "DUPB0002", "dup-live")), card({ id: "DUPB0002", title: "dup live", column: "todo", blockedBy: ["OPEN0002"] }))
+    fs.writeFileSync(path.join(dd, rel("archived", "DUPB0002", "dup-old")), card({ id: "DUPB0002", title: "dup old", column: "complete" }))
+    const r = runOracle(["blocked", "--design-dir", dd], env)
+    assert.equal(r.status, 0, r.stderr)
+    const rows = r.stdout.trim().split("\n").map((l) => JSON.parse(l))
+    // The walk gives the first DUPB0002 copy (tasks/) the place between ORAAAA01 and OPEN0002; the one row keeps that place and the last copy's data.
+    assert.deepEqual(rows.map((o) => o.id), ["ORAAAA01", "DUPB0002", "OPEN0002", "ORAAAA02", "ORAAAA03", "ORAAAA04", "ORAAAA05", "ORAAAA06"])
+    assert.deepEqual(rows.find((o) => o.id === "DUPB0002"), { id: "DUPB0002", openBlockers: [] })
+  })
+})
+
 /** frontmatter mode: {data, error, file} per file through parseFrontmatter of the bundle; a bad block, a language fence and a non-mapping give data null and trddgrep own error text. */
 test("oracle frontmatter: parsed data exactly, an error for a broken block, a js fence and a non-mapping top level", () => {
   withFixture((T, dd, env) => {

@@ -3,7 +3,7 @@
 //
 //   node scripts/kanbangrep-oracle.mjs cards       --design-dir <d>   one line per card the walk yields, then {"vanished": [...]}
 //   node scripts/kanbangrep-oracle.mjs next        --design-dir <d>   the ranking `next` prints, one line per ready card, then {"unparsedOpen": [...]}
-//   node scripts/kanbangrep-oracle.mjs blocked     --design-dir <d>   {id, openBlockers} per card, in the walk order
+//   node scripts/kanbangrep-oracle.mjs blocked     --design-dir <d>   {id, openBlockers} per id, one row per id from its last copy, in the walk order of its first copy
 //   node scripts/kanbangrep-oracle.mjs frontmatter <file>...          {data, error, file} per file, through parseFrontmatter of the bundle (trddgrep's own typed parse)
 //
 // Exit 0 ok, 2 bad arguments (or a design dir / file that is not there), 3 the corpus changed while the oracle ran (X2).
@@ -127,7 +127,11 @@ function nextMode({ designDir }) {
 
 function blockedMode({ designDir }) {
   const { cards, graph } = readCorpus(designDir)
-  return cards.map((c) => ({ id: c.id, openBlockers: graph.openBlockers(c) }))
+  // WHY (TRDD-4WBM1GX0, spec design/specs/kanbangrep/cross-corpus.md section 3): every lookup of an id uses its LAST copy in walk order,
+  // and blocked shows one row per id. A Map keeps the first insertion position and the last value set, so each id sits where its first
+  // copy is and carries the data of its last copy. One row per copy printed a duplicate id twice.
+  const byId = new Map(cards.map((c) => [c.id, c]))
+  return [...byId.values()].map((c) => ({ id: c.id, openBlockers: graph.openBlockers(c) }))
 }
 
 // ---- mode 4: the typed frontmatter parse of trddgrep ----
