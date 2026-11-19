@@ -1,10 +1,10 @@
 ---
 trdd-id: FGWU5EUR
 title: A test title in index-location.test.mjs still uses the old rung wording
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T10:33:57+0100
-updated: 2026-11-19T21:36:23+0100
+updated: 2026-11-19T22:08:00+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T10:33:57+0100
+implementation-commits: [64f3a58, 3f7001c]
 ---
 
 # A test title in index-location.test.mjs still uses the old rung wording
@@ -30,12 +31,15 @@ Read the test, rename it to the wording that holds now, and correct the citing c
 
 ## Acceptance
 
-- [ ] No test title or comment names a rung letter that no longer exists.
+- [x] No test title or comment names a rung letter that no longer exists.
 
 ## Approval log
 
 - 2026-11-18T10:33:57+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T21:36:23+0100 — column → dev by main-agent@3-pillars-tasks-management. three of four files fixed in 64f3a58; prrd-init.test.mjs:488 waits on TRDD-4ITW1FQL
+- 2026-11-19T22:07:59+0100 — column → testing by main-agent@3-pillars-tasks-management. last test message fixed in 3f7001c; the other three files were fixed in 64f3a58
+- 2026-11-19T22:08:00+0100 — column → ai_review by main-agent@3-pillars-tasks-management. prrd-init.test.mjs alone 48/48 by the worker report; the other files 19/19, 25/25 and 12/12 in 64f3a58
+- 2026-11-19T22:08:00+0100 — COMPLETE by main-agent@3-pillars-tasks-management. main session read the 3f7001c test diff; the worker grep of rung letters in tests finds one comment with no letter.
 
 ## Results (2026-11-19)
 

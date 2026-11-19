@@ -1,10 +1,10 @@
 ---
 trdd-id: 8JXC8AJL
 title: a mod assigns the next TRDD to the main agent or a subagent with a default model and effort per column
-column: dispatch
+column: dev
 status: tasked
 created: 2026-11-19T12:16:22+0100
-updated: 2026-11-19T21:52:25+0100
+updated: 2026-11-19T22:07:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -54,6 +54,7 @@ When an external identity and approval system is pinned (for example the guarant
 - 2026-11-19T21:30:41+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. plan written; step 0 live probe dispatched to the mods-expert-developer agent
 - 2026-11-19T21:52:25+0100 — column → plan by main-agent@3-pillars-tasks-management. step 0 measured (a), (b) and (d); (c) stays open, so the plan drops the main-agent turn.step rewrite
 - 2026-11-19T21:52:25+0100 — column → dispatch by main-agent@3-pillars-tasks-management. the Plan section holds steps 1 to 3; step 1 is pure logic and rests on none of the open items
+- 2026-11-19T22:07:53+0100 — column → dev by main-agent@3-pillars-tasks-management. step 1 (the per-column table and assignment logic in hooks/kanban-assign/logic.ts with its test) is with the mods-expert-developer agent at haiku, high
 
 ## Design (2026-11-19)
 
@@ -61,9 +62,9 @@ When an external identity and approval system is pinned (for example the guarant
 todo (elaborate requirements): main agent, xhigh. design, plan, dispatch (planning, design, orchestration): main agent, high. Reading or writing TRDDs and specs: main agent.
 verify_assumptions, and spikes or research in any column: subagent, haiku, medium. dev (implementation, code writing): subagent, haiku, high. testing: subagent, haiku, medium.
 failed, and test results, eval or debugging: subagent, opus, high. design_ai_review and ai_review (reviewing): main agent, xhigh. Any card with task-type security: main agent, max.
-publish, published, deploy, live, CI and chores: subagent, haiku, medium. backburner, approval, design_human_review, human_review, live_auditing, blocked, superseded and the terminal columns are assigned to no subagent: they wait for a person, a blocker, or nothing.
+publish, deploy, CI and chores: subagent, haiku, medium. published and live (resting states after a release), backburner, approval, design_human_review, human_review, live_auditing, blocked, superseded and the terminal columns are assigned to no subagent: they wait for a person, a blocker, or nothing.
 A mod is built only by the mods-expert-developer agent (PRRD G53.1), started with the model and effort of its column. When an external identity and approval system is interfaced, its MANAGER and CHIEF-OF-STAFF agents decide first and this table is only their default. The worker protocol used meanwhile is docs_dev/fanout/protocol.md (gitignored scratch; this section is the record).
-Main agent, mod shape from the docs read in reports/fast-worker/20261119_191020+0100-mod-api-for-DWX70ZX6-8JXC8AJL.md (nothing run yet): the mod reads the board with $.process.run([trddgrep, next, --porcelain]) and the card's column; the per-column table is a userConfig field (JSON, default the table above) plus enabled (boolean). Main-agent cards: the mod tells the model through $.prompt.submit (or prompt.context) which card is next and that it is the main agent's, and sets the main agent's effort with a turn.step rewrite (no agentId means main). Subagent cards: an agent.spawn hook rewrites model, and subagentType to one of the agent types the mod registers with $.agent.register, one per model and effort pair of the table (AgentSpec has effort and model; AgentSpawnArgs has no effort field). After a spawn the mod records the assignment on the card with trddgrep (assignee and a dated line). With an external identity system pinned (TRDD-BKF4CA49, not built), the mod does not rewrite a spawn whose card carries an assignment proof, and the table only fills gaps. Effort through a registered AgentSpec is inferred from the types and needs a live probe by the mods-expert-developer agent before the build.
+Main agent, mod shape from the docs read in reports/fast-worker/20261119_191020+0100-mod-api-for-DWX70ZX6-8JXC8AJL.md (nothing run yet): the mod reads the board with $.process.run([trddgrep, next, --porcelain]) and the card's column; the per-column table is a userConfig field (JSON, default the table above) plus enabled (boolean). Main-agent cards: the mod tells the model through $.prompt.submit (or prompt.context) which card is next and that it is the main agent's; it does not set the main agent's model or effort, because step 0 (c) of reports_dev/mods-expert-developer-agent/20261119_214518+0100-8jxc-step0-probe.md left open whether a turn.step rewrite reaches the main agent's own request. Subagent cards: an agent.spawn hook rewrites model, and subagentType to one of the agent types the mod registers with $.agent.register, one per model and effort pair of the table (AgentSpec has effort and model; AgentSpawnArgs has no effort field). After a spawn the mod records the assignment on the card with trddgrep (assignee and a dated line). With an external identity system pinned (TRDD-BKF4CA49, not built), the mod does not rewrite a spawn whose card carries an assignment proof, and the table only fills gaps. Effort through a registered AgentSpec is inferred from the types and needs a live probe by the mods-expert-developer agent before the build.
 
 ## Notes
 
