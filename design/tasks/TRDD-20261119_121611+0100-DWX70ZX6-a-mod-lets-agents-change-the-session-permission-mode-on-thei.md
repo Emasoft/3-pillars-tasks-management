@@ -1,10 +1,10 @@
 ---
 trdd-id: DWX70ZX6
 title: a mod lets agents change the session permission mode on their own
-column: todo
+column: dev
 status: tasked
 created: 2026-11-19T12:16:11+0100
-updated: 2026-11-19T19:41:57+0100
+updated: 2026-11-19T20:19:55+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -42,6 +42,10 @@ Build a mod, shipped by this plugin, that lets an agent switch the session permi
 ## Approval log
 
 - 2026-11-19T12:16:11+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T20:19:54+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. probe results recorded; build plan in ## Plan; dispatched to mods-expert-developer agent, haiku high
+- 2026-11-19T20:19:55+0100 — column → plan by main-agent@3-pillars-tasks-management. probe results recorded; build plan in ## Plan; dispatched to mods-expert-developer agent, haiku high
+- 2026-11-19T20:19:55+0100 — column → dispatch by main-agent@3-pillars-tasks-management. probe results recorded; build plan in ## Plan; dispatched to mods-expert-developer agent, haiku high
+- 2026-11-19T20:19:55+0100 — column → dev by main-agent@3-pillars-tasks-management. probe results recorded; build plan in ## Plan; dispatched to mods-expert-developer agent, haiku high
 
 ## Notes
 
