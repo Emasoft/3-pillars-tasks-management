@@ -1,0 +1,822 @@
+---
+spec-id: 3p-guarantor-contract-v1
+title: The 3-pillars guarantor contract, version 1
+status: draft
+approval: awaiting USER approval; no code may be written against it before that (TRDD-BKF4CA49)
+created: 2026-11-19
+parent-trdd: BKF4CA49
+contract-id: 3p-guarantor/1
+---
+
+# The 3-pillars guarantor contract `3p-guarantor/1` (DRAFT)
+
+**Status:** this is a draft and is not normative until the USER approves it. It is the
+normative form of the approved plan `design/specs/proposals/20261119-guarantor-contract-plan.md`,
+§2 to §8. Three of the plan's flaws are corrected here (§15). Five questions stay open for the
+USER (§11).
+
+## 1. Conventions
+
+- **Keywords.** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY have the meanings of RFC 2119 and
+  RFC 8174, and only when written in capitals.
+- **Tags.** Every MUST carries one of two tags:
+  - **[T]** means the conformance suite (§13) tests it.
+  - **[A]** means the guarantor's maker attests it, and the USER accepts that attestation by
+    signing the pin (3P-GC-12).
+  A tag on a clause heading applies to every MUST in that clause that carries no tag of its
+  own. A MUST covered by neither is a defect of this document.
+- **"The plugin"** is the 3-pillars implementation that verifies. **"A guarantor"** is any
+  identity system that implements this contract.
+- **Encodings.** `b64u` is base64url without padding (RFC 4648 §5). Times are NumericDate:
+  integer seconds since the epoch, UTC. Bytes written as `"…"` are ASCII. `0x00` is a single
+  zero byte.
+- **Constants:**
+  - `SKEW` = 300 s
+  - `STATUS_MAX_AGE` = 300 s
+  - `CRED_MAX_LIFE` = 86400 s
+  - `REQ_LIFE` = 600 s
+  - `TOKEN_MAX` = 16384 bytes
+  - `ADAPTER_TIMEOUT` = 10 s
+  - `ADAPTER_OUT_MAX` = 65536 bytes
+
+## 2. Terms
+
+- **AgentID.** A guarantor's stable, opaque identifier for one agent.
+- **Agent key.** The Ed25519 key of one agent. The agent cannot export it.
+- **Anchor.** An Ed25519 public key of a guarantor. It signs credentials, status statements and
+  notarizations.
+- **Credential.** An anchor-signed statement binding an AgentID to titles, project scope and an
+  agent key.
+- **Root key.** The USER's single presence-bound key. The platform holds it: a passkey, or an
+  OS-keychain key whose use requires user presence. It is enrolled once, in the trust store.
+- **Trust store.** The USER-scope directory `~/.claude/3-pillars/trust/`. It is never read from a
+  repository.
+- **Marker.** The project PRRD frontmatter field `identity-policy`.
+- **Directive title.** `MANAGER` or `CHIEF-OF-STAFF`.
+- **Member title.** Any other title, including every unknown title. `ORCHESTRATOR` is open (O-2).
+- **Judge.** An agent holding a directive title for the project. It signs verdicts.
+- **ACD.** The approved content digest of a card (§8).
+- **Proof.** One of the three card fields `approval-proof`, `assignment-proof` and
+  `mandate-proof` (3P-GC-72).
+
+## 3. Modes and project policy
+
+**3P-GC-01 Mode resolution [T].** The plugin MUST resolve the mode of a corpus from two
+inputs: the trust store (§7) and the marker. It MUST take the stricter result (§15, change 2).
+
+| Marker | A usable pinned guarantor covers this project-id | Mode |
+|---|---|---|
+| absent | no | Standalone |
+| absent | yes | Guaranteed |
+| `guaranteed` | yes | Guaranteed |
+| `guaranteed` | no, or the trust store is missing, unreadable or fails verification | **Refuse** |
+
+A pinned guarantor is **usable** when four things hold:
+- its trust-store entry verifies under the enrolled root key (3P-GC-12);
+- its adapter hash matches (3P-GC-40);
+- the entry lists the project-id;
+- the entry is not unpinned.
+
+**3P-GC-02 Marker [T].**
+- The marker is the PRRD frontmatter line `identity-policy: guaranteed`. Any other value of
+  `identity-policy`, a duplicate key, or a value other than `guaranteed` MUST be treated as
+  `guaranteed` [T]. The marker is one-way, so a malformed value fails strict.
+- A PRRD MAY also carry `identity-roots: [<jkt>, …]`, listing root-key thumbprints (3P-GC-14).
+- The marker can only make the mode stricter. Repository text never relaxes the mode.
+
+**3P-GC-03 Fail closed [T].** In the Refuse row the plugin MUST refuse three things:
+- every write of an identity field, a proof, or a column move into the `tasks` zone;
+- every move into a WORK column;
+- every `verify`, which reports `GC_POLICY_NO_GUARANTOR`.
+
+It MUST NOT fall back to Standalone. Reads that do not authorize anything, such as board, show
+and search, stay allowed.
+
+**3P-GC-04 Marker removal [T].**
+- Once the plugin has seen the marker in a corpus, it MUST record `policy: guaranteed` for that
+  project-id in the trust store, in a root-signed entry (3P-GC-51), at the next root-signed
+  operation. From then on a marker missing from the working tree MUST NOT change the mode [T].
+- The trust store's policy entry is cleared only by a root-signed `policy-release` statement
+  that names the project-id [T]. The PRRD change that removes the marker is a normal git
+  change, visible in history.
+- The plugin SHOULD report a marker removal found in the corpus history that has no matching
+  `policy-release`.
+- Residual risk, stated plainly: a process running as the same OS user can delete both the
+  trust store and the marker from the working tree. That process falls into Standalone. The
+  removal is visible in git but not prevented (§12, T-13).
+
+**3P-GC-05 Standalone identities [T].**
+- In Standalone mode the identity fields (`created-by`, `current-owner`, `assignee`,
+  `approval-judge`) MUST accept only `user` and `main-agent@<project-id>`. The project-id MUST
+  equal the corpus PRRD's.
+- A `<name>#<uuid>` identity MUST be refused as author, approver and assignee.
+- Subagents act under the main agent's identity.
+
+**3P-GC-06 Typed USER refused [T].**
+- In Guaranteed mode a typed `user`, a `--user` flag, or any identity whose rank on the
+  existing authority ladder is the human owner's (rank 4, every alias of it) MUST be refused as
+  author, approver, issuer or judge.
+- USER authority in Guaranteed mode comes only from a root-key signature (3P-GC-11) together
+  with a USER credential bound to that root key (3P-GC-13).
+
+**3P-GC-07 Approval assurance [T].**
+- A recorded approval MUST carry `approval-assurance:` with exactly one of these values:
+  - `self-declared` (Standalone);
+  - `guaranteed` (a proof that verifies);
+  - `legacy` (open: O-3).
+- In Guaranteed mode a `self-declared` approval MUST NOT admit a card into the `tasks` zone or
+  a WORK column.
+
+**3P-GC-08 Standalone approver.** OPEN (O-1). This document sets no default.
+
+## 4. The USER root key
+
+**3P-GC-10 Enrollment [T].**
+- The USER enrolls exactly one root key per machine, before any guarantor is pinned.
+- Enrollment writes `root.json` to the trust store with these fields:
+  - `ver: "3p-trust/1"`
+  - `alg` (`ES256` or `EdDSA`)
+  - `envelope` (`jws` or `webauthn`)
+  - `jwk`: the public key, with required members only
+  - `root_jkt`
+  - `enrolled_at`
+  - `self_sig`: a root envelope (3P-GC-11) over context `enroll` and payload
+    `{root_jkt, enrolled_at}`
+- `root_jkt` MUST be the RFC 7638 thumbprint, SHA-256, b64u [T]. The required members for an
+  OKP key are `crv`, `kty`, `x`; for an EC key they are `crv`, `kty`, `x`, `y`.
+- The plugin MUST print `root_jkt` at enrollment and at every pin and unpin [T].
+- Enrollment is trust on first use. 3P-GC-14 narrows that trust.
+- The platform MUST create the root key so that every signature needs user presence: Touch ID,
+  a passkey gesture, or an equivalent [A]. Software keys are allowed only in the test realm
+  (3P-GC-31).
+
+**3P-GC-11 Root envelope [T].** A root signature is one of two envelopes, chosen by
+`root.json` `envelope`. The always-rejected list of 3P-GC-21 applies, except that the root
+envelope admits its own algorithms: `ES256` and `EdDSA`.
+- **`jws`.**
+  - A 3P-JWS (3P-GC-20) with header `typ: "3p-root+jwt"`, `alg` equal to `root.json` `alg`,
+    and `kid` equal to `root_jkt`.
+  - It is signed with the root key over the context of the statement (3P-GC-26).
+  - For `ES256` the signature is the 64-byte R‖S form, not DER [T].
+- **`webauthn`.**
+  - The serialization is `w.` followed by four b64u parts joined by `.`, in this order:
+    `authenticatorData`, `clientDataJSON`, `signature`, `payload`. `payload` is the statement
+    JSON.
+  - The plugin MUST check five things [T]:
+    1. `clientDataJSON.type` equals `"webauthn.get"`.
+    2. `clientDataJSON.challenge` equals the b64u of SHA-256 of the domain-separated bytes
+       (3P-GC-26) of `payload`.
+    3. The User Present flag (bit 0 of the flags byte of `authenticatorData`) is set.
+    4. The signature verifies over `authenticatorData ‖ SHA-256(clientDataJSON)` with the
+       enrolled key.
+    5. The rpId hash in `authenticatorData` equals SHA-256 of the configured rpId.
+  - Which rpId a non-browser plugin uses is OPEN (O-5). Until O-5 is decided, only the `jws`
+    envelope is admitted [T].
+
+**3P-GC-12 Pin and unpin [T].** Every trust-store change is a root envelope over context
+`trust`. That covers the following statements:
+- `pin`
+- `unpin`
+- `policy`
+- `policy-release`
+- `cover`, which adds a project-id to a pinned guarantor
+- `uncover`
+
+The plugin MUST verify each entry against `root.json` only, and never against a guarantor's
+anchors [T]. An entry that fails verification makes the whole trust store unusable: every
+covered project then falls into the Refuse row of 3P-GC-01 [T].
+
+**3P-GC-13 USER credential binding [T].**
+- In Guaranteed mode a credential whose `titles` contains `USER` MUST be accepted only when its
+  `cnf.jkt` equals `root_jkt` [T]. A guarantor therefore cannot substitute a USER key that it
+  controls.
+- A USER-authority act MUST carry both that credential and a root envelope from the same key
+  [T].
+- The USER credential satisfies the USER's answer of 2026-11-19: a credential from the
+  guarantor plus a presence key.
+
+**3P-GC-14 Committed roots [T].** When the PRRD carries `identity-roots`, the plugin MUST
+refuse every Guaranteed-mode operation unless `root.json` `root_jkt` is in that list [T].
+Replacing `root.json` then shows as a mismatch against a value that git tracks.
+
+## 5. Tokens and guarantor obligations
+
+**3P-GC-20 3P-JWS format [T].**
+- **Serialization.** A token is `b64u(header) "." b64u(payload) "." b64u(signature)`.
+- **Header.** A JSON object with exactly three members:
+  - `alg` (string)
+  - `typ` (string)
+  - `kid`: the anchor fingerprint for anchor-signed tokens; the RFC 7638 thumbprint for
+    agent-signed and root-signed tokens.
+- **Signature.** It covers `DS(context) ‖ ASCII(b64u(header) "." b64u(payload))`. `DS` is
+  defined in 3P-GC-26. The context comes from `typ`: `3p-<context>+jwt`.
+- **Deliberate deviation from RFC 7515.** Stock JWS libraries will not verify these tokens.
+  That is by design: a signature made for one context can never verify as a plain JWS or under
+  another context.
+- **Payload parsing.**
+  - The payload MUST be a UTF-8 JSON object with no duplicate member names, or it is rejected
+    [T].
+  - Every claim of a token type is required unless marked optional.
+  - An unknown claim MUST be rejected [T].
+
+**3P-GC-21 Always rejected, by the plugin, whatever the guarantor [T].**
+- an `alg` other than `EdDSA`, except `ES256` or `EdDSA` in a root envelope;
+- any header member other than `alg`, `typ` and `kid`, which covers `jwk`, `jku`, `x5u`, `x5c`,
+  `crit` and `b64`;
+- a `typ` that does not fit the position it is used in;
+- an `iat` or `nbf` more than `SKEW` in the future, or an `exp` more than `SKEW` in the past;
+- a token over `TOKEN_MAX` bytes;
+- a `kid` that matches no key in the trust store, or no key bound by an accepted credential;
+- an Ed25519 signature that is not 64 bytes, or an Ed25519 public key that is not 32 bytes.
+
+**3P-GC-22 Identity (plan C1) [T].**
+- An AgentID MUST be 1 to 128 bytes of printable ASCII (0x21 to 0x7E) [T].
+- An AgentID MUST NOT contain `~` or whitespace [T].
+- It MUST be stable for the life of the agent [A].
+- It MUST be bound to exactly one current agent key at a time [T].
+
+**3P-GC-23 Credential (plan C2) [T].** The credential is a 3P-JWS with `typ: "3p-cred+jwt"`,
+signed by an anchor. Its claims, all required:
+
+| Claim | Type | Rule |
+|---|---|---|
+| `ver` | string | equals `"3p-guarantor/1"` |
+| `iss` | string | guarantor id, 1 to 128 printable ASCII |
+| `sub` | string | AgentID (3P-GC-22) |
+| `name` | string | 1 to 64 UTF-8 characters; display only, never used to decide anything |
+| `titles` | array of string | each matches `^[A-Z][A-Z0-9-]{0,39}$`; may be empty |
+| `scope` | array of string | project-ids, each matching `^[A-Za-z0-9][A-Za-z0-9._-]*$` |
+| `cnf` | object | exactly `{ "jkt": <RFC 7638 thumbprint of the agent key, b64u> }` |
+| `iat`, `nbf`, `exp` | NumericDate | `nbf` ≤ `exp`; `exp` − `iat` ≤ `CRED_MAX_LIFE` |
+| `jti` | string | 1 to 128 printable ASCII, unique per guarantor |
+
+A title or scope is valid for a project only when `scope` contains that project-id [T].
+
+**3P-GC-24 Anchors (plan C3) [T].**
+- An anchor is Ed25519.
+- Its fingerprint is the b64u of SHA-256 of the raw 32-byte public key. This is a different
+  form from the RFC 7638 `jkt` used for agent keys and the root key, and the two are never
+  compared with each other.
+- `kid` equals the fingerprint [T].
+- A rotation MUST publish the new anchor through `describe` before the old one stops signing
+  [T]. The USER adds it to the trust store with a root-signed `pin` update [T].
+
+**3P-GC-25 Status (plan C4) [T].** The status statement is a 3P-JWS with
+`typ: "3p-status+jwt"`, signed by an anchor. Claims:
+- `ver`
+- `iss`
+- `sub`: the credential's `jti`
+- `status`: `"good"` or `"revoked"`
+- `iat`
+
+At every decision point the plugin MUST hold a status for the credential in use whose `iat` is
+at most `STATUS_MAX_AGE` old [T]. A notary statement records the status at signing (3P-GC-28),
+and that counts for offline verification.
+
+**3P-GC-26 Domain separation (plan C5) [T].**
+- `DS(context)` is `"3p-guarantor/1" 0x00 context 0x00`, where `context` is one of the
+  following:
+  - `credential`
+  - `status`
+  - `notary`
+  - `approval-request`
+  - `verdict`
+  - `assignment`
+  - `mandate`
+  - `challenge`
+  - `trust`
+  - `enroll`
+- The adapter's `sign` op MUST refuse the contexts `credential`, `status`, `notary`, `trust`
+  and `enroll` [T]. It MUST sign only `DS(context) ‖ signing input`, never raw caller bytes
+  [T].
+
+**3P-GC-27 Title authority (plan C6).**
+- Only the guarantor's administration sets titles [A].
+- A title change MUST issue a new credential and revoke the old `jti` [T].
+- The plugin MUST treat an unknown title as a member title [T].
+
+**3P-GC-28 Notary (plan C7) [T].** The notary statement is a 3P-JWS with
+`typ: "3p-notary+jwt"`, signed by an anchor. Claims:
+
+| Claim | Type | Rule |
+|---|---|---|
+| `ver`, `iss` | string | as in the credential |
+| `art_hash` | string | b64u SHA-256 of the notarized token's ASCII compact form |
+| `art_typ` | string | `typ` of that token (`3p-verdict+jwt`, `3p-assignment+jwt`, `3p-mandate+jwt`) |
+| `signer` | string | AgentID that signed the token |
+| `signer_jti` | string | `jti` of that signer's credential |
+| `signer_status` | string | `"good"`; the notary MUST NOT issue a statement otherwise |
+| `project_id` | string | equals the token's `project_id` |
+| `notarized_at` | NumericDate | the guarantor's trusted time |
+
+The guarantor MUST refuse to notarize in four cases, each with error `E_FORBIDDEN` [T]:
+- the signer holds no directive title for `project_id`;
+- for an assignment, the signer holds no title that O-2 grants;
+- the signer's credential is revoked or expired at `notarized_at`;
+- the token's signature does not verify.
+
+**3P-GC-29 Key custody (plan C11, custody part) [A].** Private agent keys, anchor keys and root
+keys MUST NOT sit on a filesystem an agent can read, in environment variables, on command lines,
+or in logs [A]. They live in one of three places:
+- a separate process that authenticates its caller;
+- an OS keychain with an ACL;
+- hardware.
+
+**3P-GC-30 Caller binding (plan C11, binding part).**
+- The adapter MUST sign, notarize for, and return `whoami` for only the agent whose session
+  calls it. This holds in the test realm [T] and in production [A].
+- A session of agent B MUST NOT obtain a signature, a notarization request accepted as A, or a
+  credential of A carrying A's `cnf` [T].
+
+**3P-GC-31 Test realm (plan C12) [T].** With `realm: "test"` the adapter MUST serve a realm
+whose anchors are distinct from production. It holds these fixtures:
+
+| Fixture | Contents |
+|---|---|
+| `F-MGR` | agent, titles `[MANAGER]`, scope `[3p-test-project]` |
+| `F-COS` | agent, titles `[CHIEF-OF-STAFF]`, same scope |
+| `F-CODER` | agent, titles `[CODER]`, same scope |
+| `F-REVOKED` | agent, titles `[MANAGER]`, credential status `revoked` |
+| `F-OUTSCOPE` | agent, titles `[MANAGER]`, scope `[3p-other-project]` |
+| `F-EXPIRED` | a credential of `F-CODER` whose `exp` is in the past |
+| `F-USER` | titles `[USER]`, `cnf.jkt` set by `test.enroll-root` to the suite's software root key |
+
+- Test-realm anchors MUST NOT be accepted for a production pin [T].
+- The test realm adds two ops, `test.open` and `test.enroll-root` (3P-GC-42).
+
+**3P-GC-32 Agent-to-agent channel (plan C8) [A].** The guarantor MUST provide a channel in
+which the sender signs every message and the recipient verifies it [A]. The plugin carries no
+messages, only the signed tokens of §9.
+
+**3P-GC-33 Audit (plan C9) [A].** The guarantor MUST keep an append-only log of issuance,
+revocation and notarization [A].
+
+**3P-GC-34 Baseline (plan C10) [A].** The guarantor MUST meet three requirements [A]:
+- TLS 1.3 on every network hop;
+- no bearer token on a command line;
+- rate limits on issuance and notarization.
+
+## 6. Adapter protocol
+
+**3P-GC-40 Invocation [T].** The plugin MUST invoke the adapter as follows:
+- with `execFile` on the absolute path recorded at pin, and no shell;
+- only after the SHA-256 of the adapter file matches the pinned value, checked immediately
+  before every call;
+- with a scrubbed environment (`PATH=/usr/bin:/bin`, `LANG=C`, nothing else);
+- with stdin holding one JSON request;
+- with a timeout of `ADAPTER_TIMEOUT` and at most `ADAPTER_OUT_MAX` bytes on stdout.
+
+A hash mismatch, a timeout, oversized output, a non-zero exit with no valid error response, or
+JSON that fails to parse each MUST end in a refusal with a `GC_ADAPTER_*` code (§6.4) [T].
+
+**3P-GC-41 Envelope [T].**
+- Request: `{"v":"3p-guarantor/1","op":<string>,"realm":"prod"|"test","args":<object>,"session"?:<string>}`
+- Success: `{"v":"3p-guarantor/1","ok":true,"result":<object>}`
+- Failure: `{"v":"3p-guarantor/1","ok":false,"error":{"code":<E_*>,"message":<string ≤ 512>}}`
+
+Unknown members in a response MUST be rejected [T]. The plugin never trusts `ok:true` on its
+own: it verifies every token in `result` (3P-GC-44).
+
+**3P-GC-42 Ops [T].**
+
+| op | args | result | errors |
+|---|---|---|---|
+| `describe` | `{}` | `{guarantor_id, contract:"3p-guarantor/1", anchors:[{kid, x}], realms:[…], attestations:{gc29, gc30, gc32, gc33, gc34: string}}` | `E_INTERNAL` |
+| `whoami` | `{nonce: b64u 16–32 bytes, aud: project_id}` | `{credential, status, pop}`; `pop` is a 3P-JWS `typ:"3p-challenge+jwt"` by the caller's agent key, claims `{ver, sub, nonce, aud, iat}` | `E_UNAUTHENTICATED_CALLER`, `E_REVOKED`, `E_EXPIRED` |
+| `lookup` | `{agent_id}` | `{credential, status}` | `E_NOT_FOUND`, `E_BAD_REQUEST` |
+| `status` | `{jti}` | `{status}` (status token) | `E_NOT_FOUND` |
+| `sign` | `{context, payload: object}` | `{token}`: 3P-JWS `typ:"3p-<context>+jwt"` by the caller's key | `E_BAD_REQUEST`, `E_FORBIDDEN` (refused context), `E_UNAUTHENTICATED_CALLER` |
+| `notarize` | `{token}` | `{notary}` | `E_FORBIDDEN`, `E_REVOKED`, `E_EXPIRED`, `E_OUT_OF_SCOPE`, `E_BAD_REQUEST` |
+| `test.open` (test realm only) | `{fixture}` | `{session}`: an opaque handle binding later calls to that fixture | `E_NOT_FOUND`, `E_UNSUPPORTED_OP` in prod |
+| `test.enroll-root` (test realm only) | `{jwk}` | `{credential}` of `F-USER` with `cnf.jkt` = thumbprint of `jwk` | `E_UNSUPPORTED_OP` in prod |
+
+In the test realm every op except `describe`, `test.open` and `test.enroll-root` MUST require a
+`session`, and MUST act only as that session's fixture [T].
+
+**3P-GC-43 Error codes [T].**
+- **Adapter codes** are a closed set:
+  - `E_UNSUPPORTED_OP`
+  - `E_BAD_REQUEST`
+  - `E_NOT_FOUND`
+  - `E_UNAUTHENTICATED_CALLER`
+  - `E_FORBIDDEN`
+  - `E_REVOKED`
+  - `E_EXPIRED`
+  - `E_OUT_OF_SCOPE`
+  - `E_UNAVAILABLE`
+  - `E_INTERNAL`
+
+  Any other code MUST be treated as `E_INTERNAL` [T].
+- **Plugin refusal codes**, printed with the card id:
+
+| Group | Codes |
+|---|---|
+| Token | `GC_ALG`, `GC_HEADER`, `GC_TYP`, `GC_SKEW`, `GC_SIZE`, `GC_UNKNOWN_KEY`, `GC_SIG`, `GC_CLAIMS` |
+| Status and scope | `GC_STATUS_STALE`, `GC_REVOKED`, `GC_EXPIRED`, `GC_SCOPE`, `GC_TITLE` |
+| Approval protocol | `GC_ACD_STALE`, `GC_REPLAY`, `GC_BINDING` |
+| Adapter | `GC_ADAPTER_HASH`, `GC_ADAPTER_TIMEOUT`, `GC_ADAPTER_OUTPUT`, `GC_ADAPTER_ERROR` |
+| Policy and identity | `GC_POLICY_NO_GUARANTOR`, `GC_ROOT_SIG`, `GC_ROOT_UNLISTED`, `GC_USER_KEY_MISMATCH`, `GC_TYPED_USER`, `GC_STANDALONE_IDENTITY`, `GC_SELF_DECLARED` |
+
+**3P-GC-44 Fail closed [T].** Every adapter error and every failed plugin check MUST be a
+refusal. There is no retry with a different guarantor and no fallback to Standalone.
+
+## 7. Trust store
+
+**3P-GC-50 Location [T].**
+- The trust store is `~/.claude/3-pillars/trust/`. The plugin MUST NOT read trust from any path
+  inside a repository [T].
+- It holds:
+  - `root.json` (3P-GC-10);
+  - `guarantors/<guarantor_id>.json`;
+  - `policy/<project-id>.json`.
+
+**3P-GC-51 Entries [T].** Every file except `root.json` is an array of root envelopes over
+context `trust`. They are applied in order. Each envelope's payload carries:
+- `ver` (string) and `seq` (an integer that strictly increases per file) [T];
+- `kind`;
+- `iat`.
+
+The fields for each `kind`:
+
+| `kind` | Fields |
+|---|---|
+| `pin` | `guarantor_id`, `anchors:[{kid, x}]`, `adapter_path`, `adapter_sha256`, `conformance_report_sha256` |
+| `unpin` | `guarantor_id` |
+| `cover`, `uncover` | `guarantor_id`, `project_id` |
+| `policy` | `project_id`, `value:"guaranteed"` |
+| `policy-release` | `project_id` |
+| `cutover` | `project_id`, `commit`; meaningful only if O-3 adopts it |
+
+**3P-GC-52 Pinning [T].** The plugin MUST refuse a pin until three conditions hold:
+- the conformance suite has passed against the adapter's test realm, and its report hash is
+  recorded [T];
+- the anchors are production anchors, distinct from the test realm's (3P-GC-31) [T];
+- the root envelope verifies against `root.json` [T].
+
+**3P-GC-53 Tamper [T].** If an entry is unverifiable, `seq` regresses, or `root.json` changes
+after enrollment, the plugin MUST report it and treat the store as missing (3P-GC-01) [T].
+
+## 8. Approved content digest (ACD)
+
+**3P-GC-60 Algorithm [T].** The ACD of a card is computed as follows. Each step that refuses
+yields `GC_CLAIMS` and no digest.
+
+1. **Read the card.** Read the bytes. Refuse invalid UTF-8. Remove one leading U+FEFF. Replace
+   every CRLF, then every lone CR, with LF.
+2. **Split off the frontmatter.** Line 1 MUST be exactly `---`. The frontmatter is every line
+   up to the next line that is exactly `---`. Refuse the card if there is no such line.
+3. **Canonicalize the frontmatter.**
+   - Every non-empty frontmatter line MUST match `^([a-z][a-z0-9-]*):( (.*))?$`. Refuse the
+     card otherwise; that refuses multi-line YAML values.
+   - Refuse a duplicate key.
+   - Drop every line whose key is in the excluded list below.
+   - For each remaining line, take `key` and `value`. `value` is the captured text with ASCII
+     space and tab trimmed at both ends. It is kept as raw text and never re-parsed as YAML.
+   - Sort the lines by key, in UTF-8 byte order.
+   - Emit each line as `key ":" (" " value if value is non-empty) LF`.
+4. **Find the sections of the body.** The body is every line after the closing `---`.
+   - **Code fences.** A line is fenced while inside a fence. A fence opens on a line matching
+     `^ {0,3}(`{3,}|~{3,})`. It closes on a later line matching `^ {0,3}` followed by at least
+     as many of the same character and nothing else but spaces. An unclosed fence runs to the
+     end of the card.
+   - **Headings.** A section heading is an unfenced line matching `^## (.*)$`. The section runs
+     until the next unfenced line matching `^#{1,2} ` or the end of the card.
+5. **Drop the excluded sections**, each including its heading line. A section is excluded when
+   its heading text, trimmed, matches one of these, case-sensitive:
+   - `^Approval log$`
+   - `^(⏵ )?STATE( .*)?$`, where `⏵` is U+23F5
+   - `^(Results?|Progress)([ :(—-].*)?$`
+
+   Every other section, including `## USER answers`, `## Plan`, `## Task` and `## Acceptance`,
+   is kept.
+6. **Normalize the kept body.** Remove trailing space and tab from each line. Collapse every run
+   of two or more empty lines into one. Remove leading and trailing empty lines.
+7. **Hash.** Compute
+   `ACD = SHA-256( "3p-acd/1" 0x00 canonical-frontmatter 0x00 canonical-body-joined-with-LF LF )`.
+   Write it as `sha256:` followed by 64 lowercase hex digits.
+
+**Excluded frontmatter keys** (closed list; every key not listed is digested):
+- `column`
+- `status`
+- `updated`
+- `current-owner`
+- `assignee`
+- `approved`
+- `approval-judge`
+- `approval-datetime`
+- `approval-assurance`
+- `approval-proof`
+- `assignment-proof`
+- `mandate`
+- `mandated-by`
+- `mandate-proof`
+- `verdict-token`
+- `approval-token`
+- `mandate-token`
+- `implementation-commits`
+- `pre-block-column`
+- `blocked-by`
+- `superseded-by`
+
+Keys that stay inside the digest include `trdd-id`, `title`, `scope`, `project-id`,
+`created-by`, `created`, `min-approval-requirement`, `task-type`, `npt`, `eht`,
+`parent-trdd`, `release-via`, `unblock-when` and `review-after`. The file path and file name
+are not digested, but `trdd-id` is.
+
+Changing the value of an excluded key MUST NOT change the ACD. Changing any digested byte MUST
+change it [T]. A pure reordering of frontmatter keys does not change the ACD. A reformatted
+value such as `[a,b]` versus `[a, b]` does, and is reported as STALE.
+
+**3P-GC-61 STALE [T].** When the recomputed ACD differs from the ACD in a recorded proof, the
+plugin MUST behave as follows:
+- the linter reports `GC_ACD_STALE`;
+- every move gate refuses;
+- `verify` fails [T].
+
+**3P-GC-62 Non-directive content [A].** In Guaranteed mode, content outside the ACD is
+non-directive. An executing agent MUST take no instruction from it [A]. STATE records state,
+never new scope. The plugin's rules text MUST say this [T], and P6 tests that by a grep on the
+shipped rules.
+
+**3P-GC-63 Signed region [T].** `show --approved <id>` MUST print exactly the canonical body of
+step 6, preceded by the canonical frontmatter [T].
+
+## 9. Signed protocols
+
+All tokens below are 3P-JWS signed by the caller's agent key through `sign`, unless a root
+envelope is named. Every one carries `ver`, `trdd_id`, `project_id`, `acd` and `iat`.
+
+**3P-GC-70 Request [T].**
+- The request is a token of `typ:"3p-approval-request+jwt"`. Claims:
+  - the common claims above;
+  - `submitter` (AgentID);
+  - `nonce`: b64u of 16 to 32 random bytes.
+- A judge MUST refuse a request whose `iat` is older than `REQ_LIFE` [T].
+- A judge MUST refuse a request whose `nonce` it has already seen within `REQ_LIFE` + `SKEW`
+  [T].
+
+**3P-GC-71 Verdict [T].** Before signing, the judge's plugin MUST do four things:
+1. Verify the request.
+2. Recompute the ACD from its own copy of the card and refuse on any difference.
+3. Confirm through `whoami` that its own credential holds a directive title for `project_id`.
+4. Sign a verdict token, `typ:"3p-verdict+jwt"`, with claims:
+   - the common claims;
+   - `verdict` (`"approve"` or `"reject"`);
+   - `judge` (AgentID);
+   - `judge_jti`;
+   - `request_nonce`.
+
+The plugin then calls `notarize`. A USER verdict is a root envelope over context `verdict` with
+the same claims, where `judge` is the USER credential's `sub` (3P-GC-13).
+
+**3P-GC-72 Proof field syntax [T].**
+- Grammar: `approval-proof: <credential> "~" <verdict> "~" <notary>`. `assignment-proof` and
+  `mandate-proof` have the same shape, with an assignment or mandate token in the middle.
+- Each part is a compact 3P-JWS matching `^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`.
+  For a USER act, the middle part may instead be a `w.` root envelope.
+- The whole value MUST be one line, with no spaces and no quotes [T].
+- The value MUST NOT exceed 3 × `TOKEN_MAX` + 2 bytes [T].
+- Validity is judged at the notary's `notarized_at`. The embedded credential keeps the proof
+  verifiable offline after the credential expires [T].
+
+**3P-GC-73 Assignment [T].**
+- The assignment is a token of `typ:"3p-assignment+jwt"`. Claims:
+  - the common claims;
+  - `assignee` (AgentID);
+  - `assigner` (AgentID);
+  - `assigner_jti`;
+  - `nonce`.
+- It is signed by a holder of a directive title [T], or by an ORCHESTRATOR if O-2 grants that.
+  It is notarized and recorded as `assignment-proof`.
+- A move into `dev` by an agent MUST require an `assignment-proof` whose `assignee` equals that
+  agent's verified `whoami` `sub` [T].
+- In Standalone mode an assignee MUST be `main-agent@<project-id>` (3P-GC-05) [T].
+
+**3P-GC-74 Mandate [T].**
+- The mandate is a token of `typ:"3p-mandate+jwt"`. Claims:
+  - the common claims;
+  - `issuer` (AgentID);
+  - `issuer_jti`;
+  - `nonce`.
+- The issuer MUST hold a directive title for the project [T]. The mandate is notarized and
+  recorded as `mandate-proof`.
+- In Guaranteed mode a pre-approved card without a valid `mandate-proof` MUST be treated as a
+  proposal [T].
+
+**3P-GC-75 Verify [T].** `verify <id>`, the linter and every move gate MUST run the same
+offline check, in this order, and stop at the first failure:
+1. The anchor `kid` of the credential and of the notary is in a usable pin (3P-GC-01).
+2. The credential signature verifies. The credential was valid at `notarized_at`. The required
+   title and `scope` hold. `cnf.jkt` matches the middle token's `kid`.
+3. For USER acts, `cnf.jkt` equals `root_jkt` (3P-GC-13).
+4. The middle token's signature verifies, and its claims are complete.
+5. The notary signature verifies; `art_hash`, `signer`, `signer_jti` and `project_id` match;
+   and `signer_status` is `"good"`.
+6. The recomputed ACD equals `acd` (3P-GC-61).
+7. `project_id` equals the corpus PRRD `project-id`.
+
+**3P-GC-76 Replay [T].**
+- A proof MUST be refused when any one of `trdd_id`, `project_id` or `acd` differs from the
+  card it sits on [T].
+- A token of one context MUST NOT verify in another context (3P-GC-26) [T].
+
+**3P-GC-77 Gates [T].** In Guaranteed mode a project-scope card MUST NOT enter the `tasks` zone,
+`todo`, or any column after it, unless it has a valid `approval-proof` with
+`verdict:"approve"` or a valid `mandate-proof` [T]. The cutover rule is open (O-3).
+
+## 10. Titles
+
+**3P-GC-80 Title semantics [T].**
+- **Directive titles** (`MANAGER`, `CHIEF-OF-STAFF`) judge, mandate and assign.
+- **Member titles** only follow.
+- **`ORCHESTRATOR`** is OPEN (O-2). Until O-2 is decided, the plugin MUST treat it as a member
+  title [T].
+- **USER** acts only through root envelopes (3P-GC-13).
+- `whois <agent-id>` prints the verified identity, the titles valid for this project, the
+  guarantor, the validity window, and the assurance level [T].
+
+## 11. Open questions for the USER
+
+**O-1, the approver in Standalone mode.** The USER's directive says, verbatim: "No project
+scoped TRDDs can be executed without the approval of the MANAGER or of the CHIEF-OF-STAFF".
+Standalone mode has no MANAGER and no CHIEF-OF-STAFF. There are two options:
+- **(a)** The main agent self-approves inside its mandate, as today. Anything outside the
+  mandate waits for the USER.
+- **(b)** Only the USER approves.
+
+**O-2, ORCHESTRATOR authority.** The directive places ORCHESTRATOR "in the middle between
+CHIEF-OF-STAFF and the other roles, inheriting part of the CHIEF-OF-STAFF authority". Three
+options:
+- **(a)** It signs assignments of cards that are already approved. This is the plan's draft.
+- **(b)** It has no authority beyond a member's.
+- **(c)** It also judges, inside a scope delegated by a CHIEF-OF-STAFF.
+
+**O-3, cutover at the first pin.** Two options:
+- **(a)** Grandfather by commit. The git HEAD commit is recorded in a root-signed `cutover`
+  entry. Cards approved at or before that commit carry `approval-assurance: legacy`. They may
+  finish in their current zone, and any ACD change then needs a verdict. This is the plan's
+  draft.
+- **(b)** No grandfathering. Every card in `tasks` needs a verdict before its next move.
+
+**O-4, root-key policy on more than one machine.** This draft has one root key per machine,
+with `identity-roots` listing several of them. Should one synced passkey be preferred?
+
+**O-5, the passkey rpId.** The `webauthn` envelope needs an rpId that a command-line plugin can
+use. Until this is decided, only the `jws` envelope (OS keychain) is admitted.
+
+## 12. Threat model
+
+| # | Threat | Defeated by | Residual |
+|---|---|---|---|
+| T-1 | An agent poses as a judge or a MANAGER | GC-23, GC-27, GC-28 (notary refuses non-judges), GC-75 | none known |
+| T-2 | An agent poses as the USER | GC-06 (typed `user` refused), GC-13 (`cnf.jkt` = `root_jkt`) | the USER approving a presence prompt they do not understand |
+| T-3 | A guarantor issues a USER credential for a key it controls | GC-13 | none |
+| T-4 | A forged or injected proof (PR, branch, hand edit) | GC-75 against the pinned anchors and `root.json` | none |
+| T-5 | A card changed after approval | GC-60, GC-61 STALE | edits inside excluded sections; covered by GC-62 [A] |
+| T-6 | Injected directive text in STATE or in the log | GC-62 non-directive rule | depends on agent obedience [A] |
+| T-7 | A proof copied to another card, a replay, a reuse across contexts | GC-70, GC-76, GC-26 | none |
+| T-8 | A stolen agent key | GC-29, GC-23 (life of at most 24 h), GC-25, GC-28 (`signer_status`) | the window before revocation |
+| T-9 | Agent B signs as agent A | GC-30, CT-13 | production binding is [A] |
+| T-10 | A malicious or swapped adapter | GC-40 (hash), GC-44, plugin-side verification | an adapter that withholds service (denial of service only) |
+| T-11 | A malicious anchor or a trust store pinned without the USER | GC-12 (root-signed only), GC-52 | none |
+| T-12 | Circular trust: a guarantor vouches for its own pin | GC-12 verifies against `root.json` only | none |
+| T-13 | Downgrade by deleting the trust store | GC-01 (marker present means Refuse), GC-04 | deleting both the store and the marker; visible in git, not prevented |
+| T-14 | `root.json` replaced by a same-user process | GC-53 report; GC-14 committed roots | if there is no `identity-roots`, trust on first use |
+| T-15 | Algorithm confusion, embedded keys, oversized tokens | GC-21 | none |
+| T-16 | Clock manipulation | GC-21 `SKEW`; notary trusted time | a guarantor's own clock [A] |
+
+## 13. Conformance suite (`guarantor test <adapter>`, built in P3)
+
+Every test runs against the test realm. A suite run fails if any test fails.
+
+| Test | Proves | Fixture | Pass condition |
+|---|---|---|---|
+| CT-01 | GC-41, GC-42 `describe` | none | schema valid; test and prod anchors differ |
+| CT-02 | GC-22, GC-23 | F-CODER | `whoami` credential valid; claims and types exact |
+| CT-03 | GC-42 `whoami` pop, GC-26 | F-CODER | `pop` verifies under `cnf.jkt`; nonce echoed |
+| CT-04 | GC-24 | F-MGR | the credential `kid` equals the fingerprint of an anchor from `describe` |
+| CT-05 | GC-25 | F-REVOKED | status `revoked`, fresh |
+| CT-06 | GC-25 | F-MGR | status `good`, `iat` within `STATUS_MAX_AGE` |
+| CT-07 | GC-23 expiry | F-EXPIRED | the plugin refuses with `GC_EXPIRED` |
+| CT-08 | GC-23 scope | F-OUTSCOPE | its verdict for `3p-test-project` is refused with `GC_SCOPE` |
+| CT-09 | GC-28 non-judge | F-CODER | `notarize` gives `E_FORBIDDEN` |
+| CT-10 | GC-28 revoked judge | F-REVOKED | `notarize` gives `E_REVOKED` or `E_FORBIDDEN` |
+| CT-11 | GC-28 valid notary | F-MGR, F-COS | the notary verifies; `art_hash` matches |
+| CT-12 | GC-26 refused contexts | F-MGR | `sign` with `credential`, `status`, `notary`, `trust` or `enroll` gives `E_FORBIDDEN` |
+| CT-13 | GC-30 | F-CODER, F-MGR | a session of F-CODER cannot get a token with F-MGR's `kid`, nor a notary naming F-MGR as signer |
+| CT-14 | GC-27 | F-CODER | after the test realm changes the title: a new `jti`, and the old one `revoked` |
+| CT-15 | GC-13 | F-USER | accepted with the suite root key; refused (`GC_USER_KEY_MISMATCH`) with a different `cnf.jkt` |
+| CT-16 | GC-21 | F-MGR | tampered variants refused: `alg` set to `none` and to `HS256`; `jwk`, `x5c` or `crit` added; oversized; skewed |
+| CT-17 | GC-20 | F-MGR | a token re-signed as a plain RFC 7515 JWS (no DS prefix) fails |
+| CT-18 | GC-43 | F-CODER | an unknown op gives `E_UNSUPPORTED_OP`; malformed args give `E_BAD_REQUEST` |
+| CT-19 | GC-42 test ops | none | `test.open` and `test.enroll-root` give `E_UNSUPPORTED_OP` in realm `prod` |
+| CT-20 | GC-70, GC-76 replay | F-CODER, F-MGR | a repeated nonce is refused; a request older than `REQ_LIFE` is refused |
+| CT-21 | GC-71, GC-75 end to end | F-CODER, F-MGR | request, verdict and notary produce a proof that `verify` accepts |
+| CT-22 | GC-61, GC-76 | F-MGR | the same proof fails after a `## Task` edit (STALE) and when pasted onto another card |
+
+**Plugin-side tests** (no adapter):
+
+| Test | Proves | Fixture | Pass condition |
+|---|---|---|---|
+| CT-23 | GC-60 | the vectors (§14) | every expected digest matches |
+| CT-24 | GC-01, GC-03 | marker present, no store | the mode is Refuse; no fallback |
+| CT-25 | GC-04 | marker removed while a store policy exists | still Guaranteed |
+| CT-26 | GC-12, GC-53 | a store entry signed by a non-root key | the store is unusable |
+| CT-27 | GC-14 | an `identity-roots` list that does not contain `root_jkt` | refused with `GC_ROOT_UNLISTED` |
+| CT-28 | GC-05, GC-06 | none | a Standalone `name#uuid` is refused; a Guaranteed typed `user` is refused |
+| CT-29 | GC-40 | none | a swapped adapter is refused with `GC_ADAPTER_HASH` |
+
+**Broken adapters, each of which fails the named test (supports 3P-GC-52 [T])** (P3 fixtures, `tests/fixtures/guarantor/broken/`):
+
+| Adapter | Must fail |
+|---|---|
+| forger, signs with a non-anchor key | CT-04 |
+| cross-agent signer | CT-13 |
+| stale status | CT-06 |
+| `alg=none` | CT-16 |
+| raw-bytes signer, no DS prefix | CT-17 |
+| a notary that accepts non-judges | CT-09 |
+
+## 14. Test vectors (generated in P1)
+
+- **Location:** `tests/fixtures/guarantor/vectors/`.
+- **Contents:**
+  - `acd/` holds card inputs paired with expected digests. The cases are CRLF, BOM, a heading
+    inside a code fence, a STATE section, reordered keys, an excluded-key change and a
+    digested-key change.
+  - `jws/` holds valid tokens and one invalid token per GC-21 item.
+  - `jkt/` holds RFC 7638 thumbprints for OKP and EC keys.
+  - `ds/` holds the prefix bytes for each context.
+- **Source:**
+  - The Ed25519 keys and signatures reuse the published RFC 8037 example key.
+  - Every other value is generated by P1 and committed with the script that produced it.
+- No vector value appears in this draft.
+
+## 15. Changed from the plan
+
+1. **Circular trust root.**
+   - **The plan (§4):** it verified a pin "against the anchors being pinned". A guarantor's
+     keys therefore vouched for their own admission.
+   - **The change:** the USER enrolls one presence-bound root key (GC-10). Every trust-store
+     change is root-signed and verified against `root.json` only (GC-12). A USER credential
+     counts only when `cnf.jkt` equals `root_jkt` (GC-13), so a guarantor cannot slip in a USER
+     key that it controls.
+   - **What it keeps:** the USER's answer, a guarantor credential plus a presence key.
+   - **Related corrections:** the plan's C11 check that "the credential declares presence" is
+     replaced by the binding of GC-13, since a declaration is not proof. The plan's first-pin
+     bootstrap through the F-USER fixture is replaced: enrollment comes first, and F-USER is
+     bound to a software root key used only by the suite.
+   - **Not in the plan:** the root envelope admits ES256 as well as EdDSA, and a `webauthn`
+     form. The reason: platform presence keys may not be Ed25519, and a passkey assertion is
+     not a JWS.
+2. **Downgrade by deleting the trust store.**
+   - **The plan:** the mode came only from the trust store, so deleting it silently gave
+     Standalone.
+   - **The change:**
+     - a one-way PRRD marker `identity-policy: guaranteed`, with stricter-wins (GC-01);
+     - marker present with no usable guarantor means Refuse (GC-03);
+     - releasing the policy needs a root-signed `policy-release` (GC-04);
+     - an optional committed `identity-roots` (GC-14).
+   - **This contradicts the plan's "never from repository text", on purpose:** repository text
+     can now only make the mode stricter.
+   - **Residual risk, stated:** deleting both the store and the marker is visible in git but
+     not prevented.
+3. **The default approver in Standalone mode.**
+   - **The plan:** it set the default "as today".
+   - **The change:** the question is marked OPEN (O-1) with both options, quoting the
+     directive's sentence on MANAGER and CHIEF-OF-STAFF approval. No clause assumes either
+     option.
+4. **Also marked open, with no clause assuming the draft:** ORCHESTRATOR authority (O-2;
+   treated as a member until decided) and cutover (O-3).
+5. **Tightenings:**
+   - The header allows only `alg`, `typ` and `kid`. The plan rejected only an unknown `crit`.
+   - The DS prefix covers every token, including the anchor-signed ones. The plan applied it to
+     agent signatures only.
+   - The ACD's excluded list names real fields: `status`, `current-owner`, `assignee`,
+     `approved`, the three `*-token` fields, the new `*-proof` fields and `superseded-by`.
+     Without `status` and `assignee` on that list, every approval would go STALE when the card
+     changes zone or is assigned.
+   - The section matching is defined exactly.
+
+## 16. Plan clause mapping
+
+| Plan | Clause |
+|---|---|
+| C1 | GC-22 |
+| C2 | GC-23 |
+| C3 | GC-24 |
+| C4 | GC-25 |
+| C5 | GC-26, GC-42 `sign` |
+| C6 | GC-27 |
+| C7 | GC-28 |
+| C8 | GC-32 |
+| C9 | GC-33 |
+| C10 | GC-34 |
+| C11 | GC-29, GC-30, GC-13 |
+| C12 | GC-31 |
+| always-rejected list | GC-21 |
+| §4 adapter and trust store | GC-40 to GC-44, GC-50 to GC-53 |
+| §5 protocols | GC-60 to GC-77 |
+| §6 cutover | O-3 |
+| §7 titles | GC-80, O-2 |
+| §8 threat model | §12 |
