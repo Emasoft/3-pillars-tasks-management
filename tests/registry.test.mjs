@@ -216,8 +216,8 @@ test('an unwritable registry dir is one stderr warning and the verb still succee
 // ---- the corpus test (DD2/DD3): a folder that is not a corpus is never registered, under a read and a write verb ----
 const VERBS = [['next'], ['set', 'ZZZZ9999', 'column', 'todo']] // the second adds no card: the registry block runs before it fails
 const ARMS = [
-  { name: 'rung (c): no janitor DATA design/', janitor: false },
-  { name: 'rung (b): janitor DATA design/ present and empty', janitor: true },
+  { name: 'no janitor DATA design/ folder', janitor: false },
+  { name: 'a janitor DATA design/ folder present and empty', janitor: true },
 ]
 function armHome(arm, i, verb) {
   const home = path.join(T, `home-${i}-${verb[0]}`)

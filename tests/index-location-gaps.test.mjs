@@ -629,7 +629,7 @@ test('§5.1 janitor DATA design/ is an ordinary PROJECT corpus: env and the buil
 })
 
 // §5.1 row 3: ~/.claude/3-pillars/design, the DD6 default USER root (userDesignRoot has only the override and this default). The
-// cards case is index-location.test.mjs "is classed USER on userDesignRoot() rung ..."; here X exists with no cards: nothing is
+// cards case is index-location.test.mjs "is classed USER on userDesignRoot() with ..."; here X exists with no cards: nothing is
 // created in X and no folder beyond X.
 test('§5.1 row 3, ~/.claude/3-pillars/design (the DD6 default USER root) with no cards: nothing is created', () => {
   const dd = path.join(T, '.claude', '3-pillars', 'design')

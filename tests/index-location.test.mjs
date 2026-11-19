@@ -285,8 +285,8 @@ test('cards in both the in-tree and the slug folder: the slug folder builds the 
   assert.deepEqual(dbsIn(slugDd), ['local_scope_index_3ps.db'])
 })
 
-for (const [rung, janitor] of [['(c) no janitor DATA design/', false], ['(b) janitor DATA design/ present', true]]) {
-  test(`~/.claude/3-pillars/design is classed USER on userDesignRoot() rung ${rung}: user index, no .gitignore`, () => {
+for (const [rung, janitor] of [['no janitor DATA design/ folder', false], ['a janitor DATA design/ folder present', true]]) {
+  test(`~/.claude/3-pillars/design is classed USER on userDesignRoot() with ${rung}: user index, no .gitignore`, () => {
     if (janitor) fs.mkdirSync(path.join(T, '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins', 'design'), { recursive: true })
     const dd = path.join(T, '.claude', '3-pillars', 'design')
     put(dd, 'USER0001')
