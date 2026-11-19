@@ -202,6 +202,7 @@ test('a line with an updated earlier than created is refused for any edit until 
   const other = prrd('edit', 'S2.1', '--expect', '{created:', '--replace', '{x:1, created:')
   assert.equal(other.status, 2, other.stdout + other.stderr)
   assert.match(other.stderr, /metadata key "updated" is earlier than "created"/)
+  assert.equal(read(), bad, 'a refused edit writes nothing')
   const repair = prrd('edit', 'S2.1', '--expect', 'updated:2026-11-17T00:24:05+0100', '--replace', 'updated:2026-11-18T00:24:05+0100')
   assert.equal(repair.status, 0, repair.stdout + repair.stderr)
   assertLintClean()
