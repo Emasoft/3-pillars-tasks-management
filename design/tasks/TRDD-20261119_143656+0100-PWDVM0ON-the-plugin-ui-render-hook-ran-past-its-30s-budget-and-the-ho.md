@@ -4,7 +4,7 @@ title: the plugin ui.render hook ran past its 30s budget and the hooks worker cr
 column: dev
 status: tasked
 created: 2026-11-19T14:36:56+0100
-updated: 2026-11-19T14:53:15+0100
+updated: 2026-11-19T15:41:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -39,3 +39,11 @@ Find which ui.render hook of this plugin ran past the budget and why, reproduce 
 
 - 2026-11-19T14:36:56+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T14:53:15+0100 — column → dev by main-agent@3-pillars-tasks-management. the mods-expert-developer agent is diagnosing and fixing it now
+
+## Results (2026-11-19)
+
+2026-11-19 — not reproduced. By the report of the mods-expert-developer agent (reports/mods-expert-developer-agent/20261119_152101+0100-pwdvm0on-crash.md; reports/ is gitignored in this repository, so it stays on the authoring machine; raw logs in reports_dev/mods-expert-developer-agent/pwdvm0on/), six live runs on Claude Code 2.1.328 (orig1, instr1, sw1, full1, rep1, ov2; ov1 left out as an invalid replica), at load averages from 32 to 567, printed neither the skip line nor the unload line. Two of them, rep1 and ov2, used the 14:30 steps verbatim; nothing under hooks/ or tests/ was changed.
+2026-11-19 — slowest settle of a ui.render dispatch of this plugin, read by the main agent from the engine debug logs of the four runs that kept one: sw1 1686.7 ms, full1 750.6 ms, rep1 712.8 ms, ov2 863.7 ms, against the 30 s budget. The debug log of ov1 has no settle line of this plugin.
+2026-11-19 — box 1, open. The hooks that draw are hooks/switches/register.ts:286 (pane mods-switches), hooks/requirements-drafts/register.ts:341 (pane requirements-drafts-pick) and :375 (UserMessage); by the report, no code of this plugin that can hold a draw past 30 s was found. Two leads, both inferred from timing only: (A) the whole process stalled (the engine stall detector printed up to 40.4 s in ov1, 17.4 s of it confirmed by the gaps between log lines); (B) the hooks worker stopped making progress from about step 6. A held draw is not excluded: at 14:30 the row of step 7 was missing from the pane.
+2026-11-19 — not yet exercised: step 5 delivered inside the turn of step 4 (none of the six transcripts has it), and a draw in flight during a long stall. NEXT ACTION: one probe run with the engine debug file (the wrapper reports_dev/mods-expert-developer-agent/pwdvm0on/run-probe-debug.sh), with step 5 typed straight after step 4; the same run serves box 6 of TRDD-SODNXZNY. On a recurrence its debug log names the key that never settled and tells lead A from lead B.
+2026-11-19 — defects of the probe tool (scripts/probe.py of mods-expert-developer-plugin) found on the way, each for a card in that repository: a step that wraps is taken as sent; pane_text cuts out the contents of a bordered pane; remove() deletes the shared store file of an inline plugin while another probe of it runs; the plugin data folder, which holds the debug log, is never removed.
