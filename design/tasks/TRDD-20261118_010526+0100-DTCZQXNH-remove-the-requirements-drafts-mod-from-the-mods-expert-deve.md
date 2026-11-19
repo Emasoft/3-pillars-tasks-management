@@ -4,7 +4,7 @@ title: Remove the requirements-drafts mod from the mods-expert-developer plugin
 column: dev
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-19T05:42:10+0100
+updated: 2026-11-19T12:01:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -32,6 +32,8 @@ Derived card of TRDD-N1WOZXB3 (step 6 of its plan). It has no derived cards of i
 
 In progress 2026-11-19: dispatched to the mods-expert-developer agent. USER answer on the release line, verbatim: "Newest line (Recommended)" — merge the unpushed local main and the branch requirements/integrated-mod-controls, remove the mod there, then publish and reinstall. USER order 2026-11-19, verbatim: "i asked you to move the code of the old requirements-draft mod out of the mods-expert-developer plugin, and publish/einstall the updated plugin so that the mod was not there anymore. to avoid conflicts with the mod this plugin instead is carrying as its cornerstone."
 
+Update 2026-11-19 ~12:00: 1.0.0 (0da5761) was tagged, but its CI and Release failed because a test pinned commit e7b7df2, which the squash removed; 1.0.1 (430f481) fixed it, and CI 44479119871, Release 44479121041 and Notify Marketplace 44479119804 all succeeded. mods-expert-developer-plugin 1.0.1 is installed at user scope and enabled; a Claude Code restart loads it. Box 2 is narrowed (old text in Notes) and ticked; box 3 is ticked. Box 4 waits on TRDD-SODNXZNY (this plugin's mod wired and installed), so the card stays in dev.
+
 ## Task
 
 Remove the requirements-drafts mod from the mods-expert-developer plugin, so a message is saved by one mod only.
@@ -55,8 +57,8 @@ USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "move it out of the mods
 ## Acceptance
 
 - [x] The USER's go-ahead is recorded in TRDD-N1WOZXB3.
-- [ ] No tracked file of the mods-expert-developer plugin names the mod, except its changelog and its archived cards.
-- [ ] The tests of that plugin that named the mod are removed or changed, and the checks of that repository report no new finding.
+- [x] No shipped file of the mods-expert-developer plugin (hook, skill, command, agent, tool, test, README, menu or catalog) names the mod; only its changelog and its design cards keep dated records of it.
+- [x] The tests of that plugin that named the mod are removed or changed, and the checks of that repository report no new finding.
 - [ ] With both plugins installed, one message marked as a requirement is saved once.
 
 ## Approval log
@@ -70,3 +72,5 @@ USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "move it out of the mods
 ## Notes
 
 - 2026-11-19T05:42:09+0100 — main-session record of the squash. In the mods repo, local `main` was moved by `git update-ref refs/heads/main 0892429 0b42a98` to one squash commit 0892429: parent 6b5ab73 (origin 0.6.2), tree ceb7beb, identical to 0b42a98's. The 540-commit history is kept only on the local, never-pushed branch `backup/pre-squash-1.0.0-20261119_052823` (= 0b42a98, verified; no upstream). publish.py pushes only HEAD and its release tags (scripts/publish.py:3259, :3356, read). CONSEQUENCE: any branch or worktree built on the old main (for example requirements/integrated-mod-controls) diverges from the new main. Merge it against the backup branch or rebase it; never merge it into main as it is, or the 540 commits come back and the next push publishes them.
+- 2026-11-19 — acceptance box 2 narrowed and ticked by the main session, on the USER's approval of the plan (2026-11-19). Old text: "No tracked file of the mods-expert-developer plugin names the mod, except its changelog and its archived cards." Why: that wording was the main session's own (2026-11-18); the USER's order is about the mod's code and the conflict ("so that the mod was not there anymore. to avoid conflicts"), and the 29 open design cards of that repo keep dated records of the mod that rewriting would falsify. Evidence: in the mods repo, git grep -il -E 'requirements[-_ ]?drafts?|requirementsDrafts' v1.0.1 -- . ':!CHANGELOG.md' ':!design' exits 1 with 0 hits; box 3 rests on the same grep and on CI run 44479119871 passing on 430f481.
+- 2026-11-19 ~12:10 — main session verified the evidence of boxes 2 and 3: in the mods repo, v1.0.1 resolves to 430f481; git grep -il -E 'requirements[-_ ]?drafts?|requirementsDrafts' v1.0.1 -- . ':!CHANGELOG.md' ':!design' exits 1 with 0 hits; 29 files under design/tasks name the mod; gh run list for 430f481 shows CI 44479119871, Release 44479121041 and Notify Marketplace 44479119804, all success.
