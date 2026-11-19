@@ -4,7 +4,7 @@ title: a mod lets agents change the session permission mode on their own
 column: dev
 status: tasked
 created: 2026-11-19T12:16:11+0100
-updated: 2026-11-19T20:19:55+0100
+updated: 2026-11-19T20:20:04+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -68,3 +68,7 @@ Next step, a live probe by the mods-expert-developer agent before any build (ver
 - (c) bypassPermissions NOT probed: a session launched with --allow-dangerously-skip-permissions (tests_dev/dwx-probe/claude-bypass.sh, L6) stops at startup on the 'WARNING: Claude Code running in Bypass Permissions mode' dialog (No, exit / Yes, I accept); accepting it would write to the user's own config, which this probe may not touch, so it was left unanswered and the leg timed out. Leaving bypass also not probed.
 - (d) A tool the mod registers itself (mcp__dwx-probe__switch, isDeferred false) never reached tool.check: no tool.check line for it even with a catch-all tool.check hook and a matcher hook answering ask, no PostToolUse, no PermissionRequest; tool.call ran directly (L2 in auto, L3 in acceptEdits). So calling the mod's own tool cannot raise a PermissionRequest. Probe limit: the PermissionRequest handler allowed every request it saw, so it could hide a dialog; none was seen for the mod tool.
 - Design consequence (inference from (b)-(d), not built): set_mode tool stores the requested mode; plan switches on demand via $.command.run('plan') at turn.complete; other modes switch at the model's next tool call by forcing ask in tool.check and answering PermissionRequest with setMode session. bypassPermissions untested.
+
+## Plan (2026-11-19)
+
+Main agent ~20:25, build plan from the probe results above (mods-expert-developer agent, haiku high, the dev column default): 1. module hooks/permission-mode/ in this plugin (index, logic, tests), not wired into hooks/hooks.json until SODNXZNY lands its modules line; 2. tool set_mode {mode, reason} stores the request in mod state; 3. plan switches on demand by $.command.run('plan') at turn.complete; 4. every other mode switches at the model's next tool call: tool.check answers ask, PermissionRequest answers allow with setMode destination session; 5. one log line per request and per switch (old mode, new mode, reason) through ui.log and a log file under the plugin data dir; 6. userConfig enabled (default true) and allowedModes (default all six); off means every hook returns at once; 7. unit tests for the pure logic; 8. live test on the terminal through a throwaway plugin under tests_dev/ for default to acceptEdits, plan, auto, dontAsk and back to default. Left to the USER: the bypassPermissions leg (accepting the bypass dialog writes the user's config) and the Desktop leg.
