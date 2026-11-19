@@ -1,10 +1,10 @@
 ---
 trdd-id: VPOJB06N
 title: no prrdgrep verb promotes or demotes a rule and a letter flip by edit leaves the rule in its old section unflagged
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-19T00:17:41+0100
-updated: 2026-11-19T22:26:47+0100
+updated: 2026-11-20T00:31:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T00:17:41+0100
+implementation-commits: [33b797a]
 ---
 
 # no prrdgrep verb promotes or demotes a rule and a letter flip by edit leaves the rule in its old section unflagged
@@ -27,7 +28,7 @@ Also measured (main session, 2026-11-19): `list --json` on the same scratch corp
 ## Task
 Add a promote and a demote verb that flip the letter and move the line to the other section (USER-only), or make lint flag a rule whose letter does not match its section; test both.
 ## Acceptance
-- [ ] A promoted rule ends in the GOLDEN section, and lint flags a letter that does not match its section.
+- [x] A promoted rule ends in the GOLDEN section, and lint flags a letter that does not match its section.
 
 ## Approval log
 
@@ -36,3 +37,8 @@ Add a promote and a demote verb that flip the letter and move the line to the ot
 - 2026-11-19T22:26:47+0100 — column → plan by main-agent@3-pillars-tasks-management. file sets split so parallel workers touch disjoint files
 - 2026-11-19T22:26:47+0100 — column → dispatch by main-agent@3-pillars-tasks-management. brief docs_dev/briefs/common-worker-rules.md plus a per-card prompt
 - 2026-11-19T22:26:47+0100 — column → dev by main-agent@3-pillars-tasks-management. dispatched to fast-worker on haiku at high effort in worktree w-VPOJB06N (YTMZIMXM split into A and B)
+- 2026-11-20T00:31:42+0100 — COMPLETE by main-agent@3-pillars-tasks-management. promote and demote verbs and the letter-section lint landed in 33b797a; single test files pass.
+
+## Result (2026-11-20)
+
+33b797a adds `prrdgrep promote <number> --user` and `demote <number> --user`: one locked write flips the letter and moves the line to the end of the other tier section, at the place `add` gives a new rule of that tier. lint now flags a rule whose letter does not match the tier heading above it. Checked by the main session from the raw test logs: promote-demote 16/0, letter-section 5/0, prrd-add-edit 54/0, prrd-init 48/0, prrd-meta-block 131/0, write-verbs-parse-error 106/0; check:dist and typecheck exit 0 on the committed tree. Not run: the full suite. Known gap, own card: lint matches the exact tier heading constants and does not skip fenced code, while the insertion matches /GOLDEN/i outside fences.
