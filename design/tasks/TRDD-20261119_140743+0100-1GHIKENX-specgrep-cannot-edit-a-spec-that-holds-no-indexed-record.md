@@ -1,0 +1,41 @@
+---
+trdd-id: 1GHIKENX
+title: specgrep cannot edit a spec that holds no indexed record
+column: backburner
+status: tasked
+created: 2026-11-19T14:07:43+0100
+updated: 2026-11-19T14:16:35+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-19T14:07:43+0100
+parent-trdd: 5NB3TGXU
+derived: true
+derived-kind: npt
+---
+
+# specgrep cannot edit a spec that holds no indexed record
+
+## Issue
+Found on 2026-11-19 while preparing TRDD-5NB3TGXU, with this repo build dist/specgrep.mjs. specgrep edit takes a record id (specgrep edit <id> [--at-line N] --expect X --replace Y), and specgrep indexes no record in design/specs/3p-guarantor-contract-v1.md: 51 of its lines start with **3P-GC- (bold), and none starts with the id in backticks, so specgrep --design-dir design prints no spec records. The specgrep help forbids hand edits of a spec (an editor, sed, a heredoc, a redirection) and says to file a missing verb as a TRDD. So no supported tool can write the format fix of TRDD-5NB3TGXU, nor any edit to a spec that holds no declaration the grammar reads.
+Measured on 2026-11-19 by the main agent with dist/specgrep.mjs: specgrep show 3P-GC-01 exits 1, and specgrep edit 3P-GC-01 --at-line 66 --expect NO-SUCH-TEXT-XYZ --replace x exits 1; both print: no spec record "3P-GC-01" under design/specs. The --expect of the edit was chosen so that nothing could be written even if the id had resolved. specgrep with no argument exits 1 with: no spec records under design/specs.
+
+## Task
+Give specgrep a supported way to edit a spec document that holds no indexed record, under the same document lock, staleness guard and pre-write gate as edit <id>, or choose another route; record the choice and its reason here.
+
+## Acceptance
+- [ ] A spec with no indexed record can be edited through specgrep, and the write takes the document lock and passes the staleness guard and the pre-write gate.
+- [ ] A test covers it and fails on the code before the change.
+- [ ] The specgrep help names the new form.
+
+## Approval log
+
+- 2026-11-19T14:07:43+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
