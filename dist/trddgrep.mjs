@@ -7516,16 +7516,17 @@ function orderEdges(c) {
 }
 function readyQueueFrom(inputs, outside2) {
   const byId2 = new Map(inputs.map((c) => [c.id, c]));
+  const cards2 = [...byId2.values()];
   const isDone = (id) => {
     const c = byId2.get(id) ?? outside2(id);
     return !c || SHIPPED.has(c.column);
   };
   const unblocks = /* @__PURE__ */ new Map();
-  for (const c of inputs) {
+  for (const c of cards2) {
     if (TERMINAL_DONE3.includes(c.column) || c.zone === "archived") continue;
     for (const dep of c.orderEdges) unblocks.set(dep, (unblocks.get(dep) ?? 0) + 1);
   }
-  return inputs.filter((c) => c.zone !== "archived" && WORKING_COLUMNS.includes(c.column) && c.column !== "blocked").filter((c) => c.orderEdges.every(isDone)).map((c) => ({
+  return cards2.filter((c) => c.zone !== "archived" && WORKING_COLUMNS.includes(c.column) && c.column !== "blocked").filter((c) => c.orderEdges.every(isDone)).map((c) => ({
     id: c.id,
     column: c.column,
     title: c.title,

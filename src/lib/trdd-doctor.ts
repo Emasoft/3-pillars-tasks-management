@@ -1816,6 +1816,14 @@ export function readyQueueFrom(
   outside: (id: string) => { column: string } | null | undefined,
 ): ReadyCard[] {
   const byId = new Map(inputs.map((c) => [c.id, c]))
+  // TRDD-I9WKZKLN: ONE entry per id, the LAST copy in walk order — the copy `isDone` below and
+  // trddgrep's id lookup (`show`, `why`) use (design/specs/kanbangrep/cross-corpus.md section 3).
+  // Ranking every copy made one id read as `todo` here and `complete` in `show` in the same run,
+  // and let a losing copy's edges count toward `unblocks`. Dedupe BEFORE the zone and column filter,
+  // so an archived winner hides its open tasks/ twin instead of the twin surviving the filter.
+  // `inputs` hold one corpus; a sibling's copy is reached only through `outside`, never merged here,
+  // so this is the spec's "one row per id per corpus".
+  const cards = [...byId.values()]
   const isDone = (id: string) => {
     const c = byId.get(id) ?? outside(id)
     return !c || SHIPPED.has(c.column)
@@ -1823,7 +1831,7 @@ export function readyQueueFrom(
 
   // How many OPEN cards each card would unblock if it were finished.
   const unblocks = new Map<string, number>()
-  for (const c of inputs) {
+  for (const c of cards) {
     // An archived card is never OPEN, whatever column it kept (D2) — it unblocks nothing.
     if (TERMINAL_DONE.includes(c.column) || c.zone === 'archived') continue
     for (const dep of c.orderEdges) unblocks.set(dep, (unblocks.get(dep) ?? 0) + 1)
@@ -1832,7 +1840,7 @@ export function readyQueueFrom(
   // `isDone` above deliberately stays column-only: a card archived as `dev` or `failed` was
   // never DELIVERED, so its dependents stay blocked (A9) — GRAPH-BLOCKED-BY-DEFINITIVE tells
   // them to re-plan.
-  return inputs
+  return cards
     .filter((c) => c.zone !== 'archived' && WORKING_COLUMNS.includes(c.column) && c.column !== 'blocked')
     .filter((c) => c.orderEdges.every(isDone))
     .map((c) => ({

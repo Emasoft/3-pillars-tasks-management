@@ -4120,16 +4120,17 @@ var LINT_RULE_CODES = /* @__PURE__ */ new Set([
 ]);
 function readyQueueFrom(inputs, outside) {
   const byId = new Map(inputs.map((c) => [c.id, c]));
+  const cards = [...byId.values()];
   const isDone = (id) => {
     const c = byId.get(id) ?? outside(id);
     return !c || SHIPPED.has(c.column);
   };
   const unblocks = /* @__PURE__ */ new Map();
-  for (const c of inputs) {
+  for (const c of cards) {
     if (TERMINAL_DONE3.includes(c.column) || c.zone === "archived") continue;
     for (const dep of c.orderEdges) unblocks.set(dep, (unblocks.get(dep) ?? 0) + 1);
   }
-  return inputs.filter((c) => c.zone !== "archived" && WORKING_COLUMNS.includes(c.column) && c.column !== "blocked").filter((c) => c.orderEdges.every(isDone)).map((c) => ({
+  return cards.filter((c) => c.zone !== "archived" && WORKING_COLUMNS.includes(c.column) && c.column !== "blocked").filter((c) => c.orderEdges.every(isDone)).map((c) => ({
     id: c.id,
     column: c.column,
     title: c.title,
