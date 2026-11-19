@@ -1,0 +1,36 @@
+---
+trdd-id: MMWHLVN5
+title: six user-facing CLI texts send a standalone user to an ai-maestro server or cite ai-maestro issues
+column: backburner
+status: tasked
+created: 2026-11-19T21:29:20+0100
+updated: 2026-11-19T21:29:20+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-19T21:29:20+0100
+---
+
+# six user-facing CLI texts send a standalone user to an ai-maestro server or cite ai-maestro issues
+
+## Issue
+Found while fixing TRDD-XMSRU7BZ (worker report reports_dev/fast-worker/xmsr/20261119_212125+0100-report-r3.md, lines re-read by the main session 2026-11-19). Six user-facing texts of this plugin still assume ai-maestro, against the self-contained order of TRDD-QOTJU5XU:
+- `src/scripts/trddgrep.mjs` 1520 and 1526 (index takeover errors) and 2274 (index-verify help) tell the user to stop or rebuild an ai-maestro server with `yarn build && pm2 restart ecosystem.config.js --update-env`. A standalone user has no such server, and the cause they need is "another process using this index".
+- `src/lib/trdd-doctor.ts` 661 (LEGACY-REFUSED-FOLDER) cites `Emasoft/ai-maestro-janitor#309` and "the owner ruled"; 838 (SCOPE-CONTRADICTS-PATH) cites `ai-maestro#163`.
+- `src/lib/pillar/cli.ts` 723 (golden add refusal) says "not even the MANAGER may add one" and "an agent files a proposal instead"; a standalone project has no MANAGER role.
+## Task
+Reword each text so it names only this plugin and what the reader can do, keeping its meaning: the index texts say to stop every other process that has this index open, the two citations become plain reasons, and the golden refusal names the USER only. Add one test per changed message family that asserts the old wording is gone and the new is present.
+## Acceptance
+- [ ] No user-facing text in src names ai-maestro, pm2, yarn build, the MANAGER role or an ai-maestro issue, checked by a grep over the built dist bundles, and each reworded message is pinned by a test.
+
+## Approval log
+
+- 2026-11-19T21:29:20+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
