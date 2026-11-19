@@ -4,7 +4,7 @@ title: Move the requirements-drafts mod into this plugin and turn drafts into go
 column: blocked
 status: tasked
 created: 2026-11-18T00:32:47+0100
-updated: 2026-11-19T03:52:05+0100
+updated: 2026-11-19T03:58:46+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -144,7 +144,8 @@ Reading of the sixth order by this session, for the USER to confirm: "added to t
 
 ## USER orders 2026-11-19
 
-its the most important piece of the whole plugin. is the FIRST PILLAR. it is the entry for new requirements into the development process. it is how the human developer comunicate the requirements to the agents [...] this is how golden rules are made [...] its the first mover of the whole project.
+its the most important piece of the whole plugin. is the FIRST PILLAR. it is the entry for new requirements into the development process. it is how the human developer comunicate the requirements to the agents. it is how the project takes shape. it defines everything. this is how golden rules are made. You cannot underestimate it: its the first mover of the whole project.
 And you forgot to convert my requirements into prrd.md rules.
 the step 1 of that method is the requirements-draft mod taking the words of the user when he clicked the save as requirement draft button, pass them to an agent that will identify the specific rules, breakdown the draft into atomic, extremely specific and well defined rules (with occasionally examples or references to external files that can be interfaces, contracts or api required, or even design mockups, color palettes or styles samples. The digestion of the draft must produce a perfect group of requirement rules that must be clear and defined because that is how agents are going to compare their work against to decide if it is done. the metadata must be added at the end of each rule by the mod. have you forgot that already? the requirements-draft mod must benble to digest even complex designs that defines only boundaries, or usage cases.
 only the mods-expert-developer agent can develop a mod. don't try to do it yourself.
+i asked you to move the code of the old requirements-draft mod out of the mods-expert-developer plugin, and publish/einstall the updated plugin so that the mod was not there anymore. to avoid conflicts with the mod this plugin instead is carrying as its cornerstone. this plugin is all about enforcing a development method.

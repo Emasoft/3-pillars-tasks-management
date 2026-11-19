@@ -26,7 +26,7 @@ derived-kind: eht
 
 # Remove the requirements-drafts mod from the mods-expert-developer plugin
 
-## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-18
+## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-19
 
 Derived card of TRDD-N1WOZXB3 (step 6 of its plan). It has no derived cards of its own: further work found here becomes a sibling card under TRDD-N1WOZXB3.
 
