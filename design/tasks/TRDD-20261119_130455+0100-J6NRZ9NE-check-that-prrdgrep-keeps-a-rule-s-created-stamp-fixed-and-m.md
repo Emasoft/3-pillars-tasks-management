@@ -4,7 +4,7 @@ title: check that prrdgrep keeps a rule's created stamp fixed and moves updated 
 column: todo
 status: tasked
 created: 2026-11-19T13:04:55+0100
-updated: 2026-11-19T13:04:55+0100
+updated: 2026-11-19T13:17:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -26,6 +26,7 @@ The mods-expert-developer repo card QWOQBLCF asked that prrdgrep lint check the 
 ## Acceptance
 - [ ] Each prrdgrep write path (add, edit, set, init --upgrade) is run against a scratch PRRD: `created` never changes once written, and `updated` changes whenever the rule's version changes. Each result is recorded on this card with the command and its output.
 - [ ] Every write path that breaks either property gets its own bugfix card.
+- [ ] QWOQBLCF also asked for a lint check of these two properties and for a line in rules/prrd-design-rules.md. lint reads one file and no history, so decide what it can check from one file (for example, that `updated` is not earlier than `created`); then add one line to rules/prrd-design-rules.md that says which stamp properties are enforced, and by which verb.
 
 ## Approval log
 
