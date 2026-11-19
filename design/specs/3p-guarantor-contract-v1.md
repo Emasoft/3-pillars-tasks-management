@@ -129,6 +129,8 @@ and search, stay allowed.
 - In Guaranteed mode a `self-declared` approval MUST NOT admit a card into the `tasks` zone or
   a WORK column.
 
+**3P-GC-08 Standalone approver.** OPEN (O-1). This document sets no default.
+
 **3P-GC-09 Where enforcement happens [T].**
 - The gates of this document stop honest agents, and instructions injected into honest agents.
   An agent that edits a card file by hand bypasses every gate. It is caught only when an honest
@@ -136,8 +138,6 @@ and search, stay allowed.
 - The plugin's rules text MUST tell every executing agent to run `verify <id>` before it starts
   work on a card in Guaranteed mode, and to stop when `verify` fails [T]. Whether an agent
   obeys cannot be tested by the plugin; §12 lists it as a residual risk (T-6).
-
-**3P-GC-08 Standalone approver.** OPEN (O-1). This document sets no default.
 
 ## 4. The USER root key
 
@@ -164,8 +164,8 @@ and search, stay allowed.
 `root.json` `envelope`. The always-rejected list of 3P-GC-21 applies, except that the root
 envelope admits its own algorithms: `ES256` and `EdDSA`.
 - **`jws`.**
-  - A 3P-JWS (3P-GC-20) with header `typ: "3p-root-<context>+jwt"`, `alg` equal to `root.json` `alg`,
-    and `kid` equal to `root_jkt`.
+  - A 3P-JWS (3P-GC-20) with header `typ: "3p-root-<context>+jwt"`, `alg` equal to
+    `root.json` `alg`, and `kid` equal to `root_jkt`.
   - `<context>` is the domain-separation context of the statement (3P-GC-26): `enroll`,
     `trust`, `verdict`, `assignment` or `mandate`. An envelope MUST NOT verify under any other
     context [T].
@@ -225,8 +225,8 @@ Replacing `root.json` then shows as a mismatch against a value that git tracks.
   - `kid`: the anchor fingerprint for anchor-signed tokens; the RFC 7638 thumbprint for
     agent-signed and root-signed tokens.
 - **Signature.** It covers `DS(context) ‖ ASCII(b64u(header) "." b64u(payload))`. `DS` is
-  defined in 3P-GC-26. The context comes from `typ`: `3p-<context>+jwt`, or `3p-root-<context>+jwt` for a root
-  envelope (3P-GC-11).
+  defined in 3P-GC-26. The context comes from `typ`: `3p-<context>+jwt`, or
+  `3p-root-<context>+jwt` for a root envelope (3P-GC-11).
 - **Deliberate deviation from RFC 7515.** Stock JWS libraries will not verify these tokens.
   That is by design: a signature made for one context can never verify as a plain JWS or under
   another context.
@@ -495,11 +495,11 @@ The fields for each `kind`:
 - the anchors are production anchors, distinct from the test realm's (3P-GC-31) [T];
 - the root envelope verifies against `root.json` [T].
 
-**3P-GC-53 Tamper [T].** If an entry is unverifiable or `seq` regresses, the plugin MUST report it and treat the store
-as missing (3P-GC-01) [T]. A `root.json` replaced after enrollment, with every entry re-signed
-by the new key, is detected only when the PRRD lists `identity-roots` (3P-GC-14), or when the
-USER compares the printed `root_jkt` (3P-GC-10) with the one they recorded at enrollment.
-Without either it is not detected (§12, T-14).
+**3P-GC-53 Tamper [T].** If an entry is unverifiable or `seq` regresses, the plugin MUST report
+it and treat the store as missing (3P-GC-01) [T]. A `root.json` replaced after enrollment, with
+every entry re-signed by the new key, is detected only when the PRRD lists `identity-roots`
+(3P-GC-14), or when the USER compares the printed `root_jkt` (3P-GC-10) with the one they
+recorded at enrollment. Without either it is not detected (§12, T-14).
 
 ## 8. Approved content digest (ACD)
 
@@ -631,8 +631,9 @@ the same claims, where `judge` is the USER credential's `sub` (3P-GC-13).
   - `assigner` (AgentID);
   - `assigner_jti`;
   - `nonce`.
-- It is signed by a holder of a directive title [T], by the USER through a root envelope (3P-GC-11) [T], or by an ORCHESTRATOR if O-2 grants that.
-  It is notarized and recorded as `assignment-proof`.
+- It is signed by a holder of a directive title [T], by the USER through a root envelope
+  (3P-GC-11) [T], or by an ORCHESTRATOR if O-2 grants that. It is notarized and recorded as
+  `assignment-proof`.
 - A move into `dev` by an agent MUST require an `assignment-proof` whose `assignee` equals that
   agent's verified `whoami` `sub` [T].
 - In Standalone mode an assignee MUST be `main-agent@<project-id>` (3P-GC-05) [T].
@@ -643,14 +644,16 @@ the same claims, where `judge` is the USER credential's `sub` (3P-GC-13).
   - `issuer` (AgentID);
   - `issuer_jti`;
   - `nonce`.
-- The issuer MUST hold a directive title for the project, or be the USER acting through a root envelope (3P-GC-11) [T]. The mandate is notarized and
-  recorded as `mandate-proof`.
+- The issuer MUST hold a directive title for the project, or be the USER acting through a root
+  envelope (3P-GC-11) [T]. The mandate is notarized and recorded as `mandate-proof`.
 - In Guaranteed mode a pre-approved card without a valid `mandate-proof` MUST be treated as a
   proposal [T].
 
 **3P-GC-75 Verify [T].** `verify <id>`, the linter and every move gate MUST run the same
 offline check, in this order, and stop at the first failure:
-1. The anchor `kid` of the credential and of the notary is in a usable pin (3P-GC-01), or is a retired anchor (3P-GC-24) or an anchor of a guarantor unpinned with `retire` (3P-GC-51) whose retirement is later than the notary's `notarized_at`.
+1. The anchor `kid` of the credential and of the notary is in a usable pin (3P-GC-01), or is a
+   retired anchor (3P-GC-24) or an anchor of a guarantor unpinned with `retire` (3P-GC-51)
+   whose retirement is later than the notary's `notarized_at`.
 2. The credential signature verifies. The credential was valid at `notarized_at`. The required
    title and `scope` hold. `cnf.jkt` matches the middle token's `kid`.
 3. For USER acts, `cnf.jkt` equals `root_jkt` (3P-GC-13).
@@ -716,8 +719,8 @@ under user presence. The Secure Enclave holds P-256 keys only, which is why the 
 admits ES256 (recalled; checked in P1). The plugin would then ship a binary. Other platforms
 are open.
 
-**O-7, agents that share an OS user.** Several agent instances often run under one OS user, and
-there 3P-GC-29 and 3P-GC-30 cannot be attested (3P-GC-29). Two options:
+**O-7, agents that share an OS user.** Several agent instances often run under one OS user.
+There, as 3P-GC-29 explains, neither 3P-GC-29 nor 3P-GC-30 can be attested. Two options:
 - **(a)** The contract requires OS isolation: a guarantor whose agents share an OS user cannot
   be pinned.
 - **(b)** The contract states the limit and accepts such a guarantor at a lower assurance
