@@ -4,7 +4,7 @@ title: Remove the requirements-drafts mod from the mods-expert-developer plugin
 column: dev
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-19T04:14:55+0100
+updated: 2026-11-19T05:27:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -65,3 +65,4 @@ USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "move it out of the mods
 - 2026-11-18T01:05:32+0100 — column → blocked. waits for steps 1 and 2 and the USER's go-ahead for the edit in the other repository
 - 2026-11-19T03:51:34+0100 — column → dev. USER order 2026-11-19 to remove the old mod now supersedes the card's order of work Cleared blocked-by (--clear-blocker override).
 - 2026-11-19 — USER lifted the release hold of the mods-expert-developer repo (its PRRD G7.1, card TRDD-O5LUMKPW), verbatim choice: "Confirm, then publish (Recommended)" — the Basic/Token narrowing of the secret masker stands; publish 1.0.0 without the drafts mod.
+- 2026-11-19T05:27:43+0100 — USER decision on publishing 1.0.0, verbatim from the USER's choice: "Squash to one commit (Recommended)". The question: the 540 unpushed commits carry 21 TRDD-card lines with local volume paths in 15 commits (trufflehog 0 secrets; HEAD tree clean). Meaning: keep the full local history on a never-pushed backup branch and publish 1.0.0 as one commit on top of origin/main with the clean tree.
