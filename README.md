@@ -41,7 +41,7 @@ trddgrep help      prrdgrep help      specgrep help      # the full, authoritati
 
 The board has no separate subcommand: a bare `trddgrep` prints it, and `trddgrep board` prints the byte-identical listing (measured) because `board` is the internal default verb; only the bare form is documented in `trddgrep help`.
 
-**prrdgrep** and **specgrep**: *(no verb)* list, `show <id>`, `<pattern>`, `edit`, `lint` (alias `validate`), `env`; `prrdgrep` also has `init [--scope project|local|user]` and `add golden|silver "<text>"`. Adding a **golden** rule is USER-only: `prrdgrep add golden` refuses with exit 2 unless the caller passes `--user` and is the user at the keyboard; an agent files a proposal instead. The same `--user` claim is needed for every `edit`, promote or demote that touches a golden rule.
+**prrdgrep** and **specgrep**: *(no verb)* list, `show <id>`, `<pattern>`, `edit`, `lint` (alias `validate`), `env`; `prrdgrep` also has `init [--scope project|local|user]`, `add golden|silver "<text>"`, `promote <number> [--user]` and `demote <number> [--user]`. Adding a **golden** rule is USER-only: `prrdgrep add golden` refuses with exit 2 unless the caller passes `--user` and is the user at the keyboard; an agent files a proposal instead. The same `--user` claim is needed for every `edit`, promote or demote that touches a golden rule.
 
 Machine output: `--porcelain` prints TAB-separated rows (trddgrep: path, id, column, zone, title; prrdgrep and specgrep: path, id, line, zone) with no prose on stdout.
 

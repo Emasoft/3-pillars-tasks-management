@@ -290,14 +290,15 @@ from the id. No flag selects one tier: filter `tier` in `list --json`.
                                                            # delete: leaves a blank line; a golden rule needs --user
 ```
 
-No verb deletes by name, promotes, demotes or writes a proposal file: use `edit` as shown for a
+No verb deletes by name or writes a proposal file: use `edit` as shown for a
 delete, and write the proposal file yourself. A delete leaves a blank line. Remove it with
 `{{3P_BIN_DIR}}/prrdgrep edit <id of another rule in the file> --at-line <N> --expect-blank --replace "" --allow-empty-replace`;
 the id of the deleted rule no longer resolves, so it cannot address that line. The next `add` never
-reuses the number of a deleted rule: it numbers past the `highest-rule-number` record (TRDD-RY9I7EKB). No verb
-promotes or demotes a rule (TRDD-VPOJB06N). A promoted rule belongs in the
-GOLDEN section, because each tier is one flat list in its own section. A letter flip by `edit` with
-`--user` leaves the line in its old section, and `lint` does not flag it. `{{3P_BIN_DIR}}/prrdgrep help`
+reuses the number of a deleted rule: it numbers past the `highest-rule-number` record (TRDD-RY9I7EKB).
+To promote or demote a rule, use `{{3P_BIN_DIR}}/prrdgrep promote <number> --user` (S → G) or
+`{{3P_BIN_DIR}}/prrdgrep demote <number> --user` (G → S) (TRDD-VPOJB06N): one locked write flips the letter and moves
+the line to the end of the other tier's section, keeping the number, version, text and metadata block. A letter flip by
+`edit` is not a promote: it leaves the line in its old section, and `lint` flags it. `{{3P_BIN_DIR}}/prrdgrep help`
 also lists `set` (one metadata entry) and `lint`. Git is the PRRD's history.
 
 ### Search

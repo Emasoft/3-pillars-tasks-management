@@ -31,7 +31,7 @@ import path from 'path'
 import type { PillarKind } from './kinds'
 import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isPipelineStateValue } from '../trdd-vocabulary'
-import { TRDD_ZONES, type TrddZone } from './kinds'
+import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
 import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, introducedViolations, validateTrddCandidate } from './trdd-candidate'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
 import { NumberRecordError, readNumberRecord } from './prrd-number-record'
@@ -69,9 +69,12 @@ const SPEC_NEAR_MISS_STATIC_RE = /^`[A-Za-z0-9]{1,6}-[^`\n]*\d[^`\n]*`/
 
 /** 1-based line index of the frontmatter block's interior, or null when there is none. */
 function frontmatterEnd(lines: readonly string[]): number | null {
-  if (lines[0] !== '---') return null
+  // WHY (TRDD-YTMZIMXM): the callers split on newline only, so a CRLF file fence reads as dashes plus a carriage return. The
+  // fence is compared without that one trailing carriage return, or every status: check of a CRLF spec is silently skipped.
+  const fence = (l: string | undefined) => (l?.endsWith('\r') ? l.slice(0, -1) : l)
+  if (fence(lines[0]) !== '---') return null
   for (let i = 1; i < lines.length; i++) {
-    if (lines[i] === '---') return i + 1 // 1-based line number of the closing fence
+    if (fence(lines[i]) === '---') return i + 1 // 1-based line number of the closing fence
   }
   return null
 }
@@ -380,7 +383,7 @@ export function pillarPreWriteCheck(
         // is legitimate (`status: normative`) — never key a refusal on the NAME.
         const fmEnd = frontmatterEnd(nextLines)
         if (fmEnd !== null && lineNo > 1 && lineNo < fmEnd) {
-          const m = /^status:\s*(.*)$/.exec(next)
+          const m = /^status:\s*(.*)\r?$/.exec(next) // \r? : see the lint twin (TRDD-YTMZIMXM)
           if (m) {
             const bad = statusTokenViolation(m[1].trim())
             if (bad) violations.push(`line ${lineNo}: ${bad}`)
@@ -512,12 +515,25 @@ export function lintPillarLines(
   const at = (line: number, message: string) => findings.push({ filePath: opts.filePath, line, message })
 
   if (kind.name === 'prrd') {
+    // WHY (TRDD-VPOJB06N): a rule letter must match the tier section it sits in. promote and demote move the line, but a letter
+    // flipped by hand left a G rule under SILVER and lint said clean. The section is the last tier heading above the line, matched
+    // against the two constants with one trailing carriage return ignored (CRLF). Any other `## ` heading leaves no tier.
+    let section: 'golden' | 'silver' | null = null
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]
-      if (declIdAt(line)) {
+      if (/^##\s/.test(line)) {
+        const bare = line.replace(/\r$/, '')
+        section = bare === PRRD_TIER_HEADING.golden ? 'golden' : bare === PRRD_TIER_HEADING.silver ? 'silver' : null
+      }
+      const id = declIdAt(line)
+      if (id) {
         // TRDD-4JWNJQEE: the same block checks the gate runs on a changed line, here for every declaration line,
         // so a block written by hand (not through `edit`) is judged too and lint cannot disagree with the gate.
         for (const v of metaViolations(line)) at(i + 1, v)
+        const expected = section === 'golden' ? 'G' : section === 'silver' ? 'S' : null
+        if (expected !== null && id[0] !== expected) {
+          at(i + 1, `rule ${id} carries letter ${id[0]} but sits under the ${section === 'golden' ? 'GOLDEN' : 'SILVER'} section — a letter must match its section: move the line into its section, or flip the letter with promote or demote`)
+        }
       } else if (PRRD_NEAR_MISS_STATIC_RE.test(line)) {
         at(i + 1, `malformed rule declaration — a digit-bearing bold bullet that does not parse as \`- **[GS]<n>.<v>** — …\``)
       }
@@ -564,7 +580,7 @@ export function lintPillarLines(
     const fmEnd = frontmatterEnd(lines)
     if (fmEnd !== null) {
       for (let i = 1; i < fmEnd - 1; i++) {
-        const m = /^status:\s*(.*)$/.exec(lines[i])
+        const m = /^status:\s*(.*)\r?$/.exec(lines[i]) // \r? : a CRLF status line ends in a carriage return that (.) cannot match (TRDD-YTMZIMXM)
         if (!m) continue
         const bad = statusTokenViolation(m[1].trim())
         if (bad) at(i + 1, bad)

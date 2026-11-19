@@ -493,7 +493,7 @@ export async function replaceAtLines(
  */
 export async function insertLines(
   filePath: string,
-  plan: (lines: readonly string[]) => { index: number; lines: string[] },
+  plan: (lines: readonly string[]) => { index: number; lines: string[]; removeIndex?: number },
   opts: ReplaceOpts = {},
 ): Promise<ReplaceResult> {
   return withJsonLock(
@@ -504,7 +504,13 @@ export async function insertLines(
       // before it would leave a stray blank line at the end of the new file.
       const { lines: readLines, trailingNewline } =
         original === '' ? { lines: [] as string[], trailingNewline: true } : splitLines(original)
-      const { index, lines: planned } = plan(readLines)
+      const { index, lines: planned, removeIndex } = plan(readLines)
+      // WHY (TRDD-VPOJB06N): the removed line must be a line that was read. The last line of an unterminated document may be removed: that
+      // deletes exactly its bytes, and the line before it keeps its own terminator ("\n", or "\r\n" in a CRLF file, whose "\r" stays on that line),
+      // which the write below restores as the final newline (see endsWithNewline), so no byte is invented.
+      if (removeIndex !== undefined && (!Number.isInteger(removeIndex) || removeIndex < 0 || removeIndex >= readLines.length)) {
+        throw new Error(`insertLines: invalid removal (index ${removeIndex}) for ${filePath}`)
+      }
       if (!Number.isInteger(index) || index < 0 || index > readLines.length || planned.length === 0) {
         throw new Error(`insertLines: invalid plan (index ${index}, ${planned.length} line(s)) for ${filePath}`)
       }
@@ -515,12 +521,17 @@ export async function insertLines(
       // CRLF file, must not decide the ending of every inserted line. Existing mixed lines are NOT repaired. An inserted line that already ends
       // in \r is never doubled, and in an LF document it is written as given. When the document has no final newline and the insertion is at its
       // end, the OLD last line gains the \r that now terminates it and the NEW last line carries none, so the file still ends without a line
-      // ending. The old last line gains it in the previous view too (`lines` below feeds both views), so the guard sees an unchanged line, not an
+      // ending, unless the removal takes that unterminated last line: then the write ends terminated (see endsWithNewline).
+      // The old last line gains it in the previous view too (`lines` below feeds both views), so the guard sees an unchanged line, not an
       // edit of an existing rule. The unterminated last line is left out of the vote: it has no ending to count.
       const terminated = trailingNewline ? readLines : readLines.slice(0, -1)
       const crlf = terminated.filter((l) => l.endsWith('\r')).length * 2 > terminated.length
       const withCr = (l: string) => (l.endsWith('\r') ? l : `${l}\r`)
-      const unterminatedEnd = crlf && !trailingNewline && index === readLines.length
+      // WHY endsWithNewline (TRDD-VPOJB06N): the join puts a newline only BETWEEN lines, so when the removed line is the last line of an unterminated
+      // document, the line before it would lose its terminator, and the write adds the final newline that restores it. The output then ends
+      // terminated, so unterminatedEnd is off and every inserted line takes the document's ending like any other line.
+      const endsWithNewline = trailingNewline || removeIndex === readLines.length - 1
+      const unterminatedEnd = crlf && !endsWithNewline && index === readLines.length
       const lines = unterminatedEnd ? [...readLines.slice(0, -1), withCr(readLines[readLines.length - 1])] : readLines
       const inserted = crlf ? planned.map((l, k) => (unterminatedEnd && k === planned.length - 1 ? l : withCr(l))) : planned
       // One element = one physical line, or the aligned views below would disagree with the file.
@@ -533,6 +544,7 @@ export async function insertLines(
       const seen = new Set<number>()
       for (const d of derived) {
         if (d.expectBlank) throw new Error('insertLines: a derived edit may not use a blank comparand')
+        if (d.line - 1 === removeIndex) throw new Error(`insertLines: a derived edit targets line ${d.line}, which the plan removes`)
         // TRDD-IU6HDHQY: `fold` rides a caller's edit of the same line, and insertLines has no caller edit of a line to fold onto.
         if (d.fold) throw new Error('insertLines: a folded derived edit is only supported by replaceAtLines')
         if (seen.has(d.line)) throw new Error(`insertLines: two derived edits target line ${d.line}`)
@@ -544,21 +556,44 @@ export async function insertLines(
         // FUNCTION replacement so `$&` and friends in `replace` stay literal (see replaceAtLines PASS 2).
         edited[d.line - 1] = actual.replace(d.expect, () => d.replace)
       }
-      const nextLines = [...edited.slice(0, index), ...inserted, ...edited.slice(index)]
+      // WHY removeIndex (TRDD-VPOJB06N, promote and demote): a plan may drop ONE read line in the same write, so a rule leaves its section
+      // and lands in the other with one atomic write. The removed line keeps its slot in the ALIGNED view as an empty string (what
+      // replaceAtLines does for a deletion), so the guard compares index for index with prevAligned; the written document is the view
+      // without that slot. With no removeIndex both views are exactly the arrays they were before. The pre-write gate (preWriteCheck) and
+      // linesChanged see this ALIGNED view, not the bytes written: linesChanged numbers lines in it, and the removed slot still counts as a line.
+      const alignedNext: string[] = []
+      const nextLines: string[] = []
+      for (let i = 0; i <= edited.length; i++) {
+        if (i === index) {
+          alignedNext.push(...inserted)
+          nextLines.push(...inserted)
+        }
+        if (i === edited.length) break
+        if (i === removeIndex) {
+          alignedNext.push('')
+        } else {
+          alignedNext.push(edited[i])
+          nextLines.push(edited[i])
+        }
+      }
       const prevAligned = [...lines.slice(0, index), ...inserted.map(() => ''), ...lines.slice(index)]
-      // A derived line is numbered in the NEXT document: it moves down by the insertion when it sits at or after the insertion point.
+      // A derived or removed line is numbered in the NEXT document: it moves down by the insertion when it sits at or after the insertion point.
+      const shifted = (line: number) => (line - 1 < index ? line : line + inserted.length)
       const changedLines = [
-        ...derived.map((d) => (d.line - 1 < index ? d.line : d.line + inserted.length)),
+        ...derived.map((d) => shifted(d.line)),
+        ...(removeIndex === undefined ? [] : [shifted(removeIndex + 1)]),
         ...inserted.map((_, k) => index + k + 1),
       ].sort((a, b) => a - b)
-      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines, changedLines })
-      await atomicWrite(filePath, nextLines.join('\n') + (trailingNewline ? '\n' : ''))
+      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines: alignedNext, changedLines })
+      await atomicWrite(filePath, nextLines.join('\n') + (endsWithNewline ? '\n' : ''))
+      const removal = removeIndex === undefined ? '' : `@@ line ${removeIndex + 1} @@\n-${lines[removeIndex]}\n`
       return {
         path: filePath,
         linesChanged: changedLines,
         diff:
           derived.map((d) => `@@ line ${d.line} @@\n-${lines[d.line - 1]}\n+${edited[d.line - 1]}`).join('\n') +
           (derived.length ? '\n' : '') +
+          removal +
           `@@ line ${index + 1} @@\n` + inserted.map((l) => `+${l}`).join('\n'),
       }
     },

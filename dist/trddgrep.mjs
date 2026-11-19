@@ -5280,14 +5280,18 @@ async function insertLines(filePath, plan, opts = {}) {
     async () => {
       const original = await readFile2(filePath, "utf-8");
       const { lines: readLines, trailingNewline } = original === "" ? { lines: [], trailingNewline: true } : splitLines(original);
-      const { index, lines: planned } = plan(readLines);
+      const { index, lines: planned, removeIndex } = plan(readLines);
+      if (removeIndex !== void 0 && (!Number.isInteger(removeIndex) || removeIndex < 0 || removeIndex >= readLines.length)) {
+        throw new Error(`insertLines: invalid removal (index ${removeIndex}) for ${filePath}`);
+      }
       if (!Number.isInteger(index) || index < 0 || index > readLines.length || planned.length === 0) {
         throw new Error(`insertLines: invalid plan (index ${index}, ${planned.length} line(s)) for ${filePath}`);
       }
       const terminated = trailingNewline ? readLines : readLines.slice(0, -1);
       const crlf = terminated.filter((l) => l.endsWith("\r")).length * 2 > terminated.length;
       const withCr = (l) => l.endsWith("\r") ? l : `${l}\r`;
-      const unterminatedEnd = crlf && !trailingNewline && index === readLines.length;
+      const endsWithNewline = trailingNewline || removeIndex === readLines.length - 1;
+      const unterminatedEnd = crlf && !endsWithNewline && index === readLines.length;
       const lines = unterminatedEnd ? [...readLines.slice(0, -1), withCr(readLines[readLines.length - 1])] : readLines;
       const inserted = crlf ? planned.map((l, k) => unterminatedEnd && k === planned.length - 1 ? l : withCr(l)) : planned;
       if (inserted.some((l) => /[\r\n]/.test(l.endsWith("\r") ? l.slice(0, -1) : l))) throw new Error("insertLines: an inserted line may not contain a line break");
@@ -5296,6 +5300,7 @@ async function insertLines(filePath, plan, opts = {}) {
       const seen = /* @__PURE__ */ new Set();
       for (const d of derived) {
         if (d.expectBlank) throw new Error("insertLines: a derived edit may not use a blank comparand");
+        if (d.line - 1 === removeIndex) throw new Error(`insertLines: a derived edit targets line ${d.line}, which the plan removes`);
         if (d.fold) throw new Error("insertLines: a folded derived edit is only supported by replaceAtLines");
         if (seen.has(d.line)) throw new Error(`insertLines: two derived edits target line ${d.line}`);
         seen.add(d.line);
@@ -5305,20 +5310,39 @@ async function insertLines(filePath, plan, opts = {}) {
         }
         edited[d.line - 1] = actual.replace(d.expect, () => d.replace);
       }
-      const nextLines = [...edited.slice(0, index), ...inserted, ...edited.slice(index)];
+      const alignedNext = [];
+      const nextLines = [];
+      for (let i = 0; i <= edited.length; i++) {
+        if (i === index) {
+          alignedNext.push(...inserted);
+          nextLines.push(...inserted);
+        }
+        if (i === edited.length) break;
+        if (i === removeIndex) {
+          alignedNext.push("");
+        } else {
+          alignedNext.push(edited[i]);
+          nextLines.push(edited[i]);
+        }
+      }
       const prevAligned = [...lines.slice(0, index), ...inserted.map(() => ""), ...lines.slice(index)];
+      const shifted = (line) => line - 1 < index ? line : line + inserted.length;
       const changedLines = [
-        ...derived.map((d) => d.line - 1 < index ? d.line : d.line + inserted.length),
+        ...derived.map((d) => shifted(d.line)),
+        ...removeIndex === void 0 ? [] : [shifted(removeIndex + 1)],
         ...inserted.map((_, k) => index + k + 1)
       ].sort((a, b) => a - b);
-      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines, changedLines });
-      await atomicWrite(filePath, nextLines.join("\n") + (trailingNewline ? "\n" : ""));
+      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines: alignedNext, changedLines });
+      await atomicWrite(filePath, nextLines.join("\n") + (endsWithNewline ? "\n" : ""));
+      const removal = removeIndex === void 0 ? "" : `@@ line ${removeIndex + 1} @@
+-${lines[removeIndex]}
+`;
       return {
         path: filePath,
         linesChanged: changedLines,
         diff: derived.map((d) => `@@ line ${d.line} @@
 -${lines[d.line - 1]}
-+${edited[d.line - 1]}`).join("\n") + (derived.length ? "\n" : "") + `@@ line ${index + 1} @@
++${edited[d.line - 1]}`).join("\n") + (derived.length ? "\n" : "") + removal + `@@ line ${index + 1} @@
 ` + inserted.map((l) => `+${l}`).join("\n")
       };
     },
@@ -9728,9 +9752,10 @@ function prrdParts(id) {
   return { letter: m[1], number: Number(m[2]), version: Number(m[3]) };
 }
 function frontmatterEnd2(lines) {
-  if (lines[0] !== "---") return null;
+  const fence = (l) => l?.endsWith("\r") ? l.slice(0, -1) : l;
+  if (fence(lines[0]) !== "---") return null;
   for (let i = 1; i < lines.length; i++) {
-    if (lines[i] === "---") return i + 1;
+    if (fence(lines[i]) === "---") return i + 1;
   }
   return null;
 }
@@ -9892,7 +9917,7 @@ function pillarPreWriteCheck(kind, opts) {
         }
         const fmEnd = frontmatterEnd2(nextLines);
         if (fmEnd !== null && lineNo > 1 && lineNo < fmEnd) {
-          const m = /^status:\s*(.*)$/.exec(next);
+          const m = /^status:\s*(.*)\r?$/.exec(next);
           if (m) {
             const bad = statusTokenViolation(m[1].trim());
             if (bad) violations.push(`line ${lineNo}: ${bad}`);
@@ -9964,10 +9989,20 @@ function lintPillarLines(kind, lines, opts) {
   const findings = [];
   const at2 = (line, message) => findings.push({ filePath: opts.filePath, line, message });
   if (kind.name === "prrd") {
+    let section = null;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      if (declIdAt(line)) {
+      if (/^##\s/.test(line)) {
+        const bare = line.replace(/\r$/, "");
+        section = bare === PRRD_TIER_HEADING.golden ? "golden" : bare === PRRD_TIER_HEADING.silver ? "silver" : null;
+      }
+      const id = declIdAt(line);
+      if (id) {
         for (const v of metaViolations(line)) at2(i + 1, v);
+        const expected = section === "golden" ? "G" : section === "silver" ? "S" : null;
+        if (expected !== null && id[0] !== expected) {
+          at2(i + 1, `rule ${id} carries letter ${id[0]} but sits under the ${section === "golden" ? "GOLDEN" : "SILVER"} section \u2014 a letter must match its section: move the line into its section, or flip the letter with promote or demote`);
+        }
       } else if (PRRD_NEAR_MISS_STATIC_RE.test(line)) {
         at2(i + 1, `malformed rule declaration \u2014 a digit-bearing bold bullet that does not parse as \`- **[GS]<n>.<v>** \u2014 \u2026\``);
       }
@@ -10006,7 +10041,7 @@ function lintPillarLines(kind, lines, opts) {
     const fmEnd = frontmatterEnd2(lines);
     if (fmEnd !== null) {
       for (let i = 1; i < fmEnd - 1; i++) {
-        const m = /^status:\s*(.*)$/.exec(lines[i]);
+        const m = /^status:\s*(.*)\r?$/.exec(lines[i]);
         if (!m) continue;
         const bad = statusTokenViolation(m[1].trim());
         if (bad) at2(i + 1, bad);
@@ -10062,7 +10097,8 @@ __export(cli_exports, {
   parseEditFlags: () => parseEditFlags,
   prrdFileStampEdits: () => prrdFileStampEdits,
   runPillarCli: () => runPillarCli,
-  runPillarEdit: () => runPillarEdit
+  runPillarEdit: () => runPillarEdit,
+  runPillarTierFlip: () => runPillarTierFlip
 });
 import fs14 from "fs";
 import os6 from "os";
@@ -10199,6 +10235,33 @@ function fencedLineMask(lines) {
   }
   return mask;
 }
+function tierInsertion(lines, tier, newLine) {
+  const wanted = tier === "golden" ? /GOLDEN/i : /SILVER/i;
+  const fenced = fencedLineMask(lines);
+  const isTierHeading = (i, re) => !fenced[i] && /^##\s/.test(lines[i]) && re.test(lines[i]);
+  const blankBefore = (at2) => at2 > 0 && lines[at2 - 1].trim() !== "" ? [""] : [];
+  const place = (index, block) => ({ index, lines: block });
+  const findHeading = (re) => lines.findIndex((_, i) => isTierHeading(i, re));
+  const headingIdx = findHeading(wanted);
+  if (headingIdx < 0) {
+    const silverIdx = tier === "golden" ? findHeading(/SILVER/i) : -1;
+    if (silverIdx >= 0) return place(silverIdx, [...blankBefore(silverIdx), PRRD_TIER_HEADING.golden, "", newLine, ""]);
+    return place(lines.length, [...blankBefore(lines.length), PRRD_TIER_HEADING[tier], "", newLine]);
+  }
+  let sectionEnd = lines.length;
+  for (let i = headingIdx + 1; i < lines.length; i++) {
+    if (fenced[i]) continue;
+    if (/^---\s*$/.test(lines[i]) || /^##\s/.test(lines[i])) {
+      sectionEnd = i;
+      break;
+    }
+  }
+  let end = sectionEnd;
+  while (end > headingIdx + 1 && lines[end - 1].trim() === "") end--;
+  const lead = /^\s*-\s|^\s+\S/.test(lines[end - 1]) ? [] : blankBefore(end);
+  const trail = end < lines.length && lines[end].trim() !== "" ? [""] : [];
+  return place(end, [...lead, newLine, ...trail]);
+}
 function ruleSpanEnd(lines, fenced, declIndex) {
   let last = declIndex;
   for (let i = declIndex + 1; i < lines.length; i++) {
@@ -10295,7 +10358,7 @@ async function runPillarCli(kind, argv2) {
       if (cmd2 !== "list" && cmd2 !== "show") throw new UsageError(`--json applies only to \`list\` and \`show\` (got it on \`${cmd2}\`)`);
     }
     const arg = positional[1];
-    const FIXED_ARITY = /* @__PURE__ */ new Map([["show", 1], ["edit", 1], ["set", 3], ["list", 0], ["lint", 0], ["validate", 0], ["env", 0], ["init", 0]]);
+    const FIXED_ARITY = /* @__PURE__ */ new Map([["show", 1], ["edit", 1], ["set", 3], ["promote", 1], ["demote", 1], ["list", 0], ["lint", 0], ["validate", 0], ["env", 0], ["init", 0]]);
     const arity = FIXED_ARITY.get(cmd2);
     if (arity !== void 0) {
       const extra = [...positional.slice(1, markerAt).filter((t) => !t.startsWith("--")), ...positional.slice(markerAt)].slice(arity);
@@ -10375,7 +10438,7 @@ async function runPillarCli(kind, argv2) {
     if (found2.rule === "local-scope") {
       console.error(`${tool}: start ${process.cwd()} is under .claude/local (LOCAL scope); no walk-up to the project design/`);
     }
-    if (found2.rule === "local-scope" && found2.boundary === null && (cmd2 === "edit" || cmd2 === "add" || cmd2 === "set")) {
+    if (found2.rule === "local-scope" && found2.boundary === null && (cmd2 === "edit" || cmd2 === "add" || cmd2 === "set" || cmd2 === "promote" || cmd2 === "demote")) {
       process.exit(2);
     }
     if (kind.name === "prrd" && !fs14.existsSync(root)) return die(noPrrdHint(root, found2.rule), 2);
@@ -10443,8 +10506,6 @@ async function runPillarCli(kind, argv2) {
         if (!fs14.existsSync(docPath)) return die(noPrrdHint(docPath, found2.rule), 2);
         if (kind.source.mode !== "per-line") return die(`${kind.label} is not a per-line pillar`, 2);
         const { declarationRe, idFromMatch } = kind.source;
-        const isTierHeading = (lines, fenced, i, re) => !fenced[i] && /^##\s/.test(lines[i]) && re.test(lines[i]);
-        const wanted = tier === "golden" ? /GOLDEN/i : /SILVER/i;
         let newId = "";
         let newLine = "";
         let newLineNo = 0;
@@ -10485,33 +10546,10 @@ async function runPillarCli(kind, argv2) {
                 }
               }
             }
-            const fenced = fencedLineMask(lines);
-            const blankBefore = (at2) => at2 > 0 && lines[at2 - 1].trim() !== "" ? [""] : [];
-            const place = (index, block2) => {
-              newLineNo = index + block2.indexOf(newLine) + 1;
-              insertedLines = block2;
-              return { index, lines: block2 };
-            };
-            const findHeading = (re) => lines.findIndex((_, i) => isTierHeading(lines, fenced, i, re));
-            const headingIdx = findHeading(wanted);
-            if (headingIdx < 0) {
-              const silverIdx = tier === "golden" ? findHeading(/SILVER/i) : -1;
-              if (silverIdx >= 0) return place(silverIdx, [...blankBefore(silverIdx), PRRD_TIER_HEADING.golden, "", newLine, ""]);
-              return place(lines.length, [...blankBefore(lines.length), PRRD_TIER_HEADING[tier], "", newLine]);
-            }
-            let sectionEnd = lines.length;
-            for (let i = headingIdx + 1; i < lines.length; i++) {
-              if (fenced[i]) continue;
-              if (/^---\s*$/.test(lines[i]) || /^##\s/.test(lines[i])) {
-                sectionEnd = i;
-                break;
-              }
-            }
-            let end = sectionEnd;
-            while (end > headingIdx + 1 && lines[end - 1].trim() === "") end--;
-            const lead = /^\s*-\s|^\s+\S/.test(lines[end - 1]) ? [] : blankBefore(end);
-            const trail = end < lines.length && lines[end].trim() !== "" ? [""] : [];
-            return place(end, [...lead, newLine, ...trail]);
+            const placed = tierInsertion(lines, tier, newLine);
+            newLineNo = placed.index + placed.lines.indexOf(newLine) + 1;
+            insertedLines = placed.lines;
+            return placed;
           },
           {
             lockKey: documentLockKeyFor(root, kind, { id: "", filePath: docPath }),
@@ -10579,6 +10617,11 @@ async function runPillarCli(kind, argv2) {
         const withoutCr2 = (l) => l.endsWith("\r") ? l.slice(0, -1) : l;
         return await runPillarEdit(kind, root, rec.id, [{ expect: withoutCr2(rec.text), replace: withoutCr2(newLine) }], C2, tool, { userAuthority, iso });
       }
+      // ---- PROMOTE and DEMOTE (TRDD-VPOJB06N): move ONE rule to the other tier. Golden is USER-only, so both need --user (checked in runPillarTierFlip).
+      case "promote":
+        return await runPillarTierFlip(kind, root, "promote", arg, C2, tool, { userAuthority, porcelain: porcelain2 });
+      case "demote":
+        return await runPillarTierFlip(kind, root, "demote", arg, C2, tool, { userAuthority, porcelain: porcelain2 });
       case "show": {
         if (!arg) throw new UsageError(`show needs an id \u2014 try \`${tool} list\``);
         const rec = findRecord(root, kind, arg);
@@ -10712,6 +10755,76 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
   });
   console.log(C2.g(`edited ${path17.relative(root, result.path) || path17.basename(result.path)}`));
   console.log(result.diff);
+  return process.exit(0);
+}
+async function runPillarTierFlip(kind, root, verb, number, C2, tool, opts) {
+  const target = verb === "promote" ? "golden" : "silver";
+  const refuse = (msg) => {
+    console.error(`${tool}: ${msg}`);
+    return process.exit(2);
+  };
+  if (kind.name !== "prrd") return refuse(`${verb} applies only to PRRD rules`);
+  if (!opts.userAuthority) {
+    return refuse(
+      `${verb} touches a GOLDEN rule, and golden rules are USER-only \u2014 re-run with \`--user\` if you ARE the user at the keyboard; an agent files a proposal instead.`
+    );
+  }
+  if (!number) throw new UsageError(`${verb} needs a rule number \u2014 \`${tool} ${verb} <number>\``);
+  const rec = findRecord(root, kind, number);
+  if (!rec) return refuse(`no ${kind.label} rule ${JSON.stringify(number)} under ${root}`);
+  if (isFenceRefusal(rec.parseError)) return refuse(String(rec.parseError));
+  if (target === "golden" === rec.id.startsWith("G")) {
+    return refuse(`${rec.id} is already ${target.toUpperCase()} \u2014 nothing was changed`);
+  }
+  const letter = target === "golden" ? "G" : "S";
+  const newId = `${letter}${rec.id.slice(1)}`;
+  const now = isoLocalNow();
+  let removedAt = -1;
+  let insertedLines = [];
+  let movedLine = "";
+  let newLineNo = 0;
+  const result = await insertLines(
+    rec.filePath,
+    (lines) => {
+      const at2 = (rec.line ?? 0) - 1;
+      const declared = lines[at2];
+      const m = declared === void 0 ? null : PRRD_DECLARATION_RE.exec(declared);
+      if (!m || `${m[1]}${m[2]}` !== rec.id) {
+        throw new GuardedEditError(
+          `${rec.id} is no longer declared on line ${at2 + 1} \u2014 the file changed since it was read; re-run \`${tool} ${verb} ${number}\`. Nothing was changed.`
+        );
+      }
+      const spanEnd = ruleSpanEnd(lines, fencedLineMask(lines), at2);
+      if (spanEnd > at2 + 1) {
+        throw new GuardedEditError(
+          `${rec.id} runs over lines ${at2 + 1}-${spanEnd}; ${verb} moves one line, and moving only the first would split the rule. Move the continuation lines by hand, then re-run. Nothing was changed.`
+        );
+      }
+      movedLine = declared.replace(`**${m[1]}${m[2]}**`, () => `**${letter}${m[2]}**`);
+      const placed = tierInsertion(lines, target, movedLine);
+      removedAt = at2;
+      insertedLines = placed.lines;
+      newLineNo = placed.index + placed.lines.indexOf(movedLine) + 1 - (at2 < placed.index ? 1 : 0);
+      return { index: placed.index, lines: placed.lines, removeIndex: at2 };
+    },
+    {
+      lockKey: documentLockKeyFor(root, kind, rec),
+      deriveEdits: ({ lines }) => prrdFileStampEdits(kind, rec.filePath, lines, [{ line: removedAt + 1, expect: "", replace: "", expectBlank: true }], now, insertedLines),
+      // --user was checked above, so the golden check of the gate is satisfied by this verb's own claim.
+      preWriteCheck: fenceGated(rec.filePath, pillarPreWriteCheck(kind, {
+        filePath: rec.filePath,
+        corpusRecords: [...walkRecords(root, kind)],
+        userAuthority: true
+      }))
+    }
+  );
+  if (opts.porcelain) {
+    console.log(porcelainLine({ id: newId, zone: kind.zones[0], filePath: result.path, line: newLineNo }));
+  } else {
+    const where = path17.relative(root, result.path) || path17.basename(result.path);
+    console.log(C2.g(`${verb === "promote" ? "promoted" : "demoted"} ${C2.b(rec.id)} to ${C2.b(newId)} \u2014 now in the ${target.toUpperCase()} section of ${where} (line ${newLineNo})`));
+    console.log(C2.d(`  ${movedLine}`));
+  }
   return process.exit(0);
 }
 function fenceGated(filePath, check) {
@@ -11023,6 +11136,13 @@ ${kind.name === "prrd" ? `
       rule text, its id and its version do not change. Unless --no-bump (or the key is updated) it
       also sets updated to the local time now; created is never invented and never changed once
       present. A golden rule needs --user. Same lock, same staleness guard and same gate as edit.
+  ${C2.c(`${t} promote <number> [--user] [--porcelain]`)}
+  ${C2.c(`${t} demote <number> [--user] [--porcelain]`)}
+      Move ONE rule to the other tier: promote makes a SILVER rule GOLDEN, demote makes a GOLDEN rule SILVER. The letter
+      changes and the line moves to the end of the other tier's section, in one locked write; the number, version, text
+      and metadata block do not change. Golden is USER-only, so both need --user (exit 2 without it, nothing written).
+      A bare number names the one rule that carries it. Refused with exit 2 and nothing written: an unknown number, a rule
+      already in the target tier, a rule that runs over several lines (only its first line would move).
   ${C2.c(`${t} list --json`)}
   ${C2.c(`${t} show <id> --json`)}
       The rules as data: ONE JSON document on stdout and nothing else there, {"schema": 1, "records": [...]}.

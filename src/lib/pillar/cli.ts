@@ -329,6 +329,50 @@ export function fencedLineMask(lines: readonly string[]): boolean[] {
 }
 
 /**
+ * Where a NEW rule line of `tier` goes in a PRRD read as `lines`, and the lines to insert there (TRDD-VPOJB06N). This is the placement
+ * `add` has always used, shared with `promote` and `demote`, so a rule moved into a tier lands exactly where a rule created in that tier
+ * would. A missing tier heading is created: GOLDEN goes before an existing SILVER heading, otherwise the section is appended at end of
+ * file. The index is into `lines` as read, before any line the caller removes.
+ */
+function tierInsertion(lines: readonly string[], tier: 'golden' | 'silver', newLine: string): { index: number; lines: string[] } {
+  const wanted = tier === 'golden' ? /GOLDEN/i : /SILVER/i
+  const fenced = fencedLineMask(lines)
+  // A heading or `---` inside a fenced code block (a quoted PRRD anatomy, an example) is
+  // text, not structure: it must neither be taken as the tier's heading nor end its section.
+  const isTierHeading = (i: number, re: RegExp) => !fenced[i] && /^##\s/.test(lines[i]) && re.test(lines[i])
+  const blankBefore = (at: number) => (at > 0 && lines[at - 1].trim() !== '' ? [''] : [])
+  const place = (index: number, block: string[]) => ({ index, lines: block })
+  const findHeading = (re: RegExp) => lines.findIndex((_, i) => isTierHeading(i, re))
+  const headingIdx = findHeading(wanted)
+  if (headingIdx < 0) {
+    // No heading for this tier: create it. GOLDEN goes before an existing SILVER heading
+    // (the anatomy's order); otherwise the new section is appended at end-of-file.
+    const silverIdx = tier === 'golden' ? findHeading(/SILVER/i) : -1
+    if (silverIdx >= 0) return place(silverIdx, [...blankBefore(silverIdx), PRRD_TIER_HEADING.golden, '', newLine, ''])
+    return place(lines.length, [...blankBefore(lines.length), PRRD_TIER_HEADING[tier], '', newLine])
+  }
+  // THE INSERTION POINT IS THE END OF THE TIER'S OWN SECTION — never proximity to a rule.
+  // "After the last rule" would put a SILVER rule in the GOLDEN section; "the line after the
+  // declaration" lands INSIDE a multi-line rule (G12.1 on the live PRRD spans 146-172). The
+  // section ends at its `---` divider, the next `## ` heading, or END OF FILE — the last
+  // case used to be refused, and 3 of the 4 real PRRDs with rules end that way.
+  let sectionEnd = lines.length
+  for (let i = headingIdx + 1; i < lines.length; i++) {
+    if (fenced[i]) continue
+    if (/^---\s*$/.test(lines[i]) || /^##\s/.test(lines[i])) { sectionEnd = i; break }
+  }
+  // After the section's last CONTENT line (so after the previous rule's continuation lines,
+  // never between them), ahead of any trailing blank lines.
+  let end = sectionEnd
+  while (end > headingIdx + 1 && lines[end - 1].trim() === '') end--
+  // A bullet directly after another list line continues the list; after the heading or
+  // prose it needs a blank line; before a following non-blank boundary it needs one too.
+  const lead = /^\s*-\s|^\s+\S/.test(lines[end - 1]) ? [] : blankBefore(end)
+  const trail = end < lines.length && lines[end].trim() !== '' ? [''] : []
+  return place(end, [...lead, newLine, ...trail])
+}
+
+/**
  * The 1-based END LINE of the PRRD rule declared on `lines[declIndex]`: the last line that is not blank before the next rule
  * declaration of the file (any tier; a declaration inside a code fence is a record and ends the span, like the number scan),
  * a Markdown heading (`#` to `######` and a space) or a `---` divider outside a fence, or the end of the file. Blank lines
@@ -512,7 +556,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // count and are not listed; `help` is not either, so `help edit` still prints the help. `--`
     // tokens are left to the unknown-option check below, which names them as options. A Map, never
     // `in` on an object: `prrdgrep toString` must stay a search (the TRDD-HDJBEYKP prototype scar).
-    const FIXED_ARITY = new Map([['show', 1], ['edit', 1], ['set', 3], ['list', 0], ['lint', 0], ['validate', 0], ['env', 0], ['init', 0]])
+    const FIXED_ARITY = new Map([['show', 1], ['edit', 1], ['set', 3], ['promote', 1], ['demote', 1], ['list', 0], ['lint', 0], ['validate', 0], ['env', 0], ['init', 0]])
     const arity = FIXED_ARITY.get(cmd)
     if (arity !== undefined) {
       // Positionals in command order, whichever side of the end marker they sit on: a pre-marker `--` token is
@@ -648,7 +692,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       console.error(`${tool}: start ${process.cwd()} is under .claude/local (LOCAL scope); no walk-up to the project design/`)
     }
     // WHY refuse writes (TRDD-18X03E6N): see the trddgrep.mjs twin.
-    if (found.rule === 'local-scope' && found.boundary === null && (cmd === 'edit' || cmd === 'add' || cmd === 'set')) {
+    if (found.rule === 'local-scope' && found.boundary === null && (cmd === 'edit' || cmd === 'add' || cmd === 'set' || cmd === 'promote' || cmd === 'demote')) {
       process.exit(2)
     }
     // WHY a PRRD-specific refusal (TRDD-H4MWHRP0): "wrong working directory, or pass --design-dir" told an
@@ -737,11 +781,6 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         if (!fs.existsSync(docPath)) return die(noPrrdHint(docPath, found.rule), 2)
         if (kind.source.mode !== 'per-line') return die(`${kind.label} is not a per-line pillar`, 2)
         const { declarationRe, idFromMatch } = kind.source
-        // A heading or `---` inside a fenced code block (a quoted PRRD anatomy, an example) is
-        // text, not structure: it must neither be taken as the tier's heading nor end its section.
-        const isTierHeading = (lines: readonly string[], fenced: readonly boolean[], i: number, re: RegExp) =>
-          !fenced[i] && /^##\s/.test(lines[i]) && re.test(lines[i])
-        const wanted = tier === 'golden' ? /GOLDEN/i : /SILVER/i
         let newId = ''
         let newLine = ''
         let newLineNo = 0
@@ -810,41 +849,10 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
                 }
               }
             }
-            const fenced = fencedLineMask(lines)
-            const blankBefore = (at: number) => (at > 0 && lines[at - 1].trim() !== '' ? [''] : [])
-            const place = (index: number, block: string[]) => {
-              newLineNo = index + block.indexOf(newLine) + 1
-              insertedLines = block
-              return { index, lines: block }
-            }
-            const findHeading = (re: RegExp) => lines.findIndex((_, i) => isTierHeading(lines, fenced, i, re))
-            const headingIdx = findHeading(wanted)
-            if (headingIdx < 0) {
-              // No heading for this tier: create it. GOLDEN goes before an existing SILVER heading
-              // (the anatomy's order); otherwise the new section is appended at end-of-file.
-              const silverIdx = tier === 'golden' ? findHeading(/SILVER/i) : -1
-              if (silverIdx >= 0) return place(silverIdx, [...blankBefore(silverIdx), PRRD_TIER_HEADING.golden, '', newLine, ''])
-              return place(lines.length, [...blankBefore(lines.length), PRRD_TIER_HEADING[tier], '', newLine])
-            }
-            // THE INSERTION POINT IS THE END OF THE TIER'S OWN SECTION — never proximity to a rule.
-            // "After the last rule" would put a SILVER rule in the GOLDEN section; "the line after the
-            // declaration" lands INSIDE a multi-line rule (G12.1 on the live PRRD spans 146-172). The
-            // section ends at its `---` divider, the next `## ` heading, or END OF FILE — the last
-            // case used to be refused, and 3 of the 4 real PRRDs with rules end that way.
-            let sectionEnd = lines.length
-            for (let i = headingIdx + 1; i < lines.length; i++) {
-              if (fenced[i]) continue
-              if (/^---\s*$/.test(lines[i]) || /^##\s/.test(lines[i])) { sectionEnd = i; break }
-            }
-            // After the section's last CONTENT line (so after the previous rule's continuation lines,
-            // never between them), ahead of any trailing blank lines.
-            let end = sectionEnd
-            while (end > headingIdx + 1 && lines[end - 1].trim() === '') end--
-            // A bullet directly after another list line continues the list; after the heading or
-            // prose it needs a blank line; before a following non-blank boundary it needs one too.
-            const lead = /^\s*-\s|^\s+\S/.test(lines[end - 1]) ? [] : blankBefore(end)
-            const trail = end < lines.length && lines[end].trim() !== '' ? [''] : []
-            return place(end, [...lead, newLine, ...trail])
+            const placed = tierInsertion(lines, tier, newLine)
+            newLineNo = placed.index + placed.lines.indexOf(newLine) + 1
+            insertedLines = placed.lines
+            return placed
           },
           {
             lockKey: documentLockKeyFor(root, kind, { id: '', filePath: docPath }),
@@ -927,6 +935,12 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         const withoutCr = (l: string) => (l.endsWith('\r') ? l.slice(0, -1) : l)
         return await runPillarEdit(kind, root, rec.id, [{ expect: withoutCr(rec.text), replace: withoutCr(newLine) }], C, tool, { userAuthority, iso })
       }
+
+      // ---- PROMOTE and DEMOTE (TRDD-VPOJB06N): move ONE rule to the other tier. Golden is USER-only, so both need --user (checked in runPillarTierFlip).
+      case 'promote':
+        return await runPillarTierFlip(kind, root, 'promote', arg, C, tool, { userAuthority, porcelain })
+      case 'demote':
+        return await runPillarTierFlip(kind, root, 'demote', arg, C, tool, { userAuthority, porcelain })
 
       case 'show': {
         if (!arg) throw new UsageError(`show needs an id — try \`${tool} list\``)
@@ -1138,6 +1152,101 @@ export async function runPillarEdit(
 
   console.log(C.g(`edited ${path.relative(root, result.path) || path.basename(result.path)}`))
   console.log(result.diff)
+  return process.exit(0)
+}
+
+/**
+ * `promote <number>` and `demote <number>` (TRDD-VPOJB06N): flip ONE rule's letter and move its line into the other tier section, in ONE
+ * locked atomic write. Golden is USER-only, so both verbs refuse without --user before anything is read. The rule is found by number the
+ * way `show` finds a bare one. Only the letter changes: number, version, text and metadata block stay byte-identical.
+ * WHY the line moves as well as the letter: a rule must sit in the section its letter names (lint flags the mismatch). The new place is the
+ * one `add` gives a new rule of that tier, so the moved rule is the last rule of its new section.
+ * WHY the stamps ride the write: every write that changes a byte raises prrd-version and stamps updated: (TRDD-4ITW1FQL), through the same
+ * prrdFileStampEdits `add` uses. The moved line is passed to it as a deletion, so the golden-after-the-write test sees the rule leave.
+ */
+export async function runPillarTierFlip(
+  kind: PillarKind,
+  root: string,
+  verb: 'promote' | 'demote',
+  number: string | undefined,
+  C: ReturnType<typeof palette>,
+  tool: string,
+  opts: { userAuthority?: boolean; porcelain?: boolean },
+): Promise<never> {
+  const target: 'golden' | 'silver' = verb === 'promote' ? 'golden' : 'silver'
+  const refuse = (msg: string): never => {
+    console.error(`${tool}: ${msg}`)
+    return process.exit(2)
+  }
+  if (kind.name !== 'prrd') return refuse(`${verb} applies only to PRRD rules`)
+  if (!opts.userAuthority) {
+    return refuse(
+      `${verb} touches a GOLDEN rule, and golden rules are USER-only — re-run with \`--user\` if you ARE the user at the keyboard; ` +
+        'an agent files a proposal instead.',
+    )
+  }
+  if (!number) throw new UsageError(`${verb} needs a rule number — \`${tool} ${verb} <number>\``)
+  const rec = findRecord(root, kind, number)
+  if (!rec) return refuse(`no ${kind.label} rule ${JSON.stringify(number)} under ${root}`)
+  if (isFenceRefusal(rec.parseError)) return refuse(String(rec.parseError))
+  if ((target === 'golden') === rec.id.startsWith('G')) {
+    return refuse(`${rec.id} is already ${target.toUpperCase()} — nothing was changed`)
+  }
+  const letter = target === 'golden' ? 'G' : 'S'
+  const newId = `${letter}${rec.id.slice(1)}`
+  const now = isoLocalNow()
+  // Set by the plan, read by the derived-edit hook that runs after it, in the same lock.
+  let removedAt = -1
+  let insertedLines: string[] = []
+  let movedLine = ''
+  let newLineNo = 0
+  const result = await insertLines(
+    rec.filePath,
+    (lines) => {
+      // The record was found before the lock, so the declaration is judged again on the lines read inside it: a file that changed
+      // since the read refuses the write instead of moving some other line.
+      const at = (rec.line ?? 0) - 1
+      const declared = lines[at]
+      const m = declared === undefined ? null : PRRD_DECLARATION_RE.exec(declared)
+      if (!m || `${m[1]}${m[2]}` !== rec.id) {
+        throw new GuardedEditError(
+          `${rec.id} is no longer declared on line ${at + 1} — the file changed since it was read; re-run \`${tool} ${verb} ${number}\`. Nothing was changed.`,
+        )
+      }
+      // The plan moves ONE line. A rule that continues on later lines would be split from them, so it is refused, not moved in part.
+      const spanEnd = ruleSpanEnd(lines, fencedLineMask(lines), at)
+      if (spanEnd > at + 1) {
+        throw new GuardedEditError(
+          `${rec.id} runs over lines ${at + 1}-${spanEnd}; ${verb} moves one line, and moving only the first would split the rule. ` +
+            'Move the continuation lines by hand, then re-run. Nothing was changed.',
+        )
+      }
+      movedLine = declared.replace(`**${m[1]}${m[2]}**`, () => `**${letter}${m[2]}**`)
+      const placed = tierInsertion(lines, target, movedLine)
+      removedAt = at
+      insertedLines = placed.lines
+      newLineNo = placed.index + placed.lines.indexOf(movedLine) + 1 - (at < placed.index ? 1 : 0)
+      return { index: placed.index, lines: placed.lines, removeIndex: at }
+    },
+    {
+      lockKey: documentLockKeyFor(root, kind, rec),
+      deriveEdits: ({ lines }) =>
+        prrdFileStampEdits(kind, rec.filePath, lines, [{ line: removedAt + 1, expect: '', replace: '', expectBlank: true }], now, insertedLines),
+      // --user was checked above, so the golden check of the gate is satisfied by this verb's own claim.
+      preWriteCheck: fenceGated(rec.filePath, pillarPreWriteCheck(kind, {
+        filePath: rec.filePath,
+        corpusRecords: [...walkRecords(root, kind)],
+        userAuthority: true,
+      })),
+    },
+  )
+  if (opts.porcelain) {
+    console.log(porcelainLine({ id: newId, zone: kind.zones[0], filePath: result.path, line: newLineNo }))
+  } else {
+    const where = path.relative(root, result.path) || path.basename(result.path)
+    console.log(C.g(`${verb === 'promote' ? 'promoted' : 'demoted'} ${C.b(rec.id)} to ${C.b(newId)} — now in the ${target.toUpperCase()} section of ${where} (line ${newLineNo})`))
+    console.log(C.d(`  ${movedLine}`))
+  }
   return process.exit(0)
 }
 
@@ -1602,6 +1711,13 @@ ${kind.name === 'prrd' ? `
       rule text, its id and its version do not change. Unless --no-bump (or the key is updated) it
       also sets updated to the local time now; created is never invented and never changed once
       present. A golden rule needs --user. Same lock, same staleness guard and same gate as edit.
+  ${C.c(`${t} promote <number> [--user] [--porcelain]`)}
+  ${C.c(`${t} demote <number> [--user] [--porcelain]`)}
+      Move ONE rule to the other tier: promote makes a SILVER rule GOLDEN, demote makes a GOLDEN rule SILVER. The letter
+      changes and the line moves to the end of the other tier's section, in one locked write; the number, version, text
+      and metadata block do not change. Golden is USER-only, so both need --user (exit 2 without it, nothing written).
+      A bare number names the one rule that carries it. Refused with exit 2 and nothing written: an unknown number, a rule
+      already in the target tier, a rule that runs over several lines (only its first line would move).
   ${C.c(`${t} list --json`)}
   ${C.c(`${t} show <id> --json`)}
       The rules as data: ONE JSON document on stdout and nothing else there, {"schema": 1, "records": [...]}.
