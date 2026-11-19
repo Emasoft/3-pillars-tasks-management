@@ -4,7 +4,7 @@ title: The table of known janitor bodies has no reader and is still shipped and 
 column: backburner
 status: tasked
 created: 2026-11-18T10:33:49+0100
-updated: 2026-11-18T10:33:49+0100
+updated: 2026-11-19T21:37:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -34,3 +34,7 @@ Remove the table, its copies in the test roots and the two tests, in one commit,
 ## Approval log
 
 - 2026-11-18T10:33:49+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+2026-11-19 (main session, from TRDD-2OKXDKWB): tests/installer.test.mjs still names the dead gate in code: the helper setJanitor (about line 50), a copy of known-janitor-bodies.json into the fixture root (about line 34) that the installer never reads, and a test title and message near lines 356 and 365 that say known-bodies table. Remove or rename them with the table.
