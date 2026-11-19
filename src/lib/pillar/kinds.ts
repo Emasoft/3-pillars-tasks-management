@@ -97,6 +97,12 @@ export interface PillarKind {
   source: RecordSource
   /** Canonical id form, for comparison across a citation and a declaration. */
   normalizeId(raw: string): string
+  /**
+   * The rule NUMBER of a normalized id (`58.2` becomes `58`). Set only where a bare number is a legal id, so a bare
+   * number is its own number. WHY (TRDD-YDII4J54): `findRecord` resolves a bare `58` through this, because
+   * `normalizeId` keeps the version and an exact compare of `58` never matches `58.2`.
+   */
+  numberOf?: (normalizedId: string) => string
   /** Matches a CITATION of this pillar's ids anywhere in prose. NOT the declaration. */
   citationRe: RegExp
 }
@@ -365,6 +371,9 @@ export const PRRD_KIND: PillarKind = {
     hasMetaBlock: true,
   },
   normalizeId: (raw) => raw.trim().replace(/^PRRD\s+/i, '').replace(/^[GS]/i, ''),
+  // WHY (TRDD-YDII4J54): the number is the part before the dot, so a bare rule number (`58`) names the rule of that number
+  // at its current version, whatever the version is.
+  numberOf: (id) => id.split('.')[0],
   citationRe: /\bPRRD\s+([GS]\d+(?:\.\d+)?)\b/g,
 }
 

@@ -345,6 +345,19 @@ export function findRecord(root: string, kind: PillarKind, id: string): PillarRe
     }
     return null
   }
+  // WHY (TRDD-YDII4J54): a number with no version (`58`) names the one rule with that number, at its current version. The
+  // exact compare below cannot find it, because normalizeId keeps the version (`58.2`), so `show 58` exited 1 for a rule that
+  // exists. Every declaration with that number is collected, never just the first: two that share it are a lint error, and
+  // picking one would act on a rule the caller did not name. The throw is the refusal; the CLI turns it into exit 2.
+  const numberOf = kind.numberOf
+  if (numberOf && numberOf(want) === want) {
+    const same = [...walkRecords(root, kind)].filter((rec) => numberOf(kind.normalizeId(rec.id)) === want)
+    if (same.length > 1) {
+      const named = same.map((rec) => `line ${rec.line}: ${rec.text.trim()}`).join('; ')
+      throw new Error(`${kind.label} number ${want} is declared ${same.length} times (${named}); a number must name one rule`)
+    }
+    return same[0] ?? null
+  }
   for (const rec of walkRecords(root, kind)) {
     if (kind.normalizeId(rec.id) === want) return rec
   }

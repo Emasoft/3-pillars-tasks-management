@@ -887,6 +887,14 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         }
         const rec = findRecord(root, kind, arg)
         if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1)
+        // WHY (TRDD-YDII4J54): set is the one verb that refuses a bare number. A full id pins the version, and that pin is the
+        // only staleness guard set has (it takes no --expect), so a bare number would write to whatever rule carries it now.
+        // The lookup runs first so the refusal names the rule's real current id (`set 63` names S63.3), and a number two
+        // declarations share is refused by findRecord itself before this line.
+        const setId = kind.normalizeId(arg)
+        if (kind.numberOf && kind.numberOf(setId) === setId) {
+          return die(`set needs the full rule id with its version, such as ${rec.id} (a bare number pins no version)`, 2)
+        }
         if (isFenceRefusal(rec.parseError)) return die(rec.parseError as string, 2)
         let newLine: string
         try {
@@ -1398,7 +1406,7 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
   tools are trddgrep, prrdgrep and specgrep.
 
   ${C.c(`${t}`)}                      every ${kind.label} record
-  ${C.c(`${t} show <id>`)}            one record, with where it lives
+  ${C.c(`${t} show <id>`)}            one record, with where it lives${kind.name === 'prrd' ? ' (a rule number alone, 58, is accepted)' : ''}
   ${C.c(`${t} <pattern>`)}            ranked search over id and text
 
   ${C.c('--porcelain')}           machine-readable: one record per line, TAB-separated

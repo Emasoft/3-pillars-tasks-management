@@ -269,6 +269,9 @@ var init_kinds = __esm({
         hasMetaBlock: true
       },
       normalizeId: (raw) => raw.trim().replace(/^PRRD\s+/i, "").replace(/^[GS]/i, ""),
+      // WHY (TRDD-YDII4J54): the number is the part before the dot, so a bare rule number (`58`) names the rule of that number
+      // at its current version, whatever the version is.
+      numberOf: (id) => id.split(".")[0],
       citationRe: /\bPRRD\s+([GS]\d+(?:\.\d+)?)\b/g
     };
     PILLAR_KINDS = {
@@ -4689,6 +4692,15 @@ function findRecord(root, kind, id) {
       }
     }
     return null;
+  }
+  const numberOf = kind.numberOf;
+  if (numberOf && numberOf(want) === want) {
+    const same = [...walkRecords(root, kind)].filter((rec) => numberOf(kind.normalizeId(rec.id)) === want);
+    if (same.length > 1) {
+      const named = same.map((rec) => `line ${rec.line}: ${rec.text.trim()}`).join("; ");
+      throw new Error(`${kind.label} number ${want} is declared ${same.length} times (${named}); a number must name one rule`);
+    }
+    return same[0] ?? null;
   }
   for (const rec of walkRecords(root, kind)) {
     if (kind.normalizeId(rec.id) === want) return rec;
@@ -10463,6 +10475,10 @@ async function runPillarCli(kind, argv2) {
         }
         const rec = findRecord(root, kind, arg);
         if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1);
+        const setId = kind.normalizeId(arg);
+        if (kind.numberOf && kind.numberOf(setId) === setId) {
+          return die(`set needs the full rule id with its version, such as ${rec.id} (a bare number pins no version)`, 2);
+        }
         if (isFenceRefusal(rec.parseError)) return die(rec.parseError, 2);
         let newLine;
         try {
@@ -10782,7 +10798,7 @@ ${C2.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
   tools are trddgrep, prrdgrep and specgrep.
 
   ${C2.c(`${t}`)}                      every ${kind.label} record
-  ${C2.c(`${t} show <id>`)}            one record, with where it lives
+  ${C2.c(`${t} show <id>`)}            one record, with where it lives${kind.name === "prrd" ? " (a rule number alone, 58, is accepted)" : ""}
   ${C2.c(`${t} <pattern>`)}            ranked search over id and text
 
   ${C2.c("--porcelain")}           machine-readable: one record per line, TAB-separated
