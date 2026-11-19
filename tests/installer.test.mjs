@@ -24,14 +24,13 @@ const after1 = (b) => b.subarray(b.indexOf(0x0a) + 1)
 
 function tmp(label) { return fs.mkdtempSync(path.join(os.tmpdir(), `3p-inst-${label}-`)) }
 
-// A plugin root holding the shipped rules, references, known-bodies table and plugin.json (version overridable).
+// A plugin root holding the shipped rules, references and plugin.json (version overridable).
 function mkRoot({ version = "0.1.0" } = {}) {
   const root = tmp("root")
   fs.mkdirSync(path.join(root, "rules", "references"), { recursive: true })
   fs.mkdirSync(path.join(root, ".claude-plugin"), { recursive: true })
   for (const f of RULES) fs.copyFileSync(path.join(REPO, "rules", f), path.join(root, "rules", f))
   for (const f of REFS) fs.copyFileSync(path.join(REPO, "rules", "references", f), path.join(root, "rules", "references", f))
-  fs.copyFileSync(path.join(REPO, "rules", "known-janitor-bodies.json"), path.join(root, "rules", "known-janitor-bodies.json"))
   fs.writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "3-pillars-tasks-management", version }))
   return root
 }
@@ -353,26 +352,6 @@ test("a reference that fails to install stops every rule from landing, and the e
   assert.match(o.systemMessage, /error on .*trdd-design-tasks-full\.md/)
 })
 
-test("this host real installed janitor copy of trdd-design-tasks.md hits the known-bodies table (read-only copy)", (t) => {
-  const real = path.join(os.homedir(), ".claude", "rules", "trdd-design-tasks.md")
-  if (!fs.existsSync(real)) return t.skip("no installed copy on this host")
-  const buf = fs.readFileSync(real)
-  if (buf.subarray(0, MARK.length).toString("utf8") === MARK) return t.skip("the installed copy is already ours")
-  const s = setup()
-  fs.mkdirSync(rulesDir(s.home), { recursive: true })
-  fs.writeFileSync(path.join(rulesDir(s.home), "trdd-design-tasks.md"), buf)
-  run(s)
-  assert.deepEqual(baks(rulesDir(s.home)), [], "the real janitor copy missed the table and was backed up")
-})
-
-test("the shipped known-bodies table carries the 3.8.x bodies, full hashes only", () => {
-  const t = JSON.parse(fs.readFileSync(path.join(REPO, "rules", "known-janitor-bodies.json"), "utf8"))
-  for (const [f, prefix] of [["trdd-design-tasks.md", "53e8bc8e8c1b"], ["universal-kanban.md", "c21789b248cc"], ["prrd-design-rules.md", "9d8d812c9d87"]]) {
-    assert.ok(t[f].some((h) => h.startsWith(prefix)), `${f}: ${prefix} missing`)
-    for (const h of t[f]) assert.match(h, /^[0-9a-f]{64}$/)
-  }
-})
-
 test("launcher: an installer that prints nothing still yields the hook JSON and exit 0", () => {
   const root = tmp("empty-root") // no scripts/install-rules.mjs in it
   const r = spawnSync("bash", [LAUNCHER], { env: { PATH: process.env.PATH, HOME: tmp("home"), CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: tmp("data") }, encoding: "utf8", timeout: 20000 })
@@ -467,9 +446,9 @@ test("no installed_plugins.json in the config dir: the references and the three 
   assert.ok(o.systemMessage && o.systemMessage.includes("installed or updated"), "the install is reported to the USER")
 })
 
-// WHY: the removed harness detection skipped the install on these four ai-maestro variables; the installer is now unconditional.
+// WHY: the removed harness detection skipped the install on the ai-maestro variables below; the installer is now unconditional. AIMAESTRO_AGENT=0 has its own case: the deleted skip test ran only with 1 (TRDD-1V2Q1SZC).
 test("ai-maestro harness environment variables set: the references and the three rules are still written", () => {
-  for (const extra of [{ AIMAESTRO_AGENT: "1" }, { THIS_IS_AIMAESTRO: "true" }, { AMP_AGENT_ID: "x1" }, { AID_AUTH: "tok" }]) {
+  for (const extra of [{ AIMAESTRO_AGENT: "1" }, { AIMAESTRO_AGENT: "0" }, { THIS_IS_AIMAESTRO: "true" }, { AMP_AGENT_ID: "x1" }, { AID_AUTH: "tok" }]) {
     const s = setup()
     const o = run({ ...s, extra })
     for (const f of REFS) assert.ok(fs.existsSync(path.join(s.data, "rules-reference", f)), `${f} not written under ${JSON.stringify(extra)}`)

@@ -29,7 +29,6 @@ function mkRoot({ version = "0.1.0", tools = ["trddgrep", "prrdgrep"] } = {}) {
   fs.mkdirSync(path.join(root, "bin"), { recursive: true })
   for (const f of RULES) fs.copyFileSync(path.join(REPO, "rules", f), path.join(root, "rules", f))
   for (const f of REFS) fs.copyFileSync(path.join(REPO, "rules", "references", f), path.join(root, "rules", "references", f))
-  fs.copyFileSync(path.join(REPO, "rules", "known-janitor-bodies.json"), path.join(root, "rules", "known-janitor-bodies.json"))
   fs.writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "3-pillars-tasks-management", version }))
   for (const t of tools) fs.writeFileSync(path.join(root, "bin", t), STUB, { mode: 0o755 })
   fs.writeFileSync(path.join(root, "bin", "not-executable"), "data\n", { mode: 0o644 })
