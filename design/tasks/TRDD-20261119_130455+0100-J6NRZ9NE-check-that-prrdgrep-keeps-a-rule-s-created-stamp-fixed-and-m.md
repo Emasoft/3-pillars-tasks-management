@@ -4,7 +4,7 @@ title: check that prrdgrep keeps a rule's created stamp fixed and moves updated 
 column: todo
 status: tasked
 created: 2026-11-19T13:04:55+0100
-updated: 2026-11-19T13:29:56+0100
+updated: 2026-11-19T13:38:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -36,8 +36,9 @@ The mods-expert-developer repo card QWOQBLCF asked that prrdgrep lint check the 
 
 - 2026-11-19 run by a sonnet-worker on scratch PRRDs with this repo build (dist/prrdgrep.mjs, newer than every file under src by mtime), one run per case; report reports_dev/sonnet-worker/20261119_132406+0100-j6n-stamps.md (gitignored).
 - add: a new rule gets created equal to updated. But `add silver "Gamma" --meta created:2025-01-01T00:00:00+0100 --meta updated:2019-01-01T00:00:00+0100` is accepted and lint then prints "1 document(s), 3 record(s) — clean".
-- set: created is write-once (`set S1.3 created 2026-11-19T13:20:36+0100` on a rule whose created is set exits 2, "metadata key \"created\" is write-once"); set moves updated on every block change unless --no-bump or the key is updated, and never changes the version. Two gaps: `set <id> updated <a date earlier than created>` is accepted, and on a rule with no block `set S1.1 implemented false` writes `{implemented:false, updated:<now>}` with no created.
+- set: created is write-once (`set S1.3 created 2026-11-19T13:20:36+0100` on a rule whose created is set exits 2, with the message: metadata key "created" is write-once); set moves updated on every block change unless --no-bump or the key is updated, and never changes the version. Two gaps: `set <id> updated <a date earlier than created>` is accepted, and on a rule with no block `set S1.1 implemented false` writes `{implemented:false, updated:<now>}` with no created.
 - edit breaks both properties: `edit S1.3 --expect created:2026-11-19T13:20:36+0100 --replace created:2020-01-01T00:00:00+0100` exits 0 and changes created; edit can also delete either stamp; a text and version change from S1.1 to S1.2 leaves updated unchanged. Cause: runPillarEdit (src/lib/pillar/cli.ts:1101) gives a PRRD only the highest-rule-number hook, and the pre-write gate (src/lib/pillar/edit-guard.ts) checks the stamp format only.
 - init --upgrade: adds only the highest-rule-number frontmatter line and leaves rule lines untouched (one fixture, plus one run where the line was present and was kept).
 - lint checks only the format and calendar day of each stamp (metaViolations in src/lib/pillar/prrd-meta.ts, called from edit-guard.ts:266). From one file it could also check that updated is not earlier than created, and that a block holding updated also holds created. The two history properties can be enforced only at write time.
-- Bugfix cards from these results: TRDD-IU6HDHQY (edit) and TRDD-3TNC3ENS (add, set and lint).
+- Bugfix cards from these results: TRDD-IU6HDHQY (edit) and TRDD-3TNC3ENS (add and set) and TRDD-3Q3V703P (lint).
+- Box 3 decision, by the main agent on 2026-11-19: from one file lint can check only two stamp properties, that updated is not earlier than created and that a block holding updated also holds created; they are TRDD-3Q3V703P. The line in rules/prrd-design-rules.md is written once TRDD-IU6HDHQY, TRDD-3TNC3ENS and TRDD-3Q3V703P land, so that it states what is enforced, not what is planned.

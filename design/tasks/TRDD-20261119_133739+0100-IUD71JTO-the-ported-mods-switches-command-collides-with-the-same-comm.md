@@ -1,0 +1,40 @@
+---
+trdd-id: IUD71JTO
+title: the ported mods-switches command collides with the same command of the mods-expert-developer plugin
+column: todo
+status: tasked
+created: 2026-11-19T13:37:39+0100
+updated: 2026-11-19T13:37:46+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-19T13:37:39+0100
+parent-trdd: N1WOZXB3
+derived: true
+derived-kind: npt
+---
+
+# the ported mods-switches command collides with the same command of the mods-expert-developer plugin
+
+## Issue
+Live probe of 2026-11-19, run from the main session with the probe tool of mods-expert-developer-plugin, with this plugin and the cache copy of mods-expert-developer-plugin 1.0.1 both loaded. At session start the transcript shows: `mods-expert-developer-p…: mods-switches: start failed: HooksError: mods-expert-developer-plugin: $.command.register: "/mods-switches" refused: the plugin 3-pillars-tasks-management registered it already`. Both plugins register `/mods-switches`, and the plugin that registers second loses its switches command; here that was the mods-expert-developer plugin. That plugin is installed at user scope on the authoring machine, so installing this plugin beside it breaks its switches. The same probe saved the requirement message once (one first-save notice, one row button); it ended before its third and fourth steps ran, so the draft file count and the old drafts command were not checked there.
+
+## Task
+Rename every command, pane and tool name this plugin registers that the mods-expert-developer plugin also registers, so both plugins load side by side. The port came from that plugin (TRDD-SODNXZNY), so check every name, not only this one. Only the mods-expert-developer agent changes the mod (USER rule of 2026-11-19).
+
+## Acceptance
+- [ ] A list of every command, pane and tool name that each plugin registers (this plugin, and mods-expert-developer-plugin 1.0.1), with no name in both.
+- [ ] With both plugins loaded in one probe session, no "registered it already" error appears, and the switches command of each plugin opens its own pane.
+- [ ] The switches tests pass, each test file run alone.
+
+## Approval log
+
+- 2026-11-19T13:37:39+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
