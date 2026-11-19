@@ -1,10 +1,10 @@
 ---
 trdd-id: EC1W6B06
 title: decide whether prrdgrep add and edit bump the PRRD updated stamp
-column: backburner
-status: tasked
+column: superseded
+status: archived
 created: 2026-11-19T06:15:28+0100
-updated: 2026-11-19T06:15:28+0100
+updated: 2026-11-19T20:03:26+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T06:15:28+0100
+superseded-by: [4ITW1FQL]
 ---
 
 # decide whether prrdgrep add and edit bump the PRRD updated stamp
@@ -33,3 +34,4 @@ Decide from the PRRD rules text (rules/prrd-design-rules.md and rules/references
 ## Approval log
 
 - 2026-11-19T06:15:28+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T20:03:26+0100 — SUPERSEDED by main-agent@3-pillars-tasks-management. same question as TRDD-4ITW1FQL (updated half); decided there by the main agent 2026-11-19: the tool bumps both stamps on every write.
