@@ -25,6 +25,8 @@ USER (§11).
     signing the pin (3P-GC-12).
   A tag on a clause heading applies to every MUST in that clause that carries no tag of its
   own. A MUST covered by neither is a defect of this document.
+  A [T] on a requirement of something not yet admitted, such as the `webauthn` envelope while
+  O-5 is open, is tested when it is admitted.
 - **"The plugin"** is the 3-pillars implementation that verifies. **"A guarantor"** is any
   identity system that implements this contract.
 - **Encodings.** `b64u` is base64url without padding (RFC 4648 §5). Times are NumericDate:
@@ -188,6 +190,8 @@ envelope admits its own algorithms: `ES256` and `EdDSA`.
     the envelope is used in.
   - Which rpId a non-browser plugin uses is OPEN (O-5). Until O-5 is decided, only the `jws`
     envelope is admitted [T].
+  - The five checks above are tested when O-5 admits this envelope. Until then the suite tests
+    only that a `w.` envelope is refused (CT-33).
 
 **3P-GC-12 Pin and unpin [T].** Every trust-store change is a root envelope over context
 `trust`. That covers the following statements:
@@ -276,7 +280,8 @@ A title or scope is valid for a project only when `scope` contains that project-
   compared with each other.
 - `kid` equals the fingerprint [T].
 - A rotation MUST publish the new anchor through `describe` before the old one stops signing
-  [T]. The USER adds it to the trust store with a root-signed `pin` update [T].
+  [A]; one suite run cannot observe that order. The USER adds it to the trust store with a
+  root-signed `pin` update [T].
 - A replaced anchor is not deleted. The USER's root-signed `pin` update gives it a
   `retired_at`. A proof whose notary statement that anchor signed stays valid when its
   `notarized_at` is earlier than `retired_at` [T]. An anchor the USER believes compromised is
@@ -778,6 +783,9 @@ Every test runs against the test realm. A suite run fails if any test fails.
 | CT-21 | GC-71, GC-75 end to end | F-CODER, F-MGR | request, verdict and notary produce a proof that `verify` accepts |
 | CT-22 | GC-61, GC-76 | F-MGR | the same proof fails after a `## Task` edit (STALE) and when pasted onto another card |
 | CT-44 | GC-28 USER case | F-USER, the suite root key | a USER verdict as a root envelope is notarized; one whose `kid` differs from F-USER's `cnf.jkt` gives `E_FORBIDDEN` |
+| CT-52 | GC-28, GC-71 | F-MGR | `notarize` of a token whose signature does not verify gives `E_FORBIDDEN`; a judge whose copy of the card has a different ACD refuses to sign the verdict |
+| CT-53 | GC-31, GC-42 | F-CODER | in the test realm an op other than `describe`, `test.open` and `test.enroll-root` is refused without a `session`, and with one it acts only as that fixture |
+| CT-59 | GC-42 `lookup` | F-MGR | `lookup` returns a credential and a status for a known AgentID, and `E_NOT_FOUND` for an unknown one |
 
 **Plugin-side tests** (no adapter):
 
@@ -805,6 +813,17 @@ Every test runs against the test realm. A suite run fails if any test fails.
 | CT-42 | GC-80 | F-ORCH | its verdict and its mandate are refused while O-2 is open; `whois` prints the identity, titles, guarantor, validity and assurance |
 | CT-43 | GC-09, GC-62 | the shipped rules text | a grep finds the verify-before-work sentence and the non-directive sentence |
 | CT-45 | GC-24, GC-51, GC-75 | a retired anchor | a proof notarized before `retired_at` verifies; one notarized after is refused; once the anchor is removed, both are refused |
+| CT-46 | GC-01, GC-03 | marker and store combinations | each of the four rows of the mode table resolves as written; a pin that does not list the project-id, an unpinned guarantor, and a pin whose adapter hash differs each count as not usable; in the Refuse row, writes of identity fields and proofs, moves into the `tasks` zone or a WORK column, and `verify` are refused with `GC_POLICY_NO_GUARANTOR`, while board, show and search still work |
+| CT-47 | GC-04 | a policy entry for the project-id | a root-signed `policy-release` naming that project-id clears it; one naming another project-id clears nothing |
+| CT-48 | GC-05, GC-06 | none | a card that holds a `<name>#<uuid>` in Standalone stays readable and the linter reports `GC_STANDALONE_IDENTITY`; in Guaranteed mode `--user` and every alias of rank 4 are refused with `GC_TYPED_USER` |
+| CT-49 | GC-20, GC-21, GC-22 | the `jws/` vectors | a payload with a duplicate member name, a payload with an unknown claim, a `kid` that names no trusted key, an Ed25519 signature that is not 64 bytes, an Ed25519 key that is not 32 bytes, and an AgentID that holds `~` or a space are each refused |
+| CT-50 | GC-25 | F-MGR | a status statement older than `STATUS_MAX_AGE` at a decision point is refused with `GC_STATUS_STALE` |
+| CT-51 | GC-27 | a credential with an unknown title | it has member authority only: its verdict and its mandate are refused |
+| CT-54 | GC-40, GC-41, GC-43 | stub adapters | an adapter that runs past `ADAPTER_TIMEOUT`, writes more than `ADAPTER_OUT_MAX`, exits non-zero without a valid error, prints invalid JSON, or adds an unknown member to its response is refused with a `GC_ADAPTER_*` code; an unknown error code is read as `E_INTERNAL`; an adapter that prints its environment shows only `PATH` and `LANG` |
+| CT-55 | GC-51, GC-53 | a store file | a `seq` that goes down makes the store unusable |
+| CT-56 | GC-75 | F-MGR | a proof whose `project_id` differs from the corpus PRRD `project-id` is refused |
+| CT-57 | GC-61 | F-MGR | after a `## Task` edit the linter reports `GC_ACD_STALE` and a move gate refuses the card |
+| CT-58 | GC-13 | F-USER, the suite root key | a USER act that carries the USER credential without a root envelope, or a root envelope without the credential, is refused |
 
 **Broken adapters, each of which fails the named test (supports 3P-GC-52 [T])** (P3 fixtures, `tests/fixtures/guarantor/broken/`):
 
@@ -893,8 +912,11 @@ Every test runs against the test realm. A suite run fails if any test fails.
    - **The plan:** C11 assumed key custody could be attested.
    - **The change:** between agents of one OS user it cannot be, without OS isolation. GC-29
      names the isolation the attestation must rely on, and O-7 asks the USER.
-9. **Where enforcement happens, and tests.** GC-09 says where enforcement happens. Every [T]
-   clause now has a test in §13 (CT-30 to CT-45).
+9. **Where enforcement happens, and tests.** GC-09 says where enforcement happens. Every clause
+   tagged [T] is named by at least one test in §13. A reading of each [T] MUST on 2026-11-19
+   found requirements with no test; CT-46 to CT-59 cover them. The rotation order of GC-24 is
+   retagged [A], since one suite run cannot observe it; the webauthn checks of GC-11 are tested
+   once O-5 admits that envelope.
 
 ## 16. Plan clause mapping
 
