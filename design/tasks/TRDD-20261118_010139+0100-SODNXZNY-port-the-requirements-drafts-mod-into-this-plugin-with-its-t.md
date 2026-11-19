@@ -4,7 +4,7 @@ title: Port the requirements-drafts mod into this plugin with its tests
 column: dev
 status: tasked
 created: 2026-11-18T01:01:39+0100
-updated: 2026-11-19T20:31:18+0100
+updated: 2026-11-19T20:32:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -29,6 +29,7 @@ Derived card of TRDD-N1WOZXB3 (step 1 of its plan). It has no derived cards of i
 
 2026-11-19, after the live probe of 14:30: WIRED AND LOADED. The modules line of hooks/hooks.json is committed (a21a43d), and sessions started with --plugin-dir on this folder load the mod. Boxes 3, 4, 5 and 7 are met; the evidence is in the section Results. Box 6 is open: the switches tool turned requirements-drafts.debug-log on and off live, but no probe has yet shown that the debug log writes only while it is on, and the hooks worker crashed after the last step of the probe (TRDD-PWDVM0ON). NEXT ACTION: one probe run with the engine's --debug-file makes a save fail on purpose (a design folder the session cannot write) with the debug log on and then off, and repeats the switch steps of the 14:30 probe for TRDD-PWDVM0ON; box 6 closes when the error line appears only while the log is on and no crash follows. TRDD-IUD71JTO and TRDD-LE2XG0CA follow that run. The user-scope install is not done: no marketplace lists this plugin.
 History: D1 and D3 were settled on 2026-11-19 (D1 by the USER rule that every function of a mod can be switched on and off, so the switches tool stays; D3 because mods-expert-developer-plugin 1.0.1, now installed, no longer ships its drafts mod, TRDD-DTCZQXNH). The text of this block before 2026-11-19 14:40 is in git history.
+2026-11-19 ~20:55: the switches command, pane and tool of this port are now named pillars-switches (TRDD-IUD71JTO, 07be95c); body lines naming mcp__<plugin>__switches or /mods-switches are historical. D1 (keep the tool) is unchanged.
 
 ## Task
 
@@ -116,4 +117,4 @@ Source of these answers: the report of the read-only design dispatch to the mods
 
 ## Notes
 
-2026-11-19 ~20:50 (main agent): the switches tool of decision D1 is renamed. Its full name is now mcp__3-pillars-tasks-management__pillars-switches; the command and the pane are /pillars-switches (TRDD-IUD71JTO, 07be95c). D1 itself (keep the tool) is unchanged. The rename was confirmed by the main agent because IUD71JTO's acceptance asks that no command, pane or tool name appears in both plugins: two tools both named switches, under two plugins, would also be hard for the model to tell apart. The lines above that name mcp__<plugin>__switches are historical records of the port. A grep of README.md, CHANGELOG.md, skills/, commands/, rules/, .claude-plugin/ and the project and user settings files finds no old name (exit 1 for no match; exit 2 came only from settings files that do not exist).
+2026-11-19 ~20:50 (main agent): the switches tool of decision D1 is renamed. Its full name is now mcp__3-pillars-tasks-management__pillars-switches; the command and the pane are /pillars-switches (TRDD-IUD71JTO, 07be95c). D1 itself (keep the tool) is unchanged. The rename was confirmed by the main agent because IUD71JTO's acceptance asks that no command, pane or tool name appears in both plugins: the main agent also judges, without a measurement, that two tools both named switches under two plugins are easier to confuse, although their full names differ. The lines above that name mcp__<plugin>__switches are historical records of the port. A grep of README.md, CHANGELOG.md, skills/, commands/, rules/, .claude-plugin/ and the project and user settings files finds no old name (no file matched; the exit was 2 because the project .claude/settings.json does not exist, as the re-run with errors shown at ~20:55 printed).
