@@ -1,0 +1,38 @@
+---
+trdd-id: P3A58658
+title: Publish this plugin on GitHub and register it in the emasoft-plugins marketplace
+column: dev
+status: tasked
+created: 2026-11-20T00:02:35+0100
+updated: 2026-11-20T00:03:44+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: infra
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-20T00:02:35+0100
+---
+
+# Publish this plugin on GitHub and register it in the emasoft-plugins marketplace
+
+## Issue
+USER, 2026-11-20 (verbatim): "you should simply ask the cpv agent to publish the 3-pillars-tasks-management plugin on github and register it as a emasoft-plugins marketplace plugin ( Emasoft/emasoft-plugins )"
+The repository has no git remote and no release; claude plugin list does not list the plugin (checked 2026-11-19 23:58).
+## Task
+The CPV agent (claude-plugins-validation:cpv-agent) sets up the canonical publish pipeline, creates the GitHub repository Emasoft/3-pillars-tasks-management, publishes the first release and registers the plugin in the marketplace Emasoft/emasoft-plugins. Before any push: a private-data and secret scan of the tree and of the whole history, and the full test suite (pre-push rule).
+## Acceptance
+- [ ] No private identifier and no secret in the pushed tree; history findings decided by the USER.
+- [ ] The repository Emasoft/3-pillars-tasks-management exists, its CI is green on the release commit, and the release has its assets.
+- [ ] Emasoft/emasoft-plugins lists the plugin, and claude plugin install from that marketplace installs it.
+- [ ] The full test suite passed on the pushed commit before the push.
+
+## Approval log
+
+- 2026-11-20T00:02:35+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T00:03:44+0100 — column → dev by main-agent@3-pillars-tasks-management. USER order of 2026-11-20 to publish through the CPV agent.

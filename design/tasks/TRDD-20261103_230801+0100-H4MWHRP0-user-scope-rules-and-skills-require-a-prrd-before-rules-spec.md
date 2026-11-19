@@ -4,7 +4,7 @@ title: user-scope rules and skills require a PRRD before rules specs or TRDDs bu
 column: blocked
 status: tasked
 created: 2026-11-03T23:08:01+0100
-updated: 2026-11-18T13:48:11+0100
+updated: 2026-11-20T00:03:45+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -58,7 +58,7 @@ Interpreted 2026-11-03: "empty prrd.md" means a PRRD with no rules but the two t
 - [x] prrdgrep --help labels G12.1 as the ai-maestro PRRD rule it is, not as this project golden rule
 - [x] with no corpus, prrdgrep exits 2 with the hint that prrdgrep init --scope <scope> creates an empty PRRD and that until then the project has no project rules
 - [x] --scope user creates ~/.claude/3-pillars/ and its design/ when the root is the DD6 default (never ~/.claude itself), or only design/ under a PILLARS_USER_DESIGN_DIR parent, and refuses clearly when that parent is absent (60f5500)
-Janitor rule text: branch fix/prrd-bootstrap-init in the worktree /Volumes/EmaUITEK4TBSSD/Code/AI-MAESTRO-JANITOR/ai-maestro-janitor-wt-prrd-init (from 28849c5d, not pushed; remove with git -C <janitor checkout> worktree remove <that dir> and git branch -D fix/prrd-bootstrap-init). The installed prrdgrep is the ai-maestro copy (lib/pillar/cli.ts), owned by the supervising session: init reaches agents only after a publish and install, or that mirror.
+Janitor rule text: branch fix/prrd-bootstrap-init in the worktree <code folder>/AI-MAESTRO-JANITOR/ai-maestro-janitor-wt-prrd-init (from 28849c5d, not pushed; remove with git -C <janitor checkout> worktree remove <that dir> and git branch -D fix/prrd-bootstrap-init). The installed prrdgrep is the ai-maestro copy (lib/pillar/cli.ts), owned by the supervising session: init reaches agents only after a publish and install, or that mirror.
 - [ ] every rule file this card changes, including governance-trdd-kanban.md, lives in this plugin rules/ (USER directive on TRDD-53GAE0MO; it replaced the janitor home) and is installed into ~/.claude at every install and update
 - [x] init --scope user works on a fresh host (proved by the unit tests, which run the CLI with a fresh temporary HOME; no live smoke here, because this host has the janitor DATA/design and would test the legacy rung): it creates the DD6 root ~/.claude/3-pillars/design unless a legacy janitor DATA/design already holds the USER cards (60f5500; the 2a803bc rung (b) change was reverted after review)
 - [x] after init, trddgrep new without --author works: the PRRD init writes carries the project-id key trdd-identity reads (smoke: exit 2, no project-id in its PRRD) (2a803bc, YAML-ambiguous ids refused in 60f5500)
