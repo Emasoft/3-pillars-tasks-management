@@ -1,10 +1,10 @@
 ---
 trdd-id: 8JXC8AJL
 title: a mod assigns the next TRDD to the main agent or a subagent with a default model and effort per column
-column: verify_assumptions
+column: dispatch
 status: tasked
 created: 2026-11-19T12:16:22+0100
-updated: 2026-11-19T21:30:41+0100
+updated: 2026-11-19T21:52:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -52,6 +52,8 @@ When an external identity and approval system is pinned (for example the guarant
 
 - 2026-11-19T12:16:22+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T21:30:41+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. plan written; step 0 live probe dispatched to the mods-expert-developer agent
+- 2026-11-19T21:52:25+0100 — column → plan by main-agent@3-pillars-tasks-management. step 0 measured (a), (b) and (d); (c) stays open, so the plan drops the main-agent turn.step rewrite
+- 2026-11-19T21:52:25+0100 — column → dispatch by main-agent@3-pillars-tasks-management. the Plan section holds steps 1 to 3; step 1 is pure logic and rests on none of the open items
 
 ## Design (2026-11-19)
 
@@ -74,3 +76,7 @@ Step 0, verify_assumptions (live probe, no repository write): (a) an agent type 
 Step 1, pure logic (hooks/kanban-assign/logic.ts plus a test file): the default table as data, one row per value of VALID_COLUMNS (27) with who (main, subagent or none), model and effort, plus the task-type security override (main, max); parseNextRow for the 6-field porcelain row; assignmentFor(card) returning the row; validateTable for a USER-edited table (unknown column, unknown model, effort outside low to max are refused with a message). Test: every VALID_COLUMNS value has a row, read from src/lib/trdd-vocabulary.ts, so a new column fails the test.
 Step 2, wiring (hooks/kanban-assign/register.ts, hooks/index.ts, .claude-plugin/plugin.json): userConfig kanbanAssignTable (JSON, default the table) and the on/off switch the other mods use (sw-mod-kanban-assign in hooks/tests/switches.test.ts); at turn start the mod runs bin/trddgrep next --porcelain --limit 0 and adds one prompt.context line naming the first workable card, its column and its assignment; an agent.spawn hook reads TRDD-<id> in the spawn prompt, looks up that card column, and rewrites the spawn to the registered agent type of its model and effort (only the parts step 0 proved); after a rewritten spawn it runs bin/trddgrep set <id> assignee and append a dated line naming model and effort.
 Step 3, live test in a probe session with this plugin loaded: a spawn naming a dev card runs on haiku high, one naming a failed card on opus high, a todo card gets a main-agent context line, the switch off leaves spawns untouched, a malformed table is refused with its message. Acceptance box 3 (external MANAGER and CHIEF-OF-STAFF first) waits on TRDD-BKF4CA49, which has no code yet: until then the mod states in its README line that no external system is detected, and box 3 stays open.
+
+## Results (2026-11-19)
+
+Step 0, one probe run 2026-11-19 about 20:33Z (report reports_dev/mods-expert-developer-agent/20261119_214518+0100-8jxc-step0-probe.md; the (c) rows re-read by the main session in 8jxc-probe/evidence.jsonl). (a) MEASURED: a type registered with $.agent.register with model haiku and effort high ran on haiku at effort high (its turn.step and transcript rows), and a sonnet/low control ran on sonnet at low, so the spec is applied, not inherited. (b) MEASURED: an agent.spawn hook rewrote a general-purpose haiku spawn to a registered type on sonnet, and the subagent ran on sonnet; a registered type with no effort ran at the parent effort. (c) OPEN: a turn.step rewrite with no agentId to sonnet and low got responses whose usage model is claude-sonnet-5-5 on both steps, but of the 3 main-transcript rows that turn added, 2 say haiku and medium and 1 says sonnet and low, with no row-to-step mapping, and nothing on the response side shows effort. So the mod does not set the main agent model or effort; a main-agent card gets only a context line. (d) MEASURED on a scratch corpus with no PRRD only: $.process.run of bin/trddgrep next --porcelain --limit 0 by absolute path, exit 0, 2 rows, empty stderr. Side findings: SubagentStop fires for engine-internal agents whose transcript file does not exist, so a mod reading it must tolerate ENOENT; the probe CLI runs added the scratch corpus to ~/.claude/3-pillars/corpora.json (entry read by the main session), left for the USER.

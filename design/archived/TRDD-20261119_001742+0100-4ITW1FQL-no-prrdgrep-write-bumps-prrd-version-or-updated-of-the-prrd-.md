@@ -1,10 +1,10 @@
 ---
 trdd-id: 4ITW1FQL
 title: no prrdgrep write bumps prrd-version or updated of the PRRD though the reference says every edit bumps them
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-19T00:17:42+0100
-updated: 2026-11-19T21:44:50+0100
+updated: 2026-11-19T21:52:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T00:17:42+0100
+implementation-commits: [958cd85]
 ---
 
 # no prrdgrep write bumps prrd-version or updated of the PRRD though the reference says every edit bumps them
@@ -27,12 +28,15 @@ Correction (2026-11-19): the frontmatter was read twice, after three adds, and a
 ## Task
 Decide who bumps them (the tool on each write, or the editor with a documented verb), make the code and the reference agree, and test it.
 ## Acceptance
-- [ ] After any write, prrd-version and updated are what the reference says.
+- [x] After any write, prrd-version and updated are what the reference says.
 
 ## Approval log
 
 - 2026-11-19T00:17:42+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T19:51:38+0100 — column → dev by main-agent@3-pillars-tasks-management. dispatched by the main agent to fast-worker, haiku high
+- 2026-11-19T21:52:23+0100 — column → testing by main-agent@3-pillars-tasks-management. 13 test files run alone, 503 of 503 pass (worker report v3, captures re-grepped by the main session)
+- 2026-11-19T21:52:23+0100 — column → ai_review by main-agent@3-pillars-tasks-management. the main session read the merged src, test and reference diff; the deviations from the pins are recorded as Decision amendments (a) to (h)
+- 2026-11-19T21:52:24+0100 — COMPLETE by main-agent@3-pillars-tasks-management. committed 958cd85; build, check:dist and typecheck exit 0; smoke shows prrd-version 0.2 after one add.
 
 ## Results (2026-11-19)
 

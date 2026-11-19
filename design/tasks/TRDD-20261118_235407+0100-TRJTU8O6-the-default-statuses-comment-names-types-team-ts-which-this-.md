@@ -1,10 +1,10 @@
 ---
 trdd-id: TRJTU8O6
 title: the DEFAULT_STATUSES comment names types/team.ts which this repository does not have
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-18T23:54:07+0100
-updated: 2026-11-18T23:54:07+0100
+updated: 2026-11-19T21:52:26+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -31,3 +31,4 @@ Reword the comment to name the source of truth in this repository (the 3-pillars
 ## Approval log
 
 - 2026-11-18T23:54:07+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T21:52:26+0100 — column → dev by main-agent@3-pillars-tasks-management. comment fix in src/types/task.ts dispatched to a fast-worker at high effort, batched with TRDD-ESDHYA2R and TRDD-FGWU5EUR so one build covers them

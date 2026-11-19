@@ -1,10 +1,10 @@
 ---
 trdd-id: ESDHYA2R
 title: Two comments in kinds.ts still describe the janitor rung of the user design root
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-18T10:33:51+0100
-updated: 2026-11-18T10:33:51+0100
+updated: 2026-11-19T21:52:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -34,3 +34,4 @@ Read both places, correct the comments, rebuild the bundles if a comment is insi
 ## Approval log
 
 - 2026-11-18T10:33:51+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T21:52:25+0100 — column → dev by main-agent@3-pillars-tasks-management. comment fix in src/lib/pillar/kinds.ts dispatched to a fast-worker at high effort, batched with TRDD-TRJTU8O6 and TRDD-FGWU5EUR so one build covers them
