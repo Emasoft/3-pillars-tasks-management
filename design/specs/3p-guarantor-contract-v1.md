@@ -467,6 +467,11 @@ MUST give `E_UNAUTHENTICATED_CALLER` [T].
 | Adapter | `GC_ADAPTER_HASH`, `GC_ADAPTER_TIMEOUT`, `GC_ADAPTER_OUTPUT`, `GC_ADAPTER_ERROR` |
 | Policy and identity | `GC_POLICY_NO_GUARANTOR`, `GC_ROOT_SIG`, `GC_ROOT_UNLISTED`, `GC_USER_KEY_MISMATCH`, `GC_TYPED_USER`, `GC_STANDALONE_IDENTITY`, `GC_SELF_DECLARED` |
 
+When the adapter returns a valid failure, the plugin reports `GC_ADAPTER_ERROR` with the
+adapter code, for example `E_REVOKED`. When a check of the plugin itself fails, it reports its
+own code, for example `GC_REVOKED`. The same condition can therefore surface under either code,
+depending on which side detects it first.
+
 **3P-GC-44 Fail closed [T].** Every adapter error and every failed plugin check MUST be a
 refusal. There is no retry with a different guarantor and no fallback to Standalone.
 
@@ -825,7 +830,7 @@ Every test runs against the test realm. A suite run fails if any test fails.
 | CT-49 | GC-20, GC-21, GC-22 | the `jws/` vectors | a payload with a duplicate member name, a payload with an unknown claim, a `kid` that names no trusted key, an Ed25519 signature that is not 64 bytes, an Ed25519 key that is not 32 bytes, and an AgentID that holds `~` or a space are each refused |
 | CT-50 | GC-25 | F-MGR | a status statement older than `STATUS_MAX_AGE` at a decision point is refused with `GC_STATUS_STALE` |
 | CT-51 | GC-27 | a credential with an unknown title | it has member authority only: its verdict and its mandate are refused |
-| CT-54 | GC-40, GC-41, GC-43 | stub adapters | an adapter that runs past `ADAPTER_TIMEOUT` is refused with `GC_ADAPTER_TIMEOUT`; one that writes more than `ADAPTER_OUT_MAX`, prints invalid JSON or adds an unknown member to its response, with `GC_ADAPTER_OUTPUT`; one that exits non-zero without a valid error, with `GC_ADAPTER_ERROR`; an unknown error code is read as `E_INTERNAL`; an adapter that prints its environment shows only `PATH` and `LANG` |
+| CT-54 | GC-40, GC-41, GC-43 | stub adapters | an adapter that runs past `ADAPTER_TIMEOUT` is refused with `GC_ADAPTER_TIMEOUT`; one that writes more than `ADAPTER_OUT_MAX`, prints invalid JSON or adds an unknown member to its response, with `GC_ADAPTER_OUTPUT`; one that exits non-zero without a valid error, with `GC_ADAPTER_ERROR`; one that returns a valid failure response, with `GC_ADAPTER_ERROR` and its `E_*` code; an unknown error code is read as `E_INTERNAL`; an adapter that prints its environment shows only `PATH` and `LANG` |
 | CT-55 | GC-51, GC-53 | a store file | a `seq` that goes down makes the store unusable |
 | CT-56 | GC-75 | F-MGR | a proof whose `project_id` differs from the corpus PRRD `project-id` is refused |
 | CT-57 | GC-61 | F-MGR | after a `## Task` edit the linter reports `GC_ACD_STALE` and a move gate refuses the card |
