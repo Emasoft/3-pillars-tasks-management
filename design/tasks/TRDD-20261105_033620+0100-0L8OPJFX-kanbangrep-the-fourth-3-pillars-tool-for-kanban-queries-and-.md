@@ -4,7 +4,7 @@ title: kanbangrep the fourth 3-pillars tool for kanban queries and a live kanban
 column: backburner
 status: tasked
 created: 2026-11-05T03:36:20+0100
-updated: 2026-11-18T17:14:40+0100
+updated: 2026-11-19T22:41:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -48,3 +48,7 @@ The user-wide rule governance-trdd-kanban.md says "No kanban CLI, board=trddgrep
 ## Decisions of 2026-11-18
 
 Rulings of the main session, reversible, the owner may change them. (1) ORDER: P09 (TRDD-6B56F0OZ, blocked on the USER's B8) holds, by its own STATE block, the E17 Node-side cards and the end-to-end check of section 11, not the Rust crate; so the crate work starts while P09 waits. K94 (TRDD-8ZVBIW66) is first, and it now waits for TRDD-N5LFRS19 (the oracle must import the code trddgrep runs, not a copy). K01 waits for K94 as its npt says. (2) P05 (TRDD-F9FGTKMK) is met: the plan is tracked since c512ee2 and the tool inventory exists under `reports_dev/3pillars-tools/`. P04 (TRDD-6ZKGLRQ5) is met: TRDD-V77D8U7G sits in `refused` since 2026-11-05 with the owner's verbatim reason of 2026-11-04. (3) P01 (TRDD-BXID5RVP): the eight decisions of revision 2's Phase 0 were not found in `design/specs`, `reports_dev/kanbangrep`, `reports_dev/3pillars-tools`, `docs_dev`, nor in `~/.claude/plans` (only files modified 2026-11-04 to 11-06 were searched; that folder holds revision 3 only). Four session transcripts of this project contain the words "eight decisions" and were not mined yet; P01 stays open until they are. (4) SCOPE under the owner's self-contained order of 2026-11-10: no kanbangrep card serves the janitor as such. K129 (TRDD-APYLCZR9) is read as keeping the porcelain row compatible with its own frozen contract, without naming any consumer. K130 (TRDD-H5GGQD0D, "Report health for the janitor") contradicts the order as written and is not worked before the USER rules on it. P08 step 4 (reply to the janitor) fell with P08, which is archived.
+
+## Corrections
+
+2026-11-19 main agent: P09 (TRDD-6B56F0OZ) was closed on its done-when box (typecheck exit 0, empty baseline, measured) without its step-3 gate: npm test on Node 22 and 26 was not run, by a80720f or by the closing session. The full suite runs once after the current batch of worker patches is merged, and its result is recorded here. The work predates the card's column moves of 2026-11-19, which only record it.
