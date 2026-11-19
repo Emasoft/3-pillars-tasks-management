@@ -11799,15 +11799,24 @@ ${fmt(c)}
     );
     for (const c of cards) if (c.parseError && c.zone !== "archived") omit(c);
     if (q.length === 0) {
+      const say = porcelain ? console.error : console.log;
       const holdups = new Set(cards.filter((c) => c.zone !== "archived" && !done(c.id)).flatMap(openBlockers));
       const xroots = [...new Set([...holdups].map((k) => byId.has(k) ? null : outside(k).crossRoot))];
       if (holdups.size > 0 && !xroots.includes(null)) {
-        console.log(C.y(`
+        say(C.y(`
 NOTHING IS READY \u2014 every holdup is a card in the PROJECT root. Work that board: ${xroots.map((d) => `trddgrep --design-dir ${d} next`).join(" ; ")}
 `));
         break;
       }
-      console.log(C.y("\nNOTHING IS READY \u2014 every open card waits on another. Check for a cycle: trddgrep roots\n"));
+      say(C.y("\nNOTHING IS READY \u2014 every open card waits on another. Check for a cycle: trddgrep roots\n"));
+      break;
+    }
+    if (porcelain) {
+      for (const r of capped(q)) {
+        const c = byId.get(r.id);
+        console.log([path19.resolve(c.filePath), r.id, r.column, c.zone, r.unblocks, r.title].join("	"));
+      }
+      if (limit > 0 && q.length > limit) console.error(`\u2026 and ${q.length - limit} more (--limit 0 for all)`);
       break;
     }
     console.log(C.b(`
@@ -12642,6 +12651,8 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
 
   ${C.c("trddgrep")}                  the board
   ${C.c("trddgrep next")}             what is workable RIGHT NOW, ranked by what it frees
+  ${C.d("  \u2026 --porcelain: one TAB row per card, same order and --limit as the text: path (absolute) \xB7")}
+  ${C.d("    id \xB7 column \xB7 zone \xB7 unblocks \xB7 title (whole, last); no header, no colour, a cap on stderr")}
   ${C.c("trddgrep why <id>")}         the transitive blocker chain, down to the ROOT CAUSE
   ${C.c("trddgrep unblocks <id>")}    what finishing this would free
   ${C.c("trddgrep roots")}            every root blocker \u2014 the critical path of the board
@@ -12672,6 +12683,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("    No prose on stdout; a capped search says so on stderr. Exit codes: 0 match \xB7 1 none \xB7")}
   ${C.d("    2 could-not-run \xB7 3 partial answer (a card was omitted, see below). Bare trddgrep --porcelain lists EVERY card,")}
   ${C.d("    every zone, sorted by zone then path, uncapped unless --limit is given.")}
+  ${C.d("    next --porcelain adds unblocks before the title (6 fields) and is capped by --limit; see trddgrep next.")}
   ${C.c("trddgrep show <id> --json")}  the whole card as ONE JSON object, frozen keys: id, path, column,
   ${C.d("    zone, title, frontmatter (untyped: scalars are strings, quotes decoded; sequences arrays; mappings")}
   ${C.d('    objects; comments dropped; a bare key: is null, ~ and null are the strings "~" and "null"),')}

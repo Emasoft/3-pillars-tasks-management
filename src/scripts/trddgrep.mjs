@@ -1051,15 +1051,31 @@ switch (cmd) {
     // is named on stderr and the answer exits 3.
     for (const c of cards) if (c.parseError && c.zone !== 'archived') omit(c)
     if (q.length === 0) {
+      // Under --porcelain stdout is records only (TRDD-SD945Q0A), so an empty queue prints nothing there and says why
+      // on stderr — the same split the search miss and the capped board use.
+      const say = porcelain ? console.error : console.log
       // When every open holdup is a PROJECT-sibling card, "check for a cycle" is wrong advice:
       // nothing here can move until that board does, so name it (TRDD-HQJDM7TH).
       const holdups = new Set(cards.filter((c) => c.zone !== 'archived' && !done(c.id)).flatMap(openBlockers))
       const xroots = [...new Set([...holdups].map((k) => (byId.has(k) ? null : outside(k).crossRoot)))]
       if (holdups.size > 0 && !xroots.includes(null)) {
-        console.log(C.y(`\nNOTHING IS READY — every holdup is a card in the PROJECT root. Work that board: ${xroots.map((d) => `trddgrep --design-dir ${d} next`).join(' ; ')}\n`))
+        say(C.y(`\nNOTHING IS READY — every holdup is a card in the PROJECT root. Work that board: ${xroots.map((d) => `trddgrep --design-dir ${d} next`).join(' ; ')}\n`))
         break
       }
-      console.log(C.y('\nNOTHING IS READY — every open card waits on another. Check for a cycle: trddgrep roots\n'))
+      say(C.y('\nNOTHING IS READY — every open card waits on another. Check for a cycle: trddgrep roots\n'))
+      break
+    }
+    if (porcelain) {
+      // THE `next --porcelain` ROW (TRDD-SD945Q0A), read by the assignment mod of TRDD-8JXC8AJL. Measured before: it
+      // printed the human layout below (ANSI codes even into a pipe, a header, titles cut at 54 characters). Now one TAB
+      // row per card of the SAME ranked, capped list the text prints, so the two orders cannot diverge:
+      // path<TAB>id<TAB>column<TAB>zone<TAB>unblocks<TAB>title. It is porcelainRow's five fields with the rank inserted
+      // before the title, which stays LAST so a rogue tab in it cannot shift the machine fields. A cap speaks on stderr.
+      for (const r of capped(q)) {
+        const c = byId.get(r.id)
+        console.log([path.resolve(c.filePath), r.id, r.column, c.zone, r.unblocks, r.title].join('\t'))
+      }
+      if (limit > 0 && q.length > limit) console.error(`… and ${q.length - limit} more (--limit 0 for all)`)
       break
     }
     console.log(C.b(`\nREADY — ${q.length} card(s), ranked by how much finishing them frees\n`))
@@ -2147,6 +2163,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
 
   ${C.c('trddgrep')}                  the board
   ${C.c('trddgrep next')}             what is workable RIGHT NOW, ranked by what it frees
+  ${C.d('  … --porcelain: one TAB row per card, same order and --limit as the text: path (absolute) ·')}
+  ${C.d('    id · column · zone · unblocks · title (whole, last); no header, no colour, a cap on stderr')}
   ${C.c('trddgrep why <id>')}         the transitive blocker chain, down to the ROOT CAUSE
   ${C.c('trddgrep unblocks <id>')}    what finishing this would free
   ${C.c('trddgrep roots')}            every root blocker — the critical path of the board
@@ -2177,6 +2195,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('    No prose on stdout; a capped search says so on stderr. Exit codes: 0 match · 1 none ·')}
   ${C.d('    2 could-not-run · 3 partial answer (a card was omitted, see below). Bare trddgrep --porcelain lists EVERY card,')}
   ${C.d('    every zone, sorted by zone then path, uncapped unless --limit is given.')}
+  ${C.d('    next --porcelain adds unblocks before the title (6 fields) and is capped by --limit; see trddgrep next.')}
   ${C.c('trddgrep show <id> --json')}  the whole card as ONE JSON object, frozen keys: id, path, column,
   ${C.d('    zone, title, frontmatter (untyped: scalars are strings, quotes decoded; sequences arrays; mappings')}
   ${C.d('    objects; comments dropped; a bare key: is null, ~ and null are the strings "~" and "null"),')}
