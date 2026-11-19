@@ -4,7 +4,7 @@ title: Build the converter mod that turns requirement drafts into golden PRRD ru
 column: blocked
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-19T12:36:38+0100
+updated: 2026-11-19T13:04:55+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -75,6 +75,8 @@ The USER's orders for this process are quoted whole in TRDD-N1WOZXB3 (the sixth 
 - [ ] The fixtures include the five-message real-model eval of the mods-expert-developer repo card B1FEQVMM, beside the loading-screen and jss cases.
 - [ ] The converter is documented in README.md and in the two drafts skills (carried from the mods-expert-developer repo card JEAEVDYJ).
 - [ ] Decide, and record on this card, whether the converter's golden-rule writes need the write gate of step 6 of the mods-expert-developer repo card ONYAD975 (AIM_PILLAR_ALLOW_WRITE).
+- [ ] When the converter's model prompt and reply cleaning are written, compare them with hooks/polish.ts lines 1-14 of jr-polish 0.2.0 (MIT, by jrlprost, https://github.com/jrlprost/claude-code-mods); if any text or code is adapted, add its MIT credit to NOTICE and a credit line to README.md, else record on this card that none is (carried from the mods-expert-developer repo card 0E8J4YEP).
+- [ ] A live check on a scratch project holding a copy of a PRRD, on the terminal (fullscreen and classic renderer) and in the Code tab of the Desktop app: save a message with two requirements, one with none, one that updates an existing rule, and one holding a fake key. Expect each rule written with its metadata block, prrdgrep lint exit 0, and the key absent from the PRRD, the model prompt, the llm-ext classifier requests and the debug log. The USER runs the Desktop part (carried from the mods-expert-developer repo card SGQPQGBD).
 
 ## Approval log
 
