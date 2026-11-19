@@ -1,10 +1,10 @@
 ---
 trdd-id: 6EM6C0EH
 title: The table of known janitor bodies has no reader and is still shipped and pinned by tests
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-18T10:33:49+0100
-updated: 2026-11-19T21:37:21+0100
+updated: 2026-11-20T00:41:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -34,6 +34,12 @@ Remove the table, its copies in the test roots and the two tests, in one commit,
 ## Approval log
 
 - 2026-11-18T10:33:49+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T00:41:10+0100 — column → design by main-agent@3-pillars-tasks-management. one worker in worktree w-6EM6C0EH takes both cards (same test file).
+- 2026-11-20T00:41:11+0100 — column → todo by main-agent@3-pillars-tasks-management. one worker in worktree w-6EM6C0EH takes both cards (same test file).
+- 2026-11-20T00:41:11+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. one worker in worktree w-6EM6C0EH takes both cards (same test file).
+- 2026-11-20T00:41:11+0100 — column → plan by main-agent@3-pillars-tasks-management. one worker in worktree w-6EM6C0EH takes both cards (same test file).
+- 2026-11-20T00:41:11+0100 — column → dispatch by main-agent@3-pillars-tasks-management. one worker in worktree w-6EM6C0EH takes both cards (same test file).
+- 2026-11-20T00:41:12+0100 — column → dev by main-agent@3-pillars-tasks-management. one worker in worktree w-6EM6C0EH takes both cards (same test file).
 
 ## Notes
 

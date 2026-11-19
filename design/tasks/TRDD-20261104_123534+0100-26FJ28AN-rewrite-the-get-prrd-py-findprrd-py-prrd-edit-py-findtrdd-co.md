@@ -1,10 +1,10 @@
 ---
 trdd-id: 26FJ28AN
 title: Rewrite the get-prrd.py findprrd.py prrd-edit.py findtrdd command surfaces in the ported references to prrdgrep and trddgrep verbs before P5
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-04T12:35:34+0100
-updated: 2026-11-19T00:18:18+0100
+updated: 2026-11-20T00:40:52+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -23,6 +23,12 @@ parent-trdd: 53GAE0MO
 ## Approval log
 
 - 2026-11-04T12:35:34+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T00:40:50+0100 — column → design by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
+- 2026-11-20T00:40:51+0100 — column → todo by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
+- 2026-11-20T00:40:51+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
+- 2026-11-20T00:40:52+0100 — column → plan by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
+- 2026-11-20T00:40:52+0100 — column → dispatch by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
+- 2026-11-20T00:40:52+0100 — column → dev by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
 
 ## Progress (2026-11-19)
 

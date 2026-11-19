@@ -1,10 +1,10 @@
 ---
 trdd-id: QYWKYZM0
 title: The changelog of 0.2.0 still names the janitor and says the install is unconditional
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-18T10:33:54+0100
-updated: 2026-11-18T10:33:54+0100
+updated: 2026-11-20T00:40:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -34,3 +34,9 @@ Reword both lines.
 ## Approval log
 
 - 2026-11-18T10:33:54+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T00:40:47+0100 — column → design by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
+- 2026-11-20T00:40:47+0100 — column → todo by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
+- 2026-11-20T00:40:48+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
+- 2026-11-20T00:40:48+0100 — column → plan by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
+- 2026-11-20T00:40:49+0100 — column → dispatch by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
+- 2026-11-20T00:40:49+0100 — column → dev by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
