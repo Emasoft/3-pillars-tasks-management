@@ -485,7 +485,7 @@ test('initPrrdScope with an explicit home that userDesignRoot resolved to its DD
   fs.mkdirSync(path.join(fakeHome, '.claude'), { recursive: true })
   assert.notEqual(os.homedir(), fakeHome, 'precondition: the test process HOME is not the fake one')
   const dd = userDesignRoot({}, fakeHome)
-  assert.equal(dd, path.join(fakeHome, '.claude', '3-pillars', 'design'), 'precondition: rung (c), the DD6 root')
+  assert.equal(dd, path.join(fakeHome, '.claude', '3-pillars', 'design'), 'precondition: the fake home has .claude/ but no 3-pillars/ yet, and no override is passed, so userDesignRoot() gives the default root')
   const res = initPrrdScope('user', dd, fakeHome)
   assert.equal(res.prrdPath, prrdPath(dd))
   assertTree(dd)

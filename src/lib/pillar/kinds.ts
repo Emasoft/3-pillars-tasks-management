@@ -479,9 +479,8 @@ export function projectDesignDirForLocal(designDir: string, env: Partial<NodeJS.
  * function exists to prevent, across the entire population rather than at the edges.
  *
  * USER is classified by IDENTITY, first: the path equals (or lies inside) the root
- * userDesignRoot() resolves (PILLARS_USER_DESIGN_DIR, else the janitor DATA design dir,
- * else <home>/.claude/3-pillars/design; env and home are read there, not here). WHY
- * identity: the real USER root has no path-segment shape. The old
+ * userDesignRoot() resolves (PILLARS_USER_DESIGN_DIR, else <home>/.claude/3-pillars/design; env and home are
+ * read there, not here). WHY identity: the real USER root has no path-segment shape. The old
  * 'cross-projects-coordination' segment convention never matched it, so every
  * 'scope: user' card in the real root classified 'project' and the
  * SCOPE-CONTRADICTS-PATH lint flagged it (ai-maestro plan defect b).
@@ -511,9 +510,9 @@ export function scopeOfDesignDir(designDir: string, env: Partial<NodeJS.ProcessE
   // contains .claude/..., and user must win. Containment (not just equality) because
   // trdd-doctor passes a CARD FILE path, not a root.
   // The default USER index home <home>/.claude/3-pillars/design is user on EVERY userDesignRoot() rung (DD3): rung (b)
-  // (the janitor DATA design/) and a PILLARS_USER_DESIGN_DIR override make userDesignRoot() point elsewhere, and without
-  // this second root that folder fell through to 'project' and got a PROJECT index and a .gitignore.
-  const userRoots = [userDesignRoot(env, home), path.join(home ?? os.homedir(), '.claude', '3-pillars', 'design')]
+  // The default USER index home <home>/.claude/3-pillars/design is user with or without the override (DD3). Without
+  // this second root, that folder fell through to 'project' and got a PROJECT index and a .gitignore whenever
+  // PILLARS_USER_DESIGN_DIR was set.
   const isUser = userRoots.some((root) => {
     const rel = path.relative(corpusIdentity(root), real)
     return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel) && !rel.split(path.sep).includes('design'))

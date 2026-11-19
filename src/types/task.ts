@@ -25,9 +25,9 @@ export type TaskType = (typeof TASK_TYPES)[number]
 /**
  * The 22 default statuses — used when a team has no custom kanban config.
  * 19 TRDD-v2 lifecycle stages followed by 3 orthogonal exception states
- * (blocked / failed / superseded). Order matches DEFAULT_KANBAN_COLUMNS in
- * types/team.ts so the two sources stay aligned. Per design/specs/3-pillars-spec.md
- * clause 3P-KAN-01 (spec-version 3.0.0).
+ * (blocked / failed / superseded). The order follows the 3-pillars spec clause 3P-KAN-01
+ * (spec-version 3.0.0; that spec file is not in this repo). VALID_COLUMNS in
+ * src/lib/trdd-vocabulary.ts is these 22 plus the five bracket values (proposal, planned, refused, completed, cancelled).
  */
 export const DEFAULT_STATUSES: string[] = [
   'backburner',
