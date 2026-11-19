@@ -4,7 +4,7 @@ title: Implement next with trddgrep parity
 column: todo
 status: tasked
 created: 2026-11-09T23:15:23+0100
-updated: 2026-11-09T23:16:34+0100
+updated: 2026-11-19T20:13:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:15:23+0100
-npt: [X91KWIXM, XBZPKFB6]
+npt: [X91KWIXM, XBZPKFB6, I9WKZKLN]
 labels: [kanbangrep, kgrep-e7]
 ---
 
@@ -29,3 +29,7 @@ Template: T-FEAT (plan rev 3, section 8)
 ## Approval log
 
 - 2026-11-09T23:15:23+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes (2026-11-19)
+
+Read with design/specs/kanbangrep/cross-corpus.md section 3: the parity is per corpus and one row per id; it needs the trddgrep fix TRDD-I9WKZKLN first (now in npt), because today's readyQueueFrom lists every copy as a row.

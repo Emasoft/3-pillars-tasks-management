@@ -4,7 +4,7 @@ title: Implement the scope and filter flags
 column: todo
 status: tasked
 created: 2026-11-09T23:15:10+0100
-updated: 2026-11-09T23:16:20+0100
+updated: 2026-11-19T20:13:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -30,3 +30,7 @@ Edge cases (plan section 5 ids): D13
 ## Approval log
 
 - 2026-11-09T23:15:10+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes (2026-11-19)
+
+"the current project's corpora" is fixed by design/specs/kanbangrep/cross-corpus.md section 2: the PROJECT and LOCAL corpora of the cwd's checkout root (TRDD-QWPRF6EA).

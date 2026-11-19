@@ -1,10 +1,10 @@
 ---
 trdd-id: ZZ2TKYCP
 title: specgrep cannot edit a spec document that has no record ids
-column: backburner
-status: tasked
+column: superseded
+status: archived
 created: 2026-11-18T11:01:37+0100
-updated: 2026-11-18T11:01:37+0100
+updated: 2026-11-19T20:13:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T11:01:37+0100
+superseded-by: [1GHIKENX]
 ---
 
 # specgrep cannot edit a spec document that has no record ids
@@ -36,3 +37,4 @@ Reported on 2026-11-18 by the main agent of the llm-externalizer session, in a m
 ## Approval log
 
 - 2026-11-18T11:01:37+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T20:13:13+0100 — SUPERSEDED by main-agent@3-pillars-tasks-management. duplicate of TRDD-1GHIKENX, which has the sharper acceptance and is the npt of TRDD-5NB3TGXU; extra items carried there.

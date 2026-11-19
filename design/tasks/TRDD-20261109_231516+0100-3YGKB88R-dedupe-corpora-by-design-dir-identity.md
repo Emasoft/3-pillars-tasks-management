@@ -4,7 +4,7 @@ title: Dedupe corpora by design-dir identity
 column: todo
 status: tasked
 created: 2026-11-09T23:15:16+0100
-updated: 2026-11-09T23:16:28+0100
+updated: 2026-11-19T20:13:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -29,3 +29,7 @@ Edge cases (plan section 5 ids): D4, D7, D8
 ## Approval log
 
 - 2026-11-09T23:15:16+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes (2026-11-19)
+
+Corpus identity stays (dev, ino); the project above a corpus is its checkout root: design/specs/kanbangrep/cross-corpus.md section 1 (TRDD-QWPRF6EA).

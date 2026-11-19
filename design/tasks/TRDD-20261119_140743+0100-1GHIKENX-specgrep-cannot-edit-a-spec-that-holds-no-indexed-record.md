@@ -4,7 +4,7 @@ title: specgrep cannot edit a spec that holds no indexed record
 column: backburner
 status: tasked
 created: 2026-11-19T14:07:43+0100
-updated: 2026-11-19T14:16:35+0100
+updated: 2026-11-19T20:13:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -39,3 +39,7 @@ Give specgrep a supported way to edit a spec document that holds no indexed reco
 ## Approval log
 
 - 2026-11-19T14:07:43+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Carried from TRDD-ZZ2TKYCP (2026-11-19)
+
+Same gap as TRDD-ZZ2TKYCP (superseded by this card). Its extra items: answer the llm-externalizer session with this card's id and the outcome (their spec decision D6, their TRDD-ZTO9K8EK); and check whether prrdgrep has the same gap on a PRRD with no rule ids. Also blocks TRDD-F7EU6NKX: the multiscope plan holds no specgrep record (its 3P-CPY rules are list items, not line-leading backtick clauses).
