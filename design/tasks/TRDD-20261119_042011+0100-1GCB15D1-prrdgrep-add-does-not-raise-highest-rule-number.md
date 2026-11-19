@@ -1,10 +1,10 @@
 ---
 trdd-id: 1GCB15D1
 title: prrdgrep add does not raise highest-rule-number
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-19T04:20:11+0100
-updated: 2026-11-19T04:20:11+0100
+updated: 2026-11-19T05:11:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,3 +33,4 @@ Make `prrdgrep add` raise `highest-rule-number` to the new rule's number in the 
 ## Approval log
 
 - 2026-11-19T04:20:11+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T05:11:43+0100 — column → dev by main-agent@3-pillars-tasks-management.

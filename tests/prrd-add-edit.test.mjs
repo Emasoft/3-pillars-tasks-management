@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
@@ -297,6 +297,96 @@ test('deleting S3.1 then S2.1: the record stays 3 after the second deletion (it 
   assert.match(read(), /^highest-rule-number: 3$/m)
   assert.equal(prrd('add', 'silver', 'silver four').status, 0)
   assert.match(read(), /- \*\*S4\.1\*\* — silver four/)
+})
+
+// TRDD-1GCB15D1: `add` raises `highest-rule-number:` to the new rule's number in the SAME write that inserts the rule. Before: the record lagged
+// the declared maximum (it stayed 0 beside G1-G62), so a rule deleted by hand in an editor freed its number for the next add.
+test('add raises the record to the new rule number in the same write: record 0 over three rules, add makes S4.1 and record 4, lint clean', () => {
+  put(THREE('highest-rule-number: 0\n'))
+  const r = prrd('add', 'silver', 'silver four')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /added S4\.1 /)
+  assert.match(read(), /^highest-rule-number: 4$/m)
+  assert.equal(read().match(/^highest-rule-number:/gm).length, 1)
+  assertLintClean()
+})
+
+test('a rule deleted BY HAND (plain file text, no prrdgrep) after add does not free its number: the next add is S3.1, not S2.1', () => {
+  assert.equal(prrd('init').status, 0)
+  for (const t of ['one', 'two']) assert.equal(prrd('add', 'silver', `silver ${t}`).status, 0)
+  assert.match(read(), /^highest-rule-number: 2$/m)
+  put(read().split('\n').filter((l) => !l.startsWith('- **S2.1**')).join('\n'))
+  assert.ok(!read().includes('S2.1'))
+  const add = prrd('add', 'silver', 'silver three')
+  assert.equal(add.status, 0, add.stdout + add.stderr)
+  assert.match(add.stdout, /added S3\.1 /)
+  assert.match(read(), /^highest-rule-number: 3$/m)
+})
+
+test('a PRRD without the record adds as before: S4.1, and no highest-rule-number line appears', () => {
+  put(`${FM}${SILVER_H}\n\n- **S1.1** — silver one\n- **S2.1** — silver two\n- **S3.1** — silver three\n`)
+  const r = prrd('add', 'silver', 'silver four')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /added S4\.1 /)
+  assert.ok(!read().includes('highest-rule-number'))
+})
+
+test('the hand-edited record 9 over S1.1 and S2.1: add makes S10.1 and the record reads 10', () => {
+  put(`${FM_REC('highest-rule-number: 9\n')}${SILVER_H}\n\n- **S1.1** — silver one\n- **S2.1** — silver two\n`)
+  const r = prrd('add', 'silver', 'silver ten')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /added S10\.1 /)
+  assert.match(read(), /^highest-rule-number: 10$/m)
+})
+
+test('add on a CRLF PRRD raises the record and keeps that line CRLF (the inserted rule line itself is outside this card)', () => {
+  put(THREE('highest-rule-number: 3\n').replace(/\n/g, '\r\n'))
+  const r = prrd('add', 'silver', 'silver four')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.ok(read().includes('highest-rule-number: 4\r\n'))
+})
+
+// TRDD-1GCB15D1: the derived-edit branch of insertLines builds its own previous, next and changed views for the guard, and no CLI input can lower the
+// record through `add` (the hook only raises), so the branch is exercised directly on the bundled function with a recording pre-write check.
+test('insertLines applies a derived edit in the same write, hands the guard index-aligned views, and refuses a stale, blank or vetoed derivation leaving the file unchanged', async () => {
+  const { buildSync } = await import('esbuild')
+  const bundle = path.join(T, 'edit-entry.mjs')
+  const entry = path.join(T, 'edit-entry.ts')
+  fs.writeFileSync(entry, `export { insertLines } from ${JSON.stringify(path.join(ROOT, 'src', 'lib', 'pillar', 'edit.ts'))}\n`)
+  buildSync({
+    entryPoints: [entry], outfile: bundle, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const { insertLines } = await import(pathToFileURL(bundle).href)
+  const file = path.join(T, 'doc.md')
+  const seed = 'a\nrec 1\nb\n'
+  fs.writeFileSync(file, seed)
+  // Insertion AFTER the derived line (the record sits in the frontmatter, above every rule).
+  let seen
+  await insertLines(file, () => ({ index: 3, lines: ['x'] }), {
+    deriveEdits: () => [{ line: 2, expect: 'rec 1', replace: 'rec 2' }],
+    preWriteCheck: (v) => { seen = v },
+  })
+  assert.equal(fs.readFileSync(file, 'utf8'), 'a\nrec 2\nb\nx\n')
+  assert.deepEqual(seen, { prevLines: ['a', 'rec 1', 'b', ''], nextLines: ['a', 'rec 2', 'b', 'x'], changedLines: [2, 4] })
+  // Insertion BEFORE the derived line: its number in the next document moves down by the insertion.
+  fs.writeFileSync(file, seed)
+  await insertLines(file, () => ({ index: 1, lines: ['x'] }), {
+    deriveEdits: () => [{ line: 2, expect: 'rec 1', replace: 'rec 2' }],
+    preWriteCheck: (v) => { seen = v },
+  })
+  assert.equal(fs.readFileSync(file, 'utf8'), 'a\nx\nrec 2\nb\n')
+  assert.deepEqual(seen, { prevLines: ['a', '', 'rec 1', 'b'], nextLines: ['a', 'x', 'rec 2', 'b'], changedLines: [2, 3] })
+  // Refusals: a stale expect, a blank comparand, and a veto by the pre-write check all leave the file byte-identical.
+  fs.writeFileSync(file, seed)
+  await assert.rejects(insertLines(file, () => ({ index: 3, lines: ['x'] }), { deriveEdits: () => [{ line: 2, expect: 'rec 9', replace: 'rec 2' }] }), (e) => e.name === 'StaleDocumentError')
+  await assert.rejects(insertLines(file, () => ({ index: 3, lines: ['x'] }), { deriveEdits: () => [{ line: 2, expect: '', replace: '', expectBlank: true }] }), /blank comparand/)
+  await assert.rejects(insertLines(file, () => ({ index: 3, lines: ['x'] }), {
+    deriveEdits: () => [{ line: 2, expect: 'rec 1', replace: 'rec 0' }],
+    preWriteCheck: () => { throw new Error('guard veto') },
+  }), /guard veto/)
+  assert.equal(fs.readFileSync(file, 'utf8'), seed)
 })
 
 test('the pre-write guard refuses a write that lowers the record (3 -> 1) or removes its line, byte-identical; it reaches the frontmatter through edit --at-line, so this runs through the CLI', () => {

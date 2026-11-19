@@ -742,15 +742,33 @@ async function insertLines(filePath, plan, opts = {}) {
         throw new Error(`insertLines: invalid plan (index ${index}, ${inserted.length} line(s)) for ${filePath}`);
       }
       if (inserted.some((l) => /[\r\n]/.test(l.endsWith("\r") ? l.slice(0, -1) : l))) throw new Error("insertLines: an inserted line may not contain a line break");
-      const nextLines = [...lines.slice(0, index), ...inserted, ...lines.slice(index)];
+      const derived = opts.deriveEdits ? opts.deriveEdits({ lines, edits: [] }) : [];
+      const edited = [...lines];
+      const seen = /* @__PURE__ */ new Set();
+      for (const d of derived) {
+        if (d.expectBlank) throw new Error("insertLines: a derived edit may not use a blank comparand");
+        if (seen.has(d.line)) throw new Error(`insertLines: two derived edits target line ${d.line}`);
+        seen.add(d.line);
+        const actual = lines[d.line - 1];
+        if (actual === void 0 || d.expect === "" || !actual.includes(d.expect)) {
+          throw new StaleDocumentError(filePath, d.line, d.expect, actual, "text");
+        }
+        edited[d.line - 1] = actual.replace(d.expect, () => d.replace);
+      }
+      const nextLines = [...edited.slice(0, index), ...inserted, ...edited.slice(index)];
       const prevAligned = [...lines.slice(0, index), ...inserted.map(() => ""), ...lines.slice(index)];
-      const changedLines = inserted.map((_, k) => index + k + 1);
+      const changedLines = [
+        ...derived.map((d) => d.line - 1 < index ? d.line : d.line + inserted.length),
+        ...inserted.map((_, k) => index + k + 1)
+      ].sort((a, b) => a - b);
       if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines, changedLines });
       await atomicWrite(filePath, nextLines.join("\n") + (trailingNewline ? "\n" : ""));
       return {
         path: filePath,
         linesChanged: changedLines,
-        diff: `@@ line ${index + 1} @@
+        diff: derived.map((d) => `@@ line ${d.line} @@
+-${lines[d.line - 1]}
++${edited[d.line - 1]}`).join("\n") + (derived.length ? "\n" : "") + `@@ line ${index + 1} @@
 ` + inserted.map((l) => `+${l}`).join("\n")
       };
     },
@@ -5863,6 +5881,7 @@ async function runPillarCli(kind, argv) {
         let newId = "";
         let newLine = "";
         let newLineNo = 0;
+        let newNumber = 0;
         const block = formatMetaBlock(newRuleMeta(typedMeta, isoLocalNow()));
         const sourceValue = typedMeta.find((e) => e.key === PRRD_META_SOURCE_KEY)?.value;
         const result = await insertLines(
@@ -5875,7 +5894,8 @@ async function runPillarCli(kind, argv) {
               if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split(".")[0]));
             }
             const record = readNumberRecordOrBlock(lines);
-            newId = `${tier === "golden" ? "G" : "S"}${Math.max(maxNumber, record?.value ?? 0) + 1}.1`;
+            newNumber = Math.max(maxNumber, record?.value ?? 0) + 1;
+            newId = `${tier === "golden" ? "G" : "S"}${newNumber}.1`;
             const bare = `- **${newId}** ${PRRD_RULE_DASH} ${text}`;
             if (splitMeta(bare) !== null || metaViolations(bare).length > 0) {
               throw new UsageError(
@@ -5925,6 +5945,13 @@ async function runPillarCli(kind, argv) {
           },
           {
             lockKey: documentLockKeyFor(root, kind, { id: "", filePath: docPath }),
+            // TRDD-1GCB15D1: `add` raised no record, so `highest-rule-number:` lagged the declared maximum and a rule deleted by hand in an editor
+            // freed its number for the next `add`. The hook runs inside this lock, after the plan, so the record rides the SAME atomic write as the
+            // inserted rule and no peer can slip between them. A PRRD with no record line gets no edit and numbers by its body alone, as before.
+            deriveEdits: ({ lines }) => {
+              const rec = readNumberRecordOrBlock(lines);
+              return rec === null ? [] : recordRaiseEdits(lines, rec, newNumber);
+            },
             // TRDD-7UVVT1Q8 S2: add had NO fence check — it wrote a rule into a ---js PRRD and exited 0. Judged on
             // the lines read inside the lock, like the grammar gate it wraps.
             preWriteCheck: fenceGated(docPath, pillarPreWriteCheck(kind, {
@@ -6138,6 +6165,10 @@ function readNumberRecordOrBlock(lines) {
     throw err;
   }
 }
+function recordRaiseEdits(lines, record, next) {
+  if (next <= record.value) return [];
+  return [{ line: record.index + 1, expect: lines[record.index].replace(/\r$/, ""), replace: `${HIGHEST_RULE_NUMBER_KEY} ${next}` }];
+}
 function prrdRecordEdits(kind) {
   if (kind.source.mode !== "per-line") throw new Error("PRRD kind is not a per-line pillar");
   const { declarationRe, idFromMatch } = kind.source;
@@ -6166,9 +6197,7 @@ function prrdRecordEdits(kind) {
       const m = declarationRe.exec(l);
       if (m) bodyMax = Math.max(bodyMax, Number(idFromMatch(m).slice(1).split(".")[0]));
     }
-    const next = Math.max(record.value, bodyMax);
-    if (next === record.value) return [];
-    return [{ line: record.index + 1, expect: lines[record.index].replace(/\r$/, ""), replace: `${HIGHEST_RULE_NUMBER_KEY} ${next}` }];
+    return recordRaiseEdits(lines, record, Math.max(record.value, bodyMax));
   };
 }
 function readableRecords(root, kind) {

@@ -68,7 +68,7 @@ the text bumps only the version (`S70.3` → `S70.4`).
 regardless of the letter in front of it. Tools MUST accept the number alone and ignore any
 G/S the caller supplied — the letter is for human readers, the number is for machines.
 
-The frontmatter line `highest-rule-number: <n>` keeps the highest number ever declared. `{{3P_BIN_DIR}}/prrdgrep add` numbers past it, `{{3P_BIN_DIR}}/prrdgrep edit` raises it in the same write when it removes a rule, the guard refuses lowering or dropping it, and `{{3P_BIN_DIR}}/prrdgrep init --upgrade` adds it to an older PRRD. Delete a rule only through `{{3P_BIN_DIR}}/prrdgrep edit`: a rule deleted by hand in an editor can leave its number reusable.
+The frontmatter line `highest-rule-number: <n>` keeps the highest number ever declared. `{{3P_BIN_DIR}}/prrdgrep add` numbers past it and raises it in the same write, `{{3P_BIN_DIR}}/prrdgrep edit` raises it in the same write when it removes a rule, the guard refuses lowering or dropping it, and `{{3P_BIN_DIR}}/prrdgrep init --upgrade` adds it to an older PRRD. Only `add`, `edit` and `init --upgrade` keep it current: a rule written by hand in an editor does not raise it.
 
 ## The metadata block: `{key:value, ...}` at the end of a rule
 

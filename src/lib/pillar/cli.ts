@@ -742,6 +742,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         let newId = ''
         let newLine = ''
         let newLineNo = 0
+        // The number of the new rule, carried out of the plan to the deriveEdits hook below (the hook runs after the plan, in the same lock).
+        let newNumber = 0
         // THE BLOCK of the new rule (D5): the typed entries, then `created` and `updated`. WHY the clock is read HERE, once, and
         // handed to `newRuleMeta`: the two dates of a new rule must be equal, and two reads can straddle a second. WHY outside the
         // planner: the planner runs inside the lock and the time of the call is the time of the rule, not of the lock wait.
@@ -768,7 +770,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
             // count, so max(declared)+1 handed the highest deleted number out again. `highest-rule-number:` in the frontmatter is the highest number
             // ever declared; it is read on the lines of THIS locked read. A PRRD with no record (zero-byte, prose-only, older) numbers by the body alone.
             const record = readNumberRecordOrBlock(lines)
-            newId = `${tier === 'golden' ? 'G' : 'S'}${Math.max(maxNumber, record?.value ?? 0) + 1}.1`
+            newNumber = Math.max(maxNumber, record?.value ?? 0) + 1
+            newId = `${tier === 'golden' ? 'G' : 'S'}${newNumber}.1`
             const bare = `- **${newId}** ${PRRD_RULE_DASH} ${text}`
             // WHY a text that ends with a brace group is refused: the stamped block is appended after the wording, and the parser
             // reads only the LAST group as the block, so a group the text itself ends with would silently become wording, and
@@ -837,6 +840,13 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
           },
           {
             lockKey: documentLockKeyFor(root, kind, { id: '', filePath: docPath }),
+            // TRDD-1GCB15D1: `add` raised no record, so `highest-rule-number:` lagged the declared maximum and a rule deleted by hand in an editor
+            // freed its number for the next `add`. The hook runs inside this lock, after the plan, so the record rides the SAME atomic write as the
+            // inserted rule and no peer can slip between them. A PRRD with no record line gets no edit and numbers by its body alone, as before.
+            deriveEdits: ({ lines }) => {
+              const rec = readNumberRecordOrBlock(lines)
+              return rec === null ? [] : recordRaiseEdits(lines, rec, newNumber)
+            },
             // TRDD-7UVVT1Q8 S2: add had NO fence check — it wrote a rule into a ---js PRRD and exited 0. Judged on
             // the lines read inside the lock, like the grammar gate it wraps.
             preWriteCheck: fenceGated(docPath, pillarPreWriteCheck(kind, {
@@ -1156,6 +1166,16 @@ function readNumberRecordOrBlock(lines: readonly string[]): ReturnType<typeof re
 }
 
 /**
+ * The one edit that raises the `highest-rule-number:` line to `next`, or none when it already holds that number or more. Shared by `edit`
+ * (prrdRecordEdits, on a removal) and `add` (on an insertion), so both write the record in the same shape and the guard sees the same rise.
+ * The replace touches only the key and value, so a trailing \r of a CRLF line stays.
+ */
+function recordRaiseEdits(lines: readonly string[], record: NonNullable<ReturnType<typeof readNumberRecord>>, next: number): LineEdit[] {
+  if (next <= record.value) return []
+  return [{ line: record.index + 1, expect: lines[record.index].replace(/\r$/, ''), replace: `${HIGHEST_RULE_NUMBER_KEY} ${next}` }]
+}
+
+/**
  * The `deriveEdits` hook of `prrdgrep edit` (TRDD-RY9I7EKB): when an edit REMOVES a rule declaration, the same write raises
  * `highest-rule-number:` to the highest number the file declares, so the removed number is never handed out again by `add`.
  *
@@ -1197,10 +1217,7 @@ function prrdRecordEdits(kind: PillarKind): NonNullable<ReplaceOpts['deriveEdits
       const m = declarationRe.exec(l)
       if (m) bodyMax = Math.max(bodyMax, Number(idFromMatch(m).slice(1).split('.')[0]))
     }
-    const next = Math.max(record.value, bodyMax)
-    if (next === record.value) return []
-    // The substring replace keeps a trailing \r of a CRLF line.
-    return [{ line: record.index + 1, expect: lines[record.index].replace(/\r$/, ''), replace: `${HIGHEST_RULE_NUMBER_KEY} ${next}` }]
+    return recordRaiseEdits(lines, record, Math.max(record.value, bodyMax))
   }
 }
 

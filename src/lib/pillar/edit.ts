@@ -452,6 +452,13 @@ export async function replaceAtLines(
  * between the decision and the write. The pre-write check gets an ALIGNED previous view: every inserted
  * line is compared against an empty line (an insertion, never a modification of an existing rule), while
  * the next view is the real resulting document, so number uniqueness is judged on what lands.
+ *
+ * `opts.deriveEdits` (TRDD-1GCB15D1) is honoured exactly as `replaceAtLines` honours it: called inside the lock on the lines just read
+ * (AFTER `plan`, so a closure can carry what the plan decided), its edits ride the SAME write and the same pre-write check. WHY: `add`
+ * must raise `highest-rule-number:` in the write that inserts the rule; a second read-modify-write could be raced by a peer or leave the
+ * rule inserted and the record behind. Only plain replacements of an existing line are supported here (each is checked against `expect`
+ * like PASS 1 of replaceAtLines); a line deletion or blank comparand is refused. A derived edit keeps its line number in the
+ * previous view and the aligned next view, so the guard compares the old and new text of that line at the same index.
  */
 export async function insertLines(
   filePath: string,
@@ -474,15 +481,37 @@ export async function insertLines(
       // A single TRAILING \r is allowed (TRDD-RY9I7EKB): the document splits on \n only, so in a CRLF file every existing line already ends
       // in \r, and an inserted line must carry the same ending or the file ends up with mixed line endings. Any other \r or \n is still refused.
       if (inserted.some((l) => /[\r\n]/.test(l.endsWith('\r') ? l.slice(0, -1) : l))) throw new Error('insertLines: an inserted line may not contain a line break')
-      const nextLines = [...lines.slice(0, index), ...inserted, ...lines.slice(index)]
+      // Derived edits (see the doc comment): applied to the ORIGINAL lines, so their line numbers are the caller's own.
+      const derived = opts.deriveEdits ? opts.deriveEdits({ lines, edits: [] }) : []
+      const edited = [...lines]
+      const seen = new Set<number>()
+      for (const d of derived) {
+        if (d.expectBlank) throw new Error('insertLines: a derived edit may not use a blank comparand')
+        if (seen.has(d.line)) throw new Error(`insertLines: two derived edits target line ${d.line}`)
+        seen.add(d.line)
+        const actual = lines[d.line - 1]
+        if (actual === undefined || d.expect === '' || !actual.includes(d.expect)) {
+          throw new StaleDocumentError(filePath, d.line, d.expect, actual, 'text')
+        }
+        // FUNCTION replacement so `$&` and friends in `replace` stay literal (see replaceAtLines PASS 2).
+        edited[d.line - 1] = actual.replace(d.expect, () => d.replace)
+      }
+      const nextLines = [...edited.slice(0, index), ...inserted, ...edited.slice(index)]
       const prevAligned = [...lines.slice(0, index), ...inserted.map(() => ''), ...lines.slice(index)]
-      const changedLines = inserted.map((_, k) => index + k + 1)
+      // A derived line is numbered in the NEXT document: it moves down by the insertion when it sits at or after the insertion point.
+      const changedLines = [
+        ...derived.map((d) => (d.line - 1 < index ? d.line : d.line + inserted.length)),
+        ...inserted.map((_, k) => index + k + 1),
+      ].sort((a, b) => a - b)
       if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines, changedLines })
       await atomicWrite(filePath, nextLines.join('\n') + (trailingNewline ? '\n' : ''))
       return {
         path: filePath,
         linesChanged: changedLines,
-        diff: `@@ line ${index + 1} @@\n` + inserted.map((l) => `+${l}`).join('\n'),
+        diff:
+          derived.map((d) => `@@ line ${d.line} @@\n-${lines[d.line - 1]}\n+${edited[d.line - 1]}`).join('\n') +
+          (derived.length ? '\n' : '') +
+          `@@ line ${index + 1} @@\n` + inserted.map((l) => `+${l}`).join('\n'),
       }
     },
     opts,
