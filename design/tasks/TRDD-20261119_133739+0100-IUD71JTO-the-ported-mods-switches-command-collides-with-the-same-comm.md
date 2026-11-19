@@ -4,7 +4,7 @@ title: the ported mods-switches command collides with the same command of the mo
 column: dev
 status: tasked
 created: 2026-11-19T13:37:39+0100
-updated: 2026-11-19T20:26:01+0100
+updated: 2026-11-19T20:30:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,9 +31,9 @@ Live probe of 2026-11-19, run from the main session with the probe tool of mods-
 Rename every command, pane and tool name this plugin registers that the mods-expert-developer plugin also registers, so both plugins load side by side. The port came from that plugin (TRDD-SODNXZNY), so check every name, not only this one. Only the mods-expert-developer agent changes the mod (USER rule of 2026-11-19).
 
 ## Acceptance
-- [ ] A list of every command, pane and tool name that each plugin registers (this plugin, and mods-expert-developer-plugin 1.0.1), with no name in both.
+- [x] A list of every command, pane and tool name that each plugin registers (this plugin, and mods-expert-developer-plugin 1.0.1), with no name in both.
 - [ ] With both plugins loaded in one probe session, no "registered it already" error appears, and the switches command of each plugin opens its own pane.
-- [ ] The switches tests pass, each test file run alone.
+- [x] The switches tests pass, each test file run alone.
 
 ## Approval log
 
@@ -46,3 +46,7 @@ Rename every command, pane and tool name this plugin registers that the mods-exp
 ## Plan (2026-11-19)
 
 Main agent ~20:30, the plan the ~20:20 move to plan should have recorded first: 1. list every command, pane and tool name that this plugin's hooks and mods-expert-developer-plugin 1.0.1 register; 2. rename each overlapping name of THIS plugin to one prefix this plugin owns, and update the code, tests, skills, commands and README that name it; 3. hooks/hooks.json and hooks/permission-mode/ are not touched; 4. run the switches tests and each changed test file alone, then the hooks typecheck; 5. live probe with both plugins loaded, held by the main agent until the SODNXZNY probe reports (host load 75 on 14 cores at 20:23).
+
+## Results (2026-11-19)
+
+mods-expert-developer agent (haiku high), report reports/mods-expert-developer-agent/20261119_202840+0100-IUD71JTO-rename.md, diff read whole by the main agent: overlap was the command mods-switches, the pane mods-switches and the tool switches; all three renamed to pillars-switches (hooks/switches/logic.ts constants, register.ts literals and matchers, the requirements-drafts toast texts, four test files). Module log labels 'mods-switches:' kept (no API registers them). Name lists of both plugins and the empty overlap: in the report (the other plugin's list came from a grep, so its non-overlapping rows may be imprecise). Tests, each file alone in a staged copy: switches 33/33, requirements-drafts 50/50, debug-log 21/21, handoffs 46/46; mutation of the command matcher and of the tool matcher each turns switches.test.ts red; typecheck:hooks exit 0; claude plugin validate passed. Box 2 (live probe with both plugins loaded) NOT run: held by the main agent at host load 75-104. Not swept: design cards (SODNXZNY D1 still names the old tool; a historical record). Open, not changed: both panes are titled 'Mods switches'.

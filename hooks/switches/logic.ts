@@ -1,6 +1,6 @@
 // The function switches of the integrated mods (TRDD-5IK59SQ2, PRRD G13.1: "Every mod function can be switched on and
 // off, so the user or the agent activates only the functions it needs."). Pure decisions only: ./register.ts keeps the
-// registry the mods define their functions in, reads and writes the store, and draws the /mods-switches pane and
+// registry the mods define their functions in, reads and writes the store, and draws the /pillars-switches pane and
 // answers the switches tool, which share every decision below (one state, one validation, PRRD G9.2).
 //
 // Each switch is one store key (a set changes only its own key, so sessions that switch different functions never
@@ -13,9 +13,9 @@ import { cleanMasked } from '../debug-log/logic'
 import { fitLabel, oneLine } from '../mod-manager/logic'
 import { hex } from '../requirements-drafts/logic'
 
-export const SWITCHES_COMMAND = 'mods-switches'
-export const SWITCHES_PANE = 'mods-switches'
-export const SWITCHES_TOOL = 'switches'
+export const SWITCHES_COMMAND = 'pillars-switches'
+export const SWITCHES_PANE = 'pillars-switches'
+export const SWITCHES_TOOL = 'pillars-switches'
 const SIGN_CONTEXT = '3-pillars-tasks-management/switches/v1'
 
 // Hotkeys must be unique within the pane: digits pick a mod, letters a function of the picked mod, 0 keeps the
@@ -241,7 +241,7 @@ export function modSection(mod: string, notice: string | undefined, functions: r
 }
 
 export const NEXT_SESSION_NOTE = 'A tool turned on joins the tool list when the next session starts; turned off, it refuses every call at once.'
-export const REVIEW_TOAST = 'Some mods settings come from an older release or were changed outside the plugin, and are not applied. Review them with /mods-switches.'
+export const REVIEW_TOAST = 'Some mods settings come from an older release or were changed outside the plugin, and are not applied. Review them with /pillars-switches.'
 
 export function reviewText(reviews: readonly Listed[]): string {
   const names = reviews.map(({ def, state }) => `${def.mod}: ${def.label} (${state.review?.value === true ? 'on' : 'off'})`)
@@ -301,7 +301,7 @@ export function statusText(rows: readonly Listed[], notices: ReadonlyMap<string,
   }
   const reviews = rows.filter((row) => row.state.review !== undefined)
   if (reviews.length > 0) {
-    lines.push(`Waiting for the person's review in /mods-switches, not applied: ${reviews.map((row) => row.def.id).join(', ')}.`)
+    lines.push(`Waiting for the person's review in /pillars-switches, not applied: ${reviews.map((row) => row.def.id).join(', ')}.`)
   }
   lines.push('Switch one with {"switch": "<id>", "on": true} or false.')
   return lines.join('\n')

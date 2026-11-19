@@ -43,7 +43,7 @@ const ROW_BUTTON = 'requirements-drafts.row-button'
 const SAVE_COMMAND = 'requirements-drafts.save-command'
 const PICKER = 'requirements-drafts.picker'
 // The functions /requirements-drafts on|off sets together. The debug log (TRDD-RWD5PW76) is not one of them: it is off
-// by default and records the mod's errors, so turning the mod on must not turn it on; it switches in /mods-switches.
+// by default and records the mod's errors, so turning the mod on must not turn it on; it switches in /pillars-switches.
 const FUNCTIONS = [ROW_BUTTON, SAVE_COMMAND, PICKER] as const
 const SWITCHES: readonly SwitchDef[] = [
   { id: ROW_BUTTON, mod: MOD, label: 'Save button under each sent message', defaultOn: true, legacyKey: 'enabled' },
@@ -51,7 +51,7 @@ const SWITCHES: readonly SwitchDef[] = [
   { id: PICKER, mod: MOD, label: '/requirements-drafts-pick', defaultOn: true, legacyKey: 'enabled' },
   debugLogSwitch(MOD),
 ]
-const offText = (command: string): string => `/${command} is off. Turn it on in /mods-switches, or with /requirements-drafts on.`
+const offText = (command: string): string => `/${command} is off. Turn it on in /pillars-switches, or with /requirements-drafts on.`
 
 // Module variables, not $.state: $.state would need a `types` contract in the plugin manifest
 // (claude plugin validate refused an undeclared key on 2.1.309), and the orchestrator ruled the
@@ -395,7 +395,7 @@ export function registerRequirementsDrafts(on: On): void {
           onPress: async (pe) => {
             // A press reads the switch again (B4): a button still on screen after the switch went off saves nothing.
             if (!(await isOn($, ROW_BUTTON))) {
-              $.ui.toast('The save button is off. Turn it on in /mods-switches, or with /requirements-drafts on.')
+              $.ui.toast('The save button is off. Turn it on in /pillars-switches, or with /requirements-drafts on.')
               $.ui.invalidate('ui.render')
               return
             }

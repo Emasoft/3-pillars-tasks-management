@@ -1,5 +1,5 @@
 // The switch registry of the integrated mods (TRDD-5IK59SQ2, PRRD G13.1, G9.2): every mod defines its functions here
-// with defineSwitches when it loads, and reads each one with isOn at the moment of use. The /mods-switches pane, the
+// with defineSwitches when it loads, and reads each one with isOn at the moment of use. The /pillars-switches pane, the
 // mods' own on/off commands and the switches tool all write through setSwitch, so the person and the agent share one
 // state and one validation; the pane lists whatever the registry holds, so a mod integrated later appears without a
 // change here (orchestrator addendum, 2026-11-04). Decisions are in ./logic.ts.
@@ -240,8 +240,8 @@ async function migrateLegacy($: EngineInterface): Promise<void> {
  */
 export async function startSwitches($: EngineInterface): Promise<void> {
   // Literal names here and in the matchers below, so claude plugin validate can pair each with its hook.
-  await $.tool.register({ name: 'switches', description: TOOL_DESCRIPTION, inputSchema: TOOL_SCHEMA, isDeferred: true })
-  await $.command.register({ name: 'mods-switches', description: 'Switch the functions of the integrated mods on or off' })
+  await $.tool.register({ name: 'pillars-switches', description: TOOL_DESCRIPTION, inputSchema: TOOL_SCHEMA, isDeferred: true })
+  await $.command.register({ name: 'pillars-switches', description: 'Switch the functions of the integrated mods on or off' })
   // Read in a try of its own, as startModManager reads its switch (40417bb): a failure here must not skip the moving of
   // older settings, the read of the stored switches or the review toast below. The line goes to the transcript, so it is
   // masked and printable.
@@ -262,14 +262,14 @@ export async function startSwitches($: EngineInterface): Promise<void> {
 }
 
 export function registerSwitches(on: On): void {
-  on('command.run', { command: 'mods-switches' }, async ($, e) => {
-    if (e.args.trim() !== '') return { text: 'Usage: /mods-switches' }
-    await $.ui.open({ id: 'mods-switches', title: 'Mods switches', focus: true, closeOnEscape: true })
+  on('command.run', { command: 'pillars-switches' }, async ($, e) => {
+    if (e.args.trim() !== '') return { text: 'Usage: /pillars-switches' }
+    await $.ui.open({ id: 'pillars-switches', title: 'Mods switches', focus: true, closeOnEscape: true })
     return {}
   })
 
   // RegExp literal: the matcher's string form takes only built-in tool names. The name is mcp__<plugin>__<tool>.
-  on('tool.call', { tool: /^mcp__3-pillars-tasks-management__switches$/ }, async ($, e) => {
+  on('tool.call', { tool: /^mcp__3-pillars-tasks-management__pillars-switches$/ }, async ($, e) => {
     const request = toolRequestOf(e as unknown as Record<string, unknown>, new Set(registry.keys()))
     if ('deny' in request) return { deny: request.deny }
     if ('set' in request) {
@@ -283,7 +283,7 @@ export function registerSwitches(on: On): void {
     return { result: statusText(await listedOf($, defs), notices) }
   }).catch(async ($, e, next) => ({ deny: `switches failed: ${next.error.message || next.error.kind}` }))
 
-  on('ui.render', { component: 'Pane', requestId: 'mods-switches' }, async ($, e) => {
+  on('ui.render', { component: 'Pane', requestId: 'pillars-switches' }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     // The brackets a Button is drawn in take 4 columns.
     const room = e.props.bodyColumns - 4

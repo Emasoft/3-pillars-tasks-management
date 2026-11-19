@@ -1,4 +1,4 @@
-// Tests of the switch registry (TRDD-5IK59SQ2, PRRD G13.1): the pure rules, the switches tool, the /mods-switches pane,
+// Tests of the switch registry (TRDD-5IK59SQ2, PRRD G13.1): the pure rules, the switches tool, the /pillars-switches pane,
 // and that a function switched off runs nothing, shown by the calls it makes, with the same act switched on as the
 // control. The fixtures are the functions the requirements-drafts mod defines when the plugin loads.
 import { describe, expect, test } from 'claude-code/testing'
@@ -36,7 +36,7 @@ const WIDTHS = [40, 160] as const
 const ROW = 'requirements-drafts.row-button'
 const SAVE = 'requirements-drafts.save-command'
 const PICK = 'requirements-drafts.picker'
-const OFF_TOAST = (command: string): string => `/${command} is off. Turn it on in /mods-switches, or with /requirements-drafts on.`
+const OFF_TOAST = (command: string): string => `/${command} is off. Turn it on in /pillars-switches, or with /requirements-drafts on.`
 
 function row(surface: string, columns: number, requestId: string, text: string) {
   return {
@@ -49,7 +49,7 @@ function row(surface: string, columns: number, requestId: string, text: string) 
   } as any
 }
 
-function pane(surface: string, columns: number, requestId = 'mods-switches') {
+function pane(surface: string, columns: number, requestId = 'pillars-switches') {
   return {
     plugin: PLUGIN,
     surface,
@@ -447,7 +447,7 @@ describe('a function switched off runs nothing', () => {
     w.store.set(keyFor(ROW), await signed(ROW, false, 20_000))
     await ui.press({ key: 'rd-save-r2' })
     expect(w.writes).toEqual([])
-    expect(w.toasts).toEqual(['The save button is off. Turn it on in /mods-switches, or with /requirements-drafts on.'])
+    expect(w.toasts).toEqual(['The save button is off. Turn it on in /pillars-switches, or with /requirements-drafts on.'])
   })
 })
 
@@ -465,14 +465,14 @@ describe('a choice in a picker opened before the picker went off', () => {
     expect(w.toasts).toEqual([OFF_TOAST('requirements-drafts-pick')])
   })
 })
-describe('/mods-switches', () => {
+describe('/pillars-switches', () => {
   test('opens the pane; any argument answers the usage line', async ($, on) => {
     const w = world(on)
     await start($)
-    expect((await run($, 'mods-switches', 'later')).text).toBe('Usage: /mods-switches')
+    expect((await run($, 'pillars-switches', 'later')).text).toBe('Usage: /pillars-switches')
     expect(w.opened).toEqual([])
-    await run($, 'mods-switches')
-    expect(w.opened).toEqual(['mods-switches'])
+    await run($, 'pillars-switches')
+    expect(w.opened).toEqual(['pillars-switches'])
   })
 
   test('lists the mods and the picked mod\'s functions; a press switches one, signed, with no toast', async ($, on) => {
@@ -552,7 +552,7 @@ describe('a value written outside the plugin', () => {
     const rowUi = await $.ui.mount(row('terminal', 80, 'r3', 'a requirement'))
     expect(await rowUi.find({ key: 'rd-save-r3' })).toBeUndefined()
     const listed = String((await $.tool.call({ tool: TOOL } as any)).result)
-    expect(listed).toContain(`Waiting for the person's review in /mods-switches, not applied: ${ROW}.`)
+    expect(listed).toContain(`Waiting for the person's review in /pillars-switches, not applied: ${ROW}.`)
     const ui = await $.ui.mount(pane('desktop', 160))
     expect(await ui.find({ type: 'Text', text: 'Set by an older release or outside the plugin, so not applied: requirements-drafts: Save button under each sent message (off). Keep them, or switch each one below.' })).toBeDefined()
     await ui.press({ key: 'sw-keep' })

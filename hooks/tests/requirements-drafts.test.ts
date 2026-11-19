@@ -471,8 +471,8 @@ describe('row button under a sent message', () => {
     await command($, 'requirements-drafts-save')
     await command($, 'requirements-drafts-pick')
     expect(world.toasts).toEqual([
-      '/requirements-drafts-save is off. Turn it on in /mods-switches, or with /requirements-drafts on.',
-      '/requirements-drafts-pick is off. Turn it on in /mods-switches, or with /requirements-drafts on.',
+      '/requirements-drafts-save is off. Turn it on in /pillars-switches, or with /requirements-drafts on.',
+      '/requirements-drafts-pick is off. Turn it on in /pillars-switches, or with /requirements-drafts on.',
     ])
   })
 

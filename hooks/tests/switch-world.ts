@@ -8,7 +8,7 @@ import { engineAnswers } from './engine-answers'
 import { seedMasters, type StoreRead } from './masters'
 
 export const PLUGIN = '3-pillars-tasks-management'
-export const TOOL = `mcp__${PLUGIN}__switches`
+export const TOOL = `mcp__${PLUGIN}__pillars-switches`
 export const HOME = '/home/tester'
 export const keyFor = (id: string): string => `switch.${id}`
 

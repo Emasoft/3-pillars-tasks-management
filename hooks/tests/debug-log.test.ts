@@ -330,7 +330,7 @@ describe('an event a mod raises', () => {
 
   test('a start failure of a mod without a debug log is masked too', async ($, on) => {
     const w = world(on)
-    w.refuseCommand = (name) => (name === 'mods-switches' ? DIRTY : undefined)
+    w.refuseCommand = (name) => (name === 'pillars-switches' ? DIRTY : undefined)
     await start($)
     const lines = raised(w, 'mods-switches: start failed:')
     expect(lines.length).toBe(1)
