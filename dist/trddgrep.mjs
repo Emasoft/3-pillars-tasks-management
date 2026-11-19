@@ -9142,16 +9142,16 @@ function cardsFromIndex(db, kindName = TRDD_KIND.name) {
         ORDER BY ${ZONE_RANK_SQL}, r.path`
   ).all(kindName, ...TRDD_ZONES);
   const edgeRows = db.prepare(
-    `SELECT src_id AS src, dst_id AS dst
+    `SELECT path, dst_id AS dst
          FROM edges
         WHERE src_kind = ? AND field IN (${BLOCKER_FIELDS.map(() => "?").join(", ")})
         ORDER BY rowid`
   ).all(kindName, ...BLOCKER_FIELDS);
-  const refsBySrc = /* @__PURE__ */ new Map();
+  const refsByPath = /* @__PURE__ */ new Map();
   for (const e of edgeRows) {
-    const list = refsBySrc.get(e.src);
+    const list = refsByPath.get(e.path);
     if (list) list.push(e.dst);
-    else refsBySrc.set(e.src, [e.dst]);
+    else refsByPath.set(e.path, [e.dst]);
   }
   return rows.map((r) => ({
     id: r.id,
@@ -9166,7 +9166,7 @@ function cardsFromIndex(db, kindName = TRDD_KIND.name) {
     // UNFILTERED, exactly like the walk's. A ref to a card that does not exist is
     // dropped later, by the caller's `byId` membership test — dropping it here
     // instead would be a second place where "is this a real blocker?" is decided.
-    blockerRefs: refsBySrc.get(r.id) ?? []
+    blockerRefs: refsByPath.get(r.path) ?? []
   }));
 }
 function loadTrddGraphViaIndex(file, designDir2) {

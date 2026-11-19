@@ -82,18 +82,22 @@ export function cardsFromIndex(
   // rowids; only the order BETWEEN files drifts, and that is not read here.
   const edgeRows = db
     .prepare(
-      `SELECT src_id AS src, dst_id AS dst
+      `SELECT path, dst_id AS dst
          FROM edges
         WHERE src_kind = ? AND field IN (${BLOCKER_FIELDS.map(() => '?').join(', ')})
         ORDER BY rowid`,
     )
-    .all(kindName, ...BLOCKER_FIELDS) as Array<{ src: string; dst: string }>
+    .all(kindName, ...BLOCKER_FIELDS) as Array<{ path: string; dst: string }>
 
-  const refsBySrc = new Map<string, string[]>()
+  // WHY the refs are keyed by PATH and not by id (TRDD-8N5M0PQV): a duplicate id has one
+  // edge set per copy, and keying by id handed every copy the refs of ALL its copies, so
+  // `why` and `next` read a blocker the walk never reports. The edge's path is its source
+  // document, and a TRDD file yields exactly one record, so the path is the per-file key.
+  const refsByPath = new Map<string, string[]>()
   for (const e of edgeRows) {
-    const list = refsBySrc.get(e.src)
+    const list = refsByPath.get(e.path)
     if (list) list.push(e.dst)
-    else refsBySrc.set(e.src, [e.dst])
+    else refsByPath.set(e.path, [e.dst])
   }
 
   return rows.map((r) => ({
@@ -109,7 +113,7 @@ export function cardsFromIndex(
     // UNFILTERED, exactly like the walk's. A ref to a card that does not exist is
     // dropped later, by the caller's `byId` membership test — dropping it here
     // instead would be a second place where "is this a real blocker?" is decided.
-    blockerRefs: refsBySrc.get(r.id) ?? [],
+    blockerRefs: refsByPath.get(r.path) ?? [],
   }))
 }
 
