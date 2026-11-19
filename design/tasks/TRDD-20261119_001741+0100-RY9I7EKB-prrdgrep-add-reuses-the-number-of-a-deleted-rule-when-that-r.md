@@ -1,10 +1,10 @@
 ---
 trdd-id: RY9I7EKB
 title: prrdgrep add reuses the number of a deleted rule when that rule had the highest number
-column: todo
+column: dev
 status: tasked
 created: 2026-11-19T00:17:41+0100
-updated: 2026-11-19T00:17:41+0100
+updated: 2026-11-19T03:43:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T00:17:41+0100
+implementation-commits: [8af1f56]
 ---
 
 # prrdgrep add reuses the number of a deleted rule when that rule had the highest number
@@ -31,3 +32,8 @@ Keep a record of retired numbers (or another way the next number never repeats o
 ## Approval log
 
 - 2026-11-19T00:17:41+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T03:43:07+0100 — column → dev. increment 1 of 3 committed (8af1f56); increment 2 dispatched to a worker
+
+## STATE
+
+Where it stands 2026-11-19: the fix keeps the highest rule number ever declared in a frontmatter line highest-rule-number of PRRD.md, in 3 increments. Increment 1 is committed (8af1f56): new PRRDs carry the line, and prrdgrep init --upgrade adds it to an existing PRRD (CRLF kept). Increment 2 is dispatched: add takes max(body, record)+1, an edit that removes a declaration raises the record in the same write, the guard refuses lowering it, init --upgrade also creates a minimal frontmatter for a PRRD with none. Increment 3: help and rules text. Briefs in docs_dev/RY9I7EKB/.

@@ -1,10 +1,10 @@
 ---
 trdd-id: DTCZQXNH
 title: Remove the requirements-drafts mod from the mods-expert-developer plugin
-column: blocked
+column: dev
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-18T01:14:13+0100
+updated: 2026-11-19T03:51:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -16,10 +16,10 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T01:05:26+0100
 parent-trdd: N1WOZXB3
-blocked-by: [SODNXZNY, 4CMN5E0B]
+blocked-by: []
 blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); n=0; for id in SODNXZNY 4CMN5E0B; do f=$(find "$root/design" -type f -name "*-$id-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; exit 0; fi; grep -q -E "^column:[[:space:]]*(complete|completed|published|live|superseded)$" "$f" || n=$((n+1)); done; echo OPEN-BLOCKERS=$n'
 blocker-holds-if: not-match:^OPEN-BLOCKERS=0$
-pre-block-column: design
+pre-block-column: 
 derived: true
 derived-kind: eht
 ---
@@ -30,7 +30,7 @@ derived-kind: eht
 
 Derived card of TRDD-N1WOZXB3 (step 6 of its plan). It has no derived cards of its own: further work found here becomes a sibling card under TRDD-N1WOZXB3.
 
-Nothing is done yet. BLOCKED on steps 1 and 2 (the mod works in this plugin and saves to the design folder). The USER gave the go-ahead for the edit in the mods-expert-developer repository on 2026-11-18: "go ahead, the mods plugin is not developed under any claude instance at the moment. the folder is not in use."
+In progress 2026-11-19: dispatched to the mods-expert-developer agent. USER answer on the release line, verbatim: "Newest line (Recommended)" — merge the unpushed local main and the branch requirements/integrated-mod-controls, remove the mod there, then publish and reinstall. USER order 2026-11-19, verbatim: "i asked you to move the code of the old requirements-draft mod out of the mods-expert-developer plugin, and publish/einstall the updated plugin so that the mod was not there anymore. to avoid conflicts with the mod this plugin instead is carrying as its cornerstone."
 
 ## Task
 
@@ -63,3 +63,4 @@ USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "move it out of the mods
 
 - 2026-11-18T01:05:26+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T01:05:32+0100 — column → blocked. waits for steps 1 and 2 and the USER's go-ahead for the edit in the other repository
+- 2026-11-19T03:51:34+0100 — column → dev. USER order 2026-11-19 to remove the old mod now supersedes the card's order of work Cleared blocked-by (--clear-blocker override).
