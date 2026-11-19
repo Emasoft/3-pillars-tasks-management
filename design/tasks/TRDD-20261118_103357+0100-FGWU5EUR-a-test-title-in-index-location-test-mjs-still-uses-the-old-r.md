@@ -1,10 +1,10 @@
 ---
 trdd-id: FGWU5EUR
 title: A test title in index-location.test.mjs still uses the old rung wording
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-18T10:33:57+0100
-updated: 2026-11-18T21:03:23+0100
+updated: 2026-11-19T21:36:23+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -35,3 +35,8 @@ Read the test, rename it to the wording that holds now, and correct the citing c
 ## Approval log
 
 - 2026-11-18T10:33:57+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T21:36:23+0100 — column → dev by main-agent@3-pillars-tasks-management. three of four files fixed in 64f3a58; prrd-init.test.mjs:488 waits on TRDD-4ITW1FQL
+
+## Results (2026-11-19)
+
+64f3a58: index-location, index-location-gaps and registry tests name the arms by what the fixture holds (no janitor DATA design folder, or one present); each file alone 19/19, 25/25, 12/12 by the worker report (reports_dev/fast-worker/fgwu/20261119_213413+0100-report.md); diff read by the main session. Still open: tests/prrd-init.test.mjs:488 'precondition: rung (c), the DD6 root', held while TRDD-4ITW1FQL edits that file. Stale src comments in src/lib/pillar/kinds.ts 482, 513, 514 belong to TRDD-ESDHYA2R. The loop variable rung in index-location.test.mjs 288-289 is a code name, kept.
