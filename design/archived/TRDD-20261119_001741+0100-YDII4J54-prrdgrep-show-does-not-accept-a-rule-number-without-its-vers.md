@@ -1,10 +1,10 @@
 ---
 trdd-id: YDII4J54
 title: prrdgrep show does not accept a rule number without its version as the PRRD rule requires
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-19T00:17:41+0100
-updated: 2026-11-19T19:48:19+0100
+updated: 2026-11-19T19:48:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T00:17:41+0100
+implementation-commits: [877c028]
 ---
 
 # prrdgrep show does not accept a rule number without its version as the PRRD rule requires
@@ -36,6 +37,9 @@ Resolve a bare number to the rule with that number (any version), or change the 
 
 - 2026-11-19T00:17:41+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T19:12:23+0100 — column → dev by main-agent@3-pillars-tasks-management. dispatched by the main agent to fast-worker, haiku high
+- 2026-11-19T19:48:36+0100 — column → testing by main-agent@3-pillars-tasks-management. 5 boxes met; dist verified
+- 2026-11-19T19:48:36+0100 — column → ai_review by main-agent@3-pillars-tasks-management. main read the src diff whole and the dist-verify report
+- 2026-11-19T19:48:37+0100 — COMPLETE by main-agent@3-pillars-tasks-management. 877c028; 5 of 5 boxes.
 
 ## Design (2026-11-19)
 
