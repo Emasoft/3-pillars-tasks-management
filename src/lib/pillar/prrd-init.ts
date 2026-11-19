@@ -250,8 +250,8 @@ function mainCheckoutRoot(dir: string): string | null {
  * same home the caller passes here (never re-read, so the two cannot disagree). For `user`, when that
  * answer is the DD6 default (<home>/.claude/3-pillars/design), init creates 3-pillars/ and design/ (plan
  * DD3 allows exactly those two levels) but never <home>/.claude itself. Any other USER root (a
- * PILLARS_USER_DESIGN_DIR override, or the legacy janitor design/, which exists by construction) gets only
- * design/ created, and a missing parent is refused: creating it would invent a folder this tool does not own.
+ * PILLARS_USER_DESIGN_DIR override) gets only design/ created, and a missing parent is refused: creating it would
+ * invent a folder this tool does not own.
  */
 export function initPrrdScope(scope: CorpusScope, designDir: string, home: string, now: Date = new Date()): InitResult {
   const requirementsDir = corpusRootFor(designDir, PRRD_KIND, scope)
