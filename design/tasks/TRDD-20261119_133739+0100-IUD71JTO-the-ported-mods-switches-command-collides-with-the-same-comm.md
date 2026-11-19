@@ -1,10 +1,10 @@
 ---
 trdd-id: IUD71JTO
 title: the ported mods-switches command collides with the same command of the mods-expert-developer plugin
-column: todo
+column: dev
 status: tasked
 created: 2026-11-19T13:37:39+0100
-updated: 2026-11-19T13:37:46+0100
+updated: 2026-11-19T20:20:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -38,3 +38,7 @@ Rename every command, pane and tool name this plugin registers that the mods-exp
 ## Approval log
 
 - 2026-11-19T13:37:39+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T20:20:57+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. collision measured live (Issue); plan = the Task; dispatched to mods-expert-developer agent, haiku high
+- 2026-11-19T20:20:57+0100 — column → plan by main-agent@3-pillars-tasks-management. collision measured live (Issue); plan = the Task; dispatched to mods-expert-developer agent, haiku high
+- 2026-11-19T20:20:58+0100 — column → dispatch by main-agent@3-pillars-tasks-management. collision measured live (Issue); plan = the Task; dispatched to mods-expert-developer agent, haiku high
+- 2026-11-19T20:20:58+0100 — column → dev by main-agent@3-pillars-tasks-management. collision measured live (Issue); plan = the Task; dispatched to mods-expert-developer agent, haiku high

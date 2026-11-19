@@ -1,10 +1,10 @@
 ---
 trdd-id: SD945Q0A
 title: trddgrep next has no machine output for a mod to read
-column: backburner
+column: todo
 status: tasked
 created: 2026-11-19T14:01:22+0100
-updated: 2026-11-19T14:01:28+0100
+updated: 2026-11-19T20:20:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -38,3 +38,7 @@ Add a machine form to trddgrep next: with --porcelain, one TAB-separated line pe
 ## Approval log
 
 - 2026-11-19T14:01:22+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T20:20:34+0100 — column → approval by main-agent@3-pillars-tasks-management. npt of TRDD-8JXC8AJL, which is approved and in todo; the task and acceptance are already specific
+- 2026-11-19T20:20:34+0100 — column → design by main-agent@3-pillars-tasks-management. npt of TRDD-8JXC8AJL, which is approved and in todo; the task and acceptance are already specific
+- 2026-11-19T20:20:35+0100 — column → design_ai_review by main-agent@3-pillars-tasks-management. npt of TRDD-8JXC8AJL, which is approved and in todo; the task and acceptance are already specific
+- 2026-11-19T20:20:35+0100 — column → todo by main-agent@3-pillars-tasks-management. npt of TRDD-8JXC8AJL, which is approved and in todo; the task and acceptance are already specific
