@@ -4,7 +4,7 @@ title: a mod assigns the next TRDD to the main agent or a subagent with a defaul
 column: todo
 status: tasked
 created: 2026-11-19T12:16:22+0100
-updated: 2026-11-19T12:16:22+0100
+updated: 2026-11-19T12:36:31+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -38,7 +38,7 @@ approval-datetime: 2026-11-19T12:16:22+0100
 
 ## Task
 Build a mod, shipped by this plugin, that assigns the next workable TRDD to the main agent or to a subagent, using a default model and effort per kanban column. The column list is VALID_COLUMNS in src/lib/trdd-vocabulary.ts (line 184: DEFAULT_STATUSES plus BRACKET_COLUMNS). Map every column to one of the USER's groups above, adding groups for the columns the schema does not cover. Only the mods-expert-developer agent develops it (USER rule of 2026-11-19).
-When an external identity and approval system is pinned (for example the guarantor contract of TRDD-BKF4CA49, a draft that still waits for the USER's approval), the mod follows the MANAGER and CHIEF-OF-STAFF agents' instructions first, and the table only fills the gaps.
+When an external identity and approval system is pinned (for example the guarantor contract of TRDD-BKF4CA49, whose P0 spec still waits for the USER's approval), the mod follows the MANAGER and CHIEF-OF-STAFF agents' instructions first, and the table only fills the gaps.
 
 ## Acceptance
 - [ ] A per-column default table covers every column of VALID_COLUMNS; columns that need no agent (terminal, blocked, human review) are marked so.
