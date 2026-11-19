@@ -4,7 +4,7 @@ title: Test every refusal message and exit code
 column: todo
 status: tasked
 created: 2026-11-09T23:14:48+0100
-updated: 2026-11-19T19:25:43+0100
+updated: 2026-11-19T19:27:26+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -31,3 +31,4 @@ Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kan
 ## Notes
 
 - 2026-11-19 (main agent): carried from TRDD-JWJNKL5S, whose table is design/specs/kanbangrep/trddgrep-refusal-formats.md (6f12f10, 162 rows): the exits of rows 144, 145 and 160 are marked not traced, and the inner texts behind rows 142, 144 and 146 (json-io errors) and the guard and completion texts at the S: lines of spec section 5 are placeholders. Trace and pin each of them in this card's tests.
+- 2026-11-19 (main agent, after closing TRDD-JWJNKL5S): the close rested on a later read of the finisher report (reports_dev/fast-worker/20261119_192023+0100-JWJNKL5S-finish.md) and of src/scripts/trddgrep.mjs:1800-1812 and src/lib/trdd-store.ts:600-620 and :1814-1875, which confirm row 134 (append without --create is refused with exit 2 before appendToSection runs, so SectionNotFoundError is unreachable from trddgrep). The table is complete EXCEPT the inner texts and exits that spec section 5 lists as not read or not traced; those are this card's to trace. The last main-table row is 162, equal to the row count. The spec stays status draft until this card has traced them.
