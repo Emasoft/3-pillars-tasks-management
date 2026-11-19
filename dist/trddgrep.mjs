@@ -4141,18 +4141,33 @@ function bodyStartIndex(lines) {
   const close = lines.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
   return close === -1 ? null : close + 1;
 }
+function fencedLines(lines, start) {
+  const fenced = lines.map(() => false);
+  let open3 = null;
+  for (let i = start; i < lines.length; i++) {
+    const line = lines[i];
+    if (open3 === null) {
+      const m = line.match(/^\s*(`{3,}|~{3,})/);
+      if (m) {
+        open3 = { marker: m[1].charAt(0), length: m[1].length };
+        fenced[i] = true;
+      }
+      continue;
+    }
+    fenced[i] = true;
+    const close = line.match(/^\s*(`{3,}|~{3,})\s*$/);
+    if (close && close[1].charAt(0) === open3.marker && close[1].length >= open3.length) open3 = null;
+  }
+  return fenced;
+}
 function bodyStateClaimLines(lines) {
   const start = bodyStartIndex(lines);
   if (start === null) return [];
+  const fenced = fencedLines(lines, start);
   const claims = [];
-  let inFence = false;
   for (let i = start; i < lines.length; i++) {
     const line = lines[i];
-    if (/^\s*(?:```|~~~)/.test(line)) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence || /^\s*>/.test(line)) continue;
+    if (fenced[i] || /^\s*>/.test(line)) continue;
     const claim = parseBodyStateClaimLine(line);
     if (claim !== null) claims.push({ index: i, claim });
   }
@@ -4166,15 +4181,11 @@ function parseBodyStateClaimLine(line) {
 function acceptanceBoxes(lines) {
   const start = bodyStartIndex(lines);
   if (start === null) return [];
+  const fenced = fencedLines(lines, start);
   const boxes = [];
-  let inFence = false;
   for (let i = start; i < lines.length; i++) {
+    if (fenced[i]) continue;
     const line = lines[i];
-    if (/^\s*(?:```|~~~)/.test(line)) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
     const m = line.match(/^(\s*[-*]\s\[)([ xX~])(\].*)$/);
     if (!m) continue;
     boxes.push({ index: i, mark: m[2], prefix: m[1], suffix: m[3] });

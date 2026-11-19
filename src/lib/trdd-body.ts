@@ -34,6 +34,36 @@ export function bodyStartIndex(lines: readonly string[]): number | null {
 
 
 /**
+ * TRDD-CF4H6SBY: which lines from `start` on sit inside a fenced code block, fence markers included.
+ *
+ * CommonMark: a block opens on 3+ backticks or tildes, after any leading whitespace (deliberately wider than CommonMark's 0-3 spaces, main-agent ruling 2026-11-19), and closes ONLY on a line of the SAME marker
+ * character, at least as long as the opener, with nothing but whitespace after it. A plain toggle on
+ * any ``` or ~~~ line let a ``` line inside a ~~~~ block close it early: a box or Status line that is
+ * code got counted as the card's own, and the Status line after the block was missed. An unclosed
+ * block fences the rest of the body (the conservative direction).
+ */
+function fencedLines(lines: readonly string[], start: number): boolean[] {
+  const fenced = lines.map(() => false)
+  let open: { marker: string; length: number } | null = null
+  for (let i = start; i < lines.length; i++) {
+    const line = lines[i]
+    if (open === null) {
+      const m = line.match(/^\s*(`{3,}|~{3,})/)
+      if (m) {
+        open = { marker: m[1].charAt(0), length: m[1].length }
+        fenced[i] = true
+      }
+      continue
+    }
+    fenced[i] = true
+    const close = line.match(/^\s*(`{3,}|~{3,})\s*$/)
+    if (close && close[1].charAt(0) === open.marker && close[1].length >= open.length) open = null
+  }
+  return fenced
+}
+
+
+/**
  * A pipeline-state claim found in a card's BODY — 3P-TRDD-10's second source of truth.
  *
  * ONE walker, TWO consumers: the corpus linter (which reports the claim against the card's
@@ -65,9 +95,10 @@ export interface BodyStateClaim {
  * the line the rule matched — a literal string-replace would hit a fenced copy earlier in the
  * file, i.e. the self-match trap again, one layer down in the fixer.
  *
- * The fence handling is a TOGGLE, not a strip-by-regex: an unclosed fence then makes the rest
- * of the file fenced, which is the conservative direction (no claim found → nothing flagged,
- * nothing corrected). The regex form would have re-exposed the tail.
+ * The fence handling is delegated to fencedLines (CommonMark: a fence closes only on the same marker
+ * character, at least as long as its opener), so a fence inside another fence cannot flip the state.
+ * An unclosed fence then makes the rest of the file fenced, which is the conservative direction
+ * (no claim found → nothing flagged, nothing corrected).
  *
  * An unclosed frontmatter block yields NO claims: body and head cannot be told apart then, and
  * the honest answer is to decline rather than guess.
@@ -75,15 +106,11 @@ export interface BodyStateClaim {
 export function bodyStateClaimLines(lines: readonly string[]): BodyStateClaim[] {
   const start = bodyStartIndex(lines)
   if (start === null) return []
+  const fenced = fencedLines(lines, start)
   const claims: BodyStateClaim[] = []
-  let inFence = false
   for (let i = start; i < lines.length; i++) {
     const line = lines[i]
-    if (/^\s*(?:```|~~~)/.test(line)) {
-      inFence = !inFence
-      continue
-    }
-    if (inFence || /^\s*>/.test(line)) continue
+    if (fenced[i] || /^\s*>/.test(line)) continue
     const claim = parseBodyStateClaimLine(line)
     if (claim !== null) claims.push({ index: i, claim })
   }
@@ -124,15 +151,11 @@ export interface AcceptanceBox {
 export function acceptanceBoxes(lines: readonly string[]): AcceptanceBox[] {
   const start = bodyStartIndex(lines)
   if (start === null) return []
+  const fenced = fencedLines(lines, start)
   const boxes: AcceptanceBox[] = []
-  let inFence = false
   for (let i = start; i < lines.length; i++) {
+    if (fenced[i]) continue
     const line = lines[i]
-    if (/^\s*(?:```|~~~)/.test(line)) {
-      inFence = !inFence
-      continue
-    }
-    if (inFence) continue
     const m = line.match(/^(\s*[-*]\s\[)([ xX~])(\].*)$/)
     if (!m) continue
     boxes.push({ index: i, mark: m[2], prefix: m[1], suffix: m[3] })
