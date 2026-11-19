@@ -1,10 +1,10 @@
 ---
 trdd-id: WAGFEZJW
 title: stale comments in trdd-store.ts say the append verb passes create false to appendToSection
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-11-19T19:27:27+0100
-updated: 2026-11-19T19:30:23+0100
+updated: 2026-11-19T19:31:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T19:27:27+0100
+implementation-commits: [58ddea3]
 ---
 
 # stale comments in trdd-store.ts say the append verb passes create false to appendToSection
@@ -33,6 +34,8 @@ Make both comments say what the code does, and decide whether the dead create: f
 - 2026-11-19T19:27:27+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T19:28:46+0100 — column → dev by main-agent@3-pillars-tasks-management. dispatched by the main agent to fast-worker, haiku high
 - 2026-11-19T19:28:49+0100 — column → testing by main-agent@3-pillars-tasks-management. 1 box met; both comments rewritten, typecheck exit 0, no tests run by rule
+- 2026-11-19T19:31:08+0100 — column → ai_review by main-agent@3-pillars-tasks-management. main read the diff: comment-only, repo-wide grep finds no create: false caller
+- 2026-11-19T19:31:08+0100 — COMPLETE by main-agent@3-pillars-tasks-management. 58ddea3; box 1 met.
 
 ## Results (2026-11-19)
 
