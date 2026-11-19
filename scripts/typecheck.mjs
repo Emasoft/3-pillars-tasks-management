@@ -1,7 +1,6 @@
 // Baseline type-check gate (TRDD-7KY62GNB).
-// WHY a baseline: the code lifted from ai-maestro carries 27 pre-existing type errors
-// (missing sibling modules, implicit any). A gate that is always red is no gate, so: any error NOT in
-// tests/typecheck-baseline.txt fails the build, while the known ones are tracked for burn-down.
+// WHY a baseline exists: a known type error may be listed in tests/typecheck-baseline.txt and tracked for burn-down
+// instead of failing the build. While that file is empty, any type error fails the build.
 // Entries are "<path>\t<code>" with line numbers stripped so unrelated edits do not churn the baseline.
 // Baseline entries that no longer occur are listed so the baseline can be shrunk.
 import { spawnSync } from 'node:child_process';

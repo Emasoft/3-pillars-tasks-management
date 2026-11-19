@@ -33,8 +33,9 @@ const FORBIDDEN = [
   // src/lib/session-secret.ts validated an AID_AUTH token against the agent registry and src/lib/ecosystem-constants.ts
   // named the ~/.aimaestro state dir; TRDD-F541RZWA removed their callers, so no bundle may carry them again.
   'session-secret', 'ecosystem-constants',
-  // src/lib/argon2.ts is this repo's wrapper around the `argon2` package; it is in the same authority area and must
-  // not ship either. The package itself is checked separately because it lives under node_modules.
+  // An argon2 wrapper module in src/lib/ (since removed) sat in the same authority area and must not ship either.
+  // The `/lib/${m}.ts` suffix check below still guards against its return.
+  // The package is checked separately, by its node_modules path.
   'argon2',
 ]
 /** Bare npm packages of the same stack, matched on their node_modules path rather than on `src/lib/`. */
