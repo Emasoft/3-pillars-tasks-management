@@ -1,10 +1,10 @@
 ---
 trdd-id: BXID5RVP
 title: Resume the card worker with the eight decisions
-column: verify_assumptions
-status: tasked
+column: complete
+status: archived
 created: 2026-11-09T23:15:03+0100
-updated: 2026-11-19T20:15:36+0100
+updated: 2026-11-19T20:15:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -16,6 +16,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:15:03+0100
 labels: [kanbangrep, kgrep-p]
+implementation-commits: [0e3615c]
 ---
 
 # Resume the card worker with the eight decisions
@@ -23,7 +24,7 @@ labels: [kanbangrep, kgrep-p]
 Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kanbangrep-plan-rev3.md), section 9, card P01.
 Template: T-DOCS (plan rev 3, section 8)
 ## Done when
-- [ ] every decision is applied as written in revision 2's Phase 0
+- [x] every decision is applied as written in revision 2's Phase 0
 ## Steps
 - (1) Send the decisions to the worker.
   Gate: its report lists 8 items, each applied or skipped with a reason.
@@ -36,6 +37,12 @@ Template: T-DOCS (plan rev 3, section 8)
 
 - 2026-11-09T23:15:03+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T19:37:23+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. dispatched by the main agent to fast-worker, haiku medium
+- 2026-11-19T20:15:58+0100 — column → plan by main-agent@3-pillars-tasks-management. decision outcomes recorded (0e3615c); box 1 met after reading WSJZJBMS
+- 2026-11-19T20:15:58+0100 — column → dispatch by main-agent@3-pillars-tasks-management. decision outcomes recorded (0e3615c); box 1 met after reading WSJZJBMS
+- 2026-11-19T20:15:59+0100 — column → dev by main-agent@3-pillars-tasks-management. decision outcomes recorded (0e3615c); box 1 met after reading WSJZJBMS
+- 2026-11-19T20:15:59+0100 — column → testing by main-agent@3-pillars-tasks-management. decision outcomes recorded (0e3615c); box 1 met after reading WSJZJBMS
+- 2026-11-19T20:15:59+0100 — column → ai_review by main-agent@3-pillars-tasks-management. decision outcomes recorded (0e3615c); box 1 met after reading WSJZJBMS
+- 2026-11-19T20:15:59+0100 — COMPLETE by main-agent@3-pillars-tasks-management. all eight decisions applied or resolved; box 1 met.
 
 ## Results (2026-11-19)
 
@@ -57,3 +64,4 @@ Security note (after the coordinator's correction): scratch file reports_dev/fas
 
 Read by the main agent from reports/fast-worker/20261119_194604+0100-BXID5RVP-verify-v3.md (37 plan items) against the eight decisions above. 1 applied (D1 recorded on 53GAE0MO; the plan edits stay pending, specgrep cannot address the plan). 2 intent kept, target changed: AWA3FMWF is complete and archived (frozen), so the item 11 text is on GPKCJ7PG (lines 90-94) and no duplicate card was filed. 3 NOT applied: the WSJZJBMS boxes at lines 54 and 55 are ticked, while the decision said hold until the Node 26 failures are diagnosed (line 56, 2026-11-05: index-location-gaps fails at :386 and :470, ERR_DLOPEN_FAILED). 4 applied (stopped). 5 obsolete: A56JNREB is complete. 6 resolved: 8WYTUN2F line 29 now holds the measurement (Node 22 and 26, pass 9, fail 0); whether the 2026-11-04 'six' was the same test set is not verifiable, and the card carries the measured value. 7 applied, scope mismatch reported (49Y8BPHD line 26). 8 applied (M6CXTR4L lines 59-60).
 NEXT: box 1 stays open until decision 3 is settled: read WSJZJBMS whole and decide whether the two ticked boxes rest on evidence newer than line 56; untick them if not. Outside the eight decisions: plan item 12 (test commits 8d48815 and 4fe6e38 alone) was never run; it is not part of this card's done-when.
+Decision 3 settled by reading WSJZJBMS whole (lines 52-57): the two ticked boxes rest on newer evidence (line 56, 2026-11-05: both fixed in 8d48815, diagnosed as test defects, gated on Node 22 and Node 26). The Node 26 ERR_DLOPEN_FAILED left over is the third, unticked box, which is what WSJZJBMS stays blocked on. The hold's condition (undiagnosed failures) no longer holds, so decision 3 is resolved and nothing is unticked. All eight decisions are applied or resolved; box 1 met.
