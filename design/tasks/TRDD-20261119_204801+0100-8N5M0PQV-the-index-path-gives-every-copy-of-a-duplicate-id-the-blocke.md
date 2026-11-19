@@ -1,10 +1,10 @@
 ---
 trdd-id: 8N5M0PQV
 title: the index path gives every copy of a duplicate id the blocker refs of all its copies
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-19T20:48:01+0100
-updated: 2026-11-19T20:48:01+0100
+updated: 2026-11-19T20:57:38+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,3 +34,12 @@ Key the index edges by file, not by id, so each copy carries only its own refs, 
 ## Approval log
 
 - 2026-11-19T20:48:01+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T20:57:35+0100 — column → todo by main-agent@3-pillars-tasks-management. plan in ## Plan; dispatched to fast-worker haiku high in worktree w-8N5M0PQV
+- 2026-11-19T20:57:36+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. plan in ## Plan; dispatched to fast-worker haiku high in worktree w-8N5M0PQV
+- 2026-11-19T20:57:36+0100 — column → plan by main-agent@3-pillars-tasks-management. plan in ## Plan; dispatched to fast-worker haiku high in worktree w-8N5M0PQV
+- 2026-11-19T20:57:37+0100 — column → dispatch by main-agent@3-pillars-tasks-management. plan in ## Plan; dispatched to fast-worker haiku high in worktree w-8N5M0PQV
+- 2026-11-19T20:57:38+0100 — column → dev by main-agent@3-pillars-tasks-management. plan in ## Plan; dispatched to fast-worker haiku high in worktree w-8N5M0PQV
+
+## Plan (2026-11-19)
+
+Main agent ~21:05, read src/lib/pillar/index-open.ts whole and the edges DDL (index-db.ts:165, index-build.ts:207): edges already stores the source document's path, so no schema change. 1. Test first in the worktree w-8N5M0PQV (branch wt/8N5M0PQV): a corpus with one id in tasks/ (blocked by an open card) and archived/ (blocked-by []), and a same-zone pair where only the losing copy has the open blocker; show, why and next must agree with and without --no-index; it must fail before the fix. 2. cardsFromIndex selects e.path and keys the refs by path (one TRDD record per file), so each copy carries only its own refs, as the walk does; WHY comment. 3. Probe roots on both paths with the same corpora and report; no edit of trddgrep.mjs (the SD945Q0A merge owns it). 4. Build in the worktree, run the new test and the index test files alone. Dispatched to fast-worker, haiku high.
