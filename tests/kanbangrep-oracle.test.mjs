@@ -1,6 +1,7 @@
-// TRDD-8ZVBIW66 (K94): scripts/kanbangrep-oracle.mjs, the in-process Node oracle of the kanbangrep plan. One test per mode on a fixture
-// corpus this file writes (six cards, under 50 KB, in a temp folder with its own HOME and XDG folders), one test that the X2
-// snapshot finds a changed mtime, a replaced inode and a new registry file, and one for the exit code of a bad argument.
+// TRDD-8ZVBIW66 (K94): scripts/kanbangrep-oracle.mjs, the in-process Node oracle of the kanbangrep plan. Its tests run on a fixture
+// corpus this file writes (six cards, under 50 KB, in a temp folder with its own HOME and XDG folders). Grouped by mode and check:
+// cards (1), next (1), blocked (2: open blockers, duplicate id), frontmatter (1), snapshot (2: the X2 snapshot and its scope),
+// run (1: exit 3 for a card touched mid-run), arguments (1: exit 2 for bad arguments). Titles are in the test(...) calls.
 //
 // Runs the BUILT bundle through the oracle (dist/card-graph.mjs must be current: scripts/check-dist.mjs and build.mjs run before
 // the tests in npm test). No Node 22-26 => FAIL loudly, never skip.

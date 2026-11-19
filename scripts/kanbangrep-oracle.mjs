@@ -161,7 +161,6 @@ function parseArgs(argv) {
   return { mode, designDir: path.resolve(rest[1]) }
 }
 
-
 /**
  * What the X2 snapshot covers for a parsed run. The registry file trddgrep writes, at the path trddgrep computes (registryPath of the bundle, not a copy of its formula).
  * Modes 1-3: the whole design dir, and, when it is a LOCAL corpus, the PROJECT sibling design dir that cardGraph outside() reads beyond the root (projectDesignDirForLocal of
