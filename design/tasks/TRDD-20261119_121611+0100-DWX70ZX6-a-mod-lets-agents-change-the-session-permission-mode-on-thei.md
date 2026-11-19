@@ -4,7 +4,7 @@ title: a mod lets agents change the session permission mode on their own
 column: dev
 status: tasked
 created: 2026-11-19T12:16:11+0100
-updated: 2026-11-19T20:20:04+0100
+updated: 2026-11-19T20:25:45+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -34,10 +34,10 @@ Build a mod, shipped by this plugin, that lets an agent switch the session permi
 - Every mod function must be switchable on and off (USER rule list of 18:55).
 
 ## Acceptance
-- [ ] An agent can switch the session mode through the mod, on the terminal and in the Desktop app, without the user typing it; each mode the API allows is covered, bypassPermissions included.
+- [ ] An agent can switch the session mode through the mod, on the terminal, without the user typing it; each mode the API allows is covered except bypassPermissions (the bypassPermissions and Desktop legs moved to TRDD-JPFV4UDB).
 - [ ] Every switch writes one log line naming the old mode, the new mode and the reason the agent gave.
 - [ ] The mod can be switched off, and is then inert.
-- [ ] Tested live by the mods-expert-developer agent on both surfaces.
+- [ ] Tested live by the mods-expert-developer agent on the terminal (the Desktop leg moved to TRDD-JPFV4UDB).
 
 ## Approval log
 
@@ -50,6 +50,7 @@ Build a mod, shipped by this plugin, that lets an agent switch the session permi
 ## Notes
 
 - 2026-11-19 (main agent): design question carried from the old PRRD text of S63.2 (now S63.3): the USER's global rule ask_allows_if_blocked says an agent never edits permission settings automatically, while this mod lets an agent switch the session mode on its own, bypassPermissions included, as the USER ordered on 2026-11-19. Whether a mode switch counts as a permission-setting edit is decided in this card's design, before any build.
+2026-11-19 ~20:30 (main agent, after review): boxes 1 and 4 narrowed, and their bypassPermissions and Desktop parts split into TRDD-JPFV4UDB, so this card can close on what an agent can test. Old box 1: 'An agent can switch the session mode through the mod, on the terminal and in the Desktop app, without the user typing it; each mode the API allows is covered, bypassPermissions included.' Old box 4: 'Tested live by the mods-expert-developer agent on both surfaces.' The move through verify_assumptions at ~20:25 was premature for those two legs, which were never probed; they now live on JPFV4UDB. Commit e0db57f's subject says 'build plan' but holds only the column moves; the plan landed in 338eda4.
 
 ## Design (2026-11-19)
 
@@ -72,3 +73,4 @@ Next step, a live probe by the mods-expert-developer agent before any build (ver
 ## Plan (2026-11-19)
 
 Main agent ~20:25, build plan from the probe results above (mods-expert-developer agent, haiku high, the dev column default): 1. module hooks/permission-mode/ in this plugin (index, logic, tests), not wired into hooks/hooks.json until SODNXZNY lands its modules line; 2. tool set_mode {mode, reason} stores the request in mod state; 3. plan switches on demand by $.command.run('plan') at turn.complete; 4. every other mode switches at the model's next tool call: tool.check answers ask, PermissionRequest answers allow with setMode destination session; 5. one log line per request and per switch (old mode, new mode, reason) through ui.log and a log file under the plugin data dir; 6. userConfig enabled (default true) and allowedModes (default all six); off means every hook returns at once; 7. unit tests for the pure logic; 8. live test on the terminal through a throwaway plugin under tests_dev/ for default to acceptEdits, plan, auto, dontAsk and back to default. Left to the USER: the bypassPermissions leg (accepting the bypass dialog writes the user's config) and the Desktop leg.
+SECURITY CORRECTION (main agent ~20:30, after review; replaces step 4 and was sent to the build agent): the mod never answers ask or allow on a real tool call, because an allow on a forced ask approves whatever that call is without a dialog and can override a deny rule or the classifier. set_mode stores {mode, reason, nonce}, with a fresh random nonce of at least 16 hex characters, and tells the model to run exactly the Bash command 'true 3p-set-mode-<nonce>'. tool.check answers ask only for a Bash call byte-equal to that string while the request is pending. PermissionRequest answers allow plus setMode (destination session) only for that same call, then clears the request, so a nonce works once. Every other call and request gets no decision from the mod. A request expires after 2 turns or 5 minutes; a new set_mode replaces it. plan still switches by command.run at turn.complete. Required tests: a non-marker call while pending, a wrong nonce, a reused nonce, and another tool's PermissionRequest all get no decision; one live leg runs ls while a request is pending and shows it got its normal decision.

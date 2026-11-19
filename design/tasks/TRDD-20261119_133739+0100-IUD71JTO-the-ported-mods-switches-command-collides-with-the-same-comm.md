@@ -4,7 +4,7 @@ title: the ported mods-switches command collides with the same command of the mo
 column: dev
 status: tasked
 created: 2026-11-19T13:37:39+0100
-updated: 2026-11-19T20:20:58+0100
+updated: 2026-11-19T20:26:01+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -42,3 +42,7 @@ Rename every command, pane and tool name this plugin registers that the mods-exp
 - 2026-11-19T20:20:57+0100 — column → plan by main-agent@3-pillars-tasks-management. collision measured live (Issue); plan = the Task; dispatched to mods-expert-developer agent, haiku high
 - 2026-11-19T20:20:58+0100 — column → dispatch by main-agent@3-pillars-tasks-management. collision measured live (Issue); plan = the Task; dispatched to mods-expert-developer agent, haiku high
 - 2026-11-19T20:20:58+0100 — column → dev by main-agent@3-pillars-tasks-management. collision measured live (Issue); plan = the Task; dispatched to mods-expert-developer agent, haiku high
+
+## Plan (2026-11-19)
+
+Main agent ~20:30, the plan the ~20:20 move to plan should have recorded first: 1. list every command, pane and tool name that this plugin's hooks and mods-expert-developer-plugin 1.0.1 register; 2. rename each overlapping name of THIS plugin to one prefix this plugin owns, and update the code, tests, skills, commands and README that name it; 3. hooks/hooks.json and hooks/permission-mode/ are not touched; 4. run the switches tests and each changed test file alone, then the hooks typecheck; 5. live probe with both plugins loaded, held by the main agent until the SODNXZNY probe reports (host load 75 on 14 cores at 20:23).

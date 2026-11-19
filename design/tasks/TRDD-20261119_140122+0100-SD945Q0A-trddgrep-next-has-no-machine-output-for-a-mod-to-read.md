@@ -4,7 +4,7 @@ title: trddgrep next has no machine output for a mod to read
 column: todo
 status: tasked
 created: 2026-11-19T14:01:22+0100
-updated: 2026-11-19T20:20:35+0100
+updated: 2026-11-19T20:26:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -42,3 +42,7 @@ Add a machine form to trddgrep next: with --porcelain, one TAB-separated line pe
 - 2026-11-19T20:20:34+0100 — column → design by main-agent@3-pillars-tasks-management. npt of TRDD-8JXC8AJL, which is approved and in todo; the task and acceptance are already specific
 - 2026-11-19T20:20:35+0100 — column → design_ai_review by main-agent@3-pillars-tasks-management. npt of TRDD-8JXC8AJL, which is approved and in todo; the task and acceptance are already specific
 - 2026-11-19T20:20:35+0100 — column → todo by main-agent@3-pillars-tasks-management. npt of TRDD-8JXC8AJL, which is approved and in todo; the task and acceptance are already specific
+
+## Design review (2026-11-19)
+
+Main agent ~20:30, the review the ~20:20 walk through design and design_ai_review stood for: the Task is concrete enough to build without a design body. next --porcelain gives one TAB line per workable card (path, id, column, zone, rank, whole title), no ANSI codes, honours --limit, same order as the text output. That matches the existing porcelain of show, search and the board. The one open choice is the rank field: use the number the text output prints after 'unblocks'.
