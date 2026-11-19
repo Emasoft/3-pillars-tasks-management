@@ -509,10 +509,10 @@ export function scopeOfDesignDir(designDir: string, env: Partial<NodeJS.ProcessE
   // Tested BEFORE the two local layouts: the USER root may sit under a path that also
   // contains .claude/..., and user must win. Containment (not just equality) because
   // trdd-doctor passes a CARD FILE path, not a root.
-  // The default USER index home <home>/.claude/3-pillars/design is user on EVERY userDesignRoot() rung (DD3): rung (b)
   // The default USER index home <home>/.claude/3-pillars/design is user with or without the override (DD3). Without
   // this second root, that folder fell through to 'project' and got a PROJECT index and a .gitignore whenever
   // PILLARS_USER_DESIGN_DIR was set.
+  const userRoots = [userDesignRoot(env, home), path.join(home ?? os.homedir(), '.claude', '3-pillars', 'design')]
   const isUser = userRoots.some((root) => {
     const rel = path.relative(corpusIdentity(root), real)
     return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel) && !rel.split(path.sep).includes('design'))
