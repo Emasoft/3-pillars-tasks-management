@@ -4,7 +4,7 @@ title: Build the converter mod that turns requirement drafts into golden PRRD ru
 column: blocked
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-18T11:23:20+0100
+updated: 2026-11-19T12:36:38+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -72,6 +72,9 @@ The USER's orders for this process are quoted whole in TRDD-N1WOZXB3 (the sixth 
 - [ ] Run 1 and run 2 are different requests, each holding one candidate and one existing rule.
 - [ ] Each added or updated rule carries its dates and its source draft.
 - [ ] The tests pass, run as single files; type-check and lint report no new finding.
+- [ ] The fixtures include the five-message real-model eval of the mods-expert-developer repo card B1FEQVMM, beside the loading-screen and jss cases.
+- [ ] The converter is documented in README.md and in the two drafts skills (carried from the mods-expert-developer repo card JEAEVDYJ).
+- [ ] Decide, and record on this card, whether the converter's golden-rule writes need the write gate of step 6 of the mods-expert-developer repo card ONYAD975 (AIM_PILLAR_ALLOW_WRITE).
 
 ## Approval log
 

@@ -4,7 +4,7 @@ title: Port the requirements-drafts mod into this plugin with its tests
 column: backburner
 status: tasked
 created: 2026-11-18T01:01:39+0100
-updated: 2026-11-18T17:09:05+0100
+updated: 2026-11-19T12:36:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -69,6 +69,7 @@ Files of the mod: `hooks/requirements-drafts/logic.ts`, `register.ts` and `footp
 - [ ] Type-check and lint of this repository report no new finding.
 - [ ] No import from the mods-expert plugin and no MCP server.
 - [ ] Each switch and the debug log work in the ported copy.
+- [ ] The live save includes a message that holds a secret, and the saved draft holds it redacted (carried from the mods-expert-developer repo card GH7GNM8U).
 
 ## Approval log
 
