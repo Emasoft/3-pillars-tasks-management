@@ -4,7 +4,7 @@ title: a mod lets agents change the session permission mode on their own
 column: todo
 status: tasked
 created: 2026-11-19T12:16:11+0100
-updated: 2026-11-19T12:16:11+0100
+updated: 2026-11-19T19:02:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -42,3 +42,7 @@ Build a mod, shipped by this plugin, that lets an agent switch the session permi
 ## Approval log
 
 - 2026-11-19T12:16:11+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+- 2026-11-19 (main agent): design question carried from the old PRRD text of S63.2 (now S63.3): the USER's global rule ask_allows_if_blocked says an agent never edits permission settings automatically, while this mod lets an agent switch the session mode on its own, bypassPermissions included, as the USER ordered on 2026-11-19. Whether a mode switch counts as a permission-setting edit is decided in this card's design, before any build.
