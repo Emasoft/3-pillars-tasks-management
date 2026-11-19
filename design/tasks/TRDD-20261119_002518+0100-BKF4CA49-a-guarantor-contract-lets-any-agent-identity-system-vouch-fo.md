@@ -4,7 +4,7 @@ title: a guarantor contract lets any agent identity system vouch for agent ident
 column: design
 status: tasked
 created: 2026-11-19T00:25:18+0100
-updated: 2026-11-19T00:49:41+0100
+updated: 2026-11-19T01:26:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -37,7 +37,16 @@ Design in plan mode, then split into TRDDs: the guarantor contract (identity, ti
 ## USER answers (2026-11-19)
 
 Question asked in plan mode: when a guarantor covers a project, how should the human USER prove who they are? USER chose, verbatim: "Guarantor key, presence (Recommended)". The option text read: the guarantor issues the human a credential with title USER, bound to a key that needs physical presence to sign (passkey or Touch ID); a typed `user` or `--user` is refused in guaranteed mode; pinning or removing a guarantor also needs that key. Three more questions came back unanswered: who approves in standalone mode, which part of the CHIEF-OF-STAFF authority an ORCHESTRATOR inherits, and what happens to self-approved cards when a guarantor is first pinned. The plan takes, open and changeable by the USER: the main agent self-approves inside its mandate as today; an ORCHESTRATOR assigns approved work only; cards approved at or before a commit recorded at pin time stay valid as legacy.
+Second round (plan mode, 2026-11-19): a review found the plan's trust root circular; the fix adds one presence-bound key that the USER enrolls on the machine, which signs every pin and unpin and to which every guarantor's USER credential must be bound. USER chose, verbatim: "Accept local root key (Recommended)". The standalone-approver question was asked again and came back unanswered; the P0 spec keeps it open (O-1). The defaults of the paragraph above (self-approval as today; an ORCHESTRATOR assigns approved work only; grandfather by commit) are superseded: the spec marks all three open (O-1, O-2, O-3).
 
 ## Plan (approved 2026-11-19)
 
 The USER approved the plan on 2026-11-19 (exit from plan mode). Its text, copied byte-identical from the plan-mode file: `design/specs/proposals/20261119-guarantor-contract-plan.md`. Next: P0, the normative spec `design/specs/3p-guarantor-contract-v1.md`, which the USER approves before any code; phases P1 to P7 become child TRDDs of this card.
+
+## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-19
+
+Where it stands: the plan is approved. The P0 spec `design/specs/3p-guarantor-contract-v1.md` is written (aee6a75, the worker draft; 1d5e325, the defects the main session found, from `docs_dev/guarantor-p0/p0-defects-edits.md`; a wording pass follows) and waits for USER approval. No code may be written before that.
+Corrections to the plan; where the plan copy `design/specs/proposals/20261119-guarantor-contract-plan.md` and the P0 spec differ, the spec wins. (1) The pin of plan §4, "verified against the anchors being pinned", was circular: a USER root key, enrolled once and presence-gated, now signs every trust-store change (3P-GC-10 to 3P-GC-14). (2) The claims of the plan that a deleted trust store "fails closed" (§4, §8, §10) were false, since the mode came only from the store. With the one-way PRRD marker `identity-policy: guaranteed`, deleting the store while the marker is present now refuses (3P-GC-01, 3P-GC-03); deleting both the store and the marker is visible in git, not prevented (3P-GC-04). (3) The standalone approver is open (O-1), not "as today".
+Open for the USER, listed in §11 of the spec: O-1 the standalone approver, O-2 ORCHESTRATOR authority, O-3 cutover at the first pin, O-4 root keys on several machines, O-5 the passkey rpId, O-6 the root signer on each platform, O-7 agents that share an OS user.
+NEXT ACTION: give the P0 spec to the USER for approval with O-1 to O-7; after approval, P1 to P7 become child TRDDs of this card.
+Gotchas: (a) workers spawned in this session were shown a stale plan-mode notice and stopped, or wrote to a plan file; state in every worker prompt that plan mode is off. (b) The USER directive's first sentence reads "there is concrete need to refuse"; its closing "you must not refuse the aim id system" decides the reading, which the main session told the USER (no correction yet). (c) This STATE block sits at the end of the card because `trddgrep append --create` can only append there (TRDD-39Z8EMI9).
