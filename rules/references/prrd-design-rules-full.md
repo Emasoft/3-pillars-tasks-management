@@ -103,7 +103,9 @@ Every rule has three identity pieces, joined as `<letter><number>.<version>`:
 coexist. Rule 7 is either golden OR silver at any moment; you can flip
 the letter, but the number 7 belongs to exactly one rule. If rule 7 is
 later deleted, the number 7 is **gone forever** — never reused.
-Subsequent additions take the next free number.
+Subsequent additions take the number one past the highest ever declared.
+
+**The high-water mark.** The frontmatter line `highest-rule-number: <n>` keeps the highest rule number ever declared in this PRRD, so a number survives the deletion of its rule. `{{3P_BIN_DIR}}/prrdgrep add` numbers the new rule one past the larger of that record and the highest number declared in the file. `{{3P_BIN_DIR}}/prrdgrep edit` that removes a rule declaration raises the record to the highest pre-edit number in the same locked write; on a PRRD with no record it refuses the removal and names `init --upgrade`. The pre-write guard refuses any write that lowers or drops the record, whoever asks, and a record whose value is not a non-negative integer is refused by name, never guessed around. `{{3P_BIN_DIR}}/prrdgrep init --upgrade` creates the record in an older PRRD (and adds frontmatter to one that has none); on a PRRD whose record line is unreadable it exits 2 and leaves the file untouched. Delete a rule only through `{{3P_BIN_DIR}}/prrdgrep edit`: a rule deleted by hand in an editor can leave its number reusable.
 
 **Versions are per-rule.** Editing the text of rule 70 (currently
 `S70.3`) bumps it to `S70.4`. Editing it again bumps to `S70.5`.
@@ -287,9 +289,9 @@ from the id. No flag selects one tier: filter `tier` in `list --json`.
 No verb deletes by name, promotes, demotes or writes a proposal file: use `edit` as shown for a
 delete, and write the proposal file yourself. A delete leaves a blank line. Remove it with
 `{{3P_BIN_DIR}}/prrdgrep edit <id of another rule in the file> --at-line <N> --expect-blank --replace "" --allow-empty-replace`;
-the id of the deleted rule no longer resolves, so it cannot address that line. Today the next `add`
-reuses the number of a deleted rule that had the highest number, against the never-reused rule
-(TRDD-RY9I7EKB). No verb promotes or demotes a rule (TRDD-VPOJB06N). A promoted rule belongs in the
+the id of the deleted rule no longer resolves, so it cannot address that line. The next `add` never
+reuses the number of a deleted rule: it numbers past the `highest-rule-number` record (TRDD-RY9I7EKB). No verb
+promotes or demotes a rule (TRDD-VPOJB06N). A promoted rule belongs in the
 GOLDEN section, because each tier is one flat list in its own section. A letter flip by `edit` with
 `--user` leaves the line in its old section, and `lint` does not flag it. `{{3P_BIN_DIR}}/prrdgrep help`
 also lists `set` (one metadata entry) and `lint`. Git is the PRRD's history.

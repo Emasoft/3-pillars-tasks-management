@@ -600,8 +600,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
             })),
           })
         } catch (e) {
-          // WHY exit 2 and the file untouched: no frontmatter means nowhere to put the record; the throw precedes the write.
-          if (e instanceof PrrdNoFrontmatterError) return die(e.message, 2)
+          // WHY exit 2 and the file untouched: no frontmatter means nowhere to put the record, and an unreadable record value is a broken file
+          // that upgrade must not paper over; both throws precede the write.
+          if (e instanceof PrrdNoFrontmatterError || e instanceof NumberRecordError) return die(e.message, 2)
           throw e
         }
         console.log(`${outcome.padEnd(26)} ${res.prrdPath}`)
@@ -752,8 +753,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
           docPath,
           // Planned on the bytes read INSIDE the lock, so the number and the place cannot go stale.
           (lines) => {
-            // NUMBERS ARE NEVER REUSED and are unique across BOTH tiers — so the next one is max+1
-            // over every declared rule, never a count and never a gap-filler. Version starts at 1.
+            // NUMBERS ARE NEVER REUSED and are unique across BOTH tiers — so the next one is one past the highest declared number
+            // (and the record, below), never a count and never a gap-filler. Version starts at 1.
             // WHY the kind's own grammar over EVERY line, fenced ones included: the pre-write gate's
             // number-uniqueness check (prrdNumberLines) and lint (recordsOf) both count a declaration
             // inside a fence. Skipping fences here would mint a number that collides with a fenced
@@ -1384,11 +1385,13 @@ ${kind.name === 'prrd' ? `
       (refused when that parent is absent). Prints the project-id it derived from the
       folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
-      --upgrade adds highest-rule-number to an existing PRRD that lacks it.
+      --upgrade adds highest-rule-number to an existing PRRD that lacks it; a record line whose
+      value is not a non-negative integer is refused with exit 2 and the file is untouched.
   ${C.c(`${t} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
       CREATE a new rule — the only way to add one (edit changes ONE existing line and
-      refuses a --expect/--replace carrying a line break). Number = max+1 over BOTH
-      tiers (numbers are never reused), version .1, placed at the end of the tier's
+      refuses a --expect/--replace carrying a line break). The next number is one past the
+      highest declared number and the highest-rule-number record, so a deleted number is
+      never handed out again; version .1, placed at the end of the tier's
       section (before its --- or next ## heading, or at end of file); a missing tier
       heading is created. GOLDEN is USER-only: add golden needs --user, and so does
       every edit, promote (S->G) or demote (G->S) that touches a golden rule. To CHANGE

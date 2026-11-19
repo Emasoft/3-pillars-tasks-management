@@ -576,6 +576,18 @@ test('init --upgrade on a one-line `---` file exits 2 (no closing fence) and lea
   assert.equal(fs.readFileSync(file, 'utf8'), '---\n')
 })
 
+test('init --upgrade on a PRRD whose highest-rule-number reads abc exits 2, names the line and leaves it byte-identical', () => {
+  // WHY: the broken line used to be reported as `kept` (success). A value upgrade cannot read is a broken file; the project rule is fail fast.
+  const file = oldPrrd(`${OLD_FRONT}highest-rule-number: abc\n`)
+  const before = fs.readFileSync(file, 'utf8')
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 2, out(r))
+  // The record is the line right after OLD_FRONT, so its number is the count of OLD_FRONT lines plus one.
+  assert.match(r.stderr, new RegExp(`line ${OLD_FRONT.split("\n").length} of the PRRD reads "highest-rule-number: abc"`), out(r))
+  assert.doesNotMatch(r.stdout, /upgraded/, out(r))
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+})
+
 // WHY a direct test: insertLines accepts ONE trailing \r (CRLF documents, TRDD-RY9I7EKB) and must still refuse an interior \r or any \n.
 // The CLI cannot reach this guard with such text (add refuses a multi-line rule first), so the function is bundled and called directly.
 test('insertLines accepts one trailing \\r on an inserted line and still refuses an interior \\r or a \\n, leaving the file unchanged', async () => {

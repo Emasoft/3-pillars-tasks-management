@@ -1030,12 +1030,7 @@ async function upgradePrrd(prrdPath, opts) {
             `${prrdPath} has no YAML frontmatter (line 1 opens a fence that is never closed), so there is no place for ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} \u2014 nothing was changed`
           );
         }
-        try {
-          if (readNumberRecord(lines) !== null) throw new RecordPresent();
-        } catch (err) {
-          if (err instanceof NumberRecordError) throw new RecordPresent();
-          throw err;
-        }
+        if (readNumberRecord(lines) !== null) throw new RecordPresent();
         let maxNumber = 0;
         for (const l of lines) {
           const m = declarationRe.exec(l);
@@ -5772,7 +5767,7 @@ async function runPillarCli(kind, argv) {
             }))
           });
         } catch (e) {
-          if (e instanceof PrrdNoFrontmatterError) return die(e.message, 2);
+          if (e instanceof PrrdNoFrontmatterError || e instanceof NumberRecordError) return die(e.message, 2);
           throw e;
         }
         console.log(`${outcome.padEnd(26)} ${res.prrdPath}`);
@@ -6301,11 +6296,13 @@ ${kind.name === "prrd" ? `
       (refused when that parent is absent). Prints the project-id it derived from the
       folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
-      --upgrade adds highest-rule-number to an existing PRRD that lacks it.
+      --upgrade adds highest-rule-number to an existing PRRD that lacks it; a record line whose
+      value is not a non-negative integer is refused with exit 2 and the file is untouched.
   ${C.c(`${t} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
       CREATE a new rule \u2014 the only way to add one (edit changes ONE existing line and
-      refuses a --expect/--replace carrying a line break). Number = max+1 over BOTH
-      tiers (numbers are never reused), version .1, placed at the end of the tier's
+      refuses a --expect/--replace carrying a line break). The next number is one past the
+      highest declared number and the highest-rule-number record, so a deleted number is
+      never handed out again; version .1, placed at the end of the tier's
       section (before its --- or next ## heading, or at end of file); a missing tier
       heading is created. GOLDEN is USER-only: add golden needs --user, and so does
       every edit, promote (S->G) or demote (G->S) that touches a golden rule. To CHANGE

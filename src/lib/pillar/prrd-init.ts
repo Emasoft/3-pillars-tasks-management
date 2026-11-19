@@ -37,7 +37,7 @@ import { gitRoot } from './freshness'
 import { defaultUserDesignRoot } from './user-design-root'
 import { parseTrddIdentity } from '../trdd-vocabulary'
 import { insertLines, type ReplaceOpts } from './edit'
-import { frontmatterClose, HIGHEST_RULE_NUMBER_KEY, NumberRecordError, readNumberRecord } from './prrd-number-record'
+import { frontmatterClose, HIGHEST_RULE_NUMBER_KEY, readNumberRecord } from './prrd-number-record'
 
 /** The gitignore line that keeps the LOCAL scope out of every commit (ai-maestro#163). */
 export const LOCAL_SCOPE_IGNORE_PATTERN = '.claude/local/'
@@ -333,7 +333,8 @@ class RecordPresent extends Error {}
 
 /**
  * `prrdgrep init --upgrade` (TRDD-RY9I7EKB): add `highest-rule-number: <N>` to an existing PRRD that lacks it. Returns `upgraded`, or
- * `kept` when the line is already there (file untouched). Throws PrrdNoFrontmatterError when line 1 opens a fence that is never closed.
+ * `kept` when the line is already there (file untouched). Throws PrrdNoFrontmatterError when line 1 opens a fence that is never closed, and
+ * NumberRecordError when the record line is there but its value is not a non-negative integer.
  *
  * WHY a PRRD with NO frontmatter gets one (coordinator ruling after increment 1): `edit` refuses to remove a rule from a PRRD that
  * has no record, because the number could then be reused, and its advice is "run init --upgrade". If upgrade also refused a
@@ -347,8 +348,8 @@ class RecordPresent extends Error {}
  * WHY `opts` comes from the caller: it carries the same lock key and pre-write check `add` passes, which are built from
  * cli.ts helpers; importing them here would make this module and cli.ts import each other.
  * WHY `kept` is a throw: insertLines writes whenever the plan returns lines, and a throw before the write leaves the
- * file byte-identical and releases the lock. A record line whose value is malformed also counts as present (`kept`): upgrade
- * must not overwrite a value it cannot read; the add and edit verbs refuse it by name.
+ * file byte-identical and releases the lock. A record line whose value is malformed is NOT `kept`: readNumberRecord throws NumberRecordError out of
+ * the plan, the file stays byte-identical and the caller exits 2 with that message (it names the line); upgrade never overwrites a value it cannot read.
  */
 export async function upgradePrrd(prrdPath: string, opts: ReplaceOpts): Promise<'upgraded' | 'kept'> {
   const source = PRRD_KIND.source
@@ -366,12 +367,10 @@ export async function upgradePrrd(prrdPath: string, opts: ReplaceOpts): Promise<
             `${prrdPath} has no YAML frontmatter (line 1 opens a fence that is never closed), so there is no place for ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} — nothing was changed`,
           )
         }
-        try {
-          if (readNumberRecord(lines) !== null) throw new RecordPresent()
-        } catch (err) {
-          if (err instanceof NumberRecordError) throw new RecordPresent()
-          throw err
-        }
+        // WHY no catch: a record line with an unreadable value is a broken file, not a present record. readNumberRecord throws NumberRecordError,
+        // which propagates out of the plan (before the write, file byte-identical) and the caller exits 2 with its message, which names the line.
+        // Returning `kept` here hid the broken line behind a success status; the project rule is fail fast.
+        if (readNumberRecord(lines) !== null) throw new RecordPresent()
         let maxNumber = 0
         for (const l of lines) {
           const m = declarationRe.exec(l)
