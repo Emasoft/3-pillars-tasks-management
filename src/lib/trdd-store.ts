@@ -534,6 +534,19 @@ export function appendApprovalLog(content: string, logLine: string): string {
 }
 
 /**
+ * The closing part of an Approval log line for a caller's reason: " <reason>." (a leading space, then the reason with
+ * exactly one period at its end), or '' when there is no reason. WHY (TRDD-29ZW792X): each builder used to paste the
+ * reason raw and add its own "." itself, so a reason already ending in "." came out as ".." on archive, promote and
+ * refuse, while a column move added no period at all. Every builder goes through here, so every move's line has one
+ * shape. A reason that already ends in "." keeps it; any other reason gets exactly one appended.
+ */
+export function reasonTail(text: string): string {
+  const reason = text.trim()
+  if (reason === '') return ''
+  return ` ${reason.endsWith('.') ? reason : `${reason}.`}`
+}
+
+/**
  * Append one line to the END of a named `## ` section, creating the section at EOF when
  * it does not exist (TRDD-I8UC56GZ — this is `appendApprovalLog` generalized, and that
  * function is now a one-line wrapper so there is one implementation, not two).
@@ -1211,7 +1224,7 @@ export function promoteTrdd(
     newPath,
     tracked,
     fields,
-    `- ${opts.iso} — APPROVED by ${opts.approver}${reqStr}. ${opts.rationale ?? 'promoted proposal → planned'}.`,
+    `- ${opts.iso} — APPROVED by ${opts.approver}${reqStr}.${reasonTail(opts.rationale ?? 'promoted proposal → planned')}`,
   )
   if (tracked) stageMovedFile(designDir, newPath)
   return { ok: true, id: trdd.id, from: 'proposals', to: 'tasks', column: 'planned', filePath: newPath }
@@ -1248,7 +1261,7 @@ export function refuseTrdd(
   editAt(
     trdd.filePath,
     fields,
-    `- ${opts.iso} — REFUSED by ${opts.approver}${reqStr}. ${opts.reason ?? 'refused at proposal gate'}.`,
+    `- ${opts.iso} — REFUSED by ${opts.approver}${reqStr}.${reasonTail(opts.reason ?? 'refused at proposal gate')}`,
   )
   return { ok: true, id: trdd.id, from: 'proposals', to: 'proposals', column: 'refused', filePath: trdd.filePath }
   })
@@ -1481,7 +1494,7 @@ export function advanceColumn(
     const who = opts.approver ? ` by ${opts.approver}` : ''
     content = appendApprovalLog(
       content,
-      `- ${opts.iso} — column → ${column}${who}. ${opts.note ?? ''}${clearNote}`.trimEnd(),
+      `- ${opts.iso} — column → ${column}${who}.${reasonTail(opts.note ?? '')}${clearNote}`,
     )
   }
   atomicWriteSync(trdd.filePath, content)
@@ -2092,8 +2105,8 @@ const stillOpen = refs.filter((ref) => {
     opts.state
       // WHY (TRDD-CFNN5M55): the old default "archived → <state>" read as a column transition FROM
       // 'archived'; the card's previous column is trdd.column, so name it explicitly; an absent column prints 'none'.
-      ? `- ${opts.iso} — ${opts.state.toUpperCase()} by ${opts.approver}. ${opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || 'none'})`}.${clearNote}`
-      : `- ${opts.iso} — ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}. ${opts.reason ?? 'archived as-is — definitive'}.`,
+      ? `- ${opts.iso} — ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || 'none'})`)}${clearNote}`
+      : `- ${opts.iso} — ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? 'archived as-is — definitive')}`,
   )
   if (tracked) stageMovedFile(designDir, newPath)
   return { ok: true, id: trdd.id, from: trdd.zone, to: 'archived', column: finalColumn, filePath: newPath }

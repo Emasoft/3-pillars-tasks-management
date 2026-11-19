@@ -5785,6 +5785,7 @@ __export(trdd_store_exports, {
   parseTrddFile: () => parseTrddFile,
   promoteTrdd: () => promoteTrdd,
   readTrdd: () => readTrdd,
+  reasonTail: () => reasonTail,
   refuseTrdd: () => refuseTrdd,
   removeFrontmatterField: () => removeFrontmatterField,
   searchTrdds: () => searchTrdds,
@@ -6010,6 +6011,11 @@ function removeFrontmatterField(content, field) {
 }
 function appendApprovalLog(content, logLine) {
   return appendToSection(content, "## Approval log", logLine);
+}
+function reasonTail(text) {
+  const reason = text.trim();
+  if (reason === "") return "";
+  return ` ${reason.endsWith(".") ? reason : `${reason}.`}`;
 }
 function isStateAlias(heading) {
   return heading.replace(/^##\s*/, "").trim().toLowerCase() === "state";
@@ -6256,7 +6262,7 @@ function promoteTrdd(designDir2, id, opts) {
       newPath,
       tracked,
       fields,
-      `- ${opts.iso} \u2014 APPROVED by ${opts.approver}${reqStr}. ${opts.rationale ?? "promoted proposal \u2192 planned"}.`
+      `- ${opts.iso} \u2014 APPROVED by ${opts.approver}${reqStr}.${reasonTail(opts.rationale ?? "promoted proposal \u2192 planned")}`
     );
     if (tracked) stageMovedFile(designDir2, newPath);
     return { ok: true, id: trdd.id, from: "proposals", to: "tasks", column: "planned", filePath: newPath };
@@ -6277,7 +6283,7 @@ function refuseTrdd(designDir2, id, opts) {
     editAt(
       trdd.filePath,
       fields,
-      `- ${opts.iso} \u2014 REFUSED by ${opts.approver}${reqStr}. ${opts.reason ?? "refused at proposal gate"}.`
+      `- ${opts.iso} \u2014 REFUSED by ${opts.approver}${reqStr}.${reasonTail(opts.reason ?? "refused at proposal gate")}`
     );
     return { ok: true, id: trdd.id, from: "proposals", to: "proposals", column: "refused", filePath: trdd.filePath };
   });
@@ -6384,7 +6390,7 @@ function advanceColumn(designDir2, id, column, opts) {
       const who = opts.approver ? ` by ${opts.approver}` : "";
       content = appendApprovalLog(
         content,
-        `- ${opts.iso} \u2014 column \u2192 ${column}${who}. ${opts.note ?? ""}${clearNote}`.trimEnd()
+        `- ${opts.iso} \u2014 column \u2192 ${column}${who}.${reasonTail(opts.note ?? "")}${clearNote}`
       );
     }
     atomicWriteSync(trdd.filePath, content);
@@ -6647,7 +6653,7 @@ function archiveTrdd(designDir2, id, opts) {
       newPath,
       tracked,
       edits,
-      opts.state ? `- ${opts.iso} \u2014 ${opts.state.toUpperCase()} by ${opts.approver}. ${opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || "none"})`}.${clearNote}` : `- ${opts.iso} \u2014 ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}. ${opts.reason ?? "archived as-is \u2014 definitive"}.`
+      opts.state ? `- ${opts.iso} \u2014 ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || "none"})`)}${clearNote}` : `- ${opts.iso} \u2014 ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? "archived as-is \u2014 definitive")}`
     );
     if (tracked) stageMovedFile(designDir2, newPath);
     return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath };
