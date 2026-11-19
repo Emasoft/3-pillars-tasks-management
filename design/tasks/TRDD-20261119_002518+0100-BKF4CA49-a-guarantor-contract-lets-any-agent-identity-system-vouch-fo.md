@@ -4,7 +4,7 @@ title: a guarantor contract lets any agent identity system vouch for agent ident
 column: design
 status: tasked
 created: 2026-11-19T00:25:18+0100
-updated: 2026-11-19T01:26:39+0100
+updated: 2026-11-19T01:42:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -45,7 +45,7 @@ The USER approved the plan on 2026-11-19 (exit from plan mode). Its text, copied
 
 ## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-11-19
 
-Where it stands: the plan is approved. The P0 spec `design/specs/3p-guarantor-contract-v1.md` is written (aee6a75, the worker draft; 1d5e325, the defects the main session found, from `docs_dev/guarantor-p0/p0-defects-edits.md`; a wording pass follows) and waits for USER approval. No code may be written before that.
+Where it stands: the plan is approved. The P0 spec `design/specs/3p-guarantor-contract-v1.md` is written (aee6a75, the worker draft; 1d5e325, the defects the main session found, from `docs_dev/guarantor-p0/p0-defects-edits.md`; fcc5ef1, wording; 9590a68, tests for the untested [T] requirements; 27c6012 and 8c11309, exact error codes) and waits for USER approval. No code may be written before that.
 Corrections to the plan; where the plan copy `design/specs/proposals/20261119-guarantor-contract-plan.md` and the P0 spec differ, the spec wins. (1) The pin of plan §4, "verified against the anchors being pinned", was circular: a USER root key, enrolled once and presence-gated, now signs every trust-store change (3P-GC-10 to 3P-GC-14). (2) The claims of the plan that a deleted trust store "fails closed" (§4, §8, §10) were false, since the mode came only from the store. With the one-way PRRD marker `identity-policy: guaranteed`, deleting the store while the marker is present now refuses (3P-GC-01, 3P-GC-03); deleting both the store and the marker is visible in git, not prevented (3P-GC-04). (3) The standalone approver is open (O-1), not "as today".
 Open for the USER, listed in §11 of the spec: O-1 the standalone approver, O-2 ORCHESTRATOR authority, O-3 cutover at the first pin, O-4 root keys on several machines, O-5 the passkey rpId, O-6 the root signer on each platform, O-7 agents that share an OS user.
 NEXT ACTION: give the P0 spec to the USER for approval with O-1 to O-7; after approval, P1 to P7 become child TRDDs of this card.
