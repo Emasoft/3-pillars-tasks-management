@@ -4,7 +4,7 @@ title: Remove the requirements-drafts mod from the mods-expert-developer plugin
 column: dev
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-19T05:27:43+0100
+updated: 2026-11-19T05:42:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -66,3 +66,7 @@ USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "move it out of the mods
 - 2026-11-19T03:51:34+0100 — column → dev. USER order 2026-11-19 to remove the old mod now supersedes the card's order of work Cleared blocked-by (--clear-blocker override).
 - 2026-11-19 — USER lifted the release hold of the mods-expert-developer repo (its PRRD G7.1, card TRDD-O5LUMKPW), verbatim choice: "Confirm, then publish (Recommended)" — the Basic/Token narrowing of the secret masker stands; publish 1.0.0 without the drafts mod.
 - 2026-11-19T05:27:43+0100 — USER decision on publishing 1.0.0, verbatim from the USER's choice: "Squash to one commit (Recommended)". The question: the 540 unpushed commits carry 21 TRDD-card lines with local volume paths in 15 commits (trufflehog 0 secrets; HEAD tree clean). Meaning: keep the full local history on a never-pushed backup branch and publish 1.0.0 as one commit on top of origin/main with the clean tree.
+
+## Notes
+
+- 2026-11-19T05:42:09+0100 — main-session record of the squash. In the mods repo, local `main` was moved by `git update-ref refs/heads/main 0892429 0b42a98` to one squash commit 0892429: parent 6b5ab73 (origin 0.6.2), tree ceb7beb, identical to 0b42a98's. The 540-commit history is kept only on the local, never-pushed branch `backup/pre-squash-1.0.0-20261119_052823` (= 0b42a98, verified; no upstream). publish.py pushes only HEAD and its release tags (scripts/publish.py:3259, :3356, read). CONSEQUENCE: any branch or worktree built on the old main (for example requirements/integrated-mod-controls) diverges from the new main. Merge it against the backup branch or rebase it; never merge it into main as it is, or the 540 commits come back and the next push publishes them.
