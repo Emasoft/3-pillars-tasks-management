@@ -15,14 +15,24 @@ import { PLUGIN, parseOwnMarker, sha, backupFile, normalize, namedDataDirs, conf
 // Whether this guard stays permanently is undecided.
 const NEVER = new Set(["governance-trdd-kanban.md", "trdd-read-whole-card.md", "governance-trdd-kanban-full.md"])
 
-function markedFiles(dir) {
+function markedFiles(dir, errs) {
+  // TRDD-3I061UTB: a listing or read error other than ENOENT goes into errs (printed, counted toward exit 1), the way
+  // plugins/data and bin/ report theirs. A silent skip let an unreadable rules/ or rules-reference/ folder, or an
+  // unreadable marked file, stay behind while the run exited 0 and could say nothing was removed. ENOENT (no folder,
+  // or a file gone or a dangling link) is not an error: there is nothing there to remove.
   let names = []
-  try { names = fs.readdirSync(dir).filter((f) => f.endsWith(".md") && !NEVER.has(f)).sort() } catch { return [] }
+  try { names = fs.readdirSync(dir).filter((f) => f.endsWith(".md") && !NEVER.has(f)).sort() } catch (e) {
+    if (e.code !== "ENOENT") errs.push(`could not list ${dir} (${e.code || e.message}); marked files there were not looked for`)
+    return []
+  }
   const out = []
   for (const f of names) {
     const p = path.join(dir, f)
     let buf
-    try { if (!fs.statSync(p).isFile()) continue; buf = fs.readFileSync(p) } catch { continue }
+    try { if (!fs.statSync(p).isFile()) continue; buf = fs.readFileSync(p) } catch (e) {
+      if (e.code !== "ENOENT") errs.push(`could not read ${p} (${e.code || e.message}); it was not checked for the marker`)
+      continue
+    }
     const own = parseOwnMarker(buf)
     if (own) out.push({ file: p, buf, own })
   }
@@ -34,7 +44,8 @@ export function uninstall(env = process.env, argv = []) {
   const lines = []
   let failed = 0
   // Round 3 I1: the same config dir the installer wrote to (CLAUDE_CONFIG_DIR, else ~/.claude).
-  const rules = markedFiles(path.join(configDir(env, home), "rules"))
+  const errs = []
+  const rules = markedFiles(path.join(configDir(env, home), "rules"), errs)
   // The DATA dirs: given, from the env, and named by the installed rules (a slash command may not see
   // CLAUDE_PLUGIN_DATA, and a dev and a marketplace install each have their own).
   const dataDirs = new Set()
@@ -50,7 +61,9 @@ export function uninstall(env = process.env, argv = []) {
     if (e.code !== "ENOENT") { failed++; lines.push(`could not list ${dataRoot} (${e.code || e.message}); references there were not looked for`) }
   }
   for (const e of found) dataDirs.add(normalize(path.join(dataRoot, e.name), home))
-  const refs = [...dataDirs].flatMap((d) => markedFiles(path.join(d, "rules-reference")))
+  const refs = [...dataDirs].flatMap((d) => markedFiles(path.join(d, "rules-reference"), errs))
+  failed += errs.length
+  lines.push(...errs)
   // Rules before references, so no rule is left pointing at an absent reference.
   for (const { file, buf, own } of [...rules, ...refs]) {
     const edited = own.hash === null || sha(own.body) !== own.hash

@@ -230,3 +230,40 @@ test("an uninstall on a config dir with no rules dir at all exits 0 and creates 
   assert.ok(!fs.existsSync(rulesDir(home)), "the uninstaller created a rules dir")
   assert.deepEqual(fs.readdirSync(path.join(home, ".claude")), [], "the uninstaller wrote into the config dir")
 })
+
+// TRDD-3I061UTB: an unreadable rules folder or marked file used to be skipped with no line and exit 0, so a run could say
+// nothing was removed while marked copies stayed. Every listing or read error other than ENOENT must print a line and exit 1.
+test("an unreadable rules folder prints a could-not-list line and exits 1", (t) => {
+  if (process.getuid && process.getuid() === 0) return t.skip("root ignores directory permissions")
+  const { home } = installed()
+  fs.chmodSync(rulesDir(home), 0o000)
+  let r
+  try { r = uninstall(home) } finally { fs.chmodSync(rulesDir(home), 0o755) }
+  assert.equal(r.status, 1, r.stdout)
+  assert.match(r.stdout, /could not list .*rules \(EACCES\)/)
+  for (const f of RULES) assert.ok(fs.existsSync(path.join(rulesDir(home), f)), `${f} removed from an unreadable folder`)
+})
+
+test("an unreadable marked file prints a could-not-read line and exits 1", (t) => {
+  if (process.getuid && process.getuid() === 0) return t.skip("root ignores file permissions")
+  const { home } = installed()
+  const f = path.join(rulesDir(home), "prrd-design-rules.md")
+  fs.chmodSync(f, 0o000)
+  let r
+  try { r = uninstall(home) } finally { fs.chmodSync(f, 0o644) }
+  assert.equal(r.status, 1, r.stdout)
+  assert.match(r.stdout, /could not read .*prrd-design-rules\.md \(EACCES\)/)
+  assert.ok(fs.existsSync(f), "the unreadable file was removed")
+})
+
+test("an unreadable rules-reference folder prints a could-not-list line and exits 1", (t) => {
+  if (process.getuid && process.getuid() === 0) return t.skip("root ignores directory permissions")
+  const { home, data } = installed()
+  const refDir = path.join(data, "rules-reference")
+  fs.chmodSync(refDir, 0o000)
+  let r
+  try { r = uninstall(home) } finally { fs.chmodSync(refDir, 0o755) }
+  assert.equal(r.status, 1, r.stdout)
+  assert.match(r.stdout, /could not list .*rules-reference \(EACCES\)/)
+  for (const f of REFS) assert.ok(fs.existsSync(path.join(refDir, f)), `${f} removed from an unreadable folder`)
+})
