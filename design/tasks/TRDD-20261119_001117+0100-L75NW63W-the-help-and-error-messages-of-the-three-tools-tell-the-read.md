@@ -1,10 +1,10 @@
 ---
 trdd-id: L75NW63W
 title: the help and error messages of the three tools tell the reader to run a bare trddgrep, prrdgrep or specgrep
-column: todo
+column: verify_assumptions
 status: tasked
 created: 2026-11-19T00:11:17+0100
-updated: 2026-11-19T00:11:17+0100
+updated: 2026-11-19T21:10:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,3 +31,4 @@ Classify the hits. For every message that tells the reader to run a tool, print 
 ## Approval log
 
 - 2026-11-19T00:11:17+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T21:10:07+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. research dispatched (fast-worker haiku medium): shim text, how the bundle can name its own launcher, existing helpers, and a RUN/PROSE/COMMENT label per hit; design follows from it
