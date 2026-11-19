@@ -81,6 +81,17 @@ function isRealCalendarDate(iso: string): boolean {
 }
 
 /**
+ * The instant a metadata date names, in ms since the epoch; undefined when the value is not a well-formed, real date.
+ * WHY not a string compare: the offset is part of the value (`+0100`), so two strings order differently from the instants they
+ * name. WHY +HHMM becomes +HH:MM first: `Date.parse` does not read the colon-less offset the grammar writes (TRDD-7XT3GB1Y).
+ */
+function instantOf(value: string | undefined): number | undefined {
+  if (value === undefined || !ISO_OFFSET_RE.test(value) || !isRealCalendarDate(value)) return undefined
+  const ms = Date.parse(value.replace(/([+-]\d{2})(\d{2})$/, '$1:$2'))
+  return Number.isNaN(ms) ? undefined : ms
+}
+
+/**
  * What is wrong with the metadata block of one declaration line, as messages without a line prefix; empty
  * when the line has no block, or a sound one. Judges the line it is given: the gate passes the NEW line only.
  *
@@ -102,7 +113,8 @@ export function metaViolations(line: string): string[] {
   }
   const bad: string[] = []
   const seen = new Set<string>()
-  for (const { key, value } of rawEntries(m[1])) {
+  const entries = rawEntries(m[1])
+  for (const { key, value } of entries) {
     if (seen.has(key)) bad.push(`metadata key ${JSON.stringify(key)} appears more than once`)
     seen.add(key)
     if (PRRD_META_BOOLEAN_KEYS.includes(key) && value !== 'true' && value !== 'false') {
@@ -115,6 +127,19 @@ export function metaViolations(line: string): string[] {
         bad.push(`metadata key ${JSON.stringify(key)} names a day that does not exist: ${JSON.stringify(value)}`)
       }
     }
+  }
+  // TRDD-7XT3GB1Y: an `updated` earlier than the `created` of the same block is impossible history. WHY here: lint and the pre-write
+  // gate both call this function, so one check makes lint flag a hand-written block and every writer refuse to produce one. The
+  // first entry of a key is the one read (a duplicate is already a finding above); a value outside the grammar has no instant.
+  // WHY NOT "updated never moves backward" as well: it was tried and dropped. It made an `updated` that is too late unrepairable by any
+  // verb, though a repair needs a caller-named `updated`, and it collided with the two clock stamps (`set` of another key, the version-raise
+  // stamp of `edit`) whenever the old `updated` lay in the future. Which change moves `updated` stays TRDD-4JWNJQEE D1.
+  const createdValue = entries.find((e) => e.key === 'created')?.value
+  const updatedValue = entries.find((e) => e.key === 'updated')?.value
+  const created = instantOf(createdValue)
+  const updated = instantOf(updatedValue)
+  if (created !== undefined && updated !== undefined && updated < created) {
+    bad.push(`metadata key "updated" is earlier than "created": it is ${JSON.stringify(updatedValue)} and "created" is ${JSON.stringify(createdValue)}`)
   }
   return bad
 }

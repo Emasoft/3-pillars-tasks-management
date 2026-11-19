@@ -4421,6 +4421,11 @@ function isRealCalendarDate(iso) {
   const rolled = new Date(Date.UTC(year, month - 1, day));
   return rolled.getUTCFullYear() === year && rolled.getUTCMonth() === month - 1 && rolled.getUTCDate() === day;
 }
+function instantOf(value) {
+  if (value === void 0 || !ISO_OFFSET_RE.test(value) || !isRealCalendarDate(value)) return void 0;
+  const ms = Date.parse(value.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+  return Number.isNaN(ms) ? void 0 : ms;
+}
 function metaViolations(line) {
   const m = PRRD_META_TAIL_RE.exec(line);
   if (!m) {
@@ -4434,7 +4439,8 @@ function metaViolations(line) {
   }
   const bad = [];
   const seen = /* @__PURE__ */ new Set();
-  for (const { key, value } of rawEntries(m[1])) {
+  const entries = rawEntries(m[1]);
+  for (const { key, value } of entries) {
     if (seen.has(key)) bad.push(`metadata key ${JSON.stringify(key)} appears more than once`);
     seen.add(key);
     if (PRRD_META_BOOLEAN_KEYS.includes(key) && value !== "true" && value !== "false") {
@@ -4447,6 +4453,13 @@ function metaViolations(line) {
         bad.push(`metadata key ${JSON.stringify(key)} names a day that does not exist: ${JSON.stringify(value)}`);
       }
     }
+  }
+  const createdValue = entries.find((e) => e.key === "created")?.value;
+  const updatedValue = entries.find((e) => e.key === "updated")?.value;
+  const created = instantOf(createdValue);
+  const updated = instantOf(updatedValue);
+  if (created !== void 0 && updated !== void 0 && updated < created) {
+    bad.push(`metadata key "updated" is earlier than "created": it is ${JSON.stringify(updatedValue)} and "created" is ${JSON.stringify(createdValue)}`);
   }
   return bad;
 }
@@ -10817,7 +10830,10 @@ ${kind.name === "prrd" ? `
       (true/false, a real date) are refused with exit 2 and nothing written. The block is
       the entries in the order typed, then created, then updated, both set to the local
       time of the call (one clock read); a created or updated given with --meta is kept
-      where typed and not stamped again. After the end marker --meta is rule text. A text
+      where typed and not stamped again, but an updated earlier than the created of the
+      same block is refused (exit 2, nothing written): a past updated typed alone is earlier
+      than the created stamped now, so an import names created too. After the end marker
+      --meta is rule text. A text
       that itself ends with a {key:value} block, well-formed or malformed, is refused (exit
       2): pass the entries with --meta. A text that ends with another brace group such as
       {x} is wording and lands.

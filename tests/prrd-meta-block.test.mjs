@@ -159,6 +159,54 @@ test('an unknown key with any value is accepted: the key set is open', () => {
   assertLintClean()
 })
 
+
+// TRDD-7XT3GB1Y: an updated earlier than created of the same block is a finding, compared as instants (not strings).
+test('lint and validate report an updated earlier than the created of the same block', () => {
+  put(prrdOf(G1, '- **S2.1** — silver two {created:2026-11-18T00:24:05+0100, updated:2026-11-17T00:24:05+0100}'))
+  for (const verb of ['lint', 'validate']) {
+    const r = prrd(verb)
+    assert.equal(r.status, 1, `${verb}: ${r.stdout}${r.stderr}`)
+    assert.match(r.stdout + r.stderr, /metadata key "updated" is earlier than "created"/)
+  }
+})
+
+test('a block whose updated equals created, or names the same instant in another offset, lints and validates clean', () => {
+  put(prrdOf(G1, '- **S2.1** — silver two {created:2026-11-18T00:24:05+0100, updated:2026-11-18T00:24:05+0100}\n- **S3.1** — silver three {created:2026-11-18T00:24:05+0100, updated:2026-11-17T23:24:05+0000}'))
+  assertLintClean()
+})
+
+
+// TRDD-7XT3GB1Y: set goes through the same gate, so it cannot write an updated earlier than created either.
+test('set of updated to an instant earlier than created is refused, file byte-identical', () => {
+  put(BASE)
+  const early = prrd('set', 'S2.1', 'updated', '2019-12-31T00:00:00+0100')
+  assert.equal(early.status, 2, early.stdout + early.stderr)
+  assert.match(early.stderr, /metadata key "updated" is earlier than "created"/)
+  assert.equal(read(), BASE)
+})
+
+// Regression guard (passes on HEAD too): the clock stamp of set may move a too-late updated backward, and that must not be refused.
+test('set of another key on a rule whose updated lies later than now lands and stamps updated with the time of the call', () => {
+  put(prrdOf(G1, S2.replace(BLOCK, '{implemented:false, created:2026-11-18T00:24:05+0100, updated:2099-01-02T03:04:05+0100}')))
+  const r = prrd('set', 'S2.1', 'implemented', 'true')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(read(), /\{implemented:true, created:2026-11-18T00:24:05\+0100, updated:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}\}/)
+  assert.doesNotMatch(read(), /updated:2099/)
+  assertLintClean()
+})
+
+// A line that already carries an updated earlier than its created is unrevisable until repaired: the repair must name a valid pair.
+test('a line with an updated earlier than created is refused for any edit until an edit names a valid pair', () => {
+  const bad = prrdOf(G1, S2.replace(BLOCK, '{created:2026-11-18T00:24:05+0100, updated:2026-11-17T00:24:05+0100}'))
+  put(bad)
+  const other = prrd('edit', 'S2.1', '--expect', '{created:', '--replace', '{x:1, created:')
+  assert.equal(other.status, 2, other.stdout + other.stderr)
+  assert.match(other.stderr, /metadata key "updated" is earlier than "created"/)
+  const repair = prrd('edit', 'S2.1', '--expect', 'updated:2026-11-17T00:24:05+0100', '--replace', 'updated:2026-11-18T00:24:05+0100')
+  assert.equal(repair.status, 0, repair.stdout + repair.stderr)
+  assertLintClean()
+})
+
 test('a rule text that ends with {x} is neither a block nor a finding: changing it counts as a TEXT change', () => {
   put(prrdOf(G1, '- **S2.1** — silver two {x}'))
   assertLintClean()
@@ -672,13 +720,28 @@ test('a created given by --meta is kept where it was typed and is not stamped ag
   assertLintClean()
 })
 
-test('an updated given by --meta is kept where it was typed and is not stamped again; created is still stamped', () => {
+// TRDD-7XT3GB1Y: a typed created AND a later typed updated are both kept (an import names the pair); a typed updated alone is refused (next test).
+test('created and a later updated given by --meta are both kept where typed and not stamped again', () => {
   put(BASE)
-  const r = addSilver('dated rule', '--meta', 'updated:2020-01-02T03:04:05+0100')
+  const r = addSilver('dated rule', '--meta', 'created:2020-01-02T03:04:05+0100', '--meta', 'updated:2020-06-07T08:09:10+0100')
   assert.equal(r.status, 0, r.stdout + r.stderr)
   const line = lineAt(read(), 'S4.1')
-  assert.match(line, new RegExp(`^- \\*\\*S4\\.1\\*\\* — dated rule \\{updated:2020-01-02T03:04:05\\+0100, created:${ISO}\\}$`))
+  assert.match(line, /^- \*\*S4\.1\*\* — dated rule \{created:2020-01-02T03:04:05\+0100, updated:2020-06-07T08:09:10\+0100\}$/)
   assertLintClean()
+})
+test('add with an updated typed by --meta that is earlier than the created it stamps is refused, file byte-identical', () => {
+  put(BASE)
+  const r = addSilver('past rule', '--meta', 'updated:2020-01-02T03:04:05+0100')
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /metadata key "updated" is earlier than "created"/)
+  assert.equal(read(), BASE)
+})
+
+
+test('the help of add says that a typed updated earlier than the created of the block is refused', () => {
+  const r = prrd('help')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /an updated earlier than the created of the\s+same block is refused/)
 })
 
 test('a --meta value with colons (an ISO date) splits at the first colon: the key stays whole, the value keeps every colon', () => {

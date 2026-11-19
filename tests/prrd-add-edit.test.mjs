@@ -537,6 +537,37 @@ test('edit that raises the rule version stamps updated with the time of the writ
 })
 
 
+// TRDD-7XT3GB1Y: a caller-named updated stays legal (repairs and imports need it, pinned above), but it never precedes created. Before the fix
+// the gate did not check it, so an edit could write any updated, one before created included. "Never moves backward" was tried and dropped:
+// it made a too-late updated unrepairable and collided with the clock stamp of a version raise (last test below).
+test('edit naming an updated earlier than the created of the same block is refused, byte-identical', () => {
+  put(STAMPED_DOC)
+  const r = prrd('edit', 'S1.1', '--expect', `updated:${STAMP_OLD}`, '--replace', 'updated:2019-12-31T00:00:00+0100')
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /metadata key "updated" is earlier than "created"/)
+  assert.equal(read(), STAMPED_DOC)
+})
+
+test('edit moving updated backward to an instant still after created lands: a too-late updated can be repaired', () => {
+  const later = STAMPED_DOC.replace(`updated:${STAMP_OLD}`, 'updated:2099-01-02T03:04:05+0100')
+  put(later)
+  const r = prrd('edit', 'S1.1', '--expect', 'updated:2099-01-02T03:04:05+0100', '--replace', 'updated:2020-06-01T00:00:00+0100')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(read(), /updated:2020-06-01T00:00:00\+0100\}/)
+  assertLintClean()
+})
+
+test('a version-raising edit of a rule whose updated lies later than now lands: the clock stamp may move updated backward', () => {
+  put(STAMPED_DOC.replace(`updated:${STAMP_OLD}`, 'updated:2099-01-02T03:04:05+0100'))
+  const r = prrd('edit', 'S1.1', '--expect', '- **S1.1** — silver one', '--replace', '- **S1.2** — silver one, revised')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const m = /^- \*\*S1\.2\*\* — silver one, revised \{implemented:false, created:\S+, updated:(\S+)\}$/m.exec(read())
+  assert.ok(m, read())
+  assert.notEqual(m[1], '2099-01-02T03:04:05+0100', 'the version raise stamps updated with the time of the write')
+  assertLintClean()
+})
+
+
 test('edit that raises the version of a rule with NO metadata block writes no stamp: the line gains no block', () => {
   put(FIX.silverOnly)
   const r = prrd('edit', 'S1.1', '--expect', '- **S1.1** — silver one', '--replace', '- **S1.2** — silver one, revised')
