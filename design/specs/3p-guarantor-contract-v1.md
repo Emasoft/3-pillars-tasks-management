@@ -410,8 +410,13 @@ revocation and notarization [A].
 - with stdin holding one JSON request;
 - with a timeout of `ADAPTER_TIMEOUT` and at most `ADAPTER_OUT_MAX` bytes on stdout.
 
-A hash mismatch, a timeout, oversized output, a non-zero exit with no valid error response, or
-JSON that fails to parse each MUST end in a refusal with a `GC_ADAPTER_*` code (§6.4) [T].
+Each failure MUST end in a refusal with exactly one code of 3P-GC-43 [T]:
+- a hash mismatch: `GC_ADAPTER_HASH`;
+- a timeout: `GC_ADAPTER_TIMEOUT`;
+- stdout over `ADAPTER_OUT_MAX`, JSON that fails to parse, or a response that breaks
+  3P-GC-41: `GC_ADAPTER_OUTPUT`;
+- a non-zero exit with no valid error response, or a valid failure response:
+  `GC_ADAPTER_ERROR`, which also prints the `E_*` code of the adapter.
 
 **3P-GC-41 Envelope [T].**
 - Request: `{"v":"3p-guarantor/1","op":<string>,"realm":"prod"|"test","args":<object>,"session"?:<string>}`
@@ -435,7 +440,8 @@ own: it verifies every token in `result` (3P-GC-44).
 | `test.enroll-root` (test realm only) | `{jwk}` | `{credential}` of `F-USER` with `cnf.jkt` = thumbprint of `jwk` | `E_UNSUPPORTED_OP` in prod |
 
 In the test realm every op except `describe`, `test.open` and `test.enroll-root` MUST require a
-`session`, and MUST act only as that session's fixture [T].
+`session`, and MUST act only as the fixture of that session [T]. An op without a `session`
+MUST give `E_UNAUTHENTICATED_CALLER` [T].
 
 **3P-GC-43 Error codes [T].**
 - **Adapter codes** are a closed set:
@@ -784,7 +790,7 @@ Every test runs against the test realm. A suite run fails if any test fails.
 | CT-22 | GC-61, GC-76 | F-MGR | the same proof fails after a `## Task` edit (STALE) and when pasted onto another card |
 | CT-44 | GC-28 USER case | F-USER, the suite root key | a USER verdict as a root envelope is notarized; one whose `kid` differs from F-USER's `cnf.jkt` gives `E_FORBIDDEN` |
 | CT-52 | GC-28, GC-71 | F-MGR | `notarize` of a token whose signature does not verify gives `E_FORBIDDEN`; a judge whose copy of the card has a different ACD refuses to sign the verdict |
-| CT-53 | GC-31, GC-42 | F-CODER | in the test realm an op other than `describe`, `test.open` and `test.enroll-root` is refused without a `session`, and with one it acts only as that fixture |
+| CT-53 | GC-31, GC-42 | F-CODER | in the test realm an op other than `describe`, `test.open` and `test.enroll-root` gives `E_UNAUTHENTICATED_CALLER` without a `session`, and with one it acts only as that fixture |
 | CT-59 | GC-42 `lookup` | F-MGR | `lookup` returns a credential and a status for a known AgentID, and `E_NOT_FOUND` for an unknown one |
 
 **Plugin-side tests** (no adapter):
@@ -819,7 +825,7 @@ Every test runs against the test realm. A suite run fails if any test fails.
 | CT-49 | GC-20, GC-21, GC-22 | the `jws/` vectors | a payload with a duplicate member name, a payload with an unknown claim, a `kid` that names no trusted key, an Ed25519 signature that is not 64 bytes, an Ed25519 key that is not 32 bytes, and an AgentID that holds `~` or a space are each refused |
 | CT-50 | GC-25 | F-MGR | a status statement older than `STATUS_MAX_AGE` at a decision point is refused with `GC_STATUS_STALE` |
 | CT-51 | GC-27 | a credential with an unknown title | it has member authority only: its verdict and its mandate are refused |
-| CT-54 | GC-40, GC-41, GC-43 | stub adapters | an adapter that runs past `ADAPTER_TIMEOUT`, writes more than `ADAPTER_OUT_MAX`, exits non-zero without a valid error, prints invalid JSON, or adds an unknown member to its response is refused with a `GC_ADAPTER_*` code; an unknown error code is read as `E_INTERNAL`; an adapter that prints its environment shows only `PATH` and `LANG` |
+| CT-54 | GC-40, GC-41, GC-43 | stub adapters | an adapter that runs past `ADAPTER_TIMEOUT` is refused with `GC_ADAPTER_TIMEOUT`; one that writes more than `ADAPTER_OUT_MAX`, prints invalid JSON or adds an unknown member to its response, with `GC_ADAPTER_OUTPUT`; one that exits non-zero without a valid error, with `GC_ADAPTER_ERROR`; an unknown error code is read as `E_INTERNAL`; an adapter that prints its environment shows only `PATH` and `LANG` |
 | CT-55 | GC-51, GC-53 | a store file | a `seq` that goes down makes the store unusable |
 | CT-56 | GC-75 | F-MGR | a proof whose `project_id` differs from the corpus PRRD `project-id` is refused |
 | CT-57 | GC-61 | F-MGR | after a `## Task` edit the linter reports `GC_ACD_STALE` and a move gate refuses the card |
