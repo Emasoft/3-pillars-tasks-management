@@ -4,7 +4,7 @@ title: No test covers the harness variable AIMAESTRO_AGENT set to 0 any more
 column: dev
 status: tasked
 created: 2026-11-18T10:34:02+0100
-updated: 2026-11-20T00:41:13+0100
+updated: 2026-11-20T00:45:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -40,3 +40,7 @@ Add the value 0 to the test that runs the installer under each harness variable.
 - 2026-11-20T00:41:13+0100 — column → plan by main-agent@3-pillars-tasks-management. one worker in worktree w-6EM6C0EH takes both cards (same test file).
 - 2026-11-20T00:41:13+0100 — column → dispatch by main-agent@3-pillars-tasks-management. one worker in worktree w-6EM6C0EH takes both cards (same test file).
 - 2026-11-20T00:41:13+0100 — column → dev by main-agent@3-pillars-tasks-management. one worker in worktree w-6EM6C0EH takes both cards (same test file).
+
+## Notes
+
+2026-11-20 CORRECTION (main session): the moves through verify_assumptions and plan on 2026-11-20 recorded no assumption check and no plan file; they were bookkeeping before dispatch. Checked on 2026-11-20 by the main session: grep finds no AIMAESTRO in scripts/install-rules.mjs, scripts/install-rules.sh or hooks/hooks.json, and tests/installer.test.mjs:472 runs the installer only with AIMAESTRO_AGENT set to 1. The worker proves the new case can fail with a temporary skip mutation.

@@ -4,7 +4,7 @@ title: The changelog of 0.2.0 still names the janitor and says the install is un
 column: dev
 status: tasked
 created: 2026-11-18T10:33:54+0100
-updated: 2026-11-20T00:40:49+0100
+updated: 2026-11-20T00:45:52+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -40,3 +40,7 @@ Reword both lines.
 - 2026-11-20T00:40:48+0100 — column → plan by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
 - 2026-11-20T00:40:49+0100 — column → dispatch by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
 - 2026-11-20T00:40:49+0100 — column → dev by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
+
+## Notes
+
+2026-11-20 CORRECTION (main session): the moves through verify_assumptions and plan on 2026-11-20 recorded no assumption check and no plan file; they were bookkeeping before dispatch. Nothing was re-checked: the worker reads scripts/install-rules.mjs whole and quotes each changed line; its report is the first check.

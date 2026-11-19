@@ -4,7 +4,7 @@ title: Publish this plugin on GitHub and register it in the emasoft-plugins mark
 column: dev
 status: tasked
 created: 2026-11-20T00:02:35+0100
-updated: 2026-11-20T00:36:30+0100
+updated: 2026-11-20T00:45:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -41,6 +41,7 @@ The CPV agent (claude-plugins-validation:cpv-agent) sets up the canonical publis
 
 2026-11-20 — USER order (verbatim): "use the janitor /janitor-secrets-shield-scan skill. but you need to ask the janitor plugin claude via sendmessage to update the janitor plugin to enable it. ask it to do it. it should also able to add the scan as a pre-commit hook directly." Asked the ai-maestro-janitor session the same day. Its answer: the skill is on the janitor's main branch (a221ceb1) but in no release (installed 3.9.8 lacks it; the next release waits on its own bandit sweep); it does not scan git history (janitor TRDD-6WGL35TE) and has no chained pre-commit install mode (janitor TRDD-NYKNE7MY); both janitor cards carry the USER quote. It will message this session when they ship. Until then the history gate of this card is trufflehog in git mode (trufflehog git file://. --results=verified,unverified,unknown --fail, the janitor's own pre-push scanner), run in CPV phase 1; the janitor skill and its hook are added when released.
 2026-11-20 (main session): D5 checked. The values of AGENTROUTER_API_KEY (length 51) and BAI_API_KEY (length 35) were read from the session environment and searched as fixed strings, passed through a file descriptor and never printed, in `git log -p --all --reflog` and in `git log -p main`: 0 lines each. Neither key has entered tracked history; the files that hold them are outside the repository or gitignored.
+2026-11-20 (main session) narrower restatement of D5, after the harness review called the first check too weak: across all 590 revisions (git rev-list --all --reflog, stashes included), git grep --text over each revision tree and git log -p -m --text both find 0 matches for each key's raw value and for its base64 form as one whole string. The positive controls find TRDD-VPOJB06N in 394 trees and 24 log lines, and stderr was empty. Not covered: a key inside a larger base64 or other encoded stream at another alignment, and unreachable objects (these are not pushed).
 
 ## USER decisions
 

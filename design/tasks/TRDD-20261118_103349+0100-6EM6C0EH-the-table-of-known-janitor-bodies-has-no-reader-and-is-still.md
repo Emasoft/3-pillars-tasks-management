@@ -4,7 +4,7 @@ title: The table of known janitor bodies has no reader and is still shipped and 
 column: dev
 status: tasked
 created: 2026-11-18T10:33:49+0100
-updated: 2026-11-20T00:41:12+0100
+updated: 2026-11-20T00:45:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -44,3 +44,4 @@ Remove the table, its copies in the test roots and the two tests, in one commit,
 ## Notes
 
 2026-11-19 (main session, from TRDD-2OKXDKWB): tests/installer.test.mjs still names the dead gate in code: the helper setJanitor (about line 50), a copy of known-janitor-bodies.json into the fixture root (about line 34) that the installer never reads, and a test title and message near lines 356 and 365 that say known-bodies table. Remove or rename them with the table.
+2026-11-20 CORRECTION (main session): the moves through verify_assumptions and plan on 2026-11-20 recorded no assumption check and no plan file; they were bookkeeping before dispatch. The no-reader claim was not re-checked; the worker searches src, scripts, bin, hooks, tests, rules, skills, commands and the manifests first, and stops without removing anything if product code reads the file.

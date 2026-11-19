@@ -4,7 +4,7 @@ title: specgrep cannot edit a spec that holds no indexed record
 column: dev
 status: tasked
 created: 2026-11-19T14:07:43+0100
-updated: 2026-11-20T00:39:36+0100
+updated: 2026-11-20T00:45:51+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -53,3 +53,7 @@ Same gap as TRDD-ZZ2TKYCP (superseded by this card). Its extra items: answer the
 ## Design (2026-11-20)
 
 Chosen route, main session: `specgrep edit --path <document> --at-line N --expect X --replace Y`, and the same on prrdgrep. --path names a document of the tool's own kind inside the resolved corpus (compared by realpath against the documents the corpus walk lists); anything else exits 2 with nothing written. With --path every edit must carry --at-line, because there is no record line to default to. The write is the same replaceAtLines call as edit <id>: the document lock key of the file, the per-line compare-and-swap, the pre-write gate with the language-fence refusal, and on a PRRD the prrdRecordEdits hook (record and file stamps). --path together with an id exits 2. Why this route: it adds no second write path, and it also covers the PRRD lines no rule id can address (frontmatter, prose), the gap carried from TRDD-ZZ2TKYCP. Rejected: indexing bold 3P-GC- lines as records, which changes the spec grammar and is TRDD-5NB3TGXU's decision, not this card's.
+
+## Notes
+
+2026-11-20 CORRECTION (main session): the moves through verify_assumptions and plan on 2026-11-20 recorded no assumption check and no plan file; they were bookkeeping before dispatch. Checked before dispatch: the Issue measurements are the main agent's of 2026-11-19, and runPillarEdit and the edit flag parse in src/lib/pillar/cli.ts were read on 2026-11-20. The plan is the Design section plus the worker brief; the worker's fail-before test is the first check of the rest.

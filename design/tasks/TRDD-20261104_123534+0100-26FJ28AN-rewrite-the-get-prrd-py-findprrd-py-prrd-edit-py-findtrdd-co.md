@@ -4,7 +4,7 @@ title: Rewrite the get-prrd.py findprrd.py prrd-edit.py findtrdd command surface
 column: dev
 status: tasked
 created: 2026-11-04T12:35:34+0100
-updated: 2026-11-20T00:40:52+0100
+updated: 2026-11-20T00:45:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -33,3 +33,7 @@ parent-trdd: 53GAE0MO
 ## Progress (2026-11-19)
 
 The PRRD part is done by TRDD-7BISPWJX: `rules/prrd-design-rules.md` and its reference name only `prrdgrep` verbs. Left: `rules/references/trdd-design-tasks-full.md` lines 465, 842 and 916 name `findtrdd.py` (grep by the main session, 2026-11-19).
+
+## Notes
+
+2026-11-20 CORRECTION (main session): the moves through verify_assumptions and plan on 2026-11-20 recorded no assumption check and no plan file; they were bookkeeping before dispatch. The line numbers 465, 842 and 916 are from the grep of 2026-11-19 and were not re-checked; the worker greps again before each change.

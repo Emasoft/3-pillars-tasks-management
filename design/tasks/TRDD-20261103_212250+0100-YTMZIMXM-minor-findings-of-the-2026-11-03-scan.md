@@ -4,7 +4,7 @@ title: minor findings of the 2026-11-03 scan
 column: dev
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-19T22:26:46+0100
+updated: 2026-11-20T00:45:55+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -71,3 +71,7 @@ f0c1b87 (2026-11-04): strict-verb --help/-h print the verb usage and exit 0 befo
 ## Provenance
 
 - File:line citations are at commit 215246d of this repository; they drift as the code changes.
+
+## Notes
+
+2026-11-20 (main session, review of the YTMZ-B patch, not committed yet): box 18 changes. fixCorpus now writes through atomicWriteSync(fs.realpathSync(card)). A card moved or turned into a dangling link between the read and the write makes realpathSync throw ENOENT, so the fix run stops at that card instead of re-creating it at the old path. Cards written before it stay fixed, because each write is atomic; later cards are not fixed in that run. No test covers it; box 18 stays open.
