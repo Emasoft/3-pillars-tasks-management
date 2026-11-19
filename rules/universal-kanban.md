@@ -20,9 +20,7 @@ drift out of sync — the TRDDs ARE the board.
 
 ## The ratified 22-column vocabulary (3-pillars 3.0.0)
 
-USER-ratified 2026-08-23 (TRDD-UNTF690M, `PRRD G2.1`; spec
-`3-pillars-spec.md` 3.0.0 at ai-maestro `governance-rules` head
-`c8b0e9cb` — the canonical text for every clause cited here).
+The 22-column set was ratified by the USER on 2026-08-23. Its source is `DEFAULT_STATUSES` in `src/types/task.ts`, line 32; the 27-value legal set is `VALID_COLUMNS` in `src/lib/trdd-vocabulary.ts`, line 184, which adds the five bracket values.
 
 **22 columns**, 1:1 with the TRDD `column:` enum — **19 lifecycle**:
 
@@ -34,21 +32,20 @@ backburner → approval → design → design_ai_review
 ```
 
 plus **3 exception** columns: `blocked`, `failed`, `superseded`.
-Identifiers are snake_case; hyphenated spellings are prose-only
-(3P-KAN-17). The five 3.0.0 additions' normative meanings
-(3P-KAN-18/-19) live in
+Identifiers are snake_case; hyphenated spellings are prose-only.
+The five 3.0.0 additions' normative meanings live in
 `{{3P_DATA_DIR}}/rules-reference/universal-kanban-3p300-columns.md` — READ IT before
 moving any TRDD into one of them (`design` now precedes `todo`).
 
-**The LEGAL SET for `column:` is 27, not 22** (3P-KAN-20): five
+**The LEGAL SET for `column:` is 27, not 22**: five
 BRACKET values sit outside the board — `proposal`, `planned`,
 `refused`, `completed`, `cancelled` — defined by the folder lifecycle
 in `trdd-design-tasks.md`. `proposal`/`planned` are the intake
 antechamber ahead of `backburner`; terminal values leave the board,
-each archived AS ITSELF (3P-ZON-05) into `design/archived/`
+each archived AS ITSELF into `design/archived/`
 (except `refused`: a refused TRDD stays in `design/proposals/`, owner ruling 2026-09-24).
 
-**Pre-3.0.0 TRDDs are grandfathered** (3P-KAN-21): entered `todo`,
+**Pre-3.0.0 TRDDs are grandfathered**: entered `todo`,
 `design` or `backburner` on or before 2026-08-23 ⇒ conformant under
 that column's OLD meaning — never flagged, never auto-migrated.
 
@@ -73,7 +70,7 @@ In a standalone project there is exactly ONE schedule and ONE worker:
 - **Exception columns are signals to the USER.** `blocked` TRDDs list
   their `blocked-by:`; `failed` TRDDs stay on the board (retryable —
   never archived automatically or routinely; only an EXPRESS give-up decision by the USER or
-  main agent archives one, definitively, 3P-ZON-06 spec 4.0.0; `cancelled` is the non-archiving
+  main agent archives one, definitively; `cancelled` is the non-archiving
   way out); `superseded` TRDDs leave the board on the
   next archival pass.
 
