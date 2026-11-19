@@ -1,10 +1,13 @@
 /**
  * The ONE decision "does this corpus get an index file, and which?" (TRDD-G8X0AJ8X, plan DD2/DD3, §5.1 Index location).
  *
- * WHY one function: the index build and `trddgrep env` must agree, so env PREDICTS by running the same steps the build
- * runs, minus the writing one. Order (fixed, the type checker cannot see it):
+ * WHY one function: the index build and `trddgrep env` must agree. env PREDICTS the build's decision without writing:
+ * it walks the same steps in the same order and answers from read-only checks wherever the build would write or ask git.
+ * Order (fixed, the type checker cannot see it):
  *   (1) corpus test (and the in-tree LOCAL folder is never an index corpus);
- *   (2) PROJECT only, build mode only: write the line `*_index_3ps.db*` into design/.gitignore, re-read it;
+ *   (2) PROJECT only, build mode: write the line `*_index_3ps.db*` into design/.gitignore, re-read it. Predict mode with
+ *       the line absent (env) writes nothing and asks predictMissingIgnoreLine: an unwritable target -> none ignore-unwritable;
+ *       a tracked index -> none not-ignored; otherwise the index path;
  *   (3) `git -C <folder> check-ignore -q <basename>`: 0 ignored -> build; 1 -> warn + walk; 128/127/ENOENT -> build only
  *       behind a re-read line (PROJECT), loud when a `.git` entry exists (the fail-closed policy), silent otherwise.
  * Creates no folder and no file except step (2)'s .gitignore; the caller's openIndex makes the index folder.
@@ -94,10 +97,35 @@ function hasGitEntry(dir: string): boolean {
 /** 0 ignored, 1 not ignored, 128 git could not answer (a missing git binary, ENOENT or 127, counts as 128). */
 function checkIgnore(indexFile: string): 0 | 1 | 128 {
   const base = nearestExisting(path.dirname(indexFile))
-  const rel = path.relative(base, indexFile)
-  const r = spawnSync('git', ['-C', base, 'check-ignore', '-q', rel], { encoding: 'utf8' })
+  const status = runGit(base, ['check-ignore', '-q', path.relative(base, indexFile)])
+  return status === 0 ? 0 : status === 1 ? 1 : 128
+}
+
+/** The one read-only git call: git's exit status, or 128 when git cannot answer (a missing binary, ENOENT or 127). */
+function runGit(cwd: string, args: string[]): number {
+  const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' })
   if (r.error || r.status === null || r.status === 127) return 128
-  return r.status === 0 ? 0 : r.status === 1 ? 1 : 128
+  return r.status
+}
+
+/**
+ * predict mode (`trddgrep env`) for a PROJECT folder whose ignore line is absent: writes nothing and mirrors the build's
+ * order. The build writes the line first and then asks check-ignore; so (2a) an unwritable target answers ignore-unwritable
+ * before git is asked at all, and (2b) a tracked index answers not-ignored, because check-ignore never reports a tracked
+ * file as ignored. WHY ls-files and not check-ignore here: the line is absent, so check-ignore would answer for a file
+ * the build has not yet protected. Only exit 0 (tracked) changes the answer; 1, 128 and every other status keep the path.
+ * WHY TRDD-YEQ6XT3E: env printed the index path for a tracked index that the build never opens.
+ */
+function predictMissingIgnoreLine(file: string, folder: string): IndexDecision {
+  const ignoreFile = path.join(folder, '.gitignore')
+  try {
+    fs.accessSync(fs.existsSync(ignoreFile) ? ignoreFile : folder, fs.constants.W_OK)
+  } catch {
+    return { kind: 'none', reason: 'ignore-unwritable' }
+  }
+  const base = nearestExisting(folder)
+  if (runGit(base, ['ls-files', '--error-unmatch', '--', path.relative(base, file)]) === 0) return { kind: 'none', reason: 'not-ignored' }
+  return { kind: 'index', file, note: '(ignore line not yet present)' }
 }
 
 /**
@@ -117,7 +145,7 @@ export function resolveIndex(
   const project = path.basename(file) === PROJECT_INDEX_FILE
   if (project) {
     if (mode === 'predict') {
-      if (!hasIgnoreLine(folder)) return { kind: 'index', file, note: '(ignore line not yet present)' }
+      if (!hasIgnoreLine(folder)) return predictMissingIgnoreLine(file, folder)
     } else {
       try {
         ensureProjectIndexIgnore(folder)

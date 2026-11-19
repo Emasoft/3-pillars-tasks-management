@@ -341,3 +341,88 @@ test('fail-closed: a tracked index prints the warning, writes no new index and a
   assert.equal(fs.statSync(path.join(dd, 'project_scope_index_3ps.db')).size, 0, 'the tracked file is untouched')
   assert.equal(cli(['--design-dir', dd, 'env']).stdout.split('\n').find((l) => l.startsWith('index=')), 'index=none not-ignored')
 })
+
+// TRDD-YEQ6XT3E: env must predict what the build reaches when the PROJECT ignore line is absent, with read-only checks only.
+test('a tracked PROJECT index with no ignore line: env predicts not-ignored and writes nothing; the build refuses it the same way', () => {
+  assert.equal(spawnSync('git', ['init', '-q', path.join(T, 'proj')]).status, 0)
+  const dd = path.join(T, 'proj', 'design')
+  put(dd, 'AAAA1111')
+  fs.writeFileSync(path.join(dd, 'project_scope_index_3ps.db'), '')
+  assert.equal(git('add', '-f', 'design/project_scope_index_3ps.db').status, 0)
+  const before = everything(T)
+  const e = cli(['--design-dir', dd, 'env'])
+  assert.equal(e.status, 0, e.stdout + e.stderr)
+  assert.equal(e.stdout.split('\n').find((l) => l.startsWith('index=')), 'index=none not-ignored')
+  assert.deepEqual(everything(T), before, 'env writes nothing')
+  const b = cli(['--design-dir', dd, 'board'])
+  assert.equal(b.status, 0, b.stdout + b.stderr)
+  assert.match(b.stdout, /AAAA1111/)
+  assert.match(b.stderr, /git does not ignore .*project_scope_index_3ps\.db/)
+  assert.equal(fs.statSync(path.join(dd, 'project_scope_index_3ps.db')).size, 0, 'the tracked file is untouched')
+  assert.equal(cli(['--design-dir', dd, 'env']).stdout.split('\n').find((l) => l.startsWith('index=')), 'index=none not-ignored')
+})
+
+test('an unwritable design/ with no .gitignore: env predicts ignore-unwritable and writes nothing', { skip: process.getuid?.() === 0 && 'running as root: chmod 555 does not stop root from writing' }, () => {
+  assert.equal(spawnSync('git', ['init', '-q', path.join(T, 'proj')]).status, 0)
+  const dd = path.join(T, 'proj', 'design')
+  put(dd, 'AAAA1111')
+  const before = everything(T)
+  fs.chmodSync(dd, 0o555)
+  try {
+    const e = cli(['--design-dir', dd, 'env'])
+    assert.equal(e.status, 0, e.stdout + e.stderr)
+    assert.equal(e.stdout.split('\n').find((l) => l.startsWith('index=')), 'index=none ignore-unwritable')
+    assert.deepEqual(everything(T), before, 'env writes nothing')
+  } finally {
+    fs.chmodSync(dd, 0o755)
+  }
+})
+
+test('a tracked PROJECT index in an unwritable design/ with no .gitignore: env predicts ignore-unwritable, as the build does', { skip: process.getuid?.() === 0 && 'running as root: chmod 555 does not stop root from writing' }, () => {
+  assert.equal(spawnSync('git', ['init', '-q', path.join(T, 'proj')]).status, 0)
+  const dd = path.join(T, 'proj', 'design')
+  put(dd, 'AAAA1111')
+  fs.writeFileSync(path.join(dd, 'project_scope_index_3ps.db'), '')
+  assert.equal(git('add', '-f', 'design/project_scope_index_3ps.db').status, 0)
+  fs.chmodSync(dd, 0o555)
+  try {
+    const before = everything(T)
+    const e = cli(['--design-dir', dd, 'env'])
+    assert.equal(e.status, 0, e.stdout + e.stderr)
+    assert.equal(e.stdout.split('\n').find((l) => l.startsWith('index=')), 'index=none ignore-unwritable')
+    assert.deepEqual(everything(T), before, 'env writes nothing')
+    const b = cli(['--design-dir', dd, 'board'])
+    assert.equal(b.status, 0, b.stdout + b.stderr)
+    assert.match(b.stdout, /AAAA1111/)
+    assert.match(b.stderr, /cannot write .*\.gitignore/)
+    assert.equal(fs.statSync(path.join(dd, 'project_scope_index_3ps.db')).size, 0, 'the tracked file is untouched')
+  } finally {
+    fs.chmodSync(dd, 0o755)
+  }
+})
+
+test('a writable untracked PROJECT index with no ignore line: env still predicts the index path', () => {
+  assert.equal(spawnSync('git', ['init', '-q', path.join(T, 'proj')]).status, 0)
+  const dd = path.join(T, 'proj', 'design')
+  put(dd, 'AAAA1111')
+  const e = cli(['--design-dir', dd, 'env'])
+  assert.equal(e.status, 0, e.stdout + e.stderr)
+  assert.equal(e.stdout.split('\n').find((l) => l.startsWith('index=')), `index=${path.join(fs.realpathSync(dd), 'project_scope_index_3ps.db')} (ignore line not yet present)`)
+})
+
+// TRDD-YEQ6XT3E: a design/ folder that is its own git repository inside the project repository: env and build still agree.
+test('a tracked PROJECT index in a nested git repository (design/ is its own repo): env predicts not-ignored, as the build does', () => {
+  assert.equal(spawnSync('git', ['init', '-q', path.join(T, 'proj')]).status, 0)
+  const dd = path.join(T, 'proj', 'design')
+  put(dd, 'AAAA1111')
+  assert.equal(spawnSync('git', ['init', '-q', dd]).status, 0)
+  fs.writeFileSync(path.join(dd, 'project_scope_index_3ps.db'), '')
+  assert.equal(spawnSync('git', ['-C', dd, 'add', '-f', 'project_scope_index_3ps.db']).status, 0)
+  const e = cli(['--design-dir', dd, 'env'])
+  assert.equal(e.status, 0, e.stdout + e.stderr)
+  assert.equal(e.stdout.split('\n').find((l) => l.startsWith('index=')), 'index=none not-ignored')
+  const b = cli(['--design-dir', dd, 'board'])
+  assert.equal(b.status, 0, b.stdout + b.stderr)
+  assert.match(b.stdout, /AAAA1111/)
+  assert.match(b.stderr, /git does not ignore .*project_scope_index_3ps\.db/)
+})

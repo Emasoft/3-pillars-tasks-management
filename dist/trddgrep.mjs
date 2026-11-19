@@ -8024,10 +8024,24 @@ function hasGitEntry(dir) {
 }
 function checkIgnore(indexFile) {
   const base = nearestExisting(path8.dirname(indexFile));
-  const rel = path8.relative(base, indexFile);
-  const r = spawnSync("git", ["-C", base, "check-ignore", "-q", rel], { encoding: "utf8" });
+  const status = runGit(base, ["check-ignore", "-q", path8.relative(base, indexFile)]);
+  return status === 0 ? 0 : status === 1 ? 1 : 128;
+}
+function runGit(cwd, args) {
+  const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
   if (r.error || r.status === null || r.status === 127) return 128;
-  return r.status === 0 ? 0 : r.status === 1 ? 1 : 128;
+  return r.status;
+}
+function predictMissingIgnoreLine(file, folder) {
+  const ignoreFile = path8.join(folder, ".gitignore");
+  try {
+    fs6.accessSync(fs6.existsSync(ignoreFile) ? ignoreFile : folder, fs6.constants.W_OK);
+  } catch {
+    return { kind: "none", reason: "ignore-unwritable" };
+  }
+  const base = nearestExisting(folder);
+  if (runGit(base, ["ls-files", "--error-unmatch", "--", path8.relative(base, file)]) === 0) return { kind: "none", reason: "not-ignored" };
+  return { kind: "index", file, note: "(ignore line not yet present)" };
 }
 function resolveIndex(designDir2, mode, env = process.env, home = os4.homedir()) {
   if (isInTreeLocal(designDir2, env, home) || !isCorpusRoot(designDir2)) return { kind: "none", reason: "not-a-corpus" };
@@ -8036,7 +8050,7 @@ function resolveIndex(designDir2, mode, env = process.env, home = os4.homedir())
   const project = path8.basename(file) === PROJECT_INDEX_FILE;
   if (project) {
     if (mode === "predict") {
-      if (!hasIgnoreLine(folder)) return { kind: "index", file, note: "(ignore line not yet present)" };
+      if (!hasIgnoreLine(folder)) return predictMissingIgnoreLine(file, folder);
     } else {
       try {
         ensureProjectIndexIgnore(folder);
