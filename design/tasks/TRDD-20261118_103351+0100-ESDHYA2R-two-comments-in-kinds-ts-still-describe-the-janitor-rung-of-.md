@@ -4,7 +4,7 @@ title: Two comments in kinds.ts still describe the janitor rung of the user desi
 column: dev
 status: tasked
 created: 2026-11-18T10:33:51+0100
-updated: 2026-11-19T21:52:25+0100
+updated: 2026-11-19T22:16:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -35,3 +35,7 @@ Read both places, correct the comments, rebuild the bundles if a comment is insi
 
 - 2026-11-18T10:33:51+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T21:52:25+0100 — column → dev by main-agent@3-pillars-tasks-management. comment fix in src/lib/pillar/kinds.ts dispatched to a fast-worker at high effort, batched with TRDD-TRJTU8O6 and TRDD-FGWU5EUR so one build covers them
+
+## Corrections
+
+2026-11-19 (main session): the testing and ai_review reasons on archived TRDD-TRJTU8O6 and TRDD-FGWU5EUR say build, check:dist and typecheck exit 0 and prrd-init.test.mjs 48/48 for 3f7001c. That is false for 3f7001c itself: its kinds.ts lacks the line const userRoots = [...], so typecheck exits 1 and prrd-init.test.mjs gives 45 pass, 3 fail (worker round 3, reports_dev/fast-worker/cmt-batch/20261119_221048+0100-report.md). The results hold for the round-2 tree the main session read; 8d94b8b restores the line (typecheck exit 0 on the working tree). Cause: the main session committed the file before the worker's completion notice, from a diff read one round earlier. The TRJTU8O6 complete reason also quotes task.ts as saying the spec file is not in this repo; that clause is removed in the commit that closes this card, because an absence claim in a comment goes stale.

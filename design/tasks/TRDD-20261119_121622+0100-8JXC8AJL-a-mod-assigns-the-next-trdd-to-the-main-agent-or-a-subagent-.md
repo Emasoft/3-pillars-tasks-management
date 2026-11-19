@@ -4,7 +4,7 @@ title: a mod assigns the next TRDD to the main agent or a subagent with a defaul
 column: dev
 status: tasked
 created: 2026-11-19T12:16:22+0100
-updated: 2026-11-19T22:07:53+0100
+updated: 2026-11-19T22:16:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,6 +18,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T12:16:22+0100
 npt: [SD945Q0A]
+implementation-commits: [90a8c9c]
 ---
 
 # a mod assigns the next TRDD to the main agent or a subagent with a default model and effort per column
@@ -81,3 +82,7 @@ Step 3, live test in a probe session with this plugin loaded: a spawn naming a d
 ## Results (2026-11-19)
 
 Step 0, one probe run 2026-11-19 about 20:33Z (report reports_dev/mods-expert-developer-agent/20261119_214518+0100-8jxc-step0-probe.md; the (c) rows re-read by the main session in 8jxc-probe/evidence.jsonl). (a) MEASURED: a type registered with $.agent.register with model haiku and effort high ran on haiku at effort high (its turn.step and transcript rows), and a sonnet/low control ran on sonnet at low, so the spec is applied, not inherited. (b) MEASURED: an agent.spawn hook rewrote a general-purpose haiku spawn to a registered type on sonnet, and the subagent ran on sonnet; a registered type with no effort ran at the parent effort. (c) OPEN: a turn.step rewrite with no agentId to sonnet and low got responses whose usage model is claude-sonnet-5-5 on both steps, but of the 3 main-transcript rows that turn added, 2 say haiku and medium and 1 says sonnet and low, with no row-to-step mapping, and nothing on the response side shows effort. So the mod does not set the main agent model or effort; a main-agent card gets only a context line. (d) MEASURED on a scratch corpus with no PRRD only: $.process.run of bin/trddgrep next --porcelain --limit 0 by absolute path, exit 0, 2 rows, empty stderr. Side findings: SubagentStop fires for engine-internal agents whose transcript file does not exist, so a mod reading it must tolerate ENOENT; the probe CLI runs added the scratch corpus to ~/.claude/3-pillars/corpora.json (entry read by the main session), left for the USER.
+
+## Results
+
+2026-11-19 step 1 done in 90a8c9c: hooks/kanban-assign/logic.ts (DEFAULT_TABLE, security override, parseNextRow, validateTable), the kit test hooks/tests/kanban-assign-logic.test.ts (23/23 in a scratch copy by the mods-expert-developer agent; claude plugin test has no file filter, so not run in the real tree) and the drift guard tests/kanban-assign-columns.test.mjs (1/1, run by the main session); typecheck:hooks exit 0 on the real tree. Decisions recorded in the commit: published and live none, a main row has an effort and no model, a security card in a none column stays none. Next: step 2, the wiring (events, trddgrep calls, spawn rewrite), by the mods-expert-developer agent.
