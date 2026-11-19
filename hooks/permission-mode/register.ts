@@ -58,7 +58,7 @@ const awaitingBySession = new Map<string, Awaiting>()
 const modeBySession = new Map<string, string>()
 // The modes the agent may enter. The plugin's options are fixed for one activation: a change reloads the plugin and
 // registerPermissionMode runs again with the new ones (types, Register).
-let allowed: ReturnType<typeof allowedModesOf> = allowedModesOf(undefined)
+let allowed: ReturnType<typeof allowedModesOf> = allowedModesOf(undefined) // refuses until registerPermissionMode runs
 // The home folder, read at the start, so a reason that quotes a path is masked with it.
 let knownHome: string | undefined
 

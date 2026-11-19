@@ -63,20 +63,18 @@ export const TOOL_SCHEMA = {
 export const isMode = (value: unknown): value is Mode => typeof value === 'string' && (MODES as readonly string[]).includes(value)
 
 /**
- * The default of allowedModes: every mode but bypassPermissions (main agent's security default, 2026-11-19, pending a
- * USER decision). set_mode is reachable by any text that steers the model, a prompt injection included, and the
- * nonce proves only that the request came through the model; bypassPermissions stays supported once the person lists
- * it in allowedModes.
- */
-export const DEFAULT_ALLOWED_MODES: readonly Mode[] = ['default', 'acceptEdits', 'plan', 'auto', 'dontAsk']
-
-/**
- * The modes the agent may enter, from the plugin option `allowedModes` (the manifest's userConfig, set by the person
- * in /config, never by the agent). Left unset, DEFAULT_ALLOWED_MODES. A value that names something else is no guess:
- * the whole option is refused, and so is every request while it stands.
+ * The modes the agent may enter, from the plugin option `allowedModes`: the manifest's userConfig, set by the person in
+ * /config, never by the agent. Its default lives in .claude-plugin/plugin.json and nowhere else: every mode but
+ * bypassPermissions (main agent's security default, 2026-11-19, pending a USER decision). The reason: set_mode is
+ * reachable by any text that steers the model, a prompt injection included, and the nonce proves only that the request
+ * came through the model. bypassPermissions works once the person lists it.
+ *
+ * Fails closed. The engine passes a declared option with its default filled in (types, PluginOptions), so a value that
+ * did not arrive means the person's choice is unknown. Every request is then refused, and the start says so; a wider
+ * built-in default would ignore a narrower choice in silence. A value that names what is no mode is refused whole too.
  */
 export function allowedModesOf(option: unknown): { modes: Mode[] } | { error: string } {
-  if (option === undefined) return { modes: [...DEFAULT_ALLOWED_MODES] }
+  if (option === undefined) return { error: 'the option allowedModes did not reach the mod, so no mode is allowed' }
   const list = typeof option === 'string' ? [option] : option
   if (!Array.isArray(list)) return { error: 'the option allowedModes is not a list of modes' }
   const bad = list.filter((value) => !isMode(value))

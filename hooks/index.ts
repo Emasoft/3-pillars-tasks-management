@@ -11,8 +11,9 @@ import { logEvent, maskedLog, startDebugLog } from './debug-log/register'
 import { registerHandoffs } from './handoffs/register'
 import { observeSentMessage, registerRequirementsDrafts, sentMessageFailed, startRequirementsDrafts } from './requirements-drafts/register'
 import { registerSwitches, startSwitches } from './switches/register'
+import { registerPermissionMode, startPermissionMode } from './permission-mode/register'
 
-export const register: Register = (on) => {
+export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     // Every start failure is masked (PRRD G14.1): an error message can carry a path or a token. A mod wired to the
     // debug log (TRDD-RWD5PW76) also adds the line to its own file while its debug-log switch is on.
@@ -32,6 +33,12 @@ export const register: Register = (on) => {
     } catch (error) {
       logEvent($, 'requirements-drafts', `requirements-drafts: start failed: ${String(error)}`)
     }
+    // permission-mode (TRDD-DWX70ZX6) registers its set_mode tool here, while its switch is on.
+    try {
+      await startPermissionMode($)
+    } catch (error) {
+      logEvent($, 'permission-mode', `permission-mode: start failed: ${String(error)}`)
+    }
     return next(e)
   })
   registerSwitches(on)
@@ -39,6 +46,9 @@ export const register: Register = (on) => {
   // handoffs (TRDD-0AL0B4Z0): one session.compact hook that saves a handoff before a compaction. It registers no
   // command and no tool, so it has no step in the session.start hook above; its two switches are defined here.
   registerHandoffs(on)
+  // permission-mode (TRDD-DWX70ZX6): the set_mode tool and the marker-gated mode switches. Its allowedModes come from the
+  // manifest's userConfig, which only the person sets (/config), so the plugin's options are passed on here.
+  registerPermissionMode(on, options)
 
   // The observer of a sent message, in this module's one prompt.submit hook: the engine refuses a module with two plain
   // hooks on one event, so a mod added later that observes it joins this hook, in a try of its own. The hook passes the

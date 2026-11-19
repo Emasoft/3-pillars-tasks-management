@@ -35,9 +35,16 @@ function pending(mode: Pending['mode'], over: Partial<Pending> = {}): Pending {
   return { mode, reason: 'run the edits of the plan', nonce: NONCE, at: AT, turns: 0, from: 'default', by: 'the main agent', ...over }
 }
 
+// The default of allowedModes as .claude-plugin/plugin.json declares it, written out: the engine fills it in (types,
+// PluginOptions), so it is what registerPermissionMode receives when the person changed nothing.
+const MANIFEST_DEFAULT = ['default', 'acceptEdits', 'plan', 'auto', 'dontAsk']
+
 describe('allowedModesOf', () => {
-  test('unset: the five modes, bypassPermissions left out', () => {
-    expect(allowedModesOf(undefined)).toEqual({ modes: ['default', 'acceptEdits', 'plan', 'auto', 'dontAsk'] })
+  test('the manifest default: the five modes, bypassPermissions left out', () => {
+    expect(allowedModesOf(MANIFEST_DEFAULT)).toEqual({ modes: ['default', 'acceptEdits', 'plan', 'auto', 'dontAsk'] })
+  })
+  test('a value that did not arrive fails closed: no mode, said why', () => {
+    expect(allowedModesOf(undefined)).toEqual({ error: 'the option allowedModes did not reach the mod, so no mode is allowed' })
   })
   test('a list keeps the canonical order and only its modes', () => {
     expect(allowedModesOf(['plan', 'bypassPermissions', 'default'])).toEqual({ modes: ['default', 'plan', 'bypassPermissions'] })
@@ -55,7 +62,7 @@ describe('allowedModesOf', () => {
 
 describe('setModeRequestOf', () => {
   test('bypassPermissions is refused under the default config', () => {
-    expect(setModeRequestOf({ mode: 'bypassPermissions', reason: 'go fast' }, allowedModesOf(undefined))).toEqual({
+    expect(setModeRequestOf({ mode: 'bypassPermissions', reason: 'go fast' }, allowedModesOf(MANIFEST_DEFAULT))).toEqual({
       refuse: 'set_mode is refused: bypassPermissions is not in the allowed modes (default, acceptEdits, plan, auto, dontAsk); the person sets them in /config',
     })
   })
@@ -64,16 +71,21 @@ describe('setModeRequestOf', () => {
     expect(setModeRequestOf({ mode: 'bypassPermissions', reason: 'go fast' }, all)).toEqual({ mode: 'bypassPermissions', reason: 'go fast' })
   })
   test('a mode and a reason pass, the reason trimmed', () => {
-    expect(setModeRequestOf({ mode: 'acceptEdits', reason: '  edit the files  ' }, allowedModesOf(undefined))).toEqual({ mode: 'acceptEdits', reason: 'edit the files' })
+    expect(setModeRequestOf({ mode: 'acceptEdits', reason: '  edit the files  ' }, allowedModesOf(MANIFEST_DEFAULT))).toEqual({ mode: 'acceptEdits', reason: 'edit the files' })
   })
   test('an unknown mode is refused', () => {
-    expect(setModeRequestOf({ mode: 'yolo', reason: 'x' }, allowedModesOf(undefined))).toEqual({
+    expect(setModeRequestOf({ mode: 'yolo', reason: 'x' }, allowedModesOf(MANIFEST_DEFAULT))).toEqual({
       refuse: 'set_mode needs mode, one of: default, acceptEdits, plan, auto, dontAsk, bypassPermissions',
     })
   })
   test('an empty reason is refused', () => {
-    expect(setModeRequestOf({ mode: 'plan', reason: '   ' }, allowedModesOf(undefined))).toEqual({
+    expect(setModeRequestOf({ mode: 'plan', reason: '   ' }, allowedModesOf(MANIFEST_DEFAULT))).toEqual({
       refuse: 'set_mode needs a reason: say in one sentence why the switch is needed',
+    })
+  })
+  test('an option that did not arrive refuses every request, default included', () => {
+    expect(setModeRequestOf({ mode: 'default', reason: 'x' }, allowedModesOf(undefined))).toEqual({
+      refuse: 'set_mode is refused: the option allowedModes did not reach the mod, so no mode is allowed',
     })
   })
   test('a broken option refuses every request', () => {
