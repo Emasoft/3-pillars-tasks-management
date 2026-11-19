@@ -1,0 +1,37 @@
+// ESLint flat config for the repo's JavaScript (.js, .mjs, .cjs). TypeScript (.ts) is not linted here:
+// typescript-eslint 8.x declares peerDependency typescript <6.1.0, and this repo pins typescript 7.0.2,
+// so the TypeScript parser cannot be installed without --legacy-peer-deps.
+import js from '@eslint/js';
+import globals from 'globals';
+
+export default [
+  {
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      'reports/**',
+      'reports_dev/**',
+      '**/*_dev/**',
+      '.claude/**',
+      'design/**',
+      '.trashcan/**',
+    ],
+  },
+  js.configs.recommended,
+  {
+    files: ['**/*.{js,mjs}'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: globals.node,
+    },
+  },
+  {
+    files: ['**/*.cjs'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'commonjs',
+      globals: globals.node,
+    },
+  },
+];
