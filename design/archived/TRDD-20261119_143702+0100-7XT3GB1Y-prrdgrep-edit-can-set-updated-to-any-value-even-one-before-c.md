@@ -1,10 +1,10 @@
 ---
 trdd-id: 7XT3GB1Y
 title: prrdgrep edit can set updated to any value even one before created
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-19T14:37:02+0100
-updated: 2026-11-19T15:21:00+0100
+updated: 2026-11-19T15:30:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T14:37:02+0100
+implementation-commits: [7dd9d41]
 ---
 
 # prrdgrep edit can set updated to any value even one before created
@@ -37,6 +38,7 @@ Decide whether edit may set updated by hand at all, and at least refuse an updat
 - 2026-11-19T14:37:02+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T15:00:57+0100 — column → todo by main-agent@3-pillars-tasks-management. fix dispatched
 - 2026-11-19T15:00:58+0100 — column → dev by main-agent@3-pillars-tasks-management. fix dispatched
+- 2026-11-19T15:30:11+0100 — COMPLETE by main-agent@3-pillars-tasks-management. fix landed in 7dd9d41; full suite 722/722.
 
 ## Decision
 
@@ -45,3 +47,7 @@ Review finding 2026-11-19, now moot: the forward-only gate made a rule with a fu
 Review follow-up 2026-11-19: tests added in tests/prrd-meta-block.test.mjs for set (updated earlier than created refused) and for a line already carrying updated earlier than created (any edit refused until a valid pair is named); the rules text says so.
 Box 3 evidence 2026-11-19 (final tree vs HEAD dist/prrdgrep.mjs, 5 new refusal tests fail on HEAD and pass now): add-edit 'edit naming an updated earlier than the created'; meta-block 'lint and validate report an updated earlier than the created', 'set of updated to an instant earlier than created is refused', 'a line with an updated earlier than created is refused for any edit until...', 'add with an updated typed by --meta that is earlier than the created it stamps is refused'. Pass on HEAD too, so NOT fail-before evidence: the backward-repair edit, the version-raising edit and the set of another key on a rule whose updated is later than now, the created+updated --meta add, and the updated-equals-created lint case. Box 3 is ticked for the five refusal cases only.
 Link 2026-11-19: the same check means a clock-stamped updated that is earlier than a FUTURE created is refused; that interaction is the subject of TRDD-4V38JD1B and is not tested here.
+
+## Result
+
+2026-11-19 — landed in 7dd9d41: metaViolations refuses an updated earlier than the created of the same block (lint and every writer). Full suite on that tree 722/722, exit 0, run by the main session; the repo PRRD lints clean with dist/prrdgrep.mjs. Still open, by decision: an updated at or after created (the far future included) is accepted, and which change moves updated is USER question D1 of TRDD-4JWNJQEE; the future-created case is TRDD-4V38JD1B.
