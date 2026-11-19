@@ -162,7 +162,7 @@ def _mod_draft(folder: Path, draft_id: str, project: str, message_id: str, via: 
 
 def test_mod_format_row_and_command_paths(tmp_path: Path) -> None:
     """Drafts in the mod exact format (JSON-quoted values, empty surface on the command path) decode cleanly."""
-    # Built from tmp_path so the source holds no literal absolute path (tests/test_no_absolute_paths.py).
+    # Built from tmp_path so the source holds no literal absolute path.
     project = str(tmp_path / "home" / "project")
     _mod_draft(
         tmp_path,
