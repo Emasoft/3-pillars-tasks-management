@@ -471,7 +471,9 @@ export async function insertLines(
         throw new Error(`insertLines: invalid plan (index ${index}, ${inserted.length} line(s)) for ${filePath}`)
       }
       // One element = one physical line, or the aligned views below would disagree with the file.
-      if (inserted.some((l) => /[\r\n]/.test(l))) throw new Error('insertLines: an inserted line may not contain a line break')
+      // A single TRAILING \r is allowed (TRDD-RY9I7EKB): the document splits on \n only, so in a CRLF file every existing line already ends
+      // in \r, and an inserted line must carry the same ending or the file ends up with mixed line endings. Any other \r or \n is still refused.
+      if (inserted.some((l) => /[\r\n]/.test(l.endsWith('\r') ? l.slice(0, -1) : l))) throw new Error('insertLines: an inserted line may not contain a line break')
       const nextLines = [...lines.slice(0, index), ...inserted, ...lines.slice(index)]
       const prevAligned = [...lines.slice(0, index), ...inserted.map(() => ''), ...lines.slice(index)]
       const changedLines = inserted.map((_, k) => index + k + 1)

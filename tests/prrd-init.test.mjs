@@ -122,7 +122,7 @@ test('project init creates the five folders and a zero-rule PRRD: frontmatter, G
   const dd = path.join(PROJ, 'design')
   assertTree(dd)
   const body = fs.readFileSync(prrdPath(dd), 'utf8')
-  assert.match(body, /^---\nprrd-version: 0\.1\nupdated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}\nproject: "proj"\nproject-id: proj\ncanonical-source: "design\/requirements\/PRRD\.md"\nmirrors: \[\]\n---\n/)
+  assert.match(body, /^---\nprrd-version: 0\.1\nupdated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}\nproject: "proj"\nproject-id: proj\ncanonical-source: "design\/requirements\/PRRD\.md"\nmirrors: \[\]\nhighest-rule-number: 0\n---\n/)
   assert.ok(body.endsWith(`${GOLDEN_H}\n\n---\n\n${SILVER_H}\n\n---\n`), JSON.stringify(body.slice(-200)))
   assert.doesNotMatch(body, /^\s*-\s+\*\*[GS]\d+\.\d+\*\*/m, 'the skeleton declares a rule')
   assert.match(r.stdout, /created\s+\S+PRRD\.md/)
@@ -492,4 +492,106 @@ test('linked git worktree: init records the MAIN checkout name as project-id, no
   assert.equal(r.status, 0, out(r))
   assert.match(fs.readFileSync(prrdPath(path.join(wt, 'design')), 'utf8'), /^project-id: mainproj$/m)
   assert.match(r.stdout, /^project-id\s+mainproj$/m)
+})
+
+// TRDD-RY9I7EKB inc 1: `init --upgrade` adds the `highest-rule-number` record to an existing PRRD that lacks it.
+// The fixture is an older PRRD: frontmatter without the line, three rules (S1.1, G4.1, S7.1) in two tiers.
+const OLD_FRONT = '---\nprrd-version: 0.1\nupdated: 2026-11-01T10:00:00+0100\nproject: "proj"\nproject-id: proj\ncanonical-source: "design/requirements/PRRD.md"\nmirrors: []\n'
+const OLD_BODY = `---\n\n# Project Requirements & Rules\n\n${GOLDEN_H}\n\n- **G4.1** — golden rule\n\n---\n\n${SILVER_H}\n\n- **S1.1** — first silver\n\n- **S7.1** — seventh silver\n\n---\n`
+function oldPrrd(front = OLD_FRONT, body = OLD_BODY) {
+  assert.equal(prrd(['init']).status, 0)
+  const file = prrdPath(path.join(PROJ, 'design'))
+  fs.writeFileSync(file, front + body)
+  return file
+}
+
+test('init --upgrade inserts highest-rule-number: 7 as the last frontmatter line of a PRRD declaring S1.1, G4.1 and S7.1', () => {
+  const file = oldPrrd()
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stdout, /upgraded\s+\S+PRRD\.md/)
+  assert.equal(fs.readFileSync(file, 'utf8'), `${OLD_FRONT}highest-rule-number: 7\n${OLD_BODY}`)
+  const l = prrd(['--design-dir', path.join(PROJ, 'design'), 'lint'])
+  assert.equal(l.status, 0, out(l))
+})
+
+test('a second init --upgrade exits 0, reports kept and leaves the PRRD byte-identical', () => {
+  const file = oldPrrd()
+  assert.equal(prrd(['init', '--upgrade']).status, 0)
+  const once = fs.readFileSync(file, 'utf8')
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stdout, /kept\s+\S+PRRD\.md/)
+  // WHY: init's own step line also says `kept`, so the regex above proves nothing about the upgrade outcome; the upgrade prints `upgraded` only when it wrote.
+  assert.doesNotMatch(r.stdout, /upgraded/, out(r))
+  assert.equal(fs.readFileSync(file, 'utf8'), once)
+})
+
+test('init --upgrade on a PRRD with no frontmatter exits 2, says so and leaves it byte-identical', () => {
+  const file = oldPrrd('', `# Project Requirements & Rules\n\n${SILVER_H}\n\n- **S1.1** — first silver\n`)
+  const before = fs.readFileSync(file, 'utf8')
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 2, out(r))
+  assert.match(r.stderr, /no YAML frontmatter/)
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+})
+
+test('--upgrade on a verb other than init is refused with exit 2 naming --upgrade', () => {
+  const r = prrd(['list', '--upgrade'])
+  assert.equal(r.status, 2, out(r))
+  assert.match(r.stderr, /--upgrade applies only to `init`/)
+})
+
+test('init --upgrade on a CRLF PRRD inserts highest-rule-number with a CRLF ending and keeps every other byte', () => {
+  const crlf = (s) => s.replace(/\n/g, '\r\n')
+  const file = oldPrrd(crlf(OLD_FRONT), crlf(OLD_BODY))
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stdout, /upgraded\s+\S+PRRD\.md/)
+  assert.equal(fs.readFileSync(file, 'utf8'), `${crlf(OLD_FRONT)}highest-rule-number: 7\r\n${crlf(OLD_BODY)}`)
+  const l = prrd(['--design-dir', path.join(PROJ, 'design'), 'lint'])
+  assert.equal(l.status, 0, out(l))
+})
+
+test('a second init --upgrade on a CRLF PRRD reports kept, not upgraded, and leaves it byte-identical', () => {
+  const crlf = (s) => s.replace(/\n/g, '\r\n')
+  const file = oldPrrd(crlf(OLD_FRONT), crlf(OLD_BODY))
+  assert.equal(prrd(['init', '--upgrade']).status, 0)
+  const once = fs.readFileSync(file, 'utf8')
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 0, out(r))
+  assert.doesNotMatch(r.stdout, /upgraded/, out(r))
+  assert.equal(fs.readFileSync(file, 'utf8'), once)
+})
+
+test('init --upgrade on a one-line `---` file exits 2 (no closing fence) and leaves it byte-identical', () => {
+  const file = oldPrrd('---\n', '')
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 2, out(r))
+  assert.match(r.stderr, /no YAML frontmatter/)
+  assert.equal(fs.readFileSync(file, 'utf8'), '---\n')
+})
+
+// WHY a direct test: insertLines accepts ONE trailing \r (CRLF documents, TRDD-RY9I7EKB) and must still refuse an interior \r or any \n.
+// The CLI cannot reach this guard with such text (add refuses a multi-line rule first), so the function is bundled and called directly.
+test('insertLines accepts one trailing \\r on an inserted line and still refuses an interior \\r or a \\n, leaving the file unchanged', async () => {
+  const { buildSync } = await import('esbuild')
+  const bundle = path.join(T, 'edit-entry.mjs')
+  const entry = path.join(T, 'edit-entry.ts')
+  fs.writeFileSync(entry, `export { insertLines } from ${JSON.stringify(path.join(ROOT, 'src', 'lib', 'pillar', 'edit.ts'))}\n`)
+  buildSync({
+    entryPoints: [entry], outfile: bundle, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const { insertLines } = await import(pathToFileURL(bundle).href)
+  const file = path.join(T, 'doc.md')
+  fs.writeFileSync(file, 'a\r\nb\r\n')
+  await insertLines(file, () => ({ index: 1, lines: ['x\r'] }))
+  assert.equal(fs.readFileSync(file, 'utf8'), 'a\r\nx\r\nb\r\n')
+  const before = fs.readFileSync(file, 'utf8')
+  for (const bad of ['x\ry', 'x\ny', 'x\r\n', 'x\r\r']) {
+    await assert.rejects(insertLines(file, () => ({ index: 1, lines: [bad] })), /may not contain a line break/, JSON.stringify(bad))
+    assert.equal(fs.readFileSync(file, 'utf8'), before)
+  }
 })

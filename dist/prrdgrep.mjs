@@ -530,6 +530,298 @@ var init_trdd_vocabulary = __esm({
   }
 });
 
+// src/lib/json-io.ts
+import { readFile, writeFile, rename, mkdir, rm, open, readdir, unlink, stat } from "fs/promises";
+import { AsyncLocalStorage } from "async_hooks";
+import { join, basename, dirname } from "path";
+async function acquireLock(filePath, opts = {}) {
+  const staleMs = opts.staleMs ?? STALE_LOCK_MS;
+  const maxWaitMs = opts.maxWaitMs ?? LOCK_MAX_WAIT_MS;
+  const lockDir = `${filePath}.lock`;
+  await mkdir(dirname(filePath), { recursive: true });
+  const start = Date.now();
+  for (; ; ) {
+    try {
+      await mkdir(lockDir, { recursive: false });
+      return async () => {
+        try {
+          await rm(lockDir, { recursive: true, force: true });
+        } catch {
+        }
+      };
+    } catch (err) {
+      if (err?.code !== "EEXIST") throw err;
+      try {
+        const st = await stat(lockDir);
+        if (Date.now() - st.mtimeMs > staleMs) {
+          try {
+            await rm(lockDir, { recursive: true, force: true });
+          } catch {
+          }
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      if (Date.now() - start > maxWaitMs) {
+        throw new Error(`settings gate: timed out after ${maxWaitMs}ms waiting for ${lockDir}`);
+      }
+      await new Promise((r) => setTimeout(r, LOCK_POLL_MS));
+    }
+  }
+}
+async function withJsonLock(filePath, fn, opts = {}) {
+  const held = heldLocks.getStore();
+  if (held?.has(filePath)) return fn();
+  const prev = inProcessQueue.get(filePath) ?? Promise.resolve();
+  let release;
+  const mine = new Promise((r) => {
+    release = r;
+  });
+  inProcessQueue.set(filePath, mine);
+  try {
+    await prev.catch(() => {
+    });
+    const unlock = await acquireLock(filePath, opts);
+    try {
+      const nextHeld = new Set(held ?? []);
+      nextHeld.add(filePath);
+      return await heldLocks.run(nextHeld, fn);
+    } finally {
+      await unlock();
+    }
+  } finally {
+    release();
+    if (inProcessQueue.get(filePath) === mine) inProcessQueue.delete(filePath);
+  }
+}
+var STALE_LOCK_MS, LOCK_MAX_WAIT_MS, LOCK_POLL_MS, inProcessQueue, heldLocks;
+var init_json_io = __esm({
+  "src/lib/json-io.ts"() {
+    STALE_LOCK_MS = 3e4;
+    LOCK_MAX_WAIT_MS = 2e4;
+    LOCK_POLL_MS = 50;
+    inProcessQueue = /* @__PURE__ */ new Map();
+    heldLocks = new AsyncLocalStorage();
+  }
+});
+
+// src/lib/pillar/edit.ts
+import cryptoSync from "crypto";
+import { readFile as readFile2, rename as rename2, unlink as unlink2, stat as stat2, open as open2 } from "fs/promises";
+import { basename as basename2, join as join2 } from "path";
+function documentLockKey(corpusRoot, kind, id) {
+  return join2(corpusRoot, `.${kind}-lock-${id}`);
+}
+function documentLockKeyFor(corpusRoot, kind, rec) {
+  const documentId = kind.source.mode === "per-document" ? kind.normalizeId(rec.id) : basename2(rec.filePath);
+  return documentLockKey(corpusRoot, kind.name, documentId);
+}
+function splitLines(text) {
+  const trailingNewline = text.endsWith("\n");
+  const body = trailingNewline ? text.slice(0, -1) : text;
+  return { lines: body.split("\n"), trailingNewline };
+}
+async function replaceAtLines(filePath, edits, opts = {}) {
+  const lockKey = opts.lockKey ?? filePath;
+  if (edits.length === 0) {
+    throw new Error("replaceAtLines: refusing an empty edit batch \u2014 a no-op write is a caller bug");
+  }
+  const seen = /* @__PURE__ */ new Set();
+  for (const e of edits) {
+    if (!Number.isInteger(e.line) || e.line < 1) {
+      throw new Error(`replaceAtLines: line must be a positive integer, got ${e.line}`);
+    }
+    if (e.expectBlank) {
+      if (e.expect !== "") {
+        throw new Error(
+          `replaceAtLines: edit at line ${e.line} carries BOTH an expected text and the blank comparand. A blank line has no content to match, so the two are mutually exclusive \u2014 name one, not both.`
+        );
+      }
+      if (e.replace !== "") {
+        throw new Error(
+          `replaceAtLines: the blank comparand at line ${e.line} only DELETES a line; it cannot replace it. A blank comparand with a replacement would write a line the caller never read. To REPLACE a line, read it and pass its text as --expect.`
+        );
+      }
+    } else if (e.expect === "") {
+      throw new Error(
+        `replaceAtLines: the expected text at line ${e.line} is empty. An empty X matches every line, so the staleness check could never block and the replacement would be blindly prepended to whatever that line now holds. Pass the text you actually read.`
+      );
+    }
+    if (seen.has(e.line)) {
+      throw new Error(
+        `replaceAtLines: two edits target line ${e.line}. Their combined result would depend on application order, which breaks determinism \u2014 issue them as separate, re-read batches.`
+      );
+    }
+    seen.add(e.line);
+  }
+  return withJsonLock(
+    lockKey,
+    async () => {
+      const original = await readFile2(filePath, "utf-8");
+      const { lines, trailingNewline } = splitLines(original);
+      const derived = opts.deriveEdits ? opts.deriveEdits({ lines, edits }) : [];
+      for (const d of derived) {
+        if (seen.has(d.line)) {
+          throw new Error(`replaceAtLines: a derived edit targets line ${d.line}, which the caller's batch already targets`);
+        }
+      }
+      const batch = derived.length === 0 ? edits : [...edits, ...derived];
+      for (const e of batch) {
+        const actual = lines[e.line - 1];
+        if (actual === void 0) {
+          throw new StaleDocumentError(filePath, e.line, e.expect, actual, e.expectBlank ? "blank" : "text");
+        }
+        if (e.expectBlank) {
+          if (actual.trim() !== "") {
+            throw new StaleDocumentError(filePath, e.line, e.expect, actual, "blank");
+          }
+          continue;
+        }
+        if (!actual.includes(e.expect)) {
+          throw new StaleDocumentError(filePath, e.line, e.expect, actual, "text");
+        }
+      }
+      const prevLines = [...lines];
+      const ordered = [...batch].sort((a, b) => a.line - b.line);
+      const byLine = /* @__PURE__ */ new Map();
+      for (const e of ordered) byLine.set(e.line, e);
+      const nextLines = [];
+      const alignedNext = [];
+      const diffParts = [];
+      for (let i = 0; i < prevLines.length; i++) {
+        const e = byLine.get(i + 1);
+        const before = prevLines[i];
+        if (!e) {
+          nextLines.push(before);
+          alignedNext.push(before);
+          continue;
+        }
+        if (e.expectBlank) {
+          diffParts.push(`@@ line ${e.line} @@
+-${before}
+`);
+          alignedNext.push("");
+          continue;
+        }
+        const after = before.replace(e.expect, () => e.replace);
+        nextLines.push(after);
+        alignedNext.push(after);
+        diffParts.push(`@@ line ${e.line} @@
+-${before}
++${after}`);
+      }
+      if (opts.preWriteCheck) {
+        opts.preWriteCheck({
+          prevLines,
+          nextLines: alignedNext,
+          changedLines: ordered.map((e) => e.line)
+        });
+      }
+      const next = nextLines.length === 0 ? "" : nextLines.join("\n") + (trailingNewline ? "\n" : "");
+      if (next !== original) {
+        await atomicWrite(filePath, next);
+      }
+      return {
+        path: filePath,
+        linesChanged: ordered.map((e) => e.line),
+        diff: diffParts.join("\n")
+      };
+    },
+    opts
+  );
+}
+async function insertLines(filePath, plan, opts = {}) {
+  return withJsonLock(
+    opts.lockKey ?? filePath,
+    async () => {
+      const original = await readFile2(filePath, "utf-8");
+      const { lines, trailingNewline } = original === "" ? { lines: [], trailingNewline: true } : splitLines(original);
+      const { index, lines: inserted } = plan(lines);
+      if (!Number.isInteger(index) || index < 0 || index > lines.length || inserted.length === 0) {
+        throw new Error(`insertLines: invalid plan (index ${index}, ${inserted.length} line(s)) for ${filePath}`);
+      }
+      if (inserted.some((l) => /[\r\n]/.test(l.endsWith("\r") ? l.slice(0, -1) : l))) throw new Error("insertLines: an inserted line may not contain a line break");
+      const nextLines = [...lines.slice(0, index), ...inserted, ...lines.slice(index)];
+      const prevAligned = [...lines.slice(0, index), ...inserted.map(() => ""), ...lines.slice(index)];
+      const changedLines = inserted.map((_, k) => index + k + 1);
+      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines, changedLines });
+      await atomicWrite(filePath, nextLines.join("\n") + (trailingNewline ? "\n" : ""));
+      return {
+        path: filePath,
+        linesChanged: changedLines,
+        diff: `@@ line ${index + 1} @@
+` + inserted.map((l) => `+${l}`).join("\n")
+      };
+    },
+    opts
+  );
+}
+async function atomicWrite(filePath, content) {
+  let mode = 420;
+  try {
+    mode = (await stat2(filePath)).mode & 4095;
+  } catch {
+  }
+  let tmp = "";
+  let fd = null;
+  let created = false;
+  try {
+    for (; ; ) {
+      tmp = `${filePath}.tmp-${cryptoSync.randomBytes(8).toString("hex")}`;
+      try {
+        fd = await open2(tmp, "wx", 384);
+        created = true;
+        break;
+      } catch (err) {
+        if (err.code !== "EEXIST") throw err;
+      }
+    }
+    await fd.writeFile(content, "utf-8");
+    await fd.chmod(mode);
+    await fd.close();
+    fd = null;
+    await rename2(tmp, filePath);
+  } catch (err) {
+    if (fd !== null) {
+      try {
+        await fd.close();
+      } catch {
+      }
+    }
+    if (created) {
+      try {
+        await unlink2(tmp);
+      } catch {
+      }
+    }
+    throw err;
+  }
+}
+var StaleDocumentError;
+var init_edit = __esm({
+  "src/lib/pillar/edit.ts"() {
+    init_json_io();
+    StaleDocumentError = class extends Error {
+      constructor(path9, line, expected, actual, comparand = "text") {
+        super(
+          `The content of the TRDD/PRRD/SPEC file changed since your command was enqueued. Please reread the file first.
+  file: ${path9}` + (comparand === "blank" ? `
+  line ${line} expected to be BLANK` : `
+  line ${line} expected to contain: ${JSON.stringify(expected)}`) + `
+  line ${line} actually reads:      ${actual === void 0 ? "<past end of file>" : JSON.stringify(actual)}`
+        );
+        this.path = path9;
+        this.line = line;
+        this.expected = expected;
+        this.actual = actual;
+        this.comparand = comparand;
+        this.name = "StaleDocumentError";
+      }
+    };
+  }
+});
+
 // src/lib/pillar/prrd-init.ts
 import fs3 from "fs";
 import path5 from "path";
@@ -560,6 +852,10 @@ function prrdSkeleton(project, canonicalSource, projectId, now = /* @__PURE__ */
     ...projectId === null ? [] : [`project-id: ${projectId}`],
     `canonical-source: ${JSON.stringify(canonicalSource)}`,
     "mirrors: []",
+    // WHY (TRDD-RY9I7EKB): a rule number is never reused, but `add` used max(declared)+1, so deleting the highest rule
+    // handed its number out again. This record keeps the highest number ever declared. WHY inside the PRRD and not a sidecar
+    // file or git history: the PRRD may not be in git, and the record must land in the same locked write as the deletion.
+    "highest-rule-number: 0",
     "---",
     "",
     "# Project Requirements & Rules",
@@ -687,13 +983,46 @@ function initPrrdScope(scope, designDir, home, now = /* @__PURE__ */ new Date())
   }
   return { scopeDesignDir, prrdPath, steps, warnings };
 }
-var LOCAL_SCOPE_IGNORE_PATTERN, YAML_NON_STRING_SCALAR;
+async function upgradePrrd(prrdPath, opts) {
+  const source = PRRD_KIND.source;
+  if (source.mode !== "per-line") throw new Error("PRRD kind is not a per-line pillar");
+  const { declarationRe, idFromMatch } = source;
+  try {
+    await insertLines(
+      prrdPath,
+      (lines) => {
+        const withoutCr = (l) => l.endsWith("\r") ? l.slice(0, -1) : l;
+        const close = withoutCr(lines[0] ?? "") === "---" ? lines.findIndex((l, i) => i > 0 && withoutCr(l) === "---") : -1;
+        if (close < 0) {
+          throw new PrrdNoFrontmatterError(
+            `${prrdPath} has no YAML frontmatter, so there is no place for ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} \u2014 nothing was changed`
+          );
+        }
+        if (lines.slice(1, close).some((l) => withoutCr(l).startsWith(HIGHEST_RULE_NUMBER_KEY))) throw new RecordPresent();
+        let maxNumber = 0;
+        for (const l of lines) {
+          const m = declarationRe.exec(l);
+          if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split(".")[0]));
+        }
+        const eol = lines[close].endsWith("\r") ? "\r" : "";
+        return { index: close, lines: [`${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}${eol}`] };
+      },
+      opts
+    );
+  } catch (err) {
+    if (err instanceof RecordPresent) return "kept";
+    throw err;
+  }
+  return "upgraded";
+}
+var LOCAL_SCOPE_IGNORE_PATTERN, YAML_NON_STRING_SCALAR, PrrdNoFrontmatterError, RecordPresent, HIGHEST_RULE_NUMBER_KEY;
 var init_prrd_init = __esm({
   "src/lib/pillar/prrd-init.ts"() {
     init_kinds();
     init_freshness();
     init_user_design_root();
     init_trdd_vocabulary();
+    init_edit();
     LOCAL_SCOPE_IGNORE_PATTERN = ".claude/local/";
     YAML_NON_STRING_SCALAR = [
       /^(true|false|yes|no|on|off|y|n|null)$/i,
@@ -709,6 +1038,11 @@ var init_prrd_init = __esm({
       /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}$/
       // date (1.1 timestamp, js-yaml default schema)
     ];
+    PrrdNoFrontmatterError = class extends Error {
+    };
+    RecordPresent = class extends Error {
+    };
+    HIGHEST_RULE_NUMBER_KEY = "highest-rule-number:";
   }
 });
 
@@ -4723,298 +5057,6 @@ var init_store = __esm({
   }
 });
 
-// src/lib/json-io.ts
-import { readFile, writeFile, rename, mkdir, rm, open, readdir, unlink, stat } from "fs/promises";
-import { AsyncLocalStorage } from "async_hooks";
-import { join, basename, dirname } from "path";
-async function acquireLock(filePath, opts = {}) {
-  const staleMs = opts.staleMs ?? STALE_LOCK_MS;
-  const maxWaitMs = opts.maxWaitMs ?? LOCK_MAX_WAIT_MS;
-  const lockDir = `${filePath}.lock`;
-  await mkdir(dirname(filePath), { recursive: true });
-  const start = Date.now();
-  for (; ; ) {
-    try {
-      await mkdir(lockDir, { recursive: false });
-      return async () => {
-        try {
-          await rm(lockDir, { recursive: true, force: true });
-        } catch {
-        }
-      };
-    } catch (err) {
-      if (err?.code !== "EEXIST") throw err;
-      try {
-        const st = await stat(lockDir);
-        if (Date.now() - st.mtimeMs > staleMs) {
-          try {
-            await rm(lockDir, { recursive: true, force: true });
-          } catch {
-          }
-          continue;
-        }
-      } catch {
-        continue;
-      }
-      if (Date.now() - start > maxWaitMs) {
-        throw new Error(`settings gate: timed out after ${maxWaitMs}ms waiting for ${lockDir}`);
-      }
-      await new Promise((r) => setTimeout(r, LOCK_POLL_MS));
-    }
-  }
-}
-async function withJsonLock(filePath, fn, opts = {}) {
-  const held = heldLocks.getStore();
-  if (held?.has(filePath)) return fn();
-  const prev = inProcessQueue.get(filePath) ?? Promise.resolve();
-  let release;
-  const mine = new Promise((r) => {
-    release = r;
-  });
-  inProcessQueue.set(filePath, mine);
-  try {
-    await prev.catch(() => {
-    });
-    const unlock = await acquireLock(filePath, opts);
-    try {
-      const nextHeld = new Set(held ?? []);
-      nextHeld.add(filePath);
-      return await heldLocks.run(nextHeld, fn);
-    } finally {
-      await unlock();
-    }
-  } finally {
-    release();
-    if (inProcessQueue.get(filePath) === mine) inProcessQueue.delete(filePath);
-  }
-}
-var STALE_LOCK_MS, LOCK_MAX_WAIT_MS, LOCK_POLL_MS, inProcessQueue, heldLocks;
-var init_json_io = __esm({
-  "src/lib/json-io.ts"() {
-    STALE_LOCK_MS = 3e4;
-    LOCK_MAX_WAIT_MS = 2e4;
-    LOCK_POLL_MS = 50;
-    inProcessQueue = /* @__PURE__ */ new Map();
-    heldLocks = new AsyncLocalStorage();
-  }
-});
-
-// src/lib/pillar/edit.ts
-import cryptoSync from "crypto";
-import { readFile as readFile2, rename as rename2, unlink as unlink2, stat as stat2, open as open2 } from "fs/promises";
-import { basename as basename2, join as join2 } from "path";
-function documentLockKey(corpusRoot, kind, id) {
-  return join2(corpusRoot, `.${kind}-lock-${id}`);
-}
-function documentLockKeyFor(corpusRoot, kind, rec) {
-  const documentId = kind.source.mode === "per-document" ? kind.normalizeId(rec.id) : basename2(rec.filePath);
-  return documentLockKey(corpusRoot, kind.name, documentId);
-}
-function splitLines(text) {
-  const trailingNewline = text.endsWith("\n");
-  const body = trailingNewline ? text.slice(0, -1) : text;
-  return { lines: body.split("\n"), trailingNewline };
-}
-async function replaceAtLines(filePath, edits, opts = {}) {
-  const lockKey = opts.lockKey ?? filePath;
-  if (edits.length === 0) {
-    throw new Error("replaceAtLines: refusing an empty edit batch \u2014 a no-op write is a caller bug");
-  }
-  const seen = /* @__PURE__ */ new Set();
-  for (const e of edits) {
-    if (!Number.isInteger(e.line) || e.line < 1) {
-      throw new Error(`replaceAtLines: line must be a positive integer, got ${e.line}`);
-    }
-    if (e.expectBlank) {
-      if (e.expect !== "") {
-        throw new Error(
-          `replaceAtLines: edit at line ${e.line} carries BOTH an expected text and the blank comparand. A blank line has no content to match, so the two are mutually exclusive \u2014 name one, not both.`
-        );
-      }
-      if (e.replace !== "") {
-        throw new Error(
-          `replaceAtLines: the blank comparand at line ${e.line} only DELETES a line; it cannot replace it. A blank comparand with a replacement would write a line the caller never read. To REPLACE a line, read it and pass its text as --expect.`
-        );
-      }
-    } else if (e.expect === "") {
-      throw new Error(
-        `replaceAtLines: the expected text at line ${e.line} is empty. An empty X matches every line, so the staleness check could never block and the replacement would be blindly prepended to whatever that line now holds. Pass the text you actually read.`
-      );
-    }
-    if (seen.has(e.line)) {
-      throw new Error(
-        `replaceAtLines: two edits target line ${e.line}. Their combined result would depend on application order, which breaks determinism \u2014 issue them as separate, re-read batches.`
-      );
-    }
-    seen.add(e.line);
-  }
-  return withJsonLock(
-    lockKey,
-    async () => {
-      const original = await readFile2(filePath, "utf-8");
-      const { lines, trailingNewline } = splitLines(original);
-      const derived = opts.deriveEdits ? opts.deriveEdits({ lines, edits }) : [];
-      for (const d of derived) {
-        if (seen.has(d.line)) {
-          throw new Error(`replaceAtLines: a derived edit targets line ${d.line}, which the caller's batch already targets`);
-        }
-      }
-      const batch = derived.length === 0 ? edits : [...edits, ...derived];
-      for (const e of batch) {
-        const actual = lines[e.line - 1];
-        if (actual === void 0) {
-          throw new StaleDocumentError(filePath, e.line, e.expect, actual, e.expectBlank ? "blank" : "text");
-        }
-        if (e.expectBlank) {
-          if (actual.trim() !== "") {
-            throw new StaleDocumentError(filePath, e.line, e.expect, actual, "blank");
-          }
-          continue;
-        }
-        if (!actual.includes(e.expect)) {
-          throw new StaleDocumentError(filePath, e.line, e.expect, actual, "text");
-        }
-      }
-      const prevLines = [...lines];
-      const ordered = [...batch].sort((a, b) => a.line - b.line);
-      const byLine = /* @__PURE__ */ new Map();
-      for (const e of ordered) byLine.set(e.line, e);
-      const nextLines = [];
-      const alignedNext = [];
-      const diffParts = [];
-      for (let i = 0; i < prevLines.length; i++) {
-        const e = byLine.get(i + 1);
-        const before = prevLines[i];
-        if (!e) {
-          nextLines.push(before);
-          alignedNext.push(before);
-          continue;
-        }
-        if (e.expectBlank) {
-          diffParts.push(`@@ line ${e.line} @@
--${before}
-`);
-          alignedNext.push("");
-          continue;
-        }
-        const after = before.replace(e.expect, () => e.replace);
-        nextLines.push(after);
-        alignedNext.push(after);
-        diffParts.push(`@@ line ${e.line} @@
--${before}
-+${after}`);
-      }
-      if (opts.preWriteCheck) {
-        opts.preWriteCheck({
-          prevLines,
-          nextLines: alignedNext,
-          changedLines: ordered.map((e) => e.line)
-        });
-      }
-      const next = nextLines.length === 0 ? "" : nextLines.join("\n") + (trailingNewline ? "\n" : "");
-      if (next !== original) {
-        await atomicWrite(filePath, next);
-      }
-      return {
-        path: filePath,
-        linesChanged: ordered.map((e) => e.line),
-        diff: diffParts.join("\n")
-      };
-    },
-    opts
-  );
-}
-async function insertLines(filePath, plan, opts = {}) {
-  return withJsonLock(
-    opts.lockKey ?? filePath,
-    async () => {
-      const original = await readFile2(filePath, "utf-8");
-      const { lines, trailingNewline } = original === "" ? { lines: [], trailingNewline: true } : splitLines(original);
-      const { index, lines: inserted } = plan(lines);
-      if (!Number.isInteger(index) || index < 0 || index > lines.length || inserted.length === 0) {
-        throw new Error(`insertLines: invalid plan (index ${index}, ${inserted.length} line(s)) for ${filePath}`);
-      }
-      if (inserted.some((l) => /[\r\n]/.test(l))) throw new Error("insertLines: an inserted line may not contain a line break");
-      const nextLines = [...lines.slice(0, index), ...inserted, ...lines.slice(index)];
-      const prevAligned = [...lines.slice(0, index), ...inserted.map(() => ""), ...lines.slice(index)];
-      const changedLines = inserted.map((_, k) => index + k + 1);
-      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines, changedLines });
-      await atomicWrite(filePath, nextLines.join("\n") + (trailingNewline ? "\n" : ""));
-      return {
-        path: filePath,
-        linesChanged: changedLines,
-        diff: `@@ line ${index + 1} @@
-` + inserted.map((l) => `+${l}`).join("\n")
-      };
-    },
-    opts
-  );
-}
-async function atomicWrite(filePath, content) {
-  let mode = 420;
-  try {
-    mode = (await stat2(filePath)).mode & 4095;
-  } catch {
-  }
-  let tmp = "";
-  let fd = null;
-  let created = false;
-  try {
-    for (; ; ) {
-      tmp = `${filePath}.tmp-${cryptoSync.randomBytes(8).toString("hex")}`;
-      try {
-        fd = await open2(tmp, "wx", 384);
-        created = true;
-        break;
-      } catch (err) {
-        if (err.code !== "EEXIST") throw err;
-      }
-    }
-    await fd.writeFile(content, "utf-8");
-    await fd.chmod(mode);
-    await fd.close();
-    fd = null;
-    await rename2(tmp, filePath);
-  } catch (err) {
-    if (fd !== null) {
-      try {
-        await fd.close();
-      } catch {
-      }
-    }
-    if (created) {
-      try {
-        await unlink2(tmp);
-      } catch {
-      }
-    }
-    throw err;
-  }
-}
-var StaleDocumentError;
-var init_edit = __esm({
-  "src/lib/pillar/edit.ts"() {
-    init_json_io();
-    StaleDocumentError = class extends Error {
-      constructor(path9, line, expected, actual, comparand = "text") {
-        super(
-          `The content of the TRDD/PRRD/SPEC file changed since your command was enqueued. Please reread the file first.
-  file: ${path9}` + (comparand === "blank" ? `
-  line ${line} expected to be BLANK` : `
-  line ${line} expected to contain: ${JSON.stringify(expected)}`) + `
-  line ${line} actually reads:      ${actual === void 0 ? "<past end of file>" : JSON.stringify(actual)}`
-        );
-        this.path = path9;
-        this.line = line;
-        this.expected = expected;
-        this.actual = actual;
-        this.comparand = comparand;
-        this.name = "StaleDocumentError";
-      }
-    };
-  }
-});
-
 // src/lib/pillar/edit-guard.ts
 import fs5 from "fs";
 import path7 from "path";
@@ -5576,7 +5618,9 @@ async function runPillarCli(kind, argv) {
     const userAuthority = userSwitch[0];
     const noBumpSwitch = takeSwitch(userSwitch[1], "--no-bump");
     const noBump = noBumpSwitch[0];
-    const marked = noBumpSwitch[1];
+    const upgradeSwitch = takeSwitch(noBumpSwitch[1], "--upgrade");
+    const upgrade = upgradeSwitch[0];
+    const marked = upgradeSwitch[1];
     const markerAt = optionsEnd(marked);
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)];
     const cmd = positional[0] ?? "list";
@@ -5590,6 +5634,7 @@ async function runPillarCli(kind, argv) {
       throw new UsageError(`${present.join("/")} apply only to \`edit\` (got them on \`${cmd}\`)`);
     }
     if (noBump && cmd !== "set") throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd}\`)`);
+    if (upgrade && cmd !== "init") throw new UsageError(`--upgrade applies only to \`init\` (got it on \`${cmd}\`)`);
     if (metaArgs.length > 0 && cmd !== "add") throw new UsageError(`--meta applies only to \`add\` (got it on \`${cmd}\`)`);
     const typedMeta = [];
     try {
@@ -5651,6 +5696,24 @@ async function runPillarCli(kind, argv) {
       const res = initPrrdScope(scope, initDesignDir, home);
       for (const s of res.steps) console.log(`${s.action.padEnd(26)} ${s.path}`);
       for (const w of res.warnings) console.error(C.y(`${tool}: warning: ${w}`));
+      if (upgrade) {
+        const upgradeRoot = path8.dirname(res.prrdPath);
+        let outcome;
+        try {
+          outcome = await upgradePrrd(res.prrdPath, {
+            lockKey: documentLockKeyFor(upgradeRoot, kind, { id: "", filePath: res.prrdPath }),
+            preWriteCheck: fenceGated(res.prrdPath, pillarPreWriteCheck(kind, {
+              filePath: res.prrdPath,
+              corpusRecords: [...walkRecords(upgradeRoot, kind)],
+              userAuthority: false
+            }))
+          });
+        } catch (e) {
+          if (e instanceof PrrdNoFrontmatterError) return die(e.message, 2);
+          throw e;
+        }
+        console.log(`${outcome.padEnd(26)} ${res.prrdPath}`);
+      }
       console.log(
         C.g(`${tool}: ${scope} PRRD ready at ${res.prrdPath}`) + C.d(` \u2014 add a rule with \`${tool} add silver "<text>"${scope === "project" ? "" : ` --design-dir ${res.scopeDesignDir}`}\``)
       );
@@ -6121,7 +6184,7 @@ ${C.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
       It takes no value, follows THAT edit's --at-line, and needs --allow-empty-replace
       on the same edit.
 ${kind.name === "prrd" ? `
-  ${C.c(`${t} init [--scope project|local|user]`)}
+  ${C.c(`${t} init [--scope project|local|user] [--upgrade]`)}
       CREATE an empty PRRD where none exists \u2014 run it FIRST in a project with no
       PRRD.md or no design/ folder at all. Creates the scope's design/ tree
       (requirements, specs, proposals, tasks, archived) and requirements/PRRD.md with
@@ -6133,6 +6196,7 @@ ${kind.name === "prrd" ? `
       (refused when that parent is absent). Prints the project-id it derived from the
       folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
+      --upgrade adds highest-rule-number to an existing PRRD that lacks it.
   ${C.c(`${t} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
       CREATE a new rule \u2014 the only way to add one (edit changes ONE existing line and
       refuses a --expect/--replace carrying a line break). Number = max+1 over BOTH

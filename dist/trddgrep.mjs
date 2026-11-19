@@ -5206,7 +5206,7 @@ async function insertLines(filePath, plan, opts = {}) {
       if (!Number.isInteger(index) || index < 0 || index > lines.length || inserted.length === 0) {
         throw new Error(`insertLines: invalid plan (index ${index}, ${inserted.length} line(s)) for ${filePath}`);
       }
-      if (inserted.some((l) => /[\r\n]/.test(l))) throw new Error("insertLines: an inserted line may not contain a line break");
+      if (inserted.some((l) => /[\r\n]/.test(l.endsWith("\r") ? l.slice(0, -1) : l))) throw new Error("insertLines: an inserted line may not contain a line break");
       const nextLines = [...lines.slice(0, index), ...inserted, ...lines.slice(index)];
       const prevAligned = [...lines.slice(0, index), ...inserted.map(() => ""), ...lines.slice(index)];
       const changedLines = inserted.map((_, k) => index + k + 1);
@@ -9317,6 +9317,10 @@ function prrdSkeleton(project, canonicalSource, projectId, now = /* @__PURE__ */
     ...projectId === null ? [] : [`project-id: ${projectId}`],
     `canonical-source: ${JSON.stringify(canonicalSource)}`,
     "mirrors: []",
+    // WHY (TRDD-RY9I7EKB): a rule number is never reused, but `add` used max(declared)+1, so deleting the highest rule
+    // handed its number out again. This record keeps the highest number ever declared. WHY inside the PRRD and not a sidecar
+    // file or git history: the PRRD may not be in git, and the record must land in the same locked write as the deletion.
+    "highest-rule-number: 0",
     "---",
     "",
     "# Project Requirements & Rules",
@@ -9444,13 +9448,46 @@ function initPrrdScope(scope, designDir2, home, now = /* @__PURE__ */ new Date()
   }
   return { scopeDesignDir, prrdPath, steps, warnings };
 }
-var LOCAL_SCOPE_IGNORE_PATTERN, YAML_NON_STRING_SCALAR;
+async function upgradePrrd(prrdPath, opts) {
+  const source = PRRD_KIND.source;
+  if (source.mode !== "per-line") throw new Error("PRRD kind is not a per-line pillar");
+  const { declarationRe, idFromMatch } = source;
+  try {
+    await insertLines(
+      prrdPath,
+      (lines) => {
+        const withoutCr = (l) => l.endsWith("\r") ? l.slice(0, -1) : l;
+        const close = withoutCr(lines[0] ?? "") === "---" ? lines.findIndex((l, i) => i > 0 && withoutCr(l) === "---") : -1;
+        if (close < 0) {
+          throw new PrrdNoFrontmatterError(
+            `${prrdPath} has no YAML frontmatter, so there is no place for ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} \u2014 nothing was changed`
+          );
+        }
+        if (lines.slice(1, close).some((l) => withoutCr(l).startsWith(HIGHEST_RULE_NUMBER_KEY))) throw new RecordPresent();
+        let maxNumber = 0;
+        for (const l of lines) {
+          const m = declarationRe.exec(l);
+          if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split(".")[0]));
+        }
+        const eol = lines[close].endsWith("\r") ? "\r" : "";
+        return { index: close, lines: [`${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}${eol}`] };
+      },
+      opts
+    );
+  } catch (err) {
+    if (err instanceof RecordPresent) return "kept";
+    throw err;
+  }
+  return "upgraded";
+}
+var LOCAL_SCOPE_IGNORE_PATTERN, YAML_NON_STRING_SCALAR, PrrdNoFrontmatterError, RecordPresent, HIGHEST_RULE_NUMBER_KEY;
 var init_prrd_init = __esm({
   "src/lib/pillar/prrd-init.ts"() {
     init_kinds();
     init_freshness();
     init_user_design_root();
     init_trdd_vocabulary();
+    init_edit();
     LOCAL_SCOPE_IGNORE_PATTERN = ".claude/local/";
     YAML_NON_STRING_SCALAR = [
       /^(true|false|yes|no|on|off|y|n|null)$/i,
@@ -9466,6 +9503,11 @@ var init_prrd_init = __esm({
       /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}$/
       // date (1.1 timestamp, js-yaml default schema)
     ];
+    PrrdNoFrontmatterError = class extends Error {
+    };
+    RecordPresent = class extends Error {
+    };
+    HIGHEST_RULE_NUMBER_KEY = "highest-rule-number:";
   }
 });
 
@@ -9986,7 +10028,9 @@ async function runPillarCli(kind, argv2) {
     const userAuthority = userSwitch[0];
     const noBumpSwitch = takeSwitch(userSwitch[1], "--no-bump");
     const noBump = noBumpSwitch[0];
-    const marked = noBumpSwitch[1];
+    const upgradeSwitch = takeSwitch(noBumpSwitch[1], "--upgrade");
+    const upgrade = upgradeSwitch[0];
+    const marked = upgradeSwitch[1];
     const markerAt = optionsEnd(marked);
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)];
     const cmd2 = positional[0] ?? "list";
@@ -10000,6 +10044,7 @@ async function runPillarCli(kind, argv2) {
       throw new UsageError(`${present.join("/")} apply only to \`edit\` (got them on \`${cmd2}\`)`);
     }
     if (noBump && cmd2 !== "set") throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd2}\`)`);
+    if (upgrade && cmd2 !== "init") throw new UsageError(`--upgrade applies only to \`init\` (got it on \`${cmd2}\`)`);
     if (metaArgs.length > 0 && cmd2 !== "add") throw new UsageError(`--meta applies only to \`add\` (got it on \`${cmd2}\`)`);
     const typedMeta = [];
     try {
@@ -10061,6 +10106,24 @@ async function runPillarCli(kind, argv2) {
       const res = initPrrdScope(scope, initDesignDir, home);
       for (const s of res.steps) console.log(`${s.action.padEnd(26)} ${s.path}`);
       for (const w of res.warnings) console.error(C2.y(`${tool}: warning: ${w}`));
+      if (upgrade) {
+        const upgradeRoot = path17.dirname(res.prrdPath);
+        let outcome;
+        try {
+          outcome = await upgradePrrd(res.prrdPath, {
+            lockKey: documentLockKeyFor(upgradeRoot, kind, { id: "", filePath: res.prrdPath }),
+            preWriteCheck: fenceGated(res.prrdPath, pillarPreWriteCheck(kind, {
+              filePath: res.prrdPath,
+              corpusRecords: [...walkRecords(upgradeRoot, kind)],
+              userAuthority: false
+            }))
+          });
+        } catch (e) {
+          if (e instanceof PrrdNoFrontmatterError) return die(e.message, 2);
+          throw e;
+        }
+        console.log(`${outcome.padEnd(26)} ${res.prrdPath}`);
+      }
       console.log(
         C2.g(`${tool}: ${scope} PRRD ready at ${res.prrdPath}`) + C2.d(` \u2014 add a rule with \`${tool} add silver "<text>"${scope === "project" ? "" : ` --design-dir ${res.scopeDesignDir}`}\``)
       );
@@ -10531,7 +10594,7 @@ ${C2.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
       It takes no value, follows THAT edit's --at-line, and needs --allow-empty-replace
       on the same edit.
 ${kind.name === "prrd" ? `
-  ${C2.c(`${t} init [--scope project|local|user]`)}
+  ${C2.c(`${t} init [--scope project|local|user] [--upgrade]`)}
       CREATE an empty PRRD where none exists \u2014 run it FIRST in a project with no
       PRRD.md or no design/ folder at all. Creates the scope's design/ tree
       (requirements, specs, proposals, tasks, archived) and requirements/PRRD.md with
@@ -10543,6 +10606,7 @@ ${kind.name === "prrd" ? `
       (refused when that parent is absent). Prints the project-id it derived from the
       folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
+      --upgrade adds highest-rule-number to an existing PRRD that lacks it.
   ${C2.c(`${t} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
       CREATE a new rule \u2014 the only way to add one (edit changes ONE existing line and
       refuses a --expect/--replace carrying a line break). Number = max+1 over BOTH

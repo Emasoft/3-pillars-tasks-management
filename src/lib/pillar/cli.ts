@@ -44,7 +44,7 @@ import type { CorpusScope, PillarKind } from './kinds'
 import { corpusRootFor, DESIGN_DIRNAME, PRRD_DECLARATION_RE, PRRD_DOCUMENT_NAME, PRRD_META_SOURCE_KEY, PRRD_RULE_DASH, PRRD_TIER_HEADING } from './kinds'
 import { findDesignRoot, type DesignRootRule } from './design-root'
 import { userDesignRoot } from './user-design-root'
-import { initPrrdScope, isoLocalNow } from './prrd-init'
+import { initPrrdScope, isoLocalNow, PrrdNoFrontmatterError, upgradePrrd } from './prrd-init'
 import { formatMetaBlock, MetaSetError, metaViolations, newRuleMeta, parseMetaArg, ruleData, setMetaKey, splitMeta, type MetaEntry } from './prrd-meta'
 import { assertCorpusRoot, findRecord, recordsOf, walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isFenceRefusal, refuseLanguageFence } from '../gray-matter-nocache'
@@ -449,7 +449,11 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // into an id, a key or a value. After the end marker it stays a positional (takeSwitch stops at the marker).
     const noBumpSwitch = takeSwitch(userSwitch[1], '--no-bump')
     const noBump = noBumpSwitch[0]
-    const marked = noBumpSwitch[1]
+    // `--upgrade` is VALUELESS like `--no-bump` (TRDD-RY9I7EKB): stripped here so it can never be folded into a positional.
+    // After the end marker it stays a positional (takeSwitch stops at the marker).
+    const upgradeSwitch = takeSwitch(noBumpSwitch[1], '--upgrade')
+    const upgrade = upgradeSwitch[0]
+    const marked = upgradeSwitch[1]
     const markerAt = optionsEnd(marked)
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)]
     const cmd = positional[0] ?? 'list'
@@ -468,6 +472,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // WHY (TRDD-4JWNJQEE): `--no-bump` only means something to `set` (it keeps `updated` as it is). On any other verb it
     // would be swallowed and ignored, the CFNN5M55 class of bug above, so it is refused there and named.
     if (noBump && cmd !== 'set') throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd}\`)`)
+    // WHY refused, not ignored (the CFNN5M55 class of bug above): `--upgrade` only means something to `init` (TRDD-RY9I7EKB).
+    if (upgrade && cmd !== 'init') throw new UsageError(`--upgrade applies only to \`init\` (got it on \`${cmd}\`)`)
     // WHY refused, not ignored (the CFNN5M55 class of bug above): `--meta` was already swallowed by its flag taker, so on any
     // verb but `add` it would be dropped with an exit 0 and nothing written. WHY parsed here and not in the `add` case: a bad
     // entry must be refused (exit 2) before the corpus is looked up or read, so the file cannot be touched by an `add` that
@@ -577,6 +583,28 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       for (const s of res.steps) console.log(`${s.action.padEnd(26)} ${s.path}`)
       // stderr, not a step line: each warning is something that did NOT happen and the user must act on.
       for (const w of res.warnings) console.error(C.y(`${tool}: warning: ${w}`))
+      if (upgrade) {
+        // TRDD-RY9I7EKB: runs AFTER the normal init (which never overwrites), on the PRRD init just created or kept. The lock key and
+        // the pre-write check are the ones `add` passes to insertLines, so the upgrade write is gated like any other PRRD write; the
+        // corpus root is the folder holding the document, the same one `add` gets as `root`.
+        const upgradeRoot = path.dirname(res.prrdPath)
+        let outcome: 'upgraded' | 'kept'
+        try {
+          outcome = await upgradePrrd(res.prrdPath, {
+            lockKey: documentLockKeyFor(upgradeRoot, kind, { id: '', filePath: res.prrdPath }),
+            preWriteCheck: fenceGated(res.prrdPath, pillarPreWriteCheck(kind, {
+              filePath: res.prrdPath,
+              corpusRecords: [...walkRecords(upgradeRoot, kind)],
+              userAuthority: false,
+            })),
+          })
+        } catch (e) {
+          // WHY exit 2 and the file untouched: no frontmatter means nowhere to put the record; the throw precedes the write.
+          if (e instanceof PrrdNoFrontmatterError) return die(e.message, 2)
+          throw e
+        }
+        console.log(`${outcome.padEnd(26)} ${res.prrdPath}`)
+      }
       console.log(
         C.g(`${tool}: ${scope} PRRD ready at ${res.prrdPath}`) +
           C.d(` — add a rule with \`${tool} add silver "<text>"${scope === 'project' ? '' : ` --design-dir ${res.scopeDesignDir}`}\``),
@@ -1276,7 +1304,7 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
       It takes no value, follows THAT edit's --at-line, and needs --allow-empty-replace
       on the same edit.
 ${kind.name === 'prrd' ? `
-  ${C.c(`${t} init [--scope project|local|user]`)}
+  ${C.c(`${t} init [--scope project|local|user] [--upgrade]`)}
       CREATE an empty PRRD where none exists — run it FIRST in a project with no
       PRRD.md or no design/ folder at all. Creates the scope's design/ tree
       (requirements, specs, proposals, tasks, archived) and requirements/PRRD.md with
@@ -1288,6 +1316,7 @@ ${kind.name === 'prrd' ? `
       (refused when that parent is absent). Prints the project-id it derived from the
       folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
+      --upgrade adds highest-rule-number to an existing PRRD that lacks it.
   ${C.c(`${t} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
       CREATE a new rule — the only way to add one (edit changes ONE existing line and
       refuses a --expect/--replace carrying a line break). Number = max+1 over BOTH
