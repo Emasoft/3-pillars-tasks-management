@@ -1,10 +1,10 @@
 ---
 trdd-id: QWPRF6EA
 title: Decide the cross-corpus semantics
-column: todo
+column: dev
 status: tasked
 created: 2026-11-09T23:15:06+0100
-updated: 2026-11-09T23:16:17+0100
+updated: 2026-11-19T19:41:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -37,3 +37,13 @@ Template: T-SPIKE (plan rev 3, section 8)
 ## Approval log
 
 - 2026-11-09T23:15:06+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T19:35:56+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. dispatched by the main agent to fast-worker, haiku medium (steps 1-2)
+- 2026-11-19T19:35:57+0100 — column → plan by main-agent@3-pillars-tasks-management. dispatched by the main agent to fast-worker, haiku medium (steps 1-2)
+- 2026-11-19T19:35:57+0100 — column → dispatch by main-agent@3-pillars-tasks-management. dispatched by the main agent to fast-worker, haiku medium (steps 1-2)
+- 2026-11-19T19:35:58+0100 — column → dev by main-agent@3-pillars-tasks-management. dispatched by the main agent to fast-worker, haiku medium (steps 1-2)
+
+## Results (2026-11-19)
+
+steps 1-2 done by fast-worker: 119 cross-corpus ids (plan 22; 113 from 10 sibling checkouts of mods-expert-developer, 6 LOCAL in-tree vs slug-dir), 12 within-corpus ids (plan 8), 6 3P-CPY rules mapped (03, 06 no mapping: kanbangrep writes nothing); tables in reports/fast-worker/20261119_193924+0100-QWPRF6EA-steps1-2.md; step 3 (decision) is the main agent's
+correction to the line above: cross-corpus = 119 raw / 6 excluding the 10 sibling git worktrees of two mods-expert-developer repos (all 10 checked with git rev-parse --git-common-dir); a different corpus population than the plan's 22/8, not directly comparable; 3P-CPY: 4 mapped (01, 02, 04, 05, partly), 2 no mapping (03, 06: write rules; kanbangrep writes no card, only its derived store, plan rev 3 C16 line 175)
+second correction (supersedes the two lines above on counts): cross-corpus is 119 (every dir a corpus) / 94 (worktrees of one git repo grouped) / 6 (all 10 mods-expert-developer dirs dropped, a lower bound); which applies is the step-3 choice; within-corpus 12; 3P-CPY 4 mapped, 2 no mapping (03, 06)

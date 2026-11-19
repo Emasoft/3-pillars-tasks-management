@@ -1,10 +1,10 @@
 ---
 trdd-id: 3TNC3ENS
 title: prrdgrep add and set accept a stamp pair that lint reports clean though it cannot be true
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-19T13:29:09+0100
-updated: 2026-11-19T13:37:58+0100
+updated: 2026-11-19T19:50:45+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,8 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T13:29:09+0100
+blocked-by: [4JWNJQEE]
+pre-block-column: dev
 ---
 
 # prrdgrep add and set accept a stamp pair that lint reports clean though it cannot be true
@@ -28,7 +30,7 @@ Found by the spike TRDD-J6NRZ9NE on 2026-11-19 (scratch PRRD, this repo build di
 Make add and set refuse a block whose updated is earlier than its created. The lint checks are TRDD-3Q3V703P. Decide, and record here with the reason, what set writes on a rule with no block: created as well (the time of that write, which is not the time the rule was made), or no stamp at all.
 
 ## Acceptance
-- [ ] add and set refuse a block whose updated is earlier than its created (both parsed with their offsets).
+- [x] add and set refuse a block whose updated is earlier than its created (both parsed with their offsets).
 - (moved to TRDD-3Q3V703P): the lint checks.
 - [ ] set on a rule with no block follows the recorded decision, and lint is clean on what it writes.
 - [ ] One test per case, each failing on the code before the fix.
@@ -36,3 +38,9 @@ Make add and set refuse a block whose updated is earlier than its created. The l
 ## Approval log
 
 - 2026-11-19T13:29:09+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T15:49:02+0100 — column → dev by main-agent@3-pillars-tasks-management. fix dispatched
+- 2026-11-19T19:50:36+0100 — column → blocked by main-agent@3-pillars-tasks-management. box 1 met by 7dd9d41; the rest waits for USER question D1 on TRDD-4JWNJQEE
+
+## Results (2026-11-19)
+
+Main agent ~20:05 (the dispatched sonnet worker hung at 15:50 and was stopped at ~20:00; its measurement reports_dev/sonnet-worker/stamps/phase1-dist-prrdgrep.mjs.txt was read whole). Box 1 MET by 7dd9d41 (TRDD-7XT3GB1Y): add --meta updated:2019 with created:2025 and set updated earlier than created both exit 2, nothing written; tests tests/prrd-meta-block.test.mjs:180 and :733, tests/prrd-add-edit.test.mjs:543, which failed on the bundle before 7dd9d41 by that commit's record. Box 2 WAITS: what set writes on a rule with no block (today {key, updated:<now>} and no created, measured) is USER question D1 of TRDD-4JWNJQEE, and golden rule G34.1 says each rule carries created and updated; writing created at set time would record a creation that did not happen then. Box 3 is met for box 1's cases and waits with box 2 for the rest.
