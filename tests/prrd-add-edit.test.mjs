@@ -339,11 +339,42 @@ test('the hand-edited record 9 over S1.1 and S2.1: add makes S10.1 and the recor
   assert.match(read(), /^highest-rule-number: 10$/m)
 })
 
-test('add on a CRLF PRRD raises the record and keeps that line CRLF (the inserted rule line itself is outside this card)', () => {
+// TRDD-M2PKDYCN: every line `add` writes into a CRLF PRRD must end CRLF. The check is the WHOLE file: a bare LF is a `\n` not preceded by `\r`.
+const BARE_LF = /(?<!\r)\n/
+test('add on a CRLF PRRD raises the record and leaves no bare LF anywhere in the file', () => {
   put(THREE('highest-rule-number: 3\n').replace(/\n/g, '\r\n'))
   const r = prrd('add', 'silver', 'silver four')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.ok(read().includes('highest-rule-number: 4\r\n'))
+  const after = read()
+  assert.ok(after.includes('highest-rule-number: 4\r\n'))
+  assert.ok(after.includes('silver four'))
+  assert.ok(!BARE_LF.test(after), `bare LF at offset ${after.search(BARE_LF)}`)
+})
+
+test('add that creates a missing tier heading on a CRLF PRRD leaves no bare LF (heading and blank separators are inserted lines too)', () => {
+  put(`${FM}Intro prose, no tier headings.\n`.replace(/\n/g, '\r\n'))
+  const r = prrd('add', 'silver', 'silver one')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const after = read()
+  assert.ok(after.includes(SILVER_H))
+  assert.ok(!BARE_LF.test(after), `bare LF at offset ${after.search(BARE_LF)}`)
+})
+
+test('add on a CRLF PRRD with no final newline: the old last line gains its CRLF, the new last line carries none, no bare LF', () => {
+  put(THREE('').replace(/\n/g, '\r\n').replace(/\r\n$/, ''))
+  const r = prrd('add', 'silver', 'silver four')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const after = read()
+  assert.ok(!BARE_LF.test(after), `bare LF at offset ${after.search(BARE_LF)}`)
+  assert.ok(/silver three\r\n- \*\*S4\.1\*\*/.test(after), 'old last line must end CRLF before the new rule')
+  assert.ok(!after.endsWith('\n') && !after.endsWith('\r'), 'the file still has no final line ending')
+})
+
+test('add on an LF-only PRRD writes pure LF: no \\r anywhere', () => {
+  put(THREE('highest-rule-number: 3\n'))
+  const r = prrd('add', 'silver', 'silver four')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.ok(!read().includes('\r'))
 })
 
 // TRDD-1GCB15D1: the derived-edit branch of insertLines builds its own previous, next and changed views for the guard, and no CLI input can lower the
@@ -387,6 +418,26 @@ test('insertLines applies a derived edit in the same write, hands the guard inde
     preWriteCheck: () => { throw new Error('guard veto') },
   }), /guard veto/)
   assert.equal(fs.readFileSync(file, 'utf8'), seed)
+  // TRDD-M2PKDYCN: a CRLF document with no final newline, insertion at its end. The old last line gains its \r in BOTH views (the guard must see it
+  // unchanged), the inserted last line carries none, and a derived edit keeps working on the CRLF lines.
+  fs.writeFileSync(file, 'a\r\nrec 1\r\nb')
+  await insertLines(file, () => ({ index: 3, lines: ['x'] }), {
+    deriveEdits: () => [{ line: 2, expect: 'rec 1', replace: 'rec 2' }],
+    preWriteCheck: (v) => { seen = v },
+  })
+  assert.equal(fs.readFileSync(file, 'utf8'), 'a\r\nrec 2\r\nb\r\nx')
+  assert.deepEqual(seen, { prevLines: ['a\r', 'rec 1\r', 'b\r', ''], nextLines: ['a\r', 'rec 2\r', 'b\r', 'x'], changedLines: [2, 4] })
+  // TRDD-M2PKDYCN: the ending is the MAJORITY of the terminated lines; a tie, or no terminated line, is LF.
+  for (const [seedText, index, expected, why] of [
+    ['a\r\nb\n', 2, 'a\r\nb\nx\n', 'a tie counts as LF'],
+    ['a\r\nb\nc\n', 3, 'a\r\nb\nc\nx\n', 'a CRLF line 1 over an LF majority stays LF'],
+    ['a\nb\r\nc\r\n', 3, 'a\nb\r\nc\r\nx\r\n', 'an LF line 1 under a CRLF majority is CRLF'],
+    ['a', 1, 'a\nx', 'a single unterminated line has no vote, so LF'],
+  ]) {
+    fs.writeFileSync(file, seedText)
+    await insertLines(file, () => ({ index, lines: ['x'] }))
+    assert.equal(fs.readFileSync(file, 'utf8'), expected, why)
+  }
 })
 
 test('the pre-write guard refuses a write that lowers the record (3 -> 1) or removes its line, byte-identical; it reaches the frontmatter through edit --at-line, so this runs through the CLI', () => {

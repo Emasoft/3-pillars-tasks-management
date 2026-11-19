@@ -567,6 +567,18 @@ test('init --upgrade on a CRLF PRRD inserts highest-rule-number with a CRLF endi
   assert.equal(l.status, 0, out(l))
 })
 
+// TRDD-M2PKDYCN: the ending of an inserted line is ONE rule in insertLines (the majority ending of the document's terminated lines).
+// upgradePrrd used to copy the closing fence's ending; under the majority rule a mixed file keeps that outcome when its body is CRLF: an
+// LF line 1 over a CRLF body still gets a CRLF record line. Existing mixed lines are not repaired.
+test('init --upgrade on a mixed-ending PRRD (LF frontmatter, CRLF body and closing fence) inserts the record CRLF, the majority ending, and keeps every other byte', () => {
+  const crlfBody = OLD_BODY.replace(/\n/g, '\r\n')
+  assert.ok(!OLD_FRONT.includes('\r') && crlfBody.split('\r\n').length > OLD_FRONT.split('\n').length, 'the fixture must really be mixed: LF frontmatter lines, a CRLF majority body')
+  const file = oldPrrd(OLD_FRONT, crlfBody)
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 0, out(r))
+  assert.equal(fs.readFileSync(file, 'utf8'), `${OLD_FRONT}highest-rule-number: 7\r\n${crlfBody}`)
+})
+
 test('a second init --upgrade on a CRLF PRRD reports kept, not upgraded, and leaves it byte-identical', () => {
   const crlf = (s) => s.replace(/\n/g, '\r\n')
   const file = oldPrrd(crlf(OLD_FRONT), crlf(OLD_BODY))

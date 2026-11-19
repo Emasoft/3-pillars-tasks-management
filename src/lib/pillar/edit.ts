@@ -471,12 +471,27 @@ export async function insertLines(
       const original = await readFile(filePath, 'utf-8')
       // A zero-byte document has NO lines. splitLines would report one empty line, and inserting
       // before it would leave a stray blank line at the end of the new file.
-      const { lines, trailingNewline } =
+      const { lines: readLines, trailingNewline } =
         original === '' ? { lines: [] as string[], trailingNewline: true } : splitLines(original)
-      const { index, lines: inserted } = plan(lines)
-      if (!Number.isInteger(index) || index < 0 || index > lines.length || inserted.length === 0) {
-        throw new Error(`insertLines: invalid plan (index ${index}, ${inserted.length} line(s)) for ${filePath}`)
+      const { index, lines: planned } = plan(readLines)
+      if (!Number.isInteger(index) || index < 0 || index > readLines.length || planned.length === 0) {
+        throw new Error(`insertLines: invalid plan (index ${index}, ${planned.length} line(s)) for ${filePath}`)
       }
+      // TRDD-M2PKDYCN: a CRLF document splits on \n only, so each of its lines already ends in \r, and the planners (`add`, `upgradePrrd`) hand
+      // back plain lines. Joined with \n they landed as BARE LFs in a CRLF file. The fix is HERE, once, so every caller of the primitive keeps the
+      // document's own ending and no planner adds a \r of its own. Inserted lines take the ending of the MAJORITY of the document's terminated
+      // lines; a tie, or no terminated line at all, counts as LF. WHY a majority and not line 1: one odd line, such as an LF opening fence in a
+      // CRLF file, must not decide the ending of every inserted line. Existing mixed lines are NOT repaired. An inserted line that already ends
+      // in \r is never doubled, and in an LF document it is written as given. When the document has no final newline and the insertion is at its
+      // end, the OLD last line gains the \r that now terminates it and the NEW last line carries none, so the file still ends without a line
+      // ending. The old last line gains it in the previous view too (`lines` below feeds both views), so the guard sees an unchanged line, not an
+      // edit of an existing rule. The unterminated last line is left out of the vote: it has no ending to count.
+      const terminated = trailingNewline ? readLines : readLines.slice(0, -1)
+      const crlf = terminated.filter((l) => l.endsWith('\r')).length * 2 > terminated.length
+      const withCr = (l: string) => (l.endsWith('\r') ? l : `${l}\r`)
+      const unterminatedEnd = crlf && !trailingNewline && index === readLines.length
+      const lines = unterminatedEnd ? [...readLines.slice(0, -1), withCr(readLines[readLines.length - 1])] : readLines
+      const inserted = crlf ? planned.map((l, k) => (unterminatedEnd && k === planned.length - 1 ? l : withCr(l))) : planned
       // One element = one physical line, or the aligned views below would disagree with the file.
       // A single TRAILING \r is allowed (TRDD-RY9I7EKB): the document splits on \n only, so in a CRLF file every existing line already ends
       // in \r, and an inserted line must carry the same ending or the file ends up with mixed line endings. Any other \r or \n is still refused.

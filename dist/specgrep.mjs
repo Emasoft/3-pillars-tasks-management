@@ -736,11 +736,17 @@ async function insertLines(filePath, plan, opts = {}) {
     opts.lockKey ?? filePath,
     async () => {
       const original = await readFile2(filePath, "utf-8");
-      const { lines, trailingNewline } = original === "" ? { lines: [], trailingNewline: true } : splitLines(original);
-      const { index, lines: inserted } = plan(lines);
-      if (!Number.isInteger(index) || index < 0 || index > lines.length || inserted.length === 0) {
-        throw new Error(`insertLines: invalid plan (index ${index}, ${inserted.length} line(s)) for ${filePath}`);
+      const { lines: readLines, trailingNewline } = original === "" ? { lines: [], trailingNewline: true } : splitLines(original);
+      const { index, lines: planned } = plan(readLines);
+      if (!Number.isInteger(index) || index < 0 || index > readLines.length || planned.length === 0) {
+        throw new Error(`insertLines: invalid plan (index ${index}, ${planned.length} line(s)) for ${filePath}`);
       }
+      const terminated = trailingNewline ? readLines : readLines.slice(0, -1);
+      const crlf = terminated.filter((l) => l.endsWith("\r")).length * 2 > terminated.length;
+      const withCr = (l) => l.endsWith("\r") ? l : `${l}\r`;
+      const unterminatedEnd = crlf && !trailingNewline && index === readLines.length;
+      const lines = unterminatedEnd ? [...readLines.slice(0, -1), withCr(readLines[readLines.length - 1])] : readLines;
+      const inserted = crlf ? planned.map((l, k) => unterminatedEnd && k === planned.length - 1 ? l : withCr(l)) : planned;
       if (inserted.some((l) => /[\r\n]/.test(l.endsWith("\r") ? l.slice(0, -1) : l))) throw new Error("insertLines: an inserted line may not contain a line break");
       const derived = opts.deriveEdits ? opts.deriveEdits({ lines, edits: [] }) : [];
       const edited = [...lines];
@@ -1057,12 +1063,8 @@ async function upgradePrrd(prrdPath, opts) {
           const m = declarationRe.exec(l);
           if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split(".")[0]));
         }
-        if (close < 0) {
-          const eol2 = (lines[0] ?? "").endsWith("\r") ? "\r" : "";
-          return { index: 0, lines: [`---${eol2}`, `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}${eol2}`, `---${eol2}`] };
-        }
-        const eol = lines[close].endsWith("\r") ? "\r" : "";
-        return { index: close, lines: [`${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}${eol}`] };
+        if (close < 0) return { index: 0, lines: ["---", `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`, "---"] };
+        return { index: close, lines: [`${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`] };
       },
       opts
     );

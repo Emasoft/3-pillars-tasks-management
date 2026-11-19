@@ -379,14 +379,9 @@ export async function upgradePrrd(prrdPath: string, opts: ReplaceOpts): Promise<
           const m = declarationRe.exec(l)
           if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split('.')[0]))
         }
-        if (close < 0) {
-          // The new lines take the ending of the old line 1, so a CRLF file stays CRLF throughout and an LF or empty file stays LF.
-          const eol = (lines[0] ?? '').endsWith('\r') ? '\r' : ''
-          return { index: 0, lines: [`---${eol}`, `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}${eol}`, `---${eol}`] }
-        }
-        // The new line takes the ending of the closing fence, so a CRLF file stays CRLF throughout and an LF file stays LF.
-        const eol = lines[close].endsWith('\r') ? '\r' : ''
-        return { index: close, lines: [`${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}${eol}`] }
+        // WHY the plan adds no \r of its own: insertLines gives inserted lines the document's ending (TRDD-M2PKDYCN), one rule in one place.
+        if (close < 0) return { index: 0, lines: ['---', `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`, '---'] }
+        return { index: close, lines: [`${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`] }
       },
       opts,
     )
