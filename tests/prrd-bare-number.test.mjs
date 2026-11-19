@@ -18,7 +18,8 @@ let T, DD
 
 const GOLDEN_H = '## 🥇 GOLDEN — set by the USER (immutable to any agent)'
 const SILVER_H = '## 🥈 SILVER — revisable without USER approval'
-const FM = '---\nprrd-version: 0.1\nproject: probe\n---\n\n# Project Requirements & Rules\n\n'
+// TRDD-4ITW1FQL: a PRRD write refuses a document without prrd-version and updated:, so the fixture carries both.
+const FM = '---\nprrd-version: 0.1\nupdated: 2026-11-04T10:00:00+0100\nproject: probe\n---\n\n# Project Requirements & Rules\n\n'
 const CURRENT = '- **S58.2** — silver fifty-eight, current version'
 // Rule 58 is at version 2; its neighbours must not be picked by a lookup of 58.
 const ONE = `${FM}${SILVER_H}\n\n- **S57.1** — silver fifty-seven\n${CURRENT}\n- **S59.1** — silver fifty-nine\n`

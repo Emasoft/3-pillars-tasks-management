@@ -20,7 +20,9 @@ let T, DD
 
 const GOLDEN_H = '## 🥇 GOLDEN — set by the USER (immutable to any agent)'
 const SILVER_H = '## 🥈 SILVER — revisable without USER approval'
-const FM = '---\nprrd-version: 0.1\nproject: probe\n---\n\n# Project Requirements & Rules\n\n'
+// TRDD-4ITW1FQL: every write stamps the file-level prrd-version and updated:, and refuses a PRRD without them, so the fixture carries both.
+const FM_UPD = '2020-01-01T00:00:00+0100'
+const FM = `---\nprrd-version: 0.1\nupdated: ${FM_UPD}\nproject: probe\n---\n\n# Project Requirements & Rules\n\n`
 const FIX = {
   // SILVER runs to end of file and its LAST line is a declaration — the case the old anchor could not handle.
   toEof: `${FM}${GOLDEN_H}\n\n- **G1.1** — golden one\n\n---\n\n${SILVER_H}\n\n- **S2.1** — silver two\n- **S3.1** — silver three\n`,
@@ -44,6 +46,15 @@ const prrd = (...a) => run('prrdgrep', a)
 const PRRD = () => path.join(DD, 'requirements', 'PRRD.md')
 const read = () => fs.readFileSync(PRRD(), 'utf8')
 const put = (body) => fs.writeFileSync(PRRD(), body)
+// TRDD-4ITW1FQL: a successful write raises prrd-version and stamps the file-level updated: (pinned by the tests at the end of this file).
+// unbump checks that both moved and puts the fixture values back, so the tests below still assert every other byte exactly.
+function unbump(text) {
+  const v = /^prrd-version: ([^\r\n]*)/m.exec(text)
+  const u = /^updated: ([^\r\n]*)/m.exec(text)
+  assert.ok(v && v[1] !== '0.1', `prrd-version was not raised: ${v && v[1]}`)
+  assert.ok(u && u[1] !== FM_UPD, 'the file-level updated: was not stamped')
+  return text.replace(/^prrd-version: [^\r\n]*/m, 'prrd-version: 0.1').replace(/^updated: [^\r\n]*/m, `updated: ${FM_UPD}`)
+}
 function assertLintClean() {
   for (const verb of ['lint', 'validate']) {
     const r = prrd(verb)
@@ -58,7 +69,7 @@ function assertLintClean() {
 const STAMPED = /^(- \*\*[GS]\d+\.\d+\*\*.*) \{created:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}), updated:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4})\}$/gm
 function unstamp(text) {
   let stamped = 0
-  const plain = text.replace(STAMPED, (_, line, created, updated) => {
+  const plain = unbump(text).replace(STAMPED, (_, line, created, updated) => {
     stamped++
     assert.equal(created, updated, 'created and updated of a new rule must be equal')
     return line
@@ -112,11 +123,20 @@ test('add golden --user on ---terminated sections: number is max+1 over BOTH tie
   assertLintClean()
 })
 
-test('add silver on a ZERO-BYTE PRRD writes the SILVER heading and S1.1, lint and validate clean', () => {
+// TRDD-4ITW1FQL reversed this case: a zero-byte PRRD has no prrd-version or updated: line, so add refuses it (exit 2, byte-identical) and
+// names init --upgrade, which writes the frontmatter; after it the add lands S1.1 under a new SILVER heading.
+test('add silver on a ZERO-BYTE PRRD is refused with the init --upgrade hint; after init --upgrade it writes the SILVER heading and S1.1, lint and validate clean', () => {
   put(FIX.zero)
+  const no = prrd('add', 'silver', 'very first')
+  assert.equal(no.status, 2, no.stdout + no.stderr)
+  assert.match(no.stderr, /init --upgrade/)
+  assert.equal(read(), '')
+  const up = prrd('init', '--upgrade')
+  assert.equal(up.status, 0, up.stdout + up.stderr)
+  assert.match(read(), /^---\nprrd-version: 0\.2\nupdated: \S+\nhighest-rule-number: 0\n---\n$/)
   const r = prrd('add', 'silver', 'very first')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(unstamp(read()), `${SILVER_H}\n\n- **S1.1** — very first\n`)
+  assert.equal(unstamp(read()), `---\nprrd-version: 0.1\nupdated: ${FM_UPD}\nhighest-rule-number: 1\n---\n\n${SILVER_H}\n\n- **S1.1** — very first\n`)
   assertLintClean()
 })
 
@@ -195,7 +215,7 @@ test('positive control: a normal SILVER edit with a version bump writes, lint cl
   put(FIX.toEof)
   const r = prrd('edit', 'S3.1', '--expect', '- **S3.1** — silver three', '--replace', '- **S3.2** — silver three, revised')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), FIX.toEof.replace('- **S3.1** — silver three', '- **S3.2** — silver three, revised'))
+  assert.equal(unbump(read()), FIX.toEof.replace('- **S3.1** — silver three', '- **S3.2** — silver three, revised'))
   assertLintClean()
 })
 
@@ -208,7 +228,7 @@ test('edit of a GOLDEN rule needs --user: refused (2, unchanged) without, writte
   assert.equal(read(), FIX.toEof)
   const yes = prrd(...args, '--user')
   assert.equal(yes.status, 0, yes.stdout + yes.stderr)
-  assert.equal(read(), FIX.toEof.replace('- **G1.1** — golden one', '- **G1.2** — golden one, revised'))
+  assert.equal(unbump(read()), FIX.toEof.replace('- **G1.1** — golden one', '- **G1.2** — golden one, revised'))
 })
 
 for (const [dir, id, from, to] of [
@@ -223,7 +243,7 @@ for (const [dir, id, from, to] of [
     assert.equal(read(), FIX.toEof)
     const yes = prrd('edit', id, '--expect', from, '--replace', to, '--user')
     assert.equal(yes.status, 0, yes.stdout + yes.stderr)
-    assert.equal(read(), FIX.toEof.replace(from, to))
+    assert.equal(unbump(read()), FIX.toEof.replace(from, to))
   })
 }
 
@@ -237,7 +257,7 @@ test('specgrep keeps its multi-line --replace append (the newline refusal is PRR
 
 // TRDD-RY9I7EKB inc 2: `add` numbers by max(body, record)+1 and `edit` raises `highest-rule-number:` in the SAME write that removes a rule
 // declaration, so a deleted rule's number is never handed out again. Before: add used max(declared)+1 and the deletion left no trace.
-const FM_REC = (rec) => `---\nprrd-version: 0.1\nproject: probe\n${rec}---\n\n# Project Requirements & Rules\n\n`
+const FM_REC = (rec) => `---\nprrd-version: 0.1\nupdated: ${FM_UPD}\nproject: probe\n${rec}---\n\n# Project Requirements & Rules\n\n`
 const THREE = (rec) => `${FM_REC(rec)}${SILVER_H}\n\n- **S1.1** — silver one\n- **S2.1** — silver two\n- **S3.1** — silver three\n`
 const lineNoOf = (prefix) => read().split('\n').findIndex((l) => l.startsWith(prefix)) + 1
 // Deletes a rule the way the card did: the whole line as --expect, an empty --replace that must be allowed explicitly.
@@ -528,7 +548,7 @@ test('edit that raises the rule version stamps updated with the time of the writ
   put(STAMPED_DOC)
   const flip = prrd('edit', 'S1.1', '--expect', 'implemented:false', '--replace', 'implemented:true')
   assert.equal(flip.status, 0, flip.stdout + flip.stderr)
-  assert.equal(read(), STAMPED_DOC.replace('implemented:false', 'implemented:true'))
+  assert.equal(unbump(read()), STAMPED_DOC.replace('implemented:false', 'implemented:true'))
   put(STAMPED_DOC)
   const named = prrd('edit', 'S1.1', '--expect', '- **S1.1** — silver one {implemented:false, created:' + STAMP_OLD + ', updated:' + STAMP_OLD + '}',
     '--replace', '- **S1.2** — silver one, revised {implemented:false, created:' + STAMP_OLD + ', updated:2021-02-03T04:05:06+0100}')
@@ -572,7 +592,7 @@ test('edit that raises the version of a rule with NO metadata block writes no st
   put(FIX.silverOnly)
   const r = prrd('edit', 'S1.1', '--expect', '- **S1.1** — silver one', '--replace', '- **S1.2** — silver one, revised')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), FIX.silverOnly.replace('- **S1.1** — silver one', '- **S1.2** — silver one, revised'))
+  assert.equal(unbump(read()), FIX.silverOnly.replace('- **S1.1** — silver one', '- **S1.2** — silver one, revised'))
   assert.ok(!/ \{[^{}]*\}\r?$/.test(read().split('\n').find((l) => l.startsWith('- **S1.2**'))), read())
 })
 
@@ -582,6 +602,147 @@ test('edit that repairs a malformed block (a space in the value) is not refused 
   assert.match(lint.stdout + lint.stderr, /malformed metadata block "\{created:2020-01-01 00:00:00\}"/, 'the fixture block must be malformed before the edit')
   const r = prrd('edit', 'S1.1', '--expect', '- **S1.1** — silver one {created:2020-01-01 00:00:00}', '--replace', `- **S1.2** — silver one {created:${STAMP_OLD}, updated:${STAMP_OLD}}`)
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), `${FM}${SILVER_H}\n\n- **S1.2** — silver one {created:${STAMP_OLD}, updated:${STAMP_OLD}}\n`)
+  assert.equal(unbump(read()), `${FM}${SILVER_H}\n\n- **S1.2** — silver one {created:${STAMP_OLD}, updated:${STAMP_OLD}}\n`)
   assertLintClean()
+})
+
+// TRDD-4ITW1FQL: every prrdgrep write that changes a byte of PRRD.md raises the file-level prrd-version and stamps the file-level
+// updated: with the time of the write, in the same locked write. Major 0 with a golden rule after the write becomes 1.0; otherwise the
+// minor rises by one on the raw digits (0.9 -> 0.10, 1.41 -> 1.42). Before: no write moved either field, so a PRRD with 62 golden
+// rules still read prrd-version 0.1 and the updated of its init.
+const FILE_OLD = FM_UPD
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/
+const FMV = (v, rest = '') => `---\nprrd-version: ${v}\nupdated: ${FILE_OLD}\nproject: probe\n${rest}---\n\n# Project Requirements & Rules\n\n`
+const fileVersion = () => /^prrd-version: (.*)$/m.exec(read())?.[1]
+const fileUpdated = () => /^updated: (.*)$/m.exec(read())?.[1]
+const ruleUpdated = (id) => new RegExp(`^- \\*\\*${id.replace('.', '\\.')}\\*\\* .*[{ ]updated:([^,}]+)\\}$`, 'm').exec(read())?.[1]
+const stampedDocV = (v) => `${FMV(v)}${SILVER_H}\n\n${STAMPED_RULE}\n`
+
+test('init then a silver add: prrd-version 0.1 becomes 0.2', () => {
+  assert.equal(prrd('init').status, 0)
+  assert.equal(fileVersion(), '0.1')
+  const r = prrd('add', 'silver', 'first silver')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(fileVersion(), '0.2')
+  assertLintClean()
+})
+
+test('a golden add on a 0.x PRRD raises prrd-version to 1.0', () => {
+  put(`${FMV('0.4')}${SILVER_H}\n\n- **S1.1** — silver one\n`)
+  const r = prrd('add', 'golden', '--user', 'golden two')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(fileVersion(), '1.0')
+  assertLintClean()
+})
+
+test('an edit raises the minor on the raw digits: 1.41 -> 1.42, 0.9 -> 0.10, 1.10 -> 1.11 (never the float 1.1)', () => {
+  for (const [from, to] of [['1.41', '1.42'], ['0.9', '0.10'], ['1.10', '1.11']]) {
+    put(stampedDocV(from))
+    const r = prrd('edit', 'S1.1', '--expect', '- **S1.1** — silver one', '--replace', '- **S1.2** — silver one, revised')
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.equal(fileVersion(), to, `from ${from}`)
+    assert.match(fileUpdated(), ISO_RE)
+    assert.notEqual(fileUpdated(), FILE_OLD)
+  }
+})
+
+test('set, a letter flip and a rule removal each raise prrd-version and stamp updated', () => {
+  put(stampedDocV('0.3'))
+  const set = prrd('set', 'S1.1', 'implemented', 'true')
+  assert.equal(set.status, 0, set.stdout + set.stderr)
+  assert.equal(fileVersion(), '0.4')
+  assert.notEqual(fileUpdated(), FILE_OLD)
+  // The flip makes the rule golden, so major 0 becomes 1.0.
+  put(stampedDocV('0.4'))
+  const flip = prrd('edit', 'S1.1', '--user', '--expect', '- **S1.1**', '--replace', '- **G1.1**')
+  assert.equal(flip.status, 0, flip.stdout + flip.stderr)
+  assert.equal(fileVersion(), '1.0')
+  assert.notEqual(fileUpdated(), FILE_OLD)
+  put(`${FMV('1.2', 'highest-rule-number: 2\n')}${SILVER_H}\n\n- **S1.1** — silver one\n- **S2.1** — silver two\n`)
+  const del = deleteRule('S2.1')
+  assert.equal(del.status, 0, del.stdout + del.stderr)
+  assert.equal(fileVersion(), '1.3')
+  assert.notEqual(fileUpdated(), FILE_OLD)
+})
+
+test('the file-level updated equals the rule-level updated of the same write (add, set, version-raising edit)', () => {
+  put(stampedDocV('0.3'))
+  assert.equal(prrd('add', 'silver', 'silver two').status, 0)
+  assert.match(fileUpdated(), ISO_RE)
+  assert.equal(fileUpdated(), ruleUpdated('S2.1'))
+  put(stampedDocV('0.3'))
+  assert.equal(prrd('set', 'S1.1', 'implemented', 'true').status, 0)
+  assert.notEqual(ruleUpdated('S1.1'), STAMP_OLD)
+  assert.equal(fileUpdated(), ruleUpdated('S1.1'))
+  put(stampedDocV('0.3'))
+  assert.equal(prrd('edit', 'S1.1', '--expect', '- **S1.1** — silver one', '--replace', '- **S1.2** — silver one, revised').status, 0)
+  assert.notEqual(ruleUpdated('S1.2'), STAMP_OLD)
+  assert.equal(fileUpdated(), ruleUpdated('S1.2'))
+})
+
+test('a refused write and a no-op write bump nothing: the file stays byte-identical', () => {
+  const doc = stampedDocV('0.3')
+  put(doc)
+  const golden = prrd('add', 'golden', 'no user flag')
+  assert.equal(golden.status, 2, golden.stdout + golden.stderr)
+  assert.equal(read(), doc)
+  const stale = prrd('edit', 'S1.1', '--expect', 'text that is not there', '--replace', 'x')
+  assert.equal(stale.status, 2, stale.stdout + stale.stderr)
+  assert.equal(read(), doc)
+  const same = prrd('edit', 'S1.1', '--expect', 'silver one', '--replace', 'silver one')
+  assert.equal(same.status, 0, same.stdout + same.stderr)
+  assert.equal(read(), doc)
+  const setSame = prrd('set', 'S1.1', 'implemented', 'false')
+  assert.equal(setSame.status, 0, setSame.stdout + setSame.stderr)
+  assert.equal(read(), doc)
+})
+
+test('a caller edit of the prrd-version line keeps the caller value, and of the updated line keeps that value; the other field still moves', () => {
+  put(stampedDocV('0.3'))
+  const v = prrd('edit', 'S1.1', '--at-line', '2', '--expect', 'prrd-version: 0.3', '--replace', 'prrd-version: 0.7')
+  assert.equal(v.status, 0, v.stdout + v.stderr)
+  assert.equal(fileVersion(), '0.7')
+  assert.match(fileUpdated(), ISO_RE)
+  assert.notEqual(fileUpdated(), FILE_OLD)
+  put(stampedDocV('0.3'))
+  const u = prrd('edit', 'S1.1', '--at-line', '3', '--expect', `updated: ${FILE_OLD}`, '--replace', 'updated: 2021-05-05T05:05:05+0100')
+  assert.equal(u.status, 0, u.stdout + u.stderr)
+  assert.equal(fileUpdated(), '2021-05-05T05:05:05+0100')
+  assert.equal(fileVersion(), '0.4')
+})
+
+test('a PRRD with no prrd-version line, no updated line or a malformed version refuses add and edit with an init --upgrade hint, byte-identical', () => {
+  const body = `${SILVER_H}\n\n${STAMPED_RULE}\n`
+  const docs = {
+    'no updated': `---\nprrd-version: 0.1\nproject: probe\n---\n\n${body}`,
+    'no prrd-version': `---\nupdated: ${FILE_OLD}\nproject: probe\n---\n\n${body}`,
+    'malformed v1': `---\nprrd-version: v1\nupdated: ${FILE_OLD}\n---\n\n${body}`,
+    'malformed 1.2.3': `---\nprrd-version: 1.2.3\nupdated: ${FILE_OLD}\n---\n\n${body}`,
+    'no frontmatter': body,
+  }
+  for (const [name, doc] of Object.entries(docs)) {
+    put(doc)
+    const a = prrd('add', 'silver', 'new rule')
+    assert.equal(a.status, 2, `${name}: ${a.stdout}${a.stderr}`)
+    assert.match(a.stderr, /init --upgrade/, name)
+    assert.equal(read(), doc, name)
+    const e = prrd('edit', 'S1.1', '--expect', '- **S1.1** — silver one', '--replace', '- **S1.2** — silver one, revised')
+    assert.equal(e.status, 2, `${name}: ${e.stdout}${e.stderr}`)
+    assert.match(e.stderr, /init --upgrade/, name)
+    assert.equal(read(), doc, name)
+  }
+})
+
+test('quotes and a trailing CR are kept: "1.41" becomes "1.42" and a quoted updated stays quoted in a CRLF PRRD, no bare LF', () => {
+  const doc = `---\nprrd-version: "1.41"\nupdated: '${FILE_OLD}'\nproject: probe\n---\n\n# Project Requirements & Rules\n\n${SILVER_H}\n\n- **S1.1** — silver one\n`.replace(/\n/g, '\r\n')
+  put(doc)
+  const r = prrd('add', 'silver', 'silver two')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const text = read()
+  assert.ok(text.includes('\r\nprrd-version: "1.42"\r\n'), JSON.stringify(text.slice(0, 120)))
+  const u = /^updated: '([^']+)'\r$/m.exec(text)
+  assert.ok(u, JSON.stringify(text.slice(0, 120)))
+  assert.match(u[1], ISO_RE)
+  assert.notEqual(u[1], FILE_OLD)
+  assert.doesNotMatch(text, BARE_LF)
 })

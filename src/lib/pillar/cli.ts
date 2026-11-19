@@ -44,13 +44,13 @@ import type { CorpusScope, PillarKind } from './kinds'
 import { corpusRootFor, DESIGN_DIRNAME, PRRD_DECLARATION_RE, PRRD_DOCUMENT_NAME, PRRD_META_SOURCE_KEY, PRRD_RULE_DASH, PRRD_TIER_HEADING } from './kinds'
 import { findDesignRoot, type DesignRootRule } from './design-root'
 import { userDesignRoot } from './user-design-root'
-import { initPrrdScope, isoLocalNow, PrrdNoFrontmatterError, upgradePrrd } from './prrd-init'
+import { initPrrdScope, isoLocalNow, PRRD_UPDATED_KEY, PRRD_VERSION_KEY, PrrdNoFrontmatterError, upgradePrrd } from './prrd-init'
 import { formatMetaBlock, MetaSetError, metaViolations, newRuleMeta, parseMetaArg, ruleData, setMetaKey, splitMeta, type MetaEntry } from './prrd-meta'
 import { assertCorpusRoot, findRecord, recordsOf, walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isFenceRefusal, refuseLanguageFence } from '../gray-matter-nocache'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
 import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-guard'
-import { HIGHEST_RULE_NUMBER_KEY, NumberRecordError, readNumberRecord } from './prrd-number-record'
+import { frontmatterClose, HIGHEST_RULE_NUMBER_KEY, NumberRecordError, readNumberRecord } from './prrd-number-record'
 import { versionLine } from './plugin-version'
 import { makeStdioPipeSafe } from './stdio'
 
@@ -590,6 +590,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         // corpus root is the folder holding the document, the same one `add` gets as `root`.
         const upgradeRoot = path.dirname(res.prrdPath)
         let outcome: 'upgraded' | 'kept'
+        // TRDD-4ITW1FQL: upgrade is a PRRD write too, so it stamps prrd-version and updated: through the one shared function; handed in
+        // because prrd-init.ts cannot import cli.ts (cycle). One clock value for the write.
+        const upgradeIso = isoLocalNow()
         try {
           outcome = await upgradePrrd(res.prrdPath, {
             lockKey: documentLockKeyFor(upgradeRoot, kind, { id: '', filePath: res.prrdPath }),
@@ -598,7 +601,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
               corpusRecords: [...walkRecords(upgradeRoot, kind)],
               userAuthority: false,
             })),
-          })
+          }, (lines, inserted) => prrdFileStampEdits(kind, res.prrdPath, lines, [], upgradeIso, inserted))
         } catch (e) {
           // WHY exit 2 and the file untouched: no frontmatter means nowhere to put the record, and an unreadable record value is a broken file
           // that upgrade must not paper over; both throws precede the write.
@@ -744,10 +747,14 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         let newLineNo = 0
         // The number of the new rule, carried out of the plan to the deriveEdits hook below (the hook runs after the plan, in the same lock).
         let newNumber = 0
+        // The lines the plan inserts, carried to the deriveEdits hook like newNumber: they make the write real and may hold the golden rule.
+        let insertedLines: string[] = []
         // THE BLOCK of the new rule (D5): the typed entries, then `created` and `updated`. WHY the clock is read HERE, once, and
         // handed to `newRuleMeta`: the two dates of a new rule must be equal, and two reads can straddle a second. WHY outside the
         // planner: the planner runs inside the lock and the time of the call is the time of the rule, not of the lock wait.
-        const block = formatMetaBlock(newRuleMeta(typedMeta, isoLocalNow()))
+        // TRDD-4ITW1FQL pin 2: the SAME value stamps the file-level `updated:` of this write (deriveEdits below), so the two cannot differ.
+        const now = isoLocalNow()
+        const block = formatMetaBlock(newRuleMeta(typedMeta, now))
         // The entry the double-add guard keys on, when the caller gave one (P3). Without it the guard does not apply and the same
         // text can be added twice, as before.
         const sourceValue = typedMeta.find((e) => e.key === PRRD_META_SOURCE_KEY)?.value
@@ -807,6 +814,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
             const blankBefore = (at: number) => (at > 0 && lines[at - 1].trim() !== '' ? [''] : [])
             const place = (index: number, block: string[]) => {
               newLineNo = index + block.indexOf(newLine) + 1
+              insertedLines = block
               return { index, lines: block }
             }
             const findHeading = (re: RegExp) => lines.findIndex((_, i) => isTierHeading(lines, fenced, i, re))
@@ -845,7 +853,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
             // inserted rule and no peer can slip between them. A PRRD with no record line gets no edit and numbers by its body alone, as before.
             deriveEdits: ({ lines }) => {
               const rec = readNumberRecordOrBlock(lines)
-              return rec === null ? [] : recordRaiseEdits(lines, rec, newNumber)
+              // TRDD-4ITW1FQL: the file-level prrd-version and updated: ride this same write too (prrdFileStampEdits).
+              return [...(rec === null ? [] : recordRaiseEdits(lines, rec, newNumber)), ...prrdFileStampEdits(kind, docPath, lines, [], now, insertedLines)]
             },
             // TRDD-7UVVT1Q8 S2: add had NO fence check — it wrote a rule into a ---js PRRD and exited 0. Judged on
             // the lines read inside the lock, like the grammar gate it wraps.
@@ -897,11 +906,14 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         }
         if (isFenceRefusal(rec.parseError)) return die(rec.parseError as string, 2)
         let newLine: string
+        // TRDD-4ITW1FQL pin 2: ONE clock value per write, used for the rule-level updated below AND handed to runPillarEdit for the
+        // file-level updated: of the same write.
+        const iso = isoLocalNow()
         try {
           newLine = setMetaKey(rec.text, setKey, setValue)
           // D1: any change of the block moves `updated`, unless --no-bump or the key IS `updated` (the caller named its value).
           // `created` is never touched here (D4).
-          if (!noBump && setKey !== 'updated' && newLine !== rec.text) newLine = setMetaKey(newLine, 'updated', isoLocalNow())
+          if (!noBump && setKey !== 'updated' && newLine !== rec.text) newLine = setMetaKey(newLine, 'updated', iso)
         } catch (e) {
           if (e instanceof MetaSetError) throw new UsageError(e.message)
           throw e
@@ -913,7 +925,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         // `edit` refuses a line break in --expect/--replace, and the `\r` of a CRLF line is one. Cut it from both: the
         // compare is a substring match and the replace touches only the matched text, so the `\r` stays where it is.
         const withoutCr = (l: string) => (l.endsWith('\r') ? l.slice(0, -1) : l)
-        return await runPillarEdit(kind, root, rec.id, [{ expect: withoutCr(rec.text), replace: withoutCr(newLine) }], C, tool, { userAuthority })
+        return await runPillarEdit(kind, root, rec.id, [{ expect: withoutCr(rec.text), replace: withoutCr(newLine) }], C, tool, { userAuthority, iso })
       }
 
       case 'show': {
@@ -1008,7 +1020,9 @@ export async function runPillarEdit(
   // Optional, so a caller with nothing to add passes 6 arguments; `userAuthority` is read by PRRD only.
   // `deriveEdits` is passed by trddgrep (its `updated:` bump, TRDD-76GAIRQV); specgrep never passes it. A PRRD gets its own hook
   // (prrdRecordEdits) whatever the caller passes: the record rides the write of every PRRD edit, so no caller can skip it.
-  opts: { userAuthority?: boolean; deriveEdits?: ReplaceOpts['deriveEdits'] } = {},
+  // `iso` (TRDD-4ITW1FQL pin 2): the clock value `set` already stamped on the rule, so the file-level updated: equals it; absent, the hook reads
+  // the clock once per write.
+  opts: { userAuthority?: boolean; deriveEdits?: ReplaceOpts['deriveEdits']; iso?: string } = {},
 ): Promise<never> {
   if (!id) throw new UsageError(`edit needs an id — \`${tool} edit <id> --expect X --replace Y\``)
   if (rawEdits.length === 0) {
@@ -1106,7 +1120,7 @@ export async function runPillarEdit(
 
   const result = await replaceAtLines(rec.filePath, edits, {
     lockKey: documentLockKeyFor(root, kind, rec),
-    deriveEdits: kind.name === 'prrd' ? prrdRecordEdits(kind) : opts.deriveEdits,
+    deriveEdits: kind.name === 'prrd' ? prrdRecordEdits(kind, rec.filePath, opts.iso) : opts.deriveEdits,
     // TRDD-2R34M8FA — the grammar gate, judged inside the lock on the exact bytes
     // that would land (rule-id grammar, tier-wide number uniqueness, forward-only
     // versions, stable clause ids, status: legality). A refusal exits 2 as
@@ -1184,6 +1198,102 @@ function recordRaiseEdits(lines: readonly string[], record: NonNullable<ReturnTy
 }
 
 /**
+ * TRDD-4ITW1FQL — the file-level stamp of EVERY prrdgrep write that changes a byte of PRRD.md (add, edit, set, letter flip, removal,
+ * init --upgrade), as derived edits: the frontmatter `updated:` becomes `iso`, the time of the write, and `prrd-version:` rises. If the
+ * major is 0 and the file holds at least one golden rule after the write, the version becomes 1.0; otherwise the minor rises by 1 and the
+ * major is unchanged (0.9 -> 0.10, 1.41 -> 1.42), also after every golden rule is removed. Source: the normative text of
+ * rules/references/prrd-design-rules-full.md (init 0.1, first rule add 0.2, first golden add 1.0). The ONE function every PRRD write path
+ * calls (add and init --upgrade through insertLines, edit and set through prrdRecordEdits).
+ *
+ * WHY the tool and not the editor: no write moved either field before, so a PRRD with 62 golden rules still read 0.1 and the updated
+ * of its init; a stamp the write derives cannot be forgotten. WHY derived edits: they ride the same lock, compare-and-swap, pre-write
+ * gate and ONE atomic write as the change, so a refused write moves neither field. Same shape as trddgrep's updatedBumpEdits
+ * (lib/trdd-store.ts, TRDD-76GAIRQV).
+ * WHY integer arithmetic on the raw line: a YAML parser reads an unquoted 1.10 as the float 1.1. Only the value is replaced, so quotes
+ * and a trailing \r stay.
+ * WHY `inserted`: insertLines hands the hook no caller edit, so the lines an insertion adds are what makes its write real, and a golden
+ * add's own rule is what makes the file golden after the write.
+ * WHY the caller wins on its own line (pin 4): an edit that targets the line, or rewrites a frontmatter line into one, has chosen that
+ * field's value, so that field is neither parsed, refused nor bumped, and a malformed version stays repairable by `edit`.
+ * WHY a missing or malformed line refuses instead of being fixed here: inserting a line would shift the line numbers the caller read,
+ * and a guessed version is a wrong one; `init --upgrade` adds the missing lines. The language-fence refusal is checked first, so a
+ * ---js file is refused as such and never sent to init --upgrade.
+ * WHY every line counts for "golden": the same grammar loop `add` numbers by and the pre-write gate counts, fenced lines included.
+ */
+export function prrdFileStampEdits(
+  kind: PillarKind,
+  filePath: string,
+  lines: readonly string[],
+  edits: readonly LineEdit[],
+  iso: string,
+  inserted: readonly string[] = [],
+): LineEdit[] {
+  if (kind.source.mode !== 'per-line') throw new Error('PRRD kind is not a per-line pillar')
+  const { declarationRe, idFromMatch } = kind.source
+  const noCr = (l: string) => (l.endsWith('\r') ? l.slice(0, -1) : l)
+  // The text of a caller-edited line after the write, computed exactly as replaceAtLines does; null for a deleted or past-the-end line.
+  const afterOf = (e: LineEdit): string | null => {
+    const before = lines[e.line - 1]
+    return before === undefined || e.expectBlank ? null : before.replace(e.expect, () => e.replace)
+  }
+  // A stale edit (past the end) changes nothing here; PASS 1 of replaceAtLines refuses it anyway.
+  const changes = inserted.length > 0 || edits.some((e) => lines[e.line - 1] !== undefined && (e.expectBlank || afterOf(e) !== lines[e.line - 1]))
+  if (!changes) return []
+  const close = frontmatterClose(lines)
+  const indexOfKey = (key: string) => {
+    for (let i = 1; i < close; i++) if (noCr(lines[i]).startsWith(key)) return i
+    return -1
+  }
+  const callerOwns = (key: string, index: number) =>
+    edits.some((e) => e.line - 1 === index || (e.line - 1 > 0 && e.line - 1 < close && noCr(afterOf(e) ?? '').startsWith(key)))
+  const refusal = (what: string): GuardedEditError => {
+    try {
+      refuseLanguageFence(lines[0] ?? '', filePath)
+    } catch (err) {
+      return new GuardedEditError((err as Error).message)
+    }
+    return new GuardedEditError(
+      `${what} — every prrdgrep write raises prrd-version and stamps updated: in the PRRD frontmatter. Run \`prrdgrep init --upgrade\` ` +
+        'to add a missing line; fix a malformed one with `prrdgrep edit <id> --at-line N` (an edit of that line keeps your value). Nothing was changed.',
+    )
+  }
+  const stamps: LineEdit[] = []
+
+  const versionAt = indexOfKey(PRRD_VERSION_KEY)
+  if (!callerOwns(PRRD_VERSION_KEY, versionAt)) {
+    if (versionAt < 0) throw refusal(`the PRRD has no ${PRRD_VERSION_KEY} line in its frontmatter`)
+    const line = noCr(lines[versionAt])
+    const m = /^prrd-version:( *)(["']?)(\d+)\.(\d+)\2( *)$/.exec(line)
+    if (!m) throw refusal(`line ${versionAt + 1} of the PRRD reads ${JSON.stringify(line)}: ${PRRD_VERSION_KEY} must be <digits>.<digits>, quotes allowed`)
+    const [, space, quote, major, minor, trail] = m
+    // Golden after the write: the lines as they will read (edited, deleted ones gone) plus the inserted ones.
+    const after = lines.flatMap((l, i) => {
+      const e = edits.find((x) => x.line === i + 1)
+      if (!e) return [l]
+      const a = afterOf(e)
+      return a === null ? [] : [a]
+    })
+    const golden = [...after, ...inserted].some((l) => {
+      const d = declarationRe.exec(l)
+      return d !== null && idFromMatch(d).startsWith('G')
+    })
+    const next = BigInt(major) === 0n && golden ? '1.0' : `${major}.${BigInt(minor) + 1n}`
+    stamps.push({ line: versionAt + 1, expect: line, replace: `${PRRD_VERSION_KEY}${space}${quote}${next}${quote}${trail}` })
+  }
+
+  const updatedAt = indexOfKey(PRRD_UPDATED_KEY)
+  if (!callerOwns(PRRD_UPDATED_KEY, updatedAt)) {
+    if (updatedAt < 0) throw refusal(`the PRRD has no ${PRRD_UPDATED_KEY} line in its frontmatter`)
+    const line = noCr(lines[updatedAt])
+    // Always matches: the value is whatever sits after the key, its quotes kept.
+    const m = /^updated:( *)(["']?)(.*?)\2( *)$/.exec(line) as RegExpExecArray
+    const next = `${PRRD_UPDATED_KEY}${m[1] || ' '}${m[2]}${iso}${m[2]}${m[4]}`
+    if (next !== line) stamps.push({ line: updatedAt + 1, expect: line, replace: next })
+  }
+  return stamps
+}
+
+/**
  * The `deriveEdits` hook of `prrdgrep edit` (TRDD-RY9I7EKB): when an edit REMOVES a rule declaration, the same write raises
  * `highest-rule-number:` to the highest number the file declares, so the removed number is never handed out again by `add`.
  *
@@ -1195,7 +1305,7 @@ function recordRaiseEdits(lines: readonly string[], record: NonNullable<ReturnTy
  * removal: with nowhere to keep the number, the deletion would silently make it reusable; `init --upgrade` creates the record.
  * WHY the highest number counts EVERY line, fenced included: the shape of the `add` loop and of the gate's number-uniqueness check.
  */
-function prrdRecordEdits(kind: PillarKind): NonNullable<ReplaceOpts['deriveEdits']> {
+function prrdRecordEdits(kind: PillarKind, filePath: string, fixedIso?: string): NonNullable<ReplaceOpts['deriveEdits']> {
   if (kind.source.mode !== 'per-line') throw new Error('PRRD kind is not a per-line pillar')
   const { declarationRe, idFromMatch } = kind.source
   const recordEdits: NonNullable<ReplaceOpts['deriveEdits']> = ({ lines, edits }) => {
@@ -1227,12 +1337,17 @@ function prrdRecordEdits(kind: PillarKind): NonNullable<ReplaceOpts['deriveEdits
     }
     return recordRaiseEdits(lines, record, Math.max(record.value, bodyMax))
   }
-  return (ctx) => [...recordEdits(ctx), ...updatedStampEdits(kind, ctx.lines, ctx.edits)]
+  return (ctx) => {
+    // TRDD-4ITW1FQL pin 2: ONE clock value per write, read once here (or handed in by `set`), so the rule-level updated a version raise
+    // stamps and the file-level updated: of the same write are equal; two reads could straddle a second.
+    const iso = fixedIso ?? isoLocalNow()
+    return [...recordEdits(ctx), ...updatedStampEdits(kind, ctx.lines, ctx.edits, iso), ...prrdFileStampEdits(kind, filePath, ctx.lines, ctx.edits, iso)]
+  }
 }
 
 /**
  * The folded edits that stamp `updated` on every rule an `edit` raises the version of (TRDD-IU6HDHQY): the version rose and the caller
- * left that rule's `updated` value as it was, so the same write sets it to the time of the write (`isoLocalNow`, the clock `set` and `add`
+ * left that rule's `updated` value as it was, so the same write sets it to the time of the write (`iso`, read once per write by the caller, TRDD-4ITW1FQL; the clock `set` and `add`
  * read). `created` is untouched here, and the gate (stampViolations) refuses a caller that changes it.
  *
  * WHY a hook and not a refusal of "bump updated yourself": a caller cannot know the time of the write, and a refusal would make every
@@ -1243,7 +1358,7 @@ function prrdRecordEdits(kind: PillarKind): NonNullable<ReplaceOpts['deriveEdits
  * a rule with no block or no `updated` has no stamp to move (stamping the missing ones is TRDD-3TNC3ENS's, not this edit's).
  * WHY the number must be the same: a promote or demote keeps number and version, and a different number is refused by the gate anyway.
  */
-function updatedStampEdits(kind: PillarKind, lines: readonly string[], edits: readonly LineEdit[]): LineEdit[] {
+function updatedStampEdits(kind: PillarKind, lines: readonly string[], edits: readonly LineEdit[], iso: string): LineEdit[] {
   if (kind.source.mode !== 'per-line') throw new Error('PRRD kind is not a per-line pillar')
   const { declarationRe, idFromMatch } = kind.source
   const partsOf = (m: RegExpExecArray) => idFromMatch(m).slice(1).split('.').map(Number)
@@ -1262,7 +1377,7 @@ function updatedStampEdits(kind: PillarKind, lines: readonly string[], edits: re
     const wasUpdated = splitMeta(before)?.entries.find((m) => m.key === 'updated')
     const nowUpdated = splitMeta(after)?.entries.find((m) => m.key === 'updated')
     if (!wasUpdated || !nowUpdated || nowUpdated.value !== wasUpdated.value) continue
-    stamps.push({ line: e.line, expect: after, replace: setMetaKey(after, 'updated', isoLocalNow()), fold: true })
+    stamps.push({ line: e.line, expect: after, replace: setMetaKey(after, 'updated', iso), fold: true })
   }
   return stamps
 }
@@ -1448,7 +1563,7 @@ ${kind.name === 'prrd' ? `
       (refused when that parent is absent). Prints the project-id it derived from the
       folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
-      --upgrade adds highest-rule-number to an existing PRRD that lacks it; a record line whose
+      --upgrade adds highest-rule-number, prrd-version and updated: to an existing PRRD that lacks them; a record line whose
       value is not a non-negative integer is refused with exit 2 and the file is untouched.
   ${C.c(`${t} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
       CREATE a new rule — the only way to add one (edit changes ONE existing line and

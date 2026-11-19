@@ -515,12 +515,20 @@ function oldPrrd(front = OLD_FRONT, body = OLD_BODY) {
   return file
 }
 
+// TRDD-4ITW1FQL: the upgrade write stamps the file-level lines like every PRRD write. OLD_BODY declares G4.1, so prrd-version 0.1 becomes 1.0,
+// and updated: takes the time of the write; unbumpOld checks that it moved and puts the fixture value back, so every other byte is compared.
+const OLD_FRONT_V1 = OLD_FRONT.replace('prrd-version: 0.1', 'prrd-version: 1.0')
+function unbumpOld(text) {
+  const u = /^updated: ([^\r\n]*)/m.exec(text)
+  assert.ok(u && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/.test(u[1]) && u[1] !== '2026-11-01T10:00:00+0100', `updated: was not stamped: ${u && u[1]}`)
+  return text.replace(/^updated: [^\r\n]*/m, 'updated: 2026-11-01T10:00:00+0100')
+}
 test('init --upgrade inserts highest-rule-number: 7 as the last frontmatter line of a PRRD declaring S1.1, G4.1 and S7.1', () => {
   const file = oldPrrd()
   const r = prrd(['init', '--upgrade'])
   assert.equal(r.status, 0, out(r))
   assert.match(r.stdout, /upgraded\s+\S+PRRD\.md/)
-  assert.equal(fs.readFileSync(file, 'utf8'), `${OLD_FRONT}highest-rule-number: 7\n${OLD_BODY}`)
+  assert.equal(unbumpOld(fs.readFileSync(file, 'utf8')), `${OLD_FRONT_V1}highest-rule-number: 7\n${OLD_BODY}`)
   const l = prrd(['--design-dir', path.join(PROJ, 'design'), 'lint'])
   assert.equal(l.status, 0, out(l))
 })
@@ -537,7 +545,7 @@ test('a second init --upgrade exits 0, reports kept and leaves the PRRD byte-ide
   assert.equal(fs.readFileSync(file, 'utf8'), once)
 })
 
-test('init --upgrade on a PRRD with NO frontmatter inserts `---`, the record and `---` at the top, keeps the rest byte-exact, lint clean', () => {
+test('init --upgrade on a PRRD with NO frontmatter inserts `---`, prrd-version, updated:, the record and `---` at the top, keeps the rest byte-exact, lint clean', () => {
   // WHY (coordinator ruling after increment 1): `edit` refuses a rule removal without the record and points at init --upgrade, so upgrade
   // must work on a PRRD that has no frontmatter, or that PRRD could never delete a rule.
   const body = `# Project Requirements & Rules\n\n${SILVER_H}\n\n- **S1.1** — first silver\n`
@@ -545,7 +553,10 @@ test('init --upgrade on a PRRD with NO frontmatter inserts `---`, the record and
   const r = prrd(['init', '--upgrade'])
   assert.equal(r.status, 0, out(r))
   assert.match(r.stdout, /upgraded\s+\S+PRRD\.md/)
-  assert.equal(fs.readFileSync(file, 'utf8'), `---\nhighest-rule-number: 1\n---\n${body}`)
+  // TRDD-4ITW1FQL: a silver-only body, so the seeded 0.1 becomes 0.2.
+  const text = fs.readFileSync(file, 'utf8')
+  assert.match(text, /^---\nprrd-version: 0\.2\nupdated: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}\nhighest-rule-number: 1\n---\n/)
+  assert.ok(text.endsWith(`\nhighest-rule-number: 1\n---\n${body}`), text)
   const l = prrd(['--design-dir', path.join(PROJ, 'design'), 'lint'])
   assert.equal(l.status, 0, out(l))
 })
@@ -562,7 +573,7 @@ test('init --upgrade on a CRLF PRRD inserts highest-rule-number with a CRLF endi
   const r = prrd(['init', '--upgrade'])
   assert.equal(r.status, 0, out(r))
   assert.match(r.stdout, /upgraded\s+\S+PRRD\.md/)
-  assert.equal(fs.readFileSync(file, 'utf8'), `${crlf(OLD_FRONT)}highest-rule-number: 7\r\n${crlf(OLD_BODY)}`)
+  assert.equal(unbumpOld(fs.readFileSync(file, 'utf8')), `${crlf(OLD_FRONT_V1)}highest-rule-number: 7\r\n${crlf(OLD_BODY)}`)
   const l = prrd(['--design-dir', path.join(PROJ, 'design'), 'lint'])
   assert.equal(l.status, 0, out(l))
 })
@@ -576,7 +587,7 @@ test('init --upgrade on a mixed-ending PRRD (LF frontmatter, CRLF body and closi
   const file = oldPrrd(OLD_FRONT, crlfBody)
   const r = prrd(['init', '--upgrade'])
   assert.equal(r.status, 0, out(r))
-  assert.equal(fs.readFileSync(file, 'utf8'), `${OLD_FRONT}highest-rule-number: 7\r\n${crlfBody}`)
+  assert.equal(unbumpOld(fs.readFileSync(file, 'utf8')), `${OLD_FRONT_V1}highest-rule-number: 7\r\n${crlfBody}`)
 })
 
 test('a second init --upgrade on a CRLF PRRD reports kept, not upgraded, and leaves it byte-identical', () => {
@@ -608,6 +619,31 @@ test('init --upgrade on a PRRD whose highest-rule-number reads abc exits 2, name
   assert.match(r.stderr, new RegExp(`line ${OLD_FRONT.split("\n").length} of the PRRD reads "highest-rule-number: abc"`), out(r))
   assert.doesNotMatch(r.stdout, /upgraded/, out(r))
   assert.equal(fs.readFileSync(file, 'utf8'), before)
+})
+
+// TRDD-4ITW1FQL: `init --upgrade` adds each missing file-level line, prrd-version right after the opening fence and updated right after
+// prrd-version, the version taking the value the scheme gives a 0.1 PRRD for that write (1.0 when a golden rule is declared, else 0.2).
+// Every other write refuses a PRRD without them and names this verb.
+const ISO_RE_SRC = '\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{4}'
+const SILVER_BODY = `---\n\n# Project Requirements & Rules\n\n${SILVER_H}\n\n- **S1.1** — first silver\n`
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+test('init --upgrade adds a missing prrd-version after the opening fence and updated after it: 1.0 with a golden rule, 0.2 without', () => {
+  for (const [body, version] of [[OLD_BODY, '1.0'], [SILVER_BODY, '0.2']]) {
+    const file = oldPrrd('---\nproject: "proj"\nhighest-rule-number: 7\n', body)
+    const r = prrd(['init', '--upgrade'])
+    assert.equal(r.status, 0, out(r))
+    assert.match(r.stdout, /upgraded\s+\S+PRRD\.md/)
+    assert.match(fs.readFileSync(file, 'utf8'), new RegExp(`^---\\nprrd-version: ${esc(version)}\\nupdated: ${ISO_RE_SRC}\\nproject: "proj"\\nhighest-rule-number: 7\\n${esc(body)}$`))
+    const l = prrd(['--design-dir', path.join(PROJ, 'design'), 'lint'])
+    assert.equal(l.status, 0, out(l))
+  }
+})
+
+test('init --upgrade adds a missing updated right after an existing prrd-version and raises that version in the same write', () => {
+  const file = oldPrrd('---\nprrd-version: 0.3\nproject: "proj"\nhighest-rule-number: 7\n', SILVER_BODY)
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 0, out(r))
+  assert.match(fs.readFileSync(file, 'utf8'), new RegExp(`^---\\nprrd-version: 0\\.4\\nupdated: ${ISO_RE_SRC}\\nproject: "proj"\\nhighest-rule-number: 7\\n${esc(SILVER_BODY)}$`))
 })
 
 // WHY a direct test: insertLines accepts ONE trailing \r (CRLF documents, TRDD-RY9I7EKB) and must still refuse an interior \r or any \n.

@@ -37,7 +37,7 @@ If `design/requirements/` (or `design/` itself) does not exist, run
 
 ```markdown
 ---
-prrd-version: 1.42                        # bumped on EVERY edit; no prrdgrep write bumps it or updated today (TRDD-4ITW1FQL)
+prrd-version: 1.42                        # bumped on EVERY edit
 updated: 2026-06-02T11:53:00+0200         # ISO 8601 + local TZ
 project: my-project-name
 canonical-source: design/requirements/PRRD.md
@@ -352,7 +352,7 @@ nobody reads the rules without seeing the index:
 
 | Path | Role | Update strategy |
 |---|---|---|
-| `design/requirements/PRRD.md` | **CANONICAL** | Edit first. Bump `prrd-version:`. Update `updated:`. No `prrdgrep` write bumps either today (TRDD-4ITW1FQL). |
+| `design/requirements/PRRD.md` | **CANONICAL** | Edit first, through `prrdgrep`: every `prrdgrep` write bumps `prrd-version:` and `updated:`. |
 | `<plugin>/skills/<skill>/references/PRRD-MIRROR.md` | Bundled mirror in plugin docs | Sync on every PRRD edit + plugin republish |
 | `<external-repo>/docs/our-rules.md` | Copy in a downstream tool's docs | Sync on every PRRD edit + external-repo PR |
 ```
@@ -379,8 +379,19 @@ section is valid. If the installed prrdgrep has no `init` verb yet
 missing PRRD never blocks work, and never wait for the USER to supply
 requirements first.
 
-The initial PRRD starts with prrd-version `0.1` (no rules yet). First
-rule add bumps to `0.2`; first golden-rule add bumps to `1.0`.
+The initial PRRD starts with prrd-version `0.1` (no rules yet). Every
+`prrdgrep` write that changes a byte of PRRD.md (add, edit, set, letter
+flip, removal, `init --upgrade`) sets `updated:` to the time of the write
+and raises `prrd-version`, in the same write: if the major is `0` and the
+file holds at least one golden rule after the write, the version becomes
+`1.0`; otherwise the minor rises by 1 and the major is unchanged (`0.9` to
+`0.10`, `1.41` to `1.42`), also after every golden rule is removed. So the
+first rule add bumps to `0.2` and the first golden-rule add bumps to `1.0`.
+A refused write, or one that changes no byte, bumps nothing; an edit of the
+`prrd-version:` or `updated:` line keeps the value it writes. A PRRD with
+no `prrd-version:` or `updated:` line, or a malformed version, refuses every
+write until `{{3P_BIN_DIR}}/prrdgrep init --upgrade` adds the missing line. A hand edit in
+a text editor bumps nothing.
 
 ## Grep cheat-sheet
 

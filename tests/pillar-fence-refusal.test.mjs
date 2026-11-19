@@ -78,7 +78,8 @@ test("prrdgrep add refuses a language-fenced PRRD: exit 2, stderr names it, byte
     assert.ok(r.stderr.includes(REFUSAL) && r.stderr.includes("PRRD.md"), r.stderr)
     assert.ok(fs.readFileSync(prrd).equals(before), `prrdgrep ${args.join(" ")} changed PRRD.md`)
   }
-  fs.writeFileSync(prrd, `---\nprrd-version: "0.1"\n---\n${PRRD_BODY}`)
+  // TRDD-4ITW1FQL: a PRRD write refuses a document without prrd-version and updated:, so the bare --- PRRD carries both.
+  fs.writeFileSync(prrd, `---\nprrd-version: "0.1"\nupdated: 2026-11-04T10:00:00+0100\n---\n${PRRD_BODY}`)
   const ok = run("prrdgrep", ["add", "silver", "a new rule"])
   assert.equal(ok.status, 0, ok.stdout + ok.stderr)
   // The new rule ends with the stamped block (TRDD-4JWNJQEE increment D, D5): created and updated in the ISO shape, equal (the backreference).
@@ -86,7 +87,7 @@ test("prrdgrep add refuses a language-fenced PRRD: exit 2, stderr names it, byte
 })
 
 test("edit cannot CREATE a language fence: prrdgrep and specgrep edit turning line 1 into ---js are BLOCKED, bytes unchanged", () => {
-  const prrd = put(["requirements", "PRRD.md"], `---\nprrd-version: "0.1"\n---\n${PRRD_BODY}`)
+  const prrd = put(["requirements", "PRRD.md"], `---\nprrd-version: "0.1"\nupdated: 2026-11-04T10:00:00+0100\n---\n${PRRD_BODY}`)
   fs.rmSync(path.join(DD, "specs", "bad.md"))
   for (const [tool, file, id] of [["prrdgrep", prrd, "S2.1"], ["specgrep", path.join(DD, "specs", "good.md"), "AB-CD-02"]]) {
     const before = fs.readFileSync(file)

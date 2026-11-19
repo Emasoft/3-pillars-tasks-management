@@ -20,7 +20,11 @@ let T, DD
 
 const GOLDEN_H = '## 🥇 GOLDEN — set by the USER (immutable to any agent)'
 const SILVER_H = '## 🥈 SILVER — revisable without USER approval'
-const FM = '---\nprrd-version: 0.1\nproject: probe\n---\n\n# Project Requirements & Rules\n\n'
+// TRDD-4ITW1FQL: every PRRD write raises prrd-version and stamps the file-level updated:, and refuses a PRRD without them, so the
+// fixture carries both.
+const FM_UPD = '2020-01-01T00:00:00+0100'
+// The updated: line takes the place of a project: line, so every line number the tests below pin stays where it was.
+const FM = `---\nprrd-version: 0.1\nupdated: ${FM_UPD}\n---\n\n# Project Requirements & Rules\n\n`
 const BLOCK = '{implemented:false, created:2026-11-18T00:24:05+0100}'
 const G1 = `- **G1.1** — golden one ${BLOCK}`
 const S2 = `- **S2.1** — silver two ${BLOCK}`
@@ -37,6 +41,15 @@ function prrd(...args) {
 const PRRD = () => path.join(DD, 'requirements', 'PRRD.md')
 const read = () => fs.readFileSync(PRRD(), 'utf8')
 const put = (body) => fs.writeFileSync(PRRD(), body)
+// TRDD-4ITW1FQL: after a successful write, unbump checks that prrd-version rose and the file-level updated: moved, then puts the fixture
+// values back, so a test still compares every other byte exactly. A refused write is compared with read() itself, byte for byte.
+function unbump(text) {
+  const v = /^prrd-version: ([^\r\n]*)/m.exec(text)
+  const u = /^updated: ([^\r\n]*)/m.exec(text)
+  assert.ok(v && v[1] !== '0.1', `prrd-version was not raised: ${v && v[1]}`)
+  assert.ok(u && u[1] !== FM_UPD, 'the file-level updated: was not stamped')
+  return text.replace(/^prrd-version: [^\r\n]*/m, 'prrd-version: 0.1').replace(/^updated: [^\r\n]*/m, `updated: ${FM_UPD}`)
+}
 function assertLintClean() {
   for (const verb of ['lint', 'validate']) {
     const r = prrd(verb)
@@ -65,7 +78,7 @@ test('edit of a block value alone at the same version lands on a SILVER rule, no
   put(BASE)
   const r = editS2('implemented:false', 'implemented:true')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), BASE.replace(S2, S2.replace('implemented:false', 'implemented:true')))
+  assert.equal(unbump(read()), BASE.replace(S2, S2.replace('implemented:false', 'implemented:true')))
   assertLintClean()
 })
 
@@ -73,7 +86,7 @@ test('edit that adds a block to a rule without one lands at the same version', (
   put(BASE)
   const r = prrd('edit', 'S3.1', '--expect', 'silver three', '--replace', 'silver three {implemented:false}')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), BASE.replace(S3, `${S3} {implemented:false}`))
+  assert.equal(unbump(read()), BASE.replace(S3, `${S3} {implemented:false}`))
   assertLintClean()
 })
 
@@ -86,7 +99,7 @@ test('edit that removes a block holding NO created/updated lands at the same ver
   put(base)
   const r = prrd('edit', 'S4.1', '--expect', 'silver four {implemented:false}', '--replace', 'silver four')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), base.replace(S4, '- **S4.1** — silver four'))
+  assert.equal(unbump(read()), base.replace(S4, '- **S4.1** — silver four'))
   assertLintClean()
 })
 
@@ -102,7 +115,7 @@ test('edit that adds a first block with created and updated to a rule that has n
   put(BASE)
   const add = prrd('edit', 'S3.1', '--expect', 'silver three', '--replace', 'silver three {created:2026-11-19T00:00:00+0100, updated:2026-11-19T00:00:00+0100}')
   assert.equal(add.status, 0, add.stdout + add.stderr)
-  assert.equal(read(), BASE.replace(S3, `${S3} {created:2026-11-19T00:00:00+0100, updated:2026-11-19T00:00:00+0100}`))
+  assert.equal(unbump(read()), BASE.replace(S3, `${S3} {created:2026-11-19T00:00:00+0100, updated:2026-11-19T00:00:00+0100}`))
   assertLintClean()
 })
 
@@ -221,7 +234,7 @@ test('a CRLF line keeps its ending after a block-only edit, and the file still l
   put(crlf)
   const r = editS2('implemented:false', 'implemented:true')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), crlf.replace(`${S2}\r\n`, `${S2.replace('implemented:false', 'implemented:true')}\r\n`))
+  assert.equal(unbump(read()), crlf.replace(`${S2}\r\n`, `${S2.replace('implemented:false', 'implemented:true')}\r\n`))
   assertLintClean()
 })
 
@@ -234,7 +247,7 @@ test('a block-only edit of a GOLDEN rule is refused without --user (file unchang
   assert.equal(read(), BASE)
   const yes = prrd('edit', 'G1.1', '--expect', 'implemented:false', '--replace', 'implemented:true', '--user')
   assert.equal(yes.status, 0, yes.stdout + yes.stderr)
-  assert.equal(read(), BASE.replace(G1, G1.replace('implemented:false', 'implemented:true')))
+  assert.equal(unbump(read()), BASE.replace(G1, G1.replace('implemented:false', 'implemented:true')))
 })
 
 // TRDD-4JWNJQEE increment B: `show` prints the entries of the block, one `key: value` row each, after the line.
@@ -308,21 +321,21 @@ const setOk = (...args) => {
 test('set changes the value of a key that is in the block, nothing else moves', () => {
   put(BASE)
   setOk('S2.1', 'implemented', 'true', '--no-bump')
-  assert.equal(read(), BASE.replace(S2, `${S2_ID} {implemented:true, created:2026-11-18T00:24:05+0100}`))
+  assert.equal(unbump(read()), BASE.replace(S2, `${S2_ID} {implemented:true, created:2026-11-18T00:24:05+0100}`))
   assertLintClean()
 })
 
 test('set appends a key that is not in the block, after the others', () => {
   put(BASE)
   setOk('S2.1', 'owner', 'ana', '--no-bump')
-  assert.equal(read(), BASE.replace(S2, `${S2_ID} {implemented:false, created:2026-11-18T00:24:05+0100, owner:ana}`))
+  assert.equal(unbump(read()), BASE.replace(S2, `${S2_ID} {implemented:false, created:2026-11-18T00:24:05+0100, owner:ana}`))
   assertLintClean()
 })
 
 test('set creates the block on a rule that has none, with no created key', () => {
   put(BASE)
   setOk('S3.1', 'implemented', 'false', '--no-bump')
-  assert.equal(read(), BASE.replace(S3, `${S3} {implemented:false}`))
+  assert.equal(unbump(read()), BASE.replace(S3, `${S3} {implemented:false}`))
   assertLintClean()
 })
 
@@ -330,13 +343,13 @@ test('a second set of the same key replaces the first value instead of adding an
   put(BASE)
   setOk('S3.1', 'owner', 'ana', '--no-bump')
   setOk('S3.1', 'owner', 'bob', '--no-bump')
-  assert.equal(read(), BASE.replace(S3, `${S3} {owner:bob}`))
+  assert.equal(unbump(read()), BASE.replace(S3, `${S3} {owner:bob}`))
 })
 
 test('an unknown key of the block survives a set of another key, in its place', () => {
   put(prrdOf(G1, `${S2_ID} {owner:ana, implemented:false}`))
   setOk('S2.1', 'implemented', 'true', '--no-bump')
-  assert.equal(read(), prrdOf(G1, `${S2_ID} {owner:ana, implemented:true}`))
+  assert.equal(unbump(read()), prrdOf(G1, `${S2_ID} {owner:ana, implemented:true}`))
 })
 
 test('set of another key leaves created byte-identical (D4)', () => {
@@ -392,14 +405,14 @@ test('set --no-bump does not write updated', () => {
 test('setting updated itself writes exactly the given value and no second stamp', () => {
   put(BASE)
   setOk('S2.1', 'updated', '2027-03-04T05:06:07+0100')
-  assert.equal(read(), BASE.replace(S2, `${S2_ID} {implemented:false, created:2026-11-18T00:24:05+0100, updated:2027-03-04T05:06:07+0100}`))
+  assert.equal(unbump(read()), BASE.replace(S2, `${S2_ID} {implemented:false, created:2026-11-18T00:24:05+0100, updated:2027-03-04T05:06:07+0100}`))
 })
 
 test('set leaves the id and version of the rule and every other line of the file byte-identical', () => {
   put(BASE)
   setOk('S2.1', 'implemented', 'true')
   const before = BASE.split('\n')
-  const after = read().split('\n')
+  const after = unbump(read()).split('\n')
   assert.equal(after.length, before.length)
   const moved = before.flatMap((l, i) => (l === after[i] ? [] : [i]))
   assert.deepEqual(moved.map((i) => before[i]), [S2])
@@ -413,7 +426,7 @@ test('set on a GOLDEN rule is refused without --user (file byte-identical) and l
   assert.match(no.stderr, /rule G1\.1 is GOLDEN — golden rules are USER-only/)
   assert.equal(read(), BASE)
   setOk('G1.1', 'implemented', 'true', '--no-bump', '--user')
-  assert.equal(read(), BASE.replace(G1, G1.replace('implemented:false', 'implemented:true')))
+  assert.equal(unbump(read()), BASE.replace(G1, G1.replace('implemented:false', 'implemented:true')))
 })
 
 for (const [label, args, message] of [
@@ -436,7 +449,7 @@ test('a CRLF rule keeps its line ending after set', () => {
   const crlf = BASE.replace(/\n/g, '\r\n')
   put(crlf)
   setOk('S2.1', 'implemented', 'true', '--no-bump')
-  assert.equal(read(), crlf.replace(`${S2}\r\n`, `${S2_ID} {implemented:true, created:2026-11-18T00:24:05+0100}\r\n`))
+  assert.equal(unbump(read()), crlf.replace(`${S2}\r\n`, `${S2_ID} {implemented:true, created:2026-11-18T00:24:05+0100}\r\n`))
   assertLintClean()
 })
 
@@ -460,21 +473,21 @@ test('a block added to a line that ends with spaces, before the spaces, lands at
   put(SP_BASE)
   const r = prrd('edit', 'S3.1', '--expect', 'silver three', '--replace', 'silver three {implemented:false}')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), SP_BASE.replace(S3_SP, `${S3} {implemented:false}  `))
+  assert.equal(unbump(read()), SP_BASE.replace(S3_SP, `${S3} {implemented:false}  `))
 })
 
 test('a block added to a line that ends with spaces, in place of the spaces, lands at the same version', () => {
   put(SP_BASE)
   const r = prrd('edit', 'S3.1', '--expect', 'silver three  ', '--replace', 'silver three {implemented:false}')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), SP_BASE.replace(S3_SP, `${S3} {implemented:false}`))
+  assert.equal(unbump(read()), SP_BASE.replace(S3_SP, `${S3} {implemented:false}`))
 })
 
 test('a block removed so that spaces stay at the end of the line lands at the same version', () => {
   put(prrdOf(G1, `${S2}\n${S3} {implemented:false}`))
   const r = prrd('edit', 'S3.1', '--expect', ' {implemented:false}', '--replace', '  ')
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.equal(read(), SP_BASE)
+  assert.equal(unbump(read()), SP_BASE)
 })
 
 test('a change of the wording on a line that ends with spaces still needs a version bump', () => {
@@ -488,7 +501,7 @@ test('a change of the wording on a line that ends with spaces still needs a vers
 test('set puts a new block before the trailing spaces of the line, which stay', () => {
   put(SP_BASE)
   setOk('S3.1', 'implemented', 'true', '--no-bump')
-  assert.equal(read(), SP_BASE.replace(S3_SP, `${S3} {implemented:true}  `))
+  assert.equal(unbump(read()), SP_BASE.replace(S3_SP, `${S3} {implemented:true}  `))
 })
 
 // The reading of D1 the card gives ("any change of the block moves updated"): a set that changes nothing writes nothing, so it
@@ -504,10 +517,10 @@ test('an edit that only adds or removes spaces at the end of a line lands at the
   put(BASE)
   const add = prrd('edit', 'S3.1', '--expect', 'silver three', '--replace', 'silver three  ')
   assert.equal(add.status, 0, add.stdout + add.stderr)
-  assert.equal(read(), BASE.replace(S3, S3_SP))
+  assert.equal(unbump(read()), BASE.replace(S3, S3_SP))
   const drop = prrd('edit', 'S3.1', '--expect', 'silver three  ', '--replace', 'silver three')
   assert.equal(drop.status, 0, drop.stdout + drop.stderr)
-  assert.equal(read(), BASE)
+  assert.equal(unbump(read()), BASE)
 })
 
 // Decided by the main session: an unknown id exits 1 like `edit` and `show` (the tool's "no match" code); 2 stays "could not run".
@@ -523,10 +536,10 @@ test('set of an unknown rule id exits 1 with the no-record message, like edit an
 test('set of created on a rule with no block lands, and a later set of another key leaves that created byte-identical', () => {
   put(BASE)
   setOk('S3.1', 'created', '2026-11-18T00:24:05+0100', '--no-bump')
-  assert.equal(read(), BASE.replace(S3, `${S3} {created:2026-11-18T00:24:05+0100}`))
+  assert.equal(unbump(read()), BASE.replace(S3, `${S3} {created:2026-11-18T00:24:05+0100}`))
   assertLintClean()
   setOk('S3.1', 'implemented', 'true', '--no-bump')
-  assert.equal(read(), BASE.replace(S3, `${S3} {created:2026-11-18T00:24:05+0100, implemented:true}`))
+  assert.equal(unbump(read()), BASE.replace(S3, `${S3} {created:2026-11-18T00:24:05+0100, implemented:true}`))
   assertLintClean()
 })
 
@@ -696,7 +709,7 @@ test('add --meta writes the entries in typed order, then created and updated equ
   assert.equal(m[1], m[2])
   // The stamp has one-second resolution, so the window is the call's own time widened by a second on each side.
   assert.ok(isoMs(m[1]) >= before - 1000 && isoMs(m[1]) <= after + 1000, `${m[1]} outside [${before}, ${after}]`)
-  assert.equal(read(), `${BASE}${line}\n`)
+  assert.equal(unbump(read()), `${BASE}${line}\n`)
   assertLintClean()
 })
 

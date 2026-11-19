@@ -17,7 +17,8 @@ const NODE = picked.stdout.trim()
 const BIN = process.env.PRRDGREP_BIN || path.join(ROOT, "dist", "prrdgrep.mjs")
 const GOLDEN_H = "## 🥇 GOLDEN — set by the USER (immutable to any agent)"
 const SILVER_H = "## 🥈 SILVER — revisable without USER approval"
-const FIXTURE = `---\nprrd-version: 0.1\nproject: probe\n---\n\n# Project Requirements & Rules\n\n${GOLDEN_H}\n\n- **G1.1** — golden one\n\n---\n\n${SILVER_H}\n\n- **S2.1** — silver two\n`
+// TRDD-4ITW1FQL: a PRRD write refuses a document without prrd-version and updated:, so the fixture carries both.
+const FIXTURE = `---\nprrd-version: 0.1\nupdated: 2026-11-04T10:00:00+0100\nproject: probe\n---\n\n# Project Requirements & Rules\n\n${GOLDEN_H}\n\n- **G1.1** — golden one\n\n---\n\n${SILVER_H}\n\n- **S2.1** — silver two\n`
 const GUARD = /golden rules are USER-only/
 let T, DD
 
@@ -36,6 +37,13 @@ function unstamp(text) {
   })
   assert.equal(stamped, 1, `expected exactly one stamped rule line, found ${stamped}`)
   return plain
+}
+function unbump(text) {
+  const v = /^prrd-version: ([^\r\n]*)/m.exec(text)
+  const u = /^updated: ([^\r\n]*)/m.exec(text)
+  assert.ok(v && v[1] !== "0.1", `prrd-version was not raised: ${v && v[1]}`)
+  assert.ok(u && u[1] !== "2026-11-04T10:00:00+0100", "the file-level updated: was not stamped")
+  return text.replace(/^prrd-version: [^\r\n]*/m, "prrd-version: 0.1").replace(/^updated: [^\r\n]*/m, "updated: 2026-11-04T10:00:00+0100")
 }
 function prrd(...args) {
   return spawnSync(NODE, [BIN, "--design-dir", DD, ...args], {
@@ -72,6 +80,8 @@ for (const [label, argv, after] of CASES) {
     const r = prrd(...argv, "--user")
     assert.equal(r.status, 0, r.stdout + r.stderr)
     // Only `add` stamps a block; an edit writes exactly the bytes it was given.
-    assert.equal(argv[0] === "add" ? unstamp(read()) : read(), after)
+    // TRDD-4ITW1FQL: a written PRRD also gets a raised prrd-version and a new file-level updated:; unbump checks both moved and puts
+    // the fixture values back, so the rest of the file is compared byte for byte.
+    assert.equal(unbump(argv[0] === "add" ? unstamp(read()) : read()), after)
   })
 }

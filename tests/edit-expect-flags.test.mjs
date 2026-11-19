@@ -20,11 +20,12 @@ let T, DD
 // One record per pillar, each followed by a BLANK line (`blank`) and a CONTENT line (`text`) the edits aim at.
 const TOOLS = {
   prrdgrep: {
-    rel: 'requirements/PRRD.md', id: 'S1.1', blank: 6, textLine: 7, text: '- **S2.1** — second rule',
+    rel: 'requirements/PRRD.md', id: 'S1.1', blank: 10, textLine: 11, text: '- **S2.1** — second rule',
     // The PRRD grammar gate refuses a text change without a version bump, so the fresh write bumps S2.1 to S2.2.
     // SILVER on purpose (TRDD-QC1CPVQ5): a GOLDEN rule now needs --user to edit, which is not what this file tests.
     fresh: '- **S2.2** — second rule changed',
-    body: '# PRRD\n\n## Silver\n\n- **S1.1** — first rule\n\n- **S2.1** — second rule\n',
+    // TRDD-4ITW1FQL: a PRRD write refuses a document without prrd-version and updated:, so the fixture carries both (4 lines on top).
+    body: '---\nprrd-version: 0.1\nupdated: 2026-10-23T13:00:00+0200\n---\n# PRRD\n\n## Silver\n\n- **S1.1** — first rule\n\n- **S2.1** — second rule\n',
   },
   specgrep: {
     rel: 'specs/s.md', id: 'AB-CD-01', blank: 4, textLine: 5, text: '`AB-CD-02` **two** — second clause',
@@ -48,6 +49,15 @@ function cli(tool, args) {
 }
 const file = (tool) => path.join(DD, TOOLS[tool].rel)
 const STALE = 'this text is not on that line'
+// TRDD-4ITW1FQL: every prrdgrep write raises prrd-version and stamps updated: in the PRRD frontmatter. The controls below pin the comparand
+// bytes, so settled() checks that the PRRD stamp moved and puts the fixture values back; the other pillars are read raw.
+function settled(tool) {
+  const text = fs.readFileSync(file(tool), 'utf8')
+  if (tool !== 'prrdgrep') return text
+  assert.match(text, /^prrd-version: 0\.2$/m)
+  assert.doesNotMatch(text, /^updated: 2026-10-23T13:00:00\+0200$/m)
+  return text.replace(/^prrd-version: .*$/m, 'prrd-version: 0.1').replace(/^updated: .*$/m, 'updated: 2026-10-23T13:00:00+0200')
+}
 
 beforeEach(() => {
   assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
@@ -98,7 +108,7 @@ for (const tool of Object.keys(TOOLS)) {
     assert.equal(r.status, 0, r.stdout + r.stderr)
     const want = body.split('\n')
     want.splice(blank - 1, 1)
-    assert.equal(fs.readFileSync(file(tool), 'utf8'), want.join('\n'))
+    assert.equal(settled(tool), want.join('\n'))
   })
 
   test(`${tool} edit: --expect alone still does its compare-and-swap — stale exits 2 unchanged, fresh writes (positive control)`, () => {
@@ -110,7 +120,7 @@ for (const tool of Object.keys(TOOLS)) {
 
     const fresh = cli(tool, ['edit', id, ...raw, '--at-line', String(textLine), '--expect', text, '--replace', freshText])
     assert.equal(fresh.status, 0, fresh.stdout + fresh.stderr)
-    assert.equal(fs.readFileSync(file(tool), 'utf8'), body.replace(text, freshText))
+    assert.equal(settled(tool), body.replace(text, freshText))
   })
 
   test(`${tool} edit: --expect on edit #1 plus --expect-blank on edit #2 is legal and applies both`, () => {
@@ -122,7 +132,7 @@ for (const tool of Object.keys(TOOLS)) {
     assert.equal(r.status, 0, r.stdout + r.stderr)
     const want = body.replace(text, freshText).split('\n')
     want.splice(blank - 1, 1)
-    assert.equal(fs.readFileSync(file(tool), 'utf8'), want.join('\n'))
+    assert.equal(settled(tool), want.join('\n'))
   })
 
   test(`${tool} edit: both comparands on the FIRST edit of a batch refuse the whole batch, naming edit #1`, () => {
@@ -238,19 +248,24 @@ test('trddgrep edit: a card with no updated: field is refused unless --no-bump, 
   assert.equal(ok.status, 0, ok.stdout + ok.stderr)
 })
 
-// (c): prrdgrep and specgrep edit stay raw. Their documents get an `updated:` frontmatter line here on
-// purpose, so a bump leaking into the shared runPillarEdit/replaceAtLines path would have something to hit.
-for (const [tool, rel, body, expect, replace] of [
-  ['prrdgrep', 'requirements/PRRD.md', `---\n${OLD_UPDATED}\n---\n# PRRD\n\n## Silver\n\n- **S1.1** — first rule\n`,
-    '**S1.1** — first rule', '**S1.2** — first rule changed'],
-  ['specgrep', 'specs/s.md', `---\n${OLD_UPDATED}\n---\n# Spec\n\n\`AB-CD-01\` **one** — first clause\n`,
-    'first clause', 'first clause changed'],
-]) {
-  test(`${tool} edit (c): a document with an updated: line is edited raw, updated: untouched`, () => {
-    fs.writeFileSync(path.join(DD, rel), body)
-    const id = tool === 'prrdgrep' ? 'S1.1' : 'AB-CD-01'
-    const r = cli(tool, ['edit', id, '--expect', expect, '--replace', replace])
-    assert.equal(r.status, 0, r.stdout + r.stderr)
-    assert.equal(fs.readFileSync(path.join(DD, rel), 'utf8'), body.replace(expect, replace))
-  })
-}
+// (c): specgrep edit stays raw. Its document gets an `updated:` frontmatter line here on purpose, so a bump leaking into the shared
+// runPillarEdit/replaceAtLines path would have something to hit. TRDD-4ITW1FQL reversed (c) for prrdgrep: every PRRD write now raises
+// prrd-version and stamps the file-level updated: in the same write, and the PRRD case pins that instead.
+test('specgrep edit (c): a document with an updated: line is edited raw, updated: untouched', () => {
+  const body = `---\n${OLD_UPDATED}\n---\n# Spec\n\n\`AB-CD-01\` **one** — first clause\n`
+  fs.writeFileSync(path.join(DD, 'specs/s.md'), body)
+  const r = cli('specgrep', ['edit', 'AB-CD-01', '--expect', 'first clause', '--replace', 'first clause changed'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(fs.readFileSync(path.join(DD, 'specs/s.md'), 'utf8'), body.replace('first clause', 'first clause changed'))
+})
+
+test('prrdgrep edit (c): a PRRD edit raises prrd-version and stamps the file-level updated:, every other byte as the caller wrote it', () => {
+  const body = `---\nprrd-version: 0.1\n${OLD_UPDATED}\n---\n# PRRD\n\n## Silver\n\n- **S1.1** — first rule\n`
+  fs.writeFileSync(path.join(DD, 'requirements/PRRD.md'), body)
+  const r = cli('prrdgrep', ['edit', 'S1.1', '--expect', '**S1.1** — first rule', '--replace', '**S1.2** — first rule changed'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const after = fs.readFileSync(path.join(DD, 'requirements/PRRD.md'), 'utf8')
+  assert.match(after, /^prrd-version: 0\.2$/m)
+  assert.doesNotMatch(after, new RegExp(`^${OLD_UPDATED.replace('+', '\\+')}$`, 'm'))
+  assert.equal(after.replace(/^prrd-version: .*$/m, 'prrd-version: 0.1').replace(/^updated: .*$/m, OLD_UPDATED), body.replace('**S1.1** — first rule', '**S1.2** — first rule changed'))
+})

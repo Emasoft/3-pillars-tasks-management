@@ -9583,10 +9583,11 @@ function initPrrdScope(scope, designDir2, home, now = /* @__PURE__ */ new Date()
   }
   return { scopeDesignDir, prrdPath, steps, warnings };
 }
-async function upgradePrrd(prrdPath, opts) {
+async function upgradePrrd(prrdPath, opts, stamp) {
   const source = PRRD_KIND.source;
   if (source.mode !== "per-line") throw new Error("PRRD kind is not a per-line pillar");
   const { declarationRe, idFromMatch } = source;
+  let existingStamps = [];
   try {
     await insertLines(
       prrdPath,
@@ -9598,24 +9599,54 @@ async function upgradePrrd(prrdPath, opts) {
             `${prrdPath} has no YAML frontmatter (line 1 opens a fence that is never closed), so there is no place for ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} \u2014 nothing was changed`
           );
         }
-        if (readNumberRecord(lines) !== null) throw new RecordPresent();
+        const record = readNumberRecord(lines);
         let maxNumber = 0;
         for (const l of lines) {
           const m = declarationRe.exec(l);
           if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split(".")[0]));
         }
-        if (close < 0) return { index: 0, lines: ["---", `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`, "---"] };
-        return { index: close, lines: [`${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`] };
+        const recordLine = `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`;
+        const keyAt = (key) => lines.findIndex((l, i) => i > 0 && i < close && l.replace(/\r$/, "").startsWith(key));
+        const versionAt = keyAt(PRRD_VERSION_KEY);
+        const updatedAt = keyAt(PRRD_UPDATED_KEY);
+        const versionSeed = `${PRRD_VERSION_KEY} 0.1`;
+        const updatedSeed = `${PRRD_UPDATED_KEY} 0`;
+        const recordIfMissing = record === null ? [recordLine] : [];
+        let index;
+        let block;
+        if (close < 0) {
+          index = 0;
+          block = ["---", versionSeed, updatedSeed, recordLine, "---"];
+        } else if (versionAt < 0) {
+          index = 1;
+          block = [versionSeed, ...updatedAt < 0 ? [updatedSeed] : [], ...recordIfMissing];
+        } else if (updatedAt < 0) {
+          index = versionAt + 1;
+          block = [updatedSeed, ...recordIfMissing];
+        } else if (record === null) {
+          index = close;
+          block = [recordLine];
+        } else {
+          throw new UpToDate();
+        }
+        const view = [...lines.slice(0, index), ...block, ...lines.slice(index)];
+        existingStamps = [];
+        for (const e of stamp(view, block)) {
+          const at2 = e.line - 1;
+          if (at2 >= index && at2 < index + block.length) block[at2 - index] = block[at2 - index].replace(e.expect, () => e.replace);
+          else existingStamps.push({ ...e, line: at2 < index ? e.line : e.line - block.length });
+        }
+        return { index, lines: block };
       },
-      opts
+      { ...opts, deriveEdits: () => existingStamps }
     );
   } catch (err) {
-    if (err instanceof RecordPresent) return "kept";
+    if (err instanceof UpToDate) return "kept";
     throw err;
   }
   return "upgraded";
 }
-var LOCAL_SCOPE_IGNORE_PATTERN, YAML_NON_STRING_SCALAR, PrrdNoFrontmatterError, RecordPresent;
+var LOCAL_SCOPE_IGNORE_PATTERN, PRRD_VERSION_KEY, PRRD_UPDATED_KEY, YAML_NON_STRING_SCALAR, PrrdNoFrontmatterError, UpToDate;
 var init_prrd_init = __esm({
   "src/lib/pillar/prrd-init.ts"() {
     init_kinds();
@@ -9625,6 +9656,8 @@ var init_prrd_init = __esm({
     init_edit();
     init_prrd_number_record();
     LOCAL_SCOPE_IGNORE_PATTERN = ".claude/local/";
+    PRRD_VERSION_KEY = "prrd-version:";
+    PRRD_UPDATED_KEY = "updated:";
     YAML_NON_STRING_SCALAR = [
       /^(true|false|yes|no|on|off|y|n|null)$/i,
       // booleans (1.1 and 1.2) and null
@@ -9641,7 +9674,7 @@ var init_prrd_init = __esm({
     ];
     PrrdNoFrontmatterError = class extends Error {
     };
-    RecordPresent = class extends Error {
+    UpToDate = class extends Error {
     };
   }
 });
@@ -9987,6 +10020,7 @@ __export(cli_exports, {
   noPrrdHint: () => noPrrdHint,
   palette: () => palette,
   parseEditFlags: () => parseEditFlags,
+  prrdFileStampEdits: () => prrdFileStampEdits,
   runPillarCli: () => runPillarCli,
   runPillarEdit: () => runPillarEdit
 });
@@ -10267,6 +10301,7 @@ async function runPillarCli(kind, argv2) {
       if (upgrade) {
         const upgradeRoot = path17.dirname(res.prrdPath);
         let outcome;
+        const upgradeIso = isoLocalNow();
         try {
           outcome = await upgradePrrd(res.prrdPath, {
             lockKey: documentLockKeyFor(upgradeRoot, kind, { id: "", filePath: res.prrdPath }),
@@ -10275,7 +10310,7 @@ async function runPillarCli(kind, argv2) {
               corpusRecords: [...walkRecords(upgradeRoot, kind)],
               userAuthority: false
             }))
-          });
+          }, (lines, inserted) => prrdFileStampEdits(kind, res.prrdPath, lines, [], upgradeIso, inserted));
         } catch (e) {
           if (e instanceof PrrdNoFrontmatterError || e instanceof NumberRecordError) return die(e.message, 2);
           throw e;
@@ -10374,7 +10409,9 @@ async function runPillarCli(kind, argv2) {
         let newLine = "";
         let newLineNo = 0;
         let newNumber = 0;
-        const block = formatMetaBlock(newRuleMeta(typedMeta, isoLocalNow()));
+        let insertedLines = [];
+        const now = isoLocalNow();
+        const block = formatMetaBlock(newRuleMeta(typedMeta, now));
         const sourceValue = typedMeta.find((e) => e.key === PRRD_META_SOURCE_KEY)?.value;
         const result = await insertLines(
           docPath,
@@ -10412,6 +10449,7 @@ async function runPillarCli(kind, argv2) {
             const blankBefore = (at2) => at2 > 0 && lines[at2 - 1].trim() !== "" ? [""] : [];
             const place = (index, block2) => {
               newLineNo = index + block2.indexOf(newLine) + 1;
+              insertedLines = block2;
               return { index, lines: block2 };
             };
             const findHeading = (re) => lines.findIndex((_, i) => isTierHeading(lines, fenced, i, re));
@@ -10442,7 +10480,7 @@ async function runPillarCli(kind, argv2) {
             // inserted rule and no peer can slip between them. A PRRD with no record line gets no edit and numbers by its body alone, as before.
             deriveEdits: ({ lines }) => {
               const rec = readNumberRecordOrBlock(lines);
-              return rec === null ? [] : recordRaiseEdits(lines, rec, newNumber);
+              return [...rec === null ? [] : recordRaiseEdits(lines, rec, newNumber), ...prrdFileStampEdits(kind, docPath, lines, [], now, insertedLines)];
             },
             // TRDD-7UVVT1Q8 S2: add had NO fence check — it wrote a rule into a ---js PRRD and exited 0. Judged on
             // the lines read inside the lock, like the grammar gate it wraps.
@@ -10486,9 +10524,10 @@ async function runPillarCli(kind, argv2) {
         }
         if (isFenceRefusal(rec.parseError)) return die(rec.parseError, 2);
         let newLine;
+        const iso = isoLocalNow();
         try {
           newLine = setMetaKey(rec.text, setKey, setValue);
-          if (!noBump && setKey !== "updated" && newLine !== rec.text) newLine = setMetaKey(newLine, "updated", isoLocalNow());
+          if (!noBump && setKey !== "updated" && newLine !== rec.text) newLine = setMetaKey(newLine, "updated", iso);
         } catch (e) {
           if (e instanceof MetaSetError) throw new UsageError(e.message);
           throw e;
@@ -10498,7 +10537,7 @@ async function runPillarCli(kind, argv2) {
           return process.exit(0);
         }
         const withoutCr2 = (l) => l.endsWith("\r") ? l.slice(0, -1) : l;
-        return await runPillarEdit(kind, root, rec.id, [{ expect: withoutCr2(rec.text), replace: withoutCr2(newLine) }], C2, tool, { userAuthority });
+        return await runPillarEdit(kind, root, rec.id, [{ expect: withoutCr2(rec.text), replace: withoutCr2(newLine) }], C2, tool, { userAuthority, iso });
       }
       case "show": {
         if (!arg) throw new UsageError(`show needs an id \u2014 try \`${tool} list\``);
@@ -10616,7 +10655,7 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
   });
   const result = await replaceAtLines(rec.filePath, edits, {
     lockKey: documentLockKeyFor(root, kind, rec),
-    deriveEdits: kind.name === "prrd" ? prrdRecordEdits(kind) : opts.deriveEdits,
+    deriveEdits: kind.name === "prrd" ? prrdRecordEdits(kind, rec.filePath, opts.iso) : opts.deriveEdits,
     // TRDD-2R34M8FA — the grammar gate, judged inside the lock on the exact bytes
     // that would land (rule-id grammar, tier-wide number uniqueness, forward-only
     // versions, stable clause ids, status: legality). A refusal exits 2 as
@@ -10665,7 +10704,64 @@ function recordRaiseEdits(lines, record, next) {
   if (next <= record.value) return [];
   return [{ line: record.index + 1, expect: lines[record.index].replace(/\r$/, ""), replace: `${HIGHEST_RULE_NUMBER_KEY} ${next}` }];
 }
-function prrdRecordEdits(kind) {
+function prrdFileStampEdits(kind, filePath, lines, edits, iso, inserted = []) {
+  if (kind.source.mode !== "per-line") throw new Error("PRRD kind is not a per-line pillar");
+  const { declarationRe, idFromMatch } = kind.source;
+  const noCr = (l) => l.endsWith("\r") ? l.slice(0, -1) : l;
+  const afterOf = (e) => {
+    const before = lines[e.line - 1];
+    return before === void 0 || e.expectBlank ? null : before.replace(e.expect, () => e.replace);
+  };
+  const changes = inserted.length > 0 || edits.some((e) => lines[e.line - 1] !== void 0 && (e.expectBlank || afterOf(e) !== lines[e.line - 1]));
+  if (!changes) return [];
+  const close = frontmatterClose(lines);
+  const indexOfKey = (key) => {
+    for (let i = 1; i < close; i++) if (noCr(lines[i]).startsWith(key)) return i;
+    return -1;
+  };
+  const callerOwns = (key, index) => edits.some((e) => e.line - 1 === index || e.line - 1 > 0 && e.line - 1 < close && noCr(afterOf(e) ?? "").startsWith(key));
+  const refusal = (what) => {
+    try {
+      refuseLanguageFence(lines[0] ?? "", filePath);
+    } catch (err) {
+      return new GuardedEditError(err.message);
+    }
+    return new GuardedEditError(
+      `${what} \u2014 every prrdgrep write raises prrd-version and stamps updated: in the PRRD frontmatter. Run \`prrdgrep init --upgrade\` to add a missing line; fix a malformed one with \`prrdgrep edit <id> --at-line N\` (an edit of that line keeps your value). Nothing was changed.`
+    );
+  };
+  const stamps = [];
+  const versionAt = indexOfKey(PRRD_VERSION_KEY);
+  if (!callerOwns(PRRD_VERSION_KEY, versionAt)) {
+    if (versionAt < 0) throw refusal(`the PRRD has no ${PRRD_VERSION_KEY} line in its frontmatter`);
+    const line = noCr(lines[versionAt]);
+    const m = /^prrd-version:( *)(["']?)(\d+)\.(\d+)\2( *)$/.exec(line);
+    if (!m) throw refusal(`line ${versionAt + 1} of the PRRD reads ${JSON.stringify(line)}: ${PRRD_VERSION_KEY} must be <digits>.<digits>, quotes allowed`);
+    const [, space, quote, major, minor, trail] = m;
+    const after = lines.flatMap((l, i) => {
+      const e = edits.find((x) => x.line === i + 1);
+      if (!e) return [l];
+      const a = afterOf(e);
+      return a === null ? [] : [a];
+    });
+    const golden = [...after, ...inserted].some((l) => {
+      const d = declarationRe.exec(l);
+      return d !== null && idFromMatch(d).startsWith("G");
+    });
+    const next = BigInt(major) === 0n && golden ? "1.0" : `${major}.${BigInt(minor) + 1n}`;
+    stamps.push({ line: versionAt + 1, expect: line, replace: `${PRRD_VERSION_KEY}${space}${quote}${next}${quote}${trail}` });
+  }
+  const updatedAt = indexOfKey(PRRD_UPDATED_KEY);
+  if (!callerOwns(PRRD_UPDATED_KEY, updatedAt)) {
+    if (updatedAt < 0) throw refusal(`the PRRD has no ${PRRD_UPDATED_KEY} line in its frontmatter`);
+    const line = noCr(lines[updatedAt]);
+    const m = /^updated:( *)(["']?)(.*?)\2( *)$/.exec(line);
+    const next = `${PRRD_UPDATED_KEY}${m[1] || " "}${m[2]}${iso}${m[2]}${m[4]}`;
+    if (next !== line) stamps.push({ line: updatedAt + 1, expect: line, replace: next });
+  }
+  return stamps;
+}
+function prrdRecordEdits(kind, filePath, fixedIso) {
   if (kind.source.mode !== "per-line") throw new Error("PRRD kind is not a per-line pillar");
   const { declarationRe, idFromMatch } = kind.source;
   const recordEdits = ({ lines, edits }) => {
@@ -10695,9 +10791,12 @@ function prrdRecordEdits(kind) {
     }
     return recordRaiseEdits(lines, record, Math.max(record.value, bodyMax));
   };
-  return (ctx) => [...recordEdits(ctx), ...updatedStampEdits(kind, ctx.lines, ctx.edits)];
+  return (ctx) => {
+    const iso = fixedIso ?? isoLocalNow();
+    return [...recordEdits(ctx), ...updatedStampEdits(kind, ctx.lines, ctx.edits, iso), ...prrdFileStampEdits(kind, filePath, ctx.lines, ctx.edits, iso)];
+  };
 }
-function updatedStampEdits(kind, lines, edits) {
+function updatedStampEdits(kind, lines, edits, iso) {
   if (kind.source.mode !== "per-line") throw new Error("PRRD kind is not a per-line pillar");
   const { declarationRe, idFromMatch } = kind.source;
   const partsOf = (m) => idFromMatch(m).slice(1).split(".").map(Number);
@@ -10716,7 +10815,7 @@ function updatedStampEdits(kind, lines, edits) {
     const wasUpdated = splitMeta(before)?.entries.find((m) => m.key === "updated");
     const nowUpdated = splitMeta(after)?.entries.find((m) => m.key === "updated");
     if (!wasUpdated || !nowUpdated || nowUpdated.value !== wasUpdated.value) continue;
-    stamps.push({ line: e.line, expect: after, replace: setMetaKey(after, "updated", isoLocalNow()), fold: true });
+    stamps.push({ line: e.line, expect: after, replace: setMetaKey(after, "updated", iso), fold: true });
   }
   return stamps;
 }
@@ -10845,7 +10944,7 @@ ${kind.name === "prrd" ? `
       (refused when that parent is absent). Prints the project-id it derived from the
       folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
-      --upgrade adds highest-rule-number to an existing PRRD that lacks it; a record line whose
+      --upgrade adds highest-rule-number, prrd-version and updated: to an existing PRRD that lacks them; a record line whose
       value is not a non-negative integer is refused with exit 2 and the file is untouched.
   ${C2.c(`${t} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
       CREATE a new rule \u2014 the only way to add one (edit changes ONE existing line and

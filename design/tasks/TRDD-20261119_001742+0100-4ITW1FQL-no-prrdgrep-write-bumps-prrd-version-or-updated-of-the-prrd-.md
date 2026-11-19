@@ -4,7 +4,7 @@ title: no prrdgrep write bumps prrd-version or updated of the PRRD though the re
 column: dev
 status: tasked
 created: 2026-11-19T00:17:42+0100
-updated: 2026-11-19T20:37:20+0100
+updated: 2026-11-19T21:44:50+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -50,3 +50,15 @@ Ruled by the main agent: no golden rule covers the file-level stamps (G34.1 and 
 Scheme, nothing added to the text: every prrdgrep write that changes a byte of PRRD.md (add, edit, set, letter flip, removal, init --upgrade) sets the frontmatter updated: to the time of the write and raises prrd-version. If the major is 0 and the file holds at least one golden rule after the write, the version becomes 1.0. Otherwise the minor rises by 1 (0.9 to 0.10, 1.41 to 1.42) and the major is unchanged, also after every golden rule is removed. Checked against the three texts: init 0.1, first silver add 0.2, first golden add 1.0, example 1.42.
 Pinned details: (1) integer arithmetic on the raw line, never a parsed YAML value (unquoted 1.10 is the float 1.1 to js-yaml); keep the quotes and a trailing CR. (2) One clock value per write: the file-level updated equals the rule-level updated that the same write stamps. (3) A refused write, and a write that changes no byte, bump nothing. (4) A caller edit that targets the prrd-version or updated line, or rewrites a frontmatter line into one, keeps the caller value for that field and gets no bump of it (as TRDD-76GAIRQV box (b)). (5) A PRRD with no prrd-version line, no updated line, or a malformed version (not digits.digits, quotes allowed) refuses the write with a hint to run prrdgrep init --upgrade, and nothing is written; init --upgrade adds each missing line (prrd-version right after the opening fence, updated right after prrd-version), the version taking the value the scheme gives a 0.1 PRRD for that write. (6) One shared function used by every PRRD write path, beside recordRaiseEdits in src/lib/pillar/cli.ts. (7) This repo PRRD heals on its next write (0.1 with golden rules becomes 1.0); no hand repair.
 Reference text to change: delete the two annotations "no prrdgrep write bumps ... today (TRDD-4ITW1FQL)" (lines 40 and 355); line 355 says prrdgrep bumps both on every write; lines 382-383 state the whole scheme once, with the caveat that a hand edit in a text editor bumps nothing. Supersedes TRDD-EC1W6B06 (the updated half of the same question). The implementation dispatch waits for TRDD-CCBU7HOP to land: its worker has uncommitted changes in tests/prrd-add-edit.test.mjs, a file this change must edit.
+
+## Decision amendments (2026-11-19)
+
+Main agent, after reading the worker report reports_dev/cheap-worker/4itw/20261119_212203+0100-report.md and the src diff. These rulings amend the Decision above; the source and tests follow them.
+(a) Pin 5 vs a zero-byte PRRD: a PRRD with no prrd-version line, a zero-byte file included, refuses add with the init --upgrade hint; after init --upgrade the add lands. The old test that added to a zero-byte PRRD is reversed.
+(b) Pin 5 vs pin 4, which conflict for a malformed prrd-version: an edit that TARGETS that line keeps the caller value and is not refused, so the line stays repairable by edit; every other write on such a file is refused. init --upgrade adds missing lines only and does not repair a malformed one; its hint names edit --at-line for that case. This narrows pin 5.
+(c) Existing byte-exact tests: after a successful write they compare through an unbump helper that asserts prrd-version rose and updated moved, then restores the fixture values; the exact stamp values are pinned by the new tests in prrd-add-edit and prrd-init. Refused writes still compare raw bytes.
+(d) The prrd-meta-block fixture swaps its project: line for an updated: line, so every pinned line number stays. No reader of the PRRD project: key was found in src, tests, skills or scripts (worker grep; markdown and dist not searched).
+(e) When highest-rule-number is missing together with prrd-version or updated:, init --upgrade inserts it in the same block after updated:, because insertLines inserts at one index. A missing record alone keeps its old place before the closing fence.
+(f) "Golden after the write" counts every declaration line, fenced ones included, the same loop add numbers by and the pre-write gate counts.
+(g) set --no-bump skips only the rule-level updated; the file-level prrd-version and updated: still move, since --no-bump names the rule field and the file changed.
+(h) Known gaps accepted: an edit that turns line 1 into a ---js fence on a PRRD lacking both stamp lines is refused with the init --upgrade hint, not the fence message (still refused, bytes unchanged); a BOM before the opening fence reads as no frontmatter (unchanged behaviour).

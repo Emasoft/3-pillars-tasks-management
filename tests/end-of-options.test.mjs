@@ -41,7 +41,8 @@ const ok = (r, label) => assert.equal(r.status, 0, `${label}: ${r.stdout}${r.std
 
 // PRRD + spec fixtures so prrdgrep/specgrep `show`/`edit` hit a REAL record, not a not-found 1.
 const PILLARS = {
-  prrdgrep: { rel: 'requirements/PRRD.md', id: 'G2.1', body: '# PRRD\n\n## Silver\n\n- **G2.1** — second rule\n' },
+  // TRDD-4ITW1FQL: a PRRD write refuses a document without prrd-version and updated:, so the fixture carries both; G2.1 is on line 9.
+  prrdgrep: { rel: 'requirements/PRRD.md', id: 'G2.1', body: '---\nprrd-version: 1.0\nupdated: 2026-11-04T10:00:00+0100\n---\n# PRRD\n\n## Silver\n\n- **G2.1** — second rule\n' },
   specgrep: { rel: 'specs/s.md', id: 'AB-CD-01', body: '# Spec\n\n`AB-CD-01` **one** — first clause\n' },
 }
 function pillarCli(tool, args) {
@@ -206,7 +207,7 @@ test('--opt=value equals --opt value for valued flags on edit and new (TRDD-5XA4
   ok(n, 'new --title=... --task-type=... --author=...')
   assert.match(n.stdout, /column=backburner/, `new = form did not create the card: ${n.stdout}`)
   // prrdgrep edit: the `=` form on the shared core's edit triple.
-  const p = pillarCli('prrdgrep', ['--user', 'edit', 'G2.1', '--at-line=5', '--expect=- **G2.1** — second rule', '--replace=- **G2.2** — eq-form rule'])
+  const p = pillarCli('prrdgrep', ['--user', 'edit', 'G2.1', '--at-line=9', '--expect=- **G2.1** — second rule', '--replace=- **G2.2** — eq-form rule'])
   assert.equal(p.status, 0, `prrdgrep edit = form: ${p.stdout}${p.stderr}`)
   assert.ok(fs.readFileSync(path.join(DD, PILLARS.prrdgrep.rel), 'utf8').includes('G2.2'), 'prrdgrep edit = form did not write')
   // specgrep edit: the `=` form.

@@ -36,11 +36,16 @@ import {
 import { gitRoot } from './freshness'
 import { defaultUserDesignRoot } from './user-design-root'
 import { parseTrddIdentity } from '../trdd-vocabulary'
-import { insertLines, type ReplaceOpts } from './edit'
+import { insertLines, type LineEdit, type ReplaceOpts } from './edit'
 import { frontmatterClose, HIGHEST_RULE_NUMBER_KEY, readNumberRecord } from './prrd-number-record'
 
 /** The gitignore line that keeps the LOCAL scope out of every commit (ai-maestro#163). */
 export const LOCAL_SCOPE_IGNORE_PATTERN = '.claude/local/'
+
+/** The file-level frontmatter keys every prrdgrep write stamps (TRDD-4ITW1FQL), with their colon, as written in the file. Here, not in
+ * cli.ts, because both cli.ts (prrdFileStampEdits) and upgradePrrd need them and this module may not import cli.ts. */
+export const PRRD_VERSION_KEY = 'prrd-version:'
+export const PRRD_UPDATED_KEY = 'updated:'
 
 export interface InitStep {
   action: 'created' | 'kept' | 'gitignore-appended' | 'gitignore-already-ignored' | 'gitignore-no-git' | 'project-id'
@@ -331,18 +336,19 @@ export function initPrrdScope(scope: CorpusScope, designDir: string, home: strin
 /** The PRRD opens a frontmatter fence that is never closed, so `highest-rule-number` has no place to live; nothing was changed. */
 export class PrrdNoFrontmatterError extends Error {}
 
-/** Internal: the frontmatter already carries the record. Thrown before the write, so the file stays byte-identical. */
-class RecordPresent extends Error {}
+/** Internal: the frontmatter already carries the record, prrd-version and updated:. Thrown before the write, so the file stays byte-identical. */
+class UpToDate extends Error {}
 
 /**
- * `prrdgrep init --upgrade` (TRDD-RY9I7EKB): add `highest-rule-number: <N>` to an existing PRRD that lacks it. Returns `upgraded`, or
- * `kept` when the line is already there (file untouched). Throws PrrdNoFrontmatterError when line 1 opens a fence that is never closed, and
+ * `prrdgrep init --upgrade` (TRDD-RY9I7EKB): add `highest-rule-number: <N>` to an existing PRRD that lacks it, and (TRDD-4ITW1FQL) a missing
+ * `prrd-version:` or `updated:` line; the write stamps both through `stamp` (cli.ts prrdFileStampEdits), like every PRRD write. Returns `upgraded`, or
+ * `kept` when all three lines are already there (file untouched). Throws PrrdNoFrontmatterError when line 1 opens a fence that is never closed, and
  * NumberRecordError when the record line is there but its value is not a non-negative integer.
  *
  * WHY a PRRD with NO frontmatter gets one (coordinator ruling after increment 1): `edit` refuses to remove a rule from a PRRD that
  * has no record, because the number could then be reused, and its advice is "run init --upgrade". If upgrade also refused a
  * frontmatter-less PRRD (a zero-byte file, or prose first), such a PRRD could never delete a rule at all. So when line 1 is not a
- * fence the three lines `---`, `highest-rule-number: <N>`, `---` are inserted at the top and the rest of the file is untouched.
+ * fence the lines `---`, `prrd-version:`, `updated:`, `highest-rule-number: <N>`, `---` are inserted at the top and the rest of the file is untouched.
  * An UNCLOSED fence is different: the file already claims frontmatter, and adding fences around it would guess where it ends.
  * WHY everything is decided INSIDE the plan callback: it runs on the lines read under the lock, so a peer `add` cannot
  * move the highest number between the decision and the write. WHY N is the highest number declared ANYWHERE in the
@@ -354,10 +360,17 @@ class RecordPresent extends Error {}
  * file byte-identical and releases the lock. A record line whose value is malformed is NOT `kept`: readNumberRecord throws NumberRecordError out of
  * the plan, the file stays byte-identical and the caller exits 2 with that message (it names the line); upgrade never overwrites a value it cannot read.
  */
-export async function upgradePrrd(prrdPath: string, opts: ReplaceOpts): Promise<'upgraded' | 'kept'> {
+export async function upgradePrrd(
+  prrdPath: string,
+  opts: ReplaceOpts,
+  stamp: (lines: readonly string[], inserted: readonly string[]) => LineEdit[],
+): Promise<'upgraded' | 'kept'> {
   const source = PRRD_KIND.source
   if (source.mode !== 'per-line') throw new Error('PRRD kind is not a per-line pillar')
   const { declarationRe, idFromMatch } = source
+  // The stamp edits that land on lines the file already has, mapped to the line numbers insertLines read; the plan fills it, and the
+  // deriveEdits hook below (called by insertLines right after the plan, inside the same lock) hands it over.
+  let existingStamps: LineEdit[] = []
   try {
     await insertLines(
       prrdPath,
@@ -373,20 +386,59 @@ export async function upgradePrrd(prrdPath: string, opts: ReplaceOpts): Promise<
         // WHY no catch: a record line with an unreadable value is a broken file, not a present record. readNumberRecord throws NumberRecordError,
         // which propagates out of the plan (before the write, file byte-identical) and the caller exits 2 with its message, which names the line.
         // Returning `kept` here hid the broken line behind a success status; the project rule is fail fast.
-        if (readNumberRecord(lines) !== null) throw new RecordPresent()
+        const record = readNumberRecord(lines)
         let maxNumber = 0
         for (const l of lines) {
           const m = declarationRe.exec(l)
           if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split('.')[0]))
         }
+        const recordLine = `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`
+        const keyAt = (key: string) => lines.findIndex((l, i) => i > 0 && i < close && l.replace(/\r$/, '').startsWith(key))
+        const versionAt = keyAt(PRRD_VERSION_KEY)
+        const updatedAt = keyAt(PRRD_UPDATED_KEY)
+        // TRDD-4ITW1FQL: the SEEDS of the missing file-level lines. The stamp below raises the seeded 0.1 by the scheme (1.0 when a golden
+        // rule is declared, else 0.2: "the value the scheme gives a 0.1 PRRD for that write") and overwrites the placeholder 0 with the time
+        // of the write, so no seed value ever lands.
+        const versionSeed = `${PRRD_VERSION_KEY} 0.1`
+        const updatedSeed = `${PRRD_UPDATED_KEY} 0`
+        const recordIfMissing = record === null ? [recordLine] : []
+        // WHY one contiguous block: insertLines inserts at ONE index. prrd-version goes right after the opening fence and updated: right
+        // after prrd-version (TRDD-4ITW1FQL pin 5); a record missing at the same time joins that block, still inside the frontmatter, where
+        // readNumberRecord finds it. Only a missing record alone keeps its old place, before the closing fence.
         // WHY the plan adds no \r of its own: insertLines gives inserted lines the document's ending (TRDD-M2PKDYCN), one rule in one place.
-        if (close < 0) return { index: 0, lines: ['---', `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`, '---'] }
-        return { index: close, lines: [`${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`] }
+        let index: number
+        let block: string[]
+        if (close < 0) {
+          index = 0
+          block = ['---', versionSeed, updatedSeed, recordLine, '---']
+        } else if (versionAt < 0) {
+          index = 1
+          block = [versionSeed, ...(updatedAt < 0 ? [updatedSeed] : []), ...recordIfMissing]
+        } else if (updatedAt < 0) {
+          index = versionAt + 1
+          block = [updatedSeed, ...recordIfMissing]
+        } else if (record === null) {
+          index = close
+          block = [recordLine]
+        } else {
+          throw new UpToDate()
+        }
+        // The upgrade is a PRRD write, so it stamps like every other one (TRDD-4ITW1FQL), with the ONE shared function the caller hands in.
+        // It is run on the document as it will read after the insertion: an edit inside the block rewrites the seed, any other is an edit
+        // of an existing line, renumbered to the lines read here.
+        const view = [...lines.slice(0, index), ...block, ...lines.slice(index)]
+        existingStamps = []
+        for (const e of stamp(view, block)) {
+          const at = e.line - 1
+          if (at >= index && at < index + block.length) block[at - index] = block[at - index].replace(e.expect, () => e.replace)
+          else existingStamps.push({ ...e, line: at < index ? e.line : e.line - block.length })
+        }
+        return { index, lines: block }
       },
-      opts,
+      { ...opts, deriveEdits: () => existingStamps },
     )
   } catch (err) {
-    if (err instanceof RecordPresent) return 'kept'
+    if (err instanceof UpToDate) return 'kept'
     throw err
   }
   return 'upgraded'
