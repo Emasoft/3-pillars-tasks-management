@@ -1,10 +1,10 @@
 ---
 trdd-id: 29ZW792X
 title: trddgrep move ends a reason with a period for complete but not for backburner
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-18T16:55:49+0100
-updated: 2026-11-18T16:55:49+0100
+updated: 2026-11-19T21:41:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -32,3 +32,11 @@ Decide where the fix goes: the trddgrep of the ai-maestro repository is not this
 ## Approval log
 
 - 2026-11-18T16:55:49+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T21:41:09+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. routing recorded, both sites read, dispatched to fast-worker haiku high in a worktree
+- 2026-11-19T21:41:11+0100 — column → plan by main-agent@3-pillars-tasks-management. routing recorded, both sites read, dispatched to fast-worker haiku high in a worktree
+- 2026-11-19T21:41:13+0100 — column → dispatch by main-agent@3-pillars-tasks-management. routing recorded, both sites read, dispatched to fast-worker haiku high in a worktree
+- 2026-11-19T21:41:15+0100 — column → dev by main-agent@3-pillars-tasks-management. routing recorded, both sites read, dispatched to fast-worker haiku high in a worktree
+
+## Routing (2026-11-19)
+
+Main agent: the fix goes into this plugin's own trddgrep. Routing rests on the USER order of 2026-11-18 quoted on TRDD-0NOVKVWW ("migrate all 3-pillars tools into the plugin, so that it will be self-contained"); the ai-maestro copy is not touched. Read by the main session in src/lib/trdd-store.ts: the archive path (~2095-2096) adds a period after the reason, so a reason ending in one gets two; the column-move path (~1484) adds none. Dispatched to fast-worker (haiku high) in worktree .claude/worktrees/w-29ZW792X: one helper, used by every approval-log builder, test first.
