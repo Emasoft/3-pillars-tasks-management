@@ -4,7 +4,7 @@ title: a mod assigns the next TRDD to the main agent or a subagent with a defaul
 column: todo
 status: tasked
 created: 2026-11-19T12:16:22+0100
-updated: 2026-11-19T19:21:57+0100
+updated: 2026-11-19T21:07:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -61,3 +61,7 @@ failed, and test results, eval or debugging: subagent, opus, high. design_ai_rev
 publish, published, deploy, live, CI and chores: subagent, haiku, medium. backburner, approval, design_human_review, human_review, live_auditing, blocked, superseded and the terminal columns are assigned to no subagent: they wait for a person, a blocker, or nothing.
 A mod is built only by the mods-expert-developer agent (PRRD G53.1), started with the model and effort of its column. When an external identity and approval system is interfaced, its MANAGER and CHIEF-OF-STAFF agents decide first and this table is only their default. The worker protocol used meanwhile is docs_dev/fanout/protocol.md (gitignored scratch; this section is the record).
 Main agent, mod shape from the docs read in reports/fast-worker/20261119_191020+0100-mod-api-for-DWX70ZX6-8JXC8AJL.md (nothing run yet): the mod reads the board with $.process.run([trddgrep, next, --porcelain]) and the card's column; the per-column table is a userConfig field (JSON, default the table above) plus enabled (boolean). Main-agent cards: the mod tells the model through $.prompt.submit (or prompt.context) which card is next and that it is the main agent's, and sets the main agent's effort with a turn.step rewrite (no agentId means main). Subagent cards: an agent.spawn hook rewrites model, and subagentType to one of the agent types the mod registers with $.agent.register, one per model and effort pair of the table (AgentSpec has effort and model; AgentSpawnArgs has no effort field). After a spawn the mod records the assignment on the card with trddgrep (assignee and a dated line). With an external identity system pinned (TRDD-BKF4CA49, not built), the mod does not rewrite a spawn whose card carries an assignment proof, and the table only fills gaps. Effort through a registered AgentSpec is inferred from the types and needs a live probe by the mods-expert-developer agent before the build.
+
+## Notes
+
+- 2026-11-19 (main session, from TRDD-SD945Q0A, 86454a0): the mod reads trddgrep next --porcelain. Row: path (absolute) TAB id TAB column TAB zone TAB unblocks TAB title; 6 fields, not porcelainRow's 5; the title is last and whole. The 5th field is the unblocks count, not an ordinal rank; the row order is the rank. The default --limit 20 caps the rows too (the note goes to stderr), so the mod passes --limit 0 to see every workable card. An empty queue prints nothing on stdout, a NOTHING IS READY line on stderr, exit 0.
