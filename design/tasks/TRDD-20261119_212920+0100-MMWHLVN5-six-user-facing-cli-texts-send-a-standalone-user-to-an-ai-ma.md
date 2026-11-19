@@ -4,7 +4,7 @@ title: six user-facing CLI texts send a standalone user to an ai-maestro server 
 column: backburner
 status: tasked
 created: 2026-11-19T21:29:20+0100
-updated: 2026-11-19T21:29:20+0100
+updated: 2026-11-19T21:44:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,3 +34,7 @@ Reword each text so it names only this plugin and what the reader can do, keepin
 ## Approval log
 
 - 2026-11-19T21:29:20+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+2026-11-19 (main session, harness review of the XMSRU7BZ close): a sweep of every non-comment string literal in src (*.ts, *.mjs) for maestro, MANAGER, CHIEF-OF-STAFF, pm2, verify() and yarn build finds 7 lines: the 6 above plus src/scripts/trddgrep.mjs:1779, where the set refusal of an identity field ends with (ai-maestro#168); carry it here too. Not checked: the text of TRDD_IDENTITY_FORMS that message prints. No lint builder (src/lib/trdd-doctor.ts, src/lib/pillar/edit-guard.ts) tells a user to use a server, role or function of another product, which is the box of TRDD-XMSRU7BZ (archived).
