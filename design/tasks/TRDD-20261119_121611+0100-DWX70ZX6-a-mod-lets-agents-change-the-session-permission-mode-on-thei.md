@@ -4,7 +4,7 @@ title: a mod lets agents change the session permission mode on their own
 column: todo
 status: tasked
 created: 2026-11-19T12:16:11+0100
-updated: 2026-11-19T19:02:07+0100
+updated: 2026-11-19T19:21:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -46,3 +46,9 @@ Build a mod, shipped by this plugin, that lets an agent switch the session permi
 ## Notes
 
 - 2026-11-19 (main agent): design question carried from the old PRRD text of S63.2 (now S63.3): the USER's global rule ask_allows_if_blocked says an agent never edits permission settings automatically, while this mod lets an agent switch the session mode on its own, bypassPermissions included, as the USER ordered on 2026-11-19. Whether a mode switch counts as a permission-setting edit is decided in this card's design, before any build.
+
+## Design (2026-11-19)
+
+Main agent, from the docs read in reports/fast-worker/20261119_191020+0100-mod-api-for-DWX70ZX6-8JXC8AJL.md (third-party copy of the mods docs 1.0.1; nothing run yet). No documented mods call sets the mode directly. The one documented route: a classic.PermissionRequest answer {behavior: allow, updatedPermissions: [{type: setMode, mode, destination}]} (types 8958-8997, hooks 2116). It fires only when a permission dialog would appear, so it cannot leave bypassPermissions (no dialogs there) and cannot switch on demand. setMode bypassPermissions is a no-op unless the session launched with bypass available, and it is never persisted (hooks 2121-2123).
+Ruling 1, settings: the mod switches only the SESSION mode (destination session) and never writes a settings file, so it does not edit permission settings; this settles the Notes question about the USER rule ask_allows_if_blocked, which is about settings files. Ruling 2, shape: the mod registers one tool for the model (set_mode {mode, reason}), keeps the requested mode in mod state, logs every request and every switch (old mode, new mode, reason) with ui.log and a log file, and offers userConfig fields: enabled (boolean, default true), allowedModes (default all six, as the USER ordered).
+Next step, a live probe by the mods-expert-developer agent before any build (verify_assumptions): (a) $.config.list() on the terminal and in Desktop, looking for a row that holds the permission mode; (b) $.command.run of each built-in that can change the mode, if one exists; (c) the PermissionRequest setMode answer, with destination session, from default to acceptEdits, to plan, and to bypassPermissions in a session launched with --allow-dangerously-skip-permissions. If only (c) works, the mod switches at the next permission request and the card records that it cannot switch on demand or out of bypassPermissions; the USER decides whether that is enough.
