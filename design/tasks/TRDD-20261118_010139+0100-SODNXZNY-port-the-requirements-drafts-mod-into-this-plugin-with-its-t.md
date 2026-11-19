@@ -4,7 +4,7 @@ title: Port the requirements-drafts mod into this plugin with its tests
 column: dev
 status: tasked
 created: 2026-11-18T01:01:39+0100
-updated: 2026-11-19T20:32:35+0100
+updated: 2026-11-19T23:35:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -114,6 +114,7 @@ Source of these answers: the report of the read-only design dispatch to the mods
 2026-11-19 — box 7: live probe probe-runner-9xknolxj (Claude Code 2.1.328, only this plugin loaded with --plugin-dir, 14:30 to 14:32). A message holding a fake GitHub token of the ghp_ shape was saved with /requirements-drafts-save into design/requirements-drafts/ of the probe project; the saved draft holds [REDACTED:github-token] in its place, and a grep for the clear token there counts 0.
 2026-11-19 — box 6, open: in the same probe the switches tool switched requirements-drafts.debug-log on and off live. Not shown yet: that the debug log writes a line only while it is on (the save succeeded, so nothing was logged; the log still holds two EACCES lines of 13:06 and 13:19 from earlier probes, one with a path segment masked as a github token, a possible false positive of the masker). After the last step the probe printed: ui.render hook skipped: ran past its 30s budget; then: 3-pillars-tasks-management was unloaded: it crashed the hooks worker (TRDD-PWDVM0ON).
 2026-11-19 — the path segment shown as [REDACTED:github-token] in the EACCES line of 13:19 in the debug log was a folder whose name is ghp_ followed by 35 letters and digits, made by an earlier probe inside its fake home (reports_dev/mods-expert-developer-agent/tmpE/home/probeuser/). It matches the ghp_ pattern of hooks/requirements-drafts/logic.ts:123, so the masker was right and this is not a false positive (checked by the main agent; the folder name was never printed).
+2026-11-19 — box 6, still open: probe b6a (probe-runner-3rnez600, Claude Code 2.1.328, engine --debug-file, 14:49 to 14:51 UTC) made design/requirements-drafts unwritable (dr-xr-xr-x). With requirements-drafts.debug-log on, /requirements-drafts-save failed with EACCES, and the plugin debug log gained exactly one entry, 2026-11-19T14:49:42.585Z save failed ... EACCES (2 entries before, 3 after; measured). The off half was not exercised: after the switch went off (14:50:45Z) the next prompt left no trace: no transcript entry, no prompt.submit settle and no API REQUEST line after 14:50:52Z (the pane still showed a working spinner), so no off-phase save shows in any log, and whether a line is written while the log is off is not shown. No skip or unload line. Report: reports/mods-expert-developer-agent/20261119_233458+0100-box6-and-midturn-probe.md
 
 ## Notes
 

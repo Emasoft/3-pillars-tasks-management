@@ -4,7 +4,7 @@ title: the plugin ui.render hook ran past its 30s budget and the hooks worker cr
 column: dev
 status: tasked
 created: 2026-11-19T14:36:56+0100
-updated: 2026-11-19T15:41:37+0100
+updated: 2026-11-19T23:35:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -47,3 +47,4 @@ Find which ui.render hook of this plugin ran past the budget and why, reproduce 
 2026-11-19 — box 1, open. The hooks that draw are hooks/switches/register.ts:286 (pane mods-switches), hooks/requirements-drafts/register.ts:341 (pane requirements-drafts-pick) and :375 (UserMessage); by the report, no code of this plugin that can hold a draw past 30 s was found. Two leads, both inferred from timing only: (A) the whole process stalled (the engine stall detector printed up to 40.4 s in ov1, 17.4 s of it confirmed by the gaps between log lines); (B) the hooks worker stopped making progress from about step 6. A held draw is not excluded: at 14:30 the row of step 7 was missing from the pane.
 2026-11-19 — not yet exercised: step 5 delivered inside the turn of step 4 (none of the six transcripts has it), and a draw in flight during a long stall. NEXT ACTION: one probe run with the engine debug file (the wrapper reports_dev/mods-expert-developer-agent/pwdvm0on/run-probe-debug.sh), with step 5 typed straight after step 4; the same run serves box 6 of TRDD-SODNXZNY. On a recurrence its debug log names the key that never settled and tells lead A from lead B.
 2026-11-19 — defects of the probe tool (scripts/probe.py of mods-expert-developer-plugin) found on the way, each for a card in that repository: a step that wraps is taken as sent; pane_text cuts out the contents of a bordered pane; remove() deletes the shared store file of an inline plugin while another probe of it runs; the plugin data folder, which holds the debug log, is never removed.
+2026-11-19 — probe b6a (engine --debug-file, load 13 to 48): 0 lines with hook skipped, ran past, was unloaded, lost with or wedged, but the run stopped early and its 60 s hold after the last step never ran, so this zero is weak evidence; 19 event-loop stalls, up to 31195 ms (cpu=1410ms). After the debug-log switch went off, the next prompt's row stayed blank and it left no transcript entry, no prompt.submit settle and no API REQUEST line; this plugin's ui.render key=placeholder settled in 22253.5 ms at 14:51:48.739Z, during teardown; that settle time spans a 31195 ms main-thread stall, so the plugin's own hold time was not isolated. Step 5 inside step 4's turn was not run (no second probe, by order of the main agent): not verified. Report: reports/mods-expert-developer-agent/20261119_233458+0100-box6-and-midturn-probe.md
