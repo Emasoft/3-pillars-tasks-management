@@ -66,7 +66,7 @@ function run({ root, home, data, extra = {}, cwd }) {
 function snapshot(...dirs) {
   const out = {}
   const walk = (d) => {
-    let es = []
+    let es
     try { es = fs.readdirSync(d, { withFileTypes: true }) } catch { return }
     for (const e of es) {
       const p = path.join(d, e.name)

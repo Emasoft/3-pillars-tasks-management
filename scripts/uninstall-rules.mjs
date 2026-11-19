@@ -20,7 +20,7 @@ function markedFiles(dir, errs) {
   // plugins/data and bin/ report theirs. A silent skip let an unreadable rules/ or rules-reference/ folder, or an
   // unreadable marked file, stay behind while the run exited 0 and could say nothing was removed. ENOENT (no folder,
   // or a file gone or a dangling link) is not an error: there is nothing there to remove.
-  let names = []
+  let names
   try { names = fs.readdirSync(dir).filter((f) => f.endsWith(".md") && !NEVER.has(f)).sort() } catch (e) {
     if (e.code !== "ENOENT") errs.push(`could not list ${dir} (${e.code || e.message}); marked files there were not looked for`)
     return []

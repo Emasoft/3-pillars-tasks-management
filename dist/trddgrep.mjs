@@ -7793,7 +7793,7 @@ updated: ${stamp}`);
   }
   return results;
 }
-var TERMINAL_DONE3, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, PROBE_GATE_SINCE, BLOCKER_HOLDS_IF_RE, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
+var TERMINAL_DONE3, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, PROBE_GATE_SINCE, BLOCKER_HOLDS_IF_RE, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
 var init_trdd_doctor = __esm({
   "src/lib/trdd-doctor.ts"() {
     init_trdd_body();
@@ -7808,7 +7808,7 @@ var init_trdd_doctor = __esm({
     REQUIRED_DATE_FIELDS = ["created", "updated"];
     dateMissingRule = (req) => `${req.toUpperCase()}-MISSING`;
     graphRuleCode = (kind) => `GRAPH-${kind.replace(/([A-Z])/g, "-$1").toUpperCase()}`;
-    LINT_RULE_CODES = /* @__PURE__ */ new Set([
+    LINT_RULE_LITERALS = [
       "UNPARSEABLE",
       "ID-DUPLICATE",
       "LEGACY-REFUSED-FOLDER",
@@ -7855,7 +7855,10 @@ var init_trdd_doctor = __esm({
       "APPROVAL-UNAPPROVED-IN-WORK-ZONE",
       "DANGLING-REF",
       "GRAPH-BLOCKED-BY-DEFINITIVE",
-      "STALE-COLUMN",
+      "STALE-COLUMN"
+    ];
+    LINT_RULE_CODES = /* @__PURE__ */ new Set([
+      ...LINT_RULE_LITERALS,
       ...REQUIRED_DATE_FIELDS.map(dateMissingRule),
       ...VIOLATION_KINDS.map(graphRuleCode)
     ]);
@@ -11979,48 +11982,50 @@ ${n} open cards (design/tasks${filtered})
   // An alias costs a line; a name an agent guesses and does not find costs the tool.
   case "doctor":
   case "lint":
-  case "validate": {
-    const { lintCorpus: lintCorpus2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
-    const report = lintCorpus2(designDir);
-    if (report.scanned === 0) {
-      console.error(
-        `trddgrep: scanned 0 TRDDs under ${designDir} \u2014 refusing to certify a corpus it never read`
-      );
-      process2.exit(2);
-    }
-    const strict = argvOptions.includes("--strict");
-    const shown = filterFindings(report.findings);
-    const shownErrors = shown.filter((f) => f.severity === "error").length;
-    const shownWarnings = shown.length - shownErrors;
-    if (cmd === "validate") {
+  case "validate":
+    {
+      const { lintCorpus: lintCorpus2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
+      const report = lintCorpus2(designDir);
+      if (report.scanned === 0) {
+        console.error(
+          `trddgrep: scanned 0 TRDDs under ${designDir} \u2014 refusing to certify a corpus it never read`
+        );
+        process2.exit(2);
+      }
+      const strict = argvOptions.includes("--strict");
+      const shown = filterFindings(report.findings);
+      const shownErrors = shown.filter((f) => f.severity === "error").length;
+      const shownWarnings = shown.length - shownErrors;
+      if (cmd === "validate") {
+        for (const f of shown) {
+          console.log([f.severity.toUpperCase(), f.rule, f.id, path19.relative(process2.cwd(), f.filePath), f.message].join("	"));
+        }
+        process2.exit(shownErrors > 0 || strict && shownWarnings > 0 ? 1 : 0);
+      }
+      if (shown.length === 0) {
+        console.log(C.g(`\u2713 ${report.scanned} TRDDs \u2014 ${minSeverityVal || ruleFilter ? "no findings match the filter" : "corpus is clean"}`));
+        process2.exit(0);
+      }
+      const byRule = /* @__PURE__ */ new Map();
       for (const f of shown) {
-        console.log([f.severity.toUpperCase(), f.rule, f.id, path19.relative(process2.cwd(), f.filePath), f.message].join("	"));
+        if (!byRule.has(f.rule)) byRule.set(f.rule, []);
+        byRule.get(f.rule).push(f);
+      }
+      console.log(C.b(`
+${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${shownWarnings} warn`)}
+`));
+      const order = [...byRule].sort((a, b) => (a[1][0].severity === b[1][0].severity ? 0 : a[1][0].severity === "error" ? -1 : 1) || b[1].length - a[1].length);
+      for (const [rule, fs_] of order) {
+        const sev = fs_[0].severity === "error" ? C.r("ERROR") : C.y("WARN ");
+        console.log(`${sev} ${C.b(rule)} \xD7${fs_.length}${fs_[0].autofixable ? C.g(" [--fix]") : ""}`);
+        console.log(`      ${C.d(fs_[0].message.slice(0, 150))}`);
+        for (const f of fs_.slice(0, 6)) console.log(`      \xB7 ${f.id.padEnd(9)} ${C.d(path19.relative(process2.cwd(), f.filePath))}`);
+        if (fs_.length > 6) console.log(C.d(`      \u2026 and ${fs_.length - 6} more`));
+        console.log();
       }
       process2.exit(shownErrors > 0 || strict && shownWarnings > 0 ? 1 : 0);
     }
-    if (shown.length === 0) {
-      console.log(C.g(`\u2713 ${report.scanned} TRDDs \u2014 ${minSeverityVal || ruleFilter ? "no findings match the filter" : "corpus is clean"}`));
-      process2.exit(0);
-    }
-    const byRule = /* @__PURE__ */ new Map();
-    for (const f of shown) {
-      if (!byRule.has(f.rule)) byRule.set(f.rule, []);
-      byRule.get(f.rule).push(f);
-    }
-    console.log(C.b(`
-${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${shownWarnings} warn`)}
-`));
-    const order = [...byRule].sort((a, b) => (a[1][0].severity === b[1][0].severity ? 0 : a[1][0].severity === "error" ? -1 : 1) || b[1].length - a[1].length);
-    for (const [rule, fs_] of order) {
-      const sev = fs_[0].severity === "error" ? C.r("ERROR") : C.y("WARN ");
-      console.log(`${sev} ${C.b(rule)} \xD7${fs_.length}${fs_[0].autofixable ? C.g(" [--fix]") : ""}`);
-      console.log(`      ${C.d(fs_[0].message.slice(0, 150))}`);
-      for (const f of fs_.slice(0, 6)) console.log(`      \xB7 ${f.id.padEnd(9)} ${C.d(path19.relative(process2.cwd(), f.filePath))}`);
-      if (fs_.length > 6) console.log(C.d(`      \u2026 and ${fs_.length - 6} more`));
-      console.log();
-    }
-    process2.exit(shownErrors > 0 || strict && shownWarnings > 0 ? 1 : 0);
-  }
+    break;
   // ---- the INDEX's own health (TRDD-C4YJAUD9) ----
   //
   // This is the REPAIRER half. The server's sweep detects and deliberately cannot fix
@@ -12032,149 +12037,151 @@ ${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${show
   // `--repair` adds no deletion code: it asks `openIndex` for the FULL depth and lets the
   // ALREADY-TESTED self-heal do the work. A second "is this healable?" decision is exactly
   // what drifted apart once before and cost a healthy index (see NEVER_HEALED).
-  case "index-verify": {
-    const all = argvOptions.includes("--all");
-    const repair = argvOptions.includes("--repair");
-    const takeOver = argvOptions.includes("--take-over-foreign");
-    if (takeOver && !repair) {
-      console.error("trddgrep: usage: index-verify --repair --take-over-foreign (--take-over-foreign is only valid together with --repair)");
-      process2.exit(2);
-    }
-    if (all && repair) {
-      console.error("trddgrep: --repair is per-corpus (it needs the corpus path); --all is detect-only");
-      process2.exit(2);
-    }
-    let mod;
-    try {
-      mod = await Promise.resolve().then(() => (init_index_verify(), index_verify_exports));
-      const { loadSqlite: loadSqlite2 } = await Promise.resolve().then(() => (init_sqlite_loader(), sqlite_loader_exports));
-      loadSqlite2();
-    } catch (err) {
-      console.error(
-        err?.code === "sqlite-unavailable" ? `trddgrep: ${err.message}` : `trddgrep: cannot load the index verifier \u2014 ${err?.message ?? err}`
-      );
-      process2.exit(2);
-    }
-    const rank = { ok: 0, behind: 1, downgrade: 1, "foreign-builder": 1, damaged: 1, busy: 2, unreadable: 2 };
-    const describe = (v2) => {
-      const base = `${path19.basename(v2.file)}: ${C.b(v2.state)}`;
-      const why = v2.faults.length ? v2.faults.map((f) => `${f.code}: ${f.detail}`).join("; ") : v2.detail ?? "";
-      return why ? `${base} \u2014 ${why}` : base;
-    };
-    if (all) {
-      const { indexFileFor: indexFileFor3 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
-      const { userDesignRoot: userDesignRoot2 } = await Promise.resolve().then(() => (init_user_design_root(), user_design_root_exports));
-      const { readRegistry: readRegistry2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
-      const reg = await readRegistry2();
-      if (!reg.ok) console.error(`trddgrep: corpus registry unreadable (${reg.error}) \u2014 sweeping this corpus and the USER one only`);
-      if (reg.ok) {
-        for (const [k, e] of Object.entries(reg.corpora)) if (e.missing) console.log(C.y(`registry corpus ${k} is missing (since ${e.missing})`));
+  case "index-verify":
+    {
+      const all = argvOptions.includes("--all");
+      const repair = argvOptions.includes("--repair");
+      const takeOver = argvOptions.includes("--take-over-foreign");
+      if (takeOver && !repair) {
+        console.error("trddgrep: usage: index-verify --repair --take-over-foreign (--take-over-foreign is only valid together with --repair)");
+        process2.exit(2);
       }
-      const { isInTreeLocal: isInTreeLocal2 } = await Promise.resolve().then(() => (init_index_decision(), index_decision_exports));
-      const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => e.path) : [];
-      const corpora = [designDir, userDesignRoot2(), ...registered].filter((c) => !isInTreeLocal2(c));
-      const dirs = [...new Set(corpora.map((c) => path19.dirname(indexFileFor3(c))))];
-      const rs = dirs.map((dir) => mod.runIndexVerifySweep({ dir }));
-      const r = { dir: dirs.join(", "), verdicts: rs.flatMap((x) => x.verdicts), recorded: rs.flatMap((x) => x.recorded) };
-      if (r.verdicts.length === 0) {
-        console.log(C.d(`
+      if (all && repair) {
+        console.error("trddgrep: --repair is per-corpus (it needs the corpus path); --all is detect-only");
+        process2.exit(2);
+      }
+      let mod;
+      try {
+        mod = await Promise.resolve().then(() => (init_index_verify(), index_verify_exports));
+        const { loadSqlite: loadSqlite2 } = await Promise.resolve().then(() => (init_sqlite_loader(), sqlite_loader_exports));
+        loadSqlite2();
+      } catch (err) {
+        console.error(
+          err?.code === "sqlite-unavailable" ? `trddgrep: ${err.message}` : `trddgrep: cannot load the index verifier \u2014 ${err?.message ?? err}`
+        );
+        process2.exit(2);
+      }
+      const rank = { ok: 0, behind: 1, downgrade: 1, "foreign-builder": 1, damaged: 1, busy: 2, unreadable: 2 };
+      const describe = (v2) => {
+        const base = `${path19.basename(v2.file)}: ${C.b(v2.state)}`;
+        const why = v2.faults.length ? v2.faults.map((f) => `${f.code}: ${f.detail}`).join("; ") : v2.detail ?? "";
+        return why ? `${base} \u2014 ${why}` : base;
+      };
+      if (all) {
+        const { indexFileFor: indexFileFor3 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
+        const { userDesignRoot: userDesignRoot2 } = await Promise.resolve().then(() => (init_user_design_root(), user_design_root_exports));
+        const { readRegistry: readRegistry2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
+        const reg = await readRegistry2();
+        if (!reg.ok) console.error(`trddgrep: corpus registry unreadable (${reg.error}) \u2014 sweeping this corpus and the USER one only`);
+        if (reg.ok) {
+          for (const [k, e] of Object.entries(reg.corpora)) if (e.missing) console.log(C.y(`registry corpus ${k} is missing (since ${e.missing})`));
+        }
+        const { isInTreeLocal: isInTreeLocal2 } = await Promise.resolve().then(() => (init_index_decision(), index_decision_exports));
+        const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => e.path) : [];
+        const corpora = [designDir, userDesignRoot2(), ...registered].filter((c) => !isInTreeLocal2(c));
+        const dirs = [...new Set(corpora.map((c) => path19.dirname(indexFileFor3(c))))];
+        const rs = dirs.map((dir) => mod.runIndexVerifySweep({ dir }));
+        const r = { dir: dirs.join(", "), verdicts: rs.flatMap((x) => x.verdicts), recorded: rs.flatMap((x) => x.recorded) };
+        if (r.verdicts.length === 0) {
+          console.log(C.d(`
 no index files under ${r.dir} \u2014 nothing has been indexed on this host yet
 `));
-        break;
-      }
-      console.log(C.b(`
+          break;
+        }
+        console.log(C.b(`
 ${r.verdicts.length} index(es) under ${r.dir}
 `));
-      let worst = 0;
-      for (const v2 of r.verdicts) {
-        const colour2 = v2.state === "ok" ? C.g : v2.state === "damaged" ? C.r : C.y;
-        console.log(`  ${colour2(describe(v2))}`);
-        worst = Math.max(worst, rank[v2.state] ?? 2);
-      }
-      if (r.recorded.length) console.log(C.y(`
+        let worst = 0;
+        for (const v2 of r.verdicts) {
+          const colour2 = v2.state === "ok" ? C.g : v2.state === "damaged" ? C.r : C.y;
+          console.log(`  ${colour2(describe(v2))}`);
+          worst = Math.max(worst, rank[v2.state] ?? 2);
+        }
+        if (r.recorded.length) console.log(C.y(`
   ${r.recorded.length} newly recorded in the heal ledger`));
-      console.log();
-      process2.exit(worst);
-    }
-    const { indexFileFor: indexFileFor2 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
-    let file;
-    try {
-      file = indexFileFor2(designDir);
-    } catch (err) {
-      console.error(`trddgrep: ${err?.message ?? err}`);
-      process2.exit(2);
-    }
-    const fsm = await import("fs");
-    if (!fsm.existsSync(file)) {
-      if (!repair) {
-        console.log(C.d(`
+        console.log();
+        process2.exit(worst);
+      }
+      const { indexFileFor: indexFileFor2 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
+      let file;
+      try {
+        file = indexFileFor2(designDir);
+      } catch (err) {
+        console.error(`trddgrep: ${err?.message ?? err}`);
+        process2.exit(2);
+      }
+      const fsm = await import("fs");
+      if (!fsm.existsSync(file)) {
+        if (!repair) {
+          console.log(C.d(`
 no index for this corpus yet \u2014 built on the first index-backed query
   ${file}
 `));
-        break;
+          break;
+        }
+        console.log(C.d(`no index yet \u2014 building it: ${file}`));
       }
-      console.log(C.d(`no index yet \u2014 building it: ${file}`));
-    }
-    if (repair) {
-      const { resolveIndex: resolveIndex2 } = await Promise.resolve().then(() => (init_index_decision(), index_decision_exports));
-      const decision = resolveIndex2(designDir, "build");
-      if (decision.warning) console.error(`trddgrep: ${decision.warning}`);
-      if (decision.kind === "none") {
-        console.error(`trddgrep: no index for this corpus (${decision.reason}); nothing to repair`);
-        process2.exit(2);
-      }
-      const { openIndex: openIndex2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
-      const { syncIndex: syncIndex2 } = await Promise.resolve().then(() => (init_index_build(), index_build_exports));
-      const { TRDD_KIND: TRDD_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
-      const { readHealLedger: readHealLedger2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
-      const before = readHealLedger2(mod.ledgerFileFor(file)).length;
-      let db;
-      try {
-        db = openIndex2(file, { verify: "full", takeoverForeign: takeOver });
-      } catch (err) {
-        if (err?.fault?.code === "busy") {
-          console.error(`${path19.basename(file)}: busy \u2014 another writer holds it; retry`);
+      if (repair) {
+        const { resolveIndex: resolveIndex2 } = await Promise.resolve().then(() => (init_index_decision(), index_decision_exports));
+        const decision = resolveIndex2(designDir, "build");
+        if (decision.warning) console.error(`trddgrep: ${decision.warning}`);
+        if (decision.kind === "none") {
+          console.error(`trddgrep: no index for this corpus (${decision.reason}); nothing to repair`);
           process2.exit(2);
         }
-        if (err?.fault?.code === "foreign-builder") {
-          if (takeOver) {
-            console.error(`${path19.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it); stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), then retry`);
+        const { openIndex: openIndex2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
+        const { syncIndex: syncIndex2 } = await Promise.resolve().then(() => (init_index_build(), index_build_exports));
+        const { TRDD_KIND: TRDD_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
+        const { readHealLedger: readHealLedger2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
+        const before = readHealLedger2(mod.ledgerFileFor(file)).length;
+        let db;
+        try {
+          db = openIndex2(file, { verify: "full", takeoverForeign: takeOver });
+        } catch (err) {
+          if (err?.fault?.code === "busy") {
+            console.error(`${path19.basename(file)}: busy \u2014 another writer holds it; retry`);
             process2.exit(2);
           }
-          const { SCHEMA_DIGEST: SCHEMA_DIGEST2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
-          const theirs = /digest (\d+)/.exec(err.fault.detail ?? "")?.[1] ?? "?";
-          console.error(
-            `${path19.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST2}) \u2014 rerun with --repair --take-over-foreign to delete and rebuild it; first stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), or it can corrupt the rebuilt index`
-          );
-          process2.exit(2);
+          if (err?.fault?.code === "foreign-builder") {
+            if (takeOver) {
+              console.error(`${path19.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it); stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), then retry`);
+              process2.exit(2);
+            }
+            const { SCHEMA_DIGEST: SCHEMA_DIGEST2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
+            const theirs = /digest (\d+)/.exec(err.fault.detail ?? "")?.[1] ?? "?";
+            console.error(
+              `${path19.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST2}) \u2014 rerun with --repair --take-over-foreign to delete and rebuild it; first stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), or it can corrupt the rebuilt index`
+            );
+            process2.exit(2);
+          }
+          throw err;
         }
-        throw err;
-      }
-      try {
-        const s = syncIndex2(db, designDir, TRDD_KIND2);
-        console.log(C.g(`
+        try {
+          const s = syncIndex2(db, designDir, TRDD_KIND2);
+          console.log(C.g(`
 \u2713 repaired/rebuilt \u2014 ${s.records ?? 0} record(s), ${s.edges ?? 0} edge(s) synced`));
-      } finally {
-        db.close();
+        } finally {
+          db.close();
+        }
+        const after = readHealLedger2(mod.ledgerFileFor(file));
+        if (after.length > before) {
+          console.log(C.y(`  heal recorded: ${after[after.length - 1].reason}`));
+          for (const f of after[after.length - 1].faults) console.log(C.d(`    \xB7 ${f}`));
+        } else {
+          console.log(C.d("  no heal was needed \u2014 the index was already valid"));
+        }
+        console.log();
       }
-      const after = readHealLedger2(mod.ledgerFileFor(file));
-      if (after.length > before) {
-        console.log(C.y(`  heal recorded: ${after[after.length - 1].reason}`));
-        for (const f of after[after.length - 1].faults) console.log(C.d(`    \xB7 ${f}`));
-      } else {
-        console.log(C.d("  no heal was needed \u2014 the index was already valid"));
+      const v = mod.verifyIndexFile(file);
+      const colour = v.state === "ok" ? C.g : v.state === "damaged" ? C.r : C.y;
+      console.log(`${colour(describe(v))}`);
+      if (v.state === "damaged" && !repair) {
+        console.log(C.d("  repair with: trddgrep index-verify --repair"));
       }
       console.log();
+      process2.exit(rank[v.state] ?? 2);
     }
-    const v = mod.verifyIndexFile(file);
-    const colour = v.state === "ok" ? C.g : v.state === "damaged" ? C.r : C.y;
-    console.log(`${colour(describe(v))}`);
-    if (v.state === "damaged" && !repair) {
-      console.log(C.d("  repair with: trddgrep index-verify --repair"));
-    }
-    console.log();
-    process2.exit(rank[v.state] ?? 2);
-  }
+    break;
   // ---- AT LINE N REPLACE X WITH Y, the USER-specified transaction (TRDD-D7KVF4HQ).
   //
   // The directive named all THREE tools — "the trddgrep, specgrep and prrdgrep ... must
@@ -12216,96 +12223,98 @@ no index for this corpus yet \u2014 built on the first index-backed query
   // guards are `lib/trdd-create.ts`, which the HTTP create route has used since
   // TRDD-40DYBI4T. Nothing of that is reimplemented here — this verb is the CLI surface
   // that library never had, which is why the tools looked like they had no create verb.
-  case "new": {
-    const { createTrdd: createTrdd2, readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
-    const { candidateFrontmatter: candidateFrontmatter2, validateTrddCandidate: validateTrddCandidate2 } = await Promise.resolve().then(() => (init_trdd_candidate(), trdd_candidate_exports));
-    const { parseTrddFile: parseTrddFile3 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
-    let list = argv.slice(1);
-    const take = (name) => {
-      const [value, next] = takeFlag2(list, name);
-      if (value !== void 0) list = next;
-      return value;
-    };
-    const title = take("--title");
-    const taskType = take("--task-type");
-    const author = take("--author");
-    const assignee = take("--assignee");
-    const minApproval = take("--min-approval");
-    const authority = take("--authority");
-    const parent = take("--parent");
-    const npt = take("--npt");
-    const eht = take("--eht");
-    const body = take("--body");
-    if (list.length > 0) {
-      console.error(
-        `trddgrep: unrecognised argument(s) on \`new\`: ${list.join(" ")} \u2014 see \`trddgrep help\``
-      );
-      process2.exit(2);
+  case "new":
+    {
+      const { createTrdd: createTrdd2, readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
+      const { candidateFrontmatter: candidateFrontmatter2, validateTrddCandidate: validateTrddCandidate2 } = await Promise.resolve().then(() => (init_trdd_candidate(), trdd_candidate_exports));
+      const { parseTrddFile: parseTrddFile3 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+      let list = argv.slice(1);
+      const take = (name) => {
+        const [value, next] = takeFlag2(list, name);
+        if (value !== void 0) list = next;
+        return value;
+      };
+      const title = take("--title");
+      const taskType = take("--task-type");
+      const author = take("--author");
+      const assignee = take("--assignee");
+      const minApproval = take("--min-approval");
+      const authority = take("--authority");
+      const parent = take("--parent");
+      const npt = take("--npt");
+      const eht = take("--eht");
+      const body = take("--body");
+      if (list.length > 0) {
+        console.error(
+          `trddgrep: unrecognised argument(s) on \`new\`: ${list.join(" ")} \u2014 see \`trddgrep help\``
+        );
+        process2.exit(2);
+      }
+      if (!title) {
+        console.error("trddgrep: `new` needs --title (and --task-type); see `trddgrep help`");
+        process2.exit(2);
+      }
+      if (!taskType) {
+        console.error("trddgrep: `new` needs --task-type (feature|bugfix|refactor|docs|infra|security|artifact|spike|audit)");
+        process2.exit(2);
+      }
+      if (columnVal === "blocked") {
+        console.error(
+          'trddgrep: refusing to create \u2014 a card cannot be created blocked: `new` cannot record a blocker, so the card would be blocked on nothing. Create it in another column, then `trddgrep set <id> blocked-by "[<blocker-id>]"` and `trddgrep move <id> blocked`'
+        );
+        process2.exit(2);
+      }
+      const splitIds = (v) => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+      const { resolveCliIdentity: resolveCliIdentity2, mainAgentProjectMismatch: mainAgentProjectMismatch2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
+      const pid = readProjectId2(designDir);
+      const projectId = "id" in pid ? pid.id : null;
+      const who = resolveCliIdentity2({ explicit: author, flag: "--author", projectId });
+      if (!who.ok) {
+        console.error(`trddgrep: refusing to create \u2014 ${who.error}`);
+        process2.exit(2);
+      }
+      const assigneeMismatch = assignee ? mainAgentProjectMismatch2(assignee, projectId) : null;
+      if (assigneeMismatch) {
+        console.error(`trddgrep: refusing to create \u2014 --assignee ${assigneeMismatch}`);
+        process2.exit(2);
+      }
+      let result;
+      try {
+        result = createTrdd2(designDir, {
+          title,
+          taskType,
+          column: columnVal,
+          minApproval: minApproval ?? "none",
+          authorAuthority: authority ?? "none",
+          author: who.identity,
+          ...assignee ? { assignee } : {},
+          ...parent ? { parent } : {},
+          npt: splitIds(npt),
+          eht: splitIds(eht),
+          ...body ? { body } : {}
+        });
+      } catch (err) {
+        console.error(`trddgrep: refusing to create \u2014 ${err?.message ?? err}`);
+        process2.exit(2);
+      }
+      const written = fs16.readFileSync(result.file, "utf-8");
+      const violations = validateTrddCandidate2(candidateFrontmatter2(written.split("\n")), result.zone);
+      if (!parseTrddFile3(result.file, result.zone)) {
+        violations.push("the TRDD store cannot parse the file just written \u2014 it would be invisible to every board query");
+      }
+      if (violations.length) {
+        fs16.unlinkSync(result.file);
+        console.error(`trddgrep: refusing to leave an invalid TRDD \u2014 created and REMOVED ${result.file}:`);
+        for (const v of violations) console.error(`  \u2022 ${v}`);
+        process2.exit(2);
+      }
+      console.log(C.g(`created ${C.b(result.id)}  ${path19.relative(process2.cwd(), result.file)}`));
+      console.log(C.d(`  zone=${result.zone}  column=${result.column}`));
+      if (result.warning) console.error(C.y(`trddgrep: ${result.warning}`));
+      console.log(C.y(`  git add ${path19.relative(process2.cwd(), result.file)} && git commit`));
+      process2.exit(0);
     }
-    if (!title) {
-      console.error("trddgrep: `new` needs --title (and --task-type); see `trddgrep help`");
-      process2.exit(2);
-    }
-    if (!taskType) {
-      console.error("trddgrep: `new` needs --task-type (feature|bugfix|refactor|docs|infra|security|artifact|spike|audit)");
-      process2.exit(2);
-    }
-    if (columnVal === "blocked") {
-      console.error(
-        'trddgrep: refusing to create \u2014 a card cannot be created blocked: `new` cannot record a blocker, so the card would be blocked on nothing. Create it in another column, then `trddgrep set <id> blocked-by "[<blocker-id>]"` and `trddgrep move <id> blocked`'
-      );
-      process2.exit(2);
-    }
-    const splitIds = (v) => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-    const { resolveCliIdentity: resolveCliIdentity2, mainAgentProjectMismatch: mainAgentProjectMismatch2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
-    const pid = readProjectId2(designDir);
-    const projectId = "id" in pid ? pid.id : null;
-    const who = resolveCliIdentity2({ explicit: author, flag: "--author", projectId });
-    if (!who.ok) {
-      console.error(`trddgrep: refusing to create \u2014 ${who.error}`);
-      process2.exit(2);
-    }
-    const assigneeMismatch = assignee ? mainAgentProjectMismatch2(assignee, projectId) : null;
-    if (assigneeMismatch) {
-      console.error(`trddgrep: refusing to create \u2014 --assignee ${assigneeMismatch}`);
-      process2.exit(2);
-    }
-    let result;
-    try {
-      result = createTrdd2(designDir, {
-        title,
-        taskType,
-        column: columnVal,
-        minApproval: minApproval ?? "none",
-        authorAuthority: authority ?? "none",
-        author: who.identity,
-        ...assignee ? { assignee } : {},
-        ...parent ? { parent } : {},
-        npt: splitIds(npt),
-        eht: splitIds(eht),
-        ...body ? { body } : {}
-      });
-    } catch (err) {
-      console.error(`trddgrep: refusing to create \u2014 ${err?.message ?? err}`);
-      process2.exit(2);
-    }
-    const written = fs16.readFileSync(result.file, "utf-8");
-    const violations = validateTrddCandidate2(candidateFrontmatter2(written.split("\n")), result.zone);
-    if (!parseTrddFile3(result.file, result.zone)) {
-      violations.push("the TRDD store cannot parse the file just written \u2014 it would be invisible to every board query");
-    }
-    if (violations.length) {
-      fs16.unlinkSync(result.file);
-      console.error(`trddgrep: refusing to leave an invalid TRDD \u2014 created and REMOVED ${result.file}:`);
-      for (const v of violations) console.error(`  \u2022 ${v}`);
-      process2.exit(2);
-    }
-    console.log(C.g(`created ${C.b(result.id)}  ${path19.relative(process2.cwd(), result.file)}`));
-    console.log(C.d(`  zone=${result.zone}  column=${result.column}`));
-    if (result.warning) console.error(C.y(`trddgrep: ${result.warning}`));
-    console.log(C.y(`  git add ${path19.relative(process2.cwd(), result.file)} && git commit`));
-    process2.exit(0);
-  }
+    break;
   // ---- SET one frontmatter field. The verb that removes the LINE NUMBER from a field edit.
   //
   // `edit --at-line N --expect … --replace …` makes a line number stand in for the field
@@ -12314,41 +12323,43 @@ no index for this corpus yet \u2014 built on the first index-backed query
   // `created-by:` line it did not have, both inserts failed SILENTLY, and the card then
   // claimed a state it did not carry. A setter that INSERTS a missing field cannot
   // produce that shape.
-  case "set": {
-    const st = parseVerbArgs("set", argv.slice(1), {
-      switches: ["--no-bump"],
-      positionals: ["<id>", "<field>", "<value>"],
-      usage: MUTATING_VERB_USAGE.get("set"),
-      strictFlags: false
-    });
-    const [setId, field, value] = st.positionals;
-    const noBump = st.switches.has("--no-bump");
-    if (["created-by", "current-owner", "assignee", "approval-judge"].includes(field) && value !== "") {
-      const { parseTrddIdentity: parseTrddIdentity2, TRDD_IDENTITY_FORMS: TRDD_IDENTITY_FORMS2 } = await Promise.resolve().then(() => (init_trdd_vocabulary(), trdd_vocabulary_exports));
-      const { mainAgentProjectMismatch: mainAgentProjectMismatch2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
-      const { readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
-      if (!parseTrddIdentity2(value)) {
-        console.error(`trddgrep: refusing to set ${field} \u2014 ${JSON.stringify(value)} is not an identity \u2014 use ${TRDD_IDENTITY_FORMS2} (ai-maestro#168)`);
-        process2.exit(2);
+  case "set":
+    {
+      const st = parseVerbArgs("set", argv.slice(1), {
+        switches: ["--no-bump"],
+        positionals: ["<id>", "<field>", "<value>"],
+        usage: MUTATING_VERB_USAGE.get("set"),
+        strictFlags: false
+      });
+      const [setId, field, value] = st.positionals;
+      const noBump = st.switches.has("--no-bump");
+      if (["created-by", "current-owner", "assignee", "approval-judge"].includes(field) && value !== "") {
+        const { parseTrddIdentity: parseTrddIdentity2, TRDD_IDENTITY_FORMS: TRDD_IDENTITY_FORMS2 } = await Promise.resolve().then(() => (init_trdd_vocabulary(), trdd_vocabulary_exports));
+        const { mainAgentProjectMismatch: mainAgentProjectMismatch2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
+        const { readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
+        if (!parseTrddIdentity2(value)) {
+          console.error(`trddgrep: refusing to set ${field} \u2014 ${JSON.stringify(value)} is not an identity \u2014 use ${TRDD_IDENTITY_FORMS2} (ai-maestro#168)`);
+          process2.exit(2);
+        }
+        const pid = readProjectId2(designDir);
+        const mismatch = mainAgentProjectMismatch2(value, "id" in pid ? pid.id : null);
+        if (mismatch) {
+          console.error(`trddgrep: refusing to set ${field} \u2014 ${mismatch}`);
+          process2.exit(2);
+        }
       }
-      const pid = readProjectId2(designDir);
-      const mismatch = mainAgentProjectMismatch2(value, "id" in pid ? pid.id : null);
-      if (mismatch) {
-        console.error(`trddgrep: refusing to set ${field} \u2014 ${mismatch}`);
-        process2.exit(2);
+      const { setTrddField: setTrddField2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+      const res = await setTrddField2(designDir, setId, field, value, { iso: isoLocal2().iso, bump: !noBump });
+      if (!res.ok) {
+        console.error(`trddgrep: ${res.error}`);
+        process2.exit(res.status === 404 ? 1 : 2);
       }
+      console.log(C.g(`${C.b(res.id)}  ${field}: ${value}`));
+      console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}${noBump ? "  (mechanical \u2014 updated: untouched)" : ""}`));
+      if (res.stagedRename) console.log(`staged rename: ${res.stagedRename.from} -> ${res.stagedRename.to}`);
+      process2.exit(0);
     }
-    const { setTrddField: setTrddField2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
-    const res = await setTrddField2(designDir, setId, field, value, { iso: isoLocal2().iso, bump: !noBump });
-    if (!res.ok) {
-      console.error(`trddgrep: ${res.error}`);
-      process2.exit(res.status === 404 ? 1 : 2);
-    }
-    console.log(C.g(`${C.b(res.id)}  ${field}: ${value}`));
-    console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}${noBump ? "  (mechanical \u2014 updated: untouched)" : ""}`));
-    if (res.stagedRename) console.log(`staged rename: ${res.stagedRename.from} -> ${res.stagedRename.to}`);
-    process2.exit(0);
-  }
+    break;
   // ---- APPEND to a named `## ` section, and TICK an acceptance box by ORDINAL.
   //
   // Both replace a LINE NUMBER with the address the caller actually means. `append`
@@ -12356,52 +12367,56 @@ no index for this corpus yet \u2014 built on the first index-backed query
   // text>`, which this session performed four times; `check-box` replaces hunting for the
   // line a `- [ ]` sits on. The line-number route is CAS-guarded and safe — what it is
   // not is honest about what is being addressed.
-  case "append": {
-    const ap = parseVerbArgs("append", argv.slice(1), {
-      switches: ["--no-bump", "--create"],
-      positionals: ["<id>", "<heading>", "<line>"],
-      usage: MUTATING_VERB_USAGE.get("append"),
-      strictFlags: false
-    });
-    const [aId, heading, text] = ap.positionals;
-    const aNoBump = ap.switches.has("--no-bump");
-    const aCreate = ap.switches.has("--create");
-    const { appendTrddSection: appendTrddSection2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
-    const res = await appendTrddSection2(designDir, aId, heading, text, { iso: isoLocal2().iso, bump: !aNoBump, create: aCreate });
-    if (!res.ok) {
-      console.error(`trddgrep: ${res.error}`);
-      process2.exit(res.status === 404 ? 1 : 2);
+  case "append":
+    {
+      const ap = parseVerbArgs("append", argv.slice(1), {
+        switches: ["--no-bump", "--create"],
+        positionals: ["<id>", "<heading>", "<line>"],
+        usage: MUTATING_VERB_USAGE.get("append"),
+        strictFlags: false
+      });
+      const [aId, heading, text] = ap.positionals;
+      const aNoBump = ap.switches.has("--no-bump");
+      const aCreate = ap.switches.has("--create");
+      const { appendTrddSection: appendTrddSection2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+      const res = await appendTrddSection2(designDir, aId, heading, text, { iso: isoLocal2().iso, bump: !aNoBump, create: aCreate });
+      if (!res.ok) {
+        console.error(`trddgrep: ${res.error}`);
+        process2.exit(res.status === 404 ? 1 : 2);
+      }
+      const marker = heading.startsWith("## ") ? heading : `## ${heading}`;
+      console.log(C.g(`${C.b(res.id)}  ${res.created ? "created" : "appended to existing"} ${marker}`));
+      console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}`));
+      process2.exit(0);
     }
-    const marker = heading.startsWith("## ") ? heading : `## ${heading}`;
-    console.log(C.g(`${C.b(res.id)}  ${res.created ? "created" : "appended to existing"} ${marker}`));
-    console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}`));
-    process2.exit(0);
-  }
-  case "check-box": {
-    const cb = parseVerbArgs("check-box", argv.slice(1), {
-      switches: ["--uncheck", "--no-bump"],
-      positionals: ["<id>", "<box number>"],
-      usage: MUTATING_VERB_USAGE.get("check-box"),
-      strictFlags: false
-    });
-    const [bId, bOrdinal] = cb.positionals;
-    const ordinal = Number(bOrdinal);
-    if (!Number.isInteger(ordinal) || ordinal < 1) {
-      console.error("trddgrep: `check-box` needs an id and a 1-based box number \u2014 `trddgrep check-box <id> 3 [--uncheck]`");
-      process2.exit(2);
+    break;
+  case "check-box":
+    {
+      const cb = parseVerbArgs("check-box", argv.slice(1), {
+        switches: ["--uncheck", "--no-bump"],
+        positionals: ["<id>", "<box number>"],
+        usage: MUTATING_VERB_USAGE.get("check-box"),
+        strictFlags: false
+      });
+      const [bId, bOrdinal] = cb.positionals;
+      const ordinal = Number(bOrdinal);
+      if (!Number.isInteger(ordinal) || ordinal < 1) {
+        console.error("trddgrep: `check-box` needs an id and a 1-based box number \u2014 `trddgrep check-box <id> 3 [--uncheck]`");
+        process2.exit(2);
+      }
+      const uncheck = cb.switches.has("--uncheck");
+      const bNoBump = cb.switches.has("--no-bump");
+      const { checkTrddBox: checkTrddBox2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+      const res = await checkTrddBox2(designDir, bId, ordinal, { iso: isoLocal2().iso, check: !uncheck, bump: !bNoBump });
+      if (!res.ok) {
+        console.error(`trddgrep: ${res.error}`);
+        process2.exit(res.status === 404 && /TRDD not found/.test(res.error ?? "") ? 1 : 2);
+      }
+      console.log(C.g(`${C.b(res.id)}  box ${ordinal} \u2192 [${uncheck ? " " : "x"}]`));
+      console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}`));
+      process2.exit(0);
     }
-    const uncheck = cb.switches.has("--uncheck");
-    const bNoBump = cb.switches.has("--no-bump");
-    const { checkTrddBox: checkTrddBox2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
-    const res = await checkTrddBox2(designDir, bId, ordinal, { iso: isoLocal2().iso, check: !uncheck, bump: !bNoBump });
-    if (!res.ok) {
-      console.error(`trddgrep: ${res.error}`);
-      process2.exit(res.status === 404 && /TRDD not found/.test(res.error ?? "") ? 1 : 2);
-    }
-    console.log(C.g(`${C.b(res.id)}  box ${ordinal} \u2192 [${uncheck ? " " : "x"}]`));
-    console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}`));
-    process2.exit(0);
-  }
+    break;
   // ---- MOVE. The column edit AND the zone `git mv`, as ONE operation.
   //
   // A transition is two hand steps today — edit `column:`, then `git mv` between
@@ -12414,80 +12429,82 @@ no index for this corpus yet \u2014 built on the first index-backed query
   // lock, in `lib/trdd-store.ts` — they were reachable only through the HTTP API. This
   // verb is a dispatcher over them, keyed on `expectedZone` so the CLI and the linter
   // cannot disagree about where a column belongs. It writes no transition logic of its own.
-  case "move": {
-    const mv = parseVerbArgs("move", argv.slice(1), {
-      switches: ["--clear-blocker"],
-      valued: ["--approver", "--reason", "--superseded-by"],
-      positionals: ["<id>", "<column>"],
-      usage: MUTATING_VERB_USAGE.get("move")
-    });
-    const [mvId, targetColumn] = mv.positionals;
-    const approver = mv.values["--approver"];
-    const reason = mv.values["--reason"];
-    const supersededBy = mv.values["--superseded-by"];
-    const clearBlocker = mv.switches.has("--clear-blocker");
-    const { findTrdd: findTrdd2, isoLocal: isoLocal2, promoteTrdd: promoteTrdd2, refuseTrdd: refuseTrdd2, advanceColumn: advanceColumn2, archiveTrdd: archiveTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
-    const { VALID_COLUMNS: VALID_COLUMNS2, expectedZone: expectedZone2 } = await Promise.resolve().then(() => (init_trdd_vocabulary(), trdd_vocabulary_exports));
-    const card = findTrdd2(designDir, mvId);
-    if (!card) {
-      console.error(`trddgrep: no TRDD ${JSON.stringify(mvId)} under ${designDir}`);
-      process2.exit(1);
-    }
-    const unparsedMove = unparsedCardRefusal2(card, "move");
-    if (unparsedMove) {
-      console.error(`trddgrep: ${unparsedMove}`);
-      process2.exit(2);
-    }
-    if (!VALID_COLUMNS2.includes(targetColumn)) {
-      console.error(`trddgrep: ${JSON.stringify(targetColumn)} is not a ratified column \u2014 one of: ${VALID_COLUMNS2.join(" ")}`);
-      process2.exit(2);
-    }
-    const { iso } = isoLocal2();
-    const { resolveCliIdentity: resolveCliIdentity2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
-    const { readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
-    const identityOrDie = () => {
-      const pid = readProjectId2(designDir);
-      const r = resolveCliIdentity2({ explicit: approver, flag: "--approver", projectId: "id" in pid ? pid.id : null });
-      if (!r.ok) {
-        console.error(`trddgrep: refusing to move \u2014 ${r.error}`);
+  case "move":
+    {
+      const mv = parseVerbArgs("move", argv.slice(1), {
+        switches: ["--clear-blocker"],
+        valued: ["--approver", "--reason", "--superseded-by"],
+        positionals: ["<id>", "<column>"],
+        usage: MUTATING_VERB_USAGE.get("move")
+      });
+      const [mvId, targetColumn] = mv.positionals;
+      const approver = mv.values["--approver"];
+      const reason = mv.values["--reason"];
+      const supersededBy = mv.values["--superseded-by"];
+      const clearBlocker = mv.switches.has("--clear-blocker");
+      const { findTrdd: findTrdd2, isoLocal: isoLocal2, promoteTrdd: promoteTrdd2, refuseTrdd: refuseTrdd2, advanceColumn: advanceColumn2, archiveTrdd: archiveTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+      const { VALID_COLUMNS: VALID_COLUMNS2, expectedZone: expectedZone2 } = await Promise.resolve().then(() => (init_trdd_vocabulary(), trdd_vocabulary_exports));
+      const card = findTrdd2(designDir, mvId);
+      if (!card) {
+        console.error(`trddgrep: no TRDD ${JSON.stringify(mvId)} under ${designDir}`);
+        process2.exit(1);
+      }
+      const unparsedMove = unparsedCardRefusal2(card, "move");
+      if (unparsedMove) {
+        console.error(`trddgrep: ${unparsedMove}`);
         process2.exit(2);
       }
-      return r.identity;
-    };
-    const recordsApprover = expectedZone2(targetColumn, card.frontmatter ?? {}) === "archived" || targetColumn === "refused" || targetColumn === "planned" && card.zone === "proposals";
-    const who = recordsApprover ? identityOrDie() : approver === void 0 ? void 0 : identityOrDie();
-    const namedApprover = approver === void 0 ? void 0 : who;
-    const want = expectedZone2(targetColumn, card.frontmatter ?? {}) ?? "tasks";
-    let res;
-    if (want === "archived") {
-      res = await archiveTrdd2(designDir, card.id, { approver: who, state: targetColumn, reason, supersededBy, iso, clearBlocker, approval: namedApprover ? { judge: namedApprover } : void 0 });
-    } else if (targetColumn === "refused") {
-      res = await refuseTrdd2(designDir, card.id, { approver: who, reason, iso });
-    } else if (targetColumn === "proposal") {
-      if (card.zone !== "proposals") {
-        console.error(`trddgrep: moving a card BACK to column 'proposal' is not a supported transition \u2014 a card that left proposals/ was approved, and un-approving it is a governance decision, not a move`);
+      if (!VALID_COLUMNS2.includes(targetColumn)) {
+        console.error(`trddgrep: ${JSON.stringify(targetColumn)} is not a ratified column \u2014 one of: ${VALID_COLUMNS2.join(" ")}`);
         process2.exit(2);
       }
-      res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, approval: namedApprover ? { judge: namedApprover } : void 0 });
-    } else if (card.zone === "proposals") {
-      if (targetColumn !== "planned") {
-        console.error(`trddgrep: ${card.id} is a proposal \u2014 approve it first with \`trddgrep move ${card.id} planned\`, then advance it to ${targetColumn}`);
-        process2.exit(2);
+      const { iso } = isoLocal2();
+      const { resolveCliIdentity: resolveCliIdentity2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
+      const { readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
+      const identityOrDie = () => {
+        const pid = readProjectId2(designDir);
+        const r = resolveCliIdentity2({ explicit: approver, flag: "--approver", projectId: "id" in pid ? pid.id : null });
+        if (!r.ok) {
+          console.error(`trddgrep: refusing to move \u2014 ${r.error}`);
+          process2.exit(2);
+        }
+        return r.identity;
+      };
+      const recordsApprover = expectedZone2(targetColumn, card.frontmatter ?? {}) === "archived" || targetColumn === "refused" || targetColumn === "planned" && card.zone === "proposals";
+      const who = recordsApprover ? identityOrDie() : approver === void 0 ? void 0 : identityOrDie();
+      const namedApprover = approver === void 0 ? void 0 : who;
+      const want = expectedZone2(targetColumn, card.frontmatter ?? {}) ?? "tasks";
+      let res;
+      if (want === "archived") {
+        res = await archiveTrdd2(designDir, card.id, { approver: who, state: targetColumn, reason, supersededBy, iso, clearBlocker, approval: namedApprover ? { judge: namedApprover } : void 0 });
+      } else if (targetColumn === "refused") {
+        res = await refuseTrdd2(designDir, card.id, { approver: who, reason, iso });
+      } else if (targetColumn === "proposal") {
+        if (card.zone !== "proposals") {
+          console.error(`trddgrep: moving a card BACK to column 'proposal' is not a supported transition \u2014 a card that left proposals/ was approved, and un-approving it is a governance decision, not a move`);
+          process2.exit(2);
+        }
+        res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, approval: namedApprover ? { judge: namedApprover } : void 0 });
+      } else if (card.zone === "proposals") {
+        if (targetColumn !== "planned") {
+          console.error(`trddgrep: ${card.id} is a proposal \u2014 approve it first with \`trddgrep move ${card.id} planned\`, then advance it to ${targetColumn}`);
+          process2.exit(2);
+        }
+        res = await promoteTrdd2(designDir, card.id, { approver: who, rationale: reason, iso });
+      } else {
+        res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, approval: namedApprover ? { judge: namedApprover } : void 0 });
       }
-      res = await promoteTrdd2(designDir, card.id, { approver: who, rationale: reason, iso });
-    } else {
-      res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, approval: namedApprover ? { judge: namedApprover } : void 0 });
+      if (!res.ok) {
+        console.error(`trddgrep: ${res.error}`);
+        process2.exit(res.status === 404 ? 1 : 2);
+      }
+      const moved = res.from && res.to && res.from !== res.to;
+      console.log(C.g(`${C.b(res.id)} \u2192 column ${res.column}${moved ? `  (design/${res.from}/ \u2192 design/${res.to}/)` : ""}`));
+      console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}`));
+      if (moved) console.log(C.y("  the rename is STAGED \u2014 commit it with the content in one commit"));
+      process2.exit(0);
     }
-    if (!res.ok) {
-      console.error(`trddgrep: ${res.error}`);
-      process2.exit(res.status === 404 ? 1 : 2);
-    }
-    const moved = res.from && res.to && res.from !== res.to;
-    console.log(C.g(`${C.b(res.id)} \u2192 column ${res.column}${moved ? `  (design/${res.from}/ \u2192 design/${res.to}/)` : ""}`));
-    console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}`));
-    if (moved) console.log(C.y("  the rename is STAGED \u2014 commit it with the content in one commit"));
-    process2.exit(0);
-  }
+    break;
   // ---- ARCHIVE. A dedicated verb for the terminal move `move` already performs when the
   // target column is a finished one (TRDD-4NISAY49), kept separate because the act it
   // performs is IRREVERSIBLE (TRDD-MQE5D28T D8 — an archived card can never be un-archived).
@@ -12500,112 +12517,116 @@ no index for this corpus yet \u2014 built on the first index-backed query
   // not have to reverse-engineer the id first). A path is realpath-resolved and MUST
   // land inside proposals/, tasks/ or archived/ of the resolved corpus — never used to
   // reach outside it.
-  case "archive": {
-    const ar = parseVerbArgs("archive", argv.slice(1), {
-      switches: ["--clear-blocker"],
-      valued: ["--approver", "--as", "--reason", "--superseded-by"],
-      positionals: ["<TRDD-ID | file path>"],
-      usage: MUTATING_VERB_USAGE.get("archive")
-    });
-    const [target] = ar.positionals;
-    const clearBlocker = ar.switches.has("--clear-blocker");
-    const approver = ar.values["--approver"];
-    const asState = ar.values["--as"];
-    const reason = ar.values["--reason"];
-    const supersededBy = ar.values["--superseded-by"];
-    const { TRDD_ZONES: TRDD_ZONES3, trddIdFromFilename: trddIdFromFilename2, TRDD_KIND: TRDD_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
-    const { listTrddFiles: listTrddFiles2, isoLocal: isoLocal2, archiveTrdd: archiveTrdd2, withTrddLock: withTrddLock2, findTrdd: findTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
-    let id;
-    const asPath = path19.resolve(process2.cwd(), target);
-    if (fs16.existsSync(asPath) && fs16.statSync(asPath).isFile()) {
-      let resolved;
-      try {
-        resolved = fs16.realpathSync.native(asPath);
-      } catch {
-        console.error(`trddgrep: could not resolve path '${target}'`);
+  case "archive":
+    {
+      const ar = parseVerbArgs("archive", argv.slice(1), {
+        switches: ["--clear-blocker"],
+        valued: ["--approver", "--as", "--reason", "--superseded-by"],
+        positionals: ["<TRDD-ID | file path>"],
+        usage: MUTATING_VERB_USAGE.get("archive")
+      });
+      const [target] = ar.positionals;
+      const clearBlocker = ar.switches.has("--clear-blocker");
+      const approver = ar.values["--approver"];
+      const asState = ar.values["--as"];
+      const reason = ar.values["--reason"];
+      const supersededBy = ar.values["--superseded-by"];
+      const { TRDD_ZONES: TRDD_ZONES3, trddIdFromFilename: trddIdFromFilename2, TRDD_KIND: TRDD_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
+      const { listTrddFiles: listTrddFiles2, isoLocal: isoLocal2, archiveTrdd: archiveTrdd2, withTrddLock: withTrddLock2, findTrdd: findTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+      let id;
+      const asPath = path19.resolve(process2.cwd(), target);
+      if (fs16.existsSync(asPath) && fs16.statSync(asPath).isFile()) {
+        let resolved;
+        try {
+          resolved = fs16.realpathSync.native(asPath);
+        } catch {
+          console.error(`trddgrep: could not resolve path '${target}'`);
+          process2.exit(2);
+        }
+        const corpusReal = fs16.realpathSync.native(designDir);
+        const rel = path19.relative(corpusReal, resolved);
+        const zoneDir = rel.split(path19.sep)[0];
+        if (rel.startsWith("..") || path19.isAbsolute(rel) || !TRDD_ZONES3.includes(zoneDir)) {
+          console.error(`trddgrep: '${target}' is not inside ${designDir}/{${TRDD_ZONES3.join(",")}} \u2014 refusing to archive a path outside the corpus`);
+          process2.exit(2);
+        }
+        const fromName = trddIdFromFilename2(path19.basename(resolved));
+        if (!fromName) {
+          console.error(`trddgrep: '${target}' is not a TRDD file`);
+          process2.exit(2);
+        }
+        id = fromName;
+      } else {
+        id = target;
+      }
+      const want = TRDD_KIND2.normalizeId(id);
+      const matches = [];
+      for (const zone of TRDD_ZONES3) {
+        for (const file of listTrddFiles2(designDir, zone)) {
+          if (trddIdFromFilename2(path19.basename(file)) === want) matches.push(file);
+        }
+      }
+      if (matches.length > 1) {
+        console.error(`trddgrep: more than one file carries id ${want} \u2014 refusing to archive (irreversible, never picks one): ${matches.join(", ")}`);
         process2.exit(2);
       }
-      const corpusReal = fs16.realpathSync.native(designDir);
-      const rel = path19.relative(corpusReal, resolved);
-      const zoneDir = rel.split(path19.sep)[0];
-      if (rel.startsWith("..") || path19.isAbsolute(rel) || !TRDD_ZONES3.includes(zoneDir)) {
-        console.error(`trddgrep: '${target}' is not inside ${designDir}/{${TRDD_ZONES3.join(",")}} \u2014 refusing to archive a path outside the corpus`);
+      if (matches.length === 0) {
+        console.error(`trddgrep: no TRDD ${JSON.stringify(target)} under ${designDir}`);
+        process2.exit(1);
+      }
+      const unparsedArchive = unparsedCardRefusal2(findTrdd2(designDir, id), "archive");
+      if (unparsedArchive) {
+        console.error(`trddgrep: ${unparsedArchive}`);
         process2.exit(2);
       }
-      const fromName = trddIdFromFilename2(path19.basename(resolved));
-      if (!fromName) {
-        console.error(`trddgrep: '${target}' is not a TRDD file`);
+      const { iso } = isoLocal2();
+      const { resolveCliIdentity: resolveCliIdentity2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
+      const { readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
+      const { ARCHIVABLE_STATES: ARCHIVABLE_STATES2 } = await Promise.resolve().then(() => (init_trdd_archivable_states(), trdd_archivable_states_exports));
+      const asStateNorm = asState === void 0 ? void 0 : asState.toLowerCase();
+      if (asStateNorm !== void 0 && !ARCHIVABLE_STATES2.has(asStateNorm)) {
+        console.error(`trddgrep: --as must be one of ${[...ARCHIVABLE_STATES2].join(" | ")} (got '${asState}'). To archive a failed card, omit --as \u2014 it is archived as-is, keeping 'failed' (definitive).`);
         process2.exit(2);
       }
-      id = fromName;
-    } else {
-      id = target;
-    }
-    const want = TRDD_KIND2.normalizeId(id);
-    const matches = [];
-    for (const zone of TRDD_ZONES3) {
-      for (const file of listTrddFiles2(designDir, zone)) {
-        if (trddIdFromFilename2(path19.basename(file)) === want) matches.push(file);
+      const pid = readProjectId2(designDir);
+      const who = resolveCliIdentity2({ explicit: approver, flag: "--approver", projectId: "id" in pid ? pid.id : null });
+      if (!who.ok) {
+        console.error(`trddgrep: refusing to archive \u2014 ${who.error}`);
+        process2.exit(2);
       }
+      const outcome = await withTrddLock2(designDir, id, async () => {
+        return await archiveTrdd2(designDir, id, { approver: who.identity, state: asStateNorm, reason, supersededBy, iso, clearBlocker });
+      });
+      if (!outcome.ok) {
+        console.error(`trddgrep: ${outcome.error}`);
+        process2.exit(outcome.status === 404 ? 1 : 2);
+      }
+      console.log(C.g(`${C.b(outcome.id)}  archived (design/${outcome.from}/ \u2192 design/${outcome.to}/)  column: ${outcome.column}`));
+      console.log(C.d(`  ${path19.relative(process2.cwd(), outcome.filePath)}`));
+      process2.exit(0);
     }
-    if (matches.length > 1) {
-      console.error(`trddgrep: more than one file carries id ${want} \u2014 refusing to archive (irreversible, never picks one): ${matches.join(", ")}`);
-      process2.exit(2);
-    }
-    if (matches.length === 0) {
-      console.error(`trddgrep: no TRDD ${JSON.stringify(target)} under ${designDir}`);
-      process2.exit(1);
-    }
-    const unparsedArchive = unparsedCardRefusal2(findTrdd2(designDir, id), "archive");
-    if (unparsedArchive) {
-      console.error(`trddgrep: ${unparsedArchive}`);
-      process2.exit(2);
-    }
-    const { iso } = isoLocal2();
-    const { resolveCliIdentity: resolveCliIdentity2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
-    const { readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
-    const { ARCHIVABLE_STATES: ARCHIVABLE_STATES2 } = await Promise.resolve().then(() => (init_trdd_archivable_states(), trdd_archivable_states_exports));
-    const asStateNorm = asState === void 0 ? void 0 : asState.toLowerCase();
-    if (asStateNorm !== void 0 && !ARCHIVABLE_STATES2.has(asStateNorm)) {
-      console.error(`trddgrep: --as must be one of ${[...ARCHIVABLE_STATES2].join(" | ")} (got '${asState}'). To archive a failed card, omit --as \u2014 it is archived as-is, keeping 'failed' (definitive).`);
-      process2.exit(2);
-    }
-    const pid = readProjectId2(designDir);
-    const who = resolveCliIdentity2({ explicit: approver, flag: "--approver", projectId: "id" in pid ? pid.id : null });
-    if (!who.ok) {
-      console.error(`trddgrep: refusing to archive \u2014 ${who.error}`);
-      process2.exit(2);
-    }
-    const outcome = await withTrddLock2(designDir, id, async () => {
-      return await archiveTrdd2(designDir, id, { approver: who.identity, state: asStateNorm, reason, supersededBy, iso, clearBlocker });
-    });
-    if (!outcome.ok) {
-      console.error(`trddgrep: ${outcome.error}`);
-      process2.exit(outcome.status === 404 ? 1 : 2);
-    }
-    console.log(C.g(`${C.b(outcome.id)}  archived (design/${outcome.from}/ \u2192 design/${outcome.to}/)  column: ${outcome.column}`));
-    console.log(C.d(`  ${path19.relative(process2.cwd(), outcome.filePath)}`));
-    process2.exit(0);
-  }
+    break;
   // ---- which corpus am I, and why. The corpus is resolved from the flag, the cwd walk-up
   // or the git root; this verb makes that answer inspectable. Read-only by construction:
   // nothing is created and no state of any other product is read.
-  case "env": {
-    console.log(`corpus=${designDir}`);
-    console.log(`corpus_rule=${found.rule}`);
-    const { resolveIndex: resolveIndex2 } = await Promise.resolve().then(() => (init_index_decision(), index_decision_exports));
-    const predicted = resolveIndex2(designDir, "predict");
-    console.log(predicted.kind === "index" ? `index=${predicted.file}${predicted.note ? ` ${predicted.note}` : ""}` : `index=none ${predicted.reason}`);
-    const { readRegistry: readRegistry2, registryPath: registryPath2, registrySummary: registrySummary2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
-    const reg = await readRegistry2();
-    if (reg.ok) {
-      const s = registrySummary2(reg.corpora);
-      console.log(`registry=${registryPath2()} ${s.total} corpora (${s.missing} missing)`);
-    } else {
-      console.log(`registry=${registryPath2()} unreadable (${reg.error})`);
+  case "env":
+    {
+      console.log(`corpus=${designDir}`);
+      console.log(`corpus_rule=${found.rule}`);
+      const { resolveIndex: resolveIndex2 } = await Promise.resolve().then(() => (init_index_decision(), index_decision_exports));
+      const predicted = resolveIndex2(designDir, "predict");
+      console.log(predicted.kind === "index" ? `index=${predicted.file}${predicted.note ? ` ${predicted.note}` : ""}` : `index=none ${predicted.reason}`);
+      const { readRegistry: readRegistry2, registryPath: registryPath2, registrySummary: registrySummary2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
+      const reg = await readRegistry2();
+      if (reg.ok) {
+        const s = registrySummary2(reg.corpora);
+        console.log(`registry=${registryPath2()} ${s.total} corpora (${s.missing} missing)`);
+      } else {
+        console.log(`registry=${registryPath2()} unreadable (${reg.error})`);
+      }
+      process2.exit(0);
     }
-    process2.exit(0);
-  }
+    break;
   case "help":
   case "--help":
   case "-h":

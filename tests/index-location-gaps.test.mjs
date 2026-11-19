@@ -308,6 +308,7 @@ test('a CLAUDE_PROJECT_DIR whose realpath fails with ELOOP: index-verify exits 2
   assert.equal(all.status, 0, all.stdout + all.stderr)
   assert.doesNotMatch(all.stderr, /cannot place|ELOOP/, all.stderr)
   // The CLI colours unconditionally; strip the SGR codes before matching the verdict line.
+  // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const plain = all.stdout.replace(/\x1b\[[0-9;]*m/g, '')
   assert.match(plain, /^ {2}user_scope_index_3ps\.db: ok$/m, 'the USER corpus is still verified')
   assert.match(plain, /^1 index\(es\) under /m, 'exactly the one USER index, nothing placed for the in-tree corpus')

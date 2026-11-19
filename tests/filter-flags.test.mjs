@@ -31,6 +31,7 @@ function card(id, column) {
 function cli(args) {
   const r = spawnSync(NODE, [DIST, '--design-dir', DD, ...args], { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
   // Strip ANSI: lint colours its output even under NO_COLOR.
+  // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   return { ...r, stdout: r.stdout.replace(/\x1b\[[0-9;]*m/g, '') }
 }
 const lines = (s) => s.split('\n').filter(Boolean)
@@ -130,7 +131,7 @@ test('LINT_RULE_CODES is exactly the set of codes trdd-doctor.ts emits (literal 
   // emission site this test (and the registry) would not see.
   const ruleProps = [...doctor.matchAll(/^\s*rule: (.+?),?$/gm)].map((m) => m[1])
   const literal = /^'([A-Z0-9-]+)'$/
-  const other = ruleProps.filter((v) => !literal.test(v) && v !== 'string')
+  const other = ruleProps.filter((v) => !literal.test(v) && v !== 'LintRuleCode')
   assert.deepEqual(other.sort(), ['dateMissingRule(req)', 'graphRuleCode(v.kind)'])
   const kindsBlock = graph.match(/export const VIOLATION_KINDS = \[([\s\S]*?)\] as const/)[1]
   const kinds = [...kindsBlock.matchAll(/'([A-Za-z0-9]+)'/g)].map((m) => m[1])

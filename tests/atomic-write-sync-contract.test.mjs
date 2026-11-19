@@ -93,7 +93,7 @@ test("rejects a missing destination parent", { timeout: TIMEOUT }, () => withWri
 // T1 — the pid-sentinel discriminator: a stale `${target}.tmp.<other-pid>` file that a
 // colliding process left behind must SURVIVE this write (the old catch-path unlinkSync
 // deleted exactly such a file), and the new write must leave no `.tmp-` residue of its own.
-test("leaves a stale pid-shaped temp of another process alone", { timeout: TIMEOUT }, () => withWriter(async (dir, atomicWriteSync) => {
+test("leaves a stale pid-shaped temp of another process alone", { timeout: TIMEOUT }, () => withWriter(async (dir) => {
   const { spawn } = await import("node:child_process")
   const file = path.join(dir, "document")
   fs.writeFileSync(file, "old")

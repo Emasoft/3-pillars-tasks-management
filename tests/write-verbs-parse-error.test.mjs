@@ -63,6 +63,7 @@ function cli(args) {
   const r = spawnSync(NODE, [DIST, '--design-dir', path.join(REPO, 'design'), ...args], {
     cwd: ROOT, encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') },
   })
+  // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '')
   // rawStderr: before the ANSI strip, for the test that checks no escape character reaches the terminal
   return { ...r, stdout: strip(r.stdout), stderr: strip(r.stderr), rawStderr: r.stderr }

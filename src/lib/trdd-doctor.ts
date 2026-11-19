@@ -95,18 +95,19 @@ export type Severity = (typeof SEVERITIES)[number]
 
 /** The two date fields every card must carry; each absence is its own `<FIELD>-MISSING` rule. */
 const REQUIRED_DATE_FIELDS = ['created', 'updated'] as const
-const dateMissingRule = (req: (typeof REQUIRED_DATE_FIELDS)[number]) => `${req.toUpperCase()}-MISSING`
+// String.toUpperCase returns plain string, so TS cannot infer the Uppercase<> type; the assertion states the mapping.
+const dateMissingRule = (req: (typeof REQUIRED_DATE_FIELDS)[number]) => `${req.toUpperCase() as Uppercase<(typeof REQUIRED_DATE_FIELDS)[number]>}-MISSING` as const
 /** `danglingV1Slug` -> `GRAPH-DANGLING-V1-SLUG`: the one spelling of a graph kind as a lint rule code. */
-const graphRuleCode = (kind: ViolationKind) => `GRAPH-${kind.replace(/([A-Z])/g, '-$1').toUpperCase()}`
+const graphRuleCode = (kind: ViolationKind) => `GRAPH-${kind.replace(/([A-Z])/g, '-$1').toUpperCase()}` as const
 
 /**
  * EVERY rule code `lintCorpus` can emit — the single source of truth for `trddgrep --rule`
  * (TRDD-HDJBEYKP: an unknown code used to filter out every finding and read as a clean
- * corpus). `lintCorpus`'s `add()` throws on an unregistered code, so a new rule cannot ship
- * without being listed here; the two computed families are derived from the same helpers
- * their emission sites call, never re-typed.
+ * corpus). The literal codes are listed in `LINT_RULE_LITERALS`, and `Finding.rule` is typed
+ * from that list, so tsc rejects an unlisted literal code. The two computed families are derived
+ * from the same helpers their emission sites call, never re-typed; `lintCorpus`'s `add()` checks every code at runtime.
  */
-export const LINT_RULE_CODES: ReadonlySet<string> = new Set([
+const LINT_RULE_LITERALS = [
   'UNPARSEABLE', 'ID-DUPLICATE', 'LEGACY-REFUSED-FOLDER', 'COLUMN-MISSING', 'COLUMN-UNKNOWN',
   'STATUS-HOLDS-COLUMN-VALUE', 'STATUS-INVALID', 'STATUS-ZONE-MISMATCH', 'STATUS-MISSING',
   'SCOPE-CONTRADICTS-PATH', 'CARD-STORED-OUTSIDE-CORPUS', 'DATE-NOT-LOCAL-OFFSET', 'BODY-STATE-CLAIM',
@@ -119,12 +120,22 @@ export const LINT_RULE_CODES: ReadonlySet<string> = new Set([
   'DERIVED-FLAG-MISSING', 'MANDATE-UNKNOWN-AUTHORITY', 'MANDATE-FORGED', 'APPROVAL-INCONSISTENT',
   'APPROVAL-NO-JUDGE', 'APPROVAL-NO-TOKEN', 'APPROVAL-UNAPPROVED-IN-WORK-ZONE', 'DANGLING-REF',
   'GRAPH-BLOCKED-BY-DEFINITIVE', 'STALE-COLUMN',
+] as const
+
+/** The type of `Finding.rule`: a registered literal, a `CREATED-MISSING` or `UPDATED-MISSING` code, or a `GRAPH-*` code. */
+export type LintRuleCode =
+  | (typeof LINT_RULE_LITERALS)[number]
+  | `${Uppercase<(typeof REQUIRED_DATE_FIELDS)[number]>}-MISSING`
+  | `GRAPH-${string}`
+
+export const LINT_RULE_CODES: ReadonlySet<string> = new Set<string>([
+  ...LINT_RULE_LITERALS,
   ...REQUIRED_DATE_FIELDS.map(dateMissingRule),
   ...VIOLATION_KINDS.map(graphRuleCode),
 ])
 
 export interface Finding {
-  rule: string
+  rule: LintRuleCode
   severity: Severity
   id: string
   filePath: string
@@ -532,6 +543,7 @@ export function lintCorpus(designDir: string): DoctorReport {
     // THE REGISTRY IS THE LAW (TRDD-HDJBEYKP): `trddgrep --rule` refuses any code not in
     // LINT_RULE_CODES, so a code emitted here without being registered would be a finding no
     // `--rule` query could ever select. Fail loudly at the producer instead of drifting.
+    // Kept for every code, literal ones too: tsc checks literals (Finding.rule is LintRuleCode), this check also covers the computed GRAPH-* and -MISSING families and any cast.
     if (!LINT_RULE_CODES.has(f.rule)) throw new Error(`lint emitted rule ${f.rule}, which is not in LINT_RULE_CODES — register it`)
     findings.push(archivedPaths.has(f.filePath) ? { ...f, autofixable: false } : f)
   }

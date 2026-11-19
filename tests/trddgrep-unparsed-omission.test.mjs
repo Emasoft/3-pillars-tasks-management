@@ -129,6 +129,7 @@ for (const [mode, extra] of [["with the index", []], ["--no-index", ["--no-index
     const lint = run(["lint", ...extra])
     assert.equal(lint.status, 1, lint.stdout + lint.stderr)
     // lint colours its output whatever NO_COLOR says, so the codes are stripped before matching.
+    // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
     assert.match(lint.stdout.replace(/\x1b\[[0-9;]*m/g, ""), /UNPARSEABLE ×3/)
     for (const id of Object.keys(BROKEN)) fs.rmSync(fileOf(id))
     fs.writeFileSync(fileOf("HELDBY01"), card("HELDBY01", "todo"))

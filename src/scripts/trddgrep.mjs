@@ -1354,6 +1354,7 @@ switch (cmd) {
     }
     process.exit(shownErrors > 0 || (strict && shownWarnings > 0) ? 1 : 0)
   }
+  break
 
   // ---- the INDEX's own health (TRDD-C4YJAUD9) ----
   //
@@ -1537,6 +1538,7 @@ switch (cmd) {
     console.log()
     process.exit(rank[v.state] ?? 2)
   }
+  break
 
 
   // ---- AT LINE N REPLACE X WITH Y, the USER-specified transaction (TRDD-D7KVF4HQ).
@@ -1730,6 +1732,7 @@ switch (cmd) {
     console.log(C.y(`  git add ${path.relative(process.cwd(), result.file)} && git commit`))
     process.exit(0)
   }
+  break
 
   // ---- SET one frontmatter field. The verb that removes the LINE NUMBER from a field edit.
   //
@@ -1782,6 +1785,7 @@ switch (cmd) {
     if (res.stagedRename) console.log(`staged rename: ${res.stagedRename.from} -> ${res.stagedRename.to}`)
     process.exit(0)
   }
+  break
 
   // ---- APPEND to a named `## ` section, and TICK an acceptance box by ORDINAL.
   //
@@ -1818,6 +1822,7 @@ switch (cmd) {
     console.log(C.d(`  ${path.relative(process.cwd(), res.filePath)}`))
     process.exit(0)
   }
+  break
 
   case 'check-box': {
     const cb = parseVerbArgs('check-box', argv.slice(1), {
@@ -1844,6 +1849,7 @@ switch (cmd) {
     console.log(C.d(`  ${path.relative(process.cwd(), res.filePath)}`))
     process.exit(0)
   }
+  break
 
   // ---- MOVE. The column edit AND the zone `git mv`, as ONE operation.
   //
@@ -1975,6 +1981,7 @@ switch (cmd) {
     if (moved) console.log(C.y('  the rename is STAGED — commit it with the content in one commit'))
     process.exit(0)
   }
+  break
 
   // ---- ARCHIVE. A dedicated verb for the terminal move `move` already performs when the
   // target column is a finished one (TRDD-4NISAY49), kept separate because the act it
@@ -2098,6 +2105,7 @@ switch (cmd) {
     console.log(C.d(`  ${path.relative(process.cwd(), outcome.filePath)}`))
     process.exit(0)
   }
+  break
 
   // ---- which corpus am I, and why. The corpus is resolved from the flag, the cwd walk-up
   // or the git root; this verb makes that answer inspectable. Read-only by construction:
@@ -2119,6 +2127,7 @@ switch (cmd) {
     }
     process.exit(0)
   }
+  break
 
   case 'help':
   case '--help':

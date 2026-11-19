@@ -60,7 +60,7 @@ test('a design dir that does not exist exits 2 with the corpus-not-found message
   const r = cli(['--design-dir', path.join(T, 'proj', 'design'), 'board'])
   assert.equal(r.status, 2, r.stdout + r.stderr)
   assert.match(r.stderr, /no TRDD corpus at/)
-  assert.doesNotMatch(r.stderr, /    at /)
+  assert.doesNotMatch(r.stderr, / {4}at /)
 })
 
 test('two spellings of one project (symlinked parent) share exactly one index file', () => {

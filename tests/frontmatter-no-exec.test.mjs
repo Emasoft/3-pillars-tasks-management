@@ -35,6 +35,7 @@ function good(id) {
 }
 function run(tool, args) {
   const r = spawnSync(NODE, [BIN[tool], '--design-dir', DD, ...args], { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') } })
+  // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const strip = (s) => (s ?? '').replace(/\x1b\[[0-9;]*m/g, '')
   return { ...r, stdout: strip(r.stdout), stderr: strip(r.stderr) }
 }

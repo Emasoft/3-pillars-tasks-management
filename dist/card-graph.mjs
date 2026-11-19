@@ -4064,7 +4064,7 @@ var TERMINAL_DONE3 = [...TERMINAL_DONE];
 var REQUIRED_DATE_FIELDS = ["created", "updated"];
 var dateMissingRule = (req) => `${req.toUpperCase()}-MISSING`;
 var graphRuleCode = (kind) => `GRAPH-${kind.replace(/([A-Z])/g, "-$1").toUpperCase()}`;
-var LINT_RULE_CODES = /* @__PURE__ */ new Set([
+var LINT_RULE_LITERALS = [
   "UNPARSEABLE",
   "ID-DUPLICATE",
   "LEGACY-REFUSED-FOLDER",
@@ -4111,7 +4111,10 @@ var LINT_RULE_CODES = /* @__PURE__ */ new Set([
   "APPROVAL-UNAPPROVED-IN-WORK-ZONE",
   "DANGLING-REF",
   "GRAPH-BLOCKED-BY-DEFINITIVE",
-  "STALE-COLUMN",
+  "STALE-COLUMN"
+];
+var LINT_RULE_CODES = /* @__PURE__ */ new Set([
+  ...LINT_RULE_LITERALS,
   ...REQUIRED_DATE_FIELDS.map(dateMissingRule),
   ...VIOLATION_KINDS.map(graphRuleCode)
 ]);

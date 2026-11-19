@@ -30,6 +30,7 @@ function cli(args, home) {
   const env = { ...process.env, HOME: home, NO_COLOR: '1' }
   delete env.PILLARS_USER_DESIGN_DIR
   const r = spawnSync(NODE, [CLI, ...args], { encoding: 'utf8', env })
+  // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   return { ...r, out: r.stdout.replace(/\x1b\[[0-9;]*m/g, '') }
 }
 const readReg = (realHome) => JSON.parse(fs.readFileSync(path.join(realHome, '.claude', '3-pillars', 'corpora.json'), 'utf8'))

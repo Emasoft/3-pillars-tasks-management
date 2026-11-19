@@ -45,6 +45,7 @@ function cli(args, { designDir = path.join(REPO, 'design'), cwd = ROOT } = {}) {
   const r = spawnSync(NODE, [DIST, '--design-dir', designDir, ...args], {
     cwd, encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' },
   })
+  // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '')
   return { ...r, stdout: strip(r.stdout), stderr: strip(r.stderr) }
 }

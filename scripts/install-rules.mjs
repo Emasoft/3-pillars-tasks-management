@@ -152,7 +152,7 @@ const BAKED_ROOT = "# baked-root="
 const shq = (s) => `'${String(s).split("'").join("'\\''")}'`
 // A path is written into a rule as a command prefix (TRDD-N7IYLXR1): shell-safe characters stay as they are, anything else
 // (a space, a $, a quote) is single-quoted, and `'/a b/bin'/prrdgrep` still runs as one word.
-const shArg = (s) => (/^[A-Za-z0-9_.\/@%+=:,-]+$/.test(s) ? s : shq(s))
+const shArg = (s) => (/^[A-Za-z0-9_./@%+=:,-]+$/.test(s) ? s : shq(s))
 
 export function shimText(root, name, version, dataDir) {
   const launcher = path.join(root, "bin", name)
@@ -407,7 +407,7 @@ export function install(env = process.env) {
     return out(m, m)
   }
   let version
-  try { version = JSON.parse(fs.readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8")).version } catch (e) { throw e }
+  version = JSON.parse(fs.readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8")).version
   const semver = parseSemver(version)
   if (!semver) {
     const m = `${tag}: plugin.json version ${version} is not semver; nothing installed.`

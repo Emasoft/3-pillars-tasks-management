@@ -35,7 +35,7 @@ const FIX = {
   // Front matter and prose but NO tier heading at all — init never wrote one, or it was lost.
   prose: `${FM}Intro prose, no tier headings.\n`,
 }
-function run(tool, args, file) {
+function run(tool, args) {
   return spawnSync(NODE, [BIN[tool], '--design-dir', DD, ...args], {
     encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') },
   })

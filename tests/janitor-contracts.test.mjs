@@ -78,6 +78,7 @@ test("bare --porcelain: one TAB row per card of every zone, path id column zone 
   want.push([put("archived", "ARCH0001", { column: "completed", status: "completed", title: "done one" }), "ARCH0001", "completed", "archived", "done one"])
   const r = cli(["--porcelain"])
   assert.equal(r.status, 0, r.stdout + r.stderr)
+  // eslint-disable-next-line no-control-regex -- the machine surface must carry no ANSI escape byte at all
   assert.doesNotMatch(r.stdout, /\x1b/, "ANSI on the machine surface")
   assert.deepEqual(r.stdout.trimEnd().split("\n").map((l) => l.split("\t")), want)
 })

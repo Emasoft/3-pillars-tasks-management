@@ -35,6 +35,7 @@ const read = (id) => fs.readFileSync(fileOf(id), 'utf8')
 function cli(args) {
   const r = spawnSync(NODE, [DIST, '--design-dir', DD, ...args], { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
   // Strip ANSI: several verbs colour their output even under NO_COLOR.
+  // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '')
   return { ...r, stdout: strip(r.stdout), stderr: strip(r.stderr) }
 }
@@ -396,6 +397,7 @@ test('TRDD-4A7C2Z8B: fix --path finds the card through a symlinked spelling of i
   const r = spawnSync(NODE, [DIST, '--design-dir', path.join(link, 'design'), 'fix', '--path', fileOf('AAAA1111'), '--dry-run'],
     { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
   assert.equal(r.status, 0, `fix with a symlinked --design-dir: ${r.stdout}${r.stderr}`)
+  // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   assert.match(r.stdout.replace(/\x1b\[[0-9;]*m/g, ''), /WOULD REPAIR 1 file\(s\):\n\n {2}AAAA1111 /, r.stdout)
   // A path that does not exist is still "no TRDD at path", exit 1.
   const missing = cli(['fix', '--path', path.join(DD, 'tasks', 'nope.md'), '--dry-run'])

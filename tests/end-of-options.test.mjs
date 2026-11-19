@@ -33,6 +33,7 @@ const fileOf = (id) => path.join(DD, 'tasks', `TRDD-20261023_130000+0200-${id}-p
 const read = (id) => fs.readFileSync(fileOf(id), 'utf8')
 function cli(args) {
   const r = spawnSync(NODE, [DIST, '--design-dir', DD, '--no-index', ...args], { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
+  // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '')
   return { ...r, stdout: strip(r.stdout), stderr: strip(r.stderr) }
 }
@@ -49,6 +50,7 @@ function pillarCli(tool, args) {
     if (!fs.existsSync(path.join(DD, p.rel))) fs.writeFileSync(path.join(DD, p.rel), p.body)
   }
   const r = spawnSync(NODE, [path.join(ROOT, 'dist', `${tool}.mjs`), '--design-dir', DD, ...args], { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
+  // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '')
   return { ...r, stdout: strip(r.stdout), stderr: strip(r.stderr) }
 }
@@ -66,6 +68,7 @@ afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = und
 test('--design-dir=<d> equals --design-dir <d> for every CLI (TRDD-5XA4KO31 case 1)', () => {
   // trddgrep: the `=` form on the global --design-dir reaches the same corpus as the space form.
   const eq = spawnSync(NODE, [DIST, `--design-dir=${DD}`, '--no-index', 'show', 'AAAA1111'], { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
+  // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const eqStrip = { ...eq, stdout: eq.stdout.replace(/\x1b\[[0-9;]*m/g, ''), stderr: eq.stderr.replace(/\x1b\[[0-9;]*m/g, '') }
   ok(eqStrip, '--design-dir= show AAAA1111')
   assert.ok(eqStrip.stdout.includes('AAAA1111'), `--design-dir= did not find the card: ${eqStrip.stdout}`)
@@ -81,6 +84,7 @@ test('--design-dir=<d> equals --design-dir <d> for every CLI (TRDD-5XA4KO31 case
       if (!fs.existsSync(path.join(DD, p.rel))) fs.writeFileSync(path.join(DD, p.rel), p.body)
     }
     const r = spawnSync(NODE, [path.join(ROOT, 'dist', `${tool}.mjs`), `--design-dir=${DD}`, 'show', id], { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
+    // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
     const rStrip = { ...r, stdout: r.stdout.replace(/\x1b\[[0-9;]*m/g, ''), stderr: r.stderr.replace(/\x1b\[[0-9;]*m/g, '') }
     assert.equal(rStrip.status, 0, `${tool} --design-dir= show ${id}: ${rStrip.stdout}${rStrip.stderr}`)
     assert.ok(rStrip.stdout.includes(id), `${tool} --design-dir= did not find the record: ${rStrip.stdout}`)
