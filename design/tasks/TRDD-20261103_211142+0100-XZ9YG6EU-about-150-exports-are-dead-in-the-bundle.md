@@ -4,7 +4,7 @@ title: about 150 exports are dead in the bundle
 column: todo
 status: tasked
 created: 2026-11-03T21:11:42+0100
-updated: 2026-11-18T17:48:38+0100
+updated: 2026-11-19T22:35:53+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -28,7 +28,7 @@ About 142 exports in the vendored ai-maestro libraries and about 12 in the pilla
 ## Done when
 - [ ] each removal verified with tldr references and a build plus test run
 - [ ] removed in its own commit before any refactor of the file (CLAUDE.md)
-- [ ] B8 decided first for the vendored libraries
+- [x] B8 decided first for the vendored libraries
 - [ ] json-io.ts saveJsonSafe and restoreRawSnapshot have no caller in src; remove them, or route saveJsonSafe through fsyncWrite and a lock (json-io.ts:588-633, :625-626 at 7c89f1f; re-scan J1, J2).
 
 ## Approval log
@@ -42,3 +42,7 @@ About 142 exports in the vendored ai-maestro libraries and about 12 in the pilla
 - File:line citations are at commit 215246d of this repository; they drift as the code changes.
 - Dead in the bundle is not dead: plan Step 8 and section 5.5 may re-point ai-maestro at the plugin bundle, making exports it uses live again; decide after TRDD-TJ5EON8O and Step 8.
 - Parked 2026-11-03 in backburner: it waits on the decision of TRDD-TJ5EON8O (remove the archive AID_AUTH path or keep it read-only).
+
+## Notes
+
+2026-11-19 main agent: box 3 ticked. B8 was answered by a80720f (TRDD-FIZ2IRFV), which deleted the vendored ai-maestro stack under the USER order of 2026-11-18 quoted on TRDD-0NOVKVWW; TRDD-6B56F0OZ closed on it. Next for this card: the json-io removal of box 4 waits until the YTMZIMXM-B worker's json-io.ts change is merged (one writer per file).

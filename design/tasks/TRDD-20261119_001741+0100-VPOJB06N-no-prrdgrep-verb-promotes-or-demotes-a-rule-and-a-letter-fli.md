@@ -1,10 +1,10 @@
 ---
 trdd-id: VPOJB06N
 title: no prrdgrep verb promotes or demotes a rule and a letter flip by edit leaves the rule in its old section unflagged
-column: todo
+column: dev
 status: tasked
 created: 2026-11-19T00:17:41+0100
-updated: 2026-11-19T00:49:40+0100
+updated: 2026-11-19T22:26:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -32,3 +32,7 @@ Add a promote and a demote verb that flip the letter and move the line to the ot
 ## Approval log
 
 - 2026-11-19T00:17:41+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-19T22:26:46+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. boxes checked against the code by read-only workers verify-a and verify-b; NOT MET verdicts re-confirmed by a failing test first
+- 2026-11-19T22:26:47+0100 — column → plan by main-agent@3-pillars-tasks-management. file sets split so parallel workers touch disjoint files
+- 2026-11-19T22:26:47+0100 — column → dispatch by main-agent@3-pillars-tasks-management. brief docs_dev/briefs/common-worker-rules.md plus a per-card prompt
+- 2026-11-19T22:26:47+0100 — column → dev by main-agent@3-pillars-tasks-management. dispatched to fast-worker on haiku at high effort in worktree w-VPOJB06N (YTMZIMXM split into A and B)
