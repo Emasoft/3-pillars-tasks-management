@@ -1594,9 +1594,10 @@ export function lintCorpus(designDir: string): DoctorReport {
         severity: 'warn',
         id: c.id,
         filePath: c.filePath,
+        // TRDD-XMSRU7BZ: the old text sent a standalone user to another product server and to a verify() function this plugin does not ship. This plugin mints no tokens (approval-token is record-only, TRDD-CEZSHEZI), so the message names only what is true here: the approval rests on the card text, and the approver is the one named in approval-judge, when that field is set.
         message: inProposals
-          ? 'records an approval decision but no `approval-token:`/`mandate-token:` — a typed approval is prose anyone with repo write can forge (this lint catches the honest-but-wrong shape, not a fabricated token; verify() is the only authenticator); in this zone the repair is the approval round-trip itself (approve or refuse the proposal), not minting a token on a pending card'
-          : 'records an approval decision but no `approval-token:`/`mandate-token:` — a typed approval is prose anyone with repo write can forge (this lint catches the honest-but-wrong shape, not a fabricated token; verify() is the only authenticator); mint the token at the server (GFX57106 round-trip on the live MANAGER)',
+          ? 'records an approval decision but no `approval-token:`/`mandate-token:` — this plugin mints no tokens, so the approval rests on the text of the card, which anyone with write access can change; in this zone the repair is the approval round-trip itself (approve or refuse the proposal)'
+          : 'records an approval decision but no `approval-token:`/`mandate-token:` — this plugin mints no tokens, so the approval rests on the text of the card, which anyone with write access can change; confirm the decision with the approver named in `approval-judge:` (if that field is missing, APPROVAL-NO-JUDGE reports it)',
         autofixable: false,
       })
     }
