@@ -4,7 +4,7 @@ title: minor findings of the 2026-11-03 scan
 column: dev
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-20T00:45:55+0100
+updated: 2026-11-20T01:01:39+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T21:22:50+0100
+implementation-commits: [f0c1b87, 7fe1b42, d5c78d7, 33b797a, 0763ac1]
 ---
 
 # minor findings of the 2026-11-03 scan
@@ -23,22 +24,22 @@ Each box: fixed with a test, or closed with a reason.
 
 ## Done when
 
-- [ ] isIsoDate in src/lib/trdd-edit-guard.ts accepts 2026-02-30
-- [ ] unused parseDecisionBlocker import in trdd-edit-guard.ts
-- [ ] edit-guard frontmatterEnd skips the status checks on a CRLF spec file
+- [x] isIsoDate in src/lib/trdd-edit-guard.ts accepts 2026-02-30
+- [x] unused parseDecisionBlocker import in trdd-edit-guard.ts
+- [x] edit-guard frontmatterEnd skips the status checks on a CRLF spec file
 - [ ] edit-guard spec clash check compares path.resolve, not the realpath (lead)
-- [ ] index-open finally db.close() can mask the first error
+- [x] index-open finally db.close() can mask the first error
 - [ ] records_fts is deleted from but never filled (vestigial)
 - [ ] prrdgrep and specgrep top-level await exits 1, not the documented 2 (lead)
 - [ ] freshness rename parse marks a non-existent path dirty (harmless)
 - [ ] SignedLedger file-lock is process-local, so a concurrent server append can be lost (plausible, archive path)
 - [ ] freshness race between ls-files and status stores a stale sha for one pass (minor)
 - [ ] AID_AUTH empty is treated as unset (policy question)
-- [ ] trdd-graph.ts:552 findOrderCycles skips eht, so a dependency ring of 3 or more cards through an eht edge goes unreported (the 2-card ring is caught at :405-407) (at 6288664)
-- [ ] trdd-graph.ts:176,182 V1_DERIVED_SLUG_RE treats an all-hex v2 id cited by stem with an npt-/eht- slug as a v1 slug, so the citation does not resolve; a real v1 slug naming no card must still get DANGLING-V1-SLUG (at 6288664)
-- [ ] trdd-doctor.ts:2344 fixCorpus writes with a plain writeFileSync, not a temp file plus rename (at 6288664)
-- [ ] trdd-doctor.ts:466 the 1200-character STATE window runs past the end of a short STATE block into later sections (at 6288664)
-- [ ] json-io.ts:307 keepBackup stamps stop at the minute while the comment at :309 says second-precision; with more than 10 backups in a minute pruning can drop a newer one (reachable via updateJson from pillar/registry.ts:86) (at 7c89f1f)
+- [x] trdd-graph.ts:552 findOrderCycles skips eht, so a dependency ring of 3 or more cards through an eht edge goes unreported (the 2-card ring is caught at :405-407) (at 6288664)
+- [x] trdd-graph.ts:176,182 V1_DERIVED_SLUG_RE treats an all-hex v2 id cited by stem with an npt-/eht- slug as a v1 slug, so the citation does not resolve; a real v1 slug naming no card must still get DANGLING-V1-SLUG (at 6288664)
+- [x] trdd-doctor.ts:2344 fixCorpus writes with a plain writeFileSync, not a temp file plus rename (at 6288664)
+- [x] trdd-doctor.ts:466 the 1200-character STATE window runs past the end of a short STATE block into later sections (at 6288664)
+- [x] json-io.ts:307 keepBackup stamps stop at the minute while the comment at :309 says second-precision; with more than 10 backups in a minute pruning can drop a newer one (reachable via updateJson from pillar/registry.ts:86) (at 7c89f1f)
 - [ ] plausible: index-verify.ts:264-279 recordDamageIfNew read-then-append race, and index-db.ts:664-679 recordHeal unlocked read-modify-write with a fixed .tmp name (at 6288664)
 - [ ] plausible: trdd-doctor.ts:1999-2006 fixCorpus can re-create a card moved between its read and its write at :2344 (at 6288664)
 - [x] <verb> --help and -h on the strict verbs print that verb usage and exit 0 instead of exit 2, and the KNOWN_FLAGS comments on --help and -h in trddgrep.mjs are corrected (stale after 1015439)
@@ -75,3 +76,5 @@ f0c1b87 (2026-11-04): strict-verb --help/-h print the verb usage and exit 0 befo
 ## Notes
 
 2026-11-20 (main session, review of the YTMZ-B patch, not committed yet): box 18 changes. fixCorpus now writes through atomicWriteSync(fs.realpathSync(card)). A card moved or turned into a dangling link between the read and the write makes realpathSync throw ENOENT, so the fix run stops at that card instead of re-creating it at the old path. Cards written before it stay fixed, because each write is atomic; later cards are not fixed in that run. No test covers it; box 18 stays open.
+2026-11-20 CORRECTION of the box-18 line above (main session read the fixCorpus loop and its only product caller): the read step skips a card that vanished (ENOENT is caught and the loop continues), but the new fs.realpathSync at the write has no catch. A card moved between the read and the write therefore makes `trddgrep fix <id>` (the only product caller, which selects one card; src/scripts/trddgrep.mjs:778) exit with that error instead of re-creating the card at its old path. A card moved after the realpath and before the rename can still be re-created there, a narrower window. Box 18 stays open.
+2026-11-20 (main session): boxes 1, 2, 12 and 13 ticked for d5c78d7, box 3 for 33b797a, boxes 5, 14, 15 and 16 for 0763ac1 (tests/ytmzimxm-b.test.mjs, 8/0 alone on the committed tree; check:dist and typecheck exit 0). The first box-18 note above says 'not committed yet'; the patch is now 0763ac1. Open: boxes 4, 6-11, 17, 18 and the later lead boxes. The card stays in dev.
