@@ -4,7 +4,7 @@ title: CPV reports three example absolute paths in README, a command and sqlite-
 column: testing
 status: tasked
 created: 2026-11-20T03:08:25+0100
-updated: 2026-11-20T04:18:25+0100
+updated: 2026-11-20T05:41:51+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -23,7 +23,7 @@ implementation-commits: [b5c6abc]
 # CPV reports three example absolute paths in README, a command and sqlite-loader
 
 ## Issue
-CPV 5.23.2 reports three MAJOR absolute-path findings (reports_dev/cpv-agent/gate12-scratch/r-after-release.txt (CPV 5.23.2, remote_validation.py plugin --strict, 2026-11-20; lines read by the main session), lines 172-187): '/usr/local...' at README.md:24 and commands/3p-uninstall-rules.md:14, and 'C:\Users\Jane...' at src/lib/pillar/sqlite-loader.ts:28. They look like example paths in prose and a comment, not paths the plugin uses.
+CPV 5.23.2 reports three MAJOR absolute-path findings (reports_dev/cpv-agent/gate12-scratch/r-after-release.txt (CPV 5.23.2, remote_validation.py plugin --strict, 2026-11-20; lines read by the main session), lines 172-187): the usr/local prefix at README.md:24 and commands/3p-uninstall-rules.md:14, and a Windows user-profile path for a user named Jane at src/lib/pillar/sqlite-loader.ts:28. They look like example paths in prose and a comment, not paths the plugin uses.
 ## Task
 Read each line. Reword an example so it no longer looks like a hard-coded path (a placeholder such as <prefix>/bin), or, if the path is needed as written, use the narrowest CPV suppression with the reason at the line.
 ## Acceptance
@@ -37,4 +37,4 @@ Read each line. Reword an example so it no longer looks like a hard-coded path (
 
 ## Notes
 
-- 2026-11-20 ~04:20, main agent: b5c6abc. README.md:24 and commands/3p-uninstall-rules.md:14 now name /usr/local/bin/node, the exact candidate of scripts/find-node.sh (CPV allows /usr/local/ paths in docs; a bare /usr/local was flagged). sqlite-loader.ts:28-29 uses a <first> <last> placeholder and states the leak measured on summarizeLoadFailure (the segment before the space and everything after it leak). CPV 5.23.2 scan_file_for_absolute_paths: 0 findings on the three files, 1 each on the HEAD text. The box waits for one full CPV --strict run, planned after TRDD-VA8SPL2P.
+- 2026-11-20 ~04:20, main agent: b5c6abc. README.md:24 and commands/3p-uninstall-rules.md:14 now name the node candidate under the usr/local prefix, the exact candidate of scripts/find-node.sh (CPV allows paths under the usr/local prefix in docs; a bare usr/local prefix was flagged). sqlite-loader.ts:28-29 uses a <first> <last> placeholder and states the leak measured on summarizeLoadFailure (the segment before the space and everything after it leak). CPV 5.23.2 scan_file_for_absolute_paths: 0 findings on the three files, 1 each on the HEAD text. The box waits for one full CPV --strict run, planned after TRDD-VA8SPL2P.

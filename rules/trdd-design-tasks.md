@@ -1,7 +1,7 @@
 # TRDD: Task Requirement Design Documents (v2)
 
 > **Left-over check.** If the directory `{{3P_DATA_DIR}}` does not exist, this file may be left over from an uninstalled 3-pillars-tasks-management plugin (Claude Code does not clean `~/.claude/rules/` on uninstall), and its reference pointers and tools may be gone. Tell the user, who may delete THIS rule file only, never a `design/` corpus or any memory store. The rule stays in force.
-
+>
 > **Layering note.** This is the UNIVERSAL BASE (IND) of the 3-pillars design system — it
 > assumes nothing beyond a git repo and one Claude, who performs every duty named here with
 > the USER as sole approver. In a registered ai-maestro agent workdir the server-installed
