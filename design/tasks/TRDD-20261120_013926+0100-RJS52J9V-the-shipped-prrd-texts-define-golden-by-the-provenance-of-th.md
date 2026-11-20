@@ -4,7 +4,7 @@ title: the shipped PRRD texts define golden by the provenance of the USER and si
 column: dev
 status: tasked
 created: 2026-11-20T01:39:26+0100
-updated: 2026-11-20T02:07:01+0100
+updated: 2026-11-20T02:59:38+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -17,7 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-20T01:39:26+0100
-implementation-commits: [5f5810b, 36487d1]
+implementation-commits: [5f5810b, 36487d1, 32bb763, 39ded6f]
 ---
 
 # the shipped PRRD texts define golden by the provenance of the USER and silver as agent-derived safeguards
@@ -35,7 +35,7 @@ The statement also answers the open question whether PRRD G14.1 (golden rules ar
 Then digest the statement into this project PRRD as golden rules (`prrdgrep add golden --user`), each checked against the existing rules for a duplicate first; G14.1 may need a new version that names all three paths.
 
 ## Acceptance
-- [ ] The rules text, its full reference, the README and prrdgrep help define golden by the provenance of the USER (three paths) and silver as agent-derived supporting rules and safeguards.
+- [x] The rules text, its full reference, the README and prrdgrep help define golden by the provenance of the USER (three paths) and silver as agent-derived supporting rules and safeguards.
 - [x] The golden refusal of prrdgrep add says an agent adds a golden rule with --user only when the USER asked for it, and that a rule it derives itself is silver.
 - [ ] The rules of the statement are in this project PRRD as golden rules, none a duplicate of an existing rule, and prrdgrep lint is clean.
 - [x] rules/prrd-design-rules.md and its full reference say that silver rules are to golden rules what derived TRDDs are to TRDDs (USER, 2026-11-20): a golden rule states what the USER requires, and its silver rules carry what that requirement implies, the way a TRDD states a task and its derived TRDDs carry the prerequisites (npt) and the effects (eht) that task needs.
@@ -57,3 +57,4 @@ in a sense, for requirements silver rules are to golden rules what derived TRDDs
 
 2026-11-20 main agent: (1) two clauses of the drafted rule text are derived by the main agent, not words of the USER: a silver rule cites the golden rule it supports; a conflict between two golden rules is not closed by a silver rule, the agent asks the USER. (2) The drafts-mod path is written conditionally (in a project where the requirements-drafts mod converts drafts), because the converter TRDD-WYTB5TM5 is not built and the shipped text states what holds. (3) PRRD G14.1 reads: Golden rules are made through the requirements-draft mod. Whether it gets a new version naming the three paths is a golden change: asked of the USER, not decided here.
 2026-11-20 main agent, CORRECTION: the column moves from todo to dev were made after increment 1 was written, not before. Increment 1 is 36487d1 (rules text, full reference, README; the derived-TRDD paragraph sits after the example fence in the full reference, because that section is inside a markdown example). Box 2 is met by 5f5810b (TRDD-MMWHLVN5): the add refusal says golden rules come from the USER, --user if the USER asked, a rule you derive is silver. Box 4 is met by 36487d1. Box 1 still needs prrdgrep help (increment 2), together with the edit, promote and demote refusals, which still say an agent files a proposal instead (src/lib/pillar/edit-guard.ts, the tier flip in src/lib/pillar/cli.ts). The harness quote stays with a clause that what the harness tool accepts is its own rule. Checked: rules-text 10/10, installer 26/26.
+2026-11-20 main agent: increment 2 is 32bb763 (edit, promote and demote refusals and help say golden rules come from the USER: --user if you are the USER or the USER asked; otherwise ask the USER). 39ded6f adds to the prrdgrep help the third golden path (the requirements-drafts mod, conditional: the converter TRDD-WYTB5TM5 is not built) and what silver rules are, rewords the --user comment in cli.ts, and puts the two example tier headings of the full reference back to the canonical PRRD_TIER_HEADING text that 36487d1 had changed (edit-guard matches a tier heading only by exact text). Box 1 is met by 36487d1 plus these two commits. The canonical golden heading still says immutable to any agent: TRDD-IAS6HK53. Checked alone by the main session: rjs52j9v-texts 5/5, prrd-add-edit 54/54, prrd-meta-block 131/131, prrdgrep-golden-guard 8/8, prrd-promote-demote 16/16, mmwhlvn5-texts 8/8, rules-text 10/10, installer 26/26; typecheck and check:dist 0. Harness review accepted: G14 stays a question for the USER; increment 3 adds the new golden rules and two silver safeguards and does not edit G14.
