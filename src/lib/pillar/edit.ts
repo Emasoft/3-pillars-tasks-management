@@ -29,7 +29,7 @@
  * cross-language property is what makes the janitor's `prrd-edit.py` fixable rather
  * than fatal once `prrdgrep` ships — but only if it uses the SAME path and the SAME
  * mechanism. Two different suffixes, or O_EXCL vs mkdir, are two locks that exclude
- * each other nowhere (json-io's header records that exact incident).
+ * each other nowhere (`src/lib/json-io.ts`'s THE GATE block, lock-path paragraph, records that exact case).
  */
 import fsSync from 'fs'
 import cryptoSync from 'crypto'
@@ -47,8 +47,8 @@ import type { PillarKind, PillarName } from './kinds'
  * and then edits it at the new path. A lock keyed on the path would be taken on
  * `proposals/X.md` by one writer and on `tasks/X.md` by another, and those two
  * writers would exclude each other NOWHERE while both appearing correctly locked —
- * the same "two paths, two locks, no exclusion" failure `lib/json-io.ts`'s header
- * records against O_EXCL-vs-mkdir.
+ * the same "two paths, two locks, no exclusion" failure that `src/lib/json-io.ts`'s THE GATE block
+ * states against O_EXCL-vs-mkdir.
  *
  * So every operation on a document — a CLI line-edit, a route's field edit, a zone
  * move — must pass the SAME key, and the only thing stable across a move is the id.
@@ -79,8 +79,8 @@ export function documentLockKey(corpusRoot: string, kind: PillarName, id: string
  * second silently discards the first. The CAS would catch it only when the two edits
  * touch the same LINE — which is exactly the case a lock is least needed for. A lock
  * that excludes nothing while looking correct is worse than no lock, because it stops
- * anyone asking whether the file is protected (`lib/json-io.ts`'s header records the
- * same failure from the other direction: two mechanisms, one path, zero exclusion).
+ * anyone asking whether the file is protected (`src/lib/json-io.ts`'s THE GATE block requires every participating writer of the same file
+ * to take its one lock, which rules out the other direction of the same failure: two mechanisms, one path, zero exclusion).
  *
  * The key is therefore whatever survives a zone move for THAT pillar: the id for a
  * per-document pillar, the file's BASENAME for a per-line one. SPEC's zones are

@@ -1,5 +1,5 @@
 /**
- * The ONE JSON read/write pair for settings-shaped files (TRDD-CS25TA6W).
+ * The ONE JSON read/write pair for settings-shaped files (card TRDD-CS25TA6W of the codebase this module was ported from).
  *
  * ## Why this module exists
  *
@@ -33,12 +33,12 @@ import { AsyncLocalStorage } from 'async_hooks'
 import { join, basename, dirname } from 'path'
 
 /**
- * A JSON read that says WHY it has no data (TRDD-K71FV649).
+ * A JSON read that says WHY it has no data (card TRDD-K71FV649 of the codebase this module was ported from).
  *
  * A lenient reader answers `{}` to two different questions — "the file is not there" and "the file
  * is there and does not parse" — and every verification built on it therefore reads UNREADABLE as
- * ABSENT. That is not hypothetical: it is what made `InstallElement`'s PG01 report a CORRECT
- * install as a failure (and, via the registry's `corePluginMissing`, brick the agent's wake) on the
+ * ABSENT. That is not hypothetical: in the codebase this module was ported from, an installer check
+ * reported a CORRECT install as a failure, and a registry check then bricked the agent's wake, on the
  * strength of a settings file nothing could read.
  */
 export type JsonRead =
@@ -62,7 +62,7 @@ export async function readJson(path: string): Promise<JsonRead> {
   // parse, and `data: Record<string, unknown>` would be a type LIE for every one of them. Every
   // caller then does `settings.enabledPlugins = ep` — which silently attaches a key to an array, or
   // throws a TypeError on null, and in both cases the read-modify-write goes on to OVERWRITE the
-  // file with the result. `lib/claude-settings-enforcer.ts:121-128` already refuses exactly this
+  // file with the result. The settings enforcer of the ported codebase already refuses exactly this
   // shape ("settings.json is not a JSON object; refusing to write"); this is the same ruling,
   // applied at the reader so every consumer inherits it.
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -88,16 +88,17 @@ export async function loadJsonSafe(path: string): Promise<Record<string, unknown
 /**
  * The array-shaped strict reader, DERIVED from `readJson` — same one-parse, one-place contract.
  *
- * WHY IT EXISTS. The agent registry file is a JSON ARRAY of agents, and `readJson` deliberately
- * refuses arrays (its `data` type is an object, so returning one would be a type LIE — the same
- * ruling `[]`/`null`/`42` get below). Without an array sibling, the only alternative is a caller
- * hand-rolling its own parse — a fifth reader, exactly what this module exists to prevent
- * (TRDD-CS25TA6W) — or a caller that cannot use the strict answer at all.
+ * WHY IT EXISTS. The agent registry of the codebase this module was ported from was a JSON ARRAY of
+ * agents, and `readJson` deliberately refuses arrays (its `data` type is an object, so returning one
+ * would be a type LIE — the same ruling `[]`/`null`/`42` get below). Without an array sibling, the only
+ * alternative is a caller hand-rolling its own parse — a fifth reader, exactly what this module exists to
+ * prevent (card TRDD-CS25TA6W of the codebase this module was ported from) — or a caller that cannot use
+ * the strict answer at all.
  *
- * WHY THE AGENT REGISTRY NEEDS IT (TRDD-DQ6XN2VP, the R51.7 invariant prerequisite): an invariant
- * must distinguish "valid" from "contradicted" from "UNKNOWN, do not act". `loadAgents` is lenient
- * by design (catch → `[]`), so an unreadable registry is indistinguishable from an empty one there.
- * `loadAgentsLoud` reads through this to get the three-valued answer.
+ * WHY THE AGENT REGISTRY NEEDED IT (card TRDD-DQ6XN2VP of the codebase this module was ported from): an
+ * invariant must distinguish "valid" from "contradicted" from "UNKNOWN, do not act". The ported codebase's
+ * lenient loader (catch → `[]`) answered an unreadable registry the same as an empty one, so only the
+ * strict array read gives the three-valued answer.
  */
 export async function readJsonArray(path: string): Promise<JsonArrayRead> {
   if (!existsSync(path)) return { ok: false, reason: 'missing' }
@@ -140,24 +141,20 @@ let _atomicWriteCounter = 0
 export function _setAtomicWriteCounterForTests(n: number): void { _atomicWriteCounter = n }
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
-// THE GATE (TRDD-RYFP030K) — one lock + one write path for every settings mutation.
+// THE GATE (card TRDD-RYFP030K of the codebase this module was ported from) — one lock + one write path for every settings mutation.
 //
-// WHAT THIS UNIFIES. ai-maestro already had these guarantees; it had them in TWO PLACES, so whether
-// a writer was protected depended on which module it happened to live in:
-//   - `lib/json-io.ts`  — refuse-unparseable, refuse-non-object, atomic tmp+rename
-//   - `withSettingsLock` (private to a settings service of the codebase this module was
-//     ported from) — in-process queue + cross-process lock + stale-break
-// The route hardened in TRDD-ZT3P02PO got the safe write and ZERO locking, which is the proof the
-// split was real. Everything now lives here, plus the guarantees adopted from AgentlensPro's
-// `safe_config_edit.py` (issue #105): fsync, a kept backup, a concurrent-modification check, and a
+// WHAT THIS UNIFIES. In the codebase this module was ported from, these guarantees lived in TWO PLACES, so whether
+// a writer was protected depended on which module it lived in:
+//   - a refuse-unparseable, refuse-non-object, atomic tmp+rename JSON write
+//   - `withSettingsLock` (private to a settings service of the codebase this module was ported from) — in-process queue + cross-process lock + stale-break
+// The route hardened in card TRDD-ZT3P02PO of the codebase this module was ported from got the safe write and ZERO locking, which is the proof the
+// split was real. Here everything lives in this module, plus the guarantees taken from another project's editor
+// (AgentlensPro's `safe_config_edit.py`, issue #105; reported there, not verified here): fsync, a kept backup, a concurrent-modification check, and a
 // post-commit audit.
 //
-// ⚠ THE LOCK PATH AND MECHANISM ARE LOAD-BEARING AND DELIBERATELY UNCHANGED. The pre-existing lock
-// is a DIRECTORY at `${file}.lock` taken with `mkdir(recursive:false)`. AgentlensPro's is a FILE at
-// `${file}.agentlens-lock` taken with O_EXCL. Two different paths AND two different mechanisms do
-// NOT exclude each other — so adopting theirs would have left every not-yet-migrated
-// `withSettingsLock` caller silently unprotected against this module, which is the very split this
-// card exists to close. We keep ai-maestro's convention; `withSettingsLock` now delegates here.
+// ⚠ THE LOCK PATH AND MECHANISM ARE LOAD-BEARING. The lock is a DIRECTORY at `${file}.lock` taken with
+// `mkdir(recursive:false)`. A lock taken as a FILE with O_EXCL, at another path (the other project's `${file}.agentlens-lock`, reported there, not verified here), is a different mechanism at a different path. Two different paths AND two
+// different mechanisms do NOT exclude each other, so every participating writer of the same file must take this lock.
 //
 // ⚠ WHAT THIS CANNOT PROMISE — say this, never "100% safe". The `claude` CLI writes settings.json
 // itself and takes no lock of ours, so it is a NON-PARTICIPATING writer; and a TOCTOU window
@@ -168,9 +165,9 @@ export function _setAtomicWriteCounterForTests(n: number): void { _atomicWriteCo
 
 /** DEFAULTS ONLY — both are overridable per call, and that is load-bearing rather than tidy:
  *  `claude plugin install` legitimately holds the settings lock for ~120s, so a fixed 30s
- *  stale-break would DECLARE A LIVE HOLDER DEAD and break the lock out from under it. The
- *  pre-existing `withSettingsLock` carried these as opts for exactly that reason; dropping them in
- *  the merge would have re-introduced the bug its comment documents. */
+ *  stale-break would DECLARE A LIVE HOLDER DEAD and break the lock out from under it.
+ *  The per-call opts exist for exactly that reason. Dropping them would re-introduce the false
+ *  stale-break this comment describes. */
 const STALE_LOCK_MS = 30_000
 const LOCK_MAX_WAIT_MS = 20_000
 const LOCK_POLL_MS = 50
@@ -179,7 +176,7 @@ export interface JsonLockOpts { staleMs?: number; maxWaitMs?: number }
 /** Keep this many backups per file. Unbounded backups silently fill the user's home. */
 const BACKUP_KEEP = 10
 
-/** In-process serialisation, per resolved path. A Node server needs this and AgentlensPro's Python
+/** In-process serialisation, per resolved path. A Node server needs this and a separate-process
  *  editor does not — separate processes never share a heap. Without it, N concurrent async writers
  *  in ONE process all queue on the cross-process lock and thrash. */
 const inProcessQueue = new Map<string, Promise<unknown>>()
@@ -333,7 +330,7 @@ export interface UpdateJsonResult {
   backupPath: string | null
   /**
    * Total loop passes. 1 on a clean first pass; >1 means a non-participating writer forced a
-   * re-read — but note it now counts BOTH retryable steps (TRDD-TS4G74XA), so it no longer tells
+   * re-read — but note it now counts BOTH retryable steps (card TRDD-TS4G74XA of the codebase this module was ported from), so it no longer tells
    * you WHICH one contended, and it can exceed `retries + 1`: a transaction that spent 3 attempts
    * on a torn read and then 3 on the staleness gate reports 7, with neither step at its limit.
    * Read it as "how much contention did this transaction absorb", never as one step's counter.
@@ -363,40 +360,39 @@ export class KeyLossRefused extends Error {
  * WHY THIS EXISTS AND A SEPARATE READ THEN WRITE IS NOT ENOUGH. `loadJsonSafe(p)` then a separate
  * write of `obj` are TWO calls, so the baseline never travels between them: nothing can
  * tell whether the file changed in the gap, and the second write silently discards the other
- * writer's change. That is a LOST UPDATE, and our 33 read-modify-write call sites can already
- * race each other in-process today. Here the mutator runs INSIDE the lock, against bytes we
- * just read, and the bytes are re-checked immediately before the commit.
+ * writer's change. That is a LOST UPDATE, and read-modify-write call sites here can race each other
+ * in-process. Here the mutator runs INSIDE the lock, against bytes we just read, and the bytes are
+ * re-checked immediately before the commit.
  *
- * ⚠ THE POST-COMMIT AUDIT DETECTS AND LOGS — IT MUST NEVER AUTO-ROLLBACK. AgentlensPro's editor
- * restores its backup when the audit disagrees (`safe_config_edit.py:438`), which is right for a
+ * ⚠ THE POST-COMMIT AUDIT DETECTS AND LOGS — IT MUST NEVER AUTO-ROLLBACK. An external editor (AgentlensPro's `safe_config_edit.py:438`, reported there, not verified here)
+ * restores its backup when the audit disagrees, which is right for a
  * tool that owns the file. It is a HAZARD here: the `claude` CLI writes settings.json without our
  * lock, so an audit mismatch is more likely to be its legitimate write than our corruption — and
  * rolling back would DESTROY it. We surface `auditOk: false` and log loudly.
  *
  * This used to end "…; the caller decides." It does not, and saying so stopped anyone checking.
- * Measured 2026-08-29 (TRDD-TS4G74XA): of 38 direct call sites plus 3 reached through
- * `editSettings`, ZERO branch on the flag — 33 discard the return value outright, so they could
- * not read it under any spelling. What actually happens is that two of the indirect consumers
- * SPREAD the whole result (`app/api/settings/edit/route.ts`, `scripts/aimaestro-settings-cli.mjs`),
- * so `auditOk: false` ships to an HTTP client and a CLI beside a sibling `success: true` — a
- * delegation past every layer that could act on it, to a consumer who is not told the field exists.
- * Whether that should change is TRDD-HF2DY4VT; what must not persist is a contract line promising
- * a decision nobody makes.
+ * `auditOk` is a signal, not a decision. A caller that discards the return value cannot act on it. Do not add a
+ * contract that promises a decision no caller makes.
+ * In this plugin, a text grep of src, tests, scripts and hooks for `updateJson(` and `auditOk` finds three calls
+ * outside this file and no `auditOk` outside this file: src/lib/pillar/registry.ts discards the result, and
+ * tests/ytmzimxm-b.test.mjs reads only `backupPath` from one call and discards the result of the other. A text
+ * grep does not see a spread or a rename of the result, so this is evidence about the text, not about the flow.
+ * Measured in the codebase this module was ported from, 2026-08-29 (card TRDD-TS4G74XA of that codebase): 38 direct
+ * call sites plus 3 reached through its `editSettings` (a function of the ported codebase, not verified here), 33 of
+ * the direct ones discarded the return value outright, and none branched on the flag. Two indirect consumers there
+ * (`app/api/settings/edit/route.ts` and `scripts/aimaestro-settings-cli.mjs`, paths in the ported codebase, not
+ * verified here) SPREAD the whole result to an HTTP client and a CLI beside a sibling `success: true`: a delegation
+ * past every layer that could act on it. Whether that should change is card TRDD-HF2DY4VT of that codebase.
  *
- * The counts above are a DATED MEASUREMENT, not an invariant — they rot, and a stale number in a
- * comment is the defect this very comment was rewritten to remove. Re-derive rather than trust
- * them, and note the instrument: `grep auditOk` answers "does this spelling appear", NOT "does
- * anyone act on it" (a spread or a rename defeats it — which is how the first pass got this wrong).
- * Classify each site by what it DOES with the return value instead:
- *   grep -rn 'updateJson(' --include=*.ts --include=*.mjs app lib services components scripts server.mjs
- * A bare `await updateJson(…)` discards the result and cannot read the flag under any spelling;
- * only the sites that BIND or DESTRUCTURE it can, plus anything reached through a propagating
- * wrapper (`return updateJson(…)` — today only `settings-gate.ts::editSettings`).
+ * To re-derive for this plugin, classify each call site by what it DOES with the return value. `grep auditOk`
+ * answers "does this spelling appear", NOT "does anyone act on it" (a spread or a rename defeats it):
+ *   grep -rn 'updateJson(' src tests scripts hooks
+ * A bare `await updateJson(…)` discards the result and cannot read the flag under any spelling; only the sites
+ * that BIND or DESTRUCTURE it can, plus anything reached through a propagating wrapper (`return updateJson(…)`).
  *
- * The "ZERO branch" half is an INVARIANT, not a measurement, so it is PINNED rather than asserted
- * here: `tests/unit/json-io-auditok-consumers.test.ts` fails the build the moment a caller names
- * `auditOk`. Without that, a comment claiming nobody branches would keep saying so after someone
- * did — and a reader who believed it could delete the flag, or the audit, as dead code.
+ * No test in this plugin pins that no caller branches on `auditOk`, so "nobody branches" is an invariant
+ * without a guard. A comment claiming it would keep saying so after someone did, and a reader who believed
+ * it could delete the flag, or the audit, as dead code.
  *
  * ⚠ `mutator` MUST mutate the object it is given (or return void). Building a fresh object and
  * returning it is the 2026-07-07 shape — the minimal-object rebuild that wiped a 57.8 KB config —
@@ -413,7 +409,7 @@ export async function updateJson(
   // nobody calls directly is not an option.
   opts: { createIfMissing?: boolean; retries?: number; allowKeyLoss?: boolean } & JsonLockOpts = {},
 ): Promise<UpdateJsonResult> {
-  // PER-STEP retry budgets (USER ruling 2026-08-06, TRDD-TS4G74XA). Two things are load-bearing:
+  // PER-STEP retry budgets (USER ruling 2026-08-06, card TRDD-TS4G74XA of the codebase this module was ported from). Two things are load-bearing:
   //
   //   1. `retries` is retries ON TOP OF the first try, so the budget is 4 attempts by default —
   //      "the 4th failure of the same step fails the transaction, and a success ON the 4th attempt
@@ -455,7 +451,7 @@ export async function updateJson(
       }
       // SPEC STEP 2 — lint the copy, and RETRY THE READ (never the write) when it does not parse.
       // An unparseable read has two causes with the same symptom: corrupt-at-rest, and a TORN READ
-      // caught mid-write by a writer that took no lock of ours (the `claude` CLI, 20+ agents). The
+      // caught mid-write by a writer that took no lock of ours (the `claude` CLI; 20+ agents, reported for the ported codebase, not verified here). The
       // second is transient and a re-read cures it; refusing on the first failure — the shipped
       // behaviour until now — turned a recoverable race into a hard failure.
       //
