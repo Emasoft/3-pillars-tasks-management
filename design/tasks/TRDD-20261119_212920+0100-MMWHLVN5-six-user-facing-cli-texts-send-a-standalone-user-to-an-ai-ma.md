@@ -1,10 +1,10 @@
 ---
 trdd-id: MMWHLVN5
 title: six user-facing CLI texts send a standalone user to an ai-maestro server or cite ai-maestro issues
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-19T21:29:20+0100
-updated: 2026-11-19T21:52:24+0100
+updated: 2026-11-20T01:03:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,8 +34,18 @@ Reword each text so it names only this plugin and what the reader can do, keepin
 ## Approval log
 
 - 2026-11-19T21:29:20+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T01:03:27+0100 — column → design by main-agent@3-pillars-tasks-management. the Task section holds the design: one wording rule per text.
+- 2026-11-20T01:03:27+0100 — column → todo by main-agent@3-pillars-tasks-management. ready: blocks the publish of this plugin (self-contained order).
+- 2026-11-20T01:03:27+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. the eight lines were re-read by the main session on 2026-11-19 (Notes); the worker re-locates them by text at HEAD 217a337.
+- 2026-11-20T01:03:27+0100 — column → plan by main-agent@3-pillars-tasks-management. plan is the brief docs_dev/briefs/MMWHLVN5.md (gitignored copy; rules restated on this card below).
+- 2026-11-20T01:03:28+0100 — column → dispatch by main-agent@3-pillars-tasks-management. fast-worker on haiku at high effort in worktree w-MMWHLVN5.
+- 2026-11-20T01:03:28+0100 — column → dev by main-agent@3-pillars-tasks-management. worker running.
 
 ## Notes
 
 2026-11-19 (main session, harness review of the XMSRU7BZ close): a sweep of every non-comment string literal in src (*.ts, *.mjs) for maestro, MANAGER, CHIEF-OF-STAFF, pm2, verify() and yarn build finds 7 lines: the 6 above plus src/scripts/trddgrep.mjs:1779, where the set refusal of an identity field ends with (ai-maestro#168); carry it here too. Not checked: the text of TRDD_IDENTITY_FORMS that message prints. No lint builder (src/lib/trdd-doctor.ts, src/lib/pillar/edit-guard.ts) tells a user to use a server, role or function of another product, which is the box of TRDD-XMSRU7BZ (archived).
 2026-11-19 (main session, second sweep after the harness review of the XMSRU7BZ close): a grep over every non-comment line of src (template-literal continuation lines included, no same-line quote filter) for server, ORCHESTRATOR, ARCHITECT, INTEGRATOR, CHIEF, MANAGER, AID_AUTH, AMP, maestro and janitor adds one line: src/scripts/trddgrep.mjs:2275, the index-verify --all help text "(the server sweeps this 6-hourly)", which names a server this plugin does not run; carry it here. The other new hits stay: three say "no server" (trddgrep.mjs 578 and 2156, src/lib/pillar/cli.ts 1514), and src/lib/trdd-vocabulary.ts:342 is the identity value maestro (subject of TRDD-TJ5EON8O). In the two lint builders the wider list finds no message beyond trdd-doctor.ts 661 and 838. The scope is now 8 lines; the title keeps its first count of six.
+
+## Plan (2026-11-20)
+
+Wording rules, one per text (main session): the two index takeover errors and the index-verify help replace the yarn build and pm2 advice with 'Stop every other process that has this index open, then run the command again.'; the index-verify --all help loses '(the server sweeps this 6-hourly)'; the set identity refusal loses '(ai-maestro#168)'; LEGACY-REFUSED-FOLDER loses 'Emasoft/ai-maestro-janitor#309' and 'the owner ruled' and keeps the rule as a plain statement; SCOPE-CONTRADICTS-PATH loses '(ai-maestro#163)'; the golden add refusal says 'only the USER adds one, with --user' and 'an agent asks the USER instead'. Only the named words change. Tests: one per message family triggered from the CLI, plus one over the four dist bundles asserting pm2, ai-maestro#, ai-maestro-janitor#, yarn build, server sweeps and 'not even the MANAGER' are absent.
