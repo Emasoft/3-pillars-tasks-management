@@ -1,0 +1,44 @@
+---
+trdd-id: RJS52J9V
+title: the shipped PRRD texts define golden by the provenance of the USER and silver as agent-derived safeguards
+column: todo
+status: tasked
+created: 2026-11-20T01:39:26+0100
+updated: 2026-11-20T01:39:49+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: docs
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-20T01:39:26+0100
+---
+
+# the shipped PRRD texts define golden by the provenance of the USER and silver as agent-derived safeguards
+
+## USER statement (2026-11-20, verbatim)
+
+it is true that golden rules are user only. but the user can ask the main agent to add a golden rule for him. or use the mod requirements-drafts to add/update/remove golden rules via a subagent and a classifier model. the important thing is that the provenance of the golden rule is the user. silver rules instead are not from the user, but are rules added autonomously by the agent to augment and add derived rules that are not mentioned by the user but are implicit or needed to ensure the correct golden rules implementation and working, and that ensure that the system is always in a valid state even after the golden rule is implemented. silver rules are like supporting bridges and safeguards/safenets necessary for the golden rule to be actually feasible without introducing issues. The requirements-drafts mod, everytime a golden rule is added, should launch a subagent to examine all rules and find out holes and potential issues that the golden rule may introduce and write silver rules to make the golden rule work without breaking the whole application or library. identify all potential issues deriving from the introduction of the new golden rule and create the appropriate silver rules to mend the holes of the golden rule and adapt the project to work and prevent it to end in an invalid state.
+
+## Task
+Make the texts this plugin ships say what the statement says.
+- Golden: the provenance is the USER. Three paths: the USER adds the rule; the USER asks the main agent to add it (`prrdgrep add golden --user`); the requirements-drafts mod adds, updates or removes it from a saved draft through a subagent and a classifier model.
+- Silver: rules the agent adds on its own. They are derived rules the USER did not state that a golden rule needs to work, and safeguards that keep the project in a valid state after a golden rule is implemented.
+Texts: rules/prrd-design-rules.md, rules/references/prrd-design-rules-full.md, the README, prrdgrep help, and the golden refusal of `prrdgrep add` (its wording is on TRDD-MMWHLVN5).
+The statement also answers the open question whether PRRD G14.1 (golden rules are made through the requirements-draft mod) forbids the direct `add golden --user` path: it does not, when the USER asked for the rule.
+Then digest the statement into this project PRRD as golden rules (`prrdgrep add golden --user`), each checked against the existing rules for a duplicate first; G14.1 may need a new version that names all three paths.
+
+## Acceptance
+- [ ] The rules text, its full reference, the README and prrdgrep help define golden by the provenance of the USER (three paths) and silver as agent-derived supporting rules and safeguards.
+- [ ] The golden refusal of prrdgrep add says an agent adds a golden rule with --user only when the USER asked for it, and that a rule it derives itself is silver.
+- [ ] The rules of the statement are in this project PRRD as golden rules, none a duplicate of an existing rule, and prrdgrep lint is clean.
+
+## Approval log
+
+- 2026-11-20T01:39:26+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T01:39:49+0100 — column → todo by main-agent@3-pillars-tasks-management. USER statement of 2026-11-20 quoted on the card; the texts can change now.

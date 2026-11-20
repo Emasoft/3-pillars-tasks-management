@@ -4,7 +4,7 @@ title: six user-facing CLI texts send a standalone user to an ai-maestro server 
 column: dev
 status: tasked
 created: 2026-11-19T21:29:20+0100
-updated: 2026-11-20T01:11:07+0100
+updated: 2026-11-20T01:39:50+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -46,6 +46,7 @@ Reword each text so it names only this plugin and what the reader can do, keepin
 2026-11-19 (main session, harness review of the XMSRU7BZ close): a sweep of every non-comment string literal in src (*.ts, *.mjs) for maestro, MANAGER, CHIEF-OF-STAFF, pm2, verify() and yarn build finds 7 lines: the 6 above plus src/scripts/trddgrep.mjs:1779, where the set refusal of an identity field ends with (ai-maestro#168); carry it here too. Not checked: the text of TRDD_IDENTITY_FORMS that message prints. No lint builder (src/lib/trdd-doctor.ts, src/lib/pillar/edit-guard.ts) tells a user to use a server, role or function of another product, which is the box of TRDD-XMSRU7BZ (archived).
 2026-11-19 (main session, second sweep after the harness review of the XMSRU7BZ close): a grep over every non-comment line of src (template-literal continuation lines included, no same-line quote filter) for server, ORCHESTRATOR, ARCHITECT, INTEGRATOR, CHIEF, MANAGER, AID_AUTH, AMP, maestro and janitor adds one line: src/scripts/trddgrep.mjs:2275, the index-verify --all help text "(the server sweeps this 6-hourly)", which names a server this plugin does not run; carry it here. The other new hits stay: three say "no server" (trddgrep.mjs 578 and 2156, src/lib/pillar/cli.ts 1514), and src/lib/trdd-vocabulary.ts:342 is the identity value maestro (subject of TRDD-TJ5EON8O). In the two lint builders the wider list finds no message beyond trdd-doctor.ts 661 and 838. The scope is now 8 lines; the title keeps its first count of six.
 2026-11-20 CORRECTION (main session, harness review): the moves from backburner to dev on 2026-11-20 were made in one burst. verify_assumptions rested on the 2026-11-19 re-read in the Notes, at an older commit, and the worker re-locates each line; plan was moved before the Plan section was appended. Merge order: TRDD-1GHIKENX changes src/lib/pillar/cli.ts too (another function) and merges first; this card's patch is re-applied after it with a dist rebuild. The golden refusal wording was changed after dispatch to 'only the USER adds a golden rule' and 'an agent asks the USER instead', without a flag, because the USER question on PRRD G14 (whether golden rules may be added directly) is open.
+2026-11-20 main agent: the USER statement of 2026-11-20 (verbatim on TRDD-RJS52J9V) says golden rules come from the USER but the USER can ask the main agent to add one. So the planned golden refusal (only the USER adds a golden rule; an agent asks the USER instead) is too narrow. Before merge the wording becomes: a golden rule must come from the USER: add it with --user only when the USER asked for this rule (the requirements-drafts mod does it for a saved draft); a rule you derive yourself is silver. The test pins the new text.
 
 ## Plan (2026-11-20)
 
