@@ -11873,14 +11873,14 @@ no TRDD with id '${fixId}' in either root
       process2.exit(1);
     }
   }
-  const { unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+  const { unparsedCardRefusal: unparsedCardRefusal2, withTrddLock: withTrddLock2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
   const unparsedFix = unparsedCardRefusal2(target, "fix");
   if (unparsedFix) {
     console.error(`trddgrep: ${unparsedFix}`);
     process2.exit(2);
   }
   const before = lintCorpus2(designDir).findings.filter((f) => f.id === target.id);
-  const results = fixCorpus2(designDir, { dryRun, selector: (c) => c.id === target.id });
+  const results = await withTrddLock2(designDir, target.id, () => fixCorpus2(designDir, { dryRun, selector: (c) => c.id === target.id }));
   if (results.length === 0) {
     console.log(C.g(`nothing for \`fix\` to repair on ${target.id} \u2014 run \`trddgrep validate\``));
     process2.exit(0);

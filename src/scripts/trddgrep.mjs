@@ -768,14 +768,17 @@ if (cmd === 'fix') {
   // Parse-error guard (see unparsedCardRefusal): fix repairs by RE-READING the header, and a header that does not parse
   // reads as empty, so before this it printed "nothing for `fix` to repair" on a card lint calls broken (it never wrote,
   // but said nothing was wrong). Same refusal as every write verb: exit 2, same prefix, the edit hint, nothing written.
-  const { unparsedCardRefusal } = await import('../lib/trdd-store.ts')
+  const { unparsedCardRefusal, withTrddLock } = await import('../lib/trdd-store.ts')
   const unparsedFix = unparsedCardRefusal(target, 'fix')
   if (unparsedFix) {
     console.error(`trddgrep: ${unparsedFix}`)
     process.exit(2)
   }
   const before = lintCorpus(designDir).findings.filter((f) => f.id === target.id)
-  const results = fixCorpus(designDir, { dryRun, selector: (c) => c.id === target.id })
+  // WHY THE LOCK (TRDD-YTMZIMXM box 18): fix reads the corpus, then writes the card. A move of this card between those two
+  // steps would make fix write it back at the old path, so both run under the card's identity lock, the one the store verbs
+  // take (withTrddLock with the same trddLockKey). A writer that takes no lock is not covered.
+  const results = await withTrddLock(designDir, target.id, () => fixCorpus(designDir, { dryRun, selector: (c) => c.id === target.id }))
   if (results.length === 0) {
     console.log(C.g(`nothing for \`fix\` to repair on ${target.id} — run \`trddgrep validate\``))
     process.exit(0)
