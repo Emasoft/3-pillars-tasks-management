@@ -462,7 +462,7 @@ base36 id (`A-Z` + `0-9`); there is no separate UUID:
 |---|---|
 | `TRDD-K3QX9P2W` | Full short reference — canonical in commits, PR comments, messages |
 | `#K3QX9P2W` | Casual short form — appropriate in chat / Slack-like contexts |
-| `K3QX9P2W` | Bare id — accepted by `findtrdd.py` as input (matched case-insensitively) |
+| `K3QX9P2W` | Bare id — accepted by `{{3P_BIN_DIR}}/trddgrep show` as input (matched case-insensitively) |
 
 Tools resolving the short form scan filenames for the
 `TRDD-<TS>-<id8>-<slug>.md` pattern (case-insensitively); 36⁸ ≈ 2.8
@@ -839,9 +839,13 @@ working through automatic mapping:
 | `blocked` | `blocked` |
 | `superseded` | `superseded` |
 
-Tools (`findtrdd.py`, kanban renderer) accept both. A TRDD with
-`status:` but no `column:` is treated as v1 and the mapping is applied
-read-only.
+Tools do not agree on a v1 card. The graph checks of
+`{{3P_BIN_DIR}}/trddgrep lint` read a `status:` with no `column:` as
+the mapped column, so a v1 `status: completed` reads as complete there.
+The board, `show`, `next`, `roots` and `why` read only `column:`: such
+a card shows under NO COLUMN, and a v1 blocker never frees the cards it
+blocks in the board or in `next`. The disagreement is tracked as
+TRDD-9WWGWN1T. Migrate a v1 card on its next edit (below).
 
 **On next edit** of a v1 TRDD, the agent should:
 
@@ -912,8 +916,11 @@ grep -lE "^release-via: publish$" design/tasks/*.md | xargs grep -L "^column: pu
 grep -lE "^release-via: deploy$" design/tasks/*.md | xargs grep -L "^column: live$"
 ```
 
-For richer queries (e.g. "which TRDDs are blocked by a TRDD that is
-itself blocked?") prefer `findtrdd.py --where ...` over chained `grep`.
+For blocker questions (e.g. "what holds this card up, and through which
+chain?" or "which cards hold up the most work?") prefer
+`{{3P_BIN_DIR}}/trddgrep why <id>` (the blocker chain of one card) or
+`{{3P_BIN_DIR}}/trddgrep roots` (the root blockers, each with how many
+cards it holds up) over chained `grep`.
 
 ## Why this exists
 
