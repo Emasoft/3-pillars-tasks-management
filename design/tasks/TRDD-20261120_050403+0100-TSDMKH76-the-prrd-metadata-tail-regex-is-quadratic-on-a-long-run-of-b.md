@@ -1,10 +1,10 @@
 ---
 trdd-id: TSDMKH76
 title: the PRRD metadata tail regex is quadratic on a long run of blanks
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-20T05:04:03+0100
-updated: 2026-11-20T05:04:09+0100
+updated: 2026-11-20T05:20:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,13 +27,14 @@ approval-datetime: 2026-11-20T05:04:03+0100
 
 ## Task
 
-Start the pattern with `(?<![ \t])`, so a match can begin only at the first blank of a run. This changes no result: a match that begins inside a run also matches from the first blank of that run, because `[ \t]+` can take the extra blanks. Add a WHY comment at the line naming this card. CPV still reports REGEX_DOS on the fixed line (a false positive, tracked on its own card); do not rewrite the pattern to satisfy that heuristic.
+Start the pattern with `(?<![ \t])`, so a match can begin only at the first blank of a run. It is argued to change no result (acceptance box 1 tests it): a match that begins inside a run also matches from the first blank of that run, because `[ \t]+` can take the extra blanks. Add a WHY comment at the line naming this card. CPV still reports REGEX_DOS on the fixed line (a false positive, tracked on its own card); do not rewrite the pattern to satisfy that heuristic.
 
 ## Acceptance
 
-- [ ] On every PRRD declaration line in this repository and on adversarial lines (several blank runs, a run before a malformed block, CRLF, tabs), the old and new patterns give the same match index, group 1 and `.replace` output.
-- [ ] A line of 100,000 blanks with no `{` is read in under 1 s (it took 15.6 s before).
+- [x] On every PRRD declaration line in this repository and on adversarial lines (several blank runs, a run before a malformed block, CRLF, tabs), the old and new patterns give the same match index, group 1 and `.replace` output.
+- [x] A line of 100,000 blanks with no `{` is read in under 1 s (it took 15.6 s before).
 
 ## Approval log
 
 - 2026-11-20T05:04:03+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T05:17:33+0100 — column → dev by main-agent@3-pillars-tasks-management. fix dispatched.

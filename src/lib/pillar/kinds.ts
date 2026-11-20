@@ -324,7 +324,11 @@ const PRRD_META_ENTRY = `${PRRD_META_KEY}:${PRRD_META_VALUE}`
 // or the line it writes would not be a block.
 export const PRRD_META_KEY_RE = new RegExp(`^${PRRD_META_KEY}$`)
 export const PRRD_META_VALUE_RE = new RegExp(`^${PRRD_META_VALUE}$`)
-export const PRRD_META_TAIL_RE = new RegExp(`[ \\t]+\\{(${PRRD_META_ENTRY}(?:, *${PRRD_META_ENTRY})*)\\}\\s*$`)
+// WHY TRDD-TSDMKH76: the leading `[ \t]+` used to restart at every blank of a long run with no `{` after it, and each restart
+// scanned to the end of that run, so a line of 100,000 blanks took 15.6 s (quadratic). The `(?<![ \t])` lookbehind lets a match
+// begin only at the first blank of a run; the old pattern's leftmost match already began there, so the result is unchanged.
+// CPV 5.23.2 still reports REGEX_DOS on this line: a false positive (TRDD-FUPWC09X). Do not rewrite the pattern to satisfy it.
+export const PRRD_META_TAIL_RE = new RegExp(`(?<![ \\t])[ \\t]+\\{(${PRRD_META_ENTRY}(?:, *${PRRD_META_ENTRY})*)\\}\\s*$`)
 /** Any brace group that ends the line, well-formed or not; group 1 is its inside. */
 export const PRRD_META_TRAILING_GROUP_RE = /\{([^{}]*)\}\s*$/
 /** A `key:` pair inside a brace group — what separates a malformed block from prose such as `{x}`. */

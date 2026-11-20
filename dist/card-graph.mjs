@@ -129,7 +129,7 @@ var init_kinds = __esm({
     PRRD_META_ENTRY = `${PRRD_META_KEY}:${PRRD_META_VALUE}`;
     PRRD_META_KEY_RE = new RegExp(`^${PRRD_META_KEY}$`);
     PRRD_META_VALUE_RE = new RegExp(`^${PRRD_META_VALUE}$`);
-    PRRD_META_TAIL_RE = new RegExp(`[ \\t]+\\{(${PRRD_META_ENTRY}(?:, *${PRRD_META_ENTRY})*)\\}\\s*$`);
+    PRRD_META_TAIL_RE = new RegExp(`(?<![ \\t])[ \\t]+\\{(${PRRD_META_ENTRY}(?:, *${PRRD_META_ENTRY})*)\\}\\s*$`);
     PRRD_META_KEY_PAIR_RE = new RegExp(`(?:^|[\\s,])${PRRD_META_KEY}:`);
     DESIGN_DIRNAME = "design";
   }
