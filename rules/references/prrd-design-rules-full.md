@@ -61,7 +61,7 @@ mirrors: []                               # paths of any read-only mirrors of th
   the citation. The same rule may later be promoted/demoted; lookups by
   number are stable across that change.
 
-## 🥇 GOLDEN — what the USER requires
+## 🥇 GOLDEN — set by the USER (immutable to any agent)
 
 The provenance of a golden rule is the USER. It reaches the PRRD by these
 paths: the USER adds it; the USER asks the main agent to add it
@@ -77,7 +77,7 @@ the user to decide.
 - **G7.4** — <rule text>
   Multi-line continuation indented under the bullet.
 
-## 🥈 SILVER — what the golden rules imply, added by the agent
+## 🥈 SILVER — revisable without USER approval
 
 A silver rule does not come from the USER. It states what a golden rule
 needs but does not say: a prerequisite the golden rule needs to work, or

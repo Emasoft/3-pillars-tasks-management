@@ -77,6 +77,8 @@ test("prrdgrep help says golden rules come from the USER on the add line and on 
   const text = flat(cli("prrdgrep.mjs", ["help"]).out)
   assert.match(text, /GOLDEN rules come from the USER: add golden needs --user \(you are the USER, or the USER asked for this rule\), and so does/)
   assert.match(text, /Golden rules come from the USER, so both need --user/)
+  assert.match(text, /SILVER rules are the ones an agent derives on its own: the rules and safeguards a golden rule needs to work\./)
+  assert.match(text, /In a project where the requirements-drafts mod converts saved drafts, the mod also adds, updates or removes golden rules from a draft of the USER\./)
   assert.doesNotMatch(text, BANNED)
 })
 

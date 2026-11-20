@@ -484,9 +484,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // position, so a value spelled `--path` stays that edit's value and is never taken as the flag.
     const [pathVal, withUser] = takeFlag(afterEdits, '--path')
     // `--user` is VALUELESS and is stripped before the unknown-option check, so it cannot
-    // be folded into a search pattern. It asserts "a human is at the keyboard", which is
-    // the only thing that may add a GOLDEN rule — an explicit, offline claim. Read BEFORE the marker
-    // only: after it, `--user` is a positional and is searched like any other word.
+    // be folded into a search pattern. It asserts that the USER typed this or asked for it
+    // (TRDD-RJS52J9V), the only thing that may add a GOLDEN rule: a self-declared, offline claim no code checks.
+    // Read BEFORE the marker only: after it, `--user` is a positional and is searched like any other word.
     const userSwitch = takeSwitch(withUser, '--user')
     const userAuthority = userSwitch[0]
     // POSIX END OF OPTIONS (TRDD-5XA4KO31): split ONCE here, where `cmd` and the positionals are bound, so no
@@ -1730,8 +1730,11 @@ ${kind.name === 'prrd' ? `
       section (before its --- or next ## heading, or at end of file); a missing tier
       heading is created. GOLDEN rules come from the USER: add golden needs --user (you
       are the USER, or the USER asked for this rule), and so does every edit, promote
-      (S->G) or demote (G->S) that touches a golden rule. To CHANGE a rule, edit it and
-      bump its version (S9.1 -> S9.2); never fold a new rule into it.
+      (S->G) or demote (G->S) that touches a golden rule. In a project where the
+      requirements-drafts mod converts saved drafts, the mod also adds, updates or removes
+      golden rules from a draft of the USER. SILVER rules are the ones an agent derives on
+      its own: the rules and safeguards a golden rule needs to work. To CHANGE a rule,
+      edit it and bump its version (S9.1 -> S9.2); never fold a new rule into it.
       --meta <key:value> (repeatable) writes one entry of the metadata block in the same
       write; it splits at the FIRST colon, so a value may hold colons (a date); a key or
       value outside the block grammar, a key given twice and a bad value of a known key

@@ -3,21 +3,10 @@
  *
  * ## Why this module exists
  *
- * Four modules carried a hand-copied `loadJsonSafe`/`saveJsonSafe` pair, and measuring them
- * (2026-07-31) found not four copies but **four different correctness levels of the same two
- * functions**:
- *
- * | module | reader | writer |
- * |---|---|---|
- * | `services/element-management-service.ts` | `existsSync` + discriminated + non-object check | atomic, mkdir, guarded |
- * | `lib/client-plugin-adapters/claude-adapter.ts` | parse only — no `existsSync` | atomic, no mkdir |
- * | `services/role-plugin-service.ts` | `existsSync` + parse | **NON-ATOMIC** direct `writeFile` |
- * | `services/plugin-storage-service.ts` | parse only | **NON-ATOMIC** direct `writeFile` |
- *
- * The two weakest write `~/.claude/settings.json` — the human user's own global Claude Code config
- * — with a direct `writeFile`, which is exactly the defect `element-management-service` was fixed
- * for on 2026-05-04 (MAJ-01: "a crash mid-write left the JSON file partially written, which is
- * unrecoverable for downstream loaders that strict-parse it").
+ * This module was ported from a codebase in which four modules carried a hand-copied
+ * `loadJsonSafe`/`saveJsonSafe` pair at four different correctness levels (measured 2026-07-31);
+ * the two weakest wrote the user's global Claude Code settings file with a direct, non-atomic
+ * `writeFile`; none of those modules is part of this plugin.
  *
  * **The two defects compose into a loop.** A torn write PRODUCES a corrupt settings file; the
  * lenient reader then answers `{}` for it; and every read-modify-write in the family REPLACES the
@@ -35,7 +24,8 @@
  * - `updateJson` — ATOMIC (tmp + rename) and GUARDED (never overwrites a target it could not
  *   read).
  *
- * `tests/governance/one-json-io-implementation.test.ts` fails if a fifth copy is hand-written.
+ * No test in this plugin fails when a second copy of this pair is written; keep every read
+ * and write of a settings-shaped JSON file in this module (TRDD-4WTWEE0C).
  */
 import { existsSync } from 'fs'
 import { readFile, rename, mkdir, rm, open, readdir, unlink, stat } from 'fs/promises'
@@ -155,8 +145,8 @@ export function _setAtomicWriteCounterForTests(n: number): void { _atomicWriteCo
 // WHAT THIS UNIFIES. ai-maestro already had these guarantees; it had them in TWO PLACES, so whether
 // a writer was protected depended on which module it happened to live in:
 //   - `lib/json-io.ts`  — refuse-unparseable, refuse-non-object, atomic tmp+rename
-//   - `withSettingsLock` (PRIVATE to services/element-management-service.ts) — in-process queue +
-//     cross-process lock + stale-break
+//   - `withSettingsLock` (private to a settings service of the codebase this module was
+//     ported from) — in-process queue + cross-process lock + stale-break
 // The route hardened in TRDD-ZT3P02PO got the safe write and ZERO locking, which is the proof the
 // split was real. Everything now lives here, plus the guarantees adopted from AgentlensPro's
 // `safe_config_edit.py` (issue #105): fsync, a kept backup, a concurrent-modification check, and a

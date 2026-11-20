@@ -6668,8 +6668,11 @@ ${kind.name === "prrd" ? `
       section (before its --- or next ## heading, or at end of file); a missing tier
       heading is created. GOLDEN rules come from the USER: add golden needs --user (you
       are the USER, or the USER asked for this rule), and so does every edit, promote
-      (S->G) or demote (G->S) that touches a golden rule. To CHANGE a rule, edit it and
-      bump its version (S9.1 -> S9.2); never fold a new rule into it.
+      (S->G) or demote (G->S) that touches a golden rule. In a project where the
+      requirements-drafts mod converts saved drafts, the mod also adds, updates or removes
+      golden rules from a draft of the USER. SILVER rules are the ones an agent derives on
+      its own: the rules and safeguards a golden rule needs to work. To CHANGE a rule,
+      edit it and bump its version (S9.1 -> S9.2); never fold a new rule into it.
       --meta <key:value> (repeatable) writes one entry of the metadata block in the same
       write; it splits at the FIRST colon, so a value may hold colons (a date); a key or
       value outside the block grammar, a key given twice and a bad value of a known key
