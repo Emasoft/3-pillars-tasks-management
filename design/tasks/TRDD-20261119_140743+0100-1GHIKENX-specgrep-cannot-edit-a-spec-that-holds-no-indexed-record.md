@@ -4,7 +4,7 @@ title: specgrep cannot edit a spec that holds no indexed record
 column: dev
 status: tasked
 created: 2026-11-19T14:07:43+0100
-updated: 2026-11-20T00:45:51+0100
+updated: 2026-11-20T01:11:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -57,3 +57,4 @@ Chosen route, main session: `specgrep edit --path <document> --at-line N --expec
 ## Notes
 
 2026-11-20 CORRECTION (main session): the moves through verify_assumptions and plan on 2026-11-20 recorded no assumption check and no plan file; they were bookkeeping before dispatch. Checked before dispatch: the Issue measurements are the main agent's of 2026-11-19, and runPillarEdit and the edit flag parse in src/lib/pillar/cli.ts were read on 2026-11-20. The plan is the Design section plus the worker brief; the worker's fail-before test is the first check of the rest.
+2026-11-20 (main session): merge order. TRDD-MMWHLVN5 also edits src/lib/pillar/cli.ts (the golden add refusal string only). This card's patch merges into main first; MMWHLVN5's patch is re-applied after it, then dist is rebuilt.

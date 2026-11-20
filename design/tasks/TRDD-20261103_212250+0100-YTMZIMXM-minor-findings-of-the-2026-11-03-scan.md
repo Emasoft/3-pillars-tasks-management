@@ -4,7 +4,7 @@ title: minor findings of the 2026-11-03 scan
 column: dev
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-20T01:01:39+0100
+updated: 2026-11-20T01:11:06+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -78,3 +78,4 @@ f0c1b87 (2026-11-04): strict-verb --help/-h print the verb usage and exit 0 befo
 2026-11-20 (main session, review of the YTMZ-B patch, not committed yet): box 18 changes. fixCorpus now writes through atomicWriteSync(fs.realpathSync(card)). A card moved or turned into a dangling link between the read and the write makes realpathSync throw ENOENT, so the fix run stops at that card instead of re-creating it at the old path. Cards written before it stay fixed, because each write is atomic; later cards are not fixed in that run. No test covers it; box 18 stays open.
 2026-11-20 CORRECTION of the box-18 line above (main session read the fixCorpus loop and its only product caller): the read step skips a card that vanished (ENOENT is caught and the loop continues), but the new fs.realpathSync at the write has no catch. A card moved between the read and the write therefore makes `trddgrep fix <id>` (the only product caller, which selects one card; src/scripts/trddgrep.mjs:778) exit with that error instead of re-creating the card at its old path. A card moved after the realpath and before the rename can still be re-created there, a narrower window. Box 18 stays open.
 2026-11-20 (main session): boxes 1, 2, 12 and 13 ticked for d5c78d7, box 3 for 33b797a, boxes 5, 14, 15 and 16 for 0763ac1 (tests/ytmzimxm-b.test.mjs, 8/0 alone on the committed tree; check:dist and typecheck exit 0). The first box-18 note above says 'not committed yet'; the patch is now 0763ac1. Open: boxes 4, 6-11, 17, 18 and the later lead boxes. The card stays in dev.
+2026-11-20 (main session, after the harness review of the ticks): the tests that pin the boxes ticked for d5c78d7 and 33b797a are in tests/ytmzimxm-a.test.mjs, whose own box numbers differ from this card: its 'box 1' (line 57, calendar dates) is box 1 here, its 'box 3' (lines 93 and 107, eht rings of three and two cards) is box 12, its 'box 4' (line 123, stem citations) is box 13; box 3 here is pinned by tests/prrd-letter-section.test.mjs:79 (CRLF spec twin). Box 2 (an unused import) has no test; typecheck and the grep of the import (0 hits) are its check. The fail-before count in 0763ac1 (7 fail, 1 control pass) was measured by the worker on an earlier version of tests/ytmzimxm-b.test.mjs; the final 8-test file was not re-measured against the old source.

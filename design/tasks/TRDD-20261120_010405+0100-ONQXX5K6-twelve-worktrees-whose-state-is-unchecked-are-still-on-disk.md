@@ -1,10 +1,10 @@
 ---
 trdd-id: ONQXX5K6
-title: twelve finished worktrees and their branches are still on disk
+title: twelve worktrees whose state is unchecked are still on disk
 column: backburner
 status: tasked
 created: 2026-11-20T01:04:05+0100
-updated: 2026-11-20T01:04:05+0100
+updated: 2026-11-20T01:11:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -19,7 +19,7 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-20T01:04:05+0100
 ---
 
-# twelve finished worktrees and their branches are still on disk
+# twelve worktrees whose state is unchecked are still on disk
 
 ## Issue
 Met on 2026-11-20 while removing the merged worktree of TRDD-6EM6C0EH: `git worktree list` shows twelve more worktrees under .claude/worktrees/ whose cards look finished or merged: agent-a43b3f5ecf3a3466f, agent-a75e7acefc8b918e8 and agent-ad58c4fcd536bed1b (all at 39a1686), w-29ZW792X, w-4ITW1FQL, w-8N5M0PQV, w-CZHZH4S4, w-VPOJB06N, w-XMSRU7BZ, w-YEQ6XT3E, w-YTMZIMXM-A and w-YTMZIMXM-B. Each holds disk space and a branch. None was checked yet for work that is not on main.
@@ -31,3 +31,7 @@ For each worktree: compare its uncommitted diff and its branch commits with main
 ## Approval log
 
 - 2026-11-20T01:04:05+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+2026-11-20 (main session, harness review): retitled from 'twelve finished worktrees'; nothing about them was checked. The three agent-* worktrees at 39a1686 may belong to a live agent of another session; check for a live owner before touching them.

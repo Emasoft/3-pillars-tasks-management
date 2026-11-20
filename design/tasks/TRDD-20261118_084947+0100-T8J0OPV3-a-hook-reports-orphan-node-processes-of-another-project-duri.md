@@ -4,7 +4,7 @@ title: A hook reports orphan Node processes of another project during test runs
 column: backburner
 status: tasked
 created: 2026-11-18T08:49:47+0100
-updated: 2026-11-18T09:24:44+0100
+updated: 2026-11-20T01:11:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -35,3 +35,7 @@ Take a process snapshot before and after one single-file test run and compare th
 ## Approval log
 
 - 2026-11-18T08:49:47+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+2026-11-20 (main session): seen twice more while this session ran single test files on main: PIDs 83528 and 10837, both /opt/homebrew/Cellar/node/26.12.1_1/bin/node with a command under /Volumes/EmaUITEK4TBSSD/Code/Age... (another project). Left alone; not started by this session.
