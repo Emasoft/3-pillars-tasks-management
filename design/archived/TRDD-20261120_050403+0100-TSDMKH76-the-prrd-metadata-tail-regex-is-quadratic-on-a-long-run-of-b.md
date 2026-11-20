@@ -1,10 +1,10 @@
 ---
 trdd-id: TSDMKH76
 title: the PRRD metadata tail regex is quadratic on a long run of blanks
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-20T05:04:03+0100
-updated: 2026-11-20T05:20:37+0100
+updated: 2026-11-20T05:27:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-20T05:04:03+0100
+implementation-commits: [649a7b9]
 ---
 
 # the PRRD metadata tail regex is quadratic on a long run of blanks
@@ -38,3 +39,8 @@ Start the pattern with `(?<![ \t])`, so a match can begin only at the first blan
 
 - 2026-11-20T05:04:03+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-20T05:17:33+0100 — column → dev by main-agent@3-pillars-tasks-management. fix dispatched.
+- 2026-11-20T05:27:22+0100 — COMPLETE by main-agent@3-pillars-tasks-management. fixed in 649a7b9; both acceptance boxes met.
+
+## Notes
+
+2026-11-20 main agent: fixed in 649a7b9. Box 1 is met by tests/tsdmkh76-prrd-meta-tail.test.mjs over design/requirements/PRRD.md (the only tracked PRRD) and 18 adversarial lines; a one-off scratch run over 74 PRRD-named files (8,155 lines, gitignored copies included) found 0 differences and is not part of the committed test.
