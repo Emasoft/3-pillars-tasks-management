@@ -1,10 +1,10 @@
 ---
 trdd-id: QZCMPB3C
 title: move clear-blocker leaves pre-block-column as an empty value with a trailing space
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-20T05:04:18+0100
-updated: 2026-11-20T05:04:25+0100
+updated: 2026-11-20T05:41:26+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,8 +31,9 @@ Find where a move writes pre-block-column when it clears a blocker. Make it drop
 
 ## Acceptance
 
-- [ ] After `move <id> <column> --clear-blocker`, no frontmatter line of the card ends in whitespace, and a test covers it.
+- [x] After `move <id> <column> --clear-blocker`, no frontmatter line of the card ends in whitespace, and a test covers it.
 
 ## Approval log
 
 - 2026-11-20T05:04:18+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T05:30:01+0100 — column → dev by main-agent@3-pillars-tasks-management. fix dispatched.

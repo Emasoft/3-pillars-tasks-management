@@ -1040,10 +1040,11 @@ export function migrateLegacyApprovalTier(content: string): { content: string; m
   return { content: next, migrated: decoded }
 }
 
-function editAt(filePath: string, edits: Array<[string, string]>, logLine: string): void {
+function editAt(filePath: string, edits: Array<[string, string | null]>, logLine: string): void {
   let content = fs.readFileSync(filePath, 'utf-8')
   content = migrateLegacyApprovalTier(content).content
-  for (const [k, v] of edits) content = setFrontmatterField(content, k, v)
+  // A `null` value removes the field (TRDD-QZCMPB3C): an empty value would leave a trailing space.
+  for (const [k, v] of edits) content = v === null ? removeFrontmatterField(content, k) : setFrontmatterField(content, k, v)
   content = appendApprovalLog(content, logLine)
   atomicWriteSync(filePath, content)
 }
@@ -1091,7 +1092,7 @@ function editAfterMove(
   originalPath: string,
   newPath: string,
   tracked: boolean,
-  edits: Array<[string, string]>,
+  edits: Array<[string, string | null]>,
   logLine: string,
 ): void {
   try {
@@ -1479,9 +1480,11 @@ export function advanceColumn(
   let clearNote = ''
   if (clearBlockedBy) {
     content = setFrontmatterField(content, 'blocked-by', '[]')
-    if (trdd.frontmatter?.['pre-block-column'] !== undefined) {
-      content = setFrontmatterField(content, 'pre-block-column', '')
-    }
+    // WHY (TRDD-QZCMPB3C): leaving blocked removes the restore point, never writes it empty. An empty
+    // value leaves `pre-block-column: ` with a trailing space, which the TRDD rules forbid on a frontmatter
+    // data line. This branch runs only when blocked-by named refs; a card parked by another form
+    // (review-after, a label) with an empty blocked-by never reaches it, so its restore point is kept as written.
+    content = removeFrontmatterField(content, 'pre-block-column')
     clearNote = opts.clearBlocker
       ? ' Cleared blocked-by (--clear-blocker override).'
       : ' Cleared blocked-by (all blockers terminal).'
@@ -2058,7 +2061,7 @@ const stillOpen = refs.filter((ref) => {
   // status: archived, written in the SAME edit that moves the card — before it becomes
   // archived and (per IND base step 12) frozen for good.
   // `column` is written ONLY when a finished column was requested; as-is keeps it untouched.
-  const edits: Array<[string, string]> = [['updated', opts.iso], ['status', statusForZone('archived')]]
+  const edits: Array<[string, string | null]> = [['updated', opts.iso], ['status', statusForZone('archived')]]
   if (opts.state) edits.unshift(['column', opts.state])
   // THE APPROVAL RECORD, WHEN THE MOVE NAMES AN APPROVER (ai-maestro#181).
   //
@@ -2089,9 +2092,10 @@ const stillOpen = refs.filter((ref) => {
   let clearNote = ''
   if (clearBlockedBy) {
     edits.push(['blocked-by', '[]'])
-    if (trdd.frontmatter?.['pre-block-column'] !== undefined) {
-      edits.push(['pre-block-column', ''])
-    }
+    // WHY (TRDD-QZCMPB3C): remove the restore point, never write it empty. An empty value leaves
+    // `pre-block-column: ` with a trailing space, which the TRDD rules forbid on a frontmatter data
+    // line. `null` tells editAt to remove the line; removing an absent field is a no-op.
+    edits.push(['pre-block-column', null])
     clearNote = opts.clearBlocker
       ? ' Cleared blocked-by (--clear-blocker override).'
       : ' Cleared blocked-by (all blockers terminal).'

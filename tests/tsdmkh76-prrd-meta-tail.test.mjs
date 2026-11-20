@@ -12,6 +12,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 // bound would hang with no named culprit. The bound turns a hang into a named red; it does not stop the process.
 const TIMEOUT = 10_000
 
+// This test pins the TRDD-TSDMKH76 transition: a deliberate change to the metadata grammar must update OLD_* or retire this test.
 // The pre-fix pattern, copied verbatim from `git show HEAD:src/lib/pillar/kinds.ts` (KEY, VALUE, ENTRY and TAIL lines).
 const OLD_KEY = "[a-z][a-z0-9-]*"
 const OLD_VALUE = "[^\\s,{}]+"

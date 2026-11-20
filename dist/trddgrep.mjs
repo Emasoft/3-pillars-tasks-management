@@ -6240,7 +6240,7 @@ function migrateLegacyApprovalTier(content) {
 function editAt(filePath, edits, logLine) {
   let content = fs3.readFileSync(filePath, "utf-8");
   content = migrateLegacyApprovalTier(content).content;
-  for (const [k, v] of edits) content = setFrontmatterField(content, k, v);
+  for (const [k, v] of edits) content = v === null ? removeFrontmatterField(content, k) : setFrontmatterField(content, k, v);
   content = appendApprovalLog(content, logLine);
   atomicWriteSync(filePath, content);
 }
@@ -6431,9 +6431,7 @@ function advanceColumn(designDir2, id, column, opts) {
     let clearNote = "";
     if (clearBlockedBy) {
       content = setFrontmatterField(content, "blocked-by", "[]");
-      if (trdd.frontmatter?.["pre-block-column"] !== void 0) {
-        content = setFrontmatterField(content, "pre-block-column", "");
-      }
+      content = removeFrontmatterField(content, "pre-block-column");
       clearNote = opts.clearBlocker ? " Cleared blocked-by (--clear-blocker override)." : " Cleared blocked-by (all blockers terminal).";
     }
     content = removeFrontmatterField(content, "verdict-token");
@@ -6693,9 +6691,7 @@ function archiveTrdd(designDir2, id, opts) {
     let clearNote = "";
     if (clearBlockedBy) {
       edits.push(["blocked-by", "[]"]);
-      if (trdd.frontmatter?.["pre-block-column"] !== void 0) {
-        edits.push(["pre-block-column", ""]);
-      }
+      edits.push(["pre-block-column", null]);
       clearNote = opts.clearBlocker ? " Cleared blocked-by (--clear-blocker override)." : " Cleared blocked-by (all blockers terminal).";
     }
     editAfterMove(
