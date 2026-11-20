@@ -3,8 +3,8 @@
 > **Left-over check.** If the directory `{{3P_DATA_DIR}}` does not exist, this file may be left over from an uninstalled 3-pillars-tasks-management plugin (Claude Code does not clean `~/.claude/rules/` on uninstall), and its reference pointers and tools may be gone. Tell the user, who may delete THIS rule file only, never a `design/` corpus or any memory store. The rule stays in force.
 
 > **Layering note.** This is the UNIVERSAL BASE (IND) of the PRRD
-> pillar. In a standalone project the USER owns golden rules and the
-> project's own Claude may revise silver rules. When the project is a
+> pillar. In a standalone project golden rules come from the USER and the
+> project's own Claude adds and revises silver rules. When the project is a
 > registered ai-maestro agent workdir, the server-installed overlay
 > `aimaestro-prrd-governance.md` EXPANDS this base with the per-title
 > authority matrix, `$AID_AUTH` enforcement, and COS-routed proposal
@@ -31,18 +31,14 @@ lists it: it creates that scope's design folders and an empty PRRD.md. If not, s
 proceed — per USER directive 2026-11-03, an exception to "file the missing verb and stop". No
 PRRD, or an empty one, means no project rules: proceed unconstrained, never waiting for the
 USER's requirements.
-Golden rules come later, only from the USER (`{{3P_BIN_DIR}}/prrdgrep add golden "<text>" --user`); silver
-from the project's own Claude outside the harness (`{{3P_BIN_DIR}}/prrdgrep add silver "<text>"`), the MANAGER
-inside it.
+Golden rules come later, and only from the USER: typed by the USER, added by an agent the USER asked (`{{3P_BIN_DIR}}/prrdgrep add golden "<text>" --user`), or, in a project where the requirements-drafts mod converts drafts, written by the mod from a saved draft of the USER, through a subagent and a classifier model. Silver rules come from the project's own Claude outside the harness (`{{3P_BIN_DIR}}/prrdgrep add silver "<text>"`), the MANAGER inside it.
 
 ## The two tiers
 
-- **🥇 GOLDEN — set by the USER, immutable to everyone else.** Not even the MANAGER may
-  edit, add, delete, promote, or demote a golden rule. An agent that thinks one is wrong
-  files a **proposal** and waits for the user.
-- **🥈 SILVER — MANAGER-mutable (no harness: the project's own Claude).** It may
-  add/revise/delete/promote silver rules without user approval. In the harness every other
-  agent proposes; team-internal agents route it via their CHIEF-OF-STAFF.
+- **🥇 GOLDEN — what the USER requires.** The provenance of a golden rule is the USER. It reaches the PRRD by these paths: the USER adds it; the USER asks the main agent to add it (`--user`); or, in a project where the requirements-drafts mod converts drafts, the mod writes it from a saved draft of the USER, through a subagent and a classifier model. No agent adds, edits, deletes, promotes or demotes a golden rule on its own, not even the MANAGER; an agent that thinks one is wrong asks the USER.
+- **🥈 SILVER — what the golden rules imply, added by the agent.** A silver rule does not come from the USER. It states what a golden rule needs but does not say: a prerequisite the golden rule needs to work, or a safeguard that keeps the project in a valid state once the golden rule is implemented. Silver rules are the supporting bridges and safety nets that make a golden rule feasible without breaking the rest of the project. Without a harness the project's own Claude adds, revises and deletes them without asking; in the harness the MANAGER does, every other agent proposes, and team-internal agents route the proposal through their CHIEF-OF-STAFF.
+
+**Silver rules are to golden rules what derived TRDDs are to TRDDs.** A TRDD states a task, and its derived TRDDs carry what that task needs: the prerequisites to finish first (`npt:`) and the effects to handle after (`eht:`). A golden rule states what the USER requires, and its silver rules carry what that requirement needs: the rules that must hold for it to work, and the safeguards against the issues it brings. When a golden rule is added, look for the holes it opens (a conflict with another rule, a state of the project it makes invalid, a missing prerequisite, an effect on code or data) and add a silver rule for each. A silver rule cites the golden rule it supports (`PRRD G<n>`). A conflict between two golden rules is not closed by a silver rule: ask the USER.
 
 Both live as one flat bullet list per section in `PRRD.md`. No sub-sections, nested headings,
 or tables of rules.
@@ -100,17 +96,21 @@ a floating claim. Use the pinned form for a claim about the rule as it exists to
 | Actor | GOLDEN | SILVER |
 |---|---|---|
 | **USER** | edit/add/delete/promote/demote | yes |
-| **MANAGER** | **NO** — may only forward the user's intent | add/revise/delete without user approval |
-| other agents, in the harness | no | no — **propose** |
-| own Claude, no harness | no | add/revise/delete |
+| **an agent the USER asked** | the change the USER asked for, with `--user` | as its own role allows |
+| **MANAGER** | **NO** change on its own — may only forward the user's intent | add/revise/delete without user approval |
+| other agents, in the harness | no change on its own | no — **propose** |
+| own Claude, no harness | no change on its own | add/revise/delete |
 
 `prrdgrep` (this plugin's PRRD write path) enforces the golden half: `add golden`, and every edit,
-promote or demote that touches a golden rule, is refused without `--user` (golden rules are
-USER-only). The MANAGER/COS half is enforced in the harness, by the harness's own PRRD editing
+promote or demote that touches a golden rule, is refused without `--user` (a golden rule comes from
+the USER). The MANAGER/COS half is enforced in the harness, by the harness's own PRRD editing
 tool (not shipped by this plugin), which refuses a non-MANAGER silver edit (`403 — propose via COS`) and
 a MANAGER golden edit (`403 —
-golden rules are user-only`). Outside the harness the project's own Claude edits silver rules
-without `--user`; golden rules always need the USER (`--user`).
+golden rules are user-only`). Whether that tool accepts a golden change the USER asked an agent to
+make is the harness's own rule, not set by this plugin. Outside the harness the project's own Claude
+edits silver rules without `--user`; a golden change always needs `--user`, which states that the
+USER made the change or asked for it. Passing `--user` for a change the USER never asked for forges
+that provenance.
 
 ## Cross-reference with TRDDs
 

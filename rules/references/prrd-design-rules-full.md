@@ -1,8 +1,8 @@
 # PRRD: Project Requirements & Rules Document
 
 > **Layering note.** This is the UNIVERSAL BASE (IND) of the PRRD
-> pillar. In a standalone project the USER owns golden rules and the
-> project's own Claude may revise silver rules. When the project is a
+> pillar. In a standalone project golden rules come from the USER and the
+> project's own Claude adds and revises silver rules. When the project is a
 > registered ai-maestro agent workdir, the server-installed overlay
 > `aimaestro-prrd-governance.md` EXPANDS this base with the per-title
 > authority matrix, `$AID_AUTH` enforcement, and COS-routed proposal
@@ -61,29 +61,40 @@ mirrors: []                               # paths of any read-only mirrors of th
   the citation. The same rule may later be promoted/demoted; lookups by
   number are stable across that change.
 
-## 🥇 GOLDEN — set by the USER (immutable to any agent)
+## 🥇 GOLDEN — what the USER requires
 
-Golden rules CANNOT be changed by any agent. Only the USER can revise,
-delete, promote, or demote a golden rule. An agent who thinks a golden
-rule needs revision files a **proposal** (see "Proposal queue") and
-waits for the user to decide.
+The provenance of a golden rule is the USER. It reaches the PRRD by these
+paths: the USER adds it; the USER asks the main agent to add it
+(`--user`); or, in a project where the requirements-drafts mod converts
+drafts, the mod writes it from a saved draft of the USER, through a
+subagent and a classifier model. No agent adds, edits, deletes, promotes
+or demotes a golden rule on its own. An agent who thinks a golden rule
+needs revision files a **proposal** (see "Proposal queue") and waits for
+the user to decide.
 
 - **G1.1** — <rule text, single sentence or short paragraph>
 - **G3.2** — <rule text>
 - **G7.4** — <rule text>
   Multi-line continuation indented under the bullet.
 
-## 🥈 SILVER — revisable without USER approval
+## 🥈 SILVER — what the golden rules imply, added by the agent
 
-Silver rules can be changed by the project's Claude without user
-approval (every revision is committed, so git is the audit trail). The
-ai-maestro overlay narrows silver authority to specific titles and adds
-proposal routing.
+A silver rule does not come from the USER. It states what a golden rule
+needs but does not say: a prerequisite the golden rule needs to work, or
+a safeguard that keeps the project in a valid state once the golden rule
+is implemented. Silver rules are the supporting bridges and safety nets
+that make a golden rule feasible without breaking the rest of the
+project. Without a harness the project's Claude adds, revises and
+deletes them without user approval (every revision is committed, so git
+is the audit trail). The ai-maestro overlay narrows silver authority to
+specific titles and adds proposal routing.
 
 - **S2.4** — <rule text>
 - **S4.1** — <rule text>
 - **S64.134** — <rule text>
 ```
+
+**Silver rules are to golden rules what derived TRDDs are to TRDDs.** A TRDD states a task, and its derived TRDDs carry what that task needs: the prerequisites to finish first (`npt:`) and the effects to handle after (`eht:`). A golden rule states what the USER requires, and its silver rules carry what that requirement needs: the rules that must hold for it to work, and the safeguards against the issues it brings. When a golden rule is added, look for the holes it opens (a conflict with another rule, a state of the project it makes invalid, a missing prerequisite, an effect on code or data) and add a silver rule for each. A silver rule cites the golden rule it supports (`PRRD G<n>`). A conflict between two golden rules is not closed by a silver rule: ask the USER.
 
 That is the whole format. No nested headings inside the GOLDEN / SILVER
 sections, no sub-sections, no tables of rules. **One flat list per
@@ -95,7 +106,7 @@ Every rule has three identity pieces, joined as `<letter><number>.<version>`:
 
 | Piece | Meaning | Mutable? |
 |---|---|---|
-| **`<letter>`** — `G` or `S` | Current authority — golden (user-only) or silver (manager-mutable) | YES — flips on promote/demote |
+| **`<letter>`** — `G` or `S` | Current authority — golden (from the USER) or silver (agent-derived) | YES — flips on promote/demote |
 | **`<number>`** | Globally unique identifier, never reused | NO — once assigned, immutable, even across deletion |
 | **`<version>`** | Edit counter, increments on every text change | NO retroactive change — only forward bumps |
 
@@ -215,11 +226,13 @@ based on whether you want the claim pinned or floating.
 
 | Actor | Can modify GOLDEN rules? | Can modify SILVER rules? |
 |---|---|---|
-| **USER** | YES — sole authority (edit, add, delete, promote, demote) | YES |
-| **The project's Claude** | NO — proposals only | YES — add, revise, delete without USER approval |
+| **USER** | YES — edit, add, delete, promote, demote | YES |
+| **An agent the USER asked** | the change the USER asked for, with `--user` | as its own role allows |
+| **The project's Claude** | NO change on its own — it asks the USER | YES — add, revise, delete without USER approval |
 
-`--user` on `{{3P_BIN_DIR}}/prrdgrep` stands for the local human user (the standalone mode): `add golden` and
-every edit touching a golden rule need it.
+`--user` on `{{3P_BIN_DIR}}/prrdgrep` states that the USER made the change or asked for it (the standalone mode):
+`add golden` and every edit touching a golden rule need it. Passing it for a change the USER never asked
+for forges that provenance.
 The per-title authority matrix and its `$AID_AUTH` enforcement against
 the ai-maestro server are defined by the overlay
 (`aimaestro-prrd-governance.md`).
@@ -282,7 +295,7 @@ from the id. No flag selects one tier: filter `tier` in `list --json`.
 
 ```bash
 {{3P_BIN_DIR}}/prrdgrep add silver "rule text here"         # one past the highest number ever declared, version 1
-{{3P_BIN_DIR}}/prrdgrep add golden "rule text here" --user  # USER-only
+{{3P_BIN_DIR}}/prrdgrep add golden "rule text here" --user  # the USER, or an agent the USER asked
 {{3P_BIN_DIR}}/prrdgrep edit 70.3 --expect "S70.3** — old text" --replace "S70.4** — new text"
                                                            # revise: a change of the text without the
                                                            # version bump (S70.3 → S70.4) is BLOCKED
@@ -373,8 +386,8 @@ without rules. To bootstrap:
                                       # PRRD.md (no rules)
 ```
 
-The project's Claude adds silver rules as needed; golden rules are added
-only by the USER (`{{3P_BIN_DIR}}/prrdgrep add golden "<text>" --user`); an empty golden
+The project's Claude adds silver rules as needed; golden rules come from the USER: typed by the USER,
+or added by an agent the USER asked (`{{3P_BIN_DIR}}/prrdgrep add golden "<text>" --user`); an empty golden
 section is valid. If the installed prrdgrep has no `init` verb yet
 (`{{3P_BIN_DIR}}/prrdgrep help` lists it), proceed without a PRRD and say so once — a
 missing PRRD never blocks work, and never wait for the USER to supply
@@ -486,9 +499,10 @@ If a project currently has rules scattered across `CLAUDE.md`,
 1. Compile a single proposal listing each found rule and recommending
    Golden or Silver placement.
 2. The project's Claude adds every found rule as SILVER right away; it
-   proposes the ones it thinks should be GOLDEN, and the USER promotes them.
+   proposes the ones it thinks should be GOLDEN, and the USER promotes them (or asks the agent to,
+   with `--user`).
 3. Run `{{3P_BIN_DIR}}/prrdgrep add silver "<text>"` once per accepted rule, in
-   order (a golden rule is added by the USER: `{{3P_BIN_DIR}}/prrdgrep add golden "<text>" --user`).
+   order (a golden rule is added by the USER, or by an agent the USER asked: `{{3P_BIN_DIR}}/prrdgrep add golden "<text>" --user`).
    Numbers are assigned automatically; the result is the initial PRRD.
 4. The original rule locations are updated to cite the PRRD instead of
    restating the rule (`See PRRD G3.1` rather than the rule text), so
@@ -504,12 +518,14 @@ authority TABLE stays in the base rule — it is normative and every agent needs
 here is how the tools behave when that table is violated:
 
 - this plugin's `{{3P_BIN_DIR}}/prrdgrep` refuses `add golden`, and every edit, promote or demote
-  that touches a golden rule, without `--user` (`BLOCKED`, exit 2): golden rules are USER-only;
+  that touches a golden rule, without `--user` (`BLOCKED`, exit 2): a golden rule comes from the USER;
 - inside the ai-maestro harness, that harness's own PRRD editing tool (not shipped by this plugin)
   also refuses a non-MANAGER **silver** edit (`403 — propose via COS`) and a MANAGER **golden** edit
-  (`403 — golden rules are user-only`);
-- outside the harness the project's own Claude edits silver rules without `--user`; golden
-  rules always need the USER (`--user`).
+  (`403 — golden rules are user-only`); whether it accepts a golden change the USER asked an agent to
+  make is the harness's own rule, not set by this plugin;
+- outside the harness the project's own Claude edits silver rules without `--user`; a golden change
+  always needs `--user`, which states that the USER made the change or asked for it (passing it for a
+  change the USER never asked for forges that provenance).
 
 The refusals are the reason an agent that believes a golden rule is wrong files a proposal and
 waits, rather than editing and explaining afterwards: the edit does not land, so there is nothing
