@@ -1,10 +1,10 @@
 ---
 trdd-id: QZCMPB3C
 title: move clear-blocker leaves pre-block-column as an empty value with a trailing space
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-20T05:04:18+0100
-updated: 2026-11-20T05:41:26+0100
+updated: 2026-11-20T05:56:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-20T05:04:18+0100
+implementation-commits: [a9e83db]
 ---
 
 # move clear-blocker leaves pre-block-column as an empty value with a trailing space
@@ -37,3 +38,8 @@ Find where a move writes pre-block-column when it clears a blocker. Make it drop
 
 - 2026-11-20T05:04:18+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-20T05:30:01+0100 — column → dev by main-agent@3-pillars-tasks-management. fix dispatched.
+- 2026-11-20T05:56:54+0100 — COMPLETE by main-agent@3-pillars-tasks-management. fixed in a9e83db; test 5/5 by the main session.
+
+## Notes
+
+2026-11-20 main agent: fixed in a9e83db (5 cases in tests/qzcmpb3c-clear-blocker.test.mjs). The empty pre-block-column line on TRDD-VA8SPL2P is repaired at that card's close, with the fixed tool. `set <id> <field> ""` still writes a trailing space; that is TRDD-HWQ0GB8C.
