@@ -17,9 +17,10 @@ const RULES = ["prrd-design-rules.md", "trdd-design-tasks.md", "universal-kanban
 const REFS = ["prrd-design-rules-full.md", "trdd-design-tasks-full.md", "universal-kanban-3p300-columns.md"]
 const MARKER = "# 3-pillars-tasks-management:data-bin-shim"
 const tmp = (l) => fs.mkdtempSync(path.join(os.tmpdir(), `3p-shim-${l}-`))
-// Prints the CLAUDE_PLUGIN_DATA it received, then each argument on its own line, and exits 7, so the DATA dir handed to
-// the launcher, argument splitting and the exit status are all observable.
-const STUB = "#!/usr/bin/env bash\nprintf 'data=%s\\n' \"${CLAUDE_PLUGIN_DATA:-}\"\nfor a in \"$@\"; do printf '[%s]\\n' \"$a\"; done\nexit 7\n"
+// Prints the THREEP_DATA_DIR and the CLAUDE_PLUGIN_DATA it received (the second must be the caller's own value, untouched by the
+// shim), then each argument on its own line, and exits 7, so the DATA dir handed to the launcher, argument splitting and
+// the exit status are all observable.
+const STUB = "#!/usr/bin/env bash\nprintf 'data=%s\\ninherited=%s\\n' \"${THREEP_DATA_DIR:-}\" \"${CLAUDE_PLUGIN_DATA:-}\"\nfor a in \"$@\"; do printf '[%s]\\n' \"$a\"; done\nexit 7\n"
 
 // A plugin root whose path carries a space and an apostrophe (the quoting of the baked root is what is tested).
 function mkRoot({ version = "0.1.0", tools = ["trddgrep", "prrdgrep"] } = {}) {
@@ -76,7 +77,7 @@ test("the shim execs the launcher: arguments with spaces and quotes arrive intac
   install(s)
   const r = runShim(shimOf(s.data), ["a b", "it's", "$HOME", ""])
   assert.equal(r.status, 7, r.stderr)
-  assert.equal(r.stdout, `data=${fs.realpathSync(s.data)}\n[a b]\n[it's]\n[$HOME]\n[]\n`)
+  assert.equal(r.stdout, `data=${fs.realpathSync(s.data)}\ninherited=\n[a b]\n[it's]\n[$HOME]\n[]\n`)
 })
 
 test("a missing or non-executable launcher makes the shim exit 2 with the refresh message, no fallback", () => {
@@ -187,12 +188,14 @@ test("the uninstaller removes marked shims only; an unmarked file in <DATA>/bin 
   assert.match(r.stdout, /removed .*bin\/trddgrep/)
 })
 
-test("the shim exports its own DATA dir over an inherited CLAUDE_PLUGIN_DATA of another plugin", () => {
+test("the shim exports its own DATA dir as THREEP_DATA_DIR and leaves an inherited CLAUDE_PLUGIN_DATA of another plugin untouched (TRDD-VA8SPL2P)", () => {
   const s = setup()
   install(s)
-  const r = spawnSync(shimOf(s.data), [], { encoding: "utf8", timeout: 20000, env: { PATH: process.env.PATH, CLAUDE_PLUGIN_DATA: "/some/other-plugin-data" } })
+  const r = spawnSync(shimOf(s.data), [], { encoding: "utf8", timeout: 20000, env: { PATH: process.env.PATH, CLAUDE_PLUGIN_DATA: "/some/other-plugin-data", THREEP_DATA_DIR: "/some/stale-data" } })
   assert.equal(r.status, 7, r.stderr)
-  assert.equal(r.stdout.split("\n")[0], `data=${fs.realpathSync(s.data)}`)
+  const lines = r.stdout.split("\n")
+  assert.equal(lines[0], `data=${fs.realpathSync(s.data)}`, "an inherited THREEP_DATA_DIR must be replaced by the shim's own dir")
+  assert.equal(lines[1], "inherited=/some/other-plugin-data", "the shim must not write CLAUDE_PLUGIN_DATA")
 })
 
 test("a session with AID_AUTH set (an ai-maestro harness session) gets the shims written like any other session", () => {

@@ -319,6 +319,47 @@ test("an inherited CLAUDE_PLUGIN_DATA named 3-pillars-tasks-management-* is igno
     assert.equal(r.stderr, "", `CLAUDE_PLUGIN_DATA=${inherited}`)
   }
 })
+// TRDD-VA8SPL2P: the <DATA>/bin shim hands its DATA dir over as THREEP_DATA_DIR (it must not write the harness-reserved
+// CLAUDE_PLUGIN_DATA). A DATA dir holding a fake native module stamped with an ABI makes the launcher line name the dir it
+// read, so each case below reads which dir the launcher chose from "built for Node ABI <stamp>,".
+function stampedData(parent, name, abi) {
+  const dir = path.join(parent, name)
+  const rel = path.join(dir, "node_modules", "better-sqlite3", "build", "Release")
+  fs.mkdirSync(rel, { recursive: true })
+  fs.writeFileSync(path.join(rel, "better_sqlite3.node"), "")
+  fs.writeFileSync(path.join(dir, ".node-abi"), `${abi}\n`)
+  return dir
+}
+
+test("dev checkout: a THREEP_DATA_DIR named 3-pillars-tasks-management-* beats a foreign inherited CLAUDE_PLUGIN_DATA", () => {
+  const base = fs.realpathSync(tmp("tdd1"))
+  const shim = stampedData(base, "3-pillars-tasks-management-x", "1")
+  const foreign = stampedData(base, "ai-maestro-janitor-x", "2")
+  const r = launch("trddgrep", fakeNode(22), foreign, ["--design-dir", mkDesign(), "--porcelain"], { THREEP_DATA_DIR: shim })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stderr, /built for Node ABI 1,/, `the launcher did not take THREEP_DATA_DIR: ${r.stderr}`)
+  assert.doesNotMatch(r.stderr, /built for Node ABI 2,/)
+})
+
+test("dev checkout: a THREEP_DATA_DIR with another name is ignored for the inherited CLAUDE_PLUGIN_DATA named 3-pillars-tasks-management-*", () => {
+  const base = fs.realpathSync(tmp("tdd2"))
+  const stray = stampedData(base, "ai-maestro-janitor-x", "1")
+  const own = stampedData(base, "3-pillars-tasks-management-y", "2")
+  const r = launch("trddgrep", fakeNode(22), own, ["--design-dir", mkDesign(), "--porcelain"], { THREEP_DATA_DIR: stray })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stderr, /built for Node ABI 2,/, `the launcher took a THREEP_DATA_DIR that is not named for this plugin: ${r.stderr}`)
+  assert.doesNotMatch(r.stderr, /built for Node ABI 1,/)
+})
+
+test("an installed (cache layout) launcher ignores THREEP_DATA_DIR for the derived dir", () => {
+  const cfg = fs.realpathSync(tmp("tdd3"))
+  const { root } = cacheInstall(cfg, "2")
+  const shim = stampedData(fs.realpathSync(tmp("tdd3b")), "3-pillars-tasks-management-x", "1")
+  const r = runInstalled(root, fakeNode(22), { THREEP_DATA_DIR: shim })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stderr, /built for Node ABI 2,/, `the launcher took THREEP_DATA_DIR in an installed copy: ${r.stderr}`)
+  assert.doesNotMatch(r.stderr, /built for Node ABI 1,/)
+})
 // WHY: the three launchers are one script whose tool is its own name; a fix applied to one copy only (as the DATA-dir
 // fixes could be) would leave prrdgrep or specgrep loading another plugin's modules.
 test("bin/trddgrep, bin/prrdgrep and bin/specgrep are byte-identical", () => {

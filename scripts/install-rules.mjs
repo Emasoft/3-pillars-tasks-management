@@ -162,9 +162,10 @@ export function shimText(root, name, version, dataDir) {
     `${BAKED_ROOT}${JSON.stringify(root)}`,
     `# Frozen path to the ${name} launcher of ${PLUGIN}, rewritten by scripts/install-rules.mjs at SessionStart; do not edit.`,
     `launcher=${shq(launcher)}`,
-    // Our own DATA dir, exported over any inherited value: a subprocess inherits the caller's
-    // CLAUDE_PLUGIN_DATA, and the launcher would take NODE_PATH and .node-abi from it.
-    `export CLAUDE_PLUGIN_DATA=${shq(dataDir)}`,
+    // Our own DATA dir for the launcher, in THREEP_DATA_DIR and not CLAUDE_PLUGIN_DATA (TRDD-VA8SPL2P): the harness sets
+    // CLAUDE_PLUGIN_DATA per plugin and a shim must never write it, so an inherited value passes through untouched. The
+    // launcher (bin/*) reads THREEP_DATA_DIR in a dev checkout and derives the dir from its own path in an installed copy.
+    `export THREEP_DATA_DIR=${shq(dataDir)}`,
     // Fail fast instead of guessing another version in the plugin cache: a guess could run a version nobody installed.
     'if [ ! -f "$launcher" ] || [ ! -x "$launcher" ]; then',
     `  printf '%s\\n' "${PLUGIN}: $launcher is missing (the plugin was updated or removed); start a new Claude Code session to refresh this shim" >&2`,

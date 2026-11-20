@@ -32,25 +32,36 @@ case "$PLUGIN_ROOT" in
       derived="${PLUGIN_ROOT%/plugins/cache/*}/plugins/data/$id"
     fi ;;
 esac
+# DATA is a launcher-local variable: this launcher never WRITES CLAUDE_PLUGIN_DATA (TRDD-VA8SPL2P). The harness sets that
+# variable per plugin, and a launcher that assigned it would overwrite another plugin's value for every process it starts.
 # An inherited CLAUDE_PLUGIN_DATA can belong to ANOTHER plugin: a janitor hook (a Python subprocess) runs with the
 # janitor's own data dir there, and a sibling plugin (say 3-pillars-tasks-management-kanban) has a data dir whose name
 # starts with ours, so no name test can prove the value is ours. Taking NODE_PATH and .node-abi from such a dir loads the
 # wrong modules. So an installed copy (cache layout) ALWAYS uses the dir derived from its own path and ignores the
-# inherited value. Only a dev checkout, which has nothing to derive, keeps an inherited value, and only one named
-# 3-pillars-tasks-management-<...>; anything else is unset (so the CLI never sees it either) and <root>/.deps is used.
+# inherited value; the CLI is not shown an inherited value either, unless it equals the derived dir. Only a dev checkout,
+# which has nothing to derive, takes its DATA from THREEP_DATA_DIR (set by the <DATA>/bin shim) or from an inherited
+# CLAUDE_PLUGIN_DATA, the first whose basename is 3-pillars-tasks-management-<...>; with neither, <root>/.deps is used.
+# An inherited CLAUDE_PLUGIN_DATA with any other name is unset, so the CLI never sees it.
+inherited="${CLAUDE_PLUGIN_DATA:-}"
 if [ -n "$derived" ]; then
   # WHY nothing is printed about an inherited CLAUDE_PLUGIN_DATA, not even one named 3-pillars-tasks-management-*: a data-dir
   # name cannot tell this plugin (marketplace "kanban-mkt") from a sibling plugin "3-pillars-tasks-management-kanban", so a
   # note would be wrong half the time, and stderr of these tools is read by the janitor's detectors (exit-3 partial answers).
-  CLAUDE_PLUGIN_DATA="$derived"
+  DATA="$derived"
+  [ "${inherited%/}" = "$derived" ] || unset CLAUDE_PLUGIN_DATA
 else
   # WHY the name ambiguity is acceptable here: in a dev checkout the only inherited value is this plugin's own hook's DATA dir or
   # another plugin's. A sibling plugin whose name starts with 3-pillars-tasks-management- would match; accepted because a dev
   # checkout's tools run from this plugin's own hook or are invoked by the developer.
-  own="${CLAUDE_PLUGIN_DATA:-}"; own="${own%/}"; own="${own##*/}"
+  DATA=""
+  for cand in "${THREEP_DATA_DIR:-}" "$inherited"; do
+    own="${cand%/}"; own="${own##*/}"
+    case "$own" in 3-pillars-tasks-management-*) DATA="$cand"; break ;; esac
+  done
+  [ -n "$DATA" ] || DATA="$PLUGIN_ROOT/.deps"
+  own="${inherited%/}"; own="${own##*/}"
   case "$own" in 3-pillars-tasks-management-*) ;; *) unset CLAUDE_PLUGIN_DATA ;; esac
 fi
-DATA="${CLAUDE_PLUGIN_DATA:-$PLUGIN_ROOT/.deps}"
 export NODE_PATH="$DATA/node_modules${NODE_PATH:+:$NODE_PATH}"
 # Picked AFTER DATA is known (TRDD-WSJZJBMS): the .node-abi stamp tells pick_node which Node the module was built for, so
 # a host with several in-range Nodes runs the matching one instead of the first on PATH.
