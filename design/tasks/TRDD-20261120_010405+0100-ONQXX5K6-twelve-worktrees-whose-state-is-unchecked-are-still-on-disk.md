@@ -4,7 +4,7 @@ title: twelve worktrees whose state is unchecked are still on disk
 column: backburner
 status: tasked
 created: 2026-11-20T01:04:05+0100
-updated: 2026-11-20T01:11:21+0100
+updated: 2026-11-20T01:49:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -35,3 +35,4 @@ For each worktree: compare its uncommitted diff and its branch commits with main
 ## Notes
 
 2026-11-20 (main session, harness review): retitled from 'twelve finished worktrees'; nothing about them was checked. The three agent-* worktrees at 39a1686 may belong to a live agent of another session; check for a live owner before touching them.
+2026-11-20 main agent: read-only audit by a fast-worker, report reports_dev/fast-worker/onqxx5k6/20261120_013507+0100-report.md (gitignored; per-line table scratch/own-text-counts.tsv, 87 worktree-only lines searched with git log -S on their own text). Removable, every worktree-only line was on main at some commit: 29ZW792X, 4ITW1FQL, 8N5M0PQV, CZHZH4S4, XMSRU7BZ, YEQ6XT3E, YTMZIMXM-A. Keep under the strict rule: VPOJB06N (edit-guard.ts 535, edit.ts 508-510) and YTMZIMXM-B (box-number comments and test titles, and one heading regex), whose missing lines were reworded or replaced by the card own commits 33b797a and 0763ac1 on main. Removed since: w-1GHIKENX, w-YTMZIMXM-C, w-XZ9YG6EU (merged as 375bab8, b52ec0f, 87d2f35; their only other changes were rebuilt dist files). Not yet removed: the nine above; the three agent-* worktrees are left alone (they may belong to another session). Before a removal, the state of each worktree goes onto its own branch, so git can restore it.
