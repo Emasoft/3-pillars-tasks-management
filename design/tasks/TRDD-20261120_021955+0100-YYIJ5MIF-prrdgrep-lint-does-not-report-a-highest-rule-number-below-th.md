@@ -4,7 +4,7 @@ title: prrdgrep lint does not report a highest-rule-number below the highest dec
 column: backburner
 status: tasked
 created: 2026-11-20T02:19:55+0100
-updated: 2026-11-20T02:19:55+0100
+updated: 2026-11-20T06:11:05+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-20T02:19:55+0100
+npt: [8ATC3ZGW]
 ---
 
 # prrdgrep lint does not report a highest-rule-number below the highest declared rule number

@@ -4,7 +4,7 @@ title: four CPV false positives block the strict run of this plugin
 column: approval
 status: tasked
 created: 2026-11-20T04:40:18+0100
-updated: 2026-11-20T05:04:25+0100
+updated: 2026-11-20T06:10:19+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -52,3 +52,4 @@ With the USER's word, file the four issues on Emasoft/claude-plugins-validation 
 2026-11-20 note by the worker that wrote the line above: 'The USER was asked ... no answer yet' is the main agent's statement in its brief; the worker did not check it.
 2026-11-20 main agent: confirmed, the question was put to the USER in the main session's message of ~04:35; no answer yet.
 2026-11-20 main agent: a fifth CPV false positive is on TRDD-FUPWC09X; the open question to the USER covers it too.
+2026-11-20 main agent: the run on a9e83db (reports/fast-worker/20261120_055701+0100-cpv-strict-0600.md) still reports item 2 (ENV_RECON, scripts/find-node.sh:33) and 81 absolute-path lines in dist/trddgrep.mjs and src/scripts/*.mjs. TRDD-VA8SPL2P is now blocked on this card.

@@ -1,10 +1,10 @@
 ---
 trdd-id: VA8SPL2P
 title: CPV skillaudit reports a command injection and three env findings on this plugin
-column: testing
+column: blocked
 status: tasked
 created: 2026-11-20T03:08:20+0100
-updated: 2026-11-20T04:51:05+0100
+updated: 2026-11-20T06:10:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -18,9 +18,11 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-20T03:08:20+0100
 implementation-commits: [30e7901, 155b7c3]
-blocked-by: []
-pre-block-column: 
+blocked-by: [IYUI457P]
+pre-block-column: testing
 unblock-when: []
+blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-IYUI457P-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
+blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|superseded)$
 ---
 
 # CPV skillaudit reports a command injection and three env findings on this plugin
@@ -45,6 +47,7 @@ Read each flagged line and its call path. For each: a real defect gets the small
 - 2026-11-20T04:40:35+0100 — column → blocked by main-agent@3-pillars-tasks-management. ENV_RECON at scripts/find-node.sh:32 waits on the CPV fix of TRDD-IYUI457P.
 - 2026-11-20 — CORRECTION of the line above (move to testing): its reason 'CPV scan_content shows 0 findings above info on the changed files' is false; scan_content shows the three findings gone and no new finding on the changed files, and the REGEX_DOS (medium) finding at scripts/install-rules.mjs:47 was there before (TRDD-GNP3YBVA M1). See ## Notes.
 - 2026-11-20T04:48:45+0100 — column → testing by main-agent@3-pillars-tasks-management. ENV_RECON at scripts/find-node.sh:32 waits on TRDD-IYUI457P; the card waits in testing for one CPV --strict run. Cleared blocked-by (--clear-blocker override).
+- 2026-11-20T06:09:39+0100 — column → blocked by main-agent@3-pillars-tasks-management. remaining finding ENV_RECON is CPV false positive 2 of TRDD-IYUI457P.
 
 ## Design (2026-11-20, main agent)
 
@@ -63,3 +66,4 @@ Read each flagged line and its call path. For each: a real defect gets the small
 2026-11-20 main agent, correction of the Approval log line of the move to testing (04:40:34, append-only, not edited): its reason says 'CPV scan_content shows 0 findings above info on the changed files'. That is false: scan_content shows the three findings gone and no new finding on the changed files, and the REGEX_DOS (medium) finding at scripts/install-rules.mjs:47 was there before (TRDD-GNP3YBVA M1).
 2026-11-20 main agent: ENV_RECON at scripts/find-node.sh:32 waits on TRDD-IYUI457P; the card waits in testing for one CPV --strict run. blocked was tried first with unblock-when [trdd:IYUI457P]; validate still reported BLOCKED-WITHOUT-PROBE, so the card went back to testing, blocked-by cleared.
 2026-11-20 main-agent worker: after the move back to testing, unblock-when was reset to [] with set --no-bump (not ordered; it held [trdd:IYUI457P] from the failed blocked attempt).
+2026-11-20 main agent: CPV 5.23.2 --strict on a clone of a9e83db with node_modules (reports/fast-worker/20261120_055701+0100-cpv-strict-0600.md) still reports ENV_RECON at scripts/find-node.sh:33 (TRDD-IYUI457P item 2); the other findings of this card are gone. Blocked on TRDD-IYUI457P. The block rewrote the empty pre-block-column line left by 0fd24f4 to this card's column; a9e83db removes the line when the block clears.
