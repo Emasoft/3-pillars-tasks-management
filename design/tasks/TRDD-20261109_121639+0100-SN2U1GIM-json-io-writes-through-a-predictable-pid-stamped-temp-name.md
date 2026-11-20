@@ -4,7 +4,7 @@ title: json-io writes through a predictable pid-stamped temp name
 column: backburner
 status: tasked
 created: 2026-11-09T12:16:39+0100
-updated: 2026-11-09T12:18:13+0100
+updated: 2026-11-20T01:46:33+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -39,3 +39,7 @@ WHY this is its own card and not the same fix: the module has a DIFFERENT contra
 
 
 - 2026-11-09T12:16:39+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+2026-11-20 main agent: two of the four sites are gone. 87d2f35 (TRDD-XZ9YG6EU) removed saveJsonSafe (:510) and restoreRawSnapshot (:577), which had no caller. The sites left are the updateJson temp write and the keepBackup temp; line numbers moved, re-read src/lib/json-io.ts before the fix.

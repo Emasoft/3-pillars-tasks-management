@@ -4,7 +4,7 @@ title: about 150 exports are dead in the bundle
 column: todo
 status: tasked
 created: 2026-11-03T21:11:42+0100
-updated: 2026-11-19T22:35:53+0100
+updated: 2026-11-20T01:46:32+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -19,6 +19,7 @@ blocked-by: []
 pre-block-column: todo
 blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-TJ5EON8O-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
 blocker-holds-if: not-match:^column:\s*(complete|completed|publish|published|deploy|live)$
+implementation-commits: [87d2f35]
 ---
 
 # about 150 exports are dead in the bundle
@@ -29,7 +30,7 @@ About 142 exports in the vendored ai-maestro libraries and about 12 in the pilla
 - [ ] each removal verified with tldr references and a build plus test run
 - [ ] removed in its own commit before any refactor of the file (CLAUDE.md)
 - [x] B8 decided first for the vendored libraries
-- [ ] json-io.ts saveJsonSafe and restoreRawSnapshot have no caller in src; remove them, or route saveJsonSafe through fsyncWrite and a lock (json-io.ts:588-633, :625-626 at 7c89f1f; re-scan J1, J2).
+- [x] json-io.ts saveJsonSafe and restoreRawSnapshot have no caller in src; remove them, or route saveJsonSafe through fsyncWrite and a lock (json-io.ts:588-633, :625-626 at 7c89f1f; re-scan J1, J2).
 
 ## Approval log
 
@@ -46,3 +47,4 @@ About 142 exports in the vendored ai-maestro libraries and about 12 in the pilla
 ## Notes
 
 2026-11-19 main agent: box 3 ticked. B8 was answered by a80720f (TRDD-FIZ2IRFV), which deleted the vendored ai-maestro stack under the USER order of 2026-11-18 quoted on TRDD-0NOVKVWW; TRDD-6B56F0OZ closed on it. Next for this card: the json-io removal of box 4 waits until the YTMZIMXM-B worker's json-io.ts change is merged (one writer per file).
+2026-11-20 main agent: box 4 ticked. 87d2f35 removed saveJsonSafe and restoreRawSnapshot (no caller in the repository: tldr references over src, grep over src tests scripts hooks bin, repo-wide git grep found only card prose) and the writeFile import only saveJsonSafe used. Typecheck 0, check:dist 0, ytmzimxm-b 8/8; the dist change is that import, 2 lines in each of three bundles. Boxes 1 and 2 stay open for the other dead exports of the lead list.
