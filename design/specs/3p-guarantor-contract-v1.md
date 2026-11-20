@@ -762,7 +762,7 @@ There, as 3P-GC-29 explains, neither 3P-GC-29 nor 3P-GC-30 can be attested. Two 
 | T-14 | `root.json` replaced by a same-user process | GC-53 report; GC-14 committed roots | without `identity-roots`, a replaced `root.json` with re-signed entries is not detected (GC-53) |
 | T-15 | Algorithm confusion, embedded keys, oversized tokens | GC-21 | none |
 | T-16 | Clock manipulation | GC-21 `SKEW`; notary trusted time | a guarantor's own clock [A] |
-| T-17 | An agent impersonates another agent that runs under the same OS user: it reads that agent's files or types into its terminal | GC-29 isolation attestation, O-7 | not preventable by cryptography; it depends on the isolation the guarantor attests [A] |
+| T-17 | An agent poses as another agent that runs under the same OS user: it reads that agent's files or types into its terminal | GC-29 isolation attestation, O-7 | not preventable by cryptography; it depends on the isolation the guarantor attests [A] |
 | T-18 | A compromised anchor backdates `notarized_at` | GC-24 removal, GC-51 `revoke` | proofs are accepted until the USER removes the anchor |
 
 ## 13. Conformance suite (`guarantor test <adapter>`, built in P3)
