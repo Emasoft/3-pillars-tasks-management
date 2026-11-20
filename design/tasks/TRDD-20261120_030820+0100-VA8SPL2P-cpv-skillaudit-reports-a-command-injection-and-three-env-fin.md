@@ -4,7 +4,7 @@ title: CPV skillaudit reports a command injection and three env findings on this
 column: backburner
 status: tasked
 created: 2026-11-20T03:08:20+0100
-updated: 2026-11-20T03:08:20+0100
+updated: 2026-11-20T04:24:20+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -36,3 +36,11 @@ Read each flagged line and its call path. For each: a real defect gets the small
 ## Approval log
 
 - 2026-11-20T03:08:20+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Design (2026-11-20, main agent)
+
+- Measured with CPV 5.23.2's own scanner (cpv_skillaudit_native scan_content and scan_files) on scratch copies, HEAD as control; the matched text is printed for each finding.
+- 1. .githooks/pre-commit:40 export PATH="/opt/homebrew/bin:$PATH" (ENV_INJECTION) is a true positive: a tracked hook prepends one machine's Homebrew prefix and shadows the caller's tools, and cf77fa1 records no reason for it. Fix: delete the line, so the hook uses the caller's PATH. A git client with a minimal PATH (no ubs) then gets the existing 'ubs is not on PATH ... NOT scanned' line and the commit goes through; this is disclosed. CPV's consent sentinel cannot apply: _is_in_line_comment keys on the file extension and returns False for an extensionless hook (measured: with the sentinel above the line, the finding stays high and not demoted).
+- 2. scripts/install-rules.mjs:167, the shim's export CLAUDE_PLUGIN_DATA= (CLAUDE_RESERVED_ENV_POISON). Apply the rule's own remediation: the shim exports THREEP_DATA_DIR, and bin/trddgrep, prrdgrep and specgrep (byte-identical) read it into DATA in a dev checkout only. An installed copy keeps the dir derived from its own path. No new write of CLAUDE_PLUGIN_DATA. Old shims keep working, because a dev launcher still keeps an inherited value named 3-pillars-tasks-management-*. Tests: data-bin-shim (the stub prints THREEP_DATA_DIR; the test at line 190) and launcher-node (one new case: THREEP_DATA_DIR wins over a foreign CLAUDE_PLUGIN_DATA in a dev checkout). Measured: the swapped line scans clean.
+- 3. package.json:13 (match '&& bash', CRITICAL CMD_INJECTION) and scripts/find-node.sh:32 (match 'process.argv', ENV_RECON high) are CPV false positives, and CPV documents no suppression for them: JSON cannot host the sentinel, ENV_RECON is not execution-class, and .cpv-audit-consent.json only consents findings already demoted. Evidence for the second: the same process.argv read is info at scripts/install-rules.mjs:502 and high in the .sh. Three CPV cards, committed locally in the CPV repo by the cpv-agent: (a) '&& bash <tracked repo script>' with no dynamic input is flagged as command injection; (b) ENV_RECON fires on process.argv inside a node -p string of a .sh; (c) _is_in_line_comment ignores extensionless shebang scripts, so the #101 sentinel can never apply to a git hook. The box then waits on a CPV release, and releasing CPV is the USER's decision.
+- Not covered: the same CPV run reports MINOR=97, NIT=27 and WARNING=14. If MINOR or NIT block --strict, closing this card does not unblock the publish (TRDD-P3A58658).
