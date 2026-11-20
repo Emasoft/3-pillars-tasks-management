@@ -37,7 +37,8 @@
 # --no-verify` — then disables the gate for every later commit too. Exit 3 (nothing
 # analysable, e.g. only markdown staged) is a normal outcome and prints nothing.
 set -u
-export PATH="/opt/homebrew/bin:$PATH"
+# PATH is the caller's own. A tracked hook must not hard-code one machine's tool folder (TRDD-VA8SPL2P);
+# when ubs is not on the caller's PATH, the check below says so and lets the commit through.
 
 EXCLUDED="tests/no-aimaestro-writes.test.mjs"
 BOUND=120
