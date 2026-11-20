@@ -4897,7 +4897,7 @@ var init_trdd_edit_guard = __esm({
 
 // src/lib/json-io.ts
 import { existsSync } from "fs";
-import { readFile, writeFile, rename, mkdir, rm, open, readdir, unlink, stat } from "fs/promises";
+import { readFile, rename, mkdir, rm, open, readdir, unlink, stat } from "fs/promises";
 import { AsyncLocalStorage } from "async_hooks";
 import { join, basename, dirname } from "path";
 async function readJson(path20) {

@@ -32,13 +32,13 @@
  * - `loadJsonSafe` — LENIENT, and DERIVED from `readJson` so the two cannot disagree. `{}` for both
  *   failures, which every write path depends on (a missing settings file genuinely means "nothing
  *   enabled", and every first-run path relies on that default).
- * - `saveJsonSafe` — ATOMIC (tmp + rename) and GUARDED (never overwrites a target it could not
+ * - `updateJson` — ATOMIC (tmp + rename) and GUARDED (never overwrites a target it could not
  *   read).
  *
  * `tests/governance/one-json-io-implementation.test.ts` fails if a fifth copy is hand-written.
  */
 import { existsSync } from 'fs'
-import { readFile, writeFile, rename, mkdir, rm, open, readdir, unlink, stat } from 'fs/promises'
+import { readFile, rename, mkdir, rm, open, readdir, unlink, stat } from 'fs/promises'
 import { AsyncLocalStorage } from 'async_hooks'
 import { join, basename, dirname } from 'path'
 
@@ -127,8 +127,9 @@ export async function readJsonArray(path: string): Promise<JsonArrayRead> {
   return { ok: true, data: parsed }
 }
 
-/** Thrown by `saveJsonSafe` when the target exists and cannot be read. Its own class so a caller can
- *  tell "I refused to clobber an unreadable file" from any other write failure. */
+/** Thrown by `parseOrRefuse` (inside `updateJson`) when the target exists and cannot be read.
+ *  Its own class so a caller can tell "I refused to clobber an unreadable file" from any other
+ *  write failure. */
 export class UnreadableTargetError extends Error {
   constructor(public readonly path: string, public readonly cause: string) {
     super(`${path} exists but does not parse (${cause}); refusing to overwrite it — the state is UNKNOWN, not absent`)
@@ -369,12 +370,12 @@ export class KeyLossRefused extends Error {
 /**
  * THE ONE WAY to modify a settings file. Read-modify-write as a single locked, verified operation.
  *
- * WHY THIS EXISTS AND `saveJsonSafe` IS NOT ENOUGH. `loadJsonSafe(p)` then `saveJsonSafe(p, obj)`
- * are TWO calls, so the baseline never travels between them: nothing can tell whether the file
- * changed in the gap, and the second write silently discards the other writer's change. That is a
- * LOST UPDATE, and our 33 read-modify-write call sites can already race each other in-process
- * today. Here the mutator runs INSIDE the lock, against bytes we just read, and the bytes are
- * re-checked immediately before the commit.
+ * WHY THIS EXISTS AND A SEPARATE READ THEN WRITE IS NOT ENOUGH. `loadJsonSafe(p)` then a separate
+ * write of `obj` are TWO calls, so the baseline never travels between them: nothing can
+ * tell whether the file changed in the gap, and the second write silently discards the other
+ * writer's change. That is a LOST UPDATE, and our 33 read-modify-write call sites can already
+ * race each other in-process today. Here the mutator runs INSIDE the lock, against bytes we
+ * just read, and the bytes are re-checked immediately before the commit.
  *
  * ⚠ THE POST-COMMIT AUDIT DETECTS AND LOGS — IT MUST NEVER AUTO-ROLLBACK. AgentlensPro's editor
  * restores its backup when the audit disagrees (`safe_config_edit.py:438`), which is right for a
@@ -553,89 +554,4 @@ export async function updateJson(
       return { changed: true, backupPath, attempts: attempt, auditOk }
     }
   }, opts)
-}
-
-/**
- * THE COMPENSATION WRITER — for R51 undos ONLY. Replays a RAW byte snapshot, or deletes the file
- * when the snapshot is `null` (meaning: it did not exist before the forward path ran).
- *
- * ⚠ WHY IT IS NOT `updateJson`, and why that is not an oversight. A compensation restores bytes
- * captured BEFORE the forward path ran, so the file has legitimately changed since — by the very
- * gate being undone. `updateJson`'s staleness check would see that change, conclude a
- * non-participating writer was at work, retry, and finally throw `ConcurrentModificationError`
- * against the one caller whose whole job is to overwrite. The undo must not parse it either: a
- * snapshot is replayed verbatim, including whatever the file legitimately contained.
- *
- * ⚠ WHY IT IS NOT A BARE `writeFileSync`, which is what it replaces. That write was NOT atomic, so a
- * crash mid-restore left the file torn — and a torn file is worse than the state the undo was
- * repairing, because it is the artifact recovery depends on. It also took no lock, so it could land
- * in the middle of another module's read-modify-write on the same path. This keeps the raw
- * semantics and adds the two properties that were missing.
- */
-export async function restoreRawSnapshot(
-  path: string,
-  raw: string | null,
-  opts: JsonLockOpts = {},
-): Promise<void> {
-  await withJsonLock(path, async () => {
-    if (raw === null) {
-      await rm(path, { force: true })
-      return
-    }
-    const tmp = `${path}.tmp.${process.pid}.${++_atomicWriteCounter}`
-    try {
-      await fsyncWrite(tmp, raw)
-      await rename(tmp, path)
-    } catch (err) {
-      await rm(tmp, { force: true }).catch(() => { /* best effort */ })
-      throw err
-    }
-  }, opts)
-}
-
-export async function saveJsonSafe(path: string, data: Record<string, unknown>): Promise<void> {
-  // ── NEVER overwrite a file we could not read (TRDD-K71FV649) ──
-  //
-  // Every write in this family is a read-modify-write. On a corrupt file the read answers `{}`, the
-  // caller builds a minimal object out of nothing, and this write REPLACES the file — destroying
-  // every other key it held. The worst observed site logged `writing safeguard` while truncating
-  // the user's settings; the ops line read like a REPAIR.
-  //
-  // The guard is HERE, not at the ~27 call sites, for one decisive reason: the R51 compensations
-  // call this function DIRECTLY with a snapshot (an undo writing `c.prior`, `structuredClone`d from
-  // the same blind read — so on a corrupt file the ROLLBACK restores `{}` and destroys the file it
-  // exists to protect). A per-call-site read guard cannot see that path; the write primitive is the
-  // only choke point both the forward and undo paths traverse, and it is the only fix that covers a
-  // FUTURE call site.
-  //
-  // `missing` stays the normal create path: a first-run settings file must still be creatable.
-  //
-  // KNOWN over-report (accepted): when a forward gate throws here, its undo throws here too — the
-  // file is still corrupt on disk — so a transaction runner reports a FAILED compensation (R51.5
-  // CRITICAL) over a disk that is byte-identical to where it started. Alarming and true; the
-  // alternative is the undo writing `{}` over the user's file, which is the bug.
-  const existing = await readJson(path)
-  if (!existing.ok && existing.reason === 'unreadable') {
-    throw new UnreadableTargetError(path, existing.error ?? 'unknown parse error')
-  }
-
-  // MAJ-01 fix (2026-05-04) — atomic write via tmp + rename.
-  // A direct write to `path` leaves a partially-written file when the process dies mid-write (OOM
-  // kill, SIGKILL, power cut), which is unrecoverable for downstream loaders that strict-parse it.
-  // write-tmp + rename is atomic on POSIX same-filesystem moves: a reader sees either the old
-  // content or the new, never a torn file. The tmp filename embeds pid + a counter so two writes
-  // (different files, or the same file serialised by a lock) cannot collide on the tmp slot.
-  const dir = join(path, '..')
-  await mkdir(dir, { recursive: true })
-  const tmpPath = `${path}.tmp.${process.pid}.${++_atomicWriteCounter}`
-  const payload = JSON.stringify(data, null, 2) + '\n'
-  try {
-    await writeFile(tmpPath, payload, 'utf-8')
-    await rename(tmpPath, path)
-  } catch (err) {
-    // Best-effort cleanup of the orphan tmp file; ignore errors here because the caller already
-    // knows the rename failed.
-    try { await rm(tmpPath, { force: true }) } catch { /* ignore */ }
-    throw err
-  }
 }
