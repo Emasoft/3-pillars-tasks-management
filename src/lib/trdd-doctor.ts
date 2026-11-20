@@ -670,7 +670,7 @@ export function lintCorpus(designDir: string): DoctorReport {
         severity: 'warn',
         id: '(corpus)',
         filePath: refusedDir,
-        message: `${leftover.length} card(s) still sit in the legacy design/refused/ folder — the owner ruled there is no refused folder; refused is a column in proposals/ (Emasoft/ai-maestro-janitor#309). Move them.`,
+        message: `${leftover.length} card(s) still sit in the legacy design/refused/ folder — there is no refused folder; a refused card is a column in proposals/. Move them.`,
         autofixable: false,
       })
     }
@@ -847,7 +847,7 @@ export function lintCorpus(designDir: string): DoctorReport {
           severity: 'error',
           id: c.id,
           filePath: c.filePath,
-          message: `\`scope: ${declaredScope}\` contradicts the card's own location, which is a ${actualScope} corpus. The PATH is authoritative (ai-maestro#163), so either the card moved and the field went stale, or the field was hand-written wrong. Not auto-repaired: rewriting the field and moving the file are both plausible fixes and only a human knows which move was intended.`,
+          message: `\`scope: ${declaredScope}\` contradicts the card's own location, which is a ${actualScope} corpus. The PATH is authoritative, so either the card moved and the field went stale, or the field was hand-written wrong. Not auto-repaired: rewriting the field and moving the file are both plausible fixes and only a human knows which move was intended.`,
           autofixable: false,
         })
       }

@@ -6034,7 +6034,7 @@ async function runPillarCli(kind, argv) {
         }
         if (tier === "golden" && !userAuthority) {
           return die(
-            "golden rules are USER-only \u2014 not even the MANAGER may add one. Re-run with `--user` if you ARE the user at the keyboard; an agent files a proposal instead.",
+            `golden rules come from the USER \u2014 re-run with \`--user\` if you are the USER, or if the USER asked you to add this rule; a rule you derive on your own is silver: \`${tool} add silver "<rule text>"\`.`,
             2
           );
         }

@@ -1603,13 +1603,13 @@ switch (cmd) {
           // Already taking over: the takeover itself declined (the file at the path changed inode under us), so
           // "rerun with --take-over-foreign" would be advice the user just followed. The same text also covers another builder re-creating the foreign index right after our delete (at-most-once), where a bare "retry" would re-enter a ping-pong, so the message tells the user to stop other users of the index first.
           if (takeOver) {
-            console.error(`${path.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it); stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), then retry`)
+            console.error(`${path.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it). Stop every other process that has this index open, then run the command again.`)
             process.exit(2)
           }
           const { SCHEMA_DIGEST } = await import('../lib/pillar/index-db.ts')
           const theirs = /digest (\d+)/.exec(/** @type {{ fault: import('../lib/pillar/index-db.ts').IndexFault }} */ (err).fault.detail ?? '')?.[1] ?? '?'
           console.error(
-            `${path.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST}) — rerun with --repair --take-over-foreign to delete and rebuild it; first stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), or it can corrupt the rebuilt index`,
+            `${path.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST}). Stop every other process that has this index open, then run the command again with --repair --take-over-foreign to delete and rebuild it, or it can corrupt the rebuilt index`,
           )
           process.exit(2)
         }
@@ -1864,7 +1864,7 @@ switch (cmd) {
       const { mainAgentProjectMismatch } = await import('../lib/trdd-identity.ts')
       const { readProjectId } = await import('../lib/trdd-create.ts')
       if (!parseTrddIdentity(value)) {
-        console.error(`trddgrep: refusing to set ${field} — ${JSON.stringify(value)} is not an identity — use ${TRDD_IDENTITY_FORMS} (ai-maestro#168)`)
+        console.error(`trddgrep: refusing to set ${field} — ${JSON.stringify(value)} is not an identity — use ${TRDD_IDENTITY_FORMS}`)
         process.exit(2)
       }
       const pid = readProjectId(designDir)
@@ -2358,9 +2358,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  --repair   rebuild it if damaged — the only path that CAN, it holds the corpus')}
   ${C.d('  --repair --take-over-foreign   also delete and rebuild an index built by ANOTHER binary (different DDL).')}
   ${C.d('             HAZARD: other processes with the index open can corrupt the rebuilt index (a connection held on the')}
-  ${C.d('             old index can unlink the rebuilt index -wal and -shm by path when it closes). First stop or rebuild any')}
-  ${C.d('             ai-maestro server running an older bundle (yarn build, then pm2 restart).')}
-  ${C.d('  --all      the index files of this corpus, the USER corpus and every non-missing registry corpus, detect-only (the server sweeps this 6-hourly)')}
+  ${C.d('             old index can unlink the rebuilt index -wal and -shm by path when it closes). Stop every other process that has this index open, then run the command again.')}
+  ${C.d('  --all      the index files of this corpus, the USER corpus and every non-missing registry corpus, detect-only')}
 
   ${C.d('Exit: 0 clean · 1 findings · 2 THE CHECK COULD NOT RUN. 2 outranks 1 — grep\'s own')}
   ${C.d('precedence. So never write `trddgrep validate || …`: that collapses "found')}

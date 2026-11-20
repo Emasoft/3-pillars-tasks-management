@@ -20,6 +20,7 @@ const SILVER_H = "## 🥈 SILVER — revisable without USER approval"
 // TRDD-4ITW1FQL: a PRRD write refuses a document without prrd-version and updated:, so the fixture carries both.
 const FIXTURE = `---\nprrd-version: 0.1\nupdated: 2026-11-04T10:00:00+0100\nproject: probe\n---\n\n# Project Requirements & Rules\n\n${GOLDEN_H}\n\n- **G1.1** — golden one\n\n---\n\n${SILVER_H}\n\n- **S2.1** — silver two\n`
 const GUARD = /golden rules are USER-only/
+const ADD_GUARD = /golden rules come from the USER — re-run with `--user`/
 let T, DD
 
 const PRRD = () => path.join(DD, "requirements", "PRRD.md")
@@ -73,7 +74,7 @@ for (const [label, argv, after] of CASES) {
   test(`${label} without --user is refused by the golden guard (exit 2, file byte-identical)`, () => {
     const r = prrd(...argv)
     assert.equal(r.status, 2, r.stdout + r.stderr)
-    assert.match(r.stderr, GUARD)
+    assert.match(r.stderr, argv[0] === "add" ? ADD_GUARD : GUARD)
     assert.equal(read(), FIXTURE)
   })
   test(`${label} with --user is written`, () => {

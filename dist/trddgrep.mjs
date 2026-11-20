@@ -6930,7 +6930,7 @@ function lintCorpus(designDir2) {
         severity: "warn",
         id: "(corpus)",
         filePath: refusedDir,
-        message: `${leftover.length} card(s) still sit in the legacy design/refused/ folder \u2014 the owner ruled there is no refused folder; refused is a column in proposals/ (Emasoft/ai-maestro-janitor#309). Move them.`,
+        message: `${leftover.length} card(s) still sit in the legacy design/refused/ folder \u2014 there is no refused folder; a refused card is a column in proposals/. Move them.`,
         autofixable: false
       });
     }
@@ -7020,7 +7020,7 @@ function lintCorpus(designDir2) {
           severity: "error",
           id: c.id,
           filePath: c.filePath,
-          message: `\`scope: ${declaredScope}\` contradicts the card's own location, which is a ${actualScope} corpus. The PATH is authoritative (ai-maestro#163), so either the card moved and the field went stale, or the field was hand-written wrong. Not auto-repaired: rewriting the field and moving the file are both plausible fixes and only a human knows which move was intended.`,
+          message: `\`scope: ${declaredScope}\` contradicts the card's own location, which is a ${actualScope} corpus. The PATH is authoritative, so either the card moved and the field went stale, or the field was hand-written wrong. Not auto-repaired: rewriting the field and moving the file are both plausible fixes and only a human knows which move was intended.`,
           autofixable: false
         });
       }
@@ -10524,7 +10524,7 @@ async function runPillarCli(kind, argv2) {
         }
         if (tier === "golden" && !userAuthority) {
           return die(
-            "golden rules are USER-only \u2014 not even the MANAGER may add one. Re-run with `--user` if you ARE the user at the keyboard; an agent files a proposal instead.",
+            `golden rules come from the USER \u2014 re-run with \`--user\` if you are the USER, or if the USER asked you to add this rule; a rule you derive on your own is silver: \`${tool} add silver "<rule text>"\`.`,
             2
           );
         }
@@ -12526,7 +12526,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
             err?.fault?.code === "foreign-builder"
           ) {
             if (takeOver) {
-              console.error(`${path19.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it); stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), then retry`);
+              console.error(`${path19.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it). Stop every other process that has this index open, then run the command again.`);
               process2.exit(2);
             }
             const { SCHEMA_DIGEST: SCHEMA_DIGEST2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
@@ -12535,7 +12535,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
               err.fault.detail ?? ""
             )?.[1] ?? "?";
             console.error(
-              `${path19.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST2}) \u2014 rerun with --repair --take-over-foreign to delete and rebuild it; first stop any other process using this index (e.g. stop a stale ai-maestro server, or rebuild it first: yarn build && pm2 restart ecosystem.config.js --update-env), or it can corrupt the rebuilt index`
+              `${path19.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST2}). Stop every other process that has this index open, then run the command again with --repair --take-over-foreign to delete and rebuild it, or it can corrupt the rebuilt index`
             );
             process2.exit(2);
           }
@@ -12724,7 +12724,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
         const { mainAgentProjectMismatch: mainAgentProjectMismatch2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
         const { readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
         if (!parseTrddIdentity2(value)) {
-          console.error(`trddgrep: refusing to set ${field} \u2014 ${JSON.stringify(value)} is not an identity \u2014 use ${TRDD_IDENTITY_FORMS2} (ai-maestro#168)`);
+          console.error(`trddgrep: refusing to set ${field} \u2014 ${JSON.stringify(value)} is not an identity \u2014 use ${TRDD_IDENTITY_FORMS2}`);
           process2.exit(2);
         }
         const pid = readProjectId2(designDir);
@@ -13150,9 +13150,8 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  --repair   rebuild it if damaged \u2014 the only path that CAN, it holds the corpus")}
   ${C.d("  --repair --take-over-foreign   also delete and rebuild an index built by ANOTHER binary (different DDL).")}
   ${C.d("             HAZARD: other processes with the index open can corrupt the rebuilt index (a connection held on the")}
-  ${C.d("             old index can unlink the rebuilt index -wal and -shm by path when it closes). First stop or rebuild any")}
-  ${C.d("             ai-maestro server running an older bundle (yarn build, then pm2 restart).")}
-  ${C.d("  --all      the index files of this corpus, the USER corpus and every non-missing registry corpus, detect-only (the server sweeps this 6-hourly)")}
+  ${C.d("             old index can unlink the rebuilt index -wal and -shm by path when it closes). Stop every other process that has this index open, then run the command again.")}
+  ${C.d("  --all      the index files of this corpus, the USER corpus and every non-missing registry corpus, detect-only")}
 
   ${C.d("Exit: 0 clean \xB7 1 findings \xB7 2 THE CHECK COULD NOT RUN. 2 outranks 1 \u2014 grep's own")}
   ${C.d('precedence. So never write `trddgrep validate || \u2026`: that collapses "found')}

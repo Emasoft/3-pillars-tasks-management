@@ -766,15 +766,14 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         if (/[\r\n\u0000-\u001f]/.test(text)) {
           return die('the rule text must be ONE line — the PRRD is a flat bullet list and a newline would split the rule in two', 2)
         }
-        // GOLDEN IS USER-ONLY, and this tool cannot tell who is running it, so the honest
-        // check is an explicit claim by the caller. Without it a golden rule
-        // could be minted by any agent, which is precisely the authority the tier exists to
-        // reserve — and an agent that would type `--user` untruthfully has forged an
-        // approval, which is a governance violation with a name, not an accident.
+        // GOLDEN RULES COME FROM THE USER (USER, 2026-11-20, quoted on TRDD-RJS52J9V). This tool cannot
+        // tell who runs it, so the check is an explicit claim by the caller: `--user` says the USER typed
+        // this, or asked the caller to add this rule. Without it any agent could mint a golden rule, and
+        // the tier exists to record that the USER is the source. An agent that passes `--user` for a rule
+        // the USER never asked for has forged that provenance.
         if (tier === 'golden' && !userAuthority) {
           return die(
-            'golden rules are USER-only — not even the MANAGER may add one. Re-run with `--user` if you ARE ' +
-              'the user at the keyboard; an agent files a proposal instead.',
+            `golden rules come from the USER — re-run with \`--user\` if you are the USER, or if the USER asked you to add this rule; a rule you derive on your own is silver: \`${tool} add silver "<rule text>"\`.`,
             2,
           )
         }

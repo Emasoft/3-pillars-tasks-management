@@ -965,7 +965,7 @@ test('with a clock that moves 1.1 s on every new Date(), add still stamps create
 test('add golden with --meta source-draft: refused without --user, lands in the GOLDEN section with its block with --user, prints the porcelain row, and a second run is refused', () => {
   // The converter mod adds a golden rule with the id of its source draft in one write: this is that exact call.
   put(BASE)
-  addRefused(prrd('add', 'golden', 'golden from a draft', ...SOURCE), /golden rules are USER-only/)
+  addRefused(prrd('add', 'golden', 'golden from a draft', ...SOURCE), /golden rules come from the USER/)
   assert.equal(read(), BASE)
   const r = prrd('add', 'golden', '--user', 'golden from a draft', ...SOURCE, '--porcelain')
   assert.equal(r.status, 0, r.stdout + r.stderr)
