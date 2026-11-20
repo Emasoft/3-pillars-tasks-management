@@ -4,7 +4,7 @@ title: the shipped PRRD texts define golden by the provenance of the USER and si
 column: todo
 status: tasked
 created: 2026-11-20T01:39:26+0100
-updated: 2026-11-20T01:41:55+0100
+updated: 2026-11-20T01:52:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -47,3 +47,7 @@ Then digest the statement into this project PRRD as golden rules (`prrdgrep add 
 ## USER statement (2026-11-20, second message, verbatim)
 
 in a sense, for requirements silver rules are to golden rules what derived TRDDs are to TRDDs for tasks. make sure to clarify this in the rules.
+
+## Notes
+
+2026-11-20 main agent: (1) two clauses of the drafted rule text are derived by the main agent, not words of the USER: a silver rule cites the golden rule it supports; a conflict between two golden rules is not closed by a silver rule, the agent asks the USER. (2) The drafts-mod path is written conditionally (in a project where the requirements-drafts mod converts drafts), because the converter TRDD-WYTB5TM5 is not built and the shipped text states what holds. (3) PRRD G14.1 reads: Golden rules are made through the requirements-draft mod. Whether it gets a new version naming the three paths is a golden change: asked of the USER, not decided here.
