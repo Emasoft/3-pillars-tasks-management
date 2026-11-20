@@ -1770,7 +1770,7 @@ export function setTrddField(
         // TRDD-FVGJ5Q3D: the rename is STAGED in the caller's index by the `git mv` above and
         // the `git add -u` below; the CLI announces it (b07f5e2 swept an unannounced one into
         // an unrelated commit). The paths are relative to the git TOPLEVEL with both sides
-        // realpath'd: on macOS the corpus may be spelled /var/… (os.tmpdir) or through a
+        // realpath'd: on macOS the corpus may be spelled under /var (os.tmpdir) or through a
         // symlink while git reports /private/var/…, and a naive path.relative would then print
         // a ../../ path nobody can paste into `git commit --`. The old path no longer exists,
         // so it is resolved through its directory — the same directory the new path sits in.

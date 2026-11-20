@@ -8,11 +8,12 @@ ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 DATA="${CLAUDE_PLUGIN_DATA:-$ROOT/.deps}"
 warn() { echo "3-pillars-tasks-management: $*" >&2; exit 0; }
 
+# shellcheck source-path=SCRIPTDIR
 # shellcheck source=find-node.sh
 . "$ROOT/scripts/find-node.sh"
 # The existing stamp is the preference (TRDD-WSJZJBMS): while the Node that built the module is still installed it is
 # picked again, so a session whose PATH now leads to another in-range Node does not rebuild for that one.
-picked="$(THREEP_NODE_ABI="$(cat "$DATA/.node-abi" 2>/dev/null)" pick_node_abi)" || picked=""
+picked="$(THREEP_NODE_ABI="$(cat "$DATA/.node-abi" 2>/dev/null)" pick_node_native)" || picked=""
 NODE="${picked%%$'\t'*}"
 [ -n "$NODE" ] || warn "no Node $NATIVE_MIN-$NATIVE_MAX found; trddgrep falls back to the corpus walk until one is installed"
 # The ABI (process.versions.modules), not the major, is what the .node binary is bound to (TRDD-WSJZJBMS). It is

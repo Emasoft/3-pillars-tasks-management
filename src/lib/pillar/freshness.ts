@@ -180,7 +180,7 @@ export function identifyFiles(files: readonly string[], corpusRoot: string): Map
   const out = new Map<string, FileIdentity>()
   const absRoot = path.resolve(corpusRoot)
   // git ALWAYS answers in realpath terms, while a caller legitimately holds the
-  // symlinked form — on macOS `/tmp` and `/var/folders` are symlinks, so this is the
+  // symlinked form — on macOS `/tmp` and the per-user temp root under `/var` are symlinks, so this is the
   // normal case, not an exotic one. Comparing the two forms directly matches nothing
   // and every file silently degrades to `stat`: the safe direction, which is exactly
   // why it would have gone unnoticed. The git fast path was 100% dead in tmp dirs

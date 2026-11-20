@@ -6,10 +6,11 @@
 # through and exits with the uninstaller code; prints a plain message and exits 1 when no Node >= 18 is found.
 set -u
 HERE="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR
 # shellcheck source=find-node.sh
 . "$HERE/find-node.sh"
 if ! NODE="$(pick_node 18)"; then
-  echo "3-pillars-tasks-management uninstall: no Node >= 18 found (looked on PATH, in /opt/homebrew and /usr/local, in nvm and in fnm), so nothing was removed. Install Node 18 or newer and run /3p-uninstall-rules again."
+  echo "3-pillars-tasks-management uninstall: no Node >= 18 found (looked on PATH, in /opt/homebrew/bin and /usr/local/bin, in the node@22 Homebrew keg, in nvm and in fnm), so nothing was removed. Install Node 18 or newer and run /3p-uninstall-rules again."
   exit 1
 fi
 exec "$NODE" "$HERE/uninstall-rules.mjs" "$@"

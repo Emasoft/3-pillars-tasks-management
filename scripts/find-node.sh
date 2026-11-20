@@ -8,6 +8,7 @@
 #                      found; no native-module preference (callers that need no better-sqlite3).
 # pick_node_abi [...]  same pick and arguments, but prints "<path><TAB><ABI>": the ABI of the picked Node comes from the probe the
 #                      picker already ran, so the launchers and ensure-deps.sh need no second spawn of it.
+# pick_node_native     the native-range pick with no argument; see the WHY comment at its definition.
 # THREEP_NODE_CANDIDATES (colon-separated, set even empty) replaces the fixed absolute candidates; a test seam, so the
 # "no Node found" path can be exercised on a host that has one of them.
 # THREEP_NODE_ABI (bare pick_node only): the ABI (process.versions.modules) better-sqlite3 was built for; the launchers
@@ -87,3 +88,10 @@ pick_node() {
   printf "%s\n" "${out%%$'\t'*}"
 }
 pick_node_abi() { _pn_run "$@"; }
+# pick_node_native prints the same "<path><TAB><ABI>" as pick_node_abi with no argument: the native range
+# (NATIVE_MIN-NATIVE_MAX), preferring the Node the native module is built for. WHY a named zero-argument function
+# (TRDD-GNP3YBVA): its four callers (scripts/ensure-deps.sh and bin/{trddgrep,prrdgrep,specgrep}) all want the native
+# range and pass no arguments. Calling pick_node_abi with no arguments reads like a forgotten argument, and once this
+# file is sourced shellcheck reports it as SC2119. A function that takes no positional parameters states the intent and
+# needs no disable directive. pick_node_abi itself is unchanged.
+pick_node_native() { _pn_run; }

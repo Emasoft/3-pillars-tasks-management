@@ -9,6 +9,7 @@ ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 HERE="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The one Node picker (scripts/find-node.sh, TRDD-WSJZJBMS), shared with the launchers and scripts/uninstall-rules.sh.
 # Sourced from beside this launcher, not from ROOT, so a CLAUDE_PLUGIN_ROOT without it still reaches say() below.
+# shellcheck source-path=SCRIPTDIR
 # shellcheck source=find-node.sh
 . "$HERE/find-node.sh" 2>/dev/null || pick_node() { return 1; }
 
