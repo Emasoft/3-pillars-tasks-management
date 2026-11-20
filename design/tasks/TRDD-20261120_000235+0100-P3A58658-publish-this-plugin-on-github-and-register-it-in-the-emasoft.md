@@ -4,7 +4,7 @@ title: Publish this plugin on GitHub and register it in the emasoft-plugins mark
 column: dev
 status: tasked
 created: 2026-11-20T00:02:35+0100
-updated: 2026-11-20T00:45:56+0100
+updated: 2026-11-20T03:09:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -46,3 +46,4 @@ The CPV agent (claude-plugins-validation:cpv-agent) sets up the canonical publis
 ## USER decisions
 
 2026-11-20, USER answer to D1 (digit-first plugin and command names refused by CPV), verbatim: "Fix CPV first (Recommended)" — the option read: the CPV agent fixes the rule in Emasoft/claude-plugins-validation (allow a leading digit, as Claude Code does), releases CPV, then publishes this plugin under its current name; it also settles the userConfig multiple false positive (D2). D3 (dist next to src), D4 (full history or fresh root commit) and D6 (MARKETPLACE_PAT) were asked in the same prompt and got no answer; nothing is pushed until D4 is answered.
+2026-11-20 main agent: CPV 5.23.2 is released (CI 44655459643 and Release 44655459755 green on c69cf636, checked by the main session). Its re-run on this plugin: CRITICAL=1 MAJOR=8; the main session read the 9 lines in reports_dev/cpv-agent/gate12-scratch/r-after-release.txt and none is a name or userConfig rule. Cards: TRDD-VA8SPL2P (four skillaudit findings), TRDD-P2NBEZXD (install-rules.sh exec bit), TRDD-Q6SYYE86 (three example absolute paths). RC-BUILD-OUTPUT-SHIPS-SOURCE for dist/card-graph.mjs belongs to D3. D3, D4 and D6 still have no answer.
