@@ -1,10 +1,10 @@
 ---
 trdd-id: P2NBEZXD
 title: scripts install-rules.sh is tracked without the executable bit
-column: backburner
+column: testing
 status: tasked
 created: 2026-11-20T03:08:22+0100
-updated: 2026-11-20T03:08:22+0100
+updated: 2026-11-20T04:18:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-20T03:08:22+0100
+implementation-commits: [b5c6abc]
 ---
 
 # scripts install-rules.sh is tracked without the executable bit
@@ -31,3 +32,9 @@ Set the executable bit in git (git update-index --chmod=+x) if the script is mea
 ## Approval log
 
 - 2026-11-20T03:08:22+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T04:18:23+0100 — column → dev by main-agent@3-pillars-tasks-management. fix committed b5c6abc.
+- 2026-11-20T04:18:24+0100 — column → testing by main-agent@3-pillars-tasks-management. waits for one full CPV --strict run.
+
+## Notes
+
+- 2026-11-20 ~04:20, main agent: b5c6abc sets 100755 (git ls-files -s: 100755 3ff1051). Every caller runs it through bash (hooks/hooks.json:11; tests/installer.test.mjs:357 spawnSync bash), so the bit is for consistency with the other run-as-program scripts. The box waits for one full CPV --strict run, planned after TRDD-VA8SPL2P.
