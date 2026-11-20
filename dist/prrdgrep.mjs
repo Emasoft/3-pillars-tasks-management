@@ -5852,7 +5852,8 @@ async function runPillarCli(kind, argv) {
       throw new UsageError(`--limit takes a non-negative integer (0 = no limit), not ${JSON.stringify(limitVal)}`);
     }
     const jsonLimit = limitVal === void 0 ? 0 : limit;
-    const { edits: rawEdits, rest: withUser } = parseEditFlags(rest);
+    const { edits: rawEdits, rest: afterEdits } = parseEditFlags(rest);
+    const [pathVal, withUser] = takeFlag(afterEdits, "--path");
     const userSwitch = takeSwitch(withUser, "--user");
     const userAuthority = userSwitch[0];
     const noBumpSwitch = takeSwitch(userSwitch[1], "--no-bump");
@@ -5891,6 +5892,7 @@ async function runPillarCli(kind, argv) {
       if (porcelain) throw new UsageError("--json and --porcelain are two output formats of list and show: give one");
       if (cmd !== "list" && cmd !== "show") throw new UsageError(`--json applies only to \`list\` and \`show\` (got it on \`${cmd}\`)`);
     }
+    if (pathVal !== void 0 && cmd !== "edit") throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd}\`)`);
     const arg = positional[1];
     const FIXED_ARITY = /* @__PURE__ */ new Map([["show", 1], ["edit", 1], ["set", 3], ["promote", 1], ["demote", 1], ["list", 0], ["lint", 0], ["validate", 0], ["env", 0], ["init", 0]]);
     const arity = FIXED_ARITY.get(cmd);
@@ -5979,7 +5981,7 @@ async function runPillarCli(kind, argv) {
     assertCorpusRoot(root, kind);
     switch (cmd) {
       case "edit":
-        return await runPillarEdit(kind, root, arg, rawEdits, C, tool, { userAuthority });
+        return await runPillarEdit(kind, root, arg, rawEdits, C, tool, { userAuthority, path: pathVal });
       // TRDD-BL0W6LGY — the post-write half of the guard: the same predicate set
       // (lib/pillar/edit-guard), run over the corpus at rest. `validate` is an
       // alias so the three pillar tools share a verb name with trddgrep.
@@ -6212,7 +6214,12 @@ async function runPillarCli(kind, argv) {
   }
 }
 async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
-  if (!id) throw new UsageError(`edit needs an id \u2014 \`${tool} edit <id> --expect X --replace Y\``);
+  if (!id && opts.path === void 0) {
+    throw new UsageError(`edit needs an id or --path \u2014 \`${tool} edit <id> --expect X --replace Y\`, or \`${tool} edit --path <document> --at-line N --expect X --replace Y\``);
+  }
+  if (id && opts.path !== void 0) {
+    throw new UsageError("edit takes an id or --path, not both \u2014 an id names a record, --path names a document");
+  }
   if (rawEdits.length === 0) {
     throw new UsageError(`edit needs at least one --expect/--replace pair (see \`${tool} help\`)`);
   }
@@ -6230,19 +6237,20 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
       }
     });
   }
-  const rec = findRecord(root, kind, id);
-  if (!rec) {
+  const rec = opts.path === void 0 ? findRecord(root, kind, id) : null;
+  if (opts.path === void 0 && !rec) {
     console.error(`${tool}: no ${kind.label} record ${JSON.stringify(id)} under ${root}`);
     return process.exit(1);
   }
-  if (isFenceRefusal(rec.parseError)) {
+  if (rec && isFenceRefusal(rec.parseError)) {
     console.error(`${tool}: ${rec.parseError}`);
     return process.exit(2);
   }
+  const filePath = rec ? rec.filePath : documentAtPath(root, kind, opts.path);
   const edits = rawEdits.map((e, i) => {
-    const line = e.line ?? rec.line ?? void 0;
+    const line = e.line ?? rec?.line ?? void 0;
     if (line === void 0) {
-      throw new UsageError(`edit #${i + 1} needs --at-line (a ${kind.label} record spans the whole document)`);
+      throw new UsageError(rec ? `edit #${i + 1} needs --at-line (a ${kind.label} record spans the whole document)` : `edit #${i + 1} needs --at-line (--path names a whole document, which has no record line to default to)`);
     }
     if (e.expect === void 0 && !e.expectBlank) {
       throw new UsageError(
@@ -6270,9 +6278,9 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
     }
     return { line, expect: e.expect, replace: e.replace };
   });
-  const result = await replaceAtLines(rec.filePath, edits, {
-    lockKey: documentLockKeyFor(root, kind, rec),
-    deriveEdits: kind.name === "prrd" ? prrdRecordEdits(kind, rec.filePath, opts.iso) : opts.deriveEdits,
+  const result = await replaceAtLines(filePath, edits, {
+    lockKey: documentLockKeyFor(root, kind, { id: rec?.id ?? "", filePath }),
+    deriveEdits: kind.name === "prrd" ? prrdRecordEdits(kind, filePath, opts.iso) : opts.deriveEdits,
     // TRDD-2R34M8FA — the grammar gate, judged inside the lock on the exact bytes
     // that would land (rule-id grammar, tier-wide number uniqueness, forward-only
     // versions, stable clause ids, status: legality). A refusal exits 2 as
@@ -6280,8 +6288,8 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
     // edit itself is illegal and will refuse identically on every retry.
     // TRDD-7UVVT1Q8 S2: the fence gate runs inside the lock too, so a file swapped to ---js after the check above, or
     // an edit that would itself turn line 1 into a language fence, is BLOCKED with the bytes unchanged.
-    preWriteCheck: fenceGated(rec.filePath, pillarPreWriteCheck(kind, {
-      filePath: rec.filePath,
+    preWriteCheck: fenceGated(filePath, pillarPreWriteCheck(kind, {
+      filePath,
       corpusRecords: [...walkRecords(root, kind)],
       // --user reaches the golden check (TRDD-QC1CPVQ5): edit used to modify a GOLDEN rule unasked.
       userAuthority: opts.userAuthority === true
@@ -6378,6 +6386,22 @@ function fenceGated(filePath, check) {
     }
     check(ctx);
   };
+}
+function documentAtPath(root, kind, given) {
+  const abs = path8.resolve(given);
+  if (!fs6.existsSync(abs)) throw new UsageError(`--path ${given} does not exist`);
+  const real = fs6.realpathSync(abs);
+  for (const doc of walkDocuments(root, kind)) {
+    let docReal;
+    try {
+      docReal = fs6.realpathSync(doc.filePath);
+    } catch (err) {
+      if (err.code === "ENOENT") continue;
+      throw err;
+    }
+    if (docReal === real) return doc.filePath;
+  }
+  throw new UsageError(`--path ${given} is not a ${kind.label} document under ${root}`);
 }
 function readNumberRecordOrBlock(lines) {
   try {
@@ -6618,6 +6642,9 @@ ${C.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
       line, leaving the document shorter rather than leaving an empty line behind.
       It takes no value, follows THAT edit's --at-line, and needs --allow-empty-replace
       on the same edit.
+  ${C.c(`${t} edit --path <document> --at-line N --expect X --replace Y`)}
+      The same write on a document with no indexed record (bold spec clauses, PRRD prose). --path names
+      the document, relative to the cwd or absolute, which this corpus must list; --at-line is required.
 ${kind.name === "prrd" ? `
   ${C.c(`${t} init [--scope project|local|user] [--upgrade]`)}
       CREATE an empty PRRD where none exists \u2014 run it FIRST in a project with no

@@ -479,7 +479,10 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // WHY 0 (no cap) when --limit was not typed, in JSON mode only: see `printRulesJson`.
     const jsonLimit = limitVal === undefined ? 0 : limit
 
-    const { edits: rawEdits, rest: withUser } = parseEditFlags(rest)
+    const { edits: rawEdits, rest: afterEdits } = parseEditFlags(rest)
+    // WHY `--path` is taken AFTER the edit-flag parse (TRDD-1GHIKENX): parseEditFlags reads each --at-line, --expect and --replace value by
+    // position, so a value spelled `--path` stays that edit's value and is never taken as the flag.
+    const [pathVal, withUser] = takeFlag(afterEdits, '--path')
     // `--user` is VALUELESS and is stripped before the unknown-option check, so it cannot
     // be folded into a search pattern. It asserts "a human is at the keyboard", which is
     // the only thing that may add a GOLDEN rule — an explicit, offline claim. Read BEFORE the marker
@@ -545,6 +548,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       if (porcelain) throw new UsageError('--json and --porcelain are two output formats of list and show: give one')
       if (cmd !== 'list' && cmd !== 'show') throw new UsageError(`--json applies only to \`list\` and \`show\` (got it on \`${cmd}\`)`)
     }
+    // WHY refused, not ignored (TRDD-1GHIKENX; the CFNN5M55 class of bug above): `--path` names the document an `edit` writes, so on any
+    // other verb it would be dropped with exit 0 and nothing written.
+    if (pathVal !== undefined && cmd !== 'edit') throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd}\`)`)
     const arg = positional[1]
     // A FIXED-COUNT verb refuses an extra positional (TRDD-WADR21A3). Measured at 0fff3dc on a fixture
     // PRRD and spec corpus: `show G1.1 extra` and `show G1.1 G2.1` printed G1.1, `lint extra`,
@@ -703,7 +709,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
 
     switch (cmd) {
       case 'edit':
-        return await runPillarEdit(kind, root, arg, rawEdits, C, tool, { userAuthority })
+        return await runPillarEdit(kind, root, arg, rawEdits, C, tool, { userAuthority, path: pathVal })
 
       // TRDD-BL0W6LGY — the post-write half of the guard: the same predicate set
       // (lib/pillar/edit-guard), run over the corpus at rest. `validate` is an
@@ -1036,9 +1042,15 @@ export async function runPillarEdit(
   // (prrdRecordEdits) whatever the caller passes: the record rides the write of every PRRD edit, so no caller can skip it.
   // `iso` (TRDD-4ITW1FQL pin 2): the clock value `set` already stamped on the rule, so the file-level updated: equals it; absent, the hook reads
   // the clock once per write.
-  opts: { userAuthority?: boolean; deriveEdits?: ReplaceOpts['deriveEdits']; iso?: string } = {},
+  // `path` (TRDD-1GHIKENX): the document `edit --path` names, in place of an id. It takes the same write as an id; only the lookup differs.
+  opts: { userAuthority?: boolean; deriveEdits?: ReplaceOpts['deriveEdits']; iso?: string; path?: string } = {},
 ): Promise<never> {
-  if (!id) throw new UsageError(`edit needs an id — \`${tool} edit <id> --expect X --replace Y\``)
+  if (!id && opts.path === undefined) {
+    throw new UsageError(`edit needs an id or --path — \`${tool} edit <id> --expect X --replace Y\`, or \`${tool} edit --path <document> --at-line N --expect X --replace Y\``)
+  }
+  if (id && opts.path !== undefined) {
+    throw new UsageError('edit takes an id or --path, not both — an id names a record, --path names a document')
+  }
   if (rawEdits.length === 0) {
     throw new UsageError(`edit needs at least one --expect/--replace pair (see \`${tool} help\`)`)
   }
@@ -1069,25 +1081,31 @@ export async function runPillarEdit(
     })
   }
 
-  const rec = findRecord(root, kind, id)
-  if (!rec) {
+  // TRDD-1GHIKENX: the target is a record (an id) or the document `--path` names. Both reach the same write below; only the lookup
+  // differs. A document has no declaration line to default to, so with --path each edit carries its own --at-line (checked where the
+  // edits are built).
+  const rec = opts.path === undefined ? findRecord(root, kind, id as string) : null
+  if (opts.path === undefined && !rec) {
     console.error(`${tool}: no ${kind.label} record ${JSON.stringify(id)} under ${root}`)
     return process.exit(1)
   }
   // TRDD-7UVVT1Q8: never write to a language-fenced file; its record was cut from the raw text. Exit 2 before any read
   // of the edit, so the bytes stay unchanged.
-  if (isFenceRefusal(rec.parseError)) {
+  if (rec && isFenceRefusal(rec.parseError)) {
     console.error(`${tool}: ${rec.parseError}`)
     return process.exit(2)
   }
+  const filePath = rec ? rec.filePath : documentAtPath(root, kind, opts.path as string)
 
   const edits: LineEdit[] = rawEdits.map((e, i) => {
     // An omitted --at-line means "the line this record is declared on". A
     // per-document pillar has no such line, so there it is required rather than
     // defaulted — inventing line 1 would be a confident write to the wrong place.
-    const line = e.line ?? rec.line ?? undefined
+    const line = e.line ?? rec?.line ?? undefined
     if (line === undefined) {
-      throw new UsageError(`edit #${i + 1} needs --at-line (a ${kind.label} record spans the whole document)`)
+      throw new UsageError(rec
+        ? `edit #${i + 1} needs --at-line (a ${kind.label} record spans the whole document)`
+        : `edit #${i + 1} needs --at-line (--path names a whole document, which has no record line to default to)`)
     }
     if (e.expect === undefined && !e.expectBlank) {
       throw new UsageError(
@@ -1132,9 +1150,9 @@ export async function runPillarEdit(
     return { line, expect: e.expect as string, replace: e.replace }
   })
 
-  const result = await replaceAtLines(rec.filePath, edits, {
-    lockKey: documentLockKeyFor(root, kind, rec),
-    deriveEdits: kind.name === 'prrd' ? prrdRecordEdits(kind, rec.filePath, opts.iso) : opts.deriveEdits,
+  const result = await replaceAtLines(filePath, edits, {
+    lockKey: documentLockKeyFor(root, kind, { id: rec?.id ?? '', filePath }),
+    deriveEdits: kind.name === 'prrd' ? prrdRecordEdits(kind, filePath, opts.iso) : opts.deriveEdits,
     // TRDD-2R34M8FA — the grammar gate, judged inside the lock on the exact bytes
     // that would land (rule-id grammar, tier-wide number uniqueness, forward-only
     // versions, stable clause ids, status: legality). A refusal exits 2 as
@@ -1142,8 +1160,8 @@ export async function runPillarEdit(
     // edit itself is illegal and will refuse identically on every retry.
     // TRDD-7UVVT1Q8 S2: the fence gate runs inside the lock too, so a file swapped to ---js after the check above, or
     // an edit that would itself turn line 1 into a language fence, is BLOCKED with the bytes unchanged.
-    preWriteCheck: fenceGated(rec.filePath, pillarPreWriteCheck(kind, {
-      filePath: rec.filePath,
+    preWriteCheck: fenceGated(filePath, pillarPreWriteCheck(kind, {
+      filePath,
       corpusRecords: [...walkRecords(root, kind)],
       // --user reaches the golden check (TRDD-QC1CPVQ5): edit used to modify a GOLDEN rule unasked.
       userAuthority: opts.userAuthority === true,
@@ -1280,6 +1298,34 @@ export function fenceGated(filePath: string, check: PreWriteCheck): PreWriteChec
     }
     check(ctx)
   }
+}
+
+
+/**
+ * The document `--path` names, as the corpus walk lists it (TRDD-1GHIKENX). The path is read relative to the cwd, or as absolute, and
+ * compared by realpath with the walk's own documents, so a symlinked design/ folder (agents share one through symlinks) names the same
+ * file either way. WHY the walk's path is returned and not the given one: the lock key and the pre-write gate are built from the corpus's
+ * own paths. A file the walk does not list (outside the corpus, or a document of the other kind) and a missing file are refused before
+ * anything is written.
+ */
+function documentAtPath(root: string, kind: PillarKind, given: string): string {
+  const abs = path.resolve(given)
+  if (!fs.existsSync(abs)) throw new UsageError(`--path ${given} does not exist`)
+  const real = fs.realpathSync(abs)
+  for (const doc of walkDocuments(root, kind)) {
+    // WHY ENOENT is passed over (TRDD-1GHIKENX): a walked document removed between the walk and this read is no longer in the corpus,
+    // so it cannot be the file named, and a valid edit of the named file must not fail because a sibling vanished. Any other error still
+    // stops the command: it is a failure to read the corpus, not a non-match.
+    let docReal: string
+    try {
+      docReal = fs.realpathSync(doc.filePath)
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue
+      throw err
+    }
+    if (docReal === real) return doc.filePath
+  }
+  throw new UsageError(`--path ${given} is not a ${kind.label} document under ${root}`)
 }
 
 
@@ -1659,6 +1705,9 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
       line, leaving the document shorter rather than leaving an empty line behind.
       It takes no value, follows THAT edit's --at-line, and needs --allow-empty-replace
       on the same edit.
+  ${C.c(`${t} edit --path <document> --at-line N --expect X --replace Y`)}
+      The same write on a document with no indexed record (bold spec clauses, PRRD prose). --path names
+      the document, relative to the cwd or absolute, which this corpus must list; --at-line is required.
 ${kind.name === 'prrd' ? `
   ${C.c(`${t} init [--scope project|local|user] [--upgrade]`)}
       CREATE an empty PRRD where none exists — run it FIRST in a project with no
