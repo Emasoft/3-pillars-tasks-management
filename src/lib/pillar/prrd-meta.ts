@@ -281,7 +281,7 @@ export function parseMetaArg(raw: string): MetaEntry {
 }
 
 /**
- * The block of a NEW rule: the typed entries in the order typed, then `created`, then `updated`, both stamped with the ONE time the
+ * The block of a NEW rule holds the typed entries in the order typed, then `created`, then `updated`, both stamped with the ONE time the
  * caller read (D5). A `created` or `updated` the caller typed is kept where it was typed and is not stamped again.
  *
  * WHY the time is a parameter and not read here: `created` and `updated` of a new rule must be EQUAL, and two clock reads can

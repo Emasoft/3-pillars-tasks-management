@@ -643,7 +643,7 @@ export async function atomicWrite(filePath: string, content: string): Promise<vo
         // and open()'s mode argument is umask-masked. The exact final mode is
         // applied on the owned descriptor AFTER the write, never before: writing
         // through a descriptor clears S_ISUID/S_ISGID, so chmod-then-write would
-        // silently strip a setuid/setgid target (measured: 0o4755 -> 0o755).
+        // silently strip a set-user-ID/set-group-ID target (measured: 0o4755 -> 0o755).
         fd = await open(tmp, 'wx', 0o600)
         created = true
         break
@@ -719,7 +719,7 @@ export function atomicWriteSync(filePath: string, content: string): void {
         // openSync's mode argument is umask-masked. The exact final mode is
         // set on the owned descriptor AFTER the write, never before: writing
         // through a descriptor clears S_ISUID/S_ISGID, so fchmod-then-write
-        // would silently strip a setuid/setgid target (measured: 0o4755 -> 0o755).
+        // would silently strip a set-user-ID/set-group-ID target (measured: 0o4755 -> 0o755).
         fd = fsSync.openSync(tmp, 'wx', 0o600)
         created = true
         break

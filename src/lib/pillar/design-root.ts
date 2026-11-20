@@ -2,7 +2,7 @@
  * Design-root discovery for the pillar CLIs.
  *
  * WHY its own module (TRDD-7KY62GNB Step 1): lib/pillar/kinds.ts has 27 importers, some bundled
- * into .next; putting findDesignRoot there would make all of them inherit child_process (via
+ * into .next; putting findDesignRoot there would make all of them import Node's child-process module (via
  * ./freshness gitRoot). Only the CLIs need it, so only they import this file.
  */
 
