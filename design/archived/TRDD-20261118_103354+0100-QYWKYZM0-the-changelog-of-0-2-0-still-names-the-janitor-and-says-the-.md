@@ -1,10 +1,10 @@
 ---
 trdd-id: QYWKYZM0
 title: The changelog of 0.2.0 still names the janitor and says the install is unconditional
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T10:33:54+0100
-updated: 2026-11-20T00:45:52+0100
+updated: 2026-11-20T01:09:45+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T10:33:54+0100
+implementation-commits: [2a2c6ec]
 ---
 
 # The changelog of 0.2.0 still names the janitor and says the install is unconditional
@@ -29,7 +30,7 @@ Reword both lines.
 
 ## Acceptance
 
-- [ ] The 0.2.0 section names neither the janitor nor ai-maestro, and its install entry states the two conditions.
+- [x] The 0.2.0 section names neither the janitor nor ai-maestro, and its install entry states the two conditions.
 
 ## Approval log
 
@@ -40,7 +41,12 @@ Reword both lines.
 - 2026-11-20T00:40:48+0100 — column → plan by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
 - 2026-11-20T00:40:49+0100 — column → dispatch by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
 - 2026-11-20T00:40:49+0100 — column → dev by main-agent@3-pillars-tasks-management. docs worker docs-qy-26 on main, files CHANGELOG.md and rules/references/trdd-design-tasks-full.md only.
+- 2026-11-20T01:09:45+0100 — COMPLETE by main-agent@3-pillars-tasks-management. acceptance met in 2a2c6ec, checked by the main session against both scripts.
 
 ## Notes
 
 2026-11-20 CORRECTION (main session): the moves through verify_assumptions and plan on 2026-11-20 recorded no assumption check and no plan file; they were bookkeeping before dispatch. Nothing was re-checked: the worker reads scripts/install-rules.mjs whole and quotes each changed line; its report is the first check.
+
+## Result (2026-11-20)
+
+Commit 2a2c6ec. The install entry states both conditions: nothing is written when CLAUDE_PLUGIN_DATA is unset or blank (install-rules.mjs, the trimmed dataRaw check), and no rule is installed when a reference fails (the refFailed gate; shims are written first). The uninstall clause was checked against scripts/uninstall-rules.mjs (marker-only removal, KEPT plus exit 1 on a failed removal). The archive entry no longer names the product or its home folder; AID_AUTH stays as the variable the refusal reads. grep -i 'maestro|janitor' over CHANGELOG.md finds nothing. rules-text 10/0 run alone.
