@@ -24,6 +24,8 @@ implementation-commits: [90a8c9c]
 # a mod assigns the next TRDD to the main agent or a subagent with a default model and effort per column
 
 ## USER order (2026-11-19, 12:12 local, verbatim; typed into a worker's transcript view and recovered from it)
+
+```text
 - 1 mod that enforce the kanban assign of the next TRDDs to the main agent or the subagents (if no external system of identification and approval is present and interfaced, otherwise it will follow first the MANAGER role and CHIEF-OF-STAFF role agents instructions). For the normal case where only subagents are used, assign to each column a default model and effort. I don't remember the full list of columns for the kanban progress of the TRDDs, but assign the default to the columns following approximately this schema:
 
  - ELABORATE REQUIREMENTS of TODOs columns --> you (main claude agent, xhigh effort)
@@ -37,6 +39,7 @@ implementation-commits: [90a8c9c]
  - SECURITY related columns --> you  (main claude agent, max effort)
  - BUILD/PUBLISH/DEPLOY/CI/CHORES related columns --> haiku subagent medium effort
  etc. (i forgot surely some column category, i leave it to you)
+```
 
 ## Task
 Build a mod, shipped by this plugin, that assigns the next workable TRDD to the main agent or to a subagent, using a default model and effort per kanban column. The column list is VALID_COLUMNS in src/lib/trdd-vocabulary.ts (line 184: DEFAULT_STATUSES plus BRACKET_COLUMNS). Map every column to one of the USER's groups above, adding groups for the columns the schema does not cover. Only the mods-expert-developer agent develops it (USER rule of 2026-11-19).

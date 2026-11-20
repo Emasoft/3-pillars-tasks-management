@@ -1,10 +1,10 @@
 ---
 trdd-id: GNP3YBVA
 title: CPV strict run lists 97 MINOR and 27 NIT findings on this plugin which block the publish
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-20T04:27:30+0100
-updated: 2026-11-20T04:27:30+0100
+updated: 2026-11-20T04:50:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,9 +26,27 @@ The CPV 5.23.2 run reports_dev/cpv-agent/gate12-scratch/r-after-release.txt (rem
 ## Task
 Read every MINOR and NIT line of that run whole, group them by rule, and decide each group: fix a real defect, or report a CPV false positive. Confirm the exit rule of --strict from the CPV source first.
 ## Acceptance
-- [ ] The --strict exit rule for MINOR and NIT is confirmed from CPV source, with file and line.
+- [x] The --strict exit rule for MINOR and NIT is confirmed from CPV source, with file and line.
 - [ ] Every MINOR and NIT line is listed by rule with a decision, and a CPV --strict run reports no MINOR or NIT finding that this plugin can fix.
 
 ## Approval log
 
 - 2026-11-20T04:27:30+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T04:40:46+0100 — column → dev by main-agent@3-pillars-tasks-management. box 1 met; fixes dispatched.
+
+## Notes
+
+2026-11-20 main agent, exit rule read in CPV 5.23.2 source: constants cpv_validation_common.py:226-230 (OK 0, CRITICAL 1, MAJOR 2, MINOR 3, NIT 4); exit_code 6415-6428 returns CRITICAL, then MAJOR, then MINOR, with or without --strict; exit_code_strict 6430-6440 adds NIT (4) only when nothing higher is present; validate_plugin.py:9939-9941 picks exit_code_strict under --strict. So a MINOR fails every run, a NIT fails only --strict, WARNING never. Triage: reports_dev/fast-worker/gnp3/20261120_043321+0100-gnp3-triage.md.
+2026-11-20 main-agent worker: N7 (SN2U1GIM), N8 (QOTJU5XU, N1WOZXB3, SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, DLD9SKY0), N9 (WYTB5TM5) and N10 (8JXC8AJL) are fixed, with --no-bump; the verbatim USER quotes of WYTB5TM5 and 8JXC8AJL are fenced as text, bytes unchanged. N5 (final newline of design/specs/kanbangrep/3p-cpy-checklist.md) and N6 (7th cell, line 37 of design/specs/kanbangrep/trddgrep-refusal-formats.md) are NOT fixed: specgrep edit --path refused them ('is not a spec document under' the corpus; 'no spec records under design/specs').
+2026-11-20 main-agent worker, SUPERSEDES the line above on N5 and N6: both were fixed afterwards with fastedit (N5: final newline added to 3p-cpy-checklist.md; N6: trailing empty cell dropped from line 37 of trddgrep-refusal-formats.md), because specgrep lists no records under design/specs. markdownlint with the rules MD004, MD005, MD012, MD027, MD047, MD056 reports 0 errors on the 11 files.
+
+## Design (2026-11-20, main agent)
+
+- M1 REGEX_DOS (scripts/install-rules.mjs:47, src/lib/pillar/kinds.ts:327): analyse each; a super-linear pattern is rewritten, a linear one is reported to CPV.
+- M2 shellcheck SC1091 (6 shell files): shellcheck source directives, no disable.
+- M3 hook script not executable: stale, fixed in b5c6abc.
+- M4 absolute path: the 81 relative-import lines are CPV false positive 4 of TRDD-IYUI457P; the 4 bare-directory lines in prose are reworded.
+- M5 .gitignore lacks .claude/: to decide; the working-tree .gitignore holds uncommitted lines that are not this plugin's to commit.
+- M6 no pre-push hook, M7 no CI workflow: expected from the CPV canonical pipeline of the TRDD-P3A58658 publish; to verify after it.
+- N1-N4 demoted skillaudit NITs on prose: decide per line after reading CPV's documented consent route for demoted findings.
+- N5-N10 markdownlint in design files: fixed 2026-11-20 (format only; verbatim USER quotes in WYTB5TM5 and 8JXC8AJL fenced, their bytes unchanged; N5 and N6 by fastedit because specgrep lists no records under design/specs).

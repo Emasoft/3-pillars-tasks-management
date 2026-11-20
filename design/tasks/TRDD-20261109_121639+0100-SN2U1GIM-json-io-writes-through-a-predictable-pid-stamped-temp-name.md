@@ -37,7 +37,6 @@ WHY this is its own card and not the same fix: the module has a DIFFERENT contra
 
 ## Approval log
 
-
 - 2026-11-09T12:16:39+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 
 ## Notes

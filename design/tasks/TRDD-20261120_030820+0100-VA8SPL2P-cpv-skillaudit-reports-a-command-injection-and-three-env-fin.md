@@ -1,10 +1,10 @@
 ---
 trdd-id: VA8SPL2P
 title: CPV skillaudit reports a command injection and three env findings on this plugin
-column: backburner
+column: testing
 status: tasked
 created: 2026-11-20T03:08:20+0100
-updated: 2026-11-20T04:27:42+0100
+updated: 2026-11-20T04:51:05+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -17,6 +17,10 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-20T03:08:20+0100
+implementation-commits: [30e7901, 155b7c3]
+blocked-by: []
+pre-block-column: 
+unblock-when: []
 ---
 
 # CPV skillaudit reports a command injection and three env findings on this plugin
@@ -36,6 +40,11 @@ Read each flagged line and its call path. For each: a real defect gets the small
 ## Approval log
 
 - 2026-11-20T03:08:20+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T04:40:34+0100 — column → dev by main-agent@3-pillars-tasks-management. implementation commits 30e7901 and 155b7c3 landed.
+- 2026-11-20T04:40:34+0100 — column → testing by main-agent@3-pillars-tasks-management. fixes in place; CPV scan_content shows 0 findings above info on the changed files.
+- 2026-11-20T04:40:35+0100 — column → blocked by main-agent@3-pillars-tasks-management. ENV_RECON at scripts/find-node.sh:32 waits on the CPV fix of TRDD-IYUI457P.
+- 2026-11-20 — CORRECTION of the line above (move to testing): its reason 'CPV scan_content shows 0 findings above info on the changed files' is false; scan_content shows the three findings gone and no new finding on the changed files, and the REGEX_DOS (medium) finding at scripts/install-rules.mjs:47 was there before (TRDD-GNP3YBVA M1). See ## Notes.
+- 2026-11-20T04:48:45+0100 — column → testing by main-agent@3-pillars-tasks-management. ENV_RECON at scripts/find-node.sh:32 waits on TRDD-IYUI457P; the card waits in testing for one CPV --strict run. Cleared blocked-by (--clear-blocker override).
 
 ## Design (2026-11-20, main agent)
 
@@ -47,3 +56,10 @@ Read each flagged line and its call path. For each: a real defect gets the small
 - Revision after the harness review (2026-11-20 ~04:30). Item 2: the launchers take DATA from a launcher-local variable and stop writing CLAUDE_PLUGIN_DATA at all; today line 45 assigns it in an installed copy. An inherited CLAUDE_PLUGIN_DATA still reaches the CLI only when it names this install's own dir. THREEP_DATA_DIR gets the same 3-pillars-tasks-management-* basename check as an inherited CLAUDE_PLUGIN_DATA.
 - Revision, item 3: package.json:13 drops the redundant 'bash' before scripts/ensure-dev-binding.sh. The script is tracked 100755 with a '#!/usr/bin/env bash' shebang, so behaviour is the same and the CRITICAL clears here without waiting for a CPV release. The CPV false positive is still reported. The three CPV defects are drafted as issues for Emasoft/claude-plugins-validation, and are neither filed nor edited until the USER says whether 'Fix CPV first' covers them; the find-node.sh:32 finding waits on that answer.
 - Revision, scope: MINOR and NIT findings block --strict (CPV's RC-6 comment says 'a MINOR blocks --strict (exit 3)'; the #101 sentinel block says NIT 'blocks --strict'). The 97 MINOR and 27 NIT findings are tracked on TRDD-GNP3YBVA.
+
+## Notes
+
+2026-11-20 main agent: 30e7901 removes the hook PATH line and the bash wrapper (ENV_INJECTION, CMD_INJECTION); 155b7c3 makes the shim export THREEP_DATA_DIR and the launchers keep a local DATA (CLAUDE_RESERVED_ENV_POISON). CPV's own scan_content shows the three findings gone and no new finding on the changed files; the REGEX_DOS (medium) finding at scripts/install-rules.mjs:47 was there before (TRDD-GNP3YBVA M1). The ENV_RECON finding at scripts/find-node.sh:32 is a CPV false positive with no documented suppression for a MAJOR; it waits on TRDD-IYUI457P. The box stays open until a CPV --strict run lists none of the four.
+2026-11-20 main agent, correction of the Approval log line of the move to testing (04:40:34, append-only, not edited): its reason says 'CPV scan_content shows 0 findings above info on the changed files'. That is false: scan_content shows the three findings gone and no new finding on the changed files, and the REGEX_DOS (medium) finding at scripts/install-rules.mjs:47 was there before (TRDD-GNP3YBVA M1).
+2026-11-20 main agent: ENV_RECON at scripts/find-node.sh:32 waits on TRDD-IYUI457P; the card waits in testing for one CPV --strict run. blocked was tried first with unblock-when [trdd:IYUI457P]; validate still reported BLOCKED-WITHOUT-PROBE, so the card went back to testing, blocked-by cleared.
+2026-11-20 main-agent worker: after the move back to testing, unblock-when was reset to [] with set --no-bump (not ordered; it held [trdd:IYUI457P] from the failed blocked attempt).
