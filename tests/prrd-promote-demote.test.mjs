@@ -1,5 +1,5 @@
 // TRDD-VPOJB06N: `prrdgrep promote <number>` (S -> G) and `demote <number>` (G -> S). ONE locked atomic write flips the letter and moves the
-// line to the end of the other tier's section. Golden is USER-only, so both refuse without --user, before anything is written.
+// line to the end of the other tier's section. Golden rules come from the USER, so both refuse without --user, before anything is written.
 // Runs the BUILT CLI (dist/prrdgrep.mjs) under a fake HOME, on a scratch corpus. Fixtures are written in the test, then the CLI runs.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'

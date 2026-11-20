@@ -19,7 +19,7 @@ const GOLDEN_H = "## 🥇 GOLDEN — set by the USER (immutable to any agent)"
 const SILVER_H = "## 🥈 SILVER — revisable without USER approval"
 // TRDD-4ITW1FQL: a PRRD write refuses a document without prrd-version and updated:, so the fixture carries both.
 const FIXTURE = `---\nprrd-version: 0.1\nupdated: 2026-11-04T10:00:00+0100\nproject: probe\n---\n\n# Project Requirements & Rules\n\n${GOLDEN_H}\n\n- **G1.1** — golden one\n\n---\n\n${SILVER_H}\n\n- **S2.1** — silver two\n`
-const GUARD = /golden rules are USER-only/
+const GUARD = /golden rules come from the USER/
 const ADD_GUARD = /golden rules come from the USER — re-run with `--user`/
 let T, DD
 

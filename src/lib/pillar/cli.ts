@@ -941,7 +941,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         return await runPillarEdit(kind, root, rec.id, [{ expect: withoutCr(rec.text), replace: withoutCr(newLine) }], C, tool, { userAuthority, iso })
       }
 
-      // ---- PROMOTE and DEMOTE (TRDD-VPOJB06N): move ONE rule to the other tier. Golden is USER-only, so both need --user (checked in runPillarTierFlip).
+      // ---- PROMOTE and DEMOTE (TRDD-VPOJB06N, TRDD-RJS52J9V): move ONE rule to the other tier. Golden rules come from the USER, so both need --user (checked in runPillarTierFlip).
       case 'promote':
         return await runPillarTierFlip(kind, root, 'promote', arg, C, tool, { userAuthority, porcelain })
       case 'demote':
@@ -1173,8 +1173,8 @@ export async function runPillarEdit(
 }
 
 /**
- * `promote <number>` and `demote <number>` (TRDD-VPOJB06N): flip ONE rule's letter and move its line into the other tier section, in ONE
- * locked atomic write. Golden is USER-only, so both verbs refuse without --user before anything is read. The rule is found by number the
+ * `promote <number>` and `demote <number>` (TRDD-VPOJB06N, TRDD-RJS52J9V): flip ONE rule's letter and move its line into the other tier section, in ONE
+ * locked atomic write. Golden rules come from the USER, so both verbs refuse without --user before anything is read. The rule is found by number the
  * way `show` finds a bare one. Only the letter changes: number, version, text and metadata block stay byte-identical.
  * WHY the line moves as well as the letter: a rule must sit in the section its letter names (lint flags the mismatch). The new place is the
  * one `add` gives a new rule of that tier, so the moved rule is the last rule of its new section.
@@ -1198,8 +1198,8 @@ export async function runPillarTierFlip(
   if (kind.name !== 'prrd') return refuse(`${verb} applies only to PRRD rules`)
   if (!opts.userAuthority) {
     return refuse(
-      `${verb} touches a GOLDEN rule, and golden rules are USER-only — re-run with \`--user\` if you ARE the user at the keyboard; ` +
-        'an agent files a proposal instead.',
+      `${verb} touches a GOLDEN rule, and golden rules come from the USER — re-run with \`--user\` if you are the USER, or if the USER asked you to make this change; ` +
+        'otherwise ask the USER.',
     )
   }
   if (!number) throw new UsageError(`${verb} needs a rule number — \`${tool} ${verb} <number>\``)
@@ -1728,9 +1728,10 @@ ${kind.name === 'prrd' ? `
       highest declared number and the highest-rule-number record, so a deleted number is
       never handed out again; version .1, placed at the end of the tier's
       section (before its --- or next ## heading, or at end of file); a missing tier
-      heading is created. GOLDEN is USER-only: add golden needs --user, and so does
-      every edit, promote (S->G) or demote (G->S) that touches a golden rule. To CHANGE
-      a rule, edit it and bump its version (S9.1 -> S9.2); never fold a new rule into it.
+      heading is created. GOLDEN rules come from the USER: add golden needs --user (you
+      are the USER, or the USER asked for this rule), and so does every edit, promote
+      (S->G) or demote (G->S) that touches a golden rule. To CHANGE a rule, edit it and
+      bump its version (S9.1 -> S9.2); never fold a new rule into it.
       --meta <key:value> (repeatable) writes one entry of the metadata block in the same
       write; it splits at the FIRST colon, so a value may hold colons (a date); a key or
       value outside the block grammar, a key given twice and a bad value of a known key
@@ -1763,7 +1764,8 @@ ${kind.name === 'prrd' ? `
   ${C.c(`${t} demote <number> [--user] [--porcelain]`)}
       Move ONE rule to the other tier: promote makes a SILVER rule GOLDEN, demote makes a GOLDEN rule SILVER. The letter
       changes and the line moves to the end of the other tier's section, in one locked write; the number, version, text
-      and metadata block do not change. Golden is USER-only, so both need --user (exit 2 without it, nothing written).
+      and metadata block do not change. Golden rules come from the USER, so both need --user
+      (exit 2 without it, nothing written).
       A bare number names the one rule that carries it. Refused with exit 2 and nothing written: an unknown number, a rule
       already in the target tier, a rule that runs over several lines (only its first line would move).
   ${C.c(`${t} list --json`)}

@@ -172,9 +172,9 @@ export interface PillarGuardOpts {
   /** The whole corpus, for cross-document uniqueness (SPEC clause ids). */
   corpusRecords: readonly PillarRecord[]
   /**
-   * The caller asserted `--user` (a human at the keyboard). PRRD only: a GOLDEN rule is USER-only, so a
+   * The caller asserted `--user` (the USER typed this, or asked for it). PRRD only: golden rules come from the USER, so a
    * write whose before- or after-line declares a G rule (edit, promote S->G, demote G->S, add golden) is
-   * refused without it (TRDD-QC1CPVQ5). Before this, `edit` never looked at the tier — only `add` did.
+   * refused without it (TRDD-QC1CPVQ5, TRDD-RJS52J9V). Before this, `edit` never looked at the tier — only `add` did.
    */
   userAuthority?: boolean
 }
@@ -228,14 +228,14 @@ export function pillarPreWriteCheck(
       const nextId = declIdAt(next)
 
       if (kind.name === 'prrd') {
-        // GOLDEN IS USER-ONLY (TRDD-QC1CPVQ5). Checked on BOTH sides of the line, so a promote (S->G)
+        // golden rules come from the USER (TRDD-QC1CPVQ5, TRDD-RJS52J9V). Checked on BOTH sides of the line, so a promote (S->G)
         // and a demote (G->S) need --user as well as any edit of a golden rule; the letter-only flip
         // itself stays legal (the version-bump clause below compares the text after the id).
         const goldenId = [prevId, nextId].find((id) => id !== null && /^G/.test(id))
         if (goldenId && !opts.userAuthority) {
           violations.push(
-            `line ${lineNo}: rule ${goldenId} is GOLDEN — golden rules are USER-only (edit, promote, demote). ` +
-              'Re-run with --user if you ARE the user at the keyboard; an agent files a proposal instead.',
+            `line ${lineNo}: rule ${goldenId} is GOLDEN — golden rules come from the USER (edit, promote, demote). ` +
+              'Re-run with --user if you are the USER, or if the USER asked you to make this change; otherwise ask the USER.',
           )
         }
         if (nextId) {
