@@ -1,10 +1,10 @@
 ---
 trdd-id: 8ATC3ZGW
 title: init --upgrade keeps a highest-rule-number that is below the highest declared rule number
-column: backburner
+column: dev
 status: tasked
 created: 2026-11-20T06:10:57+0100
-updated: 2026-11-20T06:11:04+0100
+updated: 2026-11-20T06:25:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,9 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-20T06:10:57+0100
+derived: true
+derived-kind: npt
+parent-trdd: YYIJ5MIF
 ---
 
 # init --upgrade keeps a highest-rule-number that is below the highest declared rule number
@@ -32,3 +35,5 @@ Make `init --upgrade` raise a record that is below the highest declared number t
 ## Approval log
 
 - 2026-11-20T06:10:57+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T06:25:03+0100 — column → todo by main-agent@3-pillars-tasks-management. npt of TRDD-YYIJ5MIF; fix next.
+- 2026-11-20T06:25:03+0100 — column → dev by main-agent@3-pillars-tasks-management. implementation dispatched by the main agent.

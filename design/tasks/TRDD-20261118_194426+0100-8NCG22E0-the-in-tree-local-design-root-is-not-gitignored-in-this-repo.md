@@ -4,7 +4,7 @@ title: the in-tree LOCAL design root is not gitignored in this repo
 column: backburner
 status: tasked
 created: 2026-11-18T19:44:26+0100
-updated: 2026-11-18T19:44:26+0100
+updated: 2026-11-20T06:24:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -31,3 +31,7 @@ Add `/.claude/local/` to `.gitignore`, or record why this repo keeps no LOCAL co
 ## Approval log
 
 - 2026-11-18T19:44:26+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+- 2026-11-20 main agent: the Issue line "No LOCAL card exists here yet" is no longer true; a LOCAL card now exists under .claude/local/design/proposals/. Stopgap: the line .claude/local/ was added to .git/info/exclude, which git does not track and which covers this clone only. The .gitignore line waits on the USER answer about the uncommitted .gitignore lines, so the box stays open.

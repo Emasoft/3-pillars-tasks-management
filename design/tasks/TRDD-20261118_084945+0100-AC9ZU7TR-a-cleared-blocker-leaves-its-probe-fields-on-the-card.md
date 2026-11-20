@@ -4,7 +4,7 @@ title: A cleared blocker leaves its probe fields on the card
 column: backburner
 status: tasked
 created: 2026-11-18T08:49:45+0100
-updated: 2026-11-18T08:58:36+0100
+updated: 2026-11-20T06:27:46+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,3 +35,7 @@ Decide whether a move that clears the blocker also removes the probe fields, or 
 
 - 2026-11-18T08:49:45+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T08:58:36+0100 — column → backburner. Back to the entry column of the shipped rule (rules/trdd-design-tasks.md: a new card starts in backburner). The card was minted straight into todo on 2026-11-18 with no design step; open point 7 of TRDD-2EE3BIQY decides the column of an issue card.
+
+## Notes
+
+- 2026-11-20 main agent: the same leftover is on TRDD-F7EU6NKX by another path. Its move to todo at 06:10 cleared blocked-by because its blocker TRDD-1GHIKENX is complete (no --clear-blocker flag), and blocker-probe and blocker-holds-if still name 1GHIKENX. The Acceptance box covers both paths.

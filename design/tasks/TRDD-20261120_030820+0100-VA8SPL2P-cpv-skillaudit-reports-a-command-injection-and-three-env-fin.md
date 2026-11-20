@@ -4,7 +4,7 @@ title: CPV skillaudit reports a command injection and three env findings on this
 column: blocked
 status: tasked
 created: 2026-11-20T03:08:20+0100
-updated: 2026-11-20T06:10:02+0100
+updated: 2026-11-20T06:24:32+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -67,3 +67,4 @@ Read each flagged line and its call path. For each: a real defect gets the small
 2026-11-20 main agent: ENV_RECON at scripts/find-node.sh:32 waits on TRDD-IYUI457P; the card waits in testing for one CPV --strict run. blocked was tried first with unblock-when [trdd:IYUI457P]; validate still reported BLOCKED-WITHOUT-PROBE, so the card went back to testing, blocked-by cleared.
 2026-11-20 main-agent worker: after the move back to testing, unblock-when was reset to [] with set --no-bump (not ordered; it held [trdd:IYUI457P] from the failed blocked attempt).
 2026-11-20 main agent: CPV 5.23.2 --strict on a clone of a9e83db with node_modules (reports/fast-worker/20261120_055701+0100-cpv-strict-0600.md) still reports ENV_RECON at scripts/find-node.sh:33 (TRDD-IYUI457P item 2); the other findings of this card are gone. Blocked on TRDD-IYUI457P. The block rewrote the empty pre-block-column line left by 0fd24f4 to this card's column; a9e83db removes the line when the block clears.
+- 2026-11-20 main agent: no CPV suppression is used. The CPV Gate B text says the gate cannot be passed by muting a rule (reports_dev/fast-worker/cpv-strict-0530/run.txt lines 253-256), and item 3 of Design records that no CPV suppression applies to these two findings.

@@ -1,10 +1,10 @@
 ---
 trdd-id: EKGB37DI
 title: the requirements-drafts mod runs a subagent after each golden rule that writes the silver rules the rule needs
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-20T01:39:25+0100
-updated: 2026-11-20T01:39:48+0100
+updated: 2026-11-20T06:24:46+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,7 +17,11 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-20T01:39:25+0100
-npt: [WYTB5TM5]
+npt: []
+blocked-by: [WYTB5TM5]
+blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-WYTB5TM5-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
+blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|superseded)$
+pre-block-column: todo
 ---
 
 # the requirements-drafts mod runs a subagent after each golden rule that writes the silver rules the rule needs
@@ -39,3 +43,8 @@ After each golden rule the requirements-drafts mod adds, the mod launches a suba
 
 - 2026-11-20T01:39:25+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-20T01:39:48+0100 — column → todo by main-agent@3-pillars-tasks-management. USER order of 2026-11-20 quoted on the card; its build waits on TRDD-WYTB5TM5 (npt).
+- 2026-11-20T06:24:45+0100 — column → blocked by main-agent@3-pillars-tasks-management. waits on the converter TRDD-WYTB5TM5; npt replaced by blocked-by (GRAPH-TWO-PARENTS).
+
+## Notes
+
+- 2026-11-20 main agent: npt [WYTB5TM5] is replaced by blocked-by [WYTB5TM5]. WYTB5TM5 is already the npt child of TRDD-N1WOZXB3 (its parent-trdd), and src/lib/trdd-graph.ts lines 543-548 flag a card claimed by two parents (GRAPH-TWO-PARENTS). This card only waits on the converter.
