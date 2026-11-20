@@ -1,10 +1,10 @@
 ---
 trdd-id: ZOX9GUVB
 title: json-io.ts comments still cite cards, modules and functions of the codebase it was ported from
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-20T02:59:50+0100
-updated: 2026-11-20T04:43:09+0100
+updated: 2026-11-20T05:01:32+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -30,9 +30,10 @@ A reader of this plugin cannot resolve those references, and the delegation clai
 ## Task
 Make every comment in src/lib/json-io.ts state only what holds in this plugin: keep each WHY, drop or mark as ported history every reference to a card, module or function that is not here. Comments only, no code change.
 ## Acceptance
-- [ ] Every TRDD id cited in src/lib/json-io.ts resolves to a card in this repository, or is marked as a card of the codebase the module was ported from; no comment says a function outside this plugin delegates here.
+- [x] Every TRDD id cited in src/lib/json-io.ts resolves to a card in this repository, or is marked as a card of the codebase the module was ported from; no comment says a function outside this plugin delegates here.
 
 ## Approval log
 
 - 2026-11-20T02:59:50+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-20T04:43:09+0100 — column → dev by main-agent@3-pillars-tasks-management. comment fix dispatched to a worker.
+- 2026-11-20T05:01:32+0100 — COMPLETE by main-agent@3-pillars-tasks-management. comments fixed in fbc40d9; esbuild output identical to HEAD; dist carries none of the cited ids.

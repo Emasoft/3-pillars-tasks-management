@@ -4,7 +4,7 @@ title: four CPV false positives block the strict run of this plugin
 column: approval
 status: tasked
 created: 2026-11-20T04:40:18+0100
-updated: 2026-11-20T04:48:39+0100
+updated: 2026-11-20T05:04:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -51,3 +51,4 @@ With the USER's word, file the four issues on Emasoft/claude-plugins-validation 
 2026-11-20 main agent: blocks TRDD-VA8SPL2P and the --strict run of TRDD-P3A58658. The USER was asked on 2026-11-20 whether the CPV agent files the four issues, fixes them and releases CPV; no answer yet.
 2026-11-20 note by the worker that wrote the line above: 'The USER was asked ... no answer yet' is the main agent's statement in its brief; the worker did not check it.
 2026-11-20 main agent: confirmed, the question was put to the USER in the main session's message of ~04:35; no answer yet.
+2026-11-20 main agent: a fifth CPV false positive is on TRDD-FUPWC09X; the open question to the USER covers it too.

@@ -1,0 +1,40 @@
+---
+trdd-id: FUPWC09X
+title: CPV REGEX_DOS reads the braces of a template interpolation as a quantifier
+column: approval
+status: tasked
+created: 2026-11-20T05:04:10+0100
+updated: 2026-11-20T05:04:18+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-20T05:04:10+0100
+---
+
+# CPV REGEX_DOS reads the braces of a template interpolation as a quantifier
+
+## Issue
+
+CPV 5.23.2 reports REGEX_DOS (medium, counted as MINOR, which fails every run) on two `new RegExp(` lines built from template literals: scripts/install-rules.mjs:47 (parseSemver) and src/lib/pillar/kinds.ts:327 (PRRD_META_TAIL_RE). The provably-linear check `_new_regexp_is_provably_linear` (_skillaudit_typescript_context.py:1660, called at :1805) returns False for both, because `_regex_has_catastrophic_shape` reads the braces of the `${id}` and `${PRRD_META_ENTRY}` interpolations as a quantifier: `(?:\\.${id})*` is flagged while `(?:\\.abc)*` is not (reports_dev/fast-worker/gnp3-c/20261120_044906+0100-report-v3.md). parseSemver measured linear on four adversarial shapes up to 100,000 characters. kinds.ts:327 is still flagged after the fix of TRDD-TSDMKH76 (checked 2026-11-20 with CPV scan_content on a scratch copy). This is a fifth false positive beside the four of TRDD-IYUI457P.
+
+## Task
+
+With the USER's word, include it in the CPV issues filed for TRDD-IYUI457P; then re-run CPV --strict on this plugin. Do not rewrite either pattern only to satisfy the heuristic.
+
+## Acceptance
+
+- [ ] The USER has said whether it is filed and fixed with the four of TRDD-IYUI457P.
+- [ ] A CPV release no longer reports REGEX_DOS on scripts/install-rules.mjs:47 and src/lib/pillar/kinds.ts:327.
+
+## Approval log
+
+- 2026-11-20T05:04:10+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-20T05:04:18+0100 — column → approval by main-agent@3-pillars-tasks-management. waits on the USER's answer on the CPV issues, with TRDD-IYUI457P.
