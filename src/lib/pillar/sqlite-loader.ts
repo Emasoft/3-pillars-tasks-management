@@ -25,8 +25,8 @@ const MAX_REASON = 300
  * REDACTION COVERS: POSIX absolute paths at a token start (start of text, or after whitespace, a quote, `(`, `=`
  * or `:` — the `:` catches file: URLs and `C:/` forward-slash paths), and backslash Windows paths (`C:\...`).
  * "22/25" and "and/or" survive because a slash inside a word is not a token start.
- * REDACTION DOES NOT COVER: paths containing spaces (the token stops at the space, so `C:\Users\Jane Doe\x.node`
- * leaks part of the name) and UNC paths.
+ * REDACTION DOES NOT COVER: paths containing spaces (the token stops at the first space and keeps its last segment,
+ * so `C:\Users\<first> <last>\x.node` prints as `…\<first> <last>\x.node` and the folder name leaks) and UNC paths.
  * Only `.message` is redacted: `{ cause }` still carries the UNREDACTED
  * error, so any caller that prints the error object (console.error(err), util.inspect) prints the full path.
  */

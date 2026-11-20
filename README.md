@@ -21,7 +21,7 @@ User scope is recommended: the tools and rules are useful in every project.
 
 ### Requirements
 
-- **Node 22 to 26** (`scripts/find-node.sh` picks one from PATH, Homebrew, `/usr/local`, nvm or fnm; the `engines` range of `package.json` is `>=22.0.0 <27.0.0`). When none of those holds one, each launcher prints `needs Node 22-26 (better-sqlite3 native build range); none found` and exits 2.
+- **Node 22 to 26** (`scripts/find-node.sh` picks one from PATH, Homebrew, `/usr/local/bin/node`, nvm or fnm; the `engines` range of `package.json` is `>=22.0.0 <27.0.0`). When none of those holds one, each launcher prints `needs Node 22-26 (better-sqlite3 native build range); none found` and exits 2.
 - `bash`, and macOS or Linux.
 - **npm**, once: the first SessionStart runs `scripts/ensure-deps.sh`, which installs `better-sqlite3` (a native addon, used for the index) into the plugin data directory, and reinstalls it when the Node ABI changes. When it cannot be installed or does not match the Node in use, `trddgrep` still answers by walking the corpus (`--no-index`); the launcher says so on stderr.
 - When `npm` itself is missing, `scripts/ensure-deps.sh` prints `npm not found; cannot install better-sqlite3` and the session carries on without the index, which is the same fallback. The rules installer has its own, looser requirement: `scripts/install-rules.sh` accepts any Node from 18 up (no native module), and prints `no Node >= 18 found` and exits 0 when it finds none.
