@@ -4,7 +4,7 @@ title: minor findings of the 2026-11-03 scan
 column: dev
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-20T01:13:41+0100
+updated: 2026-11-20T01:41:41+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T21:22:50+0100
-implementation-commits: [f0c1b87, 7fe1b42, d5c78d7, 33b797a, 0763ac1]
+implementation-commits: [f0c1b87, 7fe1b42, d5c78d7, 33b797a, 0763ac1, b52ec0f]
 ---
 
 # minor findings of the 2026-11-03 scan
@@ -41,7 +41,7 @@ Each box: fixed with a test, or closed with a reason.
 - [x] trdd-doctor.ts:466 the 1200-character STATE window runs past the end of a short STATE block into later sections (at 6288664)
 - [x] json-io.ts:307 keepBackup stamps stop at the minute while the comment at :309 says second-precision; with more than 10 backups in a minute pruning can drop a newer one (reachable via updateJson from pillar/registry.ts:86) (at 7c89f1f)
 - [ ] plausible: index-verify.ts:264-279 recordDamageIfNew read-then-append race, and index-db.ts:664-679 recordHeal unlocked read-modify-write with a fixed .tmp name (at 6288664)
-- [ ] plausible: trdd-doctor.ts:1999-2006 fixCorpus can re-create a card moved between its read and its write at :2344 (at 6288664)
+- [x] plausible: trdd-doctor.ts:1999-2006 fixCorpus can re-create a card moved between its read and its write at :2344 (at 6288664)
 - [x] <verb> --help and -h on the strict verbs print that verb usage and exit 0 instead of exit 2, and the KNOWN_FLAGS comments on --help and -h in trddgrep.mjs are corrected (stale after 1015439)
 - [x] trddgrep search under --porcelain prints the prose miss line (with colour codes) and the phrase hint on stdout; a porcelain miss should print nothing (from TRDD-D70AP7A0, review of 1f0eb6f)
 - [x] trddgrep help does not say that a search word beginning with -- is refused; name the regex workaround [-]-no-bump (from TRDD-D70AP7A0, review of 1f0eb6f)
@@ -80,3 +80,4 @@ f0c1b87 (2026-11-04): strict-verb --help/-h print the verb usage and exit 0 befo
 2026-11-20 (main session): boxes 1, 2, 12 and 13 ticked for d5c78d7, box 3 for 33b797a, boxes 5, 14, 15 and 16 for 0763ac1 (tests/ytmzimxm-b.test.mjs, 8/0 alone on the committed tree; check:dist and typecheck exit 0). The first box-18 note above says 'not committed yet'; the patch is now 0763ac1. Open: boxes 4, 6-11, 17, 18 and the later lead boxes. The card stays in dev.
 2026-11-20 (main session, after the harness review of the ticks): the tests that pin the boxes ticked for d5c78d7 and 33b797a are in tests/ytmzimxm-a.test.mjs, whose own box numbers differ from this card: its 'box 1' (line 57, calendar dates) is box 1 here, its 'box 3' (lines 93 and 107, eht rings of three and two cards) is box 12, its 'box 4' (line 123, stem citations) is box 13; box 3 here is pinned by tests/prrd-letter-section.test.mjs:79 (CRLF spec twin). Box 2 (an unused import) has no test; typecheck and the grep of the import (0 hits) are its check. The fail-before count in 0763ac1 (7 fail, 1 control pass) was measured by the worker on an earlier version of tests/ytmzimxm-b.test.mjs; the final 8-test file was not re-measured against the old source.
 2026-11-20 (main session): plan for box 18 (worker YTMZ-C, worktree w-YTMZIMXM-C). The only product caller, trddgrep fix <id> (src/scripts/trddgrep.mjs about line 778, one card), runs fixCorpus inside withTrddLock(designDir, id), the lock the store verbs hold, so a peer move cannot fall between fix's read and its write. The realpath at the write keeps no catch: under the lock a vanished card was removed by a writer that takes no lock. Test: hold the card lock, run fix, the card stays unchanged until the lock is released.
+2026-11-20 main agent: box 18 ticked. b52ec0f runs the fix verb fixCorpus call inside withTrddLock(designDir, target.id), the key the move verbs take; fixCorpus reloads the corpus under the lock, so the read that picks the write path and the write are both locked. The target lookup and the before-lint stay outside and write nothing. tests/ytmzimxm-c.test.mjs fails on the old dist and passes now (main checkout 1/1; ytmzimxm-b 8/8). A writer that takes no lock is still not covered.

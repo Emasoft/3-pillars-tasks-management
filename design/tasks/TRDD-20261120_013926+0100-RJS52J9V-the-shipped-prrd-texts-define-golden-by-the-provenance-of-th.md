@@ -4,7 +4,7 @@ title: the shipped PRRD texts define golden by the provenance of the USER and si
 column: todo
 status: tasked
 created: 2026-11-20T01:39:26+0100
-updated: 2026-11-20T01:39:49+0100
+updated: 2026-11-20T01:41:55+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -37,8 +37,13 @@ Then digest the statement into this project PRRD as golden rules (`prrdgrep add 
 - [ ] The rules text, its full reference, the README and prrdgrep help define golden by the provenance of the USER (three paths) and silver as agent-derived supporting rules and safeguards.
 - [ ] The golden refusal of prrdgrep add says an agent adds a golden rule with --user only when the USER asked for it, and that a rule it derives itself is silver.
 - [ ] The rules of the statement are in this project PRRD as golden rules, none a duplicate of an existing rule, and prrdgrep lint is clean.
+- [ ] rules/prrd-design-rules.md and its full reference say that silver rules are to golden rules what derived TRDDs are to TRDDs (USER, 2026-11-20): a golden rule states what the USER requires, and its silver rules carry what that requirement implies, the way a TRDD states a task and its derived TRDDs carry the prerequisites (npt) and the effects (eht) that task needs.
 
 ## Approval log
 
 - 2026-11-20T01:39:26+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-20T01:39:49+0100 — column → todo by main-agent@3-pillars-tasks-management. USER statement of 2026-11-20 quoted on the card; the texts can change now.
+
+## USER statement (2026-11-20, second message, verbatim)
+
+in a sense, for requirements silver rules are to golden rules what derived TRDDs are to TRDDs for tasks. make sure to clarify this in the rules.
