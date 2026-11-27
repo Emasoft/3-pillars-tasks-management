@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -43,8 +44,13 @@ def default_base(cwd: str | None = None) -> str:
     linked worktree's own folder, where the mod never writes.
     `cwd` is the folder git is asked from and the fallback answer; None means the working directory.
     """
+    # Resolved once and passed absolute: a bare "git" in the argv is bandit B607 (partial executable path).
+    # No git on PATH is an error, never a silent fallback to the working directory.
+    git = shutil.which("git")
+    if git is None:
+        sys.exit("error: git not found on PATH")
     result = subprocess.run(
-        ["git", "worktree", "list", "--porcelain"], capture_output=True, text=True, check=False, cwd=cwd
+        [git, "worktree", "list", "--porcelain"], capture_output=True, text=True, check=False, cwd=cwd
     )
     first = result.stdout.split("\n", 1)[0]
     # Only a line that starts with `worktree ` names a folder: with any other first line, or none, git named no main tree.

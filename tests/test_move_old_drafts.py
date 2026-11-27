@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,17 @@ LIST = SCRIPTS / "drafts.py"
 END = "<!-- requirements-drafts:end -->"
 # Written by hand, not read from the script: the tests state where a moved draft must land.
 DRAFTS_FOLDER = "design/requirements-drafts"
+
+
+def _find_git() -> str:
+    """The absolute path of git, resolved once: a bare "git" in a subprocess argv is bandit B607; no git is an error."""
+    found = shutil.which("git")
+    if found is None:
+        raise RuntimeError("git not found on PATH")
+    return found
+
+
+GIT = _find_git()
 NAME = "20260101_100000+0200-abcdef123456.md"
 
 
@@ -65,7 +77,7 @@ def _rows(stdout: str) -> dict[str, tuple[str, str, str]]:
 def _git(repo: Path, env: dict[str, str], *args: str) -> None:
     # The fake HOME holds no git identity, and `git worktree add` needs a commit to check out.
     identity = ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
-    subprocess.run(["git", *identity, *args], cwd=repo, env=env, check=True, capture_output=True)
+    subprocess.run([GIT, *identity, *args], cwd=repo, env=env, check=True, capture_output=True)
 
 
 def test_plan_mode_writes_nothing(tmp_path: Path) -> None:

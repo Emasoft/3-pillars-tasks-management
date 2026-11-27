@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,17 @@ SCRIPT = Path(__file__).resolve().parent.parent / "skills/mods-requirements-draf
 END = "<!-- requirements-drafts:end -->"
 # Written by hand, not read from the script: the tests that build a project folder state where drafts must be.
 DRAFTS_FOLDER = "design/requirements-drafts"
+
+
+def _find_git() -> str:
+    """The absolute path of git, resolved once: a bare "git" in a subprocess argv is bandit B607; no git is an error."""
+    found = shutil.which("git")
+    if found is None:
+        raise RuntimeError("git not found on PATH")
+    return found
+
+
+GIT = _find_git()
 
 
 def _draft(folder: Path, stamp: str, text: str, project: str = "/proj/a", complete: bool = True) -> Path:
@@ -267,7 +279,7 @@ def test_draft_naming_another_project_root_is_listed(tmp_path: Path) -> None:
     assert "from another clone" in out and "1 of 1" in out
 
 
-def test_outside_git_the_working_directorys_folder_is_read(tmp_path: Path) -> None:
+def test_outside_git_the_working_directory_folder_is_read(tmp_path: Path) -> None:
     """Without git and without --project, the working directory's drafts folder is read, not one above or below it."""
     work = tmp_path / "work"
     _draft(_drafts_of(work), "20260101_100000+0200", "at work")
@@ -287,20 +299,20 @@ def test_in_a_repository_the_root_folder_is_read_also_from_a_subfolder(tmp_path:
     # A decoy: the subfolder has a drafts folder of its own, which a rule that reads the working directory would list.
     _draft(_drafts_of(repo / "sub"), "20260102_100000+0200", "in subfolder")
     env = _project_env(tmp_path / "fakehome", tmp_path.parent)
-    subprocess.run(["git", "init", "-q"], cwd=repo, env=env, check=True)
+    subprocess.run([GIT, "init", "-q"], cwd=repo, env=env, check=True)
     for cwd in (repo, repo / "sub"):
         out = _run_in(cwd, env, "list").stdout
         assert "at root" in out and "in subfolder" not in out, cwd
 
 
-def test_a_repository_at_the_home_folder_reads_the_working_directorys_folder(tmp_path: Path) -> None:
+def test_a_repository_at_the_home_folder_reads_the_working_directory_folder(tmp_path: Path) -> None:
     """A git repository whose root is HOME is no project root: from a subfolder, that subfolder's drafts folder is read."""
     home = tmp_path / "home"
     # A decoy: the drafts folder a rule that takes the repository root would read.
     _draft(_drafts_of(home), "20260101_100000+0200", "at root")
     _draft(_drafts_of(home / "sub"), "20260102_100000+0200", "in subfolder")
     env = _project_env(home, tmp_path.parent)
-    subprocess.run(["git", "init", "-q"], cwd=home, env=env, check=True)
+    subprocess.run([GIT, "init", "-q"], cwd=home, env=env, check=True)
     out = _run_in(home / "sub", env, "list").stdout
     assert "in subfolder" in out and "at root" not in out
 
@@ -313,9 +325,9 @@ def test_linked_worktree_reads_the_main_working_trees_folder(tmp_path: Path) -> 
     env = _project_env(tmp_path / "fakehome", tmp_path.parent)
     # The fake HOME holds no git identity, and `git worktree add` needs a commit to check out.
     identity = ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
-    subprocess.run(["git", "init", "-q"], cwd=repo, env=env, check=True)
-    subprocess.run(["git", *identity, "commit", "-q", "--allow-empty", "-m", "first"], cwd=repo, env=env, check=True)
-    subprocess.run(["git", "worktree", "add", "-q", str(linked)], cwd=repo, env=env, check=True)
+    subprocess.run([GIT, "init", "-q"], cwd=repo, env=env, check=True)
+    subprocess.run([GIT, *identity, "commit", "-q", "--allow-empty", "-m", "first"], cwd=repo, env=env, check=True)
+    subprocess.run([GIT, "worktree", "add", "-q", str(linked)], cwd=repo, env=env, check=True)
     _draft(_drafts_of(repo), "20260101_100000+0200", "in main tree")
     # A decoy: the linked worktree's own drafts folder, which `git rev-parse --show-toplevel` would lead to.
     _draft(_drafts_of(linked), "20260102_100000+0200", "in linked tree")
@@ -337,7 +349,7 @@ def test_home_folder_is_no_project(tmp_path: Path) -> None:
         _run_in(tmp_path, env, "list", "--project", str(home)),
         _run_in(tmp_path, env, "search", "home", "--project", str(link)),
     ]
-    subprocess.run(["git", "init", "-q"], cwd=home, env=env, check=True)
+    subprocess.run([GIT, "init", "-q"], cwd=home, env=env, check=True)
     runs.append(_run_in(home, env, "list"))
     for number, result in enumerate(runs):
         assert result.returncode == 2, number
@@ -374,8 +386,8 @@ def test_mod_copy_matches_logic_ts() -> None:
     ts_keys = re.findall(r"field\('([^']+)'", body)
     end_line = re.search(r"export const END_LINE = '([^']+)'", source)
     assert end_line is not None and end_line.group(1) == END
-    probe = Path(os.environ.get("TMPDIR", "/tmp"))
-    with tempfile.TemporaryDirectory(dir=probe) as folder:
+    # tempfile picks the temp folder (TMPDIR, else the platform default); a literal "/tmp" is bandit B108.
+    with tempfile.TemporaryDirectory() as folder:
         written = _mod_draft(Path(folder), "20261023_101010+0200-aaaaaaaaaaaa", "/p", "m", "row", "terminal", "t")
         py_keys = [ln.split(":", 1)[0] for ln in written.read_text(encoding="utf-8").split("\n")[1:9]]
     assert ts_keys == py_keys and len(ts_keys) == 8
