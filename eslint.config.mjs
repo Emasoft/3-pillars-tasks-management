@@ -15,6 +15,9 @@ export default [
       '.claude/**',
       'design/**',
       '.trashcan/**',
+      // uv's virtual environment (TRDD-P3A58658): the CPV pipeline runs `uv sync --extra dev` here and in CI,
+      // and third-party JavaScript under .venv/ (coverage's HTML report) is not this repo's code.
+      '.venv/**',
     ],
   },
   js.configs.recommended,

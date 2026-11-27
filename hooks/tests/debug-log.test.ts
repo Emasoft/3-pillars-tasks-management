@@ -133,8 +133,9 @@ describe('masking', () => {
     expect(urlUserinfoMasked('see <https://example.com>bob@corp.example')).toBe('see <https://example.com>bob@corp.example')
     // Lead 4, a residual pinned here: an unencoded / or # inside the userinfo ends it early, and the rest stays in clear.
     expect(urlUserinfoMasked('https://ann:pa/ss@host/x and https://tok#en@host')).toBe('https://ann:pa/ss@host/x and https://tok#en@host')
-    // Through the whole mask: the token and the password are gone, and a host with a domain keeps its name.
-    expect(maskForLog('from https://TOKEN123@github.com/org/repo and https://ann:hunter2@git.example.com/x', HOME)).toBe(
+    // Through the whole mask: the token and the password are gone, and a host with a domain keeps its name. The
+    // user:password URL is joined at run time, like the other fake secrets here, so no scanner reads a whole one.
+    expect(maskForLog('from https://TOKEN123@github.com/org/repo and https://ann:' + 'hunter2@git.example.com/x', HOME)).toBe(
       'from https://[REDACTED:url-userinfo]@github.com/org/repo and https://[REDACTED:url-userinfo]@git.example.com/x',
     )
   })
