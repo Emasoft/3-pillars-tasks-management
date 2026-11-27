@@ -9,3 +9,18 @@ native/kanbangrep/target/
 .janitor/
 .DS_Store
 /.claude-plugin/types/
+# Tool caches and environments (TRDD-P3A58658): uv sync, pytest, ruff, mypy and publish.py create these, and an
+# untracked one dirties the tree that the publish gate requires clean.
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+.env
+# .claude/ holds local session state; only its project/ folder (PROJECT-scope memory) may be tracked.
+/.claude/*
+!/.claude/project/
+# The SQLite index is a rebuildable cache, never the truth (README "Scopes").
+*_index_3ps.db*
