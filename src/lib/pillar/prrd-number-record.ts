@@ -10,6 +10,8 @@
  * record throws NumberRecordError instead, and each caller maps it (to GuardedEditError, to a guard violation, or to "kept").
  */
 
+import type { LineEdit } from './edit'
+
 /** The frontmatter key, with its colon, as written in the file. */
 export const HIGHEST_RULE_NUMBER_KEY = 'highest-rule-number:'
 
@@ -50,4 +52,29 @@ export function readNumberRecord(lines: readonly string[]): { index: number; val
     return { index: i, value }
   }
   return null
+}
+
+/**
+ * The highest rule number a PRRD declares, fenced lines included (TRDD-8ATC3ZGW). One helper for the count that `add` numbers past,
+ * `edit` and `init --upgrade` raise the record to, and the coming lint (TRDD-YYIJ5MIF) reports against, so the three cannot disagree on
+ * a fenced line. The declaration grammar is the kind's own (`declarationRe`, `idFromMatch`); a line the grammar does not match counts for nothing.
+ */
+export function highestDeclaredNumber(lines: readonly string[], declarationRe: RegExp, idFromMatch: (m: RegExpExecArray) => string): number {
+  let max = 0
+  for (const l of lines) {
+    const m = declarationRe.exec(l)
+    if (m) max = Math.max(max, Number(idFromMatch(m).slice(1).split('.')[0]))
+  }
+  return max
+}
+
+/**
+ * The one edit that raises the `highest-rule-number:` line to `next`, or none when it already holds that number or more. Shared by `edit`
+ * (prrdRecordEdits, on a removal), `add` (on an insertion) and `init --upgrade` (a record below the highest declared number), so all of them
+ * write the record in the same shape and the pre-write gate sees the same rise. The replace touches only the key and value, so a trailing \r
+ * of a CRLF line stays.
+ */
+export function recordRaiseEdits(lines: readonly string[], record: NonNullable<ReturnType<typeof readNumberRecord>>, next: number): LineEdit[] {
+  if (next <= record.value) return []
+  return [{ line: record.index + 1, expect: lines[record.index].replace(/\r$/, ''), replace: `${HIGHEST_RULE_NUMBER_KEY} ${next}` }]
 }

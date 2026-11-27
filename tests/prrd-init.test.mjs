@@ -621,6 +621,66 @@ test('init --upgrade on a PRRD whose highest-rule-number reads abc exits 2, name
   assert.equal(fs.readFileSync(file, 'utf8'), before)
 })
 
+// TRDD-8ATC3ZGW: a record below the highest declared number is raised by init --upgrade; a record at or above it is kept.
+test('init --upgrade raises a record of 3 to 7, the highest declared number, and changes no rule line', () => {
+  const file = oldPrrd(`${OLD_FRONT}highest-rule-number: 3\n`)
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stdout, /upgraded\s+\S+PRRD\.md/)
+  assert.equal(unbumpOld(fs.readFileSync(file, 'utf8')), `${OLD_FRONT_V1}highest-rule-number: 7\n${OLD_BODY}`)
+  const l = prrd(['--design-dir', path.join(PROJ, 'design'), 'lint'])
+  assert.equal(l.status, 0, out(l))
+})
+
+test('init --upgrade on a record equal to the highest declared number (7) reports kept and leaves the PRRD byte-identical', () => {
+  const file = oldPrrd(`${OLD_FRONT}highest-rule-number: 7\n`)
+  const before = fs.readFileSync(file, 'utf8')
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stdout, /kept\s+\S+PRRD\.md/)
+  assert.doesNotMatch(r.stdout, /upgraded/, out(r))
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+})
+
+test('init --upgrade on a record of 9, above the highest declared number (7), reports kept and leaves the PRRD byte-identical', () => {
+  const file = oldPrrd(`${OLD_FRONT}highest-rule-number: 9\n`)
+  const before = fs.readFileSync(file, 'utf8')
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stdout, /kept\s+\S+PRRD\.md/)
+  assert.doesNotMatch(r.stdout, /upgraded/, out(r))
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+})
+
+test('init --upgrade counts a fenced declaration in the body: a record of 3 is raised to 9, the fenced S9.1', () => {
+  const file = oldPrrd(`${OLD_FRONT}highest-rule-number: 3\n`, `${OLD_BODY}\`\`\`\n- **S9.1** — fenced example\n\`\`\`\n`)
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stdout, /upgraded\s+\S+PRRD\.md/)
+  assert.equal(unbumpOld(fs.readFileSync(file, 'utf8')), `${OLD_FRONT_V1}highest-rule-number: 9\n${OLD_BODY}\`\`\`\n- **S9.1** — fenced example\n\`\`\`\n`)
+})
+
+test('init --upgrade on a CRLF PRRD raises a record of 3 to 7 and every line of the file still ends with CRLF', () => {
+  const crlf = (s) => s.replace(/\n/g, '\r\n')
+  const file = oldPrrd(crlf(`${OLD_FRONT}highest-rule-number: 3\n`), crlf(OLD_BODY))
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stdout, /upgraded\s+\S+PRRD\.md/)
+  const text = fs.readFileSync(file, 'utf8')
+  assert.doesNotMatch(text, /[^\r]\n/, 'a line ends without CR')
+  assert.equal(unbumpOld(text), `${crlf(OLD_FRONT_V1)}highest-rule-number: 7\r\n${crlf(OLD_BODY)}`)
+})
+
+test('init --upgrade with prrd-version missing and a record of 3 adds prrd-version and updated and raises the record to 7 in one write', () => {
+  const file = oldPrrd('---\nproject: "proj"\nhighest-rule-number: 3\n', OLD_BODY)
+  const r = prrd(['init', '--upgrade'])
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stdout, /upgraded\s+\S+PRRD\.md/)
+  assert.match(fs.readFileSync(file, 'utf8'), new RegExp(`^---\\nprrd-version: 1\\.0\\nupdated: ${ISO_RE_SRC}\\nproject: "proj"\\nhighest-rule-number: 7\\n${esc(OLD_BODY)}$`))
+  const l = prrd(['--design-dir', path.join(PROJ, 'design'), 'lint'])
+  assert.equal(l.status, 0, out(l))
+})
+
 // TRDD-4ITW1FQL: `init --upgrade` adds each missing file-level line, prrd-version right after the opening fence and updated right after
 // prrd-version, the version taking the value the scheme gives a 0.1 PRRD for that write (1.0 when a golden rule is declared, else 0.2).
 // Every other write refuses a PRRD without them and names this verb.

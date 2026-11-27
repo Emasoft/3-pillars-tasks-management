@@ -4,7 +4,7 @@ title: init --upgrade keeps a highest-rule-number that is below the highest decl
 column: dev
 status: tasked
 created: 2026-11-20T06:10:57+0100
-updated: 2026-11-20T06:25:03+0100
+updated: 2026-11-20T06:36:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -37,3 +37,9 @@ Make `init --upgrade` raise a record that is below the highest declared number t
 - 2026-11-20T06:10:57+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-20T06:25:03+0100 — column → todo by main-agent@3-pillars-tasks-management. npt of TRDD-YYIJ5MIF; fix next.
 - 2026-11-20T06:25:03+0100 — column → dev by main-agent@3-pillars-tasks-management. implementation dispatched by the main agent.
+
+## Design (2026-11-20, main agent)
+
+2026-11-20 main agent: one helper, highestDeclaredNumber(lines, declarationRe, idFromMatch) in src/lib/pillar/prrd-number-record.ts, replaces the three copies of the highest-declared-number loop (the add planner and prrdRecordEdits in cli.ts, upgradePrrd in prrd-init.ts); recordRaiseEdits moves there too. Why: add, edit, init --upgrade and the lint of TRDD-YYIJ5MIF must agree on fenced lines.
+upgradePrrd decides inside the insertLines plan, on the locked read. A record below the highest declared number is raised to that number: in the same write as the inserted block when prrd-version or updated: is missing, else as a one-line replacement of the record line (removeIndex at the record index). A record equal to or above the highest number is kept. UpToDate (kept, file unchanged) is thrown only when nothing is missing and the record is not below the highest number.
+edit-guard.ts and edit.ts are not changed. Tests are written first and must fail on HEAD for below, fenced, CRLF and combined, and pass for equal and above. If the pre-write guard refuses the one-line replacement, the worker stops and the main session chooses the route.

@@ -37,7 +37,7 @@ import { gitRoot } from './freshness'
 import { defaultUserDesignRoot } from './user-design-root'
 import { parseTrddIdentity } from '../trdd-vocabulary'
 import { insertLines, type LineEdit, type ReplaceOpts } from './edit'
-import { frontmatterClose, HIGHEST_RULE_NUMBER_KEY, readNumberRecord } from './prrd-number-record'
+import { frontmatterClose, highestDeclaredNumber, HIGHEST_RULE_NUMBER_KEY, readNumberRecord, recordRaiseEdits } from './prrd-number-record'
 
 /** The gitignore line that keeps the LOCAL scope out of every commit (ai-maestro#163). */
 export const LOCAL_SCOPE_IGNORE_PATTERN = '.claude/local/'
@@ -336,14 +336,15 @@ export function initPrrdScope(scope: CorpusScope, designDir: string, home: strin
 /** The PRRD opens a frontmatter fence that is never closed, so `highest-rule-number` has no place to live; nothing was changed. */
 export class PrrdNoFrontmatterError extends Error {}
 
-/** Internal: the frontmatter already carries the record, prrd-version and updated:. Thrown before the write, so the file stays byte-identical. */
+/** Internal: the frontmatter already carries a record at or above the highest declared number, prrd-version and updated:. Thrown before the write, so the file stays byte-identical. */
 class UpToDate extends Error {}
 
 /**
- * `prrdgrep init --upgrade` (TRDD-RY9I7EKB): add `highest-rule-number: <N>` to an existing PRRD that lacks it, and (TRDD-4ITW1FQL) a missing
- * `prrd-version:` or `updated:` line; the write stamps both through `stamp` (cli.ts prrdFileStampEdits), like every PRRD write. Returns `upgraded`, or
- * `kept` when all three lines are already there (file untouched). Throws PrrdNoFrontmatterError when line 1 opens a fence that is never closed, and
- * NumberRecordError when the record line is there but its value is not a non-negative integer.
+ * `prrdgrep init --upgrade` (TRDD-RY9I7EKB): add `highest-rule-number: <N>` to an existing PRRD that lacks it, raise a record that is below N
+ * (TRDD-8ATC3ZGW), and (TRDD-4ITW1FQL) add a missing `prrd-version:` or `updated:` line; the write stamps both through `stamp` (cli.ts
+ * prrdFileStampEdits), like every PRRD write. N is the highest rule number the file declares. Returns `upgraded`, or `kept` when the record is
+ * at or above N and the other two lines are already there (file untouched). Throws PrrdNoFrontmatterError when line 1 opens a fence that is
+ * never closed, and NumberRecordError when the record line is there but its value is not a non-negative integer.
  *
  * WHY a PRRD with NO frontmatter gets one (coordinator ruling after increment 1): `edit` refuses to remove a rule from a PRRD that
  * has no record, because the number could then be reused, and its advice is "run init --upgrade". If upgrade also refused a
@@ -352,8 +353,14 @@ class UpToDate extends Error {}
  * An UNCLOSED fence is different: the file already claims frontmatter, and adding fences around it would guess where it ends.
  * WHY everything is decided INSIDE the plan callback: it runs on the lines read under the lock, so a peer `add` cannot
  * move the highest number between the decision and the write. WHY N is the highest number declared ANYWHERE in the
- * file, by the very grammar and loop `add` uses (fenced lines included): the pre-write gate's uniqueness check counts a
- * fenced declaration, so a record lower than one would let `add` mint a number the gate then refuses.
+ * file, counted by highestDeclaredNumber (the one count `add` and `edit` use, fenced lines included): the pre-write gate's uniqueness check
+ * counts a fenced declaration, so a record lower than one would let `add` mint a number the gate then refuses.
+ * WHY a record BELOW N is raised (TRDD-8ATC3ZGW): a record lower than a declared number is a claim the file contradicts, and the lint of
+ * TRDD-YYIJ5MIF (the coming lint) will report it, with this verb as its repair. A record at or above N is kept: a record above N is legal,
+ * because a deleted rule's number stays retired, so the upgrade must not lower it.
+ * WHY one write: when a block is inserted, the record's raise is a derived edit of that same locked write; when
+ * nothing else is missing the record line is replaced in place (removeIndex drops the old line in the same write), so no peer can see the
+ * record between two writes.
  * WHY `opts` comes from the caller: it carries the same lock key and pre-write check `add` passes, which are built from
  * cli.ts helpers; importing them here would make this module and cli.ts import each other.
  * WHY `kept` is a throw: insertLines writes whenever the plan returns lines, and a throw before the write leaves the
@@ -387,11 +394,8 @@ export async function upgradePrrd(
         // which propagates out of the plan (before the write, file byte-identical) and the caller exits 2 with its message, which names the line.
         // Returning `kept` here hid the broken line behind a success status; the project rule is fail fast.
         const record = readNumberRecord(lines)
-        let maxNumber = 0
-        for (const l of lines) {
-          const m = declarationRe.exec(l)
-          if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split('.')[0]))
-        }
+        // TRDD-8ATC3ZGW: the same count `add` and `edit` make, fenced lines included.
+        const maxNumber = highestDeclaredNumber(lines, declarationRe, idFromMatch)
         const recordLine = `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`
         const keyAt = (key: string) => lines.findIndex((l, i) => i > 0 && i < close && l.replace(/\r$/, '').startsWith(key))
         const versionAt = keyAt(PRRD_VERSION_KEY)
@@ -408,6 +412,7 @@ export async function upgradePrrd(
         // WHY the plan adds no \r of its own: insertLines gives inserted lines the document's ending (TRDD-M2PKDYCN), one rule in one place.
         let index: number
         let block: string[]
+        let removeIndex: number | undefined
         if (close < 0) {
           index = 0
           block = ['---', versionSeed, updatedSeed, recordLine, '---']
@@ -420,20 +425,29 @@ export async function upgradePrrd(
         } else if (record === null) {
           index = close
           block = [recordLine]
+        } else if (record.value < maxNumber) {
+          // TRDD-8ATC3ZGW: nothing else is missing, so the record line is replaced in place; removeIndex drops the old line in the same write.
+          index = record.index
+          block = [recordLine]
+          removeIndex = record.index
         } else {
           throw new UpToDate()
         }
+        const removed = removeIndex === undefined ? 0 : 1
         // The upgrade is a PRRD write, so it stamps like every other one (TRDD-4ITW1FQL), with the ONE shared function the caller hands in.
-        // It is run on the document as it will read after the insertion: an edit inside the block rewrites the seed, any other is an edit
-        // of an existing line, renumbered to the lines read here.
-        const view = [...lines.slice(0, index), ...block, ...lines.slice(index)]
+        // It is run on the document as it will read after the write: the block at index, and the replaced line gone. An edit inside the block
+        // rewrites the seed; any other is an edit of an existing line, renumbered from the view back to the lines read here.
+        const view = [...lines.slice(0, index), ...block, ...lines.slice(index + removed)]
         existingStamps = []
         for (const e of stamp(view, block)) {
           const at = e.line - 1
           if (at >= index && at < index + block.length) block[at - index] = block[at - index].replace(e.expect, () => e.replace)
-          else existingStamps.push({ ...e, line: at < index ? e.line : e.line - block.length })
+          else existingStamps.push({ ...e, line: at < index ? e.line : e.line - block.length + removed })
         }
-        return { index, lines: block }
+        // TRDD-8ATC3ZGW: a record below N in a write that inserts other lines is raised by a derived edit, numbered in the lines as read.
+        // When the record is replaced in place (removeIndex) it is already part of the block, so no derived edit is needed.
+        if (record !== null && removeIndex === undefined) existingStamps.push(...recordRaiseEdits(lines, record, maxNumber))
+        return { index, lines: block, removeIndex }
       },
       { ...opts, deriveEdits: () => existingStamps },
     )

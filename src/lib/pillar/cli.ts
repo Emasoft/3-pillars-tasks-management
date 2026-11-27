@@ -50,7 +50,7 @@ import { assertCorpusRoot, findRecord, recordsOf, walkDocuments, walkRecords, ty
 import { isFenceRefusal, refuseLanguageFence } from '../gray-matter-nocache'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
 import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-guard'
-import { frontmatterClose, HIGHEST_RULE_NUMBER_KEY, NumberRecordError, readNumberRecord } from './prrd-number-record'
+import { frontmatterClose, highestDeclaredNumber, HIGHEST_RULE_NUMBER_KEY, NumberRecordError, readNumberRecord, recordRaiseEdits } from './prrd-number-record'
 import { versionLine } from './plugin-version'
 import { makeStdioPipeSafe } from './stdio'
 
@@ -812,12 +812,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
             // number-uniqueness check (prrdNumberLines) and lint (recordsOf) both count a declaration
             // inside a fence. Skipping fences here would mint a number that collides with a fenced
             // example, and the gate would then BLOCK add's own write.
-            let maxNumber = 0
-            for (const l of lines) {
-              const m = declarationRe.exec(l)
-              if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split('.')[0]))
-            }
-            // WHY the record too (TRDD-RY9I7EKB): a rule number is never reused, but a deleted rule leaves no declaration for the loop above to
+            const maxNumber = highestDeclaredNumber(lines, declarationRe, idFromMatch)
+            // WHY the record too (TRDD-RY9I7EKB): a rule number is never reused, but a deleted rule leaves no declaration for the count above to
             // count, so max(declared)+1 handed the highest deleted number out again. `highest-rule-number:` in the frontmatter is the highest number
             // ever declared; it is read on the lines of THIS locked read. A PRRD with no record (zero-byte, prose-only, older) numbers by the body alone.
             const record = readNumberRecordOrBlock(lines)
@@ -1342,16 +1338,6 @@ function readNumberRecordOrBlock(lines: readonly string[]): ReturnType<typeof re
 }
 
 /**
- * The one edit that raises the `highest-rule-number:` line to `next`, or none when it already holds that number or more. Shared by `edit`
- * (prrdRecordEdits, on a removal) and `add` (on an insertion), so both write the record in the same shape and the guard sees the same rise.
- * The replace touches only the key and value, so a trailing \r of a CRLF line stays.
- */
-function recordRaiseEdits(lines: readonly string[], record: NonNullable<ReturnType<typeof readNumberRecord>>, next: number): LineEdit[] {
-  if (next <= record.value) return []
-  return [{ line: record.index + 1, expect: lines[record.index].replace(/\r$/, ''), replace: `${HIGHEST_RULE_NUMBER_KEY} ${next}` }]
-}
-
-/**
  * TRDD-4ITW1FQL — the file-level stamp of EVERY prrdgrep write that changes a byte of PRRD.md (add, edit, set, letter flip, removal,
  * init --upgrade), as derived edits: the frontmatter `updated:` becomes `iso`, the time of the write, and `prrd-version:` rises. If the
  * major is 0 and the file holds at least one golden rule after the write, the version becomes 1.0; otherwise the minor rises by 1 and the
@@ -1484,11 +1470,7 @@ function prrdRecordEdits(kind: PillarKind, filePath: string, fixedIso?: string):
           'run `prrdgrep init --upgrade` first. Nothing was changed.',
       )
     }
-    let bodyMax = 0
-    for (const l of lines) {
-      const m = declarationRe.exec(l)
-      if (m) bodyMax = Math.max(bodyMax, Number(idFromMatch(m).slice(1).split('.')[0]))
-    }
+    const bodyMax = highestDeclaredNumber(lines, declarationRe, idFromMatch)
     return recordRaiseEdits(lines, record, Math.max(record.value, bodyMax))
   }
   return (ctx) => {
@@ -1720,7 +1702,8 @@ ${kind.name === 'prrd' ? `
       (refused when that parent is absent). Prints the project-id it derived from the
       folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
-      --upgrade adds highest-rule-number, prrd-version and updated: to an existing PRRD that lacks them; a record line whose
+      --upgrade adds highest-rule-number, prrd-version and updated: to an existing PRRD that lacks them, and raises a record
+      below the highest declared number to it; a record line whose
       value is not a non-negative integer is refused with exit 2 and the file is untouched.
   ${C.c(`${t} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
       CREATE a new rule — the only way to add one (edit changes ONE existing line and

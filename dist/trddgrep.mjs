@@ -9493,6 +9493,18 @@ function readNumberRecord(lines) {
   }
   return null;
 }
+function highestDeclaredNumber(lines, declarationRe, idFromMatch) {
+  let max = 0;
+  for (const l of lines) {
+    const m = declarationRe.exec(l);
+    if (m) max = Math.max(max, Number(idFromMatch(m).slice(1).split(".")[0]));
+  }
+  return max;
+}
+function recordRaiseEdits(lines, record, next) {
+  if (next <= record.value) return [];
+  return [{ line: record.index + 1, expect: lines[record.index].replace(/\r$/, ""), replace: `${HIGHEST_RULE_NUMBER_KEY} ${next}` }];
+}
 var HIGHEST_RULE_NUMBER_KEY, NumberRecordError, withoutCr;
 var init_prrd_number_record = __esm({
   "src/lib/pillar/prrd-number-record.ts"() {
@@ -9684,11 +9696,7 @@ async function upgradePrrd(prrdPath, opts, stamp) {
           );
         }
         const record = readNumberRecord(lines);
-        let maxNumber = 0;
-        for (const l of lines) {
-          const m = declarationRe.exec(l);
-          if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split(".")[0]));
-        }
+        const maxNumber = highestDeclaredNumber(lines, declarationRe, idFromMatch);
         const recordLine = `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`;
         const keyAt = (key) => lines.findIndex((l, i) => i > 0 && i < close && l.replace(/\r$/, "").startsWith(key));
         const versionAt = keyAt(PRRD_VERSION_KEY);
@@ -9698,6 +9706,7 @@ async function upgradePrrd(prrdPath, opts, stamp) {
         const recordIfMissing = record === null ? [recordLine] : [];
         let index;
         let block;
+        let removeIndex;
         if (close < 0) {
           index = 0;
           block = ["---", versionSeed, updatedSeed, recordLine, "---"];
@@ -9710,17 +9719,23 @@ async function upgradePrrd(prrdPath, opts, stamp) {
         } else if (record === null) {
           index = close;
           block = [recordLine];
+        } else if (record.value < maxNumber) {
+          index = record.index;
+          block = [recordLine];
+          removeIndex = record.index;
         } else {
           throw new UpToDate();
         }
-        const view = [...lines.slice(0, index), ...block, ...lines.slice(index)];
+        const removed = removeIndex === void 0 ? 0 : 1;
+        const view = [...lines.slice(0, index), ...block, ...lines.slice(index + removed)];
         existingStamps = [];
         for (const e of stamp(view, block)) {
           const at2 = e.line - 1;
           if (at2 >= index && at2 < index + block.length) block[at2 - index] = block[at2 - index].replace(e.expect, () => e.replace);
-          else existingStamps.push({ ...e, line: at2 < index ? e.line : e.line - block.length });
+          else existingStamps.push({ ...e, line: at2 < index ? e.line : e.line - block.length + removed });
         }
-        return { index, lines: block };
+        if (record !== null && removeIndex === void 0) existingStamps.push(...recordRaiseEdits(lines, record, maxNumber));
+        return { index, lines: block, removeIndex };
       },
       { ...opts, deriveEdits: () => existingStamps }
     );
@@ -10540,11 +10555,7 @@ async function runPillarCli(kind, argv2) {
           docPath,
           // Planned on the bytes read INSIDE the lock, so the number and the place cannot go stale.
           (lines) => {
-            let maxNumber = 0;
-            for (const l of lines) {
-              const m = declarationRe.exec(l);
-              if (m) maxNumber = Math.max(maxNumber, Number(idFromMatch(m).slice(1).split(".")[0]));
-            }
+            const maxNumber = highestDeclaredNumber(lines, declarationRe, idFromMatch);
             const record = readNumberRecordOrBlock(lines);
             newNumber = Math.max(maxNumber, record?.value ?? 0) + 1;
             newId = `${tier === "golden" ? "G" : "S"}${newNumber}.1`;
@@ -10897,10 +10908,6 @@ function readNumberRecordOrBlock(lines) {
     throw err;
   }
 }
-function recordRaiseEdits(lines, record, next) {
-  if (next <= record.value) return [];
-  return [{ line: record.index + 1, expect: lines[record.index].replace(/\r$/, ""), replace: `${HIGHEST_RULE_NUMBER_KEY} ${next}` }];
-}
 function prrdFileStampEdits(kind, filePath, lines, edits, iso, inserted = []) {
   if (kind.source.mode !== "per-line") throw new Error("PRRD kind is not a per-line pillar");
   const { declarationRe, idFromMatch } = kind.source;
@@ -10981,11 +10988,7 @@ function prrdRecordEdits(kind, filePath, fixedIso) {
         `removing rule ${removedId} from a PRRD without ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} would let its number be reused \u2014 run \`prrdgrep init --upgrade\` first. Nothing was changed.`
       );
     }
-    let bodyMax = 0;
-    for (const l of lines) {
-      const m = declarationRe.exec(l);
-      if (m) bodyMax = Math.max(bodyMax, Number(idFromMatch(m).slice(1).split(".")[0]));
-    }
+    const bodyMax = highestDeclaredNumber(lines, declarationRe, idFromMatch);
     return recordRaiseEdits(lines, record, Math.max(record.value, bodyMax));
   };
   return (ctx) => {
@@ -11144,7 +11147,8 @@ ${kind.name === "prrd" ? `
       (refused when that parent is absent). Prints the project-id it derived from the
       folder name. Never overwrites: what exists is kept
       byte-identical and reported; a re-run exits 0.
-      --upgrade adds highest-rule-number, prrd-version and updated: to an existing PRRD that lacks them; a record line whose
+      --upgrade adds highest-rule-number, prrd-version and updated: to an existing PRRD that lacks them, and raises a record
+      below the highest declared number to it; a record line whose
       value is not a non-negative integer is refused with exit 2 and the file is untouched.
   ${C2.c(`${t} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
       CREATE a new rule \u2014 the only way to add one (edit changes ONE existing line and
