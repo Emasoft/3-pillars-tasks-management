@@ -5,7 +5,9 @@
 set -u
 src="${BASH_SOURCE[0]}"
 while [ -L "$src" ]; do
-  d="$(cd -P "$(dirname "$src")" && pwd)"; src="$(readlink "$src")"; case "$src" in /*) ;; *) src="$d/$src" ;; esac
+	d="$(cd -P "$(dirname "$src")" && pwd)"
+	src="$(readlink "$src")"
+	case "$src" in /*) ;; *) src="$d/$src" ;; esac
 done
 PLUGIN_ROOT="$(cd -P "$(dirname "$src")/.." && pwd)"
 TOOL="$(basename "$src")"
@@ -22,16 +24,17 @@ TOOL="$(basename "$src")"
 # same fallback as ensure-deps.sh.
 derived=""
 case "$PLUGIN_ROOT" in
-  */plugins/cache/*/*/*)
-    # Anchored on the LAST /plugins/cache/ segment: a CLAUDE_CONFIG_DIR may itself sit under a path that contains
-    # /plugins/cache/, and anchoring on the FIRST one would read the wrong marketplace/plugin/version and cut the prefix
-    # too early. The real cache layout is always the tail of the path, so the last segment is the right one.
-    rel="${PLUGIN_ROOT##*/plugins/cache/}"
-    IFS=/ read -r mkt plug ver extra <<< "$rel"
-    if [ -n "$mkt" ] && [ -n "$plug" ] && [ -n "$ver" ] && [ -z "$extra" ]; then
-      id="$(printf '%s' "$plug@$mkt" | tr -c 'A-Za-z0-9_\n-' '-')"
-      derived="${PLUGIN_ROOT%/plugins/cache/*}/plugins/data/$id"
-    fi ;;
+*/plugins/cache/*/*/*)
+	# Anchored on the LAST /plugins/cache/ segment: a CLAUDE_CONFIG_DIR may itself sit under a path that contains
+	# /plugins/cache/, and anchoring on the FIRST one would read the wrong marketplace/plugin/version and cut the prefix
+	# too early. The real cache layout is always the tail of the path, so the last segment is the right one.
+	rel="${PLUGIN_ROOT##*/plugins/cache/}"
+	IFS=/ read -r mkt plug ver extra <<<"$rel"
+	if [ -n "$mkt" ] && [ -n "$plug" ] && [ -n "$ver" ] && [ -z "$extra" ]; then
+		id="$(printf '%s' "$plug@$mkt" | tr -c 'A-Za-z0-9_\n-' '-')"
+		derived="${PLUGIN_ROOT%/plugins/cache/*}/plugins/data/$id"
+	fi
+	;;
 esac
 # DATA is a launcher-local variable: this launcher never WRITES CLAUDE_PLUGIN_DATA (TRDD-VA8SPL2P). The harness sets that
 # variable per plugin, and a launcher that assigned it would overwrite another plugin's value for every process it starts.
@@ -45,33 +48,40 @@ esac
 # An inherited CLAUDE_PLUGIN_DATA with any other name is unset, so the CLI never sees it.
 inherited="${CLAUDE_PLUGIN_DATA:-}"
 if [ -n "$derived" ]; then
-  # WHY nothing is printed about an inherited CLAUDE_PLUGIN_DATA, not even one named 3-pillars-tasks-management-*: a data-dir
-  # name cannot tell this plugin (marketplace "kanban-mkt") from a sibling plugin "3-pillars-tasks-management-kanban", so a
-  # note would be wrong half the time, and stderr of these tools is read by the janitor's detectors (exit-3 partial answers).
-  DATA="$derived"
-  [ "${inherited%/}" = "$derived" ] || unset CLAUDE_PLUGIN_DATA
+	# WHY nothing is printed about an inherited CLAUDE_PLUGIN_DATA, not even one named 3-pillars-tasks-management-*: a data-dir
+	# name cannot tell this plugin (marketplace "kanban-mkt") from a sibling plugin "3-pillars-tasks-management-kanban", so a
+	# note would be wrong half the time, and stderr of these tools is read by the janitor's detectors (exit-3 partial answers).
+	DATA="$derived"
+	[ "${inherited%/}" = "$derived" ] || unset CLAUDE_PLUGIN_DATA
 else
-  # WHY the name ambiguity is acceptable here: in a dev checkout the only inherited value is this plugin's own hook's DATA dir or
-  # another plugin's. A sibling plugin whose name starts with 3-pillars-tasks-management- would match; accepted because a dev
-  # checkout's tools run from this plugin's own hook or are invoked by the developer.
-  DATA=""
-  for cand in "${THREEP_DATA_DIR:-}" "$inherited"; do
-    own="${cand%/}"; own="${own##*/}"
-    case "$own" in 3-pillars-tasks-management-*) DATA="$cand"; break ;; esac
-  done
-  [ -n "$DATA" ] || DATA="$PLUGIN_ROOT/.deps"
-  own="${inherited%/}"; own="${own##*/}"
-  case "$own" in 3-pillars-tasks-management-*) ;; *) unset CLAUDE_PLUGIN_DATA ;; esac
+	# WHY the name ambiguity is acceptable here: in a dev checkout the only inherited value is this plugin's own hook's DATA dir or
+	# another plugin's. A sibling plugin whose name starts with 3-pillars-tasks-management- would match; accepted because a dev
+	# checkout's tools run from this plugin's own hook or are invoked by the developer.
+	DATA=""
+	for cand in "${THREEP_DATA_DIR:-}" "$inherited"; do
+		own="${cand%/}"
+		own="${own##*/}"
+		case "$own" in 3-pillars-tasks-management-*)
+			DATA="$cand"
+			break
+			;;
+		esac
+	done
+	[ -n "$DATA" ] || DATA="$PLUGIN_ROOT/.deps"
+	own="${inherited%/}"
+	own="${own##*/}"
+	case "$own" in 3-pillars-tasks-management-*) ;; *) unset CLAUDE_PLUGIN_DATA ;; esac
 fi
 export NODE_PATH="$DATA/node_modules${NODE_PATH:+:$NODE_PATH}"
 # Picked AFTER DATA is known (TRDD-WSJZJBMS): the .node-abi stamp tells pick_node which Node the module was built for, so
 # a host with several in-range Nodes runs the matching one instead of the first on PATH.
 picked="$(THREEP_NODE_ABI="$(cat "$DATA/.node-abi" 2>/dev/null)" pick_node_native)" || {
-  echo "$TOOL: needs Node $NATIVE_MIN-$NATIVE_MAX (better-sqlite3 native build range); none found. Install one, e.g. 'brew install node@22' or 'nvm install 22'." >&2
-  exit 2
+	echo "$TOOL: needs Node $NATIVE_MIN-$NATIVE_MAX (better-sqlite3 native build range); none found. Install one, e.g. 'brew install node@22' or 'nvm install 22'." >&2
+	exit 2
 }
 # pick_node_native prints "<path><TAB><ABI>": the ABI is from the picker's own probe, so no second spawn of the picked Node.
-NODE="${picked%%$'\t'*}"; have="${picked#*$'\t'}"
+NODE="${picked%%$'\t'*}"
+have="${picked#*$'\t'}"
 # ABI check (TRDD-WSJZJBMS). ensure-deps.sh stamps $DATA/.node-abi with the ABI (process.versions.modules) of the Node
 # that built better-sqlite3; the Node picked here can differ (another PATH in the Bash tool than in the hook, a Node
 # upgraded since the last session start). A binary built for another ABI cannot load, so on a mismatch, or on a binary
@@ -80,12 +90,12 @@ NODE="${picked%%$'\t'*}"; have="${picked#*$'\t'}"
 # better-sqlite3 and refuse --no-index as an unknown option. A lone --version is left alone: trddgrep answers its frozen
 # line only when it is the ONLY argument. No binary in DATA (dev checkout, failed install) = nothing to check; the CLI
 # reports an unloadable module itself.
-if [ "$TOOL" = trddgrep ] && [ -f "$DATA/node_modules/better-sqlite3/build/Release/better_sqlite3.node" ] \
-  && ! { [ $# -eq 1 ] && [ "$1" = --version ]; }; then
-  built="$(cat "$DATA/.node-abi" 2>/dev/null)"
-  if [ -z "$built" ] || [ "$built" != "$have" ]; then
-    echo "trddgrep: better-sqlite3 was built for Node ABI ${built:-unknown (no .node-abi stamp)}, $NODE is ABI ${have:-unknown}; answering from the corpus walk (--no-index) until the next session start reinstalls it" >&2
-    case " $* " in *" --no-index "*) ;; *) set -- "$@" --no-index ;; esac
-  fi
+if [ "$TOOL" = trddgrep ] && [ -f "$DATA/node_modules/better-sqlite3/build/Release/better_sqlite3.node" ] &&
+	! { [ $# -eq 1 ] && [ "$1" = --version ]; }; then
+	built="$(cat "$DATA/.node-abi" 2>/dev/null)"
+	if [ -z "$built" ] || [ "$built" != "$have" ]; then
+		echo "trddgrep: better-sqlite3 was built for Node ABI ${built:-unknown (no .node-abi stamp)}, $NODE is ABI ${have:-unknown}; answering from the corpus walk (--no-index) until the next session start reinstalls it" >&2
+		case " $* " in *" --no-index "*) ;; *) set -- "$@" --no-index ;; esac
+	fi
 fi
 exec "$NODE" "$PLUGIN_ROOT/dist/$TOOL.mjs" "$@"

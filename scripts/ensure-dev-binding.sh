@@ -13,8 +13,12 @@ cd "$ROOT" || exit 1
 check() { "$NODE" -e "new (require(\"better-sqlite3\"))(\":memory:\").close()" >/dev/null 2>&1; }
 check && exit 0
 echo "better-sqlite3 binding missing or built for another Node ABI; building it with $NODE" >&2
-PATH="$(dirname "$NODE"):$PATH"; export PATH
-( cd "$ROOT/node_modules/better-sqlite3" && npm run install ) >&2 || { echo "ensure-dev-binding: npm run install failed in node_modules/better-sqlite3 under $NODE" >&2; exit 1; }
+PATH="$(dirname "$NODE"):$PATH"
+export PATH
+(cd "$ROOT/node_modules/better-sqlite3" && npm run install) >&2 || {
+	echo "ensure-dev-binding: npm run install failed in node_modules/better-sqlite3 under $NODE" >&2
+	exit 1
+}
 check && exit 0
 echo "ensure-dev-binding: better-sqlite3 still fails to load under $NODE after npm run install" >&2
 exit 1

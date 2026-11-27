@@ -14,8 +14,8 @@ HERE="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/find-node.sh" 2>/dev/null || pick_node() { return 1; }
 
 say() { # $1 = message (no double quotes or backslashes in it)
-  printf "{\"systemMessage\":\"%s\",\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"%s\"}}\n" "$1" "$1"
-  exit 0
+	printf "{\"systemMessage\":\"%s\",\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"%s\"}}\n" "$1" "$1"
+	exit 0
 }
 
 # MIN 18, no upper bound: the installer is plain Node, no native module.
