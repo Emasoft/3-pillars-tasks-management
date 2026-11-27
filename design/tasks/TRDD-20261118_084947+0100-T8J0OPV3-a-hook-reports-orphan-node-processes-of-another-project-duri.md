@@ -38,4 +38,4 @@ Take a process snapshot before and after one single-file test run and compare th
 
 ## Notes
 
-2026-11-20 (main session): seen twice more while this session ran single test files on main: PIDs 83528 and 10837, both /opt/homebrew/Cellar/node/26.12.1_1/bin/node with a command under /Volumes/EmaUITEK4TBSSD/Code/Age... (another project). Left alone; not started by this session.
+2026-11-20 (main session): seen twice more while this session ran single test files on main: PIDs 83528 and 10837, both /opt/homebrew/Cellar/node/26.12.1_1/bin/node with a command under another project's folder. Left alone; not started by this session.
