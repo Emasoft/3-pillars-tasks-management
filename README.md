@@ -30,7 +30,7 @@ User scope is recommended: the tools and rules help in every project.
 trddgrep                                  # the board
 trddgrep next                             # what is workable now
 trddgrep show <id>                        # one card
-trddgrep new --title "Fix login" --task-type bugfix   # add --author user if the PRRD has no project-id
+trddgrep new --title "Fix login" --task-type bugfix   # needs a project-id in the PRRD (prrdgrep init sets it), else --author <you>
 trddgrep move <id> dev                    # change a card's column
 prrdgrep add silver "Run lint before commit"
 trddgrep help                             # also: prrdgrep help, specgrep help
@@ -42,9 +42,10 @@ Exit codes: 0 ok, 1 no match or findings, 2 could not run, 3 partial answer. Run
 
 - `switches`: the `/pillars-switches` pane and a tool to turn each mod function on or off.
 - `debug-log`: masks the mods' error lines and, when its switch is on, writes them to a file in the plugin data folder.
-- `requirements-drafts`: saves the messages you send as drafts in `design/requirements-drafts/`. Commands `/requirements-drafts`, `/requirements-drafts-save`, `/requirements-drafts-pick`; skills `mods-requirements-drafts-list` and `mods-requirements-drafts-search`.
-- `handoffs`: saves a handoff file in `design/handoffs/` before each compaction.
-- `permission-mode`: a `set_mode` tool that switches the permission mode, limited to the modes set in `/config`.
+- `requirements-drafts`: saves a message you sent as a draft in `design/requirements-drafts/`, from a button under it, `/requirements-drafts-save`, or a picker opened by `/requirements-drafts-pick`. `/requirements-drafts` turns them on or off.
+- `requirements-drafts` skills: `mods-requirements-drafts-list`, `mods-requirements-drafts-search`.
+- `handoffs`: saves a handoff file in `design/handoffs/` before each compaction of the main session.
+- `permission-mode`: a `set_mode` tool that switches the permission mode, limited to the modes in the plugin option `allowedModes` (default: all but `bypassPermissions`).
 
 `kanban-assign` and `requirements-converter` are in the source tree but are not listed in `hooks/index.ts`.
 
