@@ -470,7 +470,7 @@ grep "^prrd-version:" design/requirements/PRRD.md
 - **Audit trail.** Every mutation lives in `git log design/requirements/`.
   Every proposal lives in `design/requirements/proposals/`. The history
   is complete and reproducible.
-- **Compliance is grepable.** "Does this TRDD comply with rule 27?"
+- **Compliance is greppable.** "Does this TRDD comply with rule 27?"
   → `grep -E '^relevant-rules:.*\\b27\\b' design/tasks/TRDD-foo.md`. One
   command, no API call, no service round-trip.
 

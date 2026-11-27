@@ -241,6 +241,7 @@ export function classifyBlockerRef(raw: unknown): BlockerRefClass {
  * `decision` is its own class rather than a descriptive-token catch-all because the IND
  * base rule (`trdd-design-tasks.md`, § `unblock-when:`) names `decision:` as a specific
  * predicate kind, the only human-only one, and says a malformed predicate MUST fail OPEN.
+ * cspell:ignore decison (deliberate typo: the example is a mistyped predicate kind)
  * A catch-all class would accept a typo'd `decison:owner` as a decision and silently
  * never clear it; naming the kind lets a MALFORMED one be reported.
  */

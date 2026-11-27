@@ -1732,6 +1732,7 @@ switch (cmd) {
     const body = take('--body')
     // STRAY TOKENS ARE A REFUSAL, never a silent drop — the same contract `edit` carries.
     // A mutating verb that ignores a token performs a DIFFERENT write than the one asked
+    // cspell:ignore titel (deliberate typo: the example is a mistyped flag)
     // for and reports success; `--titel "…"` would otherwise mint a card called
     // "untitled" and exit 0.
     if (list.length > 0) {

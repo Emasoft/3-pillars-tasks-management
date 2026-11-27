@@ -678,6 +678,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // carrying a `--` prefix is a typo or a flag from another tool — and the `default:`
     // branch below would otherwise fold it into the SEARCH PATTERN and report exit 1,
     // "no record matches". That is the forbidden collapse, in the direction that lies to a
+    // cspell:ignore limt (deliberate typo: the example is a mistyped flag)
     // caller: measured, `prrdgrep G1.1 --limt 5` answered "no PRRD record matches
     // caller: measured, `prrdgrep G1.1 --limt 5` answered "no PRRD record matches
     // \"G1.1 --limt 5\"" with exit 1, telling a gate that rule G1.1 does not exist because

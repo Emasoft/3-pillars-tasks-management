@@ -506,6 +506,7 @@ STATE block / plan steps.
 
 ## Everything is a TRDD
 
+<!-- cspell:ignore projet (verbatim USER quote below) -->
 USER, 2026-11-18 (verbatim): "in the 3-pillars-tasks-management system TRDDs are the blood cells of the project development. everything is inside a TRDD and a TRDD can be anything. cards are temporary scratch files. TRDDs are the building blocks of a projet, each one moving through the kanban columns as stages of development. don't waste time on cards. this very plugin must instruct with rules the agents to use the TRDDs for everything."
 
 Why: what is not a TRDD is not on the board, so it cannot be pulled, moved through the stages or
