@@ -1,10 +1,10 @@
 ---
 trdd-id: 8ATC3ZGW
 title: init --upgrade keeps a highest-rule-number that is below the highest declared rule number
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-20T06:10:57+0100
-updated: 2026-11-20T06:36:03+0100
+updated: 2026-11-27T08:45:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -20,6 +20,7 @@ approval-datetime: 2026-11-20T06:10:57+0100
 derived: true
 derived-kind: npt
 parent-trdd: YYIJ5MIF
+implementation-commits: [279df66]
 ---
 
 # init --upgrade keeps a highest-rule-number that is below the highest declared rule number
@@ -29,14 +30,16 @@ parent-trdd: YYIJ5MIF
 ## Task
 Make `init --upgrade` raise a record that is below the highest declared number to that number, in the same locked write and with the same stamps as the rest of the upgrade; a record at or above it is kept. Count the highest declared number with ONE exported helper that `add` and upgradePrrd both call (and TRDD-YYIJ5MIF's lint will call), so they cannot disagree on fenced lines. Update the init help text and the upgradePrrd comment. Tests: below (raised), equal (kept), above (kept, legal), a fenced declaration above the record, CRLF.
 ## Acceptance
-- [ ] `init --upgrade` raises a record below the highest declared number to that number and changes no rule line; a record at or above it is kept; a test pins each case.
-- [ ] `add` and upgradePrrd read the highest declared number through one exported helper.
+- [x] `init --upgrade` raises a record below the highest declared number to that number and changes no rule line; a record at or above it is kept; a test pins each case.
+- [x] `add` and upgradePrrd read the highest declared number through one exported helper.
 
 ## Approval log
 
 - 2026-11-20T06:10:57+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-20T06:25:03+0100 — column → todo by main-agent@3-pillars-tasks-management. npt of TRDD-YYIJ5MIF; fix next.
 - 2026-11-20T06:25:03+0100 — column → dev by main-agent@3-pillars-tasks-management. implementation dispatched by the main agent.
+- 2026-11-27 — fix landed in 279df66 (prrd-init 54/54, prrd-add-edit 54/54, check:dist, typecheck, eslint clean); both acceptance boxes ticked; closed by main-agent@3-pillars-tasks-management.
+- 2026-11-27T08:45:34+0100 — COMPLETE by main-agent@3-pillars-tasks-management. fixed in 279df66.
 
 ## Design (2026-11-20, main agent)
 
