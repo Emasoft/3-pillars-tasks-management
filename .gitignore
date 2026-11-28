@@ -1,6 +1,5 @@
 node_modules/
 .deps/
-reports/
 reports_dev/
 *_dev/
 # Why an explicit target/ line when there is no crate yet: the Rust build creates it the first time anyone runs
@@ -19,8 +18,15 @@ __pycache__/
 *.egg-info/
 build/
 .env
-# .claude/ holds local session state; only its project/ folder (PROJECT-scope memory) may be tracked.
-/.claude/*
-!/.claude/project/
+.env.*
+*.pem
+*.p12
+id_rsa*
+id_ed25519*
+id_ecdsa*
+# .claude/ holds local session state. It is ignored whole while nothing under it is tracked: CPV's gitignore check
+# runs `git check-ignore .claude`, which `/.claude/*` does not satisfy. The commit that first adds
+# .claude/project/memory/ switches this to `/.claude/*` plus `!/.claude/project/` (TRDD-GNP3YBVA, 2026-11-28).
+/.claude/
 # The SQLite index is a rebuildable cache, never the truth (README "Scopes").
 *_index_3ps.db*
