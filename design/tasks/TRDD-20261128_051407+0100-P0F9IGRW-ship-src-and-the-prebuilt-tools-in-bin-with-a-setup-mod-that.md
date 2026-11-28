@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: dev
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-11-28T06:01:40+0100
+updated: 2026-11-28T06:34:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -34,6 +34,7 @@ The plugin repo tracks dist/*.mjs, four esbuild bundles regenerated from src/. T
 Asked whether bin/ means an executable script with its bundle or a single-file binary, the USER answered (verbatim): "Either is fine".
 "just ask the mods-expert-developer-agent to create a mod that will compile and setup everything (rules files copied in the .claude/rules/ folder, binaries downloaded into bin, .mjs into scripts, etc., libs in the CLAUDE_PLUGIN_DATA folder, etc.). But, and this is the most important point, if the binary is already provided for the current platform inside the bin folder of the plugin, YOU MUST NOT MAKE THE BUILD PROCEDURE RUN! No need to waste the user time compiling things that are already compiled and provided ready to use as binaries in the bin folder! Why wasting gigabytes of disk space to compile a rust binary when it is already included compiled in the plugin? of course each plugin must be multiplatform, so all binaries must be included for all platforms. But they should be already be there. The mod should only install extra dependencies not included in the tool binary. In no case the mod should waste time downloading libs or compiling things when the binaries are already present in the plugin. But if the user changes the source in src, or wants to recompile the binaries, the mod should allow that. Just add to each plugin a skill to rebuild the binaries for the current platform. Everything must be configured with a nice python script so the compiling will go well on every platform. Also a yaml should be provided in the .github folder to ensure the ci will also be able to build and test those bins on github. but the cov plugin agent should already have done that, since it is part of the canonical cpv publish pipelane. just check if everything is ok. if in doubt, send with sendmessage a message to the cpv plugin claude instance and ask."
 Asked where the prebuilt .mjs bundles ship, the USER chose (verbatim): "bin/lib/<tool>.mjs (Recommended)".
+The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in the shipped plugin). Asked here which applies to this plugin, the USER answered (verbatim): "Ship src/ in the plugin". So src/ ships beside bin/, and the rebuild skill builds from the shipped src/.
 
 ## Plan (superseded 2026-11-28 by Plan v2 below)
 
@@ -66,6 +67,8 @@ Asked where the prebuilt .mjs bundles ship, the USER chose (verbatim): "bin/lib/
 7. For this plugin the USER choice of bin/lib/<tool>.mjs replaces the ".mjs into scripts" wording of the same message (2026-11-28).
 8. Open: the bash launchers in bin/ do not run on plain Windows (no Git Bash or WSL). The Windows launcher form is asked of the CPV session; until it is settled, Windows support is unverified.
 9. Open: the USER wrote "rules files copied in the .claude/rules/ folder"; install-rules.mjs today copies rules/*.md to <config dir>/rules/ (CLAUDE_CONFIG_DIR, else ~/.claude/rules). It also copies rules/references/*.md to <DATA>/rules-reference/ and writes a shim for each executable file in bin/ to <DATA>/bin/ (installShims, read 2026-11-28; bin/lib/ is a folder, so no shim). The setup mod must cover all three. Agent default: keep these destinations; the USER may say a project .claude/rules/ was meant.
+10. The setup mod must also remove stale shims: installShims today deletes a <DATA>/bin shim whose tool left bin/ (unless a newer version wrote it), so no dead shim stays on PATH.
+11. CPV layout run on a synthetic copy (5.28.0 and fix/5290, 2026-11-28): bin/lib bundles, 755 launchers, a setup mod and long lines fire nothing; bundled yaml.load( fires CRITICAL skillaudit DESERIALIZATION (CPV calls it a likely false positive, filed on its side) and new Function(/eval( fire MINOR SHELL_EXEC. For Windows, CPV recommends a #!/usr/bin/env node entry per tool that imports ./lib/<tool>.mjs (no finding), over .cmd shims (one WARNING); the bash launchers alone fail on plain Windows. release-binaries.yml has no add-only CPV command: generate it in a scratch dir only, never on this tree (it re-scaffolds plugin.json and hooks.json).
 
 ## Acceptance v2
 
