@@ -54,6 +54,19 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra dev
 
+      # Node + npm ci (TRDD-P3A58658): CPV runs this plugin's own eslint (eslint.config
+      # imports @eslint/js), so the Validate job needs the locked Node dependencies.
+      # No npm cache, as in this file's other Node setup: a tag-triggered release job
+      # must not restore a cache another run could have written (zizmor cache-poisoning).
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install Node dependencies
+        run: npm ci
+
       - name: Run full plugin validation (remote CPV, --strict)
         # Fetches CPV from GitHub so downstream plugins do not need to vendor
         # scripts/validate_plugin.py. Matches publish.py's local gate and the
