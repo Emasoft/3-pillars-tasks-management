@@ -116,7 +116,8 @@ export interface SearchOpts {
 }
 
 export type TrddResult =
-  | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string } }
+  // `tracked` (TRDD-HTWXJ3HD): true only when the zone move went through `git mv`, so only then is a rename staged; a LOCAL *_localscope.md card is gitignored and moves by plain rename.
+  | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string }; tracked?: boolean }
   | { ok: false; error: string; status: number }
 
 // The default corpus is the SERVER's own repo (process.cwd() is the project root
@@ -724,7 +725,14 @@ function moveZone(
     execFileSync('git', ['mv', from.filePath, toPath], { cwd: projectRoot, stdio: 'pipe' })
     return { toPath, tracked: true }
   } catch {
-    // Untracked file, or not a git repo — plain rename still moves it (no data loss).
+    // Untracked or gitignored file (a LOCAL *_localscope.md card, TRDD-HTWXJ3HD), or not a
+    // git repo — a plain rename still moves it (no data loss).
+    // WHY the existence check (TRDD-HTWXJ3HD): `git mv` refuses an existing destination, but
+    // this fallback catches THAT refusal too, and renameSync would then silently OVERWRITE the
+    // card already there. renameTrddFile has the same guard for the same reason.
+    if (fs.existsSync(toPath)) {
+      throw new Error(`the destination ${path.basename(toPath)} already exists — refusing to overwrite it`)
+    }
     fs.renameSync(from.filePath, toPath)
     return { toPath, tracked: false }
   }
@@ -1230,7 +1238,7 @@ export function promoteTrdd(
     `- ${opts.iso} — APPROVED by ${opts.approver}${reqStr}.${reasonTail(opts.rationale ?? 'promoted proposal → planned')}`,
   )
   if (tracked) stageMovedFile(designDir, newPath)
-  return { ok: true, id: trdd.id, from: 'proposals', to: 'tasks', column: 'planned', filePath: newPath }
+  return { ok: true, id: trdd.id, from: 'proposals', to: 'tasks', column: 'planned', filePath: newPath, tracked }
   })
 }
 
@@ -2115,6 +2123,6 @@ const stillOpen = refs.filter((ref) => {
       : `- ${opts.iso} — ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? 'archived as-is — definitive')}`,
   )
   if (tracked) stageMovedFile(designDir, newPath)
-  return { ok: true, id: trdd.id, from: trdd.zone, to: 'archived', column: finalColumn, filePath: newPath }
+  return { ok: true, id: trdd.id, from: trdd.zone, to: 'archived', column: finalColumn, filePath: newPath, tracked }
   })
 }

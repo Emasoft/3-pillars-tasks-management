@@ -6156,6 +6156,9 @@ function moveZone(designDir2, from, toZone) {
     execFileSync("git", ["mv", from.filePath, toPath], { cwd: projectRoot, stdio: "pipe" });
     return { toPath, tracked: true };
   } catch {
+    if (fs3.existsSync(toPath)) {
+      throw new Error(`the destination ${path5.basename(toPath)} already exists \u2014 refusing to overwrite it`);
+    }
     fs3.renameSync(from.filePath, toPath);
     return { toPath, tracked: false };
   }
@@ -6330,7 +6333,7 @@ function promoteTrdd(designDir2, id, opts) {
       `- ${opts.iso} \u2014 APPROVED by ${opts.approver}${reqStr}.${reasonTail(opts.rationale ?? "promoted proposal \u2192 planned")}`
     );
     if (tracked) stageMovedFile(designDir2, newPath);
-    return { ok: true, id: trdd.id, from: "proposals", to: "tasks", column: "planned", filePath: newPath };
+    return { ok: true, id: trdd.id, from: "proposals", to: "tasks", column: "planned", filePath: newPath, tracked };
   });
 }
 function refuseTrdd(designDir2, id, opts) {
@@ -6717,7 +6720,7 @@ function archiveTrdd(designDir2, id, opts) {
       opts.state ? `- ${opts.iso} \u2014 ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || "none"})`)}${clearNote}` : `- ${opts.iso} \u2014 ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? "archived as-is \u2014 definitive")}`
     );
     if (tracked) stageMovedFile(designDir2, newPath);
-    return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath };
+    return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath, tracked };
   });
 }
 var idFromFilename, NoFrontmatterError, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS;
@@ -12961,7 +12964,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const moved = res.from && res.to && res.from !== res.to;
       console.log(C.g(`${C.b(res.id)} \u2192 column ${res.column}${moved ? `  (design/${res.from}/ \u2192 design/${res.to}/)` : ""}`));
       console.log(C.d(`  ${path19.relative(process2.cwd(), res.filePath)}`));
-      if (moved) console.log(C.y("  the rename is STAGED \u2014 commit it with the content in one commit"));
+      if (moved && res.tracked) console.log(C.y("  the rename is STAGED \u2014 commit it with the content in one commit"));
       process2.exit(0);
     }
     break;

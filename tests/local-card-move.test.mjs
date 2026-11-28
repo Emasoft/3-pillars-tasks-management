@@ -1,0 +1,93 @@
+// TRDD-HTWXJ3HD increment 2: `trddgrep move` of a LOCAL card (name ends in _localscope.md, gitignored, so git does not track it)
+// moves it with a plain rename — inside tasks/ and across a lifecycle zone into archived/ — and the card stays ignored with
+// git status untouched. A tracked project card still moves with `git mv` (a staged rename), and a move never overwrites a card
+// already sitting at the destination. Runs the BUILT CLI (dist/trddgrep.mjs) in a mktemp git repo under a fake HOME.
+import { test, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
+const NODE = picked.stdout.trim()
+const IGNORE_LINE = '**/design/**/*_localscope.md'
+let T, PROJ
+
+const git = (...args) => spawnSync('git', ['-C', PROJ, ...args], { encoding: 'utf8' })
+function cli(args) {
+  const r = spawnSync(NODE, [DIST, ...args], { cwd: PROJ, encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
+  assert.ok(r.status !== null, `trddgrep did not run: ${r.error}`)
+  return r
+}
+const out = (r) => `${r.stdout}${r.stderr}`
+const files = (zone) => (fs.existsSync(path.join(PROJ, 'design', zone)) ? fs.readdirSync(path.join(PROJ, 'design', zone)) : [])
+const idOf = (name) => name.match(/-([A-Z0-9]{8})-/)[1]
+
+beforeEach(() => {
+  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  T = fs.mkdtempSync(path.join(os.tmpdir(), 'local-card-move-'))
+  PROJ = path.join(T, 'proj')
+  fs.mkdirSync(path.join(PROJ, 'design'), { recursive: true })
+  git('init', '-q')
+  git('config', 'user.email', 'probe@example.invalid')
+  git('config', 'user.name', 'probe')
+  fs.writeFileSync(path.join(PROJ, '.gitignore'), `${IGNORE_LINE}\n`)
+  git('add', '.gitignore')
+  assert.equal(git('commit', '-q', '-m', 'init').status, 0)
+})
+// WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw and mask it.
+afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
+
+function mint(local) {
+  const r = cli(['new', '--title', 'move probe', '--task-type', 'docs', '--author', 'user', ...(local ? ['--local'] : [])])
+  assert.equal(r.status, 0, out(r))
+  const [name] = files('tasks')
+  return { name, id: idOf(name) }
+}
+
+test('a LOCAL card moves inside tasks/ and across into archived/ by plain rename: still suffixed, still ignored, git status empty', () => {
+  const { name, id } = mint(true)
+  assert.match(name, /_localscope\.md$/)
+  const inZone = cli(['move', id, 'todo'])
+  assert.equal(inZone.status, 0, out(inZone))
+  assert.deepEqual(files('tasks'), [name])
+  const arch = cli(['move', id, 'cancelled', '--approver', 'user', '--reason', 'probe'])
+  assert.equal(arch.status, 0, out(arch))
+  assert.doesNotMatch(arch.stdout, /STAGED/, 'a plain-rename move of a LOCAL card claims a staged rename')
+  assert.deepEqual(files('tasks'), [])
+  assert.deepEqual(files('archived'), [name])
+  assert.match(files('archived')[0], /_localscope\.md$/)
+  assert.match(fs.readFileSync(path.join(PROJ, 'design', 'archived', name), 'utf8'), /^column: cancelled$/m)
+  assert.equal(git('check-ignore', '-q', `design/archived/${name}`).status, 0, 'the archived card is no longer ignored')
+  assert.equal(git('status', '--porcelain').stdout, '', 'git status lists something after moving a LOCAL card')
+})
+
+test('a tracked project card still moves across a zone with git mv: a staged rename', () => {
+  const { name, id } = mint(false)
+  assert.doesNotMatch(name, /_localscope/)
+  git('add', 'design')
+  assert.equal(git('commit', '-q', '-m', 'card').status, 0)
+  const arch = cli(['move', id, 'cancelled', '--approver', 'user', '--reason', 'probe'])
+  assert.equal(arch.status, 0, out(arch))
+  assert.match(arch.stdout, /the rename is STAGED/, 'a git mv move must say its rename is staged')
+  assert.deepEqual(files('archived'), [name])
+  const status = git('status', '--porcelain').stdout
+  assert.match(status, new RegExp(`^R  design/tasks/${name.replace(/[+.]/g, '\\$&')} -> design/archived/${name.replace(/[+.]/g, '\\$&')}$`, 'm'), status)
+})
+
+test('a move never overwrites a card already at the destination: refused, source untouched', () => {
+  const { name, id } = mint(true)
+  fs.mkdirSync(path.join(PROJ, 'design', 'archived'), { recursive: true })
+  const dest = path.join(PROJ, 'design', 'archived', name)
+  fs.writeFileSync(dest, 'OTHER CARD\n')
+  const src = fs.readFileSync(path.join(PROJ, 'design', 'tasks', name), 'utf8')
+  const r = cli(['move', id, 'cancelled', '--approver', 'user', '--reason', 'probe'])
+  assert.notEqual(r.status, 0, out(r))
+  assert.match(out(r), /already exists — refusing to overwrite/)
+  assert.equal(fs.readFileSync(dest, 'utf8'), 'OTHER CARD\n', 'the card at the destination was overwritten')
+  assert.equal(fs.readFileSync(path.join(PROJ, 'design', 'tasks', name), 'utf8'), src, 'the refused move changed the source card')
+})

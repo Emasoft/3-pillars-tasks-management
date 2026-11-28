@@ -2094,7 +2094,8 @@ switch (cmd) {
     const moved = res.from && res.to && res.from !== res.to
     console.log(C.g(`${C.b(res.id)} → column ${res.column}${moved ? `  (design/${res.from}/ → design/${res.to}/)` : ''}`))
     console.log(C.d(`  ${path.relative(process.cwd(), res.filePath)}`))
-    if (moved) console.log(C.y('  the rename is STAGED — commit it with the content in one commit'))
+    // TRDD-HTWXJ3HD: only a `git mv` stages anything; a LOCAL (gitignored) card moved by plain rename has nothing to commit.
+    if (moved && res.tracked) console.log(C.y('  the rename is STAGED — commit it with the content in one commit'))
     process.exit(0)
   }
   break
