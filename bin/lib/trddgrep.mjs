@@ -8885,7 +8885,7 @@ __export(plugin_version_exports, {
   versionLine: () => versionLine
 });
 function versionLine() {
-  return `${PLUGIN_NAME} ${"0.1.0"}`;
+  return `${PLUGIN_NAME} ${"0.2.0"}`;
 }
 var PLUGIN_NAME;
 var init_plugin_version = __esm({

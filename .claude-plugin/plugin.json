@@ -1,19 +1,34 @@
 {
   "name": "3-pillars-tasks-management",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "TRDD, PRRD and spec tooling (trddgrep, prrdgrep, specgrep) for the 3-pillars task-management design system, shipped as self-contained bundles.",
-  "author": { "name": "Emasoft" },
+  "author": {
+    "name": "Emasoft"
+  },
   "license": "MIT",
   "repository": "https://github.com/Emasoft/3-pillars-tasks-management",
   "homepage": "https://github.com/Emasoft/3-pillars-tasks-management",
-  "keywords": ["trdd", "prrd", "kanban", "task-management", "design-docs", "3-pillars"],
+  "keywords": [
+    "trdd",
+    "prrd",
+    "kanban",
+    "task-management",
+    "design-docs",
+    "3-pillars"
+  ],
   "userConfig": {
     "allowedModes": {
       "type": "string",
       "multiple": true,
       "title": "Modes the agent may enter",
       "description": "Permission modes the set_mode tool may switch to. bypassPermissions is left out unless you add it.",
-      "default": ["default", "acceptEdits", "plan", "auto", "dontAsk"]
+      "default": [
+        "default",
+        "acceptEdits",
+        "plan",
+        "auto",
+        "dontAsk"
+      ]
     }
   }
 }
