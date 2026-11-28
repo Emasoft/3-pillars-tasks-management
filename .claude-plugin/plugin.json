@@ -1,6 +1,6 @@
 {
   "name": "3-pillars-tasks-management",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "TRDD, PRRD and spec tooling (trddgrep, prrdgrep, specgrep) for the 3-pillars task-management design system, shipped as self-contained bundles.",
   "author": {
     "name": "Emasoft"
