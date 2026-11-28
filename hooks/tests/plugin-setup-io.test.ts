@@ -538,7 +538,10 @@ test('a failed npm step stamps nothing and still frees the lock', async ($, on) 
   expect(w.dirs.has(LOCK)).toBe(false)
 })
 
-test('a lock another session holds is waited for 60 s, then this session gives up and leaves it', async ($, on) => {
+// WHY the row names the interactive session (TRDD-NE28T28O): fire() starts one, whose setup runs from a timer after the
+// start returns, and there a live 60 s wait ran to its end (run I1). A session that is not interactive waits inside its
+// start hook, whose 10 s budget counts the sleeps between the polls: the row after this one checks its cap.
+test('an interactive session waits 60 s for a lock another session holds, then gives up and leaves it', async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.dirs.set(LOCK, NOW - 5_000)
@@ -550,6 +553,29 @@ test('a lock another session holds is waited for 60 s, then this session gives u
     `${PLUGIN} setup: another install holds ${LOCK} for over 60 s; the extra dependencies were not installed this session`,
   ]))
   expect(argvs(w).filter((a) => a[2] === 'TAKE').length).toBe(61)
+  expect(argvs(w).some((a) => a[2] === 'RUN' || a[2] === 'FREE')).toBe(false)
+  expect(w.dirs.get(LOCK)).toBe(NOW - 5_000)
+})
+
+// WHY (TRDD-NE28T28O): with the whole 60 s wait inside the start hook, Claude Code skipped the hook at about 12 s and no
+// line was said (run P0). The kit lets a held mock-clock wait go only after ten seconds of real time (mock.clock of
+// claude-code/testing), so the budget is never met here: the row checks the cap itself, five polls of 1 s and six takes,
+// and the line that names the shorter wait.
+test('a session that is not interactive waits 5 s at most for a lock another session holds, inside its start, then gives up and leaves it', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  w.dirs.set(LOCK, NOW - 5_000)
+  // Not awaited at once: the start awaits the setup, which sleeps on the mock clock until untilDone moves it.
+  const started = $.session.start({ surface: 'terminal', isInteractive: false, cwd: '/work' })
+  await untilDone(w, 0)
+  await started
+  expect(w.logs).toEqual(seen(w, [
+    'build: none',
+    'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
+    'deps: busy',
+    `${PLUGIN} setup: another install holds ${LOCK} for over 5 s, the longest a session that is not interactive waits for it; the extra dependencies were not installed this session`,
+  ]))
+  expect(argvs(w).filter((a) => a[2] === 'TAKE').length).toBe(6)
   expect(argvs(w).some((a) => a[2] === 'RUN' || a[2] === 'FREE')).toBe(false)
   expect(w.dirs.get(LOCK)).toBe(NOW - 5_000)
 })

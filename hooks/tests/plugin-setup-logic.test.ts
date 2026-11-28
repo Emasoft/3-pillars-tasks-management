@@ -32,6 +32,7 @@ import {
   isNoStart,
   lockGiveUpLine,
   lockLostLine,
+  lockWaitMs,
   lookLine,
   manifestDepNames,
   manifestStamp,
@@ -394,10 +395,21 @@ describe('the install lock and the end of an install', () => {
     )
     expect(depsLostText('/h/d/.install.lock')).toBe('the install lock /h/d/.install.lock no longer holds the token of this session')
   })
-  test('the line of a session that gave up waiting', () => {
-    expect(lockGiveUpLine(CONFIG, '/h/d/.install.lock')).toBe(
+  test('the line of a session that gave up waiting: the whole wait, and the shorter wait of a session that is not interactive', () => {
+    expect(lockGiveUpLine(CONFIG, '/h/d/.install.lock', 60000)).toBe(
       '3-pillars-tasks-management setup: another install holds /h/d/.install.lock for over 60 s; the extra dependencies were not installed this session',
     )
+    expect(lockGiveUpLine(CONFIG, '/h/d/.install.lock', 5000)).toBe(
+      '3-pillars-tasks-management setup: another install holds /h/d/.install.lock for over 5 s, the longest a session that is not interactive waits for it; the extra dependencies were not installed this session',
+    )
+  })
+  // WHY (TRDD-NE28T28O): a session that is not interactive waits inside its session.start hook, whose 10 s budget counts
+  // the sleeps between the polls, so its wait is held to 5 s; an interactive one waits from a timer, where no budget cut 60 s.
+  test('lockWaitMs: the whole deps.lock.waitMs when interactive, at most 5 s when not, and a shorter wait as it is', () => {
+    expect(lockWaitMs(60000, true)).toBe(60000)
+    expect(lockWaitMs(60000, false)).toBe(5000)
+    expect(lockWaitMs(5000, false)).toBe(5000)
+    expect(lockWaitMs(3000, false)).toBe(3000)
   })
   test('installOutcome stamps only when every step exited 0 and every check file is there', () => {
     const decision = depsDecision(depsInput({ node: n22 }))

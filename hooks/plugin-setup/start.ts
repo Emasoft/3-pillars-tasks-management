@@ -61,12 +61,17 @@ export async function startPluginSetup($: EngineInterface, interactive: boolean)
   // the SessionStart scripts this mod replaced made it wait before the first prompt: no regression for -p and the SDK.
   // Time spent awaiting mods API calls does not count against the 10 s hook budget, and the setup's own work between
   // them is small (evidence: reports_dev/mods-expert-developer-agent/20261128_172000+0100-p0f9-inc5d-evidence/live-cut).
-  if (interactive) $.clock.after(0, () => runSetup($))
-  else await runSetup($)
+  // $.clock.sleep is the one call that does count (TRDD-NE28T28O), so here the wait for the install lock another session
+  // holds is held to 5 s; on the timer it is the whole deps.lock.waitMs (AWAITED_LOCK_WAIT_MS in logic.ts says why).
+  if (interactive) $.clock.after(0, () => runSetup($, true))
+  else await runSetup($, false)
 }
 
-/** Reads the four switches, then runs the functions that are on, in order, and logs each report. Never rejects. */
-async function runSetup($: EngineInterface): Promise<void> {
+/**
+ * Reads the four switches, then runs the functions that are on, in order, and logs each report. Never rejects.
+ * interactive: true when it runs from the timer of an interactive start, false inside the start hook (runDeps).
+ */
+async function runSetup($: EngineInterface, interactive: boolean): Promise<void> {
   try {
     // Read at every run, never kept: a switch turned off in any session holds from the next start.
     const build = await isOn($, BUILD)
@@ -91,7 +96,7 @@ async function runSetup($: EngineInterface): Promise<void> {
     const [shimsReport, rulesReport] = await runShimsAndRules($, ctx, { shims, rules })
     logReport($, shimsReport)
     logReport($, rulesReport)
-    logReport($, await runDeps($, ctx, deps))
+    logReport($, await runDeps($, ctx, deps, interactive))
   } catch (error) {
     logEvent($, MOD, `${MOD}: the setup failed: ${why(error)}`)
   } finally {

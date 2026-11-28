@@ -46,7 +46,7 @@ export type DepsConfig = {
   /**
    * The install lock, a directory in DATA made by an atomic mkdir, with its owner record beside it (DEPS_LOCK_TAKE):
    * broken at once when its session and its step no longer run, else once it is older than staleMs; after waitMs of
-   * waiting the session skips.
+   * waiting (AWAITED_LOCK_WAIT_MS at most in a session that is not interactive, lockWaitMs) the session skips.
    */
   lock: { dir: string; staleMs: number; waitMs: number }
 }
@@ -493,18 +493,43 @@ export function depsDecision(input: {
 /**
  * One poll of the install lock: how long a session waits between two tries. Whether a lock found is stale, and its
  * break, are decided inside DEPS_LOCK_TAKE, which can ask whether a pid runs (process.kill(pid, 0)) where $ cannot; a
- * session that waited deps.lock.waitMs skips the install (the next session tries again). KNOWN GAP, not changed here:
- * $.clock.sleep counts toward the 10 s budget of a hook (mods-doc-mods-reference "Limits"). In a session that is not
- * interactive, where the setup runs inside session.start, a wait past about 9 s never ends in that skip: Claude Code
- * skips the whole hook first, before this mod says its deps line (measured 2026-11-28 with claude -p, waitMs 60000,
- * Claude Code 2.1.332: "ran past its 10s budget" at 13.1 s). An interactive session runs the setup from a timer after
- * its start returns; whether a budget applies there was not measured.
+ * session that waited lockWaitMs skips the install (the next session tries again).
  */
 export const LOCK_POLL_MS = 1000
 
-export function lockGiveUpLine(config: SetupConfig, lockDir: string): string {
-  const wait = config.deps === null ? 0 : config.deps.lock.waitMs / 1000
-  return `${config.plugin} setup: another install holds ${lockDir} for over ${wait} s; the extra dependencies were not installed this session`
+/**
+ * The longest a session that is not interactive waits for the install lock (TRDD-NE28T28O). WHY: such a session runs
+ * the setup inside its session.start hook (start.ts), and $.clock.sleep is the one $ call whose time counts toward the
+ * hook's 10 s budget (mods-doc-mods-reference "Limits"). With the whole deps.lock.waitMs (60 s) there, Claude Code
+ * skipped the hook before the wait ended and the session never said why it installed nothing: measured 2026-11-28 on
+ * Claude Code 2.1.332, claude -p on a scratch home with the lock held by a live process, "session.start hook skipped:
+ * ran past its 10s budget" 11.9 s after the rules were done (run P0; 12.2 s and 11.8 s in runs N1 and N2 of change E).
+ * The rest of the hook costs little: on a first start that wrote the shims and the rules and then waited 3 s,
+ * next.budget.remainingMs read 9997 before the setup and 6953 after it (44 ms of its own code), and 9984 and 6936 with
+ * 28 busy loops on the CPU (48 ms; runs B1 and B2). With this cap, 5 s of polls left 4923 ms of the budget on a first
+ * start, and 4926 ms with 28 busy loops (read on this code with this plugin's 6 rule files and a harmless deps step,
+ * runs B3 and B4; more rule files or a slower machine leave less), and the session says lockGiveUpLine itself: it did
+ * in -p (runs P1 and P2, 6 takes, no budget line). An interactive session runs the setup from a timer after its start
+ * returns, and in one idle tmux run per tree no budget cut the wait there: a 60 s wait ran to its end, 61 takes and the
+ * give-up line, with no error (run I1 on the code before this change, I4 on this code; Claude Code 2.1.332; the SDK
+ * and Desktop not run), so it waits the whole deps.lock.waitMs. Evidence: reports_dev/mods-expert-developer-agent/
+ * 20261128_212813+0100-ne28-evidence.
+ */
+export const AWAITED_LOCK_WAIT_MS = 5000
+
+/** How long this session waits for the install lock: deps.lock.waitMs, at most AWAITED_LOCK_WAIT_MS when not interactive. */
+export function lockWaitMs(waitMs: number, interactive: boolean): number {
+  return interactive ? waitMs : Math.min(waitMs, AWAITED_LOCK_WAIT_MS)
+}
+
+/**
+ * The line of a session that waited waitMs (lockWaitMs) for the install lock and gave up. A wait shorter than
+ * deps.lock.waitMs is the cap of a session that is not interactive, and the line names it, so a 5 s wait does not seem
+ * to contradict a config of 60 s.
+ */
+export function lockGiveUpLine(config: SetupConfig, lockDir: string, waitMs: number): string {
+  const capped = config.deps !== null && waitMs < config.deps.lock.waitMs ? ', the longest a session that is not interactive waits for it' : ''
+  return `${config.plugin} setup: another install holds ${lockDir} for over ${waitMs / 1000} s${capped}; the extra dependencies were not installed this session`
 }
 
 /**

@@ -40,6 +40,7 @@ import {
   joinPath,
   lockFailLine,
   lockGiveUpLine,
+  lockWaitMs,
   lookLine,
   machineLine,
   manifestDepNames,
@@ -350,12 +351,14 @@ async function lockScript($: EngineInterface, node: string, script: string, args
 /**
  * deps: installs the declared extra dependencies into DATA as scripts/ensure-deps.sh did, and only when a check file is
  * missing, the Node ABI changed or the manifests changed. It picks a Node (the stamped ABI first), takes the install lock
- * (DEPS_LOCK_TAKE, polling while another session holds it), looks again (the holder it waited for may have done the
- * job), copies the manifests, runs each step through the step runner (DEPS_STEP_RUN) with that Node's folder first on
- * PATH, writes the two stamps only when every step exited 0 and every check file is there, and frees the lock
- * (DEPS_LOCK_FREE). What the lock scripts note (a stale lock broken, a lock left at release) goes to the detail.
+ * (DEPS_LOCK_TAKE, polling while another session holds it, for lockWaitMs at most; interactive is true when the setup
+ * runs from a timer, false when it runs inside the session.start hook), looks again (the holder it waited for may
+ * have done the job), copies the manifests, runs each step through the step runner (DEPS_STEP_RUN) with that Node's
+ * folder first on PATH, writes the two stamps only when every step exited 0 and every check file is there, and frees
+ * the lock (DEPS_LOCK_FREE). What the lock scripts note (a stale lock broken, a lock left at release) goes to the
+ * detail.
  */
-export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: boolean): Promise<SetupReport> {
+export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: boolean, interactive: boolean): Promise<SetupReport> {
   const report = reporter('deps')
   if (!enabled) return report('off')
   const { config, os, root, data } = ctx
@@ -419,6 +422,11 @@ export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: bo
   const withNotes = (r: SetupReport): SetupReport => (lockNotes.length === 0 ? r : { ...r, detail: [...r.detail, ...lockNotes.map((n) => `lock: ${n}`)] })
   let token = ''
   let waited = 0
+  // WHY lockWaitMs and not deps.lock.waitMs (TRDD-NE28T28O): a session that is not interactive runs this inside its
+  // session.start hook, whose 10 s budget counts every $.clock.sleep below; with the whole 60 s wait, Claude Code skipped
+  // the hook at about 12 s and this function never said why it installed nothing. AWAITED_LOCK_WAIT_MS says what was
+  // measured, and that an interactive session, which runs it from a timer, waits the whole deps.lock.waitMs.
+  const waitMs = lockWaitMs(deps.lock.waitMs, interactive)
   for (;;) {
     const taken = await lockScript($, picked, DEPS_LOCK_TAKE, [lockDir, pid, String(deps.lock.staleMs)])
     if ('why' in taken) return withNotes(report('failed', [lockFailLine(config, lockDir, taken.why)]))
@@ -427,7 +435,7 @@ export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: bo
       token = taken.token
       break
     }
-    if (waited >= deps.lock.waitMs) return withNotes(report('busy', [lockGiveUpLine(config, lockDir)]))
+    if (waited >= waitMs) return withNotes(report('busy', [lockGiveUpLine(config, lockDir, waitMs)]))
     await $.clock.sleep(LOCK_POLL_MS)
     waited += LOCK_POLL_MS
   }
