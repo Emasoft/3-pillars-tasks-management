@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: dev
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-11-28T06:34:39+0100
+updated: 2026-11-28T06:36:41+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -35,6 +35,7 @@ Asked whether bin/ means an executable script with its bundle or a single-file b
 "just ask the mods-expert-developer-agent to create a mod that will compile and setup everything (rules files copied in the .claude/rules/ folder, binaries downloaded into bin, .mjs into scripts, etc., libs in the CLAUDE_PLUGIN_DATA folder, etc.). But, and this is the most important point, if the binary is already provided for the current platform inside the bin folder of the plugin, YOU MUST NOT MAKE THE BUILD PROCEDURE RUN! No need to waste the user time compiling things that are already compiled and provided ready to use as binaries in the bin folder! Why wasting gigabytes of disk space to compile a rust binary when it is already included compiled in the plugin? of course each plugin must be multiplatform, so all binaries must be included for all platforms. But they should be already be there. The mod should only install extra dependencies not included in the tool binary. In no case the mod should waste time downloading libs or compiling things when the binaries are already present in the plugin. But if the user changes the source in src, or wants to recompile the binaries, the mod should allow that. Just add to each plugin a skill to rebuild the binaries for the current platform. Everything must be configured with a nice python script so the compiling will go well on every platform. Also a yaml should be provided in the .github folder to ensure the ci will also be able to build and test those bins on github. but the cov plugin agent should already have done that, since it is part of the canonical cpv publish pipelane. just check if everything is ok. if in doubt, send with sendmessage a message to the cpv plugin claude instance and ask."
 Asked where the prebuilt .mjs bundles ship, the USER chose (verbatim): "bin/lib/<tool>.mjs (Recommended)".
 The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in the shipped plugin). Asked here which applies to this plugin, the USER answered (verbatim): "Ship src/ in the plugin". So src/ ships beside bin/, and the rebuild skill builds from the shipped src/.
+"the src folder must always be included, in case the user wants to rebuild the binaries shipped in the bin folder. but they must be the unique sources, not the libs or dependencies that can be redownloaded at build time."
 
 ## Plan (superseded 2026-11-28 by Plan v2 below)
 
