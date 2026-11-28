@@ -6,9 +6,10 @@ run so far on macOS only (the Linux and Windows CI run is increment 6 of the TRD
 
     (no option)  build bin/lib/<tool>.mjs for this platform
     --check      build in memory and compare with bin/lib/ (scripts/check-bundles.mjs); writes nothing in bin/lib/, but
-                 still fills the deps folder, which is inside the plugin (.deps/) when CLAUDE_PLUGIN_DATA is unset
-    --deps-dir   the build-deps folder; default <CLAUDE_PLUGIN_DATA>/build-deps when that data dir is this plugin's own,
-                 else <plugin>/.deps/build-deps
+                 still fills the deps folder
+    --deps-dir   the build-deps folder; default <data dir>/build-deps. An installed copy derives its data dir from its own
+                 path, as the bin/ launchers do (<config>/plugins/data/<plugin>-<marketplace>); a dev checkout uses
+                 CLAUDE_PLUGIN_DATA when that data dir is this plugin's own, else <plugin>/.deps/build-deps
     --node       the Node to run; default: the first Node in the range of package.json engines.node found on PATH, in
                  THREEP_NODE_CANDIDATES (or the fixed candidates), in nvm, or through fnm
 
@@ -193,20 +194,55 @@ def check_deps_dir(deps: Path) -> Optional[str]:
     return None
 
 
-def default_deps_dir(env: Optional[Mapping[str, str]] = None) -> Path:
-    """<CLAUDE_PLUGIN_DATA>/build-deps when that data dir belongs to this plugin, else <plugin>/.deps/build-deps.
+def installed_data_dir(root: Path) -> Optional[Path]:
+    """The data dir Claude Code gives the installed copy at root, or None when root is not an installed copy.
 
-    WHY the name test: a hook of another plugin runs with that plugin's CLAUDE_PLUGIN_DATA (the bin/ launchers explain
-    it), and its data dir must not receive this plugin's build libraries."""
+    An installed plugin lives at <config>/plugins/cache/<marketplace>/<plugin>/<version>, and its data dir is
+    <config>/plugins/data/<id>, id being "<plugin>@<marketplace>" with every byte outside [A-Za-z0-9_-] replaced by "-".
+    This is the derivation of the bin/ launchers (bin/trddgrep); keep the two in step.
+
+    WHY the LAST /plugins/cache/ segment: a CLAUDE_CONFIG_DIR may itself sit under a path that holds /plugins/cache/, and
+    the cache layout is always the tail of the path."""
+    text = root.as_posix()
+    segment = "/plugins/cache/"
+    at = text.rfind(segment)
+    if at < 0:
+        return None
+    start = at + len(segment)
+    parts = text[start:].split("/")
+    if len(parts) != 3 or not all(parts):
+        return None
+    marketplace, plugin, _version = parts
+    # Per UTF-8 byte, as the launcher's tr does (measured on macOS: "café" gives "caf--"), so both name one dir.
+    ident = re.sub(rb"[^A-Za-z0-9_-]", b"-", f"{plugin}@{marketplace}".encode("utf-8")).decode("ascii")
+    # String concatenation, not Path(prefix) / ...: an empty prefix must give /plugins/data/<id>, as in the launcher.
+    return Path(text[:at] + "/plugins/data/" + ident)
+
+
+def default_deps_dir(env: Optional[Mapping[str, str]] = None, root: Path = ROOT) -> Path:
+    """<data dir>/build-deps, the data dir being the one the bin/ launchers use; <root>/.deps/build-deps when a dev
+    checkout has no data dir of its own.
+
+    WHY an installed copy derives its data dir and ignores CLAUDE_PLUGIN_DATA: Claude Code documents the variable for
+    hooks and MCP servers, not for a command run from the Bash tool, which has none or inherits another plugin's value; a
+    hook of another plugin runs with that plugin's value too, and its name can even start with this plugin's name. Without
+    the derivation, a bare run from the Bash tool put the build libraries into <plugin>/.deps inside the plugin cache. WHY a
+    dev checkout keeps the name test: it has no cache path to derive from, and its own hook runs with a data dir named
+    <name>-<marketplace>."""
     env = os.environ if env is None else env
-    name = str(read_json(ROOT / ".claude-plugin" / "plugin.json", "name"))
     data = env.get("CLAUDE_PLUGIN_DATA", "")
+    installed = installed_data_dir(root)
+    if installed is not None:
+        if data and Path(data) != installed:
+            say(f"CLAUDE_PLUGIN_DATA is not the data dir of this installed copy; using {installed}")
+        return installed / "build-deps"
+    name = str(read_json(root / ".claude-plugin" / "plugin.json", "name"))
     if data and Path(data).name.startswith(f"{name}-"):
         return Path(data) / "build-deps"
     if data:
-        fallback = ROOT / ".deps"
+        fallback = root / ".deps"
         say(f"CLAUDE_PLUGIN_DATA={data} is not a data dir of {name}; using {fallback}")
-    return ROOT / ".deps" / "build-deps"
+    return root / ".deps" / "build-deps"
 
 
 def manifest_stamp() -> str:

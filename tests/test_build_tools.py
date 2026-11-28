@@ -1,8 +1,9 @@
 """Unit tests of scripts/build_tools.py (TRDD-P0F9IGRW).
 
-Covers the Node pick, the argument and deps-folder refusals, and the build manifest against the root manifest. Offline:
-no npm, no network and no build run here. Fake node binaries (small scripts) answer the version probe. The real build is
-checked by the export run recorded in the TRDD and by CI.
+Covers the Node pick, the argument and deps-folder refusals, the default deps folder (the data dir derived from the
+plugin cache path, as the bin/ launchers derive it), and the build manifest against the root manifest. Offline: no npm,
+no network and no build run here. Fake node binaries (small scripts) answer the version probe. The real build is checked
+by the export run recorded in the TRDD and by CI.
 """
 
 from __future__ import annotations
@@ -158,6 +159,66 @@ def test_check_deps_dir_accepts_an_absent_an_empty_and_a_marked_folder(tmp_path:
     stray = tmp_path / "file"
     stray.write_text("x")
     assert "is not a folder" in (bt.check_deps_dir(stray) or "")
+
+
+def _cache_copy(config: Path, marketplace: str, plugin: str, version: str = "0.1.0") -> Path:
+    return config / "plugins" / "cache" / marketplace / plugin / version
+
+
+def test_installed_data_dir_follows_the_launcher_derivation(tmp_path: Path) -> None:
+    """<config>/plugins/cache/<marketplace>/<plugin>/<version> gets <config>/plugins/data/<id>, id "<plugin>@<marketplace>"
+    with every byte outside [A-Za-z0-9_-] turned into "-", as bin/trddgrep derives it."""
+    config = tmp_path / ".claude"
+    data = config / "plugins" / "data"
+    root = _cache_copy(config, "emasoft-plugins", "3-pillars-tasks-management")
+    assert bt.installed_data_dir(root) == data / "3-pillars-tasks-management-emasoft-plugins"
+    assert bt.installed_data_dir(_cache_copy(config, "my.mkt", "a_b")) == data / "a_b-my-mkt"
+    # Two UTF-8 bytes, two dashes: the launcher's tr replaces bytes, not characters.
+    assert bt.installed_data_dir(_cache_copy(config, "mkt", "café")) == data / "caf---mkt"
+    # A cache at the filesystem root keeps the leading slash, as the launcher does.
+    assert bt.installed_data_dir(Path("/plugins/cache/mkt/plug/0.1.0")) == Path("/plugins/data/plug-mkt")
+
+
+def test_installed_data_dir_anchors_on_the_last_cache_segment(tmp_path: Path) -> None:
+    """A config dir that itself sits under a path holding /plugins/cache/ keeps its whole prefix."""
+    config = tmp_path / "plugins" / "cache" / "outer" / ".claude"
+    assert bt.installed_data_dir(_cache_copy(config, "mkt", "plug")) == config / "plugins" / "data" / "plug-mkt"
+
+
+def test_installed_data_dir_is_none_outside_the_cache_layout(tmp_path: Path) -> None:
+    """A dev checkout, a cache path one level short and one a level too deep derive nothing."""
+    cache = tmp_path / "plugins" / "cache"
+    for root in (tmp_path / "Code" / "plugin", cache / "mkt" / "plug", cache / "mkt" / "plug" / "0.1.0" / "extra"):
+        assert bt.installed_data_dir(root) is None, root
+
+
+def test_default_deps_dir_of_an_installed_copy_ignores_an_inherited_data_dir(tmp_path: Path) -> None:
+    """A bare run from the Bash tool and a run with another plugin's CLAUDE_PLUGIN_DATA, even a sibling whose name starts
+    with this plugin's, both use the derived data dir: never <plugin>/.deps inside the plugin cache."""
+    config = tmp_path / ".claude"
+    root = _cache_copy(config, "emasoft-plugins", "3-pillars-tasks-management")
+    own = config / "plugins" / "data" / "3-pillars-tasks-management-emasoft-plugins"
+    inherited = [
+        "",
+        str(own),
+        str(config / "plugins" / "data" / "3-pillars-tasks-management-kanban-mkt"),
+        str(config / "plugins" / "data" / "ai-maestro-janitor-ai-maestro-plugins"),
+    ]
+    for data in inherited:
+        env = {"CLAUDE_PLUGIN_DATA": data} if data else {}
+        assert bt.default_deps_dir(env, root) == own / "build-deps", data
+
+
+def test_default_deps_dir_of_a_dev_checkout(tmp_path: Path) -> None:
+    """A dev checkout takes CLAUDE_PLUGIN_DATA only when that dir is named after this plugin, else <root>/.deps."""
+    root = tmp_path / "checkout"
+    (root / ".claude-plugin").mkdir(parents=True)
+    (root / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "3-pillars-tasks-management"}))
+    own = tmp_path / "data" / "3-pillars-tasks-management-local"
+    assert bt.default_deps_dir({"CLAUDE_PLUGIN_DATA": str(own)}, root) == own / "build-deps"
+    assert bt.default_deps_dir({}, root) == root / ".deps" / "build-deps"
+    other = {"CLAUDE_PLUGIN_DATA": str(tmp_path / "data" / "ai-maestro-janitor-ai-maestro-plugins")}
+    assert bt.default_deps_dir(other, root) == root / ".deps" / "build-deps"
 
 
 def _root_and_build_manifests() -> tuple[dict, dict]:
