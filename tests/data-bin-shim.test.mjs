@@ -9,10 +9,12 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const INSTALLER = path.join(REPO, "scripts", "install-rules.mjs")
+// install-rules.mjs is a module with no program entry (TRDD-ZIJRB96K): install() runs in-process with an env object.
+const { install: installRules } = await import(pathToFileURL(INSTALLER).href)
 const UNINSTALLER = path.join(REPO, "scripts", "uninstall-rules.mjs")
 const RULES = ["prrd-design-rules.md", "trdd-design-tasks.md", "universal-kanban.md"]
 const REFS = ["prrd-design-rules-full.md", "trdd-design-tasks-full.md", "universal-kanban-3p300-columns.md"]
@@ -51,11 +53,9 @@ function mkHome(root, janitor = {}) {
 }
 
 function install({ root, home, data, extra = {} }) {
-  const env = { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: root, ...extra }
+  const env = { HOME: home, CLAUDE_PLUGIN_ROOT: root, ...extra }
   if (data !== undefined) env.CLAUDE_PLUGIN_DATA = data
-  const r = spawnSync(process.execPath, [INSTALLER], { env, encoding: "utf8", timeout: 20000 })
-  assert.equal(r.status, 0, r.stderr)
-  return JSON.parse(r.stdout)
+  return installRules(env)
 }
 
 const shimOf = (data, t = "trddgrep") => path.join(data, "bin", t)
@@ -252,10 +252,9 @@ test("the uninstaller without --data-dir finds the DATA dir under <config dir>/p
   assert.deepEqual(fs.readdirSync(path.join(data, "bin")), [])
 })
 
-test("a plugin.json that is not JSON writes no shim: the installer reports the failure and still exits 0", () => {
+test("a plugin.json that is not JSON writes no shim: install throws, as a module has no program entry to turn it into a report", () => {
   const s = setup()
   fs.writeFileSync(path.join(s.root, ".claude-plugin", "plugin.json"), "{ not json")
-  const o = install(s)
-  assert.match(o.hookSpecificOutput.additionalContext, /rules installer failed: /)
+  assert.throws(() => install(s), SyntaxError)
   assert.ok(!fs.existsSync(path.join(s.data, "bin")), "a shim was written without a plugin version")
 })

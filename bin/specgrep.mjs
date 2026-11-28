@@ -3,7 +3,7 @@
 // One file serves trddgrep, prrdgrep and specgrep: the tool is this file's own name, and the three copies are byte-identical
 // (tests/launcher-entry.test.mjs).
 //
-// WHY the mode is 0644, not executable: scripts/install-rules.mjs installShims writes a bash shim in <DATA>/bin for every
+// WHY the mode is 0644, not executable: the plugin-setup mod (hooks/plugin-setup/rules-io.ts) writes a bash shim in <DATA>/bin for every
 // executable file in bin/, and Claude Code puts bin/ on PATH. Executable, this file would get a second shim and a second bare
 // command (trddgrep.mjs) on macOS and Linux, where the bash launcher already serves, and a bash shim cannot run where bash is
 // missing. WHY .mjs and never .js: the default Windows PATHEXT lists .JS and runs such a file with Windows Script Host.

@@ -1,9 +1,9 @@
-// TRDD-GPKCJ7PG: the rule installer scripts/install-rules.mjs, against the contract of migration plan section 4. Its
-// SessionStart launcher scripts/install-rules.sh is retired and the plugin-setup mod installs the rules now (TRDD-P0F9IGRW
-// 5d); the program stays, for the uninstaller's imports and for an older copy of the plugin on the same DATA, which still
-// runs it. WHY each test: a wrong write here overwrites a USER edit in ~/.claude/rules or overwrites a same-named file
-// that carries no 3-pillars marker, so every decision branch is pinned. Every test runs in temp HOME, DATA and
-// plugin-root dirs (never the real home), and every child process has a timeout so a hang cannot stall the suite.
+// TRDD-GPKCJ7PG: the rule installer scripts/install-rules.mjs, against the contract of migration plan section 4. It has no
+// program entry since TRDD-ZIJRB96K (the plugin-setup mod installs the rules now, TRDD-P0F9IGRW 5d), so install() runs in-process
+// with an env object; the module stays for the uninstaller's imports and as the reference the mod is checked against. The one case
+// that needed child processes (six installers at once) and the exit-status and stdout-line checks went with the entry. WHY each
+// test: a wrong write here overwrites a USER edit in ~/.claude/rules or overwrites a same-named file that carries no 3-pillars
+// marker, so every decision branch is pinned. Every test runs in temp HOME, DATA and plugin-root dirs (never the real home).
 // THREEP_INSTALLER may point at another copy (used to see each assertion fail on a neutered copy).
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -11,11 +11,12 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import crypto from "node:crypto"
-import { spawn, spawnSync } from "node:child_process"
-import { fileURLToPath } from "node:url"
+import { spawnSync } from "node:child_process"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const INSTALLER = process.env.THREEP_INSTALLER || path.join(REPO, "scripts", "install-rules.mjs")
+const { install } = await import(pathToFileURL(INSTALLER).href)
 const RULES = ["prrd-design-rules.md", "trdd-design-tasks.md", "universal-kanban.md"]
 const REFS = ["prrd-design-rules-full.md", "trdd-design-tasks-full.md", "universal-kanban-3p300-columns.md"]
 const MARK = "<!-- 3-pillars-tasks-management:installed-rule version="
@@ -49,15 +50,12 @@ function writeCfg(cfg, entries, roots) {
 }
 const setJanitor = (home, entries, root) => writeCfg(path.join(home, ".claude"), entries, [root])
 
-// cwd: round 3 I4 spawns in a temp dir, so a "~" dir made by path.resolve("~/...") is seen there and never in the repo.
-function run({ root, home, data, extra = {}, cwd }) {
-  const env = { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: root, ...extra }
+// install() runs in-process with an env object: the module has no program entry (TRDD-ZIJRB96K), so there is no child process,
+// exit status or stdout line to check any more.
+function run({ root, home, data, extra = {} }) {
+  const env = { HOME: home, CLAUDE_PLUGIN_ROOT: root, ...extra }
   if (data !== undefined) env.CLAUDE_PLUGIN_DATA = data
-  const r = spawnSync(process.execPath, [INSTALLER], { env, cwd, encoding: "utf8", timeout: 20000 })
-  assert.equal(r.status, 0, `installer exit ${r.status}: ${r.stderr}`)
-  const lines = r.stdout.trim().split("\n")
-  assert.equal(lines.length, 1, `expected one JSON line, got: ${r.stdout}`)
-  const o = JSON.parse(lines[0])
+  const o = install(env)
   assert.equal(o.hookSpecificOutput.hookEventName, "SessionStart")
   return o
 }
@@ -307,44 +305,6 @@ test("a lock whose pid is not running is broken, and so is one older than 120 s 
   }
 })
 
-test("6 installers started together on one HOME and DATA dir all exit 0 with one JSON object and leave what one run leaves", async () => {
-  const s = setup()
-  const runAsync = () => new Promise((resolve) => {
-    const c = spawn(process.execPath, [INSTALLER], { env: { PATH: process.env.PATH, HOME: s.home, CLAUDE_PLUGIN_ROOT: s.root, CLAUDE_PLUGIN_DATA: s.data }, timeout: 20000 })
-    let out = ""
-    let err = ""
-    c.stdout.on("data", (d) => { out += d })
-    c.stderr.on("data", (d) => { err += d })
-    c.on("close", (code, signal) => resolve({ code, signal, out, err }))
-  })
-  const rs = await Promise.all(Array.from({ length: 6 }, runAsync))
-  for (const r of rs) {
-    assert.equal(r.code, 0, `exit ${r.code} (${r.signal}): ${r.err}`)
-    const lines = r.out.trim().split("\n")
-    assert.equal(lines.length, 1, `expected one JSON line, got: ${r.out}`)
-    const o = JSON.parse(lines[0])
-    assert.equal(o.hookSpecificOutput.hookEventName, "SessionStart")
-    // A session that loses the race skips with a note; a throw in the lock path would surface as "failed" or "error".
-    assert.doesNotMatch(JSON.stringify(o), /failed|error on|could not/, "the lock race surfaced as an error")
-  }
-  const one = setup() // same relative DATA path under its own HOME: the ~/ pointers and hashes come out identical
-  run(one)
-  const files = (x) => [...REFS.map((f) => path.join(x.data, "rules-reference", f)), ...RULES.map((f) => path.join(rulesDir(x.home), f))]
-  const [a, b] = [files(s), files(one)]
-  // TRDD-N7IYLXR1: the absolute {{3P_BIN_DIR}} path differs between the two HOMEs, and the marker hash covers it, so the marker
-  // line is dropped and that path masked; every other byte must be identical.
-  const masked = (x, f) => fs.readFileSync(f, "utf8").split("\n").slice(1).join("\n").split(path.join(fs.realpathSync(x.data), "bin")).join("<BIN>")
-  for (let i = 0; i < a.length; i++) assert.equal(masked(s, a[i]), masked(one, b[i]), `${a[i]} differs from a single run`)
-  // The marker line is dropped above, so check separately that every file of both runs carries the hash of its own body.
-  for (const f of [...a, ...b]) {
-    const buf = fs.readFileSync(f)
-    assert.equal(buf.subarray(0, buf.indexOf(0x0a)).toString("utf8").match(/sha256=([0-9a-f]{64})/)[1], sha(after1(buf)), `${f}: marker hash is not the hash of its body`)
-  }
-  assert.deepEqual(fs.readdirSync(rulesDir(s.home)).sort(), [...RULES].sort(), "a temp or backup file was left in the rules dir")
-  assert.deepEqual(fs.readdirSync(path.join(s.data, "rules-reference")).sort(), [...REFS].sort(), "a temp file was left in rules-reference")
-  assert.deepEqual(leftovers(s.data), [], "a lock or temp file was left in the DATA dir")
-})
-
 test("a reference that fails to install stops every rule from landing, and the error reaches the USER", () => {
   const s = setup()
   fs.mkdirSync(path.join(s.data, "rules-reference", "trdd-design-tasks-full.md"), { recursive: true }) // a dir: unwritable
@@ -395,7 +355,9 @@ test("own-copy version order: a prerelease copy is older, a +build copy is the s
 test("CLAUDE_PLUGIN_DATA=~/d is created under HOME, never as a ~ dir in the cwd", () => {
   const s = setup()
   const cwd = tmp("cwd")
-  run({ ...s, data: "~/d", cwd })
+  const back = process.cwd()
+  process.chdir(cwd) // in-process: the cwd of the test process is the one path.resolve would use
+  try { run({ ...s, data: "~/d" }) } finally { process.chdir(back) }
   assert.ok(!fs.existsSync(path.join(cwd, "~")), "a literal ~ dir was made in the cwd")
   for (const f of REFS) assert.ok(fs.existsSync(path.join(s.home, "d", "rules-reference", f)), `${f} not under <HOME>/d`)
   assert.ok(fs.readFileSync(path.join(rulesDir(s.home), "trdd-design-tasks.md"), "utf8").includes("`~/d/rules-reference/"))

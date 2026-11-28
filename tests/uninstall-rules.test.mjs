@@ -10,10 +10,12 @@ import os from "node:os"
 import path from "node:path"
 import crypto from "node:crypto"
 import { spawnSync } from "node:child_process"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const INSTALLER = process.env.THREEP_INSTALLER || path.join(REPO, "scripts", "install-rules.mjs")
+// install-rules.mjs is a module with no program entry (TRDD-ZIJRB96K): the setups call install() in-process with an env object.
+const { install } = await import(pathToFileURL(INSTALLER).href)
 const UNINSTALLER = process.env.THREEP_UNINSTALLER || path.join(REPO, "scripts", "uninstall-rules.mjs")
 const UNLAUNCHER = process.env.THREEP_UNINSTALL_LAUNCHER || path.join(REPO, "scripts", "uninstall-rules.sh")
 const RULES = ["prrd-design-rules.md", "trdd-design-tasks.md", "universal-kanban.md"]
@@ -30,8 +32,7 @@ function installed() {
   fs.writeFileSync(path.join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "3-pillars-tasks-management@test-market": [{ scope: "user", version: "0.1.0", installPath: REPO }] } }))
   fs.writeFileSync(path.join(home, ".claude", "settings.json"), JSON.stringify({ enabledPlugins: { "3-pillars-tasks-management@test-market": true } }))
   const data = path.join(home, ".claude", "plugins", "data", "3p")
-  const r = spawnSync(process.execPath, [INSTALLER], { env: { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: REPO, CLAUDE_PLUGIN_DATA: data }, encoding: "utf8", timeout: 20000 })
-  assert.equal(r.status, 0, r.stderr)
+  install({ HOME: home, CLAUDE_PLUGIN_ROOT: REPO, CLAUDE_PLUGIN_DATA: data })
   for (const f of RULES) assert.ok(fs.existsSync(path.join(rulesDir(home), f)), "setup: install failed")
   return { home, data }
 }
@@ -184,8 +185,7 @@ test("references are discovered under <config dir>/plugins/data/3-pillars-tasks-
     fs.writeFileSync(path.join(cfg, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "3-pillars-tasks-management@test-market": [{ scope: "user", version: "0.1.0", installPath: REPO }] } }))
     fs.writeFileSync(path.join(cfg, "settings.json"), JSON.stringify({ enabledPlugins: { "3-pillars-tasks-management@test-market": true } }))
     const data = path.join(cfg, "plugins", "data", "3-pillars-tasks-management-market")
-    const r = spawnSync(process.execPath, [INSTALLER], { env: { ...instEnv, CLAUDE_PLUGIN_DATA: data }, encoding: "utf8", timeout: 20000 })
-    assert.equal(r.status, 0, r.stderr)
+    install({ ...instEnv, CLAUDE_PLUGIN_DATA: data })
     for (const f of REFS) assert.ok(fs.existsSync(path.join(data, "rules-reference", f)), `${mode}: setup: ${f} not installed`)
     // decoys: a marked copy in a differently named data dir, and (set mode) one under the default config dir
     const decoys = [path.join(cfg, "plugins", "data", "other-plugin-market", "rules-reference", REFS[0])]
@@ -208,9 +208,8 @@ test("the uninstaller reads the rules from CLAUDE_CONFIG_DIR when it is set, els
   fs.writeFileSync(path.join(cfg, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "3-pillars-tasks-management@test-market": [{ scope: "user", version: "0.1.0", installPath: REPO }] } }))
   fs.writeFileSync(path.join(cfg, "settings.json"), JSON.stringify({ enabledPlugins: { "3-pillars-tasks-management@test-market": true } }))
   const data = path.join(home, "data")
-  const env = { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: REPO, CLAUDE_PLUGIN_DATA: data, CLAUDE_CONFIG_DIR: "~/cfg" }
-  const r = spawnSync(process.execPath, [INSTALLER], { env, encoding: "utf8", timeout: 20000 })
-  assert.equal(r.status, 0, r.stderr)
+  const env = { HOME: home, CLAUDE_PLUGIN_ROOT: REPO, CLAUDE_PLUGIN_DATA: data, CLAUDE_CONFIG_DIR: "~/cfg" }
+  install(env)
   for (const f of RULES) assert.ok(fs.existsSync(path.join(cfg, "rules", f)), "setup: install under CLAUDE_CONFIG_DIR failed")
   assert.equal(uninstall(home).status, 0)
   for (const f of RULES) assert.ok(fs.existsSync(path.join(cfg, "rules", f)), `${f}: an uninstall without CLAUDE_CONFIG_DIR reached the config dir`)

@@ -1,14 +1,15 @@
-// Installer of the 3-pillars rules and references (TRDD-GPKCJ7PG; contract: migration plan
+// The 3-pillars rules and references installer, now a MODULE with no program entry (TRDD-GPKCJ7PG; contract: migration plan
 // design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md section 4). It ran at each SessionStart, through
-// scripts/install-rules.sh, until the plugin-setup mod (hooks/plugin-setup) took that job over in TRDD-P0F9IGRW 5d. It
-// stays for scripts/uninstall-rules.mjs, which imports it, for the tests that check the mod's texts against it, and for an
-// older copy of the plugin on the same DATA, which still runs it.
+// scripts/install-rules.sh, until the plugin-setup mod (hooks/plugin-setup) took that job over in TRDD-P0F9IGRW 5d; the
+// program entry was removed after that (TRDD-ZIJRB96K). It stays for the functions scripts/uninstall-rules.mjs imports, for
+// install(), which the tests call in-process to put rules and shims on disk, and as the reference the mod's texts and locks
+// are checked against (tests/plugin-setup-*.test.mjs). An older copy of the plugin on the same DATA still runs its own copy.
 // Plain Node ESM with no npm dependency: it ran in parallel with ensure-deps.sh, before anything was installed.
 // rules/*.md go to <config dir>/rules/ (CLAUDE_CONFIG_DIR, else ~/.claude), rules/references/*.md to
 // <CLAUDE_PLUGIN_DATA>/rules-reference/. Every installed
 // file starts at byte 0 with this plugin marker line, which carries the sha256 of the bytes after it, so an edit is
-// detectable without a separate record. Prints ONE JSON object on stdout and always exits 0: a SessionStart hook that
-// exits 0 shows nothing written to stderr, so every backup, refusal and error goes into the JSON.
+// detectable without a separate record. install() returns ONE object (systemMessage, hookSpecificOutput): every backup,
+// refusal and error goes into it.
 import fs from "node:fs"
 import path from "node:path"
 import os from "node:os"
@@ -490,18 +491,3 @@ function report(results, refFailed, dataNorm, version, tag, shims = []) {
   if (shimLine) ctxLines.push(shimLine)
   return out(sys.length ? `${tag}: ${sys.join("; ")}` : null, `${tag}: ${ctxLines.join("; ")}`)
 }
-
-function main() {
-  let o
-  try { o = install(process.env) } catch (e) {
-    const m = `${PLUGIN} rules installer failed: ${e && e.message ? e.message : String(e)}; the rules were not installed or updated this session.`
-    o = out(m, m)
-  }
-  process.stdout.write(JSON.stringify(o) + "\n")
-  process.exitCode = 0
-}
-
-const self = fileURLToPath(import.meta.url)
-let invoked = ""
-try { invoked = process.argv[1] ? fs.realpathSync(process.argv[1]) : "" } catch { /* not a file */ }
-if (invoked && invoked === fs.realpathSync(self)) main()
