@@ -27,6 +27,21 @@ export const buildRoot = realpathSync(buildDeps || root)
 export function loadEsbuild() {
   return createRequire(join(buildRoot, 'package.json'))('esbuild')
 }
+
+// The replacement of gray-matter's lib/engines.js (TRDD-P0F9IGRW), resolved under the BUILD root so esbuild writes the same
+// `// scripts/gray-matter-engines.cjs` path into the bundle in a dev checkout and in the build-deps folder, where
+// scripts/build_tools.py stages a copy of it beside src/. Why it exists: gray-matter's javascript engine calls `eval`, which CPV 5.30.0
+// strict flags in a shipped binary; src/lib/gray-matter-nocache.ts never reaches that engine, so the replacement's throws change no behaviour.
+export const grayMatterEngines = join(buildRoot, 'scripts/gray-matter-engines.cjs')
+const noEvalEngines = {
+  name: 'gray-matter-no-eval-engines',
+  setup(build) {
+    // gray-matter requires it twice: './lib/engines' from its index.js and './engines' from lib/defaults.js.
+    build.onResolve({ filter: /^\.\/(lib\/)?engines(\.js)?$/ }, (args) =>
+      args.importer.split('\\').join('/').includes('/node_modules/gray-matter/') ? { path: grayMatterEngines } : undefined)
+  },
+}
+
 export const tools = ['trddgrep', 'prrdgrep', 'specgrep']
 // Where the bundles live (TRDD-P0F9IGRW): bin/lib/<tool>.mjs, tracked and shipped as the plugin's prebuilt tools, exec'd by the
 // bin/<tool> launchers. A subfolder, not bin/ itself: the plugin-setup mod writes a <DATA>/bin shim for every executable
@@ -58,6 +73,7 @@ export function buildOptions({ version, outdir = bundleDir, write = true } = {})
     platform: 'node',
     target: 'node22',
     external: ['better-sqlite3'],
+    plugins: [noEvalEngines],
     define: { __PLUGIN_VERSION__: JSON.stringify(version) },
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
     logLevel: 'warning',

@@ -312,6 +312,9 @@ def stage_sources(deps: Path) -> None:
         shutil.rmtree(deps / "src")
     shutil.copytree(ROOT / "src", deps / "src")
     shutil.copyfile(ROOT / "tsconfig.json", deps / "tsconfig.json")
+    # build-options.mjs routes gray-matter's lib/engines.js (an `eval` CPV flags) to this file under the build root.
+    (deps / "scripts").mkdir(exist_ok=True)
+    shutil.copyfile(ROOT / "scripts" / "gray-matter-engines.cjs", deps / "scripts" / "gray-matter-engines.cjs")
 
 
 def parse_args(argv: Optional[List[str]]) -> argparse.Namespace:

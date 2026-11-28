@@ -6,21 +6,19 @@ Licensed under the MIT License (see LICENSE).
 This product includes third-party software, listed below with its license.
 
 ================================================================================
-1. Bundled into bin/lib/trddgrep.mjs, bin/lib/prrdgrep.mjs and bin/lib/specgrep.mjs
+1. Bundled into bin/lib/trddgrep.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs and bin/lib/card-graph.mjs
 ================================================================================
 
-These 9 packages are compiled into the three bundles by scripts/build.mjs
-(esbuild; the list is the set of node_modules inputs of the build metafile). All are MIT licensed.
+These 7 packages are compiled into the four bundles by scripts/build.mjs
+(esbuild; the list is the set of node_modules inputs of the build metafile). All are MIT licensed. The bundles also carry scripts/gray-matter-engines.cjs, this plugin's modified copy of gray-matter 4.0.3 lib/engines.js (MIT, Copyright Jon Schlinkert, license text below), with the javascript engine replaced by one that refuses.
 
   extend-shallow 2.0.1 (MIT)
-  fast-json-patch 3.1.1 (MIT)
   gray-matter 4.0.3 (MIT)
   is-extendable 0.1.1 (MIT)
   js-yaml 3.15.2 (MIT)
   kind-of 6.0.3 (MIT)
   section-matter 1.0.0 (MIT)
   strip-bom-string 1.0.0 (MIT)
-  uuid 13.0.2 (MIT)
 
 --------------------------------------------------------------------------------
 extend-shallow 2.0.1 - MIT License
@@ -47,33 +45,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-
---------------------------------------------------------------------------------
-fast-json-patch 3.1.1 - MIT License
---------------------------------------------------------------------------------
-
-(The MIT License)
-
-Copyright (c) 2013, 2014, 2020 Joachim Wester
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-'Software'), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
 gray-matter 4.0.3 - MIT License
@@ -230,20 +201,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-
---------------------------------------------------------------------------------
-uuid 13.0.2 - MIT License
---------------------------------------------------------------------------------
-
-The MIT License (MIT)
-
-Copyright (c) 2010-2020 Robert Kieffer and other contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 2. Installed at run time (not bundled, not shipped in this repository)

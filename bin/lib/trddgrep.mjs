@@ -298,9 +298,9 @@ var init_kinds = __esm({
 
 // node_modules/kind-of/index.js
 var require_kind_of = __commonJS({
-  "node_modules/kind-of/index.js"(exports2, module2) {
+  "node_modules/kind-of/index.js"(exports, module) {
     var toString = Object.prototype.toString;
-    module2.exports = function kindOf(val) {
+    module.exports = function kindOf(val) {
       if (val === void 0) return "undefined";
       if (val === null) return "null";
       var type = typeof val;
@@ -419,9 +419,9 @@ var require_kind_of = __commonJS({
 
 // node_modules/is-extendable/index.js
 var require_is_extendable = __commonJS({
-  "node_modules/is-extendable/index.js"(exports2, module2) {
+  "node_modules/is-extendable/index.js"(exports, module) {
     "use strict";
-    module2.exports = function isExtendable(val) {
+    module.exports = function isExtendable(val) {
       return typeof val !== "undefined" && val !== null && (typeof val === "object" || typeof val === "function");
     };
   }
@@ -429,10 +429,10 @@ var require_is_extendable = __commonJS({
 
 // node_modules/extend-shallow/index.js
 var require_extend_shallow = __commonJS({
-  "node_modules/extend-shallow/index.js"(exports2, module2) {
+  "node_modules/extend-shallow/index.js"(exports, module) {
     "use strict";
     var isObject = require_is_extendable();
-    module2.exports = function extend(o) {
+    module.exports = function extend(o) {
       if (!isObject(o)) {
         o = {};
       }
@@ -460,17 +460,17 @@ var require_extend_shallow = __commonJS({
 
 // node_modules/section-matter/index.js
 var require_section_matter = __commonJS({
-  "node_modules/section-matter/index.js"(exports2, module2) {
+  "node_modules/section-matter/index.js"(exports, module) {
     "use strict";
     var typeOf = require_kind_of();
     var extend = require_extend_shallow();
-    module2.exports = function(input, options2) {
-      if (typeof options2 === "function") {
-        options2 = { parse: options2 };
+    module.exports = function(input, options) {
+      if (typeof options === "function") {
+        options = { parse: options };
       }
       var file = toObject(input);
       var defaults = { section_delimiter: "---", parse: identity };
-      var opts = extend({}, defaults, options2);
+      var opts = extend({}, defaults, options);
       var delim = opts.section_delimiter;
       var lines = file.content.split(/\r?\n/);
       var sections = null;
@@ -567,7 +567,7 @@ var require_section_matter = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/common.js
 var require_common = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/common.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/common.js"(exports, module) {
     "use strict";
     function isNothing(subject) {
       return typeof subject === "undefined" || subject === null;
@@ -601,18 +601,18 @@ var require_common = __commonJS({
     function isNegativeZero(number) {
       return number === 0 && Number.NEGATIVE_INFINITY === 1 / number;
     }
-    module2.exports.isNothing = isNothing;
-    module2.exports.isObject = isObject;
-    module2.exports.toArray = toArray;
-    module2.exports.repeat = repeat;
-    module2.exports.isNegativeZero = isNegativeZero;
-    module2.exports.extend = extend;
+    module.exports.isNothing = isNothing;
+    module.exports.isObject = isObject;
+    module.exports.toArray = toArray;
+    module.exports.repeat = repeat;
+    module.exports.isNegativeZero = isNegativeZero;
+    module.exports.extend = extend;
   }
 });
 
 // node_modules/js-yaml/lib/js-yaml/exception.js
 var require_exception = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/exception.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/exception.js"(exports, module) {
     "use strict";
     function YAMLException(reason, mark) {
       Error.call(this);
@@ -636,13 +636,13 @@ var require_exception = __commonJS({
       }
       return result;
     };
-    module2.exports = YAMLException;
+    module.exports = YAMLException;
   }
 });
 
 // node_modules/js-yaml/lib/js-yaml/mark.js
 var require_mark = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/mark.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/mark.js"(exports, module) {
     "use strict";
     var common = require_common();
     function Mark(name, buffer, position, line, column) {
@@ -694,13 +694,13 @@ var require_mark = __commonJS({
       }
       return where;
     };
-    module2.exports = Mark;
+    module.exports = Mark;
   }
 });
 
 // node_modules/js-yaml/lib/js-yaml/type.js
 var require_type = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type.js"(exports, module) {
     "use strict";
     var YAMLException = require_exception();
     var TYPE_CONSTRUCTOR_OPTIONS = [
@@ -729,37 +729,37 @@ var require_type = __commonJS({
       }
       return result;
     }
-    function Type(tag, options2) {
-      options2 = options2 || {};
-      Object.keys(options2).forEach(function(name) {
+    function Type(tag, options) {
+      options = options || {};
+      Object.keys(options).forEach(function(name) {
         if (TYPE_CONSTRUCTOR_OPTIONS.indexOf(name) === -1) {
           throw new YAMLException('Unknown option "' + name + '" is met in definition of "' + tag + '" YAML type.');
         }
       });
       this.tag = tag;
-      this.kind = options2["kind"] || null;
-      this.resolve = options2["resolve"] || function() {
+      this.kind = options["kind"] || null;
+      this.resolve = options["resolve"] || function() {
         return true;
       };
-      this.construct = options2["construct"] || function(data) {
+      this.construct = options["construct"] || function(data) {
         return data;
       };
-      this.instanceOf = options2["instanceOf"] || null;
-      this.predicate = options2["predicate"] || null;
-      this.represent = options2["represent"] || null;
-      this.defaultStyle = options2["defaultStyle"] || null;
-      this.styleAliases = compileStyleAliases(options2["styleAliases"] || null);
+      this.instanceOf = options["instanceOf"] || null;
+      this.predicate = options["predicate"] || null;
+      this.represent = options["represent"] || null;
+      this.defaultStyle = options["defaultStyle"] || null;
+      this.styleAliases = compileStyleAliases(options["styleAliases"] || null);
       if (YAML_NODE_KINDS.indexOf(this.kind) === -1) {
         throw new YAMLException('Unknown kind "' + this.kind + '" is specified for "' + tag + '" YAML type.');
       }
     }
-    module2.exports = Type;
+    module.exports = Type;
   }
 });
 
 // node_modules/js-yaml/lib/js-yaml/schema.js
 var require_schema = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/schema.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/schema.js"(exports, module) {
     "use strict";
     var common = require_common();
     var YAMLException = require_exception();
@@ -841,16 +841,16 @@ var require_schema = __commonJS({
         explicit: types
       });
     };
-    module2.exports = Schema;
+    module.exports = Schema;
   }
 });
 
 // node_modules/js-yaml/lib/js-yaml/type/str.js
 var require_str = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/str.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/str.js"(exports, module) {
     "use strict";
     var Type = require_type();
-    module2.exports = new Type("tag:yaml.org,2002:str", {
+    module.exports = new Type("tag:yaml.org,2002:str", {
       kind: "scalar",
       construct: function(data) {
         return data !== null ? data : "";
@@ -861,10 +861,10 @@ var require_str = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/seq.js
 var require_seq = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/seq.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/seq.js"(exports, module) {
     "use strict";
     var Type = require_type();
-    module2.exports = new Type("tag:yaml.org,2002:seq", {
+    module.exports = new Type("tag:yaml.org,2002:seq", {
       kind: "sequence",
       construct: function(data) {
         return data !== null ? data : [];
@@ -875,10 +875,10 @@ var require_seq = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/map.js
 var require_map = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/map.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/map.js"(exports, module) {
     "use strict";
     var Type = require_type();
-    module2.exports = new Type("tag:yaml.org,2002:map", {
+    module.exports = new Type("tag:yaml.org,2002:map", {
       kind: "mapping",
       construct: function(data) {
         return data !== null ? data : {};
@@ -889,10 +889,10 @@ var require_map = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/schema/failsafe.js
 var require_failsafe = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/schema/failsafe.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/schema/failsafe.js"(exports, module) {
     "use strict";
     var Schema = require_schema();
-    module2.exports = new Schema({
+    module.exports = new Schema({
       explicit: [
         require_str(),
         require_seq(),
@@ -904,7 +904,7 @@ var require_failsafe = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/null.js
 var require_null = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/null.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/null.js"(exports, module) {
     "use strict";
     var Type = require_type();
     function resolveYamlNull(data) {
@@ -918,7 +918,7 @@ var require_null = __commonJS({
     function isNull(object) {
       return object === null;
     }
-    module2.exports = new Type("tag:yaml.org,2002:null", {
+    module.exports = new Type("tag:yaml.org,2002:null", {
       kind: "scalar",
       resolve: resolveYamlNull,
       construct: constructYamlNull,
@@ -944,7 +944,7 @@ var require_null = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/bool.js
 var require_bool = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/bool.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/bool.js"(exports, module) {
     "use strict";
     var Type = require_type();
     function resolveYamlBoolean(data) {
@@ -958,7 +958,7 @@ var require_bool = __commonJS({
     function isBoolean(object) {
       return Object.prototype.toString.call(object) === "[object Boolean]";
     }
-    module2.exports = new Type("tag:yaml.org,2002:bool", {
+    module.exports = new Type("tag:yaml.org,2002:bool", {
       kind: "scalar",
       resolve: resolveYamlBoolean,
       construct: constructYamlBoolean,
@@ -981,7 +981,7 @@ var require_bool = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/int.js
 var require_int = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/int.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/int.js"(exports, module) {
     "use strict";
     var common = require_common();
     var Type = require_type();
@@ -1081,7 +1081,7 @@ var require_int = __commonJS({
     function isInteger(object) {
       return Object.prototype.toString.call(object) === "[object Number]" && (object % 1 === 0 && !common.isNegativeZero(object));
     }
-    module2.exports = new Type("tag:yaml.org,2002:int", {
+    module.exports = new Type("tag:yaml.org,2002:int", {
       kind: "scalar",
       resolve: resolveYamlInteger,
       construct: constructYamlInteger,
@@ -1114,7 +1114,7 @@ var require_int = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/float.js
 var require_float = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/float.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/float.js"(exports, module) {
     "use strict";
     var common = require_common();
     var Type = require_type();
@@ -1196,7 +1196,7 @@ var require_float = __commonJS({
     function isFloat(object) {
       return Object.prototype.toString.call(object) === "[object Number]" && (object % 1 !== 0 || common.isNegativeZero(object));
     }
-    module2.exports = new Type("tag:yaml.org,2002:float", {
+    module.exports = new Type("tag:yaml.org,2002:float", {
       kind: "scalar",
       resolve: resolveYamlFloat,
       construct: constructYamlFloat,
@@ -1209,10 +1209,10 @@ var require_float = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/schema/json.js
 var require_json = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/schema/json.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/schema/json.js"(exports, module) {
     "use strict";
     var Schema = require_schema();
-    module2.exports = new Schema({
+    module.exports = new Schema({
       include: [
         require_failsafe()
       ],
@@ -1228,10 +1228,10 @@ var require_json = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/schema/core.js
 var require_core = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/schema/core.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/schema/core.js"(exports, module) {
     "use strict";
     var Schema = require_schema();
-    module2.exports = new Schema({
+    module.exports = new Schema({
       include: [
         require_json()
       ]
@@ -1241,7 +1241,7 @@ var require_core = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/timestamp.js
 var require_timestamp = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/timestamp.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/timestamp.js"(exports, module) {
     "use strict";
     var Type = require_type();
     var YAML_DATE_REGEXP = new RegExp(
@@ -1290,7 +1290,7 @@ var require_timestamp = __commonJS({
     function representYamlTimestamp(object) {
       return object.toISOString();
     }
-    module2.exports = new Type("tag:yaml.org,2002:timestamp", {
+    module.exports = new Type("tag:yaml.org,2002:timestamp", {
       kind: "scalar",
       resolve: resolveYamlTimestamp,
       construct: constructYamlTimestamp,
@@ -1302,13 +1302,13 @@ var require_timestamp = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/merge.js
 var require_merge = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/merge.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/merge.js"(exports, module) {
     "use strict";
     var Type = require_type();
     function resolveYamlMerge(data) {
       return data === "<<" || data === null;
     }
-    module2.exports = new Type("tag:yaml.org,2002:merge", {
+    module.exports = new Type("tag:yaml.org,2002:merge", {
       kind: "scalar",
       resolve: resolveYamlMerge
     });
@@ -1317,7 +1317,7 @@ var require_merge = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/binary.js
 var require_binary = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/binary.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/binary.js"(exports, module) {
     "use strict";
     var NodeBuffer;
     try {
@@ -1398,7 +1398,7 @@ var require_binary = __commonJS({
     function isBinary(object) {
       return NodeBuffer && NodeBuffer.isBuffer(object);
     }
-    module2.exports = new Type("tag:yaml.org,2002:binary", {
+    module.exports = new Type("tag:yaml.org,2002:binary", {
       kind: "scalar",
       resolve: resolveYamlBinary,
       construct: constructYamlBinary,
@@ -1410,7 +1410,7 @@ var require_binary = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/omap.js
 var require_omap = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/omap.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/omap.js"(exports, module) {
     "use strict";
     var Type = require_type();
     var _hasOwnProperty = Object.prototype.hasOwnProperty;
@@ -1437,7 +1437,7 @@ var require_omap = __commonJS({
     function constructYamlOmap(data) {
       return data !== null ? data : [];
     }
-    module2.exports = new Type("tag:yaml.org,2002:omap", {
+    module.exports = new Type("tag:yaml.org,2002:omap", {
       kind: "sequence",
       resolve: resolveYamlOmap,
       construct: constructYamlOmap
@@ -1447,7 +1447,7 @@ var require_omap = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/pairs.js
 var require_pairs = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/pairs.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/pairs.js"(exports, module) {
     "use strict";
     var Type = require_type();
     var _toString = Object.prototype.toString;
@@ -1475,7 +1475,7 @@ var require_pairs = __commonJS({
       }
       return result;
     }
-    module2.exports = new Type("tag:yaml.org,2002:pairs", {
+    module.exports = new Type("tag:yaml.org,2002:pairs", {
       kind: "sequence",
       resolve: resolveYamlPairs,
       construct: constructYamlPairs
@@ -1485,7 +1485,7 @@ var require_pairs = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/set.js
 var require_set = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/set.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/set.js"(exports, module) {
     "use strict";
     var Type = require_type();
     var _hasOwnProperty = Object.prototype.hasOwnProperty;
@@ -1502,7 +1502,7 @@ var require_set = __commonJS({
     function constructYamlSet(data) {
       return data !== null ? data : {};
     }
-    module2.exports = new Type("tag:yaml.org,2002:set", {
+    module.exports = new Type("tag:yaml.org,2002:set", {
       kind: "mapping",
       resolve: resolveYamlSet,
       construct: constructYamlSet
@@ -1512,10 +1512,10 @@ var require_set = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/schema/default_safe.js
 var require_default_safe = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/schema/default_safe.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/schema/default_safe.js"(exports, module) {
     "use strict";
     var Schema = require_schema();
-    module2.exports = new Schema({
+    module.exports = new Schema({
       include: [
         require_core()
       ],
@@ -1535,7 +1535,7 @@ var require_default_safe = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/js/undefined.js
 var require_undefined = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/js/undefined.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/js/undefined.js"(exports, module) {
     "use strict";
     var Type = require_type();
     function resolveJavascriptUndefined() {
@@ -1550,7 +1550,7 @@ var require_undefined = __commonJS({
     function isUndefined(object) {
       return typeof object === "undefined";
     }
-    module2.exports = new Type("tag:yaml.org,2002:js/undefined", {
+    module.exports = new Type("tag:yaml.org,2002:js/undefined", {
       kind: "scalar",
       resolve: resolveJavascriptUndefined,
       construct: constructJavascriptUndefined,
@@ -1562,7 +1562,7 @@ var require_undefined = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/js/regexp.js
 var require_regexp = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/js/regexp.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/js/regexp.js"(exports, module) {
     "use strict";
     var Type = require_type();
     function resolveJavascriptRegExp(data) {
@@ -1594,7 +1594,7 @@ var require_regexp = __commonJS({
     function isRegExp(object) {
       return Object.prototype.toString.call(object) === "[object RegExp]";
     }
-    module2.exports = new Type("tag:yaml.org,2002:js/regexp", {
+    module.exports = new Type("tag:yaml.org,2002:js/regexp", {
       kind: "scalar",
       resolve: resolveJavascriptRegExp,
       construct: constructJavascriptRegExp,
@@ -1606,7 +1606,7 @@ var require_regexp = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/type/js/function.js
 var require_function = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/type/js/function.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/type/js/function.js"(exports, module) {
     "use strict";
     var esprima;
     try {
@@ -1649,7 +1649,7 @@ var require_function = __commonJS({
     function isFunction(object) {
       return Object.prototype.toString.call(object) === "[object Function]";
     }
-    module2.exports = new Type("tag:yaml.org,2002:js/function", {
+    module.exports = new Type("tag:yaml.org,2002:js/function", {
       kind: "scalar",
       resolve: resolveJavascriptFunction,
       construct: constructJavascriptFunction,
@@ -1661,10 +1661,10 @@ var require_function = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/schema/default_full.js
 var require_default_full = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/schema/default_full.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/schema/default_full.js"(exports, module) {
     "use strict";
     var Schema = require_schema();
-    module2.exports = Schema.DEFAULT = new Schema({
+    module.exports = Schema.DEFAULT = new Schema({
       include: [
         require_default_safe()
       ],
@@ -1679,7 +1679,7 @@ var require_default_full = __commonJS({
 
 // node_modules/js-yaml/lib/js-yaml/loader.js
 var require_loader = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/loader.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/loader.js"(exports, module) {
     "use strict";
     var common = require_common();
     var YAMLException = require_exception();
@@ -1774,15 +1774,15 @@ var require_loader = __commonJS({
       simpleEscapeMap[i] = simpleEscapeSequence(i);
     }
     var i;
-    function State(input, options2) {
+    function State(input, options) {
       this.input = input;
-      this.filename = options2["filename"] || null;
-      this.schema = options2["schema"] || DEFAULT_FULL_SCHEMA;
-      this.onWarning = options2["onWarning"] || null;
-      this.legacy = options2["legacy"] || false;
-      this.json = options2["json"] || false;
-      this.listener = options2["listener"] || null;
-      this.maxTotalMergeKeys = typeof options2["maxTotalMergeKeys"] === "number" ? options2["maxTotalMergeKeys"] : 1e4;
+      this.filename = options["filename"] || null;
+      this.schema = options["schema"] || DEFAULT_FULL_SCHEMA;
+      this.onWarning = options["onWarning"] || null;
+      this.legacy = options["legacy"] || false;
+      this.json = options["json"] || false;
+      this.listener = options["listener"] || null;
+      this.maxTotalMergeKeys = typeof options["maxTotalMergeKeys"] === "number" ? options["maxTotalMergeKeys"] : 1e4;
       this.implicitTypes = this.schema.compiledImplicit;
       this.typeMap = this.schema.compiledTypeMap;
       this.length = input.length;
@@ -2743,9 +2743,9 @@ var require_loader = __commonJS({
         return;
       }
     }
-    function loadDocuments(input, options2) {
+    function loadDocuments(input, options) {
       input = String(input);
-      options2 = options2 || {};
+      options = options || {};
       if (input.length !== 0) {
         if (input.charCodeAt(input.length - 1) !== 10 && input.charCodeAt(input.length - 1) !== 13) {
           input += "\n";
@@ -2754,7 +2754,7 @@ var require_loader = __commonJS({
           input = input.slice(1);
         }
       }
-      var state = new State(input, options2);
+      var state = new State(input, options);
       var nullpos = input.indexOf("\0");
       if (nullpos !== -1) {
         state.position = nullpos;
@@ -2770,12 +2770,12 @@ var require_loader = __commonJS({
       }
       return state.documents;
     }
-    function loadAll(input, iterator, options2) {
-      if (iterator !== null && typeof iterator === "object" && typeof options2 === "undefined") {
-        options2 = iterator;
+    function loadAll(input, iterator, options) {
+      if (iterator !== null && typeof iterator === "object" && typeof options === "undefined") {
+        options = iterator;
         iterator = null;
       }
-      var documents = loadDocuments(input, options2);
+      var documents = loadDocuments(input, options);
       if (typeof iterator !== "function") {
         return documents;
       }
@@ -2783,8 +2783,8 @@ var require_loader = __commonJS({
         iterator(documents[index]);
       }
     }
-    function load(input, options2) {
-      var documents = loadDocuments(input, options2);
+    function load(input, options) {
+      var documents = loadDocuments(input, options);
       if (documents.length === 0) {
         return void 0;
       } else if (documents.length === 1) {
@@ -2792,26 +2792,26 @@ var require_loader = __commonJS({
       }
       throw new YAMLException("expected a single document in the stream, but found more");
     }
-    function safeLoadAll(input, iterator, options2) {
-      if (typeof iterator === "object" && iterator !== null && typeof options2 === "undefined") {
-        options2 = iterator;
+    function safeLoadAll(input, iterator, options) {
+      if (typeof iterator === "object" && iterator !== null && typeof options === "undefined") {
+        options = iterator;
         iterator = null;
       }
-      return loadAll(input, iterator, common.extend({ schema: DEFAULT_SAFE_SCHEMA }, options2));
+      return loadAll(input, iterator, common.extend({ schema: DEFAULT_SAFE_SCHEMA }, options));
     }
-    function safeLoad(input, options2) {
-      return load(input, common.extend({ schema: DEFAULT_SAFE_SCHEMA }, options2));
+    function safeLoad(input, options) {
+      return load(input, common.extend({ schema: DEFAULT_SAFE_SCHEMA }, options));
     }
-    module2.exports.loadAll = loadAll;
-    module2.exports.load = load;
-    module2.exports.safeLoadAll = safeLoadAll;
-    module2.exports.safeLoad = safeLoad;
+    module.exports.loadAll = loadAll;
+    module.exports.load = load;
+    module.exports.safeLoadAll = safeLoadAll;
+    module.exports.safeLoad = safeLoad;
   }
 });
 
 // node_modules/js-yaml/lib/js-yaml/dumper.js
 var require_dumper = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml/dumper.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml/dumper.js"(exports, module) {
     "use strict";
     var common = require_common();
     var YAMLException = require_exception();
@@ -2913,18 +2913,18 @@ var require_dumper = __commonJS({
       }
       return "\\" + handle + common.repeat("0", length - string.length) + string;
     }
-    function State(options2) {
-      this.schema = options2["schema"] || DEFAULT_FULL_SCHEMA;
-      this.indent = Math.max(1, options2["indent"] || 2);
-      this.noArrayIndent = options2["noArrayIndent"] || false;
-      this.skipInvalid = options2["skipInvalid"] || false;
-      this.flowLevel = common.isNothing(options2["flowLevel"]) ? -1 : options2["flowLevel"];
-      this.styleMap = compileStyleMap(this.schema, options2["styles"] || null);
-      this.sortKeys = options2["sortKeys"] || false;
-      this.lineWidth = options2["lineWidth"] || 80;
-      this.noRefs = options2["noRefs"] || false;
-      this.noCompatMode = options2["noCompatMode"] || false;
-      this.condenseFlow = options2["condenseFlow"] || false;
+    function State(options) {
+      this.schema = options["schema"] || DEFAULT_FULL_SCHEMA;
+      this.indent = Math.max(1, options["indent"] || 2);
+      this.noArrayIndent = options["noArrayIndent"] || false;
+      this.skipInvalid = options["skipInvalid"] || false;
+      this.flowLevel = common.isNothing(options["flowLevel"]) ? -1 : options["flowLevel"];
+      this.styleMap = compileStyleMap(this.schema, options["styles"] || null);
+      this.sortKeys = options["sortKeys"] || false;
+      this.lineWidth = options["lineWidth"] || 80;
+      this.noRefs = options["noRefs"] || false;
+      this.noCompatMode = options["noCompatMode"] || false;
+      this.condenseFlow = options["condenseFlow"] || false;
       this.implicitTypes = this.schema.compiledImplicit;
       this.explicitTypes = this.schema.compiledExplicit;
       this.tag = null;
@@ -2951,11 +2951,11 @@ var require_dumper = __commonJS({
     function generateNextLine(state, level) {
       return "\n" + common.repeat(" ", state.indent * level);
     }
-    function testImplicitResolving(state, str2) {
+    function testImplicitResolving(state, str) {
       var index, length, type;
       for (index = 0, length = state.implicitTypes.length; index < length; index += 1) {
         type = state.implicitTypes[index];
-        if (type.resolve(str2)) {
+        if (type.resolve(str)) {
           return true;
         }
       }
@@ -3342,24 +3342,24 @@ var require_dumper = __commonJS({
         }
       }
     }
-    function dump(input, options2) {
-      options2 = options2 || {};
-      var state = new State(options2);
+    function dump(input, options) {
+      options = options || {};
+      var state = new State(options);
       if (!state.noRefs) getDuplicateReferences(input, state);
       if (writeNode(state, 0, input, true, true)) return state.dump + "\n";
       return "";
     }
-    function safeDump(input, options2) {
-      return dump(input, common.extend({ schema: DEFAULT_SAFE_SCHEMA }, options2));
+    function safeDump(input, options) {
+      return dump(input, common.extend({ schema: DEFAULT_SAFE_SCHEMA }, options));
     }
-    module2.exports.dump = dump;
-    module2.exports.safeDump = safeDump;
+    module.exports.dump = dump;
+    module.exports.safeDump = safeDump;
   }
 });
 
 // node_modules/js-yaml/lib/js-yaml.js
 var require_js_yaml = __commonJS({
-  "node_modules/js-yaml/lib/js-yaml.js"(exports2, module2) {
+  "node_modules/js-yaml/lib/js-yaml.js"(exports, module) {
     "use strict";
     var loader = require_loader();
     var dumper = require_dumper();
@@ -3368,97 +3368,86 @@ var require_js_yaml = __commonJS({
         throw new Error("Function " + name + " is deprecated and cannot be used.");
       };
     }
-    module2.exports.Type = require_type();
-    module2.exports.Schema = require_schema();
-    module2.exports.FAILSAFE_SCHEMA = require_failsafe();
-    module2.exports.JSON_SCHEMA = require_json();
-    module2.exports.CORE_SCHEMA = require_core();
-    module2.exports.DEFAULT_SAFE_SCHEMA = require_default_safe();
-    module2.exports.DEFAULT_FULL_SCHEMA = require_default_full();
-    module2.exports.load = loader.load;
-    module2.exports.loadAll = loader.loadAll;
-    module2.exports.safeLoad = loader.safeLoad;
-    module2.exports.safeLoadAll = loader.safeLoadAll;
-    module2.exports.dump = dumper.dump;
-    module2.exports.safeDump = dumper.safeDump;
-    module2.exports.YAMLException = require_exception();
-    module2.exports.MINIMAL_SCHEMA = require_failsafe();
-    module2.exports.SAFE_SCHEMA = require_default_safe();
-    module2.exports.DEFAULT_SCHEMA = require_default_full();
-    module2.exports.scan = deprecated("scan");
-    module2.exports.parse = deprecated("parse");
-    module2.exports.compose = deprecated("compose");
-    module2.exports.addConstructor = deprecated("addConstructor");
+    module.exports.Type = require_type();
+    module.exports.Schema = require_schema();
+    module.exports.FAILSAFE_SCHEMA = require_failsafe();
+    module.exports.JSON_SCHEMA = require_json();
+    module.exports.CORE_SCHEMA = require_core();
+    module.exports.DEFAULT_SAFE_SCHEMA = require_default_safe();
+    module.exports.DEFAULT_FULL_SCHEMA = require_default_full();
+    module.exports.load = loader.load;
+    module.exports.loadAll = loader.loadAll;
+    module.exports.safeLoad = loader.safeLoad;
+    module.exports.safeLoadAll = loader.safeLoadAll;
+    module.exports.dump = dumper.dump;
+    module.exports.safeDump = dumper.safeDump;
+    module.exports.YAMLException = require_exception();
+    module.exports.MINIMAL_SCHEMA = require_failsafe();
+    module.exports.SAFE_SCHEMA = require_default_safe();
+    module.exports.DEFAULT_SCHEMA = require_default_full();
+    module.exports.scan = deprecated("scan");
+    module.exports.parse = deprecated("parse");
+    module.exports.compose = deprecated("compose");
+    module.exports.addConstructor = deprecated("addConstructor");
   }
 });
 
 // node_modules/js-yaml/index.js
 var require_js_yaml2 = __commonJS({
-  "node_modules/js-yaml/index.js"(exports2, module2) {
+  "node_modules/js-yaml/index.js"(exports, module) {
     "use strict";
-    var yaml3 = require_js_yaml();
-    module2.exports = yaml3;
+    var yaml2 = require_js_yaml();
+    module.exports = yaml2;
   }
 });
 
-// node_modules/gray-matter/lib/engines.js
-var require_engines = __commonJS({
-  "node_modules/gray-matter/lib/engines.js"(exports, module) {
+// scripts/gray-matter-engines.cjs
+var require_gray_matter_engines = __commonJS({
+  "scripts/gray-matter-engines.cjs"(exports, module) {
     "use strict";
-    var yaml = require_js_yaml2();
+    var yaml2 = require_js_yaml2();
     var engines = exports = module.exports;
     engines.yaml = {
-      parse: yaml.safeLoad.bind(yaml),
-      stringify: yaml.safeDump.bind(yaml)
+      parse: yaml2.safeLoad.bind(yaml2),
+      stringify: yaml2.safeDump.bind(yaml2)
     };
     engines.json = {
       parse: JSON.parse.bind(JSON),
-      stringify: function(obj, options2) {
-        const opts = Object.assign({ replacer: null, space: 2 }, options2);
+      stringify: function(obj, options) {
+        const opts = Object.assign({ replacer: null, space: 2 }, options);
         return JSON.stringify(obj, opts.replacer, opts.space);
       }
     };
+    var refuse = function() {
+      throw new Error("3-pillars: JavaScript front matter is refused; the build removed gray-matter's eval engine (TRDD-P0F9IGRW)");
+    };
     engines.javascript = {
-      parse: function parse(str, options, wrap) {
-        try {
-          if (wrap !== false) {
-            str = "(function() {\nreturn " + str.trim() + ";\n}());";
-          }
-          return eval(str) || {};
-        } catch (err) {
-          if (wrap !== false && /(unexpected|identifier)/i.test(err.message)) {
-            return parse(str, options, false);
-          }
-          throw new SyntaxError(err);
-        }
-      },
-      stringify: function() {
-        throw new Error("stringifying JavaScript is not supported");
-      }
+      parse: refuse,
+      stringify: refuse
     };
   }
 });
 
 // node_modules/strip-bom-string/index.js
 var require_strip_bom_string = __commonJS({
-  "node_modules/strip-bom-string/index.js"(exports2, module2) {
+  "node_modules/strip-bom-string/index.js"(exports, module) {
     "use strict";
-    module2.exports = function(str2) {
-      if (typeof str2 === "string" && str2.charAt(0) === "\uFEFF") {
-        return str2.slice(1);
+    module.exports = function(str) {
+      if (typeof str === "string" && str.charAt(0) === "\uFEFF") {
+        return str.slice(1);
       }
-      return str2;
+      return str;
     };
   }
 });
 
 // node_modules/gray-matter/lib/utils.js
 var require_utils = __commonJS({
-  "node_modules/gray-matter/lib/utils.js"(exports2) {
+  "node_modules/gray-matter/lib/utils.js"(exports) {
     "use strict";
     var stripBom = require_strip_bom_string();
     var typeOf = require_kind_of();
-    exports2.define = function(obj, key, val) {
+    exports.define = function(obj, key, val) {
       Reflect.defineProperty(obj, key, {
         enumerable: false,
         configurable: true,
@@ -3466,46 +3455,46 @@ var require_utils = __commonJS({
         value: val
       });
     };
-    exports2.isBuffer = function(val) {
+    exports.isBuffer = function(val) {
       return typeOf(val) === "buffer";
     };
-    exports2.isObject = function(val) {
+    exports.isObject = function(val) {
       return typeOf(val) === "object";
     };
-    exports2.toBuffer = function(input) {
+    exports.toBuffer = function(input) {
       return typeof input === "string" ? Buffer.from(input) : input;
     };
-    exports2.toString = function(input) {
-      if (exports2.isBuffer(input)) return stripBom(String(input));
+    exports.toString = function(input) {
+      if (exports.isBuffer(input)) return stripBom(String(input));
       if (typeof input !== "string") {
         throw new TypeError("expected input to be a string or buffer");
       }
       return stripBom(input);
     };
-    exports2.arrayify = function(val) {
+    exports.arrayify = function(val) {
       return val ? Array.isArray(val) ? val : [val] : [];
     };
-    exports2.startsWith = function(str2, substr, len) {
+    exports.startsWith = function(str, substr, len) {
       if (typeof len !== "number") len = substr.length;
-      return str2.slice(0, len) === substr;
+      return str.slice(0, len) === substr;
     };
   }
 });
 
 // node_modules/gray-matter/lib/defaults.js
 var require_defaults = __commonJS({
-  "node_modules/gray-matter/lib/defaults.js"(exports2, module2) {
+  "node_modules/gray-matter/lib/defaults.js"(exports, module) {
     "use strict";
-    var engines2 = require_engines();
+    var engines = require_gray_matter_engines();
     var utils = require_utils();
-    module2.exports = function(options2) {
-      const opts = Object.assign({}, options2);
+    module.exports = function(options) {
+      const opts = Object.assign({}, options);
       opts.delimiters = utils.arrayify(opts.delims || opts.delimiters || "---");
       if (opts.delimiters.length === 1) {
         opts.delimiters.push(opts.delimiters[0]);
       }
       opts.language = (opts.language || opts.lang || "yaml").toLowerCase();
-      opts.engines = Object.assign({}, engines2, opts.parsers, opts.engines);
+      opts.engines = Object.assign({}, engines, opts.parsers, opts.engines);
       return opts;
     };
   }
@@ -3513,10 +3502,10 @@ var require_defaults = __commonJS({
 
 // node_modules/gray-matter/lib/engine.js
 var require_engine = __commonJS({
-  "node_modules/gray-matter/lib/engine.js"(exports2, module2) {
+  "node_modules/gray-matter/lib/engine.js"(exports, module) {
     "use strict";
-    module2.exports = function(name, options2) {
-      let engine = options2.engines[name] || options2.engines[aliase(name)];
+    module.exports = function(name, options) {
+      let engine = options.engines[name] || options.engines[aliase(name)];
       if (typeof engine === "undefined") {
         throw new Error('gray-matter engine "' + name + '" is not registered');
       }
@@ -3547,17 +3536,17 @@ var require_engine = __commonJS({
 
 // node_modules/gray-matter/lib/stringify.js
 var require_stringify = __commonJS({
-  "node_modules/gray-matter/lib/stringify.js"(exports2, module2) {
+  "node_modules/gray-matter/lib/stringify.js"(exports, module) {
     "use strict";
     var typeOf = require_kind_of();
     var getEngine = require_engine();
     var defaults = require_defaults();
-    module2.exports = function(file, data, options2) {
-      if (data == null && options2 == null) {
+    module.exports = function(file, data, options) {
+      if (data == null && options == null) {
         switch (typeOf(file)) {
           case "object":
             data = file.data;
-            options2 = {};
+            options = {};
             break;
           case "string":
             return file;
@@ -3566,8 +3555,8 @@ var require_stringify = __commonJS({
           }
         }
       }
-      const str2 = file.content;
-      const opts = defaults(options2);
+      const str = file.content;
+      const opts = defaults(options);
       if (data == null) {
         if (!opts.data) return file;
         data = opts.data;
@@ -3580,31 +3569,31 @@ var require_stringify = __commonJS({
       data = Object.assign({}, file.data, data);
       const open3 = opts.delimiters[0];
       const close = opts.delimiters[1];
-      const matter2 = engine.stringify(data, options2).trim();
+      const matter2 = engine.stringify(data, options).trim();
       let buf = "";
       if (matter2 !== "{}") {
         buf = newline(open3) + newline(matter2) + newline(close);
       }
       if (typeof file.excerpt === "string" && file.excerpt !== "") {
-        if (str2.indexOf(file.excerpt.trim()) === -1) {
+        if (str.indexOf(file.excerpt.trim()) === -1) {
           buf += newline(file.excerpt) + newline(close);
         }
       }
-      return buf + newline(str2);
+      return buf + newline(str);
     };
-    function newline(str2) {
-      return str2.slice(-1) !== "\n" ? str2 + "\n" : str2;
+    function newline(str) {
+      return str.slice(-1) !== "\n" ? str + "\n" : str;
     }
   }
 });
 
 // node_modules/gray-matter/lib/excerpt.js
 var require_excerpt = __commonJS({
-  "node_modules/gray-matter/lib/excerpt.js"(exports2, module2) {
+  "node_modules/gray-matter/lib/excerpt.js"(exports, module) {
     "use strict";
     var defaults = require_defaults();
-    module2.exports = function(file, options2) {
-      const opts = defaults(options2);
+    module.exports = function(file, options) {
+      const opts = defaults(options);
       if (file.data == null) {
         file.data = {};
       }
@@ -3627,12 +3616,12 @@ var require_excerpt = __commonJS({
 
 // node_modules/gray-matter/lib/to-file.js
 var require_to_file = __commonJS({
-  "node_modules/gray-matter/lib/to-file.js"(exports2, module2) {
+  "node_modules/gray-matter/lib/to-file.js"(exports, module) {
     "use strict";
     var typeOf = require_kind_of();
     var stringify = require_stringify();
     var utils = require_utils();
-    module2.exports = function(file) {
+    module.exports = function(file) {
       if (typeOf(file) !== "object") {
         file = { content: file };
       }
@@ -3645,11 +3634,11 @@ var require_to_file = __commonJS({
       utils.define(file, "orig", utils.toBuffer(file.content));
       utils.define(file, "language", file.language || "");
       utils.define(file, "matter", file.matter || "");
-      utils.define(file, "stringify", function(data, options2) {
-        if (options2 && options2.language) {
-          file.language = options2.language;
+      utils.define(file, "stringify", function(data, options) {
+        if (options && options.language) {
+          file.language = options.language;
         }
-        return stringify(file, data, options2);
+        return stringify(file, data, options);
       });
       file.content = utils.toString(file.content);
       file.isEmpty = false;
@@ -3661,41 +3650,41 @@ var require_to_file = __commonJS({
 
 // node_modules/gray-matter/lib/parse.js
 var require_parse = __commonJS({
-  "node_modules/gray-matter/lib/parse.js"(exports2, module2) {
+  "node_modules/gray-matter/lib/parse.js"(exports, module) {
     "use strict";
     var getEngine = require_engine();
     var defaults = require_defaults();
-    module2.exports = function(language, str2, options2) {
-      const opts = defaults(options2);
+    module.exports = function(language, str, options) {
+      const opts = defaults(options);
       const engine = getEngine(language, opts);
       if (typeof engine.parse !== "function") {
         throw new TypeError('expected "' + language + '.parse" to be a function');
       }
-      return engine.parse(str2, opts);
+      return engine.parse(str, opts);
     };
   }
 });
 
 // node_modules/gray-matter/index.js
 var require_gray_matter = __commonJS({
-  "node_modules/gray-matter/index.js"(exports2, module2) {
+  "node_modules/gray-matter/index.js"(exports, module) {
     "use strict";
     var fs17 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
     var excerpt = require_excerpt();
-    var engines2 = require_engines();
+    var engines = require_gray_matter_engines();
     var toFile = require_to_file();
-    var parse2 = require_parse();
+    var parse = require_parse();
     var utils = require_utils();
-    function matter2(input, options2) {
+    function matter2(input, options) {
       if (input === "") {
         return { data: {}, content: input, excerpt: "", orig: input };
       }
       let file = toFile(input);
       const cached = matter2.cache[file.content];
-      if (!options2) {
+      if (!options) {
         if (cached) {
           file = Object.assign({}, cached);
           file.orig = cached.orig;
@@ -3703,48 +3692,48 @@ var require_gray_matter = __commonJS({
         }
         matter2.cache[file.content] = file;
       }
-      return parseMatter(file, options2);
+      return parseMatter(file, options);
     }
-    function parseMatter(file, options2) {
-      const opts = defaults(options2);
+    function parseMatter(file, options) {
+      const opts = defaults(options);
       const open3 = opts.delimiters[0];
       const close = "\n" + opts.delimiters[1];
-      let str2 = file.content;
+      let str = file.content;
       if (opts.language) {
         file.language = opts.language;
       }
       const openLen = open3.length;
-      if (!utils.startsWith(str2, open3, openLen)) {
+      if (!utils.startsWith(str, open3, openLen)) {
         excerpt(file, opts);
         return file;
       }
-      if (str2.charAt(openLen) === open3.slice(-1)) {
+      if (str.charAt(openLen) === open3.slice(-1)) {
         return file;
       }
-      str2 = str2.slice(openLen);
-      const len = str2.length;
-      const language = matter2.language(str2, opts);
+      str = str.slice(openLen);
+      const len = str.length;
+      const language = matter2.language(str, opts);
       if (language.name) {
         file.language = language.name;
-        str2 = str2.slice(language.raw.length);
+        str = str.slice(language.raw.length);
       }
-      let closeIndex = str2.indexOf(close);
+      let closeIndex = str.indexOf(close);
       if (closeIndex === -1) {
         closeIndex = len;
       }
-      file.matter = str2.slice(0, closeIndex);
+      file.matter = str.slice(0, closeIndex);
       const block = file.matter.replace(/^\s*#[^\n]+/gm, "").trim();
       if (block === "") {
         file.isEmpty = true;
         file.empty = file.content;
         file.data = {};
       } else {
-        file.data = parse2(file.language, file.matter, opts);
+        file.data = parse(file.language, file.matter, opts);
       }
       if (closeIndex === len) {
         file.content = "";
       } else {
-        file.content = str2.slice(closeIndex + close.length);
+        file.content = str.slice(closeIndex + close.length);
         if (file.content[0] === "\r") {
           file.content = file.content.slice(1);
         }
@@ -3758,27 +3747,27 @@ var require_gray_matter = __commonJS({
       }
       return file;
     }
-    matter2.engines = engines2;
-    matter2.stringify = function(file, data, options2) {
-      if (typeof file === "string") file = matter2(file, options2);
-      return stringify(file, data, options2);
+    matter2.engines = engines;
+    matter2.stringify = function(file, data, options) {
+      if (typeof file === "string") file = matter2(file, options);
+      return stringify(file, data, options);
     };
-    matter2.read = function(filepath, options2) {
-      const str2 = fs17.readFileSync(filepath, "utf8");
-      const file = matter2(str2, options2);
+    matter2.read = function(filepath, options) {
+      const str = fs17.readFileSync(filepath, "utf8");
+      const file = matter2(str, options);
       file.path = filepath;
       return file;
     };
-    matter2.test = function(str2, options2) {
-      return utils.startsWith(str2, defaults(options2).delimiters[0]);
+    matter2.test = function(str, options) {
+      return utils.startsWith(str, defaults(options).delimiters[0]);
     };
-    matter2.language = function(str2, options2) {
-      const opts = defaults(options2);
+    matter2.language = function(str, options) {
+      const opts = defaults(options);
       const open3 = opts.delimiters[0];
-      if (matter2.test(str2)) {
-        str2 = str2.slice(open3.length);
+      if (matter2.test(str)) {
+        str = str.slice(open3.length);
       }
-      const language = str2.slice(0, str2.search(/\r?\n/));
+      const language = str.slice(0, str.search(/\r?\n/));
       return {
         raw: language,
         name: language ? language.trim() : ""
@@ -3788,7 +3777,7 @@ var require_gray_matter = __commonJS({
     matter2.clearCache = function() {
       matter2.cache = {};
     };
-    module2.exports = matter2;
+    module.exports = matter2;
   }
 });
 
@@ -3829,12 +3818,12 @@ function parseFrontmatterUntyped(raw, filePath) {
   if (typeof data !== "object" || Array.isArray(data)) throw new Error(`frontmatter is not a mapping \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
   return data;
 }
-var import_gray_matter, import_js_yaml, yaml2, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
     import_js_yaml = __toESM(require_js_yaml2(), 1);
-    yaml2 = import_js_yaml.default;
+    yaml = import_js_yaml.default;
     refuseEngine = (language) => () => {
       throw new Error(`frontmatter engine "${language}" is disabled: frontmatter must never execute code (TRDD-COME41V8)`);
     };
@@ -3851,7 +3840,7 @@ var init_gray_matter_nocache = __esm({
     UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
     UNTYPED_OPTIONS = {
       // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
-      engines: { ...MATTER_OPTIONS.engines, yaml: (block) => yaml2.safeLoad(block, { schema: yaml2.FAILSAFE_SCHEMA }) }
+      engines: { ...MATTER_OPTIONS.engines, yaml: (block) => yaml.safeLoad(block, { schema: yaml.FAILSAFE_SCHEMA }) }
     };
   }
 });
