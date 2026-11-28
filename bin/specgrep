@@ -21,8 +21,8 @@ TOOL="$(basename "$src")"
 # ~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/bin/<tool> and its data dir is
 # ~/.claude/plugins/data/<plugin>-<marketplace> (id "<plugin>@<marketplace>" with every byte of its UTF-8 form outside
 # [A-Za-z0-9_-] replaced by "-", so "café" gives "caf--"; the layout is matched on the LAST /plugins/cache/ segment, see
-# below). A dev checkout does not match that layout: use <root>/.deps, the fallback the retired scripts/ensure-deps.sh
-# used. This comment is THE data-dir rule of the plugin: the node entries bin/<tool>.mjs and
+# below). A dev checkout does not match that layout and has no data dir of its own (see below). This comment is THE data-dir
+# rule of the plugin: the node entries bin/<tool>.mjs and
 # scripts/build_tools.py installed_data_dir apply the same derivation, and tests/launcher-entry.test.mjs checks that the
 # three name the same dir.
 derived=""
@@ -47,7 +47,7 @@ esac
 # wrong modules. So an installed copy (cache layout) ALWAYS uses the dir derived from its own path and ignores the
 # inherited value; the CLI is not shown an inherited value either, unless it equals the derived dir. Only a dev checkout,
 # which has nothing to derive, takes its DATA from THREEP_DATA_DIR (set by the <DATA>/bin shim) or from an inherited
-# CLAUDE_PLUGIN_DATA, the first whose basename is 3-pillars-tasks-management-<...>; with neither, <root>/.deps is used.
+# CLAUDE_PLUGIN_DATA, the first whose basename is 3-pillars-tasks-management-<...>; with neither, DATA stays empty.
 # An inherited CLAUDE_PLUGIN_DATA with any other name is unset, so the CLI never sees it.
 inherited="${CLAUDE_PLUGIN_DATA:-}"
 if [ -n "$derived" ]; then
@@ -70,15 +70,17 @@ else
 			;;
 		esac
 	done
-	[ -n "$DATA" ] || DATA="$PLUGIN_ROOT/.deps"
+	# WHY DATA stays empty here (TRDD-XA9KN265): a dev checkout runs npm install at the root and the bundle resolves
+	# better-sqlite3 from <root>/node_modules; nothing fills <root>/.deps with it. An empty DATA adds no NODE_PATH entry and
+	# reads no stamp.
 	own="${inherited%/}"
 	own="${own##*/}"
 	case "$own" in 3-pillars-tasks-management-*) ;; *) unset CLAUDE_PLUGIN_DATA ;; esac
 fi
-export NODE_PATH="$DATA/node_modules${NODE_PATH:+:$NODE_PATH}"
+[ -z "$DATA" ] || export NODE_PATH="$DATA/node_modules${NODE_PATH:+:$NODE_PATH}"
 # Picked AFTER DATA is known (TRDD-WSJZJBMS): the .node-abi stamp tells pick_node which Node the module was built for, so
 # a host with several in-range Nodes runs the matching one instead of the first on PATH.
-picked="$(THREEP_NODE_ABI="$(cat "$DATA/.node-abi" 2>/dev/null)" pick_node_native)" || {
+picked="$(THREEP_NODE_ABI="${DATA:+$(cat "$DATA/.node-abi" 2>/dev/null)}" pick_node_native)" || {
 	echo "$TOOL: needs Node $NATIVE_MIN-$NATIVE_MAX (better-sqlite3 native build range); none found. Install one, e.g. 'brew install node@22' or 'nvm install 22'." >&2
 	exit 2
 }
@@ -93,7 +95,7 @@ have="${picked#*$'\t'}"
 # better-sqlite3 and refuse --no-index as an unknown option. A lone --version is left alone: trddgrep answers its frozen
 # line only when it is the ONLY argument. No binary in DATA (dev checkout, failed install) = nothing to check; the CLI
 # reports an unloadable module itself.
-if [ "$TOOL" = trddgrep ] && [ -f "$DATA/node_modules/better-sqlite3/build/Release/better_sqlite3.node" ] &&
+if [ "$TOOL" = trddgrep ] && [ -n "$DATA" ] && [ -f "$DATA/node_modules/better-sqlite3/build/Release/better_sqlite3.node" ] &&
 	! { [ $# -eq 1 ] && [ "$1" = --version ]; }; then
 	built="$(cat "$DATA/.node-abi" 2>/dev/null)"
 	if [ -z "$built" ] || [ "$built" != "$have" ]; then

@@ -383,3 +383,36 @@ test("with the real bundles the entry answers as the launcher: --version, a usag
     assert.equal(b.stderr, a.stderr, args.join(" "))
   }
 })
+
+// WHY (TRDD-XA9KN265): a dev checkout with no named data dir has NO data dir. The launchers once used <root>/.deps for it; the
+// old behaviour is planted here (a stamped fake binary under <root>/.deps with a wrong ABI) and must be ignored: no NODE_PATH
+// entry, no stamp read, no --no-index line. The relative path of path.join("", "node_modules") would be the caller's cwd.
+test("a dev checkout with no named data dir has no data dir: no NODE_PATH entry, no stamp read, no ABI line, <root>/.deps ignored", () => {
+  const root = mkRoot(tmp("devroot"), "stub")
+  const planted = path.join(root, ".deps")
+  fs.mkdirSync(path.join(planted, "node_modules", "better-sqlite3", "build", "Release"), { recursive: true })
+  fs.writeFileSync(path.join(planted, "node_modules", "better-sqlite3", "build", "Release", "better_sqlite3.node"), "")
+  fs.writeFileSync(path.join(planted, ".node-abi"), "1\n")
+  const env = hostEnv(fakeNode(22))
+  for (const [who, run] of [["launcher", runLauncher], ["entry", runEntry]]) {
+    const r = run(root, "trddgrep", ["--design-dir", mkDesign()], env)
+    assert.equal(r.status, 0, `${who}: ${r.stderr}`)
+    assert.equal(r.stderr, "", who)
+    const out = stubOut(r)
+    assert.equal(out.nodePath, null, `${who} added a NODE_PATH entry`)
+    assert.deepEqual(out.argv, ["--design-dir", out.argv[1]], `${who} changed the arguments`)
+  }
+  assert.deepEqual(E.dataDirOf(root, {}), { data: "", showInherited: false })
+  const cwd = process.cwd()
+  const stray = tmp("stray-cwd")
+  fs.mkdirSync(path.join(stray, "node_modules", "better-sqlite3", "build", "Release"), { recursive: true })
+  fs.writeFileSync(path.join(stray, "node_modules", "better-sqlite3", "build", "Release", "better_sqlite3.node"), "")
+  fs.writeFileSync(path.join(stray, ".node-abi"), "1\n")
+  process.chdir(stray)
+  try {
+    assert.equal(E.readStamp(""), "")
+    assert.equal(E.checksAbi("trddgrep", "", []), false)
+  } finally {
+    process.chdir(cwd)
+  }
+})

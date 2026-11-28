@@ -283,7 +283,7 @@ const runInstalled = (root, f, env) => spawnSync("/bin/bash", [path.join(root, "
 
 // WHY: a CLAUDE_CONFIG_DIR can itself sit under a path containing /plugins/cache/; the match must anchor on the LAST
 // /plugins/cache/ segment, or the first-segment match reads marketplace/plugin/version from the wrong place, finds a fifth
-// path part, derives nothing and silently falls back to <root>/.deps (the stamp below would then never be read).
+// path part, derives nothing and silently takes no data dir at all (the stamp below would then never be read).
 test("a CLAUDE_CONFIG_DIR whose own path contains /plugins/cache/ still derives the data dir from the last /plugins/cache/ segment", () => {
   const cfg = path.join(fs.realpathSync(tmp("cfg2")), "plugins", "cache", "outer")
   fs.mkdirSync(cfg, { recursive: true })

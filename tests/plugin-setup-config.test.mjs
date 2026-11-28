@@ -71,7 +71,13 @@ test("hooks.json lists the one hooks module and no SessionStart command hook", (
 // (git show b22ef11:scripts/ensure-deps.sh: the stamps, `find "$LOCK" -mmin +10`, `[ "$waited" -lt 60 ]`, and the two
 // npm commands).
 test("the stamps, the lock and the steps are the ones the retired scripts/ensure-deps.sh used, and the module check and the ABI stamp the ones bin/<tool>.mjs reads", () => {
-  assert.equal(CONFIG.deps.abiStamp, ".node-abi")
+  // WHY the launchers and not a literal (TRDD-WSHCK9GS): the stamp name is read by the three bash launchers (`$DATA/<stamp>`) and the
+  // three node entries (path.join(data, "<stamp>")); a literal here would pass while a launcher kept the old name.
+  const stamp = CONFIG.deps.abiStamp
+  for (const tool of ["trddgrep", "prrdgrep", "specgrep"]) {
+    assert.ok(read(`bin/${tool}`).includes(`"$DATA/${stamp}"`), `bin/${tool} reads $DATA/${stamp}`)
+    assert.ok(read(`bin/${tool}.mjs`).includes(`path.join(data, "${stamp}")`), `bin/${tool}.mjs reads ${stamp} from the data dir`)
+  }
   assert.equal(CONFIG.deps.lockStamp, ".src-version")
   assert.deepEqual(CONFIG.deps.lock, { dir: ".install.lock", staleMs: 10 * 60 * 1000, waitMs: 60 * 1000 })
   assert.deepEqual(CONFIG.deps.steps, [

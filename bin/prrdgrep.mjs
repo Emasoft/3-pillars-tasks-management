@@ -58,7 +58,7 @@ export function installedDataDir(root) {
 
 // The data dir and whether the CLI may see the inherited CLAUDE_PLUGIN_DATA, by the rule of bin/trddgrep (its comment says
 // why): an installed copy always uses the derived dir and shows the inherited value only when it is that dir; a dev checkout
-// takes THREEP_DATA_DIR, else the inherited CLAUDE_PLUGIN_DATA, the first whose name starts with "<plugin>-", else <root>/.deps.
+// takes THREEP_DATA_DIR, else the inherited CLAUDE_PLUGIN_DATA, the first whose name starts with "<plugin>-", else no data dir ("").
 // Nothing is printed about an ignored value: the janitor reads the stderr of these tools.
 export function dataDirOf(root, env) {
   const inherited = env.CLAUDE_PLUGIN_DATA || ""
@@ -72,7 +72,10 @@ export function dataDirOf(root, env) {
       break
     }
   }
-  return { data: data || path.join(root, ".deps"), showInherited: named(inherited) }
+  // WHY no <root>/.deps fallback (TRDD-XA9KN265): a dev checkout runs npm install at the root and the bundle resolves
+  // better-sqlite3 from <root>/node_modules; nothing fills <root>/.deps with the package since scripts/ensure-deps.sh was retired.
+  // An empty data is "none": the caller adds no NODE_PATH entry and reads no stamp.
+  return { data, showInherited: named(inherited) }
 }
 
 export const nativeBinary = (data) => path.join(data, "node_modules", "better-sqlite3", "build", "Release", "better_sqlite3.node")
@@ -86,14 +89,15 @@ const isFile = (p) => {
 }
 
 // The ABI check of bin/trddgrep: trddgrep only (prrdgrep and specgrep never load better-sqlite3 and refuse --no-index), a
-// native module present in DATA, and not a lone --version (its one-line answer is a frozen contract).
+// native module present in DATA (an empty data dir has none), and not a lone --version (its one-line answer is a frozen contract).
 export function checksAbi(tool, data, args) {
-  return tool === "trddgrep" && !(args.length === 1 && args[0] === "--version") && isFile(nativeBinary(data))
+  return tool === "trddgrep" && data !== "" && !(args.length === 1 && args[0] === "--version") && isFile(nativeBinary(data))
 }
 
 // The .node-abi stamp the plugin-setup mod writes, trailing newlines removed as a shell command substitution does; ""
 // when absent.
 export function readStamp(data) {
+  if (data === "") return ""
   try {
     return fs.readFileSync(path.join(data, ".node-abi"), "utf8").replace(/\n+$/, "")
   } catch {
@@ -226,8 +230,12 @@ function main() {
   }
   const childEnv = Object.assign({}, env)
   if (!dataDir.showInherited) delete childEnv.CLAUDE_PLUGIN_DATA
-  const modules = path.join(dataDir.data, "node_modules")
-  childEnv.NODE_PATH = env.NODE_PATH ? `${modules}${path.delimiter}${env.NODE_PATH}` : modules
+  // WHY nothing is added for an empty data dir (TRDD-XA9KN265): path.join("", "node_modules") is the relative "node_modules" of the
+  // caller's cwd; a dev checkout resolves better-sqlite3 from <root>/node_modules by itself.
+  if (dataDir.data !== "") {
+    const modules = path.join(dataDir.data, "node_modules")
+    childEnv.NODE_PATH = env.NODE_PATH ? `${modules}${path.delimiter}${env.NODE_PATH}` : modules
+  }
   // ubs:ignore runs the Node chosen above on this plugin's own bundle (argv list, no shell), as the bash launcher execs it.
   const r = spawnSync(choice.node.path, [path.join(root, "bin", "lib", `${tool}.mjs`)].concat(argv), { stdio: "inherit", env: childEnv })
   if (r.error) {
