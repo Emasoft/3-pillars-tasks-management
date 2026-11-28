@@ -1682,9 +1682,14 @@ def run_gate(root: Path) -> int:
     # No shell -> skip. Shell present but `shellcheck` absent -> WARN+skip (CI's
     # Mega-Linter BASH_SHELLCHECK backstops); shellcheck ran + found issues -> BLOCK.
     cprint(f"\n{BLUE}[G2f] Shell lint (shellcheck, issue #175)...{NC}")
+    # TRDD-4EVVXM2D: tracked scripts only (the _tracked set of G2e). CI Mega-Linter lints a
+    # clean checkout, so scratch scripts in gitignored dev folders (reports_dev/,
+    # scripts_dev/, tests_dev/) must not block the push; the CPV canon does the same
+    # since its issue 292.
     _shell_scripts = [
         s for s in list(root.rglob("*.sh")) + list(root.rglob("*.bash"))
-        if not any(part in _compiled_skip for part in s.relative_to(root).parts)
+        if s.relative_to(root).as_posix() in _tracked
+        and not any(part in _compiled_skip for part in s.relative_to(root).parts)
     ]
     if not _shell_scripts:
         cprint(f"  {GREEN}No shell scripts -- skipped.{NC}")

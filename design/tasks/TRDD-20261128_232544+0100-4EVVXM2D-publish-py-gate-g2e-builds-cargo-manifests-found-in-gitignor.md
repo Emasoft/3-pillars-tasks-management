@@ -4,7 +4,7 @@ title: publish.py gate G2e builds Cargo manifests found in gitignored dev folder
 column: dev
 status: tasked
 created: 2026-11-28T23:25:44+0100
-updated: 2026-11-28T23:29:28+0100
+updated: 2026-11-28T23:31:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,3 +35,7 @@ Fix: keep only manifests that git tracks (git ls-files --recurse-submodules, so 
 ## Approval log
 
 - 2026-11-28T23:25:44+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+- 2026-11-28: the gate re-run on f04d36e passed G2e and then blocked at G2f: shellcheck walked the same gitignored folders (every flagged file was under reports_dev/, scripts_dev/ or tests_dev/; none tracked). G2f now uses the same tracked set. The 3 tracked scripts (scripts/ensure-dev-binding.sh, find-node.sh, uninstall-rules.sh) pass shellcheck. Not exercised: the _tree_has C/C++ note and a submodule path under --recurse-submodules (this repo has neither).
