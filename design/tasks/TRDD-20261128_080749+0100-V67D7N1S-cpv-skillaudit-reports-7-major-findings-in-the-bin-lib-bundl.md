@@ -4,7 +4,7 @@ title: CPV skillaudit reports 7 MAJOR findings in the bin/lib bundles after the 
 column: backburner
 status: tasked
 created: 2026-11-28T08:07:49+0100
-updated: 2026-11-28T08:09:39+0100
+updated: 2026-11-28T08:25:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,3 +30,4 @@ CPV strict on a git archive export of d4611a3 (run: scratchpad cpv1/run.txt line
 ## Notes
 
 2026-11-28 main agent: a tldr regex search of run.txt for ENV_RECON, RC-BUILD-OUTPUT, SHIPS-SOURCE and DESERIALIZ returned 0 results, so neither earlier MAJOR appears at any severity in this run. The earlier dist/ runs used CPV 5.23.2 and this one the CPV git head (5.29.x), so the new findings may come from the move, from a newer skillaudit, or both; not separated. CPV session answer: TOOL_SHADOW and A2A_DATA_LEAK here are false positives, filed as Emasoft/claude-plugins-validation#294 (all 7 locations); the fix goes into the detectors and is not in 5.29.0. CPV has no way to mark a path as generated or third-party and will not get one (owner rule: no plugin-side flag may relax a CPV rule), so a bundle finding is fixed in the scanner or at its source. The eslint MAJOR is judged on a tree with node_modules (CI installs them first); on this tree npx eslint . --quiet exits 0. DECISION: wait for the CPV release that carries #294, then re-run CPV strict; the TOOL_SHADOW lines are js-yaml code and cannot be changed at source. The A2A pattern was not read (the skillaudit source was not found in the CPV repo or the uv cache), so no reword of the cli.ts message is made on a guess. This blocks the publish (TRDD-P3A58658), not the setup-mod work.
+2026-11-28 main agent: gh issue view 294 --repo Emasoft/claude-plugins-validation shows it OPEN, created 2026-11-28T07:08:27Z, title 'skillaudit TOOL_SHADOW and A2A_DATA_LEAK fire on js-yaml defineProperty and on a CLI refusal string in bundled .mjs'. The skillaudit source was not found by the searches tried (tldr regex for A2A_DATA_LEAK over the CPV repo in python, yaml and json; jgrep, which answered 'No text files found', a tool failure, not an absence; find in the uv cache to depth 6), so its A2A pattern stays unread.
