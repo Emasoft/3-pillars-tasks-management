@@ -76,6 +76,17 @@ test('set title on a tracked card: renames via git mv, stages the R entry, and a
   assertStagedRename(cli(['set', 'AAAA1111', 'title', 'new title']))
 })
 
+
+test('set title on a LOCAL-named card keeps the _localscope suffix (the slug excludes it, so a rename cannot drop it)', () => {
+  const rel = 'design/tasks/TRDD-20261023_130000+0200-BBBB2222-probe_localscope.md'
+  fs.writeFileSync(path.join(REPO, rel), card('BBBB2222'))
+  const r = cli(['set', 'BBBB2222', 'title', 'renamed local'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const next = 'design/tasks/TRDD-20261023_130000+0200-BBBB2222-renamed-local_localscope.md'
+  assert.ok(fs.existsSync(path.join(REPO, next)), `missing ${next}: ${fs.readdirSync(path.join(REPO, 'design', 'tasks'))}`)
+  assert.ok(!fs.existsSync(path.join(REPO, rel)), 'the old path is still there')
+  assert.match(fs.readFileSync(path.join(REPO, next), 'utf8'), /^title: renamed local$/m)
+})
 test('set title from a cwd outside the repo, through a symlinked --design-dir: the same repo-relative paths', () => {
   const link = path.join(T, 'link-to-proj')
   fs.symlinkSync(REPO, link)

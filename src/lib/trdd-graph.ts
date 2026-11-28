@@ -23,6 +23,7 @@
  * so a TRDD without it is claimed but unguarded. Adding it is migrate-on-touch.
  */
 import { TRDD_ZONES, findTrddInSibling, listTrddFiles, parseTrddFile, type ParsedTrdd, type TrddZone } from './trdd-store'
+import { LOCAL_SCOPE_SUFFIX } from './pillar/kinds'
 // V1_STATUS_TO_COLUMN and TERMINAL_DONE moved to lib/trdd-vocabulary.ts (a LEAF module,
 // importing only @/types/task) so lib/trdd-edit-guard.ts can share this grammar without
 // closing a cycle back through trdd-store.ts. Re-exported here so every existing importer
@@ -202,7 +203,8 @@ function citedStemCard(ref: string, find: (id: string) => TrddNode | null | unde
   if (!V1_DERIVED_SLUG_RE.test(ref)) return null
   const card = find(ref.slice(0, 8))
   if (!card) return null
-  const stem = (card.filePath.split(/[\\/]/).pop() ?? '').replace(/\.md$/i, '').toUpperCase()
+  // TRDD-HTWXJ3HD: the stem of a LOCAL-named card carries _localscope after its slug; a v1 slug cite names the slug only, so the suffix is not part of the stem compared.
+  const stem = (card.filePath.split(/[\\/]/).pop() ?? '').replace(/\.md$/i, '').replace(new RegExp(`${LOCAL_SCOPE_SUFFIX}$`), '').toUpperCase()
   return stem.endsWith(`-${ref}`) ? card : null
 }
 

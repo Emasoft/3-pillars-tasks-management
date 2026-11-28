@@ -25,6 +25,7 @@ import path from 'path'
 import { spawnSync } from 'child_process'
 import {
   corpusRootFor,
+  LOCAL_SCOPE_SUFFIX,
   PRRD_DOCUMENT_NAME,
   PRRD_KIND,
   PRRD_TIER_HEADING,
@@ -41,6 +42,14 @@ import { frontmatterClose, highestDeclaredNumber, HIGHEST_RULE_NUMBER_KEY, readN
 
 /** The gitignore line that keeps the LOCAL scope out of every commit (ai-maestro#163). */
 export const LOCAL_SCOPE_IGNORE_PATTERN = '.claude/local/'
+
+/**
+ * The gitignore line that keeps every LOCAL-named card out of every commit (TRDD-HTWXJ3HD, USER 2026-11-28): a card whose file
+ * name ends in _localscope.md is LOCAL scope wherever it lies, so it is ignored by NAME, not by folder. The USER asked to ignore
+ * files "in design/ ending with _localscope.md", so the line is scoped to any design/ folder: a foo_localscope.md outside design/
+ * is not ours to ignore.
+ */
+export const LOCAL_SCOPE_FILE_IGNORE_PATTERN = `**/design/**/*${LOCAL_SCOPE_SUFFIX}.md`
 
 /** The file-level frontmatter keys every prrdgrep write stamps (TRDD-4ITW1FQL), with their colon, as written in the file. Here, not in
  * cli.ts, because both cli.ts (prrdFileStampEdits) and upgradePrrd need them and this module may not import cli.ts. */
@@ -176,47 +185,77 @@ function ensureDir(dir: string, recursive: boolean, steps: InitStep[]): void {
   steps.push({ action: 'kept', path: dir })
 }
 
-/** `git check-ignore` on the PRRD path: true when an ignore rule covers it. Exit 128 is a git fault, thrown. */
-function isIgnored(projectRoot: string, relPath: string): boolean {
+/** The pattern was appended but git still would not ignore the probe path (the .gitignore was restored). A distinct class so `init` can degrade it to a warning while `new --local` refuses (TRDD-HTWXJ3HD). */
+export class IgnoreNotAchievedError extends Error {}
+/** `git check-ignore` on a path: true when an ignore rule covers it. Exit 128 is a git fault, thrown (message prefixed with `refusal`, the verb that refuses). */
+function isIgnored(projectRoot: string, relPath: string, refusal: string): boolean {
   const r = spawnSync('git', ['-C', projectRoot, 'check-ignore', '-q', '--', relPath], { encoding: 'utf8' })
   if (r.status === 0) return true
   if (r.status === 1) return false
-  throw new Error(`init refused: git check-ignore failed in ${projectRoot}: ${(r.stderr || r.error?.message || '').trim()}`)
+  throw new Error(`${refusal}: git check-ignore failed in ${projectRoot}: ${(r.stderr || r.error?.message || '').trim()}`)
 }
 
 /**
- * Make sure the LOCAL scope cannot be committed. Runs BEFORE any local folder exists, so there is no
+ * Make sure a pattern's files cannot be committed. Runs BEFORE any covered file exists, so there is no
  * moment in which machine-private files sit unignored. An existing ignore rule (`.claude/`, `.claude/local/`,
- * or anything else that covers the path) is respected and nothing is appended; otherwise the pattern is
- * appended to the project root's .gitignore (created if absent) and the result is re-checked.
+ * or anything else that covers the probe path) is respected and nothing is appended; otherwise the pattern is
+ * appended to `<gitignoreDir>/.gitignore` (created if absent) and the result is re-checked.
+ *
+ * WHY generalized (TRDD-HTWXJ3HD, USER 2026-11-28: "automatically add a rule to the gitignore that will ignore all files ...
+ * ending with _localscope.md"): the LOCAL-scope folder rule and the `LOCAL_SCOPE_FILE_IGNORE_PATTERN` file rule need the SAME
+ * append-then-`git check-ignore`-then-refuse sequence, and a second copy of it would drift. `probeRel` is a path (relative to
+ * `gitignoreDir`) the pattern must cover; it may not exist yet, check-ignore decides on the name alone. `noGitWarning` is
+ * pushed on stderr when `gitignoreDir` is in no repository (init creates the files anyway; a mint never calls this then).
  */
-function ensureLocalIgnored(projectRoot: string, prrdPath: string, steps: InitStep[], warnings: string[]): void {
-  const gitignore = path.join(projectRoot, '.gitignore')
-  if (gitRoot(projectRoot) === null) {
-    steps.push({ action: 'gitignore-no-git', path: projectRoot })
-    // NOT a refusal: with no repository nothing can commit the LOCAL files, so creating them is safe today.
+export function ensurePatternIgnored(
+  gitignoreDir: string,
+  pattern: string,
+  probeRel: string,
+  refusal: string,
+  steps: InitStep[],
+  warnings: string[],
+  noGitWarning: string | null,
+): void {
+  const gitignore = path.join(gitignoreDir, '.gitignore')
+  if (gitRoot(gitignoreDir) === null) {
+    steps.push({ action: 'gitignore-no-git', path: gitignoreDir })
+    // NOT a refusal: with no repository nothing can commit the files, so creating them is safe today.
     // But it is said on stderr, never only as a step line, because a later `git init` would leave them
     // unignored and nothing re-runs this check then.
-    warnings.push(
-      `${projectRoot} is not a git repository, so ${LOCAL_SCOPE_IGNORE_PATTERN} was NOT added to a .gitignore — ` +
-        `if you run git init here later, add ${LOCAL_SCOPE_IGNORE_PATTERN} to .gitignore before the first commit`,
-    )
+    if (noGitWarning !== null) warnings.push(noGitWarning)
     return
   }
-  const rel = path.relative(projectRoot, prrdPath)
-  if (isIgnored(projectRoot, rel)) {
+  if (isIgnored(gitignoreDir, probeRel, refusal)) {
     steps.push({ action: 'gitignore-already-ignored', path: gitignore })
     return
   }
-  const before = fs.existsSync(gitignore) ? fs.readFileSync(gitignore, 'utf8') : ''
+  const existed = fs.existsSync(gitignore)
+  const before = existed ? fs.readFileSync(gitignore, 'utf8') : ''
   const sep = before === '' || before.endsWith('\n') ? '' : '\n'
-  fs.appendFileSync(gitignore, `${sep}${LOCAL_SCOPE_IGNORE_PATTERN}\n`)
-  if (!isIgnored(projectRoot, rel)) {
-    // A later negation (`!.claude/local/…`) or a nested .gitignore can still un-ignore it; refusing here
-    // keeps a private PRRD from being created in a place git would commit.
-    throw new Error(`init refused: appended ${LOCAL_SCOPE_IGNORE_PATTERN} to ${gitignore} but git still does not ignore ${rel}`)
+  fs.appendFileSync(gitignore, `${sep}${pattern}\n`)
+  if (!isIgnored(gitignoreDir, probeRel, refusal)) {
+    // A later negation (`!pattern`) or a nested .gitignore can still un-ignore it; refusing here
+    // keeps a private file from being created in a place git would commit.
+    // Restore what this call changed, so a refused mint or init leaves the .gitignore as it found it (a file this call created is removed).
+    if (!existed) fs.rmSync(gitignore, { force: true })
+    else fs.writeFileSync(gitignore, before)
+    throw new IgnoreNotAchievedError(`${refusal}: appended ${pattern} to ${gitignore} but git still does not ignore ${probeRel}`)
   }
   steps.push({ action: 'gitignore-appended', path: gitignore })
+}
+
+/** The LOCAL scope's folder rule (`.claude/local/`), through the one writer above. */
+function ensureLocalIgnored(projectRoot: string, prrdPath: string, steps: InitStep[], warnings: string[]): void {
+  ensurePatternIgnored(
+    projectRoot,
+    LOCAL_SCOPE_IGNORE_PATTERN,
+    path.relative(projectRoot, prrdPath),
+    'init refused',
+    steps,
+    warnings,
+    `${projectRoot} is not a git repository, so ${LOCAL_SCOPE_IGNORE_PATTERN} was NOT added to a .gitignore — ` +
+      `if you run git init here later, add ${LOCAL_SCOPE_IGNORE_PATTERN} to .gitignore before the first commit`,
+  )
 }
 
 /**
@@ -294,6 +333,21 @@ export function initPrrdScope(scope: CorpusScope, designDir: string, home: strin
     }
   }
   if (scope === 'local') ensureLocalIgnored(ownerRoot, prrdPath, steps, warnings)
+  // TRDD-HTWXJ3HD: the PROJECT scope also ignores LOCAL_SCOPE_FILE_IGNORE_PATTERN, as one more reported step, so a LOCAL-named card minted
+  // here later (trddgrep new --local) is never tracked. The probe is a name that does not exist; check-ignore decides on the name.
+  // No no-git warning: a mint re-ensures the rule itself, and a project with no repository has nothing to commit to.
+  if (scope === 'project') {
+    const probe = path.join(corpusRootFor(designDir, TRDD_KIND, scope), 'tasks', `probe${LOCAL_SCOPE_SUFFIX}.md`)
+    // A corpus folder not named design/ is outside the USER's `**/design/**` rule: init must still bootstrap (refusing would recreate the
+    // dead end TRDD-H4MWHRP0 closed), so that one outcome is a stderr warning; `trddgrep new --local` refuses there. Git faults still throw.
+    try {
+      ensurePatternIgnored(ownerRoot, LOCAL_SCOPE_FILE_IGNORE_PATTERN, path.relative(ownerRoot, probe), 'init refused', steps, warnings, null)
+    } catch (err) {
+      if (!(err instanceof IgnoreNotAchievedError)) throw err
+      // The message carries the writer's "init refused:" prefix; init did NOT refuse, so it is dropped from the warning.
+      warnings.push(`${err.message.replace(/^init refused: /, '')} — LOCAL-named cards (_localscope.md) in this corpus are NOT ignored, and trddgrep new --local will refuse here`)
+    }
+  }
 
   ensureDir(scopeDesignDir, scope !== 'user', steps)
   const subdirs = [

@@ -425,7 +425,7 @@ const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'che
 // Read verbs that build the index cache as a side effect are NOT here. This map and STRICT_PARSE_VERBS overlap but differ: a new mutating verb goes in this map, and in STRICT_PARSE_VERBS too when it must reject every token it does not consume.
 const MUTATING_VERB_USAGE = new Map([
   ['edit', 'trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]'],
-  ['new', 'trddgrep new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval none|orchestrator|chief-of-staff|manager|user] [--authority W] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT]'],
+  ['new', 'trddgrep new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval none|orchestrator|chief-of-staff|manager|user] [--authority W] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT] [--local]'],
   ['move', 'trddgrep move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker]'],
   ['set', 'trddgrep set <id> <field> <value> [--no-bump]'],
   ['append', 'trddgrep append <id> "## Approval log" "<text>" [--create] [--no-bump]'],
@@ -1730,6 +1730,10 @@ switch (cmd) {
     const npt = take('--npt')
     const eht = take('--eht')
     const body = take('--body')
+    // TRDD-HTWXJ3HD (USER, 2026-11-28): --local mints a LOCAL-scope card (scope local, no project-id, name ending in
+    // _localscope.md, gitignored by name) into THIS corpus. A switch, so it goes through takeSwitch (stops at the `--` marker).
+    const localSwitch = takeSwitch(list, '--local')
+    list = localSwitch[1]
     // STRAY TOKENS ARE A REFUSAL, never a silent drop — the same contract `edit` carries.
     // A mutating verb that ignores a token performs a DIFFERENT write than the one asked
     // cspell:ignore titel (deliberate typo: the example is a mistyped flag)
@@ -1802,6 +1806,7 @@ switch (cmd) {
         npt: splitIds(npt),
         eht: splitIds(eht),
         ...(body ? { body } : {}),
+        ...(localSwitch[0] ? { local: true } : {}),
       })
     } catch (err) {
       console.error(`trddgrep: refusing to create — ${/** @type {Error} */ (err)?.message ?? err}`)
@@ -1834,7 +1839,13 @@ switch (cmd) {
     // and AFTER the success lines — the mint succeeded, so a caller piping stdout
     // still gets a clean id, and this never turns into an exit code.
     if (result.warning) console.error(C.y(`trddgrep: ${result.warning}`))
-    console.log(C.y(`  git add ${path.relative(process.cwd(), result.file)} && git commit`))
+    // TRDD-HTWXJ3HD: a LOCAL-named card is gitignored, so `git add` on it would fail; say so instead of suggesting it.
+    const { isLocalScopeName } = await import('../lib/pillar/kinds.ts')
+    console.log(
+      isLocalScopeName(result.file)
+        ? C.d('  LOCAL scope: gitignored by name (**/design/**/*_localscope.md), not for git add')
+        : C.y(`  git add ${path.relative(process.cwd(), result.file)} && git commit`),
+    )
     process.exit(0)
   }
   break
@@ -2295,7 +2306,9 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
 
   ${C.c('trddgrep new --title T --task-type X')}   mint a card with EVERY mandatory field
   ${C.d('  --author W --assignee W --column C --min-approval none|orchestrator|chief-of-staff|manager|user')}
-  ${C.d('  --authority W --parent ID --npt A,B --eht A,B --body TEXT')}
+  ${C.d('  --authority W --parent ID --npt A,B --eht A,B --body TEXT --local')}
+  ${C.d('  --local mints a LOCAL-scope card: scope local, no project-id, name ending in _localscope.md, and the git')}
+  ${C.d('  root .gitignore gets **/design/**/*_localscope.md first (the mint is refused, nothing written, if git still would not ignore it).')}
   ${C.d('  The ZONE is decided by AUTHORITY vs the floor, never by a flag: at or above it the')}
   ${C.d('  card is a self-approved MANDATE in tasks/, below it a proposal awaiting the approver.')}
   ${C.d('  --authority defaults to none — the only default that can never over-grant.')}

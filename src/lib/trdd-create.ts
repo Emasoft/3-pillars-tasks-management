@@ -24,7 +24,9 @@ import { TRDD_ZONES, isoLocal, type TrddZone } from './trdd-store'
 import {
   AUTHORITY_RANK, VALID_COLUMNS, expectedZone, statusForZone, parseTrddIdentity, TRDD_IDENTITY_FORMS,
 } from './trdd-vocabulary'
-import { scopeOfDesignDir, trddSlugFromTitle } from './pillar/kinds'
+import { LOCAL_SCOPE_SUFFIX, scopeOfDesignDir, trddSlugFromTitle } from './pillar/kinds'
+import { ensurePatternIgnored, LOCAL_SCOPE_FILE_IGNORE_PATTERN, type InitStep } from './pillar/prrd-init'
+import { gitRoot } from './pillar/freshness'
 import { mainAgentProjectMismatch } from './trdd-identity'
 import { userDesignRoot } from './pillar/user-design-root'
 
@@ -182,6 +184,12 @@ export interface CreateTrddOpts {
    */
   derivedKind?: 'npt' | 'eht'
   npt?: string[]
+  /**
+   * TRDD-HTWXJ3HD (USER, 2026-11-28): mint a LOCAL-scope card into this (project) corpus — scope local, no project-id, and a
+   * file name ending in _localscope.md, which the git ignore rule covers. Accepted on a corpus that is already LOCAL (the
+   * suffix is written there anyway); refused on a USER corpus. Absent: the scope is derived from the corpus alone.
+   */
+  local?: boolean
   eht?: string[]
   body?: string
   /** Test seam ONLY: crypto RNG is not seedable, so proving "the mint CONSULTS the
@@ -281,9 +289,29 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   // The ONE slug derivation — shared with the rename path (`lib/trdd-store.ts`), so a card
   // minted here and renamed there carries one grammar, not two.
   const slugPart = trddSlugFromTitle(title)
+  // TRDD-HTWXJ3HD: the scope is needed HERE, before the file name, because every LOCAL card's name ends in _localscope.md
+  // (either the corpus is a LOCAL root, or the caller asked for --local). It is also the value persisted in `scope:` below, so the
+  // name and the frontmatter cannot disagree. REALPATH note and the project-id rules are on the frontmatter block below.
+  const derivedScope = scopeOfDesignDir(designDir)
+  if (opts.local && derivedScope === 'user') throw new Error('local cannot be combined with a USER corpus — a USER card is not LOCAL scope')
+  const scope = opts.local ? 'local' : derivedScope
+  const nameSuffix = scope === 'local' ? LOCAL_SCOPE_SUFFIX : ''
   const dir = path.join(designDir, zone)
+  const file = path.join(dir, `TRDD-${stamp}-${id}-${slugPart}${nameSuffix}.md`)
+  // TRDD-HTWXJ3HD: a suffixed card inside a git work tree must be ignored BEFORE it exists, so there is no moment at which a LOCAL
+  // card is committable. If git still does not ignore it after the append, the mint is refused with NOTHING written: the zone dir
+  // is created only after this check (the git probe runs from the nearest EXISTING ancestor of `dir`), and ensurePatternIgnored
+  // restores the .gitignore it appended to. Outside a repository nothing can commit the card, so there is nothing to ensure.
+  if (nameSuffix !== '') {
+    let existing = dir
+    while (!fs.existsSync(existing)) existing = path.dirname(existing)
+    const root = gitRoot(existing)
+    if (root !== null) {
+      const probe = path.relative(root, path.join(fs.realpathSync(existing), path.relative(existing, dir), path.basename(file)))
+      ensurePatternIgnored(root, LOCAL_SCOPE_FILE_IGNORE_PATTERN, probe, 'git ignore check', [] as InitStep[], [], null)
+    }
+  }
   fs.mkdirSync(dir, { recursive: true })
-  const file = path.join(dir, `TRDD-${stamp}-${id}-${slugPart}.md`)
 
   const lines = [
     '---',
@@ -324,7 +352,7 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   // local card permanently, and nothing downstream re-derives scope to catch it. The
   // identity helper falls back to the resolved path when the dir does not exist yet, so a
   // first mint into a fresh corpus still works.
-  const scope = scopeOfDesignDir(designDir)
+  // (scope: derived above, before the file name — TRDD-HTWXJ3HD.)
   // projectId stays at FUNCTION scope: the return reports its `why` as a warning. It is
   // read only for project scope, so a local or user corpus no longer warns about a PRRD
   // it is not supposed to have.

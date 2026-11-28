@@ -75,6 +75,7 @@ var init_user_design_root = __esm({
 var kinds_exports = {};
 __export(kinds_exports, {
   DESIGN_DIRNAME: () => DESIGN_DIRNAME,
+  LOCAL_SCOPE_SUFFIX: () => LOCAL_SCOPE_SUFFIX,
   PILLAR_KINDS: () => PILLAR_KINDS,
   PRRD_DECLARATION_RE: () => PRRD_DECLARATION_RE,
   PRRD_DOCUMENT_NAME: () => PRRD_DOCUMENT_NAME,
@@ -94,6 +95,7 @@ __export(kinds_exports, {
   TRDD_ZONES: () => TRDD_ZONES,
   corpusRootFor: () => corpusRootFor,
   defaultDesignDirFor: () => defaultDesignDirFor,
+  isLocalScopeName: () => isLocalScopeName,
   projectDesignDirForLocal: () => projectDesignDirForLocal,
   scopeOfDesignDir: () => scopeOfDesignDir,
   splitTrddFilename: () => splitTrddFilename,
@@ -102,6 +104,15 @@ __export(kinds_exports, {
 });
 import os2 from "os";
 import path3 from "path";
+function isLocalScopeName(fileName) {
+  return path3.basename(fileName).endsWith(`${LOCAL_SCOPE_SUFFIX}.md`);
+}
+function splitLocalSuffix(tail) {
+  if (tail.endsWith(LOCAL_SCOPE_SUFFIX)) {
+    return { slug: tail.slice(0, -LOCAL_SCOPE_SUFFIX.length), suffix: LOCAL_SCOPE_SUFFIX };
+  }
+  return { slug: tail, suffix: "" };
+}
 function trddIdFromFilename(name) {
   const v2 = name.match(TRDD_V2_FILENAME_RE);
   if (v2) return v2[2].toUpperCase();
@@ -113,10 +124,10 @@ function trddSlugFromTitle(title) {
 }
 function splitTrddFilename(name) {
   const v2 = name.match(TRDD_V2_FILENAME_RE);
-  if (v2) return { prefix: v2[1] + v2[2] + "-", slug: v2[3] };
+  if (v2) return { prefix: v2[1] + v2[2] + "-", ...splitLocalSuffix(v2[3]) };
   if (TRDD_V2_SHAPE_RE.test(name)) return null;
   const v1 = name.match(TRDD_V1_FILENAME_RE);
-  if (v1) return { prefix: v1[1], slug: v1[3] };
+  if (v1) return { prefix: v1[1], ...splitLocalSuffix(v1[3]) };
   return null;
 }
 function defaultDesignDirFor(cwd = process.cwd()) {
@@ -133,6 +144,7 @@ function projectDesignDirForLocal(designDir, env = process.env, home) {
   return path3.resolve(corpusRootFor(candidate, TRDD_KIND, "local")) === local ? candidate : null;
 }
 function scopeOfDesignDir(designDir, env = process.env, home) {
+  if (isLocalScopeName(designDir)) return "local";
   const real = corpusIdentity(designDir);
   const userRoots = [userDesignRoot(env, home), path3.join(home ?? os2.homedir(), ".claude", "3-pillars", "design")];
   const isUser = userRoots.some((root) => {
@@ -147,7 +159,7 @@ function scopeOfDesignDir(designDir, env = process.env, home) {
   }
   return "project";
 }
-var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_RULE_DASH, PRRD_META_KEY, PRRD_META_VALUE, PRRD_META_ENTRY, PRRD_META_KEY_RE, PRRD_META_VALUE_RE, PRRD_META_TAIL_RE, PRRD_META_TRAILING_GROUP_RE, PRRD_META_KEY_PAIR_RE, PRRD_META_BOOLEAN_KEYS, PRRD_META_DATE_KEYS, PRRD_META_SOURCE_KEY, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_KIND, PILLAR_KINDS, DESIGN_DIRNAME;
+var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, LOCAL_SCOPE_SUFFIX, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_RULE_DASH, PRRD_META_KEY, PRRD_META_VALUE, PRRD_META_ENTRY, PRRD_META_KEY_RE, PRRD_META_VALUE_RE, PRRD_META_TAIL_RE, PRRD_META_TRAILING_GROUP_RE, PRRD_META_KEY_PAIR_RE, PRRD_META_BOOLEAN_KEYS, PRRD_META_DATE_KEYS, PRRD_META_SOURCE_KEY, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_KIND, PILLAR_KINDS, DESIGN_DIRNAME;
 var init_kinds = __esm({
   "src/lib/pillar/kinds.ts"() {
     init_corpus_identity();
@@ -156,6 +168,7 @@ var init_kinds = __esm({
     TRDD_V2_FILENAME_RE = new RegExp(`^(${TRDD_V2_STAMP})([A-Za-z0-9]{8})-(.+)\\.md$`);
     TRDD_V2_SHAPE_RE = new RegExp(`^${TRDD_V2_STAMP}`);
     TRDD_V1_FILENAME_RE = /^(TRDD-([0-9a-f]{8})(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?-)(.+)\.md$/i;
+    LOCAL_SCOPE_SUFFIX = "_localscope";
     TRDD_ZONES = ["proposals", "tasks", "archived"];
     TRDD_KIND = {
       name: "trdd",
@@ -1008,34 +1021,45 @@ function ensureDir(dir, recursive, steps) {
   }
   steps.push({ action: "kept", path: dir });
 }
-function isIgnored(projectRoot, relPath) {
+function isIgnored(projectRoot, relPath, refusal) {
   const r = spawnSync("git", ["-C", projectRoot, "check-ignore", "-q", "--", relPath], { encoding: "utf8" });
   if (r.status === 0) return true;
   if (r.status === 1) return false;
-  throw new Error(`init refused: git check-ignore failed in ${projectRoot}: ${(r.stderr || r.error?.message || "").trim()}`);
+  throw new Error(`${refusal}: git check-ignore failed in ${projectRoot}: ${(r.stderr || r.error?.message || "").trim()}`);
 }
-function ensureLocalIgnored(projectRoot, prrdPath, steps, warnings) {
-  const gitignore = path5.join(projectRoot, ".gitignore");
-  if (gitRoot(projectRoot) === null) {
-    steps.push({ action: "gitignore-no-git", path: projectRoot });
-    warnings.push(
-      `${projectRoot} is not a git repository, so ${LOCAL_SCOPE_IGNORE_PATTERN} was NOT added to a .gitignore \u2014 if you run git init here later, add ${LOCAL_SCOPE_IGNORE_PATTERN} to .gitignore before the first commit`
-    );
+function ensurePatternIgnored(gitignoreDir, pattern, probeRel, refusal, steps, warnings, noGitWarning) {
+  const gitignore = path5.join(gitignoreDir, ".gitignore");
+  if (gitRoot(gitignoreDir) === null) {
+    steps.push({ action: "gitignore-no-git", path: gitignoreDir });
+    if (noGitWarning !== null) warnings.push(noGitWarning);
     return;
   }
-  const rel = path5.relative(projectRoot, prrdPath);
-  if (isIgnored(projectRoot, rel)) {
+  if (isIgnored(gitignoreDir, probeRel, refusal)) {
     steps.push({ action: "gitignore-already-ignored", path: gitignore });
     return;
   }
-  const before = fs3.existsSync(gitignore) ? fs3.readFileSync(gitignore, "utf8") : "";
+  const existed = fs3.existsSync(gitignore);
+  const before = existed ? fs3.readFileSync(gitignore, "utf8") : "";
   const sep = before === "" || before.endsWith("\n") ? "" : "\n";
-  fs3.appendFileSync(gitignore, `${sep}${LOCAL_SCOPE_IGNORE_PATTERN}
+  fs3.appendFileSync(gitignore, `${sep}${pattern}
 `);
-  if (!isIgnored(projectRoot, rel)) {
-    throw new Error(`init refused: appended ${LOCAL_SCOPE_IGNORE_PATTERN} to ${gitignore} but git still does not ignore ${rel}`);
+  if (!isIgnored(gitignoreDir, probeRel, refusal)) {
+    if (!existed) fs3.rmSync(gitignore, { force: true });
+    else fs3.writeFileSync(gitignore, before);
+    throw new IgnoreNotAchievedError(`${refusal}: appended ${pattern} to ${gitignore} but git still does not ignore ${probeRel}`);
   }
   steps.push({ action: "gitignore-appended", path: gitignore });
+}
+function ensureLocalIgnored(projectRoot, prrdPath, steps, warnings) {
+  ensurePatternIgnored(
+    projectRoot,
+    LOCAL_SCOPE_IGNORE_PATTERN,
+    path5.relative(projectRoot, prrdPath),
+    "init refused",
+    steps,
+    warnings,
+    `${projectRoot} is not a git repository, so ${LOCAL_SCOPE_IGNORE_PATTERN} was NOT added to a .gitignore \u2014 if you run git init here later, add ${LOCAL_SCOPE_IGNORE_PATTERN} to .gitignore before the first commit`
+  );
 }
 function mainCheckoutRoot(dir) {
   const top = gitRoot(dir);
@@ -1075,6 +1099,15 @@ function initPrrdScope(scope, designDir, home, now = /* @__PURE__ */ new Date())
     }
   }
   if (scope === "local") ensureLocalIgnored(ownerRoot, prrdPath, steps, warnings);
+  if (scope === "project") {
+    const probe = path5.join(corpusRootFor(designDir, TRDD_KIND, scope), "tasks", `probe${LOCAL_SCOPE_SUFFIX}.md`);
+    try {
+      ensurePatternIgnored(ownerRoot, LOCAL_SCOPE_FILE_IGNORE_PATTERN, path5.relative(ownerRoot, probe), "init refused", steps, warnings, null);
+    } catch (err) {
+      if (!(err instanceof IgnoreNotAchievedError)) throw err;
+      warnings.push(`${err.message.replace(/^init refused: /, "")} \u2014 LOCAL-named cards (_localscope.md) in this corpus are NOT ignored, and trddgrep new --local will refuse here`);
+    }
+  }
   ensureDir(scopeDesignDir, scope !== "user", steps);
   const subdirs = [
     requirementsDir,
@@ -1166,7 +1199,7 @@ async function upgradePrrd(prrdPath, opts, stamp) {
   }
   return "upgraded";
 }
-var LOCAL_SCOPE_IGNORE_PATTERN, PRRD_VERSION_KEY, PRRD_UPDATED_KEY, YAML_NON_STRING_SCALAR, PrrdNoFrontmatterError, UpToDate;
+var LOCAL_SCOPE_IGNORE_PATTERN, LOCAL_SCOPE_FILE_IGNORE_PATTERN, PRRD_VERSION_KEY, PRRD_UPDATED_KEY, YAML_NON_STRING_SCALAR, IgnoreNotAchievedError, PrrdNoFrontmatterError, UpToDate;
 var init_prrd_init = __esm({
   "src/lib/pillar/prrd-init.ts"() {
     init_kinds();
@@ -1176,6 +1209,7 @@ var init_prrd_init = __esm({
     init_edit();
     init_prrd_number_record();
     LOCAL_SCOPE_IGNORE_PATTERN = ".claude/local/";
+    LOCAL_SCOPE_FILE_IGNORE_PATTERN = `**/design/**/*${LOCAL_SCOPE_SUFFIX}.md`;
     PRRD_VERSION_KEY = "prrd-version:";
     PRRD_UPDATED_KEY = "updated:";
     YAML_NON_STRING_SCALAR = [
@@ -1192,6 +1226,8 @@ var init_prrd_init = __esm({
       /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}$/
       // date (1.1 timestamp, js-yaml default schema)
     ];
+    IgnoreNotAchievedError = class extends Error {
+    };
     PrrdNoFrontmatterError = class extends Error {
     };
     UpToDate = class extends Error {

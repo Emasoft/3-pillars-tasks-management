@@ -789,7 +789,9 @@ function renamedTrddPath(trdd: ParsedTrdd, newTitle: string): string | null {
   const parts = splitTrddFilename(base)
   if (!parts) return null
   const slug = trddSlugFromTitle(newTitle)
-  const nextName = `${parts.prefix}${slug}.md`
+  // TRDD-HTWXJ3HD: parts.suffix is the `_localscope` of a LOCAL card name ("" otherwise). The title slug never carries it, so a rename that
+  // dropped it would turn a gitignored card into a tracked one.
+  const nextName = `${parts.prefix}${slug}${parts.suffix}.md`
   return path.join(path.dirname(trdd.filePath), nextName)
 }
 

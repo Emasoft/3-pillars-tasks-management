@@ -144,6 +144,31 @@ const TRDD_V2_SHAPE_RE = new RegExp(`^${TRDD_V2_STAMP}`)
 const TRDD_V1_FILENAME_RE =
   /^(TRDD-([0-9a-f]{8})(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?-)(.+)\.md$/i
 
+/**
+ * TRDD-HTWXJ3HD (USER, 2026-11-28, verbatim): "locally scoped TRDD .md files should have the base name ending in
+ * _localscope" and "if any of the two conditions are met (in the path or with the suffix) the TRDD is to be treated as
+ * local scope". The suffix sits between the slug and `.md`; it is part of the NAME grammar, not of the slug, so the title
+ * rename (`splitTrddFilename`) carries it over instead of re-deriving it away.
+ */
+export const LOCAL_SCOPE_SUFFIX = '_localscope'
+
+/** True when the file's base name ends in `_localscope.md` — the name signal of a LOCAL card (TRDD-HTWXJ3HD). */
+export function isLocalScopeName(fileName: string): boolean {
+  return path.basename(fileName).endsWith(`${LOCAL_SCOPE_SUFFIX}.md`)
+}
+
+/**
+ * Split a captured slug tail into the slug proper and the LOCAL suffix (TRDD-HTWXJ3HD). WHY: the filename patterns capture
+ * everything between the id and `.md`, so a suffixed card's tail is `<slug>_localscope`; a reader that took that as the
+ * slug would re-derive the name from the title on rename and silently DROP the suffix, turning a gitignored card into a
+ * tracked one. A tail that IS only the suffix yields an empty slug and the suffix, so a rename still keeps it.
+ */
+function splitLocalSuffix(tail: string): { slug: string; suffix: string } {
+  if (tail.endsWith(LOCAL_SCOPE_SUFFIX)) {
+    return { slug: tail.slice(0, -LOCAL_SCOPE_SUFFIX.length), suffix: LOCAL_SCOPE_SUFFIX }
+  }
+  return { slug: tail, suffix: '' }
+}
 export function trddIdFromFilename(name: string): string | null {
   // GROUP 2 is the id in both patterns — the identifying groups come first so that
   // ONE pattern can serve the id-extraction AND the split (see `splitTrddFilename`).
@@ -204,20 +229,23 @@ export function trddSlugFromTitle(title: string): string {
  * REFUSED (null) rather than mangled, because a card whose id segment is wrong is
  * unreachable by every id-based query while still being on disk.
  *
+ * THE LOCAL SUFFIX IS NOT THE SLUG (TRDD-HTWXJ3HD): `slug` excludes a trailing `_localscope` and `suffix` carries it (empty
+ * for a name without it), so the rename path writes `${prefix}${slug}${suffix}.md` and a title change never drops it.
+ *
  * Returns null for a name that is not a TRDD filename at all — a shape no card can
  * carry, since the store only ever resolves cards through this same grammar.
  */
-export function splitTrddFilename(name: string): { prefix: string; slug: string } | null {
+export function splitTrddFilename(name: string): { prefix: string; slug: string; suffix: string } | null {
   const v2 = name.match(TRDD_V2_FILENAME_RE)
   // The v2 prefix is RECONSTRUCTED from the captured groups (stamp + id + the
   // separator) rather than captured as one: the layout the pattern enforces makes the
   // two the same string, so nothing is lost, and the pattern stays the single source.
-  if (v2) return { prefix: v2[1] + v2[2] + '-', slug: v2[3] }
+  if (v2) return { prefix: v2[1] + v2[2] + '-', ...splitLocalSuffix(v2[3]) }
   // v2-SHAPED but not v2-matching (a malformed id segment): refuse rather than let the
   // v1 branch read the stamp as the id.
   if (TRDD_V2_SHAPE_RE.test(name)) return null
   const v1 = name.match(TRDD_V1_FILENAME_RE)
-  if (v1) return { prefix: v1[1], slug: v1[3] }
+  if (v1) return { prefix: v1[1], ...splitLocalSuffix(v1[3]) }
   return null
 }
 
@@ -476,6 +504,10 @@ export function projectDesignDirForLocal(designDir: string, env: Partial<NodeJS.
  * <cwd>/design, before any call reaches here. Handing it a project design dir and
  * expecting 'local' back is a category error.
  *
+ * THREE LOCAL SIGNALS now (TRDD-HTWXJ3HD, USER 2026-11-28: either condition suffices): the two LOCAL ROOT layouts below, OR a
+ * file name ending in _localscope.md (tested first, so it wins over every path check; it only fires on a card FILE path,
+ * which is what trdd-doctor passes, never on a bare corpus root).
+ *
  * TWO LOCAL LAYOUTS are recognised, and this is not future-proofing. LOCAL cards live in
  * <home>/.claude/projects/<slug>/design (the real root, holding all 22 local cards on this host today). The in-tree
  * <project-root>/.claude/local/design branch (ai-maestro#163) is kept until card TRDD-SQG3WBX8 removes it. Recognising
@@ -502,6 +534,10 @@ export function projectDesignDirForLocal(designDir: string, env: Partial<NodeJS.
  * against it carries no information at all.
  */
 export function scopeOfDesignDir(designDir: string, env: Partial<NodeJS.ProcessEnv> = process.env, home?: string): CorpusScope {
+  // TRDD-HTWXJ3HD (USER, 2026-11-28): a card FILE whose name ends in _localscope.md is LOCAL wherever it lies, so this is
+  // the FIRST test, before the user and path checks: a suffixed card in a project corpus (or under the USER root) is local,
+  // not project. trdd-doctor passes card file paths (trdd-doctor.ts), which is how the per-card verdict reaches the lint.
+  if (isLocalScopeName(designDir)) return 'local'
   // ONE normalisation, HERE, because every caller persists this verdict. The classifier
   // was deliberately pure while its answer was computed and discarded; it now feeds both
   // the mint and the doctor's repair path, and two callers normalising differently is

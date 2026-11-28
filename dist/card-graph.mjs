@@ -69,6 +69,9 @@ var init_user_design_root = __esm({
 // src/lib/pillar/kinds.ts
 import os2 from "os";
 import path3 from "path";
+function isLocalScopeName(fileName) {
+  return path3.basename(fileName).endsWith(`${LOCAL_SCOPE_SUFFIX}.md`);
+}
 function trddIdFromFilename(name) {
   const v2 = name.match(TRDD_V2_FILENAME_RE);
   if (v2) return v2[2].toUpperCase();
@@ -89,6 +92,7 @@ function projectDesignDirForLocal(designDir, env = process.env, home) {
   return path3.resolve(corpusRootFor(candidate, TRDD_KIND, "local")) === local ? candidate : null;
 }
 function scopeOfDesignDir(designDir, env = process.env, home) {
+  if (isLocalScopeName(designDir)) return "local";
   const real = corpusIdentity(designDir);
   const userRoots = [userDesignRoot(env, home), path3.join(home ?? os2.homedir(), ".claude", "3-pillars", "design")];
   const isUser = userRoots.some((root) => {
@@ -103,7 +107,7 @@ function scopeOfDesignDir(designDir, env = process.env, home) {
   }
   return "project";
 }
-var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, TRDD_ZONES, TRDD_KIND, PRRD_META_KEY, PRRD_META_VALUE, PRRD_META_ENTRY, PRRD_META_KEY_RE, PRRD_META_VALUE_RE, PRRD_META_TAIL_RE, PRRD_META_KEY_PAIR_RE, DESIGN_DIRNAME;
+var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, LOCAL_SCOPE_SUFFIX, TRDD_ZONES, TRDD_KIND, PRRD_META_KEY, PRRD_META_VALUE, PRRD_META_ENTRY, PRRD_META_KEY_RE, PRRD_META_VALUE_RE, PRRD_META_TAIL_RE, PRRD_META_KEY_PAIR_RE, DESIGN_DIRNAME;
 var init_kinds = __esm({
   "src/lib/pillar/kinds.ts"() {
     init_corpus_identity();
@@ -112,6 +116,7 @@ var init_kinds = __esm({
     TRDD_V2_FILENAME_RE = new RegExp(`^(${TRDD_V2_STAMP})([A-Za-z0-9]{8})-(.+)\\.md$`);
     TRDD_V2_SHAPE_RE = new RegExp(`^${TRDD_V2_STAMP}`);
     TRDD_V1_FILENAME_RE = /^(TRDD-([0-9a-f]{8})(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?-)(.+)\.md$/i;
+    LOCAL_SCOPE_SUFFIX = "_localscope";
     TRDD_ZONES = ["proposals", "tasks", "archived"];
     TRDD_KIND = {
       name: "trdd",
@@ -3988,6 +3993,7 @@ var VIOLATION_KINDS, UUID_REMAINDER_RE, V1_DERIVED_SLUG_RE, EXTERNAL_ISSUE_RE, C
 var init_trdd_graph = __esm({
   "src/lib/trdd-graph.ts"() {
     init_trdd_store();
+    init_kinds();
     init_trdd_vocabulary();
     init_trdd_vocabulary();
     VIOLATION_KINDS = [

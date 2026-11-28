@@ -385,6 +385,146 @@ test('local init carries the project-id for the author, but the local card carri
   assert.match(c, /^created-by: main-agent@proj$/m)
 })
 
+// ---- TRDD-HTWXJ3HD: LOCAL cards end in _localscope.md and are gitignored by name ----
+const taskFiles = (designDir) => fs.readdirSync(path.join(designDir, 'tasks')).filter((f) => f.startsWith('TRDD-'))
+const rootIgnore = () => fs.readFileSync(path.join(PROJ, '.gitignore'), 'utf8')
+// The line the USER's rule asks for: "files in design/ ending with _localscope.md" (TRDD-HTWXJ3HD).
+const IGNORE_LINE = '**/design/**/*_localscope.md'
+const gitIgnores = (rel) => spawnSync('git', ['-C', PROJ, 'check-ignore', '-q', '--', rel]).status === 0
+
+test('project init also ignores **/design/**/*_localscope.md (tasks, proposals; not outside design/): one appended line, git agrees, a second init appends nothing', () => {
+  const r = prrd(['init'])
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stdout, /^gitignore-appended\s/m)
+  assert.equal(rootIgnore(), `${IGNORE_LINE}\n`)
+  assert.ok(gitIgnores('design/tasks/TRDD-20261128_000000+0100-ABCD1234-x_localscope.md'), 'git does not ignore a suffixed card')
+assert.ok(!gitIgnores('design/tasks/TRDD-20261128_000000+0100-ABCD1234-x.md'), 'git ignores an unsuffixed card')
+  assert.ok(gitIgnores('design/proposals/TRDD-20261128_000000+0100-ABCD1234-x_localscope.md'), 'git does not ignore a suffixed proposal')
+  // The USER's rule is scoped to design/: a *_localscope.md anywhere else is not ours to ignore.
+  assert.ok(!gitIgnores('foo_localscope.md'), 'git ignores foo_localscope.md at the repo root')
+  assert.ok(!gitIgnores('docs/foo_localscope.md'), 'git ignores docs/foo_localscope.md')
+  const r2 = prrd(['init'])
+  assert.equal(r2.status, 0, out(r2))
+  assert.match(r2.stdout, /^gitignore-already-ignored\s/m)
+  assert.equal(rootIgnore(), `${IGNORE_LINE}\n`, 'appended twice')
+})
+
+test('init on a corpus folder not named design/ still exits 0 with a stderr warning and leaves .gitignore alone; new --local there refuses', () => {
+  const docs = path.join(PROJ, 'docs')
+  fs.mkdirSync(docs)
+  const r = prrd(['init', '--design-dir', docs])
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stderr, /warning: .*git still does not ignore docs\/tasks\/probe_localscope\.md.*new --local will refuse/)
+  assert.ok(!fs.existsSync(path.join(PROJ, '.gitignore')), 'the failed ignore left a .gitignore behind')
+  const n = trdd(['--design-dir', docs, 'new', '--title', 'x', '--task-type', 'docs', '--author', 'user', '--local'])
+  assert.equal(n.status, 2, out(n))
+  assert.match(n.stderr, /git still does not ignore/)
+  assert.deepEqual(fs.readdirSync(path.join(docs, 'tasks')).filter((f) => f.startsWith('TRDD-')), [])
+})
+
+test('new into a LOCAL root writes a name ending in _localscope.md exactly once, scope local, no project-id', () => {
+  assert.equal(prrd(['init', '--scope', 'local']).status, 0)
+  const dd = path.join(PROJ, '.claude', 'local', 'design')
+  for (const extra of [[], ['--local']]) {
+    const n = trdd(['--design-dir', dd, 'new', '--title', `probe ${extra.length}`, '--task-type', 'docs', ...extra])
+    assert.equal(n.status, 0, out(n))
+  }
+  const names = taskFiles(dd)
+  assert.equal(names.length, 2, JSON.stringify(names))
+  for (const f of names) {
+    assert.match(f, /^TRDD-\d{8}_\d{6}[+-]\d{4}-[A-Z0-9]{8}-probe-[01]_localscope\.md$/, f)
+    const c = fs.readFileSync(path.join(dd, 'tasks', f), 'utf8')
+    assert.match(c, /^scope: local$/m)
+    assert.doesNotMatch(c, /^project-id:/m)
+  }
+  assert.equal(rootIgnore(), '.claude/local/\n', 'the folder rule already covers the card; nothing may be appended')
+})
+
+test('new --local in a git project: suffixed name, scope local, no project-id, ignore line added once, git agrees', () => {
+  const dd = path.join(PROJ, 'design')
+  fs.mkdirSync(dd)
+  assert.ok(!fs.existsSync(path.join(PROJ, '.gitignore')))
+  const mint = (title) => trdd(['new', '--title', title, '--task-type', 'docs', '--author', 'user', '--local'])
+  const a = mint('first local')
+  assert.equal(a.status, 0, out(a))
+  assert.equal(rootIgnore(), `${IGNORE_LINE}\n`)
+  const b = mint('second local')
+  assert.equal(b.status, 0, out(b))
+  assert.equal(rootIgnore(), `${IGNORE_LINE}\n`, 'a second mint appended the line again')
+  const names = taskFiles(dd)
+  assert.equal(names.length, 2, JSON.stringify(names))
+  for (const f of names) {
+    assert.match(f, /-(first|second)-local_localscope\.md$/, f)
+    assert.ok(gitIgnores(`design/tasks/${f}`), `git does not ignore ${f}`)
+    const c = fs.readFileSync(path.join(dd, 'tasks', f), 'utf8')
+    assert.match(c, /^scope: local$/m)
+    assert.doesNotMatch(c, /^project-id:/m)
+  }
+  assert.equal(spawnSync('git', ['-C', PROJ, 'status', '--porcelain', '--', 'design'], { encoding: 'utf8' }).stdout.includes('TRDD-'), false, 'git status lists a LOCAL card')
+})
+
+test('new --local is refused (exit 2) and writes no card when git would still track the file', () => {
+  const dd = path.join(PROJ, 'design')
+  fs.mkdirSync(path.join(dd, 'tasks'), { recursive: true })
+  // A nested rule wins over the root .gitignore, so the appended root line cannot make the card ignored.
+  fs.writeFileSync(path.join(dd, 'tasks', '.gitignore'), '!*_localscope.md\n')
+  const r = trdd(['new', '--title', 'refused', '--task-type', 'docs', '--author', 'user', '--local'])
+  assert.equal(r.status, 2, out(r))
+  assert.match(r.stderr, /git still does not ignore/)
+  assert.deepEqual(taskFiles(dd), [], 'a card was written')
+  assert.ok(!fs.existsSync(path.join(PROJ, '.gitignore')), 'the refused mint left the appended root .gitignore behind')
+})
+
+test('a refused new --local creates no folder at all: the zone dir stays absent when the nested rule sits above it', () => {
+  const dd = path.join(PROJ, 'design')
+  fs.mkdirSync(dd)
+  fs.writeFileSync(path.join(dd, '.gitignore'), '!*_localscope.md\n')
+  const r = trdd(['new', '--title', 'refused', '--task-type', 'docs', '--author', 'user', '--local'])
+  assert.equal(r.status, 2, out(r))
+  assert.match(r.stderr, /git still does not ignore/)
+  assert.ok(!fs.existsSync(path.join(dd, 'tasks')), 'the refused mint created design/tasks')
+  assert.deepEqual(fs.readdirSync(dd), ['.gitignore'], 'the refused mint wrote something into design/')
+  assert.ok(!fs.existsSync(path.join(PROJ, '.gitignore')), 'the refused mint left the appended root .gitignore behind')
+})
+
+test('a refused new --local restores a PRE-EXISTING root .gitignore byte for byte (no trailing newline kept)', () => {
+  const dd = path.join(PROJ, 'design')
+  fs.mkdirSync(path.join(dd, 'tasks'), { recursive: true })
+  fs.writeFileSync(path.join(dd, 'tasks', '.gitignore'), '!*_localscope.md\n')
+  fs.writeFileSync(path.join(PROJ, '.gitignore'), 'node_modules/') // no trailing newline: the append adds one, the restore must remove it
+  const r = trdd(['new', '--title', 'refused', '--task-type', 'docs', '--author', 'user', '--local'])
+  assert.equal(r.status, 2, out(r))
+  assert.equal(fs.readFileSync(path.join(PROJ, '.gitignore'), 'utf8'), 'node_modules/')
+})
+
+test('new --local prints no git add hint for the ignored card', () => {
+  fs.mkdirSync(path.join(PROJ, 'design'))
+  const r = trdd(['new', '--title', 'hint', '--task-type', 'docs', '--author', 'user', '--local'])
+  assert.equal(r.status, 0, out(r))
+  assert.doesNotMatch(r.stdout, /git add \S+ && git commit/)
+  assert.match(r.stdout, /gitignored by name/)
+})
+
+test('new --local outside a git repository mints the suffixed card and writes no .gitignore', () => {
+  const dir = path.join(T, 'nogit')
+  fs.mkdirSync(path.join(dir, 'design'), { recursive: true })
+  const r = trdd(['new', '--title', 'nogit', '--task-type', 'docs', '--author', 'user', '--local'], { cwd: dir })
+  assert.equal(r.status, 0, out(r))
+  assert.match(taskFiles(path.join(dir, 'design'))[0], /-nogit_localscope\.md$/)
+  assert.ok(!fs.existsSync(path.join(dir, '.gitignore')))
+})
+
+test('KNOWN GAP (per-card lint, a later increment of TRDD-HTWXJ3HD): lint still flags a freshly minted --local card as SCOPE-CONTRADICTS-PATH', () => {
+  assert.equal(prrd(['init']).status, 0)
+  const n = trdd(['new', '--title', 'gap', '--task-type', 'docs', '--local'])
+  assert.equal(n.status, 0, out(n))
+  const r = trdd(['lint'])
+  // WHY pinned: lint classifies by corpus directory, not by card, so a project-corpus card with scope: local contradicts its "path".
+  // When the per-card lint lands, flip this to status 0 and no SCOPE-CONTRADICTS-PATH.
+  assert.equal(r.status, 1, out(r))
+  assert.match(r.stdout, /SCOPE-CONTRADICTS-PATH/)
+})
+
 test('user init on a janitor host with no DATA/design: the tree lands at ~/.claude/3-pillars/design (DD6), nothing in the janitor', () => {
   const data = JANITOR_DATA(T)
   fs.mkdirSync(data, { recursive: true })
