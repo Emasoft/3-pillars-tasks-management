@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: dev
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-11-28T07:59:24+0100
+updated: 2026-11-28T09:27:33+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -71,6 +71,7 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 10. The setup mod must also remove stale shims: installShims today deletes a <DATA>/bin shim whose tool left bin/ (unless a newer version wrote it), so no dead shim stays on PATH.
 11. CPV layout run on a synthetic copy (5.28.0 and fix/5290, 2026-11-28): bin/lib bundles, 755 launchers, a setup mod and long lines fire nothing; bundled yaml.load( fires CRITICAL skillaudit DESERIALIZATION (CPV calls it a likely false positive, filed on its side) and new Function(/eval( fire MINOR SHELL_EXEC. For Windows, CPV recommends a #!/usr/bin/env node entry per tool that imports ./lib/<tool>.mjs (no finding), over .cmd shims (one WARNING); the bash launchers alone fail on plain Windows. release-binaries.yml has no add-only CPV command: generate it in a scratch dir only, never on this tree (it re-scaffolds plugin.json and hooks.json).
 12. Windows entry (2026-11-28, CPV session answer from its fixture run on CPV 5.29.0): a node entry per tool beside the bash launcher drew no CPV finding, a .cmd shim drew a WARNING (not blocking), .ps1 was not tested. Decision: the Windows entry is a node file that compares process.versions.modules with <DATA>/.node-abi and, on a mismatch, spawns a Node it picks in 22-26 (argv list, no shell) or adds --no-index; no .cmd. release-binaries.yml has a Windows lane for compiled binaries only, so nothing there to match.
+13. 2026-11-28 main agent: (a) Windows bare names come from the bash launchers under Git Bash, not from .cmd shims in <DATA>/bin, which no tool puts on PATH (manifest reference chapter.md:644: bin/ files are on the Bash tool PATH; hooks and native-toolset chapters: on Windows with Git Bash the Bash tool and shell-form hooks run through Git Bash, without it there is no Bash tool). (b) Increment 5 gate: check-mod.sh stops at its tsc step here (TRDD-1M3WZ65R; by the mods-tutorial-quickstart house conventions it type-checks with npx typescript@5), so the gate is npm run typecheck:hooks at 0 plus claude plugin test on a folder holding only the mod's own tests, until 1M3WZ65R is settled. (c) Distribution limit, for the USER: the same manifest line says claude.ai and Cowork do not install a plugin that has a top-level bin/ directory (also org sync, how-to-host-a-marketplace chapter.md:116); the USER ordered bin/, so Claude Code installs work and claude.ai/Cowork installs do not.
 
 ## Acceptance v2
 
@@ -81,5 +82,5 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 - [ ] CI builds and checks the bundles on ubuntu, macOS and Windows.
 - [ ] CPV strict shows no MAJOR finding, or the owner has ruled on RC-BUILD-OUTPUT-SHIPS-SOURCE.
 - [ ] The full suite passes once on the final commit.
-- [ ] On Windows: each tool runs by bare name through the launcher form agreed with CPV.
+- [ ] On Windows with Git Bash, each tool runs by bare name through its bash launcher in bin/ (the Bash tool PATH holds bin/); on Windows without Git Bash, where Claude Code registers no Bash tool, each runs as `node <root>/bin/<tool>.mjs` (the node entry), and the setup mod, a hooks module, installs better-sqlite3 there too. Reworded 2026-11-28 by the main agent from 'On Windows: each tool runs by bare name through the launcher form agreed with CPV.': mods-doc-plugin-manifest-reference chapter.md:644 puts only bin/ on the Bash tool PATH, so no shim form gives a bare name without the Bash tool.
 - [ ] CI runs `python3 scripts/build_tools.py --check` with an empty deps folder on ubuntu, macOS and Windows, each a required check (not advisory): the byte match is measured on macOS only so far (main agent re-ran it 2026-11-28 with an empty scratch deps folder: npm ci added 12 packages, bin/lib/ up to date, 4 bundles, 1271479 bytes, exit 0).
