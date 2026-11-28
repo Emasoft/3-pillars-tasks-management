@@ -4,7 +4,7 @@ title: CPV REGEX_DOS reads the braces of a template interpolation as a quantifie
 column: approval
 status: tasked
 created: 2026-11-20T05:04:10+0100
-updated: 2026-11-20T05:04:18+0100
+updated: 2026-11-28T19:11:41+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,10 +31,14 @@ With the USER's word, include it in the CPV issues filed for TRDD-IYUI457P; then
 
 ## Acceptance
 
-- [ ] The USER has said whether it is filed and fixed with the four of TRDD-IYUI457P.
+- [x] The USER has said whether it is filed and fixed with the four of TRDD-IYUI457P.
 - [ ] A CPV release no longer reports REGEX_DOS on scripts/install-rules.mjs:47 and src/lib/pillar/kinds.ts:327.
 
 ## Approval log
 
 - 2026-11-20T05:04:10+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-20T05:04:18+0100 — column → approval by main-agent@3-pillars-tasks-management. waits on the USER's answer on the CPV issues, with TRDD-IYUI457P.
+
+## Notes
+
+2026-11-28 main agent: the CPV session confirmed the REGEX_DOS lines are a CPV false positive. In 5.30.0 they fire only in the four bin/lib bundles (card-graph.mjs:137, prrdgrep.mjs:217, specgrep.mjs:217, trddgrep.mjs:259), not in src: the template-literal resolver follows only const NAME = '...', and the esbuild bundle declares var PRRD_META_KEY and assigns it inside its init function, so the interpolation stays opaque. CPV fixes the resolver in 5.31.0 or 5.31.1; the pattern stays unchanged. The USER said on 2026-11-28 "decide yourself on the remaining issues, just base your decisions on verified facts", which answers box 1.
