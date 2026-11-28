@@ -1586,10 +1586,22 @@ def run_gate(root: Path) -> int:
     _compiled_skip = {"target", ".git", "node_modules", ".venv", "vendor",
                       "dist", "build", "obj", "zig-out", "zig-cache", ".zig-cache"}
 
+    # TRDD-4EVVXM2D: gate only manifests git tracks. A fresh CI checkout holds tracked
+    # files only, so root.rglob alone also walked gitignored dev folders (scripts_dev/,
+    # tests_dev/, .trashcan/) and blocked the push on a scratch crate CI never builds.
+    # --recurse-submodules keeps the manifests of a checked-out build-source submodule.
+    # check=True on purpose: if git cannot list the tracked files the gate stops (fail
+    # fast) rather than skip the compiled gates. An un-added crate is skipped, which is
+    # right: publish pushes commits, so CI never sees it either.
+    _tracked = set(subprocess.run(
+        ["git", "ls-files", "-z", "--recurse-submodules"], cwd=str(root),
+        capture_output=True, text=True, check=True, timeout=60).stdout.split("\0"))
+
     def _find_manifests(pattern):
         found = [
             m for m in root.rglob(pattern)
-            if not any(part in _compiled_skip for part in m.relative_to(root).parts)
+            if m.relative_to(root).as_posix() in _tracked
+            and not any(part in _compiled_skip for part in m.relative_to(root).parts)
         ]
         # Keep only top-level manifests: a workspace/module root covers its members, so
         # a nested manifest inside another matched manifest dir is not run standalone.
@@ -1646,9 +1658,11 @@ def run_gate(root: Path) -> int:
     # plugin build workflow (controlled toolchain) is the authoritative C/C++ builder, and
     # RC-SHIP-BINARY-ONLY (in the remote validator, G3) still enforces the ship-only-binary
     # canon for C/C++.
+    # TRDD-4EVVXM2D: tracked files only, same as _find_manifests above.
     def _tree_has(pattern):
         return any(
-            not any(part in _compiled_skip for part in p.relative_to(root).parts)
+            p.relative_to(root).as_posix() in _tracked
+            and not any(part in _compiled_skip for part in p.relative_to(root).parts)
             for p in root.rglob(pattern)
         )
 
