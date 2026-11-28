@@ -1,0 +1,597 @@
+// Unit tests of the plugin-setup decisions (hooks/plugin-setup/logic.ts, TRDD-P0F9IGRW increment 5a). No kit stubs and
+// no mocks: every input is a value of the kind the wiring will pass, and every expected value is written out as a
+// literal, never built from a constant of the module, so a changed text or rule turns these red.
+// cspell:ignore riscv binx
+import { describe, expect, test } from 'claude-code/testing'
+
+import {
+  buildCommands,
+  buildDecision,
+  buildFailure,
+  bundlesFor,
+  chooseNode,
+  cmpSemver,
+  decideRule,
+  decideShim,
+  decideStale,
+  depsDecision,
+  freshRefusals,
+  installOutcome,
+  lockGiveUpLine,
+  lockStep,
+  manifestStamp,
+  namedDataDirs,
+  noDataLine,
+  parseConfig,
+  parseRuleMarker,
+  parseSemver,
+  parseShim,
+  platformOf,
+  posixCksum,
+  renderRule,
+  ruleFiles,
+  ruleTargets,
+  shellArg,
+  shimDir,
+  shimText,
+  shimTools,
+  shownDataDir,
+  stampValue,
+  tokenValues,
+  utf8,
+  versionLine,
+  type ProbedNode,
+  type Semver,
+  type SetupConfig,
+} from '../plugin-setup/logic'
+
+// This plugin's setup.config.json, written out. tests/plugin-setup-config.test.mjs checks the real file against the
+// plugin's own facts; these tests check the decisions on a copy of it.
+const RAW = {
+  schema: 1,
+  plugin: '3-pillars-tasks-management',
+  bundles: { '*': ['bin/lib/card-graph.mjs', 'bin/lib/prrdgrep.mjs', 'bin/lib/specgrep.mjs', 'bin/lib/trddgrep.mjs'] },
+  build: { script: 'scripts/build_tools.py', args: [] },
+  deps: {
+    manifests: ['package.json', 'package-lock.json'],
+    packages: [{ name: 'better-sqlite3', check: 'node_modules/better-sqlite3/build/Release/better_sqlite3.node' }],
+    steps: [
+      { argv: ['npm', 'ci', '--omit=dev', '--silent'], cwd: '.' },
+      { argv: ['npm', 'run', 'install', '--silent'], cwd: 'node_modules/better-sqlite3' },
+    ],
+    node: { min: 22, max: 26 },
+    abiStamp: '.node-abi',
+    lockStamp: '.src-version',
+    lock: { dir: '.install.lock', staleMs: 600000, waitMs: 60000 },
+  },
+  rules: {
+    groups: [
+      { from: 'rules/references', base: 'data', to: 'rules-reference', shared: false },
+      { from: 'rules', base: 'config', to: 'rules', shared: true },
+    ],
+    tokens: { '3P_DATA_DIR': 'dataDir', '3P_BIN_DIR': 'binDir' },
+  },
+  shims: { from: 'bin', dir: 'bin', dataDirEnv: 'THREEP_DATA_DIR' },
+}
+
+/** A copy of RAW with some top-level fields replaced (or removed with undefined). */
+function rawWith(over: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...structuredClone(RAW), ...over }
+  for (const [k, v] of Object.entries(over)) if (v === undefined) delete out[k]
+  return out
+}
+
+function configOf(raw: unknown): SetupConfig {
+  const parsed = parseConfig(raw)
+  if (!parsed.ok) throw new Error(`the test config does not parse: ${parsed.errors.join('; ')}`)
+  return parsed.config
+}
+
+const CONFIG = configOf(RAW)
+const ALL = ['bin/lib/card-graph.mjs', 'bin/lib/prrdgrep.mjs', 'bin/lib/specgrep.mjs', 'bin/lib/trddgrep.mjs']
+const MAC = { os: 'darwin', arch: 'arm64' }
+const CHECK = 'node_modules/better-sqlite3/build/Release/better_sqlite3.node'
+const V010: Semver = [0, 1, 0, null]
+const errorsOf = (raw: unknown): string[] => {
+  const parsed = parseConfig(raw)
+  return parsed.ok ? [] : parsed.errors
+}
+
+describe('parseConfig', () => {
+  test('the config of this plugin parses into the same values', () => {
+    expect(parseConfig(RAW)).toEqual({ ok: true, config: RAW })
+  })
+  test('a value that is no object is refused', () => {
+    expect(parseConfig(null)).toEqual({ ok: false, errors: ['the config is not a JSON object'] })
+    expect(parseConfig([])).toEqual({ ok: false, errors: ['the config is not a JSON object'] })
+  })
+  test('an unknown key and a missing key are both listed, with what follows from them', () => {
+    expect(errorsOf(rawWith({ tools: [], build: undefined }))).toEqual([
+      'the config has an unknown key "tools"',
+      'the config.build is missing',
+      'build must be an object',
+    ])
+  })
+  test('the schema must be 1 and the plugin name kebab-case', () => {
+    expect(errorsOf(rawWith({ schema: 2, plugin: 'My Plugin' }))).toEqual(['the config schema must be 1', 'plugin must be a kebab-case plugin name'])
+    for (const bad of ['-a', 'a-', 'a--b', 'A-b', 'a_b', ''])
+      expect(errorsOf(rawWith({ plugin: bad }))).toEqual(['plugin must be a kebab-case plugin name'])
+    for (const good of ['a', '3-pillars-tasks-management', 'a1-b2'])
+      expect(errorsOf(rawWith({ plugin: good }))).toEqual([])
+  })
+  test('a bundle path must be relative, written with /, with no empty, . or .. segment', () => {
+    for (const bad of ['/abs/x.mjs', 'a/../b.mjs', 'a\\b.mjs', 'C:/x.mjs', 'a//b.mjs', './a.mjs', '.', ''])
+      expect(errorsOf(rawWith({ bundles: { '*': [bad] } }))).toEqual(['bundles.* must be a non-empty list of relative paths'])
+  })
+  test('a platform key outside *, darwin, linux and win32 with x64 or arm64 is refused', () => {
+    expect(errorsOf(rawWith({ bundles: { macos: ['b/x'] } }))).toEqual([
+      'bundles has an unknown platform key "macos" (use *, an os or <os>-<arch>: darwin, linux, win32; x64, arm64)',
+    ])
+    expect(errorsOf(rawWith({ bundles: {} }))).toEqual(['bundles must be an object with at least one platform key'])
+  })
+  test('deps null is a plugin with no extra dependencies', () => {
+    const parsed = parseConfig(rawWith({ deps: null }))
+    expect(parsed.ok && parsed.config.deps).toBe(null)
+  })
+  test('a Node range with min above max, a step with no words and a cwd of .., a package named twice', () => {
+    const deps = structuredClone(RAW.deps)
+    deps.node = { min: 27, max: 22 }
+    deps.steps = [{ argv: [], cwd: '..' }]
+    deps.packages = [deps.packages[0]!, deps.packages[0]!]
+    expect(errorsOf(rawWith({ deps }))).toEqual([
+      'deps.packages names a package twice',
+      'deps.steps[0].argv must be a non-empty list of words',
+      'deps.steps[0].cwd must be "." or a relative path',
+      'deps.node must hold whole majors with min <= max',
+    ])
+  })
+  test('a stamp name that is a path and a lock wait of zero are refused', () => {
+    const deps = structuredClone(RAW.deps)
+    deps.abiStamp = 'a/b'
+    deps.lock.waitMs = 0
+    expect(errorsOf(rawWith({ deps }))).toEqual([
+      'deps.abiStamp must be a file name',
+      'deps.lock.staleMs and deps.lock.waitMs must be whole milliseconds from 1 to one day',
+    ])
+  })
+  test('two groups into one folder, and a rule folder at the shim folder of DATA, are refused', () => {
+    const group = { from: 'rules', base: 'data', to: 'bin', shared: false }
+    expect(errorsOf(rawWith({ rules: { groups: [group, group], tokens: {} } }))).toEqual([
+      'rules.groups copies two groups into one folder',
+      'the config puts two things at DATA/bin',
+    ])
+  })
+  test('a token with a lower-case name or an unknown value, and a shim variable that is no variable name', () => {
+    expect(errorsOf(rawWith({ rules: { groups: [], tokens: { dir: 'dataDir', BIN: 'path' } }, shims: { from: 'bin', dir: 'bin', dataDirEnv: 'threep' } }))).toEqual([
+      'rules.tokens has a name that is not A-Z, 0-9 and _: "dir"',
+      'rules.tokens.BIN must be "dataDir" or "binDir"',
+      'shims.dataDirEnv must be an environment variable name',
+    ])
+  })
+})
+
+describe('build', () => {
+  test('platformOf maps the names of $.session.machine() to the config keys', () => {
+    expect(platformOf('Darwin', 'arm64')).toEqual({ os: 'darwin', arch: 'arm64' })
+    expect(platformOf('Linux', 'aarch64')).toEqual({ os: 'linux', arch: 'arm64' })
+    expect(platformOf('Linux', 'x86_64')).toEqual({ os: 'linux', arch: 'x64' })
+    expect(platformOf('Windows_NT', 'AMD64')).toEqual({ os: 'win32', arch: 'x64' })
+    expect(platformOf('Linux', 'riscv64')).toEqual({ os: 'linux', arch: 'riscv64' })
+    expect(platformOf('FreeBSD', 'amd64')).toBe(null)
+  })
+  test('a platform needs the union of *, its os and its os-arch, sorted; no matching key is null', () => {
+    const config = configOf(rawWith({ bundles: { '*': ['b/common'], darwin: ['b/mac'], 'darwin-arm64': ['b/mac-arm', 'b/common'] } }))
+    expect(bundlesFor(config, MAC)).toEqual(['b/common', 'b/mac', 'b/mac-arm'])
+    expect(bundlesFor(config, { os: 'linux', arch: 'x64' })).toEqual(['b/common'])
+    expect(bundlesFor(configOf(rawWith({ bundles: { 'win32-x64': ['b/w.exe'] } })), { os: 'linux', arch: 'x64' })).toBe(null)
+  })
+  test('switched off: nothing is checked, even with every bundle missing', () => {
+    expect(buildDecision({ config: CONFIG, enabled: false, platform: MAC, root: '/r', present: new Set() })).toEqual({ kind: 'off' })
+  })
+  test('an unknown system and a platform with no key build nothing and say why', () => {
+    expect(buildDecision({ config: CONFIG, enabled: true, platform: null, root: '/r', present: new Set() })).toEqual({
+      kind: 'unsupported',
+      line: '3-pillars-tasks-management setup: this system is not darwin, linux or win32, so no bundle was checked or built',
+    })
+    const config = configOf(rawWith({ bundles: { 'linux-x64': ['b/tool'] } }))
+    expect(buildDecision({ config, enabled: true, platform: MAC, root: '/r', present: new Set() })).toEqual({
+      kind: 'unsupported',
+      line: '3-pillars-tasks-management setup: the setup config declares no bundle for darwin-arm64, so none was checked or built',
+    })
+  })
+  test('every bundle present: no build', () => {
+    expect(buildDecision({ config: CONFIG, enabled: true, platform: MAC, root: '/r', present: new Set(ALL) })).toEqual({ kind: 'none', bundles: ALL })
+  })
+  test('one bundle missing: the build script runs, and a present file that is no declared bundle stands in for nothing', () => {
+    const present = new Set(['bin/lib/card-graph.mjs', 'bin/lib/prrdgrep.mjs', 'bin/lib/specgrep.mjs', 'bin/lib/other.mjs'])
+    expect(buildDecision({ config: CONFIG, enabled: true, platform: MAC, root: '/r', present })).toEqual({
+      kind: 'build',
+      missing: ['bin/lib/trddgrep.mjs'],
+      commands: [['python3', '/r/scripts/build_tools.py']],
+    })
+  })
+  test('on win32 the build tries py -3, then python, with a Windows path', () => {
+    expect(buildCommands(CONFIG, 'win32', 'C:\\p')).toEqual([
+      ['py', '-3', 'C:\\p\\scripts\\build_tools.py'],
+      ['python', 'C:\\p\\scripts\\build_tools.py'],
+    ])
+  })
+  test('buildFailure: a non-zero exit, a bundle still missing after exit 0, a build killed, and a clean build', () => {
+    expect(buildFailure(CONFIG, 2, ['bin/lib/trddgrep.mjs'])).toBe('3-pillars-tasks-management setup: scripts/build_tools.py exited 2; still missing: bin/lib/trddgrep.mjs')
+    expect(buildFailure(CONFIG, 0, ['bin/lib/trddgrep.mjs'])).toBe('3-pillars-tasks-management setup: scripts/build_tools.py exited 0; still missing: bin/lib/trddgrep.mjs')
+    expect(buildFailure(CONFIG, null, [])).toBe('3-pillars-tasks-management setup: scripts/build_tools.py exited without a status')
+    expect(buildFailure(CONFIG, 0, [])).toBe(null)
+  })
+})
+
+const n26: ProbedNode = { path: '/n/26/bin/node', major: 26, abi: '147' }
+const n22: ProbedNode = { path: '/n/22/bin/node', major: 22, abi: '127' }
+const RANGE = { min: 22, max: 26 }
+
+describe('chooseNode', () => {
+  test('the Node whose ABI is the stamped one wins over the first in range, in either order', () => {
+    expect(chooseNode([n26, n22], '127', RANGE)).toEqual(n22)
+    expect(chooseNode([n22, n26], '147', RANGE)).toEqual(n26)
+  })
+  test('no stamp, or no Node of the stamped ABI: the first in range', () => {
+    expect(chooseNode([n26, n22], '999', RANGE)).toEqual(n26)
+    expect(chooseNode([n26, n22], null, RANGE)).toEqual(n26)
+  })
+  test('a Node out of range is never chosen, even with the stamped ABI', () => {
+    const n20 = { path: '/n/20/bin/node', major: 20, abi: '115' }
+    const n27 = { path: '/n/27/bin/node', major: 27, abi: '150' }
+    expect(chooseNode([n20, n27, n22], '115', RANGE)).toEqual(n22)
+    expect(chooseNode([n20, n27], null, RANGE)).toBe(null)
+  })
+})
+
+describe('stamps', () => {
+  test('posixCksum prints what cksum prints for the same bytes on its standard input', () => {
+    expect(posixCksum(utf8(''))).toBe('4294967295 0')
+    expect(posixCksum(utf8('a'))).toBe('1220704766 1')
+    expect(posixCksum(utf8('123456789'))).toBe('930766865 9')
+    expect(posixCksum(utf8('x'.repeat(300)))).toBe('3786917833 300')
+    expect(posixCksum(utf8('x'.repeat(70000)))).toBe('4215398528 70000')
+  })
+  test('the manifest stamp is the cksum of the manifests one after the other', () => {
+    expect(manifestStamp([utf8('1234'), utf8('56789')])).toBe('930766865 9')
+  })
+  test('a stamp file is read as $(cat file) reads it', () => {
+    expect(stampValue('147\n')).toBe('147')
+    expect(stampValue('147\n\n')).toBe('147')
+    expect(stampValue('a\nb\n')).toBe('a\nb')
+    expect(stampValue(null)).toBe(null)
+  })
+})
+
+const STAMP = '930766865 9'
+function depsInput(over: Partial<Parameters<typeof depsDecision>[0]> = {}): Parameters<typeof depsDecision>[0] {
+  return {
+    config: CONFIG,
+    enabled: true,
+    os: 'darwin',
+    root: '/r',
+    data: '/h/d',
+    manifestDeps: ['better-sqlite3'],
+    node: n26,
+    npm: true,
+    stamps: { abi: '147\n', lock: `${STAMP}\n` },
+    lockStamp: STAMP,
+    present: new Set([CHECK]),
+    ...over,
+  }
+}
+
+describe('depsDecision', () => {
+  test('switched off, and a plugin with no extra dependencies', () => {
+    expect(depsDecision(depsInput({ enabled: false, node: null }))).toEqual({ kind: 'off' })
+    expect(depsDecision(depsInput({ config: configOf(rawWith({ deps: null })) }))).toEqual({ kind: 'none', why: 'no extra dependencies are declared' })
+  })
+  test('no data dir: nothing is installed at a guessed path', () => {
+    expect(depsDecision(depsInput({ data: null }))).toEqual({
+      kind: 'skip',
+      line: '3-pillars-tasks-management setup: the plugin data dir is not known, so the extra dependencies were not installed',
+    })
+  })
+  test('a manifest that lists a package the config does not declare, or lacks one it declares, installs nothing', () => {
+    expect(depsDecision(depsInput({ manifestDeps: ['better-sqlite3', 'left-pad'] }))).toEqual({
+      kind: 'refused',
+      line: '3-pillars-tasks-management setup: package.json lists left-pad, which the setup config does not declare; nothing was installed',
+    })
+    expect(depsDecision(depsInput({ manifestDeps: [] }))).toEqual({
+      kind: 'refused',
+      line: '3-pillars-tasks-management setup: the setup config declares better-sqlite3, which package.json does not list; nothing was installed',
+    })
+    expect(depsDecision(depsInput({ manifestDeps: null }))).toEqual({
+      kind: 'refused',
+      line: '3-pillars-tasks-management setup: the dependencies of package.json could not be read, so nothing was installed',
+    })
+  })
+  test('no Node in range: skipped, with the range', () => {
+    expect(depsDecision(depsInput({ node: null }))).toEqual({
+      kind: 'skip',
+      line: '3-pillars-tasks-management setup: no Node 22-26 was found, so the extra dependencies were not installed',
+    })
+  })
+  test('module there, ABI and manifests stamped as now: nothing to do, even with no npm', () => {
+    expect(depsDecision(depsInput())).toEqual({ kind: 'none', why: 'the extra dependencies are up to date' })
+    expect(depsDecision(depsInput({ npm: false }))).toEqual({ kind: 'none', why: 'the extra dependencies are up to date' })
+  })
+  test('a Node of another ABI: an install for that Node, with the copies, the steps, the lock and the stamps', () => {
+    expect(depsDecision(depsInput({ node: n22 }))).toEqual({
+      kind: 'install',
+      reasons: ['Node ABI 147 -> 127'],
+      node: n22,
+      pathFirst: '/n/22/bin',
+      copy: [
+        { from: '/r/package.json', to: '/h/d/package.json' },
+        { from: '/r/package-lock.json', to: '/h/d/package-lock.json' },
+      ],
+      steps: [
+        { argv: ['npm', 'ci', '--omit=dev', '--silent'], cwd: '/h/d' },
+        { argv: ['npm', 'run', 'install', '--silent'], cwd: '/h/d/node_modules/better-sqlite3' },
+      ],
+      lockDir: '/h/d/.install.lock',
+      stamps: [
+        { file: '/h/d/.node-abi', text: '127\n' },
+        { file: '/h/d/.src-version', text: '930766865 9\n' },
+      ],
+    })
+  })
+  test('changed manifests, and a first install with no stamp and no module, name every reason', () => {
+    const changed = depsDecision(depsInput({ lockStamp: '1 2' }))
+    expect(changed.kind === 'install' && changed.reasons).toEqual(['the manifests changed'])
+    const first = depsDecision(depsInput({ stamps: { abi: null, lock: null }, present: new Set() }))
+    expect(first.kind === 'install' && first.reasons).toEqual(['better-sqlite3 is not installed', 'no Node ABI stamp (now 147)', 'no manifest stamp'])
+  })
+  test('an install that is due with no npm is skipped, with its reasons', () => {
+    expect(depsDecision(depsInput({ npm: false, present: new Set() }))).toEqual({
+      kind: 'skip',
+      line: '3-pillars-tasks-management setup: npm was not found, so the extra dependencies were not installed (better-sqlite3 is not installed)',
+    })
+  })
+  test('a PATH that now lists another Node first installs nothing while the stamped Node is still there', () => {
+    const node = chooseNode([n22, n26], stampValue('147\n'), RANGE)
+    expect(depsDecision(depsInput({ node }))).toEqual({ kind: 'none', why: 'the extra dependencies are up to date' })
+  })
+})
+
+describe('the install lock and the end of an install', () => {
+  const LOCK = { dir: '.install.lock', staleMs: 600000, waitMs: 60000 }
+  test('lockStep: taken, stale (even after the wait), not yet stale, waited enough, gone again', () => {
+    expect(lockStep(LOCK, { taken: true, ageMs: null, waitedMs: 0 })).toBe('held')
+    expect(lockStep(LOCK, { taken: false, ageMs: 600001, waitedMs: 70000 })).toBe('break')
+    expect(lockStep(LOCK, { taken: false, ageMs: 600000, waitedMs: 0 })).toBe('wait')
+    expect(lockStep(LOCK, { taken: false, ageMs: 1000, waitedMs: 60000 })).toBe('give-up')
+    expect(lockStep(LOCK, { taken: false, ageMs: null, waitedMs: 0 })).toBe('wait')
+  })
+  test('the line of a session that gave up waiting', () => {
+    expect(lockGiveUpLine(CONFIG, '/h/d/.install.lock')).toBe(
+      '3-pillars-tasks-management setup: another install holds /h/d/.install.lock for over 60 s; the extra dependencies were not installed this session',
+    )
+  })
+  test('installOutcome stamps only when every step exited 0 and every check file is there', () => {
+    const decision = depsDecision(depsInput({ node: n22 }))
+    if (decision.kind !== 'install') throw new Error(`expected an install, got ${decision.kind}`)
+    expect(installOutcome(CONFIG, decision, null, new Set([CHECK]))).toEqual({
+      ok: true,
+      stamps: [
+        { file: '/h/d/.node-abi', text: '127\n' },
+        { file: '/h/d/.src-version', text: '930766865 9\n' },
+      ],
+    })
+    expect(installOutcome(CONFIG, decision, { step: 0, exit: 1 }, new Set([CHECK]))).toEqual({
+      ok: false,
+      line: '3-pillars-tasks-management setup: `npm ci --omit=dev --silent` exited 1; better-sqlite3 not installed, and the next session tries again',
+    })
+    expect(installOutcome(CONFIG, decision, { step: 1, exit: null }, new Set([CHECK]))).toEqual({
+      ok: false,
+      line: '3-pillars-tasks-management setup: `npm run install --silent` did not finish; better-sqlite3 not installed, and the next session tries again',
+    })
+    expect(installOutcome(CONFIG, decision, null, new Set())).toEqual({
+      ok: false,
+      line: '3-pillars-tasks-management setup: the install exited 0 but node_modules/better-sqlite3/build/Release/better_sqlite3.node is missing; nothing was stamped, and the next session tries again',
+    })
+  })
+})
+
+describe('versions and the data dir', () => {
+  test('parseSemver reads the whole string', () => {
+    expect(parseSemver('1.2.3')).toEqual([1, 2, 3, null])
+    expect(parseSemver('v1.2.3-beta.1+b5')).toEqual([1, 2, 3, ['beta', '1']])
+    expect(parseSemver('3.9.0.1')).toBe(null)
+    expect(parseSemver('3.9')).toBe(null)
+    expect(parseSemver('')).toBe(null)
+  })
+  test('cmpSemver orders numbers as numbers and a prerelease below its release', () => {
+    const v = (s: string): Semver => {
+      const p = parseSemver(s)
+      if (p === null) throw new Error(s)
+      return p
+    }
+    expect(cmpSemver(v('3.10.0'), v('3.9.0'))).toBe(1)
+    expect(cmpSemver(v('1.0.0-beta'), v('1.0.0'))).toBe(-1)
+    expect(cmpSemver(v('1.0.0-alpha.1'), v('1.0.0-alpha.beta'))).toBe(-1)
+    expect(cmpSemver(v('1.0.0-2'), v('1.0.0-10'))).toBe(-1)
+    expect(cmpSemver(v('1.0.0-alpha'), v('1.0.0-alpha.1'))).toBe(-1)
+    expect(cmpSemver(v('1.0.0+a'), v('1.0.0+b'))).toBe(0)
+  })
+  test('a version that is not semver, and a data dir that is not known, write nothing and say so', () => {
+    expect(versionLine(CONFIG, '0.1')).toBe('3-pillars-tasks-management setup: plugin.json version 0.1 is not semver, so no rule, reference or shim was installed or updated')
+    expect(versionLine(CONFIG, '0.1.0')).toBe(null)
+    expect(noDataLine(CONFIG)).toBe(
+      '3-pillars-tasks-management setup: the plugin data dir is not known, so no rule, reference or tool shim was installed or updated (a guessed path is never written)',
+    )
+  })
+})
+
+describe('rules', () => {
+  test('shownDataDir: ~/ under the home folder on POSIX, as it is elsewhere and on win32', () => {
+    expect(shownDataDir('darwin', '/h/d', '/h')).toBe('~/d')
+    expect(shownDataDir('darwin', '/hx/d', '/h')).toBe('/hx/d')
+    expect(shownDataDir('darwin', '/h', '/h')).toBe('/h')
+    expect(shownDataDir('linux', '/x', '/')).toBe('~/x')
+    expect(shownDataDir('win32', 'C:\\h\\d', 'C:\\h')).toBe('C:\\h\\d')
+  })
+  test('shellArg keeps a safe path and single-quotes any other', () => {
+    expect(shellArg('/h/d/bin')).toBe('/h/d/bin')
+    expect(shellArg('/h/a b/bin')).toBe("'/h/a b/bin'")
+    expect(shellArg("/h/it's")).toBe("'/h/it'\\''s'")
+  })
+  test('the tokens and the folders of this plugin', () => {
+    expect(tokenValues(CONFIG, 'darwin', '/h/d', '/h')).toEqual({ '3P_DATA_DIR': '~/d', '3P_BIN_DIR': '/h/d/bin' })
+    expect(ruleTargets(CONFIG, 'darwin', { root: '/r', data: '/h/d', configDir: '/h/.claude' })).toEqual([
+      { from: '/r/rules/references', dest: '/h/d/rules-reference', shared: false },
+      { from: '/r/rules', dest: '/h/.claude/rules', shared: true },
+    ])
+    expect(ruleFiles(['b.md', 'a.md', 'x.txt', 'c.md.bak'])).toEqual(['a.md', 'b.md'])
+  })
+  test('renderRule drops the BOM, fills the tokens and puts the marker with the body sha256 first', async () => {
+    const tokens = { '3P_DATA_DIR': '~/d', '3P_BIN_DIR': '/h/d/bin' }
+    const r = await renderRule(CONFIG, '\uFEFFsee {{3P_DATA_DIR}}/rules-reference/x.md and run {{3P_BIN_DIR}}/trddgrep\n', '0.1.0', tokens)
+    expect(r).toEqual({
+      ok: true,
+      bytes: utf8(
+        '<!-- 3-pillars-tasks-management:installed-rule version=0.1.0 sha256=4706d59fe2d836c3f28ab43ab61c0ea80dfd38c6c54206368251ce4e3da29ea5 -->\n' +
+          'see ~/d/rules-reference/x.md and run /h/d/bin/trddgrep\n',
+      ),
+    })
+    expect(await renderRule(CONFIG, 'a {{OTHER}} b', '0.1.0', tokens)).toEqual({ ok: false, why: 'an unsubstituted {{ token is left in the shipped text' })
+  })
+  test("parseRuleMarker reads this plugin's marker only, also before a CR, and with no sha256", () => {
+    const own = parseRuleMarker(CONFIG, utf8('<!-- 3-pillars-tasks-management:installed-rule version=0.1.0 sha256=' + 'a'.repeat(64) + ' -->\r\nbody\n'))
+    expect(own).toEqual({ version: '0.1.0', hash: 'a'.repeat(64), body: utf8('body\n') })
+    expect(parseRuleMarker(CONFIG, utf8('<!-- 3-pillars-tasks-management:installed-rule version=0.0.1 -->'))).toEqual({ version: '0.0.1', hash: null, body: new Uint8Array(0) })
+    expect(parseRuleMarker(CONFIG, utf8('<!-- other-plugin:installed-rule version=0.1.0 -->\nbody\n'))).toBe(null)
+    expect(parseRuleMarker(CONFIG, utf8('# A rule\n'))).toBe(null)
+  })
+  test('namedDataDirs: the folders a copy names before rules-reference/', () => {
+    expect(namedDataDirs(CONFIG, 'see ~/d/rules-reference/x.md and `/o/e/rules-reference/y.md`, again ~/d/rules-reference/z.md')).toEqual(['~/d', '/o/e'])
+  })
+  const BODY_SHA = '9e2ec912af5dff2a72300863864fc4da04e81999339d9fac5c7590ba8a3f4e11'
+  const copyOf = (version: string, body: string, sha: string | null = BODY_SHA): Uint8Array =>
+    utf8(`<!-- 3-pillars-tasks-management:installed-rule version=${version}${sha === null ? '' : ` sha256=${sha}`} -->\n${body}`)
+  const WANT = copyOf('0.1.0', 'new\n', 'b'.repeat(64))
+  const rule = (cur: Uint8Array | null, over: Partial<Parameters<typeof decideRule>[0]> = {}) =>
+    decideRule({ config: CONFIG, want: WANT, cur, shared: false, semver: V010, dataNorm: '/h/d', named: [], ...over })
+  test('decideRule: none there, the same bytes, and a file without the marker', async () => {
+    expect(await rule(null)).toEqual({ action: 'write', backup: false })
+    expect(await rule(WANT)).toEqual({ action: 'unchanged' })
+    expect(await rule(utf8('same-named\n'))).toEqual({
+      action: 'refused',
+      why: 'same-named file without a 3-pillars-tasks-management marker, left untouched',
+      sha: '176712872b814f52a9c051f4dbe588116afda22698ccff53086f11c38d141747',
+    })
+  })
+  test('decideRule: an untouched copy is replaced, an edited one or one with no sha256 is backed up first', async () => {
+    expect(await rule(copyOf('0.0.9', 'body\n'))).toEqual({ action: 'write', backup: false })
+    expect(await rule(copyOf('0.0.9', 'body edited\n'))).toEqual({ action: 'write', backup: true })
+    expect(await rule(copyOf('0.0.9', 'body\n', null))).toEqual({ action: 'write', backup: true })
+  })
+  test('decideRule, shared: a copy not older that names another existing DATA dir is left; ours, a gone one, none, or an older copy is written', async () => {
+    const newer = copyOf('0.2.0', 'body\n')
+    expect(await rule(newer, { shared: true, named: [{ path: '/o/e', exists: true }] })).toEqual({ action: 'left', why: 'version 0.2.0 names another existing DATA dir' })
+    expect(await rule(copyOf('0.1.0', 'body\n'), { shared: true, named: [{ path: '/o/e', exists: true }] })).toEqual({ action: 'left', why: 'version 0.1.0 names another existing DATA dir' })
+    expect(await rule(newer, { shared: true, named: [{ path: '/h/d', exists: true }] })).toEqual({ action: 'write', backup: false })
+    expect(await rule(newer, { shared: true, named: [{ path: '/o/e', exists: false }] })).toEqual({ action: 'write', backup: false })
+    expect(await rule(newer, { shared: true, named: [] })).toEqual({ action: 'write', backup: false })
+    expect(await rule(copyOf('0.0.9', 'body\n'), { shared: true, named: [{ path: '/o/e', exists: true }] })).toEqual({ action: 'write', backup: false })
+    expect(await rule(newer, { shared: false, named: [{ path: '/o/e', exists: true }] })).toEqual({ action: 'write', backup: false })
+  })
+  test('a refusal is shown once per file and bytes', () => {
+    expect(freshRefusals(['/c/a.md:1', '/c/b.md:2'], ['/c/a.md:1'])).toEqual(['/c/b.md:2'])
+  })
+})
+
+describe('shims', () => {
+  const TEXT = [
+    '#!/usr/bin/env bash',
+    '# 3-pillars-tasks-management:data-bin-shim version=0.1.0',
+    '# baked-root="/r"',
+    '# Frozen path to the trddgrep launcher of 3-pillars-tasks-management, rewritten by the plugin-setup mod at session start; do not edit.',
+    "launcher='/r/bin/trddgrep'",
+    "export THREEP_DATA_DIR='/h/d'",
+    'if [ ! -f "$launcher" ] || [ ! -x "$launcher" ]; then',
+    "  printf '%s\\n' \"3-pillars-tasks-management: $launcher is missing (the plugin was updated or removed); start a new Claude Code session to refresh this shim\" >&2",
+    '  exit 2',
+    'fi',
+    'exec "$launcher" "$@"',
+    '',
+  ].join('\n')
+  test('shimText is the frozen launcher path with the version, the baked root and the DATA dir', () => {
+    expect(shimText(CONFIG, 'darwin', { root: '/r', name: 'trddgrep', version: '0.1.0', data: '/h/d' })).toBe(TEXT)
+  })
+  test('shimText quotes a root with a space and a quote for bash, and bakes it as JSON', () => {
+    const text = shimText(CONFIG, 'linux', { root: "/r o's", name: 'specgrep', version: '0.1.0', data: '/h/d' })
+    expect(text.split('\n').slice(2, 5)).toEqual([
+      '# baked-root="/r o\'s"',
+      '# Frozen path to the specgrep launcher of 3-pillars-tasks-management, rewritten by the plugin-setup mod at session start; do not edit.',
+      "launcher='/r o'\\''s/bin/specgrep'",
+    ])
+  })
+  test("parseShim reads this plugin's marker in the first five lines only", () => {
+    expect(parseShim(CONFIG, utf8(TEXT))).toEqual({ version: '0.1.0', root: '/r' })
+    expect(parseShim(CONFIG, utf8(TEXT.split('\n').join('\r\n')))).toEqual({ version: '0.1.0', root: '/r' })
+    expect(parseShim(CONFIG, utf8('#!/bin/sh\n# 3-pillars-tasks-management:data-bin-shim\n# baked-root=nope\n'))).toEqual({ version: null, root: null })
+    expect(parseShim(CONFIG, utf8('#!/bin/sh\n# other-plugin:data-bin-shim version=0.1.0\n'))).toBe(null)
+    expect(parseShim(CONFIG, utf8('1\n2\n3\n4\n5\n# 3-pillars-tasks-management:data-bin-shim version=0.1.0\n'))).toBe(null)
+  })
+  test('shimTools: the executable regular files of bin/, dot files excepted, sorted', () => {
+    const entries = [
+      { name: 'trddgrep', isFile: true, executable: true },
+      { name: 'trddgrep.mjs', isFile: true, executable: false },
+      { name: 'lib', isFile: false, executable: true },
+      { name: '.hidden', isFile: true, executable: true },
+      { name: 'prrdgrep', isFile: true, executable: true },
+    ]
+    expect(shimTools(entries)).toEqual(['prrdgrep', 'trddgrep'])
+  })
+  const WANT = utf8(TEXT)
+  const shim = (cur: Parameters<typeof decideShim>[0]['cur'], parsed: { version: string | null; root: string | null } | null, rootExists = true) =>
+    decideShim({ want: WANT, cur, parsed, rootExists, realRoot: '/r', semver: V010 })
+  const other = { kind: 'file' as const, bytes: utf8('old\n'), mode: 0o100755 }
+  test('decideShim: none there, not a regular file, no marker, current, and a mode repair', () => {
+    expect(shim({ kind: 'missing' }, null)).toEqual({ action: 'write' })
+    expect(shim({ kind: 'other' }, null)).toEqual({ action: 'left', why: 'not a regular file' })
+    expect(shim(other, null)).toEqual({ action: 'left', why: 'no shim marker' })
+    expect(shim({ kind: 'file', bytes: WANT, mode: 0o100755 }, { version: '0.1.0', root: '/r' })).toEqual({ action: 'unchanged' })
+    expect(shim({ kind: 'file', bytes: WANT, mode: 0o100644 }, { version: '0.1.0', root: '/r' })).toEqual({ action: 'write' })
+  })
+  test('decideShim, the downgrade guard: written over only when older, its root gone, or the same version at the same root', () => {
+    expect(shim(other, { version: '0.1.0', root: '/r' })).toEqual({ action: 'write' })
+    expect(shim(other, { version: '0.0.9', root: '/x' })).toEqual({ action: 'write' })
+    expect(shim(other, { version: null, root: '/x' })).toEqual({ action: 'write' })
+    expect(shim(other, { version: '0.1.0', root: '/x' }, false)).toEqual({ action: 'write' })
+    expect(shim(other, { version: '0.2.0', root: null })).toEqual({ action: 'write' })
+    expect(shim(other, { version: '0.1.0', root: '/x' })).toEqual({ action: 'left', why: 'version 0.1.0 at another existing root' })
+    expect(shim(other, { version: '0.2.0', root: '/x' })).toEqual({ action: 'left', why: 'version 0.2.0 at another existing root' })
+    expect(shim(other, { version: '0.2.0', root: '/r' })).toEqual({ action: 'left', why: 'version 0.2.0 at another existing root' })
+  })
+  test('decideStale: a marked shim of no tool goes, unless a newer version whose root exists wrote it', () => {
+    const stale = (cur: Parameters<typeof decideStale>[0]['cur'], parsed: { version: string | null; root: string | null } | null, rootExists = true) =>
+      decideStale({ cur, parsed, rootExists, semver: V010 })
+    expect(stale({ kind: 'missing' }, null)).toEqual({ action: 'skip' })
+    expect(stale({ kind: 'other' }, null)).toEqual({ action: 'left', why: 'not a regular file' })
+    expect(stale(other, null)).toEqual({ action: 'left', why: 'no shim marker' })
+    expect(stale(other, { version: '0.2.0', root: '/x' })).toEqual({ action: 'left', why: 'stale here but written by newer version 0.2.0' })
+    expect(stale(other, { version: '0.2.0', root: '/x' }, false)).toEqual({ action: 'remove' })
+    expect(stale(other, { version: '0.1.0', root: '/r' })).toEqual({ action: 'remove' })
+    expect(stale(other, { version: '0.0.9', root: '/x' })).toEqual({ action: 'remove' })
+  })
+  test("shimDir: none without a data dir, none inside the plugin's own bin/", () => {
+    expect(shimDir(CONFIG, 'darwin', '/r', null)).toEqual({
+      ok: false,
+      line: '3-pillars-tasks-management setup: the plugin data dir is not known, so no rule, reference or tool shim was installed or updated (a guessed path is never written)',
+    })
+    expect(shimDir(CONFIG, 'darwin', '/r', '/r/bin/x')).toEqual({
+      ok: false,
+      line: "3-pillars-tasks-management setup: the shim folder /r/bin/x/bin lies in the plugin's bin/, so no tool shim was written",
+    })
+    expect(shimDir(CONFIG, 'darwin', '/r', '/r')).toEqual({
+      ok: false,
+      line: "3-pillars-tasks-management setup: the shim folder /r/bin lies in the plugin's bin/, so no tool shim was written",
+    })
+    expect(shimDir(CONFIG, 'darwin', '/r', '/r/.deps')).toEqual({ ok: true, dir: '/r/.deps/bin' })
+    expect(shimDir(CONFIG, 'darwin', '/r', '/r/binx')).toEqual({ ok: true, dir: '/r/binx/bin' })
+  })
+})

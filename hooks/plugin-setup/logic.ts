@@ -1,0 +1,791 @@
+// plugin-setup (TRDD-P0F9IGRW Plan v2 item 3, increment 5a): the setup mod a plugin runs when a session starts. It reads
+// a declarative config, setup.config.json at the plugin root, and decides from that config and a snapshot of the machine:
+//   build  run the config's build script only when a bundle declared for this platform is missing;
+//   deps   install the declared extra dependencies into the plugin data dir (DATA), only when the Node ABI, the
+//          manifests or an installed package changed, keeping the two stamps and the mkdir lock;
+//   shims  write DATA/<shims.dir>/<tool>, a frozen bash path to each executable of the plugin's <shims.from>/, and remove
+//          stale ones, as scripts/install-rules.mjs installShims did;
+//   rules  copy each declared rule group (here rules/references/*.md to DATA/rules-reference/ and rules/*.md to the
+//          config dir's rules/), every copy marked with this plugin's name, its version and the sha256 of its body.
+// Pure decisions and texts only: no file, process or network access, and no clock.
+//
+// WHY this file imports nothing, not even a type of a sibling mod: another plugin reuses the mod by copying this file
+// and writing its own config, and Node 22.18 or later can then import it as it is (tests/plugin-setup-config.test.mjs
+// does). The wiring (increments 5b to 5d) probes the machine, runs the commands, writes the files, and owns the switch of
+// each function (PRRD G58.1) and the debug log (PRRD G59.1); every decision below takes its function's switch as input.
+//
+// WHY the texts are spelled as they are: with this plugin's config the rule marker line, the shim marker and baked-root
+// lines, the .node-abi stamp and the .src-version stamp come out as scripts/install-rules.mjs and scripts/ensure-deps.sh
+// wrote them. The switch from those two SessionStart scripts to this mod then refuses no installed rule, leaves no shim
+// that scripts/uninstall-rules.mjs cannot find, and reinstalls nothing (tests/plugin-setup-config.test.mjs checks each).
+
+export const MOD = 'plugin-setup'
+export const SCHEMA = 1
+/**
+ * The functions, in the order a session start runs them: the bundles first, then what may load them. The shims come
+ * before the rules, as in scripts/install-rules.mjs, so a rule never names a shim that is not there yet.
+ */
+export const FUNCTIONS = ['build', 'deps', 'shims', 'rules'] as const
+export type SetupFunction = (typeof FUNCTIONS)[number]
+
+/** The names Node and the build matrices use: os darwin, linux or win32; arch x64 or arm64 (others pass as reported). */
+export type Platform = { os: string; arch: string }
+
+export type DepsConfig = {
+  /** Files of the plugin root, copied into DATA under their own name before an install; their bytes, in this order, make the manifest stamp. */
+  manifests: string[]
+  /** The only packages the first manifest may list under "dependencies"; check is a file under DATA that exists once the package is installed. */
+  packages: { name: string; check: string }[]
+  /** The commands of an install, run in order, each in its cwd under DATA, with no shell. */
+  steps: { argv: string[]; cwd: string }[]
+  /** The Node major range the installed packages are built for. */
+  node: { min: number; max: number }
+  /** File names in DATA: the Node ABI the packages were built for, and the manifest stamp they were installed from. */
+  abiStamp: string
+  lockStamp: string
+  /** The install lock, a directory in DATA made by an atomic mkdir; one older than staleMs is broken, and after waitMs of waiting the session skips. */
+  lock: { dir: string; staleMs: number; waitMs: number }
+}
+
+/**
+ * Files <from>/*.md of the plugin root copied into <base>/<to>, where base is DATA or the Claude config dir. shared: the
+ * folder is shared by every install of the plugin (a dev checkout and a marketplace copy at the same version), so a copy
+ * naming another existing DATA dir is left alone instead of being rewritten on every session by each in turn.
+ */
+export type RuleGroup = { from: string; base: 'data' | 'config'; to: string; shared: boolean }
+/** dataDir: the DATA dir, as ~/<rel> under the home folder; binDir: the absolute shim folder, quoted for a POSIX shell. */
+export type TokenValue = 'dataDir' | 'binDir'
+
+export type SetupConfig = {
+  schema: 1
+  /** The plugin's name: it starts every line the mod writes and every marker it reads. */
+  plugin: string
+  /** Platform key (*, an os, or <os>-<arch>) to the bundles that platform needs; a platform needs the union of the keys that match it. */
+  bundles: Record<string, string[]>
+  /** The build: a Python script of the plugin root and its arguments. */
+  build: { script: string; args: string[] }
+  /** null: the plugin has no extra dependencies. */
+  deps: DepsConfig | null
+  /** Rule groups, installed in this order; an error in one group stops the groups after it. Tokens are {{NAME}} in the shipped text. */
+  rules: { groups: RuleGroup[]; tokens: Record<string, TokenValue> }
+  /** Shims for the executables of <from>/ go to DATA/<dir>/; each exports the DATA dir to its launcher in dataDirEnv. */
+  shims: { from: string; dir: string; dataDirEnv: string }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The config
+
+export type ParsedConfig = { ok: true; config: SetupConfig } | { ok: false; errors: string[] }
+
+// Lower-case words of letters and digits joined by single hyphens; a digit may lead (3-pillars-tasks-management). Only
+// these characters, so the name goes into the marker patterns as it is. WHY three plain checks and no repeated group:
+// a pattern with a quantified group is a ReDoS finding of the CPV scan, though this one could not backtrack.
+const isPluginName = (s: string): boolean => /^[a-z0-9][a-z0-9-]*$/.test(s) && !s.endsWith('-') && !s.includes('--')
+const BUNDLE_KEY_RE = /^(?:\*|(?:darwin|linux|win32)(?:-(?:x64|arm64))?)$/
+const FILE_NAME_RE = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/
+const TOKEN_RE = /^[A-Z0-9_]+$/
+const ENV_RE = /^[A-Z_][A-Z0-9_]*$/
+const NPM_NAME_RE = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/
+const CONTROL_RE = /[\u0000-\u001f\u007f]/
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+/** A relative path written with /, with no empty, . or .. segment; "." alone only where dotOk. */
+function isRelPath(v: unknown, dotOk = false): v is string {
+  if (typeof v !== 'string') return false
+  if (dotOk && v === '.') return true
+  if (v === '' || v.startsWith('/') || v.includes('\\') || /^[A-Za-z]:/.test(v) || CONTROL_RE.test(v)) return false
+  return v.split('/').every((s) => s !== '' && s !== '.' && s !== '..')
+}
+
+function isWords(v: unknown, emptyOk: boolean): v is string[] {
+  return Array.isArray(v) && (emptyOk || v.length > 0) && v.every((s) => typeof s === 'string' && s !== '' && !CONTROL_RE.test(s))
+}
+
+function isCount(v: unknown, max: number): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 1 && v <= max
+}
+
+/** Every key of `allowed` must be there and no other: a misspelt key is an error, never a silent default. */
+function keysOnly(v: Record<string, unknown>, allowed: readonly string[], where: string, errors: string[]): void {
+  for (const k of Object.keys(v)) if (!allowed.includes(k)) errors.push(`${where} has an unknown key ${JSON.stringify(k)}`)
+  for (const k of allowed) if (!Object.hasOwn(v, k)) errors.push(`${where}.${k} is missing`)
+}
+
+const baseName = (rel: string): string => rel.split('/').pop() ?? rel
+const firstSegment = (rel: string): string => rel.split('/')[0] ?? rel
+
+function parseDeps(v: unknown, errors: string[]): DepsConfig | null {
+  if (v === null) return null
+  if (!isRecord(v)) {
+    errors.push('deps must be an object, or null when the plugin has no extra dependencies')
+    return null
+  }
+  keysOnly(v, ['manifests', 'packages', 'steps', 'node', 'abiStamp', 'lockStamp', 'lock'], 'deps', errors)
+  const manifests = isWords(v.manifests, false) && v.manifests.every((m) => isRelPath(m)) ? [...v.manifests] : null
+  if (manifests === null) errors.push('deps.manifests must be a non-empty list of relative paths')
+  else if (new Set(manifests.map(baseName)).size !== manifests.length) errors.push('deps.manifests names two files of one name (each is copied into DATA under its own name)')
+  const packages: { name: string; check: string }[] = []
+  if (!Array.isArray(v.packages) || v.packages.length === 0) errors.push('deps.packages must be a non-empty list')
+  else
+    v.packages.forEach((p: unknown, i: number) => {
+      if (!isRecord(p)) return void errors.push(`deps.packages[${i}] must be an object`)
+      keysOnly(p, ['name', 'check'], `deps.packages[${i}]`, errors)
+      if (typeof p.name !== 'string' || !NPM_NAME_RE.test(p.name)) errors.push(`deps.packages[${i}].name must be an npm package name`)
+      if (!isRelPath(p.check)) errors.push(`deps.packages[${i}].check must be a relative path`)
+      if (typeof p.name === 'string' && typeof p.check === 'string') packages.push({ name: p.name, check: p.check })
+    })
+  if (new Set(packages.map((p) => p.name)).size !== packages.length) errors.push('deps.packages names a package twice')
+  const steps: { argv: string[]; cwd: string }[] = []
+  if (!Array.isArray(v.steps) || v.steps.length === 0) errors.push('deps.steps must be a non-empty list')
+  else
+    v.steps.forEach((s: unknown, i: number) => {
+      if (!isRecord(s)) return void errors.push(`deps.steps[${i}] must be an object`)
+      keysOnly(s, ['argv', 'cwd'], `deps.steps[${i}]`, errors)
+      if (!isWords(s.argv, false)) errors.push(`deps.steps[${i}].argv must be a non-empty list of words`)
+      if (!isRelPath(s.cwd, true)) errors.push(`deps.steps[${i}].cwd must be "." or a relative path`)
+      if (isWords(s.argv, false) && typeof s.cwd === 'string') steps.push({ argv: [...s.argv], cwd: s.cwd })
+    })
+  let node = { min: 0, max: 0 }
+  if (!isRecord(v.node)) errors.push('deps.node must be an object')
+  else {
+    keysOnly(v.node, ['min', 'max'], 'deps.node', errors)
+    if (!isCount(v.node.min, 999) || !isCount(v.node.max, 999) || v.node.min > v.node.max) errors.push('deps.node must hold whole majors with min <= max')
+    else node = { min: v.node.min, max: v.node.max }
+  }
+  for (const k of ['abiStamp', 'lockStamp'] as const) {
+    const name = v[k]
+    if (typeof name !== 'string' || !FILE_NAME_RE.test(name)) errors.push(`deps.${k} must be a file name`)
+  }
+  let lock = { dir: '', staleMs: 0, waitMs: 0 }
+  if (!isRecord(v.lock)) errors.push('deps.lock must be an object')
+  else {
+    keysOnly(v.lock, ['dir', 'staleMs', 'waitMs'], 'deps.lock', errors)
+    if (typeof v.lock.dir !== 'string' || !FILE_NAME_RE.test(v.lock.dir)) errors.push('deps.lock.dir must be a file name')
+    if (!isCount(v.lock.staleMs, 86_400_000) || !isCount(v.lock.waitMs, 86_400_000)) errors.push('deps.lock.staleMs and deps.lock.waitMs must be whole milliseconds from 1 to one day')
+    else lock = { dir: String(v.lock.dir), staleMs: v.lock.staleMs, waitMs: v.lock.waitMs }
+  }
+  return { manifests: manifests ?? [], packages, steps, node, abiStamp: String(v.abiStamp), lockStamp: String(v.lockStamp), lock }
+}
+
+function parseRules(v: unknown, errors: string[]): SetupConfig['rules'] {
+  const rules: SetupConfig['rules'] = { groups: [], tokens: {} }
+  if (!isRecord(v)) {
+    errors.push('rules must be an object')
+    return rules
+  }
+  keysOnly(v, ['groups', 'tokens'], 'rules', errors)
+  if (!Array.isArray(v.groups)) errors.push('rules.groups must be a list')
+  else
+    v.groups.forEach((g: unknown, i: number) => {
+      if (!isRecord(g)) return void errors.push(`rules.groups[${i}] must be an object`)
+      keysOnly(g, ['from', 'base', 'to', 'shared'], `rules.groups[${i}]`, errors)
+      if (!isRelPath(g.from)) errors.push(`rules.groups[${i}].from must be a relative path`)
+      if (g.base !== 'data' && g.base !== 'config') errors.push(`rules.groups[${i}].base must be "data" or "config"`)
+      if (!isRelPath(g.to)) errors.push(`rules.groups[${i}].to must be a relative path`)
+      if (typeof g.shared !== 'boolean') errors.push(`rules.groups[${i}].shared must be true or false`)
+      if (isRelPath(g.from) && (g.base === 'data' || g.base === 'config') && isRelPath(g.to) && typeof g.shared === 'boolean')
+        rules.groups.push({ from: g.from, base: g.base, to: g.to, shared: g.shared })
+    })
+  const folders = rules.groups.map((g) => `${g.base}:${g.to}`)
+  if (new Set(folders).size !== folders.length) errors.push('rules.groups copies two groups into one folder')
+  if (!isRecord(v.tokens)) errors.push('rules.tokens must be an object')
+  else
+    for (const [name, value] of Object.entries(v.tokens)) {
+      if (!TOKEN_RE.test(name)) errors.push(`rules.tokens has a name that is not A-Z, 0-9 and _: ${JSON.stringify(name)}`)
+      else if (value !== 'dataDir' && value !== 'binDir') errors.push(`rules.tokens.${name} must be "dataDir" or "binDir"`)
+      else rules.tokens[name] = value
+    }
+  return rules
+}
+
+/** Validates a parsed setup.config.json. Every problem is listed, not only the first, and nothing is defaulted. */
+export function parseConfig(value: unknown): ParsedConfig {
+  if (!isRecord(value)) return { ok: false, errors: ['the config is not a JSON object'] }
+  const errors: string[] = []
+  keysOnly(value, ['schema', 'plugin', 'bundles', 'build', 'deps', 'rules', 'shims'], 'the config', errors)
+  if (value.schema !== SCHEMA) errors.push(`the config schema must be ${SCHEMA}`)
+  const plugin = typeof value.plugin === 'string' && isPluginName(value.plugin) ? value.plugin : ''
+  if (plugin === '') errors.push('plugin must be a kebab-case plugin name')
+
+  const bundles: Record<string, string[]> = {}
+  if (!isRecord(value.bundles) || Object.keys(value.bundles).length === 0) errors.push('bundles must be an object with at least one platform key')
+  else
+    for (const [key, list] of Object.entries(value.bundles)) {
+      if (!BUNDLE_KEY_RE.test(key)) {
+        errors.push(`bundles has an unknown platform key ${JSON.stringify(key)} (use *, an os or <os>-<arch>: darwin, linux, win32; x64, arm64)`)
+        continue
+      }
+      if (!isWords(list, false) || !list.every((p) => isRelPath(p))) {
+        errors.push(`bundles.${key} must be a non-empty list of relative paths`)
+        continue
+      }
+      if (new Set(list).size !== list.length) errors.push(`bundles.${key} lists a path twice`)
+      bundles[key] = [...list]
+    }
+
+  let build = { script: '', args: [] as string[] }
+  if (!isRecord(value.build)) errors.push('build must be an object')
+  else {
+    keysOnly(value.build, ['script', 'args'], 'build', errors)
+    if (!isRelPath(value.build.script)) errors.push('build.script must be a relative path')
+    if (!isWords(value.build.args, true)) errors.push('build.args must be a list of words')
+    if (isRelPath(value.build.script) && isWords(value.build.args, true)) build = { script: value.build.script, args: [...value.build.args] }
+  }
+
+  const deps = parseDeps(value.deps, errors)
+  const rules = parseRules(value.rules, errors)
+
+  let shims = { from: '', dir: '', dataDirEnv: '' }
+  if (!isRecord(value.shims)) errors.push('shims must be an object')
+  else {
+    keysOnly(value.shims, ['from', 'dir', 'dataDirEnv'], 'shims', errors)
+    if (!isRelPath(value.shims.from)) errors.push('shims.from must be a relative path')
+    if (!isRelPath(value.shims.dir)) errors.push('shims.dir must be a relative path')
+    if (typeof value.shims.dataDirEnv !== 'string' || !ENV_RE.test(value.shims.dataDirEnv)) errors.push('shims.dataDirEnv must be an environment variable name')
+    if (isRelPath(value.shims.from) && isRelPath(value.shims.dir) && typeof value.shims.dataDirEnv === 'string')
+      shims = { from: value.shims.from, dir: value.shims.dir, dataDirEnv: value.shims.dataDirEnv }
+  }
+
+  // The names this config puts at the top of DATA must differ, or one function would write over another's files.
+  const top: string[] = []
+  if (deps !== null) top.push(deps.abiStamp, deps.lockStamp, deps.lock.dir, ...deps.manifests.map(baseName))
+  top.push(...rules.groups.filter((g) => g.base === 'data').map((g) => firstSegment(g.to)))
+  if (shims.dir !== '') top.push(firstSegment(shims.dir))
+  const twice = [...new Set(top.filter((n, i) => n !== '' && top.indexOf(n) !== i))]
+  if (twice.length) errors.push(`the config puts two things at ${twice.map((n) => `DATA/${n}`).join(', ')}`)
+
+  if (errors.length) return { ok: false, errors }
+  return { ok: true, config: { schema: SCHEMA, plugin, bundles, build, deps, rules, shims } }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Paths and bytes
+
+/** base joined with a relative path of the config, with the separator of os; "." is base itself. */
+export function joinPath(os: string, base: string, rel: string): string {
+  if (rel === '.') return base
+  const sep = os === 'win32' ? '\\' : '/'
+  const trimmed = base.endsWith('/') || (os === 'win32' && base.endsWith('\\')) ? base.slice(0, -1) : base
+  return [trimmed, ...rel.split('/')].join(sep)
+}
+
+/** The folder of an absolute path, as a POSIX dirname gives it (and \\ also counts as a separator on win32). */
+export function dirOf(os: string, p: string): string {
+  const at = os === 'win32' ? Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) : p.lastIndexOf('/')
+  if (at < 0) return '.'
+  return at === 0 ? p.slice(0, 1) : p.slice(0, at)
+}
+
+export const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s)
+const fromUtf8 = (b: Uint8Array): string => new TextDecoder().decode(b)
+
+export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
+  let at = 0
+  for (const p of parts) {
+    out.set(p, at)
+    at += p.length
+  }
+  return out
+}
+
+export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
+export async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// build
+
+/**
+ * What $.session.machine() reports (uname -s and -m, Windows_NT on Windows), in the names of the config's platform keys.
+ * null when the system is none of darwin, linux and win32.
+ */
+export function platformOf(system: string, machine: string): Platform | null {
+  const os = system === 'Darwin' ? 'darwin' : system === 'Linux' ? 'linux' : system === 'Windows_NT' ? 'win32' : null
+  if (os === null) return null
+  const m = machine.toLowerCase()
+  const arch = m === 'x86_64' || m === 'amd64' || m === 'x64' ? 'x64' : m === 'arm64' || m === 'aarch64' ? 'arm64' : m
+  return { os, arch }
+}
+
+/** The bundles a platform needs: the union of the keys *, its os and <os>-<arch>, sorted; null when no key matches it. */
+export function bundlesFor(config: SetupConfig, p: Platform): string[] | null {
+  const keys = ['*', p.os, `${p.os}-${p.arch}`].filter((k) => Object.hasOwn(config.bundles, k))
+  if (keys.length === 0) return null
+  return [...new Set(keys.flatMap((k) => config.bundles[k] ?? []))].sort()
+}
+
+/** The commands that may run the build script, to try in order until one starts: no python3 on Windows, whose python3 is often the Store stub. */
+export function buildCommands(config: SetupConfig, os: string, root: string): string[][] {
+  const script = joinPath(os, root, config.build.script)
+  if (os === 'win32') return [['py', '-3', script, ...config.build.args], ['python', script, ...config.build.args]]
+  return [['python3', script, ...config.build.args]]
+}
+
+export type BuildDecision =
+  | { kind: 'off' }
+  | { kind: 'unsupported'; line: string }
+  | { kind: 'none'; bundles: string[] }
+  | { kind: 'build'; missing: string[]; commands: string[][] }
+
+/**
+ * present: the declared bundles (relative paths) that are regular files of at least one byte. Nothing is built while
+ * every bundle of this platform is there, so a session never downloads a build library for a tool it already has.
+ */
+export function buildDecision(input: {
+  config: SetupConfig
+  enabled: boolean
+  platform: Platform | null
+  root: string
+  present: ReadonlySet<string>
+}): BuildDecision {
+  const { config, platform } = input
+  if (!input.enabled) return { kind: 'off' }
+  if (platform === null) return { kind: 'unsupported', line: `${config.plugin} setup: this system is not darwin, linux or win32, so no bundle was checked or built` }
+  const bundles = bundlesFor(config, platform)
+  if (bundles === null) return { kind: 'unsupported', line: `${config.plugin} setup: the setup config declares no bundle for ${platform.os}-${platform.arch}, so none was checked or built` }
+  const missing = bundles.filter((b) => !input.present.has(b))
+  if (missing.length === 0) return { kind: 'none', bundles }
+  return { kind: 'build', missing, commands: buildCommands(config, platform.os, input.root) }
+}
+
+/** The line a finished build leaves: null when it exited 0 and no bundle is missing any more. */
+export function buildFailure(config: SetupConfig, exit: number | null, missingAfter: readonly string[]): string | null {
+  const still = missingAfter.length ? `; still missing: ${missingAfter.join(', ')}` : ''
+  if (exit !== 0) return `${config.plugin} setup: ${config.build.script} exited ${exit === null ? 'without a status' : exit}${still}`
+  if (missingAfter.length) return `${config.plugin} setup: ${config.build.script} exited 0${still}`
+  return null
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// deps
+
+/** A Node found on the machine, with the major and the ABI (process.versions.modules) its own probe reported. */
+export type ProbedNode = { path: string; major: number; abi: string }
+
+/**
+ * The Node the extra dependencies are built for: the first in range whose ABI is the stamped one, else the first in
+ * range. WHY the stamp first (TRDD-WSJZJBMS, as ensure-deps.sh passed THREEP_NODE_ABI to pick_node_native): while the
+ * Node that built the module is still installed it is picked again, so a session whose PATH leads to another Node in
+ * range does not reinstall for that one.
+ */
+export function chooseNode(probed: readonly ProbedNode[], stampAbi: string | null, range: { min: number; max: number }): ProbedNode | null {
+  const inRange = probed.filter((n) => Number.isInteger(n.major) && n.major >= range.min && n.major <= range.max)
+  return (stampAbi ? inRange.find((n) => n.abi === stampAbi) : undefined) ?? inRange[0] ?? null
+}
+
+const CKSUM_TABLE: readonly number[] = Array.from({ length: 256 }, (_, i) => {
+  let c = i << 24
+  for (let j = 0; j < 8; j++) c = c & 0x80000000 ? (c << 1) ^ 0x04c11db7 : c << 1
+  return c >>> 0
+})
+const cksumStep = (crc: number, byte: number): number => ((crc << 8) ^ (CKSUM_TABLE[((crc >>> 24) ^ byte) & 0xff] ?? 0)) >>> 0
+
+/** What POSIX cksum prints for these bytes on its standard input: "<CRC> <length>". */
+export function posixCksum(bytes: Uint8Array): string {
+  let crc = 0
+  for (const b of bytes) crc = cksumStep(crc, b)
+  for (let n = bytes.length; n > 0; n = Math.floor(n / 256)) crc = cksumStep(crc, n & 0xff)
+  return `${~crc >>> 0} ${bytes.length}`
+}
+
+/**
+ * The manifest stamp: cksum of the manifests' bytes, one after the other. WHY cksum: scripts/ensure-deps.sh stamped
+ * `cat package.json package-lock.json | cksum`, so an install it made reads as current here and is not redone.
+ */
+export const manifestStamp = (manifests: readonly Uint8Array[]): string => posixCksum(concatBytes(manifests))
+
+/** A stamp file's text as a shell command substitution of `cat` reads it: trailing newlines dropped. null stays null (no file). */
+export const stampValue = (text: string | null): string | null => (text === null ? null : text.replace(/\n+$/, ''))
+
+export type DepsDecision =
+  | { kind: 'off' }
+  | { kind: 'none'; why: string }
+  | { kind: 'skip'; line: string }
+  | { kind: 'refused'; line: string }
+  | {
+      kind: 'install'
+      reasons: string[]
+      node: ProbedNode
+      /** Put first on PATH for the steps, so a package manager builds for this Node. */
+      pathFirst: string
+      copy: { from: string; to: string }[]
+      steps: { argv: string[]; cwd: string }[]
+      lockDir: string
+      /** Written only after every step exited 0 and every check file is there (installOutcome). */
+      stamps: { file: string; text: string }[]
+    }
+
+export function depsDecision(input: {
+  config: SetupConfig
+  enabled: boolean
+  os: string
+  root: string
+  data: string | null
+  /** The names under "dependencies" of the first manifest; null when it could not be read. */
+  manifestDeps: readonly string[] | null
+  node: ProbedNode | null
+  npm: boolean
+  /** The raw texts of the two stamp files; null for a file that is not there. */
+  stamps: { abi: string | null; lock: string | null }
+  /** manifestStamp of the manifests the plugin ships now. */
+  lockStamp: string
+  /** The check paths (relative to DATA) that are files. */
+  present: ReadonlySet<string>
+}): DepsDecision {
+  const { config, os, data, node } = input
+  const deps = config.deps
+  if (!input.enabled) return { kind: 'off' }
+  if (deps === null) return { kind: 'none', why: 'no extra dependencies are declared' }
+  const who = `${config.plugin} setup`
+  if (data === null) return { kind: 'skip', line: `${who}: the plugin data dir is not known, so the extra dependencies were not installed` }
+  const manifest = deps.manifests[0] ?? ''
+  if (input.manifestDeps === null) return { kind: 'refused', line: `${who}: the dependencies of ${manifest} could not be read, so nothing was installed` }
+  const declared = deps.packages.map((p) => p.name)
+  const undeclared = [...new Set(input.manifestDeps)].filter((n) => !declared.includes(n)).sort()
+  const unlisted = declared.filter((n) => !input.manifestDeps?.includes(n)).sort()
+  if (undeclared.length || unlisted.length) {
+    const parts: string[] = []
+    if (undeclared.length) parts.push(`${manifest} lists ${undeclared.join(', ')}, which the setup config does not declare`)
+    if (unlisted.length) parts.push(`the setup config declares ${unlisted.join(', ')}, which ${manifest} does not list`)
+    return { kind: 'refused', line: `${who}: ${parts.join('; ')}; nothing was installed` }
+  }
+  if (node === null) return { kind: 'skip', line: `${who}: no Node ${deps.node.min}-${deps.node.max} was found, so the extra dependencies were not installed` }
+  const abi = stampValue(input.stamps.abi)
+  const lock = stampValue(input.stamps.lock)
+  const reasons: string[] = []
+  for (const p of deps.packages) if (!input.present.has(p.check)) reasons.push(`${p.name} is not installed`)
+  if (abi !== node.abi) reasons.push(abi === null ? `no Node ABI stamp (now ${node.abi})` : `Node ABI ${abi} -> ${node.abi}`)
+  if (lock !== input.lockStamp) reasons.push(lock === null ? 'no manifest stamp' : 'the manifests changed')
+  if (reasons.length === 0) return { kind: 'none', why: 'the extra dependencies are up to date' }
+  if (!input.npm) return { kind: 'skip', line: `${who}: npm was not found, so the extra dependencies were not installed (${reasons.join('; ')})` }
+  return {
+    kind: 'install',
+    reasons,
+    node,
+    pathFirst: dirOf(os, node.path),
+    copy: deps.manifests.map((m) => ({ from: joinPath(os, input.root, m), to: joinPath(os, data, baseName(m)) })),
+    steps: deps.steps.map((s) => ({ argv: [...s.argv], cwd: joinPath(os, data, s.cwd) })),
+    lockDir: joinPath(os, data, deps.lock.dir),
+    stamps: [
+      { file: joinPath(os, data, deps.abiStamp), text: `${node.abi}\n` },
+      { file: joinPath(os, data, deps.lockStamp), text: `${input.lockStamp}\n` },
+    ],
+  }
+}
+
+/** One poll of the install lock: how long a session waits between two tries. */
+export const LOCK_POLL_MS = 1000
+export type LockStep = 'held' | 'break' | 'wait' | 'give-up'
+
+/**
+ * After one mkdir of the lock dir. taken: the mkdir made it; ageMs: the age of the lock found instead (null when it was
+ * gone again); waitedMs: how long this session has waited. A lock older than staleMs belongs to a dead installer and is
+ * broken, even after waitMs; a session that waited waitMs skips the install (the next session tries again).
+ */
+export function lockStep(lock: DepsConfig['lock'], s: { taken: boolean; ageMs: number | null; waitedMs: number }): LockStep {
+  if (s.taken) return 'held'
+  if (s.ageMs !== null && s.ageMs > lock.staleMs) return 'break'
+  if (s.waitedMs >= lock.waitMs) return 'give-up'
+  return 'wait'
+}
+
+export function lockGiveUpLine(config: SetupConfig, lockDir: string): string {
+  const wait = config.deps === null ? 0 : config.deps.lock.waitMs / 1000
+  return `${config.plugin} setup: another install holds ${lockDir} for over ${wait} s; the extra dependencies were not installed this session`
+}
+
+/**
+ * The end of an install. The stamps are written only when every step exited 0 and every check file is there, so an
+ * install that left a package unloadable is tried again by the next session instead of being stamped as current.
+ * failed: the index of the step that exited non-zero, with its exit status (null: killed, or it did not start).
+ */
+export function installOutcome(
+  config: SetupConfig,
+  decision: Extract<DepsDecision, { kind: 'install' }>,
+  failed: { step: number; exit: number | null } | null,
+  presentAfter: ReadonlySet<string>,
+): { ok: true; stamps: { file: string; text: string }[] } | { ok: false; line: string } {
+  const who = `${config.plugin} setup`
+  const packages = (config.deps?.packages ?? []).map((p) => p.name).join(', ')
+  if (failed !== null) {
+    const argv = decision.steps[failed.step]?.argv.join(' ') ?? `step ${failed.step}`
+    const status = failed.exit === null ? 'did not finish' : `exited ${failed.exit}`
+    return { ok: false, line: `${who}: \`${argv}\` ${status}; ${packages} not installed, and the next session tries again` }
+  }
+  const missing = (config.deps?.packages ?? []).filter((p) => !presentAfter.has(p.check)).map((p) => p.check)
+  if (missing.length) return { ok: false, line: `${who}: the install exited 0 but ${missing.join(', ')} is missing; nothing was stamped, and the next session tries again` }
+  return { ok: true, stamps: decision.stamps }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Versions
+
+/** [major, minor, patch, prerelease identifiers or null]. */
+export type Semver = [number, number, number, string[] | null]
+
+/**
+ * Semver 2.0 over the whole string, as scripts/install-rules.mjs reads it: an optional v, three numbers, an optional
+ * -prerelease, an optional +build (dropped: it never orders). null when unparsable, which every caller takes as older.
+ */
+export function parseSemver(v: string): Semver | null {
+  const id = '[0-9A-Za-z-]+'
+  const m = new RegExp(`^v?(\\d+)\\.(\\d+)\\.(\\d+)(?:-(${id}(?:\\.${id})*))?(?:\\+${id}(?:\\.${id})*)?$`).exec(v)
+  if (m === null) return null
+  return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? null : m[4].split('.')]
+}
+
+/** Numeric order, never text order (3.10.0 > 3.9.0); a prerelease sorts below its release; identifiers as semver 11. */
+export function cmpSemver(a: Semver, b: Semver): -1 | 0 | 1 {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return (a[i] as number) < (b[i] as number) ? -1 : 1
+  const pa = a[3]
+  const pb = b[3]
+  if (pa === null || pb === null) return pa === pb ? 0 : pa === null ? 1 : -1
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i]
+    const y = pb[i]
+    if (x === undefined) return -1
+    if (y === undefined) return 1
+    const nx = /^\d+$/.test(x)
+    const ny = /^\d+$/.test(y)
+    if (nx && ny) {
+      if (Number(x) !== Number(y)) return Number(x) < Number(y) ? -1 : 1
+    } else if (nx !== ny) return nx ? -1 : 1
+    else if (x !== y) return x < y ? -1 : 1
+  }
+  return 0
+}
+
+/** The line a session with no usable version leaves; null when the version is semver. */
+export function versionLine(config: SetupConfig, version: string): string | null {
+  return parseSemver(version) === null ? `${config.plugin} setup: plugin.json version ${version} is not semver, so no rule, reference or shim was installed or updated` : null
+}
+
+/** The line when DATA is not known: a guessed path is never written. */
+export function noDataLine(config: SetupConfig): string {
+  return `${config.plugin} setup: the plugin data dir is not known, so no rule, reference or tool shim was installed or updated (a guessed path is never written)`
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// rules
+
+/** The DATA dir as a rule shows it: ~/<rel> under the home folder on POSIX; as it is otherwise, and always on win32. */
+export function shownDataDir(os: string, data: string, home: string): string {
+  if (os === 'win32') return data
+  const prefix = home.endsWith('/') ? home : `${home}/`
+  return data.startsWith(prefix) && data.length > prefix.length ? `~/${data.slice(prefix.length)}` : data
+}
+
+/** A path as a POSIX shell takes it in one word: as it is when every character is safe, else single-quoted. */
+export function shellArg(s: string): string {
+  return /^[A-Za-z0-9_./@%+=:,-]+$/.test(s) ? s : `'${s.split("'").join("'\\''")}'`
+}
+
+/** The value of each {{NAME}} token of the config, for this DATA dir. */
+export function tokenValues(config: SetupConfig, os: string, data: string, home: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [name, kind] of Object.entries(config.rules.tokens)) out[name] = kind === 'dataDir' ? shownDataDir(os, data, home) : shellArg(joinPath(os, data, config.shims.dir))
+  return out
+}
+
+/** The folders of each rule group, in install order: from under the plugin root, dest under DATA or the config dir. */
+export function ruleTargets(config: SetupConfig, os: string, dirs: { root: string; data: string; configDir: string }): { from: string; dest: string; shared: boolean }[] {
+  return config.rules.groups.map((g) => ({ from: joinPath(os, dirs.root, g.from), dest: joinPath(os, g.base === 'data' ? dirs.data : dirs.configDir, g.to), shared: g.shared }))
+}
+
+/** The files of a group's folder that are installed: the .md ones, sorted. */
+export const ruleFiles = (names: readonly string[]): string[] => names.filter((n) => n.endsWith('.md')).sort()
+
+/** The text a copy carries: the marker line, then the shipped text with its BOM dropped and its tokens filled in. */
+export async function renderRule(
+  config: SetupConfig,
+  text: string,
+  version: string,
+  tokens: Readonly<Record<string, string>>,
+): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; why: string }> {
+  // charCodeAt, not a BOM written in the source: an invisible character in code is a finding of the CPV scan.
+  let t = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+  for (const [name, value] of Object.entries(tokens)) t = t.split(`{{${name}}}`).join(value)
+  if (t.includes('{{')) return { ok: false, why: 'an unsubstituted {{ token is left in the shipped text' }
+  const body = utf8(t)
+  const marker = utf8(`<!-- ${config.plugin}:installed-rule version=${version} sha256=${await sha256Hex(body)} -->\n`)
+  return { ok: true, bytes: concatBytes([marker, body]) }
+}
+
+/** This plugin's marker on the first line of a copy: the version, the sha256 it carries (null when absent) and the bytes after it. */
+export function parseRuleMarker(config: SetupConfig, bytes: Uint8Array): { version: string; hash: string | null; body: Uint8Array } | null {
+  const lf = bytes.indexOf(0x0a)
+  const first = fromUtf8(lf < 0 ? bytes : bytes.subarray(0, lf)).replace(/\r$/, '')
+  const m = new RegExp(`^<!-- ${config.plugin}:installed-rule version=(\\S+)(?: sha256=([0-9a-f]{64}))? -->$`).exec(first)
+  if (m === null || m[1] === undefined) return null
+  return { version: m[1], hash: m[2] ?? null, body: lf < 0 ? new Uint8Array(0) : bytes.subarray(lf + 1) }
+}
+
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** The DATA dirs a copy's text names, as <dir>/<to>/ of a data group (here <dir>/rules-reference/), as written. */
+export function namedDataDirs(config: SetupConfig, text: string): string[] {
+  const out = new Set<string>()
+  for (const g of config.rules.groups.filter((x) => x.base === 'data'))
+    for (const m of text.matchAll(new RegExp(`([^\\s\`'"()<>]+)/${escapeRe(g.to)}/`, 'g'))) if (m[1] !== undefined) out.add(m[1])
+  return [...out]
+}
+
+export type RuleDecision =
+  | { action: 'write'; backup: boolean }
+  | { action: 'unchanged' }
+  | { action: 'left'; why: string }
+  | { action: 'refused'; why: string; sha: string }
+
+/**
+ * One copy, as scripts/install-rules.mjs installOne decided it. cur: the bytes at the destination (null: none). named:
+ * the DATA dirs the current copy names (namedDataDirs), resolved as dataNorm is, with whether each exists; read only for
+ * a shared group. A file without this plugin's marker is never written over. A copy whose sha256 no longer matches its
+ * body was edited, so it is backed up before it is replaced.
+ */
+export async function decideRule(input: {
+  config: SetupConfig
+  want: Uint8Array
+  cur: Uint8Array | null
+  shared: boolean
+  semver: Semver
+  dataNorm: string
+  named: readonly { path: string; exists: boolean }[]
+}): Promise<RuleDecision> {
+  const { cur } = input
+  if (cur === null) return { action: 'write', backup: false }
+  if (sameBytes(cur, input.want)) return { action: 'unchanged' }
+  const own = parseRuleMarker(input.config, cur)
+  if (own === null) return { action: 'refused', why: `same-named file without a ${input.config.plugin} marker, left untouched`, sha: await sha256Hex(cur) }
+  if (input.shared) {
+    const sv = parseSemver(own.version)
+    const older = sv === null || cmpSemver(sv, input.semver) < 0
+    const namesOurs = input.named.length === 0 || input.named.some((d) => d.path === input.dataNorm)
+    const gone = input.named.some((d) => !d.exists)
+    if (!older && !namesOurs && !gone) return { action: 'left', why: `version ${own.version} names another existing DATA dir` }
+  }
+  const untouched = own.hash !== null && (await sha256Hex(own.body)) === own.hash
+  return { action: 'write', backup: !untouched }
+}
+
+/** The refusals not shown before: each is shown once per (file, bytes), since a session start comes at every /clear too. */
+export const freshRefusals = (keys: readonly string[], seen: readonly string[]): string[] => keys.filter((k) => !seen.includes(k))
+
+// ---------------------------------------------------------------------------------------------------------------------
+// shims
+
+export const shimMarker = (config: SetupConfig): string => `# ${config.plugin}:data-bin-shim`
+const BAKED_ROOT = '# baked-root='
+const shq = (s: string): string => `'${s.split("'").join("'\\''")}'`
+
+/**
+ * DATA/<dir>/<name>: a frozen path to <root>/<from>/<name>. WHY: the launchers sit under the versioned plugin cache dir,
+ * which moves on every update, and an agent needs a path that stays. The shim bakes the resolved root, exports the DATA
+ * dir in dataDirEnv (never CLAUDE_PLUGIN_DATA, which the harness sets per plugin), and fails at once when the launcher
+ * is gone instead of guessing another version.
+ */
+export function shimText(config: SetupConfig, os: string, input: { root: string; name: string; version: string; data: string }): string {
+  const launcher = joinPath(os, joinPath(os, input.root, config.shims.from), input.name)
+  return [
+    '#!/usr/bin/env bash',
+    `${shimMarker(config)} version=${input.version}`,
+    `${BAKED_ROOT}${JSON.stringify(input.root)}`,
+    `# Frozen path to the ${input.name} launcher of ${config.plugin}, rewritten by the ${MOD} mod at session start; do not edit.`,
+    `launcher=${shq(launcher)}`,
+    `export ${config.shims.dataDirEnv}=${shq(input.data)}`,
+    'if [ ! -f "$launcher" ] || [ ! -x "$launcher" ]; then',
+    `  printf '%s\\n' "${config.plugin}: $launcher is missing (the plugin was updated or removed); start a new Claude Code session to refresh this shim" >&2`,
+    '  exit 2',
+    'fi',
+    'exec "$launcher" "$@"',
+    '',
+  ].join('\n')
+}
+
+export type ParsedShim = { version: string | null; root: string | null }
+
+/** This plugin's shim marker in the first five lines, with its version and baked root; null for any other file. */
+export function parseShim(config: SetupConfig, bytes: Uint8Array): ParsedShim | null {
+  const lines = fromUtf8(bytes.subarray(0, 8192)).split(/\r?\n/).slice(0, 5)
+  const marker = shimMarker(config)
+  const m = lines.find((l) => l === marker || l.startsWith(`${marker} `))
+  if (m === undefined) return null
+  const v = / version=(\S+)/.exec(m)
+  let root: unknown = null
+  const r = lines.find((l) => l.startsWith(BAKED_ROOT))
+  if (r !== undefined) {
+    try {
+      root = JSON.parse(r.slice(BAKED_ROOT.length))
+    } catch {
+      root = null // unreadable: the shim counts as pointing at a root that is gone
+    }
+  }
+  return { version: v?.[1] ?? null, root: typeof root === 'string' ? root : null }
+}
+
+/** The tools that get a shim: the executable regular files of <from>/, dot files excepted, sorted (installShims). */
+export function shimTools(entries: readonly { name: string; isFile: boolean; executable: boolean }[]): string[] {
+  return entries.filter((e) => !e.name.startsWith('.') && e.isFile && e.executable).map((e) => e.name).sort()
+}
+
+/** What the shim folder holds under a name: nothing, something that is not a regular file, or a file with its bytes and mode. */
+export type Existing = { kind: 'missing' } | { kind: 'other' } | { kind: 'file'; bytes: Uint8Array; mode: number }
+
+function judge(shim: ParsedShim, rootExists: boolean, semver: Semver): { newer: boolean; older: boolean; gone: boolean } {
+  const sv = shim.version === null ? null : parseSemver(shim.version)
+  return { newer: sv !== null && cmpSemver(sv, semver) > 0, older: sv === null || cmpSemver(sv, semver) < 0, gone: shim.root === null || !rootExists }
+}
+
+export type ShimDecision = { action: 'write' } | { action: 'unchanged' } | { action: 'left'; why: string }
+
+/**
+ * The shim of a tool of this copy (installShims). parsed: parseShim of the file there; rootExists: whether its baked
+ * root exists. WHY the downgrade guard: every /clear starts a session again, so a session started before a plugin update
+ * would point the shim back at the old cache dir, which Claude Code later deletes. A shim is rewritten only when this
+ * version is newer, its root is gone, or it is the same version at the same root (a repair); a file without the
+ * marker is never touched.
+ */
+export function decideShim(input: { want: Uint8Array; cur: Existing; parsed: ParsedShim | null; rootExists: boolean; realRoot: string; semver: Semver }): ShimDecision {
+  const { cur, parsed } = input
+  if (cur.kind === 'missing') return { action: 'write' }
+  if (cur.kind === 'other') return { action: 'left', why: 'not a regular file' }
+  if (parsed === null) return { action: 'left', why: 'no shim marker' }
+  if (sameBytes(cur.bytes, input.want) && (cur.mode & 0o777) === 0o755) return { action: 'unchanged' }
+  const j = judge(parsed, input.rootExists, input.semver)
+  const same = !j.older && !j.newer && parsed.root === input.realRoot
+  if (!j.gone && !same && !j.older) return { action: 'left', why: `version ${parsed.version} at another existing root` }
+  return { action: 'write' }
+}
+
+/** A name in the shim folder that is no tool of this copy: a marked shim goes, unless a newer version whose root still exists wrote it. */
+export function decideStale(input: { cur: Existing; parsed: ParsedShim | null; rootExists: boolean; semver: Semver }): { action: 'skip' } | { action: 'remove' } | { action: 'left'; why: string } {
+  const { cur, parsed } = input
+  if (cur.kind === 'missing') return { action: 'skip' }
+  if (parsed === null) return { action: 'left', why: cur.kind === 'file' ? 'no shim marker' : 'not a regular file' }
+  const j = judge(parsed, input.rootExists, input.semver)
+  if (j.newer && !j.gone) return { action: 'left', why: `stale here but written by newer version ${parsed.version}` }
+  return { action: 'remove' }
+}
+
+/**
+ * The shim folder, or why no shim may be written: DATA is not known, or the folder lies in the plugin's own <from>/,
+ * where a shim would replace the launcher it points at.
+ */
+export function shimDir(config: SetupConfig, os: string, root: string, data: string | null): { ok: true; dir: string } | { ok: false; line: string } {
+  if (data === null) return { ok: false, line: noDataLine(config) }
+  const dir = joinPath(os, data, config.shims.dir)
+  const from = joinPath(os, root, config.shims.from)
+  const sep = os === 'win32' ? '\\' : '/'
+  if (dir === from || dir.startsWith(`${from}${sep}`)) return { ok: false, line: `${config.plugin} setup: the shim folder ${dir} lies in the plugin's ${config.shims.from}/, so no tool shim was written` }
+  return { ok: true, dir }
+}

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "plugin": "3-pillars-tasks-management",
+  "bundles": {
+    "*": ["bin/lib/card-graph.mjs", "bin/lib/prrdgrep.mjs", "bin/lib/specgrep.mjs", "bin/lib/trddgrep.mjs"]
+  },
+  "build": { "script": "scripts/build_tools.py", "args": [] },
+  "deps": {
+    "manifests": ["package.json", "package-lock.json"],
+    "packages": [{ "name": "better-sqlite3", "check": "node_modules/better-sqlite3/build/Release/better_sqlite3.node" }],
+    "steps": [
+      { "argv": ["npm", "ci", "--omit=dev", "--silent"], "cwd": "." },
+      { "argv": ["npm", "run", "install", "--silent"], "cwd": "node_modules/better-sqlite3" }
+    ],
+    "node": { "min": 22, "max": 26 },
+    "abiStamp": ".node-abi",
+    "lockStamp": ".src-version",
+    "lock": { "dir": ".install.lock", "staleMs": 600000, "waitMs": 60000 }
+  },
+  "rules": {
+    "groups": [
+      { "from": "rules/references", "base": "data", "to": "rules-reference", "shared": false },
+      { "from": "rules", "base": "config", "to": "rules", "shared": true }
+    ],
+    "tokens": { "3P_DATA_DIR": "dataDir", "3P_BIN_DIR": "binDir" }
+  },
+  "shims": { "from": "bin", "dir": "bin", "dataDirEnv": "THREEP_DATA_DIR" }
+}
