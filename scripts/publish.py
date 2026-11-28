@@ -1594,7 +1594,7 @@ def run_gate(root: Path) -> int:
     # fast) rather than skip the compiled gates. An un-added crate is skipped, which is
     # right: publish pushes commits, so CI never sees it either.
     _tracked = set(subprocess.run(
-        ["git", "ls-files", "-z", "--recurse-submodules"], cwd=str(root),
+        [_exe("git"), "ls-files", "-z", "--recurse-submodules"], cwd=str(root),
         capture_output=True, text=True, check=True, timeout=60).stdout.split("\0"))
 
     def _find_manifests(pattern):
