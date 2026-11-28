@@ -64,7 +64,7 @@ jobs:
         # handler below says so instead of mislabelling it as findings, and
         # fails the release rather than publishing an unvalidated tag.
         # Issue #11: removed local scripts/validate_plugin.py invocation.
-        # Root-cause #2: CPV is PINNED to @v5.23.2 (same ref the
+        # Root-cause #2: CPV is PINNED to @v5.30.0 (same ref the
         # CI validate job and publish.py use) so the cold uvx-from-git build is
         # cached per tag and a stricter future CPV release cannot break the
         # release gate with no plugin change. Root-cause #5: this re-runs the
@@ -92,7 +92,7 @@ jobs:
           PLUGIN_REPO_LINT_PHASE_TIMEOUT: "600"
         run: |
           set +e
-          PYTHONUNBUFFERED=1 uvx --from git+https://github.com/Emasoft/claude-plugins-validation@v5.23.2 \
+          PYTHONUNBUFFERED=1 uvx --from git+https://github.com/Emasoft/claude-plugins-validation@v5.30.0 \
               --with pyyaml \
               cpv-remote-validate plugin . --strict \
               2>&1 | tee "validation-report.txt"
@@ -178,6 +178,14 @@ jobs:
 
       - name: Install Node dependencies
         run: npm ci
+
+      # TRDD-HDBB2NNO: tests/test_node_suite.py also runs the mods kit tests
+      # (`npm run test:hooks` = `node scripts/test-hooks.mjs`, which runs
+      # `claude plugin test` on the git file set), and that case FAILS under CI when
+      # `claude` is not on PATH, so the release test job needs the same pinned install as
+      # ci.yml. Keep both versions equal.
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
 
       - name: Run tests (shard ${{ matrix.group }} of 2)
         # Same serial + pytest-split shape as ci.yml (TRDD-K7P2XR4Q): each shard

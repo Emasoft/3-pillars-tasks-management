@@ -13,7 +13,8 @@
     "test": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/check-bundles.mjs && scripts/ensure-dev-binding.sh \"$N\" && \"$N\" scripts/build.mjs && \"$N\" --test tests/*.test.mjs'",
     "typecheck:hooks": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/typecheck-hooks.mjs \"$@\"' _",
     "typecheck": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/typecheck.mjs'",
-    "lint": "eslint . --quiet"
+    "lint": "eslint . --quiet",
+    "test:hooks": "node scripts/test-hooks.mjs"
   },
   "dependencies": {
     "better-sqlite3": "12.11.1"

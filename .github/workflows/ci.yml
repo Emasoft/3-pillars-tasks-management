@@ -282,6 +282,16 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
+      # TRDD-HDBB2NNO: the mods kit tests under hooks/tests/*.test.ts run only under
+      # `claude plugin test`, which npm test and publish.py never called, so a mod
+      # regression shipped green. tests/test_node_suite.py now runs `npm run test:hooks`
+      # in one shard per OS (a parametrized case lands in one shard), and that case FAILS
+      # under CI when `claude` is not on PATH, so every shard installs it. Pinned to the
+      # version the one-file stage was measured on (2.1.332) so a new Claude Code release
+      # cannot redden this gate with no plugin change. Keep release.yml equal.
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
+
       - name: Run tests (shard ${{ matrix.group }} of 2)
         run: |
           # Issue #215 — `find`, not `ls tests/test_*.py`: the glob is
