@@ -133,6 +133,7 @@
     "linkifies",
     "list",
     "localref",
+    "localscope",
     "localsha",
     "lockdir",
     "maestro",

@@ -64,6 +64,9 @@ If `design/` or `design/tasks/` does not exist, create with `mkdir -p`.
 design/tasks/TRDD-<YYYYMMDD_HHMMSS±HHMM>-<id8>-<slug>.md
 ```
 
+A LOCAL card (in a LOCAL root, or kept in a project `design/` with `new --local`) ends in `_localscope.md`:
+`TRDD-<YYYYMMDD_HHMMSS±HHMM>-<id8>-<slug>_localscope.md`. The suffix is not part of the slug.
+
 Three components separated by `-`:
 
 - `<YYYYMMDD_HHMMSS±HHMM>` — **creation timestamp**, compact form (no
@@ -1020,6 +1023,19 @@ not undoable by a `git rm`. That asymmetry is why the default leans LOCAL.
 
 **Why LOCAL/USER need no `.gitignore` entry:** LOCAL's `.claude/**` coverage already ignores it
 in every project that follows this repo's own gitignore convention; USER lives outside any repo.
+
+**LOCAL by name, 2026-11-28 (TRDD-HTWXJ3HD; USER: "if any of the two conditions are met (in the path or with the suffix) the TRDD is to be treated as local scope"):**
+a card is LOCAL when it lies in a LOCAL root OR its file name ends in `_localscope.md`. Every LOCAL card name
+ends in `_localscope.md`, so one ignore line covers a LOCAL card kept in a project `design/`:
+`**/design/**/*_localscope.md`. `{{3P_BIN_DIR}}/trddgrep new --local` mints such a card (scope `local`, no `project-id`); it and
+`{{3P_BIN_DIR}}/prrdgrep init` append the line to the git-root `.gitignore` first and check it with `git check-ignore`; `new --local`
+is refused, nothing written, if git still would not ignore the card. An ignore rule cannot untrack a file that is
+already committed: such a card is reported, not repaired. The slug of a suffixed card is read without the suffix.
+Three lint codes judge each card by its own scope:
+
+- `LOCAL-SUFFIX-MISSING` — a card in a LOCAL root whose name lacks `_localscope.md` (a project card that declares `scope: local` without it gets SCOPE-CONTRADICTS-PATH). `fix` renames it.
+- `LOCAL-CARD-TRACKED` — a `_localscope.md` card that git tracks (warn). Untrack it by hand with `git rm --cached`; `fix` does not.
+- `PROJECT-CITES-LOCAL` — a PROJECT card citing a `_localscope.md` card in the same corpus (`blocked-by`, `npt`, `eht`, `parent-trdd`, `supersedes`, `superseded-by`). Drop the reference or make the cited card PROJECT; `fix` does not.
 
 **LOCAL's root moved in-tree, 2026-09 (TRDD-WY198OIP, owner directive ai-maestro#163, janitor issue #303):** it was
 previously `~/.claude/projects/<slug>/design/`, OUTSIDE the repo, which split-brained against

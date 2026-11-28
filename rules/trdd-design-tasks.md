@@ -26,7 +26,7 @@ or **USER-scoped** — see step 1 for the roots and their git status.
 
 ## The normative core
 
-1. **Location — a TRDD is PROJECT-, LOCAL-, or USER-scoped, and its SCOPE IS ITS PATH.**
+1. **Location — a TRDD is PROJECT-, LOCAL-, or USER-scoped, and its SCOPE IS ITS PATH OR ITS `_localscope.md` NAME.**
 
    | scope | root | git |
    |---|---|---|
@@ -42,9 +42,15 @@ or **USER-scoped** — see step 1 for the roots and their git status.
    **Scope routing.** Ask: *true and useful for a contributor on a DIFFERENT machine?* No →
    LOCAL (a `$HOME` path, hostname, credential, install state). One project → PROJECT.
    Fleet-wide or owned by none → USER. UNSURE → LOCAL. May SPLIT, cross-linked. `scope:` may
-   appear (absent = `project`) but the **path is authoritative**.
+   appear (absent = `project`) but the path or the file name decides, not the field.
+   A TRDD is LOCAL when it lies in a LOCAL root OR its file name ends in `_localscope.md`
+   (USER, 2026-11-28); every LOCAL TRDD name ends in it. `{{3P_BIN_DIR}}/trddgrep new --local` mints
+   a LOCAL TRDD into a project `design/`. `**/design/**/*_localscope.md` is gitignored: `{{3P_BIN_DIR}}/prrdgrep init`
+   and `new --local` add that line to the git-root `.gitignore`. An ignore rule cannot untrack
+   a TRDD that is already committed.
 
-2. **Filename.** `TRDD-<YYYYMMDD_HHMMSS±HHMM>-<id8>-<slug>.md`. `<id8>` is an **8-char
+2. **Filename.** `TRDD-<YYYYMMDD_HHMMSS±HHMM>-<id8>-<slug>.md`. A LOCAL TRDD ends in
+   `_localscope.md`: `TRDD-<stamp>-<id8>-<slug>_localscope.md`. `<id8>` is an **8-char
    UPPERCASE base36** id (`A-Z0-9`) — this IS the canonical id (no UUID), unique across
    **every scope root that exists**. Test for a taken id with `find … -iname … | grep -q .`
    — **never** `ls <glob>`, and **`-iname`, never `-name`** (load-bearing; why: the reference).
@@ -53,7 +59,7 @@ or **USER-scoped** — see step 1 for the roots and their git status.
    every commit that implements it, and in whatever the session uses to track work in flight.
    **A LOCAL TRDD may cite a PROJECT TRDD** (`parent-trdd`, `blocked-by`, `npt`, `eht`).
    **A PROJECT TRDD MUST NOT cite a LOCAL one** — a dangling reference for every other
-   contributor.
+   contributor. Lint reports it as PROJECT-CITES-LOCAL when both are in the same corpus.
 4. **Frontmatter is grep-first.** One field per line. Lists are flow-style `[a, b, c]`.
    Enums are bare kebab-case. Titles contain no colons. Dates are ISO 8601 with the local
    offset (`%Y-%m-%dT%H:%M:%S%z`). No trailing whitespace or comments on data lines.

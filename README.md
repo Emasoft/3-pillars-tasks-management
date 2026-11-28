@@ -31,10 +31,13 @@ trddgrep                                  # the board
 trddgrep next                             # what is workable now
 trddgrep show <id>                        # one card
 trddgrep new --title "Fix login" --task-type bugfix   # needs a project-id in the PRRD (prrdgrep init sets it), else --author <you>
+trddgrep new --local --title "Edit my local config" --task-type infra   # a LOCAL card: *_localscope.md, gitignored
 trddgrep move <id> dev                    # change a card's column
 prrdgrep add silver "Run lint before commit"
 trddgrep help                             # also: prrdgrep help, specgrep help
 ```
+
+A card is PROJECT scope (tracked) by default. `trddgrep new --local ...` mints a LOCAL card: its name ends in `_localscope.md` and git ignores it.
 
 Exit codes: 0 ok, 1 no match or findings, 2 could not run, 3 partial answer. Run `<tool> --version` to check which copy runs.
 
