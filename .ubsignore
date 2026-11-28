@@ -6,3 +6,6 @@
 # reported 6 CRITICAL findings (eval and new Function inside the bundled third-party js-yaml), and the hook refuses a
 # commit on a CRITICAL. Generated code is fixed at its source, never with ubs:ignore comments in the bundle.
 bin/lib/
+# .deps/ is the default build-deps folder of scripts/build_tools.py in a checkout: a generated copy of src/ beside the
+# build libraries, gitignored (.gitignore). Listed so a whole-tree UBS scan does not scan src/ a second time.
+.deps/

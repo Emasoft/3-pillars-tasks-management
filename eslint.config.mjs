@@ -9,6 +9,9 @@ export default [
     ignores: [
       'bin/lib/**',
       'node_modules/**',
+      // scripts/build_tools.py's default build-deps folder in a checkout (TRDD-P0F9IGRW): a generated copy of src/ beside
+      // the build libraries, gitignored like the rest of .deps/.
+      '.deps/**',
       'reports/**',
       'reports_dev/**',
       '**/*_dev/**',

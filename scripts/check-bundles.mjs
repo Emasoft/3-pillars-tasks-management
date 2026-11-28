@@ -25,11 +25,13 @@
 // get "fixed" by rebuilding and recommitting it — a ritual that silences the check instead of proving anything.
 // A live rebuild compares what src/ produces NOW against what bin/lib/ holds, so it cannot drift that way: the only
 // way to make it pass is for bin/lib/ to actually be the build of src/.
-import { build } from "esbuild"
 import { readFileSync } from "node:fs"
 import { createHash } from "node:crypto"
 import { basename, join } from "node:path"
-import { buildOptions, bundleDir, bundleRel, library, libraryBuildOptions, pluginVersion, tools } from "./build-options.mjs"
+import { buildOptions, bundleDir, bundleRel, library, libraryBuildOptions, loadEsbuild, pluginVersion, tools } from "./build-options.mjs"
+
+// esbuild from the same build root the build uses (loadEsbuild in build-options.mjs, TRDD-P0F9IGRW).
+const { build } = loadEsbuild()
 
 // The version comes from the SAME reader the build uses (pluginVersion in build-options.mjs): a copy here could
 // define a different __PLUGIN_VERSION__, and the comparison below would then red on bin/lib/ for a drift that lives

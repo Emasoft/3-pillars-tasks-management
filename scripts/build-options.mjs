@@ -6,11 +6,27 @@
 // `banner` or code splitting, and the guard would then be measuring a graph the shipped bundle no
 // longer matches: green, and decorative. A guard that re-implements the thing it guards is not a
 // guard, so both the build and the test read the options from here.
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+// The build root: the folder that src/, tsconfig.json and the build libraries (node_modules) are read from, and esbuild's
+// working directory. With THREEP_BUILD_DEPS unset (a dev checkout, `npm run build`) it is the plugin root with its own
+// node_modules. scripts/build_tools.py (TRDD-P0F9IGRW) sets it to the build-deps folder it fills: the build-only libraries
+// that npm ci installs there from scripts/build-deps/, plus a fresh copy of src/ and tsconfig.json.
+// WHY a copy and not the plugin's own src/: esbuild writes every module's path into the bundle (`// src/lib/...`,
+// `// node_modules/gray-matter/...`), relative to its working directory. Libraries in a folder outside the plugin root
+// would put ../ paths into the bundles, and they would no longer match the tracked ones byte for byte; with src/ and
+// node_modules side by side under one root they match.
+// WHY realpathSync: esbuild resolves symlinks, so a root reached through one (/tmp on macOS) would put ../ paths back.
+const buildDeps = process.env.THREEP_BUILD_DEPS
+export const buildRoot = realpathSync(buildDeps || root)
+/** esbuild from the build root's node_modules. createRequire, because an ESM bare import cannot be pointed at a folder. */
+export function loadEsbuild() {
+  return createRequire(join(buildRoot, 'package.json'))('esbuild')
+}
 export const tools = ['trddgrep', 'prrdgrep', 'specgrep']
 // Where the bundles live (TRDD-P0F9IGRW): bin/lib/<tool>.mjs, tracked and shipped as the plugin's prebuilt tools, exec'd by the
 // bin/<tool> launchers. A subfolder, not bin/ itself: the SessionStart installer writes a <DATA>/bin shim for every executable
@@ -30,10 +46,12 @@ export const library = 'card-graph'
  */
 export function buildOptions({ version, outdir = bundleDir, write = true } = {}) {
   return {
-    entryPoints: tools.map((t) => join(root, 'src/scripts', `${t}.mjs`)),
+    entryPoints: tools.map((t) => join(buildRoot, 'src/scripts', `${t}.mjs`)),
     outdir,
     outExtension: { '.js': '.mjs' },
-    tsconfig: join(root, 'tsconfig.json'),
+    tsconfig: join(buildRoot, 'tsconfig.json'),
+    // esbuild writes each module's path into the bundle relative to this folder; see buildRoot.
+    absWorkingDir: buildRoot,
     bundle: true,
     format: 'esm',
     platform: 'node',
@@ -54,7 +72,7 @@ export function buildOptions({ version, outdir = bundleDir, write = true } = {})
  * walkCards, cardGraph, readyQueueInput and runs no CLI); it shares every other option so it cannot drift from the CLIs.
  */
 export function libraryBuildOptions(opts) {
-  return { ...buildOptions(opts), entryPoints: [join(root, 'src/lib/pillar/card-graph.ts')] }
+  return { ...buildOptions(opts), entryPoints: [join(buildRoot, 'src/lib/pillar/card-graph.ts')] }
 }
 
 /**

@@ -9,8 +9,11 @@
 // asserts on the esbuild INPUT GRAPH. A hand-copied option set in that test would drift the first time
 // this build gains a `define`, an `external` or code splitting, and the guard would then measure a
 // bundle nobody ships — green and decorative. Both read the same object.
-import { build } from 'esbuild'
-import { buildOptions, bundleRel, library, libraryBuildOptions, pluginVersion, tools } from './build-options.mjs'
+import { buildOptions, bundleRel, library, libraryBuildOptions, loadEsbuild, pluginVersion, tools } from './build-options.mjs'
+
+// esbuild comes from the build root (buildRoot in build-options.mjs): the repo's node_modules in a dev checkout, the
+// build-deps folder of scripts/build_tools.py otherwise (TRDD-P0F9IGRW).
+const { build } = loadEsbuild()
 
 // WHY embed the version (TRDD-E5TV4T47): `<tool> --version` is a frozen contract the janitor checks on an explicit
 // path, and an installed bundle must answer it with no plugin.json lookup at run time. A plugin.json without a

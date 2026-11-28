@@ -1,0 +1,12 @@
+{
+  "name": "3-pillars-tasks-management-build-deps",
+  "private": true,
+  "type": "module",
+  "description": "Build-only libraries of scripts/build_tools.py: npm ci installs them into the build-deps folder, never into the plugin. Pins equal the root package.json devDependencies (tests/test_build_tools.py checks).",
+  "license": "MIT",
+  "dependencies": {
+    "esbuild": "0.27.2",
+    "gray-matter": "4.0.3",
+    "js-yaml": "3.15.2"
+  }
+}
