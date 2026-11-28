@@ -1,3 +1,17 @@
 # Why: the staged kanbangrep binaries are committed artifacts that no build in this repo produces on a checkout;
 # marking them binary stops diff/merge from treating a stale-vs-fresh binary as text and keeps `git show` usable.
 bin/native/** binary -diff
+
+# Why: bin/lib/*.mjs are compared byte for byte with a fresh build by scripts/build_tools.py --check (CI, every OS),
+# and bin/<tool> are bash launchers. A CRLF checkout on Windows would break both. The build inputs (src/, tsconfig.json,
+# the build scripts and the build-deps manifest) are pinned too: a CRLF src/ file would change the bundle bytes.
+bin/lib/*.mjs text eol=lf
+bin/*.mjs text eol=lf
+bin/trddgrep text eol=lf
+bin/prrdgrep text eol=lf
+bin/specgrep text eol=lf
+src/** text eol=lf
+tsconfig.json text eol=lf
+scripts/build.mjs text eol=lf
+scripts/build-options.mjs text eol=lf
+scripts/build-deps/** text eol=lf
