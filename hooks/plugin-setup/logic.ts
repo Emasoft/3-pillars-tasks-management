@@ -88,7 +88,7 @@ const ENV_RE = /^[A-Z_][A-Z0-9_]*$/
 const NPM_NAME_RE = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/
 const CONTROL_RE = /[\u0000-\u001f\u007f]/
 
-function isRecord(v: unknown): v is Record<string, unknown> {
+export function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
@@ -249,8 +249,10 @@ export function parseConfig(value: unknown): ParsedConfig {
       shims = { from: value.shims.from, dir: value.shims.dir, dataDirEnv: value.shims.dataDirEnv }
   }
 
-  // The names this config puts at the top of DATA must differ, or one function would write over another's files.
-  const top: string[] = []
+  // The names this config puts at the top of DATA must differ, or one function would write over another's files. The lock
+  // and the record of refusals of the shims and rules have fixed names (RULES_LOCK, RULES_NOTICES), so a config may not
+  // use them either.
+  const top: string[] = [RULES_LOCK, RULES_NOTICES]
   if (deps !== null) top.push(deps.abiStamp, deps.lockStamp, deps.lock.dir, ...deps.manifests.map(baseName))
   top.push(...rules.groups.filter((g) => g.base === 'data').map((g) => firstSegment(g.to)))
   if (shims.dir !== '') top.push(firstSegment(shims.dir))
@@ -280,7 +282,7 @@ export function dirOf(os: string, p: string): string {
 }
 
 export const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s)
-const fromUtf8 = (b: Uint8Array): string => new TextDecoder().decode(b)
+export const fromUtf8 = (b: Uint8Array): string => new TextDecoder().decode(b)
 
 export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
@@ -972,4 +974,308 @@ export function shimDir(config: SetupConfig, os: string, root: string, data: str
   const sep = os === 'win32' ? '\\' : '/'
   if (dir === from || dir.startsWith(`${from}${sep}`)) return { ok: false, line: `${config.plugin} setup: the shim folder ${dir} lies in the plugin's ${config.shims.from}/, so no tool shim was written` }
   return { ok: true, dir }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// shims and rules together (increment 5c): the lock, the Node scripts and the reports
+//
+// WHY Node scripts: $.fs reads, lists, stats and writes text, and nothing more. It has no rename, unlink, chmod or
+// exclusive create, and its stat and list carry no mode. So each step of scripts/install-rules.mjs that needs one of
+// those runs as `node -e <script> <args>`: the lock, the atomic write (a temp file, its mode, a rename), the backup made
+// only under a free name, the removal of a stale shim, and the look at the two shim folders with their modes. Each
+// script is install-rules.mjs's own code for that step. The Node is one of at least RULES_NODE_MIN, found as
+// install-rules.sh found it (pick_node 18, no upper bound: the scripts load no native module).
+
+/**
+ * The DATA names of the lock and of the record of the refusals already shown, as install-rules.mjs names them. WHY the
+ * same names and the same lock format: during an update an older copy of the plugin on the same DATA still runs
+ * install-rules.mjs at session start, and the two must keep out of each other's writes.
+ */
+export const RULES_LOCK = '.rules-install.lock'
+export const RULES_NOTICES = '.rules-install-notices.json'
+/** install-rules.mjs LOCK_STALE_MS: a lock older than this is broken even when its pid looks alive (a pid can be reused). */
+export const RULES_LOCK_STALE_MS = 120_000
+/** pick_node 18 of install-rules.sh: the lowest Node major the scripts run on; there is no highest. */
+export const RULES_NODE_MIN = 18
+/** The exit of a script that changes a file: the lock no longer holds this session's token; the file changed after it was read. */
+export const LOCK_LOST = 4
+export const FILE_CHANGED = 5
+
+// What every script shares: the lock as install-rules.mjs reads it (readLock, removeQuiet), and the answer, one JSON
+// object on stdout with exit 0, or the reason alone on stderr with a non-zero exit.
+const SCRIPT_LIB = [
+  'const fs = require("fs"), path = require("path"), crypto = require("crypto")',
+  'const notes = []',
+  'const answer = (o) => { process.stdout.write(JSON.stringify(o)); process.exit(0) }',
+  'const fail = (code, text) => { process.stderr.write(String(text)); process.exit(code) }',
+  'const sha = (b) => crypto.createHash("sha256").update(b).digest("hex")',
+  'const uniq = () => process.pid + "-" + crypto.randomBytes(4).toString("hex")',
+  'function readLock(file) {',
+  '  let raw = ""',
+  '  try { raw = fs.readFileSync(file, "utf8") } catch (e) { if (e.code === "ENOENT") return null }',
+  '  let mtime = NaN',
+  '  try { mtime = fs.statSync(file).mtimeMs } catch (e) { if (e.code === "ENOENT") return null }',
+  '  let j = null',
+  '  try { j = JSON.parse(raw) } catch { j = null }',
+  '  const ok = j !== null && typeof j === "object"',
+  '  const started = ok ? Number(j.startedAt) : NaN',
+  '  return { raw, token: ok && typeof j.token === "string" ? j.token : null, pid: ok ? j.pid : undefined, startedAt: Number.isFinite(started) ? started : mtime }',
+  '}',
+  'function removeQuiet(file) {',
+  '  try { if (fs.statSync(file).isDirectory()) fs.rmdirSync(file); else fs.unlinkSync(file) } catch (e) { if (e.code !== "ENOENT") notes.push("could not remove " + file + " (" + (e.code || e.message) + ")") }',
+  '}',
+]
+
+// WHY every script that changes a file checks the lock, and safety is not left to the stale age: a session whose lock
+// was broken as stale (a laptop asleep outlives any age) and taken by another session changes nothing after that. It
+// checks once at its start and again right before the rename or the unlink that changes the file, since a backup and a
+// temp file come between: what is left is the time between that last check and the one call after it. An older copy
+// of the plugin running install-rules.mjs checks no token: it keeps out of a lock that is held, but once it breaks one
+// as stale (pid gone, or older than RULES_LOCK_STALE_MS) its writes are not checked.
+const GUARD = [
+  'const [lock, token] = process.argv.slice(1, 3)',
+  'const holds = () => { const h = readLock(lock); return h !== null && h.token === token }',
+  'const lost = "the lock " + lock + " no longer holds the token of this session"',
+  `if (!holds()) fail(${LOCK_LOST}, lost)`,
+]
+
+/**
+ * Takes the lock (install-rules.mjs acquireLock). Args: lock, pid, staleMs. The lock is a FILE made with flag wx that
+ * holds { pid, startedAt, token }. pid is the Claude Code process of the session (CLAUDE_PID of the hook env), or absent
+ * when unknown, and never this script's own: the script has exited before the first write, so a lock with its pid would
+ * look dead to every other session and be broken at once. A lock whose pid is not running, or older than staleMs, is
+ * stale; it is broken by a rename, and put back when it changed meanwhile. Never waits: every session would do the same
+ * work. Answers { token, notes }, token null when another session holds the lock. Two sessions breaking one stale lock
+ * at once can both answer with a token (one renames the lock the other just took, and the put-back finds the path taken
+ * already; install-rules.mjs breaks the lock the same way). That is why GUARD checks the token in the file before every
+ * change: only the session whose token the file holds can write.
+ */
+export const LOCK_TAKE = [
+  ...SCRIPT_LIB,
+  'const [lock, pidArg, staleArg] = process.argv.slice(1)',
+  'const pid = /^[1-9][0-9]*$/.test(pidArg) ? Number(pidArg) : undefined',
+  'const token = crypto.randomBytes(16).toString("hex")',
+  'const done = (held) => answer({ token: held ? token : null, notes })',
+  'function pidAlive(p) {',
+  '  if (!Number.isInteger(p) || p <= 0) return null',
+  '  try { process.kill(p, 0); return true } catch (e) { return e.code !== "ESRCH" }',
+  '}',
+  'const create = () => {',
+  '  try { fs.writeFileSync(lock, JSON.stringify({ pid, startedAt: Date.now(), token }), { flag: "wx" }); return true } catch (e) {',
+  '    if (e.code !== "EEXIST") notes.push("could not create " + lock + " (" + (e.code || e.message) + ")")',
+  '    return false',
+  '  }',
+  '}',
+  'if (create()) done(true)',
+  'const h = readLock(lock)',
+  'if (h) {',
+  '  const alive = pidAlive(h.pid)',
+  '  const age = Date.now() - h.startedAt',
+  '  const stale = alive === false || (Number.isFinite(age) && age > Number(staleArg))',
+  '  if (!stale) { notes.push("another session holds " + lock + " (pid " + (h.pid ?? "unknown") + "); skipped this session"); done(false) }',
+  '  const moved = lock + ".stale-" + uniq()',
+  '  let renamed = false',
+  '  try { fs.renameSync(lock, moved); renamed = true } catch (e) {',
+  '    if (e.code !== "ENOENT") { notes.push("could not break the stale " + lock + " (" + (e.code || e.message) + "); skipped this session"); done(false) }',
+  '  }',
+  '  if (renamed) {',
+  '    const again = readLock(moved)',
+  '    if (!again || again.token !== h.token || again.raw !== h.raw) {',
+  '      try { fs.linkSync(moved, lock) } catch (e) { if (e.code !== "EEXIST") notes.push("could not put back " + lock + " (" + (e.code || e.message) + ")") }',
+  '      removeQuiet(moved)',
+  '      notes.push(lock + " changed while a stale lock was being broken; skipped this session")',
+  '      done(false)',
+  '    }',
+  '    removeQuiet(moved)',
+  '    notes.push("broke a stale " + lock + " (pid " + (h.pid ?? "unknown") + ", " + (alive === false ? "not running" : Math.round(age / 1000) + " s old") + ")")',
+  '  }',
+  '}',
+  'if (create()) done(true)',
+  'notes.push("another session took " + lock + " first; skipped this session")',
+  'done(false)',
+].join('\n')
+
+/** Frees the lock (install-rules.mjs releaseLock). Args: lock, token. Only while it holds this token: a lock broken as stale and taken again is another session's. Answers { notes }. */
+export const LOCK_FREE = [
+  ...SCRIPT_LIB,
+  'const [lock, token] = process.argv.slice(1)',
+  'const h = readLock(lock)',
+  'if (!h) notes.push(lock + " was already gone at release")',
+  'else if (h.token !== token) notes.push(lock + " holds another session token at release; left in place")',
+  'else removeQuiet(lock)',
+  'answer({ notes })',
+].join('\n')
+
+/**
+ * The two shim folders as installShims looks at them. Args: from (the plugin's <shims.from>/) and to (DATA/<shims.dir>/).
+ * An entry of from by what it leads to (stat: a linked tool counts), an entry of to as it is itself (lstat: a link there
+ * is never written through). Answers { from, to }, each [] when the folder is missing, { error } when it cannot be
+ * listed, else [{ name, file, mode }] sorted by name (mode & 0o777), or { name, code, error } for an entry it cannot see.
+ */
+export const SHIM_FOLDERS = [
+  'const fs = require("fs"), path = require("path")',
+  'const entries = (dir, follow) => {',
+  '  let names',
+  '  try { names = fs.readdirSync(dir).sort() } catch (e) { return e.code === "ENOENT" ? [] : { error: e.message } }',
+  '  return names.map((name) => {',
+  '    try { const st = (follow ? fs.statSync : fs.lstatSync)(path.join(dir, name)); return { name, file: st.isFile(), mode: st.mode & 0o777 } } catch (e) { return { name, code: e.code || "", error: e.message } }',
+  '  })',
+  '}',
+  'process.stdout.write(JSON.stringify({ from: entries(process.argv[1], true), to: entries(process.argv[2], false) }))',
+].join('\n')
+
+/**
+ * Writes a file as install-rules.mjs did (atomicWrite: a temp file beside it made with flag wx, its mode set before the
+ * rename, then the rename), after a backup when asked (backupFile: <name>.bak-<local time> made with flag wx, skipped when
+ * a <name>.bak* already holds these bytes, read back before the file is replaced). Args: lock, token, file, mode (octal,
+ * or "" for the default), expect (the sha256 of the bytes the decision read, "-" for no file, "*" for any), backup ("1"
+ * or "0"); the new content on stdin. WHY expect: the decision and this write are two processes apart, so a file changed
+ * between them (an edit saved meanwhile) is left as it is and decided again at the next session start. Answers
+ * { backup }: null, or { path, deduped }.
+ */
+export const FILE_REPLACE = [
+  ...SCRIPT_LIB,
+  ...GUARD,
+  'const [file, mode, expect, wantBackup] = process.argv.slice(3)',
+  'function localStamp(d = new Date()) {',
+  '  const p = (n) => String(n).padStart(2, "0")',
+  '  const off = -d.getTimezoneOffset()',
+  '  const sign = off >= 0 ? "+" : "-"',
+  '  const a = Math.abs(off)',
+  '  return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "_" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + sign + p(Math.floor(a / 60)) + p(a % 60)',
+  '}',
+  'function backupFile(target, cur) {',
+  '  const dir = path.dirname(target)',
+  '  const name = path.basename(target)',
+  '  for (const e of fs.readdirSync(dir)) {',
+  '    if (!e.startsWith(name + ".bak")) continue',
+  '    const p = path.join(dir, e)',
+  '    try { if (fs.statSync(p).isFile() && fs.readFileSync(p).equals(cur)) return { path: p, deduped: true } } catch { continue }',
+  '  }',
+  '  const base = path.join(dir, name + ".bak-" + localStamp())',
+  '  for (let n = 1; n < 100; n++) {',
+  '    const p = n === 1 ? base : base + "-" + n',
+  '    try { fs.writeFileSync(p, cur, { flag: "wx" }) } catch (e) { if (e.code === "EEXIST") continue; throw e }',
+  '    if (!fs.readFileSync(p).equals(cur)) throw new Error("backup " + p + " does not read back identical")',
+  '    return { path: p, deduped: false }',
+  '  }',
+  '  throw new Error("no free backup name for " + target)',
+  '}',
+  'try {',
+  '  let cur = null',
+  '  try { cur = fs.readFileSync(file) } catch (e) { if (e.code !== "ENOENT") throw e }',
+  `  if (expect !== "*" && (cur === null ? "-" : sha(cur)) !== expect) fail(${FILE_CHANGED}, file + " changed after it was read; left as it is")`,
+  '  const backup = wantBackup === "1" && cur !== null ? backupFile(file, cur) : null',
+  '  const want = fs.readFileSync(0)',
+  '  fs.mkdirSync(path.dirname(file), { recursive: true })',
+  '  const tmp = file + ".tmp-" + uniq()',
+  '  fs.writeFileSync(tmp, want, { flag: "wx" })',
+  '  try {',
+  '    if (mode !== "") fs.chmodSync(tmp, parseInt(mode, 8))',
+  `    if (!holds()) { fs.unlinkSync(tmp); fail(${LOCK_LOST}, lost) }`,
+  '    fs.renameSync(tmp, file)',
+  '  } catch (e) {',
+  '    try { fs.unlinkSync(tmp) } catch { /* already gone */ }',
+  '    throw e',
+  '  }',
+  '  answer({ backup })',
+  '} catch (e) { fail(1, e.message) }',
+].join('\n')
+
+/** Removes a stale shim (installShims: unlinkSync). Args: lock, token, file, expect (the sha256 of the bytes the decision read). A file already gone counts as removed. Answers {}. */
+export const FILE_REMOVE = [
+  ...SCRIPT_LIB,
+  ...GUARD,
+  'const [file, expect] = process.argv.slice(3)',
+  'try {',
+  '  let cur = null',
+  '  try { cur = fs.readFileSync(file) } catch (e) { if (e.code !== "ENOENT") throw e }',
+  '  if (cur === null) answer({})',
+  `  if (sha(cur) !== expect) fail(${FILE_CHANGED}, file + " changed after it was read; left as it is")`,
+  `  if (!holds()) fail(${LOCK_LOST}, lost)`,
+  '  fs.unlinkSync(file)',
+  '  answer({})',
+  '} catch (e) { fail(1, e.message) }',
+].join('\n')
+
+/** What one file of the shims or the rules came to, as installShims and installOne of install-rules.mjs answered it. */
+export type FileResult =
+  | { action: 'written'; file: string; backup: { path: string; deduped: boolean } | null }
+  | { action: 'unchanged' | 'removed'; file: string }
+  | { action: 'left' | 'error'; file: string; why: string }
+  | { action: 'refused'; file: string; why: string; sha: string }
+
+/** The last segment of a path, as path.basename gives it. */
+export const baseOf = (os: string, p: string): string => p.slice(Math.max(p.lastIndexOf('/'), os === 'win32' ? p.lastIndexOf('\\') : -1) + 1)
+
+/** The line when the shims and the rules stop before any file is looked at. */
+export const filesStopLine = (config: SetupConfig, why: string): string => `${config.plugin} setup: ${why}, so no rule, reference or tool shim was installed or updated`
+
+/** The line when the lock was taken by another session before the rules: they are left to that session. */
+export const lockLostLine = (config: SetupConfig, lock: string): string => `${config.plugin} setup: the lock ${lock} no longer held the token of this session, so the rules were left to the session that holds it`
+
+/** A refusal is shown to the person once per file and bytes (install-rules.mjs): this is its key in the record of those shown. */
+export const refusalKey = (r: { file: string; sha: string }): string => `${r.file}:${r.sha}`
+
+/** The text of the record of the refusals shown, as install-rules.mjs writes it. */
+export const noticesText = (keys: readonly string[]): string => `${JSON.stringify({ refusals: keys })}\n`
+
+/** The keys the record holds; none when it is missing or cannot be read, as for install-rules.mjs on its first run. */
+export function noticesSeen(text: string | null): string[] {
+  if (text === null) return []
+  try {
+    const j: unknown = JSON.parse(text)
+    const r = isRecord(j) ? j.refusals : undefined
+    return Array.isArray(r) ? r.filter((k): k is string => typeof k === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * The shims' part of the installer's report (shimReport of install-rules.mjs). lines, for the person: each error, at
+ * every session start, since a broken frozen path is worth repeating. detail, for the debug log: one line of what was
+ * written, removed, left or failed, and nothing when every shim was current, so a quiet session start stays quiet.
+ */
+export function shimReport(config: SetupConfig, os: string, results: readonly FileResult[], binDir: string): { lines: string[]; detail: string[] } {
+  const lines = results.flatMap((r) => (r.action === 'error' ? [`${config.plugin} setup: error on shim ${r.file}: ${r.why}`] : []))
+  const parts: string[] = []
+  for (const a of ['written', 'removed'] as const) {
+    const done = results.filter((r) => r.action === a)
+    if (done.length) parts.push(`${a} ${done.map((r) => baseOf(os, r.file)).join(', ')}`)
+  }
+  for (const r of results) if (r.action === 'left' || r.action === 'error') parts.push(`${r.action} ${baseOf(os, r.file)} (${r.why})`)
+  return { lines, detail: parts.length ? [`tool shims in ${binDir}: ${parts.join(', ')}`] : [] }
+}
+
+/**
+ * The rules' part (report of install-rules.mjs). lines, for the person: the files written, each backup of an edited
+ * copy, each refusal not shown before (fresh: freshRefusals of the keys), each error, and that the groups after a failed
+ * one were not installed (stopped). detail, for the debug log: the same with every refusal, each copy left, and how many
+ * were already current.
+ */
+export function rulesReport(config: SetupConfig, os: string, results: readonly FileResult[], stopped: boolean, fresh: readonly string[]): { lines: string[]; detail: string[] } {
+  const said: string[] = []
+  const written = results.flatMap((r) => (r.action === 'written' ? [r] : []))
+  if (written.length) said.push(`installed or updated: ${written.map((r) => baseOf(os, r.file)).join(', ')}`)
+  for (const r of written) if (r.backup && !r.backup.deduped) said.push(`backed up ${r.file} to ${r.backup.path} before overwriting it (your edit there no longer applies)`)
+  for (const r of written) if (r.backup && r.backup.deduped) said.push(`${r.file} overwritten; its previous bytes were already saved in ${r.backup.path}`)
+  const refused = results.flatMap((r) => (r.action === 'refused' ? [r] : []))
+  const errors = results.flatMap((r) => (r.action === 'error' ? [`error on ${r.file}: ${r.why}`] : []))
+  if (stopped) errors.push('a file of an earlier group failed to install, so the groups after it were not installed or updated this session')
+  const lines = [...said, ...refused.filter((r) => fresh.includes(refusalKey(r))).map((r) => `refused ${r.file}: ${r.why}`), ...errors].map((s) => `${config.plugin} setup: ${s}`)
+  const detail = [
+    ...said,
+    ...refused.map((r) => `refused ${r.file}: ${r.why}`),
+    ...errors,
+    ...results.flatMap((r) => (r.action === 'left' ? [`left ${r.file}: ${r.why}`] : [])),
+    `${results.filter((r) => r.action === 'unchanged').length} file(s) already current`,
+  ]
+  return { lines, detail }
+}
+
+/** The outcome of the shims or the rules: failed when a file failed or a group was stopped, updated when one was written or removed, else none. */
+export function filesOutcome(results: readonly FileResult[], stopped: boolean): 'failed' | 'updated' | 'none' {
+  if (stopped || results.some((r) => r.action === 'error')) return 'failed'
+  return results.some((r) => r.action === 'written' || r.action === 'removed') ? 'updated' : 'none'
 }

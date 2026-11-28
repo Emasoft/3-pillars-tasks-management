@@ -5,7 +5,10 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
+  RULES_LOCK,
+  RULES_NOTICES,
   absolutePath,
+  baseOf,
   buildCommands,
   buildDecision,
   buildFailure,
@@ -17,17 +20,22 @@ import {
   decideShim,
   decideStale,
   depsDecision,
+  filesOutcome,
+  filesStopLine,
   freshRefusals,
   installOutcome,
   isMissing,
   isNoStart,
   lockGiveUpLine,
+  lockLostLine,
   lockStep,
   manifestDepNames,
   manifestStamp,
   namedDataDirs,
   noDataLine,
   nodeCandidates,
+  noticesSeen,
+  noticesText,
   npmCliBeside,
   nvmNewestFirst,
   nvmRoot,
@@ -40,11 +48,14 @@ import {
   pathWith,
   platformOf,
   posixCksum,
+  refusalKey,
   renderRule,
   ruleFiles,
   ruleTargets,
+  rulesReport,
   shellArg,
   shimDir,
+  shimReport,
   shimText,
   shimTools,
   shownDataDir,
@@ -53,6 +64,7 @@ import {
   tokenValues,
   utf8,
   versionLine,
+  type FileResult,
   type ProbedNode,
   type Semver,
   type SetupConfig,
@@ -701,5 +713,85 @@ describe('the machine (increment 5b)', () => {
       '3-pillars-tasks-management setup: scripts/build_tools.py could not be run (py: failed to start: ENOENT; python: aborted: still running after 600000ms); still missing: bin/lib/trddgrep.mjs',
     )
     expect(buildStartLine(CONFIG, [{ argv0: 'python3', why: 'x' }], [])).toBe('3-pillars-tasks-management setup: scripts/build_tools.py could not be run (python3: x)')
+  })
+})
+
+describe('shims and rules together (increment 5c)', () => {
+  const P = '3-pillars-tasks-management setup: '
+  test('the lock and the record of refusals keep the names install-rules.mjs gave them, and no config may use them in DATA', () => {
+    expect([RULES_LOCK, RULES_NOTICES]).toEqual(['.rules-install.lock', '.rules-install-notices.json'])
+    const deps = structuredClone(RAW.deps)
+    deps.lock.dir = '.rules-install.lock'
+    expect(errorsOf(rawWith({ deps }))).toEqual(['the config puts two things at DATA/.rules-install.lock'])
+    expect(errorsOf(rawWith({ shims: { from: 'bin', dir: '.rules-install-notices.json', dataDirEnv: 'THREEP_DATA_DIR' } }))).toEqual(['the config puts two things at DATA/.rules-install-notices.json'])
+  })
+  test('the shims report: each error for the person, one line of what changed for the debug log, nothing when all were current', () => {
+    const results: FileResult[] = [
+      { action: 'written', file: '/d/bin/prrdgrep', backup: null },
+      { action: 'unchanged', file: '/d/bin/trddgrep' },
+      { action: 'removed', file: '/d/bin/retired' },
+      { action: 'left', file: '/d/bin/newtool', why: 'stale here but written by newer version 9.9.9' },
+      { action: 'error', file: '/d/bin/x', why: 'EACCES' },
+    ]
+    expect(shimReport(CONFIG, 'darwin', results, '/d/bin')).toEqual({
+      lines: [`${P}error on shim /d/bin/x: EACCES`],
+      detail: ['tool shims in /d/bin: written prrdgrep, removed retired, left newtool (stale here but written by newer version 9.9.9), error x (EACCES)'],
+    })
+    expect(shimReport(CONFIG, 'darwin', [{ action: 'unchanged', file: '/d/bin/trddgrep' }], '/d/bin')).toEqual({ lines: [], detail: [] })
+  })
+  test('the rules report: written, backups, fresh refusals, errors and a stopped group for the person; all of it, the copies left and the count for the debug log', () => {
+    const results: FileResult[] = [
+      { action: 'written', file: '/r/a.md', backup: null },
+      { action: 'written', file: '/r/b.md', backup: { path: '/r/b.md.bak-1', deduped: false } },
+      { action: 'written', file: '/r/c.md', backup: { path: '/r/c.md.bak-0', deduped: true } },
+      { action: 'refused', file: '/r/d.md', why: 'no marker', sha: 's1' },
+      { action: 'refused', file: '/r/e.md', why: 'no marker', sha: 's2' },
+      { action: 'left', file: '/r/f.md', why: 'another DATA dir' },
+      { action: 'unchanged', file: '/r/g.md' },
+      { action: 'error', file: '/r/h.md', why: 'bad' },
+    ]
+    const stopped = 'a file of an earlier group failed to install, so the groups after it were not installed or updated this session'
+    expect(rulesReport(CONFIG, 'darwin', results, true, ['/r/d.md:s1'])).toEqual({
+      lines: [
+        `${P}installed or updated: a.md, b.md, c.md`,
+        `${P}backed up /r/b.md to /r/b.md.bak-1 before overwriting it (your edit there no longer applies)`,
+        `${P}/r/c.md overwritten; its previous bytes were already saved in /r/c.md.bak-0`,
+        `${P}refused /r/d.md: no marker`,
+        `${P}error on /r/h.md: bad`,
+        `${P}${stopped}`,
+      ],
+      detail: [
+        'installed or updated: a.md, b.md, c.md',
+        'backed up /r/b.md to /r/b.md.bak-1 before overwriting it (your edit there no longer applies)',
+        '/r/c.md overwritten; its previous bytes were already saved in /r/c.md.bak-0',
+        'refused /r/d.md: no marker',
+        'refused /r/e.md: no marker',
+        'error on /r/h.md: bad',
+        stopped,
+        'left /r/f.md: another DATA dir',
+        '1 file(s) already current',
+      ],
+    })
+  })
+  test('the record of refusals: its text, its keys, and none when it is missing or not of its shape', () => {
+    expect(refusalKey({ file: '/r/d.md', sha: 's1' })).toBe('/r/d.md:s1')
+    expect(noticesText(['/r/d.md:s1'])).toBe('{"refusals":["/r/d.md:s1"]}\n')
+    expect(noticesSeen(noticesText(['/r/d.md:s1']))).toEqual(['/r/d.md:s1'])
+    expect(noticesSeen(null)).toEqual([])
+    expect(noticesSeen('{')).toEqual([])
+    expect(noticesSeen('{"refusals":"a"}')).toEqual([])
+    expect(noticesSeen('{"refusals":["a",1]}')).toEqual(['a'])
+  })
+  test('the outcome: failed on an error or a stopped group, updated when a file was written or removed, else none', () => {
+    expect(filesOutcome([], false)).toBe('none')
+    expect(filesOutcome([{ action: 'unchanged', file: 'a' }, { action: 'left', file: 'b', why: 'x' }], false)).toBe('none')
+    expect(filesOutcome([{ action: 'removed', file: 'a' }], false)).toBe('updated')
+    expect(filesOutcome([{ action: 'written', file: 'a', backup: null }], true)).toBe('failed')
+    expect(filesOutcome([{ action: 'error', file: 'a', why: 'x' }], false)).toBe('failed')
+  })
+  test('the last segment of a path, with the separators of the system, and the two stop lines', () => {
+    expect([baseOf('darwin', '/a/b/c.md'), baseOf('win32', 'C:\\a\\b.md'), baseOf('linux', 'a\\b'), baseOf('linux', 'c')]).toEqual(['c.md', 'b.md', 'a\\b', 'c'])
+    expect(filesStopLine(CONFIG, 'no Node 18 or newer was found')).toBe(`${P}no Node 18 or newer was found, so no rule, reference or tool shim was installed or updated`)
+    expect(lockLostLine(CONFIG, '/d/.rules-install.lock')).toBe(`${P}the lock /d/.rules-install.lock no longer held the token of this session, so the rules were left to the session that holds it`)
   })
 })

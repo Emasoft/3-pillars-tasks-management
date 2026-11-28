@@ -2,7 +2,8 @@
 // the machine and the files, runs the commands and writes the stamps; every decision and every text is in logic.ts.
 // Nothing calls it yet. hooks/index.ts calls it from increment 5d, which also gives each function its switch (PRRD
 // G58.1) and the debug log (PRRD G59.1) and decides where the lines go. Until then its only caller is the hooks module of
-// the tests' stage, hooks/plugin-setup/stage/harness.ts.
+// the tests' stage, hooks/plugin-setup/stage/harness.ts. rules-io.ts (increment 5c, the shims and rules) reuses its Node
+// search (findNode), its looks and its report shape.
 //
 // It takes over from scripts/ensure-deps.sh (deps) and adds the build. Every call goes through $: $.session.machine for
 // the platform, $.process.hookEnv for DATA and for the env the build and the install run with, $.env.get for PATH and the
@@ -56,7 +57,6 @@ import {
   stampValue,
   stepArgv,
   unlockLine,
-  type DepsConfig,
   type DepsDecision,
   type Platform,
   type ProbedNode,
@@ -80,8 +80,11 @@ export type SetupContext = {
 
 /** What one function did. */
 export type SetupReport = {
-  fn: 'build' | 'deps'
-  /** build: off, unsupported, none, built or failed. deps: off, none, skip, refused, installed, failed or busy. */
+  fn: 'build' | 'deps' | 'shims' | 'rules'
+  /**
+   * build: off, unsupported, none, built or failed. deps: off, none, skip, refused, installed, failed or busy. shims and
+   * rules (rules-io.ts): off, skip, busy, none, updated or failed.
+   */
   outcome: string
   /** For the person: what failed or was left undone; empty when all went well or nothing was due. */
   lines: string[]
@@ -95,15 +98,15 @@ const PROBE_TIMEOUT_MS = 15_000
 const LOCK_TIMEOUT_MS = 15_000
 const LONG_TIMEOUT_MS = 600_000
 
-const why = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-const reporter =
+export const why = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+export const reporter =
   (fn: SetupReport['fn']) =>
   (outcome: string, lines: string[] = [], detail: string[] = []): SetupReport => ({ fn, outcome, lines, detail })
 
-type Look = { kind: 'file' | 'dir' | 'other'; size: number; mtimeMs: number } | { kind: 'missing' } | { kind: 'refused'; why: string }
+export type Look = { kind: 'file' | 'dir' | 'other'; size: number; mtimeMs: number } | { kind: 'missing' } | { kind: 'refused'; why: string }
 
 /** What a path leads to. Only the ENOENT of the host is missing; any other rejection is a refusal (isMissing says why). */
-async function look($: EngineInterface, path: string): Promise<Look> {
+export async function look($: EngineInterface, path: string): Promise<Look> {
   try {
     const s = await $.fs.stat(path)
     return { kind: s.kind, size: s.size, mtimeMs: s.mtimeMs }
@@ -125,7 +128,7 @@ async function textOrNull($: EngineInterface, path: string): Promise<string | nu
   }
 }
 
-async function bytesOf($: EngineInterface, path: string): Promise<Uint8Array> {
+export async function bytesOf($: EngineInterface, path: string): Promise<Uint8Array> {
   const { base64 } = await $.fs.read(path, { as: 'bytes' })
   return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
 }
@@ -149,7 +152,7 @@ async function folderNames($: EngineInterface, dir: string): Promise<string[]> {
 }
 
 /** The home folder: HOME, or USERPROFILE where HOME is unset (as mod-manager/files.ts reads it); null when neither is set. */
-async function homeOrNull($: EngineInterface): Promise<string | null> {
+export async function homeOrNull($: EngineInterface): Promise<string | null> {
   const home = await $.env.get('HOME')
   if (home) return home
   const profile = await $.env.get('USERPROFILE')
@@ -258,12 +261,22 @@ async function probe($: EngineInterface, path: string): Promise<ProbedNode | nul
 }
 
 /**
- * The Node the extra dependencies are built for, as find-node.sh pick_node_native with the stamp: the candidates in
- * order (nodeCandidates), each made absolute from cwd, the session folder (absolutePath), and probed once, stopping at
- * the first in range whose ABI is the stamped one, or at the first in range when there is no stamp; fnm last, by major
- * from the top of the range. chooseNode decides over what was probed.
+ * A Node as find-node.sh _pn_run picks one: the candidates in order (nodeCandidates), each made absolute from cwd, the
+ * session folder (absolutePath), and probed once, stopping at the first in range whose ABI is want, or at the first in
+ * range when want is null; fnm last, asked by major from fnmTop down to the bottom of the range. chooseNode decides over
+ * what was probed. deps passes the stamped ABI and its range, as pick_node_native; the shims and rules pass no ABI, a
+ * range with no top and the top of the deps range for fnm, as install-rules.sh called pick_node 18 (find-node.sh asks fnm
+ * from NATIVE_MAX down when MAX is not given).
  */
-async function findNode($: EngineInterface, os: string, dirs: readonly string[], want: string | null, range: DepsConfig['node'], cwd: string): Promise<ProbedNode | null> {
+export async function findNode(
+  $: EngineInterface,
+  os: string,
+  dirs: readonly string[],
+  want: string | null,
+  range: { min: number; max: number },
+  cwd: string,
+  fnmTop: number,
+): Promise<ProbedNode | null> {
   const probed: ProbedNode[] = []
   const found = (): boolean => {
     const n = chooseNode(probed, want, range)
@@ -286,7 +299,7 @@ async function findNode($: EngineInterface, os: string, dirs: readonly string[],
     if (found()) return chooseNode(probed, want, range)
   }
   const fnm = await firstFile($, os, dirs, os === 'win32' ? 'fnm.exe' : 'fnm')
-  for (let major = range.max; fnm !== null && major >= range.min; major--) {
+  for (let major = fnmTop; fnm !== null && major >= range.min; major--) {
     let at = ''
     try {
       const r = await $.process.run([fnm, ...fnmArgs(major)], { timeoutMs: PROBE_TIMEOUT_MS })
@@ -388,7 +401,7 @@ export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: bo
   const hostPath = (await $.env.get('PATH')) ?? ''
   // WHY absolute (TRDD-P0F9IGRW Plan v2 item 14, proposal 5): absolutePath in logic.ts says why.
   const dirs = pathDirs(os, hostPath).map((d) => absolutePath(os, ctx.cwd, d))
-  const node = await findNode($, os, dirs, stampValue(stamps.abi), deps.node, ctx.cwd)
+  const node = await findNode($, os, dirs, stampValue(stamps.abi), deps.node, ctx.cwd, deps.node.max)
   const npm = node === null ? null : await findNpm($, os, node, dirs)
   const inputs = { ...bare, manifestDeps, node, npm: npm !== null, stamps, lockStamp: manifestStamp(bytes), present: checks.present }
   const decision = depsDecision(inputs)
