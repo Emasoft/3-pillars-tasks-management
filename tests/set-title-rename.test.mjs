@@ -3,7 +3,7 @@
 // new path untracked), but it must never be SILENT: an unannounced staged rename was swept into an unrelated
 // commit (b07f5e2). These tests pin the announcement (one stdout line, repo-relative paths), the staged R entry,
 // the untracked-card case (moved, nothing staged, nothing announced), and the help sentence.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME in a throwaway git repo. No Node 22-26 => FAIL loudly.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a fake HOME in a throwaway git repo. No Node 22-26 => FAIL loudly.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 const OLD_REL = 'design/tasks/TRDD-20261023_130000+0200-AAAA1111-probe.md'

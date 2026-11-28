@@ -1,7 +1,7 @@
 // TRDD-YDII4J54: a PRRD rule number with no version (`58`, `G58`, `S58`) resolves to the one rule with that number, at its
 // current version, in show, show --json, edit and set. A bare number that names no rule still exits 1; a number that two
 // declarations share is refused (exit 2) with both lines named, and nothing is picked.
-// Runs the BUILT CLI (dist/prrdgrep.mjs, or $PRRDGREP_BIN for a build under test) on a scratch PRRD that the test creates with `prrdgrep init`.
+// Runs the BUILT CLI (bin/lib/prrdgrep.mjs, or $PRRDGREP_BIN for a build under test) on a scratch PRRD that the test creates with `prrdgrep init`.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
-const BIN = process.env.PRRDGREP_BIN || path.join(ROOT, 'dist', 'prrdgrep.mjs')
+const BIN = process.env.PRRDGREP_BIN || path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs')
 let T, DD
 
 const GOLDEN_H = '## 🥇 GOLDEN — set by the USER (immutable to any agent)'

@@ -1,6 +1,6 @@
 // TRDD-YTMZIMXM box 18. `trddgrep fix <id>` reads the corpus and writes the card; it must hold the card's identity lock
 // (trddLockKey, the lock the store verbs take) across both steps. The lock key is read from the real trdd-store module,
-// bundled as ytmzimxm-b.test.mjs does; the CLI under test is the built dist/trddgrep.mjs.
+// bundled as ytmzimxm-b.test.mjs does; the CLI under test is the built bin/lib/trddgrep.mjs.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ESBUILD = path.join(ROOT, 'node_modules', '.bin', 'esbuild')
-const CLI = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const CLI = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const NODE = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' }).stdout.trim()
 // Well under withJsonLock's LOCK_MAX_WAIT_MS (20 s) and STALE_LOCK_MS (30 s) in src/lib/json-io.ts, so the waiter neither times out nor breaks the lock.
 const LOCK_HOLD_MS = 8000

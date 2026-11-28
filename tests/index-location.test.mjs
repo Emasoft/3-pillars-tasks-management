@@ -1,5 +1,5 @@
 // C1 (TRDD-G8X0AJ8X): the pillar index lives in a `design` folder per scope (project_scope_/local_scope_/user_scope_index_3ps.db), never under ~/.aimaestro or ~/.cache.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const CLI = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const CLI = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 let T
@@ -112,7 +112,7 @@ test('lint and validate stay clean and unchanged with the index, its -wal/-shm a
   const dd = path.join(T, 'proj', 'design')
   assert.equal(spawnSync('git', ['init', '-q', path.join(T, 'proj')]).status, 0)
   put(dd, 'AAAA1111')
-  const run = (tool, verb) => spawnSync(NODE, [path.join(ROOT, 'dist', `${tool}.mjs`), '--design-dir', dd, verb], {
+  const run = (tool, verb) => spawnSync(NODE, [path.join(ROOT, 'bin', 'lib', `${tool}.mjs`), '--design-dir', dd, verb], {
     encoding: 'utf8', env: { ...process.env, HOME: T, PILLARS_USER_DESIGN_DIR: path.join(T, 'user', 'design'), NO_COLOR: '1' },
   })
   const tools = [['trddgrep', 'lint'], ['trddgrep', 'validate'], ['prrdgrep', 'lint'], ['specgrep', 'lint']]

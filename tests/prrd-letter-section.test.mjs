@@ -1,6 +1,6 @@
 // TRDD-VPOJB06N: lint flags a rule whose letter does not match the section it sits in (G under SILVER, S under GOLDEN).
 // TRDD-YTMZIMXM: a CRLF spec file gets the same frontmatter status: finding as its LF twin (frontmatterEnd missed the '---\r' fence).
-// Runs the BUILT CLI (dist/*.mjs) under a fake HOME, on a scratch corpus. The PRRD is made by `init`, then edited in the test.
+// Runs the BUILT CLI (bin/lib/*.mjs) under a fake HOME, on a scratch corpus. The PRRD is made by `init`, then edited in the test.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
-const BIN = { prrdgrep: path.join(ROOT, 'dist', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'dist', 'specgrep.mjs') }
+const BIN = { prrdgrep: path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'bin', 'lib', 'specgrep.mjs') }
 let T, DD
 
 const GOLDEN_H = '## 🥇 GOLDEN — set by the USER (immutable to any agent)'

@@ -54,7 +54,7 @@ trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 up_to_date && exit 0 # the holder we waited for may have finished the job
 
 # npm ci from the shipped lockfile = the exact reviewed better-sqlite3 version (pinned in package.json).
-# devDependencies are skipped by --omit=dev (they are bundled into dist/ at build time).
+# devDependencies are skipped by --omit=dev (they are bundled into bin/lib/ at build time).
 # The explicit "npm run install" below: better-sqlite3 fetches/compiles its .node binary in an install
 # script, and a global ignore-scripts=true (common) leaves it installed but unloadable; an explicit
 # run is not a lifecycle script, so it still executes.

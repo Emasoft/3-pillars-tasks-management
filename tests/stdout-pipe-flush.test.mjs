@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const NODE = process.execPath
-const BIN = (tool) => path.join(ROOT, "dist", `${tool}.mjs`)
+const BIN = (tool) => path.join(ROOT, "bin", "lib", `${tool}.mjs`)
 const TIMEOUT = 120_000 // generous: a loaded host must read as slow, not as a hang
 const PIPE_BUFFER = 65536
 const CARDS = 3000

@@ -7,7 +7,7 @@ import globals from 'globals';
 export default [
   {
     ignores: [
-      'dist/**',
+      'bin/lib/**',
       'node_modules/**',
       'reports/**',
       'reports_dev/**',

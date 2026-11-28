@@ -2,7 +2,7 @@
 // npt/eht, and forbids the reverse. lint (checkTrddInvariants) and the move completion gate (completionGateRefusal) both
 // resolve npt/eht through ONE resolver, flockChildLookup: the card's own root first, then — for a LOCAL root with a
 // derivable PROJECT sibling only — that sibling, lookup-only. Before, a LOCAL card naming a done PROJECT card read as
-// GRAPH-CHILD-MISSING and its move to complete was refused. Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME in a
+// GRAPH-CHILD-MISSING and its move to complete was refused. Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a fake HOME in a
 // temp git repo holding both roots. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 const PARENT = 'PPPP1111'

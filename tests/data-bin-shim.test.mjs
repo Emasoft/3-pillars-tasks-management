@@ -33,6 +33,10 @@ function mkRoot({ version = "0.1.0", tools = ["trddgrep", "prrdgrep"] } = {}) {
   fs.writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "3-pillars-tasks-management", version }))
   for (const t of tools) fs.writeFileSync(path.join(root, "bin", t), STUB, { mode: 0o755 })
   fs.writeFileSync(path.join(root, "bin", "not-executable"), "data\n", { mode: 0o644 })
+  // bin/lib/ holds the bundles the launchers exec (TRDD-P0F9IGRW): neither the folder nor an executable file inside it may get a
+  // shim, so the "only executables get a shim" assertion below also proves installShims reads bin/ one level deep and skips folders.
+  fs.mkdirSync(path.join(root, "bin", "lib"))
+  fs.writeFileSync(path.join(root, "bin", "lib", "trddgrep.mjs"), STUB, { mode: 0o755 })
   return root
 }
 

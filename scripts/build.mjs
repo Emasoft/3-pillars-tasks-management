@@ -1,4 +1,4 @@
-// Bundles each pillar CLI, and the card-graph library, into one self-contained ESM file each under dist/.
+// Bundles each pillar CLI, and the card-graph library, into one self-contained ESM file each under bin/lib/.
 // Why the banner: bundled CJS deps (gray-matter) call require("fs"); in an ESM
 // bundle esbuild's require shim throws "Dynamic require of fs is not supported"
 // unless a real require is in scope (proven in the Step 3 relocatability run).
@@ -10,13 +10,13 @@
 // this build gains a `define`, an `external` or code splitting, and the guard would then measure a
 // bundle nobody ships — green and decorative. Both read the same object.
 import { build } from 'esbuild'
-import { buildOptions, library, libraryBuildOptions, pluginVersion, tools } from './build-options.mjs'
+import { buildOptions, bundleRel, library, libraryBuildOptions, pluginVersion, tools } from './build-options.mjs'
 
 // WHY embed the version (TRDD-E5TV4T47): `<tool> --version` is a frozen contract the janitor checks on an explicit
 // path, and an installed bundle must answer it with no plugin.json lookup at run time. A plugin.json without a
 // version string fails the build rather than shipping a bundle that prints "undefined".
-// The read is shared with scripts/check-dist.mjs (pluginVersion in build-options.mjs), so the two cannot
-// disagree about __PLUGIN_VERSION__ and turn a drift between them into a red over dist/.
+// The read is shared with scripts/check-bundles.mjs (pluginVersion in build-options.mjs), so the two cannot
+// disagree about __PLUGIN_VERSION__ and turn a drift between them into a red over bin/lib/.
 let version
 try {
   version = pluginVersion()
@@ -36,4 +36,4 @@ for (const result of results) {
     process.exit(1)
   }
 }
-console.log(`built ${[...tools, library].map((t) => `dist/${t}.mjs`).join(' ')}`)
+console.log(`built ${[...tools, library].map((t) => `${bundleRel}/${t}.mjs`).join(' ')}`)

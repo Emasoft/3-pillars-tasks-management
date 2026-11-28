@@ -1,6 +1,6 @@
 // TRDD-7UVVT1Q8 round 2 (S3, S10): two contracts of src/lib/gray-matter-nocache.ts, imported from SOURCE (Node strips
 // its types; it imports only packages) in a child process so the gray-matter instance the test inspects is the very one
-// the wrapper calls — a bundled dist could inline its own copy and the cache seen here would be a different object.
+// the wrapper calls — a bundle could inline its own copy and the cache seen here would be a different object.
 // S3: gray-matter keeps a module-level, never-evicted cache of every file parsed WITHOUT options (the leak the wrapper
 //     header measures); both parse functions must leave matter.cache empty. A control call with no options proves the
 //     observation can see the cache fill, so the empty result is not vacuous.

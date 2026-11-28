@@ -1,7 +1,7 @@
 // TRDD-1XHRBNVU: a FAILED `git status` must make the freshness check stat every file, never trust staged shas.
 // Seeding: a real `git` wrapper first on PATH that execs the real git for everything except `status`, which
 // exits 1. A corrupt .git/index cannot seed this: it breaks `git ls-files` too, so the defect path is never reached.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a Node 22-26. No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a Node 22-26. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const CLI = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const CLI = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const NODE = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' }).stdout.trim()
 // Resolved BEFORE any PATH change, so the wrapper can exec the real binary.
 const REAL_GIT = spawnSync('bash', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim()

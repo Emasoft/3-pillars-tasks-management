@@ -1,7 +1,7 @@
 // TRDD-X07RDUFF (USER, 2026-11-18: "All handoffs must go there."): design/handoffs/ is the one home of session handoffs.
 // WHY this test: the rule says that in a PROJECT design root the board, a search, lint, validate and show never read a file there as a TRDD; only the real tool can prove it, on the
 // walk path (--no-index) and on the index path, and for a file that is even named and shaped like a TRDD.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 const FAKE_ID = 'ZZZZ9999'

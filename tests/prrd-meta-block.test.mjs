@@ -3,7 +3,7 @@
 // adding or removing a block likewise, and lint did not look inside it. Now the block is parsed, linted, and cut out of
 // the text the version clause compares; the golden clause is NOT loosened. A block that holds `created` or `updated`
 // cannot be removed (TRDD-IU6HDHQY); adding a block and removing one without stamps stay legal at the same version.
-// Runs the BUILT CLI (dist/prrdgrep.mjs, or $PRRDGREP_BIN for a mutation run) under a fake HOME.
+// Runs the BUILT CLI (bin/lib/prrdgrep.mjs, or $PRRDGREP_BIN for a mutation run) under a fake HOME.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
-const BIN = process.env.PRRDGREP_BIN || path.join(ROOT, 'dist', 'prrdgrep.mjs')
+const BIN = process.env.PRRDGREP_BIN || path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs')
 let T, DD
 
 const GOLDEN_H = '## 🥇 GOLDEN — set by the USER (immutable to any agent)'
@@ -300,7 +300,7 @@ test('show of a CRLF rule prints the same entry rows as the LF rule, with no car
 test('specgrep show of a clause whose line ends with a brace group prints no entry rows: the block is PRRD-only', () => {
   const clause = '`AB-CD-01` **one** — first clause {implemented:false}'
   fs.writeFileSync(path.join(DD, 'specs', 's.md'), `# Spec\n\n${clause}\n`)
-  const r = spawnSync(NODE, [path.join(ROOT, 'dist', 'specgrep.mjs'), '--design-dir', DD, 'show', 'AB-CD-01'], {
+  const r = spawnSync(NODE, [path.join(ROOT, 'bin', 'lib', 'specgrep.mjs'), '--design-dir', DD, 'show', 'AB-CD-01'], {
     encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') },
   })
   assert.equal(r.status, 0, r.stdout + r.stderr)
@@ -457,7 +457,7 @@ test('specgrep set is refused: a clause has no metadata block, file byte-identic
   const specFile = path.join(DD, 'specs', 's.md')
   const body = '# Spec\n\n`AB-CD-01` **one** — first clause\n'
   fs.writeFileSync(specFile, body)
-  const r = spawnSync(NODE, [path.join(ROOT, 'dist', 'specgrep.mjs'), '--design-dir', DD, 'set', 'AB-CD-01', 'implemented', 'true'], {
+  const r = spawnSync(NODE, [path.join(ROOT, 'bin', 'lib', 'specgrep.mjs'), '--design-dir', DD, 'set', 'AB-CD-01', 'implemented', 'true'], {
     encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') },
   })
   assert.equal(r.status, 2, r.stdout + r.stderr)
@@ -651,7 +651,7 @@ for (const [label, args, message] of [
 
 test('specgrep list --json is refused with exit 2 and a line that names it', () => {
   fs.writeFileSync(path.join(DD, 'specs', 's.md'), '# Spec\n\n`AB-CD-01` **one** — first clause\n')
-  const r = spawnSync(NODE, [path.join(ROOT, 'dist', 'specgrep.mjs'), '--design-dir', DD, 'list', '--json'], {
+  const r = spawnSync(NODE, [path.join(ROOT, 'bin', 'lib', 'specgrep.mjs'), '--design-dir', DD, 'list', '--json'], {
     encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') },
   })
   assert.equal(r.status, 2, r.stdout + r.stderr)

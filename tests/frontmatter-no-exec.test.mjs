@@ -3,7 +3,7 @@
 // to the same engine table), so a hostile card ran code inside board/show/lint/next and prrdgrep/specgrep. Every fixture
 // payload writes a marker to stdout AND stderr when evaluated; the marker never appears literally in a file (it is
 // built by join at eval time), so seeing it in any output proves execution. The bad file must be NAMED, never dropped.
-// Runs the BUILT CLIs (dist/*.mjs) under a fake HOME, with the SQLite index (default) and with --no-index.
+// Runs the BUILT CLIs (bin/lib/*.mjs) under a fake HOME, with the SQLite index (default) and with --no-index.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const BIN = { trddgrep: path.join(ROOT, 'dist', 'trddgrep.mjs'), prrdgrep: path.join(ROOT, 'dist', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'dist', 'specgrep.mjs') }
+const BIN = { trddgrep: path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs'), prrdgrep: path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'bin', 'lib', 'specgrep.mjs') }
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 const MARK = ['NOEXEC', 'PROBE', 'FIRED'].join('_')

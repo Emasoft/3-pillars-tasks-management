@@ -98,4 +98,4 @@ if [ "$TOOL" = trddgrep ] && [ -f "$DATA/node_modules/better-sqlite3/build/Relea
 		case " $* " in *" --no-index "*) ;; *) set -- "$@" --no-index ;; esac
 	fi
 fi
-exec "$NODE" "$PLUGIN_ROOT/dist/$TOOL.mjs" "$@"
+exec "$NODE" "$PLUGIN_ROOT/bin/lib/$TOOL.mjs" "$@"

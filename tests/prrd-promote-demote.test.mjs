@@ -1,6 +1,6 @@
 // TRDD-VPOJB06N: `prrdgrep promote <number>` (S -> G) and `demote <number>` (G -> S). ONE locked atomic write flips the letter and moves the
 // line to the end of the other tier's section. Golden rules come from the USER, so both refuse without --user, before anything is written.
-// Runs the BUILT CLI (dist/prrdgrep.mjs) under a fake HOME, on a scratch corpus. Fixtures are written in the test, then the CLI runs.
+// Runs the BUILT CLI (bin/lib/prrdgrep.mjs) under a fake HOME, on a scratch corpus. Fixtures are written in the test, then the CLI runs.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
-const BIN = path.join(ROOT, 'dist', 'prrdgrep.mjs')
+const BIN = path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs')
 let T, DD
 
 const GOLDEN_H = '## 🥇 GOLDEN — set by the USER (immutable to any agent)'

@@ -1,7 +1,7 @@
 // B1 (TRDD-HDJBEYKP): `lint`/`validate` --min-severity and --rule must refuse an unknown value (exit 2, valid values
 // named) instead of filtering every finding away and reading a typo as a clean corpus. Positive controls pin that a
 // valid value still filters exactly as before; the registry test pins LINT_RULE_CODES against the emission sites.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 const VERBS = ['lint', 'validate']

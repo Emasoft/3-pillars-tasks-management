@@ -1,7 +1,7 @@
 // TRDD-HTWXJ3HD increment 2: `trddgrep move` of a LOCAL card (name ends in _localscope.md, gitignored, so git does not track it)
 // moves it with a plain rename — inside tasks/ and across a lifecycle zone into archived/ — and the card stays ignored with
 // git status untouched. A tracked project card still moves with `git mv` (a staged rename), and a move never overwrites a card
-// already sitting at the destination. Runs the BUILT CLI (dist/trddgrep.mjs) in a mktemp git repo under a fake HOME.
+// already sitting at the destination. Runs the BUILT CLI (bin/lib/trddgrep.mjs) in a mktemp git repo under a fake HOME.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 const IGNORE_LINE = '**/design/**/*_localscope.md'

@@ -7,7 +7,7 @@
 // the parse error, plus a repair hint (a `trddgrep --design-dir <root> edit` command with placeholders, or a by-hand
 // repair for a language fence or a card outside any zone folder), and write NOTHING: the card is byte-identical,
 // nothing is renamed, no index file moves. `edit` (guarded line replace) stays the repair path.
-// Runs the BUILT CLI (dist/trddgrep.mjs; TRDDGREP_DIST overrides it, to run this file against an older bundle) under a
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs; TRDDGREP_DIST overrides it, to run this file against an older bundle) under a
 // fake HOME in a throwaway git repo. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -18,7 +18,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = process.env.TRDDGREP_DIST ?? path.join(ROOT, 'dist', 'trddgrep.mjs')
+const DIST = process.env.TRDDGREP_DIST ?? path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 const CARD_REL = 'design/tasks/TRDD-20261104_120000+0100-REPRO001-repro-card.md'

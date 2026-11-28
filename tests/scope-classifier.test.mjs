@@ -1,5 +1,5 @@
 // C4 (TRDD-YBJCY913): scopeOfDesignDir classifies the real USER root (userDesignRoot()) as 'user'.
-// Runs the BUILT CLI (dist/trddgrep.mjs): run `npm run build` first, or the test sees a stale bundle.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs): run `npm run build` first, or the test sees a stale bundle.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -8,7 +8,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'trddgrep.mjs')
+const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'lib', 'trddgrep.mjs')
 let tmp
 let userRoot
 

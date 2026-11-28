@@ -1,6 +1,6 @@
 // TRDD-1GHIKENX: `edit --path <document>` writes a document that holds no indexed record (a spec whose clauses are
 // bold, a PRRD prose line), through the same document lock, staleness guard, pre-write gate and PRRD stamps as `edit <id>`.
-// Runs the BUILT CLI (dist/prrdgrep.mjs, dist/specgrep.mjs) under a fake HOME and a scratch corpus.
+// Runs the BUILT CLI (bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs) under a fake HOME and a scratch corpus.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
-const BIN = { prrdgrep: path.join(ROOT, 'dist', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'dist', 'specgrep.mjs') }
+const BIN = { prrdgrep: path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'bin', 'lib', 'specgrep.mjs') }
 let T, DD
 
 const GOLDEN_H = '## 🥇 GOLDEN — set by the USER (immutable to any agent)'

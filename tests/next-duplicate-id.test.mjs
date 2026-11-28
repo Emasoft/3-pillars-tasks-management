@@ -2,7 +2,7 @@
 // while its blocker check (`isDone`) and the id lookup behind `show` use only the LAST copy in walk order (zones
 // proposals, tasks, archived; then file names; design/specs/kanbangrep/cross-corpus.md section 3). So one id read as
 // `todo` in `next` and as `complete` in `show` in the same run. The fix keeps one row per id, from that same last copy.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 let T, DD

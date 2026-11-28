@@ -2,7 +2,7 @@
 // ai-maestro issue numbers), which a standalone user of this plugin does not have. WHY one test per message family:
 // each reworded text is a claim the reader acts on, so each test asserts the old words are gone and the new words
 // present. The bundle test pins the whole shipped surface, so no copy of a banned phrase can return in any bundle.
-// Runs the BUILT CLIs (dist/*.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL loudly.
+// Runs the BUILT CLIs (bin/lib/*.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL loudly.
 import { test, beforeEach, afterEach } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
-const DIST = path.join(ROOT, "dist")
+const DIST = path.join(ROOT, "bin", "lib")
 const picked = spawnSync("bash", ["-c", `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: "utf8" })
 const NODE = picked.stdout.trim()
 const GOLDEN_H = "## 🥇 GOLDEN — set by the USER (immutable to any agent)"

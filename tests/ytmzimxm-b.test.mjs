@@ -1,7 +1,7 @@
 // TRDD-YTMZIMXM boxes 5, 14, 15 and 16. Boxes 5 and 16 bundle the real TS source with the repo's esbuild into a scratch ESM file and run it
 // in a child Node: index-open.ts uses extensionless imports and json-io.ts a parameter property, which
 // --experimental-strip-types cannot load. Box 14 runs the built CLI (`fix --path`) on a card whose missing title makes fixCorpus
-// rewrite it; box 15 runs the built CLI (dist/trddgrep.mjs) on a fixture corpus, the way the other CLI tests do.
+// rewrite it; box 15 runs the built CLI (bin/lib/trddgrep.mjs) on a fixture corpus, the way the other CLI tests do.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ESBUILD = path.join(ROOT, 'node_modules', '.bin', 'esbuild')
-const CLI = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const CLI = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const NODE = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' }).stdout.trim()
 
 /** Bundles one TS source file into `outDir/bundle.mjs`. `external` keeps npm packages as imports resolved from `outDir`. */

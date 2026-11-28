@@ -1,6 +1,6 @@
 // TRDD-YTMZIMXM (four boxes of the 2026-11-19 scan): the edit-guard date check, an unused import, the wait-for ring
 // through eht edges, and the resolution of an all-hex v2 id cited by file stem. Boxes 3 and 4 run the BUILT CLI
-// (dist/trddgrep.mjs) under a fake HOME and a mktemp corpus; box 1 bundles the guard with esbuild; box 2 is a source check. No Node 22-26 => FAIL loudly.
+// (bin/lib/trddgrep.mjs) under a fake HOME and a mktemp corpus; box 1 bundles the guard with esbuild; box 2 is a source check. No Node 22-26 => FAIL loudly.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 

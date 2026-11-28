@@ -1,7 +1,7 @@
 // TRDD-QZCMPB3C: a card that leaves `blocked` through --clear-blocker loses its `pre-block-column:` line entirely,
 // and no frontmatter line of the card ends in whitespace. Before the fix the store wrote `pre-block-column: ` (an
 // empty value with a trailing space). Covers the in-place move, the archiving move, and the archive verb.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME and a temp corpus. No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a fake HOME and a temp corpus. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 const SUCCESSOR = 'QZSUCC01'

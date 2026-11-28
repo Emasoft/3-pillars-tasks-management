@@ -1,7 +1,7 @@
 // TRDD-DZRRWNRH follow-up F4: rules/prrd-design-rules.md claims prrdgrep enforces the golden half of the PRRD authority
 // table: `add golden`, and every edit, promote or demote touching a golden rule, is refused without --user. WHY a test:
 // that sentence is a security claim an agent relies on to know it cannot change a USER rule by accident; an unproven
-// claim of enforcement stops the reader from checking. Each case runs the BUILT CLI (dist/prrdgrep.mjs, or
+// claim of enforcement stops the reader from checking. Each case runs the BUILT CLI (bin/lib/prrdgrep.mjs, or
 // $PRRDGREP_BIN for a mutation run) under a fake HOME, and every refusal must leave PRRD.md byte-identical.
 import { test, beforeEach, afterEach } from "node:test"
 import assert from "node:assert/strict"
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url"
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const picked = spawnSync("bash", ["-c", `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: "utf8" })
 const NODE = picked.stdout.trim()
-const BIN = process.env.PRRDGREP_BIN || path.join(ROOT, "dist", "prrdgrep.mjs")
+const BIN = process.env.PRRDGREP_BIN || path.join(ROOT, "bin", "lib", "prrdgrep.mjs")
 const GOLDEN_H = "## 🥇 GOLDEN — set by the USER (immutable to any agent)"
 const SILVER_H = "## 🥈 SILVER — revisable without USER approval"
 // TRDD-4ITW1FQL: a PRRD write refuses a document without prrd-version and updated:, so the fixture carries both.

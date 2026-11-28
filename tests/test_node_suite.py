@@ -1,14 +1,14 @@
 """Run this plugin's Node/TypeScript suite from pytest (TRDD-P3A58658).
 
-WHY this file exists: the plugin's product is TypeScript bundled into dist/*.mjs, and its real checks are
+WHY this file exists: the plugin's product is TypeScript bundled into bin/lib/*.mjs, and its real checks are
 `npm run lint` (eslint), `npm run typecheck` (tsc against tests/typecheck-baseline.txt) and `npm test`
-(scripts/check-dist.mjs, the better-sqlite3 binding check, the build, then `node --test tests/*.test.mjs`).
+(scripts/check-bundles.mjs, the better-sqlite3 binding check, the build, then `node --test tests/*.test.mjs`).
 The CPV canonical pipeline runs only pytest: scripts/publish.py stage 4 and gate G4, and the test jobs of
 .github/workflows/ci.yml and release.yml. Without this file that pipeline would go green having run none of
 the Node suite.
 
 A missing npm or node_modules/ FAILS here and never skips: a suite that did not run is not a suite that passed.
-`npm test` rebuilds dist/ in place; when dist/ already matches src/ (which scripts/check-dist.mjs, the first
+`npm test` rebuilds bin/lib/ in place; when bin/lib/ already matches src/ (which scripts/check-bundles.mjs, the first
 step of `npm test`, enforces) the rebuild writes identical bytes, so the tree publish.py checks stays clean.
 """
 

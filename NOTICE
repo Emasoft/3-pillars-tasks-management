@@ -6,7 +6,7 @@ Licensed under the MIT License (see LICENSE).
 This product includes third-party software, listed below with its license.
 
 ================================================================================
-1. Bundled into dist/trddgrep.mjs, dist/prrdgrep.mjs and dist/specgrep.mjs
+1. Bundled into bin/lib/trddgrep.mjs, bin/lib/prrdgrep.mjs and bin/lib/specgrep.mjs
 ================================================================================
 
 These 9 packages are compiled into the three bundles by scripts/build.mjs

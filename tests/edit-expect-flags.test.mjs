@@ -3,7 +3,7 @@
 // blank branch of runPillarEdit returned without reading --expect, so a stale --expect plus --expect-blank skipped
 // the compare-and-swap and deleted the blank line, exit 0. Positive controls pin that --expect-blank alone still
 // deletes a blank line and --expect alone still does its compare-and-swap (stale => STALE, exit 2; fresh => write).
-// Runs the BUILT CLIs (dist/*.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLIs (bin/lib/*.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -43,7 +43,7 @@ const TOOLS = {
   },
 }
 function cli(tool, args) {
-  return spawnSync(NODE, [path.join(ROOT, 'dist', `${tool}.mjs`), '--design-dir', DD, ...args], {
+  return spawnSync(NODE, [path.join(ROOT, 'bin', 'lib', `${tool}.mjs`), '--design-dir', DD, ...args], {
     encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' },
   })
 }

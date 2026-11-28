@@ -3,7 +3,7 @@
 // and could not create a missing tier heading; `edit` accepted a --replace carrying a line break (a second,
 // gate-bypassing create path) and let anyone modify, promote or demote a GOLDEN rule without --user; the
 // version-bump refusal pointed only at "bump it", which is how a new rule got folded into the last one.
-// Runs the BUILT CLI (dist/prrdgrep.mjs, or $PRRDGREP_BIN for a mutation run) under a fake HOME.
+// Runs the BUILT CLI (bin/lib/prrdgrep.mjs, or $PRRDGREP_BIN for a mutation run) under a fake HOME.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
-const BIN = { prrdgrep: process.env.PRRDGREP_BIN || path.join(ROOT, 'dist', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'dist', 'specgrep.mjs') }
+const BIN = { prrdgrep: process.env.PRRDGREP_BIN || path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'bin', 'lib', 'specgrep.mjs') }
 let T, DD
 
 const GOLDEN_H = '## 🥇 GOLDEN — set by the USER (immutable to any agent)'

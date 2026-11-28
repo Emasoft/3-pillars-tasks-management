@@ -9,7 +9,7 @@
 //   3. SWEEP    — every other verb runs under the same setup and leaves $HOME/.aimaestro byte-identical.
 //   4. ENV      — `env` prints the corpus lines only: no mode, agent, workdir or reason from the registry.
 //
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL loudly.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL loudly.
 //
 // PLATFORM: the isolation is done by REDIRECTING the state roots, not by skipping. HOME, USERPROFILE, TMPDIR,
 // TEMP, TMP and XDG_CACHE_HOME all point at the temp dir, so whichever one a platform reads resolves inside the
@@ -26,7 +26,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 
@@ -62,12 +62,12 @@ function assertSame(actual, expected, label) {
 
 beforeEach(() => {
   assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
-  // WHY this runs before the first spawn: the arms below execute the BUILT bundle, so a stale dist/ would let them
+  // WHY this runs before the first spawn: the arms below execute the BUILT bundle, so a stale bin/lib/ would let them
   // pass against code the source no longer contains. `npm test` builds first, but run alone this file must not
   // validate yesterday's bundle.
-  assert.ok(fs.existsSync(DIST), `dist/trddgrep.mjs is missing — run npm run build (looked at ${DIST})`)
+  assert.ok(fs.existsSync(DIST), `bin/lib/trddgrep.mjs is missing — run npm run build (looked at ${DIST})`)
   assert.ok(!fs.readFileSync(DIST, 'utf8').includes('this CLI runs no ai-maestro authority'),
-    'dist/trddgrep.mjs still carries the retired AID_AUTH refusal — it is stale, run npm run build')
+    'bin/lib/trddgrep.mjs still carries the retired AID_AUTH refusal — it is stale, run npm run build')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'no-aimaestro-'))
   DD = path.join(T, 'proj', 'design')
   STATE = path.join(T, '.aimaestro')

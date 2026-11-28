@@ -1,6 +1,6 @@
 // TRDD-TJ5EON8O, guard: the ai-maestro authority stack must stay OUT of the shipped bundle. The archive verb used to
 // reach it through one dynamic import (lib/trdd-verb-decision.ts) and that pulled agent-registry, governance,
-// team-registry, host-keys, key-rotation, signed-ledger and their imports into dist/trddgrep.mjs — modules that write
+// team-registry, host-keys, key-rotation, signed-ledger and their imports into bin/lib/trddgrep.mjs — modules that write
 // under ~/.aimaestro on their own. This test bundles from SOURCE each time it runs, so re-introducing any edge from
 // trddgrep.mjs into that stack fails here instead of shipping silently.
 //
@@ -48,13 +48,13 @@ test('no pillar bundle reaches the ai-maestro authority stack', () => {
   assert.ok(fs.existsSync(path.join(ROOT, 'scripts', 'build-options.mjs')),
     'scripts/build-options.mjs is gone — the build and this guard must share one options object')
 
-  // The probe runs esbuild with the REAL build options, write:false so nothing lands in dist/.
+  // The probe runs esbuild with the REAL build options, write:false so nothing lands in bin/lib/.
   const probe = `
     import { build } from 'esbuild'
     import { readFileSync } from 'node:fs'
     import { buildOptions, libraryBuildOptions, root } from './scripts/build-options.mjs'
     const version = JSON.parse(readFileSync(root + '/.claude-plugin/plugin.json', 'utf8')).version
-    // Two builds, as scripts/build.mjs does: a fourth entry would move the CLI outputs under dist/scripts/.
+    // Two builds, as scripts/build.mjs does: a fourth entry would move the CLI outputs under bin/lib/scripts/.
     const out = {}
     for (const options of [buildOptions({ version, write: false }), libraryBuildOptions({ version, write: false })]) {
       const r = await build({ ...options, metafile: true })

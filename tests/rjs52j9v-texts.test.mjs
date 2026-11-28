@@ -1,7 +1,7 @@
 // TRDD-RJS52J9V: golden rules come from the USER, so the golden refusals name that, and no longer say "USER-only", "the user at the keyboard"
 // or "an agent files a proposal". WHY one test per refusal: each refusal is the sentence an agent acts on, so each test pins the full new
 // sentence and the absence of the old words. The bundle test pins the whole shipped surface, so no copy of an old phrase can return in any bundle.
-// Runs the BUILT CLIs (dist/*.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL loudly.
+// Runs the BUILT CLIs (bin/lib/*.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL loudly.
 import { test, beforeEach, afterEach } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
-const DIST = path.join(ROOT, "dist")
+const DIST = path.join(ROOT, "bin", "lib")
 const picked = spawnSync("bash", ["-c", `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: "utf8" })
 const NODE = picked.stdout.trim()
 const GOLDEN_H = "## 🥇 GOLDEN — set by the USER (immutable to any agent)"

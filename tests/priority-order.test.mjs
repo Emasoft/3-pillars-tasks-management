@@ -2,7 +2,7 @@
 // Both sorts compared String(priority ?? 9) as TEXT, so P10 sorted before P2 and a card with no priority tied with
 // P9 and kept its walk position ahead of it. The fixture's walk order (filename order) is the WRONG order on purpose:
 // none, P9, P10, P2, P1 — the text sort printed P1 P10 P2 none P9; the fix prints P1 P2 P9 P10 none.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 // [id, priority line or null]. Filename order = walk order = this array's order.

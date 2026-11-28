@@ -1,7 +1,7 @@
 // C1 (TRDD-G8X0AJ8X) open boxes, plan 0.2.12 C1 row: the DD2 exit-128 and step-(2) cases, the seeded-failure order, the
 // dotfiles ~/.claude, the janitor DATA folder as an ordinary PROJECT corpus, the no-old-location sweep over four verbs, the LOCAL
 // slug against literal expected slugs (DD14), and two characterization snapshots (alias spellings, prrdgrep/specgrep env).
-// Runs the BUILT CLI (dist/*.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/*.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -12,7 +12,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = (tool) => path.join(ROOT, 'dist', `${tool}.mjs`)
+const DIST = (tool) => path.join(ROOT, 'bin', 'lib', `${tool}.mjs`)
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 const IGNORE_LINE = '*_index_3ps.db*'

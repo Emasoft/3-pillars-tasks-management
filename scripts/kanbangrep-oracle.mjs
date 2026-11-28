@@ -8,7 +8,7 @@
 //
 // Exit 0 ok, 2 bad arguments (or a design dir / file that is not there), 3 the corpus changed while the oracle ran (X2).
 //
-// WHY it reads through dist/card-graph.mjs: that bundle is built from the same module (src/lib/pillar/card-graph.ts) the trddgrep
+// WHY it reads through bin/lib/card-graph.mjs: that bundle is built from the same module (src/lib/pillar/card-graph.ts) the trddgrep
 // bundle walks and ranks with, so the oracle answers with the code trddgrep runs, not with a copy of it: the walk, the blocker graph, the ranker,
 // the frontmatter parse (mode 4, with its language-fence refusal and engine overrides), the registry path and the PROJECT-sibling rule of a LOCAL corpus are all re-exports.
 //
@@ -22,7 +22,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { cardGraph, parseFrontmatter, projectDesignDirForLocal, readyQueueFrom, readyQueueInput, registryPath, walkCards } from "../dist/card-graph.mjs"
+import { cardGraph, parseFrontmatter, projectDesignDirForLocal, readyQueueFrom, readyQueueInput, registryPath, walkCards } from "../bin/lib/card-graph.mjs"
 
 const MODES = ["cards", "next", "blocked", "frontmatter"]
 const USAGE = "usage: kanbangrep-oracle.mjs (cards|next|blocked) --design-dir <dir> | frontmatter <file>..."

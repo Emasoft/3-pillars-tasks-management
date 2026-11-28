@@ -3,7 +3,7 @@
 // cards (1), next (1), blocked (2: open blockers, duplicate id), frontmatter (1), snapshot (2: the X2 snapshot and its scope),
 // run (1: exit 3 for a card touched mid-run), arguments (1: exit 2 for bad arguments). Titles are in the test(...) calls.
 //
-// Runs the BUILT bundle through the oracle (dist/card-graph.mjs must be current: scripts/check-dist.mjs and build.mjs run before
+// Runs the BUILT bundle through the oracle (bin/lib/card-graph.mjs must be current: scripts/check-bundles.mjs and build.mjs run before
 // the tests in npm test). No Node 22-26 => FAIL loudly, never skip.
 // KANBANGREP_ORACLE (read only here): the path of an oracle file to test instead of scripts/kanbangrep-oracle.mjs, so a mutated copy can be
 // shown to fail this file (the mutation check of K94 step 2).

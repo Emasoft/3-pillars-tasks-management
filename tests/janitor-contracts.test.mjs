@@ -2,7 +2,7 @@
 // own card reader. Each test pins one FROZEN surface byte for byte, so a change to it fails here before it breaks the
 // janitor: (1) `--version` of the three tools, (2) the bare `--porcelain` listing, (3) `show <id> --json`, (4) unknown
 // `ticket-*` frontmatter surviving `set` and `move` and the proposal zone moves, (5) the author tokens `new --author
-// user` and `move --approver` write. Runs the BUILT CLIs (dist/*.mjs) under a fake HOME and a mktemp corpus.
+// user` and `move --approver` write. Runs the BUILT CLIs (bin/lib/*.mjs) under a fake HOME and a mktemp corpus.
 // No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from "node:test"
 import assert from "node:assert/strict"
@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
-const dist = (tool) => path.join(ROOT, "dist", `${tool}.mjs`)
+const bundle = (tool) => path.join(ROOT, "bin", "lib", `${tool}.mjs`)
 const picked = spawnSync("bash", ["-c", `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: "utf8" })
 const NODE = picked.stdout.trim()
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, ".claude-plugin", "plugin.json"), "utf8")).version
@@ -47,7 +47,7 @@ function put(zone, id, opts) {
 }
 /** Raw run: NO ANSI stripping, the machine surfaces must carry none on their own. */
 function run(tool, args, cwd = T) {
-  return spawnSync(NODE, [dist(tool), ...args], { cwd, encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1" } })
+  return spawnSync(NODE, [bundle(tool), ...args], { cwd, encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1" } })
 }
 const cli = (args) => run("trddgrep", ["--design-dir", DD, ...args])
 

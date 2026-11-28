@@ -3,7 +3,7 @@
 // one, and the tool had no create verb — `prrdgrep` with no corpus only said "wrong working directory".
 // Also pins the follow-ups to `add` (TRDD-QC1CPVQ5 review): it targets PRRD.md by name, and a heading or `---`
 // inside a fenced block is not structure.
-// Runs the BUILT CLI (dist/prrdgrep.mjs, or $PRRDGREP_BIN for a mutation run) in mktemp git projects under a
+// Runs the BUILT CLI (bin/lib/prrdgrep.mjs, or $PRRDGREP_BIN for a mutation run) in mktemp git projects under a
 // fake HOME. Each fixture project is its own throwaway `git init` repo, never this checkout.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
-const BIN = { prrdgrep: process.env.PRRDGREP_BIN || path.join(ROOT, 'dist', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'dist', 'specgrep.mjs'), trddgrep: path.join(ROOT, 'dist', 'trddgrep.mjs') }
+const BIN = { prrdgrep: process.env.PRRDGREP_BIN || path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'bin', 'lib', 'specgrep.mjs'), trddgrep: path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs') }
 const JANITOR_DATA = (home) => path.join(home, '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins')
 const GOLDEN_H = '## 🥇 GOLDEN — set by the USER (immutable to any agent)'
 const SILVER_H = '## 🥈 SILVER — revisable without USER approval'

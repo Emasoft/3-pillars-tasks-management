@@ -4,7 +4,7 @@
 // PARTIAL answer; 3 outranks a search miss (1). lint and validate keep their own grammar (UNPARSEABLE, exit 1). Before
 // S12 every one of these exited 0 with the broken card printed as column "(none)" and an empty title. Each case runs
 // with the index and with --no-index: the index row of a broken card carries no error, so both feeders are pinned.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL, never skip.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL, never skip.
 import { test, beforeEach, afterEach } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -32,7 +32,7 @@ const BROKEN = {
 const fileOf = (id) => path.join(DD, "tasks", `TRDD-20261104_100000+0100-${id}-probe.md`)
 
 function run(args) {
-  const r = spawnSync(NODE, [path.join(ROOT, "dist", "trddgrep.mjs"), "--design-dir", DD, ...args], { encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1" } })
+  const r = spawnSync(NODE, [path.join(ROOT, "bin", "lib", "trddgrep.mjs"), "--design-dir", DD, ...args], { encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1" } })
   assert.equal(r.error, undefined, `spawn failed: ${r.error}`)
   return r
 }

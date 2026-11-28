@@ -3,7 +3,7 @@
 // the ABI the native module was built for with the Node that runs it. Fake node binaries (small shell scripts that
 // report a given major and exec the real Node for anything else) make every host shape reproducible offline. Temp HOME,
 // DATA and design dirs only; every child has a timeout. THREEP_LAUNCHER_ROOT may point at another copy of the plugin
-// root (bin/, scripts/, dist/), used to see each assertion fail on a neutered copy.
+// root (bin/ with its lib/ bundles, and scripts/), used to see each assertion fail on a neutered copy.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -76,7 +76,7 @@ function launch(tool, fake, data, args, env = {}) {
   return spawnSync("/bin/bash", [path.join(ROOT, "bin", tool), ...args], { env: hostEnv(fake, { CLAUDE_PLUGIN_DATA: data, ...env }), encoding: "utf8", timeout: 30000 })
 }
 
-const cliRuns = (fake, tool) => (fs.existsSync(fake.log) ? fs.readFileSync(fake.log, "utf8") : "").split("\n").filter((l) => l.includes(`dist/${tool}.mjs`))
+const cliRuns = (fake, tool) => (fs.existsSync(fake.log) ? fs.readFileSync(fake.log, "utf8") : "").split("\n").filter((l) => l.includes(`bin/lib/${tool}.mjs`))
 const probeRuns = (fake) => (fs.existsSync(fake.probes) ? fs.readFileSync(fake.probes, "utf8") : "").split("\n").filter((l) => l !== "")
 
 test("bare pick_node accepts Node 26 (the pinned better-sqlite3 ships an ABI 147 prebuild) and refuses 21 and 27", () => {
@@ -239,7 +239,7 @@ test("in a cache-layout install any inherited CLAUDE_PLUGIN_DATA (the janitor's,
     fs.mkdirSync(path.join(root, "bin"), { recursive: true })
     fs.copyFileSync(path.join(ROOT, "bin", "trddgrep"), path.join(root, "bin", "trddgrep"))
     fs.chmodSync(path.join(root, "bin", "trddgrep"), 0o755)
-    for (const d of ["scripts", "dist"]) fs.symlinkSync(path.join(ROOT, d), path.join(root, d))
+    for (const d of ["scripts", path.join("bin", "lib")]) fs.symlinkSync(path.join(ROOT, d), path.join(root, d))
     const stamp = (dir, abi) => {
       const rel = path.join(dir, "node_modules", "better-sqlite3", "build", "Release")
       fs.mkdirSync(rel, { recursive: true })
@@ -258,7 +258,7 @@ test("in a cache-layout install any inherited CLAUDE_PLUGIN_DATA (the janitor's,
   }
 })
 
-// A launcher copy in the cache layout <cfg>/plugins/cache/mkt/3-pillars-tasks-management/1.0.0 (scripts/ and dist/ linked
+// A launcher copy in the cache layout <cfg>/plugins/cache/mkt/3-pillars-tasks-management/1.0.0 (scripts/ and bin/lib/ linked
 // to the repo); its derived DATA dir is <cfg>/plugins/data/3-pillars-tasks-management-mkt, created empty (no native module,
 // so no stamp check and nothing is loaded) unless stamp is given: a fake native module stamped with that ABI.
 function cacheInstall(cfg, stamp = null) {
@@ -266,7 +266,7 @@ function cacheInstall(cfg, stamp = null) {
   fs.mkdirSync(path.join(root, "bin"), { recursive: true })
   fs.copyFileSync(path.join(ROOT, "bin", "trddgrep"), path.join(root, "bin", "trddgrep"))
   fs.chmodSync(path.join(root, "bin", "trddgrep"), 0o755)
-  for (const d of ["scripts", "dist"]) fs.symlinkSync(path.join(ROOT, d), path.join(root, d))
+  for (const d of ["scripts", path.join("bin", "lib")]) fs.symlinkSync(path.join(ROOT, d), path.join(root, d))
   const own = path.join(cfg, "plugins", "data", "3-pillars-tasks-management-mkt")
   fs.mkdirSync(own, { recursive: true })
   if (stamp !== null) {
@@ -277,7 +277,7 @@ function cacheInstall(cfg, stamp = null) {
   }
   return { root, own }
 }
-// --no-index: the CLI resolves better-sqlite3 from the repo behind the dist/ link even when DATA holds none, so without it these
+// --no-index: the CLI resolves better-sqlite3 from the repo behind the bin/lib/ link even when DATA holds none, so without it these
 // tests would depend on the repo binding matching the Node that runs them (and print an unrelated fallback line on stderr).
 const runInstalled = (root, f, env) => spawnSync("/bin/bash", [path.join(root, "bin", "trddgrep"), "--design-dir", mkDesign(), "--porcelain", "--no-index"], { env: hostEnv(f, env), encoding: "utf8", timeout: 30000 })
 

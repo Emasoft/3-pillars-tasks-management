@@ -3,7 +3,7 @@
 // error. Each test pins the three orders as positive controls and the two arity refusals.
 // The verbs that take NO positional (lint, validate, doctor, index-verify, next, roots, env) and the shared core's
 // fixed-count verbs (prrdgrep/specgrep show, edit, list, lint, validate, env) refuse an extra token the same way.
-// Runs the BUILT CLIs (dist/trddgrep.mjs, dist/prrdgrep.mjs, dist/specgrep.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLIs (bin/lib/trddgrep.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 const IDS = ['AAAA1111', 'BBBB2222', 'CCCC3333']
@@ -186,7 +186,7 @@ function pillarCli(tool, args) {
     fs.mkdirSync(path.dirname(path.join(DD, p.rel)), { recursive: true })
     if (!fs.existsSync(path.join(DD, p.rel))) fs.writeFileSync(path.join(DD, p.rel), p.body)
   }
-  return spawnSync(NODE, [path.join(ROOT, 'dist', `${tool}.mjs`), '--design-dir', DD, ...args], { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
+  return spawnSync(NODE, [path.join(ROOT, 'bin', 'lib', `${tool}.mjs`), '--design-dir', DD, ...args], { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
 }
 
 // The verbs that take NO positional (help text and code agree: none reads argv beyond its own switches). At 0fff3dc

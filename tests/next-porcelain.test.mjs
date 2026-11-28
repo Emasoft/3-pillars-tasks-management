@@ -1,7 +1,7 @@
 // TRDD-SD945Q0A: `next --porcelain` is the machine form of the ready queue, for the assignment mod of TRDD-8JXC8AJL.
 // Before it, `next --porcelain` printed the human layout (ANSI colour, a header, titles cut to 54 characters), so a
 // program could not read it. Now it prints one TAB line per workable card: path, id, column, zone, unblocks, title.
-// Runs the BUILT CLI (dist/trddgrep.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DIST = path.join(ROOT, 'dist', 'trddgrep.mjs')
+const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 const LONG = 'a workable card whose title is far longer than sixty characters so a cut would show'

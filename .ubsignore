@@ -1,0 +1,8 @@
+# UBS (git-hooks/pre-commit runs `ubs --staged` on every commit) skips these paths.
+# bin/lib/ holds the esbuild bundles that the bin/<tool> launchers exec (TRDD-P0F9IGRW). They are generated from src/,
+# which UBS scans in full, so this is no hole in coverage. Under their old folder dist/, UBS skipped them by its own
+# default; at bin/lib/ it scanned them. Measured 2026-11-28 with ubs 5.5.26: card-graph.mjs alone took 39 s and stopped
+# partial (exit 2, taint work limit exceeded), the four bundles staged together ran past 150 s twice. The run also
+# reported 6 CRITICAL findings (eval and new Function inside the bundled third-party js-yaml), and the hook refuses a
+# commit on a CRITICAL. Generated code is fixed at its source, never with ubs:ignore comments in the bundle.
+bin/lib/

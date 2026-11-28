@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
-const DIST = process.env.TRDDGREP_DIST ?? path.join(ROOT, "dist", "trddgrep.mjs")
+const DIST = process.env.TRDDGREP_DIST ?? path.join(ROOT, "bin", "lib", "trddgrep.mjs")
 const NODE = "/opt/homebrew/opt/node@22/bin/node"
 const CARD = "TRDD-20261104_120000+0100-REPRO001-repro-card.md"
 const malformed = ["---", "trdd-id: REPRO001", "title: a: b", "column: blocked", "created: 2026-11-04T12:00:00+0100", "updated: 2026-11-04T12:00:00+0100", "current-owner: user", "created-by: user", "task-type: bugfix", "blocked-by: [OPENKID1]", "---", "", "# repro card", ""].join("\n")

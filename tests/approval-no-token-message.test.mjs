@@ -1,4 +1,4 @@
-// TRDD-XMSRU7BZ: the APPROVAL-NO-TOKEN message must not send a standalone user to another product server, or to a verify() function this plugin does not ship. Runs the BUILT CLI (dist/trddgrep.mjs) on a mktemp corpus holding two approved manager-floor cards with no token, one in tasks/ and one in proposals/. Asserts both findings fire and neither message carries the retired wording. No Node 22-26 => FAIL, never skip.
+// TRDD-XMSRU7BZ: the APPROVAL-NO-TOKEN message must not send a standalone user to another product server, or to a verify() function this plugin does not ship. Runs the BUILT CLI (bin/lib/trddgrep.mjs) on a mktemp corpus holding two approved manager-floor cards with no token, one in tasks/ and one in proposals/. Asserts both findings fire and neither message carries the retired wording. No Node 22-26 => FAIL, never skip.
 import { test, beforeEach, afterEach } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -35,7 +35,7 @@ afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = und
 
 test("APPROVAL-NO-TOKEN fires for both token-less approved cards, and neither message names another product or an unshipped function", () => {
   // validate prints one TAB row per finding with the full message. lint prints only the first message of a rule, cut to 150 characters, so it cannot show both branches.
-  const r = spawnSync(NODE, [path.join(ROOT, "dist", "trddgrep.mjs"), "--design-dir", DD, "validate", "--rule", "APPROVAL-NO-TOKEN"], { encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1" } })
+  const r = spawnSync(NODE, [path.join(ROOT, "bin", "lib", "trddgrep.mjs"), "--design-dir", DD, "validate", "--rule", "APPROVAL-NO-TOKEN"], { encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1" } })
   assert.equal(r.error, undefined, `spawn failed: ${r.error}`)
   assert.equal(r.status, 0, `warnings only: validate exits 0\n${r.stdout}${r.stderr}`)
   // Columns: SEV, CODE, id, path, message, joined by TAB.

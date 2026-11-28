@@ -1,10 +1,10 @@
-// TRDD-P983VJ59 (TRDD-N5LFRS19 step 2b): dist/card-graph.mjs is the importable card reader of the K94 oracle and must
+// TRDD-P983VJ59 (TRDD-N5LFRS19 step 2b): bin/lib/card-graph.mjs is the importable card reader of the K94 oracle and must
 // stay READ-ONLY. It is built from src/lib/pillar/card-graph.ts, whose import graph still reaches the write code of
 // trdd-store.ts and pillar/edit.ts; only esbuild's tree shaking keeps that code out of the bundle. Tree shaking is not a
 // contract, so these two tests pin the result: no write or process name in the text, and an import plus the three calls
 // that change nothing in a sandboxed run.
 //
-// CARD_GRAPH_BUNDLE: when set, both tests read THAT file instead of dist/card-graph.mjs. It exists only so the mutation
+// CARD_GRAPH_BUNDLE: when set, both tests read THAT file instead of bin/lib/card-graph.mjs. It exists only so the mutation
 // check can show the tests fail on a bundle that writes; leave it unset in a normal run.
 //
 // The two tests are a PAIR, neither is sufficient alone: the text test is a substring match, so a built-up name such as
@@ -12,8 +12,8 @@
 // folder), so a write to any other absolute path passes it. Each covers what the other cannot (shown by mutation runs);
 // a write that combines both evasions (built-up name AND a path outside the sandbox) passes both, a known gap.
 //
-// Runs the BUILT bundle (dist/ must be current: the npm test script runs scripts/check-dist.mjs first, which fails on a
-// stale or missing dist/, then ensure-dev-binding, build.mjs and tests/*.test.mjs, which includes this file). No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT bundle (bin/lib/ must be current: the npm test script runs scripts/check-bundles.mjs first, which fails on a
+// stale or missing bin/lib/, then ensure-dev-binding, build.mjs and tests/*.test.mjs, which includes this file). No Node 22-26 => FAIL loudly, never skip.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -23,7 +23,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const BUNDLE = process.env.CARD_GRAPH_BUNDLE ?? path.join(ROOT, 'dist', 'card-graph.mjs')
+const BUNDLE = process.env.CARD_GRAPH_BUNDLE ?? path.join(ROOT, 'bin', 'lib', 'card-graph.mjs')
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 
@@ -35,7 +35,7 @@ const FORBIDDEN_NAMES = [
 ]
 const EXPORTS = ['walkCards', 'cardGraph', 'readyQueueInput']
 
-/** The text of dist/card-graph.mjs holds none of the write or process names, and it exports the three readers. */
+/** The text of bin/lib/card-graph.mjs holds none of the write or process names, and it exports the three readers. */
 test('card-graph bundle: no write or process name in its text, exports present', () => {
   assert.ok(fs.existsSync(BUNDLE), `${BUNDLE} does not exist: run npm run build`)
   const text = fs.readFileSync(BUNDLE, 'utf8')

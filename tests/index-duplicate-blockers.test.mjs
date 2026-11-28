@@ -1,6 +1,6 @@
 // TRDD-8N5M0PQV: the SQLite index must answer the blocker graph the way the corpus walk does. Before the fix the index
 // keyed blocker edges by source id alone, so every copy of a duplicate id received the blocker refs of ALL its copies;
-// the walk keeps the refs of each file. Each case runs the BUILT CLI (dist/trddgrep.mjs) once on the index path and once
+// the walk keeps the refs of each file. Each case runs the BUILT CLI (bin/lib/trddgrep.mjs) once on the index path and once
 // with --no-index, and the two answers must be equal. Runs under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from "node:test"
 import assert from "node:assert/strict"
@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
-const DIST = path.join(ROOT, "dist", "trddgrep.mjs")
+const DIST = path.join(ROOT, "bin", "lib", "trddgrep.mjs")
 const picked = spawnSync("bash", ["-c", `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: "utf8" })
 const NODE = picked.stdout.trim()
 let T, DD

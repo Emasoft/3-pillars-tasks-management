@@ -1,7 +1,7 @@
 // TRDD-7UVVT1Q8 round 2 (S1, S2): one rule for a language-fenced document (---js and kin) in prrdgrep and specgrep.
 // S1: list and search serve every READABLE record, name each refused file on stderr, and exit 3 (S14: PARTIAL ANSWER, was 2) whenever ANY file was
 // refused — a partial answer never exits 0. S2: every write verb (edit, add) refuses to touch a fenced document or to
-// create one, exit 2, bytes unchanged. Runs the BUILT CLIs (dist/*.mjs) under a fake HOME and a mktemp corpus.
+// create one, exit 2, bytes unchanged. Runs the BUILT CLIs (bin/lib/*.mjs) under a fake HOME and a mktemp corpus.
 // A PRRD corpus holds ONE document (PRRD.md), so the partial-answer case is realizable only for specgrep.
 import { test, beforeEach, afterEach } from "node:test"
 import assert from "node:assert/strict"
@@ -19,7 +19,7 @@ const PRRD_BODY = "\n# Project Requirements & Rules\n\n## 🥇 GOLDEN — set by
 let T, DD
 
 function run(tool, args) {
-  const r = spawnSync(NODE, [path.join(ROOT, "dist", `${tool}.mjs`), "--design-dir", DD, ...args], { encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1" } })
+  const r = spawnSync(NODE, [path.join(ROOT, "bin", "lib", `${tool}.mjs`), "--design-dir", DD, ...args], { encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1" } })
   assert.equal(r.error, undefined, `spawn failed: ${r.error}`)
   return r
 }

@@ -12,17 +12,23 @@ import { fileURLToPath } from 'node:url'
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const tools = ['trddgrep', 'prrdgrep', 'specgrep']
-// The importable library bundle (TRDD-N5LFRS19 step 2): dist/<library>.mjs. Named here ONCE so build.mjs, check-dist.mjs
+// Where the bundles live (TRDD-P0F9IGRW): bin/lib/<tool>.mjs, tracked and shipped as the plugin's prebuilt tools, exec'd by the
+// bin/<tool> launchers. A subfolder, not bin/ itself: the SessionStart installer writes a <DATA>/bin shim for every executable
+// FILE in bin/ (installShims), and a bundle there would get a shim of its own. Named here ONCE so build.mjs and
+// check-bundles.mjs cannot each spell the folder and drift apart; the bash launchers spell it too and cannot import it.
+export const bundleRel = 'bin/lib'
+export const bundleDir = join(root, bundleRel)
+// The importable library bundle (TRDD-N5LFRS19 step 2): bin/lib/<library>.mjs. Named here ONCE so build.mjs, check-bundles.mjs
 // and the bundle tests cannot each spell the name or the entry path and drift apart.
 export const library = 'card-graph'
 
 /**
  * Shared esbuild options.
- * `write: false` keeps the outputs in memory so a caller can read `metafile` without touching dist/.
+ * `write: false` keeps the outputs in memory so a caller can read `metafile` without touching bin/lib/.
  * `outdir` still has to be a real path because esbuild resolves output names from it, but with
  * `write: false` nothing is created there.
  */
-export function buildOptions({ version, outdir = join(root, 'dist'), write = true } = {}) {
+export function buildOptions({ version, outdir = bundleDir, write = true } = {}) {
   return {
     entryPoints: tools.map((t) => join(root, 'src/scripts', `${t}.mjs`)),
     outdir,
@@ -44,7 +50,7 @@ export function buildOptions({ version, outdir = join(root, 'dist'), write = tru
  * Options for the library bundle: the CLI options with only the entry replaced.
  * WHY a second build call and not a fourth entry in `tools` (TRDD-N5LFRS19 step 2): esbuild names an output from the
  * common ancestor of ALL entry points, so mixing src/scripts/* with src/lib/pillar/* would move the three CLI
- * bundles to dist/scripts/*.mjs. The library bundle is the importable card reader for the K94 oracle (it exports
+ * bundles to bin/lib/scripts/*.mjs. The library bundle is the importable card reader for the K94 oracle (it exports
  * walkCards, cardGraph, readyQueueInput and runs no CLI); it shares every other option so it cannot drift from the CLIs.
  */
 export function libraryBuildOptions(opts) {
@@ -52,9 +58,9 @@ export function libraryBuildOptions(opts) {
 }
 
 /**
- * The plugin version, read from .claude-plugin/plugin.json — the ONE place the build and the dist-freshness
+ * The plugin version, read from .claude-plugin/plugin.json — the ONE place the build and the bundle-freshness
  * check both take it from (TRDD-RXMJ89G6). A copy in either caller could define a different
- * __PLUGIN_VERSION__ than the other, and the freshness comparison would then red on dist/ instead of naming
+ * __PLUGIN_VERSION__ than the other, and the freshness comparison would then red on bin/lib/ instead of naming
  * the drift. Throws when the field is not a non-empty string.
  */
 export function pluginVersion() {

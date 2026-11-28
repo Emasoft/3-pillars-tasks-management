@@ -99,7 +99,7 @@ Every push is blocked unless scripts/publish.py orchestrates it end-to-end
 AND stage_validate / stage_tests / stage_lint all succeed.
 
 Adapted for this plugin (TRDD-P3A58658), because CPV's template is Python-shaped:
-do_bump also bumps package.json + package-lock.json and rebuilds dist/
+do_bump also bumps package.json + package-lock.json and rebuilds bin/lib/
 (_bump_node_manifest_and_bundles), and check_version_consistency also reads
 package.json. The Node suite (eslint, tsc, npm test) runs inside the pytest stage
 through tests/test_node_suite.py. Never regenerate this file with
@@ -641,7 +641,7 @@ def check_version_consistency(root: Path) -> tuple[bool, str]:
         versions["pyproject.toml"] = m.group(1) if m else None
 
     # package.json (TRDD-P3A58658): the Node manifest must agree with plugin.json,
-    # because do_bump rewrites both and scripts/build.mjs embeds the version in dist/.
+    # because do_bump rewrites both and scripts/build.mjs embeds the version in bin/lib/.
     pkg = root / "package.json"
     if pkg.is_file():
         try:
@@ -680,14 +680,14 @@ def _sync_uv_lock(root: Path) -> None:
 
 
 def _bump_node_manifest_and_bundles(root: Path, new_ver: str) -> bool:
-    """Bump package.json + package-lock.json and rebuild dist/ (TRDD-P3A58658).
+    """Bump package.json + package-lock.json and rebuild bin/lib/ (TRDD-P3A58658).
 
-    WHY: scripts/build.mjs bakes plugin.json's version into dist/*.mjs
+    WHY: scripts/build.mjs bakes plugin.json's version into bin/lib/*.mjs
     (__PLUGIN_VERSION__, the frozen `<tool> --version` contract) and package.json
     carries the same version. A bump that rewrote plugin.json alone would release
     bundles that print the old version, and the release commit's own CI
-    `npm test` would go red (scripts/check-dist.mjs rebuilds src/ and compares it
-    with dist/). Stage 14 stages the rewritten files through `git add -u`, because
+    `npm test` would go red (scripts/check-bundles.mjs rebuilds src/ and compares it
+    with bin/lib/). Stage 14 stages the rewritten files through `git add -u`, because
     all of them are tracked.
 
     Returns True when there is no package.json (nothing to do) or every step
@@ -699,14 +699,14 @@ def _bump_node_manifest_and_bundles(root: Path, new_ver: str) -> bool:
         return True
     npm = shutil.which("npm")
     if npm is None:
-        cprint(f"  {RED}FAIL: npm is not on PATH, so package.json was not bumped and dist/ was not rebuilt.{NC}")
+        cprint(f"  {RED}FAIL: npm is not on PATH, so package.json was not bumped and bin/lib/ was not rebuilt.{NC}")
         return False
     # --no-git-tag-version: stage 14 owns the commit and the tags.
     # --allow-same-version: an interrupted publish re-runs the bump idempotently.
     steps = (
         ("package.json + package-lock.json",
          [npm, "version", new_ver, "--no-git-tag-version", "--allow-same-version"]),
-        ("dist/ rebuild (npm run build)", [npm, "run", "build"]),
+        ("bin/lib/ rebuild (npm run build)", [npm, "run", "build"]),
     )
     for label, cmd in steps:
         try:
@@ -735,7 +735,7 @@ def do_bump(root: Path, new_ver: str, dry_run: bool = False) -> bool:
         cprint(f"  Would update pyproject.toml -> {new_ver}")
         cprint(f"  Would update __version__ vars -> {new_ver}")
         if (root / "package.json").is_file():
-            cprint(f"  Would update package.json + package-lock.json -> {new_ver} and rebuild dist/ (npm run build)")
+            cprint(f"  Would update package.json + package-lock.json -> {new_ver} and rebuild bin/lib/ (npm run build)")
         return True
 
     ok1, msg1 = update_plugin_json(root, new_ver)
