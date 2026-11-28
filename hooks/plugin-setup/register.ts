@@ -468,11 +468,13 @@ export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: bo
           break
         }
       }
-      // A check file the host refuses now stops with a line and nothing is stamped; a failed step keeps its own line.
+      // A check file the host refuses now stops with a line and nothing is stamped. WHY both lines after a failed step
+      // (TRDD-P0F9IGRW change C, item 5): the step and the refused check file are two faults to fix, and the step line
+      // says nothing about the check files, so the refusal is not implied by it; the step line comes first.
       const after = await readChecks()
       if ('line' in after && failed === null) return report('failed', [after.line])
       const outcome = installOutcome(config, decision, failed, 'line' in after ? new Set<string>() : after.present)
-      if (!outcome.ok) return report('failed', [outcome.line], stderr === '' ? [] : [stderr])
+      if (!outcome.ok) return report('failed', 'line' in after ? [outcome.line, after.line] : [outcome.line], stderr === '' ? [] : [stderr])
       for (const s of outcome.stamps) {
         try {
           await $.fs.write(s.file, s.text)

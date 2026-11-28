@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
+  FILES_STOPPED,
   RULES_LOCK,
   RULES_NOTICES,
   absolutePath,
@@ -24,11 +25,13 @@ import {
   filesStopLine,
   freshRefusals,
   installOutcome,
+  isHeldBack,
   isMissing,
   isNoStart,
   lockGiveUpLine,
   lockLostLine,
   lockStep,
+  lookLine,
   manifestDepNames,
   manifestStamp,
   namedDataDirs,
@@ -48,6 +51,8 @@ import {
   pathWith,
   platformOf,
   posixCksum,
+  recordReadLine,
+  recordWriteLine,
   refusalKey,
   renderRule,
   ruleFiles,
@@ -643,6 +648,19 @@ describe('the machine (increment 5b)', () => {
     expect(absolutePath('win32', 'C:\\w', '\\\\server\\share')).toBe('\\\\server\\share')
   })
 
+  test('on win32 a path rooted with no drive takes the root of the session folder, and a drive-relative one the root of its drive (change C)', () => {
+    expect(absolutePath('win32', 'C:\\w', '\\tools')).toBe('C:\\tools')
+    expect(absolutePath('win32', 'C:\\w', '/tools')).toBe('C:\\tools')
+    expect(absolutePath('win32', '\\\\srv\\share\\w', '\\tools')).toBe('\\\\srv\\share\\tools')
+    expect(absolutePath('win32', '//srv/share/w', '\\tools')).toBe('\\\\srv\\share\\tools')
+    // WHY the root (logic.ts absolutePath): the current folder Windows keeps per drive is process state the mod cannot read.
+    expect(absolutePath('win32', 'C:\\w', 'C:tools')).toBe('C:\\tools')
+    expect(absolutePath('win32', 'C:\\w', 'D:x\\y')).toBe('D:\\x\\y')
+    expect(absolutePath('win32', 'C:\\w', 'D:')).toBe('D:\\')
+    // Off win32 a backslash is a character of a name, not a root.
+    expect(absolutePath('linux', '/w', '\\tools')).toBe('/w/\\tools')
+  })
+
   test('the probe answer of a Node is read as its major and its ABI', () => {
     expect(parseProbe('/n', '26 147\n')).toEqual({ path: '/n', major: 26, abi: '147' })
     expect(parseProbe('/n', 'v26')).toBe(null)
@@ -793,5 +811,18 @@ describe('shims and rules together (increment 5c)', () => {
     expect([baseOf('darwin', '/a/b/c.md'), baseOf('win32', 'C:\\a\\b.md'), baseOf('linux', 'a\\b'), baseOf('linux', 'c')]).toEqual(['c.md', 'b.md', 'a\\b', 'c'])
     expect(filesStopLine(CONFIG, 'no Node 18 or newer was found')).toBe(`${P}no Node 18 or newer was found, so no rule, reference or tool shim was installed or updated`)
     expect(lockLostLine(CONFIG, '/d/.rules-install.lock')).toBe(`${P}the lock /d/.rules-install.lock no longer held the token of this session, so the rules were left to the session that holds it`)
+  })
+  test('a look held back by a hook is the unknown shape of the stat types; a link that leads nowhere is not one (change C)', () => {
+    expect(isHeldBack({ kind: 'other', size: 0, mtimeMs: 0, isLink: true })).toBe(true)
+    // As measured for a link that leads nowhere (2026-11-28): its own size and time.
+    expect(isHeldBack({ kind: 'other', size: 150, mtimeMs: 1795880097116, isLink: true })).toBe(false)
+    expect(isHeldBack({ kind: 'other', size: 0, mtimeMs: 0, isLink: true, realPath: '/x' })).toBe(false)
+    expect(isHeldBack({ kind: 'file', size: 0, mtimeMs: 0, isLink: true })).toBe(false)
+    expect(isHeldBack({ kind: 'other', size: 0, mtimeMs: 0, isLink: false })).toBe(false)
+  })
+  test('the lines of a refused look and of the record of refusals (change C)', () => {
+    expect(lookLine(CONFIG, '/root', 'EACCES', FILES_STOPPED)).toBe(`${P}/root could not be checked (EACCES), so the shims and rules stopped there`)
+    expect(recordReadLine(CONFIG, '/d/.rules-install-notices.json', 'EACCES')).toBe(`${P}the record of refusals /d/.rules-install-notices.json could not be read (EACCES), so every refusal was shown again and the record was not updated`)
+    expect(recordWriteLine('/d/.rules-install-notices.json', 'EACCES')).toBe('the record of refusals /d/.rules-install-notices.json was not written (EACCES)')
   })
 })

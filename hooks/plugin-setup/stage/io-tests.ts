@@ -529,6 +529,28 @@ test('a check file refused after the install stops deps with a line, nothing is 
   expect(w.dirs.has(LOCK)).toBe(false)
 })
 
+test('a failed step and a check file refused after it: both lines are said, the step line first, and nothing is stamped', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  w.answer = (w, argv) => (argv[1] === 'ci' ? { exitCode: 1, stderr: 'npm ERR! network' } : defaultAnswer(w, argv))
+  w.refuse = (w, path) => (path === NATIVE && w.runs.some((r) => r.argv.includes('ci')) ? 'EACCES: permission denied' : undefined)
+  await fire($)
+  expect(w.logs).toEqual([
+    'build: none',
+    'deps: failed',
+    `${PLUGIN} setup: \`npm ci --omit=dev --silent\` exited 1; better-sqlite3 not installed, and the next session tries again`,
+    `${PLUGIN} setup: ${NATIVE} could not be checked (${PLUGIN}: $.fs.stat: EACCES: permission denied), so nothing was installed`,
+  ])
+  expect(argvs(w)).toEqual([
+    [NODE, '-p', PROBE],
+    [NODE, '-e', MKDIR, LOCK],
+    [NPM, 'ci', '--omit=dev', '--silent'],
+    [NODE, '-e', RMDIR, LOCK],
+  ])
+  expect(w.writes.map((x) => x.path)).toEqual([`${DATA}/package.json`, `${DATA}/package-lock.json`])
+  expect(w.dirs.has(LOCK)).toBe(false)
+})
+
 test('a relative PATH entry is searched from the session folder, as command -v searched it, and its Node probed by its absolute path', async ($, on) => {
   const w = world(on)
   w.env.PATH = `bin:${PATH}`
@@ -556,6 +578,15 @@ test('a Node found through a relative PATH entry runs by its absolute path, and 
     { argv: [NPM, 'run', 'install', '--silent'], cwd: `${DATA}/node_modules/better-sqlite3`, env, timeoutMs: LONG },
     quick(['/work/bin/node', '-e', RMDIR, LOCK]),
   ])
+})
+
+test('an empty PATH entry (a::b) is the session folder, as command -v reads it, and the Node there is probed by its absolute path', async ($, on) => {
+  const w = world(on)
+  w.env.PATH = 'a::b'
+  w.nodes.set('/work/node', '26 147')
+  await fire($)
+  expect(w.logs).toEqual(['build: none', 'deps: none'])
+  expect(argvs(w)).toEqual([['/work/node', '-p', PROBE]])
 })
 
 test('THREEP_NODE_CANDIDATES replaces the fixed Node candidates, as find-node.sh reads it', async ($, on) => {

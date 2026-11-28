@@ -90,7 +90,8 @@ test("with no pid known the lock holds none, and is judged by its age alone", (t
 
 test("a lock held by a running pid and younger than 120 s is left, and this session skips", (t) => {
   const lock = path.join(scratch(t), L.RULES_LOCK)
-  const raw = JSON.stringify({ pid: process.pid, startedAt: Date.now() - 119_000, token: "a".repeat(32) })
+  // WHY 60 s and not just under 120 s: a loaded host can take seconds to start node -e, and the lock must still be young then.
+  const raw = JSON.stringify({ pid: process.pid, startedAt: Date.now() - 60_000, token: "a".repeat(32) })
   fs.writeFileSync(lock, raw)
   const got = take(lock)
   assert.equal(got.out.token, null)
@@ -325,4 +326,54 @@ test("a lock taken by another session after the first check, before the unlink: 
   const r = spawnSync(NODE, ["--require", preload, "-e", L.FILE_REMOVE, lock, token, file, sha("shim v1")], { encoding: "utf8" })
   assert.equal(r.status, L.LOCK_LOST)
   assert.equal(fs.readFileSync(file, "utf8"), "shim v1")
+})
+
+/** The local time to the second, as localStamp of FILE_REPLACE names a backup. */
+function stamp(d) {
+  const p = (n) => String(n).padStart(2, "0")
+  const off = -d.getTimezoneOffset()
+  const a = Math.abs(off)
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${off >= 0 ? "+" : "-"}${p(Math.floor(a / 60))}${p(a % 60)}`
+}
+
+test("a backup name already taken by other bytes gets -2, and the file there is not written over", (t) => {
+  const dir = scratch(t)
+  const lock = path.join(dir, L.RULES_LOCK)
+  const { token } = take(lock).out
+  const file = path.join(dir, "rule.md")
+  fs.writeFileSync(file, "edited")
+  // WHY five names: the script reads its own clock, so every second it can land on in the next 5 s is taken.
+  const taken = []
+  for (let s = 0; s < 5; s++) {
+    const name = `rule.md.bak-${stamp(new Date(Date.now() + s * 1000))}`
+    fs.writeFileSync(path.join(dir, name), `other ${s}`)
+    taken.push(name)
+  }
+  const r = run(L.FILE_REPLACE, [lock, token, file, "", sha("edited"), "1"], "fresh copy")
+  assert.equal(r.code, 0)
+  assert.ok(taken.map((n) => path.join(dir, `${n}-2`)).includes(r.out.backup.path), r.out.backup.path)
+  assert.equal(r.out.backup.deduped, false)
+  assert.equal(fs.readFileSync(r.out.backup.path, "utf8"), "edited")
+  taken.forEach((n, s) => assert.equal(fs.readFileSync(path.join(dir, n), "utf8"), `other ${s}`))
+  assert.equal(fs.readFileSync(file, "utf8"), "fresh copy")
+})
+
+test("a lock taken by another session after the backup, before the rename: the file stays, the backup made stays, no temp file is left", (t) => {
+  const dir = scratch(t)
+  const lock = path.join(dir, L.RULES_LOCK)
+  const { token } = take(lock).out
+  const file = path.join(dir, "rule.md")
+  fs.writeFileSync(file, "edited")
+  // WHY this leftover is accepted (logic.ts GUARD, change C item 7): the backup comes before the last check, so the
+  // window between that check and the rename stays one call; the backup holds the file's own bytes, which stay too.
+  const preload = swapper(dir, lock, { call: "writeFileSync", when: "String(a[0]).includes(\".tmp-\")" })
+  const r = spawnSync(NODE, ["--require", preload, "-e", L.FILE_REPLACE, lock, token, file, "", sha("edited"), "1"], { input: "new", encoding: "utf8" })
+  assert.equal(r.status, L.LOCK_LOST)
+  assert.equal(fs.readFileSync(file, "utf8"), "edited")
+  const names = fs.readdirSync(dir).sort()
+  const bak = names.filter((n) => n.startsWith("rule.md.bak-"))
+  assert.equal(bak.length, 1)
+  assert.match(bak[0], /^rule\.md\.bak-\d{8}_\d{6}[+-]\d{4}$/)
+  assert.equal(fs.readFileSync(path.join(dir, bak[0]), "utf8"), "edited")
+  assert.deepEqual(names, [L.RULES_LOCK, "rule.md", bak[0], "swap.cjs"].sort())
 })

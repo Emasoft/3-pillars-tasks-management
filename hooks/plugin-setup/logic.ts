@@ -591,9 +591,24 @@ export function absolutePath(os: string, base: string, p: string): string {
   const win = os === 'win32'
   if (win ? /^([A-Za-z]:[\\/]|[\\/]{2})/.test(p) : p.startsWith('/')) return p
   const sep = win ? '\\' : '/'
-  const parts = p.split(win ? /[\\/]/ : '/').filter((s) => s !== '' && s !== '.')
-  const head = base.endsWith(sep) || (win && base.endsWith('/')) ? base.slice(0, -1) : base
-  return parts.length === 0 ? base : [head, ...parts].join(sep)
+  // WHY a root on win32 (TRDD-P0F9IGRW change C, item 5): a path rooted with no drive ("\\tools") is on the drive of the
+  // session folder, and a drive-relative one ("C:tools") is taken from the root of its drive. Windows reads the latter
+  // from a current folder it keeps per drive: process state the mod cannot read, and not the same for the probe and for
+  // the steps (cwd DATA). The root is the one folder the spelling fixes, so every call names the same file.
+  const drive = win ? /^([A-Za-z]:)(?![\\/])/.exec(p) : null
+  const rooted = win && /^[\\/](?![\\/])/.test(p)
+  const start = drive !== null ? `${drive[1]}\\` : rooted ? winRoot(base) : base
+  const parts = (drive !== null ? p.slice(2) : p).split(win ? /[\\/]/ : '/').filter((s) => s !== '' && s !== '.')
+  const head = start.endsWith(sep) || (win && start.endsWith('/')) ? start.slice(0, -1) : start
+  return parts.length === 0 ? start : [head, ...parts].join(sep)
+}
+
+/** The root of a win32 path: "C:\\" for a drive path, "\\\\server\\share\\" for a UNC one; base itself when it is neither. */
+function winRoot(base: string): string {
+  const unc = /^[\\/]{2}[^\\/]+[\\/][^\\/]+/.exec(base)
+  if (unc !== null) return `${unc[0].replace(/\//g, '\\')}\\`
+  const drive = /^[A-Za-z]:/.exec(base)
+  return drive !== null ? `${drive[0]}\\` : base
 }
 
 /** PATH with first in front, as ensure-deps.sh put the picked Node's folder first so npm builds for that Node. */
@@ -995,7 +1010,11 @@ export const RULES_LOCK = '.rules-install.lock'
 export const RULES_NOTICES = '.rules-install-notices.json'
 /** install-rules.mjs LOCK_STALE_MS: a lock older than this is broken even when its pid looks alive (a pid can be reused). */
 export const RULES_LOCK_STALE_MS = 120_000
-/** pick_node 18 of install-rules.sh: the lowest Node major the scripts run on; there is no highest. */
+/**
+ * pick_node 18 of install-rules.sh: the lowest Node major the scripts run on; there is no highest. Verified on Node
+ * 18.20.8, 20.5.1, 22 and 26 (tests/plugin-setup-scripts.test.mjs with PLUGIN_SETUP_SCRIPT_NODE, 2026-11-28); an earlier
+ * 18.x is not tested.
+ */
 export const RULES_NODE_MIN = 18
 /** The exit of a script that changes a file: the lock no longer holds this session's token; the file changed after it was read. */
 export const LOCK_LOST = 4
@@ -1027,11 +1046,14 @@ const SCRIPT_LIB = [
 ]
 
 // WHY every script that changes a file checks the lock, and safety is not left to the stale age: a session whose lock
-// was broken as stale (a laptop asleep outlives any age) and taken by another session changes nothing after that. It
-// checks once at its start and again right before the rename or the unlink that changes the file, since a backup and a
-// temp file come between: what is left is the time between that last check and the one call after it. An older copy
-// of the plugin running install-rules.mjs checks no token: it keeps out of a lock that is held, but once it breaks one
-// as stale (pid gone, or older than RULES_LOCK_STALE_MS) its writes are not checked.
+// was broken as stale (a laptop asleep outlives any age) and taken by another session replaces or removes nothing after
+// that. It checks once at its start and again right before the rename or the unlink that changes the file, since a
+// backup and a temp file come between: what is left is the time between that last check and the one call after it.
+// WHY the backup stays before the last check (TRDD-P0F9IGRW change C, item 7): moved after it, the backup would widen
+// that window to two calls. So a session that loses the lock between its first check and its last may leave the backup
+// it made (<name>.bak-<local time>, a copy of the file's own bytes, which is still in place); the temp file is removed.
+// An older copy of the plugin running install-rules.mjs checks no token: it keeps out of a lock that is held, but once
+// it breaks one as stale (pid gone, or older than RULES_LOCK_STALE_MS) its writes are not checked.
 const GUARD = [
   'const [lock, token] = process.argv.slice(1, 3)',
   'const holds = () => { const h = readLock(lock); return h !== null && h.token === token }',
@@ -1213,6 +1235,25 @@ export const filesStopLine = (config: SetupConfig, why: string): string => `${co
 
 /** The line when the lock was taken by another session before the rules: they are left to that session. */
 export const lockLostLine = (config: SetupConfig, lock: string): string => `${config.plugin} setup: the lock ${lock} no longer held the token of this session, so the rules were left to the session that holds it`
+
+/** What a look the shims and rules cannot read past leaves undone: they stop there (lookLine says which path and why). */
+export const FILES_STOPPED = 'the shims and rules stopped there'
+
+/**
+ * A stat answer with { resolve: true } that the host held back: kind other, a link, size 0, mtime 0 and no realPath, as
+ * the types of $.fs.stat describe it ("a look the rules refused or not held is unknown, not missing"). A link that leads
+ * nowhere answers kind other with its own size and mtime (measured 2026-11-28). Not seen on this host: a Read deny rule
+ * of the settings does not reach $.fs.
+ */
+export const isHeldBack = (s: { kind: string; size: number; mtimeMs: number; isLink: boolean; realPath?: string }): boolean =>
+  s.kind === 'other' && s.isLink && s.size === 0 && s.mtimeMs === 0 && s.realPath === undefined
+
+/** The line when the record of refusals cannot be read for a reason other than its absence: every refusal is shown again. */
+export const recordReadLine = (config: SetupConfig, record: string, why: string): string =>
+  `${config.plugin} setup: the record of refusals ${record} could not be read (${why}), so every refusal was shown again and the record was not updated`
+
+/** The detail line when the record of refusals was not written: the same refusals are shown once more next time. */
+export const recordWriteLine = (record: string, why: string): string => `the record of refusals ${record} was not written (${why})`
 
 /** A refusal is shown to the person once per file and bytes (install-rules.mjs): this is its key in the record of those shown. */
 export const refusalKey = (r: { file: string; sha: string }): string => `${r.file}:${r.sha}`

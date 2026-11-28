@@ -79,8 +79,17 @@ type World = {
   changes: number
   /** A change to one of these answers FILE_CHANGED: it was edited after the decision read it. */
   changed: Set<string>
-  /** A look at one of these is refused, as the host refuses a path its rules hold back. */
+  /**
+   * A look at one of these is refused as the OS refuses a path in a folder it may not read (measured on Claude Code
+   * 2.1.332, 2026-11-28): stat, read and list reject with "<path> failed: EACCES", and exists answers false.
+   */
   refuse: Set<string>
+  /** A link that leads nowhere at each of these (measured): stat answers kind other with its own size, exists false, a read ENOENT. */
+  dangling: Set<string>
+  /** A look a hook above holds back: stat answers the unknown shape the types of $.fs.stat describe. */
+  heldBack: Set<string>
+  /** A script of one of these kinds, or one changing one of these files, exits 1, as a script that could not do its job. */
+  failing: Set<string>
   runs: Run[]
   fsWrites: string[]
   logs: string[]
@@ -124,10 +133,12 @@ function children(w: World, dir: string): { name: string; file: boolean; mode: n
 
 const isDir = (w: World, path: string): boolean => path === w.root || w.existing.has(path) || children(w, path).length > 0
 const missing = (path: string): { deny: string } => ({ deny: `${path} failed: ENOENT` })
+const refused = (path: string): { deny: string } => ({ deny: `${path} failed: EACCES` })
 const ran = (exitCode: number, stdout = '', stderr = ''): { value: Record<string, unknown> } => ({ value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } })
 
 /** What the script would do to the maps. */
 function script(w: World, kind: string, args: string[], stdin: string | undefined): { value: Record<string, unknown> } {
+  if (w.failing.has(kind) || ((kind === 'replace' || kind === 'remove') && w.failing.has(args[2] ?? ''))) return ran(1, '', `${kind}: EACCES: permission denied`)
   if (kind === 'take') {
     if (w.holder !== null) return ran(0, JSON.stringify({ token: null, notes: [`another session holds ${args[0]} (pid 555); skipped this session`] }))
     w.holder = TOKEN
@@ -159,6 +170,7 @@ function script(w: World, kind: string, args: string[], stdin: string | undefine
   }
   w.files.set(file, stdin ?? '')
   w.modes.set(file, mode === '' || mode === undefined ? 0o644 : parseInt(mode, 8))
+  w.dangling.delete(file)
   return ran(0, JSON.stringify({ backup }))
 }
 
@@ -191,6 +203,9 @@ function world(on: any): World {
     changes: 0,
     changed: new Set(),
     refuse: new Set(),
+    dangling: new Set(),
+    heldBack: new Set(),
+    failing: new Set(),
     runs: [],
     fsWrites: [],
     logs: [],
@@ -206,22 +221,33 @@ function world(on: any): World {
   })
   on('fs.stat', ($: any, e: any) => {
     const path = String(e.path)
-    if (w.refuse.has(path)) return { deny: 'EACCES: permission denied' }
+    if (w.refuse.has(path)) return refused(path)
+    if (w.heldBack.has(path)) return { value: { kind: 'other', size: 0, mtimeMs: 0, isLink: true } }
+    if (w.dangling.has(path)) return { value: { kind: 'other', size: 150, mtimeMs: 1795880097116, isLink: true } }
+    // realPath only when asked, as the host answers it.
+    const real = e.resolve === true ? { realPath: path } : {}
     const text = textOf(w, path)
-    if (text !== undefined) return { value: { kind: 'file', size: text.length, mtimeMs: 0, isLink: false, realPath: path } }
-    if (isDir(w, path)) return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, realPath: path } }
+    if (text !== undefined) return { value: { kind: 'file', size: text.length, mtimeMs: 0, isLink: false, ...real } }
+    if (isDir(w, path)) return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, ...real } }
     return missing(path)
   })
-  on('fs.exists', ($: any, e: any) => ({ value: textOf(w, String(e.path)) !== undefined || isDir(w, String(e.path)) }))
+  on('fs.exists', ($: any, e: any) => {
+    const path = String(e.path)
+    // WHY false for a refused path: the host answered so (measured 2026-11-28), which is why rules-io.ts uses stat.
+    if (w.refuse.has(path) || w.dangling.has(path)) return { value: false }
+    return { value: textOf(w, path) !== undefined || isDir(w, path) }
+  })
   on('fs.read', ($: any, e: any) => {
     const path = String(e.path)
     if (w.root === '' && path.endsWith('/setup.config.json')) w.root = path.slice(0, -'/setup.config.json'.length)
-    const text = textOf(w, path)
+    if (w.refuse.has(path)) return refused(path)
+    const text = w.dangling.has(path) ? undefined : textOf(w, path)
     if (text === undefined) return missing(path)
     return e.as === 'bytes' ? { value: { base64: btoa(text) } } : { value: text }
   })
   on('fs.list', ($: any, e: any) => {
     const path = String(e.path)
+    if (w.refuse.has(path)) return refused(path)
     return isDir(w, path) ? { value: children(w, path).map((c) => ({ name: c.name, kind: c.file ? 'file' : 'dir', size: 0, mtimeMs: 0, isLink: false })) } : missing(path)
   })
   on('fs.write', ($: any, e: any) => {
@@ -440,6 +466,12 @@ test('a file edited after the decision read it is left, and decided again at the
   expect(w.files.has(RULE)).toBe(false)
   expect(w.logs).toContain(`detail: left ${RULE}: ${RULE} changed after it was read; left as it is`)
   expect(w.logs).toContain('rules: updated')
+  // The next session start decides it again; not changed meanwhile this time, it is written.
+  w.changed.delete(RULE)
+  w.runs = []
+  await fire($)
+  expect(w.runs.filter((r) => r.kind === 'replace')).toEqual([run('replace', [LOCK, TOKEN, RULE, '', '-', '0'], RULE_COPY)])
+  expect(w.files.get(RULE)).toBe(RULE_COPY)
 })
 
 test('a reference that cannot be rendered stops the rules after it, and both are said', async ($, on) => {
@@ -514,7 +546,273 @@ test('a reference the host refuses to look at is an error, so the rules after it
   expect(w.runs.filter((r) => r.kind === 'replace').map((r) => r.args[2])).toEqual([`${BIN}/prrdgrep`, `${BIN}/trddgrep`])
   expect(w.logs.slice(2, 5)).toEqual([
     'rules: failed',
-    `${PLUGIN} setup: error on ${REF}: ${PLUGIN}: $.fs.stat: EACCES: permission denied`,
+    `${PLUGIN} setup: error on ${REF}: ${eacces('stat', REF)}`,
     `${PLUGIN} setup: a file of an earlier group failed to install, so the groups after it were not installed or updated this session`,
   ])
+})
+
+// Change C (TRDD-P0F9IGRW): a look the host refuses never counts as gone (ruling 1), a rule folder that cannot be listed
+// is an error (ruling 2), the record of refusals is never silent (item 3), and a link that leads nowhere at a rule
+// destination stays a link (item 4); then the rows the review of B named.
+
+/** The deny text of a look the kit refused, as $.fs.<call> rejects it. */
+function eacces(call: string, path: string): string {
+  return `${PLUGIN}: $.fs.${call}: ${path} failed: EACCES`
+}
+/** The line of a look that stops the shims and rules. */
+const stopLine = (path: string, why: string): string => `${PLUGIN} setup: ${path} could not be checked (${why}), so the shims and rules stopped there`
+const LOST = `the lock ${LOCK} no longer holds the token of this session`
+const REFUSED = `refused ${RULE}: same-named file without a ${PLUGIN} marker, left untouched`
+
+test('a shim whose baked root the host refuses to look at, or holds back, is kept, and the shims and rules stop there with one line', async ($, on) => {
+  const w = world(on)
+  await install($, w)
+  const newer = `#!/usr/bin/env bash\n# ${PLUGIN}:data-bin-shim version=9.9.9\n# baked-root="/new/cache/9.9.9"\n`
+  w.files.set(`${BIN}/newtool`, newer)
+  w.refuse.add('/new/cache/9.9.9')
+  await fire($)
+  const line = stopLine('/new/cache/9.9.9', eacces('stat', '/new/cache/9.9.9'))
+  expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'free'])
+  expect(w.files.get(`${BIN}/newtool`)).toBe(newer)
+  expect(w.logs).toEqual(['shims: failed', line, 'rules: failed', `detail: ${line}`])
+  expect(w.holder).toBe(null)
+  w.refuse.clear()
+  w.heldBack.add('/new/cache/9.9.9')
+  w.runs = []
+  w.logs = []
+  await fire($)
+  const held = stopLine('/new/cache/9.9.9', 'the host held the look back')
+  expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'free'])
+  expect(w.files.get(`${BIN}/newtool`)).toBe(newer)
+  expect(w.logs).toEqual(['shims: failed', held, 'rules: failed', `detail: ${held}`])
+})
+
+test('a shim of this version whose baked root is a link that leads nowhere is rewritten, as install-rules.mjs read that root as gone', async ($, on) => {
+  const w = world(on)
+  await install($, w)
+  const old = shim('/gone/root', 'trddgrep')
+  w.files.set(`${BIN}/trddgrep`, old)
+  w.dangling.add('/gone/root')
+  await fire($)
+  const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(old)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+  expect(w.runs.filter((r) => r.kind === 'replace')).toEqual([run('replace', [LOCK, TOKEN, `${BIN}/trddgrep`, '755', sha, '0'], shim(w.root, 'trddgrep'))])
+  expect(w.logs.slice(0, 2)).toEqual(['shims: updated', `detail: tool shims in ${BIN}: written trddgrep`])
+})
+
+test('a DATA dir a shared copy names that the host refuses to look at stops the rules there, and the copy is left', async ($, on) => {
+  const w = world(on)
+  await install($, w)
+  w.files.set(RULE, OTHER)
+  w.refuse.add(OTHER_DATA)
+  await fire($)
+  const line = stopLine(OTHER_DATA, eacces('stat', OTHER_DATA))
+  expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'free'])
+  expect(w.files.get(RULE)).toBe(OTHER)
+  expect(w.logs).toEqual(['shims: none', 'rules: failed', line, 'detail: 1 file(s) already current'])
+})
+
+test('a look at DATA refused, or one at the home folder held back, stops both before the lock, and no command runs', async ($, on) => {
+  const w = world(on)
+  w.refuse.add(DATA)
+  await fire($)
+  const line = stopLine(DATA, eacces('stat', DATA))
+  expect(w.logs).toEqual(['shims: failed', line, 'rules: failed', `detail: ${line}`])
+  expect(w.runs).toEqual([])
+  w.refuse.clear()
+  w.heldBack.add(HOME)
+  w.logs = []
+  await fire($)
+  const held = stopLine(HOME, 'the host held the look back')
+  expect(w.logs).toEqual(['shims: failed', held, 'rules: failed', `detail: ${held}`])
+  expect(w.runs).toEqual([])
+})
+
+test('a rule folder the host refuses to list is an error that stops the groups after it; a missing folder is no files', async ($, on) => {
+  const w = world(on)
+  await install($, w)
+  const refs = `${w.root}/rules/references`
+  w.refuse.add(refs)
+  w.files.delete(RULE)
+  await fire($)
+  const stopped = 'a file of an earlier group failed to install, so the groups after it were not installed or updated this session'
+  expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'free'])
+  expect(w.logs).toEqual([
+    'shims: none',
+    'rules: failed',
+    `${PLUGIN} setup: error on ${refs}: ${eacces('list', refs)}`,
+    `${PLUGIN} setup: ${stopped}`,
+    `detail: error on ${refs}: ${eacces('list', refs)}`,
+    `detail: ${stopped}`,
+    'detail: 0 file(s) already current',
+  ])
+  w.refuse.clear()
+  w.rootFiles.delete('rules/references/kanban-full.md')
+  w.runs = []
+  w.logs = []
+  await fire($)
+  expect(w.runs.filter((r) => r.kind === 'replace')).toEqual([run('replace', [LOCK, TOKEN, RULE, '', '-', '0'], RULE_COPY)])
+  expect(w.logs.slice(0, 2)).toEqual(['shims: none', 'rules: updated'])
+})
+
+test('a record of refusals the host refuses to read: every refusal is shown, the record is not written, and a line says why', async ($, on) => {
+  const w = world(on)
+  w.files.set(RULE, 'mine\n')
+  w.refuse.add(NOTICES)
+  await fire($)
+  const record = `${PLUGIN} setup: the record of refusals ${NOTICES} could not be read (${eacces('read', NOTICES)}), so every refusal was shown again and the record was not updated`
+  expect(w.runs.filter((r) => r.args[2] === NOTICES)).toEqual([])
+  expect(w.logs).toEqual([
+    'shims: updated',
+    `detail: tool shims in ${BIN}: written prrdgrep, trddgrep`,
+    'rules: failed',
+    `${PLUGIN} setup: installed or updated: kanban-full.md`,
+    `${PLUGIN} setup: ${REFUSED}`,
+    record,
+    'detail: installed or updated: kanban-full.md',
+    `detail: ${REFUSED}`,
+    'detail: 0 file(s) already current',
+  ])
+  w.logs = []
+  await fire($)
+  expect(w.logs).toEqual(['shims: none', 'rules: failed', `${PLUGIN} setup: ${REFUSED}`, record, `detail: ${REFUSED}`, 'detail: 1 file(s) already current'])
+})
+
+test('a record of refusals that cannot be written is said in the detail, and the refusal is shown again next time', async ($, on) => {
+  const w = world(on)
+  w.files.set(RULE, 'mine\n')
+  w.failing.add(NOTICES)
+  await fire($)
+  const notWritten = `detail: the record of refusals ${NOTICES} was not written (replace: EACCES: permission denied)`
+  expect(w.logs.slice(2)).toEqual([
+    'rules: updated',
+    `${PLUGIN} setup: installed or updated: kanban-full.md`,
+    `${PLUGIN} setup: ${REFUSED}`,
+    'detail: installed or updated: kanban-full.md',
+    `detail: ${REFUSED}`,
+    'detail: 0 file(s) already current',
+    notWritten,
+  ])
+  w.logs = []
+  await fire($)
+  expect(w.logs).toEqual(['shims: none', 'rules: none', `${PLUGIN} setup: ${REFUSED}`, `detail: ${REFUSED}`, 'detail: 1 file(s) already current', notWritten])
+})
+
+test('the record of refusals is rewritten empty once the refused file is gone', async ($, on) => {
+  const w = world(on)
+  w.files.set(RULE, 'mine\n')
+  await fire($)
+  w.files.delete(RULE)
+  w.runs = []
+  await fire($)
+  expect(w.runs.filter((r) => r.kind === 'replace')).toEqual([run('replace', [LOCK, TOKEN, RULE, '', '-', '0'], RULE_COPY), run('replace', [LOCK, TOKEN, NOTICES, '', '*', '0'], '{"refusals":[]}\n')])
+})
+
+test('a link that leads nowhere where a rule goes is an error, and it is not written through or replaced', async ($, on) => {
+  const w = world(on)
+  w.dangling.add(RULE)
+  await fire($)
+  expect(w.runs.filter((r) => r.kind === 'replace').map((r) => r.args[2])).toEqual([`${BIN}/prrdgrep`, `${BIN}/trddgrep`, REF])
+  expect(w.files.has(RULE)).toBe(false)
+  expect(w.logs).toContain(`${PLUGIN} setup: error on ${RULE}: not a regular file`)
+})
+
+test('a lock lost during the rules: the rules after it are not looked at, and the record of refusals is not written', async ($, on) => {
+  const w = world(on)
+  // Three rules: kanban.md is refused (no change), mm.md is the fourth change and loses the lock, zz.md comes after.
+  w.rootFiles.set('rules/mm.md', 'Second rule.\n')
+  w.rootFiles.set('rules/zz.md', 'Third rule.\n')
+  w.files.set(RULE, 'mine\n')
+  w.loseAt = 4
+  await fire($)
+  const mm = `${HOME}/.claude/rules/mm.md`
+  expect(w.runs.filter((r) => r.kind === 'replace').map((r) => r.args[2])).toEqual([`${BIN}/prrdgrep`, `${BIN}/trddgrep`, REF, mm])
+  expect(kinds(w).at(-1)).toBe('free')
+  expect(w.files.has(NOTICES)).toBe(false)
+  expect(w.logs.slice(2)).toEqual([
+    'rules: failed',
+    `${PLUGIN} setup: installed or updated: kanban-full.md`,
+    `${PLUGIN} setup: ${REFUSED}`,
+    `${PLUGIN} setup: error on ${mm}: ${LOST}`,
+    'detail: installed or updated: kanban-full.md',
+    `detail: ${REFUSED}`,
+    `detail: error on ${mm}: ${LOST}`,
+    'detail: 0 file(s) already current',
+    `detail: lock: ${LOCK} holds another session token at release; left in place`,
+  ])
+})
+
+test('a lock lost at the removal of a stale shim: the shim stays, and the rules are left', async ($, on) => {
+  const w = world(on)
+  await install($, w)
+  w.files.set(`${BIN}/oldtool`, OLD_SHIM)
+  w.loseAt = w.changes + 1
+  await fire($)
+  expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'remove', 'free'])
+  expect(w.files.get(`${BIN}/oldtool`)).toBe(OLD_SHIM)
+  expect(w.logs).toEqual([
+    'shims: failed',
+    `${PLUGIN} setup: error on shim ${BIN}/oldtool: ${LOST}`,
+    `detail: tool shims in ${BIN}: error oldtool (${LOST})`,
+    'rules: failed',
+    `${PLUGIN} setup: the lock ${LOCK} no longer held the token of this session, so the rules were left to the session that holds it`,
+    `detail: lock: ${LOCK} holds another session token at release; left in place`,
+  ])
+})
+
+test('a shim edited after the decision read it is left, and the change is said in the detail', async ($, on) => {
+  const w = world(on)
+  await install($, w)
+  w.modes.set(`${BIN}/trddgrep`, 0o644)
+  w.changed.add(`${BIN}/trddgrep`)
+  await fire($)
+  expect(w.logs).toEqual([
+    'shims: none',
+    `detail: tool shims in ${BIN}: left trddgrep (${BIN}/trddgrep changed after it was read; left as it is)`,
+    'rules: none',
+    'detail: 2 file(s) already current',
+  ])
+  expect(w.modes.get(`${BIN}/trddgrep`)).toBe(0o644)
+})
+
+test('a file under a tool name with no shim marker is left as the person wrote it', async ($, on) => {
+  const w = world(on)
+  w.files.set(`${BIN}/trddgrep`, 'my own trddgrep\n')
+  w.modes.set(`${BIN}/trddgrep`, 0o755)
+  await fire($)
+  expect(w.runs.filter((r) => r.kind === 'replace').map((r) => r.args[2])).toEqual([`${BIN}/prrdgrep`, REF, RULE])
+  expect(w.files.get(`${BIN}/trddgrep`)).toBe('my own trddgrep\n')
+  expect(w.logs.slice(0, 2)).toEqual(['shims: updated', `detail: tool shims in ${BIN}: written prrdgrep, left trddgrep (no shim marker)`])
+})
+
+test('stops before the lock: a plugin.json that cannot be read, no home folder, a lock that cannot be taken', async ($, on) => {
+  const w = world(on)
+  w.rootFiles.delete('.claude-plugin/plugin.json')
+  await fire($)
+  const manifest = `${w.root}/.claude-plugin/plugin.json`
+  const said = (line: string): string[] => ['shims: failed', line, 'rules: failed', `detail: ${line}`]
+  const tail = ', so no rule, reference or tool shim was installed or updated'
+  expect(w.logs).toEqual(said(`${PLUGIN} setup: ${manifest} could not be read (${PLUGIN}: $.fs.read: ${manifest} failed: ENOENT)${tail}`))
+  expect(w.runs).toEqual([])
+  w.rootFiles.set('.claude-plugin/plugin.json', JSON.stringify({ name: PLUGIN, version: '0.1.0' }))
+  delete w.env.HOME
+  w.logs = []
+  await fire($)
+  expect(w.logs).toEqual(said(`${PLUGIN} setup: the home folder is not known (HOME and USERPROFILE are unset)${tail}`))
+  expect(w.runs).toEqual([])
+  w.env.HOME = HOME
+  w.failing.add('take')
+  w.logs = []
+  await fire($)
+  expect(w.logs).toEqual(said(`${PLUGIN} setup: the lock ${LOCK} could not be taken (take: EACCES: permission denied)${tail}`))
+  expect(kinds(w)).toEqual(['probe', 'take'])
+})
+
+test('a lock that cannot be freed is said in the detail of the last function, and the changes stand', async ($, on) => {
+  const w = world(on)
+  w.failing.add('free')
+  await fire($)
+  expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'replace', 'replace', 'replace', 'replace', 'free'])
+  expect(w.logs.at(-1)).toBe(`detail: lock: could not free ${LOCK} (free: EACCES: permission denied)`)
+  expect(w.logs).toContain('rules: updated')
+  expect(w.files.get(RULE)).toBe(RULE_COPY)
 })
