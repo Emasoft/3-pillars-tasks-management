@@ -1,0 +1,79 @@
+---
+trdd-id: P0F9IGRW
+title: Ship src and the prebuilt tools in bin with a setup mod that builds only what is missing
+column: dev
+status: tasked
+created: 2026-11-28T05:14:07+0100
+updated: 2026-11-28T05:57:09+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: infra
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-11-28T05:14:07+0100
+---
+
+# Ship src and the prebuilt tools in bin with a setup mod that builds only what is missing
+
+## Task
+
+The plugin repo tracks dist/*.mjs, four esbuild bundles regenerated from src/. The marketplace installs the repo as it is, so the bundles ship beside their own source. The USER ruled that only unique content ships: src/ stays. Superseded the same day by the later rulings below and Plan v2: prebuilt binaries for every platform ship tracked in bin/ (here bin/lib/<tool>.mjs), the build runs only when one is missing, and the reinstallable libraries never ship.
+
+## USER ruling (verbatim, 2026-11-28)
+
+"you must include the source code in src, but not any build artifact or library that can be reinstalled by the builder at runtime. only what is unique must be included, anything that can be regenerated must not be included and regenerated at runtime when needed. this is a universal rule for plugins. otherwise you will end shipping 20 GB of libs and targets intermediates for a 100Kb plugin.."
+
+"the spelling is _localscope.md of course"
+"remember: what is compiled from the src folder must end as a executable binary in the bin folder. Skills will look for binaries and tools in there."
+Asked whether bin/ means an executable script with its bundle or a single-file binary, the USER answered (verbatim): "Either is fine".
+"just ask the mods-expert-developer-agent to create a mod that will compile and setup everything (rules files copied in the .claude/rules/ folder, binaries downloaded into bin, .mjs into scripts, etc., libs in the CLAUDE_PLUGIN_DATA folder, etc.). But, and this is the most important point, if the binary is already provided for the current platform inside the bin folder of the plugin, YOU MUST NOT MAKE THE BUILD PROCEDURE RUN! No need to waste the user time compiling things that are already compiled and provided ready to use as binaries in the bin folder! Why wasting gigabytes of disk space to compile a rust binary when it is already included compiled in the plugin? of course each plugin must be multiplatform, so all binaries must be included for all platforms. But they should be already be there. The mod should only install extra dependencies not included in the tool binary. In no case the mod should waste time downloading libs or compiling things when the binaries are already present in the plugin. But if the user changes the source in src, or wants to recompile the binaries, the mod should allow that. Just add to each plugin a skill to rebuild the binaries for the current platform. Everything must be configured with a nice python script so the compiling will go well on every platform. Also a yaml should be provided in the .github folder to ensure the ci will also be able to build and test those bins on github. but the cov plugin agent should already have done that, since it is part of the canonical cpv publish pipelane. just check if everything is ok. if in doubt, send with sendmessage a message to the cpv plugin claude instance and ask."
+Asked where the prebuilt .mjs bundles ship, the USER chose (verbatim): "bin/lib/<tool>.mjs (Recommended)".
+
+## Plan (superseded 2026-11-28 by Plan v2 below)
+
+1. Prototype the run-time build on a git archive export laid out as an installed plugin (plugins/cache/<mkt>/<plugin>/<ver>/) with an empty data dir: no node_modules above src/.
+2. Move esbuild, gray-matter and js-yaml to dependencies; ensure-deps.sh installs them into the plugin data dir and builds the tools into bin/ after npm ci, under its lock, stamped by plugin version and src/.
+3. The build writes each tool into bin/ as an executable; the USER left the form to the trial (executable script with its bundle, or a single-file binary). The tracked bash launchers move to src/bin/ as source, and bin/ holds only build output. Agent default, not a USER choice: a tool whose build is missing prints one stderr line and exits 2.
+4. git rm --cached dist/* bin/*, ignore dist/ and bin/; retire check-dist.mjs and the dist rebuild in publish.py do_bump; check kanbangrep-oracle.mjs.
+5. Sweep README, rules/, skills/ and tests for text saying dist/ ships.
+
+## Acceptance (superseded 2026-11-28 by Acceptance v2 below)
+
+- (superseded) On the export: ensure-deps.sh, then bin/trddgrep --version and a board query, succeed.
+- (superseded) On the export with npm off PATH: the tool fails with one clear line and exit 2 (agent default; the USER may veto).
+- (superseded) CPV strict on the export: RC-BUILD-OUTPUT-SHIPS-SOURCE is gone and no new finding appears.
+- (superseded) No tracked file under dist/; the full suite passes once on the final commit.
+- (superseded) On a fresh install: a skill calls trddgrep by bare name before the first SessionStart build and after it; both exit codes are recorded.
+
+## Approval log
+
+- 2026-11-28T05:14:07+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Plan v2
+
+1. The prebuilt bundles move from dist/ to bin/lib/<tool>.mjs and stay tracked: they are the shipped binaries, and one copy serves every platform (USER choice). The bin/<tool> launchers stay tracked and exec bin/lib/<tool>.mjs. dist/ goes; every reference is swept (scripts, npm scripts, tests, publish.py, kanbangrep-oracle.mjs, ci.yml, docs).
+2. One cross-platform python build script builds bin/lib/*.mjs for the current platform. It uses the method the trial measured: esbuild loaded by createRequire rooted at the deps dir, plus esbuild nodePaths. Build-only libraries are installed into CLAUDE_PLUGIN_DATA only when a build runs.
+3. A generic setup mod, written by the mods-expert-developer agent, replaces the SessionStart scripts ensure-deps.sh and install-rules.sh. It reads a small declarative config: tools, the bin/ path per platform, the extra deps for CLAUDE_PLUGIN_DATA, and the rules files to copy. When bin/ holds the current platform binary it NEVER builds and never downloads build libraries. It only installs the extra deps the binary lacks (here better-sqlite3, on an ABI or lockfile change) and copies the rules. It builds only when a declared binary is missing. It runs no plugin code beyond the declared setup.
+4. A skill rebuilds the binaries for the current platform through the python build script, for a user who changed src/ or wants to recompile.
+5. CI builds the bundles with the python script on ubuntu, macOS and Windows, fails when the tracked bin/lib differs from the build, and runs the tests. It follows the CPV binary-release profile and bumps the pinned CPV ref.
+6. Coordination: the CPV session will fold the setup mod into the canonical pipeline (owner request relayed 2026-11-28). It gets the mod file list and config schema once the mod works here. CPV reports that RC-BUILD-OUTPUT-SHIPS-SOURCE conflicts with shipping src/ beside bin/, and is raising that with the owner. Moving the bundle to bin/lib is not a fix for that finding.
+7. For this plugin the USER choice of bin/lib/<tool>.mjs replaces the ".mjs into scripts" wording of the same message (2026-11-28).
+8. Open: the bash launchers in bin/ do not run on plain Windows (no Git Bash or WSL). The Windows launcher form is asked of the CPV session; until it is settled, Windows support is unverified.
+9. Open: the USER wrote "rules files copied in the .claude/rules/ folder"; install-rules.mjs today copies rules/*.md to <config dir>/rules/ (CLAUDE_CONFIG_DIR, else ~/.claude/rules). Agent default: keep that destination; the USER may say a project .claude/rules/ was meant.
+
+## Acceptance v2
+
+- [ ] bin/lib holds the four tracked bundles; no tracked file under dist/; no reference to dist/ remains outside design/ history.
+- [ ] On a git archive export laid out as an installed plugin, with the bundles present: session start runs no build, and no esbuild lands in CLAUDE_PLUGIN_DATA. Only better-sqlite3 is installed, and trddgrep --version plus a board query succeed by bare name.
+- [ ] On the same export with one bundle removed: the setup mod builds it, and the query then succeeds.
+- [ ] The rebuild skill rebuilds after a src/ change on this platform, and the CI freshness check passes on the result.
+- [ ] CI builds and checks the bundles on ubuntu, macOS and Windows.
+- [ ] CPV strict shows no MAJOR finding, or the owner has ruled on RC-BUILD-OUTPUT-SHIPS-SOURCE.
+- [ ] The full suite passes once on the final commit.
+- [ ] On Windows: each tool runs by bare name through the launcher form agreed with CPV.
