@@ -199,7 +199,8 @@ def installed_data_dir(root: Path) -> Optional[Path]:
 
     An installed plugin lives at <config>/plugins/cache/<marketplace>/<plugin>/<version>, and its data dir is
     <config>/plugins/data/<id>, id being "<plugin>@<marketplace>" with every byte outside [A-Za-z0-9_-] replaced by "-".
-    This is the derivation of the bin/ launchers (bin/trddgrep); keep the two in step.
+    This is the derivation of the bin/ launchers, written down in bin/trddgrep; the node entries bin/<tool>.mjs apply it too,
+    and tests/launcher-entry.test.mjs checks that the three agree.
 
     WHY the LAST /plugins/cache/ segment: a CLAUDE_CONFIG_DIR may itself sit under a path that holds /plugins/cache/, and
     the cache layout is always the tail of the path."""
