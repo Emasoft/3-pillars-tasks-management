@@ -42,6 +42,22 @@ const noEvalEngines = {
   },
 }
 
+// The replacements of js-yaml 3.15.2's three !!js types (TRDD-P0F9IGRW), resolved under the build root like grayMatterEngines.
+// Why they exist: lib/js-yaml/type/js/function.js compiles source text with `new Function` (two calls), which CPV 5.30.0
+// flags CRITICAL (RC-125/RC-126) in a shipped binary, and default_full.js pulls it in with the regexp and undefined types.
+// src/lib/gray-matter-nocache.ts parses only with safeLoad and FAILSAFE_SCHEMA, so none of the three is reachable; the stubs
+// keep the tags registered but refuse every value.
+const noJsYamlJsTypes = {
+  name: 'js-yaml-no-js-types',
+  setup(build) {
+    // default_full.js requires '../type/js/undefined', '../type/js/regexp' and '../type/js/function'.
+    build.onResolve({ filter: /^\.\.\/type\/js\/(function|regexp|undefined)(\.js)?$/ }, (args) =>
+      args.importer.split('\\').join('/').includes('/node_modules/js-yaml/')
+        ? { path: join(buildRoot, 'scripts', `js-yaml-js-${args.path.match(/(function|regexp|undefined)/)[1]}.cjs`) }
+        : undefined)
+  },
+}
+
 export const tools = ['trddgrep', 'prrdgrep', 'specgrep']
 // Where the bundles live (TRDD-P0F9IGRW): bin/lib/<tool>.mjs, tracked and shipped as the plugin's prebuilt tools, exec'd by the
 // bin/<tool> launchers. A subfolder, not bin/ itself: the plugin-setup mod writes a <DATA>/bin shim for every executable
@@ -73,7 +89,7 @@ export function buildOptions({ version, outdir = bundleDir, write = true } = {})
     platform: 'node',
     target: 'node22',
     external: ['better-sqlite3'],
-    plugins: [noEvalEngines],
+    plugins: [noEvalEngines, noJsYamlJsTypes],
     define: { __PLUGIN_VERSION__: JSON.stringify(version) },
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
     logLevel: 'warning',

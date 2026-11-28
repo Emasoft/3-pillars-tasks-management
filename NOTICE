@@ -10,7 +10,7 @@ This product includes third-party software, listed below with its license.
 ================================================================================
 
 These 7 packages are compiled into the four bundles by scripts/build.mjs
-(esbuild; the list is the set of node_modules inputs of the build metafile). All are MIT licensed. The bundles also carry scripts/gray-matter-engines.cjs, this plugin's modified copy of gray-matter 4.0.3 lib/engines.js (MIT, Copyright Jon Schlinkert, license text below), with the javascript engine replaced by one that refuses.
+(esbuild; the list is the set of node_modules inputs of the build metafile). All are MIT licensed. The bundles also carry scripts/gray-matter-engines.cjs, this plugin's modified copy of gray-matter 4.0.3 lib/engines.js (MIT, Copyright Jon Schlinkert, license text below), with the javascript engine replaced by one that refuses. The bundles replace js-yaml 3.15.2's three !!js types (function, regexp, undefined) with this plugin's stubs (scripts/js-yaml-js-*.cjs) that refuse them; the stubs are not copies of js-yaml code.
 
   extend-shallow 2.0.1 (MIT)
   gray-matter 4.0.3 (MIT)

@@ -14,4 +14,5 @@ src/** text eol=lf
 tsconfig.json text eol=lf
 scripts/build.mjs text eol=lf
 scripts/build-options.mjs text eol=lf
+scripts/js-yaml-js-*.cjs text eol=lf
 scripts/build-deps/** text eol=lf
