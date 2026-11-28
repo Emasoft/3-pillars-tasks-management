@@ -63,7 +63,7 @@ describe('allowedModesOf', () => {
 describe('setModeRequestOf', () => {
   test('bypassPermissions is refused under the default config', () => {
     expect(setModeRequestOf({ mode: 'bypassPermissions', reason: 'go fast' }, allowedModesOf(MANIFEST_DEFAULT))).toEqual({
-      refuse: 'set_mode is refused: bypassPermissions is not in the allowed modes (default, acceptEdits, plan, auto, dontAsk); the person sets them in /config',
+      refuse: "set_mode is refused: bypassPermissions is not in the allowed modes (default, acceptEdits, plan, auto, dontAsk); the person sets them in this plugin's configuration dialog, shown when the plugin is enabled or opened with /plugin configure",
     })
   })
   test('bypassPermissions is accepted once the config lists it', () => {

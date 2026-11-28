@@ -106,7 +106,7 @@ export async function startPermissionMode($: EngineInterface): Promise<void> {
     knownHome = undefined
     logEvent($, MOD, `${MOD}: the home folder could not be read, so a reason is masked without it: ${messageOf(error)}`)
   }
-  if ('error' in allowed) logEvent($, MOD, `${MOD}: ${allowed.error}; set_mode refuses every request until it is fixed in /config`)
+  if ('error' in allowed) logEvent($, MOD, `${MOD}: ${allowed.error}; set_mode refuses every request until the person sets allowedModes in this plugin's configuration dialog, shown when the plugin is enabled or opened with /plugin configure`)
   // A tool turned on joins the list only at a session start (prompt cache, nextSession): off, it is not offered at all.
   if (!(await isOn($, SET_MODE_SWITCH))) return
   // Literal name here and in the matcher below, so claude plugin validate can pair the tool with its hook.

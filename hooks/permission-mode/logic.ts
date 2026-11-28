@@ -63,8 +63,12 @@ export const TOOL_SCHEMA = {
 export const isMode = (value: unknown): value is Mode => typeof value === 'string' && (MODES as readonly string[]).includes(value)
 
 /**
- * The modes the agent may enter, from the plugin option `allowedModes`: the manifest's userConfig, set by the person in
- * /config, never by the agent. Its default lives in .claude-plugin/plugin.json and nowhere else: every mode but
+ * The modes the agent may enter, from the plugin option `allowedModes`: the manifest's userConfig, set by the person,
+ * never by the agent. It is a `multiple` list, and such options get no row in the /config panel (plugins manifest
+ * reference, "User configuration options", TRDD-DYOAZASO). The person sets it in the configuration dialog Claude Code
+ * opens when the plugin is enabled, or later with `/plugin configure <plugin>@<marketplace>` or
+ * `claude plugin configure <plugin>@<marketplace>`; the value is saved under pluginConfigs in the user settings.json.
+ * Its default lives in .claude-plugin/plugin.json and nowhere else: every mode but
  * bypassPermissions (main agent's security default, 2026-11-19, pending a USER decision). The reason: set_mode is
  * reachable by any text that steers the model, a prompt injection included, and the nonce proves only that the request
  * came through the model. bypassPermissions works once the person lists it.
@@ -92,7 +96,7 @@ export function setModeRequestOf(input: Record<string, unknown>, allowed: { mode
   const reason = typeof input.reason === 'string' ? input.reason.trim() : ''
   if (reason === '') return { refuse: 'set_mode needs a reason: say in one sentence why the switch is needed' }
   if (!allowed.modes.includes(mode)) {
-    return { refuse: `set_mode is refused: ${mode} is not in the allowed modes (${allowed.modes.join(', ') || 'none'}); the person sets them in /config` }
+    return { refuse: `set_mode is refused: ${mode} is not in the allowed modes (${allowed.modes.join(', ') || 'none'}); the person sets them in this plugin's configuration dialog, shown when the plugin is enabled or opened with /plugin configure` }
   }
   return { mode, reason }
 }
