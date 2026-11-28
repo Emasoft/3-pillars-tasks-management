@@ -1,8 +1,9 @@
 // TRDD-P0F9IGRW increment 5c: the Node scripts of the shims and rules functions (hooks/plugin-setup/logic.ts, from
-// RULES_LOCK on), run for real with this Node on folders of their own under the system temp folder. WHY here and not in
-// the kit: the kit answers every $.process.run with a stub, so no kit test runs a script. These tests run each script as
-// the mod runs it (node -e <script> <args>, the content on stdin), race several at once for one lock, and check that the
-// lock keeps out the lock of scripts/install-rules.mjs, which an older copy of the plugin still runs on the same DATA.
+// RULES_LOCK on), and since TRDD-F4POR8CA the install lock and the step runner of deps, run for real with this Node on
+// folders of their own under the system temp folder. WHY here and not in the kit: the kit answers every $.process.run
+// with a stub, so no kit test runs a script. These tests run each script as the mod runs it (node -e <script> <args>,
+// the content on stdin), race several at once for one lock, and check that the lock keeps out the lock of
+// scripts/install-rules.mjs, which an older copy of the plugin still runs on the same DATA.
 // The logic file is imported as TypeScript (Node 22.18 or later strips the types); the scripts run on the Node that
 // PLUGIN_SETUP_SCRIPT_NODE names, else on the one running the tests. Modes and links need POSIX.
 import { test as nodeTest } from "node:test"
@@ -110,12 +111,24 @@ test("a lock whose pid is not running is broken at once and taken", (t) => {
   assert.deepEqual(fs.readdirSync(path.dirname(lock)), [L.RULES_LOCK])
 })
 
+// One note of a stale lock broken: "broke a stale <lock> (<who>, <n> s old)". WHY n is a range and not one number: the
+// take rounds the age to whole seconds when it runs, so a take that starts more than half a second after the test set
+// the age reads one second more (seen 2026-11-28 on a loaded Mac, three of these tests at once). The slack is 5 s: the
+// slowest of those tests took 2.2 s, and an age off by more than that is a fault of the take, not of the load.
+function assertStaleNote(notes, lock, who, setSec) {
+  assert.equal(notes.length, 1, notes.join("\n"))
+  const m = /^broke a stale (.*) \((.*), (\d+) s old\)$/.exec(notes[0])
+  assert.ok(m, notes[0])
+  assert.deepEqual([m[1], m[2]], [lock, who])
+  assert.ok(Number(m[3]) >= setSec && Number(m[3]) <= setSec + 5, notes[0])
+}
+
 test("a lock older than 120 s is broken even when its pid runs (a pid can be reused)", (t) => {
   const lock = path.join(scratch(t), L.RULES_LOCK)
   fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, startedAt: Date.now() - 121_000, token: "c".repeat(32) }))
   const got = take(lock)
   assert.match(got.out.token, /^[0-9a-f]{32}$/)
-  assert.deepEqual(got.out.notes, [`broke a stale ${lock} (pid ${process.pid}, 121 s old)`])
+  assertStaleNote(got.out.notes, lock, `pid ${process.pid}`, 121)
 })
 
 test("the mkdir lock of install-rules.mjs 0.1.0, a folder, is judged by its mtime and broken when stale", (t) => {
@@ -125,8 +138,7 @@ test("the mkdir lock of install-rules.mjs 0.1.0, a folder, is judged by its mtim
   fs.utimesSync(lock, old, old)
   const got = take(lock)
   assert.match(got.out.token, /^[0-9a-f]{32}$/)
-  assert.equal(got.out.notes.length, 1)
-  assert.match(got.out.notes[0], /^broke a stale .* \(pid unknown, 300 s old\)$/)
+  assertStaleNote(got.out.notes, lock, "pid unknown", 300)
   assert.ok(fs.statSync(lock).isFile())
 })
 
@@ -376,4 +388,231 @@ test("a lock taken by another session after the backup, before the rename: the f
   assert.match(bak[0], /^rule\.md\.bak-\d{8}_\d{6}[+-]\d{4}$/)
   assert.equal(fs.readFileSync(path.join(dir, bak[0]), "utf8"), "edited")
   assert.deepEqual(names, [L.RULES_LOCK, "rule.md", bak[0], "swap.cjs"].sort())
+})
+
+// TRDD-F4POR8CA: the install lock of deps (DEPS_LOCK_TAKE, DEPS_LOCK_FREE) and the step runner (DEPS_STEP_RUN), run for
+// real as runDeps runs them. The lock is the empty folder the retired scripts/ensure-deps.sh made, and its owner record
+// the file <lock>.owner beside it.
+const DEPS_STALE_MS = "600000"
+const depsLock = (t) => path.join(scratch(t), ".install.lock")
+const depsTake = (lock, pid = String(process.pid)) => run(L.DEPS_LOCK_TAKE, [lock, pid, DEPS_STALE_MS])
+const owner = (lock) => readJson(`${lock}.owner`)
+/** Sets fields of the owner record, as a session or a step runner would have written them. */
+const setOwner = (lock, fields) => fs.writeFileSync(`${lock}.owner`, JSON.stringify({ ...owner(lock), ...fields }))
+/** The identity DEPS_LOCK_TAKE gives the folder (device, inode, birth and change time), written out here. */
+const folderIdOf = (lock) => {
+  const s = fs.statSync(lock, { bigint: true })
+  return [s.dev, s.ino, s.birthtimeNs, s.mtimeNs].join(":")
+}
+/** Ages the folder by ms and keeps the record its own: setting the time changes the identity the record names. */
+function ageLock(lock, ms, keepRecord) {
+  const d = new Date(Date.now() - ms)
+  fs.utimesSync(lock, d, d)
+  if (keepRecord) setOwner(lock, { folder: folderIdOf(lock) })
+}
+
+test("a free install lock is taken: an empty folder, and beside it the record of the session pid, a token and the folder; a second take answers no token", (t) => {
+  const lock = depsLock(t)
+  // WHY this process: the pid the record names must run, or the second take would rightly break the lock at once.
+  const got = depsTake(lock, String(process.pid))
+  assert.equal(got.code, 0)
+  assert.match(got.out.token, /^[0-9a-f]{32}$/)
+  assert.deepEqual(got.out.notes, [])
+  assert.deepEqual(fs.readdirSync(lock), [])
+  const rec = owner(lock)
+  assert.deepEqual([rec.pid, rec.token, rec.folder, "step" in rec], [process.pid, got.out.token, folderIdOf(lock), false])
+  assert.ok(Math.abs(Date.now() - rec.startedAt) < 60_000)
+  assert.deepEqual(depsTake(lock).out, { token: null, notes: [] })
+  assert.equal(owner(lock).token, got.out.token)
+})
+
+test("the install lock is freed only with its token, the record first and the folder after it", (t) => {
+  const lock = depsLock(t)
+  const dir = path.dirname(lock)
+  const { token } = depsTake(lock).out
+  assert.deepEqual(run(L.DEPS_LOCK_FREE, [lock, "f".repeat(32)]).out.notes, [`${lock} holds no record of this session at release; left in place`])
+  assert.deepEqual(fs.readdirSync(dir).sort(), [".install.lock", ".install.lock.owner"])
+  assert.deepEqual(run(L.DEPS_LOCK_FREE, [lock, token]), { code: 0, out: { notes: [] }, err: "" })
+  assert.deepEqual(fs.readdirSync(dir), [])
+  assert.deepEqual(run(L.DEPS_LOCK_FREE, [lock, token]).out.notes, [`${lock} was already gone at release`])
+})
+
+test("a lock whose session and step runner no longer run is broken at once and taken", (t) => {
+  const lock = depsLock(t)
+  const dead = deadPid()
+  depsTake(lock, String(dead))
+  setOwner(lock, { step: deadPid() })
+  const got = depsTake(lock)
+  assert.match(got.out.token, /^[0-9a-f]{32}$/)
+  assert.deepEqual(got.out.notes, [`broke a stale ${lock} (pid ${dead} and its step are not running)`])
+  assert.deepEqual([owner(lock).token, owner(lock).pid], [got.out.token, process.pid])
+})
+
+test("a lock whose session is gone while its step runner still runs is left: an orphaned step still writes", (t) => {
+  const lock = depsLock(t)
+  depsTake(lock, String(deadPid()))
+  setOwner(lock, { step: process.pid })
+  const before = fs.readFileSync(`${lock}.owner`, "utf8")
+  assert.deepEqual(depsTake(lock).out, { token: null, notes: [] })
+  assert.equal(fs.readFileSync(`${lock}.owner`, "utf8"), before)
+})
+
+test("a lock whose session runs is left while younger than staleMs, and broken once older (a pid can be reused)", (t) => {
+  const lock = depsLock(t)
+  depsTake(lock)
+  assert.deepEqual(depsTake(lock).out, { token: null, notes: [] })
+  ageLock(lock, 601_000, true)
+  const got = depsTake(lock)
+  assert.match(got.out.token, /^[0-9a-f]{32}$/)
+  assertStaleNote(got.out.notes, lock, `pid ${process.pid}`, 601)
+})
+
+test("the empty folder of the retired ensure-deps.sh, with no record, is judged by its age: left while young, broken once older", (t) => {
+  const lock = depsLock(t)
+  fs.mkdirSync(lock)
+  assert.deepEqual(depsTake(lock).out, { token: null, notes: [] })
+  ageLock(lock, 660_000, false)
+  const got = depsTake(lock)
+  assert.match(got.out.token, /^[0-9a-f]{32}$/)
+  assertStaleNote(got.out.notes, lock, "no owner record of this folder", 660)
+})
+
+test("a record left beside a folder it does not belong to is not read: its dead pid breaks nothing at once", (t) => {
+  const lock = depsLock(t)
+  depsTake(lock, String(deadPid()))
+  const left = fs.readFileSync(`${lock}.owner`, "utf8")
+  // What ensure-deps.sh does to a lock older than 10 minutes, then to take its own: rmdir, then mkdir.
+  fs.rmdirSync(lock)
+  fs.mkdirSync(lock)
+  assert.deepEqual(depsTake(lock).out, { token: null, notes: [] })
+  assert.equal(fs.readFileSync(`${lock}.owner`, "utf8"), left)
+})
+
+test("while it is held, even with a step running, the lock folder stays empty, so ensure-deps.sh can still break it with rmdir", (t) => {
+  const lock = depsLock(t)
+  const { token } = depsTake(lock).out
+  // WHY (logic.ts, the deps section): a file inside the folder made the retired script spin on its failing rmdir.
+  const r = run(L.DEPS_STEP_RUN, [lock, token, NODE, "-e", `process.stdout.write(JSON.stringify(require("fs").readdirSync(${JSON.stringify(lock)})))`])
+  assert.deepEqual([r.code, r.err, r.out], [0, "", []])
+  assert.deepEqual(fs.readdirSync(lock), [])
+  fs.rmdirSync(lock)
+  assert.equal(fs.existsSync(lock), false)
+})
+
+test("a lock another session makes between the look and the rmdir is not broken, and this session takes nothing", (t) => {
+  const lock = depsLock(t)
+  const dir = path.dirname(lock)
+  depsTake(lock, String(deadPid()))
+  const left = fs.readFileSync(`${lock}.owner`, "utf8")
+  // WHY a preload: the window between the first look and the second is too short for a race to hit. Loaded before the
+  // script, it puts a new folder (another session's fresh lock) in place right after the record is read.
+  const preload = path.join(dir, "make-first.cjs")
+  fs.writeFileSync(preload, `const fs = require("fs"); const read = fs.readFileSync; let done = false; fs.readFileSync = (...a) => { const r = read(...a); if (!done && a[0] === ${JSON.stringify(`${lock}.owner`)}) { done = true; fs.rmdirSync(${JSON.stringify(lock)}); fs.mkdirSync(${JSON.stringify(lock)}) } return r }`)
+  const r = spawnSync(NODE, ["--require", preload, "-e", L.DEPS_LOCK_TAKE, lock, String(process.pid), DEPS_STALE_MS], { encoding: "utf8" })
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout), { token: null, notes: [] })
+  assert.ok(fs.statSync(lock).isDirectory())
+  assert.equal(fs.readFileSync(`${lock}.owner`, "utf8"), left)
+})
+
+test("eight sessions starting at once on a free install lock: exactly one takes it", async (t) => {
+  const lock = depsLock(t)
+  const all = await Promise.all(Array.from({ length: 8 }, () => start(L.DEPS_LOCK_TAKE, [lock, String(process.pid), DEPS_STALE_MS])))
+  const winners = all.filter((r) => r.out.token !== null)
+  assert.equal(winners.length, 1)
+  assert.equal(owner(lock).token, winners[0].out.token)
+})
+
+test("eight sessions breaking one lock whose session is gone: the record ends with one token, and only that token runs a step", async (t) => {
+  const lock = depsLock(t)
+  const dir = path.dirname(lock)
+  depsTake(lock, String(deadPid()))
+  const all = await Promise.all(Array.from({ length: 8 }, () => start(L.DEPS_LOCK_TAKE, [lock, String(process.pid), DEPS_STALE_MS])))
+  const winners = all.filter((r) => r.out.token !== null)
+  const holder = owner(lock).token
+  assert.ok(winners.some((r) => r.out.token === holder))
+  // WHY not "exactly one winner": as for the rules lock, two breakers can each make the folder in the time between the
+  // second look of one and its rmdir. The runner checks the token before every step, so only the token in the record runs.
+  for (const r of winners) {
+    const marker = path.join(dir, `ran-${r.out.token}`)
+    const ran = run(L.DEPS_STEP_RUN, [lock, r.out.token, NODE, "-e", `require("fs").writeFileSync(${JSON.stringify(marker)}, "x")`])
+    assert.equal(ran.code, r.out.token === holder ? 0 : L.LOCK_LOST)
+    assert.equal(fs.existsSync(marker), r.out.token === holder)
+  }
+})
+
+test("the step runner names its own pid in the record before the step starts, and passes the step exit code and output through", (t) => {
+  const lock = depsLock(t)
+  const { token } = depsTake(lock).out
+  const step = `const fs = require("fs"); process.stdout.write(JSON.stringify({ step: JSON.parse(fs.readFileSync(${JSON.stringify(`${lock}.owner`)}, "utf8")).step, ppid: process.ppid })); process.stderr.write("to stderr"); process.exit(7)`
+  const r = spawnSync(NODE, ["-e", L.DEPS_STEP_RUN, lock, token, NODE, "-e", step], { encoding: "utf8" })
+  assert.equal(r.status, 7)
+  assert.equal(r.stderr, "to stderr")
+  const seen = JSON.parse(r.stdout)
+  assert.ok(Number.isInteger(seen.step) && seen.step > 0)
+  assert.equal(seen.step, seen.ppid)
+  assert.deepEqual([owner(lock).token, owner(lock).step], [token, seen.step])
+})
+
+/** Starts the step runner on a step that sets itself up (step), writes `ready` and waits; resolves once the step is ready. */
+async function runnerWaiting(lock, token, dir, step) {
+  const ready = path.join(dir, "ready")
+  const child = spawn(NODE, ["-e", L.DEPS_STEP_RUN, lock, token, NODE, "-e", `${step}; require("fs").writeFileSync(${JSON.stringify(ready)}, "x"); setTimeout(() => {}, 30000)`], { stdio: "ignore" })
+  const closed = new Promise((resolve) => child.on("close", (code, signal) => resolve({ code, signal })))
+  const deadline = Date.now() + 10_000
+  while (!fs.existsSync(ready) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.ok(fs.existsSync(ready), "the step never started")
+  return { child, closed }
+}
+
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  test(`the step runner passes ${signal} on to the step: the step ends by it, and the runner exits 128 + its number`, { skip: !posix }, async (t) => {
+    const lock = depsLock(t)
+    const { token } = depsTake(lock).out
+    const { child, closed } = await runnerWaiting(lock, token, path.dirname(lock), "")
+    child.kill(signal)
+    assert.deepEqual(await closed, { code: 128 + os.constants.signals[signal], signal: null })
+  })
+}
+
+test("the step runner passes a signal to a step that handles it, and exits with the code the step chose", { skip: !posix }, async (t) => {
+  const lock = depsLock(t)
+  const dir = path.dirname(lock)
+  const { token } = depsTake(lock).out
+  const got = path.join(dir, "got")
+  const { child, closed } = await runnerWaiting(lock, token, dir, `process.on("SIGTERM", () => { require("fs").writeFileSync(${JSON.stringify(got)}, "SIGTERM"); process.exit(3) })`)
+  child.kill("SIGTERM")
+  assert.deepEqual(await closed, { code: 3, signal: null })
+  assert.equal(fs.readFileSync(got, "utf8"), "SIGTERM")
+})
+
+test("a step runner without the token of the record runs nothing and exits LOCK_LOST with depsLostText alone on stderr", (t) => {
+  const lock = depsLock(t)
+  const dir = path.dirname(lock)
+  const marker = path.join(dir, "ran")
+  const step = `require("fs").writeFileSync(${JSON.stringify(marker)}, "x")`
+  assert.deepEqual([run(L.DEPS_STEP_RUN, [lock, "e".repeat(32), NODE, "-e", step]).code, fs.existsSync(marker)], [L.LOCK_LOST, false])
+  depsTake(lock)
+  const r = run(L.DEPS_STEP_RUN, [lock, "e".repeat(32), NODE, "-e", step])
+  assert.deepEqual([r.code, r.err], [L.LOCK_LOST, L.depsLostText(lock)])
+  assert.equal(fs.existsSync(marker), false)
+})
+
+test("a step that cannot start makes the runner exit 1 with the reason on stderr", (t) => {
+  const lock = depsLock(t)
+  const { token } = depsTake(lock).out
+  const r = run(L.DEPS_STEP_RUN, [lock, token, path.join(path.dirname(lock), "no-such-command")])
+  assert.equal(r.code, 1)
+  assert.match(r.err, /ENOENT/)
+})
+
+// Moved here from tests/plugin-setup-config.test.mjs with the mkdir and rmdir commands DEPS_LOCK_TAKE and DEPS_LOCK_FREE
+// replaced (TRDD-F4POR8CA): a lock the take cannot make fails it with the reason of the mkdir alone, as they did.
+test("a take whose folder cannot be made exits 1 with the mkdir reason alone on stderr, and writes no record", (t) => {
+  const dir = path.dirname(depsLock(t))
+  const lock = path.join(dir, "no-such-parent", ".install.lock")
+  const r = depsTake(lock)
+  assert.equal(r.code, 1)
+  assert.match(r.err, /^ENOENT: no such file or directory, mkdir /)
+  assert.deepEqual(fs.readdirSync(dir), [])
 })

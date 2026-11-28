@@ -10,10 +10,10 @@
 // give end as the host's do (measured on Claude Code 2.1.332, 2026-11-28); the kit puts "<plugin>: $.<call>: " in front
 // of each. Every expected argv and line is written out, never built from a constant of the mod, so a changed command or
 // text turns these red.
-// cspell:ignore sysname mkdirs argvs
+// cspell:ignore sysname argvs
 import { expect, mock, test } from 'claude-code/testing'
 
-import { answerSetupHost, fire, seen, type SetupHost } from './plugin-setup-world'
+import { answerSetupHost, fire, seen, untilDone, type SetupHost } from './plugin-setup-world'
 
 const PLUGIN = '3-pillars-tasks-management'
 const NOW = Date.UTC(2026, 10, 28, 12, 0, 0)
@@ -27,14 +27,28 @@ const NODE22 = '/opt/homebrew/opt/node@22/bin/node'
 const NPM = '/opt/homebrew/bin/npm'
 const PATH = '/usr/local/bin:/opt/homebrew/bin:/usr/bin'
 const PROBE = 'const v = process.versions; v.node.split(".")[0] + " " + v.modules'
-const MKDIR = 'try { require("fs").mkdirSync(process.argv[1]) } catch (e) { if (e.code === "EEXIST") process.exit(3); process.stderr.write(String(e.message)); process.exit(1) }'
-const RMDIR = 'try { require("fs").rmdirSync(process.argv[1]) } catch (e) { process.stderr.write(String(e.message)); process.exit(1) }'
+// The install lock scripts and the step runner of logic.ts (DEPS_LOCK_TAKE, DEPS_LOCK_FREE, DEPS_STEP_RUN), each told by
+// a phrase of its own text, as plugin-setup-rules-io.test.ts tells the rules scripts, and written in the expected argv as
+// TAKE, FREE and RUN. tests/plugin-setup-scripts.test.mjs runs the scripts themselves on real folders.
+const SCRIPTS: ReadonlyArray<[string, string]> = [
+  ['TAKE', 'and its step are not running'],
+  ['FREE', 'holds no record of this session at release'],
+  ['RUN', 'const [lock, token, cmd, ...args] = process.argv.slice(1)'],
+]
+const tagOf = (script: string): string => SCRIPTS.find(([, phrase]) => script.includes(phrase))?.[0] ?? script
+// The token the take answers here, and the argv of a take, a release and a step as runDeps runs them.
+const TOKEN = 'a'.repeat(32)
+const TAKEN = ['/opt/homebrew/bin/node', '-e', 'TAKE', LOCK, '4242', '600000']
+const FREED = ['/opt/homebrew/bin/node', '-e', 'FREE', LOCK, TOKEN]
+const step = (...argv: string[]): string[] => ['/opt/homebrew/bin/node', '-e', 'RUN', LOCK, TOKEN, ...argv]
 const BUNDLES = ['bin/lib/card-graph.mjs', 'bin/lib/prrdgrep.mjs', 'bin/lib/specgrep.mjs', 'bin/lib/trddgrep.mjs']
 const PKG = '{"name":"fixture","dependencies":{"better-sqlite3":"12.11.1"}}\n'
 const LOCKFILE = '{"name":"fixture","lockfileVersion":3}\n'
 // cksum of PKG then LOCKFILE, as `printf '%s%s' "$PKG" "$LOCKFILE" | cksum` printed it (2026-11-28).
 const STAMP = '20356216 102'
-const HOOK_ENV = { CLAUDE_PLUGIN_DATA: DATA, CLAUDE_PROJECT_DIR: '/work', CLAUDE_CODE_SESSION_ID: 'sess-1' }
+// CLAUDE_PID: the Claude Code process the install lock's owner record names (DEPS_LOCK_TAKE in logic.ts).
+const PID = '4242'
+const HOOK_ENV = { CLAUDE_PLUGIN_DATA: DATA, CLAUDE_PROJECT_DIR: '/work', CLAUDE_CODE_SESSION_ID: 'sess-1', CLAUDE_PID: PID }
 const LONG = 600_000
 const SHORT = 15_000
 const CONFIG = {
@@ -85,11 +99,18 @@ type World = SetupHost & {
   cwd: string | { deny: string }
   native: string
   abi: string
-  /** Answers a command that is neither a probe nor a lock command: the build and the npm steps. */
+  /** Answers a command that is neither a probe nor a lock script: the build, and the step the step runner starts. */
   answer: (w: World, argv: string[]) => Answer
-  /** At this lock mkdir the lock is gone and the ABI stamp current: the session it waited for finished the install. */
+  /** At this take of the lock the lock is gone and the ABI stamp current: the session it waited for finished the install. */
   holderDoneAt: number
-  mkdirs: number
+  takes: number
+  /** Why DEPS_LOCK_TAKE breaks the lock it finds held (the reason its note gives), or null while the holder is live. */
+  stale: string | null
+  /** The step runner finds the lock taken by another session: it exits 4 and runs nothing, and the release leaves the lock. */
+  lost: boolean
+  /** What DEPS_LOCK_TAKE and DEPS_LOCK_FREE fail with (the reason alone on stderr), or null. */
+  takeFails: string | null
+  freeFails: string | null
   runs: Run[]
   writes: { path: string; text: string }[]
 }
@@ -152,7 +173,11 @@ function world(on: any): World {
     abi: ABI,
     answer: defaultAnswer,
     holderDoneAt: 0,
-    mkdirs: 0,
+    takes: 0,
+    stale: null,
+    lost: false,
+    takeFails: null,
+    freeFails: null,
     runs: [],
     writes: [],
     logs: [],
@@ -201,25 +226,46 @@ function world(on: any): World {
     return names === undefined ? missing(path) : { value: names.map((name) => ({ name, kind: 'dir', size: 0, mtimeMs: 0, isLink: false })) }
   })
   on('process.run', ($: any, e: any) => {
-    const argv = [...e.argv].map(String)
+    const raw = [...e.argv].map(String)
+    const [head = '', flag, script = '', dir = ''] = raw
+    // A lock script or the step runner is recorded by its tag (TAKE, FREE, RUN), so the expected argv stay readable.
+    const argv = flag === '-e' ? [head, flag, tagOf(script), ...raw.slice(3)] : raw
     w.runs.push({ argv, cwd: e.init?.cwd, env: e.init?.env, timeoutMs: e.init?.timeoutMs })
-    const [head = '', flag, script, dir = ''] = argv
+    const tag = argv[2]
     if (flag === '-p' && script === PROBE) {
       const answer = w.nodes.get(head)
       return answer === undefined ? { deny: `$.process.run(${head}) failed to start: ENOENT` } : ran(0, `${answer}\n`)
     }
-    if (flag === '-e' && script === MKDIR) {
-      w.mkdirs += 1
-      if (w.mkdirs === w.holderDoneAt) {
+    // What DEPS_LOCK_TAKE does to this world: makes the lock and answers the token, answers no token while the lock is
+    // held and not stale, or breaks a stale one with the note the script writes (w.stale is its reason) and takes it.
+    if (tag === 'TAKE') {
+      w.takes += 1
+      if (w.takes === w.holderDoneAt) {
         w.dirs.delete(dir)
         w.files.set(w.abi, '147\n')
       }
-      if (w.dirs.has(dir)) return ran(3)
+      if (w.takeFails !== null) return ran(1, '', w.takeFails)
+      const notes: string[] = []
+      if (w.dirs.has(dir) && w.stale !== null) {
+        notes.push(`broke a stale ${dir} (${w.stale})`)
+        w.dirs.delete(dir)
+      }
+      if (w.dirs.has(dir)) return ran(0, JSON.stringify({ token: null, notes }))
       w.dirs.set(dir, w.clock.now())
-      return ran(0)
+      return ran(0, JSON.stringify({ token: TOKEN, notes }))
     }
-    if (flag === '-e' && script === RMDIR) return w.dirs.delete(dir) ? ran(0) : ran(1, '', `ENOENT: no such file or directory, rmdir '${dir}'`)
-    const a = w.answer(w, argv)
+    // The step runner: the step itself (argv from the sixth on), or exit 4 and its text when the lock is another's.
+    if (tag === 'RUN') {
+      if (w.lost) return ran(4, '', `the install lock ${dir} no longer holds the token of this session`)
+      const a = w.answer(w, raw.slice(5))
+      return 'deny' in a ? { deny: a.deny } : ran(a.exitCode, a.stdout ?? '', a.stderr ?? '')
+    }
+    if (tag === 'FREE') {
+      if (w.freeFails !== null) return ran(1, '', w.freeFails)
+      if (w.lost) return ran(0, JSON.stringify({ notes: [`${dir} holds no record of this session at release; left in place`] }))
+      return ran(0, JSON.stringify({ notes: w.dirs.delete(dir) ? [] : [`${dir} was already gone at release`] }))
+    }
+    const a = w.answer(w, raw)
     return 'deny' in a ? { deny: a.deny } : ran(a.exitCode, a.stdout ?? '', a.stderr ?? '')
   })
   return w
@@ -258,6 +304,27 @@ test('one run as hooks/index.ts logs it: build, shims, rules, deps in that order
   ])
 })
 
+// WHY written out raw (TRDD-MHNCNW1W): seen() masks the expected lines with the debug log's own mask, so a mask that hid
+// too much or too little would pass every row of this file. This row writes what the debug log and the transcript get,
+// character for character: the home folder (/home/u in this world) as ~, and the home of another user, /home/u2, with
+// its name replaced by <user> and not read as this home, although its name begins with u.
+test('a line that names the home folder shows it as ~, and the home of another user with its name replaced, written out without seen()', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  w.answer = (w, argv) => (argv[1] === 'ci' ? { exitCode: 1, stderr: 'npm ERR! log in /home/u/.npm/_logs/debug-0.log; config /home/u2/.npmrc' } : defaultAnswer(w, argv))
+  await fire($, w)
+  expect(w.said).toEqual([
+    { text: 'plugin-setup: build: none', to: 'debug' },
+    { text: 'plugin-setup: detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs', to: 'debug' },
+    { text: 'plugin-setup: shims: off', to: 'debug' },
+    { text: 'plugin-setup: rules: off', to: 'debug' },
+    { text: 'plugin-setup: deps: failed', to: 'debug' },
+    { text: '3-pillars-tasks-management setup: `npm ci --omit=dev --silent` exited 1; better-sqlite3 not installed, and the next session tries again', to: 'transcript' },
+    { text: 'plugin-setup: detail: npm ERR! log in ~/.npm/_logs/debug-0.log; config /home/<user>/.npmrc', to: 'debug' },
+    { text: 'plugin-setup: done', to: 'debug' },
+  ])
+})
+
 test('a session start while the run of an earlier start still goes starts no second run and says so in the debug log; the next start after it runs again', async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
@@ -270,7 +337,7 @@ test('a session start while the run of an earlier start still goes starts no sec
   expect(w.said.filter((line) => line.text === skipped)).toEqual([{ text: skipped, to: 'debug' }])
   expect(w.said.filter((line) => line.text === 'plugin-setup: done').length).toBe(1)
   expect(argvs(w).filter((a) => a[2] === PROBE).length).toBe(1)
-  expect(argvs(w).filter((a) => a[2] === MKDIR).length).toBe(61)
+  expect(argvs(w).filter((a) => a[2] === 'TAKE').length).toBe(61)
   // The run ended, so the next start runs: the lock is still held, so it waits and gives up again.
   await fire($, w)
   expect(argvs(w).filter((a) => a[2] === PROBE).length).toBe(2)
@@ -302,7 +369,7 @@ test('an interactive session gets the setup on a timer: its start returns before
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
   expect(w.said).toEqual([])
   expect(w.runs).toEqual([])
-  await w.clock.settle()
+  await untilDone(w, 0)
   expect(w.said.at(-1)).toEqual({ text: 'plugin-setup: done', to: 'debug' })
   expect(argvs(w)).toEqual([['python3', `${w.root}/scripts/build_tools.py`], [NODE, '-p', PROBE]])
 })
@@ -394,10 +461,10 @@ test('a Node ABI change installs with the picked Node first on PATH, stamps, and
   const env = { ...HOOK_ENV, CLAUDE_PLUGIN_ROOT: w.root, PATH: `/opt/homebrew/bin:${PATH}` }
   expect(w.runs).toEqual([
     quick([NODE, '-p', PROBE]),
-    quick([NODE, '-e', MKDIR, LOCK]),
-    { argv: [NPM, 'ci', '--omit=dev', '--silent'], cwd: DATA, env, timeoutMs: LONG },
-    { argv: [NPM, 'run', 'install', '--silent'], cwd: `${DATA}/node_modules/better-sqlite3`, env, timeoutMs: LONG },
-    quick([NODE, '-e', RMDIR, LOCK]),
+    quick(TAKEN),
+    { argv: step(NPM, 'ci', '--omit=dev', '--silent'), cwd: DATA, env, timeoutMs: LONG },
+    { argv: step(NPM, 'run', 'install', '--silent'), cwd: `${DATA}/node_modules/better-sqlite3`, env, timeoutMs: LONG },
+    quick(FREED),
   ])
   expect(w.writes).toEqual([
     { path: `${DATA}/package.json`, text: PKG },
@@ -420,10 +487,10 @@ test('a manifest change installs', async ($, on) => {
   ]))
   expect(argvs(w)).toEqual([
     [NODE, '-p', PROBE],
-    [NODE, '-e', MKDIR, LOCK],
-    [NPM, 'ci', '--omit=dev', '--silent'],
-    [NPM, 'run', 'install', '--silent'],
-    [NODE, '-e', RMDIR, LOCK],
+    TAKEN,
+    step(NPM, 'ci', '--omit=dev', '--silent'),
+    step(NPM, 'run', 'install', '--silent'),
+    FREED,
   ])
   expect(w.writes.slice(2)).toEqual([
     { path: ABI, text: '147\n' },
@@ -463,9 +530,9 @@ test('a failed npm step stamps nothing and still frees the lock', async ($, on) 
   ]))
   expect(argvs(w)).toEqual([
     [NODE, '-p', PROBE],
-    [NODE, '-e', MKDIR, LOCK],
-    [NPM, 'ci', '--omit=dev', '--silent'],
-    [NODE, '-e', RMDIR, LOCK],
+    TAKEN,
+    step(NPM, 'ci', '--omit=dev', '--silent'),
+    FREED,
   ])
   expect(w.writes.map((x) => x.path)).toEqual([`${DATA}/package.json`, `${DATA}/package-lock.json`])
   expect(w.dirs.has(LOCK)).toBe(false)
@@ -482,31 +549,88 @@ test('a lock another session holds is waited for 60 s, then this session gives u
     'deps: busy',
     `${PLUGIN} setup: another install holds ${LOCK} for over 60 s; the extra dependencies were not installed this session`,
   ]))
-  expect(argvs(w).filter((a) => a[2] === MKDIR).length).toBe(61)
-  expect(argvs(w).some((a) => a[0] === NPM || a[2] === RMDIR)).toBe(false)
+  expect(argvs(w).filter((a) => a[2] === 'TAKE').length).toBe(61)
+  expect(argvs(w).some((a) => a[2] === 'RUN' || a[2] === 'FREE')).toBe(false)
   expect(w.dirs.get(LOCK)).toBe(NOW - 5_000)
 })
 
-test('a lock older than 10 minutes is broken and the install goes on', async ($, on) => {
+// WHY the take script answers these rows itself: whether a held lock is stale is decided inside DEPS_LOCK_TAKE, which
+// notes the break; tests/plugin-setup-scripts.test.mjs runs it on real folders. Here the stub notes what it would, so
+// these rows check what runDeps does with the answer: one take, the note in the detail, and the install going on.
+test('a lock older than 10 minutes with no owner record is broken by the take, the note goes to the detail, and the install goes on', async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.dirs.set(LOCK, NOW - 11 * 60_000)
+  w.stale = 'no owner record of this folder, 660 s old'
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
     'build: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: installed',
     `detail: installed with ${NODE} (Node ABI 147): Node ABI 127 -> 147`,
+    `detail: lock: broke a stale ${LOCK} (no owner record of this folder, 660 s old)`,
   ]))
   expect(argvs(w)).toEqual([
     [NODE, '-p', PROBE],
-    [NODE, '-e', MKDIR, LOCK],
-    [NODE, '-e', RMDIR, LOCK],
-    [NODE, '-e', MKDIR, LOCK],
-    [NPM, 'ci', '--omit=dev', '--silent'],
-    [NPM, 'run', 'install', '--silent'],
-    [NODE, '-e', RMDIR, LOCK],
+    TAKEN,
+    step(NPM, 'ci', '--omit=dev', '--silent'),
+    step(NPM, 'run', 'install', '--silent'),
+    FREED,
   ])
+})
+
+test('a lock whose session and step runner no longer run is broken by the first take, with no wait, and the install goes on', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  w.dirs.set(LOCK, NOW - 5_000)
+  w.stale = 'pid 777 and its step are not running'
+  await fire($, w)
+  expect(w.logs).toEqual(seen(w, [
+    'build: none',
+    'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
+    'deps: installed',
+    `detail: installed with ${NODE} (Node ABI 147): Node ABI 127 -> 147`,
+    `detail: lock: broke a stale ${LOCK} (pid 777 and its step are not running)`,
+  ]))
+  expect(argvs(w).filter((a) => a[2] === 'TAKE').length).toBe(1)
+  expect(w.dirs.has(LOCK)).toBe(false)
+})
+
+test('a step runner that finds the lock taken by another session stops deps with a line, stamps nothing, and leaves the lock to it', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  w.lost = true
+  await fire($, w)
+  expect(w.logs).toEqual(seen(w, [
+    'build: none',
+    'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
+    'deps: failed',
+    `${PLUGIN} setup: the install lock ${LOCK} no longer held the token of this session, so the extra dependencies were left to the session that holds it`,
+    `detail: lock: ${LOCK} holds no record of this session at release; left in place`,
+  ]))
+  expect(argvs(w)).toEqual([
+    [NODE, '-p', PROBE],
+    TAKEN,
+    step(NPM, 'ci', '--omit=dev', '--silent'),
+    FREED,
+  ])
+  expect(w.writes.map((x) => x.path)).toEqual([`${DATA}/package.json`, `${DATA}/package-lock.json`])
+  expect(w.dirs.has(LOCK)).toBe(true)
+})
+
+test('a lock that cannot be freed after an install adds a line naming it to the report', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  w.freeFails = `EACCES: permission denied, rmdir '${LOCK}'`
+  await fire($, w)
+  expect(w.logs).toEqual(seen(w, [
+    'build: none',
+    'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
+    'deps: installed',
+    `${PLUGIN} setup: the install lock ${LOCK} could not be removed (EACCES: permission denied, rmdir '${LOCK}'); a session 10 minutes after it was taken breaks it`,
+    `detail: installed with ${NODE} (Node ABI 147): Node ABI 127 -> 147`,
+  ]))
+  expect(w.dirs.has(LOCK)).toBe(true)
 })
 
 test('when the session it waited for finished the install, nothing is installed again', async ($, on) => {
@@ -521,8 +645,8 @@ test('when the session it waited for finished the install, nothing is installed 
     'deps: none',
     'detail: another session installed them while this one waited: the extra dependencies are up to date',
   ]))
-  expect(argvs(w).filter((a) => a[2] === MKDIR).length).toBe(3)
-  expect(argvs(w).some((a) => a[0] === NPM)).toBe(false)
+  expect(argvs(w).filter((a) => a[2] === 'TAKE').length).toBe(3)
+  expect(argvs(w).some((a) => a[2] === 'RUN')).toBe(false)
   expect(w.writes).toEqual([])
   expect(w.dirs.has(LOCK)).toBe(false)
 })
@@ -582,21 +706,21 @@ test('a check file the host refuses to look at stops deps with a line before any
   expect(w.writes).toEqual([])
 })
 
-test('a lock another session holds and the host refuses to look at stops deps with a line, and the lock is left', async ($, on) => {
+test('a lock the take script cannot look at stops deps with the reason, and the lock is left', async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.dirs.set(LOCK, NOW - 1000)
-  w.refuse = (w, path) => (path === LOCK ? 'EACCES: permission denied' : undefined)
+  w.takeFails = `EACCES: permission denied, stat '${LOCK}'`
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
     'build: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: failed',
-    `${PLUGIN} setup: ${LOCK} could not be checked (${PLUGIN}: $.fs.stat: EACCES: permission denied), so nothing was installed`,
+    `${PLUGIN} setup: the install lock ${LOCK} could not be taken (EACCES: permission denied, stat '${LOCK}'); the extra dependencies were not installed this session`,
   ]))
   expect(argvs(w)).toEqual([
     [NODE, '-p', PROBE],
-    [NODE, '-e', MKDIR, LOCK],
+    TAKEN,
   ])
   expect(w.dirs.has(LOCK)).toBe(true)
 })
@@ -604,7 +728,7 @@ test('a lock another session holds and the host refuses to look at stops deps wi
 test('a check file refused after the lock is taken stops deps with a line, and the lock is freed', async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
-  w.refuse = (w, path) => (path === NATIVE && w.mkdirs > 0 ? 'EACCES: permission denied' : undefined)
+  w.refuse = (w, path) => (path === NATIVE && w.takes > 0 ? 'EACCES: permission denied' : undefined)
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
     'build: none',
@@ -614,8 +738,8 @@ test('a check file refused after the lock is taken stops deps with a line, and t
   ]))
   expect(argvs(w)).toEqual([
     [NODE, '-p', PROBE],
-    [NODE, '-e', MKDIR, LOCK],
-    [NODE, '-e', RMDIR, LOCK],
+    TAKEN,
+    FREED,
   ])
   expect(w.writes).toEqual([])
   expect(w.dirs.has(LOCK)).toBe(false)
@@ -634,10 +758,10 @@ test('a check file refused after the install stops deps with a line, nothing is 
   ]))
   expect(argvs(w)).toEqual([
     [NODE, '-p', PROBE],
-    [NODE, '-e', MKDIR, LOCK],
-    [NPM, 'ci', '--omit=dev', '--silent'],
-    [NPM, 'run', 'install', '--silent'],
-    [NODE, '-e', RMDIR, LOCK],
+    TAKEN,
+    step(NPM, 'ci', '--omit=dev', '--silent'),
+    step(NPM, 'run', 'install', '--silent'),
+    FREED,
   ])
   expect(w.writes.map((x) => x.path)).toEqual([`${DATA}/package.json`, `${DATA}/package-lock.json`])
   expect(w.dirs.has(LOCK)).toBe(false)
@@ -659,9 +783,9 @@ test('a failed step and a check file refused after it: both lines are said, the 
   ]))
   expect(argvs(w)).toEqual([
     [NODE, '-p', PROBE],
-    [NODE, '-e', MKDIR, LOCK],
-    [NPM, 'ci', '--omit=dev', '--silent'],
-    [NODE, '-e', RMDIR, LOCK],
+    TAKEN,
+    step(NPM, 'ci', '--omit=dev', '--silent'),
+    FREED,
   ])
   expect(w.writes.map((x) => x.path)).toEqual([`${DATA}/package.json`, `${DATA}/package-lock.json`])
   expect(w.dirs.has(LOCK)).toBe(false)
@@ -699,10 +823,10 @@ test('a Node found through a relative PATH entry runs by its absolute path, and 
   const env = { ...HOOK_ENV, CLAUDE_PLUGIN_ROOT: w.root, PATH: `/work/bin:bin:${PATH}` }
   expect(w.runs).toEqual([
     quick(['/work/bin/node', '-p', PROBE]),
-    quick(['/work/bin/node', '-e', MKDIR, LOCK]),
-    { argv: [NPM, 'ci', '--omit=dev', '--silent'], cwd: DATA, env, timeoutMs: LONG },
-    { argv: [NPM, 'run', 'install', '--silent'], cwd: `${DATA}/node_modules/better-sqlite3`, env, timeoutMs: LONG },
-    quick(['/work/bin/node', '-e', RMDIR, LOCK]),
+    quick(['/work/bin/node', '-e', 'TAKE', LOCK, PID, '600000']),
+    { argv: ['/work/bin/node', '-e', 'RUN', LOCK, TOKEN, NPM, 'ci', '--omit=dev', '--silent'], cwd: DATA, env, timeoutMs: LONG },
+    { argv: ['/work/bin/node', '-e', 'RUN', LOCK, TOKEN, NPM, 'run', 'install', '--silent'], cwd: `${DATA}/node_modules/better-sqlite3`, env, timeoutMs: LONG },
+    quick(['/work/bin/node', '-e', 'FREE', LOCK, TOKEN]),
   ])
 })
 
@@ -810,12 +934,12 @@ test('on win32 python runs only after py -3 could not start, and npm runs as nod
     ['py', '-3', script],
     ['python', script],
     [WIN_NODE, '-p', PROBE],
-    [WIN_NODE, '-e', MKDIR, lock],
-    [WIN_NODE, WIN_NPM_CLI, 'ci', '--omit=dev', '--silent'],
-    [WIN_NODE, WIN_NPM_CLI, 'run', 'install', '--silent'],
-    [WIN_NODE, '-e', RMDIR, lock],
+    [WIN_NODE, '-e', 'TAKE', lock, PID, '600000'],
+    [WIN_NODE, '-e', 'RUN', lock, TOKEN, WIN_NODE, WIN_NPM_CLI, 'ci', '--omit=dev', '--silent'],
+    [WIN_NODE, '-e', 'RUN', lock, TOKEN, WIN_NODE, WIN_NPM_CLI, 'run', 'install', '--silent'],
+    [WIN_NODE, '-e', 'FREE', lock, TOKEN],
   ])
-  expect(w.runs[4]).toEqual({ argv: [WIN_NODE, WIN_NPM_CLI, 'ci', '--omit=dev', '--silent'], cwd: WIN_DATA, env, timeoutMs: LONG })
+  expect(w.runs[4]).toEqual({ argv: [WIN_NODE, '-e', 'RUN', lock, TOKEN, WIN_NODE, WIN_NPM_CLI, 'ci', '--omit=dev', '--silent'], cwd: WIN_DATA, env, timeoutMs: LONG })
   expect(w.runs[5]?.cwd).toBe(`${WIN_DATA}\\node_modules\\better-sqlite3`)
   expect(w.runs.some((r) => r.argv.some((a) => a.toLowerCase().endsWith('.cmd')))).toBe(false)
   expect(w.writes.map((x) => x.path)).toEqual([`${WIN_DATA}\\package.json`, `${WIN_DATA}\\package-lock.json`, `${WIN_DATA}\\.node-abi`, `${WIN_DATA}\\.src-version`])

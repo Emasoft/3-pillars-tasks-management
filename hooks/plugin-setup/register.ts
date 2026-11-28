@@ -14,11 +14,12 @@ import type { EngineInterface, ProcessRunResult } from 'claude-code'
 
 import {
   CONFIG_FILE,
-  LOCK_HELD,
+  DEPS_LOCK_FREE,
+  DEPS_LOCK_TAKE,
+  DEPS_STEP_RUN,
+  LOCK_LOST,
   LOCK_POLL_MS,
-  MKDIR_LOCK,
   NODE_PROBE,
-  RMDIR_LOCK,
   absolutePath,
   buildDecision,
   buildFailure,
@@ -29,6 +30,8 @@ import {
   copyLine,
   cwdLine,
   depsDecision,
+  depsLockLostLine,
+  depsLostText,
   dirOf,
   fnmArgs,
   installOutcome,
@@ -37,7 +40,6 @@ import {
   joinPath,
   lockFailLine,
   lockGiveUpLine,
-  lockStep,
   lookLine,
   machineLine,
   manifestDepNames,
@@ -332,25 +334,26 @@ async function findNpm($: EngineInterface, os: string, node: ProbedNode, dirs: r
   return npm === null ? null : [npm]
 }
 
-/** One lock command with the picked Node: done, held (only the mkdir answers it), or the reason it failed. */
-async function lockRun($: EngineInterface, node: string, script: string, dir: string): Promise<'done' | 'held' | { why: string }> {
+/** One script of the install lock (DEPS_LOCK_TAKE, DEPS_LOCK_FREE) with the picked Node: its answer, or why it failed. */
+async function lockScript($: EngineInterface, node: string, script: string, args: readonly string[]): Promise<{ token: string | null; notes: string[] } | { why: string }> {
   try {
-    const r = await $.process.run([node, '-e', script, dir], { timeoutMs: LOCK_TIMEOUT_MS })
-    if (r.exitCode === 0) return 'done'
-    if (r.exitCode === LOCK_HELD && script === MKDIR_LOCK) return 'held'
-    return { why: r.stderr === '' ? `exit ${r.exitCode}` : r.stderr }
+    const r = await $.process.run([node, '-e', script, ...args], { timeoutMs: LOCK_TIMEOUT_MS })
+    if (r.exitCode !== 0) return { why: r.stderr === '' ? `exit ${r.exitCode}` : r.stderr }
+    const answer: unknown = JSON.parse(r.stdout)
+    const o = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>) : {}
+    return { token: typeof o.token === 'string' ? o.token : null, notes: Array.isArray(o.notes) ? o.notes.map(String) : [] }
   } catch (error) {
     return { why: why(error) }
   }
 }
 
-const reason = (r: 'done' | 'held' | { why: string }): string => (typeof r === 'object' ? r.why : r)
-
 /**
  * deps: installs the declared extra dependencies into DATA as scripts/ensure-deps.sh did, and only when a check file is
- * missing, the Node ABI changed or the manifests changed. It picks a Node (the stamped ABI first), takes the mkdir lock,
- * looks again (the holder it waited for may have done the job), copies the manifests, runs the steps with that Node's
- * folder first on PATH, and writes the two stamps only when every step exited 0 and every check file is there.
+ * missing, the Node ABI changed or the manifests changed. It picks a Node (the stamped ABI first), takes the install lock
+ * (DEPS_LOCK_TAKE, polling while another session holds it), looks again (the holder it waited for may have done the
+ * job), copies the manifests, runs each step through the step runner (DEPS_STEP_RUN) with that Node's folder first on
+ * PATH, writes the two stamps only when every step exited 0 and every check file is there, and frees the lock
+ * (DEPS_LOCK_FREE). What the lock scripts note (a stale lock broken, a lock left at release) goes to the detail.
  */
 export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: boolean): Promise<SetupReport> {
   const report = reporter('deps')
@@ -409,34 +412,28 @@ export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: bo
   if (npm === null) throw new Error('plugin-setup: depsDecision decided an install with no npm')
   const picked = decision.node.path
   const lockDir = decision.lockDir
-
+  // WHY CLAUDE_PID: the owner record names the Claude Code process of this session, which outlives the script that takes
+  // the lock; a lock whose session and step runner both no longer run is broken at once (DEPS_LOCK_TAKE says why).
+  const pid = ctx.env?.CLAUDE_PID ?? ''
+  const lockNotes: string[] = []
+  const withNotes = (r: SetupReport): SetupReport => (lockNotes.length === 0 ? r : { ...r, detail: [...r.detail, ...lockNotes.map((n) => `lock: ${n}`)] })
+  let token = ''
   let waited = 0
   for (;;) {
-    const made = await lockRun($, picked, MKDIR_LOCK, lockDir)
-    if (typeof made === 'object') return report('failed', [lockFailLine(config, lockDir, made.why)])
-    let ageMs: number | null = null
-    if (made === 'held') {
-      const l = await look($, lockDir)
-      // WHY a refusal stops (TRDD-P0F9IGRW Plan v2 item 14): the age of a lock the host refuses to look at is unknown;
-      // counted as gone, the lock would be waited on for a minute at every session start with nothing fixed.
-      if (l.kind === 'refused') return report('failed', [lookLine(config, lockDir, l.why, 'nothing was installed')])
-      ageMs = l.kind === 'missing' ? null : (await $.clock.now()) - l.mtimeMs
+    const taken = await lockScript($, picked, DEPS_LOCK_TAKE, [lockDir, pid, String(deps.lock.staleMs)])
+    if ('why' in taken) return withNotes(report('failed', [lockFailLine(config, lockDir, taken.why)]))
+    lockNotes.push(...taken.notes)
+    if (taken.token !== null) {
+      token = taken.token
+      break
     }
-    const step = lockStep(deps.lock, { taken: made === 'done', ageMs, waitedMs: waited })
-    if (step === 'held') break
-    if (step === 'give-up') return report('busy', [lockGiveUpLine(config, lockDir)])
-    if (step === 'break') {
-      const broken = await lockRun($, picked, RMDIR_LOCK, lockDir)
-      // Gone already is fine (another session broke it first); still there, the lock cannot be broken and the loop ends.
-      if (broken !== 'done' && (await look($, lockDir)).kind !== 'missing') return report('failed', [lockFailLine(config, lockDir, reason(broken))])
-      continue
-    }
+    if (waited >= deps.lock.waitMs) return withNotes(report('busy', [lockGiveUpLine(config, lockDir)]))
     await $.clock.sleep(LOCK_POLL_MS)
     waited += LOCK_POLL_MS
   }
 
   let done: SetupReport
-  let freed: 'done' | 'held' | { why: string }
+  let freed: { token: string | null; notes: string[] } | { why: string }
   try {
     done = await (async (): Promise<SetupReport> => {
       const again = await readChecks()
@@ -453,9 +450,16 @@ export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: bo
       const env = { ...(ctx.env ?? {}), PATH: pathWith(os, decision.pathFirst, hostPath) }
       let failed: { step: number; exit: number | null } | null = null
       let stderr = ''
+      let lost = false
       for (const [i, s] of decision.steps.entries()) {
         try {
-          const r = await $.process.run(stepArgv(s.argv, picked, npm), { cwd: s.cwd, env, timeoutMs: LONG_TIMEOUT_MS })
+          // Each step runs through the step runner (DEPS_STEP_RUN), which checks the lock and names its own pid in the
+          // owner record while the step runs: that pid, not the session's alone, says whether the step still writes.
+          const r = await $.process.run([picked, '-e', DEPS_STEP_RUN, lockDir, token, ...stepArgv(s.argv, picked, npm)], { cwd: s.cwd, env, timeoutMs: LONG_TIMEOUT_MS })
+          if (r.exitCode === LOCK_LOST && r.stderr === depsLostText(lockDir)) {
+            lost = true
+            break
+          }
           if (r.exitCode !== 0) {
             failed = { step: i, exit: r.exitCode }
             stderr = r.stderr
@@ -467,6 +471,8 @@ export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: bo
           break
         }
       }
+      // The lock was broken and taken by another session: what is installed now is its work, so nothing is stamped here.
+      if (lost) return report('failed', [depsLockLostLine(config, lockDir)])
       // A check file the host refuses now stops with a line and nothing is stamped. WHY both lines after a failed step
       // (TRDD-P0F9IGRW change C, item 5): the step and the refused check file are two faults to fix, and the step line
       // says nothing about the check files, so the refusal is not implied by it; the step line comes first.
@@ -484,8 +490,10 @@ export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: bo
       return report('installed', [], [`installed with ${picked} (Node ABI ${decision.node.abi}): ${decision.reasons.join('; ')}`])
     })()
   } finally {
-    // WHY in finally: a lock left behind keeps every later session out until it is stale (deps.lock.staleMs).
-    freed = await lockRun($, picked, RMDIR_LOCK, lockDir)
+    // WHY in finally: a lock left behind keeps every later session out until it is stale (DEPS_LOCK_TAKE says when).
+    freed = await lockScript($, picked, DEPS_LOCK_FREE, [lockDir, token])
   }
-  return freed === 'done' ? done : { ...done, lines: [...done.lines, unlockLine(config, lockDir, reason(freed))] }
+  if ('why' in freed) return withNotes({ ...done, lines: [...done.lines, unlockLine(config, lockDir, freed.why)] })
+  lockNotes.push(...freed.notes)
+  return withNotes(done)
 }

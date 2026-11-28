@@ -60,21 +60,21 @@ export function answerSetupHost(on: any, w: SetupHost, frame: readonly string[])
 }
 
 /**
- * Starts an interactive session and runs the setup to its end: the setup starts on a zero-delay timer, so the start
- * returns first. settle() runs it while each step waits on a $ call the test answers; a step that sleeps on the clock
- * (a session waiting for the install lock) is moved on a second at a time. The run has ended when it logged its end
- * line, exactly once.
+ * Runs a setup that has started to its end: settle() runs it while each step waits on a $ call the test answers; a step
+ * that sleeps on the clock (a session waiting for the install lock) is moved on a second at a time. The run has ended
+ * when it has logged its end line once more than `before`, the count of end lines before its start.
  *
  * WHY a real-time pause and a real-time bound, not a count of clock moves (TRDD-P0F9IGRW 5d, one failure in four runs on
  * a loaded machine): the shims and rules hash file bytes with crypto.subtle, which is no $ call, so settle() can return
  * while that hash still runs. A loop bounded by 400 clock moves then ran out in real time before the run ended, and the
  * end line came too late. Each round now gives such work a moment of real time before the clock moves; the bound is 4 s
- * of real time, under the kit's 5 s per test.
+ * of real time, under the kit's 5 s per test. WHY it is its own function (TRDD-F4POR8CA): the row of
+ * plugin-setup-io.test.ts that starts the session itself and then waited on one settle() failed the same way, once in
+ * four runs on a loaded machine (nothing at all was logged when that settle() returned; which wait it missed was not
+ * found), so it waits here too.
  */
-export async function fire($: any, w: SetupHost): Promise<void> {
+export async function untilDone(w: SetupHost, before: number): Promise<void> {
   const ends = (): number => w.said.filter((line) => line.text === DONE_LINE).length
-  const before = ends()
-  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
   const deadline = Date.now() + 4000
   while (ends() === before && Date.now() < deadline) {
     await w.clock.settle()
@@ -84,6 +84,13 @@ export async function fire($: any, w: SetupHost): Promise<void> {
     await w.clock.advance(1000)
   }
   expect(ends()).toBe(before + 1)
+}
+
+/** Starts an interactive session and runs the setup to its end (untilDone): the setup starts on a zero-delay timer, so the start returns first. */
+export async function fire($: any, w: SetupHost): Promise<void> {
+  const before = w.said.filter((line) => line.text === DONE_LINE).length
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await untilDone(w, before)
 }
 
 /**

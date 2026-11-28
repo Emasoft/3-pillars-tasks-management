@@ -21,6 +21,8 @@ import {
   decideShim,
   decideStale,
   depsDecision,
+  depsLockLostLine,
+  depsLostText,
   filesOutcome,
   filesStopLine,
   freshRefusals,
@@ -30,7 +32,6 @@ import {
   isNoStart,
   lockGiveUpLine,
   lockLostLine,
-  lockStep,
   lookLine,
   manifestDepNames,
   manifestStamp,
@@ -387,13 +388,11 @@ describe('depsDecision', () => {
 })
 
 describe('the install lock and the end of an install', () => {
-  const LOCK = { dir: '.install.lock', staleMs: 600000, waitMs: 60000 }
-  test('lockStep: taken, stale (even after the wait), not yet stale, waited enough, gone again', () => {
-    expect(lockStep(LOCK, { taken: true, ageMs: null, waitedMs: 0 })).toBe('held')
-    expect(lockStep(LOCK, { taken: false, ageMs: 600001, waitedMs: 70000 })).toBe('break')
-    expect(lockStep(LOCK, { taken: false, ageMs: 600000, waitedMs: 0 })).toBe('wait')
-    expect(lockStep(LOCK, { taken: false, ageMs: 1000, waitedMs: 60000 })).toBe('give-up')
-    expect(lockStep(LOCK, { taken: false, ageMs: null, waitedMs: 0 })).toBe('wait')
+  test('the line of a session whose install lock another session broke and holds, and the text its step runner exits with', () => {
+    expect(depsLockLostLine(CONFIG, '/h/d/.install.lock')).toBe(
+      '3-pillars-tasks-management setup: the install lock /h/d/.install.lock no longer held the token of this session, so the extra dependencies were left to the session that holds it',
+    )
+    expect(depsLostText('/h/d/.install.lock')).toBe('the install lock /h/d/.install.lock no longer holds the token of this session')
   })
   test('the line of a session that gave up waiting', () => {
     expect(lockGiveUpLine(CONFIG, '/h/d/.install.lock')).toBe(

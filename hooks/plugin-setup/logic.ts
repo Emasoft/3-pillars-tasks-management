@@ -43,7 +43,11 @@ export type DepsConfig = {
   /** File names in DATA: the Node ABI the packages were built for, and the manifest stamp they were installed from. */
   abiStamp: string
   lockStamp: string
-  /** The install lock, a directory in DATA made by an atomic mkdir; one older than staleMs is broken, and after waitMs of waiting the session skips. */
+  /**
+   * The install lock, a directory in DATA made by an atomic mkdir, with its owner record beside it (DEPS_LOCK_TAKE):
+   * broken at once when its session and its step no longer run, else once it is older than staleMs; after waitMs of
+   * waiting the session skips.
+   */
   lock: { dir: string; staleMs: number; waitMs: number }
 }
 
@@ -486,21 +490,17 @@ export function depsDecision(input: {
   }
 }
 
-/** One poll of the install lock: how long a session waits between two tries. */
-export const LOCK_POLL_MS = 1000
-export type LockStep = 'held' | 'break' | 'wait' | 'give-up'
-
 /**
- * After one mkdir of the lock dir. taken: the mkdir made it; ageMs: the age of the lock found instead (null when it was
- * gone again); waitedMs: how long this session has waited. A lock older than staleMs belongs to a dead installer and is
- * broken, even after waitMs; a session that waited waitMs skips the install (the next session tries again).
+ * One poll of the install lock: how long a session waits between two tries. Whether a lock found is stale, and its
+ * break, are decided inside DEPS_LOCK_TAKE, which can ask whether a pid runs (process.kill(pid, 0)) where $ cannot; a
+ * session that waited deps.lock.waitMs skips the install (the next session tries again). KNOWN GAP, not changed here:
+ * $.clock.sleep counts toward the 10 s budget of a hook (mods-doc-mods-reference "Limits"). In a session that is not
+ * interactive, where the setup runs inside session.start, a wait past about 9 s never ends in that skip: Claude Code
+ * skips the whole hook first, before this mod says its deps line (measured 2026-11-28 with claude -p, waitMs 60000,
+ * Claude Code 2.1.332: "ran past its 10s budget" at 13.1 s). An interactive session runs the setup from a timer after
+ * its start returns; whether a budget applies there was not measured.
  */
-export function lockStep(lock: DepsConfig['lock'], s: { taken: boolean; ageMs: number | null; waitedMs: number }): LockStep {
-  if (s.taken) return 'held'
-  if (s.ageMs !== null && s.ageMs > lock.staleMs) return 'break'
-  if (s.waitedMs >= lock.waitMs) return 'give-up'
-  return 'wait'
-}
+export const LOCK_POLL_MS = 1000
 
 export function lockGiveUpLine(config: SetupConfig, lockDir: string): string {
   const wait = config.deps === null ? 0 : config.deps.lock.waitMs / 1000
@@ -694,18 +694,6 @@ export function manifestDepNames(text: string): string[] | null {
   return isRecord(value.dependencies) ? Object.keys(value.dependencies) : null
 }
 
-/**
- * The install lock's two commands, each run as [node, "-e", script, lock dir] with the picked Node (process.argv[1] is
- * the lock dir). WHY through Node: $.fs has no mkdir and no rmdir, and the lock must stay the atomic mkdir of the folder
- * the retired scripts/ensure-deps.sh made, so that the script, which an older copy of the plugin on the same DATA still
- * runs, and this mod, run by two sessions at once, still keep out of each other.
- * Exit 0 when done; MKDIR_LOCK exits LOCK_HELD when the folder is already there; any other failure exits 1 with the
- * error message alone on stderr.
- */
-export const LOCK_HELD = 3
-export const MKDIR_LOCK = `try { require("fs").mkdirSync(process.argv[1]) } catch (e) { if (e.code === "EEXIST") process.exit(${LOCK_HELD}); process.stderr.write(String(e.message)); process.exit(1) }`
-export const RMDIR_LOCK = 'try { require("fs").rmdirSync(process.argv[1]) } catch (e) { process.stderr.write(String(e.message)); process.exit(1) }'
-
 // The lines of the wiring. A config that cannot be used names no plugin, since the name is in the config.
 export const configLine = (file: string, why: string): string => `${MOD}: ${file} ${why}, so nothing was built or installed`
 export const machineLine = (why: string): string => `${MOD}: the machine could not be read (${why}), so nothing was built or installed`
@@ -721,6 +709,9 @@ export function buildStartLine(config: SetupConfig, tried: readonly { argv0: str
 export const manifestLine = (config: SetupConfig, file: string, why: string): string => `${config.plugin} setup: ${file} could not be read (${why}), so nothing was installed`
 export const lockFailLine = (config: SetupConfig, lockDir: string, why: string): string =>
   `${config.plugin} setup: the install lock ${lockDir} could not be taken (${why}); the extra dependencies were not installed this session`
+/** A step runner (DEPS_STEP_RUN) found that the lock no longer holds this session's token: another session broke it and holds it. */
+export const depsLockLostLine = (config: SetupConfig, lockDir: string): string =>
+  `${config.plugin} setup: the install lock ${lockDir} no longer held the token of this session, so the extra dependencies were left to the session that holds it`
 export const copyLine = (config: SetupConfig, from: string, to: string, why: string): string =>
   `${config.plugin} setup: ${from} could not be copied to ${to} (${why}); nothing was installed, and the next session tries again`
 export const stampLine = (config: SetupConfig, file: string, why: string): string =>
@@ -1009,7 +1000,20 @@ export function shimDir(config: SetupConfig, os: string, root: string, data: str
  */
 export const RULES_LOCK = '.rules-install.lock'
 export const RULES_NOTICES = '.rules-install-notices.json'
-/** install-rules.mjs LOCK_STALE_MS: a lock older than this is broken even when its pid looks alive (a pid can be reused). */
+/**
+ * install-rules.mjs LOCK_STALE_MS: a lock older than this is broken even when its pid looks alive (a pid can be reused).
+ * WHY 120 s still holds now that the mod keeps the lock under the pid of a live session (TRDD-KG4HBYTK): install-rules.mjs
+ * set 120 s as 6 times the 20 s timeout its SessionStart hook had, and a run of the mod has no overall timeout (the 10 s
+ * hook budget of Claude Code leaves out the time inside $.process.run, mods-doc-mods-reference "Limits"; each script has
+ * its own 15 s, SCRIPT_TIMEOUT_MS of rules-io.ts). Measured 2026-11-28 on a first start (3 shims and 6 rules written,
+ * the most work this plugin does, 13 scripts under the lock), from the take of the lock to its release: 1.1 to 2.4 s on
+ * an idle Mac with 14 cores, 3.8 s with 28 busy loops and 5.7 s with 56 (the slowest script 0.6 s). A run passes 120 s
+ * only when its scripts crawl to near their 15 s timeout. Then the lock is broken while the run holds it, which is safe:
+ * GUARD makes that run change nothing after its current script, and the session that broke it does the work. Refreshing
+ * startedAt during the run would instead keep every other session out of a run that crawls, and add writes to the lock
+ * file that no measured run needs. An older copy of the plugin breaks at its own 120 s whatever this says, and GUARD
+ * keeps this run out of its writes the same way.
+ */
 export const RULES_LOCK_STALE_MS = 120_000
 /**
  * pick_node 18 of install-rules.sh: the lowest Node major the scripts run on; there is no highest. Verified on Node
@@ -1128,6 +1132,150 @@ export const LOCK_FREE = [
   'else removeQuiet(lock)',
   'answer({ notes })',
 ].join('\n')
+
+// ---------------------------------------------------------------------------------------------------------------------
+// deps: the install lock and the step runner (TRDD-F4POR8CA)
+//
+// The lock stays the empty folder <DATA>/<deps.lock.dir> made by an atomic mkdir, run as a Node script since $.fs has
+// no mkdir and no rmdir. WHY that folder: the retired scripts/ensure-deps.sh, which an older copy of the plugin on the
+// same DATA still runs, takes the same folder, so the two keep out of each other. Its owner record is the file
+// <lock>.owner beside it: { pid, token, startedAt, folder, step }. pid is the Claude Code process of the session
+// (CLAUDE_PID of the hook env, absent when unknown); step is the pid of the step runner (DEPS_STEP_RUN) once a step has
+// started; folder is the identity of the lock folder the record belongs to (device, inode, birth and modification time
+// of one stat).
+// WHY beside the folder and not inside it: ensure-deps.sh breaks a lock older than 10 minutes with rmdir and goes round
+// its loop again with no sleep. A file inside the folder makes that rmdir fail every time, so the script spins
+// (measured 2026-11-28 on a scratch DATA: 89 mkdir in 3 s, where a script that waits makes about 3; trace not kept; the
+// cause is the lock loop of scripts/ensure-deps.sh at b22ef11: rmdir fails on a non-empty folder, and continue skips the
+// sleep) until its SessionStart hook times out, after 600 s for a hook with no timeout, as the one of b22ef11 has.
+// Beside it, the folder stays empty and the script breaks it as before.
+// WHY the folder identity: a record outlives its folder when the old script breaks the lock and makes its own; that
+// record then names another folder and is not read as the owner of this one, which is judged by its age alone.
+// WHY a lock is broken at once only when its session and its step are both gone: the step of a session killed with
+// SIGKILL runs on to its end (measured 2026-11-28 on Claude Code 2.1.332, run K1), while SIGTERM, /exit and a closed
+// terminal ended the step within 3 s (runs K2 to K4). So the runner's pid, alive as long as its step, stands for the
+// step, and an orphaned npm ci keeps the lock until it ends. Any other lock is broken once it is older than staleMs (a
+// pid can be reused), as ensure-deps.sh broke one.
+
+const DEPS_LOCK_LIB = [
+  'const fs = require("fs"), crypto = require("crypto")',
+  'const notes = []',
+  'const fail = (code, text) => { process.stderr.write(String(text)); process.exit(code) }',
+  'const ownerOf = (lock) => lock + ".owner"',
+  'function folderId(lock) {',
+  '  let s',
+  '  try { s = fs.statSync(lock, { bigint: true }) } catch (e) { if (e.code === "ENOENT") return null; throw e }',
+  '  return [s.dev, s.ino, s.birthtimeNs, s.mtimeNs].join(":")',
+  '}',
+  'function readOwner(lock) {',
+  '  let j = null',
+  '  try { j = JSON.parse(fs.readFileSync(ownerOf(lock), "utf8")) } catch { return null }',
+  '  return j !== null && typeof j === "object" ? j : null',
+  '}',
+  'function writeOwner(lock, o) {',
+  '  const tmp = ownerOf(lock) + "." + process.pid + "-" + crypto.randomBytes(4).toString("hex")',
+  '  try { fs.writeFileSync(tmp, JSON.stringify(o), { flag: "wx" }); fs.renameSync(tmp, ownerOf(lock)) } catch (e) {',
+  '    try { fs.unlinkSync(tmp) } catch { /* never made */ }',
+  '    throw e',
+  '  }',
+  '}',
+  'function alive(p) {',
+  '  if (!Number.isInteger(p) || p <= 0) return null',
+  '  try { process.kill(p, 0); return true } catch (e) { return e.code !== "ESRCH" }',
+  '}',
+]
+
+/**
+ * Takes the install lock. Args: lock, pid (CLAUDE_PID, or "" when unknown), staleMs. Never waits: runDeps polls. It makes
+ * the folder and writes the record; when the folder is there, it breaks it if it is stale (the section above says when)
+ * and makes it once more, or answers no token. The folder is looked at again right before the rmdir, so a lock another
+ * session made meanwhile is not broken: what is left is the time between that look and the rmdir. Answers
+ * { token, notes }, token null when another session holds the lock; exits 1 with the reason alone on stderr when the
+ * folder or the record cannot be made, looked at or removed.
+ */
+export const DEPS_LOCK_TAKE = [
+  ...DEPS_LOCK_LIB,
+  'const [lock, pidArg, staleArg] = process.argv.slice(1)',
+  'const pid = /^[1-9][0-9]*$/.test(pidArg) ? Number(pidArg) : undefined',
+  'const answer = (token) => { process.stdout.write(JSON.stringify({ token, notes })); process.exit(0) }',
+  'const look = () => { try { return folderId(lock) } catch (e) { fail(1, e.message) } }',
+  'function make() {',
+  '  try { fs.mkdirSync(lock) } catch (e) { if (e.code === "EEXIST") return; fail(1, e.message) }',
+  '  const token = crypto.randomBytes(16).toString("hex")',
+  '  try { writeOwner(lock, { pid, token, startedAt: Date.now(), folder: folderId(lock) }) } catch (e) {',
+  '    try { fs.rmdirSync(lock) } catch { /* left to the age rule */ }',
+  '    fail(1, "the owner record " + ownerOf(lock) + " could not be written (" + e.message + ")")',
+  '  }',
+  '  answer(token)',
+  '}',
+  'make()',
+  'const id = look()',
+  'if (id === null) { make(); answer(null) }',
+  'let age = 0',
+  'try { age = Date.now() - fs.statSync(lock).mtimeMs } catch (e) { if (e.code === "ENOENT") { make(); answer(null) } fail(1, e.message) }',
+  'const o = readOwner(lock)',
+  'const mine = o !== null && o.folder === id',
+  'let why = null',
+  'if (mine && alive(o.pid) === false && alive(o.step) !== true) why = "pid " + o.pid + " and its step are not running"',
+  'else if (age > Number(staleArg)) why = (mine ? "pid " + (o.pid ?? "unknown") : "no owner record of this folder") + ", " + Math.round(age / 1000) + " s old"',
+  'if (why === null) answer(null)',
+  'if (look() !== id) answer(null)',
+  'try { fs.rmdirSync(lock) } catch (e) { if (e.code !== "ENOENT") fail(1, "the stale lock could not be removed (" + e.message + ")") }',
+  'notes.push("broke a stale " + lock + " (" + why + ")")',
+  'make()',
+  'answer(null)',
+].join('\n')
+
+/**
+ * Frees the install lock. Args: lock, token. Only while the record holds this token and names the folder there: a lock
+ * broken as stale and made again is another session's, and is left. The record goes first: removed after the folder, it
+ * could be the record a session that took the lock in between had just written. Answers { notes }; exits 1 with the
+ * reason alone on stderr when the record or the folder cannot be removed.
+ */
+export const DEPS_LOCK_FREE = [
+  ...DEPS_LOCK_LIB,
+  'const [lock, token] = process.argv.slice(1)',
+  'const done = () => { process.stdout.write(JSON.stringify({ notes })); process.exit(0) }',
+  'let id = null',
+  'try { id = folderId(lock) } catch (e) { fail(1, e.message) }',
+  'if (id === null) { notes.push(lock + " was already gone at release"); done() }',
+  'const o = readOwner(lock)',
+  'if (o === null || o.token !== token || o.folder !== id) { notes.push(lock + " holds no record of this session at release; left in place"); done() }',
+  'try { fs.unlinkSync(ownerOf(lock)) } catch (e) { if (e.code !== "ENOENT") fail(1, "the owner record " + ownerOf(lock) + " could not be removed (" + e.message + ")") }',
+  'try { if (folderId(lock) === id) fs.rmdirSync(lock) } catch (e) { if (e.code !== "ENOENT") fail(1, e.message) }',
+  'done()',
+].join('\n')
+
+/**
+ * The runner of each deps step. Args: lock, token, then the step's argv; it runs in the step's cwd with the step's env.
+ * It checks that the record still holds this session's token and names the folder there (else it exits LOCK_LOST with
+ * depsLostText alone on stderr and runs nothing), writes its own pid into the record as step, starts the step with its
+ * own stdio, passes SIGTERM, SIGINT and SIGHUP on to it, and exits with the step's code, or 128 + n when signal n ended
+ * the step. WHY a runner (TRDD-F4POR8CA): the step of a session killed with SIGKILL runs on (run K1), and the mod does not
+ * know a step's pid before $.process.run returns; the runner's pid, alive as long as its step, keeps the lock from being
+ * broken at once while an orphaned npm ci still writes into node_modules. WHY the signals are passed on: the host ends a
+ * step with SIGTERM at /exit, at its own SIGTERM and when the step reaches the timeoutMs of $.process.run, and a closed
+ * terminal sends SIGHUP (runs K2s to K4s, and run T1 of change E: the step got SIGTERM at the timeout and did not run
+ * on), so the runner must end its step as the host would have ended it. Not covered: a runner killed with SIGKILL while
+ * its step runs on, and a step that ignores SIGTERM; no run did either.
+ */
+export const DEPS_STEP_RUN = [
+  ...DEPS_LOCK_LIB,
+  'const { spawn } = require("child_process"), os = require("os")',
+  'const [lock, token, cmd, ...args] = process.argv.slice(1)',
+  'let id = null',
+  'try { id = folderId(lock) } catch (e) { fail(1, e.message) }',
+  'const o = readOwner(lock)',
+  `if (id === null || o === null || o.token !== token || o.folder !== id) fail(${LOCK_LOST}, "the install lock " + lock + " no longer holds the token of this session")`,
+  'try { writeOwner(lock, { ...o, step: process.pid }) } catch (e) { fail(1, "the owner record " + ownerOf(lock) + " could not be written (" + e.message + ")") }',
+  'const child = spawn(cmd, args, { stdio: "inherit" })',
+  'for (const s of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(s, () => { try { child.kill(s) } catch { /* already gone */ } })',
+  'child.on("error", (e) => fail(1, e.message))',
+  'child.on("exit", (code, signal) => process.exit(code !== null ? code : 128 + (os.constants.signals[signal] || 0)))',
+].join('\n')
+
+/** What DEPS_STEP_RUN writes on stderr, alone, with exit LOCK_LOST, when the lock no longer holds this session's token. */
+export const depsLostText = (lock: string): string => `the install lock ${lock} no longer holds the token of this session`
 
 /**
  * The two shim folders as installShims looks at them. Args: from (the plugin's <shims.from>/) and to (DATA/<shims.dir>/).
