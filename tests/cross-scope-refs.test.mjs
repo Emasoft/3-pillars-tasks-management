@@ -371,3 +371,22 @@ test('(r) a PROJECT card citing a LOCAL id in npt and blocked-by: still dropped 
   const roots = graph(PDD, ['roots'])
   assert.ok(roots.includes('ROOT BLOCKERS') && !roots.includes(LCARD) && !roots.includes('CROSS-ROOT'), roots)
 })
+
+// TRDD-HTWXJ3HD: a card whose NAME ends in _localscope.md is LOCAL even inside the PROJECT corpus, so a PROJECT card citing it
+// in the SAME corpus resolves on this machine yet dangles for every other contributor (git ignores the file). Nothing else
+// reports that; PROJECT-CITES-LOCAL does. LOCAL citing PROJECT, and PROJECT citing PROJECT, stay legal.
+test('(s) a PROJECT card citing a suffixed LOCAL card in the SAME corpus is reported; LOCAL -> PROJECT and PROJECT -> PROJECT are not', () => {
+  const suffix = (id) => fs.renameSync(fileOf(PDD, id), fileOf(PDD, id).replace(/\.md$/, '_localscope.md'))
+  card(PDD, LCARD, { column: 'dev' })
+  suffix(LCARD)
+  card(PDD, PCARD, { column: 'todo', npt: [LCARD], blockedBy: [LCARD] })
+  card(PDD, QCARD, { column: 'dev', npt: [PCARD] })
+  const ZCARD = 'ZZZZ4444'
+  card(PDD, ZCARD, { column: 'dev', npt: [PCARD, LCARD] })
+  suffix(ZCARD)
+  const v = cli(PDD, ['validate', '--rule', 'PROJECT-CITES-LOCAL'])
+  assert.equal(v.status, 1, v.out)
+  const rows = v.stdout.split('\n').filter((l) => l.startsWith('ERROR')).map((l) => l.split('\t'))
+  assert.deepEqual(rows.map((r) => r[2]).sort(), [PCARD, PCARD], `one finding per cited field (npt, blocked-by) of the PROJECT card, none for QCARD (PROJECT -> PROJECT) or the suffixed ZCARD (LOCAL -> PROJECT, LOCAL -> LOCAL): ${v.out}`)
+  assert.ok(rows.every((r) => r[4].includes(`TRDD-${LCARD}`) && r[4].includes('a LOCAL card')), v.out)
+})

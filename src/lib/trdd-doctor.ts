@@ -119,7 +119,7 @@ const LINT_RULE_LITERALS = [
   'BLOCKER-UNRESOLVED', 'BLOCKER-DECISION-PENDING', 'BLOCKER-RELEASED', 'ORDER-NPT-VIOLATED',
   'DERIVED-FLAG-MISSING', 'MANDATE-UNKNOWN-AUTHORITY', 'MANDATE-FORGED', 'APPROVAL-INCONSISTENT',
   'APPROVAL-NO-JUDGE', 'APPROVAL-NO-TOKEN', 'APPROVAL-UNAPPROVED-IN-WORK-ZONE', 'DANGLING-REF',
-  'GRAPH-BLOCKED-BY-DEFINITIVE', 'STALE-COLUMN',
+  'GRAPH-BLOCKED-BY-DEFINITIVE', 'STALE-COLUMN', 'LOCAL-SUFFIX-MISSING', 'LOCAL-CARD-TRACKED', 'PROJECT-CITES-LOCAL',
 ] as const
 
 /** The type of `Finding.rule`: a registered literal, a `CREATED-MISSING` or `UPDATED-MISSING` code, or a `GRAPH-*` code. */
@@ -206,7 +206,8 @@ export function countDesignDividers(body: string): number {
 }
 
 import { SHIPPED } from './trdd-vocabulary'
-import { scopeOfDesignDir } from './pillar/kinds'
+import { LOCAL_SCOPE_SUFFIX, isLocalScopeName, scopeOfDesignDir, type CorpusScope } from './pillar/kinds'
+import { IgnoreNotAchievedError, ensureLocalCardIgnored } from './pillar/prrd-init'
 import { atomicWriteSync } from './pillar/edit'
 import { corpusIdentity } from './corpus-identity'
 
@@ -559,8 +560,9 @@ export function lintCorpus(designDir: string): DoctorReport {
     if (!LINT_RULE_CODES.has(f.rule)) throw new Error(`lint emitted rule ${f.rule}, which is not in LINT_RULE_CODES — register it`)
     findings.push(archivedPaths.has(f.filePath) ? { ...f, autofixable: false } : f)
   }
-  // Classified ONCE, from the walk root, never per card. A card found under this root
-  // is in this corpus by construction, so per-file classification would ask a path-shape
+  // Classified ONCE, from the walk root, never per card — with ONE exception, the _localscope.md file-name suffix
+  // (TRDD-HTWXJ3HD): a card's own scope is LOCAL when its NAME carries it, else this corpus scope (see `cardScope` below).
+  // The path-shape reason: a card found under this root is in this corpus by construction, so per-file classification would ask a path-shape
   // question 659 times and get it wrong wherever a card's own path happens to carry a
   // recognised segment for an unrelated reason — a vendored copy, a fixture written into
   // a tmp tree, a checkout living under a .claude path. The blast radius of one such
@@ -580,6 +582,8 @@ export function lintCorpus(designDir: string): DoctorReport {
   // it is pinned by a test rather than left as an emergent property.
   const corpusScope = scopeOfDesignDir(designDir)
   const corpusRealRoot = corpusIdentity(designDir)
+  // TRDD-HTWXJ3HD: ids of the cards whose NAME makes them LOCAL, for PROJECT-CITES-LOCAL below.
+  const localIds = new Set(cards.filter((x) => isLocalScopeName(x.filePath)).map((x) => x.id))
 
   for (const file of unparsed) {
     add({
@@ -833,23 +837,99 @@ export function lintCorpus(designDir: string): DoctorReport {
     // other way round. This is the tripwire the migration needs: after cards move
     // between scope roots, a stale `scope:` is the signal that a move did not land.
     //
-    // NOT autofixable, deliberately. The repair is either "rewrite the field" or "move
+    // NOT autofixable by default, deliberately. The repair is either "rewrite the field" or "move
     // the file", and which one is right depends on whether the move or the field was
     // the mistake — a judgement a fixer cannot make. Guessing here would be the
     // STATUS-HOLDS-COLUMN-VALUE bug again: a tool deleting a legitimate value in the
-    // one place a tool must not guess.
+    // one place a tool must not guess. The two EXCEPTIONS (TRDD-HTWXJ3HD) are the shapes where the USER rule already
+    // decides which half is stale, set below: a card whose NAME ends in _localscope.md but declares `scope: project`
+    // (the name wins), and an untracked project-corpus card declaring `scope: local` with no suffix (add the suffix).
+    // TRDD-HTWXJ3HD (USER, 2026-11-28): a card's OWN scope is LOCAL when its NAME ends in _localscope.md, else its corpus's
+    // scope. The suffix is the one per-card exception to 'classified once, from the root' (comment above): it is a property
+    // of this file's name, so it cannot be a path-segment coincidence or a symlinked zone. A `new --local` card in a
+    // project corpus therefore lints clean.
+    const suffixed = isLocalScopeName(c.filePath)
+    const cardScope = suffixed ? 'local' : corpusScope
     const declaredScope = fmHas('scope') ? String(c.fm['scope']).trim() : ''
-    if (declaredScope) {
-      const actualScope = corpusScope
-      if (declaredScope !== actualScope) {
-        add({
-          rule: 'SCOPE-CONTRADICTS-PATH',
-          severity: 'error',
-          id: c.id,
-          filePath: c.filePath,
-          message: `\`scope: ${declaredScope}\` contradicts the card's own location, which is a ${actualScope} corpus. The PATH is authoritative, so either the card moved and the field went stale, or the field was hand-written wrong. Not auto-repaired: rewriting the field and moving the file are both plausible fixes and only a human knows which move was intended.`,
-          autofixable: false,
-        })
+    const missingSuffix = missingSuffixShape(c, corpusScope)
+    // One git probe per card that is suffixed or could be renamed, never per card of an ordinary PROJECT corpus. In a LOCAL root that is EVERY card (each is suffixed or missing the suffix), by design: a LOCAL corpus is small and the verdict needs git.
+    const trackedByGit = suffixed || missingSuffix ? gitTracks(c.filePath) : false
+    // An archived card is immutable (G7): fixCorpus skips it and `add` forces autofixable false, so the messages must not promise a repair for it.
+    const renamable = !trackedByGit && c.zone !== 'archived'
+    if (declaredScope && declaredScope !== cardScope) {
+      let message = `\`scope: ${declaredScope}\` contradicts the card's own location, which is a ${cardScope} ${suffixed ? `card (its file name ends in ${LOCAL_SCOPE_SUFFIX}.md)` : 'corpus'}. The PATH is authoritative, so either the card moved and the field went stale, or the field was hand-written wrong. Not auto-repaired: rewriting the field and moving the file are both plausible fixes and only a human knows which move was intended.`
+      let autofixable = false
+      if (suffixed && declaredScope === 'project') {
+        // The name says LOCAL, which wins (a USER rule): the field is the stale half, so the repair is mechanical.
+        // fixCorpus skips a card whose frontmatter has no closing `---` (it cannot find where the frontmatter ends), so the lint must not promise it.
+        const closed = frontmatterClosed(c.filePath)
+        autofixable = c.zone !== 'archived' && closed
+        message = `\`scope: project\` contradicts the card's file name, which ends in ${LOCAL_SCOPE_SUFFIX}.md and so makes it LOCAL. The name is authoritative.${autofixable ? ' Auto-fix sets \`scope: local\` and drops \`project-id:\` (mechanical).' : c.zone === 'archived' ? ' An archived card is immutable, so fix will not touch it.' : ' The frontmatter has no closing \`---\`, so fix will not touch it: add the closing line and set \`scope: local\` by hand.'}`
+      } else if (missingSuffix === 'declared-local') {
+        // `scope: local` in a project corpus: the card was meant to be LOCAL. Adding the suffix makes the name say so (and
+        // makes git ignore it: `fix` appends the ignore line first when git does not ignore the new name yet, and refuses the rename if it
+        // cannot) — but only for an untracked card; a committed one stays in history whatever its name, which is the USER's call.
+        autofixable = renamable
+        message = trackedByGit
+          ? `\`scope: local\` in a project corpus, but the card has no ${LOCAL_SCOPE_SUFFIX}.md suffix and git TRACKS it: a rename cannot untrack it (it would only stage a delete plus an untracked file). The USER must decide: git rm --cached it and commit, or change the field to project. Not auto-repaired.`
+          : `\`scope: local\` in a project corpus, but the card's name does not end in ${LOCAL_SCOPE_SUFFIX}.md (a LOCAL card's name always does).${renamable ? ' Auto-fix renames it, inserting the suffix before .md (id, stamp and slug kept).' : ' An archived card is immutable, so fix will not rename it.'}`
+      }
+      add({
+        rule: 'SCOPE-CONTRADICTS-PATH',
+        severity: 'error',
+        id: c.id,
+        filePath: c.filePath,
+        message,
+        autofixable,
+      })
+    }
+
+    // ---- LOCAL-SUFFIX-MISSING / LOCAL-CARD-TRACKED / PROJECT-CITES-LOCAL (TRDD-HTWXJ3HD) ----
+    // USER, 2026-11-28 (verbatim): "the TRDD .md files that are local scoped must still end with _localscope.md. if any of the two
+    // conditions are met (in the path or with the suffix) the TRDD is to be treated as local scope." The suffix is what lets
+    // ONE ignore line (**/design/**/*_localscope.md) keep every LOCAL card out of git, so a LOCAL card without it is the
+    // one that can be committed by accident.
+    if (missingSuffix === 'local-root') {
+      add({
+        rule: 'LOCAL-SUFFIX-MISSING',
+        severity: 'error',
+        id: c.id,
+        filePath: c.filePath,
+        message: trackedByGit
+          ? `the card lies in a LOCAL root but its name does not end in ${LOCAL_SCOPE_SUFFIX}.md, and git TRACKS it: a rename cannot untrack it. Not auto-repaired; the USER decides (git rm --cached, then rename).`
+          : `the card lies in a LOCAL root but its name does not end in ${LOCAL_SCOPE_SUFFIX}.md (every LOCAL card's name does).${renamable ? ' Auto-fix renames it, inserting the suffix before .md (id, stamp and slug kept).' : ' An archived card is immutable, so fix will not rename it: rename it by hand.'}`,
+        autofixable: renamable,
+      })
+    }
+    if (suffixed && trackedByGit) {
+      add({
+        rule: 'LOCAL-CARD-TRACKED',
+        severity: 'warn',
+        id: c.id,
+        filePath: c.filePath,
+        message: `the card's name ends in ${LOCAL_SCOPE_SUFFIX}.md (LOCAL scope) but git TRACKS it: an ignore rule cannot untrack a committed file, so it is pushed with the repository. \`git rm --cached\` it and commit, or drop the suffix and the scope. Not auto-repaired.`,
+        autofixable: false,
+      })
+    }
+    // A PROJECT card must not cite a LOCAL one (TRDD rule: it is a dangling reference for every other contributor, who never
+    // has the ignored file). In the same corpus the ref RESOLVES on this machine, so nothing else reports it: the
+    // cross-root case (a LOCAL root a PROJECT root cannot see) is already an unresolved ref, this is the suffixed-in-the-
+    // same-corpus case. LOCAL citing PROJECT or LOCAL stays legal, so only a card whose own scope is project is judged.
+    if (cardScope === 'project') {
+      for (const field of CARD_REFERENCE_FIELDS) {
+        for (const ref of asList(c.fm[field])) {
+          const k = normalizeTrddRef(ref.replace(/^TRDD-/i, ''))
+          if (!localIds.has(k)) continue
+          add({
+            rule: 'PROJECT-CITES-LOCAL',
+            // An archived citing card is immutable history nobody may edit (G7), so an error would keep the corpus red forever: warn, as the graph rules do.
+            severity: c.zone === 'archived' ? 'warn' : 'error',
+            id: c.id,
+            filePath: c.filePath,
+            message: `\`${field}:\` cites TRDD-${k}, a LOCAL card (its name ends in ${LOCAL_SCOPE_SUFFIX}.md): git ignores it, so the reference dangles for every other contributor. A PROJECT card must not cite a LOCAL one; only LOCAL to PROJECT is legal. Not auto-repaired: drop the reference, or make the cited card PROJECT scope.`,
+            autofixable: false,
+          })
+        }
       }
     }
 
@@ -1913,6 +1993,66 @@ function gitFirstCommitDate(filePath: string): string | null {
   }
 }
 
+/**
+ * Does git TRACK this file (TRDD-HTWXJ3HD)? Ignore rules cannot untrack a committed file, so a tracked _localscope.md card
+ * is a finding, and a tracked card is never renamed by `fix`. A directory that is no git repository tracks nothing.
+ * `git ls-files --error-unmatch` exits 1 for an untracked path and 128 'not a git repository' outside one; no git binary on
+ * PATH (ENOENT) also means nothing is tracked. Any other failure (another 128, e.g. dubious ownership) is a real fault and
+ * propagates, never reads as 'untracked': fail fast. LC_ALL=C pins git's message to English so the 128 test is locale-proof.
+ */
+function gitTracks(filePath: string): boolean {
+  try {
+    execFileSync('git', ['ls-files', '--error-unmatch', '--', path.basename(filePath)], {
+      cwd: path.dirname(filePath),
+      stdio: ['ignore', 'ignore', 'pipe'],
+      env: { ...process.env, LC_ALL: 'C' },
+    })
+    return true
+  } catch (err) {
+    const e = err as NodeJS.ErrnoException & { status?: number; stderr?: Buffer }
+    // Exit 1 is git's 'not in the index'. Exit 128 is ANY fatal error, so it reads as untracked ONLY for 'not a git
+    // repository'; 'dubious ownership' and the like would make a tracked card look untracked and let fix rename it.
+    if (e.status === 1) return false
+    if (e.status === 128 && /not a git repository/i.test(String(e.stderr ?? ''))) return false
+    // No git binary on PATH: nothing can be tracked, and a LOCAL root probes every card, so a lint that died here would
+    // make `validate` unusable on a host without git (the DD2 test of index-location-gaps runs exactly that host).
+    if (e.code === 'ENOENT') return false
+    throw err
+  }
+}
+
+/**
+ * Is the frontmatter of this card file closed by a `---` line? The same predicate `fixCorpus` uses (`frontmatterEnd`) to decide
+ * whether it can edit the frontmatter, so lint and fix agree. A card renamed away between load and this read (the concurrent
+ * `git mv` race) counts as not closed; any other read failure propagates.
+ */
+function frontmatterClosed(filePath: string): boolean {
+  try {
+    return frontmatterEnd(fs.readFileSync(filePath, 'utf8')) !== -1
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err
+    return false
+  }
+}
+
+/**
+ * The one shape `lintCorpus` reports and `fixCorpus` repairs by renaming (TRDD-HTWXJ3HD): a card whose name lacks the
+ * _localscope suffix although it is LOCAL, because it lies in a LOCAL root ('local-root', LOCAL-SUFFIX-MISSING) or
+ * because a project-corpus card declares `scope: local` ('declared-local', SCOPE-CONTRADICTS-PATH). Lint and fix both
+ * ask THIS function, so they cannot disagree on which cards a rename covers.
+ */
+function missingSuffixShape(c: Card, corpusScope: CorpusScope): 'local-root' | 'declared-local' | null {
+  if (isLocalScopeName(c.filePath)) return null
+  if (corpusScope === 'local') return 'local-root'
+  if (corpusScope === 'project' && String(c.fm['scope'] ?? '').trim() === 'local') return 'declared-local'
+  return null
+}
+
+/** `TRDD-<stamp>-<id8>-<slug>.md` becomes `TRDD-<stamp>-<id8>-<slug>_localscope.md`: id, stamp and slug are kept. */
+function localSuffixedPath(filePath: string): string {
+  return path.join(path.dirname(filePath), path.basename(filePath).replace(/\.md$/i, `${LOCAL_SCOPE_SUFFIX}.md`))
+}
+
 export interface FixResult {
   filePath: string
   id: string
@@ -2025,6 +2165,8 @@ export function fixCorpus(
   // seam is unchanged: every test injects it, so nothing depended on the default's zone.
   const stamp = opts.now ?? isoLocal().iso
   const results: FixResult[] = []
+  // TRDD-HTWXJ3HD: the corpus scope, classified ONCE from the root exactly as lintCorpus does; a card's own scope is this or LOCAL by its name.
+  const corpusScope = scopeOfDesignDir(designDir)
 
   // Who claims whom. The parent's own `npt:`/`eht:` is the EVIDENCE that makes the
   // child's `derived:` back-link a derivation rather than a guess.
@@ -2079,6 +2221,9 @@ export function fixCorpus(
 
     const changes: string[] = []
     let semantic = false
+    // TRDD-HTWXJ3HD: the path this card is renamed to by this pass (the _localscope suffix), or null. Set inside the
+    // frontmatter branch, acted on where the repaired text is written.
+    let renameTo: string | null = null
     /**
      * Record a repair AND its verdict. The kind is a REQUIRED argument precisely so a new
      * branch cannot be added without deciding it — an implicit default is how this bug
@@ -2398,6 +2543,26 @@ export function fixCorpus(
             )
           }
         }
+
+        // TRDD-HTWXJ3HD (USER, 2026-11-28: a TRDD is LOCAL when it lies in a LOCAL root OR its name ends in _localscope.md).
+        // The two repairs lint promises for scope, both MECHANICAL (the path, not the field, is authoritative, so the card
+        // asserts nothing new and `updated:` is not bumped):
+        // (1) a card whose NAME is suffixed but declares `scope: project`: the field is set to local and `project-id:` is
+        //     dropped (a LOCAL card has none). Judged on the physical name, so a card renamed in THIS pass is repaired by the
+        //     next `fix`, exactly as the lint reports it.
+        // (2) a card missing the suffix (see `missingSuffixShape`): renamed by inserting _localscope before .md, keeping id,
+        //     stamp and slug. A plain rename, and only for a card git does not track: renaming a tracked card would only
+        //     stage a delete plus an untracked file, and ignore rules cannot untrack it (the lint says so; USER decides).
+        const fmEndScope = frontmatterEnd(text)
+        if (isLocalScopeName(c.filePath) && String(c.fm['scope'] ?? '').trim() === 'project' && fmEndScope !== -1) {
+          const fmScope = text
+            .slice(0, fmEndScope)
+            .replace(/^scope:.*$/m, 'scope: local')
+            .replace(/^project-id:.*\r?\n/m, '')
+          text = fmScope + text.slice(fmEndScope)
+          record('mechanical', `scope: project → local, project-id dropped (the file name ends in ${LOCAL_SCOPE_SUFFIX}.md, which makes the card LOCAL)`)
+        }
+        // (2) the rename: see the block after this branch (it must not depend on the card having frontmatter).
       }
 
       // The missing half of a derivation back-link. Only when EXACTLY ONE parent claims
@@ -2429,6 +2594,32 @@ export function fixCorpus(
       }
     }
 
+    // TRDD-HTWXJ3HD: the rename half of the scope repairs (see the block in the frontmatter branch above). OUTSIDE the
+    // hasFm branch on purpose: a card with no frontmatter at all is still LOCAL by its root, lint reports its missing suffix as
+    // autofixable, so the rename must not depend on the frontmatter repairs. `missingSuffixShape` is the ONE predicate lint and fix share.
+    if (isTarget && missingSuffixShape(c, corpusScope) && !gitTracks(c.filePath)) {
+      const target = localSuffixedPath(c.filePath)
+      // Checked BEFORE any write, so a refused rename leaves the card byte for byte as it was (ids are unique, so this is a guard, not an expected path).
+      if (fs.existsSync(target)) throw new Error(`the destination ${path.basename(target)} already exists — refusing to overwrite it`)
+      // The ignore line comes BEFORE the rename (USER 2026-11-28: a LOCAL card must never be committable): inside a git work tree
+      // that does not ignore the new name yet, the same writer `new --local` uses appends the line. If git still would not ignore
+      // the name, NOTHING is renamed and the finding stays (stderr says so); a git fault (not a refusal) propagates.
+      let ignore: ReturnType<typeof ensureLocalCardIgnored> | 'refused' = 'no-git'
+      try {
+        ignore = ensureLocalCardIgnored(target, opts.dryRun === true)
+      } catch (err) {
+        if (!(err instanceof IgnoreNotAchievedError)) throw err
+        ignore = 'refused'
+        console.error(`fix: ${path.basename(c.filePath)} not renamed — ${err.message}`)
+      }
+      if (ignore !== 'refused') {
+        renameTo = target
+        // A dry run only checks `git check-ignore`: the real run can still refuse (a nested negation rule), so it says 'would try'.
+        const ignoreNote = ignore === 'appended' ? ' and the .gitignore line was added' : ignore === 'would-append' ? ' and would try to add the .gitignore line (git does not ignore the new name yet)' : ''
+        record('mechanical', `renamed ${path.basename(c.filePath)} → ${path.basename(target)} (a LOCAL card's name ends in ${LOCAL_SCOPE_SUFFIX}.md)${ignoreNote}`)
+      }
+    }
+
     if (changes.length > 0) {
       // Bump `updated:` ONLY when the repair set changed what the card ASSERTS.
       //
@@ -2453,8 +2644,14 @@ export function fixCorpus(
       // a truncated governance card. atomicWriteSync writes a temp file and renames it over the card.
       // WHY the realpath (TRDD-YTMZIMXM box 14): rename() over a symlink replaces the link with a regular file, while
       // writeFileSync followed it into the target. Resolving first keeps a symlinked card a symlink.
-      if (!opts.dryRun) atomicWriteSync(fs.realpathSync(c.filePath), text)
-      results.push({ filePath: c.filePath, id: c.id, changes, bumped: semantic })
+      // TRDD-HTWXJ3HD: the content is written at the card's CURRENT path first, then the file is renamed (atomicWriteSync
+      // swaps a temp file over the card, so a crash between the two steps leaves a whole card under its old name, never a
+      // half-written or doubled one). The destination check is before ANY write, at the `renameTo` assignment above.
+      if (!opts.dryRun) {
+        atomicWriteSync(fs.realpathSync(c.filePath), text)
+        if (renameTo) fs.renameSync(c.filePath, renameTo)
+      }
+      results.push({ filePath: renameTo ?? c.filePath, id: c.id, changes, bumped: semantic })
     }
   }
   return results

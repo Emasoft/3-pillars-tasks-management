@@ -4065,6 +4065,15 @@ init_trdd_graph();
 init_trdd_vocabulary();
 init_trdd_vocabulary();
 init_kinds();
+
+// src/lib/pillar/prrd-init.ts
+init_kinds();
+init_user_design_root();
+init_trdd_vocabulary();
+init_edit();
+var LOCAL_SCOPE_FILE_IGNORE_PATTERN = `**/design/**/*${LOCAL_SCOPE_SUFFIX}.md`;
+
+// src/lib/trdd-doctor.ts
 init_edit();
 init_corpus_identity();
 var TERMINAL_DONE3 = [...TERMINAL_DONE];
@@ -4118,7 +4127,10 @@ var LINT_RULE_LITERALS = [
   "APPROVAL-UNAPPROVED-IN-WORK-ZONE",
   "DANGLING-REF",
   "GRAPH-BLOCKED-BY-DEFINITIVE",
-  "STALE-COLUMN"
+  "STALE-COLUMN",
+  "LOCAL-SUFFIX-MISSING",
+  "LOCAL-CARD-TRACKED",
+  "PROJECT-CITES-LOCAL"
 ];
 var LINT_RULE_CODES = /* @__PURE__ */ new Set([
   ...LINT_RULE_LITERALS,

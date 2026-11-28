@@ -6757,6 +6757,463 @@ var init_trdd_store = __esm({
   }
 });
 
+// src/lib/pillar/freshness.ts
+import fs4 from "fs";
+import path6 from "path";
+import { execFileSync as execFileSync2 } from "child_process";
+function realpathOrSelf(p) {
+  try {
+    return fs4.realpathSync(p);
+  } catch {
+    return p;
+  }
+}
+function gitRoot(dir) {
+  try {
+    return execFileSync2("git", ["rev-parse", "--show-toplevel"], {
+      cwd: dir,
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"]
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+function gitBlobShas(repoRoot) {
+  const out = /* @__PURE__ */ new Map();
+  let raw;
+  try {
+    raw = execFileSync2("git", ["ls-files", "-s", "-z", "--full-name"], {
+      cwd: repoRoot,
+      encoding: "utf-8",
+      maxBuffer: 256 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"]
+    });
+  } catch {
+    return out;
+  }
+  for (const entry of raw.split("\0")) {
+    if (!entry) continue;
+    const tab = entry.indexOf("	");
+    if (tab === -1) continue;
+    const meta = entry.slice(0, tab).split(" ");
+    if (meta.length < 2) continue;
+    out.set(path6.join(repoRoot, entry.slice(tab + 1)), meta[1]);
+  }
+  return out;
+}
+function gitDirtyPaths(repoRoot) {
+  const out = /* @__PURE__ */ new Set();
+  let raw;
+  try {
+    raw = execFileSync2("git", ["--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all"], {
+      cwd: repoRoot,
+      encoding: "utf-8",
+      maxBuffer: 256 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"]
+    });
+  } catch (err) {
+    const e = err;
+    const reason = typeof e?.status === "number" ? `exit ${e.status}` : e?.code ?? e?.message ?? String(err);
+    console.warn(`[PillarFreshness] git status failed (${reason}); identifying files by stat`);
+    return null;
+  }
+  for (const entry of raw.split("\0")) {
+    if (entry.length < 4) continue;
+    out.add(path6.join(repoRoot, entry.slice(3)));
+  }
+  return out;
+}
+function statIdentity(file) {
+  try {
+    const st = fs4.statSync(file, { bigint: true });
+    return { id: `stat:${st.size}:${st.mtimeNs}`, source: "stat" };
+  } catch (err) {
+    if (err?.code === "ENOENT") return null;
+    throw new Error(`cannot stat ${file}: ${err.message}`);
+  }
+}
+function identifyFiles(files, corpusRoot) {
+  const out = /* @__PURE__ */ new Map();
+  const absRoot = path6.resolve(corpusRoot);
+  const realRoot = realpathOrSelf(absRoot);
+  const needsRemap = absRoot !== realRoot;
+  const root = gitRoot(realRoot);
+  const shas = root ? gitBlobShas(root) : /* @__PURE__ */ new Map();
+  const dirty = root && shas.size > 0 ? gitDirtyPaths(root) : /* @__PURE__ */ new Set();
+  const canBeGit = shas.size > 0 && dirty !== null;
+  for (const file of files) {
+    if (canBeGit) {
+      const abs = path6.resolve(file);
+      const key = needsRemap && abs.startsWith(absRoot) ? realRoot + abs.slice(absRoot.length) : abs;
+      const sha = shas.get(key);
+      if (sha && !dirty.has(key)) {
+        out.set(file, { id: `git:${sha}`, source: "git" });
+        continue;
+      }
+    }
+    const st = statIdentity(file);
+    if (st) out.set(file, st);
+  }
+  return out;
+}
+function diffIdentities(indexed, live) {
+  const added = [];
+  const changed = [];
+  for (const [file, ident] of live) {
+    const was = indexed.get(file);
+    if (was === void 0) added.push(file);
+    else if (was !== ident.id) changed.push(file);
+  }
+  const removed = [];
+  for (const file of indexed.keys()) if (!live.has(file)) removed.push(file);
+  return { added, changed, removed };
+}
+var init_freshness = __esm({
+  "src/lib/pillar/freshness.ts"() {
+  }
+});
+
+// src/lib/pillar/prrd-number-record.ts
+function frontmatterClose(lines) {
+  if (withoutCr(lines[0] ?? "") !== "---") return -1;
+  return lines.findIndex((l, i) => i > 0 && withoutCr(l) === "---");
+}
+function readNumberRecord(lines) {
+  const close = frontmatterClose(lines);
+  if (close < 0) return null;
+  for (let i = 1; i < close; i++) {
+    const line = withoutCr(lines[i]);
+    if (!line.startsWith(HIGHEST_RULE_NUMBER_KEY)) continue;
+    const raw = line.slice(HIGHEST_RULE_NUMBER_KEY.length).replace(/^ +/, "");
+    const value = Number(raw);
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value)) {
+      throw new NumberRecordError(
+        `line ${i + 1} of the PRRD reads ${JSON.stringify(line)}: ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} must be a non-negative integer. Fix that line first \u2014 nothing was changed`
+      );
+    }
+    return { index: i, value };
+  }
+  return null;
+}
+function highestDeclaredNumber(lines, declarationRe, idFromMatch) {
+  let max = 0;
+  for (const l of lines) {
+    const m = declarationRe.exec(l);
+    if (m) max = Math.max(max, Number(idFromMatch(m).slice(1).split(".")[0]));
+  }
+  return max;
+}
+function recordRaiseEdits(lines, record, next) {
+  if (next <= record.value) return [];
+  return [{ line: record.index + 1, expect: lines[record.index].replace(/\r$/, ""), replace: `${HIGHEST_RULE_NUMBER_KEY} ${next}` }];
+}
+var HIGHEST_RULE_NUMBER_KEY, NumberRecordError, withoutCr;
+var init_prrd_number_record = __esm({
+  "src/lib/pillar/prrd-number-record.ts"() {
+    HIGHEST_RULE_NUMBER_KEY = "highest-rule-number:";
+    NumberRecordError = class extends Error {
+    };
+    withoutCr = (l) => l.endsWith("\r") ? l.slice(0, -1) : l;
+  }
+});
+
+// src/lib/pillar/prrd-init.ts
+import fs5 from "fs";
+import path7 from "path";
+import { spawnSync } from "child_process";
+function normalizeProjectId(name) {
+  const id = name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[^A-Za-z0-9]+/, "");
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) return null;
+  if (YAML_NON_STRING_SCALAR.some((re) => re.test(id))) return null;
+  return parseTrddIdentity(`main-agent@${id}`)?.kind === "main-agent" ? id : null;
+}
+function isoLocalNow(d = /* @__PURE__ */ new Date()) {
+  const pad = (n) => String(n).padStart(2, "0");
+  const offMin = -d.getTimezoneOffset();
+  const abs = Math.abs(offMin);
+  const off = `${offMin >= 0 ? "+" : "-"}${pad(Math.floor(abs / 60))}${pad(abs % 60)}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${off}`;
+}
+function prrdSkeleton(project, canonicalSource, projectId, now = /* @__PURE__ */ new Date()) {
+  return [
+    "---",
+    "prrd-version: 0.1",
+    `updated: ${isoLocalNow(now)}`,
+    // JSON-quoted: a directory name can hold `: ` or `#`, which would break the YAML.
+    `project: ${JSON.stringify(project)}`,
+    // Unquoted on purpose: readProjectId accepts only the bare `[A-Za-z0-9][A-Za-z0-9._-]*` shape; normalizeProjectId
+    // refuses the forms in that shape a YAML parser would read as a number, date, boolean or null.
+    // Omitted (never empty) when the folder name normalizes to nothing — an empty value is unparseable there.
+    ...projectId === null ? [] : [`project-id: ${projectId}`],
+    `canonical-source: ${JSON.stringify(canonicalSource)}`,
+    "mirrors: []",
+    // WHY (TRDD-RY9I7EKB): a rule number is never reused, but `add` used max(declared)+1, so deleting the highest rule
+    // handed its number out again. This record keeps the highest number ever declared. WHY inside the PRRD and not a sidecar
+    // file or git history: the PRRD may not be in git, and the record must land in the same locked write as the deletion.
+    "highest-rule-number: 0",
+    "---",
+    "",
+    "# Project Requirements & Rules",
+    "",
+    // WHY (TRDD-7CYLO416): this line is copied into every new PRRD and nothing rewrites it when `add` runs, so it must stay true at any rule
+    // count. The old wording ("holds no rules yet ... until a rule is added") was false from the first add on. Keep the meaning only:
+    // the rules are the entries of the tier lists below, and empty lists mean no project rules. Never state a count or a "yet" here.
+    "The rules of this project are the entries of the two tier lists below; while both lists are empty there are no project rules here. Create a rule",
+    'with `prrdgrep add silver "<text>"`; golden rules are the USER\'s (`prrdgrep add golden "<text>" --user`).',
+    "",
+    PRRD_TIER_HEADING.golden,
+    "",
+    "---",
+    "",
+    PRRD_TIER_HEADING.silver,
+    "",
+    "---",
+    ""
+  ].join("\n");
+}
+function ensureDir(dir, recursive, steps) {
+  try {
+    fs5.mkdirSync(dir, { recursive: false });
+    steps.push({ action: "created", path: dir });
+    return;
+  } catch (err) {
+    const code = err.code;
+    if (code === "ENOENT" && recursive) {
+      fs5.mkdirSync(path7.dirname(dir), { recursive: true });
+      return ensureDir(dir, false, steps);
+    }
+    if (code !== "EEXIST") throw err;
+  }
+  if (!fs5.statSync(dir).isDirectory()) {
+    throw new Error(`init refused: ${dir} exists and is not a directory \u2014 nothing there was changed`);
+  }
+  steps.push({ action: "kept", path: dir });
+}
+function isIgnored(projectRoot, relPath, refusal) {
+  const r = spawnSync("git", ["-C", projectRoot, "check-ignore", "-q", "--", relPath], { encoding: "utf8" });
+  if (r.status === 0) return true;
+  if (r.status === 1) return false;
+  throw new Error(`${refusal}: git check-ignore failed in ${projectRoot}: ${(r.stderr || r.error?.message || "").trim()}`);
+}
+function ensurePatternIgnored(gitignoreDir, pattern, probeRel, refusal, steps, warnings, noGitWarning) {
+  const gitignore = path7.join(gitignoreDir, ".gitignore");
+  if (gitRoot(gitignoreDir) === null) {
+    steps.push({ action: "gitignore-no-git", path: gitignoreDir });
+    if (noGitWarning !== null) warnings.push(noGitWarning);
+    return;
+  }
+  if (isIgnored(gitignoreDir, probeRel, refusal)) {
+    steps.push({ action: "gitignore-already-ignored", path: gitignore });
+    return;
+  }
+  const existed = fs5.existsSync(gitignore);
+  const before = existed ? fs5.readFileSync(gitignore, "utf8") : "";
+  const sep = before === "" || before.endsWith("\n") ? "" : "\n";
+  fs5.appendFileSync(gitignore, `${sep}${pattern}
+`);
+  if (!isIgnored(gitignoreDir, probeRel, refusal)) {
+    if (!existed) fs5.rmSync(gitignore, { force: true });
+    else fs5.writeFileSync(gitignore, before);
+    throw new IgnoreNotAchievedError(`${refusal}: appended ${pattern} to ${gitignore} but git still does not ignore ${probeRel}`);
+  }
+  steps.push({ action: "gitignore-appended", path: gitignore });
+}
+function ensureLocalCardIgnored(cardFile, dryRun) {
+  const dir = path7.dirname(cardFile);
+  const root = gitRoot(dir);
+  if (root === null) return "no-git";
+  const probe = path7.relative(root, path7.join(fs5.realpathSync(dir), path7.basename(cardFile)));
+  if (isIgnored(root, probe, "git ignore check")) return "already-ignored";
+  if (dryRun) return "would-append";
+  ensurePatternIgnored(root, LOCAL_SCOPE_FILE_IGNORE_PATTERN, probe, "git ignore check", [], [], null);
+  return "appended";
+}
+function ensureLocalIgnored(projectRoot, prrdPath, steps, warnings) {
+  ensurePatternIgnored(
+    projectRoot,
+    LOCAL_SCOPE_IGNORE_PATTERN,
+    path7.relative(projectRoot, prrdPath),
+    "init refused",
+    steps,
+    warnings,
+    `${projectRoot} is not a git repository, so ${LOCAL_SCOPE_IGNORE_PATTERN} was NOT added to a .gitignore \u2014 if you run git init here later, add ${LOCAL_SCOPE_IGNORE_PATTERN} to .gitignore before the first commit`
+  );
+}
+function mainCheckoutRoot(dir) {
+  const top = gitRoot(dir);
+  if (top === null) return null;
+  const r = spawnSync("git", ["-C", dir, "rev-parse", "--git-common-dir"], { encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`init refused: git rev-parse --git-common-dir failed in ${dir}: ${(r.stderr || r.error?.message || "").trim()}`);
+  const commonDir = path7.resolve(dir, r.stdout.replace(/\r?\n$/, ""));
+  return path7.basename(commonDir) === ".git" ? path7.dirname(commonDir) : top;
+}
+function initPrrdScope(scope, designDir2, home, now = /* @__PURE__ */ new Date()) {
+  const requirementsDir = corpusRootFor(designDir2, PRRD_KIND, scope);
+  const scopeDesignDir = path7.dirname(requirementsDir);
+  const prrdPath = path7.join(requirementsDir, PRRD_DOCUMENT_NAME);
+  const steps = [];
+  const warnings = [];
+  const ownerRoot = scope === "local" ? path7.dirname(designDir2) : path7.dirname(scopeDesignDir);
+  if (scope === "user") {
+    const isDir = (p) => {
+      try {
+        return fs5.statSync(p).isDirectory();
+      } catch {
+        return false;
+      }
+    };
+    if (path7.resolve(scopeDesignDir) === defaultUserDesignRoot(home)) {
+      const claudeHome = path7.dirname(ownerRoot);
+      if (!isDir(claudeHome)) {
+        throw new Error(
+          `init refused: ${claudeHome} does not exist \u2014 init creates ${path7.basename(ownerRoot)}/design under the Claude home, never the Claude home itself (or set PILLARS_USER_DESIGN_DIR to place the USER root elsewhere)`
+        );
+      }
+      ensureDir(ownerRoot, false, steps);
+    } else if (!isDir(ownerRoot)) {
+      throw new Error(
+        `init refused: ${ownerRoot}, the parent of the USER design root ${scopeDesignDir} (PILLARS_USER_DESIGN_DIR), does not exist \u2014 init creates only design/ under it, so point PILLARS_USER_DESIGN_DIR at a folder whose parent exists`
+      );
+    }
+  }
+  if (scope === "local") ensureLocalIgnored(ownerRoot, prrdPath, steps, warnings);
+  if (scope === "project") {
+    const probe = path7.join(corpusRootFor(designDir2, TRDD_KIND, scope), "tasks", `probe${LOCAL_SCOPE_SUFFIX}.md`);
+    try {
+      ensurePatternIgnored(ownerRoot, LOCAL_SCOPE_FILE_IGNORE_PATTERN, path7.relative(ownerRoot, probe), "init refused", steps, warnings, null);
+    } catch (err) {
+      if (!(err instanceof IgnoreNotAchievedError)) throw err;
+      warnings.push(`${err.message.replace(/^init refused: /, "")} \u2014 LOCAL-named cards (_localscope.md) in this corpus are NOT ignored, and trddgrep new --local will refuse here`);
+    }
+  }
+  ensureDir(scopeDesignDir, scope !== "user", steps);
+  const subdirs = [
+    requirementsDir,
+    corpusRootFor(designDir2, SPEC_KIND, scope),
+    ...TRDD_ZONES.map((z) => path7.join(corpusRootFor(designDir2, TRDD_KIND, scope), z))
+  ];
+  for (const d of subdirs) ensureDir(d, false, steps);
+  const canonicalSource = path7.relative(ownerRoot, prrdPath).split(path7.sep).join("/");
+  const project = scope === "user" ? "user" : path7.basename(path7.resolve(ownerRoot));
+  const projectId = scope === "user" ? null : normalizeProjectId(path7.basename(mainCheckoutRoot(ownerRoot) ?? path7.resolve(ownerRoot)));
+  try {
+    fs5.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: "wx" });
+    steps.push({ action: "created", path: prrdPath });
+    if (projectId !== null) steps.push({ action: "project-id", path: projectId });
+    if (scope !== "user" && projectId === null) {
+      warnings.push(
+        "no project-id written: the project folder name normalizes to nothing in the accepted shape ([A-Za-z0-9][A-Za-z0-9._-]*), or to a form YAML reads as a number, date, boolean or null, so trddgrep new needs an explicit --author in this corpus"
+      );
+    }
+  } catch (err) {
+    if (err.code !== "EEXIST") throw err;
+    steps.push({ action: "kept", path: prrdPath });
+  }
+  return { scopeDesignDir, prrdPath, steps, warnings };
+}
+async function upgradePrrd(prrdPath, opts, stamp) {
+  const source = PRRD_KIND.source;
+  if (source.mode !== "per-line") throw new Error("PRRD kind is not a per-line pillar");
+  const { declarationRe, idFromMatch } = source;
+  let existingStamps = [];
+  try {
+    await insertLines(
+      prrdPath,
+      (lines) => {
+        const close = frontmatterClose(lines);
+        const opensFence = (lines[0] ?? "").replace(/\r$/, "") === "---";
+        if (close < 0 && opensFence) {
+          throw new PrrdNoFrontmatterError(
+            `${prrdPath} has no YAML frontmatter (line 1 opens a fence that is never closed), so there is no place for ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} \u2014 nothing was changed`
+          );
+        }
+        const record = readNumberRecord(lines);
+        const maxNumber = highestDeclaredNumber(lines, declarationRe, idFromMatch);
+        const recordLine = `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`;
+        const keyAt = (key) => lines.findIndex((l, i) => i > 0 && i < close && l.replace(/\r$/, "").startsWith(key));
+        const versionAt = keyAt(PRRD_VERSION_KEY);
+        const updatedAt = keyAt(PRRD_UPDATED_KEY);
+        const versionSeed = `${PRRD_VERSION_KEY} 0.1`;
+        const updatedSeed = `${PRRD_UPDATED_KEY} 0`;
+        const recordIfMissing = record === null ? [recordLine] : [];
+        let index;
+        let block;
+        let removeIndex;
+        if (close < 0) {
+          index = 0;
+          block = ["---", versionSeed, updatedSeed, recordLine, "---"];
+        } else if (versionAt < 0) {
+          index = 1;
+          block = [versionSeed, ...updatedAt < 0 ? [updatedSeed] : [], ...recordIfMissing];
+        } else if (updatedAt < 0) {
+          index = versionAt + 1;
+          block = [updatedSeed, ...recordIfMissing];
+        } else if (record === null) {
+          index = close;
+          block = [recordLine];
+        } else if (record.value < maxNumber) {
+          index = record.index;
+          block = [recordLine];
+          removeIndex = record.index;
+        } else {
+          throw new UpToDate();
+        }
+        const removed = removeIndex === void 0 ? 0 : 1;
+        const view = [...lines.slice(0, index), ...block, ...lines.slice(index + removed)];
+        existingStamps = [];
+        for (const e of stamp(view, block)) {
+          const at2 = e.line - 1;
+          if (at2 >= index && at2 < index + block.length) block[at2 - index] = block[at2 - index].replace(e.expect, () => e.replace);
+          else existingStamps.push({ ...e, line: at2 < index ? e.line : e.line - block.length + removed });
+        }
+        if (record !== null && removeIndex === void 0) existingStamps.push(...recordRaiseEdits(lines, record, maxNumber));
+        return { index, lines: block, removeIndex };
+      },
+      { ...opts, deriveEdits: () => existingStamps }
+    );
+  } catch (err) {
+    if (err instanceof UpToDate) return "kept";
+    throw err;
+  }
+  return "upgraded";
+}
+var LOCAL_SCOPE_IGNORE_PATTERN, LOCAL_SCOPE_FILE_IGNORE_PATTERN, PRRD_VERSION_KEY, PRRD_UPDATED_KEY, YAML_NON_STRING_SCALAR, IgnoreNotAchievedError, PrrdNoFrontmatterError, UpToDate;
+var init_prrd_init = __esm({
+  "src/lib/pillar/prrd-init.ts"() {
+    init_kinds();
+    init_freshness();
+    init_user_design_root();
+    init_trdd_vocabulary();
+    init_edit();
+    init_prrd_number_record();
+    LOCAL_SCOPE_IGNORE_PATTERN = ".claude/local/";
+    LOCAL_SCOPE_FILE_IGNORE_PATTERN = `**/design/**/*${LOCAL_SCOPE_SUFFIX}.md`;
+    PRRD_VERSION_KEY = "prrd-version:";
+    PRRD_UPDATED_KEY = "updated:";
+    YAML_NON_STRING_SCALAR = [
+      /^(true|false|yes|no|on|off|y|n|null)$/i,
+      // booleans (1.1 and 1.2) and null
+      /^0x[0-9a-f_]+$/i,
+      // hex int
+      /^0o[0-7_]+$/i,
+      // octal int (1.2); a leading-0 octal (1.1) is caught by the decimal form below
+      /^0b[01_]+$/i,
+      // binary int (1.1)
+      /^[0-9][0-9_]*(\.[0-9_]*)?(e[-+]?[0-9]+)?$/i,
+      // decimal int and float, exponent optional
+      /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}$/
+      // date (1.1 timestamp, js-yaml default schema)
+    ];
+    IgnoreNotAchievedError = class extends Error {
+    };
+    PrrdNoFrontmatterError = class extends Error {
+    };
+    UpToDate = class extends Error {
+    };
+  }
+});
+
 // src/lib/trdd-doctor.ts
 var trdd_doctor_exports = {};
 __export(trdd_doctor_exports, {
@@ -6789,9 +7246,9 @@ __export(trdd_doctor_exports, {
   referenceNeighbourhood: () => referenceNeighbourhood,
   removeBodyStateClaimLine: () => removeBodyStateClaimLine
 });
-import fs4 from "fs";
-import path6 from "path";
-import { execFileSync as execFileSync2 } from "child_process";
+import fs6 from "fs";
+import path8 from "path";
+import { execFileSync as execFileSync3 } from "child_process";
 function countDesignDividers(body) {
   return body.split("\n").filter((l) => l.trim() === "<!-- @trdd:design-body -->").length;
 }
@@ -6879,6 +7336,7 @@ function lintCorpus(designDir2) {
   };
   const corpusScope = scopeOfDesignDir(designDir2);
   const corpusRealRoot = corpusIdentity(designDir2);
+  const localIds = new Set(cards2.filter((x) => isLocalScopeName(x.filePath)).map((x) => x.id));
   for (const file of unparsed) {
     add({
       rule: "UNPARSEABLE",
@@ -6935,8 +7393,8 @@ function lintCorpus(designDir2) {
     }
   }
   try {
-    const refusedDir = path6.join(designDir2, "refused");
-    const leftover = fs4.readdirSync(refusedDir).filter((f) => /^TRDD-.*\.md$/i.test(f));
+    const refusedDir = path8.join(designDir2, "refused");
+    const leftover = fs6.readdirSync(refusedDir).filter((f) => /^TRDD-.*\.md$/i.test(f));
     if (leftover.length > 0) {
       add({
         rule: "LEGACY-REFUSED-FOLDER",
@@ -7010,7 +7468,7 @@ function lintCorpus(designDir2) {
     } else if (!statusVal && !isDefinitiveCard(c.column, c.zone)) {
       let fixable;
       try {
-        fixable = frontmatterEnd(fs4.readFileSync(c.filePath, "utf8")) !== -1;
+        fixable = frontmatterEnd(fs6.readFileSync(c.filePath, "utf8")) !== -1;
       } catch (e) {
         if (e?.code !== "ENOENT") throw e;
         fixable = false;
@@ -7024,22 +7482,71 @@ function lintCorpus(designDir2) {
         autofixable: fixable
       });
     }
+    const suffixed = isLocalScopeName(c.filePath);
+    const cardScope = suffixed ? "local" : corpusScope;
     const declaredScope = fmHas("scope") ? String(c.fm["scope"]).trim() : "";
-    if (declaredScope) {
-      const actualScope = corpusScope;
-      if (declaredScope !== actualScope) {
-        add({
-          rule: "SCOPE-CONTRADICTS-PATH",
-          severity: "error",
-          id: c.id,
-          filePath: c.filePath,
-          message: `\`scope: ${declaredScope}\` contradicts the card's own location, which is a ${actualScope} corpus. The PATH is authoritative, so either the card moved and the field went stale, or the field was hand-written wrong. Not auto-repaired: rewriting the field and moving the file are both plausible fixes and only a human knows which move was intended.`,
-          autofixable: false
-        });
+    const missingSuffix = missingSuffixShape(c, corpusScope);
+    const trackedByGit = suffixed || missingSuffix ? gitTracks(c.filePath) : false;
+    const renamable = !trackedByGit && c.zone !== "archived";
+    if (declaredScope && declaredScope !== cardScope) {
+      let message = `\`scope: ${declaredScope}\` contradicts the card's own location, which is a ${cardScope} ${suffixed ? `card (its file name ends in ${LOCAL_SCOPE_SUFFIX}.md)` : "corpus"}. The PATH is authoritative, so either the card moved and the field went stale, or the field was hand-written wrong. Not auto-repaired: rewriting the field and moving the file are both plausible fixes and only a human knows which move was intended.`;
+      let autofixable = false;
+      if (suffixed && declaredScope === "project") {
+        const closed = frontmatterClosed(c.filePath);
+        autofixable = c.zone !== "archived" && closed;
+        message = `\`scope: project\` contradicts the card's file name, which ends in ${LOCAL_SCOPE_SUFFIX}.md and so makes it LOCAL. The name is authoritative.${autofixable ? " Auto-fix sets `scope: local` and drops `project-id:` (mechanical)." : c.zone === "archived" ? " An archived card is immutable, so fix will not touch it." : " The frontmatter has no closing `---`, so fix will not touch it: add the closing line and set `scope: local` by hand."}`;
+      } else if (missingSuffix === "declared-local") {
+        autofixable = renamable;
+        message = trackedByGit ? `\`scope: local\` in a project corpus, but the card has no ${LOCAL_SCOPE_SUFFIX}.md suffix and git TRACKS it: a rename cannot untrack it (it would only stage a delete plus an untracked file). The USER must decide: git rm --cached it and commit, or change the field to project. Not auto-repaired.` : `\`scope: local\` in a project corpus, but the card's name does not end in ${LOCAL_SCOPE_SUFFIX}.md (a LOCAL card's name always does).${renamable ? " Auto-fix renames it, inserting the suffix before .md (id, stamp and slug kept)." : " An archived card is immutable, so fix will not rename it."}`;
+      }
+      add({
+        rule: "SCOPE-CONTRADICTS-PATH",
+        severity: "error",
+        id: c.id,
+        filePath: c.filePath,
+        message,
+        autofixable
+      });
+    }
+    if (missingSuffix === "local-root") {
+      add({
+        rule: "LOCAL-SUFFIX-MISSING",
+        severity: "error",
+        id: c.id,
+        filePath: c.filePath,
+        message: trackedByGit ? `the card lies in a LOCAL root but its name does not end in ${LOCAL_SCOPE_SUFFIX}.md, and git TRACKS it: a rename cannot untrack it. Not auto-repaired; the USER decides (git rm --cached, then rename).` : `the card lies in a LOCAL root but its name does not end in ${LOCAL_SCOPE_SUFFIX}.md (every LOCAL card's name does).${renamable ? " Auto-fix renames it, inserting the suffix before .md (id, stamp and slug kept)." : " An archived card is immutable, so fix will not rename it: rename it by hand."}`,
+        autofixable: renamable
+      });
+    }
+    if (suffixed && trackedByGit) {
+      add({
+        rule: "LOCAL-CARD-TRACKED",
+        severity: "warn",
+        id: c.id,
+        filePath: c.filePath,
+        message: `the card's name ends in ${LOCAL_SCOPE_SUFFIX}.md (LOCAL scope) but git TRACKS it: an ignore rule cannot untrack a committed file, so it is pushed with the repository. \`git rm --cached\` it and commit, or drop the suffix and the scope. Not auto-repaired.`,
+        autofixable: false
+      });
+    }
+    if (cardScope === "project") {
+      for (const field of CARD_REFERENCE_FIELDS) {
+        for (const ref of asList(c.fm[field])) {
+          const k = normalizeTrddRef(ref.replace(/^TRDD-/i, ""));
+          if (!localIds.has(k)) continue;
+          add({
+            rule: "PROJECT-CITES-LOCAL",
+            // An archived citing card is immutable history nobody may edit (G7), so an error would keep the corpus red forever: warn, as the graph rules do.
+            severity: c.zone === "archived" ? "warn" : "error",
+            id: c.id,
+            filePath: c.filePath,
+            message: `\`${field}:\` cites TRDD-${k}, a LOCAL card (its name ends in ${LOCAL_SCOPE_SUFFIX}.md): git ignores it, so the reference dangles for every other contributor. A PROJECT card must not cite a LOCAL one; only LOCAL to PROJECT is legal. Not auto-repaired: drop the reference, or make the cited card PROJECT scope.`,
+            autofixable: false
+          });
+        }
       }
     }
     const realCard = corpusIdentity(c.filePath);
-    if (realCard !== corpusRealRoot && !realCard.startsWith(corpusRealRoot + path6.sep)) {
+    if (realCard !== corpusRealRoot && !realCard.startsWith(corpusRealRoot + path8.sep)) {
       add({
         rule: "CARD-STORED-OUTSIDE-CORPUS",
         // `error`, and a WARN here was measured to be deletion. I demoted this to `warn`
@@ -7078,7 +7585,7 @@ function lintCorpus(designDir2) {
     }
     if (c.bodyStateClaim) {
       const agrees = bodyClaimAgreesWithColumn(c.bodyStateClaim, c.column);
-      const v1Filename = /TRDD-[0-9a-f]{8}-[0-9a-f]{4}-/i.test(path6.basename(c.filePath));
+      const v1Filename = /TRDD-[0-9a-f]{8}-[0-9a-f]{4}-/i.test(path8.basename(c.filePath));
       add({
         rule: "BODY-STATE-CLAIM",
         severity: agrees || v1Filename ? "warn" : "error",
@@ -7633,8 +8140,8 @@ function readyQueue(designDir2) {
 }
 function gitFirstCommitDate(filePath) {
   try {
-    const out = execFileSync2("git", ["log", "--reverse", "--format=%aI", "--", filePath], {
-      cwd: path6.dirname(filePath),
+    const out = execFileSync3("git", ["log", "--reverse", "--format=%aI", "--", filePath], {
+      cwd: path8.dirname(filePath),
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"]
     });
@@ -7643,6 +8150,39 @@ function gitFirstCommitDate(filePath) {
   } catch {
     return null;
   }
+}
+function gitTracks(filePath) {
+  try {
+    execFileSync3("git", ["ls-files", "--error-unmatch", "--", path8.basename(filePath)], {
+      cwd: path8.dirname(filePath),
+      stdio: ["ignore", "ignore", "pipe"],
+      env: { ...process.env, LC_ALL: "C" }
+    });
+    return true;
+  } catch (err) {
+    const e = err;
+    if (e.status === 1) return false;
+    if (e.status === 128 && /not a git repository/i.test(String(e.stderr ?? ""))) return false;
+    if (e.code === "ENOENT") return false;
+    throw err;
+  }
+}
+function frontmatterClosed(filePath) {
+  try {
+    return frontmatterEnd(fs6.readFileSync(filePath, "utf8")) !== -1;
+  } catch (err) {
+    if (err?.code !== "ENOENT") throw err;
+    return false;
+  }
+}
+function missingSuffixShape(c, corpusScope) {
+  if (isLocalScopeName(c.filePath)) return null;
+  if (corpusScope === "local") return "local-root";
+  if (corpusScope === "project" && String(c.fm["scope"] ?? "").trim() === "local") return "declared-local";
+  return null;
+}
+function localSuffixedPath(filePath) {
+  return path8.join(path8.dirname(filePath), path8.basename(filePath).replace(/\.md$/i, `${LOCAL_SCOPE_SUFFIX}.md`));
 }
 function unblockWhenTrddRefs(v) {
   if (!Array.isArray(v)) return [];
@@ -7677,6 +8217,7 @@ function fixCorpus(designDir2, opts = {}) {
   const { cards: cards2 } = loadCorpus(designDir2);
   const stamp = opts.now ?? isoLocal().iso;
   const results = [];
+  const corpusScope = scopeOfDesignDir(designDir2);
   const claimedBy = /* @__PURE__ */ new Map();
   for (const c of cards2) {
     for (const kind of ["npt", "eht"]) {
@@ -7697,13 +8238,14 @@ function fixCorpus(designDir2, opts = {}) {
     const isTarget = !neighbourhoodTarget || c.id === neighbourhoodTarget;
     const changes = [];
     let semantic = false;
+    let renameTo = null;
     const record = (kind, msg) => {
       changes.push(msg);
       if (kind === "semantic") semantic = true;
     };
     let text;
     try {
-      text = fs4.readFileSync(c.filePath, "utf8");
+      text = fs6.readFileSync(c.filePath, "utf8");
     } catch (err) {
       if (err?.code === "ENOENT") continue;
       throw err;
@@ -7713,7 +8255,7 @@ function fixCorpus(designDir2, opts = {}) {
       if (isTarget) {
         const title = c.h1.replace(/^TRDD-[0-9a-fA-F-]+\s+—\s+/, "").trim();
         const created = gitFirstCommitDate(c.filePath) ?? stamp;
-        const id = normalizeTrddRef(path6.basename(c.filePath).replace(/^TRDD-(?:\d{8}_\d{6}[+-]\d{4}-)?/, "").slice(0, 8));
+        const id = normalizeTrddRef(path8.basename(c.filePath).replace(/^TRDD-(?:\d{8}_\d{6}[+-]\d{4}-)?/, "").slice(0, 8));
         const fm = [
           "---",
           `trdd-id: ${id}`,
@@ -7842,6 +8384,12 @@ ${line}`);
             );
           }
         }
+        const fmEndScope = frontmatterEnd(text);
+        if (isLocalScopeName(c.filePath) && String(c.fm["scope"] ?? "").trim() === "project" && fmEndScope !== -1) {
+          const fmScope = text.slice(0, fmEndScope).replace(/^scope:.*$/m, "scope: local").replace(/^project-id:.*\r?\n/m, "");
+          text = fmScope + text.slice(fmEndScope);
+          record("mechanical", `scope: project \u2192 local, project-id dropped (the file name ends in ${LOCAL_SCOPE_SUFFIX}.md, which makes the card LOCAL)`);
+        }
       }
       const claims = claimedBy.get(c.id) ?? [];
       const parentField = normalizeTrddRef(String(c.fm["parent-trdd"] ?? "").replace(/^TRDD-/i, ""));
@@ -7857,13 +8405,33 @@ derived-kind: ${kind}`);
         record("mechanical", `derived: true + derived-kind: ${kind} (TRDD-${claims[0].parent} lists it in its \`${kind}:\` \u2014 the back-link was missing)`);
       }
     }
+    if (isTarget && missingSuffixShape(c, corpusScope) && !gitTracks(c.filePath)) {
+      const target = localSuffixedPath(c.filePath);
+      if (fs6.existsSync(target)) throw new Error(`the destination ${path8.basename(target)} already exists \u2014 refusing to overwrite it`);
+      let ignore = "no-git";
+      try {
+        ignore = ensureLocalCardIgnored(target, opts.dryRun === true);
+      } catch (err) {
+        if (!(err instanceof IgnoreNotAchievedError)) throw err;
+        ignore = "refused";
+        console.error(`fix: ${path8.basename(c.filePath)} not renamed \u2014 ${err.message}`);
+      }
+      if (ignore !== "refused") {
+        renameTo = target;
+        const ignoreNote = ignore === "appended" ? " and the .gitignore line was added" : ignore === "would-append" ? " and would try to add the .gitignore line (git does not ignore the new name yet)" : "";
+        record("mechanical", `renamed ${path8.basename(c.filePath)} \u2192 ${path8.basename(target)} (a LOCAL card's name ends in ${LOCAL_SCOPE_SUFFIX}.md)${ignoreNote}`);
+      }
+    }
     if (changes.length > 0) {
       if (semantic) {
         text = /^updated:/m.test(text) ? text.replace(/^updated:.*$/m, `updated: ${stamp}`) : text.replace(/^(created:.*)$/m, `$1
 updated: ${stamp}`);
       }
-      if (!opts.dryRun) atomicWriteSync(fs4.realpathSync(c.filePath), text);
-      results.push({ filePath: c.filePath, id: c.id, changes, bumped: semantic });
+      if (!opts.dryRun) {
+        atomicWriteSync(fs6.realpathSync(c.filePath), text);
+        if (renameTo) fs6.renameSync(c.filePath, renameTo);
+      }
+      results.push({ filePath: renameTo ?? c.filePath, id: c.id, changes, bumped: semantic });
     }
   }
   return results;
@@ -7877,6 +8445,7 @@ var init_trdd_doctor = __esm({
     init_trdd_vocabulary();
     init_trdd_vocabulary();
     init_kinds();
+    init_prrd_init();
     init_edit();
     init_corpus_identity();
     TERMINAL_DONE3 = [...TERMINAL_DONE];
@@ -7931,7 +8500,10 @@ var init_trdd_doctor = __esm({
       "APPROVAL-UNAPPROVED-IN-WORK-ZONE",
       "DANGLING-REF",
       "GRAPH-BLOCKED-BY-DEFINITIVE",
-      "STALE-COLUMN"
+      "STALE-COLUMN",
+      "LOCAL-SUFFIX-MISSING",
+      "LOCAL-CARD-TRACKED",
+      "PROJECT-CITES-LOCAL"
     ];
     LINT_RULE_CODES = /* @__PURE__ */ new Set([
       ...LINT_RULE_LITERALS,
@@ -7983,30 +8555,30 @@ __export(state_dir_exports, {
   slugOf: () => slugOf,
   typedProjectDir: () => typedProjectDir
 });
-import fs5 from "fs";
+import fs7 from "fs";
 import os3 from "os";
-import path7 from "path";
+import path9 from "path";
 function indexFileFor(designDir2, env = process.env, home = os3.homedir()) {
   const scope = scopeOfDesignDir(designDir2, env, home);
-  if (scope === "user") return path7.join(home, ".claude", "3-pillars", "design", USER_INDEX_FILE);
-  if (scope === "project") return path7.join(corpusIdentity(designDir2), PROJECT_INDEX_FILE);
-  const found2 = localLayout(path7.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2));
+  if (scope === "user") return path9.join(home, ".claude", "3-pillars", "design", USER_INDEX_FILE);
+  if (scope === "project") return path9.join(corpusIdentity(designDir2), PROJECT_INDEX_FILE);
+  const found2 = localLayout(path9.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2));
   if (!found2) throw new Error(`not a LOCAL corpus layout: ${designDir2}`);
   const slugDir = found2.slugDir ?? localSlugDir(found2.projectDir, env, home);
-  return path7.join(slugDir, "design", LOCAL_INDEX_FILE);
+  return path9.join(slugDir, "design", LOCAL_INDEX_FILE);
 }
 function slugOf(p) {
   return p.replace(/[^A-Za-z0-9]/g, "-");
 }
 function localSlugDir(projectDir, env = process.env, home = env.HOME ?? os3.homedir()) {
-  return path7.join(home, ".claude", "projects", slugOf(typedProjectDir(projectDir, env)));
+  return path9.join(home, ".claude", "projects", slugOf(typedProjectDir(projectDir, env)));
 }
 function typedProjectDir(found2, env) {
   const typed = env.CLAUDE_PROJECT_DIR;
   if (!typed) return found2;
-  const t = path7.resolve(typed);
+  const t = path9.resolve(typed);
   try {
-    return fs5.realpathSync(t) === fs5.realpathSync(found2) ? t : found2;
+    return fs7.realpathSync(t) === fs7.realpathSync(found2) ? t : found2;
   } catch (err) {
     const code = err.code;
     if (code === "ENOENT" || code === "ENOTDIR") return found2;
@@ -8014,10 +8586,10 @@ function typedProjectDir(found2, env) {
   }
 }
 function localLayout(p) {
-  const segs = p.split(path7.sep);
+  const segs = p.split(path9.sep);
   for (let i = 0; i + 3 <= segs.length; i++) {
-    if (segs[i] === ".claude" && segs[i + 1] === "local" && segs[i + 2] === "design") return { projectDir: segs.slice(0, i).join(path7.sep) || path7.sep };
-    if (segs[i] === ".claude" && segs[i + 1] === "projects" && segs[i + 3] === "design") return { slugDir: segs.slice(0, i + 3).join(path7.sep), projectDir: "" };
+    if (segs[i] === ".claude" && segs[i + 1] === "local" && segs[i + 2] === "design") return { projectDir: segs.slice(0, i).join(path9.sep) || path9.sep };
+    if (segs[i] === ".claude" && segs[i + 1] === "projects" && segs[i + 3] === "design") return { slugDir: segs.slice(0, i + 3).join(path9.sep), projectDir: "" };
   }
   return null;
 }
@@ -8042,14 +8614,14 @@ __export(index_decision_exports, {
   isInTreeLocal: () => isInTreeLocal,
   resolveIndex: () => resolveIndex
 });
-import fs6 from "fs";
+import fs8 from "fs";
 import os4 from "os";
-import path8 from "path";
-import { spawnSync } from "child_process";
+import path10 from "path";
+import { spawnSync as spawnSync2 } from "child_process";
 function isCorpusRoot(designDir2) {
   let names;
   try {
-    names = fs6.readdirSync(designDir2, { withFileTypes: true });
+    names = fs8.readdirSync(designDir2, { withFileTypes: true });
   } catch {
     return false;
   }
@@ -8057,65 +8629,65 @@ function isCorpusRoot(designDir2) {
 }
 function isInTreeLocal(designDir2, env = process.env, home = env.HOME ?? os4.homedir()) {
   if (scopeOfDesignDir(designDir2, env, home) !== "local") return false;
-  return (localLayout(path8.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2)))?.slugDir === void 0;
+  return (localLayout(path10.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2)))?.slugDir === void 0;
 }
 function ensureProjectIndexIgnore(designDir2) {
-  const ignoreFile = path8.join(designDir2, ".gitignore");
+  const ignoreFile = path10.join(designDir2, ".gitignore");
   let existing = "";
   try {
-    existing = fs6.readFileSync(ignoreFile, "utf8");
+    existing = fs8.readFileSync(ignoreFile, "utf8");
   } catch (err) {
     if (err.code !== "ENOENT") throw err;
   }
   if (existing.split(/\r?\n/).some((l) => l.trim() === PROJECT_IGNORE_LINE)) return;
   const lead = existing === "" || existing.endsWith("\n") ? "" : "\n";
-  fs6.appendFileSync(ignoreFile, `${lead}${PROJECT_IGNORE_LINE}
+  fs8.appendFileSync(ignoreFile, `${lead}${PROJECT_IGNORE_LINE}
 `);
 }
 function hasIgnoreLine(designDir2) {
   try {
-    return fs6.readFileSync(path8.join(designDir2, ".gitignore"), "utf8").split(/\r?\n/).some((l) => l.trim() === PROJECT_IGNORE_LINE);
+    return fs8.readFileSync(path10.join(designDir2, ".gitignore"), "utf8").split(/\r?\n/).some((l) => l.trim() === PROJECT_IGNORE_LINE);
   } catch {
     return false;
   }
 }
 function nearestExisting(dir) {
   let d = dir;
-  while (!fs6.existsSync(d)) d = path8.dirname(d);
+  while (!fs8.existsSync(d)) d = path10.dirname(d);
   return d;
 }
 function hasGitEntry(dir) {
-  for (let d = nearestExisting(dir); ; d = path8.dirname(d)) {
-    if (fs6.existsSync(path8.join(d, ".git"))) return true;
-    if (path8.dirname(d) === d) return false;
+  for (let d = nearestExisting(dir); ; d = path10.dirname(d)) {
+    if (fs8.existsSync(path10.join(d, ".git"))) return true;
+    if (path10.dirname(d) === d) return false;
   }
 }
 function checkIgnore(indexFile) {
-  const base = nearestExisting(path8.dirname(indexFile));
-  const status = runGit(base, ["check-ignore", "-q", path8.relative(base, indexFile)]);
+  const base = nearestExisting(path10.dirname(indexFile));
+  const status = runGit(base, ["check-ignore", "-q", path10.relative(base, indexFile)]);
   return status === 0 ? 0 : status === 1 ? 1 : 128;
 }
 function runGit(cwd, args) {
-  const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
+  const r = spawnSync2("git", ["-C", cwd, ...args], { encoding: "utf8" });
   if (r.error || r.status === null || r.status === 127) return 128;
   return r.status;
 }
 function predictMissingIgnoreLine(file, folder) {
-  const ignoreFile = path8.join(folder, ".gitignore");
+  const ignoreFile = path10.join(folder, ".gitignore");
   try {
-    fs6.accessSync(fs6.existsSync(ignoreFile) ? ignoreFile : folder, fs6.constants.W_OK);
+    fs8.accessSync(fs8.existsSync(ignoreFile) ? ignoreFile : folder, fs8.constants.W_OK);
   } catch {
     return { kind: "none", reason: "ignore-unwritable" };
   }
   const base = nearestExisting(folder);
-  if (runGit(base, ["ls-files", "--error-unmatch", "--", path8.relative(base, file)]) === 0) return { kind: "none", reason: "not-ignored" };
+  if (runGit(base, ["ls-files", "--error-unmatch", "--", path10.relative(base, file)]) === 0) return { kind: "none", reason: "not-ignored" };
   return { kind: "index", file, note: "(ignore line not yet present)" };
 }
 function resolveIndex(designDir2, mode, env = process.env, home = os4.homedir()) {
   if (isInTreeLocal(designDir2, env, home) || !isCorpusRoot(designDir2)) return { kind: "none", reason: "not-a-corpus" };
   const file = indexFileFor(designDir2, env, home);
-  const folder = path8.dirname(file);
-  const project = path8.basename(file) === PROJECT_INDEX_FILE;
+  const folder = path10.dirname(file);
+  const project = path10.basename(file) === PROJECT_INDEX_FILE;
   if (project) {
     if (mode === "predict") {
       if (!hasIgnoreLine(folder)) return predictMissingIgnoreLine(file, folder);
@@ -8123,10 +8695,10 @@ function resolveIndex(designDir2, mode, env = process.env, home = os4.homedir())
       try {
         ensureProjectIndexIgnore(folder);
       } catch (err) {
-        return { kind: "none", reason: "ignore-unwritable", warning: `cannot write ${path8.join(folder, ".gitignore")} (${err.message}); the index is NOT built and this answer comes from the full card walk` };
+        return { kind: "none", reason: "ignore-unwritable", warning: `cannot write ${path10.join(folder, ".gitignore")} (${err.message}); the index is NOT built and this answer comes from the full card walk` };
       }
       if (!hasIgnoreLine(folder)) {
-        return { kind: "none", reason: "ignore-unwritable", warning: `${path8.join(folder, ".gitignore")} does not hold the line ${PROJECT_IGNORE_LINE} after writing it; the index is NOT built and this answer comes from the full card walk` };
+        return { kind: "none", reason: "ignore-unwritable", warning: `${path10.join(folder, ".gitignore")} does not hold the line ${PROJECT_IGNORE_LINE} after writing it; the index is NOT built and this answer comes from the full card walk` };
       }
     }
   }
@@ -8160,11 +8732,11 @@ __export(registry_exports, {
   registryPath: () => registryPath,
   registrySummary: () => registrySummary
 });
-import fs7 from "fs";
+import fs9 from "fs";
 import os5 from "os";
-import path9 from "path";
+import path11 from "path";
 function registryPath(home = os5.homedir()) {
-  return path9.join(home, ".claude", "3-pillars", "corpora.json");
+  return path11.join(home, ".claude", "3-pillars", "corpora.json");
 }
 async function readRegistry(home = os5.homedir()) {
   const r = await readJson(registryPath(home));
@@ -8174,12 +8746,12 @@ async function readRegistry(home = os5.homedir()) {
 }
 function underTempRoot(key) {
   return [os5.tmpdir(), "/tmp"].some((t) => {
-    let root = path9.resolve(t);
+    let root = path11.resolve(t);
     try {
-      root = fs7.realpathSync(root);
+      root = fs9.realpathSync(root);
     } catch {
     }
-    return key === root || key.startsWith(root.endsWith(path9.sep) ? root : root + path9.sep);
+    return key === root || key.startsWith(root.endsWith(path11.sep) ? root : root + path11.sep);
   });
 }
 async function observeCorpus(designDir2, mode, env = process.env, home = os5.homedir()) {
@@ -8187,7 +8759,7 @@ async function observeCorpus(designDir2, mode, env = process.env, home = os5.hom
   const cur = await readRegistry(home);
   if (!cur.ok) throw new Error(`${registryPath(home)} does not parse (${cur.error}); not touching it`);
   const append = !(key in cur.corpora) && isCorpusRoot(designDir2) && !underTempRoot(key);
-  const flips = (corpora) => mode === "verify" ? Object.entries(corpora).filter(([k, e]) => fs7.existsSync(k) === Boolean(e.missing)) : [];
+  const flips = (corpora) => mode === "verify" ? Object.entries(corpora).filter(([k, e]) => fs9.existsSync(k) === Boolean(e.missing)) : [];
   if (!append && flips(cur.corpora).length === 0) return [];
   const scope = scopeOfDesignDir(designDir2, env, home);
   const warnings = [];
@@ -8195,7 +8767,7 @@ async function observeCorpus(designDir2, mode, env = process.env, home = os5.hom
     warnings.length = 0;
     const corpora = data.corpora ??= {};
     data.version = 1;
-    if (append) corpora[key] ??= { path: path9.resolve(designDir2), scope, firstSeen: (/* @__PURE__ */ new Date()).toISOString() };
+    if (append) corpora[key] ??= { path: path11.resolve(designDir2), scope, firstSeen: (/* @__PURE__ */ new Date()).toISOString() };
     for (const [k, e] of flips(corpora)) {
       if (e.missing) delete e.missing;
       else {
@@ -8231,7 +8803,7 @@ __export(card_graph_exports, {
   registryPath: () => registryPath,
   walkCards: () => walkCards
 });
-import path10 from "path";
+import path12 from "path";
 function cardFieldsFrom(fm) {
   return {
     // A STRING or null, never a number — the one form the index's TEXT column can
@@ -8289,7 +8861,7 @@ function cardGraph(designDir2, byId2) {
         title: String(t.title ?? "").trim(),
         priority: normalizePriority(t.frontmatter?.priority),
         blockerRefs: [],
-        crossRoot: path10.dirname(path10.dirname(t.filePath))
+        crossRoot: path12.dirname(path12.dirname(t.filePath))
       } : null);
     }
     return outsideCache.get(id) ?? null;
@@ -8326,168 +8898,51 @@ var init_card_graph = __esm({
   }
 });
 
-// src/lib/pillar/freshness.ts
-import fs8 from "fs";
-import path11 from "path";
-import { execFileSync as execFileSync3 } from "child_process";
-function realpathOrSelf(p) {
-  try {
-    return fs8.realpathSync(p);
-  } catch {
-    return p;
-  }
-}
-function gitRoot(dir) {
-  try {
-    return execFileSync3("git", ["rev-parse", "--show-toplevel"], {
-      cwd: dir,
-      encoding: "utf-8",
-      stdio: ["ignore", "pipe", "ignore"]
-    }).trim();
-  } catch {
-    return null;
-  }
-}
-function gitBlobShas(repoRoot) {
-  const out = /* @__PURE__ */ new Map();
-  let raw;
-  try {
-    raw = execFileSync3("git", ["ls-files", "-s", "-z", "--full-name"], {
-      cwd: repoRoot,
-      encoding: "utf-8",
-      maxBuffer: 256 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "ignore"]
-    });
-  } catch {
-    return out;
-  }
-  for (const entry of raw.split("\0")) {
-    if (!entry) continue;
-    const tab = entry.indexOf("	");
-    if (tab === -1) continue;
-    const meta = entry.slice(0, tab).split(" ");
-    if (meta.length < 2) continue;
-    out.set(path11.join(repoRoot, entry.slice(tab + 1)), meta[1]);
-  }
-  return out;
-}
-function gitDirtyPaths(repoRoot) {
-  const out = /* @__PURE__ */ new Set();
-  let raw;
-  try {
-    raw = execFileSync3("git", ["--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all"], {
-      cwd: repoRoot,
-      encoding: "utf-8",
-      maxBuffer: 256 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "ignore"]
-    });
-  } catch (err) {
-    const e = err;
-    const reason = typeof e?.status === "number" ? `exit ${e.status}` : e?.code ?? e?.message ?? String(err);
-    console.warn(`[PillarFreshness] git status failed (${reason}); identifying files by stat`);
-    return null;
-  }
-  for (const entry of raw.split("\0")) {
-    if (entry.length < 4) continue;
-    out.add(path11.join(repoRoot, entry.slice(3)));
-  }
-  return out;
-}
-function statIdentity(file) {
-  try {
-    const st = fs8.statSync(file, { bigint: true });
-    return { id: `stat:${st.size}:${st.mtimeNs}`, source: "stat" };
-  } catch (err) {
-    if (err?.code === "ENOENT") return null;
-    throw new Error(`cannot stat ${file}: ${err.message}`);
-  }
-}
-function identifyFiles(files, corpusRoot) {
-  const out = /* @__PURE__ */ new Map();
-  const absRoot = path11.resolve(corpusRoot);
-  const realRoot = realpathOrSelf(absRoot);
-  const needsRemap = absRoot !== realRoot;
-  const root = gitRoot(realRoot);
-  const shas = root ? gitBlobShas(root) : /* @__PURE__ */ new Map();
-  const dirty = root && shas.size > 0 ? gitDirtyPaths(root) : /* @__PURE__ */ new Set();
-  const canBeGit = shas.size > 0 && dirty !== null;
-  for (const file of files) {
-    if (canBeGit) {
-      const abs = path11.resolve(file);
-      const key = needsRemap && abs.startsWith(absRoot) ? realRoot + abs.slice(absRoot.length) : abs;
-      const sha = shas.get(key);
-      if (sha && !dirty.has(key)) {
-        out.set(file, { id: `git:${sha}`, source: "git" });
-        continue;
-      }
-    }
-    const st = statIdentity(file);
-    if (st) out.set(file, st);
-  }
-  return out;
-}
-function diffIdentities(indexed, live) {
-  const added = [];
-  const changed = [];
-  for (const [file, ident] of live) {
-    const was = indexed.get(file);
-    if (was === void 0) added.push(file);
-    else if (was !== ident.id) changed.push(file);
-  }
-  const removed = [];
-  for (const file of indexed.keys()) if (!live.has(file)) removed.push(file);
-  return { added, changed, removed };
-}
-var init_freshness = __esm({
-  "src/lib/pillar/freshness.ts"() {
-  }
-});
-
 // src/lib/pillar/design-root.ts
 var design_root_exports = {};
 __export(design_root_exports, {
   findDesignRoot: () => findDesignRoot
 });
-import fs9 from "fs";
-import path12 from "path";
+import fs10 from "fs";
+import path13 from "path";
 function findDesignRoot(start = process.cwd()) {
-  const lexStart = path12.resolve(start);
+  const lexStart = path13.resolve(start);
   const top = gitRoot(lexStart);
   if (top === null) {
-    return { designDir: path12.join(lexStart, DESIGN_DIRNAME), rule: "no-git", boundary: null };
+    return { designDir: path13.join(lexStart, DESIGN_DIRNAME), rule: "no-git", boundary: null };
   }
   const notFound = {
-    designDir: path12.join(lexStart, DESIGN_DIRNAME),
+    designDir: path13.join(lexStart, DESIGN_DIRNAME),
     rule: "not-found",
     boundary: top
   };
   let realTop;
   try {
-    realTop = fs9.realpathSync(top);
+    realTop = fs10.realpathSync(top);
   } catch {
     return notFound;
   }
-  const localSuffix = path12.sep + path12.join(".claude", "local");
+  const localSuffix = path13.sep + path13.join(".claude", "local");
   let localDir = null;
-  for (let a = lexStart; ; a = path12.dirname(a)) {
+  for (let a = lexStart; ; a = path13.dirname(a)) {
     if (a.endsWith(localSuffix)) {
       localDir = a;
       break;
     }
     let realA;
     try {
-      realA = fs9.realpathSync(a);
+      realA = fs10.realpathSync(a);
     } catch {
       break;
     }
-    if (realA === realTop || path12.dirname(a) === a) break;
+    if (realA === realTop || path13.dirname(a) === a) break;
   }
   if (localDir === null) {
     try {
-      const segs = path12.relative(realTop, fs9.realpathSync(lexStart)).split(path12.sep);
+      const segs = path13.relative(realTop, fs10.realpathSync(lexStart)).split(path13.sep);
       for (let i = 0; i + 1 < segs.length; i++) {
         if (segs[i] === ".claude" && segs[i + 1] === "local") {
-          return { designDir: path12.join(lexStart, DESIGN_DIRNAME), rule: "local-scope", boundary: null };
+          return { designDir: path13.join(lexStart, DESIGN_DIRNAME), rule: "local-scope", boundary: null };
         }
       }
     } catch {
@@ -8497,22 +8952,22 @@ function findDesignRoot(start = process.cwd()) {
   for (; ; ) {
     let realD;
     try {
-      realD = fs9.realpathSync(d);
+      realD = fs10.realpathSync(d);
     } catch {
       return notFound;
     }
-    const rel = path12.relative(realTop, realD);
-    if (rel === ".." || rel.startsWith(".." + path12.sep) || path12.isAbsolute(rel)) return notFound;
-    const cand = path12.join(d, DESIGN_DIRNAME);
-    if (fs9.existsSync(cand) && fs9.statSync(cand).isDirectory()) {
+    const rel = path13.relative(realTop, realD);
+    if (rel === ".." || rel.startsWith(".." + path13.sep) || path13.isAbsolute(rel)) return notFound;
+    const cand = path13.join(d, DESIGN_DIRNAME);
+    if (fs10.existsSync(cand) && fs10.statSync(cand).isDirectory()) {
       if (d === lexStart) return { designDir: cand, rule: "cwd", boundary: localDir ?? top };
       return { designDir: cand, rule: localDir === null ? "walk-up" : "local-walk-up", boundary: localDir ?? top };
     }
     if (localDir !== null && d === localDir) {
-      return { designDir: path12.join(localDir, DESIGN_DIRNAME), rule: "local-scope", boundary: localDir };
+      return { designDir: path13.join(localDir, DESIGN_DIRNAME), rule: "local-scope", boundary: localDir };
     }
     if (realD === realTop) return notFound;
-    const parent = path12.dirname(d);
+    const parent = path13.dirname(d);
     if (parent === d) return notFound;
     d = parent;
   }
@@ -8620,8 +9075,8 @@ __export(index_db_exports, {
   validateAt: () => validateAt,
   validateStructural: () => validateStructural
 });
-import fs10 from "fs";
-import path13 from "path";
+import fs11 from "fs";
+import path14 from "path";
 function checkShape(db, ver, tables = REQUIRED_TABLES) {
   const faults = [];
   for (const t of tables) {
@@ -8766,20 +9221,20 @@ function validateStructural(db) {
 function recordHeal(ledgerFile, ev, max = HEAL_LEDGER_MAX) {
   let events = [];
   try {
-    const parsed = JSON.parse(fs10.readFileSync(ledgerFile, "utf-8"));
+    const parsed = JSON.parse(fs11.readFileSync(ledgerFile, "utf-8"));
     if (Array.isArray(parsed)) events = parsed;
   } catch {
   }
   events.push(ev);
   if (events.length > max) events = events.slice(events.length - max);
   const tmp = `${ledgerFile}.tmp`;
-  fs10.mkdirSync(path13.dirname(ledgerFile), { recursive: true });
-  fs10.writeFileSync(tmp, JSON.stringify(events, null, 2));
-  fs10.renameSync(tmp, ledgerFile);
+  fs11.mkdirSync(path14.dirname(ledgerFile), { recursive: true });
+  fs11.writeFileSync(tmp, JSON.stringify(events, null, 2));
+  fs11.renameSync(tmp, ledgerFile);
 }
 function readHealLedger(ledgerFile) {
   try {
-    const parsed = JSON.parse(fs10.readFileSync(ledgerFile, "utf-8"));
+    const parsed = JSON.parse(fs11.readFileSync(ledgerFile, "utf-8"));
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
@@ -8811,15 +9266,15 @@ function takeOverForeign(file, ledger, now, busyMs, seams = {}) {
       probe.exec("ROLLBACK");
       return;
     }
-    const remove = seams.remove ?? ((p) => fs10.rmSync(p, { force: true }));
+    const remove = seams.remove ?? ((p) => fs11.rmSync(p, { force: true }));
     remove(file);
-    if (fs10.existsSync(file)) {
+    if (fs11.existsSync(file)) {
       probe.exec("ROLLBACK");
       throw new Error(`${file}: could not delete the foreign-builder index; the index is untouched and nothing was recorded`);
     }
     const sidecars = [`${file}-wal`, `${file}-shm`, `${file}-journal`];
     for (const s of sidecars) remove(s);
-    const survivors = sidecars.filter((s) => fs10.existsSync(s));
+    const survivors = sidecars.filter((s) => fs11.existsSync(s));
     if (survivors.length > 0) {
       probe.exec("ROLLBACK");
       const left = survivors.join(", ");
@@ -8842,7 +9297,7 @@ function takeOverForeign(file, ledger, now, busyMs, seams = {}) {
 }
 function statOrNull(file) {
   try {
-    return fs10.statSync(file);
+    return fs11.statSync(file);
   } catch (err) {
     if (err.code === "ENOENT") return null;
     throw err;
@@ -8857,7 +9312,7 @@ function busyFault(busyMs) {
 function nuke(file) {
   for (const f of [file, `${file}-wal`, `${file}-shm`, `${file}-journal`]) {
     try {
-      fs10.rmSync(f, { force: true });
+      fs11.rmSync(f, { force: true });
     } catch {
     }
   }
@@ -8873,8 +9328,8 @@ function openIndex(file, opts = {}) {
     });
     opts._takeoverAfterDelete?.();
   }
-  const indexDir = path13.dirname(file);
-  fs10.mkdirSync(indexDir, { recursive: true });
+  const indexDir = path14.dirname(file);
+  fs11.mkdirSync(indexDir, { recursive: true });
   const depth = opts.verify ?? "structural";
   const busyMs = opts.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS;
   const attempt = () => {
@@ -9312,8 +9767,8 @@ __export(index_verify_exports, {
   startPillarIndexVerifyWatchdog: () => startPillarIndexVerifyWatchdog,
   verifyIndexFile: () => verifyIndexFile
 });
-import fs11 from "fs";
-import path14 from "path";
+import fs12 from "fs";
+import path15 from "path";
 function ledgerFileFor(indexFile) {
   return `${indexFile}.heal.json`;
 }
@@ -9366,12 +9821,12 @@ function verifyIndexFile(file, opts = {}) {
 function listIndexFiles(dir) {
   let entries;
   try {
-    entries = fs11.readdirSync(dir);
+    entries = fs12.readdirSync(dir);
   } catch (err) {
     if (err.code === "ENOENT") return [];
     throw err;
   }
-  return entries.filter((e) => e.endsWith(INDEX_FILE_SUFFIX)).sort().map((e) => path14.join(dir, e));
+  return entries.filter((e) => e.endsWith(INDEX_FILE_SUFFIX)).sort().map((e) => path15.join(dir, e));
 }
 function recordDamageIfNew(v, now) {
   const ledger = ledgerFileFor(v.file);
@@ -9423,7 +9878,7 @@ function runIndexVerifyTick(opts) {
       const parts = [];
       for (const v of damaged) {
         parts.push(
-          `DAMAGED ${path14.basename(v.file)} (${v.faults.map((f) => f.code).join(", ")}) \u2014 rebuild with: trddgrep index-verify --repair --design-dir <that corpus>/design`
+          `DAMAGED ${path15.basename(v.file)} (${v.faults.map((f) => f.code).join(", ")}) \u2014 rebuild with: trddgrep index-verify --repair --design-dir <that corpus>/design`
         );
       }
       if (behind.length) parts.push(`${behind.length} behind the ladder (migrate on next open \u2014 NOT damage)`);
@@ -9431,10 +9886,10 @@ function runIndexVerifyTick(opts) {
         parts.push(`${downgrade.length} written by a NEWER binary (upgrade the code; do NOT rebuild)`);
       if (foreign.length)
         parts.push(
-          `${foreign.length} built by another binary \u2014 take over with trddgrep index-verify --repair --take-over-foreign in that corpus (destructive: stop any other process using each index first): ${foreign.slice(0, 5).map((v) => path14.basename(v.file)).join(", ")}${foreign.length > 5 ? `, +${foreign.length - 5} more` : ""}`
+          `${foreign.length} built by another binary \u2014 take over with trddgrep index-verify --repair --take-over-foreign in that corpus (destructive: stop any other process using each index first): ${foreign.slice(0, 5).map((v) => path15.basename(v.file)).join(", ")}${foreign.length > 5 ? `, +${foreign.length - 5} more` : ""}`
         );
       if (unreadable.length)
-        parts.push(`${unreadable.length} unreadable (not judged as damage): ${unreadable.map((v) => path14.basename(v.file)).join(", ")}`);
+        parts.push(`${unreadable.length} unreadable (not judged as damage): ${unreadable.map((v) => path15.basename(v.file)).join(", ")}`);
       const skipped = busy.length ? `; ${busy.length} skipped (in use)` : "";
       const newly = r.recorded.length ? `; ${r.recorded.length} newly recorded in the heal ledger` : "";
       log(`[PillarIndexVerify] ${r.verdicts.length} index(es) in ${r.dir}: ${parts.join("; ")}${skipped}${newly}`);
@@ -9485,336 +9940,6 @@ var init_index_verify = __esm({
       if (!Number.isFinite(parsed)) return 6e4;
       return parsed;
     })();
-  }
-});
-
-// src/lib/pillar/prrd-number-record.ts
-function frontmatterClose(lines) {
-  if (withoutCr(lines[0] ?? "") !== "---") return -1;
-  return lines.findIndex((l, i) => i > 0 && withoutCr(l) === "---");
-}
-function readNumberRecord(lines) {
-  const close = frontmatterClose(lines);
-  if (close < 0) return null;
-  for (let i = 1; i < close; i++) {
-    const line = withoutCr(lines[i]);
-    if (!line.startsWith(HIGHEST_RULE_NUMBER_KEY)) continue;
-    const raw = line.slice(HIGHEST_RULE_NUMBER_KEY.length).replace(/^ +/, "");
-    const value = Number(raw);
-    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value)) {
-      throw new NumberRecordError(
-        `line ${i + 1} of the PRRD reads ${JSON.stringify(line)}: ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} must be a non-negative integer. Fix that line first \u2014 nothing was changed`
-      );
-    }
-    return { index: i, value };
-  }
-  return null;
-}
-function highestDeclaredNumber(lines, declarationRe, idFromMatch) {
-  let max = 0;
-  for (const l of lines) {
-    const m = declarationRe.exec(l);
-    if (m) max = Math.max(max, Number(idFromMatch(m).slice(1).split(".")[0]));
-  }
-  return max;
-}
-function recordRaiseEdits(lines, record, next) {
-  if (next <= record.value) return [];
-  return [{ line: record.index + 1, expect: lines[record.index].replace(/\r$/, ""), replace: `${HIGHEST_RULE_NUMBER_KEY} ${next}` }];
-}
-var HIGHEST_RULE_NUMBER_KEY, NumberRecordError, withoutCr;
-var init_prrd_number_record = __esm({
-  "src/lib/pillar/prrd-number-record.ts"() {
-    HIGHEST_RULE_NUMBER_KEY = "highest-rule-number:";
-    NumberRecordError = class extends Error {
-    };
-    withoutCr = (l) => l.endsWith("\r") ? l.slice(0, -1) : l;
-  }
-});
-
-// src/lib/pillar/prrd-init.ts
-import fs12 from "fs";
-import path15 from "path";
-import { spawnSync as spawnSync2 } from "child_process";
-function normalizeProjectId(name) {
-  const id = name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[^A-Za-z0-9]+/, "");
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) return null;
-  if (YAML_NON_STRING_SCALAR.some((re) => re.test(id))) return null;
-  return parseTrddIdentity(`main-agent@${id}`)?.kind === "main-agent" ? id : null;
-}
-function isoLocalNow(d = /* @__PURE__ */ new Date()) {
-  const pad = (n) => String(n).padStart(2, "0");
-  const offMin = -d.getTimezoneOffset();
-  const abs = Math.abs(offMin);
-  const off = `${offMin >= 0 ? "+" : "-"}${pad(Math.floor(abs / 60))}${pad(abs % 60)}`;
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${off}`;
-}
-function prrdSkeleton(project, canonicalSource, projectId, now = /* @__PURE__ */ new Date()) {
-  return [
-    "---",
-    "prrd-version: 0.1",
-    `updated: ${isoLocalNow(now)}`,
-    // JSON-quoted: a directory name can hold `: ` or `#`, which would break the YAML.
-    `project: ${JSON.stringify(project)}`,
-    // Unquoted on purpose: readProjectId accepts only the bare `[A-Za-z0-9][A-Za-z0-9._-]*` shape; normalizeProjectId
-    // refuses the forms in that shape a YAML parser would read as a number, date, boolean or null.
-    // Omitted (never empty) when the folder name normalizes to nothing — an empty value is unparseable there.
-    ...projectId === null ? [] : [`project-id: ${projectId}`],
-    `canonical-source: ${JSON.stringify(canonicalSource)}`,
-    "mirrors: []",
-    // WHY (TRDD-RY9I7EKB): a rule number is never reused, but `add` used max(declared)+1, so deleting the highest rule
-    // handed its number out again. This record keeps the highest number ever declared. WHY inside the PRRD and not a sidecar
-    // file or git history: the PRRD may not be in git, and the record must land in the same locked write as the deletion.
-    "highest-rule-number: 0",
-    "---",
-    "",
-    "# Project Requirements & Rules",
-    "",
-    // WHY (TRDD-7CYLO416): this line is copied into every new PRRD and nothing rewrites it when `add` runs, so it must stay true at any rule
-    // count. The old wording ("holds no rules yet ... until a rule is added") was false from the first add on. Keep the meaning only:
-    // the rules are the entries of the tier lists below, and empty lists mean no project rules. Never state a count or a "yet" here.
-    "The rules of this project are the entries of the two tier lists below; while both lists are empty there are no project rules here. Create a rule",
-    'with `prrdgrep add silver "<text>"`; golden rules are the USER\'s (`prrdgrep add golden "<text>" --user`).',
-    "",
-    PRRD_TIER_HEADING.golden,
-    "",
-    "---",
-    "",
-    PRRD_TIER_HEADING.silver,
-    "",
-    "---",
-    ""
-  ].join("\n");
-}
-function ensureDir(dir, recursive, steps) {
-  try {
-    fs12.mkdirSync(dir, { recursive: false });
-    steps.push({ action: "created", path: dir });
-    return;
-  } catch (err) {
-    const code = err.code;
-    if (code === "ENOENT" && recursive) {
-      fs12.mkdirSync(path15.dirname(dir), { recursive: true });
-      return ensureDir(dir, false, steps);
-    }
-    if (code !== "EEXIST") throw err;
-  }
-  if (!fs12.statSync(dir).isDirectory()) {
-    throw new Error(`init refused: ${dir} exists and is not a directory \u2014 nothing there was changed`);
-  }
-  steps.push({ action: "kept", path: dir });
-}
-function isIgnored(projectRoot, relPath, refusal) {
-  const r = spawnSync2("git", ["-C", projectRoot, "check-ignore", "-q", "--", relPath], { encoding: "utf8" });
-  if (r.status === 0) return true;
-  if (r.status === 1) return false;
-  throw new Error(`${refusal}: git check-ignore failed in ${projectRoot}: ${(r.stderr || r.error?.message || "").trim()}`);
-}
-function ensurePatternIgnored(gitignoreDir, pattern, probeRel, refusal, steps, warnings, noGitWarning) {
-  const gitignore = path15.join(gitignoreDir, ".gitignore");
-  if (gitRoot(gitignoreDir) === null) {
-    steps.push({ action: "gitignore-no-git", path: gitignoreDir });
-    if (noGitWarning !== null) warnings.push(noGitWarning);
-    return;
-  }
-  if (isIgnored(gitignoreDir, probeRel, refusal)) {
-    steps.push({ action: "gitignore-already-ignored", path: gitignore });
-    return;
-  }
-  const existed = fs12.existsSync(gitignore);
-  const before = existed ? fs12.readFileSync(gitignore, "utf8") : "";
-  const sep = before === "" || before.endsWith("\n") ? "" : "\n";
-  fs12.appendFileSync(gitignore, `${sep}${pattern}
-`);
-  if (!isIgnored(gitignoreDir, probeRel, refusal)) {
-    if (!existed) fs12.rmSync(gitignore, { force: true });
-    else fs12.writeFileSync(gitignore, before);
-    throw new IgnoreNotAchievedError(`${refusal}: appended ${pattern} to ${gitignore} but git still does not ignore ${probeRel}`);
-  }
-  steps.push({ action: "gitignore-appended", path: gitignore });
-}
-function ensureLocalIgnored(projectRoot, prrdPath, steps, warnings) {
-  ensurePatternIgnored(
-    projectRoot,
-    LOCAL_SCOPE_IGNORE_PATTERN,
-    path15.relative(projectRoot, prrdPath),
-    "init refused",
-    steps,
-    warnings,
-    `${projectRoot} is not a git repository, so ${LOCAL_SCOPE_IGNORE_PATTERN} was NOT added to a .gitignore \u2014 if you run git init here later, add ${LOCAL_SCOPE_IGNORE_PATTERN} to .gitignore before the first commit`
-  );
-}
-function mainCheckoutRoot(dir) {
-  const top = gitRoot(dir);
-  if (top === null) return null;
-  const r = spawnSync2("git", ["-C", dir, "rev-parse", "--git-common-dir"], { encoding: "utf8" });
-  if (r.status !== 0) throw new Error(`init refused: git rev-parse --git-common-dir failed in ${dir}: ${(r.stderr || r.error?.message || "").trim()}`);
-  const commonDir = path15.resolve(dir, r.stdout.replace(/\r?\n$/, ""));
-  return path15.basename(commonDir) === ".git" ? path15.dirname(commonDir) : top;
-}
-function initPrrdScope(scope, designDir2, home, now = /* @__PURE__ */ new Date()) {
-  const requirementsDir = corpusRootFor(designDir2, PRRD_KIND, scope);
-  const scopeDesignDir = path15.dirname(requirementsDir);
-  const prrdPath = path15.join(requirementsDir, PRRD_DOCUMENT_NAME);
-  const steps = [];
-  const warnings = [];
-  const ownerRoot = scope === "local" ? path15.dirname(designDir2) : path15.dirname(scopeDesignDir);
-  if (scope === "user") {
-    const isDir = (p) => {
-      try {
-        return fs12.statSync(p).isDirectory();
-      } catch {
-        return false;
-      }
-    };
-    if (path15.resolve(scopeDesignDir) === defaultUserDesignRoot(home)) {
-      const claudeHome = path15.dirname(ownerRoot);
-      if (!isDir(claudeHome)) {
-        throw new Error(
-          `init refused: ${claudeHome} does not exist \u2014 init creates ${path15.basename(ownerRoot)}/design under the Claude home, never the Claude home itself (or set PILLARS_USER_DESIGN_DIR to place the USER root elsewhere)`
-        );
-      }
-      ensureDir(ownerRoot, false, steps);
-    } else if (!isDir(ownerRoot)) {
-      throw new Error(
-        `init refused: ${ownerRoot}, the parent of the USER design root ${scopeDesignDir} (PILLARS_USER_DESIGN_DIR), does not exist \u2014 init creates only design/ under it, so point PILLARS_USER_DESIGN_DIR at a folder whose parent exists`
-      );
-    }
-  }
-  if (scope === "local") ensureLocalIgnored(ownerRoot, prrdPath, steps, warnings);
-  if (scope === "project") {
-    const probe = path15.join(corpusRootFor(designDir2, TRDD_KIND, scope), "tasks", `probe${LOCAL_SCOPE_SUFFIX}.md`);
-    try {
-      ensurePatternIgnored(ownerRoot, LOCAL_SCOPE_FILE_IGNORE_PATTERN, path15.relative(ownerRoot, probe), "init refused", steps, warnings, null);
-    } catch (err) {
-      if (!(err instanceof IgnoreNotAchievedError)) throw err;
-      warnings.push(`${err.message.replace(/^init refused: /, "")} \u2014 LOCAL-named cards (_localscope.md) in this corpus are NOT ignored, and trddgrep new --local will refuse here`);
-    }
-  }
-  ensureDir(scopeDesignDir, scope !== "user", steps);
-  const subdirs = [
-    requirementsDir,
-    corpusRootFor(designDir2, SPEC_KIND, scope),
-    ...TRDD_ZONES.map((z) => path15.join(corpusRootFor(designDir2, TRDD_KIND, scope), z))
-  ];
-  for (const d of subdirs) ensureDir(d, false, steps);
-  const canonicalSource = path15.relative(ownerRoot, prrdPath).split(path15.sep).join("/");
-  const project = scope === "user" ? "user" : path15.basename(path15.resolve(ownerRoot));
-  const projectId = scope === "user" ? null : normalizeProjectId(path15.basename(mainCheckoutRoot(ownerRoot) ?? path15.resolve(ownerRoot)));
-  try {
-    fs12.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: "wx" });
-    steps.push({ action: "created", path: prrdPath });
-    if (projectId !== null) steps.push({ action: "project-id", path: projectId });
-    if (scope !== "user" && projectId === null) {
-      warnings.push(
-        "no project-id written: the project folder name normalizes to nothing in the accepted shape ([A-Za-z0-9][A-Za-z0-9._-]*), or to a form YAML reads as a number, date, boolean or null, so trddgrep new needs an explicit --author in this corpus"
-      );
-    }
-  } catch (err) {
-    if (err.code !== "EEXIST") throw err;
-    steps.push({ action: "kept", path: prrdPath });
-  }
-  return { scopeDesignDir, prrdPath, steps, warnings };
-}
-async function upgradePrrd(prrdPath, opts, stamp) {
-  const source = PRRD_KIND.source;
-  if (source.mode !== "per-line") throw new Error("PRRD kind is not a per-line pillar");
-  const { declarationRe, idFromMatch } = source;
-  let existingStamps = [];
-  try {
-    await insertLines(
-      prrdPath,
-      (lines) => {
-        const close = frontmatterClose(lines);
-        const opensFence = (lines[0] ?? "").replace(/\r$/, "") === "---";
-        if (close < 0 && opensFence) {
-          throw new PrrdNoFrontmatterError(
-            `${prrdPath} has no YAML frontmatter (line 1 opens a fence that is never closed), so there is no place for ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} \u2014 nothing was changed`
-          );
-        }
-        const record = readNumberRecord(lines);
-        const maxNumber = highestDeclaredNumber(lines, declarationRe, idFromMatch);
-        const recordLine = `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`;
-        const keyAt = (key) => lines.findIndex((l, i) => i > 0 && i < close && l.replace(/\r$/, "").startsWith(key));
-        const versionAt = keyAt(PRRD_VERSION_KEY);
-        const updatedAt = keyAt(PRRD_UPDATED_KEY);
-        const versionSeed = `${PRRD_VERSION_KEY} 0.1`;
-        const updatedSeed = `${PRRD_UPDATED_KEY} 0`;
-        const recordIfMissing = record === null ? [recordLine] : [];
-        let index;
-        let block;
-        let removeIndex;
-        if (close < 0) {
-          index = 0;
-          block = ["---", versionSeed, updatedSeed, recordLine, "---"];
-        } else if (versionAt < 0) {
-          index = 1;
-          block = [versionSeed, ...updatedAt < 0 ? [updatedSeed] : [], ...recordIfMissing];
-        } else if (updatedAt < 0) {
-          index = versionAt + 1;
-          block = [updatedSeed, ...recordIfMissing];
-        } else if (record === null) {
-          index = close;
-          block = [recordLine];
-        } else if (record.value < maxNumber) {
-          index = record.index;
-          block = [recordLine];
-          removeIndex = record.index;
-        } else {
-          throw new UpToDate();
-        }
-        const removed = removeIndex === void 0 ? 0 : 1;
-        const view = [...lines.slice(0, index), ...block, ...lines.slice(index + removed)];
-        existingStamps = [];
-        for (const e of stamp(view, block)) {
-          const at2 = e.line - 1;
-          if (at2 >= index && at2 < index + block.length) block[at2 - index] = block[at2 - index].replace(e.expect, () => e.replace);
-          else existingStamps.push({ ...e, line: at2 < index ? e.line : e.line - block.length + removed });
-        }
-        if (record !== null && removeIndex === void 0) existingStamps.push(...recordRaiseEdits(lines, record, maxNumber));
-        return { index, lines: block, removeIndex };
-      },
-      { ...opts, deriveEdits: () => existingStamps }
-    );
-  } catch (err) {
-    if (err instanceof UpToDate) return "kept";
-    throw err;
-  }
-  return "upgraded";
-}
-var LOCAL_SCOPE_IGNORE_PATTERN, LOCAL_SCOPE_FILE_IGNORE_PATTERN, PRRD_VERSION_KEY, PRRD_UPDATED_KEY, YAML_NON_STRING_SCALAR, IgnoreNotAchievedError, PrrdNoFrontmatterError, UpToDate;
-var init_prrd_init = __esm({
-  "src/lib/pillar/prrd-init.ts"() {
-    init_kinds();
-    init_freshness();
-    init_user_design_root();
-    init_trdd_vocabulary();
-    init_edit();
-    init_prrd_number_record();
-    LOCAL_SCOPE_IGNORE_PATTERN = ".claude/local/";
-    LOCAL_SCOPE_FILE_IGNORE_PATTERN = `**/design/**/*${LOCAL_SCOPE_SUFFIX}.md`;
-    PRRD_VERSION_KEY = "prrd-version:";
-    PRRD_UPDATED_KEY = "updated:";
-    YAML_NON_STRING_SCALAR = [
-      /^(true|false|yes|no|on|off|y|n|null)$/i,
-      // booleans (1.1 and 1.2) and null
-      /^0x[0-9a-f_]+$/i,
-      // hex int
-      /^0o[0-7_]+$/i,
-      // octal int (1.2); a leading-0 octal (1.1) is caught by the decimal form below
-      /^0b[01_]+$/i,
-      // binary int (1.1)
-      /^[0-9][0-9_]*(\.[0-9_]*)?(e[-+]?[0-9]+)?$/i,
-      // decimal int and float, exponent optional
-      /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}$/
-      // date (1.1 timestamp, js-yaml default schema)
-    ];
-    IgnoreNotAchievedError = class extends Error {
-    };
-    PrrdNoFrontmatterError = class extends Error {
-    };
-    UpToDate = class extends Error {
-    };
   }
 });
 

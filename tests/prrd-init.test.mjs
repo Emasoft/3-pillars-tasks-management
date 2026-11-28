@@ -514,15 +514,14 @@ test('new --local outside a git repository mints the suffixed card and writes no
   assert.ok(!fs.existsSync(path.join(dir, '.gitignore')))
 })
 
-test('KNOWN GAP (per-card lint, a later increment of TRDD-HTWXJ3HD): lint still flags a freshly minted --local card as SCOPE-CONTRADICTS-PATH', () => {
+test('lint is clean for a freshly minted new --local card in a project corpus: no SCOPE-CONTRADICTS-PATH (per-card scope, TRDD-HTWXJ3HD)', () => {
   assert.equal(prrd(['init']).status, 0)
   const n = trdd(['new', '--title', 'gap', '--task-type', 'docs', '--local'])
   assert.equal(n.status, 0, out(n))
   const r = trdd(['lint'])
-  // WHY pinned: lint classifies by corpus directory, not by card, so a project-corpus card with scope: local contradicts its "path".
-  // When the per-card lint lands, flip this to status 0 and no SCOPE-CONTRADICTS-PATH.
-  assert.equal(r.status, 1, out(r))
-  assert.match(r.stdout, /SCOPE-CONTRADICTS-PATH/)
+  // WHY: a card's own scope is LOCAL when its name ends in _localscope.md, so scope: local no longer contradicts a project corpus.
+  assert.equal(r.status, 0, out(r))
+  assert.doesNotMatch(r.stdout, /SCOPE-CONTRADICTS-PATH/)
 })
 
 test('user init on a janitor host with no DATA/design: the tree lands at ~/.claude/3-pillars/design (DD6), nothing in the janitor', () => {

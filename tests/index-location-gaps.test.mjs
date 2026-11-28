@@ -27,10 +27,13 @@ function card(id) {
     'blocked-by: []', 'implementation-commits: []', 'created-by: main', '---', '', `# TRDD-${id} probe`, '',
   ].join('\n')
 }
-function put(designDir, id) {
+// TRDD-HTWXJ3HD: a card in a LOCAL root must be named *_localscope.md (LOCAL-SUFFIX-MISSING, an error that fails validate), so the
+// tests that validate a LOCAL root pass LOCAL_NAME; the cards of the other roots keep the plain name.
+const LOCAL_NAME = '_localscope'
+function put(designDir, id, nameSuffix = '') {
   const dir = path.join(designDir, 'tasks')
   fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, `TRDD-20261023_130000+0200-${id}-probe.md`), card(id))
+  fs.writeFileSync(path.join(dir, `TRDD-20261023_130000+0200-${id}-probe${nameSuffix}.md`), card(id))
 }
 function run(tool, args, { env = {}, cwd, userDir = path.join(T, 'user', 'design') } = {}) {
   const e = { ...process.env, HOME: T, NO_COLOR: '1', ...env }
@@ -192,7 +195,7 @@ test('the ~/.aimaestro rung is gone: validate, show, set and index-verify --all 
   const user = path.join(T, 'user', 'design')
   put(user, 'UUUU0001')
   const slug = path.join(T, '.claude', 'projects', '-some-slug', 'design')
-  put(slug, 'LLLL0001')
+  put(slug, 'LLLL0001', LOCAL_NAME)
   for (const [dd, id] of [[user, 'UUUU0001'], [slug, 'LLLL0001']]) {
     for (const args of [['validate'], ['show', id], ['set', id, 'priority', '2'], ['index-verify', '--all']]) {
       const r = cli(['--design-dir', dd, ...args])
@@ -210,7 +213,7 @@ test('the ~/.aimaestro rung is gone: validate, show, set and index-verify --all 
 test('an in-tree LOCAL corpus with no slug design folder: show, validate and index-verify --all create no slug design folder', () => {
   const proj = path.join(T, 'proj')
   const dd = path.join(proj, '.claude', 'local', 'design')
-  put(dd, 'DDDD4444')
+  put(dd, 'DDDD4444', LOCAL_NAME)
   for (const args of [['show', 'DDDD4444'], ['validate'], ['index-verify', '--all']]) {
     const r = cli(['--design-dir', dd, ...args])
     assert.equal(r.status, 0, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
@@ -368,8 +371,8 @@ const movers46 = {
   rename: (from, to) => fs.renameSync(from, to),
   'copy+delete': (from, to) => { fs.cpSync(from, to, { recursive: true, preserveTimestamps: true }); fs.rmSync(from, { recursive: true, force: true }) },
 }
-const toTodo = (dir, id) => {
-  const f = path.join(dir, 'tasks', `TRDD-20261023_130000+0200-${id}-probe.md`)
+const toTodo = (dir, id, nameSuffix = '') => {
+  const f = path.join(dir, 'tasks', `TRDD-20261023_130000+0200-${id}-probe${nameSuffix}.md`)
   fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('column: backburner', 'column: todo'))
 }
 test('box 46: an index moved with its slug design folder to another slug folder is resynced (old-path rows evicted), never trusted as is', () => {
@@ -403,13 +406,13 @@ test('box 46: an index moved with its slug design folder in-tree (janitor Sessio
     const proj = path.join(T, `proj-${name.replace('+', '-')}`)
     const slugDesign = path.join(T, '.claude', 'projects', proj.replace(/[^A-Za-z0-9]/g, '-'), 'design')
     const inTree = path.join(proj, '.claude', 'local', 'design')
-    put(slugDesign, 'MOVE0146')
+    put(slugDesign, 'MOVE0146', LOCAL_NAME)
     const b0 = cli(['--design-dir', slugDesign, 'board'])
     assert.equal(b0.status, 0, b0.stdout + b0.stderr)
     assert.ok(fs.existsSync(db46(slugDesign)), `${name}: the index was built before the move`)
     fs.mkdirSync(path.dirname(inTree), { recursive: true })
     move(slugDesign, inTree)
-    toTodo(inTree, 'MOVE0146')
+    toTodo(inTree, 'MOVE0146', LOCAL_NAME)
     const listing = fs.readdirSync(inTree).sort()
     const bytes = fs.readFileSync(db46(inTree))
     const env = { CLAUDE_PROJECT_DIR: proj }
@@ -684,4 +687,46 @@ test('the USER build under a fresh fake HOME creates nothing in ~/.claude beyond
     path.join('.claude', '3-pillars', 'design'),
     path.join('.claude', '3-pillars', 'design', 'user_scope_index_3ps.db'),
   ])
+})
+
+// TRDD-HTWXJ3HD: `fix` renames a LOCAL card that lacks the _localscope suffix. The slug-dir LOCAL root HAS an index (it stores
+// file paths), so the rename must leave the index answering with the NEW path only and no stale row: this test builds the index
+// first, renames through the CLI, then asks again WITH the index (cli() here never passes --no-index).
+test('fix renaming an unsuffixed card in a slug-dir LOCAL root: the index built before answers after with the new path only, no stale row, clean stderr', () => {
+  const Database = createRequire(path.join(ROOT, 'package.json'))('better-sqlite3')
+  const slug = path.join(T, '.claude', 'projects', '-rename-slug', 'design')
+  put(slug, 'REN00001')
+  const b0 = cli(['--design-dir', slug, 'board'])
+  assert.equal(b0.status, 0, b0.stdout + b0.stderr)
+  assert.ok(fs.existsSync(db46(slug)), 'the index was built before the rename')
+  const fix = cli(['--design-dir', slug, 'fix', 'REN00001'])
+  assert.equal(fix.status, 0, fix.stdout + fix.stderr)
+  const renamed = path.join(slug, 'tasks', 'TRDD-20261023_130000+0200-REN00001-probe_localscope.md')
+  assert.ok(fs.existsSync(renamed) && !fs.existsSync(path.join(slug, 'tasks', 'TRDD-20261023_130000+0200-REN00001-probe.md')))
+  for (const args of [['board'], ['show', 'REN00001'], ['validate']]) {
+    const r = cli(['--design-dir', slug, ...args])
+    assert.equal(r.status, 0, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    assert.equal(r.stderr, '', args.join(' '))
+    if (args[0] !== 'validate') assert.match(r.stdout, /REN00001/, args.join(' '))
+  }
+  const d = new Database(db46(slug), { readonly: true })
+  try {
+    assert.deepEqual(d.prepare('SELECT path FROM files').all().map((r) => r.path), [renamed], 'a row names the old path, or the new one is missing')
+  } finally { d.close() }
+})
+
+// TRDD-HTWXJ3HD: a LOCAL root probes git for EVERY card (suffixed or not), so a host with no git must read as 'nothing is tracked',
+// never crash validate.
+test('validate on a slug-dir LOCAL root with git absent from PATH exits 0 (no card is tracked) and still reports an unsuffixed card', () => {
+  const noGitPath = path.join(T, 'nogit-bin')
+  fs.mkdirSync(noGitPath)
+  const slug = path.join(T, '.claude', 'projects', '-nogit-slug', 'design')
+  put(slug, 'NOG00001', LOCAL_NAME)
+  const ok = cli(['--design-dir', slug, 'validate'], { env: { PATH: noGitPath } })
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr)
+  put(slug, 'NOG00002')
+  const bad = cli(['--design-dir', slug, 'validate'], { env: { PATH: noGitPath } })
+  assert.equal(bad.status, 1, bad.stdout + bad.stderr)
+  assert.match(bad.stdout, /LOCAL-SUFFIX-MISSING\tNOG00002/)
+  assert.doesNotMatch(bad.stdout, /LOCAL-SUFFIX-MISSING\tNOG00001/)
 })

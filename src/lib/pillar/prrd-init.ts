@@ -244,6 +244,24 @@ export function ensurePatternIgnored(
   steps.push({ action: 'gitignore-appended', path: gitignore })
 }
 
+/**
+ * `fix` renames a card to a _localscope.md name (TRDD-HTWXJ3HD): inside a git work tree that name must be ignored BEFORE the card
+ * has it, the same guarantee `new --local` gives, through the same writer (`ensurePatternIgnored`). `cardFile` is the TARGET
+ * path; its folder exists. Returns what happened: 'no-git' (no repository: nothing can commit it), 'already-ignored', 'appended', or,
+ * for a dry run, 'would-append' (nothing written). Throws IgnoreNotAchievedError when git still would not ignore the name after
+ * the append (the .gitignore is restored): the caller must then NOT rename.
+ */
+export function ensureLocalCardIgnored(cardFile: string, dryRun: boolean): 'no-git' | 'already-ignored' | 'appended' | 'would-append' {
+  const dir = path.dirname(cardFile)
+  const root = gitRoot(dir)
+  if (root === null) return 'no-git'
+  const probe = path.relative(root, path.join(fs.realpathSync(dir), path.basename(cardFile)))
+  if (isIgnored(root, probe, 'git ignore check')) return 'already-ignored'
+  if (dryRun) return 'would-append'
+  ensurePatternIgnored(root, LOCAL_SCOPE_FILE_IGNORE_PATTERN, probe, 'git ignore check', [], [], null)
+  return 'appended'
+}
+
 /** The LOCAL scope's folder rule (`.claude/local/`), through the one writer above. */
 function ensureLocalIgnored(projectRoot: string, prrdPath: string, steps: InitStep[], warnings: string[]): void {
   ensurePatternIgnored(
