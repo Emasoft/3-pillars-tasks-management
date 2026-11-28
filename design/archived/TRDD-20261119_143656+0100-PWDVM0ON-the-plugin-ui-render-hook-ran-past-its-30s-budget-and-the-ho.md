@@ -1,10 +1,10 @@
 ---
 trdd-id: PWDVM0ON
 title: the plugin ui.render hook ran past its 30s budget and the hooks worker crashed in a live probe
-column: dev
-status: tasked
+column: cancelled
+status: archived
 created: 2026-11-19T14:36:56+0100
-updated: 2026-11-19T23:35:49+0100
+updated: 2026-11-28T06:46:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -39,6 +39,7 @@ Find which ui.render hook of this plugin ran past the budget and why, reproduce 
 
 - 2026-11-19T14:36:56+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T14:53:15+0100 — column → dev by main-agent@3-pillars-tasks-management. the mods-expert-developer agent is diagnosing and fixing it now
+- 2026-11-28T06:46:36+0100 — CANCELLED by main-agent@3-pillars-tasks-management. not reproduced: seven live runs on Claude Code 2.1.328 (orig1, instr1, sw1, full1, rep1, ov2, b6a) at load averages 13 to 567 printed neither the ui.render skip line nor the unload line; the slowest ui.render settle of this plugin was 1686.7 ms against the 30 s budget. USER order 2026-11-28: close those that were not reproduced.
 
 ## Results (2026-11-19)
 
