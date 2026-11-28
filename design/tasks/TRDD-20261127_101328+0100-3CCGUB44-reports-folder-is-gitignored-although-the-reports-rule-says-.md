@@ -4,7 +4,7 @@ title: reports folder is gitignored although the reports rule says it is tracked
 column: backburner
 status: tasked
 created: 2026-11-27T10:13:28+0100
-updated: 2026-11-27T10:13:28+0100
+updated: 2026-11-28T06:49:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -26,3 +26,7 @@ The tracked .gitignore line 3 ignores reports/, while the reports-and-memory rul
 ## Approval log
 
 - 2026-11-27T10:13:28+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+2026-11-28 main agent DECISION (USER order 2026-11-28: decide the remaining issues on verified facts): track reports/, as the reports-and-memory rule requires. To keep anything unreviewed out of the public repo, every file now under reports/ moves first to the same relative path under reports_dev/ (gitignored, kept), so reports/ starts empty; the ignore line goes; from then on only sanitized final reports are committed, staged by name, each after sanitize-reports. Done after the dist/ to bin/lib move commits, in the .gitignore increment.
