@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: dev
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-11-28T15:29:47+0100
+updated: 2026-11-28T16:44:04+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-28T05:14:07+0100
+implementation-commits: [0f08df3, 9447503, 8e79722, 0b871b8, da82ef7, 435d9d8, 0f1dc6f, 0ed3471]
 ---
 
 # Ship src and the prebuilt tools in bin with a setup mod that builds only what is missing
@@ -73,6 +74,7 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 12. Windows entry (2026-11-28, CPV session answer from its fixture run on CPV 5.29.0): a node entry per tool beside the bash launcher drew no CPV finding, a .cmd shim drew a WARNING (not blocking), .ps1 was not tested. Decision: the Windows entry is a node file that compares process.versions.modules with <DATA>/.node-abi and, on a mismatch, spawns a Node it picks in 22-26 (argv list, no shell) or adds --no-index; no .cmd. release-binaries.yml has a Windows lane for compiled binaries only, so nothing there to match.
 13. 2026-11-28 main agent: (a) Windows bare names come from the bash launchers under Git Bash, not from .cmd shims in <DATA>/bin, which no tool puts on PATH (manifest reference chapter.md:644: bin/ files are on the Bash tool PATH; hooks and native-toolset chapters: on Windows with Git Bash the Bash tool and shell-form hooks run through Git Bash, without it there is no Bash tool). (b) Increment 5 gate: check-mod.sh stops at its tsc step here (TRDD-1M3WZ65R; by the mods-tutorial-quickstart house conventions it type-checks with npx typescript@5), so the gate is npm run typecheck:hooks at 0 plus claude plugin test on a folder holding only the mod's own tests, until 1M3WZ65R is settled. (c) Distribution limit, for the USER: the same manifest line says claude.ai and Cowork do not install a plugin that has a top-level bin/ directory (also org sync, how-to-host-a-marketplace chapter.md:116); the USER ordered bin/, so Claude Code installs work and claude.ai/Cowork installs do not.
 14. 2026-11-28 main agent, rulings on the 5b proposals (report reports_dev/mods-expert-developer-agent/20261128_150905+0100-p0f9-inc5b-round2.md, committed 435d9d8): ACCEPT 5, run the probed Node and its npm by absolute paths, because a live run showed both the mod and ensure-deps.sh stamp the ABI of a relative PATH Node 22 while npm, looked up from DATA, runs on Node 26, so Node 22 cannot load the module (ERR_DLOPEN_FAILED). ACCEPT 4, a refused look (bundle, check file, lock age) stops with a line, because the kit run showed that counting it as missing rebuilds or reinstalls at every session start with nothing fixed (fail fast). REJECT 1 (skip relative PATH entries): the PATH is the user's own, and the launchers and find-node.sh walk it the same way; no harm beyond the user's choice was shown. REJECT 2 (no build without the hook env): the agent's own evidence shows build_tools.py derives the same data dir for an installed copy. REJECT 3 (do not read THREEP_NODE_CANDIDATES): every Node picker of the plugin reads it; the mod keeps parity. KEEP the two lock differences (non-EEXIST mkdir failure stops at once; an unremovable stale lock stops instead of looping).
+15. 2026-11-28 (main session): change A 0f1dc6f (proposals 4 and 5: absolute Node and npm paths; a refused look stops with a line). Change B 0ed3471 (increment 5c, the shims and rules I/O, not wired). Rulings on the B proposals: (1) a refused look at a shim baked root, a named DATA dir or inside normalized() stops with a line, never counts as gone; (2) a rules folder that cannot be listed, other than missing, is an error line; (3) the token-less lock break of install-rules.mjs is accepted until 5d retires it. HARD GATE: change C (rulings 1 and 2, the refusal record, the dangling-link check, the A and test-review follow-ups) is committed before 5d wires the mod, because B as committed can remove a valid shim on a host refusal.
 
 ## Acceptance v2
 
