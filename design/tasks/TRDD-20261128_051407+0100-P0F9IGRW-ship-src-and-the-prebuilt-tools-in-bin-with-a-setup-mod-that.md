@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: dev
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-11-28T05:57:09+0100
+updated: 2026-11-28T06:01:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -65,7 +65,7 @@ Asked where the prebuilt .mjs bundles ship, the USER chose (verbatim): "bin/lib/
 6. Coordination: the CPV session will fold the setup mod into the canonical pipeline (owner request relayed 2026-11-28). It gets the mod file list and config schema once the mod works here. CPV reports that RC-BUILD-OUTPUT-SHIPS-SOURCE conflicts with shipping src/ beside bin/, and is raising that with the owner. Moving the bundle to bin/lib is not a fix for that finding.
 7. For this plugin the USER choice of bin/lib/<tool>.mjs replaces the ".mjs into scripts" wording of the same message (2026-11-28).
 8. Open: the bash launchers in bin/ do not run on plain Windows (no Git Bash or WSL). The Windows launcher form is asked of the CPV session; until it is settled, Windows support is unverified.
-9. Open: the USER wrote "rules files copied in the .claude/rules/ folder"; install-rules.mjs today copies rules/*.md to <config dir>/rules/ (CLAUDE_CONFIG_DIR, else ~/.claude/rules). Agent default: keep that destination; the USER may say a project .claude/rules/ was meant.
+9. Open: the USER wrote "rules files copied in the .claude/rules/ folder"; install-rules.mjs today copies rules/*.md to <config dir>/rules/ (CLAUDE_CONFIG_DIR, else ~/.claude/rules). It also copies rules/references/*.md to <DATA>/rules-reference/ and writes a shim for each executable file in bin/ to <DATA>/bin/ (installShims, read 2026-11-28; bin/lib/ is a folder, so no shim). The setup mod must cover all three. Agent default: keep these destinations; the USER may say a project .claude/rules/ was meant.
 
 ## Acceptance v2
 
