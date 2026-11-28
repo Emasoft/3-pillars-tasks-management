@@ -1,10 +1,10 @@
 ---
 trdd-id: HTWXJ3HD
 title: LOCAL scope TRDD files end in _localscope.md and are gitignored by design rule
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-28T02:19:15+0100
-updated: 2026-11-28T02:39:28+0100
+updated: 2026-11-28T03:40:20+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-28T02:19:15+0100
+implementation-commits: [3d6a504, c1e913c, 2a3f2d6, 40193ce]
 ---
 
 # LOCAL scope TRDD files end in _localscope.md and are gitignored by design rule
@@ -26,6 +27,9 @@ USER, 2026-11-28 (verbatim): "by default TRDDs are project scoped and git tracke
 ## Approval log
 
 - 2026-11-28T02:19:15+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-28 — implemented in 3d6a504 (suffix ⇒ LOCAL, new --local, ignore line), c1e913c (move of ignored cards), 2a3f2d6 (per-card lint: LOCAL-SUFFIX-MISSING, LOCAL-CARD-TRACKED, PROJECT-CITES-LOCAL), 40193ce (rules, reference, README); the one LOCAL card JI54NCEE renamed by fix; follow-up TRDD-GT8N5C6I; the janitor session told. Spelling _localscope pending the USER's confirmation (asked 2026-11-28). Closed by main-agent@3-pillars-tasks-management.
+- 2026-11-28T03:40:20+0100 — column → dev by main-agent@3-pillars-tasks-management. implemented in 3d6a504, c1e913c, 2a3f2d6, 40193ce.
+- 2026-11-28T03:40:20+0100 — COMPLETE by main-agent@3-pillars-tasks-management. acceptance boxes ticked; checks: scope-classifier, prrd-init, local-card-move, cross-scope-refs, rules-text, installer 26/26, uninstall-rules 16/16.
 
 ## Plan (2026-11-28, main agent)
 
@@ -34,3 +38,10 @@ USER, 2026-11-28 (verbatim): "by default TRDDs are project scoped and git tracke
 - The ignore line `**/design/**/*_localscope.md` goes to the git-root .gitignore through the prrd-init writer (append, git check-ignore, restore and refuse on failure); `prrdgrep init` adds it too.
 - Next increments: (2) move/archive use a plain rename for an ignored card (git mv at trdd-store.ts 724 and 873 is unconditional); (3) per-card scope in lint (today a --local card fails SCOPE-CONTRADICTS-PATH; the KNOWN GAP test pins it), LOCAL-SUFFIX-MISSING with a fix rename, scope-field contradiction, tracked _localscope file, project card citing a suffixed card; (4) rename the 1 existing LOCAL card in .claude/local/design; (5) rules, reference, README, help, cspell word; (6) tell the janitor session the commits.
 - Spelling: _localscope (the USER first message); the second message _localsvope read as a typo, confirmation asked 2026-11-28.
+
+## Acceptance
+
+- [x] A card whose file name ends in _localscope.md is LOCAL scope, and a card in a LOCAL root is LOCAL (3d6a504; scope-classifier tests).
+- [x] trddgrep new writes the suffix for a LOCAL card, new --local mints one into a project design/, and the **/design/**/*_localscope.md line is added to the git-root .gitignore (3d6a504; prrd-init tests; the README example run in a scratch repo exits 0 and git ignores the card).
+- [x] move, archive and lint handle LOCAL cards (c1e913c, 2a3f2d6; local-card-move, cross-scope-refs tests; this repo lints with no finding from the four scope rules).
+- [x] The rules, their reference and the README state the rule (40193ce; rules-text test), and the one existing LOCAL card JI54NCEE carries the suffix.
