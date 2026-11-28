@@ -8,7 +8,10 @@ import { fileURLToPath } from "node:url"
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const DIST = process.env.TRDDGREP_DIST ?? path.join(ROOT, "bin", "lib", "trddgrep.mjs")
-const NODE = "/opt/homebrew/opt/node@22/bin/node"
+// TRDD-P3A58658: the node that runs this test, not a fixed Homebrew path. The old
+// /opt/homebrew/opt/node@22/bin/node exists only on the dev machine, so all four
+// cases failed with spawnSync ENOENT on every CI runner (v0.2.2 CI, Test shard 2).
+const NODE = process.execPath
 const CARD = "TRDD-20261104_120000+0100-REPRO001-repro-card.md"
 const malformed = ["---", "trdd-id: REPRO001", "title: a: b", "column: blocked", "created: 2026-11-04T12:00:00+0100", "updated: 2026-11-04T12:00:00+0100", "current-owner: user", "created-by: user", "task-type: bugfix", "blocked-by: [OPENKID1]", "---", "", "# repro card", ""].join("\n")
 const noHeader = "# repro card\n\nNo frontmatter.\n"
