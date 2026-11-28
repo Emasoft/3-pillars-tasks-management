@@ -530,12 +530,19 @@ export function installOutcome(
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The machine (increment 5b): the pure parts of finding a Node and npm, and of the commands the wiring (register.ts)
-// runs. The texts $.process.run rejects with were measured on Claude Code 2.1.332 (a probe session, 2026-11-28): a
-// command that cannot start "$.process.run(<argv0>) failed to start: ENOENT: ..."; one past its timeout "...
-// aborted: still running after <n>ms".
+// runs. The texts the host rejects with were measured on Claude Code 2.1.332 (a probe session, 2026-11-28): a missing
+// path "$.fs.stat(<path>) failed: ENOENT"; a command that cannot start "$.process.run(<argv0>) failed to start:
+// ENOENT: ..."; one past its timeout "... aborted: still running after <n>ms".
 
 /** The name of the config at the plugin root. */
 export const CONFIG_FILE = 'setup.config.json'
+
+/**
+ * A rejection of $.fs that means the path is not there. Any other rejection is a refusal, which register.ts never takes
+ * as missing: a bundle or a check file the host refuses would be rebuilt or reinstalled at every session start with
+ * nothing fixed, so the setup stops with a line instead (TRDD-P0F9IGRW Plan v2 item 14, proposal 4).
+ */
+export const isMissing = (message: string): boolean => / failed: ENOENT$/.test(message)
 
 /**
  * A rejection of $.process.run that means the command never started, so the next command of a list may be tried. WHY
@@ -560,13 +567,31 @@ export const nodeExe = (os: string): string => (os === 'win32' ? 'node.exe' : 'n
 
 /**
  * The folders of a PATH value, in order, as command -v walks them in ensure-deps.sh and find-node.sh: an empty entry
- * stands for the working directory, and a relative entry is looked up from it (the session's, as the hook's was).
+ * stands for the working directory, and a relative entry is looked up from it (the session's, as the hook's was);
+ * register.ts makes each one absolute from $.session.cwd() (absolutePath) before it looks in it.
  * On win32, where no command -v ran, empty entries are left out, as bin/trddgrep.mjs nodeCandidates leaves them out.
  */
 export function pathDirs(os: string, path: string): string[] {
   if (path === '') return []
   if (os === 'win32') return path.split(';').filter((dir) => dir !== '')
   return path.split(':').map((dir) => (dir === '' ? '.' : dir))
+}
+
+/**
+ * p made absolute from base, the session folder; an absolute p is returned as it is, and "." segments are dropped.
+ * WHY (TRDD-P0F9IGRW Plan v2 item 14, proposal 5): the install steps run with cwd DATA, and the host resolves a
+ * relative argv[0], and a relative PATH entry, from the cwd of each call (measured on Claude Code 2.1.332,
+ * 2026-11-28). A Node found through a relative entry was then probed in the session folder but not found again from
+ * DATA, so npm ran on another Node and the module did not load on the stamped one. Absolute from the start, the probe,
+ * the lock, npm and the Node first on the PATH of the steps are all the same file.
+ */
+export function absolutePath(os: string, base: string, p: string): string {
+  const win = os === 'win32'
+  if (win ? /^([A-Za-z]:[\\/]|[\\/]{2})/.test(p) : p.startsWith('/')) return p
+  const sep = win ? '\\' : '/'
+  const parts = p.split(win ? /[\\/]/ : '/').filter((s) => s !== '' && s !== '.')
+  const head = base.endsWith(sep) || (win && base.endsWith('/')) ? base.slice(0, -1) : base
+  return parts.length === 0 ? base : [head, ...parts].join(sep)
 }
 
 /** PATH with first in front, as ensure-deps.sh put the picked Node's folder first so npm builds for that Node. */
@@ -666,6 +691,8 @@ export const RMDIR_LOCK = 'try { require("fs").rmdirSync(process.argv[1]) } catc
 // The lines of the wiring. A config that cannot be used names no plugin, since the name is in the config.
 export const configLine = (file: string, why: string): string => `${MOD}: ${file} ${why}, so nothing was built or installed`
 export const machineLine = (why: string): string => `${MOD}: the machine could not be read (${why}), so nothing was built or installed`
+export const cwdLine = (why: string): string => `${MOD}: the session folder could not be read (${why}), so nothing was built or installed`
+export const lookLine = (config: SetupConfig, path: string, why: string, undone: string): string => `${config.plugin} setup: ${path} could not be checked (${why}), so ${undone}`
 
 /** The line when the build never finished: each command tried and its rejection (it could not start, or was still running at its timeout), and what is still missing. */
 export function buildStartLine(config: SetupConfig, tried: readonly { argv0: string; why: string }[], missingAfter: readonly string[]): string {

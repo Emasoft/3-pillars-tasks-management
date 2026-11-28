@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
+  absolutePath,
   buildCommands,
   buildDecision,
   buildFailure,
@@ -18,6 +19,7 @@ import {
   depsDecision,
   freshRefusals,
   installOutcome,
+  isMissing,
   isNoStart,
   lockGiveUpLine,
   lockStep,
@@ -608,9 +610,25 @@ describe('shims', () => {
 })
 
 describe('the machine (increment 5b)', () => {
-  test('a command that never started is told apart from one past its timeout by the host text', () => {
+  test('a missing path and a command that never started are told apart from a refusal and a timeout by the host text', () => {
+    expect(isMissing('3-pillars-tasks-management: $.fs.stat(/x) failed: ENOENT')).toBe(true)
+    expect(isMissing('3-pillars-tasks-management: $.fs.stat(/x) failed: EACCES')).toBe(false)
+    expect(isMissing('3-pillars-tasks-management: $.fs.stat(/x) failed: ENOENT, and more')).toBe(false)
     expect(isNoStart('p: $.process.run(py) failed to start: ENOENT: Executable not found in $PATH: "py"')).toBe(true)
     expect(isNoStart('p: $.process.run(py) aborted: still running after 600000ms')).toBe(false)
+  })
+
+  test('a relative path is made absolute from the session folder; an absolute one is kept as it is', () => {
+    expect(absolutePath('darwin', '/w', 'bin')).toBe('/w/bin')
+    expect(absolutePath('darwin', '/w/', './bin/')).toBe('/w/bin')
+    expect(absolutePath('linux', '/w', '.')).toBe('/w')
+    expect(absolutePath('linux', '/w', '../x/node')).toBe('/w/../x/node')
+    expect(absolutePath('linux', '/w', '/opt/homebrew/bin')).toBe('/opt/homebrew/bin')
+    expect(absolutePath('win32', 'C:\\w', 'bin')).toBe('C:\\w\\bin')
+    expect(absolutePath('win32', 'C:\\w\\', 'a/b')).toBe('C:\\w\\a\\b')
+    expect(absolutePath('win32', 'C:\\w', '.')).toBe('C:\\w')
+    expect(absolutePath('win32', 'C:\\w', 'D:\\tools')).toBe('D:\\tools')
+    expect(absolutePath('win32', 'C:\\w', '\\\\server\\share')).toBe('\\\\server\\share')
   })
 
   test('the probe answer of a Node is read as its major and its ABI', () => {

@@ -19,6 +19,7 @@ import {
   MKDIR_LOCK,
   NODE_PROBE,
   RMDIR_LOCK,
+  absolutePath,
   buildDecision,
   buildFailure,
   buildStartLine,
@@ -26,15 +27,18 @@ import {
   chooseNode,
   configLine,
   copyLine,
+  cwdLine,
   depsDecision,
   dirOf,
   fnmArgs,
   installOutcome,
+  isMissing,
   isNoStart,
   joinPath,
   lockFailLine,
   lockGiveUpLine,
   lockStep,
+  lookLine,
   machineLine,
   manifestDepNames,
   manifestLine,
@@ -70,6 +74,8 @@ export type SetupContext = {
   env: Record<string, string> | null
   /** DATA, the CLAUDE_PLUGIN_DATA of the hook env; null when it is not known. */
   data: string | null
+  /** The session folder ($.session.cwd(), absolute): relative PATH entries and Node candidates are made absolute from it. */
+  cwd: string
 }
 
 /** What one function did. */
@@ -94,15 +100,16 @@ const reporter =
   (fn: SetupReport['fn']) =>
   (outcome: string, lines: string[] = [], detail: string[] = []): SetupReport => ({ fn, outcome, lines, detail })
 
-type Look = { kind: 'file' | 'dir' | 'other'; size: number; mtimeMs: number } | { kind: 'missing' }
+type Look = { kind: 'file' | 'dir' | 'other'; size: number; mtimeMs: number } | { kind: 'missing' } | { kind: 'refused'; why: string }
 
-/** What a path leads to; missing when it cannot be looked at, for any reason, as a [ -f ] test in ensure-deps.sh reads it. */
+/** What a path leads to. Only the ENOENT of the host is missing; any other rejection is a refusal (isMissing says why). */
 async function look($: EngineInterface, path: string): Promise<Look> {
   try {
     const s = await $.fs.stat(path)
     return { kind: s.kind, size: s.size, mtimeMs: s.mtimeMs }
-  } catch {
-    return { kind: 'missing' }
+  } catch (error) {
+    const message = why(error)
+    return isMissing(message) ? { kind: 'missing' } : { kind: 'refused', why: message }
   }
 }
 
@@ -150,9 +157,9 @@ async function homeOrNull($: EngineInterface): Promise<string | null> {
 }
 
 /**
- * The platform, the config at the plugin root, the hook env and DATA. ok false, with the line, when the machine or the
- * config cannot be read: then neither function runs. A hook env that cannot be made stops nothing here: deps then says
- * that DATA is not known, and build that it did not run.
+ * The platform, the session folder, the config at the plugin root, the hook env and DATA. ok false, with the line, when
+ * the machine, the session folder or the config cannot be read: then neither function runs. A hook env that cannot be
+ * made stops nothing here: deps then says that DATA is not known, and build runs with the host env alone.
  */
 export async function loadSetup($: EngineInterface): Promise<{ ok: true; ctx: SetupContext } | { ok: false; line: string }> {
   const root = $.plugin.root
@@ -162,6 +169,12 @@ export async function loadSetup($: EngineInterface): Promise<{ ok: true; ctx: Se
     platform = platformOf(machine.sysname, machine.machine)
   } catch (error) {
     return { ok: false, line: machineLine(why(error)) }
+  }
+  let cwd: string
+  try {
+    cwd = await $.session.cwd()
+  } catch (error) {
+    return { ok: false, line: cwdLine(why(error)) }
   }
   const os = platform === null ? '' : platform.os
   const file = joinPath(os, root, CONFIG_FILE)
@@ -186,7 +199,7 @@ export async function loadSetup($: EngineInterface): Promise<{ ok: true; ctx: Se
     // It rejects when it cannot make DATA: deps then says the data dir is not known, and build runs with the host env.
   }
   const data = env !== null && env.CLAUDE_PLUGIN_DATA ? env.CLAUDE_PLUGIN_DATA : null
-  return { ok: true, ctx: { root, os, platform, config: parsed.config, env, data } }
+  return { ok: true, ctx: { root, os, platform, config: parsed.config, env, data, cwd } }
 }
 
 /**
@@ -202,6 +215,9 @@ export async function runBuild($: EngineInterface, ctx: SetupContext, enabled: b
   const present = new Set<string>()
   for (const rel of bundles) {
     const l = await look($, joinPath(os, root, rel))
+    // WHY a refusal stops (TRDD-P0F9IGRW Plan v2 item 14): counted as missing, a bundle the host refuses would be rebuilt
+    // at every session start and still be reported missing.
+    if (l.kind === 'refused') return report('failed', [lookLine(config, rel, l.why, 'nothing was built')])
     if (isBundle(l)) present.add(rel)
   }
   const decision = buildDecision({ config, enabled, platform, root, present })
@@ -243,10 +259,11 @@ async function probe($: EngineInterface, path: string): Promise<ProbedNode | nul
 
 /**
  * The Node the extra dependencies are built for, as find-node.sh pick_node_native with the stamp: the candidates in
- * order (nodeCandidates), each probed once, stopping at the first in range whose ABI is the stamped one, or at the first
- * in range when there is no stamp; fnm last, by major from the top of the range. chooseNode decides over what was probed.
+ * order (nodeCandidates), each made absolute from cwd, the session folder (absolutePath), and probed once, stopping at
+ * the first in range whose ABI is the stamped one, or at the first in range when there is no stamp; fnm last, by major
+ * from the top of the range. chooseNode decides over what was probed.
  */
-async function findNode($: EngineInterface, os: string, dirs: readonly string[], want: string | null, range: DepsConfig['node']): Promise<ProbedNode | null> {
+async function findNode($: EngineInterface, os: string, dirs: readonly string[], want: string | null, range: DepsConfig['node'], cwd: string): Promise<ProbedNode | null> {
   const probed: ProbedNode[] = []
   const found = (): boolean => {
     const n = chooseNode(probed, want, range)
@@ -262,7 +279,7 @@ async function findNode($: EngineInterface, os: string, dirs: readonly string[],
     candidates: await $.env.get('THREEP_NODE_CANDIDATES'),
     nvm,
     nvmVersions: nvm === null ? [] : await folderNames($, nvm),
-  })
+  }).map((c) => absolutePath(os, cwd, c))
   for (const path of candidates) {
     const p = await probe($, path)
     if (p !== null) probed.push(p)
@@ -273,7 +290,9 @@ async function findNode($: EngineInterface, os: string, dirs: readonly string[],
     let at = ''
     try {
       const r = await $.process.run([fnm, ...fnmArgs(major)], { timeoutMs: PROBE_TIMEOUT_MS })
-      if (r.exitCode === 0) at = r.stdout.trim()
+      const out = r.stdout.trim()
+      // fnm prints an absolute path; it is made absolute anyway, as every candidate is (absolutePath).
+      if (r.exitCode === 0 && out !== '') at = absolutePath(os, cwd, out)
     } catch {
       // fnm could not answer for this major: no Node of it, as find-node.sh reads the same failure.
     }
@@ -286,20 +305,19 @@ async function findNode($: EngineInterface, os: string, dirs: readonly string[],
 }
 
 /**
- * npm for the picked Node. win32: [node.exe, npm-cli.js beside it] (npmCliBeside says why). POSIX: ["npm"], once an npm
- * is found on PATH with the Node's own folder first, as `command -v npm` checked it in ensure-deps.sh after it put that
- * folder first. null when none is there. WHY the bare name and not the path found: ensure-deps.sh ran a bare `npm` after
- * `cd "$DATA"`, and the host looks a bare argv[0] up on the PATH of the call from the cwd of the call, relative entries
- * too, as the shell does (measured on Claude Code 2.1.332, 2026-11-28); a path found through a relative entry, run with
- * cwd DATA, does not start. With absolute entries both name the same file. Its #!/usr/bin/env node line then starts the
- * Node first on that PATH, the picked one.
+ * npm for the picked Node. win32: [node.exe, npm-cli.js beside it] (npmCliBeside says why). POSIX: the first npm on PATH
+ * with the Node's own folder first, as `command -v npm` found it in ensure-deps.sh after it put that folder first, run
+ * by its path. dirs and the path of the Node are absolute (absolutePath), so the npm the steps run with cwd DATA is the
+ * one found here, and its #!/usr/bin/env node line starts the picked Node, whose folder comes first on the PATH of the
+ * steps (TRDD-P0F9IGRW Plan v2 item 14, proposal 5). null when none is there.
  */
 async function findNpm($: EngineInterface, os: string, node: ProbedNode, dirs: readonly string[]): Promise<string[] | null> {
   if (os === 'win32') {
     const cli = npmCliBeside(node.path)
     return (await look($, cli)).kind === 'file' ? [node.path, cli] : null
   }
-  return (await firstFile($, os, [dirOf(os, node.path), ...dirs], 'npm')) === null ? null : ['npm']
+  const npm = await firstFile($, os, [dirOf(os, node.path), ...dirs], 'npm')
+  return npm === null ? null : [npm]
 }
 
 /** One lock command with the picked Node: done, held (only the mkdir answers it), or the reason it failed. */
@@ -351,18 +369,28 @@ export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: bo
   const abiFile = joinPath(os, data, deps.abiStamp)
   const lockFile = joinPath(os, data, deps.lockStamp)
   const readStamps = async (): Promise<{ abi: string | null; lock: string | null }> => ({ abi: await textOrNull($, abiFile), lock: await textOrNull($, lockFile) })
-  const readChecks = async (): Promise<Set<string>> => {
+  const readChecks = async (): Promise<{ present: Set<string> } | { line: string }> => {
     const present = new Set<string>()
-    for (const p of deps.packages) if ((await look($, joinPath(os, data, p.check))).kind === 'file') present.add(p.check)
-    return present
+    for (const p of deps.packages) {
+      const path = joinPath(os, data, p.check)
+      const l = await look($, path)
+      // WHY a refusal stops (TRDD-P0F9IGRW Plan v2 item 14): counted as missing, a check file the host refuses would be
+      // reinstalled at every session start and never stamped.
+      if (l.kind === 'refused') return { line: lookLine(config, path, l.why, 'nothing was installed') }
+      if (l.kind === 'file') present.add(p.check)
+    }
+    return { present }
   }
   const stamps = await readStamps()
+  // WHY before any Node is probed: a refused check file stops the function, so no process runs for it.
+  const checks = await readChecks()
+  if ('line' in checks) return report('failed', [checks.line])
   const hostPath = (await $.env.get('PATH')) ?? ''
-  const dirs = pathDirs(os, hostPath)
-  const node = await findNode($, os, dirs, stampValue(stamps.abi), deps.node)
+  // WHY absolute (TRDD-P0F9IGRW Plan v2 item 14, proposal 5): absolutePath in logic.ts says why.
+  const dirs = pathDirs(os, hostPath).map((d) => absolutePath(os, ctx.cwd, d))
+  const node = await findNode($, os, dirs, stampValue(stamps.abi), deps.node, ctx.cwd)
   const npm = node === null ? null : await findNpm($, os, node, dirs)
-  const present = await readChecks()
-  const inputs = { ...bare, manifestDeps, node, npm: npm !== null, stamps, lockStamp: manifestStamp(bytes), present }
+  const inputs = { ...bare, manifestDeps, node, npm: npm !== null, stamps, lockStamp: manifestStamp(bytes), present: checks.present }
   const decision = depsDecision(inputs)
   if (decision.kind !== 'install') return settled(decision)
   // depsDecision installs only with npm found: this cannot fail, and is written out so no install runs a wrong argv.
@@ -377,6 +405,9 @@ export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: bo
     let ageMs: number | null = null
     if (made === 'held') {
       const l = await look($, lockDir)
+      // WHY a refusal stops (TRDD-P0F9IGRW Plan v2 item 14): the age of a lock the host refuses to look at is unknown;
+      // counted as gone, the lock would be waited on for a minute at every session start with nothing fixed.
+      if (l.kind === 'refused') return report('failed', [lookLine(config, lockDir, l.why, 'nothing was installed')])
       ageMs = l.kind === 'missing' ? null : (await $.clock.now()) - l.mtimeMs
     }
     const step = lockStep(deps.lock, { taken: made === 'done', ageMs, waitedMs: waited })
@@ -396,7 +427,9 @@ export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: bo
   let freed: 'done' | 'held' | { why: string }
   try {
     done = await (async (): Promise<SetupReport> => {
-      const recheck = depsDecision({ ...inputs, stamps: await readStamps(), present: await readChecks() })
+      const again = await readChecks()
+      if ('line' in again) return report('failed', [again.line])
+      const recheck = depsDecision({ ...inputs, stamps: await readStamps(), present: again.present })
       if (recheck.kind !== 'install') return report('none', [], [`another session installed them while this one waited: ${recheck.kind === 'none' ? recheck.why : recheck.kind}`])
       for (const c of decision.copy) {
         try {
@@ -422,7 +455,10 @@ export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: bo
           break
         }
       }
-      const outcome = installOutcome(config, decision, failed, await readChecks())
+      // A check file the host refuses now stops with a line and nothing is stamped; a failed step keeps its own line.
+      const after = await readChecks()
+      if ('line' in after && failed === null) return report('failed', [after.line])
+      const outcome = installOutcome(config, decision, failed, 'line' in after ? new Set<string>() : after.present)
       if (!outcome.ok) return report('failed', [outcome.line], stderr === '' ? [] : [stderr])
       for (const s of outcome.stamps) {
         try {

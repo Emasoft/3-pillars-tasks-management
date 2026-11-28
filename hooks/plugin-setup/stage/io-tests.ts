@@ -80,6 +80,8 @@ type World = {
   env: Record<string, string>
   machine: { sysname: string; machine: string }
   hookEnv: Record<string, string> | { deny: string }
+  /** What $.session.cwd() answers: the session folder, or the text it is denied with. */
+  cwd: string | { deny: string }
   native: string
   abi: string
   /** Answers a command that is neither a probe nor a lock command: the build and the npm steps. */
@@ -146,6 +148,7 @@ function world(on: any): World {
     env: { PATH, HOME: '/home/u' },
     machine: { sysname: 'Darwin', machine: 'arm64' },
     hookEnv: HOOK_ENV,
+    cwd: '/work',
     native: NATIVE,
     abi: ABI,
     answer: defaultAnswer,
@@ -158,6 +161,7 @@ function world(on: any): World {
   }
   on('session.start', () => ({ cwd: '/work' }))
   on('session.machine', () => ({ value: { sysname: w.machine.sysname, release: '25.0.0', machine: w.machine.machine, packageManagers: [], runtimes: [] } }))
+  on('session.cwd', () => (typeof w.cwd === 'string' ? { value: w.cwd } : { deny: w.cwd.deny }))
   on('process.hookEnv', () => ('deny' in w.hookEnv ? { deny: w.hookEnv.deny } : { value: { ...w.hookEnv, CLAUDE_PLUGIN_ROOT: w.root } }))
   on('env.get', ($: any, e: any) => ({ value: w.env[e.name] }))
   on('ui.log', ($: any, e: any) => {
@@ -277,15 +281,16 @@ test('a build that exits 1 and leaves a bundle missing says so', async ($, on) =
   expect(w.logs).toEqual(['build: failed', `${PLUGIN} setup: scripts/build_tools.py exited 1; still missing: bin/lib/trddgrep.mjs`, 'deps: none'])
 })
 
-test('a bundle the host refuses to look at counts as missing, as a [ -f ] test reads it, so the build runs', async ($, on) => {
+test('a bundle the host refuses to look at stops the build with a line: nothing is built', async ($, on) => {
   const w = world(on)
   w.refuse = (w, path) => (relOf(w, path) === 'bin/lib/card-graph.mjs' ? 'EACCES: permission denied' : undefined)
   await fire($)
-  expect(w.logs).toEqual(['build: failed', `${PLUGIN} setup: scripts/build_tools.py exited 0; still missing: bin/lib/card-graph.mjs`, 'deps: none'])
-  expect(argvs(w)).toEqual([
-    ['python3', `${w.root}/scripts/build_tools.py`],
-    [NODE, '-p', PROBE],
+  expect(w.logs).toEqual([
+    'build: failed',
+    `${PLUGIN} setup: bin/lib/card-graph.mjs could not be checked (${PLUGIN}: $.fs.stat: EACCES: permission denied), so nothing was built`,
+    'deps: none',
   ])
+  expect(argvs(w)).toEqual([[NODE, '-p', PROBE]])
 })
 
 test('when the hook env cannot be made the build still runs, with the host env alone, and deps says DATA is not known', async ($, on) => {
@@ -310,8 +315,8 @@ test('a Node ABI change installs with the picked Node first on PATH, stamps, and
   expect(w.runs).toEqual([
     quick([NODE, '-p', PROBE]),
     quick([NODE, '-e', MKDIR, LOCK]),
-    { argv: ['npm', 'ci', '--omit=dev', '--silent'], cwd: DATA, env, timeoutMs: LONG },
-    { argv: ['npm', 'run', 'install', '--silent'], cwd: `${DATA}/node_modules/better-sqlite3`, env, timeoutMs: LONG },
+    { argv: [NPM, 'ci', '--omit=dev', '--silent'], cwd: DATA, env, timeoutMs: LONG },
+    { argv: [NPM, 'run', 'install', '--silent'], cwd: `${DATA}/node_modules/better-sqlite3`, env, timeoutMs: LONG },
     quick([NODE, '-e', RMDIR, LOCK]),
   ])
   expect(w.writes).toEqual([
@@ -331,8 +336,8 @@ test('a manifest change installs', async ($, on) => {
   expect(argvs(w)).toEqual([
     [NODE, '-p', PROBE],
     [NODE, '-e', MKDIR, LOCK],
-    ['npm', 'ci', '--omit=dev', '--silent'],
-    ['npm', 'run', 'install', '--silent'],
+    [NPM, 'ci', '--omit=dev', '--silent'],
+    [NPM, 'run', 'install', '--silent'],
     [NODE, '-e', RMDIR, LOCK],
   ])
   expect(w.writes.slice(2)).toEqual([
@@ -367,7 +372,7 @@ test('a failed npm step stamps nothing and still frees the lock', async ($, on) 
   expect(argvs(w)).toEqual([
     [NODE, '-p', PROBE],
     [NODE, '-e', MKDIR, LOCK],
-    ['npm', 'ci', '--omit=dev', '--silent'],
+    [NPM, 'ci', '--omit=dev', '--silent'],
     [NODE, '-e', RMDIR, LOCK],
   ])
   expect(w.writes.map((x) => x.path)).toEqual([`${DATA}/package.json`, `${DATA}/package-lock.json`])
@@ -385,7 +390,7 @@ test('a lock another session holds is waited for 60 s, then this session gives u
     `${PLUGIN} setup: another install holds ${LOCK} for over 60 s; the extra dependencies were not installed this session`,
   ])
   expect(argvs(w).filter((a) => a[2] === MKDIR).length).toBe(61)
-  expect(argvs(w).some((a) => a[0] === 'npm' || a[2] === RMDIR)).toBe(false)
+  expect(argvs(w).some((a) => a[0] === NPM || a[2] === RMDIR)).toBe(false)
   expect(w.dirs.get(LOCK)).toBe(NOW - 5_000)
 })
 
@@ -400,8 +405,8 @@ test('a lock older than 10 minutes is broken and the install goes on', async ($,
     [NODE, '-e', MKDIR, LOCK],
     [NODE, '-e', RMDIR, LOCK],
     [NODE, '-e', MKDIR, LOCK],
-    ['npm', 'ci', '--omit=dev', '--silent'],
-    ['npm', 'run', 'install', '--silent'],
+    [NPM, 'ci', '--omit=dev', '--silent'],
+    [NPM, 'run', 'install', '--silent'],
     [NODE, '-e', RMDIR, LOCK],
   ])
 })
@@ -414,7 +419,7 @@ test('when the session it waited for finished the install, nothing is installed 
   await fireWaiting($, w)
   expect(w.logs).toEqual(['build: none', 'deps: none'])
   expect(argvs(w).filter((a) => a[2] === MKDIR).length).toBe(3)
-  expect(argvs(w).some((a) => a[0] === 'npm')).toBe(false)
+  expect(argvs(w).some((a) => a[0] === NPM)).toBe(false)
   expect(w.writes).toEqual([])
   expect(w.dirs.has(LOCK)).toBe(false)
 })
@@ -453,57 +458,103 @@ test('a package.json that lists an undeclared package is refused before any Node
   expect(w.runs).toEqual([])
 })
 
-test('a check file the host refuses to look at counts as missing, as [ -f ] in ensure-deps.sh read it, so the install runs', async ($, on) => {
+test('a check file the host refuses to look at stops deps with a line before any Node is probed', async ($, on) => {
   const w = world(on)
   w.refuse = (w, path) => (path === NATIVE ? 'EACCES: permission denied' : undefined)
   await fire($)
   expect(w.logs).toEqual([
     'build: none',
     'deps: failed',
-    `${PLUGIN} setup: the install exited 0 but node_modules/better-sqlite3/build/Release/better_sqlite3.node is missing; nothing was stamped, and the next session tries again`,
+    `${PLUGIN} setup: ${NATIVE} could not be checked (${PLUGIN}: $.fs.stat: EACCES: permission denied), so nothing was installed`,
+  ])
+  expect(w.runs).toEqual([])
+  expect(w.writes).toEqual([])
+})
+
+test('a lock another session holds and the host refuses to look at stops deps with a line, and the lock is left', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  w.dirs.set(LOCK, NOW - 1000)
+  w.refuse = (w, path) => (path === LOCK ? 'EACCES: permission denied' : undefined)
+  await fire($)
+  expect(w.logs).toEqual([
+    'build: none',
+    'deps: failed',
+    `${PLUGIN} setup: ${LOCK} could not be checked (${PLUGIN}: $.fs.stat: EACCES: permission denied), so nothing was installed`,
   ])
   expect(argvs(w)).toEqual([
     [NODE, '-p', PROBE],
     [NODE, '-e', MKDIR, LOCK],
-    ['npm', 'ci', '--omit=dev', '--silent'],
-    ['npm', 'run', 'install', '--silent'],
+  ])
+  expect(w.dirs.has(LOCK)).toBe(true)
+})
+
+test('a check file refused after the lock is taken stops deps with a line, and the lock is freed', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  w.refuse = (w, path) => (path === NATIVE && w.mkdirs > 0 ? 'EACCES: permission denied' : undefined)
+  await fire($)
+  expect(w.logs).toEqual([
+    'build: none',
+    'deps: failed',
+    `${PLUGIN} setup: ${NATIVE} could not be checked (${PLUGIN}: $.fs.stat: EACCES: permission denied), so nothing was installed`,
+  ])
+  expect(argvs(w)).toEqual([
+    [NODE, '-p', PROBE],
+    [NODE, '-e', MKDIR, LOCK],
+    [NODE, '-e', RMDIR, LOCK],
+  ])
+  expect(w.writes).toEqual([])
+  expect(w.dirs.has(LOCK)).toBe(false)
+})
+
+test('a check file refused after the install stops deps with a line, nothing is stamped, and the lock is freed', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  w.refuse = (w, path) => (path === NATIVE && w.runs.some((r) => r.argv.includes('ci')) ? 'EACCES: permission denied' : undefined)
+  await fire($)
+  expect(w.logs).toEqual([
+    'build: none',
+    'deps: failed',
+    `${PLUGIN} setup: ${NATIVE} could not be checked (${PLUGIN}: $.fs.stat: EACCES: permission denied), so nothing was installed`,
+  ])
+  expect(argvs(w)).toEqual([
+    [NODE, '-p', PROBE],
+    [NODE, '-e', MKDIR, LOCK],
+    [NPM, 'ci', '--omit=dev', '--silent'],
+    [NPM, 'run', 'install', '--silent'],
     [NODE, '-e', RMDIR, LOCK],
   ])
   expect(w.writes.map((x) => x.path)).toEqual([`${DATA}/package.json`, `${DATA}/package-lock.json`])
+  expect(w.dirs.has(LOCK)).toBe(false)
 })
 
-test('a relative PATH entry is searched from the working directory, as command -v searched it', async ($, on) => {
+test('a relative PATH entry is searched from the session folder, as command -v searched it, and its Node probed by its absolute path', async ($, on) => {
   const w = world(on)
   w.env.PATH = `bin:${PATH}`
-  // The kit puts the plugin root (the stage folder) in front of a relative $.fs path, from whatever folder it is started;
-  // the host puts the working directory of the session (both measured on Claude Code 2.1.332, 2026-11-28). argv reaches
-  // $.process.run as the mod wrote it.
-  w.rootFiles.set('bin/node', '#!node')
-  w.nodes.set('bin/node', '26 147')
+  w.nodes.set('/work/bin/node', '26 147')
   await fire($)
   expect(w.logs).toEqual(['build: none', 'deps: none'])
-  expect(argvs(w)).toEqual([['bin/node', '-p', PROBE]])
+  expect(argvs(w)).toEqual([['/work/bin/node', '-p', PROBE]])
 })
 
-test('a Node found through a relative PATH entry runs the lock from the session folder and npm by its bare name from DATA, as ensure-deps.sh ran them', async ($, on) => {
+test('a Node found through a relative PATH entry runs by its absolute path, and npm by the path found, so the steps build for that Node', async ($, on) => {
   const w = world(on)
   w.env.PATH = `bin:${PATH}`
-  w.rootFiles.set('bin/node', '#!node')
-  w.nodes.set('bin/node', '26 147')
+  w.nodes.set('/work/bin/node', '26 147')
   w.files.delete(ABI)
   await fire($)
   expect(w.logs).toEqual(['build: none', 'deps: installed'])
-  // The host resolves a relative argv[0], and a bare one on a relative PATH entry, from the cwd of the call, and from
-  // the session folder when no cwd is given (measured on Claude Code 2.1.332, 2026-11-28). So the lock commands, which
-  // pass no cwd, run bin/node from the project, and npm, run bare with cwd DATA and PATH bin:bin:..., is looked up from
-  // DATA, as `PATH="$(dirname "$NODE"):$PATH"; cd "$DATA" && npm ci` looked it up.
-  const env = { ...HOOK_ENV, CLAUDE_PLUGIN_ROOT: w.root, PATH: `bin:bin:${PATH}` }
+  // TRDD-P0F9IGRW Plan v2 item 14, proposal 5: the entry bin is made absolute from $.session.cwd() (/work here), so the
+  // probe, the lock, npm and the Node first on the PATH of the steps name the same files from any cwd. The rest of PATH
+  // is passed on as the user has it.
+  const env = { ...HOOK_ENV, CLAUDE_PLUGIN_ROOT: w.root, PATH: `/work/bin:bin:${PATH}` }
   expect(w.runs).toEqual([
-    quick(['bin/node', '-p', PROBE]),
-    quick(['bin/node', '-e', MKDIR, LOCK]),
-    { argv: ['npm', 'ci', '--omit=dev', '--silent'], cwd: DATA, env, timeoutMs: LONG },
-    { argv: ['npm', 'run', 'install', '--silent'], cwd: `${DATA}/node_modules/better-sqlite3`, env, timeoutMs: LONG },
-    quick(['bin/node', '-e', RMDIR, LOCK]),
+    quick(['/work/bin/node', '-p', PROBE]),
+    quick(['/work/bin/node', '-e', MKDIR, LOCK]),
+    { argv: [NPM, 'ci', '--omit=dev', '--silent'], cwd: DATA, env, timeoutMs: LONG },
+    { argv: [NPM, 'run', 'install', '--silent'], cwd: `${DATA}/node_modules/better-sqlite3`, env, timeoutMs: LONG },
+    quick(['/work/bin/node', '-e', RMDIR, LOCK]),
   ])
 })
 
@@ -520,11 +571,32 @@ test('THREEP_NODE_CANDIDATES replaces the fixed Node candidates, as find-node.sh
     ['/x/node', '-p', PROBE],
   ])
 })
+
+test('a relative THREEP_NODE_CANDIDATES entry is made absolute from the session folder before it is probed', async ($, on) => {
+  const w = world(on)
+  w.env.THREEP_NODE_CANDIDATES = 'x/node'
+  w.nodes.set('/work/x/node', '22 127')
+  w.files.set(ABI, '127\n')
+  await fire($)
+  expect(w.logs).toEqual(['build: none', 'deps: none'])
+  expect(argvs(w)).toEqual([
+    [NODE, '-p', PROBE],
+    ['/work/x/node', '-p', PROBE],
+  ])
+})
 test('a setup config that is not valid stops both functions', async ($, on) => {
   const w = world(on)
   w.rootFiles.set('setup.config.json', JSON.stringify({ ...CONFIG, schema: 2 }))
   await fire($)
   expect(w.logs).toEqual([`plugin-setup: ${w.root}/setup.config.json is not a valid setup config: the config schema must be 1, so nothing was built or installed`])
+  expect(w.runs).toEqual([])
+})
+
+test('a session folder that cannot be read stops both functions', async ($, on) => {
+  const w = world(on)
+  w.cwd = { deny: 'no session folder' }
+  await fire($)
+  expect(w.logs).toEqual([`plugin-setup: the session folder could not be read (${PLUGIN}: $.session.cwd: no session folder), so nothing was built or installed`])
   expect(w.runs).toEqual([])
 })
 
@@ -537,6 +609,7 @@ const WIN_PATH = 'C:\\Program Files\\nodejs;C:\\Windows\\system32'
 function winWorld(on: any): World {
   const w = world(on)
   w.os = 'win32'
+  w.cwd = 'C:\\work'
   w.machine = { sysname: 'Windows_NT', machine: 'AMD64' }
   w.env = { PATH: WIN_PATH, USERPROFILE: 'C:\\Users\\u', ProgramFiles: 'C:\\Program Files' }
   w.hookEnv = { ...HOOK_ENV, CLAUDE_PLUGIN_DATA: WIN_DATA }
