@@ -148,11 +148,15 @@ test('H: a card in a LOCAL root without the suffix is LOCAL-SUFFIX-MISSING; fix 
   const dry = cli(['--design-dir', localRoot, 'fix', 'HHHH0001', '--dry-run'])
   assert.equal(dry.status, 0, dry.stdout + dry.stderr)
   assert.match(dry.stdout, /WOULD REPAIR/)
+  // Two findings on this fixture: its fix lists two repairs, the missing status: line and the _localscope rename.
+  assert.match(dry.stdout, /lint\(HHHH0001\) now: 2 — the count after the repair is known only after a real run/)
+  assert.doesNotMatch(dry.stdout, /→ after:/, 'a dry run must not claim an after-count it never measured (TRDD-GT8N5C6I)')
   assert.match(dry.stdout, /renamed TRDD-20261023_130000\+0200-HHHH0001-probe\.md → TRDD-20261023_130000\+0200-HHHH0001-probe_localscope\.md/)
   assert.deepEqual(names(dir), [path.basename(file)], 'a dry run renamed the card')
   assert.equal(fs.readFileSync(file, 'utf8'), before, 'a dry run wrote the card')
   const fix = cli(['--design-dir', localRoot, 'fix', 'HHHH0001'])
   assert.equal(fix.status, 0, fix.stdout + fix.stderr)
+  assert.match(fix.stdout, /lint\(HHHH0001\) before: 2 → after: 0/)
   assert.deepEqual(names(dir), ['TRDD-20261023_130000+0200-HHHH0001-probe_localscope.md'])
   assert.equal(lintScope(localRoot).status, 0)
   // The id still resolves after the rename (the store reads paths from the corpus, never from a remembered one).

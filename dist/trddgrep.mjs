@@ -12104,10 +12104,16 @@ ${dryRun ? "WOULD REPAIR" : "REPAIRED"} ${results.length} file(s):
     console.log(`  ${C.b(r.id)}  ${C.d(path19.relative(process2.cwd(), r.filePath))}${badge}`);
     for (const c of r.changes) console.log(`      \u2022 ${c}`);
   }
-  const after = dryRun ? before : lintCorpus2(designDir).findings.filter((f) => f.id === target.id);
-  console.log(C.d(`
+  if (dryRun) {
+    console.log(C.d(`
+lint(${target.id}) now: ${before.length} \u2014 the count after the repair is known only after a real run`));
+    console.log(C.d("\n(dry run \u2014 nothing written)"));
+  } else {
+    const after = lintCorpus2(designDir).findings.filter((f) => f.id === target.id);
+    console.log(C.d(`
 lint(${target.id}) before: ${before.length} \u2192 after: ${after.length}`));
-  console.log(dryRun ? C.d("\n(dry run \u2014 nothing written)") : C.y("\nReview and commit."));
+    console.log(C.y("\nReview and commit."));
+  }
   process2.exit(0);
 }
 var cards = [];

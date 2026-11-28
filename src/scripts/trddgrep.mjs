@@ -789,9 +789,17 @@ if (cmd === 'fix') {
     console.log(`  ${C.b(r.id)}  ${C.d(path.relative(process.cwd(), r.filePath))}${badge}`)
     for (const c of r.changes) console.log(`      • ${c}`)
   }
-  const after = dryRun ? before : lintCorpus(designDir).findings.filter((f) => f.id === target.id)
-  console.log(C.d(`\nlint(${target.id}) before: ${before.length} → after: ${after.length}`))
-  console.log(dryRun ? C.d('\n(dry run — nothing written)') : C.y('\nReview and commit.'))
+  // WHY (TRDD-GT8N5C6I): a dry run writes nothing, so lint cannot see the repaired card and any "after" count would be
+  // a guess. It used to print `after = before`, which claimed a finding the real run clears (a rename left "after: 1").
+  // So a dry run states only the current count; the real run prints the measured before → after.
+  if (dryRun) {
+    console.log(C.d(`\nlint(${target.id}) now: ${before.length} — the count after the repair is known only after a real run`))
+    console.log(C.d('\n(dry run — nothing written)'))
+  } else {
+    const after = lintCorpus(designDir).findings.filter((f) => f.id === target.id)
+    console.log(C.d(`\nlint(${target.id}) before: ${before.length} → after: ${after.length}`))
+    console.log(C.y('\nReview and commit.'))
+  }
   process.exit(0)
 }
 
