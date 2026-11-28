@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: dev
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-11-28T18:29:55+0100
+updated: 2026-11-28T18:39:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -17,7 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-28T05:14:07+0100
-implementation-commits: [0f08df3, 9447503, 8e79722, 0b871b8, da82ef7, 435d9d8, 0f1dc6f, 0ed3471, 41240f1, b22ef11]
+implementation-commits: [0f08df3, 9447503, 8e79722, 0b871b8, da82ef7, 435d9d8, 0f1dc6f, 0ed3471, 41240f1, b22ef11, d4add8f]
 ---
 
 # Ship src and the prebuilt tools in bin with a setup mod that builds only what is missing
@@ -77,6 +77,7 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 15. 2026-11-28 (main session): change A 0f1dc6f (proposals 4 and 5: absolute Node and npm paths; a refused look stops with a line). Change B 0ed3471 (increment 5c, the shims and rules I/O, not wired). Rulings on the B proposals: (1) a refused look at a shim baked root, a named DATA dir or inside normalized() stops with a line, never counts as gone; (2) a rules folder that cannot be listed, other than missing, is an error line; (3) the token-less lock break of install-rules.mjs is accepted until 5d retires it. HARD GATE: change C (rulings 1 and 2, the refusal record, the dangling-link check, the A and test-review follow-ups) is committed before 5d wires the mod, because B as committed can remove a valid shim on a host refusal.
 16. 2026-11-28 (main session): increment 6 committed as 41240f1 (Bundles matrix on ubuntu, macOS and Windows feeding the required Test context; LF pinned for bin/ and every build input; CPV pin v5.30.0). Change C committed as b22ef11, so the hard gate of item 15 is met: a refused look never counts as gone. Rulings: a path that rejects with ENOTDIR stops; refusals found before a stop partway through the rules are shown at the next start. 5d (wiring, switches G58.1, debug log G59.1, retiring ensure-deps.sh and install-rules.sh, io tests into hooks/tests) handed to the mods-expert-developer agent.
 17. 2026-11-28 (main session), after the 5d commit: TRDD-V77D8U7G line 61 (refused, frozen) states that scripts/ensure-deps.sh copies the manifests, and 5d moves that script out of scripts/. Re-check then that the deps step of hooks/plugin-setup still copies only package.json and package-lock.json into DATA and runs npm ci --omit=dev there, and append a dated pointer to the deps function in the Approval log of V77D8U7G (the one section a terminal card may gain). I2UILG91 was cancelled too early (e4b4535): it judged the state after 5d before 5d landed, and it was minted without checking that its target card is terminal. Before minting a card that edits another card, read that card's column first.
+18. 2026-11-28 (main session): 5d committed as d4add8f under ruling option 1 (non-interactive sessions await the setup, interactive ones run it on a timer). The four retired files are untracked, kept in scripts_dev/ and tests_dev/. Item 17 done: the V77D8U7G Approval log names the deps function, checked against setup.config.json (two manifests, npm ci --omit=dev). Follow-ups minted: MHNCNW1W (raw masked-path row), KG4HBYTK (rules lock stale age under a live holder), WSHCK9GS (abiStamp checked against the launchers), plus ZIJRB96K, F4POR8CA, XA9KN265 from the 5d sweep. Next: increment 7 (HDBB2NNO mod-test gate), then the final CPV strict run on v5.30.0, the full suite once, and the publish.
 
 ## Acceptance v2
 

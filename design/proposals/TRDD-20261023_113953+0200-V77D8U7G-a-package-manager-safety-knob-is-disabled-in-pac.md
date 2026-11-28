@@ -3,7 +3,7 @@ trdd-id: V77D8U7G
 title: a package-manager safety knob is disabled in package-manager config — 1 gap(s)
 column: refused
 created: 2026-10-23T11:39:53+0200
-updated: 2026-11-05T03:54:07+0100
+updated: 2026-11-28T18:38:53+0100
 current-owner: janitor
 task-type: bugfix
 severity: medium
@@ -63,3 +63,4 @@ Code fact (orch-read): scripts/ensure-deps.sh copies only package.json and packa
 ## Approval log
 
 - 2026-11-05T03:54:07+0100 — REFUSED by main-agent@3-pillars-tasks-management. Refused by the main agent of 3-pillars-tasks-management on the owner reply of 2026-11-04 quoted under Notes and lessons learned: the plugin has no npm package; dependencies are installed into $CLAUDE_PLUGIN_DATA by ensure-deps.sh, which never reads a repo-root .npmrc..
+- 2026-11-28 — note by main-agent@3-pillars-tasks-management (no state change): since d4add8f (TRDD-P0F9IGRW 5d) scripts/ensure-deps.sh is retired; the deps function of the plugin-setup mod (hooks/plugin-setup, setup.config.json deps) copies the same two manifests, package.json and package-lock.json, into $CLAUDE_PLUGIN_DATA and runs npm ci --omit=dev there, so the refusal reason above still holds.
