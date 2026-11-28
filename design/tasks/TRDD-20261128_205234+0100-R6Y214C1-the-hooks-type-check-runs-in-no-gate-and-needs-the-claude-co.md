@@ -4,7 +4,7 @@ title: The hooks type check runs in no gate and needs the Claude Code types fold
 column: backburner
 status: tasked
 created: 2026-11-28T20:52:34+0100
-updated: 2026-11-28T20:52:34+0100
+updated: 2026-11-28T22:41:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -26,3 +26,7 @@ Found 2026-11-28 by the final pre-publish gate of TRDD-P3A58658. npm run typeche
 ## Approval log
 
 - 2026-11-28T20:52:34+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+2026-11-28 main agent, from a read-only investigation (report reports_dev/sonnet-worker/20261128_223803+0100-r6y-types.md, gitignored): no claude command found writes .claude-plugin/types/ headlessly; claude plugin validate, plugin test and -p runs did not (the mods quickstart skill's engine-traps.md cites Claude Code issue 100837 for 2.1.295). An interactive load, claude --plugin-dir <root> under a pty, wrote the folder on this machine in two runs (about 30 s each), after which typecheck:hooks gave 0 errors. With an empty HOME the same load stopped at the first-run theme prompt and wrote nothing (exit 124 at 90 s). Not shown to work in CI: a Linux runner, a login or API key, the Linux script(1) form and the prompt sequence were not tested. Decision: not part of the first publish of TRDD-P3A58658; this card stays in backburner.
