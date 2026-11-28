@@ -9,6 +9,7 @@
     "**/node_modules/**",
     "**/.git/**",
     "bin/lib/**",
-    "design/**"
+    "design/**",
+    "CHANGELOG.md"
   ]
 }
