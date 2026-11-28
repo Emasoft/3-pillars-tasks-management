@@ -249,8 +249,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 2. Installed at run time (not bundled, not shipped in this repository)
 ================================================================================
 
-better-sqlite3 12.11.1 (MIT) is a native addon that scripts/ensure-deps.sh installs from npm
-into the plugin data directory at the first SessionStart. It is loaded by the bundles at run time and is
+better-sqlite3 12.11.1 (MIT) is a native addon that the plugin-setup mod (hooks/plugin-setup) installs
+from npm into the plugin data directory at the first session start. It is loaded by the bundles at run time and is
 marked external in scripts/build.mjs. The addon embeds SQLite, which is in the public domain.
 
 --------------------------------------------------------------------------------

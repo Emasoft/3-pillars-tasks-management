@@ -49,7 +49,7 @@ function pick(fake, args = "", { root = ROOT, env = {} } = {}) {
   return spawnSync("/bin/bash", ["-c", `. "${root}/scripts/find-node.sh"; pick_node ${args}`], { env: hostEnv(fake, env), encoding: "utf8", timeout: 20000 })
 }
 
-// A DATA dir as ensure-deps.sh leaves it. binary: "real" = node_modules symlinked to the repo build (loads under the
+// A DATA dir as the deps install leaves it. binary: "real" = node_modules symlinked to the repo build (loads under the
 // running Node), "fake" = an empty .node file (never loaded: the launcher must not reach the native module), null = none.
 function mkData({ binary, abi }) {
   // Named like a real data dir of this plugin (<plugin>-<marketplace>): the launcher ignores a CLAUDE_PLUGIN_DATA whose

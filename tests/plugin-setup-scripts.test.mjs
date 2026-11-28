@@ -24,8 +24,8 @@ const L = NO_TS ? null : await load("hooks/plugin-setup/logic.ts")
 const IR = await load("scripts/install-rules.mjs")
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex")
 // The Node the scripts run on: PLUGIN_SETUP_SCRIPT_NODE when set, else this one. WHY: this file needs Node 22.18 to
-// import logic.ts, while the scripts must run on any Node from 18 up (RULES_NODE_MIN, as install-rules.sh picked one), so
-// an older Node is tested by naming it here while a newer one runs the tests.
+// import logic.ts, while the scripts must run on any Node from 18 up (RULES_NODE_MIN, as the retired install-rules.sh
+// picked one), so an older Node is tested by naming it here while a newer one runs the tests.
 const NODE = process.env.PLUGIN_SETUP_SCRIPT_NODE || process.execPath
 
 /** A folder of its own for one test, removed when the test ends, pass or fail. */

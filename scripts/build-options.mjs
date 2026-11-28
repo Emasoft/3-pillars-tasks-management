@@ -29,9 +29,10 @@ export function loadEsbuild() {
 }
 export const tools = ['trddgrep', 'prrdgrep', 'specgrep']
 // Where the bundles live (TRDD-P0F9IGRW): bin/lib/<tool>.mjs, tracked and shipped as the plugin's prebuilt tools, exec'd by the
-// bin/<tool> launchers. A subfolder, not bin/ itself: the SessionStart installer writes a <DATA>/bin shim for every executable
-// FILE in bin/ (installShims), and a bundle there would get a shim of its own. Named here ONCE so build.mjs and
-// check-bundles.mjs cannot each spell the folder and drift apart; the bash launchers spell it too and cannot import it.
+// bin/<tool> launchers. A subfolder, not bin/ itself: the plugin-setup mod writes a <DATA>/bin shim for every executable
+// FILE in bin/ (shimTools of hooks/plugin-setup/logic.ts), and a bundle there would get a shim of its own. Named here
+// ONCE so build.mjs and check-bundles.mjs cannot each spell the folder and drift apart; the bash launchers spell it too
+// and cannot import it.
 export const bundleRel = 'bin/lib'
 export const bundleDir = join(root, bundleRel)
 // The importable library bundle (TRDD-N5LFRS19 step 2): bin/lib/<library>.mjs. Named here ONCE so build.mjs, check-bundles.mjs

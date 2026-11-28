@@ -3,7 +3,7 @@
 // bundle esbuild's require shim throws "Dynamic require of fs is not supported"
 // unless a real require is in scope (proven in the Step 3 relocatability run).
 // Why better-sqlite3 is external: it is a native addon, installed per node ABI
-// into ${CLAUDE_PLUGIN_DATA} by scripts/ensure-deps.sh.
+// into ${CLAUDE_PLUGIN_DATA} by the deps function of the plugin-setup mod (hooks/plugin-setup).
 //
 // WHY the options live in build-options.mjs (TRDD-TJ5EON8O): tests/bundle-no-aimaestro-stack.test.mjs
 // asserts on the esbuild INPUT GRAPH. A hand-copied option set in that test would drift the first time

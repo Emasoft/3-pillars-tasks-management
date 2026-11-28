@@ -1,9 +1,8 @@
 // plugin-setup wiring, increment 5b (TRDD-P0F9IGRW Plan v2 item 3): the I/O of the build and deps functions. It looks at
 // the machine and the files, runs the commands and writes the stamps; every decision and every text is in logic.ts.
-// Nothing calls it yet. hooks/index.ts calls it from increment 5d, which also gives each function its switch (PRRD
-// G58.1) and the debug log (PRRD G59.1) and decides where the lines go. Until then its only caller is the hooks module of
-// the tests' stage, hooks/plugin-setup/stage/harness.ts. rules-io.ts (increment 5c, the shims and rules) reuses its Node
-// search (findNode), its looks and its report shape.
+// Its caller is start.ts (increment 5d), which hooks/index.ts runs at each session start and which owns each function's
+// switch (PRRD G58.1) and where the lines go (PRRD G59.1). rules-io.ts (increment 5c, the shims and rules) reuses its
+// Node search (findNode), its looks and its report shape.
 //
 // It takes over from scripts/ensure-deps.sh (deps) and adds the build. Every call goes through $: $.session.machine for
 // the platform, $.process.hookEnv for DATA and for the env the build and the install run with, $.env.get for PATH and the

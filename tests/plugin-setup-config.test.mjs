@@ -1,8 +1,9 @@
 // TRDD-P0F9IGRW increment 5a: setup.config.json, the declarative config of the plugin-setup mod (hooks/plugin-setup/
 // logic.ts), checked against this plugin's own facts, and the texts the mod writes checked against the scripts it
 // replaces. WHY: the mod trusts its config. A bundle, a package, a stamp name or a marker that drifted from what the
-// build, scripts/ensure-deps.sh, scripts/install-rules.mjs, scripts/uninstall-rules.mjs and the bin/ launchers use would
-// make the mod rebuild or reinstall on every session, refuse every installed rule, or leave shims nobody can remove.
+// build, the retired scripts/ensure-deps.sh (an older copy of the plugin still runs it), scripts/install-rules.mjs,
+// scripts/uninstall-rules.mjs and the bin/ launchers use would make the mod rebuild or reinstall on every session, refuse
+// every installed rule, or leave shims nobody can remove.
 // The logic file is imported as TypeScript (Node 22.18 or later strips the types; it imports nothing itself). The cksum
 // and executable-bit checks need POSIX, so they skip on win32 (increment 6 adds a Windows lane).
 import { test as nodeTest } from "node:test"
@@ -54,15 +55,29 @@ test("the extra dependencies are exactly the dependencies of package.json, in it
   assert.deepEqual(CONFIG.deps.node, { min: Number(/^NATIVE_MIN=(\d+)$/m.exec(sh)[1]), max: Number(/^NATIVE_MAX=(\d+)$/m.exec(sh)[1]) })
 })
 
-test("the stamps, the lock, the steps and the module check are the ones scripts/ensure-deps.sh and bin/<tool>.mjs use", () => {
-  const sh = read("scripts/ensure-deps.sh")
-  assert.ok(sh.includes(`[ "$(cat "$DATA/${CONFIG.deps.abiStamp}" 2>/dev/null)" = "$ABI" ]`), "the ABI stamp")
-  assert.ok(sh.includes(`[ "$(cat "$DATA/${CONFIG.deps.lockStamp}" 2>/dev/null)" = "$(stamp)" ]`), "the manifest stamp")
-  assert.ok(sh.includes(`\nLOCK="$DATA/${CONFIG.deps.lock.dir}"\n`), "the lock dir")
-  assert.equal(CONFIG.deps.lock.staleMs, Number(/-mmin \+(\d+)/.exec(sh)[1]) * 60 * 1000)
-  assert.equal(CONFIG.deps.lock.waitMs, Number(/\[ "\$waited" -lt (\d+) \]/.exec(sh)[1]) * 1000)
-  const cmds = CONFIG.deps.steps.map((s) => `${s.cwd === "." ? "" : `cd ${s.cwd} && `}${s.argv.join(" ")}`)
-  assert.ok(sh.includes(`cd "$DATA" && ${cmds[0]} >&2 && ${cmds[1]} >&2`), cmds.join(" | "))
+// WHY (TRDD-P0F9IGRW 5d): the plugin-setup mod, which hooks/index.ts starts, replaced the SessionStart command hooks
+// scripts/ensure-deps.sh and scripts/install-rules.sh. A command hook added back would install a second time, beside the
+// mod and under its own locks.
+test("hooks.json lists the one hooks module and no SessionStart command hook", () => {
+  const hooks = JSON.parse(read("hooks/hooks.json"))
+  assert.deepEqual(hooks.modules, ["./index.ts"])
+  assert.equal(hooks.hooks?.SessionStart, undefined)
+})
+
+// WHY written out (TRDD-P0F9IGRW 5d): scripts/ensure-deps.sh, which the deps function replaces, no longer runs at this
+// plugin's session start, but an older copy of the plugin on the same DATA dir still runs it at its own. The two must keep
+// one ABI stamp, one manifest stamp and one install lock with the same staleness and wait, and run the same steps, or
+// each would reinstall what the other installed, or both would install at once. These are the values the script used
+// (git show b22ef11:scripts/ensure-deps.sh: the stamps, `find "$LOCK" -mmin +10`, `[ "$waited" -lt 60 ]`, and the two
+// npm commands).
+test("the stamps, the lock and the steps are the ones the retired scripts/ensure-deps.sh used, and the module check and the ABI stamp the ones bin/<tool>.mjs reads", () => {
+  assert.equal(CONFIG.deps.abiStamp, ".node-abi")
+  assert.equal(CONFIG.deps.lockStamp, ".src-version")
+  assert.deepEqual(CONFIG.deps.lock, { dir: ".install.lock", staleMs: 10 * 60 * 1000, waitMs: 60 * 1000 })
+  assert.deepEqual(CONFIG.deps.steps, [
+    { argv: ["npm", "ci", "--omit=dev", "--silent"], cwd: "." },
+    { argv: ["npm", "run", "install", "--silent"], cwd: "node_modules/better-sqlite3" },
+  ])
   assert.equal(ENTRY.nativeBinary("/d"), `/d/${CONFIG.deps.packages[0].check}`)
   const stampDir = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || "/tmp"), "3p-setup-stamp-"))
   try {

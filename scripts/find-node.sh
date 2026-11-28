@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Sourced (never executed) by bin/{trddgrep,prrdgrep,specgrep}, scripts/ensure-deps.sh, scripts/install-rules.sh and
-# scripts/uninstall-rules.sh. ONE picker for all of them (TRDD-WSJZJBMS): before, the rules installer and uninstaller
-# had their own copy (find-node18.sh) with a different candidate list, so the two drifted.
+# Sourced (never executed) by bin/{trddgrep,prrdgrep,specgrep} and scripts/uninstall-rules.sh, and by scripts/ensure-deps.sh
+# and scripts/install-rules.sh until the plugin-setup mod replaced them (TRDD-P0F9IGRW 5d). ONE picker for all of them
+# (TRDD-WSJZJBMS): before, the rules installer and uninstaller had their own copy (find-node18.sh) with a different
+# candidate list, so the two drifted.
 # pick_node            prints a Node in the native range NATIVE_MIN-NATIVE_MAX (better-sqlite3), preferring the one the
 #                      native module is built for (see below); exit 1 if none.
 # pick_node MIN [MAX]  prints a Node with MIN <= major (<= MAX when MAX is given; MIN alone = no upper bound), the first
 #                      found; no native-module preference (callers that need no better-sqlite3).
 # pick_node_abi [...]  same pick and arguments, but prints "<path><TAB><ABI>": the ABI of the picked Node comes from the probe the
-#                      picker already ran, so the launchers and ensure-deps.sh need no second spawn of it.
+#                      picker already ran, so the launchers need no second spawn of it.
 # pick_node_native     the native-range pick with no argument; see the WHY comment at its definition.
 # THREEP_NODE_CANDIDATES (colon-separated, set even empty) replaces the fixed absolute candidates; a test seam, so the
 # "no Node found" path can be exercised on a host that has one of them.
 # THREEP_NODE_ABI (bare pick_node only): the ABI (process.versions.modules) better-sqlite3 was built for; the launchers
-# and ensure-deps.sh pass the $DATA/.node-abi stamp here.
+# pass the $DATA/.node-abi stamp here.
 
 # 22-26: better-sqlite3 12.11.1 (pinned in package.json) ships prebuilds up to Node 26 (ABI 147); measured on Node
 # 26.12.1: npm ci + its install script used the v147 prebuild and an in-memory database opened (TRDD-WSJZJBMS).
@@ -48,7 +49,7 @@ _pn_try() {
 	if [ -n "$want" ]; then [ "$abi" = "$want" ]; elif [ -n "$dev" ]; then [ "$ok" = 1 ]; fi
 }
 # Prints "<node path><TAB><ABI>" of the pick. The ABI comes from the probe _pn_try already ran, so a caller that needs it
-# (the launchers ABI check, ensure-deps.sh) does not spawn the picked Node a second time (TRDD-WSJZJBMS). pick_node runs
+# (the launchers ABI check) does not spawn the picked Node a second time (TRDD-WSJZJBMS). pick_node runs
 # in $(...), a subshell, so a variable could not carry it back: it travels on stdout.
 _pn_run() {
 	local lo hi want="" dev="" first="" first_abi="" abi="" c v nvm list
@@ -111,8 +112,8 @@ pick_node() {
 pick_node_abi() { _pn_run "$@"; }
 # pick_node_native prints the same "<path><TAB><ABI>" as pick_node_abi with no argument: the native range
 # (NATIVE_MIN-NATIVE_MAX), preferring the Node the native module is built for. WHY a named zero-argument function
-# (TRDD-GNP3YBVA): its four callers (scripts/ensure-deps.sh and bin/{trddgrep,prrdgrep,specgrep}) all want the native
-# range and pass no arguments. Calling pick_node_abi with no arguments reads like a forgotten argument, and once this
+# (TRDD-GNP3YBVA): its callers (bin/{trddgrep,prrdgrep,specgrep}, and scripts/ensure-deps.sh until it was retired)
+# want the native range and pass no arguments. Calling pick_node_abi with no arguments reads like a forgotten argument, and once this
 # file is sourced shellcheck reports it as SC2119. A function that takes no positional parameters states the intent and
 # needs no disable directive. pick_node_abi itself is unchanged.
 pick_node_native() { _pn_run; }

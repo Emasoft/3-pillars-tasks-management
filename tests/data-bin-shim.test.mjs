@@ -1,7 +1,8 @@
-// The <CLAUDE_PLUGIN_DATA>/bin tool shims written by the SessionStart installer (scripts/install-rules.mjs installShims) and
-// removed by scripts/uninstall-rules.mjs. WHY: the janitor, and any agent without the tools on PATH, calls the FROZEN path
-// <DATA>/bin/trddgrep; a shim that points at a deleted cache dir, is downgraded by an older session, or swallows the exit
-// status breaks every caller silently. Real files in temp HOME, DATA and plugin-root dirs only; every child has a timeout.
+// The <CLAUDE_PLUGIN_DATA>/bin tool shims written by scripts/install-rules.mjs installShims (the session start ran it
+// until the plugin-setup mod took the job over, TRDD-P0F9IGRW 5d) and removed by scripts/uninstall-rules.mjs. WHY: the
+// janitor, and any agent without the tools on PATH, calls the FROZEN path <DATA>/bin/trddgrep; a shim that points at a
+// deleted cache dir, is downgraded by an older session, or swallows the exit status breaks every caller silently. Real
+// files in temp HOME, DATA and plugin-root dirs only; every child has a timeout.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"

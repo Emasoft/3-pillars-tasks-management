@@ -91,7 +91,7 @@ export function checksAbi(tool, data, args) {
   return tool === "trddgrep" && !(args.length === 1 && args[0] === "--version") && isFile(nativeBinary(data))
 }
 
-// The .node-abi stamp written by scripts/ensure-deps.sh, trailing newlines removed as a shell command substitution does; ""
+// The .node-abi stamp the plugin-setup mod writes, trailing newlines removed as a shell command substitution does; ""
 // when absent.
 export function readStamp(data) {
   try {

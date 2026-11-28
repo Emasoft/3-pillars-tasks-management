@@ -16,13 +16,13 @@ TOOL="$(basename "$src")"
 # shellcheck source=../scripts/find-node.sh
 . "$PLUGIN_ROOT/scripts/find-node.sh"
 # Claude Code documents CLAUDE_PLUGIN_DATA for hooks/MCP only, NOT for bin/ commands run from the
-# Bash tool, so it is usually unset here while ensure-deps.sh (a hook) installed better-sqlite3 into
+# Bash tool, so it is usually unset here while the plugin-setup mod (a hooks module) installed better-sqlite3 into
 # the data dir. Derive that dir from our own resolved path: an installed plugin lives at
 # ~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/bin/<tool> and its data dir is
 # ~/.claude/plugins/data/<plugin>-<marketplace> (id "<plugin>@<marketplace>" with every byte of its UTF-8 form outside
 # [A-Za-z0-9_-] replaced by "-", so "café" gives "caf--"; the layout is matched on the LAST /plugins/cache/ segment, see
-# below). A dev checkout does not match that layout: use <root>/.deps, the
-# same fallback as ensure-deps.sh. This comment is THE data-dir rule of the plugin: the node entries bin/<tool>.mjs and
+# below). A dev checkout does not match that layout: use <root>/.deps, the fallback the retired scripts/ensure-deps.sh
+# used. This comment is THE data-dir rule of the plugin: the node entries bin/<tool>.mjs and
 # scripts/build_tools.py installed_data_dir apply the same derivation, and tests/launcher-entry.test.mjs checks that the
 # three name the same dir.
 derived=""
@@ -85,8 +85,8 @@ picked="$(THREEP_NODE_ABI="$(cat "$DATA/.node-abi" 2>/dev/null)" pick_node_nativ
 # pick_node_native prints "<path><TAB><ABI>": the ABI is from the picker's own probe, so no second spawn of the picked Node.
 NODE="${picked%%$'\t'*}"
 have="${picked#*$'\t'}"
-# ABI check (TRDD-WSJZJBMS). ensure-deps.sh stamps $DATA/.node-abi with the ABI (process.versions.modules) of the Node
-# that built better-sqlite3; the Node picked here can differ (another PATH in the Bash tool than in the hook, a Node
+# ABI check (TRDD-WSJZJBMS). The plugin-setup mod stamps $DATA/.node-abi with the ABI (process.versions.modules) of the Node
+# that built better-sqlite3; the Node picked here can differ (another PATH in the Bash tool than in the mod, a Node
 # upgraded since the last session start). A binary built for another ABI cannot load, so on a mismatch, or on a binary
 # with no stamp (an install from before the stamp existed), trddgrep is told --no-index up front and answers from the
 # corpus walk, with ONE line saying why, instead of attempting the load. Only trddgrep: prrdgrep and specgrep never load

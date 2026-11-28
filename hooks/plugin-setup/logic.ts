@@ -568,9 +568,9 @@ export function parseProbe(path: string, stdout: string): ProbedNode | null {
 export const nodeExe = (os: string): string => (os === 'win32' ? 'node.exe' : 'node')
 
 /**
- * The folders of a PATH value, in order, as command -v walks them in ensure-deps.sh and find-node.sh: an empty entry
- * stands for the working directory, and a relative entry is looked up from it (the session's, as the hook's was);
- * register.ts makes each one absolute from $.session.cwd() (absolutePath) before it looks in it.
+ * The folders of a PATH value, in order, as command -v walked them in ensure-deps.sh and walks them in find-node.sh: an
+ * empty entry stands for the working directory, and a relative entry is looked up from it (the session's, as the hook's
+ * was); register.ts makes each one absolute from $.session.cwd() (absolutePath) before it looks in it.
  * On win32, where no command -v ran, empty entries are left out, as bin/trddgrep.mjs nodeCandidates leaves them out.
  */
 export function pathDirs(os: string, path: string): string[] {
@@ -697,7 +697,8 @@ export function manifestDepNames(text: string): string[] | null {
 /**
  * The install lock's two commands, each run as [node, "-e", script, lock dir] with the picked Node (process.argv[1] is
  * the lock dir). WHY through Node: $.fs has no mkdir and no rmdir, and the lock must stay the atomic mkdir of the folder
- * ensure-deps.sh made, so that the script and this mod, run by two sessions at once, still keep out of each other.
+ * the retired scripts/ensure-deps.sh made, so that the script, which an older copy of the plugin on the same DATA still
+ * runs, and this mod, run by two sessions at once, still keep out of each other.
  * Exit 0 when done; MKDIR_LOCK exits LOCK_HELD when the folder is already there; any other failure exits 1 with the
  * error message alone on stderr.
  */

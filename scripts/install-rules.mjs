@@ -1,6 +1,9 @@
-// SessionStart installer of the 3-pillars rules and references (TRDD-GPKCJ7PG; contract: migration plan
-// design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md section 4).
-// Plain Node ESM with no npm dependency: it runs in parallel with ensure-deps.sh, before anything is installed.
+// Installer of the 3-pillars rules and references (TRDD-GPKCJ7PG; contract: migration plan
+// design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md section 4). It ran at each SessionStart, through
+// scripts/install-rules.sh, until the plugin-setup mod (hooks/plugin-setup) took that job over in TRDD-P0F9IGRW 5d. It
+// stays for scripts/uninstall-rules.mjs, which imports it, for the tests that check the mod's texts against it, and for an
+// older copy of the plugin on the same DATA, which still runs it.
+// Plain Node ESM with no npm dependency: it ran in parallel with ensure-deps.sh, before anything was installed.
 // rules/*.md go to <config dir>/rules/ (CLAUDE_CONFIG_DIR, else ~/.claude), rules/references/*.md to
 // <CLAUDE_PLUGIN_DATA>/rules-reference/. Every installed
 // file starts at byte 0 with this plugin marker line, which carries the sha256 of the bytes after it, so an edit is
@@ -14,10 +17,10 @@ import { fileURLToPath } from "node:url"
 
 export const PLUGIN = "3-pillars-tasks-management"
 export const MARKER_RE = /^<!-- 3-pillars-tasks-management:installed-rule version=(\S+)(?: sha256=([0-9a-f]{64}))? -->$/
-const LOCK_NAME = ".rules-install.lock" // not ensure-deps.sh .install.lock: the two hooks run in parallel
+const LOCK_NAME = ".rules-install.lock" // not the .install.lock of the deps install: the two hooks ran in parallel
 const NOTICES_NAME = ".rules-install-notices.json"
-// A lock older than this is stale even when its pid looks alive (a pid can be reused): 6x the 20 s timeout of the
-// SessionStart hook in hooks/hooks.json, so a live holder, which the SessionStart timeout kills at 20 s, never reaches it.
+// A lock older than this is stale even when its pid looks alive (a pid can be reused): 6x the 20 s timeout its
+// SessionStart hook had in hooks/hooks.json, so a live holder, which that timeout killed at 20 s, never reached it.
 const LOCK_STALE_MS = 120 * 1000
 const uniq = () => `${process.pid}-${crypto.randomBytes(4).toString("hex")}`
 

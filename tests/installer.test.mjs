@@ -1,8 +1,10 @@
-// TRDD-GPKCJ7PG: the SessionStart rule installer (scripts/install-rules.mjs, launched by scripts/install-rules.sh), against
-// the contract of migration plan section 4. WHY each test: a wrong write here overwrites a USER edit in ~/.claude/rules
-// or overwrites a same-named file that carries no 3-pillars marker, so every decision branch is pinned. Every test runs in temp HOME,
-// DATA and plugin-root dirs (never the real home), and every child process has a timeout so a hang cannot stall the suite.
-// THREEP_INSTALLER / THREEP_LAUNCHER may point at other copies (used to see each assertion fail on a neutered copy).
+// TRDD-GPKCJ7PG: the rule installer scripts/install-rules.mjs, against the contract of migration plan section 4. Its
+// SessionStart launcher scripts/install-rules.sh is retired and the plugin-setup mod installs the rules now (TRDD-P0F9IGRW
+// 5d); the program stays, for the uninstaller's imports and for an older copy of the plugin on the same DATA, which still
+// runs it. WHY each test: a wrong write here overwrites a USER edit in ~/.claude/rules or overwrites a same-named file
+// that carries no 3-pillars marker, so every decision branch is pinned. Every test runs in temp HOME, DATA and
+// plugin-root dirs (never the real home), and every child process has a timeout so a hang cannot stall the suite.
+// THREEP_INSTALLER may point at another copy (used to see each assertion fail on a neutered copy).
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -14,7 +16,6 @@ import { fileURLToPath } from "node:url"
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const INSTALLER = process.env.THREEP_INSTALLER || path.join(REPO, "scripts", "install-rules.mjs")
-const LAUNCHER = process.env.THREEP_LAUNCHER || path.join(REPO, "scripts", "install-rules.sh")
 const RULES = ["prrd-design-rules.md", "trdd-design-tasks.md", "universal-kanban.md"]
 const REFS = ["prrd-design-rules-full.md", "trdd-design-tasks-full.md", "universal-kanban-3p300-columns.md"]
 const MARK = "<!-- 3-pillars-tasks-management:installed-rule version="
@@ -350,22 +351,6 @@ test("a reference that fails to install stops every rule from landing, and the e
   const o = run(s)
   for (const f of RULES) assert.ok(!fs.existsSync(path.join(rulesDir(s.home), f)), `${f} landed while a reference failed`)
   assert.match(o.systemMessage, /error on .*trdd-design-tasks-full\.md/)
-})
-
-test("launcher: an installer that prints nothing still yields the hook JSON and exit 0", () => {
-  const root = tmp("empty-root") // no scripts/install-rules.mjs in it
-  const r = spawnSync("bash", [LAUNCHER], { env: { PATH: process.env.PATH, HOME: tmp("home"), CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: tmp("data") }, encoding: "utf8", timeout: 20000 })
-  assert.equal(r.status, 0)
-  const o = JSON.parse(r.stdout.trim())
-  assert.match(o.systemMessage, /not installed or updated/)
-  assert.equal(o.hookSpecificOutput.hookEventName, "SessionStart")
-})
-
-test("hooks.json runs the launcher on SessionStart after ensure-deps, with a timeout", () => {
-  const h = JSON.parse(fs.readFileSync(path.join(REPO, "hooks", "hooks.json"), "utf8")).hooks.SessionStart.flatMap((g) => g.hooks)
-  const i = h.findIndex((x) => x.command.includes("install-rules.sh"))
-  assert.ok(i > h.findIndex((x) => x.command.includes("ensure-deps.sh")) && i > 0)
-  assert.ok(h[i].timeout >= 15 && h[i].timeout <= 30)
 })
 
 // Round 3 I1: Claude Code keeps rules/ under CLAUDE_CONFIG_DIR when it is set; rules written under <HOME>/.claude/rules

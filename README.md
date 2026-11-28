@@ -49,14 +49,18 @@ Exit codes: 0 ok, 1 no match or findings, 2 could not run, 3 partial answer. Run
 - `requirements-drafts` skills: `mods-requirements-drafts-list`, `mods-requirements-drafts-search`.
 - `handoffs`: saves a handoff file in `design/handoffs/` before each compaction of the main session.
 - `permission-mode`: a `set_mode` tool that switches the permission mode, limited to the modes in the plugin option `allowedModes` (default: all but `bypassPermissions`).
+- `plugin-setup`: what a session start installs, below.
 
 `kanban-assign` and `requirements-converter` are in the source tree but are not listed in `hooks/index.ts`.
 
-## What SessionStart installs
+## What a session start installs
 
-- Three rules in the `rules/` folder of your Claude config dir: `prrd-design-rules.md`, `trdd-design-tasks.md`, `universal-kanban.md`.
-- Reference files the rules point at, in the plugin data folder.
+The `plugin-setup` mod does this at each session start. In an interactive session it runs after the session has started, so the prompt never waits for it. A session that is not interactive (`claude -p`, the SDK) waits for it before the first model request, as the SessionStart scripts of earlier versions made it wait, because such a session ends with its turn and would cut the setup short. Each item is a switch in `/pillars-switches`.
+
+- A tool bundle missing from `bin/lib`, built with `scripts/build_tools.py` (the plugin ships them built, so this runs only when one is missing).
 - Shims for `trddgrep`, `prrdgrep` and `specgrep` in the plugin data folder `bin/`.
+- Three rules in the `rules/` folder of your Claude config dir: `prrd-design-rules.md`, `trdd-design-tasks.md`, `universal-kanban.md`, and the reference files they point at, in the plugin data folder.
+- `better-sqlite3`, for the index, in the plugin data folder.
 
 ## Uninstall
 

@@ -3,7 +3,7 @@
 # WHY: better-sqlite3 compiles/fetches its .node binding in an install script. A global
 # ignore-scripts=true (common) makes "npm ci" install the package without the binding, so the
 # tests die with "Could not locate the bindings file". An explicit "npm run install" is not a
-# lifecycle script, so it still runs (same trick as scripts/ensure-deps.sh). It must run under the
+# lifecycle script, so it still runs (the deps steps of the plugin-setup mod do the same). It must run under the
 # SAME Node that runs the tests: the binding is built for that Node ABI and fails to load on another.
 # It never runs "npm install", so the pinned version and the lockfile stay untouched.
 set -u

@@ -2,8 +2,8 @@
 // It takes over from scripts/install-rules.sh and scripts/install-rules.mjs. Under one lock in DATA it writes the tool
 // shims in DATA/<shims.dir>/ and removes the stale ones, then copies each rule group in order (here rules/references/*.md
 // to DATA/rules-reference/, then rules/*.md to the rules/ folder of the config dir), then keeps the record of the
-// refusals already shown. Every decision and every text is in logic.ts. Nothing calls it yet but the hooks module of the
-// tests' stage, hooks/plugin-setup/stage/rules-harness.ts; hooks/index.ts calls it from increment 5d.
+// refusals already shown. Every decision and every text is in logic.ts. Its caller is start.ts (increment 5d), which
+// hooks/index.ts runs at each session start.
 //
 // $.fs reads, lists and stats; every change to a file runs as a Node script of logic.ts (the section of RULES_LOCK says
 // why), with a Node of at least 18 found as install-rules.sh found one. Each script that changes a file checks that the

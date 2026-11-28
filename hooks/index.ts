@@ -3,8 +3,9 @@
 // cannot keep the others from starting. The debug-log start runs first, so every line
 // after it is masked with this session's home folder (TRDD-RWD5PW76); the switches
 // start runs next, so every mod after it reads migrated switches (TRDD-5IK59SQ2);
-// requirements-drafts starts last (port card TRDD-SODNXZNY). The handoffs mod (TRDD-0AL0B4Z0) starts nothing: it only
-// registers its session.compact hook and its switches, below.
+// requirements-drafts starts next (port card TRDD-SODNXZNY), and plugin-setup (TRDD-P0F9IGRW) last: on a timer in an
+// interactive session, so the prompt never waits on it, and awaited in one that is not. The handoffs mod
+// (TRDD-0AL0B4Z0) starts nothing: it only registers its session.compact hook and its switches, below.
 import type { Register } from 'claude-code'
 
 import { logEvent, maskedLog, startDebugLog } from './debug-log/register'
@@ -12,6 +13,7 @@ import { registerHandoffs } from './handoffs/register'
 import { observeSentMessage, registerRequirementsDrafts, sentMessageFailed, startRequirementsDrafts } from './requirements-drafts/register'
 import { registerSwitches, startSwitches } from './switches/register'
 import { registerPermissionMode, startPermissionMode } from './permission-mode/register'
+import { registerPluginSetup, startPluginSetup } from './plugin-setup/start'
 
 export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
@@ -39,6 +41,14 @@ export const register: Register = (on, options) => {
     } catch (error) {
       logEvent($, 'permission-mode', `permission-mode: start failed: ${String(error)}`)
     }
+    // plugin-setup (TRDD-P0F9IGRW 5d) last: it reads its switches, so it starts after startSwitches. An interactive session
+    // gets it on a timer, so its prompt never waits on a build or an npm install; a session that is not interactive (-p,
+    // the SDK) waits for it here, so it is not cut when the turn ends (hooks/plugin-setup/start.ts says why).
+    try {
+      await startPluginSetup($, e.isInteractive)
+    } catch (error) {
+      logEvent($, 'plugin-setup', `plugin-setup: start failed: ${String(error)}`)
+    }
     return next(e)
   })
   registerSwitches(on)
@@ -49,6 +59,8 @@ export const register: Register = (on, options) => {
   // permission-mode (TRDD-DWX70ZX6): the set_mode tool and the marker-gated mode switches. Its allowedModes come from the
   // manifest's userConfig, which only the person sets (/config), so the plugin's options are passed on here.
   registerPermissionMode(on, options)
+  // plugin-setup (TRDD-P0F9IGRW 5d): its four functions and its debug log, as switches; its start is in session.start.
+  registerPluginSetup()
 
   // The observer of a sent message, in this module's one prompt.submit hook: the engine refuses a module with two plain
   // hooks on one event, so a mod added later that observes it joins this hook, in a try of its own. The hook passes the

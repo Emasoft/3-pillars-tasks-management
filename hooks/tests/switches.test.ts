@@ -501,9 +501,9 @@ describe('/pillars-switches', () => {
     const ui = await $.ui.mount(pane('terminal', 160))
     const mods = (await ui.findAll({ type: 'Button' })).map((button) => button.key).filter((key): key is string => key !== undefined && key.startsWith('sw-mod-'))
     // Every integrated mod, in the order index.ts registers them: requirements-drafts, then handoffs (TRDD-0AL0B4Z0),
-    // then permission-mode (TRDD-DWX70ZX6).
+    // then permission-mode (TRDD-DWX70ZX6), then plugin-setup (TRDD-P0F9IGRW).
     // A mod added to the registry turns this red until it is named here, and the loop below then holds for it too.
-    expect(mods).toEqual(['sw-mod-requirements-drafts', 'sw-mod-handoffs', 'sw-mod-permission-mode'])
+    expect(mods).toEqual(['sw-mod-requirements-drafts', 'sw-mod-handoffs', 'sw-mod-permission-mode', 'sw-mod-plugin-setup'])
     for (const key of mods) {
       await ui.press({ key })
       const mod = key.slice('sw-mod-'.length)

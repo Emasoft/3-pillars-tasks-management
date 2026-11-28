@@ -61,7 +61,7 @@ function hostEnv(fake, extra = {}) {
   return { PATH: `${fake.dir}:/usr/bin:/bin`, HOME: tmp("home"), NVM_DIR: tmp("nvm"), THREEP_NODE_CANDIDATES: "", ...extra }
 }
 
-// A DATA dir as ensure-deps.sh leaves it: binary "real" links node_modules to the repo build (it loads under the running
+// A DATA dir as the deps install leaves it: binary "real" links node_modules to the repo build (it loads under the running
 // Node), "fake" is an empty .node file (it must never be loaded), null is none.
 function mkData({ binary, abi }, name = "3-pillars-tasks-management-test") {
   const data = path.join(tmp("data"), name)

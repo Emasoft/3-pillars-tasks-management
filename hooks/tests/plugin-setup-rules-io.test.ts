@@ -1,19 +1,17 @@
-// Wiring tests of the shims and rules I/O (hooks/plugin-setup/rules-io.ts, TRDD-P0F9IGRW increment 5c). Each test fires
-// session.start through the stage's hooks module, hooks/plugin-setup/stage/rules-harness.ts, and reads what the setup
-// asked of the host: every $.process.run (which script, its arguments, its stdin, its timeout) and the harness's ui.log
-// lines.
-//
-// WHY not a *.test.ts, and here: as stage/io-tests.ts says, the kit runs every *.test.ts through the module hooks.json
-// lists, and hooks/index.ts does not call the setup until 5d. A stage runs these: .claude-plugin/plugin.json,
-// hooks/plugin-setup/logic.ts, register.ts and rules-io.ts, this stage folder, this file copied in as
-// hooks/tests/plugin-setup-rules-io.test.ts, and a hooks/hooks.json of exactly
-// { "modules": ["./plugin-setup/stage/rules-harness.ts"] }. 5d moves this file to hooks/tests/ and removes the harness.
+// Wiring tests of the shims and rules I/O (hooks/plugin-setup/rules-io.ts, TRDD-P0F9IGRW increments 5c and 5d). Each test
+// starts a session through hooks/index.ts, which runs the setup on a timer (hooks/plugin-setup/start.ts), lets the setup
+// run to its end (./plugin-setup-world.ts fire), and reads what the setup asked of the host: every $.process.run (which
+// script, its arguments, its stdin, its timeout) and its ui.log lines. The build and deps are switched off here;
+// plugin-setup-io.test.ts tests them. Each logs assertion writes the lines as the setup reports them ("shims: updated",
+// the report's lines, "detail: ..."), and seen() turns them into what index.ts logs.
 //
 // No script runs here: the kit answers each $.process.run, and the stub does to this file's maps what the script would do
 // (tests/plugin-setup-scripts.test.mjs runs the scripts themselves). A script is told by a phrase of its own text. Every
 // expected argument and line is written out, so a changed command or text turns these red.
 // cspell:ignore sysname argvs prrdgrep oldtool
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
+
+import { answerSetupHost, fire, seen, type SetupHost } from './plugin-setup-world'
 
 const PLUGIN = '3-pillars-tasks-management'
 const HOME = '/home/u'
@@ -58,7 +56,9 @@ const CONFIG = {
 }
 
 type Run = { kind: string; args: string[]; stdin: string | undefined; timeoutMs: number | undefined }
-type World = {
+// The frame of every run here (./plugin-setup-world.ts answerSetupHost): the build and deps switched off, and the end.
+const FRAME = ['plugin-setup: build: off', 'plugin-setup: deps: off', 'plugin-setup: done']
+type World = SetupHost & {
   /** The plugin root, learned from the setup's first read of setup.config.json ($.plugin.root, the stage folder). */
   root: string
   /** Files under the root by their path relative to it, and the mode the stub reports for each. */
@@ -92,7 +92,6 @@ type World = {
   failing: Set<string>
   runs: Run[]
   fsWrites: string[]
-  logs: string[]
 }
 
 /** The script a run started, by a phrase of its text (the probe by its own text). */
@@ -209,16 +208,19 @@ function world(on: any): World {
     runs: [],
     fsWrites: [],
     logs: [],
+    said: [],
+    frame: [],
+    // WHY the build and deps off: this file tests the shims and the rules; plugin-setup-io.test.ts tests those two.
+    off: new Set(['plugin-setup.build', 'plugin-setup.deps']),
+    clock: mock.clock(on, { now: Date.UTC(2026, 10, 28, 12, 0, 0) }),
   }
   on('session.start', () => ({ cwd: '/work' }))
   on('session.machine', () => ({ value: { sysname: 'Darwin', release: '25.0.0', machine: 'arm64', packageManagers: [], runtimes: [] } }))
   on('session.cwd', () => ({ value: '/work' }))
   on('process.hookEnv', () => ('deny' in w.hookEnv ? { deny: w.hookEnv.deny } : { value: { ...w.hookEnv, CLAUDE_PLUGIN_ROOT: w.root } }))
   on('env.get', ($: any, e: any) => ({ value: w.env[e.name] }))
-  on('ui.log', ($: any, e: any) => {
-    w.logs.push(String(e.text))
-    return { value: undefined }
-  })
+  // The ui.log lines, the switches and the calls the other mods make at the start (./plugin-setup-world.ts).
+  answerSetupHost(on, w, FRAME)
   on('fs.stat', ($: any, e: any) => {
     const path = String(e.path)
     if (w.refuse.has(path)) return refused(path)
@@ -268,7 +270,6 @@ function world(on: any): World {
   return w
 }
 
-const fire = ($: any): Promise<unknown> => $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
 const kinds = (w: World): string[] => w.runs.map((r) => r.kind)
 const run = (kind: string, args: string[], stdin?: string): Run => ({ kind, args, stdin, timeoutMs: SHORT })
 
@@ -292,14 +293,14 @@ function shim(root: string, name: string): string {
 
 /** A first session start installs everything (the root is learned at its first read); its runs and lines are dropped. */
 async function install($: any, w: World): Promise<void> {
-  await fire($)
+  await fire($, w)
   w.runs = []
   w.logs = []
 }
 
 test('a first session writes both shims, the reference and the rule, under the lock, with the session pid in it', async ($, on) => {
   const w = world(on)
-  await fire($)
+  await fire($, w)
   expect(w.runs).toEqual([
     run('probe', [NODE]),
     run('take', [LOCK, '777', '120000']),
@@ -310,62 +311,78 @@ test('a first session writes both shims, the reference and the rule, under the l
     run('replace', [LOCK, TOKEN, RULE, '', '-', '0'], RULE_COPY),
     run('free', [LOCK, TOKEN]),
   ])
-  expect(w.logs).toEqual([
+  expect(w.logs).toEqual(seen(w, [
     'shims: updated',
     `detail: tool shims in ${BIN}: written prrdgrep, trddgrep`,
     'rules: updated',
     `${PLUGIN} setup: installed or updated: kanban-full.md, kanban.md`,
     'detail: installed or updated: kanban-full.md, kanban.md',
     'detail: 0 file(s) already current',
-  ])
+  ]))
   expect(w.fsWrites).toEqual([])
   expect(w.holder).toBe(null)
 })
 
+test('one run as hooks/index.ts logs it: the build first and deps last, switched off; the outcomes, the detail and the end to the debug log alone; the report lines to the transcript; every line masked', async ($, on) => {
+  const w = world(on)
+  await fire($, w)
+  expect(w.said).toEqual([
+    { text: 'plugin-setup: build: off', to: 'debug' },
+    { text: 'plugin-setup: shims: updated', to: 'debug' },
+    { text: `plugin-setup: detail: tool shims in ~/.claude/plugins/data/${PLUGIN}-inline/bin: written prrdgrep, trddgrep`, to: 'debug' },
+    { text: 'plugin-setup: rules: updated', to: 'debug' },
+    { text: `${PLUGIN} setup: installed or updated: kanban-full.md, kanban.md`, to: 'transcript' },
+    { text: 'plugin-setup: detail: installed or updated: kanban-full.md, kanban.md', to: 'debug' },
+    { text: 'plugin-setup: detail: 0 file(s) already current', to: 'debug' },
+    { text: 'plugin-setup: deps: off', to: 'debug' },
+    { text: 'plugin-setup: done', to: 'debug' },
+  ])
+})
+
 test('a session start with everything current runs four commands and writes nothing', async ($, on) => {
   const w = world(on)
-  await fire($)
+  await fire($, w)
   w.runs = []
   w.logs = []
-  await fire($)
+  await fire($, w)
   expect(w.runs).toEqual([run('probe', [NODE]), run('take', [LOCK, '777', '120000']), run('folders', [`${w.root}/bin`, BIN]), run('free', [LOCK, TOKEN])])
-  expect(w.logs).toEqual(['shims: none', 'rules: none', 'detail: 2 file(s) already current'])
+  expect(w.logs).toEqual(seen(w, ['shims: none', 'rules: none', 'detail: 2 file(s) already current']))
 })
 
 test('a lock another session holds: this session changes nothing and leaves the lock', async ($, on) => {
   const w = world(on)
   w.holder = 'c'.repeat(32)
-  await fire($)
+  await fire($, w)
   expect(kinds(w)).toEqual(['probe', 'take'])
   const note = `detail: lock: another session holds ${LOCK} (pid 555); skipped this session`
-  expect(w.logs).toEqual(['shims: busy', note, 'rules: busy', note])
+  expect(w.logs).toEqual(seen(w, ['shims: busy', note, 'rules: busy', note]))
   expect(w.holder).toBe('c'.repeat(32))
 })
 
 test('with no DATA nothing runs, and the line is said once', async ($, on) => {
   const w = world(on)
   w.hookEnv = { deny: 'no data dir' }
-  await fire($)
+  await fire($, w)
   const line = `${PLUGIN} setup: the plugin data dir is not known, so no rule, reference or tool shim was installed or updated (a guessed path is never written)`
-  expect(w.logs).toEqual(['shims: skip', line, 'rules: skip', `detail: ${line}`])
+  expect(w.logs).toEqual(seen(w, ['shims: skip', line, 'rules: skip', `detail: ${line}`]))
   expect(w.runs).toEqual([])
 })
 
 test('with no Node 18 or newer nothing is installed; a Node 16 is probed and passed over', async ($, on) => {
   const w = world(on)
   w.nodes = new Map([[NODE, '16 93']])
-  await fire($)
+  await fire($, w)
   const line = `${PLUGIN} setup: no Node 18 or newer was found, so no rule, reference or tool shim was installed or updated`
-  expect(w.logs).toEqual(['shims: skip', line, 'rules: skip', `detail: ${line}`])
+  expect(w.logs).toEqual(seen(w, ['shims: skip', line, 'rules: skip', `detail: ${line}`]))
   expect(w.runs).toEqual([run('probe', [NODE])])
 })
 
 test('a plugin.json version that is not semver stops both before any command', async ($, on) => {
   const w = world(on)
   w.rootFiles.set('.claude-plugin/plugin.json', JSON.stringify({ name: PLUGIN, version: '1.0' }))
-  await fire($)
+  await fire($, w)
   const line = `${PLUGIN} setup: plugin.json version 1.0 is not semver, so no rule, reference or shim was installed or updated`
-  expect(w.logs).toEqual(['shims: failed', line, 'rules: failed', `detail: ${line}`])
+  expect(w.logs).toEqual(seen(w, ['shims: failed', line, 'rules: failed', `detail: ${line}`]))
   expect(w.runs).toEqual([])
 })
 
@@ -373,31 +390,31 @@ test('an edited copy of a rule is backed up before it is replaced, and the perso
   const w = world(on)
   await install($, w)
   w.files.set(RULE, EDITED)
-  await fire($)
+  await fire($, w)
   expect(w.runs.filter((r) => r.kind === 'replace' && r.args[2] === RULE)).toEqual([run('replace', [LOCK, TOKEN, RULE, '', EDITED_SHA, '1'], RULE_COPY)])
   expect(w.files.get(`${RULE}.bak-20261128_130000+0100`)).toBe(EDITED)
-  expect(w.logs.slice(-6)).toEqual([
+  expect(w.logs.slice(-6)).toEqual(seen(w, [
     'rules: updated',
     `${PLUGIN} setup: installed or updated: kanban.md`,
     `${PLUGIN} setup: backed up ${RULE} to ${RULE}.bak-20261128_130000+0100 before overwriting it (your edit there no longer applies)`,
     'detail: installed or updated: kanban.md',
     `detail: backed up ${RULE} to ${RULE}.bak-20261128_130000+0100 before overwriting it (your edit there no longer applies)`,
     'detail: 1 file(s) already current',
-  ])
+  ]))
 })
 
 test('a same-named file without the marker is refused, told once, and kept in the record of refusals', async ($, on) => {
   const w = world(on)
   w.files.set(RULE, 'mine\n')
-  await fire($)
+  await fire($, w)
   const refused = `refused ${RULE}: same-named file without a ${PLUGIN} marker, left untouched`
   expect(w.files.get(RULE)).toBe('mine\n')
   expect(w.runs.filter((r) => r.kind === 'replace' && r.args[2] === NOTICES)).toEqual([run('replace', [LOCK, TOKEN, NOTICES, '', '*', '0'], `{"refusals":["${RULE}:${MINE_SHA}"]}\n`)])
-  expect(w.logs).toContain(`${PLUGIN} setup: ${refused}`)
+  expect(w.logs).toContain(seen(w, `${PLUGIN} setup: ${refused}`))
   w.runs = []
   w.logs = []
-  await fire($)
-  expect(w.logs).toEqual(['shims: none', 'rules: none', `detail: ${refused}`, 'detail: 1 file(s) already current'])
+  await fire($, w)
+  expect(w.logs).toEqual(seen(w, ['shims: none', 'rules: none', `detail: ${refused}`, 'detail: 1 file(s) already current']))
   expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'free'])
 })
 
@@ -406,12 +423,12 @@ test('a shared copy of this version naming another existing DATA dir is left; on
   await install($, w)
   w.files.set(RULE, OTHER)
   w.existing.add(OTHER_DATA)
-  await fire($)
+  await fire($, w)
   expect(w.files.get(RULE)).toBe(OTHER)
-  expect(w.logs).toContain(`detail: left ${RULE}: version 0.1.0 names another existing DATA dir`)
+  expect(w.logs).toContain(seen(w, `detail: left ${RULE}: version 0.1.0 names another existing DATA dir`))
   w.existing.delete(OTHER_DATA)
   w.runs = []
-  await fire($)
+  await fire($, w)
   expect(w.runs.filter((r) => r.kind === 'replace')).toEqual([run('replace', [LOCK, TOKEN, RULE, '', OTHER_SHA, '0'], RULE_COPY)])
 })
 
@@ -422,19 +439,19 @@ test('a stale shim is removed; one of a newer version at an existing root and an
   w.files.set(`${BIN}/newtool`, `#!/usr/bin/env bash\n# ${PLUGIN}:data-bin-shim version=9.9.9\n# baked-root="/new/cache/9.9.9"\n`)
   w.existing.add('/new/cache/9.9.9')
   w.files.set(`${BIN}/notes.txt`, 'mine\n')
-  await fire($)
+  await fire($, w)
   expect(w.runs.filter((r) => r.kind === 'remove')).toEqual([run('remove', [LOCK, TOKEN, `${BIN}/oldtool`, OLD_SHIM_SHA])])
   expect(w.files.has(`${BIN}/oldtool`)).toBe(false)
   expect(w.files.has(`${BIN}/newtool`)).toBe(true)
-  expect(w.logs).toContain(`detail: tool shims in ${BIN}: removed oldtool, left newtool (stale here but written by newer version 9.9.9), left notes.txt (no shim marker)`)
+  expect(w.logs).toContain(seen(w, `detail: tool shims in ${BIN}: removed oldtool, left newtool (stale here but written by newer version 9.9.9), left notes.txt (no shim marker)`))
 })
 
 test('a shim of this version with the wrong mode is rewritten, and the write names the bytes it replaces', async ($, on) => {
   const w = world(on)
-  await fire($)
+  await fire($, w)
   w.modes.set(`${BIN}/trddgrep`, 0o644)
   w.runs = []
-  await fire($)
+  await fire($, w)
   const text = shim(w.root, 'trddgrep')
   const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('')
   expect(w.runs.filter((r) => r.kind === 'replace')).toEqual([run('replace', [LOCK, TOKEN, `${BIN}/trddgrep`, '755', sha, '0'], text)])
@@ -444,17 +461,17 @@ test('a shim of this version with the wrong mode is rewritten, and the write nam
 test('a lock lost at the first write: nothing more is changed, the rules are left, and the lock of the other session stays', async ($, on) => {
   const w = world(on)
   w.loseAt = 1
-  await fire($)
+  await fire($, w)
   expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'replace', 'free'])
   const lost = `the lock ${LOCK} no longer holds the token of this session`
-  expect(w.logs).toEqual([
+  expect(w.logs).toEqual(seen(w, [
     'shims: failed',
     `${PLUGIN} setup: error on shim ${BIN}/prrdgrep: ${lost}`,
     `detail: tool shims in ${BIN}: error prrdgrep (${lost})`,
     'rules: failed',
     `${PLUGIN} setup: the lock ${LOCK} no longer held the token of this session, so the rules were left to the session that holds it`,
     `detail: lock: ${LOCK} holds another session token at release; left in place`,
-  ])
+  ]))
   expect(w.holder).toBe('b'.repeat(32))
   expect(w.files.size).toBe(0)
 })
@@ -462,14 +479,14 @@ test('a lock lost at the first write: nothing more is changed, the rules are lef
 test('a file edited after the decision read it is left, and decided again at the next session start', async ($, on) => {
   const w = world(on)
   w.changed.add(RULE)
-  await fire($)
+  await fire($, w)
   expect(w.files.has(RULE)).toBe(false)
-  expect(w.logs).toContain(`detail: left ${RULE}: ${RULE} changed after it was read; left as it is`)
-  expect(w.logs).toContain('rules: updated')
+  expect(w.logs).toContain(seen(w, `detail: left ${RULE}: ${RULE} changed after it was read; left as it is`))
+  expect(w.logs).toContain(seen(w, 'rules: updated'))
   // The next session start decides it again; not changed meanwhile this time, it is written.
   w.changed.delete(RULE)
   w.runs = []
-  await fire($)
+  await fire($, w)
   expect(w.runs.filter((r) => r.kind === 'replace')).toEqual([run('replace', [LOCK, TOKEN, RULE, '', '-', '0'], RULE_COPY)])
   expect(w.files.get(RULE)).toBe(RULE_COPY)
 })
@@ -477,78 +494,86 @@ test('a file edited after the decision read it is left, and decided again at the
 test('a reference that cannot be rendered stops the rules after it, and both are said', async ($, on) => {
   const w = world(on)
   w.rootFiles.set('rules/references/kanban-full.md', 'See {{UNKNOWN}}\n')
-  await fire($)
+  await fire($, w)
   expect(w.runs.filter((r) => r.kind === 'replace').map((r) => r.args[2])).toEqual([`${BIN}/prrdgrep`, `${BIN}/trddgrep`])
-  expect(w.logs.slice(2)).toEqual([
+  expect(w.logs.slice(2)).toEqual(seen(w, [
     'rules: failed',
     `${PLUGIN} setup: error on ${REF}: an unsubstituted {{ token is left in the shipped text`,
     `${PLUGIN} setup: a file of an earlier group failed to install, so the groups after it were not installed or updated this session`,
     `detail: error on ${REF}: an unsubstituted {{ token is left in the shipped text`,
     'detail: a file of an earlier group failed to install, so the groups after it were not installed or updated this session',
     'detail: 0 file(s) already current',
-  ])
+  ]))
 })
 
 test('CLAUDE_CONFIG_DIR moves the rules, as Claude Code reads them from there', async ($, on) => {
   const w = world(on)
   w.env.CLAUDE_CONFIG_DIR = '  /cfg  '
-  await fire($)
+  await fire($, w)
   expect(w.runs.filter((r) => r.kind === 'replace').map((r) => r.args[2])).toEqual([`${BIN}/prrdgrep`, `${BIN}/trddgrep`, REF, '/cfg/rules/kanban.md'])
 })
 
-test('both functions switched off make no call at all', async ($, on) => {
+test('every function switched off makes no call at all, not even the read of the config', async ($, on) => {
   const w = world(on)
-  w.env.PLUGIN_SETUP_TEST_FUNCTIONS = ''
-  await fire($)
-  expect(w.logs).toEqual(['shims: off', 'rules: off'])
+  w.off.add('plugin-setup.shims')
+  w.off.add('plugin-setup.rules')
+  await fire($, w)
+  // WHY no outcome line: with all four switches off the run ends before it loads anything (hooks/plugin-setup/start.ts).
+  expect(w.logs).toEqual(['plugin-setup: every function is switched off'])
+  expect(w.frame).toEqual(['plugin-setup: done'])
+  expect(w.said).toEqual([
+    { text: 'plugin-setup: every function is switched off', to: 'debug' },
+    { text: 'plugin-setup: done', to: 'debug' },
+  ])
+  expect(w.root).toBe('')
   expect(w.runs).toEqual([])
 })
 
 test('the shims alone: no rule is looked at, and a stop before the lock is said by the shims', async ($, on) => {
   const w = world(on)
-  w.env.PLUGIN_SETUP_TEST_FUNCTIONS = 'shims'
-  await fire($)
+  w.off.add('plugin-setup.rules')
+  await fire($, w)
   expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'replace', 'replace', 'free'])
-  expect(w.logs).toEqual(['shims: updated', `detail: tool shims in ${BIN}: written prrdgrep, trddgrep`, 'rules: off'])
+  expect(w.logs).toEqual(seen(w, ['shims: updated', `detail: tool shims in ${BIN}: written prrdgrep, trddgrep`, 'rules: off']))
   w.runs = []
   w.logs = []
   w.holder = 'c'.repeat(32)
-  await fire($)
-  expect(w.logs).toEqual(['shims: busy', `detail: lock: another session holds ${LOCK} (pid 555); skipped this session`, 'rules: off'])
+  await fire($, w)
+  expect(w.logs).toEqual(seen(w, ['shims: busy', `detail: lock: another session holds ${LOCK} (pid 555); skipped this session`, 'rules: off']))
 })
 
 test('the rules alone: the shim folders are not looked at, and a stop before the lock is said by the rules', async ($, on) => {
   const w = world(on)
-  w.env.PLUGIN_SETUP_TEST_FUNCTIONS = 'rules'
-  await fire($)
+  w.off.add('plugin-setup.shims')
+  await fire($, w)
   expect(kinds(w)).toEqual(['probe', 'take', 'replace', 'replace', 'free'])
-  expect(w.logs.slice(0, 2)).toEqual(['shims: off', 'rules: updated'])
+  expect(w.logs.slice(0, 2)).toEqual(seen(w, ['shims: off', 'rules: updated']))
   w.nodes = new Map()
   w.runs = []
   w.logs = []
-  await fire($)
-  expect(w.logs).toEqual(['shims: off', 'rules: skip', `${PLUGIN} setup: no Node 18 or newer was found, so no rule, reference or tool shim was installed or updated`])
+  await fire($, w)
+  expect(w.logs).toEqual(seen(w, ['shims: off', 'rules: skip', `${PLUGIN} setup: no Node 18 or newer was found, so no rule, reference or tool shim was installed or updated`]))
 })
 
 test('a folder where a rule goes is an error, and nothing is written through it', async ($, on) => {
   const w = world(on)
   w.files.set(`${RULE}/inside.md`, 'x')
-  await fire($)
+  await fire($, w)
   expect(w.runs.filter((r) => r.kind === 'replace').map((r) => r.args[2])).toEqual([`${BIN}/prrdgrep`, `${BIN}/trddgrep`, REF])
-  expect(w.logs).toContain('rules: failed')
-  expect(w.logs).toContain(`${PLUGIN} setup: error on ${RULE}: not a regular file`)
+  expect(w.logs).toContain(seen(w, 'rules: failed'))
+  expect(w.logs).toContain(seen(w, `${PLUGIN} setup: error on ${RULE}: not a regular file`))
 })
 
 test('a reference the host refuses to look at is an error, so the rules after it are not installed', async ($, on) => {
   const w = world(on)
   w.refuse.add(REF)
-  await fire($)
+  await fire($, w)
   expect(w.runs.filter((r) => r.kind === 'replace').map((r) => r.args[2])).toEqual([`${BIN}/prrdgrep`, `${BIN}/trddgrep`])
-  expect(w.logs.slice(2, 5)).toEqual([
+  expect(w.logs.slice(2, 5)).toEqual(seen(w, [
     'rules: failed',
     `${PLUGIN} setup: error on ${REF}: ${eacces('stat', REF)}`,
     `${PLUGIN} setup: a file of an earlier group failed to install, so the groups after it were not installed or updated this session`,
-  ])
+  ]))
 })
 
 // Change C (TRDD-P0F9IGRW): a look the host refuses never counts as gone (ruling 1), a rule folder that cannot be listed
@@ -570,21 +595,21 @@ test('a shim whose baked root the host refuses to look at, or holds back, is kep
   const newer = `#!/usr/bin/env bash\n# ${PLUGIN}:data-bin-shim version=9.9.9\n# baked-root="/new/cache/9.9.9"\n`
   w.files.set(`${BIN}/newtool`, newer)
   w.refuse.add('/new/cache/9.9.9')
-  await fire($)
+  await fire($, w)
   const line = stopLine('/new/cache/9.9.9', eacces('stat', '/new/cache/9.9.9'))
   expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'free'])
   expect(w.files.get(`${BIN}/newtool`)).toBe(newer)
-  expect(w.logs).toEqual(['shims: failed', line, 'rules: failed', `detail: ${line}`])
+  expect(w.logs).toEqual(seen(w, ['shims: failed', line, 'rules: failed', `detail: ${line}`]))
   expect(w.holder).toBe(null)
   w.refuse.clear()
   w.heldBack.add('/new/cache/9.9.9')
   w.runs = []
   w.logs = []
-  await fire($)
+  await fire($, w)
   const held = stopLine('/new/cache/9.9.9', 'the host held the look back')
   expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'free'])
   expect(w.files.get(`${BIN}/newtool`)).toBe(newer)
-  expect(w.logs).toEqual(['shims: failed', held, 'rules: failed', `detail: ${held}`])
+  expect(w.logs).toEqual(seen(w, ['shims: failed', held, 'rules: failed', `detail: ${held}`]))
 })
 
 test('a shim of this version whose baked root is a link that leads nowhere is rewritten, as install-rules.mjs read that root as gone', async ($, on) => {
@@ -593,10 +618,10 @@ test('a shim of this version whose baked root is a link that leads nowhere is re
   const old = shim('/gone/root', 'trddgrep')
   w.files.set(`${BIN}/trddgrep`, old)
   w.dangling.add('/gone/root')
-  await fire($)
+  await fire($, w)
   const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(old)))].map((b) => b.toString(16).padStart(2, '0')).join('')
   expect(w.runs.filter((r) => r.kind === 'replace')).toEqual([run('replace', [LOCK, TOKEN, `${BIN}/trddgrep`, '755', sha, '0'], shim(w.root, 'trddgrep'))])
-  expect(w.logs.slice(0, 2)).toEqual(['shims: updated', `detail: tool shims in ${BIN}: written trddgrep`])
+  expect(w.logs.slice(0, 2)).toEqual(seen(w, ['shims: updated', `detail: tool shims in ${BIN}: written trddgrep`]))
 })
 
 test('a DATA dir a shared copy names that the host refuses to look at stops the rules there, and the copy is left', async ($, on) => {
@@ -604,26 +629,26 @@ test('a DATA dir a shared copy names that the host refuses to look at stops the 
   await install($, w)
   w.files.set(RULE, OTHER)
   w.refuse.add(OTHER_DATA)
-  await fire($)
+  await fire($, w)
   const line = stopLine(OTHER_DATA, eacces('stat', OTHER_DATA))
   expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'free'])
   expect(w.files.get(RULE)).toBe(OTHER)
-  expect(w.logs).toEqual(['shims: none', 'rules: failed', line, 'detail: 1 file(s) already current'])
+  expect(w.logs).toEqual(seen(w, ['shims: none', 'rules: failed', line, 'detail: 1 file(s) already current']))
 })
 
 test('a look at DATA refused, or one at the home folder held back, stops both before the lock, and no command runs', async ($, on) => {
   const w = world(on)
   w.refuse.add(DATA)
-  await fire($)
+  await fire($, w)
   const line = stopLine(DATA, eacces('stat', DATA))
-  expect(w.logs).toEqual(['shims: failed', line, 'rules: failed', `detail: ${line}`])
+  expect(w.logs).toEqual(seen(w, ['shims: failed', line, 'rules: failed', `detail: ${line}`]))
   expect(w.runs).toEqual([])
   w.refuse.clear()
   w.heldBack.add(HOME)
   w.logs = []
-  await fire($)
+  await fire($, w)
   const held = stopLine(HOME, 'the host held the look back')
-  expect(w.logs).toEqual(['shims: failed', held, 'rules: failed', `detail: ${held}`])
+  expect(w.logs).toEqual(seen(w, ['shims: failed', held, 'rules: failed', `detail: ${held}`]))
   expect(w.runs).toEqual([])
 })
 
@@ -633,10 +658,10 @@ test('a rule folder the host refuses to list is an error that stops the groups a
   const refs = `${w.root}/rules/references`
   w.refuse.add(refs)
   w.files.delete(RULE)
-  await fire($)
+  await fire($, w)
   const stopped = 'a file of an earlier group failed to install, so the groups after it were not installed or updated this session'
   expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'free'])
-  expect(w.logs).toEqual([
+  expect(w.logs).toEqual(seen(w, [
     'shims: none',
     'rules: failed',
     `${PLUGIN} setup: error on ${refs}: ${eacces('list', refs)}`,
@@ -644,24 +669,24 @@ test('a rule folder the host refuses to list is an error that stops the groups a
     `detail: error on ${refs}: ${eacces('list', refs)}`,
     `detail: ${stopped}`,
     'detail: 0 file(s) already current',
-  ])
+  ]))
   w.refuse.clear()
   w.rootFiles.delete('rules/references/kanban-full.md')
   w.runs = []
   w.logs = []
-  await fire($)
+  await fire($, w)
   expect(w.runs.filter((r) => r.kind === 'replace')).toEqual([run('replace', [LOCK, TOKEN, RULE, '', '-', '0'], RULE_COPY)])
-  expect(w.logs.slice(0, 2)).toEqual(['shims: none', 'rules: updated'])
+  expect(w.logs.slice(0, 2)).toEqual(seen(w, ['shims: none', 'rules: updated']))
 })
 
 test('a record of refusals the host refuses to read: every refusal is shown, the record is not written, and a line says why', async ($, on) => {
   const w = world(on)
   w.files.set(RULE, 'mine\n')
   w.refuse.add(NOTICES)
-  await fire($)
+  await fire($, w)
   const record = `${PLUGIN} setup: the record of refusals ${NOTICES} could not be read (${eacces('read', NOTICES)}), so every refusal was shown again and the record was not updated`
   expect(w.runs.filter((r) => r.args[2] === NOTICES)).toEqual([])
-  expect(w.logs).toEqual([
+  expect(w.logs).toEqual(seen(w, [
     'shims: updated',
     `detail: tool shims in ${BIN}: written prrdgrep, trddgrep`,
     'rules: failed',
@@ -671,19 +696,19 @@ test('a record of refusals the host refuses to read: every refusal is shown, the
     'detail: installed or updated: kanban-full.md',
     `detail: ${REFUSED}`,
     'detail: 0 file(s) already current',
-  ])
+  ]))
   w.logs = []
-  await fire($)
-  expect(w.logs).toEqual(['shims: none', 'rules: failed', `${PLUGIN} setup: ${REFUSED}`, record, `detail: ${REFUSED}`, 'detail: 1 file(s) already current'])
+  await fire($, w)
+  expect(w.logs).toEqual(seen(w, ['shims: none', 'rules: failed', `${PLUGIN} setup: ${REFUSED}`, record, `detail: ${REFUSED}`, 'detail: 1 file(s) already current']))
 })
 
 test('a record of refusals that cannot be written is said in the detail, and the refusal is shown again next time', async ($, on) => {
   const w = world(on)
   w.files.set(RULE, 'mine\n')
   w.failing.add(NOTICES)
-  await fire($)
+  await fire($, w)
   const notWritten = `detail: the record of refusals ${NOTICES} was not written (replace: EACCES: permission denied)`
-  expect(w.logs.slice(2)).toEqual([
+  expect(w.logs.slice(2)).toEqual(seen(w, [
     'rules: updated',
     `${PLUGIN} setup: installed or updated: kanban-full.md`,
     `${PLUGIN} setup: ${REFUSED}`,
@@ -691,29 +716,29 @@ test('a record of refusals that cannot be written is said in the detail, and the
     `detail: ${REFUSED}`,
     'detail: 0 file(s) already current',
     notWritten,
-  ])
+  ]))
   w.logs = []
-  await fire($)
-  expect(w.logs).toEqual(['shims: none', 'rules: none', `${PLUGIN} setup: ${REFUSED}`, `detail: ${REFUSED}`, 'detail: 1 file(s) already current', notWritten])
+  await fire($, w)
+  expect(w.logs).toEqual(seen(w, ['shims: none', 'rules: none', `${PLUGIN} setup: ${REFUSED}`, `detail: ${REFUSED}`, 'detail: 1 file(s) already current', notWritten]))
 })
 
 test('the record of refusals is rewritten empty once the refused file is gone', async ($, on) => {
   const w = world(on)
   w.files.set(RULE, 'mine\n')
-  await fire($)
+  await fire($, w)
   w.files.delete(RULE)
   w.runs = []
-  await fire($)
+  await fire($, w)
   expect(w.runs.filter((r) => r.kind === 'replace')).toEqual([run('replace', [LOCK, TOKEN, RULE, '', '-', '0'], RULE_COPY), run('replace', [LOCK, TOKEN, NOTICES, '', '*', '0'], '{"refusals":[]}\n')])
 })
 
 test('a link that leads nowhere where a rule goes is an error, and it is not written through or replaced', async ($, on) => {
   const w = world(on)
   w.dangling.add(RULE)
-  await fire($)
+  await fire($, w)
   expect(w.runs.filter((r) => r.kind === 'replace').map((r) => r.args[2])).toEqual([`${BIN}/prrdgrep`, `${BIN}/trddgrep`, REF])
   expect(w.files.has(RULE)).toBe(false)
-  expect(w.logs).toContain(`${PLUGIN} setup: error on ${RULE}: not a regular file`)
+  expect(w.logs).toContain(seen(w, `${PLUGIN} setup: error on ${RULE}: not a regular file`))
 })
 
 test('a lock lost during the rules: the rules after it are not looked at, and the record of refusals is not written', async ($, on) => {
@@ -723,12 +748,12 @@ test('a lock lost during the rules: the rules after it are not looked at, and th
   w.rootFiles.set('rules/zz.md', 'Third rule.\n')
   w.files.set(RULE, 'mine\n')
   w.loseAt = 4
-  await fire($)
+  await fire($, w)
   const mm = `${HOME}/.claude/rules/mm.md`
   expect(w.runs.filter((r) => r.kind === 'replace').map((r) => r.args[2])).toEqual([`${BIN}/prrdgrep`, `${BIN}/trddgrep`, REF, mm])
   expect(kinds(w).at(-1)).toBe('free')
   expect(w.files.has(NOTICES)).toBe(false)
-  expect(w.logs.slice(2)).toEqual([
+  expect(w.logs.slice(2)).toEqual(seen(w, [
     'rules: failed',
     `${PLUGIN} setup: installed or updated: kanban-full.md`,
     `${PLUGIN} setup: ${REFUSED}`,
@@ -738,7 +763,7 @@ test('a lock lost during the rules: the rules after it are not looked at, and th
     `detail: error on ${mm}: ${LOST}`,
     'detail: 0 file(s) already current',
     `detail: lock: ${LOCK} holds another session token at release; left in place`,
-  ])
+  ]))
 })
 
 test('a lock lost at the removal of a stale shim: the shim stays, and the rules are left', async ($, on) => {
@@ -746,17 +771,17 @@ test('a lock lost at the removal of a stale shim: the shim stays, and the rules 
   await install($, w)
   w.files.set(`${BIN}/oldtool`, OLD_SHIM)
   w.loseAt = w.changes + 1
-  await fire($)
+  await fire($, w)
   expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'remove', 'free'])
   expect(w.files.get(`${BIN}/oldtool`)).toBe(OLD_SHIM)
-  expect(w.logs).toEqual([
+  expect(w.logs).toEqual(seen(w, [
     'shims: failed',
     `${PLUGIN} setup: error on shim ${BIN}/oldtool: ${LOST}`,
     `detail: tool shims in ${BIN}: error oldtool (${LOST})`,
     'rules: failed',
     `${PLUGIN} setup: the lock ${LOCK} no longer held the token of this session, so the rules were left to the session that holds it`,
     `detail: lock: ${LOCK} holds another session token at release; left in place`,
-  ])
+  ]))
 })
 
 test('a shim edited after the decision read it is left, and the change is said in the detail', async ($, on) => {
@@ -764,13 +789,13 @@ test('a shim edited after the decision read it is left, and the change is said i
   await install($, w)
   w.modes.set(`${BIN}/trddgrep`, 0o644)
   w.changed.add(`${BIN}/trddgrep`)
-  await fire($)
-  expect(w.logs).toEqual([
+  await fire($, w)
+  expect(w.logs).toEqual(seen(w, [
     'shims: none',
     `detail: tool shims in ${BIN}: left trddgrep (${BIN}/trddgrep changed after it was read; left as it is)`,
     'rules: none',
     'detail: 2 file(s) already current',
-  ])
+  ]))
   expect(w.modes.get(`${BIN}/trddgrep`)).toBe(0o644)
 })
 
@@ -778,41 +803,48 @@ test('a file under a tool name with no shim marker is left as the person wrote i
   const w = world(on)
   w.files.set(`${BIN}/trddgrep`, 'my own trddgrep\n')
   w.modes.set(`${BIN}/trddgrep`, 0o755)
-  await fire($)
+  await fire($, w)
   expect(w.runs.filter((r) => r.kind === 'replace').map((r) => r.args[2])).toEqual([`${BIN}/prrdgrep`, REF, RULE])
   expect(w.files.get(`${BIN}/trddgrep`)).toBe('my own trddgrep\n')
-  expect(w.logs.slice(0, 2)).toEqual(['shims: updated', `detail: tool shims in ${BIN}: written prrdgrep, left trddgrep (no shim marker)`])
+  expect(w.logs.slice(0, 2)).toEqual(seen(w, ['shims: updated', `detail: tool shims in ${BIN}: written prrdgrep, left trddgrep (no shim marker)`]))
 })
 
 test('stops before the lock: a plugin.json that cannot be read, no home folder, a lock that cannot be taken', async ($, on) => {
   const w = world(on)
   w.rootFiles.delete('.claude-plugin/plugin.json')
-  await fire($)
+  await fire($, w)
   const manifest = `${w.root}/.claude-plugin/plugin.json`
   const said = (line: string): string[] => ['shims: failed', line, 'rules: failed', `detail: ${line}`]
   const tail = ', so no rule, reference or tool shim was installed or updated'
-  expect(w.logs).toEqual(said(`${PLUGIN} setup: ${manifest} could not be read (${PLUGIN}: $.fs.read: ${manifest} failed: ENOENT)${tail}`))
+  expect(w.logs).toEqual(seen(w, said(`${PLUGIN} setup: ${manifest} could not be read (${PLUGIN}: $.fs.read: ${manifest} failed: ENOENT)${tail}`)))
   expect(w.runs).toEqual([])
   w.rootFiles.set('.claude-plugin/plugin.json', JSON.stringify({ name: PLUGIN, version: '0.1.0' }))
   delete w.env.HOME
   w.logs = []
-  await fire($)
-  expect(w.logs).toEqual(said(`${PLUGIN} setup: the home folder is not known (HOME and USERPROFILE are unset)${tail}`))
+  await fire($, w)
+  // With no home folder the session start of three other mods says so first: each masks without it (hooks/index.ts).
+  const noHome = 'Neither HOME nor USERPROFILE is set, so the profile files cannot be placed.'
+  expect(w.logs).toEqual([
+    `mods-debug-log: start failed: Error: ${noHome}`,
+    `mods-switches: the home folder could not be read, so a mod's notice error is masked without it: ${noHome}`,
+    `permission-mode: the home folder could not be read, so a reason is masked without it: ${noHome}`,
+    ...seen(w, said(`${PLUGIN} setup: the home folder is not known (HOME and USERPROFILE are unset)${tail}`)),
+  ])
   expect(w.runs).toEqual([])
   w.env.HOME = HOME
   w.failing.add('take')
   w.logs = []
-  await fire($)
-  expect(w.logs).toEqual(said(`${PLUGIN} setup: the lock ${LOCK} could not be taken (take: EACCES: permission denied)${tail}`))
+  await fire($, w)
+  expect(w.logs).toEqual(seen(w, said(`${PLUGIN} setup: the lock ${LOCK} could not be taken (take: EACCES: permission denied)${tail}`)))
   expect(kinds(w)).toEqual(['probe', 'take'])
 })
 
 test('a lock that cannot be freed is said in the detail of the last function, and the changes stand', async ($, on) => {
   const w = world(on)
   w.failing.add('free')
-  await fire($)
+  await fire($, w)
   expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'replace', 'replace', 'replace', 'replace', 'free'])
-  expect(w.logs.at(-1)).toBe(`detail: lock: could not free ${LOCK} (free: EACCES: permission denied)`)
-  expect(w.logs).toContain('rules: updated')
+  expect(w.logs.at(-1)).toBe(seen(w, `detail: lock: could not free ${LOCK} (free: EACCES: permission denied)`))
+  expect(w.logs).toContain(seen(w, 'rules: updated'))
   expect(w.files.get(RULE)).toBe(RULE_COPY)
 })
