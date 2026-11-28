@@ -4,7 +4,7 @@ title: Publish this plugin on GitHub and register it in the emasoft-plugins mark
 column: dev
 status: tasked
 created: 2026-11-20T00:02:35+0100
-updated: 2026-11-27T10:52:03+0100
+updated: 2026-11-28T05:14:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -36,6 +36,7 @@ The CPV agent (claude-plugins-validation:cpv-agent) sets up the canonical publis
 
 - 2026-11-20T00:02:35+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-20T00:03:44+0100 — column → dev by main-agent@3-pillars-tasks-management. USER order of 2026-11-20 to publish through the CPV agent.
+2026-11-28 USER ruling on dist vs src (verbatim): "you must include the source code in src, but not any build artifact or library that can be reinstalled by the builder at runtime. only what is unique must be included, anything that can be regenerated must not be included and regenerated at runtime when needed. this is a universal rule for plugins. otherwise you will end shipping 20 GB of libs and targets intermediates for a 100Kb plugin.." Spelling, verbatim: "the spelling is _localscope.md of course". Work card: TRDD-P0F9IGRW.
 
 ## Secrets scan
 
