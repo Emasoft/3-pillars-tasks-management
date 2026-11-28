@@ -1,6 +1,6 @@
-// Unit tests of the plugin-setup decisions (hooks/plugin-setup/logic.ts, TRDD-P0F9IGRW increment 5a). No kit stubs and
-// no mocks: every input is a value of the kind the wiring will pass, and every expected value is written out as a
-// literal, never built from a constant of the module, so a changed text or rule turns these red.
+// Unit tests of the plugin-setup decisions (hooks/plugin-setup/logic.ts, TRDD-P0F9IGRW increments 5a and 5b). No kit
+// stubs and no mocks: every input is a value of the kind the wiring will pass, and every expected value is written out
+// as a literal, never built from a constant of the module, so a changed text or rule turns these red.
 // cspell:ignore riscv binx
 import { describe, expect, test } from 'claude-code/testing'
 
@@ -8,6 +8,7 @@ import {
   buildCommands,
   buildDecision,
   buildFailure,
+  buildStartLine,
   bundlesFor,
   chooseNode,
   cmpSemver,
@@ -17,15 +18,24 @@ import {
   depsDecision,
   freshRefusals,
   installOutcome,
+  isNoStart,
   lockGiveUpLine,
   lockStep,
+  manifestDepNames,
   manifestStamp,
   namedDataDirs,
   noDataLine,
+  nodeCandidates,
+  npmCliBeside,
+  nvmNewestFirst,
+  nvmRoot,
   parseConfig,
+  parseProbe,
   parseRuleMarker,
   parseSemver,
   parseShim,
+  pathDirs,
+  pathWith,
   platformOf,
   posixCksum,
   renderRule,
@@ -37,6 +47,7 @@ import {
   shimTools,
   shownDataDir,
   stampValue,
+  stepArgv,
   tokenValues,
   utf8,
   versionLine,
@@ -593,5 +604,84 @@ describe('shims', () => {
     })
     expect(shimDir(CONFIG, 'darwin', '/r', '/r/.deps')).toEqual({ ok: true, dir: '/r/.deps/bin' })
     expect(shimDir(CONFIG, 'darwin', '/r', '/r/binx')).toEqual({ ok: true, dir: '/r/binx/bin' })
+  })
+})
+
+describe('the machine (increment 5b)', () => {
+  test('a command that never started is told apart from one past its timeout by the host text', () => {
+    expect(isNoStart('p: $.process.run(py) failed to start: ENOENT: Executable not found in $PATH: "py"')).toBe(true)
+    expect(isNoStart('p: $.process.run(py) aborted: still running after 600000ms')).toBe(false)
+  })
+
+  test('the probe answer of a Node is read as its major and its ABI', () => {
+    expect(parseProbe('/n', '26 147\n')).toEqual({ path: '/n', major: 26, abi: '147' })
+    expect(parseProbe('/n', 'v26')).toBe(null)
+    expect(parseProbe('/n', '')).toBe(null)
+  })
+
+  test('PATH is walked as command -v walks it: an empty entry is the working directory, a relative one stays; the picked Node folder goes first', () => {
+    expect(pathDirs('darwin', '/usr/bin:.:bin::/opt/homebrew/bin')).toEqual(['/usr/bin', '.', 'bin', '.', '/opt/homebrew/bin'])
+    expect(pathDirs('linux', ':/usr/bin')).toEqual(['.', '/usr/bin'])
+    expect(pathDirs('linux', '')).toEqual([])
+    expect(pathDirs('win32', 'C:\\Program Files\\nodejs;.;;D:/tools;relative')).toEqual(['C:\\Program Files\\nodejs', '.', 'D:/tools', 'relative'])
+    expect(pathWith('darwin', '/n/bin', '/usr/bin')).toBe('/n/bin:/usr/bin')
+    expect(pathWith('win32', 'C:\\n', 'C:\\w')).toBe('C:\\n;C:\\w')
+    expect(pathWith('linux', '/n/bin', '')).toBe('/n/bin')
+  })
+
+  test('nvm is looked for in NVM_DIR, else ~/.nvm, and on win32 in NVM_HOME; its versions newest first by number', () => {
+    expect(nvmRoot('darwin', { nvmDir: '/opt/nvm', nvmHome: undefined, home: '/h' })).toBe('/opt/nvm/versions/node')
+    expect(nvmRoot('linux', { nvmDir: undefined, nvmHome: undefined, home: '/h' })).toBe('/h/.nvm/versions/node')
+    expect(nvmRoot('linux', { nvmDir: '', nvmHome: undefined, home: null })).toBe(null)
+    expect(nvmRoot('win32', { nvmDir: '/x', nvmHome: 'C:\\nvm', home: 'C:\\Users\\u' })).toBe('C:\\nvm')
+    expect(nvmRoot('win32', { nvmDir: '/x', nvmHome: undefined, home: 'C:\\Users\\u' })).toBe(null)
+    expect(nvmNewestFirst(['v20.5.1', 'v22.10.0', 'v22.9.3', 'system', 'v26.1.0', 'v20.20.2'])).toEqual(['v26.1.0', 'v22.10.0', 'v22.9.3', 'v20.20.2', 'v20.5.1'])
+  })
+
+  test('the Node candidates come in the order of find-node.sh, each path once; THREEP_NODE_CANDIDATES, set even empty, replaces the fixed ones', () => {
+    expect(nodeCandidates({ os: 'darwin', pathNode: '/opt/homebrew/bin/node', programFiles: undefined, candidates: undefined, nvm: '/h/.nvm/versions/node', nvmVersions: ['v22.1.0', 'v24.0.0'] })).toEqual([
+      '/opt/homebrew/bin/node',
+      '/opt/homebrew/opt/node@22/bin/node',
+      '/usr/local/bin/node',
+      '/h/.nvm/versions/node/v24.0.0/bin/node',
+      '/h/.nvm/versions/node/v22.1.0/bin/node',
+    ])
+    expect(nodeCandidates({ os: 'linux', pathNode: null, programFiles: undefined, candidates: undefined, nvm: null, nvmVersions: [] })).toEqual([
+      '/opt/homebrew/opt/node@22/bin/node',
+      '/opt/homebrew/bin/node',
+      '/usr/local/bin/node',
+    ])
+    expect(nodeCandidates({ os: 'linux', pathNode: '/p/node', programFiles: undefined, candidates: '/a/node::/b/node', nvm: null, nvmVersions: [] })).toEqual(['/p/node', '/a/node', '/b/node'])
+    expect(nodeCandidates({ os: 'linux', pathNode: null, programFiles: undefined, candidates: '', nvm: '/h/.nvm/versions/node', nvmVersions: ['v22.1.0'] })).toEqual(['/h/.nvm/versions/node/v22.1.0/bin/node'])
+    expect(nodeCandidates({ os: 'win32', pathNode: 'C:\\Program Files\\nodejs\\node.exe', programFiles: 'C:\\Program Files', candidates: undefined, nvm: 'C:\\nvm', nvmVersions: ['v22.1.0'] })).toEqual([
+      'C:\\Program Files\\nodejs\\node.exe',
+      'C:\\nvm\\v22.1.0\\node.exe',
+    ])
+    expect(nodeCandidates({ os: 'win32', pathNode: null, programFiles: '', candidates: undefined, nvm: null, nvmVersions: [] })).toEqual(['C:\\Program Files\\nodejs\\node.exe'])
+  })
+
+  test('on win32 npm is node.exe with the npm-cli.js beside it; a step runs npm or node as found, any other word as it is', () => {
+    expect(npmCliBeside('C:\\Program Files\\nodejs\\node.exe')).toBe('C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js')
+    expect(npmCliBeside('C:\\nvm\\v22.1.0\\node.exe')).toBe('C:\\nvm\\v22.1.0\\node_modules\\npm\\bin\\npm-cli.js')
+    const npm = ['C:\\n\\node.exe', 'C:\\n\\node_modules\\npm\\bin\\npm-cli.js']
+    expect(stepArgv(['npm', 'ci', '--omit=dev'], 'C:\\n\\node.exe', npm)).toEqual(['C:\\n\\node.exe', 'C:\\n\\node_modules\\npm\\bin\\npm-cli.js', 'ci', '--omit=dev'])
+    expect(stepArgv(['node', 'x.js'], '/n/node', ['/n/npm'])).toEqual(['/n/node', 'x.js'])
+    expect(stepArgv(['python3', 'x.py'], '/n/node', ['/n/npm'])).toEqual(['python3', 'x.py'])
+    expect(stepArgv(['npm'], '/n/node', ['/n/npm'])).toEqual(['/n/npm'])
+  })
+
+  test('the dependencies of a package.json are its keys under "dependencies"; a text that is no such object is null', () => {
+    expect(manifestDepNames('{"dependencies":{"better-sqlite3":"12.11.1","b":"1"}}')).toEqual(['better-sqlite3', 'b'])
+    expect(manifestDepNames('{"name":"x"}')).toEqual([])
+    expect(manifestDepNames('{"dependencies":["a"]}')).toBe(null)
+    expect(manifestDepNames('[1]')).toBe(null)
+    expect(manifestDepNames('{')).toBe(null)
+  })
+
+  test('the line of a build that never finished names each command tried and what is still missing', () => {
+    expect(buildStartLine(CONFIG, [{ argv0: 'py', why: 'failed to start: ENOENT' }, { argv0: 'python', why: 'aborted: still running after 600000ms' }], ['bin/lib/trddgrep.mjs'])).toBe(
+      '3-pillars-tasks-management setup: scripts/build_tools.py could not be run (py: failed to start: ENOENT; python: aborted: still running after 600000ms); still missing: bin/lib/trddgrep.mjs',
+    )
+    expect(buildStartLine(CONFIG, [{ argv0: 'python3', why: 'x' }], [])).toBe('3-pillars-tasks-management setup: scripts/build_tools.py could not be run (python3: x)')
   })
 })

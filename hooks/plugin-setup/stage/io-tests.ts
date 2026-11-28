@@ -1,0 +1,583 @@
+// Wiring tests of the plugin-setup I/O (hooks/plugin-setup/register.ts, TRDD-P0F9IGRW increment 5b). Each test fires
+// session.start through the stage's hooks module, hooks/plugin-setup/stage/harness.ts, and reads what the setup asked
+// of the host: every $.process.run (argv, cwd, env, timeout), every $.fs.write, and the harness's ui.log lines.
+//
+// WHY this file is not named *.test.ts and lives here: the kit runs every *.test.ts in the plugin through the hooks module
+// hooks.json lists, and on the live tree that is hooks/index.ts, which does not call the setup until increment 5d, so
+// these tests would fail there. A stage runs them: .claude-plugin/plugin.json, hooks/plugin-setup/logic.ts and
+// register.ts, this stage folder, this file copied in as hooks/tests/plugin-setup-io.test.ts, and a hooks/hooks.json of
+// exactly { "modules": ["./plugin-setup/stage/harness.ts"] }. 5d moves this file to hooks/tests/ and removes the harness.
+//
+// Nothing on disk is touched and nothing runs: the kit answers every $ call with the stubs below, so DATA is a path in
+// this file's own maps, and the win32 tests check argv shapes only (nothing ran on Windows). The rejections the stubs
+// give end as the host's do (measured on Claude Code 2.1.332, 2026-11-28); the kit puts "<plugin>: $.<call>: " in front
+// of each. Every expected argv and line is written out, never built from a constant of the mod, so a changed command or
+// text turns these red.
+// cspell:ignore sysname mkdirs argvs
+import { expect, mock, test, type MockClock } from 'claude-code/testing'
+
+const PLUGIN = '3-pillars-tasks-management'
+const NOW = Date.UTC(2026, 10, 28, 12, 0, 0)
+const DATA = '/home/u/.claude/plugins/data/3-pillars-tasks-management-inline'
+const LOCK = `${DATA}/.install.lock`
+const ABI = `${DATA}/.node-abi`
+const SRC = `${DATA}/.src-version`
+const NATIVE = `${DATA}/node_modules/better-sqlite3/build/Release/better_sqlite3.node`
+const NODE = '/opt/homebrew/bin/node'
+const NODE22 = '/opt/homebrew/opt/node@22/bin/node'
+const NPM = '/opt/homebrew/bin/npm'
+const PATH = '/usr/local/bin:/opt/homebrew/bin:/usr/bin'
+const PROBE = 'const v = process.versions; v.node.split(".")[0] + " " + v.modules'
+const MKDIR = 'try { require("fs").mkdirSync(process.argv[1]) } catch (e) { if (e.code === "EEXIST") process.exit(3); process.stderr.write(String(e.message)); process.exit(1) }'
+const RMDIR = 'try { require("fs").rmdirSync(process.argv[1]) } catch (e) { process.stderr.write(String(e.message)); process.exit(1) }'
+const BUNDLES = ['bin/lib/card-graph.mjs', 'bin/lib/prrdgrep.mjs', 'bin/lib/specgrep.mjs', 'bin/lib/trddgrep.mjs']
+const PKG = '{"name":"fixture","dependencies":{"better-sqlite3":"12.11.1"}}\n'
+const LOCKFILE = '{"name":"fixture","lockfileVersion":3}\n'
+// cksum of PKG then LOCKFILE, as `printf '%s%s' "$PKG" "$LOCKFILE" | cksum` printed it (2026-11-28).
+const STAMP = '20356216 102'
+const HOOK_ENV = { CLAUDE_PLUGIN_DATA: DATA, CLAUDE_PROJECT_DIR: '/work', CLAUDE_CODE_SESSION_ID: 'sess-1' }
+const LONG = 600_000
+const SHORT = 15_000
+const CONFIG = {
+  schema: 1,
+  plugin: PLUGIN,
+  bundles: { '*': BUNDLES },
+  build: { script: 'scripts/build_tools.py', args: [] },
+  deps: {
+    manifests: ['package.json', 'package-lock.json'],
+    packages: [{ name: 'better-sqlite3', check: 'node_modules/better-sqlite3/build/Release/better_sqlite3.node' }],
+    steps: [
+      { argv: ['npm', 'ci', '--omit=dev', '--silent'], cwd: '.' },
+      { argv: ['npm', 'run', 'install', '--silent'], cwd: 'node_modules/better-sqlite3' },
+    ],
+    node: { min: 22, max: 26 },
+    abiStamp: '.node-abi',
+    lockStamp: '.src-version',
+    lock: { dir: '.install.lock', staleMs: 600000, waitMs: 60000 },
+  },
+  rules: { groups: [], tokens: {} },
+  shims: { from: 'bin', dir: 'bin', dataDirEnv: 'THREEP_DATA_DIR' },
+}
+
+type Run = { argv: string[]; cwd: string | undefined; env: Record<string, string> | undefined; timeoutMs: number | undefined }
+type Answer = { exitCode: number; stdout?: string; stderr?: string } | { deny: string }
+type World = {
+  os: 'posix' | 'win32'
+  /** The plugin root, learned from the setup's first read of setup.config.json ($.plugin.root, the stage folder). */
+  root: string
+  /** Files under the root, by their path relative to it with / separators. */
+  rootFiles: Map<string, string>
+  /** Every other file, by its absolute path. */
+  files: Map<string, string>
+  /** Folders (the install lock), by absolute path, to their mtime. */
+  dirs: Map<string, number>
+  /** A Node's path to what its probe prints. */
+  nodes: Map<string, string>
+  /** A folder's path to the names $.fs.list answers. */
+  lists: Map<string, string[]>
+  /** A refused look: the text the stat is denied with, or undefined. */
+  refuse: (w: World, path: string) => string | undefined
+  env: Record<string, string>
+  machine: { sysname: string; machine: string }
+  hookEnv: Record<string, string> | { deny: string }
+  native: string
+  abi: string
+  /** Answers a command that is neither a probe nor a lock command: the build and the npm steps. */
+  answer: (w: World, argv: string[]) => Answer
+  /** At this lock mkdir the lock is gone and the ABI stamp current: the session it waited for finished the install. */
+  holderDoneAt: number
+  mkdirs: number
+  runs: Run[]
+  writes: { path: string; text: string }[]
+  logs: string[]
+  clock: MockClock
+}
+
+const sepOf = (w: World): string => (w.os === 'win32' ? '\\' : '/')
+
+/** The path relative to the plugin root, with / separators; null for a path outside it. */
+function relOf(w: World, path: string): string | null {
+  const prefix = `${w.root}${sepOf(w)}`
+  return w.root !== '' && path.startsWith(prefix) ? path.slice(prefix.length).split('\\').join('/') : null
+}
+
+function textOf(w: World, path: string): string | undefined {
+  const rel = relOf(w, path)
+  if (rel !== null) return w.rootFiles.get(rel)
+  return w.files.get(path) ?? (w.nodes.has(path) ? '#!node' : undefined)
+}
+
+/**
+ * The path a $.fs call names. WHY the cut: the kit, running on POSIX, takes a win32 path for a relative one and puts the
+ * plugin root, the stage folder, in front of it (measured 2026-11-28: "<stage>/C:\Program Files\nodejs\node.exe").
+ * The host on Windows gets the path as the mod wrote it, so the win32 world looks it up without that prefix.
+ */
+function pathOf(w: World, e: { path: unknown }): string {
+  const path = String(e.path)
+  const drive = path.search(/[A-Za-z]:\\/)
+  return w.os === 'win32' && drive > 0 ? path.slice(drive) : path
+}
+
+const missing = (path: string): { deny: string } => ({ deny: `${path} failed: ENOENT` })
+const ran = (exitCode: number, stdout = '', stderr = ''): { value: Record<string, unknown> } => ({ value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } })
+
+/** The build restores every bundle; npm exits 0, and its install step builds the native module. */
+function defaultAnswer(w: World, argv: string[]): Answer {
+  const head = argv[0] ?? ''
+  if (head === 'python3' || head === 'py' || head === 'python') {
+    for (const b of BUNDLES) w.rootFiles.set(b, 'bundle')
+    return { exitCode: 0 }
+  }
+  if (argv.includes('install')) w.files.set(w.native, 'module')
+  return { exitCode: 0 }
+}
+
+/** A Mac with every bundle built and the extra dependencies installed for the one Node there, Node 26 (ABI 147). */
+function world(on: any): World {
+  const w: World = {
+    os: 'posix',
+    root: '',
+    rootFiles: new Map([['setup.config.json', JSON.stringify(CONFIG)], ...BUNDLES.map((b): [string, string] => [b, 'bundle']), ['package.json', PKG], ['package-lock.json', LOCKFILE]]),
+    files: new Map([[NPM, '#!npm'], [ABI, '147\n'], [SRC, `${STAMP}\n`], [NATIVE, 'module']]),
+    dirs: new Map(),
+    nodes: new Map([[NODE, '26 147']]),
+    lists: new Map(),
+    refuse: () => undefined,
+    env: { PATH, HOME: '/home/u' },
+    machine: { sysname: 'Darwin', machine: 'arm64' },
+    hookEnv: HOOK_ENV,
+    native: NATIVE,
+    abi: ABI,
+    answer: defaultAnswer,
+    holderDoneAt: 0,
+    mkdirs: 0,
+    runs: [],
+    writes: [],
+    logs: [],
+    clock: mock.clock(on, { now: NOW }),
+  }
+  on('session.start', () => ({ cwd: '/work' }))
+  on('session.machine', () => ({ value: { sysname: w.machine.sysname, release: '25.0.0', machine: w.machine.machine, packageManagers: [], runtimes: [] } }))
+  on('process.hookEnv', () => ('deny' in w.hookEnv ? { deny: w.hookEnv.deny } : { value: { ...w.hookEnv, CLAUDE_PLUGIN_ROOT: w.root } }))
+  on('env.get', ($: any, e: any) => ({ value: w.env[e.name] }))
+  on('ui.log', ($: any, e: any) => {
+    w.logs.push(String(e.text))
+    return { value: undefined }
+  })
+  on('fs.stat', ($: any, e: any) => {
+    const path = pathOf(w, e)
+    const refused = w.refuse(w, path)
+    if (refused !== undefined) return { deny: refused }
+    const text = textOf(w, path)
+    if (text !== undefined) return { value: { kind: 'file', size: new TextEncoder().encode(text).length, mtimeMs: NOW - 60_000, isLink: false } }
+    const mtimeMs = w.dirs.get(path)
+    if (mtimeMs !== undefined) return { value: { kind: 'dir', size: 0, mtimeMs, isLink: false } }
+    return missing(path)
+  })
+  on('fs.read', ($: any, e: any) => {
+    const path = pathOf(w, e)
+    if (w.root === '' && /[\\/]setup\.config\.json$/.test(path)) w.root = path.slice(0, -'/setup.config.json'.length)
+    const text = textOf(w, path)
+    if (text === undefined) return missing(path)
+    return e.as === 'bytes' ? { value: { base64: btoa(text) } } : { value: text }
+  })
+  on('fs.write', ($: any, e: any) => {
+    const path = pathOf(w, e)
+    const text = String(e.text)
+    w.writes.push({ path, text })
+    const rel = relOf(w, path)
+    if (rel !== null) w.rootFiles.set(rel, text)
+    else w.files.set(path, text)
+    return { value: undefined }
+  })
+  on('fs.list', ($: any, e: any) => {
+    const path = pathOf(w, e)
+    const names = w.lists.get(path)
+    return names === undefined ? missing(path) : { value: names.map((name) => ({ name, kind: 'dir', size: 0, mtimeMs: 0, isLink: false })) }
+  })
+  on('process.run', ($: any, e: any) => {
+    const argv = [...e.argv].map(String)
+    w.runs.push({ argv, cwd: e.init?.cwd, env: e.init?.env, timeoutMs: e.init?.timeoutMs })
+    const [head = '', flag, script, dir = ''] = argv
+    if (flag === '-p' && script === PROBE) {
+      const answer = w.nodes.get(head)
+      return answer === undefined ? { deny: `$.process.run(${head}) failed to start: ENOENT` } : ran(0, `${answer}\n`)
+    }
+    if (flag === '-e' && script === MKDIR) {
+      w.mkdirs += 1
+      if (w.mkdirs === w.holderDoneAt) {
+        w.dirs.delete(dir)
+        w.files.set(w.abi, '147\n')
+      }
+      if (w.dirs.has(dir)) return ran(3)
+      w.dirs.set(dir, w.clock.now())
+      return ran(0)
+    }
+    if (flag === '-e' && script === RMDIR) return w.dirs.delete(dir) ? ran(0) : ran(1, '', `ENOENT: no such file or directory, rmdir '${dir}'`)
+    const a = w.answer(w, argv)
+    return 'deny' in a ? { deny: a.deny } : ran(a.exitCode, a.stdout ?? '', a.stderr ?? '')
+  })
+  return w
+}
+
+const fire = ($: any): Promise<unknown> => $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+const argvs = (w: World): string[][] => w.runs.map((r) => r.argv)
+const quick = (argv: string[]): Run => ({ argv, cwd: undefined, env: undefined, timeoutMs: SHORT })
+
+/** Fires session.start and moves the mock clock until the setup is done: a session waiting for the lock sleeps on it. */
+async function fireWaiting($: any, w: World): Promise<void> {
+  const started = fire($)
+  let settled = false
+  // Both outcomes end the loop; a rejection is handled here so this side chain leaves none unhandled, and the await
+  // below still rejects with it.
+  const done = (): void => {
+    settled = true
+  }
+  started.then(done, done)
+  for (let i = 0; i < 400 && !settled; i++) await w.clock.advance(1000)
+  await started
+}
+
+test('every bundle present and the extra dependencies current: the Node probe is the only command, nothing is written', async ($, on) => {
+  const w = world(on)
+  await fire($)
+  expect(w.logs).toEqual(['build: none', 'deps: none'])
+  expect(w.runs).toEqual([quick([NODE, '-p', PROBE])])
+  expect(w.writes).toEqual([])
+})
+
+test('a missing bundle runs build_tools.py with the hook env', async ($, on) => {
+  const w = world(on)
+  w.rootFiles.delete('bin/lib/trddgrep.mjs')
+  await fire($)
+  expect(w.root).toMatch(/^\/./)
+  expect(w.logs).toEqual(['build: built', 'deps: none'])
+  expect(w.runs).toEqual([
+    { argv: ['python3', `${w.root}/scripts/build_tools.py`], cwd: w.root, env: { ...HOOK_ENV, CLAUDE_PLUGIN_ROOT: w.root }, timeoutMs: LONG },
+    quick([NODE, '-p', PROBE]),
+  ])
+})
+
+test('an empty bundle counts as missing, so the build runs for it alone', async ($, on) => {
+  const w = world(on)
+  w.rootFiles.set('bin/lib/specgrep.mjs', '')
+  await fire($)
+  expect(w.logs).toEqual(['build: built', 'deps: none'])
+  expect(argvs(w)).toEqual([
+    ['python3', `${w.root}/scripts/build_tools.py`],
+    [NODE, '-p', PROBE],
+  ])
+})
+
+test('a build that exits 1 and leaves a bundle missing says so', async ($, on) => {
+  const w = world(on)
+  w.rootFiles.delete('bin/lib/trddgrep.mjs')
+  w.answer = () => ({ exitCode: 1, stderr: 'esbuild: boom' })
+  await fire($)
+  expect(w.logs).toEqual(['build: failed', `${PLUGIN} setup: scripts/build_tools.py exited 1; still missing: bin/lib/trddgrep.mjs`, 'deps: none'])
+})
+
+test('a bundle the host refuses to look at counts as missing, as a [ -f ] test reads it, so the build runs', async ($, on) => {
+  const w = world(on)
+  w.refuse = (w, path) => (relOf(w, path) === 'bin/lib/card-graph.mjs' ? 'EACCES: permission denied' : undefined)
+  await fire($)
+  expect(w.logs).toEqual(['build: failed', `${PLUGIN} setup: scripts/build_tools.py exited 0; still missing: bin/lib/card-graph.mjs`, 'deps: none'])
+  expect(argvs(w)).toEqual([
+    ['python3', `${w.root}/scripts/build_tools.py`],
+    [NODE, '-p', PROBE],
+  ])
+})
+
+test('when the hook env cannot be made the build still runs, with the host env alone, and deps says DATA is not known', async ($, on) => {
+  const w = world(on)
+  w.hookEnv = { deny: 'cannot make the data dir' }
+  w.rootFiles.delete('bin/lib/trddgrep.mjs')
+  await fire($)
+  expect(w.logs).toEqual([
+    'build: built',
+    'deps: skip',
+    `${PLUGIN} setup: the plugin data dir is not known, so the extra dependencies were not installed`,
+  ])
+  expect(w.runs).toEqual([{ argv: ['python3', `${w.root}/scripts/build_tools.py`], cwd: w.root, env: undefined, timeoutMs: LONG }])
+})
+
+test('a Node ABI change installs with the picked Node first on PATH, stamps, and frees the lock', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  await fire($)
+  expect(w.logs).toEqual(['build: none', 'deps: installed'])
+  const env = { ...HOOK_ENV, CLAUDE_PLUGIN_ROOT: w.root, PATH: `/opt/homebrew/bin:${PATH}` }
+  expect(w.runs).toEqual([
+    quick([NODE, '-p', PROBE]),
+    quick([NODE, '-e', MKDIR, LOCK]),
+    { argv: ['npm', 'ci', '--omit=dev', '--silent'], cwd: DATA, env, timeoutMs: LONG },
+    { argv: ['npm', 'run', 'install', '--silent'], cwd: `${DATA}/node_modules/better-sqlite3`, env, timeoutMs: LONG },
+    quick([NODE, '-e', RMDIR, LOCK]),
+  ])
+  expect(w.writes).toEqual([
+    { path: `${DATA}/package.json`, text: PKG },
+    { path: `${DATA}/package-lock.json`, text: LOCKFILE },
+    { path: ABI, text: '147\n' },
+    { path: SRC, text: `${STAMP}\n` },
+  ])
+  expect(w.dirs.has(LOCK)).toBe(false)
+})
+
+test('a manifest change installs', async ($, on) => {
+  const w = world(on)
+  w.files.set(SRC, '1 1\n')
+  await fire($)
+  expect(w.logs).toEqual(['build: none', 'deps: installed'])
+  expect(argvs(w)).toEqual([
+    [NODE, '-p', PROBE],
+    [NODE, '-e', MKDIR, LOCK],
+    ['npm', 'ci', '--omit=dev', '--silent'],
+    ['npm', 'run', 'install', '--silent'],
+    [NODE, '-e', RMDIR, LOCK],
+  ])
+  expect(w.writes.slice(2)).toEqual([
+    { path: ABI, text: '147\n' },
+    { path: SRC, text: `${STAMP}\n` },
+  ])
+})
+
+test('the stamped Node is picked over the one first on PATH, so the PATH change reinstalls nothing', async ($, on) => {
+  const w = world(on)
+  w.nodes.set(NODE22, '22 127')
+  w.files.set(ABI, '127\n')
+  await fire($)
+  expect(w.logs).toEqual(['build: none', 'deps: none'])
+  expect(argvs(w)).toEqual([
+    [NODE, '-p', PROBE],
+    [NODE22, '-p', PROBE],
+  ])
+  expect(w.writes).toEqual([])
+})
+
+test('a failed npm step stamps nothing and still frees the lock', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  w.answer = (w, argv) => (argv[1] === 'ci' ? { exitCode: 1, stderr: 'npm ERR! network' } : defaultAnswer(w, argv))
+  await fire($)
+  expect(w.logs).toEqual([
+    'build: none',
+    'deps: failed',
+    `${PLUGIN} setup: \`npm ci --omit=dev --silent\` exited 1; better-sqlite3 not installed, and the next session tries again`,
+  ])
+  expect(argvs(w)).toEqual([
+    [NODE, '-p', PROBE],
+    [NODE, '-e', MKDIR, LOCK],
+    ['npm', 'ci', '--omit=dev', '--silent'],
+    [NODE, '-e', RMDIR, LOCK],
+  ])
+  expect(w.writes.map((x) => x.path)).toEqual([`${DATA}/package.json`, `${DATA}/package-lock.json`])
+  expect(w.dirs.has(LOCK)).toBe(false)
+})
+
+test('a lock another session holds is waited for 60 s, then this session gives up and leaves it', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  w.dirs.set(LOCK, NOW - 5_000)
+  await fireWaiting($, w)
+  expect(w.logs).toEqual([
+    'build: none',
+    'deps: busy',
+    `${PLUGIN} setup: another install holds ${LOCK} for over 60 s; the extra dependencies were not installed this session`,
+  ])
+  expect(argvs(w).filter((a) => a[2] === MKDIR).length).toBe(61)
+  expect(argvs(w).some((a) => a[0] === 'npm' || a[2] === RMDIR)).toBe(false)
+  expect(w.dirs.get(LOCK)).toBe(NOW - 5_000)
+})
+
+test('a lock older than 10 minutes is broken and the install goes on', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  w.dirs.set(LOCK, NOW - 11 * 60_000)
+  await fire($)
+  expect(w.logs).toEqual(['build: none', 'deps: installed'])
+  expect(argvs(w)).toEqual([
+    [NODE, '-p', PROBE],
+    [NODE, '-e', MKDIR, LOCK],
+    [NODE, '-e', RMDIR, LOCK],
+    [NODE, '-e', MKDIR, LOCK],
+    ['npm', 'ci', '--omit=dev', '--silent'],
+    ['npm', 'run', 'install', '--silent'],
+    [NODE, '-e', RMDIR, LOCK],
+  ])
+})
+
+test('when the session it waited for finished the install, nothing is installed again', async ($, on) => {
+  const w = world(on)
+  w.files.set(ABI, '127\n')
+  w.dirs.set(LOCK, NOW - 5_000)
+  w.holderDoneAt = 3
+  await fireWaiting($, w)
+  expect(w.logs).toEqual(['build: none', 'deps: none'])
+  expect(argvs(w).filter((a) => a[2] === MKDIR).length).toBe(3)
+  expect(argvs(w).some((a) => a[0] === 'npm')).toBe(false)
+  expect(w.writes).toEqual([])
+  expect(w.dirs.has(LOCK)).toBe(false)
+})
+
+test('with no Node 22-26 nothing is installed', async ($, on) => {
+  const w = world(on)
+  w.nodes.set(NODE, '20 115')
+  w.files.set(ABI, '127\n')
+  await fire($)
+  expect(w.logs).toEqual(['build: none', 'deps: skip', `${PLUGIN} setup: no Node 22-26 was found, so the extra dependencies were not installed`])
+  expect(argvs(w)).toEqual([[NODE, '-p', PROBE]])
+})
+
+test('with no npm beside the Node or on PATH nothing is installed', async ($, on) => {
+  const w = world(on)
+  w.files.delete(NPM)
+  w.files.set(ABI, '127\n')
+  await fire($)
+  expect(w.logs).toEqual([
+    'build: none',
+    'deps: skip',
+    `${PLUGIN} setup: npm was not found, so the extra dependencies were not installed (Node ABI 127 -> 147)`,
+  ])
+  expect(argvs(w)).toEqual([[NODE, '-p', PROBE]])
+})
+
+test('a package.json that lists an undeclared package is refused before any Node is probed', async ($, on) => {
+  const w = world(on)
+  w.rootFiles.set('package.json', '{"name":"fixture","dependencies":{"better-sqlite3":"12.11.1","left-pad":"1.3.0"}}\n')
+  await fire($)
+  expect(w.logs).toEqual([
+    'build: none',
+    'deps: refused',
+    `${PLUGIN} setup: package.json lists left-pad, which the setup config does not declare; nothing was installed`,
+  ])
+  expect(w.runs).toEqual([])
+})
+
+test('a check file the host refuses to look at counts as missing, as [ -f ] in ensure-deps.sh read it, so the install runs', async ($, on) => {
+  const w = world(on)
+  w.refuse = (w, path) => (path === NATIVE ? 'EACCES: permission denied' : undefined)
+  await fire($)
+  expect(w.logs).toEqual([
+    'build: none',
+    'deps: failed',
+    `${PLUGIN} setup: the install exited 0 but node_modules/better-sqlite3/build/Release/better_sqlite3.node is missing; nothing was stamped, and the next session tries again`,
+  ])
+  expect(argvs(w)).toEqual([
+    [NODE, '-p', PROBE],
+    [NODE, '-e', MKDIR, LOCK],
+    ['npm', 'ci', '--omit=dev', '--silent'],
+    ['npm', 'run', 'install', '--silent'],
+    [NODE, '-e', RMDIR, LOCK],
+  ])
+  expect(w.writes.map((x) => x.path)).toEqual([`${DATA}/package.json`, `${DATA}/package-lock.json`])
+})
+
+test('a relative PATH entry is searched from the working directory, as command -v searched it', async ($, on) => {
+  const w = world(on)
+  w.env.PATH = `bin:${PATH}`
+  // The kit puts the plugin root (the stage folder) in front of a relative $.fs path, from whatever folder it is started;
+  // the host puts the working directory of the session (both measured on Claude Code 2.1.332, 2026-11-28). argv reaches
+  // $.process.run as the mod wrote it.
+  w.rootFiles.set('bin/node', '#!node')
+  w.nodes.set('bin/node', '26 147')
+  await fire($)
+  expect(w.logs).toEqual(['build: none', 'deps: none'])
+  expect(argvs(w)).toEqual([['bin/node', '-p', PROBE]])
+})
+
+test('a Node found through a relative PATH entry runs the lock from the session folder and npm by its bare name from DATA, as ensure-deps.sh ran them', async ($, on) => {
+  const w = world(on)
+  w.env.PATH = `bin:${PATH}`
+  w.rootFiles.set('bin/node', '#!node')
+  w.nodes.set('bin/node', '26 147')
+  w.files.delete(ABI)
+  await fire($)
+  expect(w.logs).toEqual(['build: none', 'deps: installed'])
+  // The host resolves a relative argv[0], and a bare one on a relative PATH entry, from the cwd of the call, and from
+  // the session folder when no cwd is given (measured on Claude Code 2.1.332, 2026-11-28). So the lock commands, which
+  // pass no cwd, run bin/node from the project, and npm, run bare with cwd DATA and PATH bin:bin:..., is looked up from
+  // DATA, as `PATH="$(dirname "$NODE"):$PATH"; cd "$DATA" && npm ci` looked it up.
+  const env = { ...HOOK_ENV, CLAUDE_PLUGIN_ROOT: w.root, PATH: `bin:bin:${PATH}` }
+  expect(w.runs).toEqual([
+    quick(['bin/node', '-p', PROBE]),
+    quick(['bin/node', '-e', MKDIR, LOCK]),
+    { argv: ['npm', 'ci', '--omit=dev', '--silent'], cwd: DATA, env, timeoutMs: LONG },
+    { argv: ['npm', 'run', 'install', '--silent'], cwd: `${DATA}/node_modules/better-sqlite3`, env, timeoutMs: LONG },
+    quick(['bin/node', '-e', RMDIR, LOCK]),
+  ])
+})
+
+test('THREEP_NODE_CANDIDATES replaces the fixed Node candidates, as find-node.sh reads it', async ($, on) => {
+  const w = world(on)
+  w.env.THREEP_NODE_CANDIDATES = '/x/node'
+  w.nodes.set('/x/node', '22 127')
+  w.nodes.set(NODE22, '22 127')
+  w.files.set(ABI, '127\n')
+  await fire($)
+  expect(w.logs).toEqual(['build: none', 'deps: none'])
+  expect(argvs(w)).toEqual([
+    [NODE, '-p', PROBE],
+    ['/x/node', '-p', PROBE],
+  ])
+})
+test('a setup config that is not valid stops both functions', async ($, on) => {
+  const w = world(on)
+  w.rootFiles.set('setup.config.json', JSON.stringify({ ...CONFIG, schema: 2 }))
+  await fire($)
+  expect(w.logs).toEqual([`plugin-setup: ${w.root}/setup.config.json is not a valid setup config: the config schema must be 1, so nothing was built or installed`])
+  expect(w.runs).toEqual([])
+})
+
+const WIN_NODE = 'C:\\Program Files\\nodejs\\node.exe'
+const WIN_NPM_CLI = 'C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js'
+const WIN_DATA = 'C:\\Users\\u\\.claude\\plugins\\data\\3-pillars-tasks-management-inline'
+const WIN_PATH = 'C:\\Program Files\\nodejs;C:\\Windows\\system32'
+
+/** A Windows machine with Node 22 from the Node installer and nothing installed yet. */
+function winWorld(on: any): World {
+  const w = world(on)
+  w.os = 'win32'
+  w.machine = { sysname: 'Windows_NT', machine: 'AMD64' }
+  w.env = { PATH: WIN_PATH, USERPROFILE: 'C:\\Users\\u', ProgramFiles: 'C:\\Program Files' }
+  w.hookEnv = { ...HOOK_ENV, CLAUDE_PLUGIN_DATA: WIN_DATA }
+  w.nodes = new Map([[WIN_NODE, '22 127']])
+  w.files = new Map([[WIN_NPM_CLI, 'npm']])
+  w.native = `${WIN_DATA}\\node_modules\\better-sqlite3\\build\\Release\\better_sqlite3.node`
+  w.abi = `${WIN_DATA}\\.node-abi`
+  w.rootFiles.delete('bin/lib/trddgrep.mjs')
+  return w
+}
+
+test('on win32 python runs only after py -3 could not start, and npm runs as node.exe npm-cli.js, never a .cmd', async ($, on) => {
+  const w = winWorld(on)
+  w.answer = (w, argv) => (argv[0] === 'py' ? { deny: '$.process.run(py) failed to start: ENOENT: Executable not found in $PATH: "py"' } : defaultAnswer(w, argv))
+  await fire($)
+  const script = `${w.root}\\scripts\\build_tools.py`
+  const lock = `${WIN_DATA}\\.install.lock`
+  const env = { ...HOOK_ENV, CLAUDE_PLUGIN_DATA: WIN_DATA, CLAUDE_PLUGIN_ROOT: w.root, PATH: `C:\\Program Files\\nodejs;${WIN_PATH}` }
+  expect(w.logs).toEqual(['build: built', 'deps: installed'])
+  expect(argvs(w)).toEqual([
+    ['py', '-3', script],
+    ['python', script],
+    [WIN_NODE, '-p', PROBE],
+    [WIN_NODE, '-e', MKDIR, lock],
+    [WIN_NODE, WIN_NPM_CLI, 'ci', '--omit=dev', '--silent'],
+    [WIN_NODE, WIN_NPM_CLI, 'run', 'install', '--silent'],
+    [WIN_NODE, '-e', RMDIR, lock],
+  ])
+  expect(w.runs[4]).toEqual({ argv: [WIN_NODE, WIN_NPM_CLI, 'ci', '--omit=dev', '--silent'], cwd: WIN_DATA, env, timeoutMs: LONG })
+  expect(w.runs[5]?.cwd).toBe(`${WIN_DATA}\\node_modules\\better-sqlite3`)
+  expect(w.runs.some((r) => r.argv.some((a) => a.toLowerCase().endsWith('.cmd')))).toBe(false)
+  expect(w.writes.map((x) => x.path)).toEqual([`${WIN_DATA}\\package.json`, `${WIN_DATA}\\package-lock.json`, `${WIN_DATA}\\.node-abi`, `${WIN_DATA}\\.src-version`])
+})
+
+test('on win32 a build that timed out is not started again as python', async ($, on) => {
+  const w = winWorld(on)
+  w.answer = (w, argv) => (argv[0] === 'py' ? { deny: '$.process.run(py) aborted: still running after 600000ms' } : defaultAnswer(w, argv))
+  await fire($)
+  expect(w.logs.slice(0, 2)).toEqual([
+    'build: failed',
+    `${PLUGIN} setup: scripts/build_tools.py could not be run (py: ${PLUGIN}: $.process.run: $.process.run(py) aborted: still running after 600000ms); still missing: bin/lib/trddgrep.mjs`,
+  ])
+  expect(argvs(w).some((a) => a[0] === 'python')).toBe(false)
+})

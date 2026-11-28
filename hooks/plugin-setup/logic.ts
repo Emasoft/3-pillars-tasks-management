@@ -529,6 +529,163 @@ export function installOutcome(
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// The machine (increment 5b): the pure parts of finding a Node and npm, and of the commands the wiring (register.ts)
+// runs. The texts $.process.run rejects with were measured on Claude Code 2.1.332 (a probe session, 2026-11-28): a
+// command that cannot start "$.process.run(<argv0>) failed to start: ENOENT: ..."; one past its timeout "...
+// aborted: still running after <n>ms".
+
+/** The name of the config at the plugin root. */
+export const CONFIG_FILE = 'setup.config.json'
+
+/**
+ * A rejection of $.process.run that means the command never started, so the next command of a list may be tried. WHY
+ * not any rejection: a command past its timeout also rejects, and a build that timed out must not be started again
+ * under another name.
+ */
+export const isNoStart = (message: string): boolean => / failed to start: /.test(message)
+
+/** The probe of scripts/find-node.sh without its module load, "<major> <ABI>" from one start (PROBE of bin/trddgrep.mjs). */
+export const NODE_PROBE = 'const v = process.versions; v.node.split(".")[0] + " " + v.modules'
+
+/** The fixed POSIX candidates of scripts/find-node.sh, bin/trddgrep.mjs and scripts/build_tools.py, where Homebrew and the Node installer put a Node. */
+export const POSIX_NODE_CANDIDATES: readonly string[] = ['/opt/homebrew/opt/node@22/bin/node', '/opt/homebrew/bin/node', '/usr/local/bin/node']
+
+/** A probed Node from the probe's output; null when the output is not "<major> <ABI>". */
+export function parseProbe(path: string, stdout: string): ProbedNode | null {
+  const m = /^(\d+) (\S+)/.exec(stdout.trim())
+  return m === null ? null : { path, major: Number(m[1]), abi: String(m[2]) }
+}
+
+export const nodeExe = (os: string): string => (os === 'win32' ? 'node.exe' : 'node')
+
+/**
+ * The folders of a PATH value, in order, as command -v walks them in ensure-deps.sh and find-node.sh: an empty entry
+ * stands for the working directory, and a relative entry is looked up from it (the session's, as the hook's was).
+ * On win32, where no command -v ran, empty entries are left out, as bin/trddgrep.mjs nodeCandidates leaves them out.
+ */
+export function pathDirs(os: string, path: string): string[] {
+  if (path === '') return []
+  if (os === 'win32') return path.split(';').filter((dir) => dir !== '')
+  return path.split(':').map((dir) => (dir === '' ? '.' : dir))
+}
+
+/** PATH with first in front, as ensure-deps.sh put the picked Node's folder first so npm builds for that Node. */
+export const pathWith = (os: string, first: string, path: string): string => (path === '' ? first : `${first}${os === 'win32' ? ';' : ':'}${path}`)
+
+/** The folder nvm keeps its Nodes in: NVM_DIR (else ~/.nvm) then versions/node; on win32 NVM_HOME (nvm-windows). null when unknown. */
+export function nvmRoot(os: string, env: { nvmDir: string | undefined; nvmHome: string | undefined; home: string | null }): string | null {
+  if (os === 'win32') return env.nvmHome ? env.nvmHome : null
+  const base = env.nvmDir ? env.nvmDir : env.home === null ? null : `${env.home}/.nvm`
+  return base === null ? null : joinPath(os, base, 'versions/node')
+}
+
+const versionKey = (name: string): number[] => (name.match(/\d+/g) ?? ['0']).map(Number)
+
+/** nvm's version folders (v<x>.<y>.<z>) newest first, by number as bin/trddgrep.mjs sorts them; names not starting with v are left out. */
+export function nvmNewestFirst(names: readonly string[]): string[] {
+  return names
+    .filter((n) => n.startsWith('v'))
+    .sort((a, b) => {
+      const x = versionKey(a)
+      const y = versionKey(b)
+      for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0)
+      return 0
+    })
+}
+
+/**
+ * Where to look for a Node, in the order of scripts/find-node.sh and bin/trddgrep.mjs nodeCandidates, each path once:
+ * the first node on PATH; then the fixed candidates, which THREEP_NODE_CANDIDATES replaces when it is set, even empty
+ * (candidates: its value, split as PATH is, empty entries left out; undefined when unset), as find-node.sh reads it;
+ * then nvm newest first. On win32 the fixed candidate is the Node installer's folder under ProgramFiles. fnm comes after
+ * these and is asked by major (fnmArgs), which takes a process. Not ported: the preference of find-node.sh for a
+ * module built in <root>/node_modules, which bin/trddgrep.mjs does not port either.
+ */
+export function nodeCandidates(input: {
+  os: string
+  pathNode: string | null
+  programFiles: string | undefined
+  candidates: string | undefined
+  nvm: string | null
+  nvmVersions: readonly string[]
+}): string[] {
+  const win = input.os === 'win32'
+  const fixed =
+    input.candidates !== undefined
+      ? input.candidates.split(win ? ';' : ':').filter((c) => c !== '')
+      : win
+        ? [joinPath('win32', input.programFiles ? input.programFiles : 'C:\\Program Files', 'nodejs/node.exe')]
+        : POSIX_NODE_CANDIDATES
+  const nvm = input.nvm
+  const fromNvm = nvm === null ? [] : nvmNewestFirst(input.nvmVersions).map((v) => joinPath(input.os, nvm, win ? `${v}/node.exe` : `${v}/bin/node`))
+  return [...new Set([...(input.pathNode === null ? [] : [input.pathNode]), ...fixed, ...fromNvm])]
+}
+
+/** The arguments that ask fnm where its Node of a major is, as bin/trddgrep.mjs asks it. */
+export const fnmArgs = (major: number): string[] => ['exec', `--using=${major}`, 'node', '-p', 'process.execPath']
+
+/**
+ * npm-cli.js beside a Node on win32, <node folder>\node_modules\npm\bin\npm-cli.js, where the Node installer,
+ * nvm-windows and fnm put it. WHY: npm is npm.cmd there, and $.process.run takes an argv and uses no shell, while Windows
+ * starts a .cmd only through cmd.exe; so npm runs there as [node.exe, npm-cli.js, ...].
+ */
+export const npmCliBeside = (node: string): string => joinPath('win32', dirOf('win32', node), 'node_modules/npm/bin/npm-cli.js')
+
+/** A step's argv as it runs: a leading npm becomes the npm command found for the picked Node, node becomes that Node, any other word stays. */
+export function stepArgv(argv: readonly string[], node: string, npm: readonly string[]): string[] {
+  const [head, ...rest] = argv
+  if (head === 'npm') return [...npm, ...rest]
+  if (head === 'node') return [node, ...rest]
+  return [...argv]
+}
+
+/** The names under "dependencies" of a package.json text; [] when it has none; null when it is not a JSON object or the key is not one. */
+export function manifestDepNames(text: string): string[] | null {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (!isRecord(value)) return null
+  if (value.dependencies === undefined) return []
+  return isRecord(value.dependencies) ? Object.keys(value.dependencies) : null
+}
+
+/**
+ * The install lock's two commands, each run as [node, "-e", script, lock dir] with the picked Node (process.argv[1] is
+ * the lock dir). WHY through Node: $.fs has no mkdir and no rmdir, and the lock must stay the atomic mkdir of the folder
+ * ensure-deps.sh made, so that the script and this mod, run by two sessions at once, still keep out of each other.
+ * Exit 0 when done; MKDIR_LOCK exits LOCK_HELD when the folder is already there; any other failure exits 1 with the
+ * error message alone on stderr.
+ */
+export const LOCK_HELD = 3
+export const MKDIR_LOCK = `try { require("fs").mkdirSync(process.argv[1]) } catch (e) { if (e.code === "EEXIST") process.exit(${LOCK_HELD}); process.stderr.write(String(e.message)); process.exit(1) }`
+export const RMDIR_LOCK = 'try { require("fs").rmdirSync(process.argv[1]) } catch (e) { process.stderr.write(String(e.message)); process.exit(1) }'
+
+// The lines of the wiring. A config that cannot be used names no plugin, since the name is in the config.
+export const configLine = (file: string, why: string): string => `${MOD}: ${file} ${why}, so nothing was built or installed`
+export const machineLine = (why: string): string => `${MOD}: the machine could not be read (${why}), so nothing was built or installed`
+
+/** The line when the build never finished: each command tried and its rejection (it could not start, or was still running at its timeout), and what is still missing. */
+export function buildStartLine(config: SetupConfig, tried: readonly { argv0: string; why: string }[], missingAfter: readonly string[]): string {
+  const still = missingAfter.length ? `; still missing: ${missingAfter.join(', ')}` : ''
+  return `${config.plugin} setup: ${config.build.script} could not be run (${tried.map((t) => `${t.argv0}: ${t.why}`).join('; ')})${still}`
+}
+
+export const manifestLine = (config: SetupConfig, file: string, why: string): string => `${config.plugin} setup: ${file} could not be read (${why}), so nothing was installed`
+export const lockFailLine = (config: SetupConfig, lockDir: string, why: string): string =>
+  `${config.plugin} setup: the install lock ${lockDir} could not be taken (${why}); the extra dependencies were not installed this session`
+export const copyLine = (config: SetupConfig, from: string, to: string, why: string): string =>
+  `${config.plugin} setup: ${from} could not be copied to ${to} (${why}); nothing was installed, and the next session tries again`
+export const stampLine = (config: SetupConfig, file: string, why: string): string =>
+  `${config.plugin} setup: the install finished but ${file} could not be written (${why}); the next session installs again`
+export function unlockLine(config: SetupConfig, lockDir: string, why: string): string {
+  const minutes = config.deps === null ? 0 : config.deps.lock.staleMs / 60000
+  return `${config.plugin} setup: the install lock ${lockDir} could not be removed (${why}); a session ${minutes} minutes after it was taken breaks it`
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Versions
 
 /** [major, minor, patch, prerelease identifiers or null]. */

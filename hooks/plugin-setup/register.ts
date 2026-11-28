@@ -1,0 +1,441 @@
+// plugin-setup wiring, increment 5b (TRDD-P0F9IGRW Plan v2 item 3): the I/O of the build and deps functions. It looks at
+// the machine and the files, runs the commands and writes the stamps; every decision and every text is in logic.ts.
+// Nothing calls it yet. hooks/index.ts calls it from increment 5d, which also gives each function its switch (PRRD
+// G58.1) and the debug log (PRRD G59.1) and decides where the lines go. Until then its only caller is the hooks module of
+// the tests' stage, hooks/plugin-setup/stage/harness.ts.
+//
+// It takes over from scripts/ensure-deps.sh (deps) and adds the build. Every call goes through $: $.session.machine for
+// the platform, $.process.hookEnv for DATA and for the env the build and the install run with, $.env.get for PATH and the
+// Node folders, $.fs for files, and $.process.run with an argv, never through a shell. WHY no shell: the mod is a hooks
+// module so that it also runs on Windows without Git Bash, where the .sh hooks cannot; npm runs there as node.exe
+// npm-cli.js, since Windows starts npm.cmd only through cmd.exe.
+// cspell:ignore sysname
+import type { EngineInterface, ProcessRunResult } from 'claude-code'
+
+import {
+  CONFIG_FILE,
+  LOCK_HELD,
+  LOCK_POLL_MS,
+  MKDIR_LOCK,
+  NODE_PROBE,
+  RMDIR_LOCK,
+  buildDecision,
+  buildFailure,
+  buildStartLine,
+  bundlesFor,
+  chooseNode,
+  configLine,
+  copyLine,
+  depsDecision,
+  dirOf,
+  fnmArgs,
+  installOutcome,
+  isNoStart,
+  joinPath,
+  lockFailLine,
+  lockGiveUpLine,
+  lockStep,
+  machineLine,
+  manifestDepNames,
+  manifestLine,
+  manifestStamp,
+  nodeCandidates,
+  nodeExe,
+  npmCliBeside,
+  nvmRoot,
+  parseConfig,
+  parseProbe,
+  pathDirs,
+  pathWith,
+  platformOf,
+  stampLine,
+  stampValue,
+  stepArgv,
+  unlockLine,
+  type DepsConfig,
+  type DepsDecision,
+  type Platform,
+  type ProbedNode,
+  type SetupConfig,
+} from './logic'
+
+/** What a session start knows before build and deps run (loadSetup). */
+export type SetupContext = {
+  root: string
+  /** darwin, linux or win32; another system keeps POSIX paths and has no platform. */
+  os: string
+  platform: Platform | null
+  config: SetupConfig
+  /** The hook env, which the build and the install steps run with; null when $.process.hookEnv rejected. */
+  env: Record<string, string> | null
+  /** DATA, the CLAUDE_PLUGIN_DATA of the hook env; null when it is not known. */
+  data: string | null
+}
+
+/** What one function did. */
+export type SetupReport = {
+  fn: 'build' | 'deps'
+  /** build: off, unsupported, none, built or failed. deps: off, none, skip, refused, installed, failed or busy. */
+  outcome: string
+  /** For the person: what failed or was left undone; empty when all went well or nothing was due. */
+  lines: string[]
+  /** For the debug log: why nothing was due, what was done, and the stderr of a command that failed (5d masks it there). */
+  detail: string[]
+}
+
+// $.process.run waits 30 s by default and ten minutes at most. A probe gets what bin/trddgrep.mjs gives it; the build
+// and an npm step get the most, since npm ci and the esbuild download of build_tools.py take minutes on a slow network.
+const PROBE_TIMEOUT_MS = 15_000
+const LOCK_TIMEOUT_MS = 15_000
+const LONG_TIMEOUT_MS = 600_000
+
+const why = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+const reporter =
+  (fn: SetupReport['fn']) =>
+  (outcome: string, lines: string[] = [], detail: string[] = []): SetupReport => ({ fn, outcome, lines, detail })
+
+type Look = { kind: 'file' | 'dir' | 'other'; size: number; mtimeMs: number } | { kind: 'missing' }
+
+/** What a path leads to; missing when it cannot be looked at, for any reason, as a [ -f ] test in ensure-deps.sh reads it. */
+async function look($: EngineInterface, path: string): Promise<Look> {
+  try {
+    const s = await $.fs.stat(path)
+    return { kind: s.kind, size: s.size, mtimeMs: s.mtimeMs }
+  } catch {
+    return { kind: 'missing' }
+  }
+}
+
+/** A bundle counts when it is a regular file of at least one byte, as logic.ts buildDecision states. */
+const isBundle = (l: Look): boolean => l.kind === 'file' && l.size > 0
+
+/** A file's text; null when it cannot be read. A stamp read so counts as no stamp; a manifest so is refused by depsDecision. */
+async function textOrNull($: EngineInterface, path: string): Promise<string | null> {
+  try {
+    return await $.fs.read(path)
+  } catch {
+    return null
+  }
+}
+
+async function bytesOf($: EngineInterface, path: string): Promise<Uint8Array> {
+  const { base64 } = await $.fs.read(path, { as: 'bytes' })
+  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+}
+
+/** The path of the first folder of dirs that holds a file of this name; null when none does. */
+async function firstFile($: EngineInterface, os: string, dirs: readonly string[], name: string): Promise<string | null> {
+  for (const dir of dirs) {
+    const path = joinPath(os, dir, name)
+    if ((await look($, path)).kind === 'file') return path
+  }
+  return null
+}
+
+/** The names of the folders (and links) in a folder; none when it cannot be listed, as find-node.sh skips an nvm it cannot list. */
+async function folderNames($: EngineInterface, dir: string): Promise<string[]> {
+  try {
+    return (await $.fs.list(dir)).filter((e) => e.kind === 'dir' || e.isLink).map((e) => e.name)
+  } catch {
+    return []
+  }
+}
+
+/** The home folder: HOME, or USERPROFILE where HOME is unset (as mod-manager/files.ts reads it); null when neither is set. */
+async function homeOrNull($: EngineInterface): Promise<string | null> {
+  const home = await $.env.get('HOME')
+  if (home) return home
+  const profile = await $.env.get('USERPROFILE')
+  return profile ? profile : null
+}
+
+/**
+ * The platform, the config at the plugin root, the hook env and DATA. ok false, with the line, when the machine or the
+ * config cannot be read: then neither function runs. A hook env that cannot be made stops nothing here: deps then says
+ * that DATA is not known, and build that it did not run.
+ */
+export async function loadSetup($: EngineInterface): Promise<{ ok: true; ctx: SetupContext } | { ok: false; line: string }> {
+  const root = $.plugin.root
+  let platform: Platform | null
+  try {
+    const machine = await $.session.machine()
+    platform = platformOf(machine.sysname, machine.machine)
+  } catch (error) {
+    return { ok: false, line: machineLine(why(error)) }
+  }
+  const os = platform === null ? '' : platform.os
+  const file = joinPath(os, root, CONFIG_FILE)
+  let text: string
+  try {
+    text = await $.fs.read(file)
+  } catch (error) {
+    return { ok: false, line: configLine(file, `could not be read (${why(error)})`) }
+  }
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch (error) {
+    return { ok: false, line: configLine(file, `is not JSON (${why(error)})`) }
+  }
+  const parsed = parseConfig(value)
+  if (!parsed.ok) return { ok: false, line: configLine(file, `is not a valid setup config: ${parsed.errors.join('; ')}`) }
+  let env: Record<string, string> | null = null
+  try {
+    env = await $.process.hookEnv()
+  } catch {
+    // It rejects when it cannot make DATA: deps then says the data dir is not known, and build runs with the host env.
+  }
+  const data = env !== null && env.CLAUDE_PLUGIN_DATA ? env.CLAUDE_PLUGIN_DATA : null
+  return { ok: true, ctx: { root, os, platform, config: parsed.config, env, data } }
+}
+
+/**
+ * build: runs the build script only when a bundle declared for this platform is missing, with the hook env, then looks
+ * at the bundles again. While every bundle is there it starts nothing: no Python, no npm, no esbuild.
+ */
+export async function runBuild($: EngineInterface, ctx: SetupContext, enabled: boolean): Promise<SetupReport> {
+  const report = reporter('build')
+  // WHY before any look: a function that is switched off makes no call at all.
+  if (!enabled) return report('off')
+  const { config, os, platform, root } = ctx
+  const bundles = platform === null ? [] : (bundlesFor(config, platform) ?? [])
+  const present = new Set<string>()
+  for (const rel of bundles) {
+    const l = await look($, joinPath(os, root, rel))
+    if (isBundle(l)) present.add(rel)
+  }
+  const decision = buildDecision({ config, enabled, platform, root, present })
+  if (decision.kind === 'off') return report('off')
+  if (decision.kind === 'unsupported') return report('unsupported', [decision.line])
+  if (decision.kind === 'none') return report('none', [], [`every bundle is present: ${decision.bundles.join(', ')}`])
+  // With no hook env (hookEnv rejected) the build still runs, with the host env alone, as build_tools.py runs when it is
+  // started by hand.
+  const tried: { argv0: string; why: string }[] = []
+  let ran: ProcessRunResult | null = null
+  for (const argv of decision.commands) {
+    try {
+      ran = await $.process.run(argv, ctx.env === null ? { cwd: root, timeoutMs: LONG_TIMEOUT_MS } : { cwd: root, env: ctx.env, timeoutMs: LONG_TIMEOUT_MS })
+      break
+    } catch (error) {
+      tried.push({ argv0: argv[0] ?? '', why: why(error) })
+      // Only a command that never started gives way to the next one: a build past its timeout is not started again.
+      if (!isNoStart(why(error))) break
+    }
+  }
+  const missingAfter: string[] = []
+  for (const rel of bundles) if (!isBundle(await look($, joinPath(os, root, rel)))) missingAfter.push(rel)
+  if (ran === null) return report('failed', [buildStartLine(config, tried, missingAfter)])
+  const line = buildFailure(config, ran.exitCode, missingAfter)
+  if (line !== null) return report('failed', [line], ran.stderr === '' ? [] : [ran.stderr])
+  return report('built', [], [`built: ${decision.missing.join(', ')}`])
+}
+
+/** A probed Node, or null when the path is no file, cannot start, or does not answer the probe (find-node.sh skips it so). */
+async function probe($: EngineInterface, path: string): Promise<ProbedNode | null> {
+  if ((await look($, path)).kind !== 'file') return null
+  try {
+    const r = await $.process.run([path, '-p', NODE_PROBE], { timeoutMs: PROBE_TIMEOUT_MS })
+    return r.exitCode === 0 ? parseProbe(path, r.stdout) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The Node the extra dependencies are built for, as find-node.sh pick_node_native with the stamp: the candidates in
+ * order (nodeCandidates), each probed once, stopping at the first in range whose ABI is the stamped one, or at the first
+ * in range when there is no stamp; fnm last, by major from the top of the range. chooseNode decides over what was probed.
+ */
+async function findNode($: EngineInterface, os: string, dirs: readonly string[], want: string | null, range: DepsConfig['node']): Promise<ProbedNode | null> {
+  const probed: ProbedNode[] = []
+  const found = (): boolean => {
+    const n = chooseNode(probed, want, range)
+    return n !== null && (!want || n.abi === want)
+  }
+  const nvm = nvmRoot(os, { nvmDir: await $.env.get('NVM_DIR'), nvmHome: await $.env.get('NVM_HOME'), home: await homeOrNull($) })
+  const candidates = nodeCandidates({
+    os,
+    pathNode: await firstFile($, os, dirs, nodeExe(os)),
+    programFiles: await $.env.get('ProgramFiles'),
+    // WHY the literal name: the host answers $.env.get only for a name the module spells out. find-node.sh reads this
+    // variable too (set, even empty, it replaces the fixed candidates), so the mod and the launchers look in one place.
+    candidates: await $.env.get('THREEP_NODE_CANDIDATES'),
+    nvm,
+    nvmVersions: nvm === null ? [] : await folderNames($, nvm),
+  })
+  for (const path of candidates) {
+    const p = await probe($, path)
+    if (p !== null) probed.push(p)
+    if (found()) return chooseNode(probed, want, range)
+  }
+  const fnm = await firstFile($, os, dirs, os === 'win32' ? 'fnm.exe' : 'fnm')
+  for (let major = range.max; fnm !== null && major >= range.min; major--) {
+    let at = ''
+    try {
+      const r = await $.process.run([fnm, ...fnmArgs(major)], { timeoutMs: PROBE_TIMEOUT_MS })
+      if (r.exitCode === 0) at = r.stdout.trim()
+    } catch {
+      // fnm could not answer for this major: no Node of it, as find-node.sh reads the same failure.
+    }
+    if (at === '' || candidates.includes(at) || probed.some((p) => p.path === at)) continue
+    const p = await probe($, at)
+    if (p !== null) probed.push(p)
+    if (found()) break
+  }
+  return chooseNode(probed, want, range)
+}
+
+/**
+ * npm for the picked Node. win32: [node.exe, npm-cli.js beside it] (npmCliBeside says why). POSIX: ["npm"], once an npm
+ * is found on PATH with the Node's own folder first, as `command -v npm` checked it in ensure-deps.sh after it put that
+ * folder first. null when none is there. WHY the bare name and not the path found: ensure-deps.sh ran a bare `npm` after
+ * `cd "$DATA"`, and the host looks a bare argv[0] up on the PATH of the call from the cwd of the call, relative entries
+ * too, as the shell does (measured on Claude Code 2.1.332, 2026-11-28); a path found through a relative entry, run with
+ * cwd DATA, does not start. With absolute entries both name the same file. Its #!/usr/bin/env node line then starts the
+ * Node first on that PATH, the picked one.
+ */
+async function findNpm($: EngineInterface, os: string, node: ProbedNode, dirs: readonly string[]): Promise<string[] | null> {
+  if (os === 'win32') {
+    const cli = npmCliBeside(node.path)
+    return (await look($, cli)).kind === 'file' ? [node.path, cli] : null
+  }
+  return (await firstFile($, os, [dirOf(os, node.path), ...dirs], 'npm')) === null ? null : ['npm']
+}
+
+/** One lock command with the picked Node: done, held (only the mkdir answers it), or the reason it failed. */
+async function lockRun($: EngineInterface, node: string, script: string, dir: string): Promise<'done' | 'held' | { why: string }> {
+  try {
+    const r = await $.process.run([node, '-e', script, dir], { timeoutMs: LOCK_TIMEOUT_MS })
+    if (r.exitCode === 0) return 'done'
+    if (r.exitCode === LOCK_HELD && script === MKDIR_LOCK) return 'held'
+    return { why: r.stderr === '' ? `exit ${r.exitCode}` : r.stderr }
+  } catch (error) {
+    return { why: why(error) }
+  }
+}
+
+const reason = (r: 'done' | 'held' | { why: string }): string => (typeof r === 'object' ? r.why : r)
+
+/**
+ * deps: installs the declared extra dependencies into DATA as scripts/ensure-deps.sh did, and only when a check file is
+ * missing, the Node ABI changed or the manifests changed. It picks a Node (the stamped ABI first), takes the mkdir lock,
+ * looks again (the holder it waited for may have done the job), copies the manifests, runs the steps with that Node's
+ * folder first on PATH, and writes the two stamps only when every step exited 0 and every check file is there.
+ */
+export async function runDeps($: EngineInterface, ctx: SetupContext, enabled: boolean): Promise<SetupReport> {
+  const report = reporter('deps')
+  if (!enabled) return report('off')
+  const { config, os, root, data } = ctx
+  const deps = config.deps
+  // Every decision but an install ends the function here; an install reaching one of these calls is a bug, so it throws.
+  const settled = (d: DepsDecision): SetupReport => {
+    if (d.kind === 'install') throw new Error('plugin-setup: an install was decided where none can be')
+    return d.kind === 'off' ? report('off') : d.kind === 'none' ? report('none', [], [d.why]) : report(d.kind, [d.line])
+  }
+  const bare = { config, enabled, os, root, data, manifestDeps: [] as readonly string[], node: null, npm: false, stamps: { abi: null, lock: null }, lockStamp: '', present: new Set<string>() }
+  if (deps === null || data === null) return settled(depsDecision(bare))
+  const manifests = deps.manifests.map((m) => joinPath(os, root, m))
+  const firstText = await textOrNull($, manifests[0] ?? '')
+  const manifestDeps = firstText === null ? null : manifestDepNames(firstText)
+  // WHY before any Node is probed: depsDecision refuses a manifest before it looks at the Node, so no process runs for it.
+  const early = depsDecision({ ...bare, manifestDeps })
+  if (early.kind === 'refused') return settled(early)
+  const bytes: Uint8Array[] = []
+  for (const m of manifests) {
+    try {
+      bytes.push(await bytesOf($, m))
+    } catch (error) {
+      return report('refused', [manifestLine(config, m, why(error))])
+    }
+  }
+  const abiFile = joinPath(os, data, deps.abiStamp)
+  const lockFile = joinPath(os, data, deps.lockStamp)
+  const readStamps = async (): Promise<{ abi: string | null; lock: string | null }> => ({ abi: await textOrNull($, abiFile), lock: await textOrNull($, lockFile) })
+  const readChecks = async (): Promise<Set<string>> => {
+    const present = new Set<string>()
+    for (const p of deps.packages) if ((await look($, joinPath(os, data, p.check))).kind === 'file') present.add(p.check)
+    return present
+  }
+  const stamps = await readStamps()
+  const hostPath = (await $.env.get('PATH')) ?? ''
+  const dirs = pathDirs(os, hostPath)
+  const node = await findNode($, os, dirs, stampValue(stamps.abi), deps.node)
+  const npm = node === null ? null : await findNpm($, os, node, dirs)
+  const present = await readChecks()
+  const inputs = { ...bare, manifestDeps, node, npm: npm !== null, stamps, lockStamp: manifestStamp(bytes), present }
+  const decision = depsDecision(inputs)
+  if (decision.kind !== 'install') return settled(decision)
+  // depsDecision installs only with npm found: this cannot fail, and is written out so no install runs a wrong argv.
+  if (npm === null) throw new Error('plugin-setup: depsDecision decided an install with no npm')
+  const picked = decision.node.path
+  const lockDir = decision.lockDir
+
+  let waited = 0
+  for (;;) {
+    const made = await lockRun($, picked, MKDIR_LOCK, lockDir)
+    if (typeof made === 'object') return report('failed', [lockFailLine(config, lockDir, made.why)])
+    let ageMs: number | null = null
+    if (made === 'held') {
+      const l = await look($, lockDir)
+      ageMs = l.kind === 'missing' ? null : (await $.clock.now()) - l.mtimeMs
+    }
+    const step = lockStep(deps.lock, { taken: made === 'done', ageMs, waitedMs: waited })
+    if (step === 'held') break
+    if (step === 'give-up') return report('busy', [lockGiveUpLine(config, lockDir)])
+    if (step === 'break') {
+      const broken = await lockRun($, picked, RMDIR_LOCK, lockDir)
+      // Gone already is fine (another session broke it first); still there, the lock cannot be broken and the loop ends.
+      if (broken !== 'done' && (await look($, lockDir)).kind !== 'missing') return report('failed', [lockFailLine(config, lockDir, reason(broken))])
+      continue
+    }
+    await $.clock.sleep(LOCK_POLL_MS)
+    waited += LOCK_POLL_MS
+  }
+
+  let done: SetupReport
+  let freed: 'done' | 'held' | { why: string }
+  try {
+    done = await (async (): Promise<SetupReport> => {
+      const recheck = depsDecision({ ...inputs, stamps: await readStamps(), present: await readChecks() })
+      if (recheck.kind !== 'install') return report('none', [], [`another session installed them while this one waited: ${recheck.kind === 'none' ? recheck.why : recheck.kind}`])
+      for (const c of decision.copy) {
+        try {
+          await $.fs.write(c.to, await $.fs.read(c.from))
+        } catch (error) {
+          return report('failed', [copyLine(config, c.from, c.to, why(error))])
+        }
+      }
+      const env = { ...(ctx.env ?? {}), PATH: pathWith(os, decision.pathFirst, hostPath) }
+      let failed: { step: number; exit: number | null } | null = null
+      let stderr = ''
+      for (const [i, s] of decision.steps.entries()) {
+        try {
+          const r = await $.process.run(stepArgv(s.argv, picked, npm), { cwd: s.cwd, env, timeoutMs: LONG_TIMEOUT_MS })
+          if (r.exitCode !== 0) {
+            failed = { step: i, exit: r.exitCode }
+            stderr = r.stderr
+            break
+          }
+        } catch (error) {
+          failed = { step: i, exit: null }
+          stderr = why(error)
+          break
+        }
+      }
+      const outcome = installOutcome(config, decision, failed, await readChecks())
+      if (!outcome.ok) return report('failed', [outcome.line], stderr === '' ? [] : [stderr])
+      for (const s of outcome.stamps) {
+        try {
+          await $.fs.write(s.file, s.text)
+        } catch (error) {
+          return report('failed', [stampLine(config, s.file, why(error))])
+        }
+      }
+      return report('installed', [], [`installed with ${picked} (Node ABI ${decision.node.abi}): ${decision.reasons.join('; ')}`])
+    })()
+  } finally {
+    // WHY in finally: a lock left behind keeps every later session out until it is stale (deps.lock.staleMs).
+    freed = await lockRun($, picked, RMDIR_LOCK, lockDir)
+  }
+  return freed === 'done' ? done : { ...done, lines: [...done.lines, unlockLine(config, lockDir, reason(freed))] }
+}

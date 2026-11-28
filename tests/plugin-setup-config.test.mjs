@@ -135,3 +135,39 @@ test("the shims are for the executables of bin/, the three launchers, and pass t
   assert.ok(read("bin/trddgrep").includes(`for cand in "\${${CONFIG.shims.dataDirEnv}:-}" "$inherited"; do`), "bin/trddgrep reads the variable")
   assert.ok(read("bin/trddgrep.mjs").includes(`for (const cand of [env.${CONFIG.shims.dataDirEnv} || "", inherited]) {`), "bin/trddgrep.mjs reads the variable")
 })
+
+test("the Node probe, the fixed candidates, the fnm question and the Node range are the ones of bin/trddgrep.mjs and scripts/find-node.sh", () => {
+  assert.equal(L.NODE_PROBE, ENTRY.PROBE)
+  assert.deepEqual(L.POSIX_NODE_CANDIDATES, ENTRY.POSIX_CANDIDATES)
+  assert.ok(read("scripts/find-node.sh").includes(`list="\${THREEP_NODE_CANDIDATES-${L.POSIX_NODE_CANDIDATES.join(":")}}"`), "the fixed list of find-node.sh")
+  assert.deepEqual(L.fnmArgs(26), ["exec", "--using=26", "node", "-p", "process.execPath"])
+  assert.ok(read("bin/trddgrep.mjs").includes('spawnSync(fnm, ["exec", `--using=${major}`, "node", "-p", "process.execPath"]'), "the fnm question of bin/trddgrep.mjs")
+  assert.deepEqual([ENTRY.NATIVE_MIN, ENTRY.NATIVE_MAX], [CONFIG.deps.node.min, CONFIG.deps.node.max])
+  const r = spawnSync(process.execPath, ["-p", L.NODE_PROBE], { encoding: "utf8", timeout: 20000 })
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(L.parseProbe(process.execPath, r.stdout), { path: process.execPath, major: Number(process.versions.node.split(".")[0]), abi: process.versions.modules })
+})
+
+test("the install lock commands, run with this Node, take the lock once, answer LOCK_HELD while it is held, and free it", () => {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || "/tmp"), "3p-setup-lock-"))
+  const lock = path.join(dir, CONFIG.deps.lock.dir)
+  const run = (script, target) => spawnSync(process.execPath, ["-e", script, target], { encoding: "utf8", timeout: 20000 })
+  try {
+    const first = run(L.MKDIR_LOCK, lock)
+    assert.deepEqual([first.status, first.stderr], [0, ""])
+    assert.ok(fs.statSync(lock).isDirectory())
+    const second = run(L.MKDIR_LOCK, lock)
+    assert.deepEqual([second.status, second.stderr], [L.LOCK_HELD, ""])
+    const orphan = run(L.MKDIR_LOCK, path.join(dir, "no-such-parent", "x"))
+    assert.equal(orphan.status, 1)
+    assert.match(orphan.stderr, /^ENOENT: no such file or directory, mkdir /)
+    const freed = run(L.RMDIR_LOCK, lock)
+    assert.deepEqual([freed.status, freed.stderr], [0, ""])
+    assert.equal(fs.existsSync(lock), false)
+    const gone = run(L.RMDIR_LOCK, lock)
+    assert.equal(gone.status, 1)
+    assert.match(gone.stderr, /^ENOENT: no such file or directory, rmdir /)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
