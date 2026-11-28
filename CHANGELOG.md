@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.2.1] — 2026-11-28
+## [0.2.2] — 2026-11-28
 
 ### Bug Fixes
 
@@ -669,6 +669,7 @@ All notable changes to this project will be documented in this file.
 - **cspell:** Add renamable, unsuffixed and nosuffix to the project words (TRDD-P3A58658) (3924c48)
 - Bump version to 0.2.0 (39bef61)
 - **jscpd:** Leave the generated CHANGELOG.md out of the copy-paste check (TRDD-P3A58658) (74af207)
+- Bump version to 0.2.1 (4736ef5)
 
 ### Refactor
 

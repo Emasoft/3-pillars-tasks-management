@@ -5528,7 +5528,7 @@ var init_edit_guard = __esm({
 
 // src/lib/pillar/plugin-version.ts
 function versionLine() {
-  return `${PLUGIN_NAME} ${"0.2.1"}`;
+  return `${PLUGIN_NAME} ${"0.2.2"}`;
 }
 var PLUGIN_NAME;
 var init_plugin_version = __esm({
