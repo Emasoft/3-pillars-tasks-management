@@ -1614,7 +1614,7 @@ def run_gate(root: Path) -> int:
     # right: publish pushes commits, so CI never sees it either.
     _tracked = set(subprocess.run(
         [_exe("git"), "ls-files", "-z", "--recurse-submodules"], cwd=str(root),
-        capture_output=True, text=True, check=True, timeout=60).stdout.split("\0"))
+        capture_output=True, text=True, check=True, timeout=_GIT_TIMEOUT_S).stdout.split("\0"))
 
     def _find_manifests(pattern):
         found = [
