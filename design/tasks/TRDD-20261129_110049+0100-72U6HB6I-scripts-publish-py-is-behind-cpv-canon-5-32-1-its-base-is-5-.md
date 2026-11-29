@@ -4,7 +4,7 @@ title: scripts/publish.py is behind CPV canon 5.32.1, its base is 5.23.2
 column: todo
 status: tasked
 created: 2026-11-29T11:00:49+0100
-updated: 2026-11-29T13:21:57+0100
+updated: 2026-11-29T13:31:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -27,6 +27,7 @@ Canon fixes to port (canon 5.32.1 line ranges): the tag already-at-HEAD check th
 Increment 1 done 2026-11-29: 46bc8c4 makes _ensure_tag_at_head fail closed (both refs through git rev-parse --verify <ref>^{commit}; a failure is a refusal), and 9e64caa adds tests/test_publish_tag_at_head.py (4 offline cases; the tree-tag case failed before the fix; the unborn-HEAD case was not run against the old code). Both callers (publish.py 3017 and 3026, read by the main session) exit 1 on False. Correction to the 9e64caa message: publish.py does more at import than define functions; it puts scripts/ on sys.path, imports cpv_network_resilience, reads NO_COLOR and whether stdout is a TTY, and computes the Claude config path from the environment (line 3232); it writes nothing, starts no process and makes no network call. Two lines still say origin (the docstring and the ls-remote refusal of _ensure_tag_at_head); the --remote increment changes them. Order of the rest: timeouts, then G2f (_git_tracked_only, marked unsure), then --remote, then docs, then CANON_VERSION. publish.py --dry-run is not a per-increment check: it runs the full suite.
 - 2026-11-29: increment 2 done. bfa83e9 bounds local git calls (_GIT_TIMEOUT_S = 60) and network calls (_NET_TIMEOUT_S = 600) with timeouts, and install_hook returns 1 when git config times out; eeb62c2 tests that case.
 - 2026-11-29: G2f through _git_tracked_only is NOT WANTED. The reason: G2f here already lints only tracked scripts (publish.py 1704-1713, TRDD-4EVVXM2D), from the _tracked set built at 1615-1617 with git ls-files and check=True, so a git failure stops the gate. It stops with a traceback, not a clean BLOCK line: subprocess.run raises CalledProcessError or TimeoutExpired, line 1615 is outside any try block in run_gate, main returns run_gate(root) at 3786, and line 3864 is sys.exit(main()), so nothing catches it and the pre-push hook exits non-zero. The canon helper returns None and its caller prints a BLOCK line; the outcome is the same, only the message differs. The _tracked call now uses _GIT_TIMEOUT_S instead of a literal 60. Next: --remote, then docs, then CANON_VERSION.
+- 2026-11-29: increment 3 (--remote) started. The canon line ranges above are about 3 lines off the rendered canon at reports_dev/sonnet-worker/i22-canon/scripts/publish.py (measured twice: _git_tracked_only 1354 vs 1357, CANON_VERSION 3698 vs 3701), so code is located by name. Canon limit, not ported: git-hooks/pre-push (byte-identical to canon 5.32.1) reads refs/remotes/origin/HEAD at line 36 and ignores the push remote and CPV_PUBLISH_REMOTE; filed as Emasoft/claude-plugins-validation#311.
 
 ## Acceptance
 - [ ] Each canon fix above is ported or recorded as not wanted, with the reason.
