@@ -8902,7 +8902,9 @@ __export(sqlite_loader_exports, {
   loadSqlite: () => loadSqlite,
   summarizeLoadFailure: () => summarizeLoadFailure
 });
+import nodeFs from "node:fs";
 import nodeModule from "node:module";
+import nodePath from "node:path";
 function summarizeLoadFailure(raw) {
   const lines = raw.split("\n").map((l) => l.trim());
   const isItem = (l) => l.startsWith("- ") || l.startsWith("\u2192");
@@ -8928,13 +8930,36 @@ function loadSqlite() {
   }
   if (cachedModule) return cachedModule;
   try {
-    const ctor = nodeModule.createRequire(import.meta.url)("better-sqlite3");
+    const ctor = requireSqlite();
     new ctor(":memory:").close();
     cachedModule = ctor;
     return ctor;
   } catch (err) {
-    throw new SqliteUnavailableError(err);
+    throw err instanceof SqliteUnavailableError ? err : new SqliteUnavailableError(err);
   }
+}
+function requireSqlite() {
+  const dir = process.env.THREEP_DEPS_DIR;
+  if (typeof dir !== "string" || dir === "") return nodeModule.createRequire(import.meta.url)("better-sqlite3");
+  const req = nodeModule.createRequire(nodePath.join(dir, "package.json"));
+  const modules = [nodePath.join(dir, "node_modules")];
+  try {
+    modules.push(nodeFs.realpathSync(modules[0]));
+  } catch {
+  }
+  let resolved = null;
+  try {
+    resolved = req.resolve("better-sqlite3");
+  } catch {
+    resolved = null;
+  }
+  const found2 = resolved;
+  if (found2 === null || !modules.some((m) => found2.startsWith(m + nodePath.sep))) {
+    throw new SqliteUnavailableError(
+      new Error(`better-sqlite3 is not installed in the plugin data folder ${dir}/node_modules; the next session start installs it`)
+    );
+  }
+  return req(found2);
 }
 var MAX_REASON, SqliteUnavailableError, cachedModule, override;
 var init_sqlite_loader = __esm({

@@ -78,6 +78,11 @@ else
 	case "$own" in 3-pillars-tasks-management-*) ;; *) unset CLAUDE_PLUGIN_DATA ;; esac
 fi
 [ -z "$DATA" ] || export NODE_PATH="$DATA/node_modules${NODE_PATH:+:$NODE_PATH}"
+# WHY THREEP_DEPS_DIR (TRDD-TC6JUP7D): Claude Code's automatic npm install puts an UNBUILT better-sqlite3 in <cache>/<version>/node_modules
+# and Node resolves parent node_modules BEFORE NODE_PATH, so the bundle never saw the copy built in DATA. The bundle resolves
+# better-sqlite3 from THREEP_DEPS_DIR when set. Set only when DATA is known; unset otherwise so an inherited value never leaks
+# in (a dev checkout resolves from <root>/node_modules). CLAUDE_PLUGIN_DATA is not written (TRDD-VA8SPL2P).
+if [ -n "$DATA" ]; then export THREEP_DEPS_DIR="$DATA"; else unset THREEP_DEPS_DIR; fi
 # Picked AFTER DATA is known (TRDD-WSJZJBMS): the .node-abi stamp tells pick_node which Node the module was built for, so
 # a host with several in-range Nodes runs the matching one instead of the first on PATH.
 picked="$(THREEP_NODE_ABI="${DATA:+$(cat "$DATA/.node-abi" 2>/dev/null)}" pick_node_native)" || {

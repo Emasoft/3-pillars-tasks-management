@@ -11,7 +11,9 @@
 // Default import + member access, NOT `import { createRequire }`: the standard esbuild banner for the pillar bundles
 // declares `const require = createRequire(...)` itself, and a named `createRequire` binding collides with it
 // (SyntaxError: Identifier 'createRequire' has already been declared).
+import nodeFs from 'node:fs'
 import nodeModule from 'node:module'
+import nodePath from 'node:path'
 import type Database from 'better-sqlite3'
 
 const MAX_REASON = 300
@@ -81,7 +83,7 @@ export function loadSqlite(): SqliteCtor {
   }
   if (cachedModule) return cachedModule
   try {
-    const ctor = nodeModule.createRequire(import.meta.url)('better-sqlite3') as SqliteCtor
+    const ctor = requireSqlite()
     new ctor(':memory:').close()
     cachedModule = ctor
     return ctor
@@ -94,6 +96,43 @@ export function loadSqlite(): SqliteCtor {
     //    retries the addon load on every call and a rebuilt binary is picked up without a restart.
     //  - ABI-MISMATCHED binary: whether a re-dlopen after a rebuild succeeds in the same process is unverified;
     //    restart the process after rebuilding.
-    throw new SqliteUnavailableError(err)
+    // requireSqlite throws SqliteUnavailableError itself for a data folder with no better-sqlite3; wrapping it again nested the message twice.
+    throw err instanceof SqliteUnavailableError ? err : new SqliteUnavailableError(err)
   }
+}
+
+/**
+ * Resolve the better-sqlite3 module (not yet probed).
+ * WHY (TRDD-TC6JUP7D): Claude Code's automatic `npm` install of a marketplace plugin puts an UNBUILT better-sqlite3
+ * (--ignore-scripts, no build/ folder) in `<cache>/<version>/node_modules`, and Node resolution searches parent
+ * node_modules folders BEFORE NODE_PATH, so `createRequire(import.meta.url)` always found that copy and never the one the
+ * setup mod builds in the plugin data folder. The docs (plugins/loading.md, "Node.js package dependencies") say the automatic
+ * install cannot be turned off or moved. The launchers therefore export THREEP_DEPS_DIR (the plugin data folder) and
+ * this resolves from THERE, accepting only a path inside `<dir>/node_modules/`: the copy next to the bundle can never load.
+ * THREEP_DEPS_DIR unset or empty = dev checkout: resolve from the bundle, as before.
+ */
+function requireSqlite(): SqliteCtor {
+  const dir = process.env.THREEP_DEPS_DIR
+  if (typeof dir !== 'string' || dir === '') return nodeModule.createRequire(import.meta.url)('better-sqlite3') as SqliteCtor
+  const req = nodeModule.createRequire(nodePath.join(dir, 'package.json'))
+  // Node resolves symlinks, so a data folder reached through one resolves to its real path: compare against the real path too.
+  const modules = [nodePath.join(dir, 'node_modules')]
+  try {
+    modules.push(nodeFs.realpathSync(modules[0]))
+  } catch {
+    // no node_modules folder at all: nothing can resolve inside it, the check below throws.
+  }
+  let resolved: string | null = null
+  try {
+    resolved = req.resolve('better-sqlite3')
+  } catch {
+    resolved = null
+  }
+  const found = resolved
+  if (found === null || !modules.some((m) => found.startsWith(m + nodePath.sep))) {
+    throw new SqliteUnavailableError(
+      new Error(`better-sqlite3 is not installed in the plugin data folder ${dir}/node_modules; the next session start installs it`),
+    )
+  }
+  return req(found) as SqliteCtor
 }

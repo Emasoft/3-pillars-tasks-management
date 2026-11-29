@@ -236,6 +236,11 @@ function main() {
     const modules = path.join(dataDir.data, "node_modules")
     childEnv.NODE_PATH = env.NODE_PATH ? `${modules}${path.delimiter}${env.NODE_PATH}` : modules
   }
+  // WHY THREEP_DEPS_DIR (TRDD-TC6JUP7D): Claude Code's automatic npm install puts an UNBUILT better-sqlite3 in <cache>/<version>/node_modules and
+  // Node resolves parent node_modules BEFORE NODE_PATH, so the bundle resolves better-sqlite3 from THREEP_DEPS_DIR when set.
+  // Deleted when the data dir is empty so an inherited value never leaks in. CLAUDE_PLUGIN_DATA is not written (TRDD-VA8SPL2P).
+  if (dataDir.data !== "") childEnv.THREEP_DEPS_DIR = dataDir.data
+  else delete childEnv.THREEP_DEPS_DIR
   // ubs:ignore runs the Node chosen above on this plugin's own bundle (argv list, no shell), as the bash launcher execs it.
   const r = spawnSync(choice.node.path, [path.join(root, "bin", "lib", `${tool}.mjs`)].concat(argv), { stdio: "inherit", env: childEnv })
   if (r.error) {
