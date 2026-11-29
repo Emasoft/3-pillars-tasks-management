@@ -4,7 +4,7 @@ title: on a host with the janitor's same-named rule files this plugin's rules ne
 column: todo
 status: tasked
 created: 2026-11-29T10:45:08+0100
-updated: 2026-11-29T11:01:22+0100
+updated: 2026-11-29T13:00:38+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,9 +25,10 @@ approval-datetime: 2026-11-29T10:45:08+0100
 Found 2026-11-29 while closing TRDD-SJFRWON0. decideRule (hooks/plugin-setup/logic.ts:888) refuses a same-named file in the user rules folder that has no 3-pillars-tasks-management marker, and leaves it untouched; the contract test added in increment 2 of TRDD-QOTJU5XU pins this. On this machine ~/.claude/rules holds the janitor's older copies of prrd-design-rules.md (5,862 chars), trdd-design-tasks.md (10,056) and universal-kanban.md (5,747); this repo ships 10,486, 13,566 and 5,705. So after the user-scope install this plugin's rules would be refused and agents would keep reading the older texts. TRDD-GPKCJ7PG still has R3 and R4 ticked, which describe a janitor gate and a retake of janitor copies that commit 29a7301 removed from scripts/install-rules.mjs; the setup mod has no janitor code (0 matches in hooks/plugin-setup).
 
 ## Acceptance
-- [ ] Decide with the USER how a same-named rule file from another plugin is handled (keep refusing and tell the USER once, or another way), and record the decision here verbatim.
+- [x] Decide with the USER how a same-named rule file from another plugin is handled (keep refusing and tell the USER once, or another way), and record the decision here verbatim.
 - [ ] Apply the decision, with a test.
 - [x] TRDD-GPKCJ7PG states that its R3 and R4 describe the removed installer.
+USER ruling 2026-11-29, verbatim: "clearly you need to replace the janitor rules. you are now the plugin that control the whole 3-pillars system. so you need to take the janitor rules you are missing (if there are rules you missed that the janitor added) and incorporate them into your rules, after verifying their validity and consistence with the rest. but discuss this with the janitor claude using sendmessage, not with me." Plan (main agent): merge every valid janitor-only clause into this plugin's three rules and references; the setup mod recognizes the ai-maestro-janitor installed-rule marker and replaces the janitor copy after a backup; the janitor stops shipping these files. Discussed with the janitor session by SendMessage on 2026-11-29.
 
 ## Approval log
 
