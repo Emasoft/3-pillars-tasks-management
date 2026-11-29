@@ -4,7 +4,7 @@ title: seven canon pipeline files differ from the CPV canon and none is declared
 column: todo
 status: tasked
 created: 2026-11-29T09:11:51+0100
-updated: 2026-11-29T09:14:16+0100
+updated: 2026-11-29T11:01:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -23,13 +23,15 @@ approval-datetime: 2026-11-29T09:11:51+0100
 
 ## Issue
 CPV --strict on 2026-11-29 at 35a4285 reports RC-PIPELINE-DRIFT-001 for scripts/publish.py, git-hooks/pre-push, .github/workflows/ci.yml, .github/workflows/release.yml, .github/workflows/notify-marketplace.yml, .mega-linter.yml and .ruff.toml. Some are deliberate (.ruff.toml carries a DELIBERATE DRIFT comment; publish.py is adapted to a Node plugin, TRDD-P3A58658). The warning names the way to keep a deliberate one: list it under cpv.pipeline.intentional_divergence in plugin.json.
+Classes, 2026-11-29 (sonnet-worker diff against the rendered canon 5.32.1, 73 hunks; .ruff.toml, .mega-linter.yml and notify-marketplace.yml diffs read by the main session, pre-push checked with diff -w and sh -n): bring to canon .ruff.toml (comment only; its DELIBERATE DRIFT reason lapsed, canon 5.32.1 dropped the extend-include of pre-push, issue 272), .mega-linter.yml (comment wording only), git-hooks/pre-push (whitespace only), .github/workflows/notify-marketplace.yml (step name, key order and comments only). Declare as deliberate: .github/workflows/ci.yml (all 5 hunks add Node, npm ci, Claude Code and the bundles job; TRDD-P3A58658, TRDD-HDBB2NNO, TRDD-P0F9IGRW), .github/workflows/release.yml (its Node blocks; its 5 canon fixes are ported first), scripts/publish.py (Node adaptations; its canon fixes go to TRDD-72U6HB6I).
+2026-11-29: two acceptance boxes, written by the main agent on 2026-11-29, are narrowed. Box 4 said "reports no RC-PIPELINE-DRIFT-001"; CPV still prints that id as INFO for a declared file (validate_plugin.py near line 8388), so the box now asks for no WARNING. Box 5 (the chmod of scripts/cpv_network_resilience.py) cannot be done before CPV#307 is fixed in another repo, so it moved to TRDD-WIUABHX2 and this card can close without it.
 
 ## Acceptance
-- [ ] Each of the seven files is classed deliberate or not, with the reason written here.
+- [x] Each of the seven files is classed deliberate or not, with the reason written here.
 - [ ] Every deliberate file is listed under cpv.pipeline.intentional_divergence.
 - [ ] Every other file is brought to the canon.
-- [ ] A new CPV --strict run reports no RC-PIPELINE-DRIFT-001.
-- [ ] scripts/cpv_network_resilience.py is mode 100644 with a shebang (CPV --strict warns on it); it is a canon file, so take the fix of Emasoft/claude-plugins-validation#307 at the next canon sync instead of a local chmod.
+- [ ] A new CPV --strict run reports no RC-PIPELINE-DRIFT-001 WARNING (a declared file keeps an INFO note).
+- (moved to TRDD-WIUABHX2): scripts/cpv_network_resilience.py mode 100644 with a shebang, waiting on Emasoft/claude-plugins-validation#307.
 
 ## Approval log
 

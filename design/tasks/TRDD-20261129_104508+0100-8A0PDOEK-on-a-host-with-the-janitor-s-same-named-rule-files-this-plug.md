@@ -4,7 +4,7 @@ title: on a host with the janitor's same-named rule files this plugin's rules ne
 column: todo
 status: tasked
 created: 2026-11-29T10:45:08+0100
-updated: 2026-11-29T10:45:12+0100
+updated: 2026-11-29T11:01:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,7 +27,7 @@ Found 2026-11-29 while closing TRDD-SJFRWON0. decideRule (hooks/plugin-setup/log
 ## Acceptance
 - [ ] Decide with the USER how a same-named rule file from another plugin is handled (keep refusing and tell the USER once, or another way), and record the decision here verbatim.
 - [ ] Apply the decision, with a test.
-- [ ] TRDD-GPKCJ7PG states that its R3 and R4 describe the removed installer.
+- [x] TRDD-GPKCJ7PG states that its R3 and R4 describe the removed installer.
 
 ## Approval log
 
