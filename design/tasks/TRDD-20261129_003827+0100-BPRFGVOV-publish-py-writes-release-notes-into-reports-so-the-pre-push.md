@@ -4,7 +4,7 @@ title: publish.py writes release notes into reports so the pre-push gate scans t
 column: dev
 status: tasked
 created: 2026-11-29T00:38:27+0100
-updated: 2026-11-29T03:31:20+0100
+updated: 2026-11-29T03:32:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -38,3 +38,4 @@ This repo's adapted publish.py writes the release notes to reports/publish/ (ins
 
 2026-11-29 main agent: both release-notes paths in scripts/publish.py (the renderer and stage_gh_release) now point at reports_dev/publish/, which .gitignore covers (*_dev/); the /reports/publish/ line and its comment are gone from .git/info/exclude, and the old notes moved to reports_dev/main-agent/publish/. Box 2 can only be checked on the next publish run, so the card waits in dev until then.
 2026-11-29 main agent, correction for the archived (immutable) TRDD-GNP3YBVA, recorded here because archived cards accept no edit: its closing note credits M1 to CPV TRDD-AQMC71MF, which covers hooks/plugin-setup/logic.ts only. M1's two rows were analysed today. scripts/install-rules.mjs:47 (parseSemver, a9e83db) is linear by construction: every repetition needs a literal . separator outside the [0-9A-Za-z-] class; on adversarial inputs, 10^4, 10^5 and 10^6 characters took about 0.1, 0.3 and 2-4 ms. src/lib/pillar/kinds.ts:327 is a comment above the pattern TRDD-TSDMKH76 had already made linear. N1-N4 were never decided per line; they are only no longer emitted by CPV 5.32.1.
+2026-11-29 main agent, refines the GNP3YBVA correction above: the M1 rows come from the CPV 5.23.2 run r-after-release (2026-11-20 02:54), which scanned 32bb763. There src/lib/pillar/kinds.ts:327 is PRRD_META_TAIL_RE with a leading [ \t]+, the real quadratic pattern later made linear by TRDD-TSDMKH76 (not a comment, as the note above says); scripts/install-rules.mjs:47 is the same parseSemver pattern that is still at HEAD (line 51), linear by construction.
