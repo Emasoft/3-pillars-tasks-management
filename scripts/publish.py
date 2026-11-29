@@ -2911,7 +2911,7 @@ def detect_bump_type(root: Path) -> str:
 
 
 def _write_release_notes(root: Path, new_ver: str, tag: str) -> None:
-    """Render THIS release's notes — the section for `tag` alone — under reports/.
+    """Render THIS release's notes — the section for `tag` alone — under reports_dev/.
 
     A SEPARATE artifact from CHANGELOG.md, and the separation is the whole point.
     CHANGELOG.md is FULL HISTORY and has to be (`-o` overwrites, so `--unreleased`
@@ -2925,8 +2925,8 @@ def _write_release_notes(root: Path, new_ver: str, tag: str) -> None:
     since the previous tag — and `--strip all` drops the changelog header/footer,
     which are boilerplate inside a release body.
 
-    The output goes to the gitignored `reports/` tree, NEVER into the repo
-    proper: a file sitting in the working tree at release time is one `git add`
+    The output goes to the gitignored `reports_dev/` tree, NEVER into a tracked folder:
+    `reports/` is tracked, and a file sitting there at release time is one `git add`
     away from being swept into the release commit.
 
     BEST-EFFORT on purpose. Any failure leaves no usable notes file and
@@ -3069,7 +3069,7 @@ def stage_commit_and_push(root: Path, new_ver: str, dry_run: bool) -> None:
         # Issue #186 — stage TRACKED modifications only; never `git add -A`.
         # Untracked files at this point are not part of the release: gate 1
         # already required a clean tree, so anything still untracked is
-        # reports/ (which "routinely contain private data — absolute paths,
+        # reports_dev/ (which "routinely contain private data — absolute paths,
         # usernames, internal hostnames, tokens caught in logs"), local
         # scratch, or leftovers from a failed run. A release commit is pushed
         # to a public repo AND is the artifact users install, so an accidental
@@ -3198,7 +3198,7 @@ def stage_gh_release(root: Path, new_ver: str, dry_run: bool) -> None:
     _ensure_gh_auth(owner, repo)
     # THIS RELEASE'S notes, never CHANGELOG.md. Step 9 renders the section for
     # this tag alone (`git-cliff --unreleased --strip all`) into the gitignored
-    # reports/ tree; CHANGELOG.md is full history, so passing it here would
+    # reports_dev/ tree; CHANGELOG.md is full history, so passing it here would
     # publish the whole project history as this one release's body and would
     # eventually breach GitHub's 125,000-character release-body limit AFTER the
     # tag is already public.
@@ -3638,8 +3638,8 @@ def stage_verify_ci_green(root: Path, dry_run: bool) -> None:
             return
         time.sleep(15)
 
-    # `skipped`/`neutral` are not failures — a dormant optional workflow
-    # (e.g. a PyPI publish that only fires on a tag) always reports skipped.
+    # `skipped`/`neutral` are not failures — a workflow whose jobs are all
+    # gated off by an `if:` reports skipped.
     # `cancelled` is not automatically a failure either: the concurrency group
     # cancels a run that a newer push to the same branch superseded, which
     # looks identical to a genuine user-cancel unless we go find that newer
@@ -3770,7 +3770,7 @@ def _resolve_ci_run_successors(root: Path, sha: str, cancelled_runs: list[dict])
 # repo's manifest. The generator rewrites the placeholder below at scaffold
 # time — an un-rewritten value means this file was hand-copied rather than
 # generated, and is reported as-is rather than guessed.
-CANON_VERSION = "5.23.2"
+CANON_VERSION = "5.32.1"
 CANON_LATEST_URL = "https://raw.githubusercontent.com/Emasoft/claude-plugins-validation/master/.claude-plugin/plugin.json"
 CANON_FETCH_TIMEOUT_S = 6
 
