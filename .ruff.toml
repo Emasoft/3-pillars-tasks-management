@@ -2,13 +2,9 @@
 # (ruff discovers .ruff.toml) and CI's Mega-Linter (PYTHON_RUFF_CONFIG_FILE).
 # Do not edit: the canonical-pipeline drift check compares this file byte for byte.
 line-length = 120
-# DELIBERATE DRIFT from CPV 5.23.2 canon (TRDD-P3A58658): the canon adds
-# `extend-include = ["git-hooks/pre-push"]` on the claim that the git hooks are Python,
-# but the canon pre-push hook (gen_pre_push_hook) is POSIX sh, so ruff parsed it as
-# Python and reported 188 invalid-syntax errors, which blocks publish.py stage 3 / gate
-# G2 and CI Mega-Linter on every run. shellcheck (gate G2f, Mega-Linter BASH_SHELLCHECK)
-# is the linter that covers the sh hooks. CPV-side bug: gen_ruff_toml vs gen_pre_push_hook.
-# The drift is reported by CPV as a non-blocking WARNING.
+# The canonical git hooks are POSIX shell (#!/usr/bin/env sh), not Python, so ruff
+# must not parse them: adding git-hooks/pre-push to ruff's file set made
+# `ruff check --config .ruff.toml .` fail on the sh hook (issue #272).
 
 [lint]
 select = ["E", "F", "W", "I"]
