@@ -4,7 +4,7 @@ title: trddgrep edit can splice two versions of a line into one and corrupt a ca
 column: backburner
 status: tasked
 created: 2026-11-29T08:15:05+0100
-updated: 2026-11-29T08:15:05+0100
+updated: 2026-11-29T08:28:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,3 +26,4 @@ From GitHub issue #7 (https://github.com/Emasoft/3-pillars-tasks-management/issu
 ## Approval log
 
 - 2026-11-29T08:15:05+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+2026-11-29 — note by main-agent@3-pillars-tasks-management: overlaps TRDD-P9IH2CVH (the --expect substring matching this splice comes from); still reproduces on 0.2.4 (--expect BO on a line BODY wrote NEWDY).

@@ -4,7 +4,7 @@ title: trddgrep has no verb to change a heading level and no format-only repair 
 column: backburner
 status: tasked
 created: 2026-11-29T08:15:09+0100
-updated: 2026-11-29T08:15:09+0100
+updated: 2026-11-29T08:28:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -26,3 +26,4 @@ From GitHub issue #19 (https://github.com/Emasoft/3-pillars-tasks-management/iss
 ## Approval log
 
 - 2026-11-29T08:15:09+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+2026-11-29 — note by main-agent@3-pillars-tasks-management: overlaps TRDD-3ADY4QB5 (same USER question: may any verb write a frozen archived card); see also TRDD-BL10B7PS.

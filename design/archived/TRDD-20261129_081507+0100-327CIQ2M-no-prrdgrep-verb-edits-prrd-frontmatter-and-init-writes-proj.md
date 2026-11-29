@@ -1,10 +1,10 @@
 ---
 trdd-id: 327CIQ2M
 title: no prrdgrep verb edits PRRD frontmatter, and init writes project unnamed-project
-column: backburner
-status: tasked
+column: cancelled
+status: archived
 created: 2026-11-29T08:15:07+0100
-updated: 2026-11-29T08:15:07+0100
+updated: 2026-11-29T08:28:55+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -26,3 +26,4 @@ From GitHub issue #12 (https://github.com/Emasoft/3-pillars-tasks-management/iss
 ## Approval log
 
 - 2026-11-29T08:15:07+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-29T08:28:55+0100 — CANCELLED by main-agent@3-pillars-tasks-management. already fixed by TRDD-1GHIKENX (prrdgrep edit --path) and prrdgrep init (project-id from the folder name); GitHub issue #12 closed.

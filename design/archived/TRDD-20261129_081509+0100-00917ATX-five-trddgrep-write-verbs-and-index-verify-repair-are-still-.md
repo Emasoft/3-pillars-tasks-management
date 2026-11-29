@@ -1,10 +1,10 @@
 ---
 trdd-id: 00917ATX
 title: five trddgrep write verbs and index-verify --repair are still ungated outside the checkout
-column: backburner
-status: tasked
+column: cancelled
+status: archived
 created: 2026-11-29T08:15:09+0100
-updated: 2026-11-29T08:15:09+0100
+updated: 2026-11-29T08:28:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -26,3 +26,4 @@ From GitHub issue #20 (https://github.com/Emasoft/3-pillars-tasks-management/iss
 ## Approval log
 
 - 2026-11-29T08:15:09+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-29T08:28:56+0100 — CANCELLED by main-agent@3-pillars-tasks-management. moot: this repo has no write gate, removed by owner ruling TRDD-7KY62GNB; GitHub issue #20 closed as not planned.

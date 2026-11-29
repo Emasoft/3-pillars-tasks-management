@@ -1,10 +1,10 @@
 ---
 trdd-id: GYMMECQE
 title: trddgrep set title keeps the old slug in the card file name
-column: backburner
-status: tasked
+column: cancelled
+status: archived
 created: 2026-11-29T08:15:09+0100
-updated: 2026-11-29T08:15:09+0100
+updated: 2026-11-29T08:28:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,3 +26,4 @@ From GitHub issue #18 (https://github.com/Emasoft/3-pillars-tasks-management/iss
 ## Approval log
 
 - 2026-11-29T08:15:09+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-29T08:28:56+0100 — CANCELLED by main-agent@3-pillars-tasks-management. already fixed since b7e88a7 (TRDD-FVGJ5Q3D); GitHub issue #18 closed.

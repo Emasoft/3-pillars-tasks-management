@@ -4,7 +4,7 @@ title: trddgrep edit help does not say that two edits of one line in one batch a
 column: backburner
 status: tasked
 created: 2026-11-29T08:15:11+0100
-updated: 2026-11-29T08:15:11+0100
+updated: 2026-11-29T08:28:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -26,3 +26,4 @@ From GitHub issue #25 (https://github.com/Emasoft/3-pillars-tasks-management/iss
 ## Approval log
 
 - 2026-11-29T08:15:11+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+2026-11-29 — note by main-agent@3-pillars-tasks-management: reproduced on 0.2.4 (two edits of one line exit 2, two edits target line N); related TRDD-P9IH2CVH.

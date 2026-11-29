@@ -4,7 +4,7 @@ title: specgrep edit --path replaces a symlinked spec document with a regular-fi
 column: backburner
 status: tasked
 created: 2026-11-29T08:15:11+0100
-updated: 2026-11-29T08:15:11+0100
+updated: 2026-11-29T08:28:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,3 +26,4 @@ From GitHub issue #29 (https://github.com/Emasoft/3-pillars-tasks-management/iss
 ## Approval log
 
 - 2026-11-29T08:15:11+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+2026-11-29 — note by main-agent@3-pillars-tasks-management: related TRDD-1GHIKENX (introduced edit --path), TRDD-MMZ0RZGM (symlink policy of kanbangrep reads), TRDD-4A7C2Z8B (fix --path realpath). Reproduced on 0.2.4 (issue #29 comment).
