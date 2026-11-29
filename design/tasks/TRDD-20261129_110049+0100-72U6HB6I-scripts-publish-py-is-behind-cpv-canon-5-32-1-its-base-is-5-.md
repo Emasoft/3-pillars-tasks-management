@@ -4,7 +4,7 @@ title: scripts/publish.py is behind CPV canon 5.32.1, its base is 5.23.2
 column: todo
 status: tasked
 created: 2026-11-29T11:00:49+0100
-updated: 2026-11-29T14:22:32+0100
+updated: 2026-11-29T14:29:20+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -30,6 +30,7 @@ Increment 1 done 2026-11-29: 46bc8c4 makes _ensure_tag_at_head fail closed (both
 - 2026-11-29: increment 3 (--remote) started. The canon line ranges above are about 3 lines off the rendered canon at reports_dev/sonnet-worker/i22-canon/scripts/publish.py (measured twice: _git_tracked_only 1354 vs 1357, CANON_VERSION 3698 vs 3701), so code is located by name. Canon limit, not ported: git-hooks/pre-push (byte-identical to canon 5.32.1) reads refs/remotes/origin/HEAD at line 36 and ignores the push remote and CPV_PUBLISH_REMOTE; filed as Emasoft/claude-plugins-validation#311.
 - 2026-11-29: increment 3 done in 1a5119a: the canon resolver (--remote, then $CPV_PUBLISH_REMOTE, then origin, name pattern and configured-remote checks) and every canon call site; _get_origin_slug is now _get_remote_slug. One commit instead of resolver-then-call-sites, because the resolver alone shipped a parsed-but-ignored --remote flag. The 12 remaining lines that name origin are word for word the 12 the canon keeps. Not verified: a real pre-push hook run, and mutation checks of the push argv and gh --repo tests (only _remote_tag_state was mutation-checked). Canon divergence candidate kept as canon: _remote_url uses a literal timeout=10, not _GIT_TIMEOUT_S. Next: docs, then CANON_VERSION.
 - 2026-11-29: final increment in af994f0: canon doc and comment hunks copied, CANON_VERSION 5.32.1; publish.py --canon-version reports up to date. Every remaining hunk against the rendered canon is a named deliberate block (P3A58658, ubs:ignore lines, 4EVVXM2D tracked filter, 4DC84M2T comment, BPRFGVOV, OHT6VNEM). Boxes 1 and 3 ticked. Box 2 (a publish.py --dry-run passes) waits for the pre-push run, because --dry-run runs the full test suite.
+- 2026-11-29: the af994f0 commit printed "pre-commit: UBS did not finish within 120s, so the staged files were NOT fully scanned." The hook (git-hooks/pre-commit) fails open on its 120 s bound by design ("a slow box buys fewer guarantees, not a blocked commit"), which sits against the owner order that the pre-commit always runs UBS. A manual ubs on publish.py, run before that commit, exited 0. Two later whole-file runs (ubs scripts/publish.py, not the hook command ubs --staged) took 33 s and 22 s at load average 190. Cause of the overrun unknown (cold cache, the --staged path, or contention at that moment). Next: time the hook command itself on the next staged publish.py change.
 
 ## Acceptance
 - [x] Each canon fix above is ported or recorded as not wanted, with the reason.
