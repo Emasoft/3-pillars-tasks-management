@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: dev
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-11-29T03:54:39+0100
+updated: 2026-11-29T08:46:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -82,8 +82,8 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 ## Acceptance v2
 
 - [x] bin/lib holds the four tracked bundles; no tracked file under dist/; no reference to dist/ remains outside design/ history.
-- [ ] On a git archive export laid out as an installed plugin, with the bundles present: session start runs no build, and no esbuild lands in CLAUDE_PLUGIN_DATA. Only better-sqlite3 is installed, and trddgrep --version plus a board query succeed by bare name.
-- [ ] On the same export with one bundle removed: the setup mod builds it, and the query then succeeds.
+- [x] On a git archive export laid out as an installed plugin, with the bundles present: session start runs no build, and no esbuild lands in CLAUDE_PLUGIN_DATA. Only better-sqlite3 is installed, and trddgrep --version plus a board query succeed by bare name.
+- [x] On the same export with one bundle removed: the setup mod builds it, and the query then succeeds.
 - [ ] The rebuild skill rebuilds after a src/ change on this platform, and the CI freshness check passes on the result.
 - [x] CI builds and checks the bundles on ubuntu, macOS and Windows.
 - [x] CPV strict shows no MAJOR finding, or the owner has ruled on RC-BUILD-OUTPUT-SHIPS-SOURCE.
@@ -99,3 +99,4 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 2026-11-29 main agent, qualifies the box ticks above: (1) a whole-word sweep, git grep -nwE dist outside design/ and CHANGELOG, finds only a historical .ubsignore comment, a historical check-dist comment in scripts/check-bundles.mjs, the generic skip-set names in publish.py G2e/G2f and the requires-dist key in uv.lock; no live reference to a dist folder. (7) is met on the release commit 3e7ba5a; later commits (c704ef7 onward) change scripts/publish.py and cards only, and the full suite has not run on HEAD since; the next release's gate runs it again.
 2026-11-29 main agent: box 7 unticked again: its 'final commit' is only known when this card closes, so the full suite runs again on the closing commit. Box 1's sweep extended to design/specs and design/requirements: the draft spec design/specs/kanbangrep/cross-corpus.md:31 said 'the dist bundle', now reworded to 'the bin/lib bundle (formerly dist/)'; the other hits are dated proposal files under design/specs/proposals, kept as history.
 2026-11-29 main agent: box 9 ticked. USER order the same day (verbatim): "yes apply the branch protection ruleset". publish.py --install-branch-rules (CPV v5.32.1 cpv-setup-branch-rules) created baseline-history-protect (28318904: deletion, non_fast_forward), baseline-pr-and-checks (28318905: required checks Lint, Validate, Test; no pull_request rule, solo-owner ruling) and baseline-tag-protect (28318906: v*.*.* tags, deletion and update). The Bundles matrix (build_tools.py --check on a fresh runner, three OSes) feeds the required Test context. Both branch rulesets let the repository owner role bypass them (always), which is how publish.py's direct push still lands. New finding from the marketplace install test: TRDD-TC6JUP7D (Claude Code installs every npm package into the cache copy).
+2026-11-29 main agent: boxes 2 and 3 checked on a real marketplace install of 0.2.4 (scratch HOME and CLAUDE_CONFIG_DIR), in place of a git archive export. (2) The first session start (not logged in) installed better-sqlite3 and its dependencies only; no esbuild, gray-matter or js-yaml and no build-deps folder were in the data folder afterwards; trddgrep --version printed 3-pillars-tasks-management 0.2.4 and a board query exited 0, by bare name through the data-folder shims and through the plugin's bin/. (3) With bin/lib/trddgrep.mjs moved aside, the next session start created build-deps/ in the data folder and rebuilt bin/lib (trddgrep.mjs came back with the same SHA-256, 125ebb8d...), and the bare-name query then exited 0. No debug log of the setup mod was found; the evidence is the files. Still open: box 4 (rebuild skill after a src/ change), box 7 (full suite on the closing commit), box 8 (Windows).
