@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.4] — 2026-11-29
+
+### Bug Fixes
+
+- **publish:** Write release notes to reports_dev/publish/ (TRDD-BPRFGVOV) (c704ef7)
+- **loader:** Load better-sqlite3 from the plugin data folder (TRDD-TC6JUP7D) (d6a042c)
+
+### Documentation
+
+- **trdd:** Close TRDD-P3A58658 and TRDD-4EVVXM2D after the v0.2.3 release (a83fa5a)
+- **trdd:** Note on TRDD-P0F9IGRW that the publish card closed ahead of it (db6a3b5)
+- **trdd:** Close TRDD-GNP3YBVA (CPV v5.32.1 strict: MINOR=0 NIT=0) (9a486bd)
+- **trdd:** Correct the M1 and N1-N4 reasons of archived TRDD-GNP3YBVA (2d4f11d)
+- **trdd:** Pin the GNP3YBVA M1 rows to the commit CPV scanned (f3f7b55)
+- **trdd:** Tick four acceptance boxes of TRDD-P0F9IGRW on the v0.2.3 evidence (7e3449d)
+- **trdd:** Qualify boxes 1 and 7 of TRDD-P0F9IGRW (f037f28)
+- Point the kanbangrep spec at the bin/lib bundle; untick box 7 of TRDD-P0F9IGRW (5242bac)
+- **trdd:** Record the branch rulesets on TRDD-P0F9IGRW; add TRDD-TC6JUP7D (d74f7a9)
+- **trdd:** Split the cache-shadowing fix off TRDD-TC6JUP7D into TRDD-OHT6VNEM (50de72c)
+- **trdd:** Park TRDD-TC6JUP7D on backburner; add TRDD-96XGCWCZ (0207efb)
+
+### Testing
+
+- **loader:** Prove the data-folder load and name the folder in the error (TRDD-TC6JUP7D) (73716cc)
+- **loader:** Say 'clears' instead of 'unsets' in a test name (TRDD-OHT6VNEM) (94d9650)
 ## [0.2.3] — 2026-11-29
 
 ### Documentation
@@ -11,6 +36,7 @@ All notable changes to this project will be documented in this file.
 ### Miscellaneous Tasks
 
 - **notify:** Check out the repository before reading plugin.json (TRDD-P3A58658) (31cbe45)
+- Bump version to 0.2.3 (3e7ba5a)
 
 ### Testing
 

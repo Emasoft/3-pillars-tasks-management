@@ -7,7 +7,7 @@ packages = ["scripts"]
 
 [project]
 name = "3-pillars-tasks-management"
-version = "0.2.3"
+version = "0.2.4"
 description = "TRDD, PRRD and spec tooling (trddgrep, prrdgrep, specgrep) for the 3-pillars task-management design system, shipped as self-contained bundles."
 readme = "README.md"
 requires-python = ">=3.12"
