@@ -30,7 +30,7 @@ function card(id, column) {
 }
 function cli(args) {
   const r = spawnSync(NODE, [DIST, '--design-dir', DD, ...args], { encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
-  // Strip ANSI: lint colours its output even under NO_COLOR.
+  // Strip ANSI: a defensive strip; trddgrep prints no colour to a pipe since TRDD-YTMZIMXM.
   // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   return { ...r, stdout: r.stdout.replace(/\x1b\[[0-9;]*m/g, '') }
 }

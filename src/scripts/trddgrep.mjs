@@ -56,21 +56,17 @@ const { normalizeTrddRef, comparePriority, classifyBlockerRef } = await import('
 const { readyQueueFrom } = await import('../lib/trdd-doctor.ts')
 const { walkCards, cardGraph, readyQueueInput } = await import('../lib/pillar/card-graph.ts')
 const { findDesignRoot } = await import('../lib/pillar/design-root.ts')
+const { palette } = await import('../lib/pillar/cli.ts')
 
 /**
  * A card as the graph carries it. The labels field is left out: the index path never supplies it (index-open.ts GraphCard).
  * @typedef {Omit<import('../lib/pillar/card-graph.ts').Card, 'labels'>} Card
  */
 /** @typedef {{ card: Card, depth: number, cyclic: boolean, crossRoot?: boolean }} RootHit */
+// Colour only for a person at a terminal: a pipe, a test spawn or NO_COLOR gets clean bytes. Same rule as the palette in
+// src/lib/pillar/cli.ts (prrdgrep/specgrep). TRDD-YTMZIMXM.
 /** @type {Record<string, (s: string) => string>} */
-const C = {
-  b: (s) => `\x1b[1m${s}\x1b[0m`,
-  d: (s) => `\x1b[2m${s}\x1b[0m`,
-  r: (s) => `\x1b[31m${s}\x1b[0m`,
-  g: (s) => `\x1b[32m${s}\x1b[0m`,
-  y: (s) => `\x1b[33m${s}\x1b[0m`,
-  c: (s) => `\x1b[36m${s}\x1b[0m`,
-}
+const C = palette(Boolean(process.stdout.isTTY) && !process.env.NO_COLOR)
 
 // EXIT CODES — 0 clean · 1 findings · 2 THE CHECK COULD NOT RUN.
 // `validate` is the WRITE GATE, and until now a gate that could not read its

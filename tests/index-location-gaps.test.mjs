@@ -310,7 +310,7 @@ test('a CLAUDE_PROJECT_DIR whose realpath fails with ELOOP: index-verify exits 2
   const all = cli(['--design-dir', dd, 'index-verify', '--all'], { env })
   assert.equal(all.status, 0, all.stdout + all.stderr)
   assert.doesNotMatch(all.stderr, /cannot place|ELOOP/, all.stderr)
-  // The CLI colours unconditionally; strip the SGR codes before matching the verdict line.
+  // A defensive strip of SGR codes; trddgrep prints no colour to a pipe since TRDD-YTMZIMXM.
   // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const plain = all.stdout.replace(/\x1b\[[0-9;]*m/g, '')
   assert.match(plain, /^ {2}user_scope_index_3ps\.db: ok$/m, 'the USER corpus is still verified')
