@@ -4,7 +4,7 @@ title: trddgrep append --create adds a new section after the Approval log
 column: backburner
 status: tasked
 created: 2026-11-04T00:18:13+0100
-updated: 2026-11-19T01:26:40+0100
+updated: 2026-11-29T08:15:20+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -23,6 +23,7 @@ approval-datetime: 2026-11-04T00:18:13+0100
 
 - 2026-11-04T00:18:13+0100 — MANDATE issued by user (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-04 correction: the user in created-by, assignee, approval-judge and the MANDATE line above is the author token the CLI required (--author user); the USER issued no mandate. The project Claude minted this card from a defect the janitor session reported.
+2026-11-29 — note by main-agent@3-pillars-tasks-management: the same defect is GitHub issue #27 (https://github.com/Emasoft/3-pillars-tasks-management/issues/27).
 
 ## Problem
 

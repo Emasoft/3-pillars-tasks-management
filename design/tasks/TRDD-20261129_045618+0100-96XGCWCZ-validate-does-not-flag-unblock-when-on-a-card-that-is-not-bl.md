@@ -4,7 +4,7 @@ title: validate does not flag unblock-when on a card that is not blocked
 column: backburner
 status: tasked
 created: 2026-11-29T04:56:18+0100
-updated: 2026-11-29T04:56:18+0100
+updated: 2026-11-29T08:15:18+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,3 +26,4 @@ Found on 2026-11-29: TRDD-TC6JUP7D carried unblock-when: [decision: ...] while i
 ## Approval log
 
 - 2026-11-29T04:56:18+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+2026-11-29 — note by main-agent@3-pillars-tasks-management: filed as GitHub issue #28 (https://github.com/Emasoft/3-pillars-tasks-management/issues/28).
