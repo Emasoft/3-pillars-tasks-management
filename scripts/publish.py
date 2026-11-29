@@ -336,7 +336,7 @@ def run(
     # would die with a raw traceback instead of the styled fail-fast message
     # every other failure path uses. Catch it and exit 1.
     try:
-        # ubs:ignore -- the executable comes from PATH or the publisher's own env (trusted release tool run by the owner); TRDD-P3A58658
+        # ubs:ignore -- argv list, never a shell; the env value UBS traces into run() (the publish remote, through the remote version) arrives only as a version that bump_semver rebuilds from three integers (TRDD-72U6HB6I)
         result = subprocess.run(cmd, cwd=str(cwd) if cwd else None, text=True,
                                 capture_output=capture, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -794,7 +794,7 @@ def _bump_node_manifest_and_bundles(root: Path, new_ver: str) -> bool:
     )
     for label, cmd in steps:
         try:
-            # ubs:ignore -- the executable comes from PATH or the publisher's own env (trusted release tool run by the owner); TRDD-P3A58658
+            # ubs:ignore -- argv list, no shell; new_ver is rebuilt by bump_semver from three integers, so no environment text reaches npm (TRDD-72U6HB6I)
             rc = subprocess.run(cmd, cwd=str(root), check=False, timeout=600).returncode
         except (OSError, subprocess.SubprocessError) as exc:
             cprint(f"  {RED}FAIL: {label}: {exc}{NC}")
