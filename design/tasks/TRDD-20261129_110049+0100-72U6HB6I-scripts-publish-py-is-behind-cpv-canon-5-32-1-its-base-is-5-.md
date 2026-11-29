@@ -4,7 +4,7 @@ title: scripts/publish.py is behind CPV canon 5.32.1, its base is 5.23.2
 column: todo
 status: tasked
 created: 2026-11-29T11:00:49+0100
-updated: 2026-11-29T11:00:53+0100
+updated: 2026-11-29T12:43:18+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -24,6 +24,7 @@ approval-datetime: 2026-11-29T11:00:49+0100
 ## Issue
 Found 2026-11-29 for TRDD-I22EFJHJ: scripts/publish.py carries CANON_VERSION 5.23.2 while the canon is 5.32.1. A sonnet-worker diff against the rendered canon found 55 hunks: deliberate ones (Node manifest and bundle bump, package.json version check, tracked-file filter for G2e, push stdout echo, ubs:ignore comments; TRDD-P3A58658, TRDD-4EVVXM2D, TRDD-OHT6VNEM) and canon fixes the file lacks. The file is declared in cpv.pipeline.intentional_divergence, so CPV no longer nudges an upgrade; this card is that reminder.
 Canon fixes to port (canon 5.32.1 line ranges): the tag already-at-HEAD check that refuses an unresolved ref (2680-2706, TRDD-4DC84M2T; the plugin treats an unreadable sha as at HEAD, fail-open); the --remote NAME and CPV_PUBLISH_REMOTE support (issue 284; 15-22, 366-452, 829-870, 1431-1457, 2266-2793, 2919-3105, 3126, 3143, 3518-3640, 3801-3830); git and network timeouts (118-165, 343, 809-826, 2979); G2f through _git_tracked_only (1354-1374, 1713); doc and comment updates (2849-2872, 2957, 3562). CANON_VERSION (3698) changes last.
+Increment 1 done 2026-11-29: 46bc8c4 makes _ensure_tag_at_head fail closed (both refs through git rev-parse --verify <ref>^{commit}; a failure is a refusal), and 9e64caa adds tests/test_publish_tag_at_head.py (4 offline cases; the tree-tag case failed before the fix; the unborn-HEAD case was not run against the old code). Both callers (publish.py 3017 and 3026, read by the main session) exit 1 on False. Correction to the 9e64caa message: publish.py does more at import than define functions; it puts scripts/ on sys.path, imports cpv_network_resilience, reads NO_COLOR and whether stdout is a TTY, and computes the Claude config path from the environment (line 3232); it writes nothing, starts no process and makes no network call. Two lines still say origin (the docstring and the ls-remote refusal of _ensure_tag_at_head); the --remote increment changes them. Order of the rest: timeouts, then G2f (_git_tracked_only, marked unsure), then --remote, then docs, then CANON_VERSION. publish.py --dry-run is not a per-increment check: it runs the full suite.
 
 ## Acceptance
 - [ ] Each canon fix above is ported or recorded as not wanted, with the reason.
