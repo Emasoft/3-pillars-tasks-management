@@ -1,10 +1,10 @@
 ---
 trdd-id: Z4H8U9FA
 title: the gitignore does not cover Python cache files
-column: todo
-status: tasked
+column: cancelled
+status: archived
 created: 2026-11-29T09:11:51+0100
-updated: 2026-11-29T09:11:57+0100
+updated: 2026-11-29T10:01:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -33,3 +33,8 @@ CPV --strict on 2026-11-29 at 35a4285 warns: .gitignore missing coverage for Pyt
 
 - 2026-11-29T09:11:51+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-29T09:11:57+0100 — column → todo by main-agent@3-pillars-tasks-management. found by CPV --strict at 35a4285; standalone project, main agent approves.
+- 2026-11-29T10:01:09+0100 — CANCELLED by main-agent@3-pillars-tasks-management. the warning is a CPV false positive, filed as claude-plugins-validation#308; .gitignore already ignores __pycache__/.
+
+## Notes
+
+2026-11-29 main agent: not a defect of this repo. .gitignore line 14 already holds __pycache__/. The CPV check probes the bare path __pycache__ with git check-ignore, and git applies a directory-only rule only to a path it knows is a directory: in this repo the bare path returns 1 and __pycache__/x.pyc returns 0. Filed as Emasoft/claude-plugins-validation#308. No .gitignore change: adding *.pyc would only silence a check that is already satisfied.
