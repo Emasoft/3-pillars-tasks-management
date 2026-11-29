@@ -118,6 +118,14 @@ import tempfile
 import time
 from pathlib import Path
 
+# Every subprocess.run in this file carries an explicit timeout so a hung
+# git/gh/tool call fails fast instead of blocking the release pipeline
+# (UBS py.security.subprocess-timeout). _GIT_TIMEOUT_S bounds local git
+# queries; _NET_TIMEOUT_S bounds network operations (a push can be slow) and
+# matches cpv_network_resilience.DEFAULT_TIMEOUT_SEC.
+_GIT_TIMEOUT_S = 60
+_NET_TIMEOUT_S = 600
+
 # Load gh / git retry wrappers from the sibling module so every push +
 # `gh release create` survives transient github.com hiccups (the retry
 # pattern from ~/.claude/rules/github-timeouts.md). Shipped verbatim
@@ -153,13 +161,15 @@ except ImportError:
         kwargs.pop("backoff", None)
         kwargs.setdefault("check", True)
         kwargs.setdefault("capture_output", False)
-        return subprocess.run(cmd, **kwargs)
+        # Same per-attempt bound as cpv_network_resilience.DEFAULT_TIMEOUT_SEC;
+        # a hung gh call must raise TimeoutExpired, never block the pipeline.
+        return subprocess.run(cmd, timeout=kwargs.pop("timeout", _NET_TIMEOUT_S), **kwargs)
     def git_with_retry(cmd, **kwargs):  # type: ignore[no-redef, misc]
         kwargs.pop("max_attempts", None)
         kwargs.pop("backoff", None)
         kwargs.setdefault("check", True)
         kwargs.setdefault("capture_output", False)
-        return subprocess.run(cmd, **kwargs)
+        return subprocess.run(cmd, timeout=kwargs.pop("timeout", _NET_TIMEOUT_S), **kwargs)
 
 # -- ANSI colors ---------------------------------------------------------------
 
@@ -337,7 +347,8 @@ def run(
 
 def get_repo_root() -> Path:
     r = subprocess.run([_exe("git"), "rev-parse", "--show-toplevel"],
-                       capture_output=True, text=True, check=True)
+                       capture_output=True, text=True, check=True,
+                       timeout=_GIT_TIMEOUT_S)
     return Path(r.stdout.strip())
 
 
@@ -789,11 +800,19 @@ def install_hook(root: Path) -> int:
     # unconditionally, so a failed config write reported "installed" and every
     # later push was silently ungated — the worst possible thing to be wrong
     # about, because the whole point of this command is that pushes ARE gated.
-    cfg = subprocess.run([_exe("git"), "config", "core.hooksPath", "git-hooks"],
-                         cwd=str(root), check=False)
-    if cfg.returncode != 0:
+    # A hung `git config` must fail the same way a non-zero exit does (return 1
+    # with the manual-fix hint), never hang the install or be swallowed.
+    try:
+        cfg_rc: int | None = subprocess.run(
+            [_exe("git"), "config", "core.hooksPath", "git-hooks"],
+            cwd=str(root), check=False, timeout=_GIT_TIMEOUT_S,
+        ).returncode
+    except subprocess.TimeoutExpired:
+        cfg_rc = None
+    if cfg_rc != 0:
+        cfg_why = "timed out" if cfg_rc is None else f"exit {cfg_rc}"
         cprint(f"  {RED}FAILED to set git config core.hooksPath = git-hooks "
-               f"(exit {cfg.returncode}).{NC}")
+               f"({cfg_why}).{NC}")
         cprint(f"  {RED}The hook file was copied, but git may not run it. Set it by hand:{NC}")
         cprint(f"  {RED}  git config core.hooksPath git-hooks{NC}")
         return 1
@@ -2988,7 +3007,8 @@ def stage_commit_and_push(root: Path, new_ver: str, dry_run: bool) -> None:
             if (root / _gen).exists():
                 run(["git", "add", "--", _gen], cwd=root)
         _st = subprocess.run([_exe("git"), "status", "--porcelain"], cwd=root,
-                             capture_output=True, text=True, check=False)
+                             capture_output=True, text=True, check=False,
+                             timeout=_GIT_TIMEOUT_S)
         _stray = [ln[3:].strip() for ln in _st.stdout.splitlines() if ln.startswith("??")]
         if _stray:
             cprint(f"  {YELLOW}NOT staged — untracked files are never swept into a release (#186):{NC}")
