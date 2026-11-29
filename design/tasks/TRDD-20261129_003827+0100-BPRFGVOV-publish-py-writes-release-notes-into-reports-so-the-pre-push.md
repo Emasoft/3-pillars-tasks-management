@@ -1,10 +1,10 @@
 ---
 trdd-id: BPRFGVOV
 title: publish.py writes release notes into reports so the pre-push gate scans them
-column: todo
+column: dev
 status: tasked
 created: 2026-11-29T00:38:27+0100
-updated: 2026-11-29T00:55:38+0100
+updated: 2026-11-29T03:29:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,9 +27,13 @@ This repo's adapted publish.py writes the release notes to reports/publish/ (ins
 
 ## Acceptance
 
-- [ ] publish.py writes release notes under reports_dev/publish/, with a WHY comment naming this card
+- [x] publish.py writes release notes under reports_dev/publish/, with a WHY comment naming this card
 - [ ] the .git/info/exclude line for /reports/publish/ is removed and a publish run leaves git status clean
 
 ## Approval log
 
 - 2026-11-29T00:38:27+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+2026-11-29 main agent: both release-notes paths in scripts/publish.py (the renderer and stage_gh_release) now point at reports_dev/publish/, which .gitignore covers (*_dev/); the /reports/publish/ line and its comment are gone from .git/info/exclude, and the old notes moved to reports_dev/main-agent/publish/. Box 2 can only be checked on the next publish run, so the card waits in dev until then.

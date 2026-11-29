@@ -2830,7 +2830,11 @@ def _write_release_notes(root: Path, new_ver: str, tag: str) -> None:
     best-effort slice is worse than generated notes — a mis-sliced body ships the
     PREVIOUS release's notes under the new tag.
     """
-    notes = root / "reports" / "publish" / f"release-notes-{new_ver}.md"
+    # TRDD-BPRFGVOV: reports_dev/ (gitignored), not reports/. The pre-push gate scans
+    # the working tree, so notes written under reports/ were scanned before the push,
+    # and a CPV false positive on them blocked the v0.2.1 release. The CPV 5.32.1
+    # canon writes them to reports_dev/publish/ as well.
+    notes = root / "reports_dev" / "publish" / f"release-notes-{new_ver}.md"
     try:
         notes.parent.mkdir(parents=True, exist_ok=True)
         result = subprocess.run(
@@ -2849,7 +2853,7 @@ def _write_release_notes(root: Path, new_ver: str, tag: str) -> None:
         for line in tail:
             cprint(f"  {YELLOW}  {line}{NC}")
         return
-    cprint(f"  {GREEN}Release notes for {tag} rendered to reports/publish/"
+    cprint(f"  {GREEN}Release notes for {tag} rendered to reports_dev/publish/"
            f"release-notes-{new_ver}.md.{NC}")
 
 
@@ -3087,7 +3091,7 @@ def stage_gh_release(root: Path, new_ver: str, dry_run: bool) -> None:
     # The path is spelled out here as well as in `_write_release_notes` so each
     # stage stands alone (they are exercised independently); the two spellings
     # are pinned identical by the canon's tests.
-    notes_file = root / "reports" / "publish" / f"release-notes-{new_ver}.md"
+    notes_file = root / "reports_dev" / "publish" / f"release-notes-{new_ver}.md"
     notes_usable = False
     if notes_file.is_file():
         try:
