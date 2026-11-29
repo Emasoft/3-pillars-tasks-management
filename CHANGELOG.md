@@ -6,13 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Bug Fixes
 
-- **publish:** Echo the push's stdout too, so a gate refusal shows its reason (TRDD-OHT6VNEM) (51052ea)
-## [0.2.4] — 2026-11-29
-
-### Bug Fixes
-
 - **publish:** Write release notes to reports_dev/publish/ (TRDD-BPRFGVOV) (c704ef7)
 - **loader:** Load better-sqlite3 from the plugin data folder (TRDD-TC6JUP7D) (d6a042c)
+- **publish:** Echo the push's stdout too, so a gate refusal shows its reason (TRDD-OHT6VNEM) (51052ea)
 
 ### Documentation
 
@@ -32,6 +28,7 @@ All notable changes to this project will be documented in this file.
 
 - Bump version to 0.2.4 (076c965)
 - Bump version to 0.2.4 (263f3ef)
+- Bump version to 0.2.4 (6ce511a)
 
 ### Testing
 
