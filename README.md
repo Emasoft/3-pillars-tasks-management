@@ -1,6 +1,8 @@
 # 3-pillars-tasks-management
 
+<!--BADGES-START-->
 ![version](https://img.shields.io/badge/version-0.2.4-blue)
+<!--BADGES-END-->
 
 A Claude Code plugin with the offline tools of the 3-pillars design system. A project keeps its tasks, rules and specs as plain Markdown files in `design/`: TRDD cards, one PRRD rules file, and specs. The kanban board is a view over the cards: a card's column is its `column:` field. No server is needed.
 
@@ -10,7 +12,7 @@ A Claude Code plugin with the offline tools of the 3-pillars design system. A pr
 | PRRD (project rules, golden and silver) | `design/requirements/PRRD.md` | `prrdgrep` |
 | Specs | `design/specs/` | `specgrep` |
 
-## Install
+## Installation
 
 ```text
 /plugin marketplace add Emasoft/emasoft-plugins
