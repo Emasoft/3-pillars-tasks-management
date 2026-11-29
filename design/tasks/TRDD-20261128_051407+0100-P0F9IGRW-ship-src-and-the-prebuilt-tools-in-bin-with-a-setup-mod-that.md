@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: dev
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-11-29T03:45:09+0100
+updated: 2026-11-29T03:46:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -96,3 +96,4 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 2026-11-29 main agent: v0.2.3 (3e7ba5ad) CI ran the Bundles job green on ubuntu, macOS and Windows, and CPV strict shows no MAJOR finding; the other acceptance boxes were not re-checked in this session, so the card stays in dev.
 2026-11-29 main agent: its dependent publish card TRDD-P3A58658 was closed (complete) while this card, its npt, is still in dev; the order was broken. This card's open boxes (installed-export runs, Windows without Git Bash, the empty-deps CI check) still need checking before it closes.
 2026-11-29 main agent: ticked boxes 1, 5, 6, 7. (1) git ls-files bin/lib lists the four bundles, dist/ tracks 0 files, and git grep outside design/ and CHANGELOG finds dist/ only in a historical .ubsignore comment. (5) CI on 3e7ba5a ran the Bundles job (python scripts/build_tools.py --check on a fresh runner) green on ubuntu, macOS and Windows. (6) CPV v5.32.1 strict: MAJOR=0. (7) the publish gate ran the full suite (76 passed) on 04c0f06, the tree just before the v0.2.3 bump, and CI's full test matrix is green on 3e7ba5a. Still open: (2)(3) the installed-export session-start runs, (4) the rebuild skill after a src/ change, (8) Windows bare-name and node-entry runs (no Windows machine here; CI Windows covers the bundle build only), (9) the Bundles check is not yet a REQUIRED check: Emasoft/3-pillars-tasks-management has no branch ruleset (gh api rulesets is empty, main is unprotected). Applying one (publish.py --install-branch-rules, cpv-setup-branch-rules) changes the public repo and is left for the USER to approve.
+2026-11-29 main agent, qualifies the box ticks above: (1) a whole-word sweep, git grep -nwE dist outside design/ and CHANGELOG, finds only a historical .ubsignore comment, a historical check-dist comment in scripts/check-bundles.mjs, the generic skip-set names in publish.py G2e/G2f and the requires-dist key in uv.lock; no live reference to a dist folder. (7) is met on the release commit 3e7ba5a; later commits (c704ef7 onward) change scripts/publish.py and cards only, and the full suite has not run on HEAD since; the next release's gate runs it again.
