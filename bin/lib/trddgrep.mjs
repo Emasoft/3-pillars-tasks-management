@@ -11848,10 +11848,7 @@ var CORPUS_VERBS = /* @__PURE__ */ new Set([
   "index-verify",
   "fix",
   "edit",
-  "env",
-  "help",
-  "--help",
-  "-h"
+  "env"
 ]);
 if (bodyScope !== "all" && (CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd)) && !BODY_READING_VERBS.has(cmd)) {
   console.error(
@@ -13331,7 +13328,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("             A card with NO divider has no design body: it is SKIPPED entirely under")}
   ${C.d("             --design-body (show exits 1), and is all original body under the other.")}
   ${C.d("             Neither flag = the whole body, unchanged. Other verbs read no prose and")}
-  ${C.d("             REFUSE these (exit 2) rather than ignore them.")}
+  ${C.d("             REFUSE these (exit 2) rather than ignore them; help prints the help.")}
 
   ${C.d("--no-index   answer the graph from the corpus WALK, not the SQLite index.")}
   ${C.d("             The index serves why/unblocks/roots/board/next; search is walk-only")}

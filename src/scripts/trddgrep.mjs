@@ -460,9 +460,12 @@ if (!STRICT_PARSE_VERBS.has(cmd)) {
 // default search is the FALL-THROUGH, so only the named verbs are refused — an unknown
 // token is a search pattern, and `trddgrep --design-body <pattern>` must work.
 const BODY_READING_VERBS = new Set(['show'])
+// WHY help, --help and -h are NOT here (TRDD-YTMZIMXM): help prints the help whatever the body scope, since a request for
+// usage must not be refused over an output-scope flag; `set --help --design-body` already prints its usage; no reason was
+// recorded for listing them (they came with 9998c96).
 const CORPUS_VERBS = new Set([
   'why', 'unblocks', 'roots', 'next', 'show', 'board', 'doctor', 'lint', 'validate',
-  'index-verify', 'fix', 'edit', 'env', 'help', '--help', '-h',
+  'index-verify', 'fix', 'edit', 'env',
 ])
 // WHY MUTATING_VERB_USAGE too (TRDD-6FV4PY3I): measured at 78297be, new, move, set, append, check-box and archive
 // were in no refusal set, so the flag was stripped and silently ignored — `move --design-body` moved the card and
@@ -2439,7 +2442,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('             A card with NO divider has no design body: it is SKIPPED entirely under')}
   ${C.d('             --design-body (show exits 1), and is all original body under the other.')}
   ${C.d('             Neither flag = the whole body, unchanged. Other verbs read no prose and')}
-  ${C.d('             REFUSE these (exit 2) rather than ignore them.')}
+  ${C.d('             REFUSE these (exit 2) rather than ignore them; help prints the help.')}
 
   ${C.d('--no-index   answer the graph from the corpus WALK, not the SQLite index.')}
   ${C.d('             The index serves why/unblocks/roots/board/next; search is walk-only')}
