@@ -30,3 +30,6 @@ id_ecdsa*
 /.claude/
 # The SQLite index is a rebuildable cache, never the truth (README "Scopes").
 *_index_3ps.db*
+# >>> ai-maestro-janitor: credential ignore rules (TRDD-V4DQJ1NV) >>>
+*.key
+# <<< ai-maestro-janitor: credential ignore rules (TRDD-V4DQJ1NV) <<<
