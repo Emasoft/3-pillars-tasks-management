@@ -3041,6 +3041,12 @@ def stage_commit_and_push(root: Path, new_ver: str, dry_run: bool) -> None:
             max_attempts=_PUSH_MAX_ATTEMPTS,
         )
     except subprocess.CalledProcessError as _push_exc:
+        # WHY stdout too (TRDD-OHT6VNEM, CPV TRDD-ZEC9BPZF): git hands the pre-push
+        # hook's stdout to its own stdout, and the gate prints every verdict line
+        # there (cprint). Echoing only stderr dropped the reason a gate refused the
+        # push: three 0.2.4 publish runs failed with only "failed to push some refs".
+        if _push_exc.stdout:
+            print(_push_exc.stdout, end="")
         if _push_exc.stderr:
             print(_push_exc.stderr, file=sys.stderr, end="")
         raise
