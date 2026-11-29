@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: dev
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-11-29T03:04:54+0100
+updated: 2026-11-29T03:06:01+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -94,3 +94,4 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 ## Notes
 
 2026-11-29 main agent: v0.2.3 (3e7ba5ad) CI ran the Bundles job green on ubuntu, macOS and Windows, and CPV strict shows no MAJOR finding; the other acceptance boxes were not re-checked in this session, so the card stays in dev.
+2026-11-29 main agent: its dependent publish card TRDD-P3A58658 was closed (complete) while this card, its npt, is still in dev; the order was broken. This card's open boxes (installed-export runs, Windows without Git Bash, the empty-deps CI check) still need checking before it closes.
