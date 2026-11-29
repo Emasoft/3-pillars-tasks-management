@@ -98,6 +98,33 @@ test('lint <id> keeps a cross-card finding that names the card: an open NPT of a
   assert.ok(r.stdout.includes('ORDER-NPT-VIOLATED') && r.stdout.includes(parent), r.stdout)
 })
 
+// TRDD-T2D3IT36: these two pin the npt path only. Both passed with and without a compare-time normalization (tried and reverted): related holds resolved or normalized ids wherever it can name an existing card; refs kept raw sit only on not-found paths, where lint with an id exits 2 first.
+test('lint <id> keeps a cross-card finding whose reference is spelled lower-case with a TRDD- prefix (TRDD-T2D3IT36)', () => {
+  const npt = mint('prerequisite')
+  const parent = mint('parent past dev')
+  rewrite(parent, 'column: backburner', 'column: testing')
+  const f = fileOf(parent)
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^(task-type: .*)$/m, `$1\nnpt: [trdd-${npt.toLowerCase()}]`))
+  const whole = cli(['lint'])
+  assert.ok(whole.stdout.includes('ORDER-NPT-VIOLATED'), `the lower-case npt must still trigger the rule: ${whole.stdout}${whole.stderr}`)
+  const r = cli(['lint', npt])
+  assert.equal(r.status, 1, `${r.stdout}${r.stderr}`)
+  assert.ok(r.stdout.includes('ORDER-NPT-VIOLATED') && r.stdout.includes(parent), r.stdout)
+})
+
+test('lint <id> keeps a cross-card finding whose reference is spelled upper-case with a TRDD- prefix (TRDD-T2D3IT36)', () => {
+  const npt = mint('prerequisite')
+  const parent = mint('parent past dev')
+  rewrite(parent, 'column: backburner', 'column: testing')
+  const f = fileOf(parent)
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^(task-type: .*)$/m, `$1\nnpt: [TRDD-${npt}]`))
+  const whole = cli(['lint'])
+  assert.ok(whole.stdout.includes('ORDER-NPT-VIOLATED'), `the upper-case npt must still trigger the rule: ${whole.stdout}${whole.stderr}`)
+  const r = cli(['lint', npt])
+  assert.equal(r.status, 1, `${r.stdout}${r.stderr}`)
+  assert.ok(r.stdout.includes('ORDER-NPT-VIOLATED') && r.stdout.includes(parent), r.stdout)
+})
+
 test('lint <unknown-id> exits 2 with a message naming the id and prints nothing on stdout', () => {
   mint('only card')
   const r = cli(['lint', 'ZZZZ9999'])
