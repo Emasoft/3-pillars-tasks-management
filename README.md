@@ -1,5 +1,7 @@
 # 3-pillars-tasks-management
 
+![version](https://img.shields.io/badge/version-0.2.4-blue)
+
 A Claude Code plugin with the offline tools of the 3-pillars design system. A project keeps its tasks, rules and specs as plain Markdown files in `design/`: TRDD cards, one PRRD rules file, and specs. The kanban board is a view over the cards: a card's column is its `column:` field. No server is needed.
 
 | Pillar | File | Tool |
@@ -10,7 +12,7 @@ A Claude Code plugin with the offline tools of the 3-pillars design system. A pr
 
 ## Install
 
-```
+```text
 /plugin marketplace add Emasoft/emasoft-plugins
 /plugin install 3-pillars-tasks-management@emasoft-plugins
 ```
@@ -24,9 +26,9 @@ User scope is recommended: the tools and rules help in every project.
 - macOS or Linux.
 - `npm`, once: the first session start installs `better-sqlite3` for the index.
 
-## Quick start
+## Usage
 
-```
+```bash
 trddgrep                                  # the board
 trddgrep next                             # what is workable now
 trddgrep show <id>                        # one card
