@@ -1,10 +1,10 @@
 ---
 trdd-id: 4EVVXM2D
 title: publish.py gate G2e builds Cargo manifests found in gitignored dev folders
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-28T23:25:44+0100
-updated: 2026-11-28T23:31:34+0100
+updated: 2026-11-29T03:04:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-28T23:25:44+0100
+implementation-commits: [f04d36e, 4c51e35, ca74e41]
 ---
 
 # publish.py gate G2e builds Cargo manifests found in gitignored dev folders
@@ -30,11 +31,12 @@ Fix: keep only manifests that git tracks (git ls-files --recurse-submodules, so 
 ## Acceptance
 
 - [x] G2e skips a Cargo.toml git does not track and keeps a tracked one (checked with the same expression in a scratch repo, because this repo tracks no manifest)
-- [ ] publish.py --gate passes on the main checkout with scripts_dev/k01-yaml present
+- [x] publish.py --gate passes on the main checkout with scripts_dev/k01-yaml present
 
 ## Approval log
 
 - 2026-11-28T23:25:44+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-29T03:04:47+0100 — COMPLETE by main-agent@3-pillars-tasks-management. publish.py --gate passed on 4c51e35 with scripts_dev/k01-yaml present (G2e: no compiled component; G2f: 3 tracked scripts).
 
 ## Notes
 

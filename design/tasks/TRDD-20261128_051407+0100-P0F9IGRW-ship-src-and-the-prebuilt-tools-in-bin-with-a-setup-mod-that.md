@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: dev
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-11-28T18:39:15+0100
+updated: 2026-11-29T03:04:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -90,3 +90,7 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 - [ ] The full suite passes once on the final commit.
 - [ ] On Windows with Git Bash, each tool runs by bare name through its bash launcher in bin/ (the Bash tool PATH holds bin/); on Windows without Git Bash, where Claude Code registers no Bash tool, each runs as `node <root>/bin/<tool>.mjs` (the node entry), and the setup mod, a hooks module, installs better-sqlite3 there too. Reworded 2026-11-28 by the main agent from 'On Windows: each tool runs by bare name through the launcher form agreed with CPV.': mods-doc-plugin-manifest-reference chapter.md:644 puts only bin/ on the Bash tool PATH, so no shim form gives a bare name without the Bash tool.
 - [ ] CI runs `python3 scripts/build_tools.py --check` with an empty deps folder on ubuntu, macOS and Windows, each a required check (not advisory): the byte match is measured on macOS only so far (main agent re-ran it 2026-11-28 with an empty scratch deps folder: npm ci added 12 packages, bin/lib/ up to date, 4 bundles, 1271479 bytes, exit 0).
+
+## Notes
+
+2026-11-29 main agent: v0.2.3 (3e7ba5ad) CI ran the Bundles job green on ubuntu, macOS and Windows, and CPV strict shows no MAJOR finding; the other acceptance boxes were not re-checked in this session, so the card stays in dev.
