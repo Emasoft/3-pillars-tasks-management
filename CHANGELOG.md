@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.3] — 2026-11-29
+
+### Documentation
+
+- **trdd:** Add TRDD-BPRFGVOV, move the release notes out of reports/ (04c0f06)
+
+### Miscellaneous Tasks
+
+- **notify:** Check out the repository before reading plugin.json (TRDD-P3A58658) (31cbe45)
+
+### Testing
+
+- Start trddgrep with the running node in header-refusal-exact-cases (TRDD-P3A58658) (62dea6e)
 ## [0.2.2] — 2026-11-28
 
 ### Bug Fixes
@@ -670,6 +683,7 @@ All notable changes to this project will be documented in this file.
 - Bump version to 0.2.0 (39bef61)
 - **jscpd:** Leave the generated CHANGELOG.md out of the copy-paste check (TRDD-P3A58658) (74af207)
 - Bump version to 0.2.1 (4736ef5)
+- Bump version to 0.2.2 (aabf154)
 
 ### Refactor
 
