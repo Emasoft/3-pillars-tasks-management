@@ -30,5 +30,14 @@
         "dontAsk"
       ]
     }
+  },
+  "cpv": {
+    "pipeline": {
+      "intentional_divergence": [
+        "scripts/publish.py",
+        ".github/workflows/ci.yml",
+        ".github/workflows/release.yml"
+      ]
+    }
   }
 }
