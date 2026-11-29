@@ -41,12 +41,14 @@ jobs:
           persist-credentials: false
 
       - name: Install uv
-        # enable-cache: true keys an actions/cache on UV_CACHE_DIR so the
-        # cold `uvx --from git+…` build of CPV (12-20 min, issue #114) is
-        # paid ONCE per lockfile/runner; later runs restore the warm cache.
+        # enable-cache: false (zizmor cache-poisoning, HIGH): a tag-triggered
+        # release workflow must never restore a cache that an earlier, less
+        # trusted run (PR, branch push) could have written, because the
+        # restored files would then execute inside the release job that
+        # publishes artifacts. The uv build costs a few seconds without it.
         uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
         with:
-          enable-cache: true
+          enable-cache: false
 
       - name: Set up Python
         run: uv python install 3.12
@@ -108,7 +110,7 @@ jobs:
           PYTHONUNBUFFERED=1 uvx --from git+https://github.com/Emasoft/claude-plugins-validation@v5.32.1 \
               --with pyyaml \
               cpv-remote-validate plugin . --strict \
-              2>&1 | tee "validation-report.txt"
+              2>&1 | tee "$RUNNER_TEMP/validation-report.txt"
           # Quoted on every use: with `exit_code=$?` shellcheck could infer the
           # value is numeric and stayed silent, but it cannot infer that through
           # ${PIPESTATUS[0]}, so an unquoted expansion trips SC2086 — and the
@@ -124,7 +126,7 @@ jobs:
           # SUMMARY line — means the validator never produced a verdict (a failed
           # uvx/git fetch exits 1 or 2 exactly like a findings verdict).
           if [ "$exit_code" -ge 1 ] && [ "$exit_code" -le 4 ] \
-             && grep -q "SUMMARY: CRITICAL=" "validation-report.txt"; then
+             && grep -q "SUMMARY: CRITICAL=" "$RUNNER_TEMP/validation-report.txt"; then
             echo "::error::Validation failed (exit $exit_code: CRITICAL/MAJOR/MINOR/NIT found)"
             exit "$exit_code"
           fi
@@ -144,7 +146,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: validation-report
-          path: validation-report.txt
+          path: ${{ runner.temp }}/validation-report.txt
           if-no-files-found: error
           retention-days: 7
 
@@ -169,7 +171,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
         with:
-          enable-cache: true
+          enable-cache: false
 
       - name: Set up Python
         run: uv python install 3.12
