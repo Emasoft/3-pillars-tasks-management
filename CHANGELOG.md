@@ -23,6 +23,10 @@ All notable changes to this project will be documented in this file.
 - **trdd:** Split the cache-shadowing fix off TRDD-TC6JUP7D into TRDD-OHT6VNEM (50de72c)
 - **trdd:** Park TRDD-TC6JUP7D on backburner; add TRDD-96XGCWCZ (0207efb)
 
+### Miscellaneous Tasks
+
+- Bump version to 0.2.4 (076c965)
+
 ### Testing
 
 - **loader:** Prove the data-folder load and name the folder in the error (TRDD-TC6JUP7D) (73716cc)
