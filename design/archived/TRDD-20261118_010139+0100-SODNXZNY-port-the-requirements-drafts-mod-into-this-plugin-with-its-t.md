@@ -1,10 +1,10 @@
 ---
 trdd-id: SODNXZNY
 title: Port the requirements-drafts mod into this plugin with its tests
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T01:01:39+0100
-updated: 2026-11-29T23:00:04+0100
+updated: 2026-11-29T23:18:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -27,7 +27,7 @@ implementation-commits: [0d8bcc0, a21a43d]
 
 Derived card of TRDD-N1WOZXB3 (step 1 of its plan). It has no derived cards of its own: further work found here becomes a sibling card under TRDD-N1WOZXB3.
 
-2026-11-19, after the live probe of 14:30: WIRED AND LOADED. The modules line of hooks/hooks.json is committed (a21a43d), and sessions started with --plugin-dir on this folder load the mod. Boxes 3, 4, 5 and 7 are met; the evidence is in the section Results. Box 6 is open: the switches tool turned requirements-drafts.debug-log on and off live, but no probe has yet shown that the debug log writes only while it is on, and the hooks worker crashed after the last step of the probe (TRDD-PWDVM0ON). NEXT ACTION: one probe run with the engine's --debug-file makes a save fail on purpose (a design folder the session cannot write) with the debug log on and then off, and repeats the switch steps of the 14:30 probe for TRDD-PWDVM0ON; box 6 closes when the error line appears only while the log is on and no crash follows. TRDD-IUD71JTO and TRDD-LE2XG0CA follow that run. The user-scope install is not done: no marketplace lists this plugin.
+2026-11-19, after the live probe of 14:30: WIRED AND LOADED. The modules line of hooks/hooks.json is committed (a21a43d), and sessions started with --plugin-dir on this folder load the mod. Boxes 3, 4, 5 and 7 are met; the evidence is in the section Results. 2026-11-29: box 6 is met (feda25c; the reading of the box is in the section Notes): the live probe of report reports/mods-expert-developer-agent/20261129_215949+0100-sodnxzny-box6b.md showed the four switches and the debug log off and on, and its engine logs held none of the crash or skip lines of the 2026-11-19 probe. Every acceptance box is ticked, so the card moves to complete. Follow-ups found by the probe: TRDD-ZUEP2XIW and TRDD-DDQ4PV0U. The user-scope install is not done: no marketplace lists this plugin.
 History: D1 and D3 were settled on 2026-11-19 (D1 by the USER rule that every function of a mod can be switched on and off, so the switches tool stays; D3 because mods-expert-developer-plugin 1.0.1, now installed, no longer ships its drafts mod, TRDD-DTCZQXNH). The text of this block before 2026-11-19 14:40 is in git history.
 2026-11-19 ~20:55: the switches command, pane and tool of this port are now named pillars-switches (TRDD-IUD71JTO, 07be95c); body lines naming mcp__<plugin>__switches or /mods-switches are historical. D1 (keep the tool) is unchanged.
 
@@ -78,6 +78,7 @@ Files of the mod: `hooks/requirements-drafts/logic.ts`, `register.ts` and `footp
 - 2026-11-18T01:01:39+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T17:09:05+0100 — column → backburner by main-agent@3-pillars-tasks-management. Built and committed (0d8bcc0) and not wired; its NEXT ACTION waits for a live load of this plugin and for the USER's answers on D1 and D3, so nobody can work it now; a dev column must not claim work that is not happening
 - 2026-11-19T12:53:17+0100 — column → dev by main-agent@3-pillars-tasks-management. the live load of step 2 of plan D runs now; D1 and D3 are settled
+- 2026-11-29T23:18:42+0100 — COMPLETE by main-agent@3-pillars-tasks-management. all seven acceptance boxes ticked; box 6 on the live probe report of 2026-11-29 (feda25c).
 
 ## Design answers (2026-11-18)
 

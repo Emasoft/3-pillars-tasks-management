@@ -4,7 +4,7 @@ title: Paired control at high load for the prompt lost after a switch-off (b6a)
 column: backburner
 status: tasked
 created: 2026-11-29T23:00:31+0100
-updated: 2026-11-29T23:00:31+0100
+updated: 2026-11-29T23:18:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -26,3 +26,8 @@ From the box-6 probe of TRDD-SODNXZNY (report reports/mods-expert-developer-agen
 ## Approval log
 
 - 2026-11-29T23:00:31+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Acceptance
+
+- [ ] At least 3 pairs at a 1 min load of 90 or more, each with transcript evidence.
+- [ ] Verdict written: switch-linked, load-linked, or not reproduced.

@@ -4,7 +4,7 @@ title: On Claude Code 2.1.332 a clear fires the classic SessionStart but not the
 column: backburner
 status: tasked
 created: 2026-11-29T23:00:18+0100
-updated: 2026-11-29T23:00:18+0100
+updated: 2026-11-29T23:18:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,3 +26,8 @@ Found by the box-6 probe of TRDD-SODNXZNY (report reports/mods-expert-developer-
 ## Approval log
 
 - 2026-11-29T23:00:18+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Acceptance
+
+- [ ] /clear and resume each measured once with no switch changed, engine lines quoted.
+- [ ] The comment in hooks/plugin-setup/start.ts matches the measurement.

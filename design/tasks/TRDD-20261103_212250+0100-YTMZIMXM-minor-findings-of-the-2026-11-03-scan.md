@@ -4,7 +4,7 @@ title: minor findings of the 2026-11-03 scan
 column: dev
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-20T01:41:41+0100
+updated: 2026-11-29T23:18:15+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T21:22:50+0100
-implementation-commits: [f0c1b87, 7fe1b42, d5c78d7, 33b797a, 0763ac1, b52ec0f]
+implementation-commits: [f0c1b87, 7fe1b42, d5c78d7, 33b797a, 0763ac1, b52ec0f, 946520a]
 ---
 
 # minor findings of the 2026-11-03 scan
@@ -57,7 +57,7 @@ f0c1b87 (2026-11-04): strict-verb --help/-h print the verb usage and exit 0 befo
 - [ ] measure that a bad regex under --porcelain exits 2 with a message on stderr, so it stays distinguishable from a silent porcelain miss (exit 1, no output) (from the f0c1b87 review)
 - [x] fix --path finds a card with broken or missing frontmatter, so the d24bb49 review's lead that it prints "no TRDD at path" is false for all four kinds measured 2026-11-04 on dist/ at 69df99d: strict YAML rejects it (`column: [oops`) or it has no closing fence, where it prints "nothing for `fix` to repair on <id> — run `trddgrep validate`", exit 0 (the "decide whether" box below); an empty file, or no trdd-id (the id is taken from the filename), where --dry-run reports WOULD REPAIR 1 file; an unreadable file is not measured
 - [ ] trddgrep help --design-body is refused (exit 2, "it has no meaning on `help`") instead of printing the help (pre-existing; found by the d24bb49 review, measured 2026-11-04 on dist/ at 69df99d)
-- [ ] trddgrep colours its output unconditionally: its palette C (src/scripts/trddgrep.mjs:57-64) ignores NO_COLOR and a non-TTY stdout, so its output carries ANSI escapes (measured 2026-11-04 on dist/ at 69df99d on fix, lint, board and show, with NO_COLOR=1 and stdout redirected to a file; every other verb printing through C by code reading); src/lib/pillar/cli.ts:258 already gates its palette on isTTY and NO_COLOR
+- [x] trddgrep colours its output unconditionally: its palette C (src/scripts/trddgrep.mjs:57-64) ignores NO_COLOR and a non-TTY stdout, so its output carries ANSI escapes (measured 2026-11-04 on dist/ at 69df99d on fix, lint, board and show, with NO_COLOR=1 and stdout redirected to a file; every other verb printing through C by code reading); src/lib/pillar/cli.ts:258 already gates its palette on isTTY and NO_COLOR
 - [ ] decide whether fix --path should exit non-zero on a card lint flags as an UNPARSEABLE error: today it exits 0 with "nothing for `fix` to repair" (measured 2026-11-04 on dist/ at 69df99d), apparently because the card loader reads such frontmatter leniently while lint parses it strictly (cause by inference; parseTrddFile not read); board lists such a card under "NO COLUMN — INVISIBLE TO THE BOARD", so the lenient load may be deliberate
 
 ## Approval log
