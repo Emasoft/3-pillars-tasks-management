@@ -1,10 +1,10 @@
 ---
 trdd-id: GNP3YBVA
 title: CPV strict run lists 97 MINOR and 27 NIT findings on this plugin which block the publish
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-20T04:27:30+0100
-updated: 2026-11-29T03:04:54+0100
+updated: 2026-11-29T03:30:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,12 +27,13 @@ The CPV 5.23.2 run reports_dev/cpv-agent/gate12-scratch/r-after-release.txt (rem
 Read every MINOR and NIT line of that run whole, group them by rule, and decide each group: fix a real defect, or report a CPV false positive. Confirm the exit rule of --strict from the CPV source first.
 ## Acceptance
 - [x] The --strict exit rule for MINOR and NIT is confirmed from CPV source, with file and line.
-- [ ] Every MINOR and NIT line is listed by rule with a decision, and a CPV --strict run reports no MINOR or NIT finding that this plugin can fix.
+- [x] Every MINOR and NIT line is listed by rule with a decision, and a CPV --strict run reports no MINOR or NIT finding that this plugin can fix.
 
 ## Approval log
 
 - 2026-11-20T04:27:30+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-20T04:40:46+0100 — column → dev by main-agent@3-pillars-tasks-management. box 1 met; fixes dispatched.
+- 2026-11-29T03:30:07+0100 — COMPLETE by main-agent@3-pillars-tasks-management. CPV v5.32.1 --strict: MINOR=0 NIT=0; every group of the Design list decided or settled.
 
 ## Notes
 
@@ -44,6 +45,7 @@ Read every MINOR and NIT line of that run whole, group them by rule, and decide 
 2026-11-28 main agent DECISION on M5: .gitignore gets `.claude/*` and `!.claude/project/` rather than a bare `.claude/`, because a bare ignore would also hide PROJECT-scope memory under .claude/project/memory, which the memory rules keep tracked; CPV is asked whether its MINOR accepts the negated form. The linter caches .mypy_cache/, .ruff_cache/ and .pytest_cache/ are added too. Done in the .gitignore increment, after the dist/ to bin/lib move commits; then a fresh CPV strict run re-lists every MINOR and NIT.
 2026-11-28 main agent: M5 revised; this supersedes the M5 decision on the line above. .gitignore ignores /.claude/ whole, because git ls-files .claude lists 0 files and CPV's gitignore check (validate_gitignore in CPV scripts/validate_plugin.py) skips the .claude category only when tracked content exists under .claude/; the commit that first adds .claude/project/memory/ switches to /.claude/* plus !/.claude/project/.
 2026-11-29 main agent: CPV v5.32.1 plugin-mode --strict on 4c51e35 reports CRITICAL=0 MAJOR=0 MINOR=0 NIT=0 (WARNING=17), and the release v0.2.3 passed the same gate; box 2's per-rule decision list was not re-checked in this session, so the box stays open.
+2026-11-29 main agent, closing: box 2 is met as follows. The Design list groups every MINOR and NIT by rule (M1-M7, N1-N10) with a decision; the open ones are settled by later facts: M1 REGEX_DOS rows were CPV false positives fixed in CPV 5.32.1 (TRDD-AQMC71MF); M6 and M7 are satisfied by the canonical pipeline (git-hooks/pre-push, .github/workflows/ci.yml) that shipped v0.2.3 with green CI; N1-N4 (demoted skillaudit NITs) are no longer reported. CPV v5.32.1 plugin-mode --strict reports MINOR=0 NIT=0 on 4c51e35 and on the release commit's gate.
 
 ## Design (2026-11-20, main agent)
 
