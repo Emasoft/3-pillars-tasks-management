@@ -4,7 +4,7 @@ title: no trddgrep verb can amend a card in design/archived
 column: backburner
 status: tasked
 created: 2026-11-29T08:15:07+0100
-updated: 2026-11-29T08:28:56+0100
+updated: 2026-11-29T12:03:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -27,3 +27,7 @@ From GitHub issue #11 (https://github.com/Emasoft/3-pillars-tasks-management/iss
 
 - 2026-11-29T08:15:07+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 2026-11-29 — note by main-agent@3-pillars-tasks-management: overlaps TRDD-BL10B7PS (append refusal on archived cards) and TRDD-3ADY4QB5 (blocked on the USER ruling about writes to archived cards).
+
+## Notes
+
+2026-11-29: a new case on Emasoft/3-pillars-tasks-management#11 (comment by the llm-externalizer session): CPV 5.32.1 reports 80 MAJOR 'Absolute path found' findings in four archived cards of llm-externalizer-plugin (90DM5YHO, LA1MA1EL, A5J6E4JB, NIEDC62V) that quote Windows runner paths such as C:\Users\<runner-user>; trddgrep edit refuses archived cards, so that plugin's release is held. A narrow redaction exception (username segment only, a dated Approval-log line) is proposed and waits on the USER's ruling.

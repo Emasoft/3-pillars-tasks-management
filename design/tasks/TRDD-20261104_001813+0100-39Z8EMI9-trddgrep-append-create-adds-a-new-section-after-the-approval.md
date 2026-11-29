@@ -4,7 +4,7 @@ title: trddgrep append --create adds a new section after the Approval log
 column: backburner
 status: tasked
 created: 2026-11-04T00:18:13+0100
-updated: 2026-11-29T08:15:20+0100
+updated: 2026-11-29T12:02:41+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -29,6 +29,7 @@ approval-datetime: 2026-11-04T00:18:13+0100
 
 - Reported 2026-11-04 by the janitor session: append --create always adds the new heading at the end of the file, so on a card ending with ## Approval log the new section lands below that append-only trailer (janitor TRDD-0Y3UW1NF, janitor commit 29110451). Expected: insert the new section before ## Approval log when the card has one.
 - 2026-11-19, the same cause for STATE: `append <id> STATE <line> --create` also appends the new `## ⏵ STATE — ...` block at the end of the file, while the TRDD rule (`rules/trdd-design-tasks.md`, step 10) puts it right after the title (read in `appendToSection`, `src/lib/trdd-store.ts` 605-635). Met while writing the STATE block of TRDD-BKF4CA49, which therefore sits at the end.
+2026-11-29: Emasoft/3-pillars-tasks-management#33 reports the same placement as #27 and adds the heading: append STATE --create writes the short heading '## STATE', while the TRDD rule (step 10) asks for '## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — <date>' right after the title. The fix decides both, or changes the rule text to the form the tool writes; close #33 with #27.
 
 ## Done when
 
