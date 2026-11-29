@@ -11893,7 +11893,7 @@ if (NO_POSITIONAL_VERBS.has(cmd)) {
     positionals: [],
     optionalPositionals: cmd === "lint" ? 1 : 0,
     // A mutating verb reads its line from MUTATING_VERB_USAGE, so its --help and its refusal agree (TRDD-YTMZIMXM).
-    usage: MUTATING_VERB_USAGE.get(cmd) ?? (cmd === "lint" ? "trddgrep lint [<id>] [--strict]" : `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join("")}`)
+    usage: MUTATING_VERB_USAGE.get(cmd) ?? (cmd === "lint" ? "trddgrep lint [<id>] [--strict] [--limit N] [--porcelain]" : `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join("")}`)
   });
   lintId = parsed.positionals[0];
 }
@@ -12522,7 +12522,7 @@ ${n} open cards (design/tasks${filtered})
       }
       const shownErrors = shown.filter((f) => f.severity === "error").length;
       const shownWarnings = shown.length - shownErrors;
-      if (cmd === "validate") {
+      if (cmd === "validate" || porcelain) {
         for (const f of shown) {
           console.log([f.severity.toUpperCase(), f.rule, f.id, path19.relative(process2.cwd(), f.filePath), f.message].join("	"));
         }
@@ -12544,9 +12544,11 @@ ${scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${shownWarnin
       for (const [rule, fs_] of order) {
         const sev = fs_[0].severity === "error" ? C.r("ERROR") : C.y("WARN ");
         console.log(`${sev} ${C.b(rule)} \xD7${fs_.length}${fs_[0].autofixable ? C.g(" [--fix]") : ""}`);
-        console.log(`      ${C.d(fs_[0].message.slice(0, 150))}`);
-        for (const f of fs_.slice(0, 6)) console.log(`      \xB7 ${f.id.padEnd(9)} ${C.d(path19.relative(process2.cwd(), f.filePath))}`);
-        if (fs_.length > 6) console.log(C.d(`      \u2026 and ${fs_.length - 6} more`));
+        const perRule = limitVal === void 0 ? 6 : limit === 0 ? fs_.length : limit;
+        const headMessage = fs_[0].message;
+        console.log(`      ${C.d(headMessage)}`);
+        for (const f of fs_.slice(0, perRule)) console.log(`      \xB7 ${f.id.padEnd(9)} ${C.d(path19.relative(process2.cwd(), f.filePath))}${f.message === headMessage ? "" : `  ${C.d(f.message)}`}`);
+        if (fs_.length > perRule) console.log(C.d(`      \u2026 and ${fs_.length - perRule} more (--limit 0 shows all)`));
         console.log();
       }
       process2.exit(shownErrors > 0 || strict && shownWarnings > 0 ? 1 : 0);
@@ -13223,7 +13225,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("    answer, never 0, and 3 outranks a search miss (1). lint and validate report it as")}
   ${C.d("    UNPARSEABLE instead (exit 1). Repair its frontmatter by hand; lint names the parse error")}
 
-  ${C.c("trddgrep lint [<id>] [--strict]")}  every finding, grouped by rule (errors first)
+  ${C.c("trddgrep lint [<id>] [--strict] [--limit N] [--porcelain]")}  every finding, grouped by rule (errors first)
   ${C.d("  \u2026 with an id: only the findings of that card, or naming it (a cross-card rule); an unknown id exits 2;")}
   ${C.d("    corpus-level findings (no card) are not shown, counted on stderr, and never set the exit")}
   ${C.c("trddgrep validate")}         the WRITE GATE \u2014 TAB rows: SEV\u21E5CODE\u21E5id\u21E5path\u21E5msg
@@ -13324,6 +13326,8 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("--limit N    rows per list before board/roots/next stop AND SAY SO (default 20;")}
   ${C.d("             0 = no limit, which reproduces the un-capped output exactly). The")}
   ${C.d("             search has always had its own stated cap of 25 and is unaffected.")}
+  ${C.d("             lint: caps the entries shown per rule (default 6; 0 = all of them).")}
+  ${C.d("             lint --porcelain: one TAB row per finding, as validate prints, uncapped.")}
   ${C.d("--column C   board only \u2014 list just column C (its heading still shows the true size)")}
 
   ${C.d("--design-body / --no-design-body   which HALF of the body show and the search read.")}
