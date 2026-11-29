@@ -4,7 +4,7 @@ title: seven canon pipeline files differ from the CPV canon and none is declared
 column: todo
 status: tasked
 created: 2026-11-29T09:11:51+0100
-updated: 2026-11-29T09:11:57+0100
+updated: 2026-11-29T09:14:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -29,6 +29,7 @@ CPV --strict on 2026-11-29 at 35a4285 reports RC-PIPELINE-DRIFT-001 for scripts/
 - [ ] Every deliberate file is listed under cpv.pipeline.intentional_divergence.
 - [ ] Every other file is brought to the canon.
 - [ ] A new CPV --strict run reports no RC-PIPELINE-DRIFT-001.
+- [ ] scripts/cpv_network_resilience.py is mode 100644 with a shebang (CPV --strict warns on it); it is a canon file, so take the fix of Emasoft/claude-plugins-validation#307 at the next canon sync instead of a local chmod.
 
 ## Approval log
 
