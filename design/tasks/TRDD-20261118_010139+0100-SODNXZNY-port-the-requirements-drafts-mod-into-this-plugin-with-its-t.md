@@ -4,7 +4,7 @@ title: Port the requirements-drafts mod into this plugin with its tests
 column: dev
 status: tasked
 created: 2026-11-18T01:01:39+0100
-updated: 2026-11-19T23:35:48+0100
+updated: 2026-11-29T23:00:04+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -70,7 +70,7 @@ Files of the mod: `hooks/requirements-drafts/logic.ts`, `register.ts` and `footp
 - [x] The ported test files pass, run as single files.
 - [x] Type-check and lint of this repository report no new finding.
 - [x] No import from the mods-expert plugin and no MCP server.
-- [ ] Each switch and the debug log work in the ported copy.
+- [x] Each switch and the debug log work in the ported copy.
 - [x] The live save includes a message that holds a secret, and the saved draft holds it redacted (carried from the mods-expert-developer repo card GH7GNM8U).
 
 ## Approval log
@@ -119,3 +119,4 @@ Source of these answers: the report of the read-only design dispatch to the mods
 ## Notes
 
 2026-11-19 ~20:50 (main agent): the switches tool of decision D1 is renamed. Its full name is now mcp__3-pillars-tasks-management__pillars-switches; the command and the pane are /pillars-switches (TRDD-IUD71JTO, 07be95c). D1 itself (keep the tool) is unchanged. The rename was confirmed by the main agent because IUD71JTO's acceptance asks that no command, pane or tool name appears in both plugins: the main agent also judges, without a measurement, that two tools both named switches under two plugins are easier to confuse, although their full names differ. The lines above that name mcp__<plugin>__switches are historical records of the port. A grep of README.md, CHANGELOG.md, skills/, commands/, rules/, .claude-plugin/ and the project and user settings files finds no old name (no file matched; the exit was 2 because the project .claude/settings.json does not exist, as the re-run with errors shown at ~20:55 printed).
+- 2026-11-29 (main agent): box 6 ticked. Reading, not a USER ruling: the box covers the ported copy, which is the requirements-drafts mod (card title). Its 4 switches and its debug log were shown off and on live, each with an on control in the same run: report reports/mods-expert-developer-agent/20261129_215949+0100-sodnxzny-box6b.md, sessions A, B and C. For the whole plugin the evidence is partial (same report, session D): handoffs.save on shown only by a failed save, permission-mode.set-mode next-session half and permission-mode.debug-log not exercised, plugin-setup on halves report nothing to do. The switch store file is keyed by the plugin, so every inline session of this plugin shares one switch state (report, Found while probing item 2).
