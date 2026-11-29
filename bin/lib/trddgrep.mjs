@@ -5525,6 +5525,7 @@ function checkTrddInvariants(nodes, designDir2) {
   const byId2 = new Map(nodes.map((n) => [n.id, n]));
   const refOf = flockChildLookup(designDir2, (c) => byId2.get(c));
   const v = [];
+  const idsOf = (refs) => refs.map((r) => refOf(r)?.id ?? r);
   const claims = /* @__PURE__ */ new Map();
   for (const n of nodes) {
     for (const kind of ["npt", "eht"]) {
@@ -5536,20 +5537,20 @@ function checkTrddInvariants(nodes, designDir2) {
   }
   for (const n of nodes) {
     if (n.derived && (n.npt.length || n.eht.length)) {
-      v.push({ kind: "depth1", id: n.id, detail: `derived, yet npt=[${n.npt}] eht=[${n.eht}]` });
+      v.push({ kind: "depth1", id: n.id, detail: `derived, yet npt=[${n.npt}] eht=[${n.eht}]`, related: idsOf([...n.npt, ...n.eht]) });
     }
     if (n.parent) {
       const p = refOf(n.parent);
-      if (!p) v.push({ kind: "childMissing", id: n.id, detail: `parent-trdd ${n.parent} not found` });
-      else if (p.derived) v.push({ kind: "parentIsDerived", id: n.id, detail: `parent ${n.parent} is itself derived` });
+      if (!p) v.push({ kind: "childMissing", id: n.id, detail: `parent-trdd ${n.parent} not found`, related: [n.parent] });
+      else if (p.derived) v.push({ kind: "parentIsDerived", id: n.id, detail: `parent ${n.parent} is itself derived`, related: [p.id] });
     }
     const cs = claims.get(n.id) ?? [];
     if (cs.length > 1) {
-      v.push({ kind: "twoParents", id: n.id, detail: `claimed by ${cs.map((c) => `${c.parent}:${c.kind}`).join(", ")}` });
+      v.push({ kind: "twoParents", id: n.id, detail: `claimed by ${cs.map((c) => `${c.parent}:${c.kind}`).join(", ")}`, related: cs.map((c) => c.parent) });
     }
     for (const c of cs) {
       if (n.npt.includes(c.parent) || n.eht.includes(c.parent)) {
-        v.push({ kind: "cycle", id: n.id, detail: `${n.id} and ${c.parent} each claim the other as a child` });
+        v.push({ kind: "cycle", id: n.id, detail: `${n.id} and ${c.parent} each claim the other as a child`, related: [c.parent] });
       }
     }
     if (n.derived) {
@@ -5558,10 +5559,10 @@ function checkTrddInvariants(nodes, designDir2) {
       } else if (cs.length === 1) {
         const [c] = cs;
         if (n.derivedKind && n.derivedKind !== c.kind) {
-          v.push({ kind: "kindMismatch", id: n.id, detail: `says ${n.derivedKind}, ${c.parent} lists it under ${c.kind}` });
+          v.push({ kind: "kindMismatch", id: n.id, detail: `says ${n.derivedKind}, ${c.parent} lists it under ${c.kind}`, related: [c.parent] });
         }
         if (n.parent !== c.parent) {
-          v.push({ kind: "parentMismatch", id: n.id, detail: `parent-trdd=${n.parent}, but claimed by ${c.parent}` });
+          v.push({ kind: "parentMismatch", id: n.id, detail: `parent-trdd=${n.parent}, but claimed by ${c.parent}`, related: [...n.parent ? idsOf([n.parent]) : [], c.parent] });
         }
       }
     }
@@ -5571,28 +5572,28 @@ function checkTrddInvariants(nodes, designDir2) {
         const child = refOf(c);
         if (!child) {
           v.push(
-            !missing.has(c) ? { kind: "danglingV1Slug", id: n.id, detail: `${kind} names ${c} \u2014 a v1-era derived-task slug never minted as its own card` } : { kind: "childMissing", id: n.id, detail: `${kind} names ${c}, which does not exist` }
+            !missing.has(c) ? { kind: "danglingV1Slug", id: n.id, detail: `${kind} names ${c} \u2014 a v1-era derived-task slug never minted as its own card`, related: [c] } : { kind: "childMissing", id: n.id, detail: `${kind} names ${c}, which does not exist`, related: [c] }
           );
         } else if (child.hasDerivedField && !child.derived) {
-          v.push({ kind: "childDerivedFalse", id: n.id, detail: `${kind} names ${c}, which says derived: false` });
+          v.push({ kind: "childDerivedFalse", id: n.id, detail: `${kind} names ${c}, which says derived: false`, related: [child.id] });
         }
       }
     }
     const archived = n.zone === "archived";
     if (COMPLETION_CLAIMING_COLUMNS.has(n.column)) {
       const open3 = openFlockChildren(n, refOf);
-      if (open3.length) v.push({ kind: "falseComplete", id: n.id, detail: `column=${n.column} with open children: ${open3}` });
+      if (open3.length) v.push({ kind: "falseComplete", id: n.id, detail: `column=${n.column} with open children: ${open3}`, related: idsOf(open3) });
     }
     if (n.blockedBy.length || n.externalBlockers.length || n.decisionBlockers.length) {
       const allBlockers = [...n.blockedBy, ...n.externalBlockers, ...n.decisionBlockers];
       if (!archived && !TERMINAL_DONE.has(n.column) && n.column !== "blocked") {
-        v.push({ kind: "blockedNotBlocked", id: n.id, detail: `column=${n.column} with blocked-by=[${allBlockers}]` });
+        v.push({ kind: "blockedNotBlocked", id: n.id, detail: `column=${n.column} with blocked-by=[${allBlockers}]`, related: idsOf(n.blockedBy) });
       }
       for (const b of n.blockedBy) {
         const bd = refOf(b);
-        if (!bd) v.push({ kind: "unknownBlocker", id: n.id, detail: `blocked-by ${b}, which does not exist` });
+        if (!bd) v.push({ kind: "unknownBlocker", id: n.id, detail: `blocked-by ${b}, which does not exist`, related: [b] });
         else if (!archived && TERMINAL_DONE.has(bd.column)) {
-          v.push({ kind: "danglingBlocker", id: n.id, detail: `blocked-by ${b}, which is ${bd.column} \u2014 stale` });
+          v.push({ kind: "danglingBlocker", id: n.id, detail: `blocked-by ${b}, which is ${bd.column} \u2014 stale`, related: [bd.id] });
         }
       }
       for (const e of n.externalBlockers) {
@@ -5658,7 +5659,8 @@ function findOrderCycles(nodes) {
           out.push({
             kind: "orderCycle",
             id: rot[0],
-            detail: `wait-for ring (nothing in it can ever start): ${[...rot, rot[0]].join(" \u2192 ")}`
+            detail: `wait-for ring (nothing in it can ever start): ${[...rot, rot[0]].join(" \u2192 ")}`,
+            related: rot.slice(1)
           });
         }
         continue;
@@ -7435,6 +7437,8 @@ function lintCorpus(designDir2) {
           if (!localIds.has(k)) continue;
           add({
             rule: "PROJECT-CITES-LOCAL",
+            related: [k],
+            // TRDD-T2D3IT36: names the LOCAL card, so `lint <that card>` keeps it
             // An archived citing card is immutable history nobody may edit (G7), so an error would keep the corpus red forever: warn, as the graph rules do.
             severity: c.zone === "archived" ? "warn" : "error",
             id: c.id,
@@ -7784,6 +7788,7 @@ function lintCorpus(designDir2) {
       if (unresolved.length > 0) {
         add({
           rule: "BLOCKER-UNRESOLVED",
+          related: unresolved,
           severity: "warn",
           id: c.id,
           filePath: c.filePath,
@@ -7814,6 +7819,7 @@ function lintCorpus(designDir2) {
           const restore = String(c.fm["pre-block-column"] ?? "").trim();
           add({
             rule: "BLOCKER-RELEASED",
+            related: resolved.map((r) => r.id),
             severity: "error",
             id: c.id,
             filePath: c.filePath,
@@ -7832,6 +7838,7 @@ function lintCorpus(designDir2) {
       if (openNpt.length > 0) {
         add({
           rule: "ORDER-NPT-VIOLATED",
+          related: openNpt,
           severity: "error",
           id: c.id,
           filePath: c.filePath,
@@ -7850,6 +7857,8 @@ function lintCorpus(designDir2) {
           severity: "error",
           id: c.id,
           filePath: c.filePath,
+          // TRDD-T2D3IT36: the message names the parent, so the finding must be reachable from `lint <parent>`.
+          related: [claims[0].parent],
           message: `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\` \u2014 repair the missing half, never delete the half that is there`,
           autofixable: true
         });
@@ -7933,6 +7942,7 @@ function lintCorpus(designDir2) {
         if (!refCard(k)) {
           add({
             rule: "DANGLING-REF",
+            related: [k],
             severity: "error",
             id: c.id,
             filePath: c.filePath,
@@ -7948,6 +7958,7 @@ function lintCorpus(designDir2) {
         if (dep && dep.zone === "archived" && !SHIPPED.has(dep.column)) {
           add({
             rule: "GRAPH-BLOCKED-BY-DEFINITIVE",
+            related: [dep.id],
             severity: "warn",
             id: c.id,
             filePath: c.filePath,
@@ -7982,6 +7993,8 @@ function lintCorpus(designDir2) {
     const onArchived = byId2.get(id)?.[0]?.zone === "archived";
     add({
       rule: graphRuleCode(v.kind),
+      // TRDD-T2D3IT36: the violation lists the other cards its detail names; only set when it names any, so a finding that names none carries no key.
+      ...v.related ? { related: v.related } : {},
       severity: GRAPH_WARN_KINDS.has(v.kind) || onArchived ? "warn" : "error",
       id,
       filePath: byId2.get(id)?.[0]?.filePath ?? "?",
@@ -7990,14 +8003,13 @@ function lintCorpus(designDir2) {
     });
   }
   const errors = findings.filter((f) => f.severity === "error").length;
-  return { findings, scanned: cards2.length, errors, warnings: findings.length - errors };
+  return { findings, scanned: cards2.length, errors, warnings: findings.length - errors, cardIds: cards2.map((c) => c.id) };
 }
 function findingsOfCard(findings, cardIds, id) {
-  const named = new RegExp(`(?<![A-Z0-9])${id}(?![A-Z0-9])`, "i");
   const kept = [];
   const corpusLevel = [];
   for (const f of findings) {
-    if (f.id === id || (CROSS_CARD_RULES.has(f.rule) || f.rule.startsWith("GRAPH-")) && named.test(f.message)) kept.push(f);
+    if (f.id === id || f.related?.includes(id)) kept.push(f);
     else if (!cardIds.has(f.id)) corpusLevel.push(f);
   }
   return { kept, corpusLevel };
@@ -8346,7 +8358,7 @@ updated: ${stamp}`);
   }
   return results;
 }
-var TERMINAL_DONE3, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, PROBE_GATE_SINCE, BLOCKER_HOLDS_IF_RE, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, CROSS_CARD_RULES, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
+var TERMINAL_DONE3, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, PROBE_GATE_SINCE, BLOCKER_HOLDS_IF_RE, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
 var init_trdd_doctor = __esm({
   "src/lib/trdd-doctor.ts"() {
     init_trdd_body();
@@ -8429,13 +8441,6 @@ var init_trdd_doctor = __esm({
     STATE_READS_DONE = {
       test: (text) => STATE_DONE_UPPER.test(text) || STATE_DONE_ANYCASE.test(text)
     };
-    CROSS_CARD_RULES = /* @__PURE__ */ new Set([
-      "DANGLING-REF",
-      "BLOCKER-UNRESOLVED",
-      "BLOCKER-RELEASED",
-      "ORDER-NPT-VIOLATED",
-      "PROJECT-CITES-LOCAL"
-    ]);
     CARD_REFERENCE_FIELDS = ["blocked-by", "npt", "eht", "parent-trdd", "supersedes", "superseded-by"];
     REFERENCE_CONSISTENCY_RULES = /* @__PURE__ */ new Set([
       // derived/parent back-link (npt:/eht: <-> derived:/derived-kind:/parent-trdd:)
@@ -12503,9 +12508,9 @@ ${n} open cards (design/tasks${filtered})
       let shown = filterFindings(report.findings);
       let scanned = report.scanned;
       if (lintId !== void 0) {
-        const { loadCorpus: loadCorpus2, findingsOfCard: findingsOfCard2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
+        const { findingsOfCard: findingsOfCard2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
         const cardId = normalizeTrddRef2(lintId);
-        const cardIds = new Set(loadCorpus2(designDir).cards.map((c) => c.id));
+        const cardIds = new Set(report.cardIds);
         if (!cardIds.has(cardId)) {
           console.error(`trddgrep: no TRDD with id '${lintId}' under ${designDir} \u2014 nothing to lint`);
           process2.exit(2);
@@ -12524,7 +12529,7 @@ ${n} open cards (design/tasks${filtered})
         process2.exit(shownErrors > 0 || strict && shownWarnings > 0 ? 1 : 0);
       }
       if (shown.length === 0) {
-        console.log(C.g(`\u2713 ${lintId === void 0 ? `${scanned} TRDDs` : `TRDD ${lintId}`} \u2014 ${minSeverityVal || ruleFilter ? "no findings match the filter" : lintId === void 0 ? "corpus is clean" : "card is clean"}`));
+        console.log(C.g(`\u2713 ${lintId === void 0 ? `${scanned} TRDDs` : `TRDD ${normalizeTrddRef2(lintId)}`} \u2014 ${minSeverityVal || ruleFilter ? "no findings match the filter" : lintId === void 0 ? "corpus is clean" : "card is clean"}`));
         process2.exit(0);
       }
       const byRule = /* @__PURE__ */ new Map();

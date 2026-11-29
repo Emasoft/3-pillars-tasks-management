@@ -142,6 +142,12 @@ export interface Finding {
   message: string
   /** true when `fixCorpus` can repair it from evidence, with no judgement call. */
   autofixable: boolean
+  /**
+   * Ids of the OTHER cards the message names (TRDD-T2D3IT36), set at every site whose message names a second card. `lint <id>` keeps
+   * a finding filed under another card when this list holds the id, so the match no longer reads the message text. INTERNAL: no
+   * output (validate rows, lint text, --porcelain) prints it.
+   */
+  related?: string[]
 }
 
 export interface DoctorReport {
@@ -149,6 +155,8 @@ export interface DoctorReport {
   scanned: number
   errors: number
   warnings: number
+  /** Ids of every card the corpus walk read, so `lint <id>` resolves the id without a second walk (TRDD-T2D3IT36). */
+  cardIds: string[]
 }
 
 /**
@@ -922,6 +930,7 @@ export function lintCorpus(designDir: string): DoctorReport {
           if (!localIds.has(k)) continue
           add({
             rule: 'PROJECT-CITES-LOCAL',
+            related: [k], // TRDD-T2D3IT36: names the LOCAL card, so `lint <that card>` keeps it
             // An archived citing card is immutable history nobody may edit (G7), so an error would keep the corpus red forever: warn, as the graph rules do.
             severity: c.zone === 'archived' ? 'warn' : 'error',
             id: c.id,
@@ -1503,6 +1512,7 @@ export function lintCorpus(designDir: string): DoctorReport {
       if (unresolved.length > 0) {
         add({
           rule: 'BLOCKER-UNRESOLVED',
+          related: unresolved,
           severity: 'warn',
           id: c.id,
           filePath: c.filePath,
@@ -1542,6 +1552,7 @@ export function lintCorpus(designDir: string): DoctorReport {
           const restore = String(c.fm['pre-block-column'] ?? '').trim()
           add({
             rule: 'BLOCKER-RELEASED',
+            related: resolved.map((r) => r.id),
             severity: 'error',
             id: c.id,
             filePath: c.filePath,
@@ -1566,6 +1577,7 @@ export function lintCorpus(designDir: string): DoctorReport {
       if (openNpt.length > 0) {
         add({
           rule: 'ORDER-NPT-VIOLATED',
+          related: openNpt,
           severity: 'error',
           id: c.id,
           filePath: c.filePath,
@@ -1596,6 +1608,8 @@ export function lintCorpus(designDir: string): DoctorReport {
           severity: 'error',
           id: c.id,
           filePath: c.filePath,
+          // TRDD-T2D3IT36: the message names the parent, so the finding must be reachable from `lint <parent>`.
+          related: [claims[0].parent],
           message: `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\` — repair the missing half, never delete the half that is there`,
           autofixable: true,
         })
@@ -1736,6 +1750,7 @@ export function lintCorpus(designDir: string): DoctorReport {
         if (!refCard(k)) { // cross-root (TRDD-SEDTR2J8): the message says "either root", so the lookup must span both
           add({
             rule: 'DANGLING-REF',
+            related: [k],
             severity: 'error',
             id: c.id,
             filePath: c.filePath,
@@ -1758,6 +1773,7 @@ export function lintCorpus(designDir: string): DoctorReport {
         if (dep && dep.zone === 'archived' && !SHIPPED.has(dep.column)) {
           add({
             rule: 'GRAPH-BLOCKED-BY-DEFINITIVE',
+            related: [dep.id],
             severity: 'warn',
             id: c.id,
             filePath: c.filePath,
@@ -1835,6 +1851,8 @@ export function lintCorpus(designDir: string): DoctorReport {
     const onArchived = byId.get(id)?.[0]?.zone === 'archived'
     add({
       rule: graphRuleCode(v.kind),
+      // TRDD-T2D3IT36: the violation lists the other cards its detail names; only set when it names any, so a finding that names none carries no key.
+      ...(v.related ? { related: v.related } : {}),
       severity: GRAPH_WARN_KINDS.has(v.kind) || onArchived ? 'warn' : 'error',
       id,
       filePath: byId.get(id)?.[0]?.filePath ?? '?',
@@ -1844,17 +1862,8 @@ export function lintCorpus(designDir: string): DoctorReport {
   }
 
   const errors = findings.filter((f) => f.severity === 'error').length
-  return { findings, scanned: cards.length, errors, warnings: findings.length - errors }
+  return { findings, scanned: cards.length, errors, warnings: findings.length - errors, cardIds: cards.map((c) => c.id) }
 }
-
-/**
- * Rules whose finding names a SECOND card in its message (the finding itself is filed under the card that holds the
- * reference): the graph family, dangling and unresolved references, the order and release checks, and a PROJECT card
- * citing a LOCAL one. ID-DUPLICATE needs no entry, it is filed under the shared id.
- */
-const CROSS_CARD_RULES: ReadonlySet<string> = new Set([
-  'DANGLING-REF', 'BLOCKER-UNRESOLVED', 'BLOCKER-RELEASED', 'ORDER-NPT-VIOLATED', 'PROJECT-CITES-LOCAL',
-])
 
 /**
  * The findings of ONE card out of a whole-corpus lint, plus the corpus-level ones that were left out.
@@ -1862,16 +1871,21 @@ const CROSS_CARD_RULES: ReadonlySet<string> = new Set([
  * WHY filter a corpus lint instead of linting one card (TRDD-A7S8L4AD, issue #30): the cross-card rules (duplicate id,
  * dangling or terminal blocked-by/npt/eht/parent-trdd, a PROJECT card citing a LOCAL one) need the whole corpus to
  * be decided, so the corpus is linted and the result is narrowed. A finding is kept when it is filed under the card, or
- * when it is a cross-card finding whose message names the card (whole-id match, so a longer id never matches).
+ * when its `related` list holds the card id.
+ *
+ * WHY `related` and not a match on the message (TRDD-T2D3IT36): the message match needed a list of the rules whose
+ * message names a second card, and a rule left out of that list (DERIVED-FLAG-MISSING was) dropped its finding from
+ * `lint <the other card>` with exit 0 while the corpus held an error about that card. Each emitter now says which cards
+ * it names, so a new rule cannot be forgotten silently: the guard test in tests/lint-card-id.test.mjs fails when a message
+ * names a card that `related` does not hold. `id` is compared as a plain string, never built into a pattern.
  * `corpusLevel` is every other finding that is filed under no card of the corpus (UNPARSEABLE, LEGACY-REFUSED-FOLDER):
  * the caller says how many it did not show, so a card-scoped exit code is never mistaken for a corpus verdict.
  */
 export function findingsOfCard(findings: Finding[], cardIds: ReadonlySet<string>, id: string): { kept: Finding[]; corpusLevel: Finding[] } {
-  const named = new RegExp(`(?<![A-Z0-9])${id}(?![A-Z0-9])`, 'i')
   const kept: Finding[] = []
   const corpusLevel: Finding[] = []
   for (const f of findings) {
-    if (f.id === id || ((CROSS_CARD_RULES.has(f.rule) || f.rule.startsWith('GRAPH-')) && named.test(f.message))) kept.push(f)
+    if (f.id === id || f.related?.includes(id)) kept.push(f)
     else if (!cardIds.has(f.id)) corpusLevel.push(f)
   }
   return { kept, corpusLevel }

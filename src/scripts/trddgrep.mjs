@@ -1445,9 +1445,10 @@ switch (cmd) {
       // THIS corpus), but an unknown id is a could-not-run (2), not `show`'s not-found (1): a lint verdict of 0 or 1
       // must never be given for a card that does not exist. Findings filed under no card (UNPARSEABLE, a legacy
       // folder) are counted on stderr and neither shown nor allowed to set the exit code, so the verdict is the card's.
-      const { loadCorpus, findingsOfCard } = await import('../lib/trdd-doctor.ts')
+      const { findingsOfCard } = await import('../lib/trdd-doctor.ts')
       const cardId = normalizeTrddRef(lintId)
-      const cardIds = new Set(loadCorpus(designDir).cards.map((c) => c.id))
+      // TRDD-T2D3IT36: the ids come from the walk lintCorpus already made; a second loadCorpus read every card of the corpus again.
+      const cardIds = new Set(report.cardIds)
       if (!cardIds.has(cardId)) {
         console.error(`trddgrep: no TRDD with id '${lintId}' under ${designDir} — nothing to lint`)
         process.exit(2)
@@ -1469,7 +1470,8 @@ switch (cmd) {
     }
 
     if (shown.length === 0) {
-      console.log(C.g(`✓ ${lintId === undefined ? `${scanned} TRDDs` : `TRDD ${lintId}`} — ${minSeverityVal || ruleFilter ? 'no findings match the filter' : lintId === undefined ? 'corpus is clean' : 'card is clean'}`))
+      // TRDD-T2D3IT36: the clean line names the card by its normalized id, never the spelling typed (a lower-case or TRDD- prefixed id).
+      console.log(C.g(`✓ ${lintId === undefined ? `${scanned} TRDDs` : `TRDD ${normalizeTrddRef(lintId)}`} — ${minSeverityVal || ruleFilter ? 'no findings match the filter' : lintId === undefined ? 'corpus is clean' : 'card is clean'}`))
       process.exit(0)
     }
     const byRule = new Map()

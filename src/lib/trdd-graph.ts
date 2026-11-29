@@ -121,6 +121,11 @@ export interface TrddViolation {
   kind: ViolationKind
   id: string
   detail: string
+  /**
+   * Ids of the OTHER cards the detail names (TRDD-T2D3IT36). The doctor copies it onto the finding so `lint <id>` keeps a finding filed under
+   * another card that names this one, with no match on the message text. A ref that is not a local card (gh:, decision:, cross-project) is not listed.
+   */
+  related?: string[]
 }
 
 /**
@@ -515,6 +520,8 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
   // (cross-root nodes never join byId or `nodes`, so they are never linted or counted).
   const refOf = flockChildLookup(designDir, (c) => byId.get(c))
   const v: TrddViolation[] = []
+  // TRDD-T2D3IT36: the ids a violation names, resolved as the checks resolve them (a stem citation becomes its card id), for `related`.
+  const idsOf = (refs: string[]): string[] => refs.map((r) => refOf(r)?.id ?? r)
 
   // Who names whom as a child.
   const claims = new Map<string, Claim[]>()
@@ -534,24 +541,24 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
     // by SIBLINGS under the same parent. Without this the flock is unbounded and
     // the parent's completion gate recurses forever.
     if (n.derived && (n.npt.length || n.eht.length)) {
-      v.push({ kind: 'depth1', id: n.id, detail: `derived, yet npt=[${n.npt}] eht=[${n.eht}]` })
+      v.push({ kind: 'depth1', id: n.id, detail: `derived, yet npt=[${n.npt}] eht=[${n.eht}]`, related: idsOf([...n.npt, ...n.eht]) })
     }
 
     if (n.parent) {
       const p = refOf(n.parent) // cross-root (TRDD-SEDTR2J8): a LOCAL card may name a PROJECT parent
-      if (!p) v.push({ kind: 'childMissing', id: n.id, detail: `parent-trdd ${n.parent} not found` })
-      else if (p.derived) v.push({ kind: 'parentIsDerived', id: n.id, detail: `parent ${n.parent} is itself derived` })
+      if (!p) v.push({ kind: 'childMissing', id: n.id, detail: `parent-trdd ${n.parent} not found`, related: [n.parent] })
+      else if (p.derived) v.push({ kind: 'parentIsDerived', id: n.id, detail: `parent ${n.parent} is itself derived`, related: [p.id] })
     }
 
     // One parent. A child claimed by two or more is the shared-dependency-drawn-
     // as-a-derivation mistake; a cycle is its degenerate two-node case.
     const cs = claims.get(n.id) ?? []
     if (cs.length > 1) {
-      v.push({ kind: 'twoParents', id: n.id, detail: `claimed by ${cs.map((c) => `${c.parent}:${c.kind}`).join(', ')}` })
+      v.push({ kind: 'twoParents', id: n.id, detail: `claimed by ${cs.map((c) => `${c.parent}:${c.kind}`).join(', ')}`, related: cs.map((c) => c.parent) })
     }
     for (const c of cs) {
       if (n.npt.includes(c.parent) || n.eht.includes(c.parent)) {
-        v.push({ kind: 'cycle', id: n.id, detail: `${n.id} and ${c.parent} each claim the other as a child` })
+        v.push({ kind: 'cycle', id: n.id, detail: `${n.id} and ${c.parent} each claim the other as a child`, related: [c.parent] })
       }
     }
 
@@ -561,10 +568,10 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
       } else if (cs.length === 1) {
         const [c] = cs
         if (n.derivedKind && n.derivedKind !== c.kind) {
-          v.push({ kind: 'kindMismatch', id: n.id, detail: `says ${n.derivedKind}, ${c.parent} lists it under ${c.kind}` })
+          v.push({ kind: 'kindMismatch', id: n.id, detail: `says ${n.derivedKind}, ${c.parent} lists it under ${c.kind}`, related: [c.parent] })
         }
         if (n.parent !== c.parent) {
-          v.push({ kind: 'parentMismatch', id: n.id, detail: `parent-trdd=${n.parent}, but claimed by ${c.parent}` })
+          v.push({ kind: 'parentMismatch', id: n.id, detail: `parent-trdd=${n.parent}, but claimed by ${c.parent}`, related: [...(n.parent ? idsOf([n.parent]) : []), c.parent] })
         }
       }
     }
@@ -581,11 +588,11 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
           // anything else) stays the ERROR a genuinely broken reference deserves.
           v.push(
             !missing.has(c)
-              ? { kind: 'danglingV1Slug', id: n.id, detail: `${kind} names ${c} — a v1-era derived-task slug never minted as its own card` }
-              : { kind: 'childMissing', id: n.id, detail: `${kind} names ${c}, which does not exist` },
+              ? { kind: 'danglingV1Slug', id: n.id, detail: `${kind} names ${c} — a v1-era derived-task slug never minted as its own card`, related: [c] }
+              : { kind: 'childMissing', id: n.id, detail: `${kind} names ${c}, which does not exist`, related: [c] },
           )
         } else if (child.hasDerivedField && !child.derived) {
-          v.push({ kind: 'childDerivedFalse', id: n.id, detail: `${kind} names ${c}, which says derived: false` })
+          v.push({ kind: 'childDerivedFalse', id: n.id, detail: `${kind} names ${c}, which says derived: false`, related: [child.id] })
         }
       }
     }
@@ -623,18 +630,18 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
       // verbs in lib/trdd-store.ts (TRDD-GCHCG10O): `move` refuses the same parent this
       // finding reports, so the two can never disagree about which child is open.
       const open = openFlockChildren(n, refOf) // open-ness crosses roots too (TRDD-PFLTAJEM)
-      if (open.length) v.push({ kind: 'falseComplete', id: n.id, detail: `column=${n.column} with open children: ${open}` })
+      if (open.length) v.push({ kind: 'falseComplete', id: n.id, detail: `column=${n.column} with open children: ${open}`, related: idsOf(open) })
     }
     if (n.blockedBy.length || n.externalBlockers.length || n.decisionBlockers.length) {
       const allBlockers = [...n.blockedBy, ...n.externalBlockers, ...n.decisionBlockers]
       if (!archived && !TERMINAL_DONE.has(n.column) && n.column !== 'blocked') {
-        v.push({ kind: 'blockedNotBlocked', id: n.id, detail: `column=${n.column} with blocked-by=[${allBlockers}]` })
+        v.push({ kind: 'blockedNotBlocked', id: n.id, detail: `column=${n.column} with blocked-by=[${allBlockers}]`, related: idsOf(n.blockedBy) })
       }
       for (const b of n.blockedBy) {
         const bd = refOf(b) // cross-root (TRDD-SEDTR2J8): a LOCAL card may be blocked by a PROJECT card
-        if (!bd) v.push({ kind: 'unknownBlocker', id: n.id, detail: `blocked-by ${b}, which does not exist` })
+        if (!bd) v.push({ kind: 'unknownBlocker', id: n.id, detail: `blocked-by ${b}, which does not exist`, related: [b] })
         else if (!archived && TERMINAL_DONE.has(bd.column)) {
-          v.push({ kind: 'danglingBlocker', id: n.id, detail: `blocked-by ${b}, which is ${bd.column} — stale` })
+          v.push({ kind: 'danglingBlocker', id: n.id, detail: `blocked-by ${b}, which is ${bd.column} — stale`, related: [bd.id] })
         }
       }
       // A non-local blocker is a WARN, never an ERROR: the blocker is real, the graph just
@@ -737,6 +744,7 @@ function findOrderCycles(nodes: TrddNode[]): TrddViolation[] {
             kind: 'orderCycle',
             id: rot[0],
             detail: `wait-for ring (nothing in it can ever start): ${[...rot, rot[0]].join(' → ')}`,
+            related: rot.slice(1),
           })
         }
         continue

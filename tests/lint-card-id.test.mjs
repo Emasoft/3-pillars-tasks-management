@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
@@ -145,5 +145,177 @@ test('validate and doctor still refuse a positional with exit 2 and their own us
     assert.equal(r.status, 2, `${verb}: ${r.stdout}${r.stderr}`)
     assert.ok(r.stderr.includes(`unrecognised argument(s) on \`${verb}\`: ${a}`), r.stderr)
     assert.ok(r.stderr.includes(`usage: trddgrep ${verb} [--strict]`), r.stderr)
+  }
+})
+
+// ---- TRDD-T2D3IT36: a finding filed under one card that names another is kept by `lint <the other card>` ----
+
+test('lint <parent> keeps DERIVED-FLAG-MISSING, which is filed under the child and names the parent', () => {
+  const parent = mint('parent')
+  const child = mint('child')
+  const pf = fileOf(parent)
+  fs.writeFileSync(pf, fs.readFileSync(pf, 'utf8').replace(/^(task-type: .*)$/m, `$1\nnpt: [${child}]`))
+  const cf = fileOf(child)
+  fs.writeFileSync(cf, fs.readFileSync(cf, 'utf8').replace(/^(task-type: .*)$/m, `$1\nparent-trdd: ${parent}`))
+  const r = cli(['lint', parent])
+  assert.equal(r.status, 1, `${r.stdout}${r.stderr}`)
+  assert.ok(r.stdout.includes('DERIVED-FLAG-MISSING') && r.stdout.includes(child), r.stdout)
+})
+
+test('lint <local card> keeps PROJECT-CITES-LOCAL, which is filed under the PROJECT card that cites it', () => {
+  const citing = mint('citing project card')
+  const local = mint('cited local card')
+  const lf = fileOf(local)
+  fs.renameSync(lf, lf.replace(/\.md$/, '_localscope.md'))
+  const cf = fileOf(citing)
+  fs.writeFileSync(cf, fs.readFileSync(cf, 'utf8').replace(/^(task-type: .*)$/m, `$1\nsupersedes: [${local}]`))
+  const r = cli(['lint', local])
+  assert.equal(r.status, 1, `${r.stdout}${r.stderr}`)
+  assert.ok(r.stdout.includes('PROJECT-CITES-LOCAL') && r.stdout.includes(citing), r.stdout)
+})
+
+test('lint <id> shows ID-DUPLICATE for an id that two files carry', () => {
+  const dup = mint('duplicated')
+  const f = fileOf(dup)
+  fs.copyFileSync(f, f.replace(/\.md$/, '-copy.md'))
+  const r = cli(['lint', dup])
+  assert.equal(r.status, 1, `${r.stdout}${r.stderr}`)
+  assert.ok(r.stdout.includes('ID-DUPLICATE'), r.stdout)
+})
+
+test('the clean line prints the normalized uppercase id, whatever spelling was typed', () => {
+  const id = mint('clean card')
+  for (const spelling of [id.toLowerCase(), `TRDD-${id.toLowerCase()}`]) {
+    const r = cli(['lint', spelling])
+    assert.equal(r.status, 0, `${spelling}: ${r.stdout}${r.stderr}`)
+    assert.ok(r.stdout.includes(`TRDD ${id} `), r.stdout)
+    assert.ok(!r.stdout.includes(spelling), r.stdout)
+  }
+})
+
+test('lint with an odd id exits 2 with the no-such-card line and no stack trace', () => {
+  const id = mint('only card')
+  // `show` answers these as not found (exit 1); lint keeps its own could-not-run exit 2 (a lint verdict is never given for no card).
+  for (const odd of ['', 'TRDD-', `#${id}`, 'TRDD-20261129_092942+0100-ABCDEFGH-some-slug.md']) {
+    const r = cli(['lint', odd])
+    assert.equal(r.status, 2, `[${odd}]: ${r.stdout}${r.stderr}`)
+    assert.ok(r.stderr.includes('no TRDD with id'), r.stderr)
+    assert.equal(r.stdout, '')
+    assert.ok(!/\n\s+at /.test(r.stderr) && !r.stderr.includes('Error:'), `a stack trace for [${odd}]: ${r.stderr}`)
+  }
+})
+
+// ---- the guard: a rule that names a second card must say so in `related`, or this fails ----
+
+const STAMP = '20261129_120000+0100'
+/** Write a fixture card straight into the corpus (an id of 8 characters, so `Xn00000k` ids never collide with the minted ones). */
+function put(id, { column = 'backburner', zone = 'tasks', extra = [], name = 'fixture' } = {}) {
+  fs.mkdirSync(path.join(DD, zone), { recursive: true })
+  const lines = [
+    '---', `trdd-id: ${id}`, `title: fixture ${id}`, `column: ${column}`, `status: ${zone === 'archived' ? 'archived' : 'tasked'}`,
+    'created: 2026-11-29T12:00:00+0100', 'updated: 2026-11-29T12:00:00+0100', 'current-owner: user', 'created-by: user', 'task-type: bugfix',
+    ...extra, '---', '', `# fixture ${id}`, '',
+  ]
+  fs.writeFileSync(path.join(DD, zone, `TRDD-${STAMP}-${id}-${name}.md`), lines.join('\n'))
+}
+
+/** Every cross-card finding the fixture below must produce: [rule, the card it is filed under, the ids its message names]. */
+const CROSS_CARD = [
+  ['PROJECT-CITES-LOCAL', 'XA000001', ['XA000009']],
+  ['DERIVED-FLAG-MISSING', 'XB000002', ['XB000001']],
+  ['DANGLING-REF', 'XC000001', ['XZ000001']],
+  ['DANGLING-REF', 'XC000002', ['XZ000002']],
+  ['BLOCKER-UNRESOLVED', 'XD000001', ['XZ000003']],
+  ['GRAPH-UNKNOWN-BLOCKER', 'XD000001', ['XZ000003']],
+  ['BLOCKER-RELEASED', 'XE000001', ['XE000002']],
+  ['GRAPH-DANGLING-BLOCKER', 'XE000001', ['XE000002']],
+  ['ORDER-NPT-VIOLATED', 'XF000001', ['XF000002']],
+  ['GRAPH-BLOCKED-BY-DEFINITIVE', 'XG000001', ['XG000002']],
+  ['GRAPH-BLOCKED-NOT-BLOCKED', 'XG000001', ['XG000002']],
+  ['GRAPH-DEPTH1', 'XH000001', ['XH000002']],
+  ['GRAPH-PARENT-IS-DERIVED', 'XI000001', ['XI000002']],
+  ['GRAPH-CHILD-MISSING', 'XJ000001', ['XZ000004']],
+  ['GRAPH-TWO-PARENTS', 'XK000003', ['XK000001', 'XK000002']],
+  ['GRAPH-CYCLE', 'XM000001', ['XM000002']],
+  ['GRAPH-KIND-MISMATCH', 'XN000002', ['XN000001']],
+  ['GRAPH-PARENT-MISMATCH', 'XO000002', ['XO000001', 'XO000003']],
+  ['GRAPH-CHILD-MISSING', 'XP000001', ['XZ000005']],
+  ['GRAPH-DANGLING-V1-SLUG', 'XP000002', ['ABCDEF12-NPT-FOO']],
+  ['GRAPH-CHILD-DERIVED-FALSE', 'XQ000001', ['XQ000002']],
+  ['GRAPH-FALSE-COMPLETE', 'XR000001', ['XR000002']],
+  ['GRAPH-ORDER-CYCLE', 'XS000001', ['XS000002']],
+]
+/** The graph kinds whose detail names NO local card (a gh: issue, a cross-project ref, a decision, nothing): they carry no `related`. */
+const GRAPH_NAMES_NO_CARD = new Set(['GRAPH-UNCLAIMED', 'GRAPH-EXTERNAL-BLOCKER', 'GRAPH-CROSS-PROJECT-BLOCKER', 'GRAPH-DECISION-BLOCKER', 'GRAPH-MALFORMED-DECISION-BLOCKER'])
+
+function writeFixture() {
+  put('XA000001', { extra: ['supersedes: [XA000009]'] })
+  put('XA000009', { name: 'cited_localscope' })
+  put('XB000001', { extra: ['npt: [XB000002]'] })
+  put('XB000002', { extra: ['parent-trdd: XB000001'] })
+  put('XC000001', { extra: ['superseded-by: [XZ000001]'] })
+  put('XC000002', { extra: ['supersedes: [XZ000002]'] })
+  put('XD000001', { column: 'blocked', extra: ['blocked-by: [XZ000003]'] })
+  put('XE000001', { column: 'blocked', extra: ['blocked-by: [XE000002]', 'pre-block-column: dev'] })
+  put('XE000002', { column: 'complete' })
+  put('XF000001', { column: 'testing', extra: ['npt: [XF000002]'] })
+  put('XF000002', { column: 'dev' })
+  put('XG000001', { column: 'dev', extra: ['blocked-by: [XG000002]'] })
+  put('XG000002', { column: 'dev', zone: 'archived' })
+  put('XH000001', { extra: ['derived: true', 'npt: [XH000002]'] })
+  put('XH000002')
+  put('XI000001', { extra: ['parent-trdd: XI000002'] })
+  put('XI000002', { extra: ['derived: true'] })
+  put('XJ000001', { extra: ['parent-trdd: XZ000004'] })
+  put('XK000001', { extra: ['npt: [XK000003]'] })
+  put('XK000002', { extra: ['npt: [XK000003]'] })
+  put('XK000003')
+  put('XM000001', { extra: ['npt: [XM000002]'] })
+  put('XM000002', { extra: ['npt: [XM000001]'] })
+  put('XN000001', { extra: ['npt: [XN000002]'] })
+  put('XN000002', { extra: ['derived: true', 'derived-kind: eht', 'parent-trdd: XN000001'] })
+  put('XO000001', { extra: ['npt: [XO000002]'] })
+  put('XO000002', { extra: ['derived: true', 'parent-trdd: XO000003'] })
+  put('XO000003')
+  put('XP000001', { extra: ['npt: [XZ000005]'] })
+  put('XP000002', { extra: ['npt: [ABCDEF12-npt-foo]'] })
+  put('XQ000001', { extra: ['npt: [XQ000002]'] })
+  put('XQ000002', { extra: ['derived: false'] })
+  put('XR000001', { column: 'complete', extra: ['eht: [XR000002]'] })
+  put('XR000002', { column: 'dev' })
+  put('XS000001', { extra: ['blocked-by: [XS000002]'] })
+  put('XS000002', { extra: ['blocked-by: [XS000001]'] })
+}
+
+test('every finding whose message names another card carries that card in related, and every cross-card rule is covered', async () => {
+  const { buildSync } = await import('esbuild')
+  const out = path.join(T, 'trdd-doctor.mjs')
+  buildSync({
+    entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-doctor.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const { lintCorpus, LINT_RULE_CODES } = await import(pathToFileURL(out).href)
+  writeFixture()
+  const report = lintCorpus(DD)
+  const fixtureIds = new Set(report.cardIds)
+  assert.equal(report.cardIds.length, 36, 'the single walk reports every fixture card')
+
+  // 1. each expected cross-card finding exists and holds the ids its message names
+  for (const [rule, id, named] of CROSS_CARD) {
+    const f = report.findings.find((x) => x.rule === rule && x.id === id)
+    assert.ok(f, `no ${rule} filed under ${id}`)
+    for (const n of named) assert.ok(f.related?.includes(n), `${rule} on ${id}: related ${JSON.stringify(f.related)} lacks ${n}`)
+  }
+  // 2. a new GRAPH-* kind that is neither tested above nor declared to name no card fails here
+  const tested = new Set(CROSS_CARD.map((x) => x[0]))
+  for (const code of LINT_RULE_CODES) {
+    if (code.startsWith('GRAPH-') && !GRAPH_NAMES_NO_CARD.has(code)) assert.ok(tested.has(code), `${code} is not covered by CROSS_CARD: does its message name a card?`)
+  }
+  // 3. no message names a fixture card (other than the one it is filed under) that `related` does not hold: a new rule that forgets `related` fails
+  for (const f of report.findings) {
+    for (const token of new Set(f.message.toUpperCase().match(/[A-Z0-9]{8}/g) ?? [])) {
+      if (fixtureIds.has(token) && token !== f.id) assert.ok(f.related?.includes(token), `${f.rule} on ${f.id}: the message names ${token}, related is ${JSON.stringify(f.related)}`)
+    }
   }
 })
