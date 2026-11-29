@@ -4,7 +4,7 @@ title: on a host with the janitor's same-named rule files this plugin's rules ne
 column: todo
 status: tasked
 created: 2026-11-29T10:45:08+0100
-updated: 2026-11-29T13:04:27+0100
+updated: 2026-11-29T22:10:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,3 +35,7 @@ USER ruling 2026-11-29, verbatim: "clearly you need to replace the janitor rules
 
 - 2026-11-29T10:45:08+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-29T10:45:12+0100 — column → todo by main-agent@3-pillars-tasks-management. found while closing TRDD-SJFRWON0; standalone project, main agent approves.
+
+## Notes
+
+- 2026-11-29 ~22:20 (main agent): the janitor session answered that janitor 3.11.1 is NOT the handover release: it still ships and installs prrd-design-rules.md, trdd-design-tasks.md and universal-kanban.md and carries no relinquished list. No janitor release or card plans the handover yet; the janitor opens a card for it. Until the janitor names the version that ships it, its installer rewrites those three files at every SessionStart, so a replacement by our setup mod would be overwritten. Box 2 (the setup mod backs up and replaces janitor-marked files) stays on HOLD until that message.
