@@ -4,7 +4,7 @@ title: Claude Code installs all npm packages of the plugin into its cache, dev t
 column: todo
 status: tasked
 created: 2026-11-29T03:54:29+0100
-updated: 2026-11-29T03:54:29+0100
+updated: 2026-11-29T04:42:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,8 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-29T03:54:29+0100
+implementation-commits: []
+unblock-when: [decision: move package.json and the lockfile out of the plugin root]
 ---
 
 # Claude Code installs all npm packages of the plugin into its cache, dev tools included
@@ -33,3 +35,14 @@ On 2026-11-29 claude plugin install 3-pillars-tasks-management@emasoft-plugins (
 ## Approval log
 
 - 2026-11-29T03:54:29+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-11-29T04:26:30+0100 — column → dev by main-agent@3-pillars-tasks-management. fix committed in d6a042c and 73716cc; box 1 waits on the 0.2.4 install check.
+- 2026-11-29T04:41:50+0100 — column → todo. the dev move was premature: nothing is in progress; the shadowing fix moved to TRDD-OHT6VNEM.
+
+## Notes
+
+2026-11-29: USER, verbatim: "its correct. the dependencies must be installed by claude code. but i think that there should be a way to configure the dependencies to be installed in the CLAUDE_PLUGIN_DATA folder."
+2026-11-29: Docs checked (plugins/loading.md, Node.js package dependencies): the automatic install always writes into the cached version folder; "You can't turn the automatic install off. No setting or environment variable disables it"; packages that need lifecycle scripts (better-sqlite3) go into CLAUDE_PLUGIN_DATA "from a hook", which the setup mod does. So no setting moves the automatic install, and the cache keeps about 71 MB of dev packages while the root holds package.json and the lockfile.
+2026-11-29: The shadowing defect found while checking this card, and its fix (d6a042c, 73716cc), moved to TRDD-OHT6VNEM.
+2026-11-29: Box 1 was briefly narrowed to the shadowing fix, then restored the same day: the USER's words confirm that Claude Code installs the dependencies; they do not release the goal of keeping dev packages out of the cache.
+2026-11-29: Open USER question (asked 2026-11-29, unanswered): move package.json and the lockfile out of the plugin root, so Claude Code skips its automatic install and only the setup mod installs better-sqlite3 into CLAUDE_PLUGIN_DATA? The docs say the install runs only when the root holds both files; the cost is moving the dev manifests (npm scripts, CI and publish.py follow).
+2026-11-29: Left in todo, not blocked: trddgrep refuses blocked without a blocker card (3P-KAN-06), and the wait is on a USER decision, which unblock-when records.
