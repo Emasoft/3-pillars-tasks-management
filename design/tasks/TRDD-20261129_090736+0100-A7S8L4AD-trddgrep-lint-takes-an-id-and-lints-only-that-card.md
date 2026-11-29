@@ -4,7 +4,7 @@ title: trddgrep lint takes an id and lints only that card
 column: todo
 status: tasked
 created: 2026-11-29T09:07:36+0100
-updated: 2026-11-29T09:07:39+0100
+updated: 2026-11-29T09:11:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -25,7 +25,7 @@ approval-datetime: 2026-11-29T09:07:36+0100
 Emasoft/3-pillars-tasks-management#30. The CPV session's worker flow edits one card, then needs to lint that card alone and read the exit status. Today (0.2.4) `trddgrep lint <id>` is refused with exit 2 ("unrecognised argument(s) on `lint`").
 
 ## Task
-Accept an optional card id on `lint`: lint only that card, same output format, same exit codes.
+Accept an optional card id on `lint`: lint only that card, same output format, exit codes as today: 0 clean, 1 findings, 2 no-run (an unknown id is a no-run).
 
 ## Acceptance
 - [ ] `trddgrep lint <id>` prints only that card's findings; exit 0 when it has none, 1 when it has some.
