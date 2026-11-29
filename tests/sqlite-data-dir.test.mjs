@@ -157,7 +157,7 @@ test("the bash launcher exports THREEP_DEPS_DIR as the plugin data folder for a 
   }
 })
 
-test("the bash launcher unsets an inherited THREEP_DEPS_DIR in a dev checkout", { skip: POSIX }, () => {
+test("the bash launcher clears an inherited THREEP_DEPS_DIR in a dev checkout", { skip: POSIX }, () => {
   const base = tmp("dev")
   const home = tmp("home")
   try {
