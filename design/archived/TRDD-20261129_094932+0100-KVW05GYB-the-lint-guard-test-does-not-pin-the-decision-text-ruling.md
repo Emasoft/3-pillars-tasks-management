@@ -1,10 +1,10 @@
 ---
 trdd-id: KVW05GYB
 title: the lint guard test does not pin the decision-text ruling
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-11-29T09:49:32+0100
-updated: 2026-11-29T09:52:34+0100
+updated: 2026-11-29T09:53:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-29T09:49:32+0100
+implementation-commits: [cb5e7f1]
 ---
 
 # the lint guard test does not pin the decision-text ruling
@@ -33,6 +34,7 @@ Review of d77a535 (TRDD-T2D3IT36). The guard test in tests/lint-card-id.test.mjs
 
 - 2026-11-29T09:49:32+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-29T09:49:35+0100 — column → dev by main-agent@3-pillars-tasks-management. found by the review of d77a535; standalone project, main agent approves.
+- 2026-11-29T09:53:30+0100 — COMPLETE by main-agent@3-pillars-tasks-management. three boxes proven; pinned in cb5e7f1.
 
 ## Notes
 
