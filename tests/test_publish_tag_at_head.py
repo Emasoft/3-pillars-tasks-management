@@ -72,3 +72,16 @@ def test_unresolvable_head_returns_false(repo: Path) -> None:
     # Point HEAD at a branch that has no commit: the tag resolves, HEAD does not.
     git(repo, "symbolic-ref", "HEAD", "refs/heads/unborn")
     assert pub._ensure_tag_at_head(repo, "v1", "release") is False
+
+
+def test_install_hook_returns_1_when_git_config_times_out(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # TRDD-72U6HB6I: a hung `git config core.hooksPath` must fail like a non-zero exit, not hang or raise.
+    (repo / "git-hooks").mkdir()
+    (repo / "git-hooks" / "pre-push").write_text("#!/bin/sh\nexit 0\n")
+
+    def hung(cmd: list[str], **kwargs: object) -> None:
+        assert kwargs.get("timeout") == pub._GIT_TIMEOUT_S
+        raise subprocess.TimeoutExpired(cmd, pub._GIT_TIMEOUT_S)
+
+    monkeypatch.setattr(pub.subprocess, "run", hung)
+    assert pub.install_hook(repo) == 1
