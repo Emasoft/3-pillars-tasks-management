@@ -8956,7 +8956,7 @@ function requireSqlite() {
   const found2 = resolved;
   if (found2 === null || !modules.some((m) => found2.startsWith(m + nodePath.sep))) {
     throw new SqliteUnavailableError(
-      new Error(`better-sqlite3 is not installed in the plugin data folder ${dir}/node_modules; the next session start installs it`)
+      new Error(`better-sqlite3 is not installed in the plugin data folder ${nodePath.resolve(dir)} (no node_modules/better-sqlite3 there); the next session start installs it`)
     );
   }
   return req(found2);

@@ -130,8 +130,9 @@ function requireSqlite(): SqliteCtor {
   }
   const found = resolved
   if (found === null || !modules.some((m) => found.startsWith(m + nodePath.sep))) {
+    // The folder is the last path segment on purpose: summarizeLoadFailure keeps only the last segment of a path, and resolve() drops a trailing "/" that would leave it empty (TRDD-TC6JUP7D).
     throw new SqliteUnavailableError(
-      new Error(`better-sqlite3 is not installed in the plugin data folder ${dir}/node_modules; the next session start installs it`),
+      new Error(`better-sqlite3 is not installed in the plugin data folder ${nodePath.resolve(dir)} (no node_modules/better-sqlite3 there); the next session start installs it`),
     )
   }
   return req(found) as SqliteCtor
