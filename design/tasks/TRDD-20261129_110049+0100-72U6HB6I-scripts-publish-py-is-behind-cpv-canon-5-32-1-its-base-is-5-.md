@@ -4,7 +4,7 @@ title: scripts/publish.py is behind CPV canon 5.32.1, its base is 5.23.2
 column: todo
 status: tasked
 created: 2026-11-29T11:00:49+0100
-updated: 2026-11-29T13:31:24+0100
+updated: 2026-11-29T14:01:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -28,6 +28,7 @@ Increment 1 done 2026-11-29: 46bc8c4 makes _ensure_tag_at_head fail closed (both
 - 2026-11-29: increment 2 done. bfa83e9 bounds local git calls (_GIT_TIMEOUT_S = 60) and network calls (_NET_TIMEOUT_S = 600) with timeouts, and install_hook returns 1 when git config times out; eeb62c2 tests that case.
 - 2026-11-29: G2f through _git_tracked_only is NOT WANTED. The reason: G2f here already lints only tracked scripts (publish.py 1704-1713, TRDD-4EVVXM2D), from the _tracked set built at 1615-1617 with git ls-files and check=True, so a git failure stops the gate. It stops with a traceback, not a clean BLOCK line: subprocess.run raises CalledProcessError or TimeoutExpired, line 1615 is outside any try block in run_gate, main returns run_gate(root) at 3786, and line 3864 is sys.exit(main()), so nothing catches it and the pre-push hook exits non-zero. The canon helper returns None and its caller prints a BLOCK line; the outcome is the same, only the message differs. The _tracked call now uses _GIT_TIMEOUT_S instead of a literal 60. Next: --remote, then docs, then CANON_VERSION.
 - 2026-11-29: increment 3 (--remote) started. The canon line ranges above are about 3 lines off the rendered canon at reports_dev/sonnet-worker/i22-canon/scripts/publish.py (measured twice: _git_tracked_only 1354 vs 1357, CANON_VERSION 3698 vs 3701), so code is located by name. Canon limit, not ported: git-hooks/pre-push (byte-identical to canon 5.32.1) reads refs/remotes/origin/HEAD at line 36 and ignores the push remote and CPV_PUBLISH_REMOTE; filed as Emasoft/claude-plugins-validation#311.
+- 2026-11-29: increment 3 done in 1a5119a: the canon resolver (--remote, then $CPV_PUBLISH_REMOTE, then origin, name pattern and configured-remote checks) and every canon call site; _get_origin_slug is now _get_remote_slug. One commit instead of resolver-then-call-sites, because the resolver alone shipped a parsed-but-ignored --remote flag. The 12 remaining lines that name origin are word for word the 12 the canon keeps. Not verified: a real pre-push hook run, and mutation checks of the push argv and gh --repo tests (only _remote_tag_state was mutation-checked). Canon divergence candidate kept as canon: _remote_url uses a literal timeout=10, not _GIT_TIMEOUT_S. Next: docs, then CANON_VERSION.
 
 ## Acceptance
 - [ ] Each canon fix above is ported or recorded as not wanted, with the reason.
