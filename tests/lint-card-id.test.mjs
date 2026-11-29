@@ -272,8 +272,15 @@ const CROSS_CARD = [
   ['GRAPH-FALSE-COMPLETE', 'XR000001', ['XR000002']],
   ['GRAPH-ORDER-CYCLE', 'XS000001', ['XS000002']],
 ]
-/** The graph kinds whose detail names NO local card (a gh: issue, a cross-project ref, a decision, nothing): they carry no `related`. */
-const GRAPH_NAMES_NO_CARD = new Set(['GRAPH-UNCLAIMED', 'GRAPH-EXTERNAL-BLOCKER', 'GRAPH-CROSS-PROJECT-BLOCKER', 'GRAPH-DECISION-BLOCKER', 'GRAPH-MALFORMED-DECISION-BLOCKER'])
+/** The graph kinds whose detail names NO local card (a gh: issue, a cross-project ref, a malformed decision, nothing): they carry no `related`. */
+// GRAPH-MALFORMED-DECISION-BLOCKER stays here, not in DECISION_TEXT_RULES: its message carries the ref with NO text after the colon, so it has no decision text to name a card.
+const GRAPH_NAMES_NO_CARD = new Set(['GRAPH-UNCLAIMED', 'GRAPH-EXTERNAL-BLOCKER', 'GRAPH-CROSS-PROJECT-BLOCKER', 'GRAPH-MALFORMED-DECISION-BLOCKER'])
+// The rules whose message quotes free decision text, which CAN name a card (GRAPH-DECISION-BLOCKER, BLOCKER-DECISION-PENDING; a doctor rule, not a GRAPH code).
+// Ruling of b0afad3 (TRDD-T2D3IT36): a card id inside decision text is prose, so these set NO related. Check 3 skips them by rule code, check 4 pins the ruling (TRDD-KVW05GYB).
+// (TRDD-T2D3IT36's note listing GRAPH-DECISION-BLOCKER as naming no card was wrong: its message can name a card.)
+const DECISION_TEXT_RULES = new Set(['GRAPH-DECISION-BLOCKER', 'BLOCKER-DECISION-PENDING'])
+const DECISION_CARD = 'XT000001'
+const DECISION_NAMED = 'XT000002'
 
 function writeFixture() {
   put('XA000001', { extra: ['supersedes: [XA000009]'] })
@@ -312,6 +319,9 @@ function writeFixture() {
   put('XR000002', { column: 'dev' })
   put('XS000001', { extra: ['blocked-by: [XS000002]'] })
   put('XS000002', { extra: ['blocked-by: [XS000001]'] })
+  // TRDD-KVW05GYB: a blocked card whose decision text names another card (a well-formed decision fires GRAPH-DECISION-BLOCKER; with no card-blocker it also fires BLOCKER-DECISION-PENDING)
+  put(DECISION_CARD, { column: 'blocked', extra: ['pre-block-column: dev', `blocked-by: [decision: ${DECISION_NAMED} owes the call]`] })
+  put(DECISION_NAMED)
 }
 
 test('every finding whose message names another card carries that card in related, and every cross-card rule is covered', async () => {
@@ -326,7 +336,7 @@ test('every finding whose message names another card carries that card in relate
   writeFixture()
   const report = lintCorpus(DD)
   const fixtureIds = new Set(report.cardIds)
-  assert.equal(report.cardIds.length, 36, 'the single walk reports every fixture card')
+  assert.equal(report.cardIds.length, 38, 'the single walk reports every fixture card')
 
   // 1. each expected cross-card finding exists and holds the ids its message names
   for (const [rule, id, named] of CROSS_CARD) {
@@ -334,15 +344,31 @@ test('every finding whose message names another card carries that card in relate
     assert.ok(f, `no ${rule} filed under ${id}`)
     for (const n of named) assert.ok(f.related?.includes(n), `${rule} on ${id}: related ${JSON.stringify(f.related)} lacks ${n}`)
   }
-  // 2. a new GRAPH-* kind that is neither tested above nor declared to name no card fails here
+  // 2. every GRAPH-* kind sits in exactly ONE place: CROSS_CARD (names a card, tested above), GRAPH_NAMES_NO_CARD, or DECISION_TEXT_RULES. A new kind in none, or in two, fails here
   const tested = new Set(CROSS_CARD.map((x) => x[0]))
   for (const code of LINT_RULE_CODES) {
-    if (code.startsWith('GRAPH-') && !GRAPH_NAMES_NO_CARD.has(code)) assert.ok(tested.has(code), `${code} is not covered by CROSS_CARD: does its message name a card?`)
+    if (!code.startsWith('GRAPH-')) continue
+    const homes = [tested.has(code), GRAPH_NAMES_NO_CARD.has(code), DECISION_TEXT_RULES.has(code)].filter(Boolean).length
+    assert.equal(homes, 1, `${code} must be in exactly one of CROSS_CARD, GRAPH_NAMES_NO_CARD, DECISION_TEXT_RULES (found in ${homes}): does its message name a card?`)
   }
-  // 3. no message names a fixture card (other than the one it is filed under) that `related` does not hold: a new rule that forgets `related` fails
+  // 3. no message names a fixture card (other than the one it is filed under) that `related` does not hold: a new rule that forgets `related` fails.
+  // The decision-text rules are skipped by rule code: the card id inside free decision text is prose, not a reference (TRDD-T2D3IT36, b0afad3), asserted in check 4.
   for (const f of report.findings) {
+    if (DECISION_TEXT_RULES.has(f.rule)) continue
     for (const token of new Set(f.message.toUpperCase().match(/[A-Z0-9]{8}/g) ?? [])) {
       if (fixtureIds.has(token) && token !== f.id) assert.ok(f.related?.includes(token), `${f.rule} on ${f.id}: the message names ${token}, related is ${JSON.stringify(f.related)}`)
     }
   }
+  // 4. (TRDD-KVW05GYB) the ruling that makes check 3 skip those rules: a card id inside decision text is prose, so both decision findings
+  // are emitted, their message does carry the named card, yet they set no related, and the named card's own lint does not show them.
+  for (const rule of DECISION_TEXT_RULES) {
+    const f = report.findings.find((x) => x.rule === rule && x.id === DECISION_CARD)
+    assert.ok(f, `no ${rule} filed under ${DECISION_CARD}`)
+    assert.ok(f.message.toUpperCase().includes(DECISION_NAMED), `${rule}: the message no longer carries the decision text naming ${DECISION_NAMED}: ${f.message}`)
+    assert.equal(f.related, undefined, `${rule}: decision text is prose, related must be unset, got ${JSON.stringify(f.related)}`)
+  }
+  const named = cli(['lint', DECISION_NAMED])
+  // exit 0 or 1 (the fixture card may carry findings of its own, e.g. a clock-dependent one): what matters is that the run succeeded and shows no decision finding
+  assert.ok(named.status === 0 || named.status === 1, `${named.stdout}${named.stderr}`)
+  for (const rule of DECISION_TEXT_RULES) assert.ok(!named.stdout.includes(rule), `lint ${DECISION_NAMED} shows ${rule}: ${named.stdout}`)
 })
