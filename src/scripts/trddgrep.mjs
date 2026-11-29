@@ -202,12 +202,14 @@ function takeFlag(list, name) {
  * of the verb's own flags. With `strictFlags` off (`set`, `append`) a misspelled switch such as
  * `--no-bmup` is taken as the value — accepted, because the positional COUNT still catches the
  * other typos: a misspelled switch anywhere but in the value slot is one positional too many.
+ * `optionalPositionals` is how many positionals MAY follow the required ones (only `lint [<id>]` uses it, TRDD-A7S8L4AD):
+ * the count refusal then triggers on more than required + optional, and the caller reads the optional one from `positionals`.
  * @param {string} verb
  * @param {string[]} tokens
- * @param {{ switches?: string[], valued?: string[], positionals: string[], usage?: string, strictFlags?: boolean }} opts
+ * @param {{ switches?: string[], valued?: string[], positionals: string[], optionalPositionals?: number, usage?: string, strictFlags?: boolean }} opts
  * @returns {{ switches: Set<string>, values: Record<string, string>, positionals: string[] }}
  */
-function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, usage, strictFlags = true }) {
+function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, optionalPositionals = 0, usage, strictFlags = true }) {
   const sw = new Set()
   /** @type {Record<string, string>} */
   const values = {}
@@ -250,7 +252,7 @@ function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, 
     }
   }
   if (pos.length < positionals.length) fail(`\`${verb}\` is missing ${positionals.slice(pos.length).join(' ')}`)
-  if (pos.length > positionals.length) fail(`unrecognised argument(s) on \`${verb}\`: ${pos.slice(positionals.length).join(' ')}`)
+  if (pos.length > positionals.length + optionalPositionals) fail(`unrecognised argument(s) on \`${verb}\`: ${pos.slice(positionals.length + optionalPositionals).join(' ')}`)
   return { switches: sw, values, positionals: pos }
 }
 
@@ -492,7 +494,10 @@ if (json && (porcelain || bodyScope !== 'all')) {
 // the flags it knew and ignore every other token: measured at 0fff3dc, `lint extra`, `index-verify extra`
 // and `next extra` exited 0 with `extra` dropped — a question the caller asked and the tool never
 // answered, reported as success. An extra token is now a could-not-run (2), and so is a `--` token the
-// verb does not own (`next --dry-run` used to pass because `--dry-run` is a KNOWN_FLAG for `fix`). The
+// verb does not own (`next --dry-run` used to pass because `--dry-run` is a KNOWN_FLAG for `fix`). The one
+// exception is `lint`, which takes ONE optional card id (TRDD-A7S8L4AD, #30): `lint extra` is now a lookup of the
+// id `extra`, and an id that names no card is a could-not-run (2) from the `lint` case; a SECOND token is still
+// refused here. The
 // global flags (`--limit`, `--rule`, `--min-severity`, `--design-dir`, `--porcelain`, the body scope)
 // are stripped from argv above, so they never reach this parse. `board` and the `<pattern>` search
 // are deliberately NOT listed: bare tokens are how a multi-word search is typed, so neither refuses one.
@@ -506,14 +511,20 @@ const NO_POSITIONAL_VERBS = new Map([
   ['roots', []],
   ['env', []],
 ])
+// `lint` alone takes ONE optional card id (TRDD-A7S8L4AD, Emasoft/3-pillars-tasks-management#30): the id is read here and
+// the `lint` case narrows the corpus lint to that card. `validate` and `doctor` keep refusing every positional.
+/** @type {string | undefined} */
+let lintId
 if (NO_POSITIONAL_VERBS.has(cmd)) {
   const switches = /** @type {string[]} */ (NO_POSITIONAL_VERBS.get(cmd))
-  parseVerbArgs(cmd, argv.slice(1), {
+  const parsed = parseVerbArgs(cmd, argv.slice(1), {
     switches,
     positionals: [],
+    optionalPositionals: cmd === 'lint' ? 1 : 0,
     // A mutating verb reads its line from MUTATING_VERB_USAGE, so its --help and its refusal agree (TRDD-YTMZIMXM).
-    usage: MUTATING_VERB_USAGE.get(cmd) ?? `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join('')}`,
+    usage: MUTATING_VERB_USAGE.get(cmd) ?? (cmd === 'lint' ? 'trddgrep lint [<id>] [--strict]' : `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join('')}`),
   })
+  lintId = parsed.positionals[0]
 }
 // Rows a list-shaped answer prints before it STOPS AND SAYS SO.
 //
@@ -1425,7 +1436,27 @@ switch (cmd) {
     // from the FILTERED set for exactly that reason: the unfiltered `report.errors` would
     // report exit 1 for a query that printed nothing, which is the silent-drop bug this
     // whole flag exists to fix, wearing a different hat.
-    const shown = filterFindings(report.findings)
+    let shown = filterFindings(report.findings)
+    let scanned = report.scanned
+    if (lintId !== undefined) {
+      // WHY the corpus is linted and then narrowed, not the one card linted alone (TRDD-A7S8L4AD, #30): the cross-card
+      // rules (duplicate id, dangling or terminal blocked-by/npt/eht/parent-trdd, a PROJECT card citing a LOCAL one) are
+      // decided over the whole corpus. The id resolves as `show` does (normalizeTrddRef, case-insensitive, any zone of
+      // THIS corpus), but an unknown id is a could-not-run (2), not `show`'s not-found (1): a lint verdict of 0 or 1
+      // must never be given for a card that does not exist. Findings filed under no card (UNPARSEABLE, a legacy
+      // folder) are counted on stderr and neither shown nor allowed to set the exit code, so the verdict is the card's.
+      const { loadCorpus, findingsOfCard } = await import('../lib/trdd-doctor.ts')
+      const cardId = normalizeTrddRef(lintId)
+      const cardIds = new Set(loadCorpus(designDir).cards.map((c) => c.id))
+      if (!cardIds.has(cardId)) {
+        console.error(`trddgrep: no TRDD with id '${lintId}' under ${designDir} — nothing to lint`)
+        process.exit(2)
+      }
+      const narrowed = findingsOfCard(shown, cardIds, cardId)
+      shown = narrowed.kept
+      scanned = 1
+      if (narrowed.corpusLevel.length > 0) console.error(`trddgrep: ${narrowed.corpusLevel.length} corpus-level finding(s) not shown; run lint without an id`)
+    }
     const shownErrors = shown.filter((f) => f.severity === 'error').length
     const shownWarnings = shown.length - shownErrors
 
@@ -1438,7 +1469,7 @@ switch (cmd) {
     }
 
     if (shown.length === 0) {
-      console.log(C.g(`✓ ${report.scanned} TRDDs — ${minSeverityVal || ruleFilter ? 'no findings match the filter' : 'corpus is clean'}`))
+      console.log(C.g(`✓ ${lintId === undefined ? `${scanned} TRDDs` : `TRDD ${lintId}`} — ${minSeverityVal || ruleFilter ? 'no findings match the filter' : lintId === undefined ? 'corpus is clean' : 'card is clean'}`))
       process.exit(0)
     }
     const byRule = new Map()
@@ -1446,7 +1477,7 @@ switch (cmd) {
       if (!byRule.has(f.rule)) byRule.set(f.rule, [])
       byRule.get(f.rule).push(f)
     }
-    console.log(C.b(`\n${report.scanned} scanned · ${C.r(`${shownErrors} error`)} · ${C.y(`${shownWarnings} warn`)}\n`))
+    console.log(C.b(`\n${scanned} scanned · ${C.r(`${shownErrors} error`)} · ${C.y(`${shownWarnings} warn`)}\n`))
     // Errors first, then by volume: a single ERROR outranks ninety warnings, because the
     // error is what a gate refuses on and the warnings are a migration chore.
     const order = [...byRule].sort((a, b) =>
@@ -2292,7 +2323,9 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('    answer, never 0, and 3 outranks a search miss (1). lint and validate report it as')}
   ${C.d('    UNPARSEABLE instead (exit 1). Repair its frontmatter by hand; lint names the parse error')}
 
-  ${C.c('trddgrep lint')}             every finding, grouped by rule (errors first)
+  ${C.c('trddgrep lint [<id>] [--strict]')}  every finding, grouped by rule (errors first)
+  ${C.d('  … with an id: only the findings of that card, or naming it (a cross-card rule); an unknown id exits 2;')}
+  ${C.d('    corpus-level findings (no card) are not shown, counted on stderr, and never set the exit')}
   ${C.c('trddgrep validate')}         the WRITE GATE — TAB rows: SEV⇥CODE⇥id⇥path⇥msg
   ${C.d('  … add --strict to either to fail on warnings too (exit 1)')}
   ${C.d('  … --min-severity warn|error and --rule CODE[,CODE…] narrow what is SHOWN; exit')}

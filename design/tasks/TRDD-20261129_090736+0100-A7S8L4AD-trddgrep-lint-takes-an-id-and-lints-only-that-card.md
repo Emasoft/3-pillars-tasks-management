@@ -1,10 +1,10 @@
 ---
 trdd-id: A7S8L4AD
 title: trddgrep lint takes an id and lints only that card
-column: todo
+column: dev
 status: tasked
 created: 2026-11-29T09:07:36+0100
-updated: 2026-11-29T09:11:34+0100
+updated: 2026-11-29T09:26:18+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -28,13 +28,14 @@ Emasoft/3-pillars-tasks-management#30. The CPV session's worker flow edits one c
 Accept an optional card id on `lint`: lint only that card, same output format, exit codes as today: 0 clean, 1 findings, 2 no-run (an unknown id is a no-run).
 
 ## Acceptance
-- [ ] `trddgrep lint <id>` prints only that card's findings; exit 0 when it has none, 1 when it has some.
-- [ ] `trddgrep lint <unknown-id>` exits 2 with a message that names the id.
-- [ ] `trddgrep lint` with no id behaves as before.
-- [ ] `trddgrep help` documents the id form.
-- [ ] One test file covers the three cases above.
+- [x] `trddgrep lint <id>` prints only that card's findings; exit 0 when it has none, 1 when it has some.
+- [x] `trddgrep lint <unknown-id>` exits 2 with a message that names the id.
+- [x] `trddgrep lint` with no id behaves as before.
+- [x] `trddgrep help` documents the id form.
+- [x] One test file covers the three cases above.
 
 ## Approval log
 
 - 2026-11-29T09:07:36+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-29T09:07:39+0100 — column → todo by main-agent@3-pillars-tasks-management. mandated by issue #30; standalone project, main agent approves.
+- 2026-11-29T09:19:22+0100 — column → dev by main-agent@3-pillars-tasks-management. pulled from todo; implementation started.

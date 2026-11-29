@@ -1847,6 +1847,36 @@ export function lintCorpus(designDir: string): DoctorReport {
   return { findings, scanned: cards.length, errors, warnings: findings.length - errors }
 }
 
+/**
+ * Rules whose finding names a SECOND card in its message (the finding itself is filed under the card that holds the
+ * reference): the graph family, dangling and unresolved references, the order and release checks, and a PROJECT card
+ * citing a LOCAL one. ID-DUPLICATE needs no entry, it is filed under the shared id.
+ */
+const CROSS_CARD_RULES: ReadonlySet<string> = new Set([
+  'DANGLING-REF', 'BLOCKER-UNRESOLVED', 'BLOCKER-RELEASED', 'ORDER-NPT-VIOLATED', 'PROJECT-CITES-LOCAL',
+])
+
+/**
+ * The findings of ONE card out of a whole-corpus lint, plus the corpus-level ones that were left out.
+ *
+ * WHY filter a corpus lint instead of linting one card (TRDD-A7S8L4AD, issue #30): the cross-card rules (duplicate id,
+ * dangling or terminal blocked-by/npt/eht/parent-trdd, a PROJECT card citing a LOCAL one) need the whole corpus to
+ * be decided, so the corpus is linted and the result is narrowed. A finding is kept when it is filed under the card, or
+ * when it is a cross-card finding whose message names the card (whole-id match, so a longer id never matches).
+ * `corpusLevel` is every other finding that is filed under no card of the corpus (UNPARSEABLE, LEGACY-REFUSED-FOLDER):
+ * the caller says how many it did not show, so a card-scoped exit code is never mistaken for a corpus verdict.
+ */
+export function findingsOfCard(findings: Finding[], cardIds: ReadonlySet<string>, id: string): { kept: Finding[]; corpusLevel: Finding[] } {
+  const named = new RegExp(`(?<![A-Z0-9])${id}(?![A-Z0-9])`, 'i')
+  const kept: Finding[] = []
+  const corpusLevel: Finding[] = []
+  for (const f of findings) {
+    if (f.id === id || ((CROSS_CARD_RULES.has(f.rule) || f.rule.startsWith('GRAPH-')) && named.test(f.message))) kept.push(f)
+    else if (!cardIds.has(f.id)) corpusLevel.push(f)
+  }
+  return { kept, corpusLevel }
+}
+
 /** Edges that impose ORDER: this card cannot proceed until those cards do. */
 function orderEdges(c: Card): string[] {
   // Through the graph's OWN per-field helper, so a non-local `blocked-by:` spelling is

@@ -208,7 +208,17 @@ for (const [verb, controls] of [
       assert.ok(r.status === 0 || r.status === 1, `${verb} ${flags.join(' ')}: ${r.status} ${r.stdout}${r.stderr}`)
       assert.ok(!r.stderr.includes('usage:'), `${verb} ${flags.join(' ')}: ${r.stderr}`)
     }
-    refused([verb, 'extra'], `unrecognised argument(s) on \`${verb}\`: extra`, `${verb} extra`)
+    if (verb === 'lint') {
+      // TRDD-A7S8L4AD: `lint` takes one optional card id, so a lone extra token is an unknown id (exit 2, names it, nothing written); a SECOND token is still the count refusal.
+      const before = IDS.map(read)
+      const r = cli([verb, 'extra'])
+      assert.equal(r.status, 2, `lint extra: ${r.stdout}${r.stderr}`)
+      assert.ok(r.stderr.includes("no TRDD with id 'extra'"), `lint extra: ${r.stderr}`)
+      assert.deepEqual(IDS.map(read), before, 'lint extra: a refused command wrote')
+      refused([verb, IDS[0], 'extra'], `unrecognised argument(s) on \`${verb}\`: extra`, `${verb} ${IDS[0]} extra`)
+    } else {
+      refused([verb, 'extra'], `unrecognised argument(s) on \`${verb}\`: extra`, `${verb} extra`)
+    }
     refused([verb, '--dry-run'], `unrecognised option --dry-run on \`${verb}\``, `${verb} --dry-run`)
   })
 }

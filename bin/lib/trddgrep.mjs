@@ -7135,6 +7135,7 @@ __export(trdd_doctor_exports, {
   defaultColumnForMissing: () => defaultColumnForMissing,
   expectedZone: () => expectedZone,
   findBodyStateClaim: () => findBodyStateClaim,
+  findingsOfCard: () => findingsOfCard,
   fixCorpus: () => fixCorpus,
   isPipelineStateValue: () => isPipelineStateValue,
   lintCorpus: () => lintCorpus,
@@ -7991,6 +7992,16 @@ function lintCorpus(designDir2) {
   const errors = findings.filter((f) => f.severity === "error").length;
   return { findings, scanned: cards2.length, errors, warnings: findings.length - errors };
 }
+function findingsOfCard(findings, cardIds, id) {
+  const named = new RegExp(`(?<![A-Z0-9])${id}(?![A-Z0-9])`, "i");
+  const kept = [];
+  const corpusLevel = [];
+  for (const f of findings) {
+    if (f.id === id || (CROSS_CARD_RULES.has(f.rule) || f.rule.startsWith("GRAPH-")) && named.test(f.message)) kept.push(f);
+    else if (!cardIds.has(f.id)) corpusLevel.push(f);
+  }
+  return { kept, corpusLevel };
+}
 function orderEdges(c) {
   return BLOCKER_FIELDS.flatMap((f) => localRefList(f, c.fm[f]));
 }
@@ -8335,7 +8346,7 @@ updated: ${stamp}`);
   }
   return results;
 }
-var TERMINAL_DONE3, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, PROBE_GATE_SINCE, BLOCKER_HOLDS_IF_RE, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
+var TERMINAL_DONE3, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, PROBE_GATE_SINCE, BLOCKER_HOLDS_IF_RE, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, CROSS_CARD_RULES, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
 var init_trdd_doctor = __esm({
   "src/lib/trdd-doctor.ts"() {
     init_trdd_body();
@@ -8418,6 +8429,13 @@ var init_trdd_doctor = __esm({
     STATE_READS_DONE = {
       test: (text) => STATE_DONE_UPPER.test(text) || STATE_DONE_ANYCASE.test(text)
     };
+    CROSS_CARD_RULES = /* @__PURE__ */ new Set([
+      "DANGLING-REF",
+      "BLOCKER-UNRESOLVED",
+      "BLOCKER-RELEASED",
+      "ORDER-NPT-VIOLATED",
+      "PROJECT-CITES-LOCAL"
+    ]);
     CARD_REFERENCE_FIELDS = ["blocked-by", "npt", "eht", "parent-trdd", "supersedes", "superseded-by"];
     REFERENCE_CONSISTENCY_RULES = /* @__PURE__ */ new Set([
       // derived/parent back-link (npt:/eht: <-> derived:/derived-kind:/parent-trdd:)
@@ -11681,7 +11699,7 @@ function takeFlag2(list, name) {
   }
   return [value, [...list.slice(0, i), ...list.slice(i + 2)]];
 }
-function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, usage, strictFlags = true }) {
+function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, optionalPositionals = 0, usage, strictFlags = true }) {
   const sw = /* @__PURE__ */ new Set();
   const values = {};
   const pos = [];
@@ -11714,7 +11732,7 @@ function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, 
     }
   }
   if (pos.length < positionals.length) fail(`\`${verb}\` is missing ${positionals.slice(pos.length).join(" ")}`);
-  if (pos.length > positionals.length) fail(`unrecognised argument(s) on \`${verb}\`: ${pos.slice(positionals.length).join(" ")}`);
+  if (pos.length > positionals.length + optionalPositionals) fail(`unrecognised argument(s) on \`${verb}\`: ${pos.slice(positionals.length + optionalPositionals).join(" ")}`);
   return { switches: sw, values, positionals: pos };
 }
 var pathVal;
@@ -11859,17 +11877,20 @@ var NO_POSITIONAL_VERBS = /* @__PURE__ */ new Map([
   ["roots", []],
   ["env", []]
 ]);
+var lintId;
 if (NO_POSITIONAL_VERBS.has(cmd)) {
   const switches = (
     /** @type {string[]} */
     NO_POSITIONAL_VERBS.get(cmd)
   );
-  parseVerbArgs(cmd, argv.slice(1), {
+  const parsed = parseVerbArgs(cmd, argv.slice(1), {
     switches,
     positionals: [],
+    optionalPositionals: cmd === "lint" ? 1 : 0,
     // A mutating verb reads its line from MUTATING_VERB_USAGE, so its --help and its refusal agree (TRDD-YTMZIMXM).
-    usage: MUTATING_VERB_USAGE.get(cmd) ?? `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join("")}`
+    usage: MUTATING_VERB_USAGE.get(cmd) ?? (cmd === "lint" ? "trddgrep lint [<id>] [--strict]" : `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join("")}`)
   });
+  lintId = parsed.positionals[0];
 }
 var DEFAULT_LIMIT = 20;
 var limit = limitVal === void 0 ? DEFAULT_LIMIT : Number(limitVal);
@@ -12479,7 +12500,21 @@ ${n} open cards (design/tasks${filtered})
         process2.exit(2);
       }
       const strict = argvOptions.includes("--strict");
-      const shown = filterFindings(report.findings);
+      let shown = filterFindings(report.findings);
+      let scanned = report.scanned;
+      if (lintId !== void 0) {
+        const { loadCorpus: loadCorpus2, findingsOfCard: findingsOfCard2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
+        const cardId = normalizeTrddRef2(lintId);
+        const cardIds = new Set(loadCorpus2(designDir).cards.map((c) => c.id));
+        if (!cardIds.has(cardId)) {
+          console.error(`trddgrep: no TRDD with id '${lintId}' under ${designDir} \u2014 nothing to lint`);
+          process2.exit(2);
+        }
+        const narrowed = findingsOfCard2(shown, cardIds, cardId);
+        shown = narrowed.kept;
+        scanned = 1;
+        if (narrowed.corpusLevel.length > 0) console.error(`trddgrep: ${narrowed.corpusLevel.length} corpus-level finding(s) not shown; run lint without an id`);
+      }
       const shownErrors = shown.filter((f) => f.severity === "error").length;
       const shownWarnings = shown.length - shownErrors;
       if (cmd === "validate") {
@@ -12489,7 +12524,7 @@ ${n} open cards (design/tasks${filtered})
         process2.exit(shownErrors > 0 || strict && shownWarnings > 0 ? 1 : 0);
       }
       if (shown.length === 0) {
-        console.log(C.g(`\u2713 ${report.scanned} TRDDs \u2014 ${minSeverityVal || ruleFilter ? "no findings match the filter" : "corpus is clean"}`));
+        console.log(C.g(`\u2713 ${lintId === void 0 ? `${scanned} TRDDs` : `TRDD ${lintId}`} \u2014 ${minSeverityVal || ruleFilter ? "no findings match the filter" : lintId === void 0 ? "corpus is clean" : "card is clean"}`));
         process2.exit(0);
       }
       const byRule = /* @__PURE__ */ new Map();
@@ -12498,7 +12533,7 @@ ${n} open cards (design/tasks${filtered})
         byRule.get(f.rule).push(f);
       }
       console.log(C.b(`
-${report.scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${shownWarnings} warn`)}
+${scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${shownWarnings} warn`)}
 `));
       const order = [...byRule].sort((a, b) => (a[1][0].severity === b[1][0].severity ? 0 : a[1][0].severity === "error" ? -1 : 1) || b[1].length - a[1].length);
       for (const [rule, fs_] of order) {
@@ -13183,7 +13218,9 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("    answer, never 0, and 3 outranks a search miss (1). lint and validate report it as")}
   ${C.d("    UNPARSEABLE instead (exit 1). Repair its frontmatter by hand; lint names the parse error")}
 
-  ${C.c("trddgrep lint")}             every finding, grouped by rule (errors first)
+  ${C.c("trddgrep lint [<id>] [--strict]")}  every finding, grouped by rule (errors first)
+  ${C.d("  \u2026 with an id: only the findings of that card, or naming it (a cross-card rule); an unknown id exits 2;")}
+  ${C.d("    corpus-level findings (no card) are not shown, counted on stderr, and never set the exit")}
   ${C.c("trddgrep validate")}         the WRITE GATE \u2014 TAB rows: SEV\u21E5CODE\u21E5id\u21E5path\u21E5msg
   ${C.d("  \u2026 add --strict to either to fail on warnings too (exit 1)")}
   ${C.d("  \u2026 --min-severity warn|error and --rule CODE[,CODE\u2026] narrow what is SHOWN; exit")}
