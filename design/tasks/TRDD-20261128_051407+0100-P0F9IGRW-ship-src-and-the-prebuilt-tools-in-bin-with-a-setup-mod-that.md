@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: dev
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-11-29T03:06:01+0100
+updated: 2026-11-29T03:45:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -81,13 +81,13 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 
 ## Acceptance v2
 
-- [ ] bin/lib holds the four tracked bundles; no tracked file under dist/; no reference to dist/ remains outside design/ history.
+- [x] bin/lib holds the four tracked bundles; no tracked file under dist/; no reference to dist/ remains outside design/ history.
 - [ ] On a git archive export laid out as an installed plugin, with the bundles present: session start runs no build, and no esbuild lands in CLAUDE_PLUGIN_DATA. Only better-sqlite3 is installed, and trddgrep --version plus a board query succeed by bare name.
 - [ ] On the same export with one bundle removed: the setup mod builds it, and the query then succeeds.
 - [ ] The rebuild skill rebuilds after a src/ change on this platform, and the CI freshness check passes on the result.
-- [ ] CI builds and checks the bundles on ubuntu, macOS and Windows.
-- [ ] CPV strict shows no MAJOR finding, or the owner has ruled on RC-BUILD-OUTPUT-SHIPS-SOURCE.
-- [ ] The full suite passes once on the final commit.
+- [x] CI builds and checks the bundles on ubuntu, macOS and Windows.
+- [x] CPV strict shows no MAJOR finding, or the owner has ruled on RC-BUILD-OUTPUT-SHIPS-SOURCE.
+- [x] The full suite passes once on the final commit.
 - [ ] On Windows with Git Bash, each tool runs by bare name through its bash launcher in bin/ (the Bash tool PATH holds bin/); on Windows without Git Bash, where Claude Code registers no Bash tool, each runs as `node <root>/bin/<tool>.mjs` (the node entry), and the setup mod, a hooks module, installs better-sqlite3 there too. Reworded 2026-11-28 by the main agent from 'On Windows: each tool runs by bare name through the launcher form agreed with CPV.': mods-doc-plugin-manifest-reference chapter.md:644 puts only bin/ on the Bash tool PATH, so no shim form gives a bare name without the Bash tool.
 - [ ] CI runs `python3 scripts/build_tools.py --check` with an empty deps folder on ubuntu, macOS and Windows, each a required check (not advisory): the byte match is measured on macOS only so far (main agent re-ran it 2026-11-28 with an empty scratch deps folder: npm ci added 12 packages, bin/lib/ up to date, 4 bundles, 1271479 bytes, exit 0).
 
@@ -95,3 +95,4 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 
 2026-11-29 main agent: v0.2.3 (3e7ba5ad) CI ran the Bundles job green on ubuntu, macOS and Windows, and CPV strict shows no MAJOR finding; the other acceptance boxes were not re-checked in this session, so the card stays in dev.
 2026-11-29 main agent: its dependent publish card TRDD-P3A58658 was closed (complete) while this card, its npt, is still in dev; the order was broken. This card's open boxes (installed-export runs, Windows without Git Bash, the empty-deps CI check) still need checking before it closes.
+2026-11-29 main agent: ticked boxes 1, 5, 6, 7. (1) git ls-files bin/lib lists the four bundles, dist/ tracks 0 files, and git grep outside design/ and CHANGELOG finds dist/ only in a historical .ubsignore comment. (5) CI on 3e7ba5a ran the Bundles job (python scripts/build_tools.py --check on a fresh runner) green on ubuntu, macOS and Windows. (6) CPV v5.32.1 strict: MAJOR=0. (7) the publish gate ran the full suite (76 passed) on 04c0f06, the tree just before the v0.2.3 bump, and CI's full test matrix is green on 3e7ba5a. Still open: (2)(3) the installed-export session-start runs, (4) the rebuild skill after a src/ change, (8) Windows bare-name and node-entry runs (no Windows machine here; CI Windows covers the bundle build only), (9) the Bundles check is not yet a REQUIRED check: Emasoft/3-pillars-tasks-management has no branch ruleset (gh api rulesets is empty, main is unprotected). Applying one (publish.py --install-branch-rules, cpv-setup-branch-rules) changes the public repo and is left for the USER to approve.
