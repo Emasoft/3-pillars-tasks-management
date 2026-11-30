@@ -78,10 +78,12 @@ or **USER-scoped** — see step 1 for the roots and their git status.
    ---
    ```
 
-6. **`column:` is the state machine.** v2 moved pipeline state here from v1's `status:` (not
-   retired — specs carry `status: normative`): the residue is a VALUE, never the field
-   NAME — never key on the name, `column:` wins, a missing field gets no synthesized value,
-   one pipeline claim per TRDD. The 22-column vocabulary lives in `universal-kanban.md`;
+6. **`column:` is the state machine.** Use it for pipeline state; never infer a missing `column:`
+   from `status:`. For TRDDs, `status:` records the lifecycle folder: `proposed` in
+   `design/proposals/`, `tasked` in `design/tasks/`, and `archived` in `design/archived/`.
+   A refused proposal stays in `design/proposals/`, so `column: refused` and `status: proposed`
+   agree. `trddgrep move <id> refused` fills in the folder status if absent. This mapping does not
+   apply to a spec's `status: normative`. The 22-column vocabulary lives in `universal-kanban.md`;
    terminal branch follows `release-via: publish|deploy|none`; `blocked` applies whenever
    `blocked-by:` is non-empty (record `pre-block-column:`, restore when cleared).
 7. **BUMP `updated:` on every edit that CHANGES WHAT THE TRDD ASSERTS** — not just column
