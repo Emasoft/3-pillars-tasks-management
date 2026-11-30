@@ -214,6 +214,34 @@ test('specgrep edit --path through a symlinked file or a symlinked folder names 
   assert.ok(fs.lstatSync(folderLink).isSymbolicLink(), 'the folder link was replaced')
 })
 
+test('specgrep edit --path refuses a listed file symlink to a document outside the corpus without changing either', () => {
+  const outside = path.join(T, 'outside.md')
+  put(outside, SPEC)
+  const link = path.join(DD, 'specs', 'outside-link.md')
+  fs.symlinkSync(outside, link)
+  const r = run('specgrep', ['edit', '--path', link, '--at-line', '3',
+    '--expect', '**3P-GC-01** — the guarantor holds the bond.', '--replace', '**3P-GC-01** — the guarantor holds the bond in escrow.'])
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.ok(r.stderr.includes(link), r.stderr)
+  assert.ok(r.stderr.includes(fs.realpathSync(outside)), r.stderr)
+  assert.ok(fs.lstatSync(link).isSymbolicLink(), 'the file link was replaced')
+  assert.equal(fs.readlinkSync(link), outside)
+  assert.deepEqual(fs.readFileSync(outside), Buffer.from(SPEC))
+})
+
+test('specgrep edit --path through an earlier-sorting relative file alias edits the listed regular document and preserves the alias', () => {
+  put(SPEC_FILE(), SPEC)
+  const link = path.join(DD, 'specs', 'aaa-link.md')
+  const destination = path.basename(SPEC_FILE())
+  fs.symlinkSync(destination, link)
+  const r = run('specgrep', ['edit', '--path', path.relative(process.cwd(), link), '--at-line', '3',
+    '--expect', '**3P-GC-01** — the guarantor holds the bond.', '--replace', '**3P-GC-01** — the guarantor holds the bond in escrow.'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.ok(fs.lstatSync(link).isSymbolicLink(), 'the file link was replaced')
+  assert.equal(fs.readlinkSync(link), destination)
+  assert.equal(read(SPEC_FILE()), SPEC.replace('holds the bond.', 'holds the bond in escrow.'))
+})
+
 test('specgrep walk passes over a dangling symlink beside a valid document: --path to the valid document exits 0 and edits it', () => {
   put(SPEC_FILE(), SPEC)
   fs.symlinkSync(path.join(T, 'nowhere.md'), path.join(DD, 'specs', 'dangling.md'))

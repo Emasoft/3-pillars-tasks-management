@@ -1308,18 +1308,25 @@ function documentAtPath(root: string, kind: PillarKind, given: string): string {
   const abs = path.resolve(given)
   if (!fs.existsSync(abs)) throw new UsageError(`--path ${given} does not exist`)
   const real = fs.realpathSync(abs)
+  const rel = path.relative(fs.realpathSync(root), real)
+  const inside = rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
+  let alias: string | undefined
   for (const doc of walkDocuments(root, kind)) {
     // WHY ENOENT is passed over (TRDD-1GHIKENX): a walked document removed between the walk and this read is no longer in the corpus,
     // so it cannot be the file named, and a valid edit of the named file must not fail because a sibling vanished. Any other error still
     // stops the command: it is a failure to read the corpus, not a non-match.
-    let docReal: string
     try {
-      docReal = fs.realpathSync(doc.filePath)
+      if (fs.realpathSync(doc.filePath) !== real) continue
+      // WHY (TRDD-YBWC5FRV): atomic rename onto a file symlink replaces it; writing to the listed regular file preserves the alias.
+      if (inside && fs.lstatSync(doc.filePath).isFile()) return doc.filePath
+      alias ??= doc.filePath
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue
       throw err
     }
-    if (docReal === real) return doc.filePath
+  }
+  if (alias !== undefined) {
+    throw new UsageError(`--path ${given} matches ${alias}, which resolves to ${real}; no regular ${kind.label} document is listed inside the corpus`)
   }
   throw new UsageError(`--path ${given} is not a ${kind.label} document under ${root}`)
 }
@@ -1690,6 +1697,7 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
   ${C.c(`${t} edit --path <document> --at-line N --expect X --replace Y`)}
       The same write on a document with no indexed record (bold spec clauses, PRRD prose). --path names
       the document, relative to the cwd or absolute, which this corpus must list; --at-line is required.
+      The target must be a regular document listed inside the corpus; symlink aliases remain unchanged.
 ${kind.name === 'prrd' ? `
   ${C.c(`${t} init [--scope project|local|user] [--upgrade]`)}
       CREATE an empty PRRD where none exists — run it FIRST in a project with no

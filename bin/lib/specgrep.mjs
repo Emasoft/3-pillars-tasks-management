@@ -6337,15 +6337,21 @@ function documentAtPath(root, kind, given) {
   const abs = path8.resolve(given);
   if (!fs6.existsSync(abs)) throw new UsageError(`--path ${given} does not exist`);
   const real = fs6.realpathSync(abs);
+  const rel = path8.relative(fs6.realpathSync(root), real);
+  const inside = rel !== ".." && !rel.startsWith(`..${path8.sep}`) && !path8.isAbsolute(rel);
+  let alias;
   for (const doc of walkDocuments(root, kind)) {
-    let docReal;
     try {
-      docReal = fs6.realpathSync(doc.filePath);
+      if (fs6.realpathSync(doc.filePath) !== real) continue;
+      if (inside && fs6.lstatSync(doc.filePath).isFile()) return doc.filePath;
+      alias ??= doc.filePath;
     } catch (err) {
       if (err.code === "ENOENT") continue;
       throw err;
     }
-    if (docReal === real) return doc.filePath;
+  }
+  if (alias !== void 0) {
+    throw new UsageError(`--path ${given} matches ${alias}, which resolves to ${real}; no regular ${kind.label} document is listed inside the corpus`);
   }
   throw new UsageError(`--path ${given} is not a ${kind.label} document under ${root}`);
 }
@@ -6583,6 +6589,7 @@ ${C.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
   ${C.c(`${t} edit --path <document> --at-line N --expect X --replace Y`)}
       The same write on a document with no indexed record (bold spec clauses, PRRD prose). --path names
       the document, relative to the cwd or absolute, which this corpus must list; --at-line is required.
+      The target must be a regular document listed inside the corpus; symlink aliases remain unchanged.
 ${kind.name === "prrd" ? `
   ${C.c(`${t} init [--scope project|local|user] [--upgrade]`)}
       CREATE an empty PRRD where none exists \u2014 run it FIRST in a project with no
