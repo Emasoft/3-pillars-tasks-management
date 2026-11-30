@@ -11962,6 +11962,15 @@ if (cmd !== "env" && found.rule === "local-scope") {
 if (found.rule === "local-scope" && found.boundary === null && (STRICT_PARSE_VERBS.has(cmd) || cmd === "fix" || cmd === "index-verify" && argvOptions.includes("--repair"))) {
   process2.exit(2);
 }
+var parsedTrddEdit = { edits: [], rest: [] };
+if (cmd === "edit") {
+  const { parseEditFlags: parseEditFlags2, UsageError: UsageError2 } = await Promise.resolve().then(() => (init_cli(), cli_exports));
+  parsedTrddEdit = parseEditFlags2(argv.slice(1));
+  const missing = parsedTrddEdit.edits.findIndex((edit) => edit.line === void 0);
+  if (missing >= 0) {
+    throw new UsageError2(`edit #${missing + 1} needs --at-line (a TRDD record spans the whole document)`);
+  }
+}
 if (cmd !== "env") assertDesignDir2(designDir);
 if (!["help", "--help", "-h", "env"].includes(cmd) && fs16.existsSync(designDir)) {
   try {
@@ -12747,8 +12756,8 @@ no index for this corpus yet \u2014 built on the first index-backed query
   // line, and defaulting to line 1 would be a confident write to the wrong place.
   case "edit": {
     const { TRDD_KIND: TRDD_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
-    const { parseEditFlags: parseEditFlags2, runPillarEdit: runPillarEdit2, palette: palette3 } = await Promise.resolve().then(() => (init_cli(), cli_exports));
-    const { edits, rest: editRest } = parseEditFlags2(argv.slice(1));
+    const { runPillarEdit: runPillarEdit2, palette: palette3 } = await Promise.resolve().then(() => (init_cli(), cli_exports));
+    const { edits, rest: editRest } = parsedTrddEdit;
     const ev = parseVerbArgs("edit", editRest, {
       switches: ["--no-bump"],
       positionals: ["<id>"],

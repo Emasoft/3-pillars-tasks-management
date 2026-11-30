@@ -652,6 +652,19 @@ if (cmd !== 'env' && found.rule === 'local-scope') {
 if (found.rule === 'local-scope' && found.boundary === null && (STRICT_PARSE_VERBS.has(cmd) || cmd === 'fix' || (cmd === 'index-verify' && argvOptions.includes('--repair')))) {
   process.exit(2)
 }
+// TRDD-66992HZS: reject omitted line numbers before corpus validation, registration, or target lookup.
+// A TRDD spans a document; unlike a rule or clause, it has no line to default to.
+/** @type {ReturnType<typeof import("../lib/pillar/cli.ts").parseEditFlags>} */
+let parsedTrddEdit = { edits: [], rest: [] }
+if (cmd === "edit") {
+  const { parseEditFlags, UsageError } = await import("../lib/pillar/cli.ts")
+  parsedTrddEdit = parseEditFlags(argv.slice(1))
+  const missing = parsedTrddEdit.edits.findIndex((edit) => edit.line === undefined)
+  if (missing >= 0) {
+    throw new UsageError(`edit #${missing + 1} needs --at-line (a TRDD record spans the whole document)`)
+  }
+}
+
 if (cmd !== 'env') assertDesignDir(designDir)
 
 // Host corpus registry (TRDD-3Z8RW9PB, supervisor rulings over DD12). The first non-env invocation that sees a corpus
@@ -1704,7 +1717,7 @@ switch (cmd) {
   // line, and defaulting to line 1 would be a confident write to the wrong place.
   case 'edit': {
     const { TRDD_KIND } = await import('../lib/pillar/kinds.ts')
-    const { parseEditFlags, runPillarEdit, palette } = await import('../lib/pillar/cli.ts')
+    const { runPillarEdit, palette } = await import('../lib/pillar/cli.ts')
     // `updated:` is BUMPED by default, like `set`/`append`/`check-box` (TRDD rule 7:
     // an edit that changes what a card asserts bumps it; TRDD-76GAIRQV). It used to be a
     // raw triple that never touched `updated:`, so a title or body rewritten through
@@ -1715,7 +1728,7 @@ switch (cmd) {
     // parseEditFlags runs FIRST, over everything after the verb, so it alone owns the
     // repeating triple and a `--expect`/`--replace` VALUE can never be mistaken for the id
     // or for `--no-bump`; what it leaves is the id plus any switch (TRDD-WADR21A3).
-    const { edits, rest: editRest } = parseEditFlags(argv.slice(1))
+    const { edits, rest: editRest } = parsedTrddEdit
     // Any other `--` token is refused by the shared parse. `rest` used to be DISCARDED, so
     // any token `parseEditFlags` did not recognise was silently dropped and the write
     // proceeded anyway. trddgrep's own help advertises `--dry-run` for the sibling `fix`

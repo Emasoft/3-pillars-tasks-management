@@ -76,6 +76,23 @@ test('fix: --dry-run before or after the id targets the card; a missing, extra o
   refused(['fix', '--path', fileOf('AAAA1111'), 'BBBB2222'], 'unrecognised argument(s) on `fix`: BBBB2222', '--path + id')
 })
 
+test("edit requires a line for each edit before corpus or target checks", () => {
+  const missing = ["edit", "ZZZZ9999", "--expect", "X", "--replace", "Y"]
+  const missingRoot = path.join(T, "missing-design")
+  const absentCorpus = spawnSync(NODE, [DIST, "--design-dir", missingRoot, ...missing], {
+    encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1" },
+  })
+  const before = read("AAAA1111")
+  const missingTarget = cli(missing)
+  const missingSecondLine = cli(["edit", "AAAA1111", "--at-line", "3", "--replace", "title: one", "--replace", "title: two"])
+  for (const [result, editNumber] of [[absentCorpus, 1], [missingTarget, 1], [missingSecondLine, 2]]) {
+    assert.equal(result.status, 2, result.stdout + result.stderr)
+    assert.ok(result.stderr.includes("edit #" + editNumber + " needs --at-line (a TRDD record spans the whole document)"), result.stderr)
+  }
+  assert.equal(fs.existsSync(missingRoot), false)
+  assert.equal(read("AAAA1111"), before)
+})
+
 test('edit: --no-bump and the edit triple may sit before, between or after the id; a missing, extra or unknown token exits 2', () => {
   const triple = (from, to) => ['--at-line', '3', '--expect', `title: ${from}`, '--replace', `title: ${to}`]
   const orders = [
