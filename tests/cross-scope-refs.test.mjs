@@ -216,6 +216,19 @@ for (const target of ['dev', 'complete']) {
   })
 }
 
+for (const [name, blockedBy] of [
+  ["lint does not release a GitHub-only blocker", ["gh:owner/repo#123"]],
+  ["lint does not release a GitHub blocker alongside a done card", [BLK, "gh:owner/repo#123"]],
+]) {
+  test(name, () => {
+    if (blockedBy.includes(BLK)) card(PDD, BLK, { column: "complete", zone: "archived" })
+    card(PDD, PARENT, { column: "blocked", blockedBy })
+    const lint = cli(PDD, ["--no-index", "lint", PARENT, "--rule", "BLOCKER-RELEASED"])
+    assert.equal(lint.status, 0, `lint: ${lint.out}`)
+    assert.ok(lint.stdout.includes(`TRDD ${PARENT} — no findings match the filter`), lint.out)
+  })
+}
+
 test('(h) a PROJECT card naming a LOCAL id in parent-trdd and blocked-by: still reported, and move dev refused', () => {
   card(LDD, LCARD, { column: 'complete', zone: 'archived' })
   card(PDD, PARENT, { column: 'blocked', parent: LCARD, blockedBy: [LCARD] })

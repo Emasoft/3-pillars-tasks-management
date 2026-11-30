@@ -7826,7 +7826,10 @@ function lintCorpus(designDir2) {
             message: `\`blocked-by:\` ${parts.join("; and ")}. A decision never auto-clears: the block holds until that decision is made and recorded, whatever the other blockers say`,
             autofixable: false
           });
-        } else if (resolved.every((r) => SHIPPED.has(r.card.column))) {
+        } else if (
+          // TRDD-1QS56HGG: offline lint cannot prove a non-local blocker cleared.
+          resolved.length === allBlockers.length && resolved.every((r) => SHIPPED.has(r.card.column))
+        ) {
           const restore = String(c.fm["pre-block-column"] ?? "").trim();
           add({
             rule: "BLOCKER-RELEASED",
