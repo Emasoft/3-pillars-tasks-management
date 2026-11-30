@@ -43,6 +43,12 @@ trddgrep help                             # also: prrdgrep help, specgrep help
 
 A card is PROJECT scope (tracked) by default. `trddgrep new --local ...` mints a LOCAL card: its name ends in `_localscope.md` and git ignores it.
 
+Moves into `design/archived/`, to `refused`, or from a proposal to `planned` record an approver.
+With no `--approver`, those moves use `main-agent@<project-id>` from the PRRD and refuse if it has no `project-id:`.
+Without a declared project ID, pass `--approver` with your own identity. If you are the project's main session,
+use `main-agent@<project-id>` with your project's actual identifier. In this case the CLI checks the format,
+not the project ID. The recorded identity is self-declared; it does not authenticate the caller.
+
 Exit codes: 0 ok, 1 no match or findings, 2 could not run, 3 partial answer. Run `<tool> --version` to check which copy runs.
 
 ## Mods
