@@ -71,6 +71,13 @@ beforeEach(() => {
 // WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
+// TRDD-6H32O484: the help example must pass an empty string, not a space, to opt in to blank-line deletion.
+test('trddgrep help shows the exact blank-line deletion example', () => {
+  const result = cli('trddgrep', ['help'])
+  assert.equal(result.status, 0)
+  assert.ok(result.stdout.split('\n').some((line) => line.trim() === "trddgrep edit <id> --at-line N --expect-blank --replace '' --allow-empty-replace"))
+})
+
 for (const tool of Object.keys(TOOLS)) {
   const { id, blank, textLine, text, fresh: freshText, body } = TOOLS[tool]
   // TRDD-76GAIRQV: trddgrep edit now bumps `updated:` by default. These controls pin the raw comparand bytes,

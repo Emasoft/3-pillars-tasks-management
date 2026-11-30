@@ -2409,7 +2409,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  A BLANK line has no text to match, so --expect cannot name it; --expect-blank names')}
   ${C.d('  that comparand instead (the line must carry NO CONTENT) and DELETES the line, leaving')}
   ${C.d('  the document shorter rather than leaving an empty line behind. It takes no value,')}
-  ${C.d('  follows THAT edit\'s --at-line, and needs --allow-empty-replace on the same edit.')}
+  ${C.d("  follows THAT edit's --at-line, and needs --replace '' before --allow-empty-replace.")}
+  ${C.d("    trddgrep edit <id> --at-line N --expect-blank --replace '' --allow-empty-replace")}
   ${C.d('  `updated:` is BUMPED by default, in the same locked write (TRDD rule 7), like set/append/check-box.')}
   ${C.d('  --no-bump   a MECHANICAL repair — leaves `updated:` alone.')}
   ${C.d('  An edit that targets the `updated:` line itself writes YOUR value, with no extra bump.')}
