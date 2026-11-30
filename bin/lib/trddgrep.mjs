@@ -13307,6 +13307,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  If X does not match the whole line under the document lock, no edit is made (STALE, exit 2).")}
   ${C.d("  --at-line is REQUIRED: a TRDD record spans the whole document, so there is no line")}
   ${C.d("  to default to. Repeat the triple for a batch; a batch is ALL-OR-NOTHING.")}
+  ${C.d("  A batch accepts at most one edit per line. Re-read before editing the same line again.")}
   ${C.d("  An empty --replace is refused (a failed $(...) yields one); to delete the matched text")}
   ${C.d("  on purpose, put --allow-empty-replace after THAT edit's --replace (before the next edit")}
   ${C.d("  opens). It takes no value.")}

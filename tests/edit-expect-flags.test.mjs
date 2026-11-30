@@ -71,6 +71,12 @@ beforeEach(() => {
 // WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
+test("trddgrep help describes the one-edit-per-line limit", () => {
+  const result = cli("trddgrep", ["help"])
+  assert.equal(result.status, 0)
+  assert.ok(result.stdout.split("\n").some((line) => line.trim() === "A batch accepts at most one edit per line. Re-read before editing the same line again."), result.stdout)
+})
+
 // TRDD-6H32O484: the help example must pass an empty string, not a space, to opt in to blank-line deletion.
 test('trddgrep help shows the exact blank-line deletion example', () => {
   const result = cli('trddgrep', ['help'])
