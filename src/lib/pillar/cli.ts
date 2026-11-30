@@ -1143,7 +1143,7 @@ export async function runPillarEdit(
     }
     // `e.expect` is defined here: the guard above refuses an edit with no `--expect`
     // and no `--expect-blank`, and the blank branch returned already.
-    return { line, expect: e.expect as string, replace: e.replace }
+    return { line, expect: e.expect as string, replace: e.replace, ...(kind.name === 'trdd' ? { wholeLine: true } : {}) }
   })
 
   const result = await replaceAtLines(filePath, edits, {

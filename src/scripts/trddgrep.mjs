@@ -2399,8 +2399,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  the replacement, never by rewriting the archived card.')}
 
   ${C.c('trddgrep edit <id> --at-line N --expect X --replace Y')}   [--no-bump]
-  ${C.d('  AT LINE N, REPLACE X WITH Y — under the document lock. If X is not at line N the')}
-  ${C.d('  card changed since you read it and the edit is BLOCKED (exit 2, stderr starts STALE).')}
+  ${C.d('  Pass the entire text of line N as X, excluding the line ending; replace it with Y.')}
+  ${C.d('  If X does not match the whole line under the document lock, no edit is made (STALE, exit 2).')}
   ${C.d('  --at-line is REQUIRED: a TRDD record spans the whole document, so there is no line')}
   ${C.d('  to default to. Repeat the triple for a batch; a batch is ALL-OR-NOTHING.')}
   ${C.d('  An empty --replace is refused (a failed $(...) yields one); to delete the matched text')}

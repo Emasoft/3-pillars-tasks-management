@@ -211,6 +211,40 @@ const OLD_UPDATED = 'updated: 2026-10-23T13:00:00+0200'
 const ISO_UPDATED = /^updated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}$/
 const updatedOf = (text) => text.split('\n')[5]
 
+// TRDD-A9097GP5: a partial match would splice unreviewed text and bump updated:.
+for (const [kind, expect] of [['prefix', '# TRDD-AAAA1111'], ['interior', 'AAAA1111']]) {
+  test(`trddgrep edit: a ${kind} --expect is STALE and leaves the card byte-identical`, () => {
+    const before = fs.readFileSync(file('trddgrep'))
+    const r = cli('trddgrep', ['edit', TR.id, '--at-line', String(TR.textLine), '--expect', expect, '--replace', 'X'])
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.match(r.stderr, /^STALE/)
+    assert.ok(r.stderr.includes(`line ${TR.textLine} expected whole line: ${JSON.stringify(expect)}`), r.stderr)
+    assert.deepEqual(fs.readFileSync(file('trddgrep')), before)
+  })
+}
+
+for (const [kind, cr] of [['text', ''], ['raw CR', '\r']]) {
+  test(`trddgrep edit: exact CRLF comparison with ${kind} and literal replacement`, () => {
+    const body = TR.body.replaceAll('\n', '\r\n')
+    fs.writeFileSync(file('trddgrep'), body)
+    const replacement = 'use $& literally'
+    // A raw comparand owns the CR; only an omitted CR is kept by the splice.
+    const r = cli('trddgrep', ['edit', TR.id, '--no-bump', '--at-line', String(TR.textLine),
+      '--expect', TR.text + cr, '--replace', replacement])
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.equal(fs.readFileSync(file('trddgrep'), 'utf8'), body.replace(TR.text + cr, () => replacement))
+  })
+}
+
+test('trddgrep edit: a bare final CR is content, not a CRLF delimiter', () => {
+  const body = TR.body.slice(0, -1) + '\r'
+  fs.writeFileSync(file('trddgrep'), body)
+  const r = cli('trddgrep', ['edit', TR.id, '--at-line', String(TR.textLine + 2), '--expect', 'body line', '--replace', 'X'])
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /^STALE/)
+  assert.equal(fs.readFileSync(file('trddgrep'), 'utf8'), body)
+})
+
 test('trddgrep edit (a): the bump lands in the SAME locked write — shown in the diff, and absent when the batch is refused', () => {
   // A STALE second edit refuses the whole batch: updated: must not move either (a bump written outside the
   // edit's own read-validate-write would already have landed).
@@ -253,6 +287,17 @@ test('trddgrep edit: a card with no updated: field is refused unless --no-bump, 
   assert.ok(fs.readFileSync(file('trddgrep')).equals(before), 'file changed')
   const ok = cli('trddgrep', ['edit', TR.id, '--no-bump', '--at-line', String(TR.textLine - 1), '--expect', TR.text, '--replace', TR.fresh])
   assert.equal(ok.status, 0, ok.stdout + ok.stderr)
+})
+
+test("trddgrep edit: a stale partial match wins over a missing timestamp", () => {
+  const card = file("trddgrep")
+  fs.writeFileSync(card, TR.body.replace(OLD_UPDATED + "\n", ""))
+  const before = fs.readFileSync(card)
+  const r = cli("trddgrep", ["edit", TR.id, "--at-line", String(TR.textLine - 1), "--expect", "# TRDD-AAAA1111", "--replace", "X"])
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.deepEqual(fs.readFileSync(card), before)
+  assert.match(r.stderr, /^STALE\b.*$/m)
+  assert.ok(r.stderr.includes("expected whole line:"), r.stderr)
 })
 
 // (c): specgrep edit stays raw. Its document gets an `updated:` frontmatter line here on purpose, so a bump leaking into the shared

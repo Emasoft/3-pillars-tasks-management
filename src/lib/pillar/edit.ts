@@ -105,6 +105,8 @@ export interface LineEdit {
   expect: string
   /** What to put in its place. */
   replace: string
+  /** TRDD-A9097GP5: caller text edits compare the whole line so no unread prefix or suffix survives. */
+  wholeLine?: boolean
   /**
    * The BLANK comparand (ai-maestro#183): the line at `line` must carry NO CONTENT.
    *
@@ -155,7 +157,7 @@ export class StaleDocumentError extends Error {
      * guard firing. The card that raised this records the misleading message as part of
      * the defect.
      */
-    public readonly comparand: 'text' | 'blank' = 'text',
+    public readonly comparand: 'text' | 'blank' | 'line' = 'text',
   ) {
     super(
       'The content of the TRDD/PRRD/SPEC file changed since your command was enqueued. ' +
@@ -163,7 +165,9 @@ export class StaleDocumentError extends Error {
         `\n  file: ${path}` +
         (comparand === 'blank'
           ? `\n  line ${line} expected to be BLANK`
-          : `\n  line ${line} expected to contain: ${JSON.stringify(expected)}`) +
+          : comparand === 'line'
+            ? `\n  line ${line} expected whole line: ${JSON.stringify(expected)}`
+            : `\n  line ${line} expected to contain: ${JSON.stringify(expected)}`) +
         `\n  line ${line} actually reads:      ${actual === undefined ? '<past end of file>' : JSON.stringify(actual)}`,
     )
     this.name = 'StaleDocumentError'
@@ -315,6 +319,40 @@ export async function replaceAtLines(
       const original = await readFile(filePath, 'utf-8')
       const { lines, trailingNewline } = splitLines(original)
 
+      const validateComparand = (e: LineEdit): void => {
+        const actual = lines[e.line - 1]
+        const comparand = e.expectBlank ? 'blank' : e.wholeLine ? 'line' : 'text'
+        if (actual === undefined) {
+          throw new StaleDocumentError(filePath, e.line, e.expect, actual, comparand)
+        }
+        if (e.expectBlank) {
+          // THE BLANK PREDICATE (ai-maestro#183): the line must carry NO CONTENT. It is
+          // NOT the empty comparand — `''` is a substring of every string and would
+          // match every line (the CAS defeat the guard above exists for), whereas this
+          // matches only a line with nothing on it, and refuses every line that HAS
+          // content. So the check still has teeth: a line that was blank and now carries
+          // prose is a real change, and it BLOCKS.
+          if (actual.trim() !== '') {
+            throw new StaleDocumentError(filePath, e.line, e.expect, actual, 'blank')
+          }
+          return
+        }
+        if (e.wholeLine) {
+          // Only a CR followed by LF is a delimiter; a bare CR at EOF is content.
+          const crlf = actual.endsWith('\r') && (e.line < lines.length || trailingNewline)
+          if (actual !== e.expect && !(crlf && actual.slice(0, -1) === e.expect)) {
+            throw new StaleDocumentError(filePath, e.line, e.expect, actual, 'line')
+          }
+        } else if (!actual.includes(e.expect)) {
+          throw new StaleDocumentError(filePath, e.line, e.expect, actual, 'text')
+        }
+      }
+
+      const callerWholeLine = (e: LineEdit) => e.wholeLine === true && !e.expectBlank
+      // TRDD-A9097GP5: check caller whole-line expectations first so a missing
+      // timestamp cannot mask a stale comparison during edit derivation.
+      for (const e of edits) if (callerWholeLine(e)) validateComparand(e)
+
       // PASS 0 — derived edits (TRDD-76GAIRQV), computed from THIS read, so a bump can never
       // be built from bytes a peer has since replaced. Each one is an ordinary LineEdit and
       // goes through PASS 1-3 with the caller's: one CAS, one gate, one write.
@@ -339,28 +377,9 @@ export async function replaceAtLines(
       }
       const batch: readonly LineEdit[] = added.length === 0 ? edits : [...edits, ...added]
 
-      // PASS 1 — validate every edit. Nothing is mutated here.
-      for (const e of batch) {
-        const actual = lines[e.line - 1]
-        if (actual === undefined) {
-          throw new StaleDocumentError(filePath, e.line, e.expect, actual, e.expectBlank ? 'blank' : 'text')
-        }
-        if (e.expectBlank) {
-          // THE BLANK PREDICATE (ai-maestro#183): the line must carry NO CONTENT. It is
-          // NOT the empty comparand — `''` is a substring of every string and would
-          // match every line (the CAS defeat the guard above exists for), whereas this
-          // matches only a line with nothing on it, and refuses every line that HAS
-          // content. So the check still has teeth: a line that was blank and now carries
-          // prose is a real change, and it BLOCKS.
-          if (actual.trim() !== '') {
-            throw new StaleDocumentError(filePath, e.line, e.expect, actual, 'blank')
-          }
-          continue
-        }
-        if (!actual.includes(e.expect)) {
-          throw new StaleDocumentError(filePath, e.line, e.expect, actual, 'text')
-        }
-      }
+      // PASS 1 — validate the remaining edits in batch order without mutating anything.
+      for (const e of edits) if (!callerWholeLine(e)) validateComparand(e)
+      for (const e of added) validateComparand(e)
 
       // PASS 2 — apply. Ordered by line so `diff` reads top-to-bottom regardless of
       // the order the caller listed them.

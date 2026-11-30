@@ -5104,6 +5104,29 @@ async function replaceAtLines(filePath, edits, opts = {}) {
     async () => {
       const original = await readFile2(filePath, "utf-8");
       const { lines, trailingNewline } = splitLines(original);
+      const validateComparand = (e) => {
+        const actual = lines[e.line - 1];
+        const comparand = e.expectBlank ? "blank" : e.wholeLine ? "line" : "text";
+        if (actual === void 0) {
+          throw new StaleDocumentError(filePath, e.line, e.expect, actual, comparand);
+        }
+        if (e.expectBlank) {
+          if (actual.trim() !== "") {
+            throw new StaleDocumentError(filePath, e.line, e.expect, actual, "blank");
+          }
+          return;
+        }
+        if (e.wholeLine) {
+          const crlf = actual.endsWith("\r") && (e.line < lines.length || trailingNewline);
+          if (actual !== e.expect && !(crlf && actual.slice(0, -1) === e.expect)) {
+            throw new StaleDocumentError(filePath, e.line, e.expect, actual, "line");
+          }
+        } else if (!actual.includes(e.expect)) {
+          throw new StaleDocumentError(filePath, e.line, e.expect, actual, "text");
+        }
+      };
+      const callerWholeLine = (e) => e.wholeLine === true && !e.expectBlank;
+      for (const e of edits) if (callerWholeLine(e)) validateComparand(e);
       const derived = opts.deriveEdits ? opts.deriveEdits({ lines, edits }) : [];
       const folded = /* @__PURE__ */ new Map();
       const added = [];
@@ -5122,21 +5145,8 @@ async function replaceAtLines(filePath, edits, opts = {}) {
         added.push(d);
       }
       const batch = added.length === 0 ? edits : [...edits, ...added];
-      for (const e of batch) {
-        const actual = lines[e.line - 1];
-        if (actual === void 0) {
-          throw new StaleDocumentError(filePath, e.line, e.expect, actual, e.expectBlank ? "blank" : "text");
-        }
-        if (e.expectBlank) {
-          if (actual.trim() !== "") {
-            throw new StaleDocumentError(filePath, e.line, e.expect, actual, "blank");
-          }
-          continue;
-        }
-        if (!actual.includes(e.expect)) {
-          throw new StaleDocumentError(filePath, e.line, e.expect, actual, "text");
-        }
-      }
+      for (const e of edits) if (!callerWholeLine(e)) validateComparand(e);
+      for (const e of added) validateComparand(e);
       const prevLines = [...lines];
       const ordered = [...batch].sort((a, b) => a.line - b.line);
       const byLine = /* @__PURE__ */ new Map();
@@ -5359,7 +5369,8 @@ var init_edit = __esm({
         super(
           `The content of the TRDD/PRRD/SPEC file changed since your command was enqueued. Please reread the file first.
   file: ${path20}` + (comparand === "blank" ? `
-  line ${line} expected to be BLANK` : `
+  line ${line} expected to be BLANK` : comparand === "line" ? `
+  line ${line} expected whole line: ${JSON.stringify(expected)}` : `
   line ${line} expected to contain: ${JSON.stringify(expected)}`) + `
   line ${line} actually reads:      ${actual === void 0 ? "<past end of file>" : JSON.stringify(actual)}`
         );
@@ -9912,7 +9923,7 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
         `edit #${i + 1} has an empty --replace, which deletes the matched text. An empty value is what a failed command substitution produces, so it is refused unless you pass --allow-empty-replace on that edit`
       );
     }
-    return { line, expect: e.expect, replace: e.replace };
+    return { line, expect: e.expect, replace: e.replace, ...kind.name === "trdd" ? { wholeLine: true } : {} };
   });
   const result = await replaceAtLines(filePath, edits, {
     lockKey: documentLockKeyFor(root, kind, { id: rec?.id ?? "", filePath }),
@@ -13292,8 +13303,8 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  the replacement, never by rewriting the archived card.")}
 
   ${C.c("trddgrep edit <id> --at-line N --expect X --replace Y")}   [--no-bump]
-  ${C.d("  AT LINE N, REPLACE X WITH Y \u2014 under the document lock. If X is not at line N the")}
-  ${C.d("  card changed since you read it and the edit is BLOCKED (exit 2, stderr starts STALE).")}
+  ${C.d("  Pass the entire text of line N as X, excluding the line ending; replace it with Y.")}
+  ${C.d("  If X does not match the whole line under the document lock, no edit is made (STALE, exit 2).")}
   ${C.d("  --at-line is REQUIRED: a TRDD record spans the whole document, so there is no line")}
   ${C.d("  to default to. Repeat the triple for a batch; a batch is ALL-OR-NOTHING.")}
   ${C.d("  An empty --replace is refused (a failed $(...) yields one); to delete the matched text")}
