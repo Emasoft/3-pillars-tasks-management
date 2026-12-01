@@ -34,6 +34,7 @@ import { archivedWriteRefusal, candidateFrontmatter, introducedViolations } from
 import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
+import { archiveWorktreeOnly } from './trdd-archive-worktree'
 
 /**
  * The ONE local-offset stamp for the TRDD corpus: `%Y-%m-%dT%H:%M:%S±HHMM`.
@@ -117,7 +118,7 @@ export interface SearchOpts {
 
 export type TrddResult =
   // `tracked` (TRDD-HTWXJ3HD): true only when the zone move went through `git mv`, so only then is a rename staged; a LOCAL *_localscope.md card is gitignored and moves by plain rename.
-  | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string }; tracked?: boolean }
+  | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string }; tracked?: boolean; cleanupWarning?: string }
   | { ok: false; error: string; status: number }
 
 // The default corpus is the SERVER's own repo (process.cwd() is the project root
@@ -1050,13 +1051,15 @@ export function migrateLegacyApprovalTier(content: string): { content: string; m
   return { content: next, migrated: decoded }
 }
 
-function editAt(filePath: string, edits: Array<[string, string | null]>, logLine: string): void {
-  let content = fs.readFileSync(filePath, 'utf-8')
-  content = migrateLegacyApprovalTier(content).content
+function renderTrddEdit(source: string, edits: Array<[string, string | null]>, logLine: string): string {
+  let content = migrateLegacyApprovalTier(source).content
   // A `null` value removes the field (TRDD-QZCMPB3C): an empty value would leave a trailing space.
   for (const [k, v] of edits) content = v === null ? removeFrontmatterField(content, k) : setFrontmatterField(content, k, v)
-  content = appendApprovalLog(content, logLine)
-  atomicWriteSync(filePath, content)
+  return appendApprovalLog(content, logLine)
+}
+
+function editAt(filePath: string, edits: Array<[string, string | null]>, logLine: string): void {
+  atomicWriteSync(filePath, renderTrddEdit(fs.readFileSync(filePath, 'utf-8'), edits, logLine))
 }
 
 /**
@@ -1979,6 +1982,7 @@ export function archiveTrdd(
     supersededBy?: string
     iso: string
     clearBlocker?: boolean
+    worktreeOnly?: 'move' | 'archive'
     /**
      * THE APPROVAL RECORD TO WRITE, when a judge was NAMED (ai-maestro#181).
      *
@@ -1997,6 +2001,13 @@ export function archiveTrdd(
   },
 ): Promise<TrddResult> {
   return withTrddLock(designDir, id, async () => {
+  if (opts.worktreeOnly) {
+    // findTrdd returns the first match; a no-stage archive must not select an ambiguous source.
+    const wanted = TRDD_KIND.normalizeId(id)
+    const matches = TRDD_ZONES.flatMap(zone => listTrddFiles(designDir, zone))
+      .filter(file => idFromFilename(path.basename(file)) === wanted)
+    if (matches.length > 1) return { ok: false, status: 409, error: 'ambiguous TRDD id; resolve duplicates before archiving' }
+  }
   const trdd = findTrdd(designDir, id)
   if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
   // Parse-error guard: see unparsedCardRefusal.
@@ -2029,6 +2040,9 @@ export function archiveTrdd(
   // The column the card will carry in archived/: the requested finished column, or — archive
   // as-is — the one it has now.
   const finalColumn = opts.state ?? trdd.column ?? ''
+  if (opts.worktreeOnly === 'move' && expectedZone(finalColumn, trdd.frontmatter) !== 'archived') {
+    return { ok: false, status: 409, error: '--no-stage applies only to moves into archived/' }
+  }
   let clearBlockedBy = false
   // Only when a finished column is REQUESTED: archiving a blocked card as-is is giving up on it,
   // so open blockers must not refuse it, and its blocked-by/pre-block-column are part of the
@@ -2072,7 +2086,7 @@ const stillOpen = refs.filter((ref) => {
   // (release-via publish, so still in tasks/) still claims completion and must prove it.
   const completionRefusal = await completionGateRefusal(designDir, trdd, finalColumn)
   if (completionRefusal) return { ok: false, status: 409, error: completionRefusal }
-  const { toPath: newPath, tracked } = moveZone(designDir, trdd, 'archived')
+  const stagedMove = opts.worktreeOnly ? undefined : moveZone(designDir, trdd, 'archived')
   // status: archived, written in the SAME edit that moves the card — before it becomes
   // archived and (per IND base step 12) frozen for good.
   // `column` is written ONLY when a finished column was requested; as-is keeps it untouched.
@@ -2115,18 +2129,18 @@ const stillOpen = refs.filter((ref) => {
       ? ' Cleared blocked-by (--clear-blocker override).'
       : ' Cleared blocked-by (all blockers terminal).'
   }
-  editAfterMove(
-    designDir,
-    trdd.filePath,
-    newPath,
-    tracked,
-    edits,
-    opts.state
+  const logLine = opts.state
       // WHY (TRDD-CFNN5M55): the old default "archived → <state>" read as a column transition FROM
       // 'archived'; the card's previous column is trdd.column, so name it explicitly; an absent column prints 'none'.
       ? `- ${opts.iso} — ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || 'none'})`)}${clearNote}`
-      : `- ${opts.iso} — ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? 'archived as-is — definitive')}`,
-  )
+      : `- ${opts.iso} — ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? 'archived as-is — definitive')}`
+  if (!stagedMove) {
+    // The opt-in path publishes the rendered card without invoking git mv or git add.
+    const result = await archiveWorktreeOnly(designDir, trdd.filePath, source => renderTrddEdit(source, edits, logLine))
+    return { ok: true, id: trdd.id, from: trdd.zone, to: 'archived', column: finalColumn, ...result, tracked: false }
+  }
+  const { toPath: newPath, tracked } = stagedMove
+  editAfterMove(designDir, trdd.filePath, newPath, tracked, edits, logLine)
   if (tracked) stageMovedFile(designDir, newPath)
   return { ok: true, id: trdd.id, from: trdd.zone, to: 'archived', column: finalColumn, filePath: newPath, tracked }
   })
