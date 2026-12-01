@@ -41,7 +41,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import type { CorpusScope, PillarKind } from './kinds'
-import { corpusRootFor, DESIGN_DIRNAME, PRRD_DECLARATION_RE, PRRD_DOCUMENT_NAME, PRRD_META_SOURCE_KEY, PRRD_RULE_DASH, PRRD_TIER_HEADING } from './kinds'
+import { corpusRootFor, DESIGN_DIRNAME, PRRD_DECLARATION_RE, PRRD_DOCUMENT_NAME, PRRD_META_SOURCE_KEY, PRRD_RULE_DASH, PRRD_TIER_HEADING, TRDD_KIND } from './kinds'
 import { findDesignRoot, type DesignRootRule } from './design-root'
 import { userDesignRoot } from './user-design-root'
 import { initPrrdScope, isoLocalNow, PRRD_UPDATED_KEY, PRRD_VERSION_KEY, PrrdNoFrontmatterError, upgradePrrd } from './prrd-init'
@@ -505,6 +505,10 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     const markerAt = optionsEnd(marked)
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)]
     const cmd = positional[0] ?? 'list'
+    const target = positional[1]
+    // Bare structural validation stays zero-arity unless PRRD names a card.
+    const trddSelector = kind.name === "prrd" && cmd === "validate" && target !== undefined &&
+      (/^(?:TRDD-)?[A-Z0-9]{8}$/i.test(target.trim()) || TRDD_KIND.isDocument(path.basename(target))) ? target : undefined
     // WHY (TRDD-CFNN5M55): silently ignoring a consumed write flag on a read verb hid typos such as
     // `prrdgrep show S7 --replace x` (exit 0, nothing written, nothing said). The parser has already
     // swallowed the flags, so refuse here, naming the ones actually present.
@@ -546,7 +550,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     if (json) {
       if (kind.name !== 'prrd') throw new UsageError(`--json applies only to prrdgrep (got it on ${tool})`)
       if (porcelain) throw new UsageError('--json and --porcelain are two output formats of list and show: give one')
-      if (cmd !== 'list' && cmd !== 'show') throw new UsageError(`--json applies only to \`list\` and \`show\` (got it on \`${cmd}\`)`)
+      if (cmd !== "list" && cmd !== "show" && trddSelector === undefined) throw new UsageError(`--json applies only to \`list\` and \`show\` (got it on \`${cmd}\`)`)
     }
     // WHY refused, not ignored (TRDD-1GHIKENX; the CFNN5M55 class of bug above): `--path` names the document an `edit` writes, so on any
     // other verb it would be dropped with exit 0 and nothing written.
@@ -563,7 +567,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // tokens are left to the unknown-option check below, which names them as options. A Map, never
     // `in` on an object: `prrdgrep toString` must stay a search (the TRDD-HDJBEYKP prototype scar).
     const FIXED_ARITY = new Map([['show', 1], ['edit', 1], ['set', 3], ['promote', 1], ['demote', 1], ['list', 0], ['lint', 0], ['validate', 0], ['env', 0], ['init', 0]])
-    const arity = FIXED_ARITY.get(cmd)
+    const arity = trddSelector !== undefined ? 1 : FIXED_ARITY.get(cmd)
     if (arity !== undefined) {
       // Positionals in command order, whichever side of the end marker they sit on: a pre-marker `--` token is
       // still an unknown option (refused below), but a POST-marker one is a positional and counts here (TRDD-5XA4KO31).
@@ -686,6 +690,24 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // search word the caller meant, never a flag (TRDD-5XA4KO31).
     const unknown = positional.slice(0, markerAt).find((t) => t.startsWith('--'))
     if (unknown) throw new UsageError(`unknown option ${unknown} — see \`${tool} help\``)
+    if (trddSelector !== undefined) {
+      if (porcelain || limitVal !== undefined || userAuthority) {
+        throw new UsageError("validate <TRDD> accepts --design-dir and --json only")
+      }
+      // A missing PRRD is not applicable only after a bound card read.
+      const { validateTrddRequirements } = await import("../trdd-validation-check")
+      const { id, golden, silver, inputError, exitCode } = await validateTrddRequirements(designDir, trddSelector)
+      if (json) {
+        console.log(JSON.stringify({ schema: 1, id, golden, silver, inputError, exitCode }))
+      } else {
+        if (inputError) console.error(`${tool}: validation input unavailable (${inputError})`)
+        for (const [tier, result] of [["golden", golden], ["silver", silver]] as const) {
+          console.log(`${tier}: ${result.outcome} (score=${result.score ?? "none"}, cutoff=${result.cutoff ?? "none"}, reason=${result.reason ?? "none"})`)
+        }
+        if (exitCode === 1) console.error(`${tool}: investigate the flagged tier with prrdgrep; this result is not approval`)
+      }
+      return process.exit(exitCode)
+    }
 
     // Throws with the kind's own label on an absent or unreadable root. This is what
     // separates "the corpus is empty" from "you are not where you think you are" — a
@@ -1775,7 +1797,12 @@ ${kind.name === 'prrd' ? `
       --limit N is given. A rule that spans several lines gives its first line as text; lines says how many it spans:
       from its declaration line to the last non-blank line before the next rule, heading or --- divider, so prose
       after the last rule of a section counts as part of that rule. Refused with
-      exit 2 together with --porcelain and on every other verb.
+      exit 2 together with --porcelain. The card validation form has its own JSON result.
+      ${C.c(`${t} validate <TRDD ID or file path> [--json]`)}
+      Report Golden and Silver outcomes separately, with score, cutoff and reason.
+      Nonempty tiers are indeterminate when no classifier is configured.
+      Exit 0 clear or not applicable · 1 flagged · 2 indeterminate or could not run.
+      A result is not approval. Bare validate still checks PRRD structure.
 ` : ''}
 
   ${C.c(`${t} lint`)}                 grammar + uniqueness over the whole corpus
