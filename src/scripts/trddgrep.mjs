@@ -2463,7 +2463,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('             The index serves why/unblocks/roots/board/next; search is walk-only')}
   ${C.d('             by design, and `show` re-reads its one file for freshness.')}
 
-Repair of the mechanically-derivable findings: ${C.c('yarn trdd:fix')}
+Repair of the mechanically-derivable findings: ${C.c(MUTATING_VERB_USAGE.get('fix'))}
 `)
     break
 
