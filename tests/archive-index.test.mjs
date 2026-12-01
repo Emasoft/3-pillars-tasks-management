@@ -1,0 +1,114 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { spawnSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
+
+const bundle = fileURLToPath(new URL("../bin/lib/trddgrep.mjs", import.meta.url))
+const id = "ARCV1234"
+const actor = "main-agent@archive-fixture"
+const name = `TRDD-20260701_120000+0000-${id}-synthetic-archive.md`
+const from = `design/tasks/${name}`
+const to = `design/archived/${name}`
+const marker = "staged-control.txt"
+
+function fixture(t, { via = "none", mark = "x" } = {}) {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "archive-index-"))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const design = path.join(root, "design")
+  for (const zone of ["tasks", "archived"]) fs.mkdirSync(path.join(design, zone), { recursive: true })
+  const source = path.join(root, from)
+  const destination = path.join(root, to)
+  const card = [
+    "---", `trdd-id: ${id}`, "title: Synthetic archive", "column: dev", "status: tasked",
+    "created: 2026-07-01T12:00:00+0000", "updated: 2026-07-01T12:00:00+0000",
+    `current-owner: ${actor}`, `created-by: ${actor}`, `assignee: ${actor}`,
+    "task-type: bugfix", "min-approval-requirement: none", `release-via: ${via}`,
+    "npt: []", "eht: []", "blocked-by: []", "---", "", "# Synthetic archive", "",
+    "## Acceptance", `- [${mark}] Preserve this body`, "",
+  ].join("\n")
+  fs.writeFileSync(source, card)
+  fs.writeFileSync(path.join(root, marker), "unrelated staged content\n")
+  // Keep the fixture out of the real Git config and corpus registry.
+  const home = path.join(root, "home")
+  fs.mkdirSync(home)
+  const env = { PATH: process.env.PATH ?? "", HOME: home, XDG_CONFIG_HOME: home,
+    TMPDIR: root, TMP: root, TEMP: root, GIT_CONFIG_NOSYSTEM: "1", NO_COLOR: "1" }
+  const run = (bin, argv) => spawnSync(bin, argv, { cwd: root, env, encoding: "utf8", timeout: 10000, maxBuffer: 262144 })
+  const git = (...argv) => {
+    const r = run("git", argv)
+    assert.ifError(r.error)
+    assert.equal(r.status, 0, `git ${argv.join(" ")}: ${r.stderr}`)
+    return r.stdout
+  }
+  git("init", "--quiet")
+  git("add", "--", from, marker)
+  const index = path.join(root, ".git", "index")
+  const indexBefore = fs.readFileSync(index)
+  const entriesBefore = git("ls-files", "--stage", "-z")
+  const cli = (...argv) => {
+    const r = run(process.execPath, [bundle, "--no-index", "--design-dir", design, ...argv, "--approver", actor])
+    assert.ifError(r.error)
+    return r
+  }
+  const unchangedIndex = () => {
+    assert.deepEqual(fs.readFileSync(index), indexBefore, "actual index bytes changed")
+    assert.equal(git("ls-files", "--stage", "-z"), entriesBefore, "staged entries changed")
+  }
+  const unchangedCard = () => {
+    assert.equal(fs.readFileSync(source, "utf8"), card)
+    assert.ok(!fs.existsSync(destination))
+  }
+  const archived = column => {
+    assert.ok(!fs.existsSync(source))
+    const text = fs.readFileSync(destination, "utf8")
+    assert.ok(text.split("\n").includes(`column: ${column}`))
+    assert.match(text, /^status: archived$/m)
+    assert.match(text, /^- \[x\] Preserve this body$/m)
+    assert.match(text, /^## Approval log$/m)
+  }
+  return { cli, git, unchangedIndex, unchangedCard, archived }
+}
+
+const routes = [
+  ["move", ["move", id, "complete"], "complete"],
+  ["archive", ["archive", id, "--as", "completed"], "completed"],
+]
+for (const [verb, argv, column] of routes) {
+  test(`${verb} no-stage archives without touching pre-existing staging`, t => {
+    const f = fixture(t)
+    const r = f.cli(...argv, "--no-stage")
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    f.unchangedIndex()
+    f.archived(column)
+  })
+  test(`${verb} no-stage preserves index and card when checklist is open`, t => {
+    const f = fixture(t, { mark: " " })
+    const r = f.cli(...argv, "--no-stage")
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.match(r.stderr, /checklist|acceptance/i)
+    f.unchangedIndex()
+    f.unchangedCard()
+  })
+  test(`${verb} default stages the archived file and its final content`, t => {
+    const f = fixture(t)
+    const markerBefore = f.git("rev-parse", `:${marker}`)
+    const r = f.cli(...argv)
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    f.archived(column)
+    assert.equal(f.git("ls-files", "--", from, to), `${to}\n`)
+    assert.equal(f.git("rev-parse", `:${to}`), f.git("hash-object", "--no-filters", to))
+    assert.equal(f.git("rev-parse", `:${marker}`), markerBefore)
+  })
+}
+
+test("move no-stage refuses an in-place completion", t => {
+  const f = fixture(t, { via: "publish" })
+  const r = f.cli("move", id, "complete", "--no-stage")
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /--no-stage applies only to moves into archived\//)
+  f.unchangedIndex()
+  f.unchangedCard()
+})
