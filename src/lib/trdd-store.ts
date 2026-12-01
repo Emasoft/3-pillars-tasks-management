@@ -31,7 +31,7 @@ import { isFenceRefusal } from './gray-matter-nocache'
 import { validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, isDefinitiveCard, isParkedByOtherForm, statusForZone } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, introducedViolations } from './pillar/trdd-candidate'
-import { acceptanceBoxes, countAcceptanceBoxes } from './trdd-body'
+import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
 
@@ -1590,9 +1590,14 @@ async function completionGateRefusal(designDir: string, trdd: ParsedTrdd, column
       return `${trdd.id} names npt/eht children that resolve to no card: ${missing.join(', ')} — moving it to '${column}' would claim a completion over work that cannot be checked. Fix each ref to the card it means, or remove it with its reason recorded on the card, then move it`
     }
   }
-  const boxes = countAcceptanceBoxes(trdd.body ?? '')
+  const body = trdd.body ?? ''
+  const boxes = countAcceptanceBoxes(body)
   if (boxes.total === 0) {
-    return `${trdd.id} has NO acceptance checklist, so moving it to '${column}' would record a completion that proves nothing: nothing states what the card promised or whether it delivered. Write the checklist first, then move it`
+    // TRDD-KG9AJOQ2: an existing section with unusable boxes needs repair, not a second heading.
+    if (hasAcceptanceHeading(body)) {
+      return `${trdd.id} has an Acceptance section but no parseable checkbox. Recover its actual promises, including unmet ones, with a guarded trddgrep edit, then retry the move`
+    }
+    return `${trdd.id} has NO acceptance checklist, so moving it to '${column}' would record a completion that proves nothing: nothing states what the card promised or whether it delivered. Add the actual promises with trddgrep append and --create, or use a guarded trddgrep edit if an example heading could match. Then retry the move`
   }
   if (boxes.open > 0) {
     return `${trdd.id} has ${boxes.open} of ${boxes.total} acceptance box(es) still unchecked — moving it to '${column}' would be a false completion. Either the work is not done, or an obsolete box must be struck through with its reason (never silently ticked)`
