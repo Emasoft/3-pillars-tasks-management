@@ -163,6 +163,17 @@ export function acceptanceBoxes(lines: readonly string[]): AcceptanceBox[] {
   return boxes
 }
 
+/** Recognize an Acceptance heading even when the checklist has no usable boxes. */
+export function hasAcceptanceHeading(body: string): boolean {
+  const lines = body.split('\n')
+  const start = bodyStartIndex(lines)
+  if (start === null) return false
+  // Headings in examples must not turn a missing checklist into an existing section.
+  const fenced = fencedLines(lines, start)
+  return lines.some((line, index) =>
+    index >= start && !fenced[index] && /^ {0,3}##[ \t]+Acceptance(?:[ \t]+#+)?[ \t]*\r?$/i.test(line),
+  )
+}
 /** The gate's view: how many boxes, and how many still open. */
 export function countAcceptanceBoxes(body: string): { total: number; open: number } {
   const boxes = acceptanceBoxes(body.split('\n'))
