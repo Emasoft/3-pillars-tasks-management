@@ -661,6 +661,11 @@ installed.
 - **Frontmatter format** — every edit re-runs the greppability invariants
   check (one field per line, flow-style lists, bare kebab-case enums).
 
+For a mechanical repair, preview one card with `trddgrep fix <id> --dry-run` or
+`trddgrep fix --path <file> --dry-run`. Once you have reviewed the proposed changes,
+repeat the command without `--dry-run` to apply them. The repair command takes
+one target and does not apply fixes across the corpus.
+
 ### Why a mechanical repair must NOT bump `updated:`
 
 Relocated from the base rule for the corpus floor cap. The kanban board sorts on `updated:`, so
