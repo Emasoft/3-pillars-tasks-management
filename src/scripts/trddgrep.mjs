@@ -424,11 +424,11 @@ const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'che
 const MUTATING_VERB_USAGE = new Map([
   ['edit', 'trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]'],
   ['new', 'trddgrep new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval none|orchestrator|chief-of-staff|manager|user] [--authority W] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT] [--local]'],
-  ['move', 'trddgrep move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker]'],
+  ['move', 'trddgrep move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]'],
   ['set', 'trddgrep set <id> <field> <value> [--no-bump]'],
   ['append', 'trddgrep append <id> "## Approval log" "<text>" [--create] [--no-bump]'],
   ['check-box', 'trddgrep check-box <id> <1-based box number> [--uncheck] [--no-bump]'],
-  ['archive', 'trddgrep archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker]'],
+  ['archive', 'trddgrep archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]'],
   ['fix', 'trddgrep fix <id> [--dry-run]  or  trddgrep fix --path <file> [--dry-run]'],
   ['index-verify', 'trddgrep index-verify [--all] [--repair] [--take-over-foreign]'],
 ])
@@ -2040,7 +2040,7 @@ switch (cmd) {
   // cannot disagree about where a column belongs. It writes no transition logic of its own.
   case 'move': {
     const mv = parseVerbArgs('move', argv.slice(1), {
-      switches: ['--clear-blocker'],
+      switches: ['--clear-blocker', '--no-stage'],
       valued: ['--approver', '--reason', '--superseded-by'],
       positionals: ['<id>', '<column>'],
       usage: MUTATING_VERB_USAGE.get('move'),
@@ -2050,6 +2050,7 @@ switch (cmd) {
     const reason = mv.values['--reason']
     const supersededBy = mv.values['--superseded-by']
     const clearBlocker = mv.switches.has('--clear-blocker')
+    const noStage = mv.switches.has('--no-stage')
 
     const { findTrdd, isoLocal, promoteTrdd, refuseTrdd, advanceColumn, archiveTrdd, unparsedCardRefusal } =
       await import('../lib/trdd-store.ts')
@@ -2112,9 +2113,14 @@ switch (cmd) {
     // column implies no zone constraint (a `complete` card with release-via publish
     // still has stages ahead of it), which is an in-place advance.
     const want = expectedZone(targetColumn, card.frontmatter ?? {}) ?? 'tasks'
+    // Reject this flag on in-place, refusal and promotion routes before any mutation.
+    if (noStage && want !== 'archived') {
+      console.error('trddgrep: --no-stage applies only to moves into archived/')
+      process.exit(2)
+    }
     let res
     if (want === 'archived') {
-      res = await archiveTrdd(designDir, card.id, { approver: /** @type {string} */ (who), state: /** @type {import('../lib/trdd-store.ts').ArchiveState} */ (targetColumn), reason, supersededBy, iso, clearBlocker, approval: namedApprover ? { judge: namedApprover } : undefined })
+      res = await archiveTrdd(designDir, card.id, { approver: /** @type {string} */ (who), state: /** @type {import('../lib/trdd-store.ts').ArchiveState} */ (targetColumn), reason, supersededBy, iso, clearBlocker, worktreeOnly: noStage ? 'move' : undefined, approval: namedApprover ? { judge: namedApprover } : undefined })
     } else if (targetColumn === 'refused') {
       // `refused` is a column, not a zone (owner ruling 2026-09-24) — the card stays
       // in proposals/, so this is never a folder move.
@@ -2155,6 +2161,8 @@ switch (cmd) {
     console.log(C.d(`  ${path.relative(process.cwd(), res.filePath)}`))
     // TRDD-HTWXJ3HD: only a `git mv` stages anything; a LOCAL (gitignored) card moved by plain rename has nothing to commit.
     if (moved && res.tracked) console.log(C.y('  the rename is STAGED — commit it with the content in one commit'))
+    if (res.cleanupWarning) console.error(`trddgrep: ${res.cleanupWarning}`)
+    if (noStage) console.log(C.d("  Git index unchanged. Review both paths before staging by name."))
     process.exit(0)
   }
   break
@@ -2173,13 +2181,14 @@ switch (cmd) {
   // reach outside it.
   case 'archive': {
     const ar = parseVerbArgs('archive', argv.slice(1), {
-      switches: ['--clear-blocker'],
+      switches: ['--clear-blocker', '--no-stage'],
       valued: ['--approver', '--as', '--reason', '--superseded-by'],
       positionals: ['<TRDD-ID | file path>'],
       usage: MUTATING_VERB_USAGE.get('archive'),
     })
     const [target] = ar.positionals
     const clearBlocker = ar.switches.has('--clear-blocker')
+    const noStage = ar.switches.has('--no-stage')
     const approver = ar.values['--approver']
     const asState = ar.values['--as']
     const reason = ar.values['--reason']
@@ -2270,7 +2279,7 @@ switch (cmd) {
     // `withTrddLock` is reentrant, so nesting inside `archiveTrdd`'s own acquisition is safe, and
     // it means the write acts on the exact on-disk state the lock was taken against.
     const outcome = await withTrddLock(designDir, id, async () => {
-      return await archiveTrdd(designDir, id, { approver: who.identity, state: /** @type {import('../lib/trdd-store.ts').ArchiveState | undefined} */ (asStateNorm), reason, supersededBy, iso, clearBlocker })
+      return await archiveTrdd(designDir, id, { approver: who.identity, state: /** @type {import('../lib/trdd-store.ts').ArchiveState | undefined} */ (asStateNorm), reason, supersededBy, iso, clearBlocker, worktreeOnly: noStage ? 'archive' : undefined })
     })
 
     if (!outcome.ok) {
@@ -2279,6 +2288,8 @@ switch (cmd) {
     }
     console.log(C.g(`${C.b(outcome.id)}  archived (design/${outcome.from}/ → design/${outcome.to}/)  column: ${outcome.column}`))
     console.log(C.d(`  ${path.relative(process.cwd(), outcome.filePath)}`))
+    if (outcome.cleanupWarning) console.error(`trddgrep: ${outcome.cleanupWarning}`)
+    if (noStage) console.log(C.d("  Git index unchanged. Review both paths before staging by name."))
     process.exit(0)
   }
   break
@@ -2410,6 +2421,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  A card ALREADY in archived/ is refused outright — definitive history, un-archiveable')}
   ${C.d('  (TRDD-MQE5D28T D8). Record that a newer card replaces it with `supersedes: [id]` on')}
   ${C.d('  the replacement, never by rewriting the archived card.')}
+  ${C.d("  --no-stage applies to archive and moves into archived/; it leaves the Git index unchanged.")}
+  ${C.d("  For a tracked card, review both paths before staging with git add -- <old-path> <new-path>.")}
 
   ${C.c('trddgrep edit <id> --at-line N --expect X --replace Y')}   [--no-bump]
   ${C.d('  Pass the entire text of line N as X, excluding the line ending; replace it with Y.')}
