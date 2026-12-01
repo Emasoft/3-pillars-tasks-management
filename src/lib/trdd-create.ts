@@ -252,6 +252,10 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   if (!Object.hasOwn(AUTHORITY_RANK, minApproval)) throw new Error(`min-approval-requirement must be one of: ${Object.keys(AUTHORITY_RANK).join(', ')}`)
   // Own-key test: a bare lookup of 'constructor' returns Object's function, not undefined.
   if (!Object.hasOwn(AUTHORITY_RANK, opts.authorAuthority)) throw new Error(`unknown author authority "${opts.authorAuthority}"`)
+  // Check attribution consistency only; a declared author does not authenticate the caller.
+  if (author !== 'user' && (opts.authorAuthority === 'user' || opts.authorAuthority === 'maestro')) {
+    throw new Error('human mandate authority is incompatible with an agent author')
+  }
   const authorRank = AUTHORITY_RANK[opts.authorAuthority]
 
   // THE MANDATE RULE (aimaestro-trdd-approval Part B): authority(author) >= floor ⇒ a
