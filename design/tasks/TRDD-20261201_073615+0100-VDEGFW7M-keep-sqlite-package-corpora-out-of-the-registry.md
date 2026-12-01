@@ -4,7 +4,7 @@ title: Keep SQLite package corpora out of the registry
 column: backburner
 status: tasked
 created: 2026-12-01T07:36:15+0100
-updated: 2026-12-01T07:36:15+0100
+updated: 2026-12-01T08:51:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,7 +28,7 @@ Track https://github.com/Emasoft/3-pillars-tasks-management/issues/40. The packa
 
 ## Acceptance
 
-- [ ] Use isolated data to distinguish the temp-root configurations without changing HOME or the corpus under test.
+- [x] Use isolated data to distinguish the temp-root configurations without changing HOME or the corpus under test.
 - [ ] Verify the package test can exercise its existing SQLite behavior without registering the fixture corpus. Retain its fake HOME and keep the live registry untouched.
 - [ ] Record separately whether there is evidence of a historical producer. Do not close the live report on fixture coverage alone.
 
