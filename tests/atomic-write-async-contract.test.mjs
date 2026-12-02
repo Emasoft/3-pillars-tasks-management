@@ -28,12 +28,29 @@ function withWriter(check) {
       external: ["better-sqlite3"], logLevel: "silent",
       banner: { js: "import{createRequire as __cr}from\"module\";const require=__cr(import.meta.url);" },
     })
-    return import(pathToFileURL(out).href).then(({ atomicWrite }) => check(dir, atomicWrite)).finally(() => fs.rmSync(dir, { recursive: true, force: true }))
+    return import(pathToFileURL(out).href).then((writer) => check(dir, writer.atomicWrite, writer)).finally(() => fs.rmSync(dir, { recursive: true, force: true }))
   } catch (error) {
     fs.rmSync(dir, { recursive: true, force: true })
     throw error
   }
 }
+test("TRDD-Z5EVXV2O: reports an edit write independently of requested lines", { timeout: TIMEOUT }, async () => withWriter(async (dir, _atomicWrite, { replaceAtLines, insertLines }) => {
+  const file = path.join(dir, "document")
+  fs.writeFileSync(file, "old\n")
+  fs.utimesSync(file, 1600000000, 1600000000)
+  const mtime = fs.statSync(file).mtimeMs
+  const noOp = await replaceAtLines(file, [{ line: 1, expect: "old", replace: "old", wholeLine: true }])
+  assert.deepEqual(noOp.linesChanged, [1])
+  assert.equal(noOp.didWrite, false)
+  assert.equal(fs.readFileSync(file, "utf8"), "old\n")
+  assert.equal(fs.statSync(file).mtimeMs, mtime)
+  const changed = await replaceAtLines(file, [{ line: 1, expect: "old", replace: "new", wholeLine: true }])
+  assert.equal(changed.didWrite, true)
+  assert.equal(fs.readFileSync(file, "utf8"), "new\n")
+  const inserted = await insertLines(file, () => ({ index: 1, lines: ["tail"] }))
+  assert.equal(inserted.didWrite, true)
+  assert.equal(fs.readFileSync(file, "utf8"), "new\ntail\n")
+}))
 
 // Replacement produces a regular file containing exactly the new content.
 test("replaces content with a regular file", { timeout: TIMEOUT }, async () => withWriter(async (dir, atomicWrite) => {

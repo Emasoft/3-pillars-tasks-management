@@ -208,6 +208,8 @@ export interface ReplaceOpts extends JsonLockOpts {
 
 export interface ReplaceResult {
   path: string
+  /** Whether the atomic write completed, not merely whether a batch named lines. */
+  didWrite: boolean
   /** The lines actually rewritten, ascending. */
   linesChanged: number[]
   /** A unified-ish diff of just the changed lines — the directive's "diff changes". */
@@ -475,12 +477,14 @@ export async function replaceAtLines(
       // Byte-identical result ⇒ skip the write. Not an optimisation: a write that
       // changes nothing still bumps mtime, and mtime is what every freshness probe
       // and index-staleness check in lib/pillar/ keys on.
-      if (next !== original) {
+      const didWrite = next !== original
+      if (didWrite) {
         await atomicWrite(filePath, next)
       }
 
       return {
         path: filePath,
+        didWrite,
         linesChanged: ordered.map((e) => e.line),
         diff: diffParts.join('\n'),
       }
@@ -608,6 +612,7 @@ export async function insertLines(
       const removal = removeIndex === undefined ? '' : `@@ line ${removeIndex + 1} @@\n-${lines[removeIndex]}\n`
       return {
         path: filePath,
+        didWrite: true,
         linesChanged: changedLines,
         diff:
           derived.map((d) => `@@ line ${d.line} @@\n-${lines[d.line - 1]}\n+${edited[d.line - 1]}`).join('\n') +
