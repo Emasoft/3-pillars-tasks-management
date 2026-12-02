@@ -4,7 +4,7 @@ title: trddgrep edit reports a missing --at-line only after assembling and valid
 column: backburner
 status: tasked
 created: 2026-11-29T08:15:05+0100
-updated: 2026-11-30T16:48:58+0100
+updated: 2026-12-02T20:07:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,3 +31,7 @@ From GitHub issue #5 (https://github.com/Emasoft/3-pillars-tasks-management/issu
 ## Verification
 
 - 2026-11-30: Local fix b2add81 rejects omitted line numbers before corpus validation, registration, or target lookup. Implicit discovery and the LOCAL guard still come first. The focused regression passed 1/1, bundle parity and typecheck passed, and the checkout launcher returned exit 2 with the missing-line diagnostic for a nonexistent explicit corpus. Not released.
+
+## Acceptance
+
+- [x] Reject a missing --at-line before corpus validation, registration, or target lookup. Verified locally in b2add81; see Verification.
