@@ -53,6 +53,7 @@ import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-
 import { frontmatterClose, highestDeclaredNumber, HIGHEST_RULE_NUMBER_KEY, NumberRecordError, readNumberRecord, recordRaiseEdits } from './prrd-number-record'
 import { versionLine } from './plugin-version'
 import { makeStdioPipeSafe } from './stdio'
+import { readSpecSourceLines } from './spec-read'
 
 /** Colour, but only for a human. A pipe or a test spawn gets clean bytes. */
 export function palette(useColour: boolean) {
@@ -554,7 +555,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     }
     // WHY refused, not ignored (TRDD-1GHIKENX; the CFNN5M55 class of bug above): `--path` names the document an `edit` writes, so on any
     // other verb it would be dropped with exit 0 and nothing written.
-    if (pathVal !== undefined && cmd !== 'edit') throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd}\`)`)
+    // The spec source view is the only read-only exception to the edit path flag.
+    const specSourcePath = kind.name === "spec" && cmd === "show" ? pathVal : undefined
+    if (pathVal !== undefined && cmd !== "edit" && specSourcePath === undefined) throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd}\`)`)
     const arg = positional[1]
     // A FIXED-COUNT verb refuses an extra positional (TRDD-WADR21A3). Measured at 0fff3dc on a fixture
     // PRRD and spec corpus: `show G1.1 extra` and `show G1.1 G2.1` printed G1.1, `lint extra`,
@@ -567,7 +570,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // tokens are left to the unknown-option check below, which names them as options. A Map, never
     // `in` on an object: `prrdgrep toString` must stay a search (the TRDD-HDJBEYKP prototype scar).
     const FIXED_ARITY = new Map([['show', 1], ['edit', 1], ['set', 3], ['promote', 1], ['demote', 1], ['list', 0], ['lint', 0], ['validate', 0], ['env', 0], ['init', 0]])
-    const arity = trddSelector !== undefined ? 1 : FIXED_ARITY.get(cmd)
+    const arity = specSourcePath !== undefined ? 0 : trddSelector !== undefined ? 1 : FIXED_ARITY.get(cmd)
     if (arity !== undefined) {
       // Positionals in command order, whichever side of the end marker they sit on: a pre-marker `--` token is
       // still an unknown option (refused below), but a POST-marker one is a positional and counts here (TRDD-5XA4KO31).
@@ -729,6 +732,21 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // a tool verb — the rules forbid hand-creating the file, so without this hint the agent had no legal move.
     if (kind.name === 'prrd' && !fs.existsSync(root)) return die(noPrrdHint(root, found.rule), 2)
     assertCorpusRoot(root, kind)
+    if (specSourcePath !== undefined) {
+      if (porcelain || limitVal !== undefined || userAuthority) {
+        throw new UsageError("show --path accepts --design-dir and --path only")
+      }
+      // Validate the entire selected document before emitting any source lines.
+      const lines = await readSpecSourceLines(root, specSourcePath)
+      const output = lines.map((line, i) => `${i + 1}\t${line}\n`).join("")
+      await new Promise<void>((resolve, reject) => {
+        process.stdout.write(output, error => {
+          if (error) reject(error)
+          else resolve()
+        })
+      })
+      return process.exit(0)
+    }
 
     switch (cmd) {
       case 'edit':
@@ -1688,7 +1706,7 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
 
   ${C.c(`${t}`)}                      every ${kind.label} record
   ${C.c(`${t} show <id>`)}            one record, with where it lives${kind.name === 'prrd' ? ' (a rule number alone, 58, is accepted)' : ''}
-  ${C.c(`${t} <pattern>`)}            ranked search over id and text
+  ${kind.name === "spec" ? `${C.c(`${t} show --path <file>`)}   numbered source lines (no record ID needed)\n  ` : ""}${C.c(`${t} <pattern>`)}            ranked search over id and text
 
   ${C.c('--porcelain')}           machine-readable: one record per line, TAB-separated
       fields, in this order (additive-only contract): path (absolute) · id ·

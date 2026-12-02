@@ -142,18 +142,47 @@ test('prrdgrep edit --path on a GOLDEN rule line is refused without --user and a
   assert.match(read(PRRD_FILE()), /^- \*\*G1\.2\*\* — golden one$/m)
 })
 
-test('--path on show exits 2 naming the verb it applies to, nothing read or written', () => {
+test("specgrep show --path refuses a record ID and prints nothing", () => {
   put(SPEC_FILE(), SPEC)
-  const r = run('specgrep', ['show', '3P-GC-01', '--path', SPEC_FILE()])
+  const r = run("specgrep", ["show", "3P-GC-01", "--path", SPEC_FILE()])
   assert.equal(r.status, 2, r.stdout + r.stderr)
-  assert.match(r.stderr, /--path applies only to `edit` \(got it on `show`\)/)
+  assert.match(r.stderr, /unrecognised argument.*3P-GC-01/)
+  assert.equal(r.stdout, "")
   assert.equal(read(SPEC_FILE()), SPEC)
 })
 
-test('specgrep help names the edit --path form', () => {
-  const r = run('specgrep', ['help'])
+test("specgrep help names both path forms", () => {
+  const r = run("specgrep", ["help"])
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(r.stdout.includes('specgrep edit --path <document> --at-line N --expect X --replace Y'), r.stdout)
+  assert.ok(r.stdout.includes("specgrep edit --path <document> --at-line N --expect X --replace Y"), r.stdout)
+  assert.ok(r.stdout.includes("specgrep show --path <file>"), r.stdout)
+})
+
+test("specgrep show --path numbers original unindexed lines", () => {
+  const text = "﻿---\r\ntitle: Plain spec\r\n---\r\n\r\nfirst\tline\r\nlast"
+  put(SPEC_FILE(), text)
+  put(path.join(path.dirname(SPEC_FILE()), "sibling.md"), "---js\nnot target\n")
+  const r = run("specgrep", ["show", "--path", SPEC_FILE()])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(r.stdout, "1\t﻿---\n2\ttitle: Plain spec\n3\t---\n4\t\n5\tfirst\tline\n6\tlast\n")
+  assert.equal(read(SPEC_FILE()), text)
+})
+
+test("specgrep show --path refuses an outside document and a symlink", () => {
+  const outside = path.join(T, "outside.md")
+  const alias = path.join(path.dirname(SPEC_FILE()), "alias.md")
+  put(SPEC_FILE(), SPEC)
+  put(outside, "# Outside spec\n")
+  fs.symlinkSync(SPEC_FILE(), alias)
+  for (const [file, diagnostic] of [[outside, /selected corpus/], [alias, /regular, unlinked spec/]]) {
+    const r = run("specgrep", ["show", "--path", file])
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.equal(r.stdout, "")
+    assert.match(r.stderr, diagnostic)
+  }
+  assert.equal(read(SPEC_FILE()), SPEC)
+  assert.equal(read(outside), "# Outside spec\n")
+  assert.ok(fs.lstatSync(alias).isSymbolicLink())
 })
 
 test('specgrep edit --path refuses a language-fenced document, exit 2, bytes unchanged', () => {
