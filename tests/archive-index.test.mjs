@@ -69,7 +69,7 @@ function fixture(t, { via = "none", mark = "x" } = {}) {
     assert.match(text, /^- \[x\] Preserve this body$/m)
     assert.match(text, /^## Approval log$/m)
   }
-  return { cli, git, unchangedIndex, unchangedCard, archived }
+  return { cli, git, unchangedIndex, unchangedCard, archived, root, source }
 }
 
 const routes = [
@@ -104,6 +104,23 @@ for (const [verb, argv, column] of routes) {
   })
 }
 
+for (const [verb, argv] of routes) {
+  test(`${verb} no-stage refuses a linked source without changing either copy or the index`, t => {
+    const f = fixture(t)
+    // A linked source is not owned exclusively by the card path; do not retire it.
+    const alias = path.join(f.root, "source-alias.md")
+    const before = fs.readFileSync(f.source)
+    fs.linkSync(f.source, alias)
+    const r = f.cli(...argv, "--no-stage")
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.equal(r.stdout, "")
+    assert.match(r.stderr, /regular, single-link file/)
+    f.unchangedIndex()
+    f.unchangedCard()
+    assert.deepEqual(fs.readFileSync(alias), before)
+    assert.deepEqual(fs.readdirSync(path.join(f.root, "design", "archived")), [])
+  })
+}
 test("move no-stage refuses an in-place completion", t => {
   const f = fixture(t, { via: "publish" })
   const r = f.cli("move", id, "complete", "--no-stage")
