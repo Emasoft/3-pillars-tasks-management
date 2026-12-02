@@ -815,6 +815,13 @@ when `release-via: none` or absent — the internal-TRDD case. When
 3. `git mv` the file into `design/archived/` (create the folder if absent).
 4. Commit (`docs: archive TRDD-<short> → <state>`).
 
+Use `trddgrep archive <id> --no-stage`, or `trddgrep move <id> <column> --no-stage`
+when the move enters `design/archived/`, to leave the Git index unchanged.
+The normal approval and completion checks still apply. For a tracked card,
+review the old and new paths, then have the caller responsible for staging run
+`git add -- <old-path> <new-path>`. Without `--no-stage`, the tool still stages
+tracked archives by default.
+
 ### Batch approval syntax (the fast review path)
 
 Reviewing proposals one-by-one does not scale. The canonical fast path:
