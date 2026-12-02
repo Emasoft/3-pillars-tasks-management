@@ -4,7 +4,7 @@ title: trddgrep prints ANSI colour escapes to a pipe and ignores NO_COLOR
 column: todo
 status: tasked
 created: 2026-11-29T11:56:58+0100
-updated: 2026-11-29T11:57:10+0100
+updated: 2026-12-02T14:41:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,7 +25,7 @@ approval-datetime: 2026-11-29T11:56:58+0100
 Emasoft/3-pillars-tasks-management#32. trddgrep's human views (board, search, hints) carry ANSI SGR escapes when stdout is a file or pipe, even with NO_COLOR=1. Cause, per the issue: src/scripts/trddgrep.mjs builds its colour table C with no condition (lines 66-73 at the time of filing), while src/lib/pillar/cli.ts:409 gates its palette on process.stdout.isTTY and NO_COLOR, so prrdgrep and specgrep print plain text and trddgrep does not.
 
 ## Acceptance
-- [ ] trddgrep builds its colours with the same rule as cli.ts (a TTY and no NO_COLOR); a test runs the board to a pipe and with NO_COLOR=1 and finds no ESC byte.
+- [x] trddgrep builds its colours with the same rule as cli.ts (a TTY and no NO_COLOR); a test runs the board to a pipe and with NO_COLOR=1 and finds no ESC byte.
 - [ ] Issue #32 is answered and closed when the fix ships.
 
 ## Approval log
