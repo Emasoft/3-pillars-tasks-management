@@ -121,6 +121,39 @@ for (const [verb, argv] of routes) {
     assert.deepEqual(fs.readdirSync(path.join(f.root, "design", "archived")), [])
   })
 }
+for (const [verb, argv] of routes) {
+  test(`TRDD-90E6EL3J: ${verb} no-stage refuses an unresolved blocker`, t => {
+    const f = fixture(t)
+    const blocked = fs.readFileSync(f.source, "utf8")
+      .replace("column: dev\n", "column: blocked\n")
+      .replace("blocked-by: []\n", "blocked-by: [GATE0001]\npre-block-column: dev\n")
+    assert.match(blocked, /^column: blocked$/m)
+    assert.match(blocked, /^blocked-by: \[GATE0001\]$/m)
+    fs.writeFileSync(f.source, blocked)
+    const r = f.cli(...argv, "--no-stage")
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.equal(r.stdout, "")
+    assert.match(r.stderr, /still open or unresolvable: GATE0001/)
+    f.unchangedIndex()
+    assert.equal(fs.readFileSync(f.source, "utf8"), blocked)
+    assert.deepEqual(fs.readdirSync(path.join(f.root, "design", "archived")), [])
+  })
+  test(`TRDD-90E6EL3J: ${verb} no-stage preserves an existing destination`, t => {
+    const f = fixture(t)
+    const destination = path.join(f.root, to)
+    const retained = "Existing archive bytes\n"
+    const before = fs.readFileSync(f.source)
+    fs.writeFileSync(destination, retained, { flag: "wx" })
+    const r = f.cli(...argv, "--no-stage")
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.equal(r.stdout, "")
+    assert.match(r.stderr, /ambiguous TRDD id|more than one file carries id/)
+    f.unchangedIndex()
+    assert.deepEqual(fs.readFileSync(f.source), before)
+    assert.equal(fs.readFileSync(destination, "utf8"), retained)
+    assert.deepEqual(fs.readdirSync(path.dirname(destination)), [name])
+  })
+}
 test("move no-stage refuses an in-place completion", t => {
   const f = fixture(t, { via: "publish" })
   const r = f.cli("move", id, "complete", "--no-stage")
