@@ -4,7 +4,7 @@ title: Support archiving a tracked TRDD without staging the move
 column: backburner
 status: tasked
 created: 2026-12-01T10:39:41+0100
-updated: 2026-12-02T08:29:14+0100
+updated: 2026-12-02T11:21:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,7 +18,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-01T10:39:41+0100
 relevant-rules: [2.1]
-implementation-commits: [639d6d2, ea97f04, 9890924, 88d3da0, 016487f, 370bd7b]
+implementation-commits: [639d6d2, ea97f04, 9890924, 88d3da0, 016487f, 370bd7b, 0af67d9]
 ---
 
 # Support archiving a tracked TRDD without staging the move
@@ -42,3 +42,4 @@ Add an opt-in archive mode that changes the card and its location without stagin
 - 2026-12-02 — Seven focused cases passed on the scratch bundle: both no-stage routes archive the card without changing the final index bytes or staged entries, both refuse an open checklist without modifying the card, both still stage by default, and an in-place completion refuses the opt-in. The reference documents named staging. Source and coverage commits: 639d6d2, ea97f04, 9890924, 88d3da0, 016487f.
 - Helper-only probes verified rollback after a source-unlink denial and refusal without replacement for existing regular and dangling-link destinations. Wider guard and recovery coverage and shipped bundle parity are not claimed.
 - 2026-12-02 — Saved TAP on the pinned scratch bundle reports nine tests passed. The two added cases refuse a hard-linked source through both no-stage routes and preserve both copies, the empty archive directory, the final index bytes, and the staged entries. Regression commit: 370bd7b. This does not close the wider guard and recovery criterion.
+- 2026-12-02 — Four focused cases passed on the pinned scratch bundle: both no-stage routes refused unresolved blockers and duplicate IDs, preserving the source, final index bytes and staged entries. The duplicate-ID cases preserved an existing archive; they did not exercise a link-time collision or rollback. Fixture commit: 0af67d9.
