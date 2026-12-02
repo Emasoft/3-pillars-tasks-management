@@ -4,7 +4,7 @@ title: Read unindexed specs by path
 column: backburner
 status: tasked
 created: 2026-12-01T05:54:37+0100
-updated: 2026-12-01T05:54:37+0100
+updated: 2026-12-02T09:58:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-01T05:54:37+0100
+implementation-commits: [a283587, 6f0b890]
 ---
 
 # Read unindexed specs by path
@@ -29,10 +30,14 @@ Add a read-only specgrep show --path form for an eligible Markdown document in t
 
 ## Acceptance
 
-- [ ] An unindexed regular spec shows numbered original source lines, including blank lines and frontmatter when present. Cover CRLF and an unterminated final line.
+- [x] An unindexed regular spec shows numbered original source lines, including blank lines and frontmatter when present. Cover CRLF and an unterminated final line.
 - [ ] The command reads only the selected admissible document. Refuse out-of-corpus and unsafe targets and ambiguous selector combinations, without writing or printing the refused file.
-- [ ] Record-ID show and edit --path keep their existing behavior. Help names the new form. Focused tests cover these controls.
+- [x] Record-ID show and edit --path keep their existing behavior. Help names the new form. Focused tests cover these controls.
 
 ## Approval log
 
 - 2026-12-01T05:54:37+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Verification
+
+- 2026-12-02 — Five focused checks passed on a scratch build: original line numbering including frontmatter, blanks, CRLF and an unterminated last line; mixed-selector, outside-path and symlink refusals; guarded edit by path; and help. An indexed-record control passed on both the published v0.2.4 bundle and the scratch build. The path view also worked with an unusable sibling zone; that does not prove which files the process opened. Selected-only access and release bundle verification remain open.
