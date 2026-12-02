@@ -383,6 +383,17 @@ test('TRDD-YTMZIMXM box 46: help says a -- search word is never searched, names 
   assert.ok(r.stdout.includes('DASH1111'), r.stdout)
 })
 
+test('TRDD-YRUHOPQ9: general help gives the supported one-card repair usage', () => {
+  const help = cli(['help'])
+  ok(help, 'help')
+  assert.equal(help.stdout.includes('yarn trdd:fix'), false, 'general help advertises an unavailable batch script')
+  const fixHelp = cli(['fix', '--help'])
+  ok(fixHelp, 'fix --help')
+  const usage = fixHelp.stdout.trim().replace(/^usage: /, '')
+  assert.ok(usage.startsWith('trddgrep fix <id> '), 'repair usage must name a target')
+  assert.ok(help.stdout.includes(usage), 'general help omits the supported repair syntax')
+})
+
 test('TRDD-YTMZIMXM: fix and index-verify answer <verb> --help / -h with their usage, exit 0 and write nothing', () => {
   // Before: `fix --help` and `index-verify --help` exited 2, `index-verify -h` exited 2, and `fix -h` looked up a card
   // called "-h" and exited 1 — the `archive -h` failure box 44 fixed for the strict verbs.
