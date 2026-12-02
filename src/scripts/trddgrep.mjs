@@ -421,6 +421,8 @@ const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'che
 // are here although they are not STRICT_PARSE_VERBS: both are mutating (`index-verify` with --repair), and `fix -h`
 // used to look up a card called "-h" and exit 1 — the `archive -h` failure again (TRDD-YTMZIMXM).
 // Read verbs that build the index cache as a side effect are NOT here. This map and STRICT_PARSE_VERBS overlap but differ: a new mutating verb goes in this map, and in STRICT_PARSE_VERBS too when it must reject every token it does not consume.
+// Both help paths share the repair usage without a nullable map lookup (TRDD-9P8DRVEI).
+const FIX_USAGE = 'trddgrep fix <id> [--dry-run]  or  trddgrep fix --path <file> [--dry-run]'
 const MUTATING_VERB_USAGE = new Map([
   ['edit', 'trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]'],
   ['new', 'trddgrep new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval none|orchestrator|chief-of-staff|manager|user] [--authority W] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]'],
@@ -429,7 +431,7 @@ const MUTATING_VERB_USAGE = new Map([
   ['append', 'trddgrep append <id> "## Approval log" "<text>" [--create] [--no-bump]'],
   ['check-box', 'trddgrep check-box <id> <1-based box number> [--uncheck] [--no-bump]'],
   ['archive', 'trddgrep archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]'],
-  ['fix', 'trddgrep fix <id> [--dry-run]  or  trddgrep fix --path <file> [--dry-run]'],
+  ['fix', FIX_USAGE],
   ['index-verify', 'trddgrep index-verify [--all] [--repair] [--take-over-foreign]'],
 ])
 // `<verb> --help` / `<verb> -h` on every verb in MUTATING_VERB_USAGE prints that verb's usage on stdout and exits 0 (TRDD-YTMZIMXM).
@@ -2487,7 +2489,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('             The index serves why/unblocks/roots/board/next; search is walk-only')}
   ${C.d('             by design, and `show` re-reads its one file for freshness.')}
 
-Repair of the mechanically-derivable findings: ${C.c(MUTATING_VERB_USAGE.get('fix'))}
+Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
 `)
     break
 
