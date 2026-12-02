@@ -1740,6 +1740,12 @@ switch (cmd) {
       positionals: ['<id>'],
       usage: MUTATING_VERB_USAGE.get('edit'),
     })
+    // An identical triple must not report a write or bump the task timestamp (TRDD-DVHVCY7Z).
+    const unchangedEditIndex = edits.findIndex(e => e.expect !== undefined && e.expect === e.replace)
+    if (unchangedEditIndex !== -1) {
+      console.error(`trddgrep: refusing a write that changes nothing — edit #${unchangedEditIndex + 1} has identical --expect and --replace`)
+      process.exit(2)
+    }
     const [editId] = ev.positionals
     const { updatedBumpEdits, isoLocal } = await import('../lib/trdd-store.ts')
     const deriveEdits = ev.switches.has('--no-bump') ? undefined : updatedBumpEdits(isoLocal().iso)

@@ -229,6 +229,28 @@ for (const [kind, expect] of [['prefix', '# TRDD-AAAA1111'], ['interior', 'AAAA1
   })
 }
 
+// TRDD-DVHVCY7Z: a no-op triple must not report success or change even the timestamp.
+test('TRDD-DVHVCY7Z: refuses identical edit triples without writing', () => {
+  const target = file('trddgrep')
+  const before = fs.readFileSync(target)
+  const args = ['edit', TR.id, '--at-line', String(TR.textLine), '--expect', TR.text, '--replace']
+  for (const flags of [[], ['--no-bump']]) {
+    const r = cli('trddgrep', [...args, TR.text, ...flags])
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.equal(r.stdout, '')
+    assert.match(r.stderr, /refusing a write that changes nothing.*edit #1/)
+    assert.deepEqual(fs.readFileSync(target), before)
+  }
+  const batch = cli('trddgrep', [...args, TR.fresh, '--at-line', '13', '--expect', 'body line', '--replace', 'body line'])
+  assert.equal(batch.status, 2, batch.stdout + batch.stderr)
+  assert.equal(batch.stdout, '')
+  assert.match(batch.stderr, /refusing a write that changes nothing.*edit #2/)
+  assert.deepEqual(fs.readFileSync(target), before)
+  const changed = cli('trddgrep', [...args, TR.fresh, '--no-bump'])
+  assert.equal(changed.status, 0, changed.stdout + changed.stderr)
+  assert.deepEqual(fs.readFileSync(target), Buffer.from(before.toString('utf8').replace(TR.text, TR.fresh)))
+})
+
 for (const [kind, cr] of [['text', ''], ['raw CR', '\r']]) {
   test(`trddgrep edit: exact CRLF comparison with ${kind} and literal replacement`, () => {
     const body = TR.body.replaceAll('\n', '\r\n')
