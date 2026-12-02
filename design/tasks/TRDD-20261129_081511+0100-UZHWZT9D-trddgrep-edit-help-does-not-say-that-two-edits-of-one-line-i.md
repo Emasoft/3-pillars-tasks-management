@@ -4,7 +4,7 @@ title: trddgrep edit help does not say that two edits of one line in one batch a
 column: backburner
 status: tasked
 created: 2026-11-29T08:15:11+0100
-updated: 2026-11-30T16:13:34+0100
+updated: 2026-12-02T20:36:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -32,3 +32,7 @@ From GitHub issue #25 (https://github.com/Emasoft/3-pillars-tasks-management/iss
 ## Verification
 
 - 2026-11-30: The local fix in f1e552e documents the existing duplicate-line refusal. The bundle rebuilt, bundle parity passed, and the targeted regression passed 1/1. The checkout launcher printed the full new sentence pair with the same four-space indent as the preceding atomicity line. GitHub issue #25 remains open pending release.
+
+## Acceptance
+
+- [x] Document that a batch accepts at most one edit per line. Verified locally in f1e552e; see Verification.
