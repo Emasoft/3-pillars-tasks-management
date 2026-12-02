@@ -4,7 +4,7 @@ title: Fix the repair help typecheck error
 column: backburner
 status: tasked
 created: 2026-12-02T17:55:52+0100
-updated: 2026-12-02T17:55:52+0100
+updated: 2026-12-03T00:46:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,3 +33,7 @@ The project typecheck rejects the repair-help formatter argument because the usa
 ## Approval log
 
 - 2026-12-02T17:55:52+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+2026-12-03: evidence gathered for #45; issue stays open. Compiler: committed fix b5b1fb6 removes src/scripts/trddgrep.mjs(2490,54) TS2345; baseline typecheck exits 1, candidate exits 0 with an empty diagnostic log. Help parity: baseline and candidate help outputs are identical. Repair behavior, synthetic AAAA1111 card under an isolated scratch design root, on the pinned scratch bundles 2611293d7e2641fcb34b5c1dfec625c1c688fbf5 (baseline) and 73379c124ccc6067b6923ba516fe53c0ab9974ec (candidate): both dry runs exit 0, print WOULD REPAIR 1 and preserve the initial SHA256 7c4b3295fb92a9f91e6cfc6308df3aa7f024daa19ac4220c56ffdad6caac1f07; both applies exit 0, print REPAIRED 1, lint 1 -> 0, final SHA256 2b1dca654262bf60e6940a08f95a9639cd4720a04f6a5803dd5bda05aa47dda6; stdout and card bytes identical; the receipt states only the missing status field was repaired (inferred as tasked from design/tasks/). Strict UBS failed on this card in the 2026-12-02 session scan; not re-measured since. No release parity claim. Acceptance boxes stay unchecked.
