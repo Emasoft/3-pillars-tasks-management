@@ -1,10 +1,10 @@
 ---
 trdd-id: YTMZIMXM
 title: minor findings of the 2026-11-03 scan
-column: dev
+column: verify_assumptions
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-30T00:20:06+0100
+updated: 2026-12-03T14:03:24+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -69,6 +69,7 @@ f0c1b87 (2026-11-04): strict-verb --help/-h print the verb usage and exit 0 befo
 - 2026-11-19T22:26:46+0100 — column → plan by main-agent@3-pillars-tasks-management. file sets split so parallel workers touch disjoint files
 - 2026-11-19T22:26:46+0100 — column → dispatch by main-agent@3-pillars-tasks-management. brief docs_dev/briefs/common-worker-rules.md plus a per-card prompt
 - 2026-11-19T22:26:46+0100 — column → dev by main-agent@3-pillars-tasks-management. dispatched to fast-worker on haiku at high effort in worktree w-YTMZIMXM (YTMZIMXM split into A and B)
+- 2026-12-03T14:03:24+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. the card's dispatch to worker w-YTMZIMXM has no live work: no worktree exists and nothing has touched it
 
 ## Provenance
 
