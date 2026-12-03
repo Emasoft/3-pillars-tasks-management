@@ -37,11 +37,13 @@ trddgrep show <id>                        # one card
 trddgrep new --title "Fix login" --task-type bugfix   # needs a project-id in the PRRD (prrdgrep init sets it), else --author <you>
 trddgrep new --local --title "Edit my local config" --task-type infra   # a LOCAL card: *_localscope.md, gitignored
 trddgrep move <id> dev                    # change a card's column
-prrdgrep add silver "Run lint before commit"
+prrdgrep add silver "Run lint before commit"   # CREATE a rule (next number, version .1)
+prrdgrep edit S2.1 --expect "old" --replace "new"   # MODIFY one existing rule (bumps its version)
 trddgrep help                             # also: prrdgrep help, specgrep help
 ```
 
 A card is PROJECT scope (tracked) by default. `trddgrep new --local ...` mints a LOCAL card: its name ends in `_localscope.md` and git ignores it.
+`prrdgrep add` and `prrdgrep edit` are distinct: add creates a new rule and never modifies one, edit modifies an existing rule by number and never creates one. Rule numbers are never reused: the PRRD frontmatter `highest-rule-number:` keeps the highest number ever declared, add numbers past it, and edit raises it when it removes a rule.
 
 Moves into `design/archived/`, to `refused`, or from a proposal to `planned` record an approver.
 With no `--approver`, those moves use `main-agent@<project-id>` from the PRRD and refuse if it has no `project-id:`.
