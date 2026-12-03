@@ -4,7 +4,7 @@ title: about 150 exports are dead in the bundle
 column: todo
 status: tasked
 created: 2026-11-03T21:11:42+0100
-updated: 2026-12-03T15:46:30+0100
+updated: 2026-12-03T15:47:25+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -52,3 +52,4 @@ About 142 exports in the vendored ai-maestro libraries and about 12 in the pilla
 2026-12-03 - main-agent@3-pillars-tasks-management: d8d0bab removed the two uncalled json-io test seams (_setAtomicWriteCounterForTests, _inProcessQueueSizeForTests; no caller anywhere, no bundle changed). Atomic-write test files run alone after it: 17 tests, 17 pass, 0 fail. Remaining on the lead list: the vendored-library exports (their base was deleted in a80720f, so re-derive the list), PILLAR_KINDS (unused in src but the bundles export it), defaultDesignDir and argon2.ts.
 2026-12-03 - main-agent@3-pillars-tasks-management: 31567ac removed startPillarIndexVerifyWatchdog (index-verify.ts), readyQueue (trdd-doctor.ts), defaultDesignDir and readTrdd (trdd-store.ts, plus the two imports and the comment only defaultDesignDir used). Each checked with tldr references, a textual sweep of src/tests/bin and tldr dead. Build 0, check:bundles up to date, typecheck 0 baseline errors, full suite 1090 tests / 1090 pass / 0 fail, index test files 50/50. Remaining: PILLAR_KINDS (unused in src, exported by the bundles), validate (index-db.ts), loadJsonSafe, readJsonArray, loadTrddGraph, editTrdd; the vendored-library exports are gone with a80720f.
 2026-12-03 - main-agent@3-pillars-tasks-management: readyQueue carried 'Public API, frozen' and defaultDesignDir/readTrdd named a host HTTP route. The marker is retired deliberately: no consumer exists in this repo or in any local project (textual sweep of /Volumes/EmaUITEK4TBSSD/Code found only unrelated skill copies), the host app is not part of this plugin (a8080f0-era port, TRDD-7KY62GNB), and the card's own Done-when requires the lead list to be drained by tldr references plus a build and test run. If a future host app needs it, git restores it from 31567ac^.
+2026-12-03 - main-agent@3-pillars-tasks-management: 44ae42a drained the rest of the lead list: validate (index-db.ts), loadTrddGraph (trdd-graph.ts), PILLAR_KINDS (kinds.ts), loadJsonSafe, readJsonArray and JsonArrayRead (json-io.ts, with the comments that named them reworded). Each checked with tldr references, a textual sweep and tldr dead. Build 0, check:bundles up to date, typecheck 0 baseline errors, full suite 1090 tests / 1090 pass / 0 fail, json-io and index tests 33/33. editTrdd stays: it is the field-edit funnel the host app's HTTP route uses, even though no code in this repo calls it.
