@@ -24,7 +24,7 @@ pub = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(pub)
 
 def git(repo: Path, *args: str) -> str:
-    # nosec B607: the resolved absolute path of git, never a partial one.
+    # nosec B607: git is resolved to its absolute path; the bare name is only a fallback when git is not on PATH.
     result = subprocess.run(
         [shutil.which("git") or "git", *args], cwd=str(repo), capture_output=True, text=True, check=True, timeout=60,
     )
