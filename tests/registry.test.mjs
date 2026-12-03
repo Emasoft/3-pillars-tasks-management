@@ -260,3 +260,52 @@ test('a ~/.claude/3-pillars/design/ holding only the zero-byte USER index is not
     }
   })
 })
+
+// ---- index-verify --prune (#40, TRDD-CY4QWRLD): the registry keeps every corpus forever, so the one deletion path ----
+test('index-verify --prune drops a missing entry whose root is still gone and a temp-root entry, clears a mark whose corpus returned, keeps a live one, and names the count', () => {
+  const a = corpus('a', 'AAAA1111')
+  const b = corpus('b', 'BBBB2222')
+  const c = corpus('c', 'CCCC3333')
+  for (const d of [a, b, c]) assert.equal(cli(['--design-dir', d, 'board']).status, 0)
+  // b vanishes and is marked missing by a verify run; c vanishes, is marked, then returns.
+  fs.rmSync(path.join(T, 'b'), { recursive: true })
+  fs.renameSync(path.join(T, 'c'), path.join(T, 'c-away'))
+  assert.equal(cli(['--design-dir', a, 'index-verify']).status, 0)
+  assert.ok(readReg().corpora[b].missing)
+  assert.ok(readReg().corpora[c].missing)
+  fs.renameSync(path.join(T, 'c-away'), path.join(T, 'c'))
+  // d sits under a temp root (never a host corpus) and is not even marked missing.
+  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'registry-prune-')))
+  fs.mkdirSync(path.join(d, 'design'), { recursive: true })
+  const reg = readReg()
+  reg.corpora[d] = { path: d, scope: 'project', firstSeen: '2026-10-23T13:00:00.000Z' }
+  fs.writeFileSync(REG(), JSON.stringify(reg))
+  const r = cli(['--design-dir', a, 'index-verify', '--prune'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /pruned 2 registry entries \(2 still listed\)/)
+  const after = readReg().corpora
+  assert.equal(after[b], undefined, 'a missing entry whose root is still absent is pruned')
+  assert.equal(after[d], undefined, 'a temp-root entry is pruned even when unmarked')
+  assert.equal(after[c].missing, undefined, 'a returned corpus is cleared, not pruned')
+  assert.ok(after[a], 'a live corpus stays')
+})
+
+test('index-verify --prune without --all still prunes, and a clean registry is left byte-identical', () => {
+  const a = corpus('a', 'AAAA1111')
+  const b = corpus('b', 'BBBB2222')
+  cli(['--design-dir', a, 'board'])
+  cli(['--design-dir', b, 'board'])
+  fs.rmSync(path.join(T, 'b'), { recursive: true })
+  // no --all: the prune runs anyway (the registry is host-wide), the sweep stays on this corpus
+  assert.equal(cli(['--design-dir', a, 'index-verify']).status, 0)
+  assert.ok(readReg().corpora[b].missing)
+  const r = cli(['--design-dir', a, 'index-verify', '--prune'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /pruned 1 registry entries \(1 still listed\)/)
+  assert.equal(readReg().corpora[b], undefined)
+  const before = fs.readFileSync(REG())
+  const again = cli(['--design-dir', a, 'index-verify', '--prune'])
+  assert.equal(again.status, 0, again.stdout + again.stderr)
+  assert.match(again.stdout, /pruned 0 registry entries \(1 still listed\)/)
+  assert.deepEqual(fs.readFileSync(REG()), before, 'nothing to prune: the registry is untouched')
+})

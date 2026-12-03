@@ -45,6 +45,7 @@
 import fs from 'fs'
 import path from 'path'
 import process from 'process'
+import os from 'os'
 
 // FIRST, before anything can print: blocking pipe writes so process.exit never drops queued output past 64 KiB, and a
 // reader that hangs up (`| head -1`) ends the run with exit 141, no stack trace. Why, measured: lib/pillar/stdio.ts (TRDD-8WYTUN2F).
@@ -404,6 +405,7 @@ const KNOWN_FLAGS = new Set([
   '--all',         // index-verify
   '--repair',      // index-verify
   '--take-over-foreign', // index-verify (only with --repair)
+  '--prune',       // index-verify
   '--dry-run',     // fix
   '--design-body',    // show | search — stripped above; listed so acceptance is not
   '--no-design-body', // a function of which filter ran first
@@ -432,7 +434,7 @@ const MUTATING_VERB_USAGE = new Map([
   ['check-box', 'trddgrep check-box <id> <1-based box number> [--uncheck] [--no-bump]'],
   ['archive', 'trddgrep archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]'],
   ['fix', FIX_USAGE],
-  ['index-verify', 'trddgrep index-verify [--all] [--repair] [--take-over-foreign]'],
+  ['index-verify', 'trddgrep index-verify [--all] [--repair] [--take-over-foreign] [--prune]'],
 ])
 // `<verb> --help` / `<verb> -h` on every verb in MUTATING_VERB_USAGE prints that verb's usage on stdout and exits 0 (TRDD-YTMZIMXM).
 // Measured before: exit 2 on 13 of the 14 strict-verb spellings (strictFlags refused `--help`, `new` refused it as a
@@ -507,7 +509,7 @@ const NO_POSITIONAL_VERBS = new Map([
   ['lint', ['--strict']],
   ['validate', ['--strict']],
   ['doctor', ['--strict']],
-  ['index-verify', ['--all', '--repair', '--take-over-foreign']],
+  ['index-verify', ['--all', '--repair', '--take-over-foreign', '--prune']],
   ['next', []],
   ['roots', []],
   ['env', []],
@@ -833,6 +835,36 @@ const cards = []
 const byId = new Map()
 
 /**
+ * Whether the missing-index warning should be printed (TRDD-UCPMCQ7J, #38).
+ *
+ * A missing NATIVE dependency is not an index fault, and the fallback repeats on EVERY verb of a session, so an agent
+ * driving the tool through several calls was told the same thing each time and could not tell it from a NEW failure.
+ * The first call of a session warns; later calls of the SAME session stay quiet but still print the fallback line. A
+ * fresh session (a new CLAUDE_SESSION_ID) warns again, and a call with NO session identity is NEVER suppressed:
+ * silence there would hide the outage entirely. The stamp sits with the other per-user state under
+ * <home>/.claude/3-pillars/ (the registryPath folder). Every filesystem step is best effort: a cache that cannot be
+ * read or written must never change what the tool prints.
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+function warnMissingSqliteOnce(err) {
+  const e = /** @type {{code?: string}} */ (err)
+  if (e?.code !== 'sqlite-unavailable') return true
+  const session = process.env.CLAUDE_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID
+  if (!session) return true
+  const dir = path.join(os.homedir(), '.claude', '3-pillars', 'sqlite-warning')
+  const stamp = path.join(dir, session.replace(/[^A-Za-z0-9_.-]/g, '_'))
+  try {
+    if (fs.existsSync(stamp)) return false
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(stamp, '')
+    return true
+  } catch {
+    return true
+  }
+}
+
+/**
  * The index path — tried FIRST, and never silently.
  *
  * `better-sqlite3` is a NATIVE module that hard-caps at Node 25, while this CLI
@@ -856,7 +888,7 @@ async function tryIndex() {
     if (decision.kind === 'none') return null
     return loadTrddGraphViaIndex(decision.file, designDir)
   } catch (err) {
-    console.error(`trddgrep: the index could not answer — ${/** @type {Error} */ (err)?.message ?? err}`)
+    if (warnMissingSqliteOnce(err)) console.error(`trddgrep: the index could not answer — ${/** @type {Error} */ (err)?.message ?? err}`)
     console.error('trddgrep: falling back to the corpus walk (--no-index skips this attempt)')
     return null
   }
@@ -1531,6 +1563,7 @@ switch (cmd) {
     const all = argvOptions.includes('--all')
     const repair = argvOptions.includes('--repair')
     const takeOver = argvOptions.includes('--take-over-foreign')
+    const prune = argvOptions.includes('--prune')
     if (takeOver && !repair) {
       console.error('trddgrep: usage: index-verify --repair --take-over-foreign (--take-over-foreign is only valid together with --repair)')
       process.exit(2)
@@ -1538,6 +1571,21 @@ switch (cmd) {
     if (all && repair) {
       console.error('trddgrep: --repair is per-corpus (it needs the corpus path); --all is detect-only')
       process.exit(2)
+    }
+    // --prune (#40, TRDD-CY4QWRLD): drop the registry entries that can never be a host corpus again (a `missing`
+    // entry whose root is still gone, and any temp-root entry), and clear a mark whose corpus returned. It runs
+    // BEFORE the sweep below reads the registry, so the sweep sees the pruned list; it runs whether or not --all
+    // is given, because the registry is host-wide either way. The registry is a cache, so a failure is one warning.
+    if (prune) {
+      try {
+        const { pruneMissingFromRegistry, readRegistry } = await import('../lib/pillar/registry.ts')
+        const pruned = await pruneMissingFromRegistry()
+        const after = await readRegistry()
+        const left = after.ok ? Object.keys(after.corpora).length : 0
+        console.log(`pruned ${pruned.length} registry entries (${left} still listed)`)
+      } catch (err) {
+        console.error(`trddgrep: corpus registry not pruned — ${/** @type {Error} */ (err)?.message ?? err}`)
+      }
     }
     // LAZY + guarded, like `tryIndex`: better-sqlite3 is native and caps at Node 25, and a
     // health command that dies because its own dependency is unavailable has told the
@@ -1845,9 +1893,10 @@ switch (cmd) {
     // WHO IS WRITING: explicit --author, else `main-agent@<project-id>`, else refuse
     // (the corpus declares no project-id). Never `process.env.USER` — the OS login leaks the account.
     const { resolveCliIdentity, mainAgentProjectMismatch } = await import('../lib/trdd-identity.ts')
+    const { corpusProjectName } = await import('../lib/pillar/prrd-init.ts')
     const pid = readProjectId(designDir)
     const projectId = 'id' in pid ? pid.id : null
-    const who = resolveCliIdentity({ explicit: author, flag: '--author', projectId })
+    const who = resolveCliIdentity({ explicit: author, flag: '--author', projectId, fallbackProjectId: corpusProjectName(designDir) })
     if (!who.ok) {
       console.error(`trddgrep: refusing to create — ${who.error}`)
       process.exit(2)
@@ -1855,7 +1904,7 @@ switch (cmd) {
     // --assignee is not resolved (it names someone else), so it gets the same project check
     // here; createTrdd checks only its grammar. The check lives at the CLI rather than in
     // createTrdd because the API's author is always `<name>#<uuid>` or `user`, never main-agent.
-    const assigneeMismatch = assignee ? mainAgentProjectMismatch(assignee, projectId) : null
+    const assigneeMismatch = assignee ? mainAgentProjectMismatch(assignee, projectId, corpusProjectName(designDir)) : null
     if (assigneeMismatch) {
       console.error(`trddgrep: refusing to create — --assignee ${assigneeMismatch}`)
       process.exit(2)
@@ -1951,7 +2000,8 @@ switch (cmd) {
         process.exit(2)
       }
       const pid = readProjectId(designDir)
-      const mismatch = mainAgentProjectMismatch(value, 'id' in pid ? pid.id : null)
+      const { corpusProjectName } = await import('../lib/pillar/prrd-init.ts')
+      const mismatch = mainAgentProjectMismatch(value, 'id' in pid ? pid.id : null, corpusProjectName(designDir))
       if (mismatch) {
         console.error(`trddgrep: refusing to set ${field} — ${mismatch}`)
         process.exit(2)
@@ -2089,10 +2139,11 @@ switch (cmd) {
     // WHO DECIDES — the same identity order as `new`, resolved only for the
     // transitions that RECORD an approver. Never `process.env.USER`.
     const { resolveCliIdentity } = await import('../lib/trdd-identity.ts')
+    const { corpusProjectName } = await import('../lib/pillar/prrd-init.ts')
     const { readProjectId } = await import('../lib/trdd-create.ts')
     const identityOrDie = () => {
       const pid = readProjectId(designDir)
-      const r = resolveCliIdentity({ explicit: approver, flag: '--approver', projectId: 'id' in pid ? pid.id : null })
+      const r = resolveCliIdentity({ explicit: approver, flag: '--approver', projectId: 'id' in pid ? pid.id : null, fallbackProjectId: corpusProjectName(designDir) })
       if (!r.ok) {
         console.error(`trddgrep: refusing to move — ${r.error}`)
         process.exit(2)
@@ -2264,6 +2315,7 @@ switch (cmd) {
     }
     const { iso } = isoLocal()
     const { resolveCliIdentity } = await import('../lib/trdd-identity.ts')
+    const { corpusProjectName } = await import('../lib/pillar/prrd-init.ts')
     const { readProjectId } = await import('../lib/trdd-create.ts')
     const { ARCHIVABLE_STATES } = await import('../lib/trdd-archivable-states.ts')
 
@@ -2279,7 +2331,7 @@ switch (cmd) {
     }
 
     const pid = readProjectId(designDir)
-    const who = resolveCliIdentity({ explicit: approver, flag: '--approver', projectId: 'id' in pid ? pid.id : null })
+    const who = resolveCliIdentity({ explicit: approver, flag: '--approver', projectId: 'id' in pid ? pid.id : null, fallbackProjectId: corpusProjectName(designDir) })
     if (!who.ok) {
       console.error(`trddgrep: refusing to archive — ${who.error}`)
       process.exit(2)
@@ -2398,6 +2450,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  The ZONE is decided by AUTHORITY vs the floor, never by a flag: at or above it the')}
   ${C.d('  card is a self-approved MANDATE in tasks/, below it a proposal awaiting the approver.')}
   ${C.d('  --authority defaults to none — the only default that can never over-grant.')}
+  ${C.d('  With no PRRD project-id, `main-agent@X` must name the corpus folder name (normalized).')}
 
   ${C.c('trddgrep set <id> <field> <value>')}   one frontmatter field, no line numbers
   ${C.d('  --no-bump   a MECHANICAL repair — leaves `updated:` alone so the board order holds.')}
@@ -2425,6 +2478,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  proposal to `planned`. Without the flag such a move takes the identity main-agent@<project-id>,')}
   ${C.d('  and is REFUSED when the corpus declares no PRRD project-id. A project')}
   ${C.d('  main session passes `--approver main-agent@<project-id>`. Any other move needs no approver.')}
+  ${C.d('  With no PRRD project-id, `main-agent@X` must name the corpus folder name (normalized),')}
+  ${C.d('  and a move that records an approver defaults to it.')}
   ${C.d('  Doing one half without the other is how a card ends terminal in the OPEN zone, which')}
   ${C.d('  makes the open count a lie. The target zone comes from the same table the linter')}
   ${C.d('  reads, so the two cannot disagree. Archiving as complete/published/live requires a')}
@@ -2464,6 +2519,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('             HAZARD: other processes with the index open can corrupt the rebuilt index (a connection held on the')}
   ${C.d('             old index can unlink the rebuilt index -wal and -shm by path when it closes). Stop every other process that has this index open, then run the command again.')}
   ${C.d('  --all      the index files of this corpus, the USER corpus and every non-missing registry corpus, detect-only')}
+  ${C.d('  --prune    deletes registry entries whose corpus is gone (and any temp-root entry), and clears a mark whose corpus returned')}
 
   ${C.d('Exit: 0 clean · 1 findings · 2 THE CHECK COULD NOT RUN. 2 outranks 1 — grep\'s own')}
   ${C.d('precedence. So never write `trddgrep validate || …`: that collapses "found')}

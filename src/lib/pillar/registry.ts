@@ -103,3 +103,40 @@ export function registrySummary(corpora: Record<string, RegistryEntry>): { total
   const all = Object.values(corpora)
   return { total: all.length, missing: all.filter((e) => e.missing).length }
 }
+
+/**
+ * Drop the registry entries that can never be a host corpus again, and clear a stale mark (#40, TRDD-CY4QWRLD).
+ *
+ * WHY: the registry keeps every corpus it has ever opened, and observeCorpus only MARKS a vanished one `missing`
+ * (one warning at the transition) and clears the mark if it returns - nothing ever deletes an entry, so a temp
+ * corpus made by a test run with a fake HOME stays listed forever (15 stale '3p-sqlite-pkg-*' entries on this
+ * host). This is the one deletion path, and it is opt-in behind `index-verify --prune` so no verb drops an entry
+ * behind the operator's back.
+ *
+ * Deletes an entry when its `missing` mark is set AND its path is still absent, or when it lives under a temp root
+ * (a fixture or scratch copy is never a host corpus, marked or not - the same rule observeCorpus appends by).
+ * Clears the `missing` mark of an entry whose path exists again rather than deleting a corpus that came back.
+ * Returns the pruned keys, sorted, so the caller can report a count.
+ */
+export async function pruneMissingFromRegistry(home: string = os.homedir()): Promise<string[]> {
+  const cur = await readRegistry(home)
+  if (!cur.ok) throw new Error(`${registryPath(home)} does not parse (${cur.error}); not touching it`)
+  const pruned: string[] = []
+  const doomed = (k: string, e: RegistryEntry) => underTempRoot(k) || (Boolean(e.missing) && !fs.existsSync(k))
+  const clearable = (k: string, e: RegistryEntry) => Boolean(e.missing) && fs.existsSync(k)
+  // Nothing to drop and nothing to clear: return BEFORE updateJson, so a prune on a clean or absent registry
+  // writes nothing at all (updateJson would otherwise create the file, lock and backup included, for no change).
+  if (Object.entries(cur.corpora).every(([k, e]) => !doomed(k, e) && !clearable(k, e))) return []
+  await updateJson(registryPath(home), (data) => {
+    pruned.length = 0
+    const corpora = (data.corpora ??= {}) as Record<string, RegistryEntry>
+    data.version = 1
+    for (const [k, e] of Object.entries(corpora)) {
+      if (doomed(k, e)) {
+        delete corpora[k]
+        pruned.push(k)
+      } else if (clearable(k, e)) delete e.missing
+    }
+  }, { createIfMissing: true })
+  return pruned.sort()
+}
