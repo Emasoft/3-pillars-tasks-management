@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -25,8 +26,9 @@ _SPEC.loader.exec_module(pub)
 
 
 def git(repo: Path, *args: str) -> str:
+    # nosec B607: the resolved absolute path of git, never a partial one.
     result = subprocess.run(
-        ["git", *args], cwd=str(repo), capture_output=True, text=True, check=True, timeout=60,
+        [shutil.which("git") or "git", *args], cwd=str(repo), capture_output=True, text=True, check=True, timeout=60,
     )
     return result.stdout.strip()
 
