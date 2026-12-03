@@ -633,14 +633,33 @@ export function appendToSection(content: string, marker: string, logLine: string
     if (!create) {
       throw new SectionNotFoundError(marker, existingSectionHeadings(content))
     }
-    const sep = content.endsWith('\n') ? '' : '\n'
     // WHY (#39): the STATE alias addresses the canonical STATE block (see findHeadingLine), so
     // CREATING it must mint that block's real heading. A bare `## STATE` is a DIFFERENT heading
     // the alias also matches, so the card would end up with a second, non-canonical STATE section.
     // Every other marker is still created verbatim (an ordinary `## Notes` stays `## Notes`).
-    const canonicalMarker = isStateAlias(marker)
+    const state = isStateAlias(marker)
+    const canonicalMarker = state
       ? `## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — ${isoLocal().iso.slice(0, 10)}`
       : marker.startsWith('## ') ? marker : `## ${marker}`
+    // WHY (#27, #33): the TRDD rules put the STATE block right after the title (step 10), and
+    // the `## Approval log` is an append-only trailer that must stay last. Appending every new
+    // section at EOF put STATE below the log and below unrelated sections, which a harness
+    // review then flagged as a rule violation. So: STATE goes after the lead (the H1 title and
+    // any paragraph before the first `## ` heading), and any other marker goes at EOF unless
+    // the Approval log is the last section, in which case it goes just before it.
+    const firstSection = lines.findIndex((l, i) => i > 0 && l.startsWith('## '))
+    if (state) {
+      const leadEnd = firstSection === -1 ? lines.length : firstSection
+      let at = leadEnd
+      while (at > 1 && lines[at - 1].trim() === '') at--
+      lines.splice(at, 0, '', canonicalMarker, '', logLine)
+      return lines.join('\n')
+    }
+    const sep = content.endsWith('\n') ? '' : '\n'
+    const lastSection = lines.reduce((acc, l, i) => (l.startsWith('## ') ? i : acc), -1)
+    if (lastSection !== -1 && /^##\s+approval log\s*$/i.test(lines[lastSection].trim())) {
+      return `${lines.slice(0, lastSection).join('\n')}\n${canonicalMarker}\n\n${logLine}\n${lines.slice(lastSection).join('\n')}`
+    }
     return `${content}${sep}\n${canonicalMarker}\n\n${logLine}\n`
   }
 

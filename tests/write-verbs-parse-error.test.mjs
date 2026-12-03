@@ -391,7 +391,7 @@ test('every library write function refuses an unparsed card with status 409 and 
   }
 })
 // #39: creating the STATE alias must mint the CANONICAL heading (the one findHeadingLine matches), never a bare `## STATE`.
-test('append STATE --create mints the canonical STATE heading; an ordinary marker still creates its own heading', async () => {
+test('append STATE --create mints the canonical heading right after the title; other markers stay at EOF, before a trailing Approval log', async () => {
   const { buildSync } = await import('esbuild')
   const out = path.join(T, 'trdd-store.mjs')
   buildSync({
@@ -402,20 +402,33 @@ test('append STATE --create mints the canonical STATE heading; an ordinary marke
   const store = await import(pathToFileURL(out).href)
   const designDir = path.join(REPO, 'design')
   const iso = '2026-11-04T13:00:00+0100'
+  const lines = () => read().split('\n')
+  // #39/#33/#27: the STATE alias must mint the CANONICAL heading, right after the H1 title.
   put(CARD_REL, card())
   const created = await store.appendTrddSection(designDir, 'REPRO001', 'STATE', 'a state line', { iso, create: true })
   assert.equal(created.ok, true, created.error)
-  const headings = read().split('\n').filter((l) => l.startsWith('## '))
-  const stateLine = headings.find((l) => /STATE/.test(l))
-  assert.ok(stateLine, 'no STATE heading was created')
-  assert.match(stateLine, new RegExp(store.STATE_HEADING_SOURCE, 'i'))
-  assert.ok(stateLine.includes('⏵'), stateLine)
-  assert.ok(!headings.includes('## STATE'), 'a bare ## STATE was minted')
-  // Control: every other marker keeps the old behaviour byte-identical.
+  const ls = lines()
+  const titleAt = ls.indexOf('# repro card')
+  const stateAt = ls.findIndex((l) => /^## .*STATE/.test(l))
+  assert.ok(titleAt > 0 && stateAt > titleAt, `STATE must follow the title (title ${titleAt}, STATE ${stateAt})`)
+  assert.equal(ls.slice(titleAt + 1, stateAt).filter((l) => l.trim() !== '').length, 0, 'STATE must be the first section')
+  assert.match(ls[stateAt], new RegExp(store.STATE_HEADING_SOURCE, 'i'))
+  assert.ok(ls[stateAt].includes('⏵'), ls[stateAt])
+  assert.ok(!ls.includes('## STATE'), 'a bare ## STATE was minted')
+  assert.ok(ls.indexOf('## Notes') > stateAt, 'the existing sections keep their order below STATE')
+  // Control 1: every other marker keeps the old behaviour byte-identical (EOF, card has no Approval log).
   put(CARD_REL, card())
   const plain = await store.appendTrddSection(designDir, 'REPRO001', 'Fresh', 'a line', { iso, create: true })
   assert.equal(plain.ok, true, plain.error)
-  assert.ok(read().split('\n').includes('## Fresh'), 'an ordinary marker must still create `## <marker>`')
+  assert.ok(lines().includes('## Fresh'), 'an ordinary marker must still create `## <marker>`')
+  assert.ok(lines().indexOf('## Fresh') > lines().lastIndexOf('line one'), 'an ordinary marker is created at EOF')
+  // Control 2: a card whose LAST section is the Approval log gets the new section just before it.
+  put(CARD_REL, card().replace('## Notes', '## Notes').replace(/\n## Done when\n- \[ \] one\n$/, '\n## Approval log\n\n- one entry\n'))
+  const before = await store.appendTrddSection(designDir, 'REPRO001', 'Fresh', 'a line', { iso, create: true })
+  assert.equal(before.ok, true, before.error)
+  const l2 = lines()
+  assert.ok(l2.indexOf('## Fresh') > 0 && l2.indexOf('## Fresh') < l2.indexOf('## Approval log'), 'the new section goes before the trailing Approval log')
+  assert.ok(l2.lastIndexOf('- one entry') > l2.indexOf('## Fresh'), 'the Approval log stays last, with its entries')
 })
 const childEnv = () => ({ ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') })
 const UPDATED_1 = 'updated: 2026-11-04T12:00:00+0100'
