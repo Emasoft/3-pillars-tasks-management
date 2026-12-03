@@ -5925,7 +5925,6 @@ __export(trdd_store_exports, {
   archiveTrdd: () => archiveTrdd,
   assertDesignDir: () => assertDesignDir,
   checkTrddBox: () => checkTrddBox,
-  defaultDesignDir: () => defaultDesignDir,
   editTrdd: () => editTrdd,
   existingSectionHeadings: () => existingSectionHeadings,
   findTrdd: () => findTrdd,
@@ -5936,7 +5935,6 @@ __export(trdd_store_exports, {
   migrateLegacyApprovalTier: () => migrateLegacyApprovalTier,
   parseTrddFile: () => parseTrddFile,
   promoteTrdd: () => promoteTrdd,
-  readTrdd: () => readTrdd,
   reasonTail: () => reasonTail,
   refuseTrdd: () => refuseTrdd,
   removeFrontmatterField: () => removeFrontmatterField,
@@ -5962,9 +5960,6 @@ function isoLocal(d = /* @__PURE__ */ new Date()) {
     iso: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${off}`,
     stamp: `${date}_${time}${off}`
   };
-}
-function defaultDesignDir() {
-  return corpusRootFor(defaultDesignDirFor(), TRDD_KIND);
 }
 function assertDesignDir(designDir2) {
   assertCorpusRoot(designDir2, TRDD_KIND);
@@ -6044,9 +6039,6 @@ function findTrddAcrossRoots(designDir2, id) {
 function findTrddInSibling(designDir2, id) {
   const sibling = projectDesignDirForLocal(designDir2);
   return sibling ? findTrdd(sibling, id) : null;
-}
-function readTrdd(designDir2, id) {
-  return findTrdd(designDir2, id);
 }
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -6816,8 +6808,6 @@ var init_trdd_store = __esm({
     init_trdd_archive_worktree();
     init_self_name();
     init_trdd_vocabulary();
-    init_kinds();
-    init_kinds();
     idFromFilename = trddIdFromFilename;
     NoFrontmatterError = class extends Error {
       constructor(reason) {
@@ -7342,7 +7332,6 @@ __export(trdd_doctor_exports, {
   lintCorpus: () => lintCorpus,
   loadCorpus: () => loadCorpus,
   parseIsoMs: () => parseIsoMs,
-  readyQueue: () => readyQueue,
   readyQueueFrom: () => readyQueueFrom,
   referenceNeighbourhood: () => referenceNeighbourhood,
   removeBodyStateClaimLine: () => removeBodyStateClaimLine
@@ -8256,25 +8245,6 @@ function readyQueueFrom(inputs, outside2) {
     (a, b) => b.unblocks - a.unblocks || // Numeric, unprioritised last — the ONE comparator `board` uses too (TRDD-60F1KFYY);
     // a text compare ranked P10 before P2.
     comparePriority(a.priority, b.priority)
-  );
-}
-function readyQueue(designDir2) {
-  const { cards: cards2 } = loadCorpus(designDir2);
-  const sibling = /* @__PURE__ */ new Map();
-  const outside2 = (id) => {
-    if (!sibling.has(id)) sibling.set(id, findTrddInSibling(designDir2, id));
-    return sibling.get(id) ?? null;
-  };
-  return readyQueueFrom(
-    cards2.map((c) => ({
-      id: c.id,
-      column: c.column,
-      title: c.title,
-      priority: c.fm["priority"],
-      orderEdges: orderEdges(c),
-      zone: c.zone
-    })),
-    outside2
   );
 }
 function gitFirstCommitDate(filePath) {
@@ -12021,7 +11991,6 @@ __export(index_verify_exports, {
   listIndexFiles: () => listIndexFiles,
   runIndexVerifySweep: () => runIndexVerifySweep,
   runIndexVerifyTick: () => runIndexVerifyTick,
-  startPillarIndexVerifyWatchdog: () => startPillarIndexVerifyWatchdog,
   verifyIndexFile: () => verifyIndexFile
 });
 import fs18 from "fs";
@@ -12156,24 +12125,6 @@ function runIndexVerifyTick(opts) {
     log(`[PillarIndexVerify] sweep failed (non-fatal): ${err?.message || err}`);
     return null;
   }
-}
-function startPillarIndexVerifyWatchdog(opts) {
-  const intervalMs = opts.intervalMs ?? DEFAULT_INTERVAL_MS;
-  if (!intervalMs || intervalMs <= 0) return null;
-  const delayMs = opts.initialDelayMs ?? DEFAULT_INITIAL_DELAY_MS;
-  let interval = null;
-  const first = setTimeout(() => {
-    runIndexVerifyTick(opts);
-    interval = setInterval(() => {
-      runIndexVerifyTick(opts);
-    }, intervalMs);
-    interval.unref?.();
-  }, delayMs);
-  first.unref?.();
-  return () => {
-    clearTimeout(first);
-    if (interval) clearInterval(interval);
-  };
 }
 var VERIFY_BUSY_TIMEOUT_MS, SWEEP_LEDGER_REASON, DEFAULT_INTERVAL_MS, DEFAULT_INITIAL_DELAY_MS;
 var init_index_verify = __esm({

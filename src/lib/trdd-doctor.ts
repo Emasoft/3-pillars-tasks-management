@@ -2019,28 +2019,6 @@ export function readyQueueFrom(
 }
 
 /** The READY QUEUE over this file's own corpus walk. Public API, frozen. */
-export function readyQueue(designDir: string): ReadyCard[] {
-  const { cards } = loadCorpus(designDir)
-  // The same PROJECT-sibling resolver trddgrep's `next` passes (TRDD-HQJDM7TH), memoized so a
-  // ref named by many cards costs one disk lookup; null on a PROJECT, USER or slug-dir root.
-  const sibling = new Map<string, ParsedTrdd | null>()
-  const outside = (id: string) => {
-    if (!sibling.has(id)) sibling.set(id, findTrddInSibling(designDir, id))
-    return sibling.get(id) ?? null
-  }
-  return readyQueueFrom(
-    cards.map((c) => ({
-      id: c.id,
-      column: c.column,
-      title: c.title,
-      priority: c.fm['priority'],
-      orderEdges: orderEdges(c),
-      zone: c.zone,
-    })),
-    outside,
-  )
-}
-
 /* ------------------------------------------------------------------ *
  * Auto-repair — ONLY what is derivable from evidence already on disk. *
  * ------------------------------------------------------------------ */

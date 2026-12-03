@@ -3858,8 +3858,6 @@ var init_trdd_store = __esm({
     init_trdd_archive_worktree();
     init_self_name();
     init_trdd_vocabulary();
-    init_kinds();
-    init_kinds();
     idFromFilename = trddIdFromFilename;
     STATE_HEADING_SOURCE = String.raw`^##[ \t]*⏵?[ \t]*STATE(?![\w-])(?![ \t]+\w)`;
   }

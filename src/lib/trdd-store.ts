@@ -122,16 +122,6 @@ export type TrddResult =
   | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string }; tracked?: boolean; cleanupWarning?: string }
   | { ok: false; error: string; status: number }
 
-// The default corpus is the SERVER's own repo (process.cwd() is the project root
-// when the custom Next.js server runs). Routes may point at another agent's
-// `<workdir>/design` instead.
-export function defaultDesignDir(): string {
-  return corpusRootFor(defaultDesignDirFor(), TRDD_KIND)
-}
-
-import { defaultDesignDirFor } from "./pillar/kinds"
-
-import { corpusRootFor } from "./pillar/kinds"
 
 /**
  * Fail loudly when the corpus ROOT itself is absent or unreadable.
@@ -336,10 +326,6 @@ export function findTrddInSibling(designDir: string, id: string): ParsedTrdd | n
 }
 
 /** Read one TRDD by id (full frontmatter + body). */
-export function readTrdd(designDir: string, id: string): ParsedTrdd | null {
-  return findTrdd(designDir, id)
-}
-
 // ── line-based frontmatter writers (preserve the grep-first format) ──────────
 
 function escapeRe(s: string): string {

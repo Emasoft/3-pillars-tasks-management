@@ -420,23 +420,3 @@ export function runIndexVerifyTick(opts: VerifyWatchdogOptions): SweepResult | n
  * (interval <= 0). Both timers are `unref`'d so neither holds the process open —
  * a corruption check must never be the reason a server will not shut down.
  */
-export function startPillarIndexVerifyWatchdog(
-  opts: VerifyWatchdogOptions,
-): (() => void) | null {
-  const intervalMs = opts.intervalMs ?? DEFAULT_INTERVAL_MS
-  if (!intervalMs || intervalMs <= 0) return null // 0 disables
-  const delayMs = opts.initialDelayMs ?? DEFAULT_INITIAL_DELAY_MS
-  let interval: NodeJS.Timeout | null = null
-  const first = setTimeout(() => {
-    runIndexVerifyTick(opts)
-    interval = setInterval(() => {
-      runIndexVerifyTick(opts)
-    }, intervalMs)
-    interval.unref?.()
-  }, delayMs)
-  first.unref?.()
-  return () => {
-    clearTimeout(first)
-    if (interval) clearInterval(interval)
-  }
-}
