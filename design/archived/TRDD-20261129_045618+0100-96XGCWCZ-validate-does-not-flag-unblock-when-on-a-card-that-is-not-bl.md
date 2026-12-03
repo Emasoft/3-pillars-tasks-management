@@ -1,10 +1,10 @@
 ---
 trdd-id: 96XGCWCZ
 title: validate does not flag unblock-when on a card that is not blocked
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-29T04:56:18+0100
-updated: 2026-11-29T08:15:18+0100
+updated: 2026-12-03T07:34:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,3 +27,12 @@ Found on 2026-11-29: TRDD-TC6JUP7D carried unblock-when: [decision: ...] while i
 
 - 2026-11-29T04:56:18+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 2026-11-29 — note by main-agent@3-pillars-tasks-management: filed as GitHub issue #28 (https://github.com/Emasoft/3-pillars-tasks-management/issues/28).
+- 2026-12-03T07:34:25+0100 — COMPLETE by main-agent@3-pillars-tasks-management. archived as complete (from column backburner).
+
+## Verification
+
+2026-12-03: UNBLOCK-WHEN-INACTIVE is implemented in src/lib/trdd-doctor.ts and verified on the shipped bundle: a todo card with `unblock-when: [decision: ...]` gets WARN UNBLOCK-WHEN-INACTIVE from `trddgrep validate`. The second half of the issue (a column that both says "waits on a decision" and lets `decision:` predicates work) is a design question tracked by #13 / TRDD-7V9JS39O, still open.
+
+## Acceptance
+
+- [x] `trddgrep validate` warns on a non-empty `unblock-when:` outside `column: blocked` (verified on the shipped bundle, 2026-12-03).
