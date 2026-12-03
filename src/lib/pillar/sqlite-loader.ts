@@ -68,11 +68,6 @@ type SqliteCtor = typeof Database
 let cachedModule: SqliteCtor | null = null
 let override: (() => SqliteCtor) | null | undefined
 
-/** Test seam: make `loadSqlite` use `fn` (e.g. one that throws); `null` restores the real loader. */
-export function _setSqliteLoaderForTesting(fn: (() => SqliteCtor) | null): void {
-  override = fn
-}
-
 export function loadSqlite(): SqliteCtor {
   if (override) {
     try {

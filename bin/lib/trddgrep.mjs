@@ -5593,7 +5593,6 @@ __export(trdd_graph_exports, {
   flockChildLookup: () => flockChildLookup,
   loadTrddGraph: () => loadTrddGraph,
   localRefList: () => localRefList,
-  migrationBacklog: () => migrationBacklog,
   missingFlockChildren: () => missingFlockChildren,
   normalizePriority: () => normalizePriority,
   normalizeTrddRef: () => normalizeTrddRef,
@@ -5875,22 +5874,6 @@ function findOrderCycles(nodes) {
   }
   return out;
 }
-function migrationBacklog(nodes) {
-  const byId2 = new Map(nodes.map((n) => [n.id, n]));
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const n of nodes) {
-    for (const kind of ["npt", "eht"]) {
-      for (const c of n[kind]) {
-        const child = byId2.get(c);
-        if (!child || child.hasDerivedField || seen.has(c)) continue;
-        seen.add(c);
-        out.push({ id: c, claimedBy: `${n.id}.${kind}` });
-      }
-    }
-  }
-  return out;
-}
 var VIOLATION_KINDS, UUID_REMAINDER_RE, V1_DERIVED_SLUG_RE, EXTERNAL_ISSUE_RE, CROSS_PROJECT_RE, BLOCKER_FIELDS;
 var init_trdd_graph = __esm({
   "src/lib/trdd-graph.ts"() {
@@ -5957,7 +5940,6 @@ __export(trdd_store_exports, {
   reasonTail: () => reasonTail,
   refuseTrdd: () => refuseTrdd,
   removeFrontmatterField: () => removeFrontmatterField,
-  searchTrdds: () => searchTrdds,
   setFrontmatterField: () => setFrontmatterField,
   setTrddField: () => setTrddField,
   trddLockKey: () => trddLockKey,
@@ -5986,11 +5968,6 @@ function defaultDesignDir() {
 }
 function assertDesignDir(designDir2) {
   assertCorpusRoot(designDir2, TRDD_KIND);
-}
-function toIsoOrNull(v) {
-  if (v instanceof Date) return v.toISOString();
-  if (typeof v === "string") return v;
-  return null;
 }
 function listTrddFiles(designDir2, zone) {
   return listDocuments(designDir2, TRDD_KIND, zone);
@@ -6070,38 +6047,6 @@ function findTrddInSibling(designDir2, id) {
 }
 function readTrdd(designDir2, id) {
   return findTrdd(designDir2, id);
-}
-function searchTrdds(designDir2, opts = {}) {
-  const zones = opts.zone ? [opts.zone] : TRDD_ZONES;
-  const wantId = opts.id ? opts.id.toUpperCase() : null;
-  const kw = opts.keyword ? opts.keyword.toLowerCase() : null;
-  const out = [];
-  for (const zone of zones) {
-    for (const doc of walkDocuments(designDir2, TRDD_KIND, [zone])) {
-      const id = idFromFilename(path7.basename(doc.filePath));
-      if (!id) continue;
-      if (wantId && id !== wantId) continue;
-      const fm = doc.frontmatter;
-      const column = typeof fm.column === "string" ? fm.column : "";
-      if (opts.column && column !== opts.column) continue;
-      const title = typeof fm.title === "string" ? fm.title : "";
-      if (kw) {
-        const hay = `${title}
-${doc.body}`.toLowerCase();
-        if (!hay.includes(kw)) continue;
-      }
-      out.push({
-        id,
-        zone,
-        column,
-        title,
-        filePath: doc.filePath,
-        updated: toIsoOrNull(fm.updated),
-        priority: fm.priority
-      });
-    }
-  }
-  return out;
 }
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -11302,7 +11247,6 @@ var init_cli = __esm({
 var sqlite_loader_exports = {};
 __export(sqlite_loader_exports, {
   SqliteUnavailableError: () => SqliteUnavailableError,
-  _setSqliteLoaderForTesting: () => _setSqliteLoaderForTesting,
   loadSqlite: () => loadSqlite,
   summarizeLoadFailure: () => summarizeLoadFailure
 });
@@ -11320,9 +11264,6 @@ function summarizeLoadFailure(raw) {
   });
   const redacted = kept.join(" ").replace(/(^|[\s'"(=:])(\/[^\s'"]+)/g, (_m, pre, p) => `${pre}\u2026/${p.slice(p.lastIndexOf("/") + 1)}`).replace(/[A-Za-z]:\\[^\s'"]+/g, (p) => `\u2026\\${p.slice(p.lastIndexOf("\\") + 1)}`);
   return redacted.length > MAX_REASON ? `${redacted.slice(0, MAX_REASON)}\u2026` : redacted;
-}
-function _setSqliteLoaderForTesting(fn) {
-  override = fn;
 }
 function loadSqlite() {
   if (override) {
@@ -11400,8 +11341,7 @@ __export(index_db_exports, {
   readHealLedger: () => readHealLedger,
   recordHeal: () => recordHeal,
   validate: () => validate,
-  validateAt: () => validateAt,
-  validateStructural: () => validateStructural
+  validateAt: () => validateAt
 });
 import fs17 from "fs";
 import path21 from "path";
@@ -11542,9 +11482,6 @@ function validateAt(db, expectVersion, depth = "full") {
 }
 function validate(db) {
   return validateAt(db, SCHEMA_VERSION, "full");
-}
-function validateStructural(db) {
-  return validateAt(db, SCHEMA_VERSION, "structural");
 }
 function recordHeal(ledgerFile, ev, max = HEAL_LEDGER_MAX) {
   let events = [];
@@ -12001,7 +11938,6 @@ var init_index_build = __esm({
 var index_open_exports = {};
 __export(index_open_exports, {
   cardsFromIndex: () => cardsFromIndex,
-  danglingTrddRefs: () => danglingTrddRefs,
   loadTrddGraphViaIndex: () => loadTrddGraphViaIndex,
   runThenClose: () => runThenClose
 });
@@ -12063,13 +11999,6 @@ function loadTrddGraphViaIndex(file, designDir2) {
   return runThenClose(db, () => {
     syncIndex(db, designDir2, TRDD_KIND);
     return cardsFromIndex(db, TRDD_KIND.name);
-  });
-}
-function danglingTrddRefs(file, designDir2) {
-  const db = openIndex(file);
-  return runThenClose(db, () => {
-    syncIndex(db, designDir2, TRDD_KIND);
-    return danglingRefs(db, TRDD_KIND.name);
   });
 }
 var ZONE_RANK_SQL;

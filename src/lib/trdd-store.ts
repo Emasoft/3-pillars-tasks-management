@@ -154,15 +154,6 @@ export function assertDesignDir(designDir: string): void {
 // so the rest of this module reads unchanged.
 const idFromFilename = trddIdFromFilename
 
-// gray-matter (js-yaml) auto-parses an ISO-8601 frontmatter value into a JS Date.
-// Normalize such a value back to an ISO string for the summary; leave a plain
-// string as-is; anything else → null.
-function toIsoOrNull(v: unknown): string | null {
-  if (v instanceof Date) return v.toISOString()
-  if (typeof v === 'string') return v
-  return null
-}
-
 /**
  * Every TRDD file in one zone, v1 and v2 filename shapes alike.
  *
@@ -347,45 +338,6 @@ export function findTrddInSibling(designDir: string, id: string): ParsedTrdd | n
 /** Read one TRDD by id (full frontmatter + body). */
 export function readTrdd(designDir: string, id: string): ParsedTrdd | null {
   return findTrdd(designDir, id)
-}
-
-/** Search the corpus by column, id, free-text keyword (title + body), and/or zone. */
-export function searchTrdds(designDir: string, opts: SearchOpts = {}): TrddSummary[] {
-  const zones = opts.zone ? [opts.zone] : TRDD_ZONES
-  const wantId = opts.id ? opts.id.toUpperCase() : null
-  const kw = opts.keyword ? opts.keyword.toLowerCase() : null
-  const out: TrddSummary[] = []
-
-  // Iterates rather than collecting: only the small SUMMARIES accumulate, never the
-  // bodies. The saving is modest at today's 298 cards — the corpus-sized win belongs
-  // to the linter (EHT BQC8NQSW) — but routing the search through the seam's primary
-  // read means `walkDocuments` is exercised by every one of this module's tests and
-  // by the live corpus, instead of being an API the next phase merely hopes works.
-  for (const zone of zones) {
-    for (const doc of walkDocuments(designDir, TRDD_KIND, [zone])) {
-      const id = idFromFilename(path.basename(doc.filePath))
-      if (!id) continue
-      if (wantId && id !== wantId) continue
-      const fm = doc.frontmatter
-      const column = typeof fm.column === 'string' ? fm.column : ''
-      if (opts.column && column !== opts.column) continue
-      const title = typeof fm.title === 'string' ? fm.title : ''
-      if (kw) {
-        const hay = `${title}\n${doc.body}`.toLowerCase()
-        if (!hay.includes(kw)) continue
-      }
-      out.push({
-        id,
-        zone,
-        column,
-        title,
-        filePath: doc.filePath,
-        updated: toIsoOrNull(fm.updated),
-        priority: fm.priority,
-      })
-    }
-  }
-  return out
 }
 
 // ── line-based frontmatter writers (preserve the grep-first format) ──────────

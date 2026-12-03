@@ -163,32 +163,3 @@ export function loadTrddGraphViaIndex(file: string, designDir: string): GraphCar
     return cardsFromIndex(db, TRDD_KIND.name)
   })
 }
-
-/**
- * Every TRDD reference that resolves to nothing (TRDD-216FTVC9).
- *
- * `dag.ts` checks edge DIRECTION and says so explicitly: *"NOT THIS LINT'S JOB: whether
- * a cited target EXISTS. That is `danglingRefs` in `index-build.ts`."* That delegation
- * was correct and unwired — `danglingRefs` had four test references and ZERO production
- * callers, so nothing checked existence and `pillars-lint`'s "the reference DAG holds"
- * was true about direction alone. This is the missing call site; the query itself is
- * unchanged.
- *
- * Deliberately a SIBLING of `loadTrddGraphViaIndex` rather than a widening of it: the
- * open/sync/close dance is identical and already proven, and the two callers want
- * different rows. Same THROWS contract for the same reason — a fault must not read as
- * "no dangling references", because a lint that cannot run and a lint that found
- * nothing must never look the same. The caller maps the throw to could-not-run.
- *
- * TRDD-ONLY, and that is a real limit rather than an oversight: a SPEC citing a
- * nonexistent TRDD would also be dangling, but `spec` carries no dependency fields
- * today (see `dag.ts` — SPECS→TRDD is structurally unexpressible), so there is no
- * second corpus to join yet.
- */
-export function danglingTrddRefs(file: string, designDir: string): DanglingRef[] {
-  const db = openIndex(file)
-  return runThenClose(db, () => {
-    syncIndex(db, designDir, TRDD_KIND)
-    return danglingRefs(db, TRDD_KIND.name)
-  })
-}

@@ -633,16 +633,6 @@ export function validateAt(
 export function validate(db: Database.Database): ValidateResult {
   return validateAt(db, SCHEMA_VERSION, 'full')
 }
-
-/**
- * The CHEAP pass — what a READ path may afford. Metadata-only, so it stays flat as
- * the corpus grows, and it still catches every STRUCTURAL fault: a DB from a newer
- * binary, a missing table or column, a lying migration, rows orphaned from `files`.
- */
-export function validateStructural(db: Database.Database): ValidateResult {
-  return validateAt(db, SCHEMA_VERSION, 'structural')
-}
-
 // ── heal ledger ──────────────────────────────────────────────────────────────
 
 export interface HealEvent {

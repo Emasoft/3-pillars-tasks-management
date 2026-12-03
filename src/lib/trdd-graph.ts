@@ -762,24 +762,3 @@ export interface BacklogEntry {
   claimedBy: string
 }
 
-/**
- * Claimed children that have not declared `derived:` yet. NOT a violation — the
- * field postdates most of the corpus, and the policy is migrate-on-touch. Surfaced
- * so the backlog is visible without failing anyone's build.
- */
-export function migrationBacklog(nodes: TrddNode[]): BacklogEntry[] {
-  const byId = new Map(nodes.map((n) => [n.id, n]))
-  const seen = new Set<string>()
-  const out: BacklogEntry[] = []
-  for (const n of nodes) {
-    for (const kind of ['npt', 'eht'] as const) {
-      for (const c of n[kind]) {
-        const child = byId.get(c)
-        if (!child || child.hasDerivedField || seen.has(c)) continue
-        seen.add(c)
-        out.push({ id: c, claimedBy: `${n.id}.${kind}` })
-      }
-    }
-  }
-  return out
-}
