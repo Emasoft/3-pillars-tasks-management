@@ -80,10 +80,10 @@ The board is greppable — no server required:
 
 ```bash
 # The whole board in one shot (column per TRDD)
-trddgrep --porcelain --limit 0
+{{3P_BIN_DIR}}/trddgrep --porcelain --limit 0
 # Needs attention
-trddgrep --porcelain --limit 0 --column blocked
-trddgrep --porcelain --limit 0 --column failed
+{{3P_BIN_DIR}}/trddgrep --porcelain --limit 0 --column blocked
+{{3P_BIN_DIR}}/trddgrep --porcelain --limit 0 --column failed
 ```
 
 Render it for the USER as a compact table (column → TRDDs with

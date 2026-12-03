@@ -661,8 +661,8 @@ installed.
 - **Frontmatter format** — every edit re-runs the greppability invariants
   check (one field per line, flow-style lists, bare kebab-case enums).
 
-For a mechanical repair, preview one card with `trddgrep fix <id> --dry-run` or
-`trddgrep fix --path <file> --dry-run`. Once you have reviewed the proposed changes,
+For a mechanical repair, preview one card with `{{3P_BIN_DIR}}/trddgrep fix <id> --dry-run` or
+`{{3P_BIN_DIR}}/trddgrep fix --path <file> --dry-run`. Once you have reviewed the proposed changes,
 repeat the command without `--dry-run` to apply them. The repair command takes
 one target and does not apply fixes across the corpus.
 
@@ -815,7 +815,7 @@ when `release-via: none` or absent — the internal-TRDD case. When
 3. `git mv` the file into `design/archived/` (create the folder if absent).
 4. Commit (`docs: archive TRDD-<short> → <state>`).
 
-Use `trddgrep archive <id> --no-stage`, or `trddgrep move <id> <column> --no-stage`
+Use `{{3P_BIN_DIR}}/trddgrep archive <id> --no-stage`, or `{{3P_BIN_DIR}}/trddgrep move <id> <column> --no-stage`
 when the move enters `design/archived/`, to leave the Git index unchanged.
 The normal approval and completion checks still apply. For a tracked card,
 review the old and new paths, then have the caller responsible for staging run

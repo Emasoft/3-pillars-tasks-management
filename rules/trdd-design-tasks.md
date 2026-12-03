@@ -82,7 +82,7 @@ or **USER-scoped** — see step 1 for the roots and their git status.
    from `status:`. For TRDDs, `status:` records the lifecycle folder: `proposed` in
    `design/proposals/`, `tasked` in `design/tasks/`, and `archived` in `design/archived/`.
    A refused proposal stays in `design/proposals/`, so `column: refused` and `status: proposed`
-   agree. `trddgrep move <id> refused` fills in the folder status if absent. This mapping does not
+   agree. `{{3P_BIN_DIR}}/trddgrep move <id> refused` fills in the folder status if absent. This mapping does not
    apply to a spec's `status: normative`. The 22-column vocabulary lives in `universal-kanban.md`;
    terminal branch follows `release-via: publish|deploy|none`; `blocked` applies whenever
    `blocked-by:` is non-empty (record `pre-block-column:`, restore when cleared).
