@@ -16,12 +16,16 @@ const from = `design/tasks/${name}`
 const to = `design/archived/${name}`
 const marker = "staged-control.txt"
 
-function fixture(t, { via = "none", mark = "x" } = {}) {
+function fixture(t, { via = "none", mark = "x", rootName } = {}) {
   // "archive-index-fixture" is the corpus folder name the identity check reads when the corpus has no PRRD,
   // so the mkdtemp suffix must not end in a digit: normalizeProjectId would keep it and refuse the approver.
-  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "archive-index-fixture-"))
+  // A named root nests under the unique mkdtemp parent: "true" normalizes to no project id, so the CLI
+  // has no approver to derive; the parent keeps the path unique and the cleanup a single rm.
+  const parent = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "archive-index-fixture-"))
+  const root = rootName ? path.join(parent, rootName) : parent
+  if (rootName) fs.mkdirSync(root)
   actor = `main-agent@${path.basename(root)}`
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }))
   const design = path.join(root, "design")
   for (const zone of ["tasks", "archived"]) fs.mkdirSync(path.join(design, zone), { recursive: true })
   const source = path.join(root, from)
@@ -58,6 +62,7 @@ function fixture(t, { via = "none", mark = "x" } = {}) {
     assert.ifError(r.error)
     return r
   }
+  const cliRaw = (...argv) => run(process.execPath, [bundle, "--no-index", "--design-dir", design, ...argv])
   const unchangedIndex = () => {
     assert.deepEqual(fs.readFileSync(index), indexBefore, "actual index bytes changed")
     assert.equal(git("ls-files", "--stage", "-z"), entriesBefore, "staged entries changed")
@@ -74,7 +79,7 @@ function fixture(t, { via = "none", mark = "x" } = {}) {
     assert.match(text, /^- \[x\] Preserve this body$/m)
     assert.match(text, /^## Approval log$/m)
   }
-  return { cli, git, unchangedIndex, unchangedCard, archived, root, source }
+  return { cli, cliRaw, git, unchangedIndex, unchangedCard, archived, root, source }
 }
 
 const routes = [
@@ -167,3 +172,52 @@ test("move no-stage refuses an in-place completion", t => {
   f.unchangedIndex()
   f.unchangedCard()
 })
+// TRDD-90E6EL3J: --no-stage must refuse, roll back, and leave the index alone on every failure path.
+for (const [verb, argv] of routes) {
+  test(`TRDD-90E6EL3J: ${verb} no-stage refuses an explicit invalid approver`, t => {
+    const f = fixture(t)
+    const r = f.cliRaw(...argv, "--no-stage", "--approver", "not-an-identity")
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.ok(r.stderr.length > 0)
+    assert.match(r.stderr, /approver|identity|PRRD/i)
+    f.unchangedIndex()
+    f.unchangedCard()
+  })
+test(`TRDD-90E6EL3J: ${verb} no-stage refuses when no approver is derivable`, t => {
+    const f = fixture(t, { rootName: "true" })
+    const r = f.cliRaw(...argv, "--no-stage")
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.ok(r.stderr.length > 0)
+    assert.match(r.stderr, /approver|identity|PRRD/i)
+    f.unchangedIndex()
+    f.unchangedCard()
+  })
+  test(`TRDD-90E6EL3J: ${verb} no-stage rolls back when the source cannot be removed`, t => {
+    const f = fixture(t)
+    const before = fs.readFileSync(f.source, "utf8")
+    try {
+      fs.chmodSync(path.join(f.root, "design", "tasks"), 0o555)
+      const r = f.cli(...argv, "--no-stage")
+      assert.equal(r.status, 2, r.stdout + r.stderr)
+      assert.match(r.stderr, /archive not completed; original retained/)
+      assert.equal(fs.readFileSync(f.source, "utf8"), before)
+      assert.deepEqual(fs.readdirSync(path.join(f.root, "design", "archived")), [])
+      f.unchangedIndex()
+    } finally {
+      fs.chmodSync(path.join(f.root, "design", "tasks"), 0o755)
+    }
+  })
+  test(`TRDD-90E6EL3J: ${verb} no-stage preserves a dangling destination link`, t => {
+    const f = fixture(t)
+    const destination = path.join(f.root, to)
+    fs.symlinkSync("nowhere", destination)
+    const before = fs.readFileSync(f.source)
+    const r = f.cli(...argv, "--no-stage")
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.match(r.stderr, /ambiguous TRDD id|more than one file carries id/)
+    assert.ok(fs.lstatSync(destination).isSymbolicLink())
+    assert.equal(fs.readlinkSync(destination), "nowhere")
+    assert.deepEqual(fs.readFileSync(f.source), before)
+    f.unchangedIndex()
+  })
+}
