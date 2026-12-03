@@ -14222,9 +14222,9 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("    line, TAB-separated, in this order (additive-only contract): path (absolute)")}
   ${C.d("    \xB7 id \xB7 column \xB7 zone \xB7 title (last \u2014 a rogue tab in it cannot shift fields).")}
   ${C.d("    No prose on stdout; a capped search says so on stderr. Exit codes: 0 match \xB7 1 none \xB7")}
-  ${C.d("    2 could-not-run \xB7 3 partial answer (a card was omitted, see below). Bare trddgrep --porcelain lists EVERY card,")}
+  ${C.d(`    2 could-not-run \xB7 3 partial answer (a card was omitted, see below). Bare ${run} --porcelain lists EVERY card,`)}
   ${C.d("    every zone, sorted by zone then path, uncapped unless --limit is given.")}
-  ${C.d("    next --porcelain adds unblocks before the title (6 fields) and is capped by --limit; see trddgrep next.")}
+  ${C.d(`    next --porcelain adds unblocks before the title (6 fields) and is capped by --limit; see ${run} next.`)}
   ${C.c(`${run} show <id> --json`)}  the whole card as ONE JSON object, frozen keys: id, path, column,
   ${C.d("    zone, title, frontmatter (untyped: scalars are strings, quotes decoded; sequences arrays; mappings")}
   ${C.d('    objects; comments dropped; a bare key: is null, ~ and null are the strings "~" and "null"),')}
@@ -14298,7 +14298,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  that comparand instead (the line must carry NO CONTENT) and DELETES the line, leaving")}
   ${C.d("  the document shorter rather than leaving an empty line behind. It takes no value,")}
   ${C.d("  follows THAT edit's --at-line, and needs --replace '' before --allow-empty-replace.")}
-  ${C.d("    trddgrep edit <id> --at-line N --expect-blank --replace '' --allow-empty-replace")}
+  ${C.d(`    ${run} edit <id> --at-line N --expect-blank --replace '' --allow-empty-replace`)}
   ${C.d("  `updated:` is BUMPED by default, in the same locked write (TRDD rule 7), like set/append/check-box.")}
   ${C.d("  --no-bump   a MECHANICAL repair \u2014 leaves `updated:` alone.")}
   ${C.d("  An edit that targets the `updated:` line itself writes YOUR value, with no extra bump.")}
