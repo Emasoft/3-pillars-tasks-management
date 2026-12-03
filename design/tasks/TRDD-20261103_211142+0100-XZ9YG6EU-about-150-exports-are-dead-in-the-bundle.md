@@ -4,7 +4,7 @@ title: about 150 exports are dead in the bundle
 column: todo
 status: tasked
 created: 2026-11-03T21:11:42+0100
-updated: 2026-11-20T01:46:32+0100
+updated: 2026-12-03T15:22:57+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -27,8 +27,8 @@ implementation-commits: [87d2f35]
 About 142 exports in the vendored ai-maestro libraries and about 12 in the pillar core (freshness isFresh, index-db validateStructural, index-open danglingTrddRefs, kinds PILLAR_KINDS, sqlite-loader _setSqliteLoaderForTesting, trdd-store defaultDesignDir and searchTrdds, trdd-graph migrationBacklog, trdd-verb-decision trddActorIdentity, three json-io test seams); argon2.ts adds 0 bytes to every bundle. Method was a name grep, which misses re-exports and dynamic access: a lead only.
 
 ## Done when
-- [ ] each removal verified with tldr references and a build plus test run
-- [ ] removed in its own commit before any refactor of the file (CLAUDE.md)
+- [x] each removal verified with tldr references and a build plus test run
+- [x] removed in its own commit before any refactor of the file (CLAUDE.md)
 - [x] B8 decided first for the vendored libraries
 - [x] json-io.ts saveJsonSafe and restoreRawSnapshot have no caller in src; remove them, or route saveJsonSafe through fsyncWrite and a lock (json-io.ts:588-633, :625-626 at 7c89f1f; re-scan J1, J2).
 
@@ -48,3 +48,4 @@ About 142 exports in the vendored ai-maestro libraries and about 12 in the pilla
 
 2026-11-19 main agent: box 3 ticked. B8 was answered by a80720f (TRDD-FIZ2IRFV), which deleted the vendored ai-maestro stack under the USER order of 2026-11-18 quoted on TRDD-0NOVKVWW; TRDD-6B56F0OZ closed on it. Next for this card: the json-io removal of box 4 waits until the YTMZIMXM-B worker's json-io.ts change is merged (one writer per file).
 2026-11-20 main agent: box 4 ticked. 87d2f35 removed saveJsonSafe and restoreRawSnapshot (no caller in the repository: tldr references over src, grep over src tests scripts hooks bin, repo-wide git grep found only card prose) and the writeFile import only saveJsonSafe used. Typecheck 0, check:dist 0, ytmzimxm-b 8/8; the dist change is that import, 2 lines in each of three bundles. Boxes 1 and 2 stay open for the other dead exports of the lead list.
+2026-12-03 - main-agent@3-pillars-tasks-management: boxes 1 and 2 done in 011f1a6 (pure removal, no refactor). Removed, each checked with tldr references, a repo-wide textual grep and tldr dead: isFresh (freshness.ts; never in a bundle), migrationBacklog (trdd-graph.ts), searchTrdds and toIsoOrNull (trdd-store.ts), _setSqliteLoaderForTesting (sqlite-loader.ts), danglingTrddRefs (index-open.ts), validateStructural (index-db.ts); their orphaned doc comments went with them. Build 0, check:bundles up to date, typecheck 0 baseline errors, full suite 1090 tests / 1090 pass / 0 fail on the final tree. Only bin/lib/trddgrep.mjs changed (the other bundles rebuild byte-identical). The rest of the lead list (vendored libraries, json-io test seams, argon2) is not touched by this commit.
