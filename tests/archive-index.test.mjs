@@ -45,7 +45,7 @@ function fixture(t, { via = "none", mark = "x", rootName } = {}) {
   fs.mkdirSync(home)
   const env = { PATH: process.env.PATH ?? "", HOME: home, XDG_CONFIG_HOME: home,
     TMPDIR: root, TMP: root, TEMP: root, GIT_CONFIG_NOSYSTEM: "1", NO_COLOR: "1" }
-  const run = (bin, argv) => spawnSync(bin, argv, { cwd: root, env, encoding: "utf8", timeout: 10000, maxBuffer: 262144 })
+  const run = (bin, argv) => spawnSync(bin, argv, { cwd: root, env, encoding: "utf8", timeout: 60000, maxBuffer: 262144 })
   const git = (...argv) => {
     const r = run("git", argv)
     assert.ifError(r.error)

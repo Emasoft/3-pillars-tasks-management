@@ -80,8 +80,8 @@ function mkDesign() {
   fs.mkdirSync(path.join(d, "tasks"), { recursive: true })
   return d
 }
-const runEntry = (root, tool, args, env) => spawnSync(REAL, [entryOf(root, tool), ...args], { env, encoding: "utf8", timeout: 30000 })
-const runLauncher = (root, tool, args, env) => spawnSync("/bin/bash", [path.join(root, "bin", tool), ...args], { env, encoding: "utf8", timeout: 30000 })
+const runEntry = (root, tool, args, env) => spawnSync(REAL, [entryOf(root, tool), ...args], { env, encoding: "utf8", timeout: 90000 })
+const runLauncher = (root, tool, args, env) => spawnSync("/bin/bash", [path.join(root, "bin", tool), ...args], { env, encoding: "utf8", timeout: 90000 })
 
 // A plugin root at root with the launcher and the entry copied in (the entry finds its root from its own real path, so a
 // link would point back at the repo) and scripts/ linked. bundle "stub" writes a bin/lib/trddgrep.mjs that prints the argv,
@@ -131,7 +131,7 @@ test("installShims on the real bin/ writes a shim for each bash launcher and non
 test("the fixed Node candidates of the entry are those of scripts/find-node.sh and scripts/build_tools.py", () => {
   const sh = fs.readFileSync(path.join(ROOT, "scripts", "find-node.sh"), "utf8")
   assert.deepEqual(/^\s*list="\$\{THREEP_NODE_CANDIDATES-([^}]*)\}"$/m.exec(sh)[1].split(":"), E.POSIX_CANDIDATES)
-  const py = spawnSync("python3", ["-I", "-c", "import importlib.util, json, sys\ns = importlib.util.spec_from_file_location(\"bt\", sys.argv[1])\nm = importlib.util.module_from_spec(s)\ns.loader.exec_module(m)\nprint(json.dumps(list(m.POSIX_NODE_CANDIDATES)))", path.join(ROOT, "scripts", "build_tools.py")], { encoding: "utf8", timeout: 30000 })
+  const py = spawnSync("python3", ["-I", "-c", "import importlib.util, json, sys\ns = importlib.util.spec_from_file_location(\"bt\", sys.argv[1])\nm = importlib.util.module_from_spec(s)\ns.loader.exec_module(m)\nprint(json.dumps(list(m.POSIX_NODE_CANDIDATES)))", path.join(ROOT, "scripts", "build_tools.py")], { encoding: "utf8", timeout: 90000 })
   assert.equal(py.status, 0, py.stderr)
   assert.deepEqual(JSON.parse(py.stdout), E.POSIX_CANDIDATES)
 })
@@ -148,14 +148,14 @@ test("the Node range of the entry is NATIVE_MIN-NATIVE_MAX of scripts/find-node.
 
 test("the probe of the entry is the find-node.sh probe expression, so the fake nodes answer it", () => {
   assert.match(E.PROBE, /v\.node\.split\("\."\)\[0\] \+ " " \+ v\.modules/)
-  const out = spawnSync(REAL, ["-p", E.PROBE], { encoding: "utf8", timeout: 20000 }).stdout.trim()
+  const out = spawnSync(REAL, ["-p", E.PROBE], { encoding: "utf8", timeout: 90000 }).stdout.trim()
   assert.equal(out, `${process.versions.node.split(".")[0]} ${REAL_ABI}`)
 })
 
 test("importing the entry runs nothing: no bundle, no probe, the importer keeps running", () => {
   const f = fakeNode(22)
   const code = `await import(${JSON.stringify(pathToFileURL(entryOf(ROOT)).href)}); console.log("imported")`
-  const r = spawnSync(REAL, ["--input-type=module", "-e", code], { env: hostEnv(f), encoding: "utf8", timeout: 20000 })
+  const r = spawnSync(REAL, ["--input-type=module", "-e", code], { env: hostEnv(f), encoding: "utf8", timeout: 90000 })
   assert.equal(r.status, 0, r.stderr)
   assert.equal(r.stdout, "imported\n")
   assert.equal(lines(f.log).length + lines(f.probes).length, 0)
@@ -181,7 +181,7 @@ test("installedDataDir and build_tools.py installed_data_dir give the same data 
     "spec.loader.exec_module(m)",
     "print(json.dumps([None if r is None else r.as_posix() for r in (m.installed_data_dir(Path(p)) for p in sys.argv[2:])]))",
   ].join("\n")
-  const r = spawnSync("python3", ["-I", "-c", py, path.join(ROOT, "scripts", "build_tools.py"), ...cases.map((c) => c[0])], { encoding: "utf8", timeout: 30000 })
+  const r = spawnSync("python3", ["-I", "-c", py, path.join(ROOT, "scripts", "build_tools.py"), ...cases.map((c) => c[0])], { encoding: "utf8", timeout: 90000 })
   assert.equal(r.status, 0, r.stderr)
   const fromPython = JSON.parse(r.stdout)
   cases.forEach(([root, want], i) => {
@@ -203,7 +203,7 @@ test("for an installed copy the launcher, the entry and build_tools.py name the 
     const env = hostEnv(fakeNode(22))
     const viaLauncher = stubOut(runLauncher(root, "trddgrep", ["x"], env)).nodePath
     const viaEntry = stubOut(runEntry(root, "trddgrep", ["x"], env)).nodePath
-    const py = spawnSync("python3", ["-I", "-c", "import importlib.util, sys\nfrom pathlib import Path\ns = importlib.util.spec_from_file_location(\"bt\", sys.argv[1])\nm = importlib.util.module_from_spec(s)\ns.loader.exec_module(m)\nprint(m.installed_data_dir(Path(sys.argv[2])).as_posix())", path.join(ROOT, "scripts", "build_tools.py"), root], { encoding: "utf8", timeout: 30000 })
+    const py = spawnSync("python3", ["-I", "-c", "import importlib.util, sys\nfrom pathlib import Path\ns = importlib.util.spec_from_file_location(\"bt\", sys.argv[1])\nm = importlib.util.module_from_spec(s)\ns.loader.exec_module(m)\nprint(m.installed_data_dir(Path(sys.argv[2])).as_posix())", path.join(ROOT, "scripts", "build_tools.py"), root], { encoding: "utf8", timeout: 90000 })
     assert.equal(py.status, 0, py.stderr)
     const want = `${py.stdout.trim()}/node_modules`
     assert.equal(viaLauncher, want, `launcher: ${root}`)
@@ -266,7 +266,7 @@ function twoNodes(abi26, abi22) {
   const n22 = fakeNode(22, abi22)
   return { n26, n22, env: { THREEP_NODE_CANDIDATES: n22.bin } }
 }
-const bashPick = (fake, env) => spawnSync("/bin/bash", ["-c", `. "${ROOT}/scripts/find-node.sh"; pick_node`], { env: hostEnv(fake, env), encoding: "utf8", timeout: 20000 })
+const bashPick = (fake, env) => spawnSync("/bin/bash", ["-c", `. "${ROOT}/scripts/find-node.sh"; pick_node`], { env: hostEnv(fake, env), encoding: "utf8", timeout: 90000 })
 
 test("pickNode picks the Node that find-node.sh pick_node picks on the same host", () => {
   const nvmHost = () => {

@@ -32,4 +32,3 @@ From GitHub issue #7 (https://github.com/Emasoft/3-pillars-tasks-management/issu
 ## Verification
 
 2026-11-30 — GitHub #7 fixed locally in 9a12efb. Caller TRDD text edits now require the full line under lock before timestamp derivation. Prefix/interior and missing-updated regressions refuse without changing card bytes. The focused file passed 44/44 by the worker's test run; the main session reran the missing-updated regression (1/1) and checked the staged UBS exit (0). This is not shipment; GitHub issue #7 stays open.
-

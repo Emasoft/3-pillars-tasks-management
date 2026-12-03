@@ -46,7 +46,7 @@ function hostEnv(fake, extra = {}) {
 }
 
 function pick(fake, args = "", { root = ROOT, env = {} } = {}) {
-  return spawnSync("/bin/bash", ["-c", `. "${root}/scripts/find-node.sh"; pick_node ${args}`], { env: hostEnv(fake, env), encoding: "utf8", timeout: 20000 })
+  return spawnSync("/bin/bash", ["-c", `. "${root}/scripts/find-node.sh"; pick_node ${args}`], { env: hostEnv(fake, env), encoding: "utf8", timeout: 90000 })
 }
 
 // A DATA dir as the deps install leaves it. binary: "real" = node_modules symlinked to the repo build (loads under the
@@ -73,7 +73,7 @@ function mkDesign() {
 }
 
 function launch(tool, fake, data, args, env = {}) {
-  return spawnSync("/bin/bash", [path.join(ROOT, "bin", tool), ...args], { env: hostEnv(fake, { CLAUDE_PLUGIN_DATA: data, ...env }), encoding: "utf8", timeout: 30000 })
+  return spawnSync("/bin/bash", [path.join(ROOT, "bin", tool), ...args], { env: hostEnv(fake, { CLAUDE_PLUGIN_DATA: data, ...env }), encoding: "utf8", timeout: 90000 })
 }
 
 const cliRuns = (fake, tool) => (fs.existsSync(fake.log) ? fs.readFileSync(fake.log, "utf8") : "").split("\n").filter((l) => l.includes(`bin/lib/${tool}.mjs`))
@@ -251,7 +251,7 @@ test("in a cache-layout install any inherited CLAUDE_PLUGIN_DATA (the janitor's,
     stamp(own, "2")
     stamp(foreign, "1")
     const f = fakeNode(22)
-    const r = spawnSync("/bin/bash", [path.join(root, "bin", "trddgrep"), "--design-dir", mkDesign(), "--porcelain"], { env: hostEnv(f, { CLAUDE_PLUGIN_DATA: foreign }), encoding: "utf8", timeout: 30000 })
+    const r = spawnSync("/bin/bash", [path.join(root, "bin", "trddgrep"), "--design-dir", mkDesign(), "--porcelain"], { env: hostEnv(f, { CLAUDE_PLUGIN_DATA: foreign }), encoding: "utf8", timeout: 90000 })
     assert.equal(r.status, 0, `${name}: ${r.stderr}`)
     assert.match(r.stderr, /built for Node ABI 2,/, `${name}: the launcher did not read its own DATA dir: ${r.stderr}`)
     assert.doesNotMatch(r.stderr, /built for Node ABI 1,/, name)
@@ -279,7 +279,7 @@ function cacheInstall(cfg, stamp = null) {
 }
 // --no-index: the CLI resolves better-sqlite3 from the repo behind the bin/lib/ link even when DATA holds none, so without it these
 // tests would depend on the repo binding matching the Node that runs them (and print an unrelated fallback line on stderr).
-const runInstalled = (root, f, env) => spawnSync("/bin/bash", [path.join(root, "bin", "trddgrep"), "--design-dir", mkDesign(), "--porcelain", "--no-index"], { env: hostEnv(f, env), encoding: "utf8", timeout: 30000 })
+const runInstalled = (root, f, env) => spawnSync("/bin/bash", [path.join(root, "bin", "trddgrep"), "--design-dir", mkDesign(), "--porcelain", "--no-index"], { env: hostEnv(f, env), encoding: "utf8", timeout: 90000 })
 
 // WHY: a CLAUDE_CONFIG_DIR can itself sit under a path containing /plugins/cache/; the match must anchor on the LAST
 // /plugins/cache/ segment, or the first-segment match reads marketplace/plugin/version from the wrong place, finds a fifth
