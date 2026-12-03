@@ -1,10 +1,10 @@
 ---
 trdd-id: 4JWNJQEE
 title: Give PRRD rules a metadata block and support it in prrdgrep
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T01:05:25+0100
-updated: 2026-11-19T14:16:25+0100
+updated: 2026-12-03T11:57:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -69,6 +69,7 @@ USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "add an additional metad
 - 2026-11-18T01:05:29+0100 — column → blocked. waits for the USER's decisions 1 and 2 of TRDD-N1WOZXB3
 - 2026-11-18T01:14:13+0100 — column → design. the USER answered decisions 1 and 2 of TRDD-N1WOZXB3 on 2026-11-18 Cleared blocked-by (--clear-blocker override).
 - 2026-11-18T05:07:34+0100 — column → human_review. Reached from `dev` through `testing` and `ai_review`, one `trddgrep move` per hop, in one chained run; the moves gave no reason, so the tool wrote no line, and this line was added afterwards with `trddgrep append`. Why this column: three shipped defaults (D1, D2, D5) wait for the USER.
+- 2026-12-03T11:57:30+0100 — COMPLETE by main-agent@3-pillars-tasks-management. acceptance all ticked; D1 answered by TRDD-IU6HDHQY, D2 and D5 recorded defaults await USER but do not block the built behaviour.
 
 ## Design (2026-11-18)
 
