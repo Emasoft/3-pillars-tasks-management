@@ -35,6 +35,7 @@ import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './t
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
 import { archiveWorktreeOnly } from './trdd-archive-worktree'
+import { toolCommand } from './pillar/self-name'
 
 /**
  * The ONE local-offset stamp for the TRDD corpus: `%Y-%m-%dT%H:%M:%S±HHMM`.
@@ -247,7 +248,7 @@ export function unparsedCardRefusal(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | '
   // A language fence (`---js`) is refused by `edit` too, on purpose (TRDD-COME41V8: frontmatter never executes code),
   // so pointing at `edit` would be a dead end. The fix is one line, by hand.
   if (isFenceRefusal(trdd.parseError)) return `${head} — ${unparsedRepairHint(trdd)}`
-  const tail = corpusRootOf(trdd.filePath) === null ? 'repair it by hand (see below)' : 'only `trddgrep edit` (guarded line replace) can repair it'
+  const tail = corpusRootOf(trdd.filePath) === null ? 'repair it by hand (see below)' : `only \`${toolCommand('trddgrep')} edit\` (guarded line replace) can repair it`
   return `${head} — ${tail}\n${unparsedRepairHint(trdd)}`
 }
 
@@ -290,7 +291,7 @@ function corpusRootOf(filePath: string): string | null {
 function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseError'>): string {
   const parseError = trdd.parseError ?? ''
   if (isFenceRefusal(parseError)) {
-    return `\`trddgrep edit\` refuses a language fence as well; replace the first line of ${path.basename(trdd.filePath)} with a bare \`---\` by hand`
+    return `\`${toolCommand('trddgrep')} edit\` refuses a language fence as well; replace the first line of ${path.basename(trdd.filePath)} with a bare \`---\` by hand`
   }
   const root = corpusRootOf(trdd.filePath)
   // The YAML line number is the FILE line number: gray-matter hands js-yaml the text right after the opening `---`,
@@ -303,9 +304,9 @@ function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseErr
     // a zone subfolder exits 1). A card anywhere else cannot be repaired by any edit form, so its hint is a by-hand repair.
     // The CLI never produces such a card; library callers can.
     const what = stopped ? 'the broken line' : 'the frontmatter'
-    return `${stopped}to repair it by hand: ${path.basename(trdd.filePath)} is not directly in a proposals/, tasks/ or archived/ folder of a design corpus, so \`trddgrep edit\` cannot reach it; correct ${what} in that file`
+    return `${stopped}to repair it by hand: ${path.basename(trdd.filePath)} is not directly in a proposals/, tasks/ or archived/ folder of a design corpus, so \`${toolCommand('trddgrep')} edit\` cannot reach it; correct ${what} in that file`
   }
-  const edit = `trddgrep --design-dir ${shellQuote(root)} edit ${trdd.id}`
+  const edit = `${toolCommand('trddgrep')} --design-dir ${shellQuote(root)} edit ${trdd.id}`
   const placeholders = `${edit} --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'`
   return `${stopped}to repair it: ${placeholders}`
 }
@@ -491,7 +492,7 @@ export function updatedBumpEdits(iso: string): (ctx: { lines: readonly string[];
     if (bumped.length !== lines.length) {
       throw new Error(
         'cannot bump `updated:`: the card has no `updated:` field, and inserting one would shift the lines you read. ' +
-          'Pass --no-bump, or run `trddgrep set <id> updated <iso>` first.',
+          `Pass --no-bump, or run \`${toolCommand('trddgrep')} set <id> updated <iso>\` first.`,
       )
     }
     const at = bumped.findIndex((l, k) => l !== lines[k])
@@ -1623,9 +1624,9 @@ async function completionGateRefusal(designDir: string, trdd: ParsedTrdd, column
   if (boxes.total === 0) {
     // TRDD-KG9AJOQ2: an existing section with unusable boxes needs repair, not a second heading.
     if (hasAcceptanceHeading(body)) {
-      return `${trdd.id} has an Acceptance section but no parseable checkbox. Recover its actual promises, including unmet ones, with a guarded trddgrep edit, then retry the move`
+      return `${trdd.id} has an Acceptance section but no parseable checkbox. Recover its actual promises, including unmet ones, with a guarded ${toolCommand('trddgrep')} edit, then retry the move`
     }
-    return `${trdd.id} has NO acceptance checklist, so moving it to '${column}' would record a completion that proves nothing: nothing states what the card promised or whether it delivered. Add the actual promises with trddgrep append and --create, or use a guarded trddgrep edit if an example heading could match. Then retry the move`
+    return `${trdd.id} has NO acceptance checklist, so moving it to '${column}' would record a completion that proves nothing: nothing states what the card promised or whether it delivered. Add the actual promises with ${toolCommand('trddgrep')} append and --create, or use a guarded ${toolCommand('trddgrep')} edit if an example heading could match. Then retry the move`
   }
   if (boxes.open > 0) {
     return `${trdd.id} has ${boxes.open} of ${boxes.total} acceptance box(es) still unchecked — moving it to '${column}' would be a false completion. Either the work is not done, or an obsolete box must be struck through with its reason (never silently ticked)`
@@ -1675,7 +1676,7 @@ export function setTrddField(
       return {
         ok: false,
         status: 409,
-        error: 'refusing to set `column:` directly — a column change is half of a transition, and writing it without the zone `git mv` is how a card ends terminal in the OPEN zone. Use `trddgrep move <id> <column>`',
+        error: `refusing to set \`column:\` directly — a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand('trddgrep')} move <id> <column>\``,
       }
     }
     // A newline in the value would write ARBITRARY frontmatter — `parent: "X\nmandate:

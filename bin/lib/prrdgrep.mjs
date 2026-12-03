@@ -904,16 +904,16 @@ var init_edit = __esm({
   "src/lib/pillar/edit.ts"() {
     init_json_io();
     StaleDocumentError = class extends Error {
-      constructor(path12, line, expected, actual, comparand = "text") {
+      constructor(path13, line, expected, actual, comparand = "text") {
         super(
           `The content of the TRDD/PRRD/SPEC file changed since your command was enqueued. Please reread the file first.
-  file: ${path12}` + (comparand === "blank" ? `
+  file: ${path13}` + (comparand === "blank" ? `
   line ${line} expected to be BLANK` : comparand === "line" ? `
   line ${line} expected whole line: ${JSON.stringify(expected)}` : `
   line ${line} expected to contain: ${JSON.stringify(expected)}`) + `
   line ${line} actually reads:      ${actual === void 0 ? "<past end of file>" : JSON.stringify(actual)}`
         );
-        this.path = path12;
+        this.path = path13;
         this.line = line;
         this.expected = expected;
         this.actual = actual;
@@ -4890,7 +4890,7 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/gray-matter/index.js"(exports, module) {
     "use strict";
-    var fs9 = __require("fs");
+    var fs10 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
@@ -4974,7 +4974,7 @@ var require_gray_matter = __commonJS({
       return stringify(file, data, options);
     };
     matter2.read = function(filepath, options) {
-      const str = fs9.readFileSync(filepath, "utf8");
+      const str = fs10.readFileSync(filepath, "utf8");
       const file = matter2(str, options);
       file.path = filepath;
       return file;
@@ -5589,10 +5589,37 @@ var init_stdio = __esm({
   }
 });
 
+// src/lib/pillar/self-name.ts
+import fs6 from "fs";
+import path8 from "path";
+function shellWord(s) {
+  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
+}
+function toolCommand(name, argv1 = process.argv[1]) {
+  if (!argv1) return name;
+  const abs = path8.resolve(argv1);
+  const dir = path8.dirname(abs);
+  const here = path8.basename(abs);
+  const candidates = [];
+  if (here === `${name}.mjs`) candidates.push(abs);
+  candidates.push(path8.join(dir, `${name}.mjs`), path8.join(dir, name));
+  for (const cand of candidates) {
+    try {
+      if (fs6.statSync(cand).isFile()) return shellWord(path8.normalize(cand));
+    } catch {
+    }
+  }
+  return name;
+}
+var init_self_name = __esm({
+  "src/lib/pillar/self-name.ts"() {
+  }
+});
+
 // src/lib/pillar/spec-read.ts
 import { constants } from "node:fs";
 import { lstat, open as open3, readdir as readdir2, realpath } from "node:fs/promises";
-import path8 from "node:path";
+import path9 from "node:path";
 import { TextDecoder as TextDecoder2 } from "node:util";
 function sameEntry(a, b) {
   return a.dev === b.dev && a.ino === b.ino;
@@ -5604,19 +5631,19 @@ async function readSpecSourceLines(root, given) {
   if (!given.trim() || NON_PRINTING.test(given) || NON_PRINTING.test(root)) {
     throw new Error("--path requires a printable spec path");
   }
-  const selectedRoot = path8.resolve(root);
-  const requested = path8.resolve(given);
-  const parent = path8.dirname(requested);
-  const name = path8.basename(requested);
+  const selectedRoot = path9.resolve(root);
+  const requested = path9.resolve(given);
+  const parent = path9.dirname(requested);
+  const name = path9.basename(requested);
   try {
     const rootEntry = await lstat(selectedRoot, { bigint: true });
     if (!rootEntry.isDirectory()) throw new Error("spec corpus root must be a regular directory");
     const physicalRoot = await realpath(selectedRoot);
-    const zone = SPEC_KIND.zones.find((z) => parent === path8.join(selectedRoot, z) || parent === path8.join(physicalRoot, z));
+    const zone = SPEC_KIND.zones.find((z) => parent === path9.join(selectedRoot, z) || parent === path9.join(physicalRoot, z));
     if (zone === void 0 || !SPEC_KIND.isDocument(name)) {
       throw new Error("--path is not a spec document in the selected corpus");
     }
-    const folder = path8.join(physicalRoot, zone);
+    const folder = path9.join(physicalRoot, zone);
     const folderEntry = await lstat(folder, { bigint: true });
     if (!folderEntry.isDirectory() || await realpath(parent) !== folder) {
       throw new Error("spec zone must be a regular directory inside the corpus");
@@ -5624,7 +5651,7 @@ async function readSpecSourceLines(root, given) {
     if (!(await readdir2(folder)).includes(name)) {
       throw new Error("--path does not name an exact spec directory entry");
     }
-    const target = path8.join(folder, name);
+    const target = path9.join(folder, name);
     const before = await lstat(target, { bigint: true });
     if (!before.isFile() || before.nlink !== 1n) throw new Error("--path must name a regular, unlinked spec file");
     if (before.size > BigInt(MAX_SPEC_SOURCE_BYTES)) throw new Error("--path spec exceeds the 4 MiB read limit");
@@ -5820,11 +5847,11 @@ var init_trdd_validation_evidence = __esm({
 });
 
 // src/lib/trdd-validation-read.ts
-import fs6 from "node:fs";
-import path9 from "node:path";
+import fs7 from "node:fs";
+import path10 from "node:path";
 function entry(file) {
   try {
-    return fs6.lstatSync(file, { bigint: true });
+    return fs7.lstatSync(file, { bigint: true });
   } catch (error) {
     if (error.code === "ENOENT") return null;
     throw error;
@@ -5837,39 +5864,39 @@ function sameFile2(a, b) {
   return b !== null && sameEntry2(a, b) && a.size === b.size && a.nlink === b.nlink && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 }
 function readValidationFile(root, dir, name) {
-  if (!path9.isAbsolute(root) || path9.resolve(root) !== root || name !== path9.basename(name)) return unavailable;
+  if (!path10.isAbsolute(root) || path10.resolve(root) !== root || name !== path10.basename(name)) return unavailable;
   const prrd = dir === PRRD_KIND.corpusSubdir && name === PRRD_DOCUMENT_NAME;
   const card = TRDD_ZONES.some((zone) => dir === zone) && TRDD_KIND.isDocument(name);
   if (!prrd && !card) return unavailable;
   try {
     const rootEntry = entry(root);
-    if (!rootEntry?.isDirectory() || fs6.realpathSync.native(root) !== root) return unavailable;
-    const rootStillSelected = () => sameEntry2(rootEntry, entry(root)) && fs6.realpathSync.native(root) === root;
-    const folder = path9.join(root, dir);
+    if (!rootEntry?.isDirectory() || fs7.realpathSync.native(root) !== root) return unavailable;
+    const rootStillSelected = () => sameEntry2(rootEntry, entry(root)) && fs7.realpathSync.native(root) === root;
+    const folder = path10.join(root, dir);
     const folderEntry = entry(folder);
     if (!folderEntry) return rootStillSelected() && !entry(folder) ? missing : unavailable;
-    if (!folderEntry.isDirectory() || fs6.realpathSync.native(folder) !== folder) return unavailable;
-    const folderStillSelected = () => rootStillSelected() && sameEntry2(folderEntry, entry(folder)) && fs6.realpathSync.native(folder) === folder;
-    const file = path9.join(folder, name);
+    if (!folderEntry.isDirectory() || fs7.realpathSync.native(folder) !== folder) return unavailable;
+    const folderStillSelected = () => rootStillSelected() && sameEntry2(folderEntry, entry(folder)) && fs7.realpathSync.native(folder) === folder;
+    const file = path10.join(folder, name);
     const observed = entry(file);
     if (!observed) return folderStillSelected() && !entry(file) ? missing : unavailable;
-    if (!observed.isFile() || observed.nlink !== 1n || fs6.realpathSync.native(file) !== file) return unavailable;
+    if (!observed.isFile() || observed.nlink !== 1n || fs7.realpathSync.native(file) !== file) return unavailable;
     if (observed.size > BigInt(MAX_VALIDATION_SNAPSHOT_BYTES)) return oversize;
-    const flags = fs6.constants.O_RDONLY | (fs6.constants.O_NOFOLLOW ?? 0) | (fs6.constants.O_NONBLOCK ?? 0);
-    const fd = fs6.openSync(file, flags);
+    const flags = fs7.constants.O_RDONLY | (fs7.constants.O_NOFOLLOW ?? 0) | (fs7.constants.O_NONBLOCK ?? 0);
+    const fd = fs7.openSync(file, flags);
     try {
-      if (!sameFile2(observed, fs6.fstatSync(fd, { bigint: true })) || !folderStillSelected()) return unavailable;
+      if (!sameFile2(observed, fs7.fstatSync(fd, { bigint: true })) || !folderStillSelected()) return unavailable;
       const buffer = Buffer.alloc(Number(observed.size) + 1);
       let size = 0;
       while (size < buffer.length) {
-        const count = fs6.readSync(fd, buffer, size, buffer.length - size, null);
+        const count = fs7.readSync(fd, buffer, size, buffer.length - size, null);
         if (count === 0) break;
         size += count;
       }
-      if (size !== Number(observed.size) || !sameFile2(observed, fs6.fstatSync(fd, { bigint: true })) || !folderStillSelected() || !sameFile2(observed, entry(file))) return unavailable;
+      if (size !== Number(observed.size) || !sameFile2(observed, fs7.fstatSync(fd, { bigint: true })) || !folderStillSelected() || !sameFile2(observed, entry(file))) return unavailable;
       return { kind: "read", bytes: buffer.subarray(0, size) };
     } finally {
-      fs6.closeSync(fd);
+      fs7.closeSync(fd);
     }
   } catch {
     return unavailable;
@@ -5887,42 +5914,42 @@ var init_trdd_validation_read = __esm({
 });
 
 // src/lib/trdd-validation-target.ts
-import fs7 from "node:fs";
-import path10 from "node:path";
+import fs8 from "node:fs";
+import path11 from "node:path";
 function statEntry(filePath) {
   try {
-    return fs7.lstatSync(filePath);
+    return fs8.lstatSync(filePath);
   } catch (error) {
     if (error.code === "ENOENT") return null;
     throw error;
   }
 }
 function selectedFile(designDir, zone, name, id) {
-  const cardPath = path10.join(designDir, zone, name);
+  const cardPath = path11.join(designDir, zone, name);
   const entry2 = statEntry(cardPath);
   if (!entry2) return { kind: "not-found" };
-  if (!entry2.isFile() || fs7.realpathSync(cardPath) !== cardPath) return { kind: "outside-corpus" };
+  if (!entry2.isFile() || fs8.realpathSync(cardPath) !== cardPath) return { kind: "outside-corpus" };
   return { kind: "found", designDir, cardPath, zone, id };
 }
 function zoneDirectory(designDir, zone) {
-  const dirPath = path10.join(designDir, zone);
+  const dirPath = path11.join(designDir, zone);
   const entry2 = statEntry(dirPath);
   if (!entry2) return null;
-  if (!entry2.isDirectory() || fs7.realpathSync(dirPath) !== dirPath) throw new Error("Unsafe TRDD zone");
+  if (!entry2.isDirectory() || fs8.realpathSync(dirPath) !== dirPath) throw new Error("Unsafe TRDD zone");
   return dirPath;
 }
 function resolveTrddValidationTarget(designDir, target, cwd = process.cwd()) {
   if (!target.trim() || target.includes(String.fromCharCode(0))) return { kind: "outside-corpus" };
   try {
-    const selected = path10.resolve(cwd, designDir);
+    const selected = path11.resolve(cwd, designDir);
     if (!statEntry(selected)?.isDirectory()) return { kind: "unavailable" };
-    const canonical = fs7.realpathSync.native(selected);
+    const canonical = fs8.realpathSync.native(selected);
     let id = /^(?:TRDD-)?([A-Z0-9]{8})$/i.exec(target.trim())?.[1].toUpperCase();
     let requestedFile;
     if (!id) {
-      const absolute = path10.resolve(cwd, target);
+      const absolute = path11.resolve(cwd, target);
       for (const root of /* @__PURE__ */ new Set([selected, canonical])) {
-        const parts = path10.relative(root, absolute).split(path10.sep);
+        const parts = path11.relative(root, absolute).split(path11.sep);
         const zone = TRDD_ZONES.find((candidate2) => candidate2 === parts[0]);
         const name = parts[1];
         if (parts.length !== 2 || !zone || !TRDD_KIND.isDocument(name)) continue;
@@ -5940,7 +5967,7 @@ function resolveTrddValidationTarget(designDir, target, cwd = process.cwd()) {
     for (const zone of TRDD_ZONES) {
       const folder = zoneDirectory(canonical, zone);
       if (!folder) continue;
-      const directory = fs7.opendirSync(folder);
+      const directory = fs8.opendirSync(folder);
       try {
         for (let entry2 = directory.readSync(); entry2; entry2 = directory.readSync()) {
           if (!TRDD_KIND.isDocument(entry2.name) || trddIdFromFilename(entry2.name) !== id) continue;
@@ -6165,9 +6192,9 @@ __export(cli_exports, {
   runPillarEdit: () => runPillarEdit,
   runPillarTierFlip: () => runPillarTierFlip
 });
-import fs8 from "fs";
+import fs9 from "fs";
 import os3 from "os";
-import path11 from "path";
+import path12 from "path";
 function palette(useColour) {
   const w = (code) => (s) => useColour ? `\x1B[${code}m${s}\x1B[0m` : s;
   return { b: w("1"), d: w("2"), r: w("31"), g: w("32"), y: w("33"), c: w("36") };
@@ -6283,7 +6310,7 @@ function takeRepeatedFlag(list, name) {
 }
 function noPrrdHint(missing2, rule) {
   const scope = rule === "local-scope" || rule === "local-walk-up" ? "local" : "project";
-  return `no PRRD yet (${missing2} does not exist) \u2014 \`prrdgrep init --scope ${scope}\` creates an empty one (the design/ tree and a PRRD.md with no rules; scopes: project, local, user). Until then the project has no project rules.`;
+  return `no PRRD yet (${missing2} does not exist) \u2014 \`${toolCommand("prrdgrep")} init --scope ${scope}\` creates an empty one (the design/ tree and a PRRD.md with no rules; scopes: project, local, user). Until then the project has no project rules.`;
 }
 function fencedLineMask(lines) {
   const mask = [];
@@ -6340,6 +6367,7 @@ async function runPillarCli(kind, argv) {
   makeStdioPipeSafe(`${kind.name}grep`);
   const C = palette(Boolean(process.stdout.isTTY) && !process.env.NO_COLOR);
   const tool = `${kind.name}grep`;
+  const run = toolCommand(tool);
   if (argv.length === 1 && argv[0] === "--version") {
     console.log(versionLine());
     process.exit(0);
@@ -6370,7 +6398,7 @@ async function runPillarCli(kind, argv) {
     const metaArgs = metaTaken[0];
     rest = metaTaken[1];
     const found = designDirVal ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot();
-    const designDir = path11.resolve(designDirVal ?? found.designDir);
+    const designDir = path12.resolve(designDirVal ?? found.designDir);
     if (found.rule === "walk-up") {
       console.error(`${tool}: corpus ${designDir} (found by walk-up from ${process.cwd()})`);
     }
@@ -6396,7 +6424,7 @@ async function runPillarCli(kind, argv) {
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)];
     const cmd = positional[0] ?? "list";
     const target = positional[1];
-    const trddSelector = kind.name === "prrd" && cmd === "validate" && target !== void 0 && (/^(?:TRDD-)?[A-Z0-9]{8}$/i.test(target.trim()) || TRDD_KIND.isDocument(path11.basename(target))) ? target : void 0;
+    const trddSelector = kind.name === "prrd" && cmd === "validate" && target !== void 0 && (/^(?:TRDD-)?[A-Z0-9]{8}$/i.test(target.trim()) || TRDD_KIND.isDocument(path12.basename(target))) ? target : void 0;
     if (cmd !== "edit" && rawEdits.length > 0) {
       const present = [
         rawEdits.some((e) => e.line !== void 0) ? "--at-line" : null,
@@ -6432,7 +6460,7 @@ async function runPillarCli(kind, argv) {
     const arity = specSourcePath !== void 0 ? 0 : trddSelector !== void 0 ? 1 : FIXED_ARITY.get(cmd);
     if (arity !== void 0) {
       const extra = [...positional.slice(1, markerAt).filter((t) => !t.startsWith("--")), ...positional.slice(markerAt)].slice(arity);
-      if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd}\`: ${extra.join(" ")} \u2014 see \`${tool} help\``);
+      if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd}\`: ${extra.join(" ")} \u2014 see \`${run} help\``);
     }
     if (scopeVal !== void 0 && cmd !== "init") throw new UsageError(`--scope applies only to \`init\` (got it on \`${cmd}\`)`);
     if (scopeVal !== void 0 && scopeVal !== "project" && scopeVal !== "local" && scopeVal !== "user") {
@@ -6446,12 +6474,12 @@ async function runPillarCli(kind, argv) {
     if (cmd === "init") {
       if (kind.name !== "prrd") {
         return die(
-          `${tool} has no \`init\`: a ${kind.label} corpus has no fixed document to create. \`prrdgrep init\` creates the whole design/ tree, this corpus folder included.`,
+          `${tool} has no \`init\`: a ${kind.label} corpus has no fixed document to create. \`${toolCommand("prrdgrep")} init\` creates the whole design/ tree, this corpus folder included.`,
           2
         );
       }
       const unknownInit = positional.slice(0, markerAt).find((t) => t.startsWith("--"));
-      if (unknownInit) throw new UsageError(`unknown option ${unknownInit} \u2014 see \`${tool} help\``);
+      if (unknownInit) throw new UsageError(`unknown option ${unknownInit} \u2014 see \`${run} help\``);
       const home = os3.homedir();
       let initDesignDir;
       if (scope === "user") {
@@ -6464,7 +6492,7 @@ async function runPillarCli(kind, argv) {
       } else if (found.rule === "local-scope" || found.rule === "local-walk-up") {
         return die(`init: ${process.cwd()} is inside .claude/local \u2014 run init from the project (or pass --design-dir <project>/design)`, 2);
       } else if (found.rule === "not-found" && found.boundary !== null) {
-        initDesignDir = path11.join(found.boundary, DESIGN_DIRNAME);
+        initDesignDir = path12.join(found.boundary, DESIGN_DIRNAME);
       } else {
         initDesignDir = designDir;
       }
@@ -6472,7 +6500,7 @@ async function runPillarCli(kind, argv) {
       for (const s of res.steps) console.log(`${s.action.padEnd(26)} ${s.path}`);
       for (const w of res.warnings) console.error(C.y(`${tool}: warning: ${w}`));
       if (upgrade) {
-        const upgradeRoot = path11.dirname(res.prrdPath);
+        const upgradeRoot = path12.dirname(res.prrdPath);
         let outcome;
         const upgradeIso = isoLocalNow();
         try {
@@ -6491,7 +6519,7 @@ async function runPillarCli(kind, argv) {
         console.log(`${outcome.padEnd(26)} ${res.prrdPath}`);
       }
       console.log(
-        C.g(`${tool}: ${scope} PRRD ready at ${res.prrdPath}`) + C.d(` \u2014 add a rule with \`${tool} add silver "<text>"${scope === "project" ? "" : ` --design-dir ${res.scopeDesignDir}`}\``)
+        C.g(`${tool}: ${scope} PRRD ready at ${res.prrdPath}`) + C.d(` \u2014 add a rule with \`${run} add silver "<text>"${scope === "project" ? "" : ` --design-dir ${res.scopeDesignDir}`}\``)
       );
       return process.exit(0);
     }
@@ -6501,7 +6529,7 @@ async function runPillarCli(kind, argv) {
       return process.exit(0);
     }
     const unknown = positional.slice(0, markerAt).find((t) => t.startsWith("--"));
-    if (unknown) throw new UsageError(`unknown option ${unknown} \u2014 see \`${tool} help\``);
+    if (unknown) throw new UsageError(`unknown option ${unknown} \u2014 see \`${run} help\``);
     if (trddSelector !== void 0) {
       if (porcelain || limitVal !== void 0 || userAuthority) {
         throw new UsageError("validate <TRDD> accepts --design-dir and --json only");
@@ -6515,11 +6543,11 @@ async function runPillarCli(kind, argv) {
         for (const [tier, result] of [["golden", golden], ["silver", silver]]) {
           console.log(`${tier}: ${result.outcome} (score=${result.score ?? "none"}, cutoff=${result.cutoff ?? "none"}, reason=${result.reason ?? "none"})`);
         }
-        if (exitCode === 1) console.error(`${tool}: investigate the flagged tier with prrdgrep; this result is not approval`);
+        if (exitCode === 1) console.error(`${tool}: investigate the flagged tier with ${run}; this result is not approval`);
       }
       return process.exit(exitCode);
     }
-    if (found.rule === "not-found" && !fs8.existsSync(root)) {
+    if (found.rule === "not-found" && !fs9.existsSync(root)) {
       console.error(`${tool}: no design/ found from ${process.cwd()} up to git toplevel ${found.boundary}`);
     }
     if (found.rule === "local-scope") {
@@ -6528,7 +6556,7 @@ async function runPillarCli(kind, argv) {
     if (found.rule === "local-scope" && found.boundary === null && (cmd === "edit" || cmd === "add" || cmd === "set" || cmd === "promote" || cmd === "demote")) {
       process.exit(2);
     }
-    if (kind.name === "prrd" && !fs8.existsSync(root)) return die(noPrrdHint(root, found.rule), 2);
+    if (kind.name === "prrd" && !fs9.existsSync(root)) return die(noPrrdHint(root, found.rule), 2);
     assertCorpusRoot(root, kind);
     if (specSourcePath !== void 0) {
       if (porcelain || limitVal !== void 0 || userAuthority) {
@@ -6555,11 +6583,11 @@ async function runPillarCli(kind, argv) {
       case "validate": {
         const { documents, records, findings } = lintPillarCorpus(root, kind);
         if (documents === 0) {
-          if (kind.name === "prrd") return die(noPrrdHint(path11.join(root, PRRD_DOCUMENT_NAME), found.rule), 2);
+          if (kind.name === "prrd") return die(noPrrdHint(path12.join(root, PRRD_DOCUMENT_NAME), found.rule), 2);
           return die(`no ${kind.label} documents under ${root} \u2014 nothing was linted`, 2);
         }
         for (const f of findings) {
-          const where = `${path11.relative(root, f.filePath) || path11.basename(f.filePath)}:${f.line}`;
+          const where = `${path12.relative(root, f.filePath) || path12.basename(f.filePath)}:${f.line}`;
           console.log(`${C.r("ERROR")} ${C.d(where.padEnd(28))} ${f.message}`);
         }
         if (findings.length) {
@@ -6585,27 +6613,27 @@ async function runPillarCli(kind, argv) {
       case "add": {
         if (kind.name !== "prrd") {
           return die(
-            `${tool} has no \`add\`: a ${kind.label} id encodes a family the author chooses, so there is no next id to mint. Append with \`${tool} edit <id> --at-line N --expect <line> --replace <line + the new one>\``,
+            `${tool} has no \`add\`: a ${kind.label} id encodes a family the author chooses, so there is no next id to mint. Append with \`${run} edit <id> --at-line N --expect <line> --replace <line + the new one>\``,
             2
           );
         }
         const tier = positional[1];
         const text = positional.slice(2).join(" ").trim();
         if (tier !== "golden" && tier !== "silver") {
-          throw new UsageError(`add needs a tier \u2014 \`${tool} add golden|silver "<rule text>"\``);
+          throw new UsageError(`add needs a tier \u2014 \`${run} add golden|silver "<rule text>"\``);
         }
-        if (!text) throw new UsageError(`add needs the rule text \u2014 \`${tool} add ${tier} "<rule text>"\``);
+        if (!text) throw new UsageError(`add needs the rule text \u2014 \`${run} add ${tier} "<rule text>"\``);
         if (/[\r\n\u0000-\u001f]/.test(text)) {
           return die("the rule text must be ONE line \u2014 the PRRD is a flat bullet list and a newline would split the rule in two", 2);
         }
         if (tier === "golden" && !userAuthority) {
           return die(
-            `golden rules come from the USER \u2014 re-run with \`--user\` if you are the USER, or if the USER asked you to add this rule; a rule you derive on your own is silver: \`${tool} add silver "<rule text>"\`.`,
+            `golden rules come from the USER \u2014 re-run with \`--user\` if you are the USER, or if the USER asked you to add this rule; a rule you derive on your own is silver: \`${run} add silver "<rule text>"\`.`,
             2
           );
         }
-        const docPath = path11.join(root, PRRD_DOCUMENT_NAME);
-        if (!fs8.existsSync(docPath)) return die(noPrrdHint(docPath, found.rule), 2);
+        const docPath = path12.join(root, PRRD_DOCUMENT_NAME);
+        if (!fs9.existsSync(docPath)) return die(noPrrdHint(docPath, found.rule), 2);
         if (kind.source.mode !== "per-line") return die(`${kind.label} is not a per-line pillar`, 2);
         const { declarationRe, idFromMatch } = kind.source;
         let newId = "";
@@ -6670,7 +6698,7 @@ async function runPillarCli(kind, argv) {
         if (porcelain) {
           console.log(porcelainLine({ id: newId, zone: kind.zones[0], filePath: result.path, line: newLineNo }));
         } else {
-          console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path11.relative(root, result.path) || path11.basename(result.path)} (line ${newLineNo})`));
+          console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path12.relative(root, result.path) || path12.basename(result.path)} (line ${newLineNo})`));
           console.log(C.d(`  ${newLine}`));
         }
         return process.exit(0);
@@ -6690,7 +6718,7 @@ async function runPillarCli(kind, argv) {
         const setKey = positional[2];
         const setValue = positional[3];
         if (!arg || setKey === void 0 || setValue === void 0) {
-          throw new UsageError(`set needs an id, a key and a value \u2014 \`${tool} set <id> <key> <value> [--no-bump] [--user]\``);
+          throw new UsageError(`set needs an id, a key and a value \u2014 \`${run} set <id> <key> <value> [--no-bump] [--user]\``);
         }
         const rec = findRecord(root, kind, arg);
         if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1);
@@ -6721,7 +6749,7 @@ async function runPillarCli(kind, argv) {
       case "demote":
         return await runPillarTierFlip(kind, root, "demote", arg, C, tool, { userAuthority, porcelain });
       case "show": {
-        if (!arg) throw new UsageError(`show needs an id \u2014 try \`${tool} list\``);
+        if (!arg) throw new UsageError(`show needs an id \u2014 try \`${run} list\``);
         const rec = findRecord(root, kind, arg);
         if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1);
         if (isFenceRefusal(rec.parseError)) return die(rec.parseError, 2);
@@ -6777,13 +6805,13 @@ async function runPillarCli(kind, argv) {
 }
 async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
   if (!id && opts.path === void 0) {
-    throw new UsageError(`edit needs an id or --path \u2014 \`${tool} edit <id> --expect X --replace Y\`, or \`${tool} edit --path <document> --at-line N --expect X --replace Y\``);
+    throw new UsageError(`edit needs an id or --path \u2014 \`${toolCommand(tool)} edit <id> --expect X --replace Y\`, or \`${toolCommand(tool)} edit --path <document> --at-line N --expect X --replace Y\``);
   }
   if (id && opts.path !== void 0) {
     throw new UsageError("edit takes an id or --path, not both \u2014 an id names a record, --path names a document");
   }
   if (rawEdits.length === 0) {
-    throw new UsageError(`edit needs at least one --expect/--replace pair (see \`${tool} help\`)`);
+    throw new UsageError(`edit needs at least one --expect/--replace pair (see \`${toolCommand(tool)} help\`)`);
   }
   rawEdits.forEach((e, i) => {
     if (e.expect !== void 0 && e.expectBlank) throw new UsageError(expectBothMessage(i + 1));
@@ -6793,7 +6821,7 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
       for (const [flag, value] of [["--expect", e.expect], ["--replace", e.replace]]) {
         if (value !== void 0 && /[\r\n]/.test(value)) {
           throw new GuardedEditError(
-            `edit #${i + 1}: ${flag} contains a line break \u2014 \`edit\` changes ONE line and never creates one. To create a rule use \`${tool} add golden|silver "<text>"\`.`
+            `edit #${i + 1}: ${flag} contains a line break \u2014 \`edit\` changes ONE line and never creates one. To create a rule use \`${toolCommand(tool)} add golden|silver "<text>"\`.`
           );
         }
       }
@@ -6857,7 +6885,7 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
       userAuthority: opts.userAuthority === true
     }))
   });
-  console.log(C.g(`edited ${path11.relative(root, result.path) || path11.basename(result.path)}`));
+  console.log(C.g(`edited ${path12.relative(root, result.path) || path12.basename(result.path)}`));
   console.log(result.diff);
   return process.exit(0);
 }
@@ -6873,7 +6901,7 @@ async function runPillarTierFlip(kind, root, verb, number, C, tool, opts) {
       `${verb} touches a GOLDEN rule, and golden rules come from the USER \u2014 re-run with \`--user\` if you are the USER, or if the USER asked you to make this change; otherwise ask the USER.`
     );
   }
-  if (!number) throw new UsageError(`${verb} needs a rule number \u2014 \`${tool} ${verb} <number>\``);
+  if (!number) throw new UsageError(`${verb} needs a rule number \u2014 \`${toolCommand(tool)} ${verb} <number>\``);
   const rec = findRecord(root, kind, number);
   if (!rec) return refuse(`no ${kind.label} rule ${JSON.stringify(number)} under ${root}`);
   if (isFenceRefusal(rec.parseError)) return refuse(String(rec.parseError));
@@ -6895,7 +6923,7 @@ async function runPillarTierFlip(kind, root, verb, number, C, tool, opts) {
       const m = declared === void 0 ? null : PRRD_DECLARATION_RE.exec(declared);
       if (!m || `${m[1]}${m[2]}` !== rec.id) {
         throw new GuardedEditError(
-          `${rec.id} is no longer declared on line ${at + 1} \u2014 the file changed since it was read; re-run \`${tool} ${verb} ${number}\`. Nothing was changed.`
+          `${rec.id} is no longer declared on line ${at + 1} \u2014 the file changed since it was read; re-run \`${toolCommand(tool)} ${verb} ${number}\`. Nothing was changed.`
         );
       }
       const spanEnd = ruleSpanEnd(lines, fencedLineMask(lines), at);
@@ -6925,7 +6953,7 @@ async function runPillarTierFlip(kind, root, verb, number, C, tool, opts) {
   if (opts.porcelain) {
     console.log(porcelainLine({ id: newId, zone: kind.zones[0], filePath: result.path, line: newLineNo }));
   } else {
-    const where = path11.relative(root, result.path) || path11.basename(result.path);
+    const where = path12.relative(root, result.path) || path12.basename(result.path);
     console.log(C.g(`${verb === "promote" ? "promoted" : "demoted"} ${C.b(rec.id)} to ${C.b(newId)} \u2014 now in the ${target.toUpperCase()} section of ${where} (line ${newLineNo})`));
     console.log(C.d(`  ${movedLine}`));
   }
@@ -6935,7 +6963,7 @@ function fenceGated(filePath, check) {
   return (ctx) => {
     let onDisk = "";
     try {
-      onDisk = fs8.readFileSync(filePath, "utf8");
+      onDisk = fs9.readFileSync(filePath, "utf8");
     } catch (err) {
       if (err?.code !== "ENOENT") throw err;
     }
@@ -6950,16 +6978,16 @@ function fenceGated(filePath, check) {
   };
 }
 function documentAtPath(root, kind, given) {
-  const abs = path11.resolve(given);
-  if (!fs8.existsSync(abs)) throw new UsageError(`--path ${given} does not exist`);
-  const real = fs8.realpathSync(abs);
-  const rel = path11.relative(fs8.realpathSync(root), real);
-  const inside = rel !== ".." && !rel.startsWith(`..${path11.sep}`) && !path11.isAbsolute(rel);
+  const abs = path12.resolve(given);
+  if (!fs9.existsSync(abs)) throw new UsageError(`--path ${given} does not exist`);
+  const real = fs9.realpathSync(abs);
+  const rel = path12.relative(fs9.realpathSync(root), real);
+  const inside = rel !== ".." && !rel.startsWith(`..${path12.sep}`) && !path12.isAbsolute(rel);
   let alias;
   for (const doc of walkDocuments(root, kind)) {
     try {
-      if (fs8.realpathSync(doc.filePath) !== real) continue;
-      if (inside && fs8.lstatSync(doc.filePath).isFile()) return doc.filePath;
+      if (fs9.realpathSync(doc.filePath) !== real) continue;
+      if (inside && fs9.lstatSync(doc.filePath).isFile()) return doc.filePath;
       alias ??= doc.filePath;
     } catch (err) {
       if (err.code === "ENOENT") continue;
@@ -7002,7 +7030,7 @@ function prrdFileStampEdits(kind, filePath, lines, edits, iso, inserted = []) {
       return new GuardedEditError(err.message);
     }
     return new GuardedEditError(
-      `${what} \u2014 every prrdgrep write raises prrd-version and stamps updated: in the PRRD frontmatter. Run \`prrdgrep init --upgrade\` to add a missing line; fix a malformed one with \`prrdgrep edit <id> --at-line N\` (an edit of that line keeps your value). Nothing was changed.`
+      `${what} \u2014 every prrdgrep write raises prrd-version and stamps updated: in the PRRD frontmatter. Run \`${toolCommand("prrdgrep")} init --upgrade\` to add a missing line; fix a malformed one with \`${toolCommand("prrdgrep")} edit <id> --at-line N\` (an edit of that line keeps your value). Nothing was changed.`
     );
   };
   const stamps = [];
@@ -7056,7 +7084,7 @@ function prrdRecordEdits(kind, filePath, fixedIso) {
     const record2 = readNumberRecordOrBlock(lines);
     if (record2 === null) {
       throw new GuardedEditError(
-        `removing rule ${removedId} from a PRRD without ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} would let its number be reused \u2014 run \`prrdgrep init --upgrade\` first. Nothing was changed.`
+        `removing rule ${removedId} from a PRRD without ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} would let its number be reused \u2014 run \`${toolCommand("prrdgrep")} init --upgrade\` first. Nothing was changed.`
       );
     }
     const bodyMax = highestDeclaredNumber(lines, declarationRe, idFromMatch);
@@ -7124,13 +7152,13 @@ function printRecords(recs, limit, root, C, tool, porcelain = false) {
       console.log(porcelainLine(rec));
       continue;
     }
-    const where = `${path11.relative(root, rec.filePath) || path11.basename(rec.filePath)}:${rec.line ?? "-"}`;
+    const where = `${path12.relative(root, rec.filePath) || path12.basename(rec.filePath)}:${rec.line ?? "-"}`;
     console.log(`${C.c(rec.id.padEnd(10))} ${C.d(where.padEnd(28))} ${rec.text.trim()}`);
   }
   if (limit > 0 && recs.length > limit) {
-    const note = `  \u2026 +${recs.length - limit} more not shown (${tool} --limit 0)`;
+    const note = `  \u2026 +${recs.length - limit} more not shown (${toolCommand(tool)} --limit 0)`;
     if (porcelain) console.error(note);
-    else console.log(C.y(`  \u2026 +${recs.length - limit} more not shown`) + C.d(` (${tool} --limit 0)`));
+    else console.log(C.y(`  \u2026 +${recs.length - limit} more not shown`) + C.d(` (${toolCommand(tool)} --limit 0)`));
   }
 }
 function printRulesJson(recs, limit, root, tool) {
@@ -7138,10 +7166,10 @@ function printRulesJson(recs, limit, root, tool) {
   const views = /* @__PURE__ */ new Map();
   const records = shown.map((rec) => {
     const { tier, number, version, text, meta } = ruleData(rec.text);
-    const where = path11.relative(root, rec.filePath) || path11.basename(rec.filePath);
+    const where = path12.relative(root, rec.filePath) || path12.basename(rec.filePath);
     let view = views.get(rec.filePath);
     if (!view) {
-      const lines = fs8.readFileSync(rec.filePath, "utf8").replace(/^\u{FEFF}/u, "").split("\n");
+      const lines = fs9.readFileSync(rec.filePath, "utf8").replace(/^\u{FEFF}/u, "").split("\n");
       view = { lines, fenced: fencedLineMask(lines) };
       views.set(rec.filePath, view);
     }
@@ -7151,17 +7179,18 @@ function printRulesJson(recs, limit, root, tool) {
     return { id: rec.id, tier, number, version, text, meta, line: rec.line, lines: ruleSpanEnd(view.lines, view.fenced, rec.line - 1) - rec.line + 1, path: where };
   });
   console.log(JSON.stringify({ schema: 1, records }, null, 2));
-  if (limit > 0 && recs.length > limit) console.error(`  \u2026 +${recs.length - limit} more not shown (${tool} --limit 0)`);
+  if (limit > 0 && recs.length > limit) console.error(`  \u2026 +${recs.length - limit} more not shown (${toolCommand(tool)} --limit 0)`);
 }
 function printRecord(rec, root, C) {
   console.log(C.b(rec.id));
-  console.log(C.d(`${path11.relative(root, rec.filePath) || path11.basename(rec.filePath)}:${rec.line ?? "-"}`));
+  console.log(C.d(`${path12.relative(root, rec.filePath) || path12.basename(rec.filePath)}:${rec.line ?? "-"}`));
   console.log("");
   console.log(rec.text);
   for (const { key, value } of rec.meta ?? []) console.log(`${key}: ${value}`);
 }
 function printHelp(kind, C) {
   const t = `${kind.name}grep`;
+  const cmd = toolCommand(t);
   console.log(`
 ${C.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
 
@@ -7172,10 +7201,10 @@ ${C.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
   verb you need is MISSING, FILE that as a TRDD; do not work around it. The sibling
   tools are trddgrep, prrdgrep and specgrep.
 
-  ${C.c(`${t}`)}                      every ${kind.label} record
-  ${C.c(`${t} show <id>`)}            one record, with where it lives${kind.name === "prrd" ? " (a rule number alone, 58, is accepted)" : ""}
-  ${kind.name === "spec" ? `${C.c(`${t} show --path <file>`)}   numbered source lines (no record ID needed)
-  ` : ""}${C.c(`${t} <pattern>`)}            ranked search over id and text
+  ${C.c(`${cmd}`)}                      every ${kind.label} record
+  ${C.c(`${cmd} show <id>`)}            one record, with where it lives${kind.name === "prrd" ? " (a rule number alone, 58, is accepted)" : ""}
+  ${kind.name === "spec" ? `${C.c(`${cmd} show --path <file>`)}   numbered source lines (no record ID needed)
+  ` : ""}${C.c(`${cmd} <pattern>`)}            ranked search over id and text
 
   ${C.c("--porcelain")}           machine-readable: one record per line, TAB-separated
       fields, in this order (additive-only contract): path (absolute) \xB7 id \xB7
@@ -7189,8 +7218,8 @@ ${C.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
       tools never edit a language-fenced file, so it can only be fixed BY HAND: turn
       its opening fence into a bare --- holding YAML.
 
-  ${C.c(`${t} edit <id> --expect X --replace Y`)}
-  ${C.c(`${t} edit <id> --at-line N --expect X --replace Y`)}
+  ${C.c(`${cmd} edit <id> --expect X --replace Y`)}
+  ${C.c(`${cmd} edit <id> --at-line N --expect X --replace Y`)}
       AT LINE N, REPLACE X WITH Y \u2014 under the document's lock. If X is not at
       line N the document changed since you read it and the edit is BLOCKED.
       Omit --at-line to target the record's own declaration line.
@@ -7203,12 +7232,12 @@ ${C.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
       line, leaving the document shorter rather than leaving an empty line behind.
       It takes no value, follows THAT edit's --at-line, and needs --allow-empty-replace
       on the same edit.
-  ${C.c(`${t} edit --path <document> --at-line N --expect X --replace Y`)}
+  ${C.c(`${cmd} edit --path <document> --at-line N --expect X --replace Y`)}
       The same write on a document with no indexed record (bold spec clauses, PRRD prose). --path names
       the document, relative to the cwd or absolute, which this corpus must list; --at-line is required.
       The target must be a regular document listed inside the corpus; symlink aliases remain unchanged.
 ${kind.name === "prrd" ? `
-  ${C.c(`${t} init [--scope project|local|user] [--upgrade]`)}
+  ${C.c(`${cmd} init [--scope project|local|user] [--upgrade]`)}
       CREATE an empty PRRD where none exists \u2014 run it FIRST in a project with no
       PRRD.md or no design/ folder at all. Creates the scope's design/ tree
       (requirements, specs, proposals, tasks, archived) and requirements/PRRD.md with
@@ -7223,7 +7252,7 @@ ${kind.name === "prrd" ? `
       --upgrade adds highest-rule-number, prrd-version and updated: to an existing PRRD that lacks them, and raises a record
       below the highest declared number to it; a record line whose
       value is not a non-negative integer is refused with exit 2 and the file is untouched.
-  ${C.c(`${t} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
+  ${C.c(`${cmd} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
       CREATE a new rule \u2014 the only way to add one (edit changes ONE existing line and
       refuses a --expect/--replace carrying a line break). The next number is one past the
       highest declared number and the highest-rule-number record, so a deleted number is
@@ -7257,23 +7286,23 @@ ${kind.name === "prrd" ? `
       --porcelain: stdout is exactly ONE line, the row of the new rule as list --porcelain
       prints it (path \xB7 id \xB7 line \xB7 zone, TAB-separated, nothing else); without it add prints
       two human lines. --json is refused on add.
-  ${C.c(`${t} set <id> <key> <value> [--no-bump] [--user]`)}
+  ${C.c(`${cmd} set <id> <key> <value> [--no-bump] [--user]`)}
       Set ONE entry of the rule's metadata block, the {key:value, key:value} at the end of its line
       (created, updated, implemented, converted-to-trdd, need-specs, specs-written, any other
       lowercase kebab-case key). Replaces the value, appends the key, or creates the block. The
       rule text, its id and its version do not change. Unless --no-bump (or the key is updated) it
       also sets updated to the local time now; created is never invented and never changed once
       present. A golden rule needs --user. Same lock, same staleness guard and same gate as edit.
-  ${C.c(`${t} promote <number> [--user] [--porcelain]`)}
-  ${C.c(`${t} demote <number> [--user] [--porcelain]`)}
+  ${C.c(`${cmd} promote <number> [--user] [--porcelain]`)}
+  ${C.c(`${cmd} demote <number> [--user] [--porcelain]`)}
       Move ONE rule to the other tier: promote makes a SILVER rule GOLDEN, demote makes a GOLDEN rule SILVER. The letter
       changes and the line moves to the end of the other tier's section, in one locked write; the number, version, text
       and metadata block do not change. Golden rules come from the USER, so both need --user
       (exit 2 without it, nothing written).
       A bare number names the one rule that carries it. Refused with exit 2 and nothing written: an unknown number, a rule
       already in the target tier, a rule that runs over several lines (only its first line would move).
-  ${C.c(`${t} list --json`)}
-  ${C.c(`${t} show <id> --json`)}
+  ${C.c(`${cmd} list --json`)}
+  ${C.c(`${cmd} show <id> --json`)}
       The rules as data: ONE JSON document on stdout and nothing else there, {"schema": 1, "records": [...]}.
       One record per rule, in file order: id, tier (golden or silver), number, version (integers), text (the
       wording alone: no id, no dash, no metadata block, no trailing spaces), meta (the block's entries by key,
@@ -7285,21 +7314,21 @@ ${kind.name === "prrd" ? `
       from its declaration line to the last non-blank line before the next rule, heading or --- divider, so prose
       after the last rule of a section counts as part of that rule. Refused with
       exit 2 together with --porcelain. The card validation form has its own JSON result.
-      ${C.c(`${t} validate <TRDD ID or file path> [--json]`)}
+      ${C.c(`${cmd} validate <TRDD ID or file path> [--json]`)}
       Report Golden and Silver outcomes separately, with score, cutoff and reason.
       Nonempty tiers are indeterminate when no classifier is configured.
       Exit 0 clear or not applicable \xB7 1 flagged \xB7 2 indeterminate or could not run.
       A result is not approval. Bare validate still checks PRRD structure.
 ` : ""}
 
-  ${C.c(`${t} lint`)}                 grammar + uniqueness over the whole corpus
+  ${C.c(`${cmd} lint`)}                 grammar + uniqueness over the whole corpus
       (alias: validate) \u2014 the same predicates the edit gate enforces pre-write.
       0 clean \xB7 1 findings \xB7 2 could not run (an EMPTY corpus is a 2, not a clean).
 
-  ${C.c(`${t} env`)}                  which corpus this is, and why
+  ${C.c(`${cmd} env`)}                  which corpus this is, and why
   ${C.d("  --design-dir <p>       point at another project")}
   ${C.d("  --limit N              cap list/search output (0 = no limit)")}
-  ${C.c(`${t} --version`)}            prints 3-pillars-tasks-management <version>; it must be the only
+  ${C.c(`${cmd} --version`)}            prints 3-pillars-tasks-management <version>; it must be the only
   ${C.d("  argument: next to any other it is an unknown option (exit 2)")}
 
 ${C.d("exit: 0 answered \xB7 1 nothing matched \xB7 2 could not run (a stale edit prints STALE \u2014")}
@@ -7323,6 +7352,7 @@ var init_cli = __esm({
     init_prrd_number_record();
     init_plugin_version();
     init_stdio();
+    init_self_name();
     init_spec_read();
     expectBothMessage = (n) => `edit #${n} has both --expect and --expect-blank \u2014 they are rival comparands for one line (--expect-blank would win and skip the --expect compare-and-swap); pass exactly one`;
     UsageError = class extends Error {

@@ -167,7 +167,7 @@ test('lint with two ids exits 2 with the usage line', () => {
   const r = cli(['lint', a, b])
   assert.equal(r.status, 2, `${r.stdout}${r.stderr}`)
   assert.ok(r.stderr.includes(`unrecognised argument(s) on \`lint\`: ${b}`), r.stderr)
-  assert.ok(r.stderr.includes('usage: trddgrep lint [<id>] [--strict]'), r.stderr)
+  assert.ok(r.stderr.includes('usage: ' + DIST + ' lint [<id>] [--strict]'), r.stderr)
 })
 
 test('corpus-level findings (no card) are counted on stderr, not shown, and never set the exit of lint <id>', () => {
@@ -199,7 +199,7 @@ test('validate and doctor still refuse a positional with exit 2 and their own us
     const r = cli([verb, a])
     assert.equal(r.status, 2, `${verb}: ${r.stdout}${r.stderr}`)
     assert.ok(r.stderr.includes(`unrecognised argument(s) on \`${verb}\`: ${a}`), r.stderr)
-    assert.ok(r.stderr.includes(`usage: trddgrep ${verb} [--strict]`), r.stderr)
+    assert.ok(r.stderr.includes(`usage: ${DIST} ${verb} [--strict]`), r.stderr)
   }
 })
 

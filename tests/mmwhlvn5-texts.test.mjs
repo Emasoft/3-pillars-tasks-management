@@ -117,7 +117,9 @@ test("add golden without --user says golden comes from the USER and a derived ru
   const r = cli("prrdgrep.mjs", ["add", "golden", "golden three"])
   assert.equal(r.status, 2, r.out)
   const text = flat(r.out)
-  assert.match(text, /golden rules come from the USER — re-run with `--user` if you are the USER, or if the USER asked you to add this rule; a rule you derive on your own is silver: `prrdgrep add silver "<rule text>"`\./)
+  // TRDD-L75NW63W: the command names the launcher that is running, so the tool name is a path, not the bare name.
+  const self = path.join(DIST, "prrdgrep.mjs")
+  assert.ok(text.includes(`golden rules come from the USER — re-run with \`--user\` if you are the USER, or if the USER asked you to add this rule; a rule you derive on your own is silver: \`${self} add silver "<rule text>"\`.`), text)
   assert.doesNotMatch(text, /MANAGER|files a proposal|asks the USER instead/)
 })
 

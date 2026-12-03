@@ -92,7 +92,7 @@ test('help lists add golden|silver "<text>" [--user] with the golden/--user rule
   put(FIX.silverOnly)
   const r = prrd('help')
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(r.stdout.includes('prrdgrep add golden|silver "<text>" [--user]'), r.stdout)
+  assert.ok(r.stdout.includes(BIN.prrdgrep + ' add golden|silver "<text>" [--user]'), r.stdout)
   assert.match(r.stdout, /GOLDEN rules come from the USER: add golden needs --user/)
   const s = run('specgrep', ['help'])
   assert.equal(s.status, 0, s.stderr)

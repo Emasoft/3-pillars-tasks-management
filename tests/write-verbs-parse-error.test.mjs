@@ -127,7 +127,12 @@ for (const variant of Object.keys(BROKEN)) {
       const r = cli(args)
       assertRefused(r, before, `${name}/${variant}`)
       // The line text is never echoed (the reported line can be a later healthy one): every variant prints the placeholder form.
-      assert.match(hintLine(r.stderr), /^the parser stopped at line \d+; the broken line is at or before it; to repair it: trddgrep --design-dir '[^']*' edit REPRO001 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/, 'the placeholder form')
+      // TRDD-L75NW63W: the command names the launcher that is running (a path under bin/), never the bare name.
+      const hint = hintLine(r.stderr)
+      const head = 'the parser stopped at line '
+      const mid = '; the broken line is at or before it; to repair it: '
+      const tail = " --design-dir '[^']*' edit REPRO001 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'"
+      assert.match(hint, new RegExp('^' + head + '\\d+' + mid + DIST.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + tail + '$'), 'the placeholder form')
       const N = Number(/the parser stopped at line (\d+)/.exec(hintLine(r.stderr))[1])
       const lower = read().split('\n').indexOf(BROKEN[variant].fixAt) + 1
       const upper = read().split('\n').indexOf('---', 1) + 1
@@ -144,7 +149,7 @@ test('a card with no closing --- is refused by every write verb the same way', (
     const r = cli(['--no-index', ...args]) // --no-index: no index-fallback line can precede the hint, so this test pins the exact line order
     assertRefused(r, before, `${name}/noclose`)
     // A header that never closes has no known end: the hint is the placeholder or the generic form, never a line of the file.
-    assert.match(r.stderr.split('\n')[1], /^(the parser stopped at line \d+; the broken line is at or before it; )?to repair it: trddgrep --design-dir '[^']*' edit REPRO001 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/, `${name}/noclose: hint`)
+    assert.match(r.stderr.split('\n')[1], new RegExp('^(the parser stopped at line \\d+; the broken line is at or before it; )?to repair it: ' + DIST.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + " --design-dir '[^']*' edit REPRO001 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$"), `${name}/noclose: hint`)
     assert.doesNotMatch(r.stderr.split('\n')[1], /zz-before|zz-after|trdd-id|title: repro|# repro card|line one/, `${name}/noclose: no body or header line is echoed`)
   }
 })
@@ -527,7 +532,8 @@ for (const variant of Object.keys(BROKEN)) {
     cli(['board'])
     const before = snapshot()
     const r = cli(['set', 'REPRO001', 'severity', 'high'])
-    const m = /the parser stopped at line (\d+); the broken line is at or before it; to repair it: trddgrep --design-dir '[^']*' edit REPRO001 --at-line '([^']*)' --expect '([^']*)' --replace '([^']*)'/.exec(r.stderr)
+    // TRDD-L75NW63W: the command names the running launcher, so the prefix is any path, not the bare name.
+    const m = /the parser stopped at line (\d+); the broken line is at or before it; to repair it: \S*trddgrep\S* --design-dir '[^']*' edit REPRO001 --at-line '([^']*)' --expect '([^']*)' --replace '([^']*)'/.exec(r.stderr)
     assert.ok(m, r.stderr)
     const pasted = cli(['edit', 'REPRO001', '--at-line', m[2], '--expect', m[3], '--replace', m[4]])
     assert.notEqual(pasted.status, 0, 'the placeholders pasted as printed must be refused')
@@ -547,7 +553,7 @@ test('s6: move complete on a parent whose child does not parse says so, names th
   const r = cli(['move', 'REPRO001', 'complete', '--approver', 'user'])
   assert.equal(r.status, 2, r.stdout + r.stderr)
   assert.match(r.stderr, /REPRO001 names npt\/eht child OPENKID1 whose frontmatter does not parse — moving it to 'complete'/)
-  assert.match(r.stderr, /^OPENKID1 \(duplicated mapping key[^\n]*\): the parser stopped at line \d+; the broken line is at or before it; to repair it: trddgrep --design-dir '[^']*' edit OPENKID1 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/m)
+  assert.match(r.stderr, /^OPENKID1 \(duplicated mapping key[^\n]*\): the parser stopped at line \d+; the broken line is at or before it; to repair it: \S*trddgrep\S* --design-dir '[^']*' edit OPENKID1 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/m)
   assert.doesNotMatch(r.stderr, /resolve to no card/)
   assert.deepEqual(snapshot(), before, 'nothing written')
 })
@@ -567,8 +573,8 @@ test('s6b: move complete on a parent with two unparsed children and one missing 
   assert.match(lines[0], /REPRO001 names npt\/eht children OPENKID1, OPENKID2 whose frontmatter does not parse, and children that resolve to no card: NOSUCH01 — moving it to 'complete'/)
   const kid1Line = lines.find((l) => l.startsWith('OPENKID1 ('))
   const kid2Line = lines.find((l) => l.startsWith('OPENKID2 ('))
-  assert.match(kid1Line, /^OPENKID1 \(duplicated mapping key[^\n]*\): the parser stopped at line \d+; the broken line is at or before it; to repair it: trddgrep --design-dir '[^']*' edit OPENKID1 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/)
-  assert.match(kid2Line, /^OPENKID2 \(duplicated mapping key[^\n]*\): the parser stopped at line \d+; the broken line is at or before it; to repair it: trddgrep --design-dir '[^']*' edit OPENKID2 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/)
+  assert.match(kid1Line, /^OPENKID1 \(duplicated mapping key[^\n]*\): the parser stopped at line \d+; the broken line is at or before it; to repair it: \S*trddgrep\S* --design-dir '[^']*' edit OPENKID1 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/)
+  assert.match(kid2Line, /^OPENKID2 \(duplicated mapping key[^\n]*\): the parser stopped at line \d+; the broken line is at or before it; to repair it: \S*trddgrep\S* --design-dir '[^']*' edit OPENKID2 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/)
   assert.deepEqual(snapshot(), before, 'nothing written')
 })
 
@@ -581,7 +587,8 @@ test('the printed edit command, with its placeholders filled in and run in a she
   put(CARD_REL, card({ variant: 'dup' }))
   const r = cli(['set', 'REPRO001', 'severity', 'high'])
   const hint = hintLine(r.stderr)
-  const printed = /to repair it: trddgrep (.*) --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/.exec(hint)
+  // TRDD-L75NW63W: the tool name is the running launcher's path; only its arguments are pasted below.
+  const printed = /to repair it: \S*trddgrep\S* (.*) --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/.exec(hint)
   assert.ok(printed, hint)
   assert.ok(hint.includes(`--design-dir '${path.join(REPO, 'design').replace(/'/g, "'\\''")}' edit REPRO001`), `the root is the card's own corpus root, quoted: ${hint}`)
   const elsewhere = path.join(T, 'elsewhere')

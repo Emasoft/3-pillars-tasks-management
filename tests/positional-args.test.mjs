@@ -46,7 +46,8 @@ function refused(args, message, label) {
   const r = cli(args)
   assert.equal(r.status, 2, `${label}: ${r.stdout}${r.stderr}`)
   assert.ok(r.stderr.includes(message), `${label}: ${r.stderr}`)
-  assert.match(r.stderr, / — usage: trddgrep /, label)
+  // TRDD-L75NW63W: the usage line names the launcher that is running, not the bare name.
+  assert.ok(r.stderr.includes(' — usage: ' + DIST + ' '), label)
   assert.deepEqual(IDS.map(read), before, `${label}: a refused command wrote`)
 }
 
@@ -295,7 +296,7 @@ test('search: several words are one phrase — unquoted = quoted, flags never en
   for (const [flag, args] of [['--strict', ['alpha', '--strict', 'beta']], ['--dry-run', ['alpha', 'beta', '--dry-run']], ['--strict', ['--strict', 'alpha']]]) {
     const r = cli(args)
     assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
-    assert.ok(r.stderr.includes(`trddgrep: could not run — unknown option ${flag} — see \`trddgrep help\``), `${args.join(' ')}: ${r.stderr}`)
+    assert.ok(r.stderr.includes(`trddgrep: could not run — unknown option ${flag} — see \`${DIST} help\``), `${args.join(' ')}: ${r.stderr}`)
     assert.ok(!r.stdout.includes('match(es)') && !r.stdout.includes('no TRDD matches'), `${args.join(' ')} still searched: ${r.stdout}`)
   }
   // An invalid regex is a could-not-run with ONE line naming the pattern as the fault — never a stack trace.
@@ -334,7 +335,7 @@ test('TRDD-YTMZIMXM box 44: <verb> --help and <verb> -h on every strict verb pri
       const before = corpusSnapshot()
       const r = cli([verb, flag])
       ok(r, `${verb} ${flag}`)
-      assert.ok(r.stdout.startsWith(`usage: trddgrep ${verb} `), `${verb} ${flag}: ${r.stdout}`)
+      assert.ok(r.stdout.startsWith(`usage: ${DIST} ${verb} `), `${verb} ${flag}: ${r.stdout}`)
       assert.equal(r.stderr, '', `${verb} ${flag}: ${r.stderr}`)
       assert.deepEqual(corpusSnapshot(), before, `${verb} ${flag}: asking for help wrote to the corpus`)
     }
@@ -363,7 +364,7 @@ test('TRDD-YTMZIMXM box 46: help says a -- search word is never searched, names 
   const flat = help.stdout.replace(/\s+/g, ' ')
   assert.ok(flat.includes('a word starting with -- is never searched: a global flag (--porcelain, --limit,'), help.stdout)
   assert.ok(flat.includes('is taken as that flag, and any other is refused as an unknown option (exit 2)'), help.stdout)
-  assert.ok(help.stdout.includes('trddgrep "[-]-no-bump"'), help.stdout)
+  assert.ok(help.stdout.includes('"[-]-no-bump"'), help.stdout)
   // DASH1111's title holds both words, so a run that SEARCHED either one would print it.
   fs.writeFileSync(fileOf('DASH1111'), card('DASH1111').replace('title: positional probe', 'title: uses --no-bump and --strict probe'))
   // Arm 1 — any other -- word is refused (exit 2), never searched: unknown to every verb, or owned by another verb.
@@ -390,7 +391,7 @@ test('TRDD-YRUHOPQ9: general help gives the supported one-card repair usage', ()
   const fixHelp = cli(['fix', '--help'])
   ok(fixHelp, 'fix --help')
   const usage = fixHelp.stdout.trim().replace(/^usage: /, '')
-  assert.ok(usage.startsWith('trddgrep fix <id> '), 'repair usage must name a target')
+  assert.ok(usage.startsWith(DIST + ' fix <id> '), 'repair usage must name a target')
   assert.ok(help.stdout.includes(usage), 'general help omits the supported repair syntax')
 })
 
@@ -402,7 +403,7 @@ test('TRDD-YTMZIMXM: fix and index-verify answer <verb> --help / -h with their u
       const before = corpusSnapshot()
       const r = cli([verb, flag])
       ok(r, `${verb} ${flag}`)
-      assert.ok(r.stdout.startsWith(`usage: trddgrep ${verb} `), `${verb} ${flag}: ${r.stdout}`)
+      assert.ok(r.stdout.startsWith(`usage: ${DIST} ${verb} `), `${verb} ${flag}: ${r.stdout}`)
       assert.equal(r.stderr, '', `${verb} ${flag}: ${r.stderr}`)
       assert.deepEqual(corpusSnapshot(), before, `${verb} ${flag}: asking for help wrote to the corpus`)
     }
@@ -512,7 +513,8 @@ test('TRDD-KHR08EBL: new --column blocked exits 2 before writing anything, namin
   const r = cli([...args, '--column', 'blocked'])
   assert.equal(r.status, 2, r.stdout + r.stderr)
   assert.ok(r.stderr.includes('a card cannot be created blocked'), r.stderr)
-  assert.ok(r.stderr.includes('trddgrep set <id> blocked-by "[<blocker-id>]"') && r.stderr.includes('trddgrep move <id> blocked'), r.stderr)
+  // TRDD-L75NW63W: both commands name the launcher that is running.
+  assert.ok(r.stderr.includes(DIST + ' set <id> blocked-by "[<blocker-id>]"') && r.stderr.includes(DIST + ' move <id> blocked'), r.stderr)
   // The discriminator against the post-write gate, which also exits 2 and leaves no file: it writes first.
   assert.ok(!r.stderr.includes('created and REMOVED'), r.stderr)
   assert.deepEqual(snap(), before)

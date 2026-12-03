@@ -58,6 +58,10 @@ const { readyQueueFrom } = await import('../lib/trdd-doctor.ts')
 const { walkCards, cardGraph, readyQueueInput } = await import('../lib/pillar/card-graph.ts')
 const { findDesignRoot } = await import('../lib/pillar/design-root.ts')
 const { palette } = await import('../lib/pillar/cli.ts')
+const { toolCommand } = await import('../lib/pillar/self-name.ts')
+// Messages that tell the reader to RUN a command print this resolved form, never the bare name: PATH may resolve the
+// bare name to another product's launcher (TRDD-L75NW63W).
+const run = toolCommand('trddgrep')
 
 /**
  * A card as the graph carries it. The labels field is left out: the index path never supplies it (index-open.ts GraphCard).
@@ -376,7 +380,7 @@ const cmd = argv[0] ?? 'board'
 const EDIT_FLAGS = new Set(['--at-line', '--expect', '--replace', '--allow-empty-replace', '--expect-blank'])
 if (EDIT_FLAGS.has(cmd)) {
   console.error(
-    `trddgrep: put the verb first — \`trddgrep edit <id> ${cmd} …\`; the edit flags follow it.`,
+    `trddgrep: put the verb first — \`${run} edit <id> ${cmd} …\`; the edit flags follow it.`,
   )
   process.exit(2)
 }
@@ -424,17 +428,17 @@ const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'che
 // used to look up a card called "-h" and exit 1 — the `archive -h` failure again (TRDD-YTMZIMXM).
 // Read verbs that build the index cache as a side effect are NOT here. This map and STRICT_PARSE_VERBS overlap but differ: a new mutating verb goes in this map, and in STRICT_PARSE_VERBS too when it must reject every token it does not consume.
 // Both help paths share the repair usage without a nullable map lookup (TRDD-9P8DRVEI).
-const FIX_USAGE = 'trddgrep fix <id> [--dry-run]  or  trddgrep fix --path <file> [--dry-run]'
+const FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--dry-run]`
 const MUTATING_VERB_USAGE = new Map([
-  ['edit', 'trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]'],
-  ['new', 'trddgrep new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]'],
-  ['move', 'trddgrep move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]'],
-  ['set', 'trddgrep set <id> <field> <value> [--no-bump]'],
-  ['append', 'trddgrep append <id> "## Approval log" "<text>" [--create] [--no-bump]'],
-  ['check-box', 'trddgrep check-box <id> <1-based box number> [--uncheck] [--no-bump]'],
-  ['archive', 'trddgrep archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]'],
+  ['edit', `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
+  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
+  ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]`],
+  ['set', `${run} set <id> <field> <value> [--no-bump]`],
+  ['append', `${run} append <id> "## Approval log" "<text>" [--create] [--no-bump]`],
+  ['check-box', `${run} check-box <id> <1-based box number> [--uncheck] [--no-bump]`],
+  ['archive', `${run} archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]`],
   ['fix', FIX_USAGE],
-  ['index-verify', 'trddgrep index-verify [--all] [--repair] [--take-over-foreign] [--prune]'],
+  ['index-verify', `${run} index-verify [--all] [--repair] [--take-over-foreign] [--prune]`],
 ])
 // `<verb> --help` / `<verb> -h` on every verb in MUTATING_VERB_USAGE prints that verb's usage on stdout and exits 0 (TRDD-YTMZIMXM).
 // Measured before: exit 2 on 13 of the 14 strict-verb spellings (strictFlags refused `--help`, `new` refused it as a
@@ -450,7 +454,7 @@ if (MUTATING_VERB_USAGE.has(cmd) && (argv[1] === '--help' || argv[1] === '-h')) 
 if (!STRICT_PARSE_VERBS.has(cmd)) {
   const unknownFlag = argvOptions.find((t) => t.startsWith('--') && !KNOWN_FLAGS.has(t))
   if (unknownFlag) {
-    console.error(`trddgrep: could not run — unknown option ${unknownFlag} — see \`trddgrep help\``)
+    console.error(`trddgrep: could not run — unknown option ${unknownFlag} — see \`${run} help\``)
     process.exit(2)
   }
 }
@@ -525,7 +529,7 @@ if (NO_POSITIONAL_VERBS.has(cmd)) {
     positionals: [],
     optionalPositionals: cmd === 'lint' ? 1 : 0,
     // A mutating verb reads its line from MUTATING_VERB_USAGE, so its --help and its refusal agree (TRDD-YTMZIMXM).
-    usage: MUTATING_VERB_USAGE.get(cmd) ?? (cmd === 'lint' ? 'trddgrep lint [<id>] [--strict] [--limit N] [--porcelain]' : `trddgrep ${cmd}${switches.map((s) => ` [${s}]`).join('')}`),
+    usage: MUTATING_VERB_USAGE.get(cmd) ?? (cmd === 'lint' ? `${run} lint [<id>] [--strict] [--limit N] [--porcelain]` : `${run} ${cmd}${switches.map((s) => ` [${s}]`).join('')}`),
   })
   lintId = parsed.positionals[0]
 }
@@ -631,7 +635,7 @@ if (cmd === 'help' || cmd === '--help' || cmd === '-h') {
   try {
     assertDesignDir(designDir)
   } catch {
-    console.log('trddgrep - query, CREATE, MOVE AND validate the TRDD corpus (offline; no server)')
+    console.log(`${run} - query, CREATE, MOVE AND validate the TRDD corpus (offline; no server)`)
     console.log('Run this from inside a project with a design/ corpus for the full command reference,')
     console.log('or pass --design-dir <path>.')
     process.exit(0)
@@ -807,7 +811,7 @@ if (cmd === 'fix') {
   // take (withTrddLock with the same trddLockKey). A writer that takes no lock is not covered.
   const results = await withTrddLock(designDir, target.id, () => fixCorpus(designDir, { dryRun, selector: (c) => c.id === target.id }))
   if (results.length === 0) {
-    console.log(C.g(`nothing for \`fix\` to repair on ${target.id} — run \`trddgrep validate\``))
+    console.log(C.g(`nothing for \`fix\` to repair on ${target.id} — run \`${run} validate\``))
     process.exit(0)
   }
   console.log(C.b(`\n${dryRun ? 'WOULD REPAIR' : 'REPAIRED'} ${results.length} file(s):\n`))
@@ -928,7 +932,7 @@ const { outside, cardOf, done, blockers, openBlockers } = cardGraph(designDir, b
  * The hint every cross-root holdup prints: its own chain lives in its own root.
  * @param {Card} c
  */
-const crossLine = (c) => `PROJECT card ${c.id}, column ${c.column}; its own chain: trddgrep --design-dir ${c.crossRoot} why ${c.id}`
+const crossLine = (c) => `PROJECT card ${c.id}, column ${c.column}; its own chain: ${run} --design-dir ${c.crossRoot} why ${c.id}`
 
 /**
  * THE ONE `--porcelain` row (TRDD-IPSNDKGM, frozen for the janitor by TRDD-E5TV4T47): `path<TAB>id<TAB>column<TAB>zone<TAB>title`.
@@ -1057,7 +1061,7 @@ function printChain(c, depth = 0, path = new Set(), shown = new Set()) {
     }
     if (c.column === 'blocked') {
       // A `blocked` leaf with no local edge is blocked on a non-local ref (TRDD-PTFPGSLV).
-      console.log(`${pad}       ${C.y('⇒ blocked on an EXTERNAL/cross-project ref — see its blocked-by (trddgrep show ' + c.id + ')')}`)
+      console.log(`${pad}       ${C.y('⇒ blocked on an EXTERNAL/cross-project ref — see its blocked-by (' + run + ' show ' + c.id + ')')}`)
     }
     return
   }
@@ -1084,7 +1088,7 @@ if (['why', 'unblocks', 'roots', 'show', 'board', 'next'].includes(cmd)) await l
 
 switch (cmd) {
   case 'why': {
-    const c = need(parseVerbArgs('why', argv.slice(1), { positionals: ['<id>'], usage: 'trddgrep why <id>' }).positionals[0])
+    const c = need(parseVerbArgs('why', argv.slice(1), { positionals: ['<id>'], usage: `${run} why <id>` }).positionals[0])
     console.log(`\n${fmt(c)}\n`)
     const open = openBlockers(c)
     if (open.length === 0) {
@@ -1093,7 +1097,7 @@ switch (cmd) {
       // no edge to walk, but READY would be a lie. Column is the discriminator because it
       // is the one fact both the walk and the index carry.
       if (String(c.column) === 'blocked') {
-        console.log(C.y(`  BLOCKED with no locally-resolvable blocker — its blocked-by names an external issue or a cross-project TRDD. Read the card: trddgrep show ${c.id}\n`))
+        console.log(C.y(`  BLOCKED with no locally-resolvable blocker — its blocked-by names an external issue or a cross-project TRDD. Read the card: ${run} show ${c.id}\n`))
       } else {
         console.log(C.g('  READY — every prerequisite is satisfied. Nothing is holding it up.\n'))
       }
@@ -1122,7 +1126,7 @@ switch (cmd) {
   }
 
   case 'unblocks': {
-    const c = need(parseVerbArgs('unblocks', argv.slice(1), { positionals: ['<id>'], usage: 'trddgrep unblocks <id>' }).positionals[0])
+    const c = need(parseVerbArgs('unblocks', argv.slice(1), { positionals: ['<id>'], usage: `${run} unblocks <id>` }).positionals[0])
     const direct = cards.filter((x) => !done(x.id) && blockers(x).includes(c.id))
     console.log(`\n${fmt(c)}\n`)
     if (direct.length === 0) {
@@ -1163,7 +1167,7 @@ switch (cmd) {
       // still the local board's root, but moving it means moving the EXTERNAL blocker.
       const ext = r.column === 'blocked'
       console.log(`  ${fmt(r)}`)
-      console.log(`      ${C.g(`holds up ${blocks.get(r.id)}`)}${human ? '  ' + C.y('⇒ needs a HUMAN decision') : ''}${ext ? '  ' + C.y('⇒ itself blocked on an EXTERNAL/cross-project ref (trddgrep show ' + r.id + ')') : ''}`)
+      console.log(`      ${C.g(`holds up ${blocks.get(r.id)}`)}${human ? '  ' + C.y('⇒ needs a HUMAN decision') : ''}${ext ? '  ' + C.y('⇒ itself blocked on an EXTERNAL/cross-project ref (' + run + ' show ' + r.id + ')') : ''}`)
     }
     // Already sorted by how much each root holds up, so a cap keeps the WORST ones —
     // the property that makes truncating this list defensible at all.
@@ -1203,10 +1207,10 @@ switch (cmd) {
       const holdups = new Set(cards.filter((c) => c.zone !== 'archived' && !done(c.id)).flatMap(openBlockers))
       const xroots = [...new Set([...holdups].map((k) => (byId.has(k) ? null : /** @type {import('../lib/pillar/card-graph.ts').OutsideCard} */ (outside(k)).crossRoot)))]
       if (holdups.size > 0 && !xroots.includes(null)) {
-        say(C.y(`\nNOTHING IS READY — every holdup is a card in the PROJECT root. Work that board: ${xroots.map((d) => `trddgrep --design-dir ${d} next`).join(' ; ')}\n`))
+        say(C.y(`\nNOTHING IS READY — every holdup is a card in the PROJECT root. Work that board: ${xroots.map((d) => `${run} --design-dir ${d} next`).join(' ; ')}\n`))
         break
       }
-      say(C.y('\nNOTHING IS READY — every open card waits on another. Check for a cycle: trddgrep roots\n'))
+      say(C.y(`\nNOTHING IS READY — every open card waits on another. Check for a cycle: ${run} roots\n`))
       break
     }
     if (porcelain) {
@@ -1234,7 +1238,7 @@ switch (cmd) {
   }
 
   case 'show': {
-    const c = need(parseVerbArgs('show', argv.slice(1), { positionals: ['<id>'], usage: 'trddgrep show <id> [--porcelain | --json] [--design-body | --no-design-body]' }).positionals[0])
+    const c = need(parseVerbArgs('show', argv.slice(1), { positionals: ['<id>'], usage: `${run} show <id> [--porcelain | --json] [--design-body | --no-design-body]` }).positionals[0])
     // Under a body-scope flag the BODY decides whether this card answers AT ALL, so it is
     // read before anything is printed — the porcelain record included. A card with no
     // design body is not a match for a design question, and exiting 1 is the answer the
@@ -1328,7 +1332,7 @@ switch (cmd) {
     console.log(`\n${fmt(c)}`)
     console.log(C.d(`  ${path.relative(process.cwd(), c.filePath)}`))
     const ob = openBlockers(c)
-    if (ob.length) console.log(`  ${C.r('blocked by')} ${ob.join(', ')}   ${C.d('(trddgrep why ' + c.id + ')')}`)
+    if (ob.length) console.log(`  ${C.r('blocked by')} ${ob.join(', ')}   ${C.d('(' + run + ' why ' + c.id + ')')}`)
     // The body is read HERE, for this ONE card — the walk above kept none. Through
     // the same store, so the semantics are the walk's: null means the file was
     // `git mv`d between the walk and now (benign, and worth saying out loud), while
@@ -1425,7 +1429,7 @@ switch (cmd) {
     if (n === 0 && columnVal !== undefined) {
       console.log(
         C.y(`\nno open cards in column ${JSON.stringify(columnVal)}`) +
-          C.d(' — `trddgrep board` lists every column\n'),
+          C.d(` — \`${run} board\` lists every column\n`),
       )
       break
     }
@@ -1565,7 +1569,7 @@ switch (cmd) {
     const takeOver = argvOptions.includes('--take-over-foreign')
     const prune = argvOptions.includes('--prune')
     if (takeOver && !repair) {
-      console.error('trddgrep: usage: index-verify --repair --take-over-foreign (--take-over-foreign is only valid together with --repair)')
+      console.error(`${run}: usage: index-verify --repair --take-over-foreign (--take-over-foreign is only valid together with --repair)`)
       process.exit(2)
     }
     if (all && repair) {
@@ -1744,7 +1748,7 @@ switch (cmd) {
     const colour = v.state === 'ok' ? C.g : v.state === 'damaged' ? C.r : C.y
     console.log(`${colour(describe(v))}`)
     if (v.state === 'damaged' && !repair) {
-      console.log(C.d('  repair with: trddgrep index-verify --repair'))
+      console.log(C.d(`  repair with: ${run} index-verify --repair`))
     }
     console.log()
     process.exit(rank[v.state] ?? 2)
@@ -1857,12 +1861,12 @@ switch (cmd) {
     // "untitled" and exit 0.
     if (list.length > 0) {
       console.error(
-        `trddgrep: unrecognised argument(s) on \`new\`: ${list.join(' ')} — see \`trddgrep help\``,
+        `trddgrep: unrecognised argument(s) on \`new\`: ${list.join(' ')} — see \`${run} help\``,
       )
       process.exit(2)
     }
     if (!title) {
-      console.error('trddgrep: `new` needs --title (and --task-type); see `trddgrep help`')
+      console.error(`trddgrep: \`new\` needs --title (and --task-type); see \`${run} help\``)
       process.exit(2)
     }
     if (!taskType) {
@@ -1880,7 +1884,7 @@ switch (cmd) {
       console.error(
         'trddgrep: refusing to create — a card cannot be created blocked: `new` cannot record a blocker, ' +
           'so the card would be blocked on nothing. Create it in another column, then ' +
-          '`trddgrep set <id> blocked-by "[<blocker-id>]"` and `trddgrep move <id> blocked`',
+          `\`${run} set <id> blocked-by "[<blocker-id>]" \` and \`${run} move <id> blocked\``,
       )
       process.exit(2)
     }
@@ -2071,7 +2075,7 @@ switch (cmd) {
     const [bId, bOrdinal] = cb.positionals
     const ordinal = Number(bOrdinal)
     if (!Number.isInteger(ordinal) || ordinal < 1) {
-      console.error('trddgrep: `check-box` needs an id and a 1-based box number — `trddgrep check-box <id> 3 [--uncheck]`')
+      console.error(`trddgrep: \`check-box\` needs an id and a 1-based box number — \`${run} check-box <id> 3 [--uncheck]\``)
       process.exit(2)
     }
     const uncheck = cb.switches.has('--uncheck')
@@ -2207,7 +2211,7 @@ switch (cmd) {
       // request for any other column is two transitions; asking for them separately
       // keeps the approval honest instead of burying it inside an advance.
       if (targetColumn !== 'planned') {
-        console.error(`trddgrep: ${card.id} is a proposal — approve it first with \`trddgrep move ${card.id} planned\`, then advance it to ${targetColumn}`)
+        console.error(`trddgrep: ${card.id} is a proposal — approve it first with \`${run} move ${card.id} planned\`, then advance it to ${targetColumn}`)
         process.exit(2)
       }
       res = await promoteTrdd(designDir, card.id, { approver: /** @type {string} */ (who), rationale: reason, iso })
@@ -2396,21 +2400,21 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  malformed card in this corpus was hand-written. If a verb you need is MISSING, FILE')}
   ${C.d('  that as a TRDD; do not work around it. The sibling tools are prrdgrep and specgrep.')}
 
-  ${C.c('trddgrep')}                  the board
-  ${C.c('trddgrep next')}             what is workable RIGHT NOW, ranked by what it frees
+  ${C.c(`${run}`)}                  the board
+  ${C.c(`${run} next`)}             what is workable RIGHT NOW, ranked by what it frees
   ${C.d('  … --porcelain: one TAB row per card, same order and --limit as the text: path (absolute) ·')}
   ${C.d('    id · column · zone · unblocks · title (whole, last); no header, no colour, a cap on stderr')}
-  ${C.c('trddgrep why <id>')}         the transitive blocker chain, down to the ROOT CAUSE
-  ${C.c('trddgrep unblocks <id>')}    what finishing this would free
-  ${C.c('trddgrep roots')}            every root blocker — the critical path of the board
-  ${C.c('trddgrep show <id>')}        the card + its STATE block
-  ${C.c('trddgrep <pattern>')}        ranked search over title, labels, id, body
+  ${C.c(`${run} why <id>`)}         the transitive blocker chain, down to the ROOT CAUSE
+  ${C.c(`${run} unblocks <id>`)}    what finishing this would free
+  ${C.c(`${run} roots`)}            every root blocker — the critical path of the board
+  ${C.c(`${run} show <id>`)}        the card + its STATE block
+  ${C.c(`${run} <pattern>`)}        ranked search over title, labels, id, body
   ${C.d('  … several words are matched as ONE phrase, in order, joined by a single space')}
-  ${C.d('    (the same join prrdgrep and specgrep use): trddgrep a b = trddgrep "a b"')}
+  ${C.d(`    (the same join prrdgrep and specgrep use): ${run} a b = ${run} "a b"`)}
   ${C.d('  … a word starting with -- is never searched: a global flag (--porcelain, --limit,')}
   ${C.d('    --column, --design-body, --no-index, …) is taken as that flag, and any other is')}
   ${C.d('    refused as an unknown option (exit 2), even one another verb owns (--strict); to')}
-  ${C.d('    search for one, write its first dash as a class: trddgrep "[-]-no-bump"')}
+  ${C.d(`    search for one, write its first dash as a class: ${run} "[-]-no-bump"`)}
   ${C.d('  … a card whose frontmatter does not parse (bad YAML, a non-mapping top level, a')}
   ${C.d('    language fence such as ---js) has no readable row: board, next, search, show, why,')}
   ${C.d('    unblocks, roots and --porcelain OMIT it from stdout, print every other row, name each')}
@@ -2418,10 +2422,10 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('    answer, never 0, and 3 outranks a search miss (1). lint and validate report it as')}
   ${C.d('    UNPARSEABLE instead (exit 1). Repair its frontmatter by hand; lint names the parse error')}
 
-  ${C.c('trddgrep lint [<id>] [--strict] [--limit N] [--porcelain]')}  every finding, grouped by rule (errors first)
+  ${C.c(`${run} lint [<id>] [--strict] [--limit N] [--porcelain]`)}  every finding, grouped by rule (errors first)
   ${C.d('  … with an id: only the findings of that card, or naming it (a cross-card rule); an unknown id exits 2;')}
   ${C.d('    corpus-level findings (no card) are not shown, counted on stderr, and never set the exit')}
-  ${C.c('trddgrep validate')}         the WRITE GATE — TAB rows: SEV⇥CODE⇥id⇥path⇥msg
+  ${C.c(`${run} validate`)}         the WRITE GATE — TAB rows: SEV⇥CODE⇥id⇥path⇥msg
   ${C.d('  … add --strict to either to fail on warnings too (exit 1)')}
   ${C.d('  … --min-severity warn|error and --rule CODE[,CODE…] narrow what is SHOWN; exit')}
   ${C.d('    reflects the shown set, so a filter matching nothing exits 0')}
@@ -2433,15 +2437,15 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('    2 could-not-run · 3 partial answer (a card was omitted, see below). Bare trddgrep --porcelain lists EVERY card,')}
   ${C.d('    every zone, sorted by zone then path, uncapped unless --limit is given.')}
   ${C.d('    next --porcelain adds unblocks before the title (6 fields) and is capped by --limit; see trddgrep next.')}
-  ${C.c('trddgrep show <id> --json')}  the whole card as ONE JSON object, frozen keys: id, path, column,
+  ${C.c(`${run} show <id> --json`)}  the whole card as ONE JSON object, frozen keys: id, path, column,
   ${C.d('    zone, title, frontmatter (untyped: scalars are strings, quotes decoded; sequences arrays; mappings')}
   ${C.d('    objects; comments dropped; a bare key: is null, ~ and null are the strings "~" and "null"),')}
   ${C.d('    blocked-by, npt, eht, implementation-commits, state (or null)')}
-  ${C.c('trddgrep --version')}        prints 3-pillars-tasks-management <version> (prrdgrep, specgrep too);
+  ${C.c(`${run} --version`)}        prints 3-pillars-tasks-management <version> (prrdgrep, specgrep too);
   ${C.d('    --version must be the only argument: next to any other it is an unknown option (exit 2)')}
-  ${C.c('trddgrep fix')}              write the mechanically-derivable repairs (--dry-run first)
+  ${C.c(`${run} fix`)}              write the mechanically-derivable repairs (--dry-run first)
 
-  ${C.c('trddgrep new --title T --task-type X')}   mint a card with EVERY mandatory field
+  ${C.c(`${run} new --title T --task-type X`)}   mint a card with EVERY mandatory field
   ${C.d('  --author W --assignee W --column C --min-approval ROLE --authority ROLE')}
   ${C.d('  --parent ID --npt A,B --eht A,B --body TEXT --local')}
   ${C.d("  --acceptance CHECKLIST adds unchecked Markdown items, one per line, under ## Acceptance.")}
@@ -2453,7 +2457,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  none | orchestrator | chief-of-staff | manager | user | maestro (the same ladder --min-approval reads).')}
   ${C.d('  With no PRRD project-id, `main-agent@X` must name the corpus folder name (normalized).')}
 
-  ${C.c('trddgrep set <id> <field> <value>')}   one frontmatter field, no line numbers
+  ${C.c(`${run} set <id> <field> <value>`)}   one frontmatter field, no line numbers
   ${C.d('  --no-bump   a MECHANICAL repair — leaves `updated:` alone so the board order holds.')}
   ${C.d('  Inserts the field when absent, so the silent no-op a regex patch produces cannot')}
   ${C.d('  happen. Refuses `column` — that is half a transition; use move.')}
@@ -2461,19 +2465,19 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  stages the rename; commit it by naming both paths, or unstage it with git restore')}
   ${C.d('  --staged. An untracked card is renamed without staging.')}
 
-  ${C.c('trddgrep append <id> <heading> <line>')}   add a line to the END of a named section
+  ${C.c(`${run} append <id> <heading> <line>`)}   add a line to the END of a named section
   ${C.d('  [--create] [--no-bump]. Refuses an unmatched heading by default (exit 2, file')}
   ${C.d('  untouched) — it will NOT invent a `## <heading>` for you; pass --create to add a')}
   ${C.d('  new section (refused on a terminal-column card, except `## Approval log`, which is')}
   ${C.d('  append-only and exempt). `STATE` (any case, with or without `## `) is a built-in')}
   ${C.d('  alias for the `## ⏵ STATE — ...` block, matched by heading, not by exact text —')}
   ${C.d('  it never matches `## STATE-notes` or similar.')}
-  ${C.c('trddgrep check-box <id> <n>')}   tick the Nth acceptance box  [--uncheck] [--no-bump]
+  ${C.c(`${run} check-box <id> <n>`)}   tick the Nth acceptance box  [--uncheck] [--no-bump]
   ${C.d('  Both address what you MEAN — a section, a box ordinal — instead of a line number.')}
   ${C.d('  check-box counts exactly what the terminal gate counts, fenced code excluded, and')}
   ${C.d('  refuses a tick that changes nothing rather than reporting a no-op as success.')}
 
-  ${C.c('trddgrep move <id> <column>')}   the column edit AND the zone git-mv, as ONE operation
+  ${C.c(`${run} move <id> <column>`)}   the column edit AND the zone git-mv, as ONE operation
   ${C.d('  --approver W --reason TEXT --superseded-by ID --clear-blocker')}
   ${C.d('  --approver is needed by a move that RECORDS an approver: into archived/, to `refused`, or a')}
   ${C.d('  proposal to `planned`. Without the flag such a move takes the identity main-agent@<project-id>,')}
@@ -2493,7 +2497,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d("  --no-stage applies to archive and moves into archived/; it leaves the Git index unchanged.")}
   ${C.d("  For a tracked card, review both paths before staging with git add -- <old-path> <new-path>.")}
 
-  ${C.c('trddgrep edit <id> --at-line N --expect X --replace Y')}   [--no-bump]
+  ${C.c(`${run} edit <id> --at-line N --expect X --replace Y`)}   [--no-bump]
   ${C.d('  Pass the entire text of line N as X, excluding the line ending; replace it with Y.')}
   ${C.d('  If X does not match the whole line under the document lock, no edit is made (STALE, exit 2).')}
   ${C.d('  --at-line is REQUIRED: a TRDD record spans the whole document, so there is no line')}
@@ -2512,9 +2516,9 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  An edit that targets the `updated:` line itself writes YOUR value, with no extra bump.')}
   ${C.d('  A card with no `updated:` field is refused unless you pass --no-bump.')}
 
-  ${C.c('trddgrep env')}              which corpus this is, how it was found, and where its index lives
+  ${C.c(`${run} env`)}              which corpus this is, how it was found, and where its index lives
 
-  ${C.c('trddgrep index-verify')}     the FULL index check (integrity_check) for this corpus
+  ${C.c(`${run} index-verify`)}     the FULL index check (integrity_check) for this corpus
   ${C.d('  --repair   rebuild it if damaged — the only path that CAN, it holds the corpus')}
   ${C.d('  --repair --take-over-foreign   also delete and rebuild an index built by ANOTHER binary (different DDL).')}
   ${C.d('             HAZARD: other processes with the index open can corrupt the rebuilt index (a connection held on the')}
@@ -2523,7 +2527,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  --prune    deletes registry entries whose corpus is gone (and any temp-root entry), and clears a mark whose corpus returned')}
 
   ${C.d('Exit: 0 clean · 1 findings · 2 THE CHECK COULD NOT RUN. 2 outranks 1 — grep\'s own')}
-  ${C.d('precedence. So never write `trddgrep validate || …`: that collapses "found')}
+  ${C.d(`precedence. So never write \`${run} validate || …\`: that collapses "found`)}
   ${C.d('findings" into "could not run", the exact conflation the third code prevents.')}
 
   ${C.d('--limit N    rows per list before board/roots/next stop AND SAY SO (default 20;')}
@@ -2571,7 +2575,7 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
     // `--foo` (TRDD-5XA4KO31), and the marker itself is never part of the phrase.
     const strayFlag = argvOptions.find((t) => t.startsWith('--'))
     if (strayFlag) {
-      console.error(`trddgrep: could not run — unknown option ${strayFlag} — see \`trddgrep help\``)
+      console.error(`trddgrep: could not run — unknown option ${strayFlag} — see \`${run} help\``)
       process.exit(2)
     }
     const pattern = [...argv.slice(0, optionsEnd(argv)), ...argv.slice(optionsEnd(argv) + 1)].join(' ')

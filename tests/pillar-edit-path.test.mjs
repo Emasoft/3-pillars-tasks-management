@@ -154,8 +154,9 @@ test("specgrep show --path refuses a record ID and prints nothing", () => {
 test("specgrep help names both path forms", () => {
   const r = run("specgrep", ["help"])
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(r.stdout.includes("specgrep edit --path <document> --at-line N --expect X --replace Y"), r.stdout)
-  assert.ok(r.stdout.includes("specgrep show --path <file>"), r.stdout)
+  // TRDD-L75NW63W: every command line names the launcher that is running, not the bare name.
+  assert.ok(r.stdout.includes(BIN.specgrep + " edit --path <document> --at-line N --expect X --replace Y"), r.stdout)
+  assert.ok(r.stdout.includes(BIN.specgrep + " show --path <file>"), r.stdout)
 })
 
 test("specgrep show --path numbers original unindexed lines", () => {

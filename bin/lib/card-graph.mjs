@@ -3797,6 +3797,12 @@ var init_trdd_archive_worktree = __esm({
   }
 });
 
+// src/lib/pillar/self-name.ts
+var init_self_name = __esm({
+  "src/lib/pillar/self-name.ts"() {
+  }
+});
+
 // src/lib/trdd-store.ts
 import path5 from "path";
 function listTrddFiles(designDir, zone) {
@@ -3850,6 +3856,7 @@ var init_trdd_store = __esm({
     init_json_io();
     init_edit();
     init_trdd_archive_worktree();
+    init_self_name();
     init_trdd_vocabulary();
     init_kinds();
     init_kinds();
