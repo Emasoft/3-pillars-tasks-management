@@ -1,10 +1,10 @@
 ---
 trdd-id: FVGJ5Q3D
 title: set title renames the card file and stages the rename in the git index
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-03T22:02:34+0100
-updated: 2026-11-04T03:36:50+0100
+updated: 2026-12-03T12:02:09+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -30,6 +30,7 @@ trddgrep set <id> title <t> renames the card file to follow the new slug with gi
 - 2026-11-04T03:35:27+0100 — column → testing. b7e88a7: box met (235/235 tests); same-instant catch-up, the code was written while the card sat in todo
 - 2026-11-04T03:35:27+0100 — column → ai_review. b7e88a7: box met (235/235 tests); same-instant catch-up, the code was written while the card sat in todo
 - 2026-11-04T03:36:27+0100 — column → human_review. AI review done: b7e88a7, no defect confirmed; waiting for the USER
+- 2026-12-03T12:02:09+0100 — COMPLETE by main-agent@3-pillars-tasks-management. archived as complete (from column human_review).
 
 ## Done when
 

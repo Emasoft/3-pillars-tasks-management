@@ -1,10 +1,10 @@
 ---
 trdd-id: SEDTR2J8
 title: parent-trdd and blocked-by refs from a LOCAL card to a PROJECT card still resolve in one root only
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-04T01:45:48+0100
-updated: 2026-11-04T02:16:21+0100
+updated: 2026-12-03T12:02:11+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -45,3 +45,4 @@ Follow-up: TRDD-HQJDM7TH; the editTrdd ref guard (trdd-store.ts:519) is fixed in
 - 2026-11-04T02:09:59+0100 — column → testing. 2fa06a4: 212/212 tests, typecheck 27 baseline
 - 2026-11-04T02:09:59+0100 — column → ai_review. 2fa06a4: boxes met; review pending
 - 2026-11-04T02:16:21+0100 — column → human_review. AI review done: 2fa06a4 reviewed, its PROJECT-root rescan finding fixed in e5724bd (reviewed); waiting for the USER
+- 2026-12-03T12:02:11+0100 — COMPLETE by main-agent@3-pillars-tasks-management. archived as complete (from column human_review).

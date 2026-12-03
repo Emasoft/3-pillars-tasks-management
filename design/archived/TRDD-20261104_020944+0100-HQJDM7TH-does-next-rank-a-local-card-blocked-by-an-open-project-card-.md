@@ -1,10 +1,10 @@
 ---
 trdd-id: HQJDM7TH
 title: does next rank a LOCAL card blocked by an open PROJECT card as ready
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-04T02:09:44+0100
-updated: 2026-11-04T02:41:56+0100
+updated: 2026-12-03T12:02:12+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -53,3 +53,4 @@ Also check (review of 2fa06a4, ? INFERRED gap): whether unblock-when trdd: predi
 - 2026-11-04T02:40:07+0100 — column → testing. 4c6c06a: 218/218 tests, typecheck 27 baseline
 - 2026-11-04T02:40:07+0100 — column → ai_review. 4c6c06a: boxes met; review pending
 - 2026-11-04T02:41:56+0100 — column → human_review. AI review done: 4c6c06a reviewed, no defect confirmed; waiting for the USER, with the step-14 question
+- 2026-12-03T12:02:12+0100 — COMPLETE by main-agent@3-pillars-tasks-management. archived as complete (from column human_review).

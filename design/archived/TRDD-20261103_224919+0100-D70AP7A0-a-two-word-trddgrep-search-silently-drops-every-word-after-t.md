@@ -1,10 +1,10 @@
 ---
 trdd-id: D70AP7A0
 title: a two-word trddgrep search silently drops every word after the first
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-03T22:49:19+0100
-updated: 2026-11-04T04:00:34+0100
+updated: 2026-12-03T12:02:10+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -28,6 +28,7 @@ implementation-commits: [a2a0007, 1f0eb6f]
 - 2026-11-04T03:58:18+0100 — column → testing. a2a0007 and 1f0eb6f: boxes met (236/236); same-instant catch-up
 - 2026-11-04T03:58:18+0100 — column → ai_review. a2a0007 and 1f0eb6f: boxes met (236/236); same-instant catch-up
 - 2026-11-04T04:00:34+0100 — column → human_review. AI review done: a2a0007 and 1f0eb6f, no defect confirmed; the two open notes are boxes on TRDD-YTMZIMXM; waiting for the USER
+- 2026-12-03T12:02:10+0100 — COMPLETE by main-agent@3-pillars-tasks-management. archived as complete (from column human_review).
 
 ## Finding
 

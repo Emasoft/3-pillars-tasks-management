@@ -1,10 +1,10 @@
 ---
 trdd-id: GCHCG10O
 title: move to complete is accepted with open eht children and unchecked boxes and only lint catches it
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-03T22:54:44+0100
-updated: 2026-11-04T01:48:01+0100
+updated: 2026-12-03T12:02:11+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -39,6 +39,7 @@ pre-block-column:
 - 2026-11-04T01:37:06+0100 — column → blocked. 1a36f67 regression on LOCAL-to-PROJECT refs; held until TRDD-PFLTAJEM lands (review of d3f1b39)
 - 2026-11-04T01:42:34+0100 — column → ai_review. blocker released: PFLTAJEM recorded b954175 (probe printed 1) Cleared blocked-by (--clear-blocker override).
 - 2026-11-04T01:48:01+0100 — column → human_review. AI review done: 1a36f67 reviewed, its LOCAL-to-PROJECT regression fixed by TRDD-PFLTAJEM b954175; waiting for the USER
+- 2026-12-03T12:02:11+0100 — COMPLETE by main-agent@3-pillars-tasks-management. archived as complete (from column human_review).
 
 ## Finding
 

@@ -1,10 +1,10 @@
 ---
 trdd-id: 76GAIRQV
 title: trddgrep edit never bumps updated when it changes what a card asserts
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-03T22:39:06+0100
-updated: 2026-11-04T03:19:13+0100
+updated: 2026-12-03T12:02:10+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -28,6 +28,7 @@ implementation-commits: [169bbdf]
 - 2026-11-04T03:17:43+0100 — column → testing. 169bbdf: boxes met (230/230 tests); review pending
 - 2026-11-04T03:17:43+0100 — column → ai_review. 169bbdf: boxes met (230/230 tests); review pending
 - 2026-11-04T03:19:13+0100 — column → human_review. AI review done: 169bbdf, no defect confirmed; waiting for the USER, with the no-updated refusal question
+- 2026-12-03T12:02:10+0100 — COMPLETE by main-agent@3-pillars-tasks-management. archived as complete (from column human_review).
 
 ## Finding
 

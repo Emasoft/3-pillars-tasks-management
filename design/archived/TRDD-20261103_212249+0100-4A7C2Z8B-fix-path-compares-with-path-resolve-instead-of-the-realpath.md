@@ -1,10 +1,10 @@
 ---
 trdd-id: 4A7C2Z8B
 title: fix --path compares with path.resolve instead of the realpath
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-03T21:22:49+0100
-updated: 2026-11-04T05:17:42+0100
+updated: 2026-12-03T12:02:08+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -38,6 +38,7 @@ d24bb49 (2026-11-04): fix --path realpaths both sides; a missing path (ENOENT, E
 - 2026-11-04T05:14:22+0100 — column → testing by main-agent@3-pillars-tasks-management. code landed in d24bb49; catch-up move
 - 2026-11-04T05:14:23+0100 — column → ai_review by main-agent@3-pillars-tasks-management. code landed in d24bb49; catch-up move
 - 2026-11-04T05:15:17+0100 — column → human_review by main-agent@3-pillars-tasks-management. AI review of d24bb49 done: no defect confirmed; waiting for the USER
+- 2026-12-03T12:02:08+0100 — COMPLETE by main-agent@3-pillars-tasks-management. archived as complete (from column human_review).
 
 ## Provenance
 

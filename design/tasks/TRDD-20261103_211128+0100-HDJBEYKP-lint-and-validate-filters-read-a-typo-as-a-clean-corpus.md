@@ -1,10 +1,10 @@
 ---
 trdd-id: HDJBEYKP
 title: lint and validate filters read a typo as a clean corpus
-column: human_review
+column: complete
 status: tasked
 created: 2026-11-03T21:11:28+0100
-updated: 2026-11-03T22:08:40+0100
+updated: 2026-12-03T12:02:06+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -39,6 +39,7 @@ release-via: publish
 - 2026-11-03T22:08:39+0100 — column → testing. 73 tests plus lint and validate on an 836-card corpus copy
 - 2026-11-03T22:08:40+0100 — column → ai_review. review of 06544f4: keep; findings on TRDD-49Y8BPHD
 - 2026-11-03T22:08:40+0100 — column → human_review. awaiting the USER
+- 2026-12-03T12:02:06+0100 — column → complete by main-agent@3-pillars-tasks-management.
 
 ## Provenance
 
