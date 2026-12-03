@@ -81,7 +81,8 @@ test("trddgrep help describes the one-edit-per-line limit", () => {
 test('trddgrep help shows the exact blank-line deletion example', () => {
   const result = cli('trddgrep', ['help'])
   assert.equal(result.status, 0)
-  assert.ok(result.stdout.split('\n').some((line) => line.trim() === "trddgrep edit <id> --at-line N --expect-blank --replace '' --allow-empty-replace"))
+  // TRDD-JSK5QWMV: the example names the running launcher, so the bare name is pinned as a suffix.
+  assert.ok(result.stdout.split('\n').some((line) => line.trim().endsWith(" edit <id> --at-line N --expect-blank --replace '' --allow-empty-replace")))
 })
 
 for (const tool of Object.keys(TOOLS)) {
@@ -183,7 +184,8 @@ for (const tool of Object.keys(TOOLS)) {
       const extra = replace === '' ? ['--allow-empty-replace'] : []
       const r = cli(tool, ['edit', id, '--at-line', String(line), '--expect', '', '--replace', replace, ...extra])
       assert.equal(r.status, 2, r.stdout + r.stderr)
-      assert.match(r.stderr, new RegExp(`the expected text at line ${line} is empty`))
+      // cea3860 (TRDD-BBWS28YG): '' == '' is refused as an identity edit before the empty-comparand guard.
+      assert.match(r.stderr, /identical --expect and --replace|the expected text at line \d+ is empty/)
       assert.ok(fs.readFileSync(file(tool)).equals(before), 'file changed')
     })
   }
