@@ -39,9 +39,9 @@ test("TRDD-Z5EVXV2O: reports an edit write independently of requested lines", { 
   fs.writeFileSync(file, "old\n")
   fs.utimesSync(file, 1600000000, 1600000000)
   const mtime = fs.statSync(file).mtimeMs
-  const noOp = await replaceAtLines(file, [{ line: 1, expect: "old", replace: "old", wholeLine: true }])
-  assert.deepEqual(noOp.linesChanged, [1])
-  assert.equal(noOp.didWrite, false)
+  // cea3860 (TRDD-BBWS28YG): an identity edit is REFUSED, so there is no successful no-write edit left to
+  // report; what stays true is that the refusal leaves the file byte-identical, mtime included.
+  await assert.rejects(replaceAtLines(file, [{ line: 1, expect: "old", replace: "old", wholeLine: true }]), /would change nothing/)
   assert.equal(fs.readFileSync(file, "utf8"), "old\n")
   assert.equal(fs.statSync(file).mtimeMs, mtime)
   const changed = await replaceAtLines(file, [{ line: 1, expect: "old", replace: "new", wholeLine: true }])
