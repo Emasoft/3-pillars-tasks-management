@@ -138,8 +138,6 @@ let _atomicWriteCounter = 0
  *  the same process — i.e. on test ORDER — and a run that starts past 40 produces thirteen 2-digit
  *  counters that sort correctly with or without the padding. Measured: the un-pinned version of that
  *  test passed with the padding DELETED. */
-export function _setAtomicWriteCounterForTests(n: number): void { _atomicWriteCounter = n }
-
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 // THE GATE (card TRDD-RYFP030K of the codebase this module was ported from) — one lock + one write path for every settings mutation.
 //
@@ -186,8 +184,6 @@ const inProcessQueue = new Map<string, Promise<unknown>>()
  *  entry per path is an unbounded map for the life of the process, and it is the ONLY observable
  *  tell for the identity bug documented in `withJsonLock`. A test that cannot see this asserts only
  *  behaviour that a leaking implementation satisfies just as well. */
-export function _inProcessQueueSizeForTests(): number { return inProcessQueue.size }
-
 /** Paths whose lock is already held by the CURRENT async call chain.
  *
  *  REENTRANCY IS NOT OPTIONAL: a pipeline that read-modify-writes the same settings file twice
