@@ -251,7 +251,7 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   const minApproval = opts.minApproval ?? 'none'
   if (!Object.hasOwn(AUTHORITY_RANK, minApproval)) throw new Error(`min-approval-requirement must be one of: ${Object.keys(AUTHORITY_RANK).join(', ')}`)
   // Own-key test: a bare lookup of 'constructor' returns Object's function, not undefined.
-  if (!Object.hasOwn(AUTHORITY_RANK, opts.authorAuthority)) throw new Error(`unknown author authority "${opts.authorAuthority}"`)
+  if (!Object.hasOwn(AUTHORITY_RANK, opts.authorAuthority)) throw new Error(`unknown author authority "${opts.authorAuthority}"; --authority expects a role: ${Object.keys(AUTHORITY_RANK).join(", ")}`)
   // Check attribution consistency only; a declared author does not authenticate the caller.
   if (author !== 'user' && (opts.authorAuthority === 'user' || opts.authorAuthority === 'maestro')) {
     throw new Error('human mandate authority is incompatible with an agent author')
@@ -277,7 +277,13 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
       throw new Error(`column "${column}" belongs in zone "${wantZone}", not "${zone}"`)
     }
   }
-
+  // TRDD-Q1EBDT3A / GitHub #19: the card title is already the single H1 (`# <title>` below),
+  // so a body opening with its own top-level heading would make a SECOND H1 and trip
+  // markdownlint MD025 (single-title). Refuse rather than silently rewrite the caller text.
+  const bodyFirstLine = (opts.body ?? '').split('\n').find((line) => line.trim() !== '')
+  if (bodyFirstLine !== undefined && /^#\s/.test(bodyFirstLine)) {
+    throw new Error(`the body must not start with a top-level "# " heading: the card title is already the single H1 (markdownlint MD025) — start the body at "## " or plain text`)
+  }
   // Mint with a cross-scope collision check; re-roll on a hit. 36^8 makes a loop of
   // more than a couple of iterations a broken RNG, not bad luck — cap it loudly.
   const roots = collisionRoots(designDir)

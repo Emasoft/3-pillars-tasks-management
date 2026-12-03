@@ -216,6 +216,14 @@ test('--opt=value equals --opt value for valued flags on edit and new (TRDD-5XA4
   assert.ok(fs.readFileSync(path.join(DD, PILLARS.specgrep.rel), 'utf8').includes('eq-form clause'), 'specgrep edit = form did not write')
 })
 
+// TRDD-Q1EBDT3A / GitHub #19: the card title is the single H1, so a body opening with its own
+// top-level heading would make a SECOND H1 (markdownlint MD025) — `new` refuses it, exit 2.
+test('new refuses a body whose first non-blank line is a top-level H1 (TRDD-Q1EBDT3A)', () => {
+  const r = cli(['new', '--title=h1 probe', '--task-type=feature', '--author=user', '--body=# second H1'])
+  assert.equal(r.status, 2, `new --body='# second H1' should exit 2: ${r.stdout}${r.stderr}`)
+  assert.match(r.stderr, /single H1|MD025|top-level/, `the refusal must name the H1 rule: ${r.stderr}`)
+})
+
 // A repeat through either form is "given twice" — the two spellings are ONE flag.
 test('--opt value --opt=value is given twice, exit 2 (TRDD-5XA4KO31)', () => {
   const r = cli(['--limit', '5', '--limit=6', 'show', 'AAAA1111'])

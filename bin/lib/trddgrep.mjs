@@ -12393,6 +12393,10 @@ function createTrdd(designDir2, opts) {
       throw new Error(`column "${column}" belongs in zone "${wantZone}", not "${zone}"`);
     }
   }
+  const bodyFirstLine = (opts.body ?? "").split("\n").find((line) => line.trim() !== "");
+  if (bodyFirstLine !== void 0 && /^#\s/.test(bodyFirstLine)) {
+    throw new Error(`the body must not start with a top-level "# " heading: the card title is already the single H1 (markdownlint MD025) \u2014 start the body at "## " or plain text`);
+  }
   const roots = collisionRoots(designDir2);
   const mint = opts.mint ?? mintTrddId;
   let id = "";
