@@ -30,7 +30,9 @@ async function load(entry) {
 test("the new usage text names --authority and --min-approval as ROLE, never W", async () => {
   const { AUTHORITY_RANK } = await load("src/lib/trdd-vocabulary.ts")
   const src = fs.readFileSync(path.join(root, "src", "scripts", "trddgrep.mjs"), "utf8")
-  const usage = /\['new', '([^']*)'\]/.exec(src)
+  // TRDD-L75NW63W/JSK5QWMV: the entry starts with the running launcher, so the line is matched by its verb, not by an
+  // exact prefix; everything after 'new ' is the usage text this test checks.
+  const usage = /^\s*\['new', `[^`]*? new (.*?)`\],/m.exec(src)
   assert.ok(usage, "the MUTATING_VERB_USAGE entry for new must exist")
   assert.match(usage[1], /--authority ROLE/, "the usage line must say --authority ROLE")
   assert.match(usage[1], /--min-approval ROLE/, "the usage line must say --min-approval ROLE")
