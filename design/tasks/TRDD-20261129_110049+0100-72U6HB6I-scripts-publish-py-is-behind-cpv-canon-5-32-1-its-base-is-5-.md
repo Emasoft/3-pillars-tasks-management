@@ -4,7 +4,7 @@ title: scripts/publish.py is behind CPV canon 5.32.1, its base is 5.23.2
 column: testing
 status: tasked
 created: 2026-11-29T11:00:49+0100
-updated: 2026-12-03T12:17:20+0100
+updated: 2026-12-03T12:27:44+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -47,3 +47,4 @@ Increment 1 done 2026-11-29: 46bc8c4 makes _ensure_tag_at_head fail closed (both
 ## Notes
 
 2026-12-03: the last box ("The deliberate blocks still work: a publish.py --dry-run passes") is deferred to the publish: --dry-run runs the full suite, and the run-tests-only-before-push rule keeps the full suite for a push. It runs with publish.py, not on a clean tree earlier.
+2026-12-03: the box closes with `uv run python scripts/publish.py --dry-run` (exit 0 on a clean tree), run immediately before the publish; --dry-run alone satisfies the box as worded, and a real publish is not required to tick it. The card stays in testing because the publish is the next planned action, waiting on the USER's word, not abandoned work.
