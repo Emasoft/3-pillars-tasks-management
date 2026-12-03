@@ -297,7 +297,9 @@ test('(m) DANGLING-REF: a LOCAL supersedes: naming a PROJECT card resolves; a PR
 const PCARD = 'PPPP2222'
 const QCARD = 'QQQQ3333'
 const L2 = 'LLLL5555'
-const crossLine = (id, column, dd = PDD) => `PROJECT card ${id}, column ${column}; its own chain: trddgrep --design-dir ${dd} why ${id}`
+// TRDD-L75NW63W: the command names the running launcher, so the bare name is matched as a suffix, not a prefix.
+const BIN = DIST
+const crossLine = (id, column, dd = PDD) => `PROJECT card ${id}, column ${column}; its own chain: ${BIN} --design-dir ${dd} why ${id}`
 /** Run one graph verb through the index path and the walk; both must answer with the same text. */
 function graph(dd, args) {
   const ix = cli(dd, args)
@@ -315,7 +317,7 @@ test('(n) a dev LOCAL card blocked-by an OPEN PROJECT card: next does not list i
   const next = graph(LDD, ['next'])
   assert.deepEqual(readyIds(next), [], `next listed a card: ${next}`)
   assert.ok(next.includes('NOTHING IS READY — every holdup is a card in the PROJECT root'), next)
-  assert.ok(next.includes(`trddgrep --design-dir ${PDD} next`), `next does not name the PROJECT board: ${next}`)
+  assert.ok(next.includes(`${BIN} --design-dir ${PDD} next`), `next does not name the PROJECT board: ${next}`)
   assert.ok(!next.includes('Check for a cycle'), next)
   const why = graph(LDD, ['why', LCARD])
   assert.ok(!why.includes('READY'), `why called it READY: ${why}`)
