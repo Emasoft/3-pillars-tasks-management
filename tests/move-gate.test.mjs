@@ -214,6 +214,24 @@ test('move and lint agree on every flock case: the move refuses exactly where li
 // TRDD-4EXJC4GZ: the help of `move` says which moves need --approver. A caller met the rule only as a refusal (a move
 // to `dev` passed, a move to `complete` was refused, with the same command shape), because the help named the flag
 // and nothing else. Pinned like the help sentence of `set` (tests/set-title-rename.test.mjs).
+
+// MBRMTQP5 (#42): in a corpus with NO PRRD project-id, a `main-agent@X` identity must name the corpus
+// folder name normalized as prrdgrep init normalizes it, so an invented project name is refused instead of
+// written permanently into an approval log. The corpus is <T>/proj, a git repo, so the accepted name is "proj".
+test('no PRRD project-id: an invented main-agent@ approver is refused, the corpus folder name is accepted', () => {
+  spawnSync('git', ['init', '--quiet', path.join(T, 'proj')])
+  const corpus = path.basename(path.join(T, 'proj'))
+  card(PARENT, { via: 'publish', boxes: ['x'] })
+  const bad = cli(['move', PARENT, 'complete', '--approver', 'main-agent@invented-project'])
+  assert.equal(bad.status, 2, `an invented project name was accepted: ${bad.stdout}${bad.stderr}`)
+  assert.ok(bad.stderr.includes('main-agent@invented-project'), bad.stderr)
+  assert.ok(bad.stderr.includes(`this corpus is "${corpus}"`), bad.stderr)
+  assert.ok(bad.stderr.includes(`use \`main-agent@${corpus}\``), bad.stderr)
+  assert.equal(column(PARENT), 'dev', 'the refused move changed the column')
+  moved(cli(['move', PARENT, 'complete', '--approver', `main-agent@${corpus}`]), 'corpus name accepted')
+  assert.equal(column(PARENT), 'complete')
+})
+
 test('the help text of move says which moves need --approver and what a main session passes', () => {
   const r = cli(['help'])
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)

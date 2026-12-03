@@ -93,6 +93,18 @@ export function normalizeProjectId(name: string): string | null {
 }
 
 /**
+ * The `project-id:` a PRRD-less corpus is checked against: the corpus folder name, normalized the same
+ * way normalizeProjectId normalizes the name init writes, so an invented `main-agent@X` is refused.
+ * WHY the folder name and not the absence of a check (MBRMTQP5): a corpus with no PRRD project-id used to
+ * accept any well-formed `main-agent@X`, and an identity field is write-once, so an invented project name
+ * became permanent on the card. A name that normalizes to nothing (null) still accepts any well-formed id,
+ * which is the one case no comparison can decide.
+ */
+export function corpusProjectName(designDir: string): string | null {
+  return normalizeProjectId(path.basename(mainCheckoutRoot(designDir) ?? path.resolve(designDir)))
+}
+
+/**
  * Plain scalars that YAML 1.1 or 1.2 resolves to a non-string, restricted to the characters the id shape
  * allows (no sign, no leading dot, no colon, no `~`, so `.inf`, `+1`, `1:20` and `~` cannot reach here).
  */

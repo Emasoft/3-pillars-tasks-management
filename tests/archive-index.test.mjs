@@ -8,14 +8,19 @@ import { fileURLToPath } from "node:url"
 
 const bundle = fileURLToPath(new URL("../bin/lib/trddgrep.mjs", import.meta.url))
 const id = "ARCV1234"
-const actor = "main-agent@archive-fixture"
+// The approver names the corpus folder (the identity check reads it when there is no PRRD), so both are
+// derived from the same mkdtemp prefix; `root` is assigned in fixture() below.
+let actor
 const name = `TRDD-20260701_120000+0000-${id}-synthetic-archive.md`
 const from = `design/tasks/${name}`
 const to = `design/archived/${name}`
 const marker = "staged-control.txt"
 
 function fixture(t, { via = "none", mark = "x" } = {}) {
-  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "archive-index-"))
+  // "archive-index-fixture" is the corpus folder name the identity check reads when the corpus has no PRRD,
+  // so the mkdtemp suffix must not end in a digit: normalizeProjectId would keep it and refuse the approver.
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "archive-index-fixture-"))
+  actor = `main-agent@${path.basename(root)}`
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const design = path.join(root, "design")
   for (const zone of ["tasks", "archived"]) fs.mkdirSync(path.join(design, zone), { recursive: true })
