@@ -4,7 +4,7 @@ title: minor findings of the 2026-11-03 scan
 column: verify_assumptions
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-12-03T14:03:24+0100
+updated: 2026-12-03T14:09:00+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -84,3 +84,4 @@ f0c1b87 (2026-11-04): strict-verb --help/-h print the verb usage and exit 0 befo
 2026-11-20 (main session): plan for box 18 (worker YTMZ-C, worktree w-YTMZIMXM-C). The only product caller, trddgrep fix <id> (src/scripts/trddgrep.mjs about line 778, one card), runs fixCorpus inside withTrddLock(designDir, id), the lock the store verbs hold, so a peer move cannot fall between fix's read and its write. The realpath at the write keeps no catch: under the lock a vanished card was removed by a writer that takes no lock. Test: hold the card lock, run fix, the card stays unchanged until the lock is released.
 2026-11-20 main agent: box 18 ticked. b52ec0f runs the fix verb fixCorpus call inside withTrddLock(designDir, target.id), the key the move verbs take; fixCorpus reloads the corpus under the lock, so the read that picks the write path and the write are both locked. The target lookup and the before-lint stay outside and write nothing. tests/ytmzimxm-c.test.mjs fails on the old dist and passes now (main checkout 1/1; ytmzimxm-b 8/8). A writer that takes no lock is still not covered.
 - 2026-11-30 (main agent): the TTY half of tests/trddgrep-no-color.test.mjs (946520a) has run only on macOS; it uses Python pty.spawn, and its Linux behaviour is unverified until the first CI run.
+2026-12-03 (main agent): correction of the move reason of 1db8e3b, which said 'nothing has touched it'. That overstates the evidence: the card carries ticked boxes backed by landed commits (6288664, 7c89f1f) and a recorded dispatch to worker w-YTMZIMXM. The supported claim is only that no worker is live now: no worktree exists and nothing in this session is working the card.
