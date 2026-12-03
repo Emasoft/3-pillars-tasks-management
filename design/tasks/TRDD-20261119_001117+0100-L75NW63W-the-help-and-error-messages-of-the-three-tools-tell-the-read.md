@@ -4,7 +4,7 @@ title: the help and error messages of the three tools tell the reader to run a b
 column: verify_assumptions
 status: tasked
 created: 2026-11-19T00:11:17+0100
-updated: 2026-11-19T21:10:07+0100
+updated: 2026-12-03T13:46:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -32,3 +32,7 @@ Classify the hits. For every message that tells the reader to run a tool, print 
 
 - 2026-11-19T00:11:17+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T21:10:07+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. research dispatched (fast-worker haiku medium): shim text, how the bundle can name its own launcher, existing helpers, and a RUN/PROSE/COMMENT label per hit; design follows from it
+
+## Notes
+
+2026-12-03: RUN/PROSE classification of the 40 ${tool} sites in src/lib/pillar/cli.ts (line numbers at fdb03e3, before the fix). RUN: 575, 605, 612, 669, 692, 707, 794, 801, 803, 814, 942, 985, 1082, 1088, 1110, 1239, 1264, 1631, 1633, 1675. PROSE: 420, 428, 469, 472, 549, 640, 668, 703, 718, 721, 770, 773, 793, 937, 1041, 1048, 1051, 1122, 1128, 1229. 605 is RUN through its continuation at 606-607; 707 is RUN through the bare literal prrdgrep. Also RUN-shaped: the fix path of src/scripts/trddgrep.mjs and unparsedCardRefusal/unparsedRepairHint in src/lib/trdd-store.ts (~243-311).
