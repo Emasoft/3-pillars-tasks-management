@@ -409,12 +409,6 @@ export const PRRD_KIND: PillarKind = {
   citationRe: /\bPRRD\s+([GS]\d+(?:\.\d+)?)\b/g,
 }
 
-export const PILLAR_KINDS: Record<PillarName, PillarKind> = {
-  trdd: TRDD_KIND,
-  prrd: PRRD_KIND,
-  spec: SPEC_KIND,
-}
-
 /**
  * The design/ directory basename, and the one place `cwd + "/design"` is computed.
  *

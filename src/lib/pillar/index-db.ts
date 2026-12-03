@@ -621,18 +621,6 @@ export function validateAt(
   return faults.length ? { ok: false, faults } : { ok: true }
 }
 
-/**
- * The FULL pass. The strong name stays on the strong check, deliberately — a caller
- * that types `validate` gets everything, and the cheap variant has to be asked for.
- *
- * This is what runs at every STATE TRANSITION: inside each migration step (see
- * `migrate`), and after a heal. It is also the entry point for a scheduled or
- * on-demand verifier — and the expensive half NEEDS such a caller, because a check
- * nobody runs is a check that does not exist.
- */
-export function validate(db: Database.Database): ValidateResult {
-  return validateAt(db, SCHEMA_VERSION, 'full')
-}
 // ── heal ledger ──────────────────────────────────────────────────────────────
 
 export interface HealEvent {

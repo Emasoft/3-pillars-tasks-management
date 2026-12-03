@@ -494,20 +494,6 @@ export function flockChildLookup(
   }
 }
 
-/** Every frontmatter-bearing TRDD across all four zones. */
-export function loadTrddGraph(designDir: string): TrddNode[] {
-  const nodes: TrddNode[] = []
-  for (const zone of TRDD_ZONES) {
-    for (const file of listTrddFiles(designDir, zone)) {
-      const parsed = parseTrddFile(file, zone)
-      if (!parsed) continue
-      const node = toGraphNode(parsed)
-      if (node) nodes.push(node)
-    }
-  }
-  return nodes
-}
-
 interface Claim {
   parent: string
   kind: 'npt' | 'eht'
