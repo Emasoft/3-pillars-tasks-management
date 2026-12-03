@@ -427,7 +427,7 @@ const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'che
 const FIX_USAGE = 'trddgrep fix <id> [--dry-run]  or  trddgrep fix --path <file> [--dry-run]'
 const MUTATING_VERB_USAGE = new Map([
   ['edit', 'trddgrep edit <id> --at-line N --expect X --replace Y [--no-bump]'],
-  ['new', 'trddgrep new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval none|orchestrator|chief-of-staff|manager|user] [--authority W] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]'],
+  ['new', 'trddgrep new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]'],
   ['move', 'trddgrep move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]'],
   ['set', 'trddgrep set <id> <field> <value> [--no-bump]'],
   ['append', 'trddgrep append <id> "## Approval log" "<text>" [--create] [--no-bump]'],
@@ -2442,14 +2442,15 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.c('trddgrep fix')}              write the mechanically-derivable repairs (--dry-run first)
 
   ${C.c('trddgrep new --title T --task-type X')}   mint a card with EVERY mandatory field
-  ${C.d('  --author W --assignee W --column C --min-approval none|orchestrator|chief-of-staff|manager|user')}
-  ${C.d('  --authority W --parent ID --npt A,B --eht A,B --body TEXT --local')}
+  ${C.d('  --author W --assignee W --column C --min-approval ROLE --authority ROLE')}
+  ${C.d('  --parent ID --npt A,B --eht A,B --body TEXT --local')}
   ${C.d("  --acceptance CHECKLIST adds unchecked Markdown items, one per line, under ## Acceptance.")}
   ${C.d('  --local mints a LOCAL-scope card: scope local, no project-id, name ending in _localscope.md, and the git')}
   ${C.d('  root .gitignore gets **/design/**/*_localscope.md first (the mint is refused, nothing written, if git still would not ignore it).')}
   ${C.d('  The ZONE is decided by AUTHORITY vs the floor, never by a flag: at or above it the')}
   ${C.d('  card is a self-approved MANDATE in tasks/, below it a proposal awaiting the approver.')}
-  ${C.d('  --authority defaults to none — the only default that can never over-grant.')}
+  ${C.d('  --authority defaults to none — the only default that can never over-grant. ROLE is one of')}
+  ${C.d('  none | orchestrator | chief-of-staff | manager | user | maestro (the same ladder --min-approval reads).')}
   ${C.d('  With no PRRD project-id, `main-agent@X` must name the corpus folder name (normalized).')}
 
   ${C.c('trddgrep set <id> <field> <value>')}   one frontmatter field, no line numbers
