@@ -32,12 +32,13 @@ function mkPackage(root) {
 }
 const runBundle = (root, design, home, env) =>
   spawnSync(process.execPath, [path.join(root, "lib", "trddgrep.mjs"), "--design-dir", design, "--porcelain"], {
-    env: { ...COMMON, HOME: home, TMPDIR: home, ...env },
+    // The registry excludes corpora inside TMPDIR; the fake HOME must stay separate.
+    env: { ...COMMON, ...env, HOME: home, TMPDIR: root },
     encoding: "utf8",
     timeout: 30000,
   })
 
-test("THREEP_DEPS_DIR with a plain node_modules folder (as a real install has) loads the built module, never the decoy", { skip: SKIP }, () => {
+test("THREEP_DEPS_DIR with a plain node_modules folder (as a real install has) loads the built module, never the decoy", { skip: SKIP }, async () => {
   const root = tmp("pkg")
   const data = tmp("data")
   const home = tmp("home")
@@ -48,6 +49,7 @@ test("THREEP_DEPS_DIR with a plain node_modules folder (as a real install has) l
     assert.equal(r.status, 0, r.stderr)
     assert.doesNotMatch(r.stderr, /DECOY|unavailable|falling back/, r.stderr)
     assert.ok(fs.readdirSync(design).some((f) => f.endsWith("_index_3ps.db")), "no index file was built: " + fs.readdirSync(design).join(", "))
+    await assert.rejects(fs.promises.access(path.join(home, ".claude", "3-pillars", "corpora.json")), { code: "ENOENT" })
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
     fs.rmSync(data, { recursive: true, force: true })
@@ -218,6 +220,42 @@ test("the node entry overwrites an inherited THREEP_DEPS_DIR with the data folde
     assert.equal(launch(root, home, { THREEP_DEPS_DIR: "/inherited/leak" }, "node"), path.join(cfg, "plugins", "data", "3-pillars-tasks-management-mkt"))
   } finally {
     fs.rmSync(cfg, { recursive: true, force: true })
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+// TRDD-UCPMCQ7J (#38): a missing native dependency warns ONCE per session. The stamp lives under the fake HOME, so a
+// fresh tmp("home") is a fresh host: the same CLAUDE_SESSION_ID across two runs is the same session, a different id is
+// a new one, and no id at all is never suppressed.
+const WARN = /the index could not answer/
+const FALLBACK = /falling back to the corpus walk/
+const runNoDeps = (root, design, home, session) =>
+  runBundle(root, design, home, { THREEP_DEPS_DIR: path.join(root, "no-deps"), ...(session === undefined ? {} : { CLAUDE_SESSION_ID: session }) })
+
+test("a missing dependency warns once in a session, again in a new session, and always without a session id", { skip: SKIP }, () => {
+  const root = tmp("pkg")
+  const home = tmp("home")
+  try {
+    const design = mkPackage(root)
+    const first = runNoDeps(root, design, home, "session-A")
+    assert.equal(first.status, 0, first.stderr)
+    assert.match(first.stderr, WARN, first.stderr)
+    assert.match(first.stderr, FALLBACK, first.stderr)
+    const again = runNoDeps(root, design, home, "session-A")
+    assert.equal(again.status, 0, again.stderr)
+    assert.doesNotMatch(again.stderr, WARN, again.stderr)
+    assert.match(again.stderr, FALLBACK, again.stderr)
+    const other = runNoDeps(root, design, home, "session-B")
+    assert.equal(other.status, 0, other.stderr)
+    assert.match(other.stderr, WARN, other.stderr)
+    for (let i = 0; i < 2; i += 1) {
+      const anon = runNoDeps(root, design, home, undefined)
+      assert.equal(anon.status, 0, anon.stderr)
+      assert.match(anon.stderr, WARN, anon.stderr)
+      assert.match(anon.stderr, FALLBACK, anon.stderr)
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
     fs.rmSync(home, { recursive: true, force: true })
   }
 })
