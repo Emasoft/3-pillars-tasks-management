@@ -690,7 +690,8 @@ test('a refused write and a no-op write bump nothing: the file stays byte-identi
   assert.equal(stale.status, 2, stale.stdout + stale.stderr)
   assert.equal(read(), doc)
   const same = prrd('edit', 'S1.1', '--expect', 'silver one', '--replace', 'silver one')
-  assert.equal(same.status, 0, same.stdout + same.stderr)
+  // TRDD-BBWS28YG (cea3860): an identity edit is REFUSED, never reported as a successful no-op.
+  assert.equal(same.status, 2, same.stdout + same.stderr)
   assert.equal(read(), doc)
   const setSame = prrd('set', 'S1.1', 'implemented', 'false')
   assert.equal(setSame.status, 0, setSame.stdout + setSame.stderr)
