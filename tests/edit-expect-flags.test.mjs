@@ -161,6 +161,19 @@ for (const tool of Object.keys(TOOLS)) {
     assert.ok(fs.readFileSync(file(tool)).equals(before), 'file changed')
   })
 
+  // GitHub issue #6 (card BBWS28YG): --expect X --replace X would rewrite the line with its own bytes, so the
+  // write used to exit 0 reporting an edit that changed nothing. replaceAtLines refuses it now (a no-op is a
+  // caller bug, not a success), and a refused batch leaves the file byte-identical.
+  test(`${tool} edit: --expect X --replace X is refused as a no-op, file byte-identical`, () => {
+    const before = fs.readFileSync(file(tool))
+    const r = cli(tool, ['edit', id, '--at-line', String(textLine), '--expect', text, '--replace', text])
+    assert.notEqual(r.status, 0, r.stdout + r.stderr)
+    // trddgrep refuses an identical triple in its own verb BEFORE the primitive (TRDD-DVHVCY7Z); prrdgrep and
+    // specgrep reach replaceAtLines' guard, which is the one GitHub issue #6 is about.
+    assert.match(r.stderr, tool === 'trddgrep' ? /refusing a write that changes nothing/ : new RegExp(`the edit at line ${textLine} would change nothing`))
+    assert.ok(fs.readFileSync(file(tool)).equals(before), 'file changed')
+  })
+
   // Measured behaviour, pinned (not changed here): an EMPTY --expect is refused by the CAS-defeat guard in
   // replaceAtLines on a blank line and on a content line alike, exit 2, file untouched, because an empty
   // comparand matches every line. A blank line is targeted with --expect-blank instead.

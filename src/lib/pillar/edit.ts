@@ -210,7 +210,7 @@ export interface ReplaceResult {
   path: string
   /** Whether the atomic write completed, not merely whether a batch named lines. */
   didWrite: boolean
-  /** The lines actually rewritten, ascending. */
+  /** Lines covered by the edit, ascending. Use didWrite to tell whether a write completed. */
   linesChanged: number[]
   /** A unified-ish diff of just the changed lines — the directive's "diff changes". */
   diff: string
@@ -301,6 +301,19 @@ export async function replaceAtLines(
         `replaceAtLines: the expected text at line ${e.line} is empty. An empty X matches every ` +
           'line, so the staleness check could never block and the replacement would be blindly ' +
           'prepended to whatever that line now holds. Pass the text you actually read.',
+      )
+    }
+    // An identity edit (--expect X --replace X) would write the very bytes it read back over
+    // them: `after === before` by construction, so `didWrite` is false and the CLI reports a
+    // successful edit that changed nothing (GitHub issue #6, card BBWS28YG). Measured: exit 0,
+    // "edited ...", md5 unchanged. A no-op is a caller bug, not a success to report, and the
+    // -expect-blank case is excluded because there `expect === replace === ''` is the
+    // LEGAL line deletion, already checked above.
+    if (!e.expectBlank && e.expect === e.replace) {
+      throw new Error(
+        `replaceAtLines: the edit at line ${e.line} would change nothing: --expect and --replace ` +
+          'are identical, so the line would be rewritten with its own bytes. The write is refused ' +
+          'rather than reported as a successful edit. Pass the text you want the line to become.',
       )
     }
     if (seen.has(e.line)) {

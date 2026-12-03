@@ -3791,6 +3791,12 @@ var init_edit = __esm({
   }
 });
 
+// src/lib/trdd-archive-worktree.ts
+var init_trdd_archive_worktree = __esm({
+  "src/lib/trdd-archive-worktree.ts"() {
+  }
+});
+
 // src/lib/trdd-store.ts
 import path5 from "path";
 function listTrddFiles(designDir, zone) {
@@ -3843,6 +3849,7 @@ var init_trdd_store = __esm({
     init_trdd_body();
     init_json_io();
     init_edit();
+    init_trdd_archive_worktree();
     init_trdd_vocabulary();
     init_kinds();
     init_kinds();
@@ -4016,6 +4023,7 @@ var LINT_RULE_LITERALS = [
   "BLOCKER-UNRESOLVED",
   "BLOCKER-DECISION-PENDING",
   "BLOCKER-RELEASED",
+  "UNBLOCK-WHEN-INACTIVE",
   "ORDER-NPT-VIOLATED",
   "DERIVED-FLAG-MISSING",
   "MANDATE-UNKNOWN-AUTHORITY",
