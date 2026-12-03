@@ -390,6 +390,33 @@ test('every library write function refuses an unparsed card with status 409 and 
     assert.deepEqual(snapshot(), before, `${verb}: a file under design/ changed`)
   }
 })
+// #39: creating the STATE alias must mint the CANONICAL heading (the one findHeadingLine matches), never a bare `## STATE`.
+test('append STATE --create mints the canonical STATE heading; an ordinary marker still creates its own heading', async () => {
+  const { buildSync } = await import('esbuild')
+  const out = path.join(T, 'trdd-store.mjs')
+  buildSync({
+    entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-store.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const store = await import(pathToFileURL(out).href)
+  const designDir = path.join(REPO, 'design')
+  const iso = '2026-11-04T13:00:00+0100'
+  put(CARD_REL, card())
+  const created = await store.appendTrddSection(designDir, 'REPRO001', 'STATE', 'a state line', { iso, create: true })
+  assert.equal(created.ok, true, created.error)
+  const headings = read().split('\n').filter((l) => l.startsWith('## '))
+  const stateLine = headings.find((l) => /STATE/.test(l))
+  assert.ok(stateLine, 'no STATE heading was created')
+  assert.match(stateLine, new RegExp(store.STATE_HEADING_SOURCE, 'i'))
+  assert.ok(stateLine.includes('⏵'), stateLine)
+  assert.ok(!headings.includes('## STATE'), 'a bare ## STATE was minted')
+  // Control: every other marker keeps the old behaviour byte-identical.
+  put(CARD_REL, card())
+  const plain = await store.appendTrddSection(designDir, 'REPRO001', 'Fresh', 'a line', { iso, create: true })
+  assert.equal(plain.ok, true, plain.error)
+  assert.ok(read().split('\n').includes('## Fresh'), 'an ordinary marker must still create `## <marker>`')
+})
 const childEnv = () => ({ ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') })
 const UPDATED_1 = 'updated: 2026-11-04T12:00:00+0100'
 const UPDATED_2 = 'updated: 2026-11-04T13:00:00+0100'

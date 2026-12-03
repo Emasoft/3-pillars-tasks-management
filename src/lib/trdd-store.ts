@@ -634,7 +634,13 @@ export function appendToSection(content: string, marker: string, logLine: string
       throw new SectionNotFoundError(marker, existingSectionHeadings(content))
     }
     const sep = content.endsWith('\n') ? '' : '\n'
-    const canonicalMarker = marker.startsWith('## ') ? marker : `## ${marker}`
+    // WHY (#39): the STATE alias addresses the canonical STATE block (see findHeadingLine), so
+    // CREATING it must mint that block's real heading. A bare `## STATE` is a DIFFERENT heading
+    // the alias also matches, so the card would end up with a second, non-canonical STATE section.
+    // Every other marker is still created verbatim (an ordinary `## Notes` stays `## Notes`).
+    const canonicalMarker = isStateAlias(marker)
+      ? `## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — ${isoLocal().iso.slice(0, 10)}`
+      : marker.startsWith('## ') ? marker : `## ${marker}`
     return `${content}${sep}\n${canonicalMarker}\n\n${logLine}\n`
   }
 
