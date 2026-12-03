@@ -75,6 +75,34 @@ test('lint <id> of a card with a finding exits 1 and its output names only that 
   }
 })
 
+test('TRDD-96XGCWCZ: only nonblocked cards with unblock conditions warn', () => {
+  const warned = mint('inactive unblock conditions')
+  const blocked = mint('active unblock conditions')
+  const empty = mint('empty unblock conditions')
+  mint('no unblock conditions')
+  const column = 'column: backburner'
+  const condition = 'unblock-when: [decision: review needed]'
+  rewrite(warned, column, `column: todo\n${condition}`)
+  rewrite(blocked, column, [
+    'column: blocked',
+    condition,
+    `blocked-by: [${warned}]`,
+    'pre-block-column: backburner',
+    'blocker-probe: [true]',
+    'blocker-holds-if: exit-0',
+  ].join('\n'))
+  rewrite(empty, column, `${column}\nunblock-when: []`)
+
+  const validated = cli(['--no-index', 'validate'])
+  assert.equal(validated.status, 0, `${validated.stdout}${validated.stderr}`)
+  const code = 'UNBLOCK-WHEN-INACTIVE'
+  const rows = validated.stdout.split('\n').map((line) => line.split('\t'))
+  assert.deepEqual(rows.filter((row) => row[1] === code).map((row) => row.slice(0, 3)), [['WARN', code, warned]])
+
+  const strict = cli(['--no-index', 'lint', warned, '--strict', '--rule', code])
+  assert.equal(strict.status, 1, `${strict.stdout}${strict.stderr}`)
+  assert.ok(strict.stdout.includes(code), strict.stdout)
+})
 test('lint <id> --strict fails on the warnings of that card only', () => {
   const clean = mint('clean card')
   const warned = mint('warned card')
@@ -322,6 +350,13 @@ function writeFixture() {
   // TRDD-KVW05GYB: a blocked card whose decision text names another card (a well-formed decision fires GRAPH-DECISION-BLOCKER; with no card-blocker it also fires BLOCKER-DECISION-PENDING)
   put(DECISION_CARD, { column: 'blocked', extra: ['pre-block-column: dev', `blocked-by: [decision: ${DECISION_NAMED} owes the call]`] })
   put(DECISION_NAMED)
+  // TRDD-1QS56HGG (gh#3): a release is judged ONLY from at least one LOCAL card blocker.
+  // An external (`gh:`) or `decision:` blocker is never proven cleared offline, so an
+  // external-only card must NOT read as BLOCKER-RELEASED (resolved would be empty and
+  // every() vacuously true); the local-blocker control still does.
+  put('XU000001', { column: 'blocked', extra: ['pre-block-column: todo', 'blocked-by: [gh:Owner/repo#1]'] })
+  put('XU000002', { column: 'blocked', extra: ['pre-block-column: todo', 'blocked-by: [XU000003]'] })
+  put('XU000003', { column: 'complete' })
 }
 
 test('every finding whose message names another card carries that card in related, and every cross-card rule is covered', async () => {
@@ -336,7 +371,7 @@ test('every finding whose message names another card carries that card in relate
   writeFixture()
   const report = lintCorpus(DD)
   const fixtureIds = new Set(report.cardIds)
-  assert.equal(report.cardIds.length, 38, 'the single walk reports every fixture card')
+  assert.equal(report.cardIds.length, 41, 'the single walk reports every fixture card')
 
   // 1. each expected cross-card finding exists and holds the ids its message names
   for (const [rule, id, named] of CROSS_CARD) {
@@ -344,6 +379,10 @@ test('every finding whose message names another card carries that card in relate
     assert.ok(f, `no ${rule} filed under ${id}`)
     for (const n of named) assert.ok(f.related?.includes(n), `${rule} on ${id}: related ${JSON.stringify(f.related)} lacks ${n}`)
   }
+  // 1b. (TRDD-1QS56HGG, gh#3) an EXTERNAL-only blocker never reads as released: offline lint cannot
+  // prove a gh: issue cleared. The local-blocker twin, in the same fixture, still does.
+  assert.ok(!report.findings.some((x) => x.rule === 'BLOCKER-RELEASED' && x.id === 'XU000001'), 'a gh:-only blocker was reported BLOCKER-RELEASED')
+  assert.ok(report.findings.some((x) => x.rule === 'BLOCKER-RELEASED' && x.id === 'XU000002'), 'the local-blocker control lost its BLOCKER-RELEASED')
   // 2. every GRAPH-* kind sits in exactly ONE place: CROSS_CARD (names a card, tested above), GRAPH_NAMES_NO_CARD, or DECISION_TEXT_RULES. A new kind in none, or in two, fails here
   const tested = new Set(CROSS_CARD.map((x) => x[0]))
   for (const code of LINT_RULE_CODES) {

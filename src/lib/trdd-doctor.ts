@@ -116,7 +116,7 @@ const LINT_RULE_LITERALS = [
   'APPROVAL-TIER-DEPRECATED', 'META-MISSING', 'TITLE-MISSING', 'TITLE-COLON', 'ID-SHAPE', 'ZONE-MISMATCH',
   'TERMINAL-WITHOUT-CHECKLIST', 'TERMINAL-WITH-OPEN-BOX', 'UPDATED-IN-THE-FUTURE', 'BLOCKED-WITHOUT-BLOCKER',
   'BLOCKED-NO-RESTORE-POINT', 'BLOCKED-WITHOUT-PROBE', 'BLOCKER-PROBE-BAD-PREDICATE', 'BLOCKER-PROBE-NO-CANARY',
-  'BLOCKER-UNRESOLVED', 'BLOCKER-DECISION-PENDING', 'BLOCKER-RELEASED', 'ORDER-NPT-VIOLATED',
+  'BLOCKER-UNRESOLVED', 'BLOCKER-DECISION-PENDING', 'BLOCKER-RELEASED', 'UNBLOCK-WHEN-INACTIVE', 'ORDER-NPT-VIOLATED',
   'DERIVED-FLAG-MISSING', 'MANDATE-UNKNOWN-AUTHORITY', 'MANDATE-FORGED', 'APPROVAL-INCONSISTENT',
   'APPROVAL-NO-JUDGE', 'APPROVAL-NO-TOKEN', 'APPROVAL-UNAPPROVED-IN-WORK-ZONE', 'DANGLING-REF',
   'GRAPH-BLOCKED-BY-DEFINITIVE', 'STALE-COLUMN', 'LOCAL-SUFFIX-MISSING', 'LOCAL-CARD-TRACKED', 'PROJECT-CITES-LOCAL',
@@ -1489,6 +1489,19 @@ export function lintCorpus(designDir: string): DoctorReport {
       }
     }
 
+    // TRDD-96XGCWCZ: conditions only apply to blocked cards; warn about inert lists without evaluating them.
+    const unblockWhen = c.fm['unblock-when']
+    if (c.column !== 'blocked' && Array.isArray(unblockWhen) && unblockWhen.length > 0) {
+      add({
+        rule: 'UNBLOCK-WHEN-INACTIVE',
+        severity: 'warn',
+        id: c.id,
+        filePath: c.filePath,
+        message: 'has a non-empty `unblock-when:` list outside `column: blocked`; these conditions are inactive',
+        autofixable: false,
+      })
+    }
+
     // ---- declarative blocker resolution (TRDD-U1EYWIPT) ----
     //
     // A `column: blocked` card names its blockers in `blocked-by:`. Each id is resolved
@@ -1550,6 +1563,11 @@ export function lintCorpus(designDir: string): DoctorReport {
           })
         } else if (
           // TRDD-1QS56HGG: offline lint cannot prove a non-local blocker cleared.
+          // A release is judged ONLY from at least one LOCAL card blocker: an
+          // external (`gh:`/cross-project) or `decision:` blocker is never proven
+          // cleared offline (its probe is the only judge), so with no local ref
+          // `resolved` is empty and the every() below is vacuously true.
+          blockedBy.length > 0 &&
           resolved.length === allBlockers.length &&
           resolved.every((r) => SHIPPED.has(r.card.column))
         ) {
