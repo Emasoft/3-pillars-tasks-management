@@ -1,10 +1,10 @@
 ---
 trdd-id: 72U6HB6I
 title: scripts/publish.py is behind CPV canon 5.32.1, its base is 5.23.2
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-11-29T11:00:49+0100
-updated: 2026-12-03T12:40:32+0100
+updated: 2026-12-03T14:58:20+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -34,7 +34,7 @@ Increment 1 done 2026-11-29: 46bc8c4 makes _ensure_tag_at_head fail closed (both
 
 ## Acceptance
 - [x] Each canon fix above is ported or recorded as not wanted, with the reason.
-- [ ] The deliberate blocks still work: a publish.py --dry-run passes.
+- [x] The deliberate blocks still work: a publish.py --dry-run passes.
 - [x] CANON_VERSION names the canon the file now matches.
 
 ## Approval log
@@ -43,6 +43,7 @@ Increment 1 done 2026-11-29: 46bc8c4 makes _ensure_tag_at_head fail closed (both
 - 2026-11-29T11:00:53+0100 — column → todo by main-agent@3-pillars-tasks-management. found for TRDD-I22EFJHJ; standalone project, main agent approves.
 - 2026-11-29T14:45:37+0100 — column → dev by main-agent@3-pillars-tasks-management. increments 1-3 and the final increment are committed (46bc8c4, bfa83e9, 1a5119a, af994f0).
 - 2026-11-29T14:45:38+0100 — column → testing by main-agent@3-pillars-tasks-management. only acceptance box 2 remains: a publish.py --dry-run pass, run before the next push.
+- 2026-12-03T14:58:20+0100 — COMPLETE by main-agent@3-pillars-tasks-management. archived as complete (from column testing).
 
 ## Notes
 
