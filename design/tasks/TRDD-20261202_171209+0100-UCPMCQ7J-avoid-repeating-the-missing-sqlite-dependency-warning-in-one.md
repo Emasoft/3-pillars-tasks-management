@@ -4,7 +4,7 @@ title: Avoid repeating the missing SQLite dependency warning in one session
 column: backburner
 status: tasked
 created: 2026-12-02T17:12:09+0100
-updated: 2026-12-02T17:13:01+0100
+updated: 2026-12-03T07:24:18+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -18,6 +18,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-02T17:12:09+0100
 relevant-rules: [2.1, 3.1]
+implementation-commits: [0e16706]
 ---
 
 # Avoid repeating the missing SQLite dependency warning in one session
@@ -30,8 +31,8 @@ A long-running session without the native dependency repeatedly reports that bet
 Keep the usable corpus-walk fallback, report the setup problem once per session when a reliable session identity exists, and let a later call use SQLite after the normal setup succeeds. Do not install dependencies from an ordinary read command. Preserve other index error diagnostics and do not silence sessions whose identity is unknown. PRRD G2.1 and PRRD G3.1 apply.
 
 ## Acceptance checklist
-- [ ] Two separate CLI calls in the same known session with a missing native dependency fall back; only the first emits the setup warning.
-- [ ] A different session receives the warning, and a call without a reliable session identity does not silently suppress it.
+- [x] Two separate CLI calls in the same known session with a missing native dependency fall back; only the first emits the setup warning.
+- [x] A different session receives the warning, and a call without a reliable session identity does not silently suppress it.
 - [ ] Restoring the dependency through documented setup restores indexed reads without changing the corpus; unrelated index faults still report diagnostics.
 
 ## Approval log
