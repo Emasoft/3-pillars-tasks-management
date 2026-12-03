@@ -1,10 +1,10 @@
 ---
 trdd-id: QWPRF6EA
 title: Decide the cross-corpus semantics
-column: ai_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-09T23:15:06+0100
-updated: 2026-11-19T20:13:08+0100
+updated: 2026-12-03T14:14:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -44,6 +44,7 @@ Template: T-SPIKE (plan rev 3, section 8)
 - 2026-11-19T19:35:58+0100 — column → dev by main-agent@3-pillars-tasks-management. dispatched by the main agent to fast-worker, haiku medium (steps 1-2)
 - 2026-11-19T20:13:07+0100 — column → testing by main-agent@3-pillars-tasks-management. box 1 met by 9ca8a6c (decision doc)
 - 2026-11-19T20:13:08+0100 — column → ai_review by main-agent@3-pillars-tasks-management. main agent read the doc against K60, K30, K31, K38 and the research runs; advisor review applied before the commit
+- 2026-12-03T14:14:22+0100 — COMPLETE by main-agent@3-pillars-tasks-management. box 1 met by 9ca8a6c, the decision doc; steps 1-3 all have their gate (report table, 3P-CPY mapping, decision on the card).
 
 ## Results (2026-11-19)
 
