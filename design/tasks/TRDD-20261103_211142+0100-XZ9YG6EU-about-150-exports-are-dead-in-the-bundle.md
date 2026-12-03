@@ -4,7 +4,7 @@ title: about 150 exports are dead in the bundle
 column: todo
 status: tasked
 created: 2026-11-03T21:11:42+0100
-updated: 2026-12-03T15:24:29+0100
+updated: 2026-12-03T15:37:52+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -50,3 +50,4 @@ About 142 exports in the vendored ai-maestro libraries and about 12 in the pilla
 2026-11-20 main agent: box 4 ticked. 87d2f35 removed saveJsonSafe and restoreRawSnapshot (no caller in the repository: tldr references over src, grep over src tests scripts hooks bin, repo-wide git grep found only card prose) and the writeFile import only saveJsonSafe used. Typecheck 0, check:dist 0, ytmzimxm-b 8/8; the dist change is that import, 2 lines in each of three bundles. Boxes 1 and 2 stay open for the other dead exports of the lead list.
 2026-12-03 - main-agent@3-pillars-tasks-management: boxes 1 and 2 done in 011f1a6 (pure removal, no refactor). Removed, each checked with tldr references, a repo-wide textual grep and tldr dead: isFresh (freshness.ts; never in a bundle), migrationBacklog (trdd-graph.ts), searchTrdds and toIsoOrNull (trdd-store.ts), _setSqliteLoaderForTesting (sqlite-loader.ts), danglingTrddRefs (index-open.ts), validateStructural (index-db.ts); their orphaned doc comments went with them. Build 0, check:bundles up to date, typecheck 0 baseline errors, full suite 1090 tests / 1090 pass / 0 fail on the final tree. Only bin/lib/trddgrep.mjs changed (the other bundles rebuild byte-identical). The rest of the lead list (vendored libraries, json-io test seams, argon2) is not touched by this commit.
 2026-12-03 - main-agent@3-pillars-tasks-management: d8d0bab removed the two uncalled json-io test seams (_setAtomicWriteCounterForTests, _inProcessQueueSizeForTests; no caller anywhere, no bundle changed). Atomic-write test files run alone after it: 17 tests, 17 pass, 0 fail. Remaining on the lead list: the vendored-library exports (their base was deleted in a80720f, so re-derive the list), PILLAR_KINDS (unused in src but the bundles export it), defaultDesignDir and argon2.ts.
+2026-12-03 - main-agent@3-pillars-tasks-management: 31567ac removed startPillarIndexVerifyWatchdog (index-verify.ts), readyQueue (trdd-doctor.ts), defaultDesignDir and readTrdd (trdd-store.ts, plus the two imports and the comment only defaultDesignDir used). Each checked with tldr references, a textual sweep of src/tests/bin and tldr dead. Build 0, check:bundles up to date, typecheck 0 baseline errors, full suite 1090 tests / 1090 pass / 0 fail, index test files 50/50. Remaining: PILLAR_KINDS (unused in src, exported by the bundles), validate (index-db.ts), loadJsonSafe, readJsonArray, loadTrddGraph, editTrdd; the vendored-library exports are gone with a80720f.
