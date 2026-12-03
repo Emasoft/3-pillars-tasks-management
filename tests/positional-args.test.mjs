@@ -521,6 +521,39 @@ test('TRDD-KHR08EBL: new --column blocked exits 2 before writing anything, namin
   assert.equal(Object.keys(snap()).filter((n) => !(n in before) && n.endsWith('-born-blocked.md')).length, 1)
 })
 
+test("TRDD-KG9AJOQ2: new saves an unchecked checklist before the task boundary", () => {
+  const example = ["## Task", "Keep this wording.", "", "```markdown", "## Acceptance", "```"].join("\n")
+  const items = "- [ ] Check the result\r\n\r\n* [ ] Review the change"
+  const before = corpusSnapshot()
+  for (const [title, boundary] of [["checklist approval", "## Approval log"], ["checklist design", "<!-- @trdd:design-body -->"]]) {
+    const body = `${example}\n${boundary}\nExisting content.`
+    const r = cli(["--no-index", "new", "--title", title, "--task-type", "feature", "--author", "user", "--body", body, "--acceptance", items])
+    ok(r, title)
+    const suffix = `-${title.replace(" ", "-")}.md`
+    const added = Object.entries(corpusSnapshot()).filter(([file]) => !(file in before) && file.endsWith(suffix))
+    assert.equal(added.length, 1, title)
+    assert.ok(added[0][1].includes(`${example}\n\n## Acceptance\n\n- [ ] Check the result\n* [ ] Review the change\n\n${boundary}`), title)
+    assert.ok(added[0][1].includes("Existing content."), title)
+  }
+})
+
+test("TRDD-KG9AJOQ2: new refuses invalid checklist input without leaving a card", () => {
+  const cards = () => Object.fromEntries(Object.entries(corpusSnapshot()).filter(([file]) => file.endsWith(".md")))
+  const before = cards()
+  const args = ["--no-index", "new", "--title", "invalid checklist", "--task-type", "feature", "--author", "user"]
+  for (const [items, body, message] of [
+    ["- [x] Already checked", "## Task\nExample", "needs unchecked Markdown checklist items"],
+    ["- [ ]   ", "## Task\nExample", "needs unchecked Markdown checklist items"],
+    ["- [] Malformed", "## Task\nExample", "needs unchecked Markdown checklist items"],
+    ["- [ ] Read the result", "## Acceptance\n- [ ] Prior item", "cannot be combined with an Acceptance heading"],
+    ["- [ ] Read the result", "```markdown\n## Acceptance", "would be hidden inside a fenced block"],
+  ]) {
+    const r = cli([...args, "--body", body, "--acceptance", items])
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.ok(r.stderr.includes(message), r.stderr)
+    assert.deepEqual(cards(), before, message)
+  }
+})
 test('TRDD-KHR08EBL: validateTrddFieldEdits refuses emptying blocked-by on a card that stays blocked, naming --clear-blocker', async () => {
   // The edit-guard branch is not on the CLI path (editTrdd has no in-repo caller), so it is bundled with the same
   // esbuild settings as scripts/build.mjs and called directly. No column in the write, so only that branch can refuse.

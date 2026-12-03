@@ -51,6 +51,10 @@ not the project ID. The recorded identity is self-declared; it does not authenti
 
 Exit codes: 0 ok, 1 no match or findings, 2 could not run, 3 partial answer. Run `<tool> --version` to check which copy runs.
 
+If `command -v prrdgrep` selects a different installation, use the full path to the
+3-pillars shim in the plugin data folder's `bin/`. If that shim is unavailable, use
+`bin/prrdgrep` from the 3-pillars plugin directory for rule lookups. The 3-pillars
+CLI accepts `show 36` for the current version of rule 36; an older launcher may not.
 ## Mods
 
 - `switches`: the `/pillars-switches` pane and a tool to turn each mod function on or off.

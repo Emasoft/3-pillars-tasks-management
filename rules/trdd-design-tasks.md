@@ -150,7 +150,9 @@ FUTURE `review-after:` only as one park form (a TRDD may enter `blocked` with an
 the only human-only kind, never auto-clears) states when a `blocked` TRDD is to be restored:
 once ALL predicates hold; malformed MUST fail OPEN (stay blocked). Full grammar + migration:
 the reference. No checker that evaluates these predicates or restores the TRDD automatically
-ships with this plugin; the only read of this field in trddgrep takes the `trdd:` predicates as TRDD references, for its reference-consistency repair.
+ships with this plugin. `trddgrep` uses the `trdd:` predicates as TRDD references for
+reference-consistency repair. Lint and validate warn (`UNBLOCK-WHEN-INACTIVE`) on a non-empty
+`unblock-when:` list outside `column: blocked`.
 
 ## Cross-project scope discriminators
 

@@ -635,9 +635,9 @@ test('list --json --limit 2 prints two records and names what it dropped on stde
 for (const [label, args, message] of [
   ['--json with --porcelain on list', ['list', '--json', '--porcelain'], /--json and --porcelain/],
   ['--json with --porcelain on show', ['show', 'S2.1', '--json', '--porcelain'], /--json and --porcelain/],
-  ['--json on lint', ['lint', '--json'], /--json applies only to `list` and `show` \(got it on `lint`\)/],
-  ['--json on a search', ['silver', '--json'], /--json applies only to `list` and `show` \(got it on `silver`\)/],
-  ['--json on edit', ['edit', 'S2.1', '--expect', 'silver two', '--replace', 'x', '--json'], /--json applies only to `list` and `show` \(got it on `edit`\)/],
+  ['--json on lint', ['lint', '--json'], /--json applies only to `list`, `show`, or `validate <TRDD>` \(got it on `lint`\)/],
+  ['--json on a search', ['silver', '--json'], /--json applies only to `list`, `show`, or `validate <TRDD>` \(got it on `silver`\)/],
+  ['--json on edit', ['edit', 'S2.1', '--expect', 'silver two', '--replace', 'x', '--json'], /--json applies only to `list`, `show`, or `validate <TRDD>` \(got it on `edit`\)/],
 ]) {
   test(`${label} is refused with exit 2 and a line that names it, stdout empty, file byte-identical`, () => {
     put(BASE)
@@ -914,7 +914,7 @@ test('add --porcelain prints exactly one line, the row list --porcelain prints f
 
 test('add --json is refused with exit 2 and a line that names it, file byte-identical', () => {
   put(BASE)
-  addRefused(addSilver('json rule', '--json'), /--json applies only to `list` and `show` \(got it on `add`\)/)
+  addRefused(addSilver('json rule', '--json'), /--json applies only to `list`, `show`, or `validate <TRDD>` \(got it on `add`\)/)
   assert.equal(read(), BASE)
 })
 

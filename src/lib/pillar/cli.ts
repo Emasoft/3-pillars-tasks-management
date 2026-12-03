@@ -544,14 +544,11 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       if (e instanceof MetaSetError) throw new UsageError(e.message)
       throw e
     }
-    // WHY refused, not ignored (TRDD-4JWNJQEE C2; the CFNN5M55 class of bug above): `--json` was already swallowed by its
-    // switch, so on a verb that does not print records it would be dropped with an exit 0 and a human-format answer. It
-    // exists for PRRD records only (a spec clause has no id/tier/block), and `--porcelain` is the other output format of the
-    // same two verbs, so asking for both has no meaning.
+    // JSON must not be silently ignored: it applies to PRRD rule list/show and explicit card validation, not porcelain.
     if (json) {
       if (kind.name !== 'prrd') throw new UsageError(`--json applies only to prrdgrep (got it on ${tool})`)
-      if (porcelain) throw new UsageError('--json and --porcelain are two output formats of list and show: give one')
-      if (cmd !== "list" && cmd !== "show" && trddSelector === undefined) throw new UsageError(`--json applies only to \`list\` and \`show\` (got it on \`${cmd}\`)`)
+      if (porcelain) throw new UsageError("--json and --porcelain cannot be used together: give one")
+      if (cmd !== "list" && cmd !== "show" && trddSelector === undefined) throw new UsageError(`--json applies only to \`list\`, \`show\`, or \`validate <TRDD>\` (got it on \`${cmd}\`)`)
     }
     // WHY refused, not ignored (TRDD-1GHIKENX; the CFNN5M55 class of bug above): `--path` names the document an `edit` writes, so on any
     // other verb it would be dropped with exit 0 and nothing written.

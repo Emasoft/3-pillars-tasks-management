@@ -80,9 +80,10 @@ The board is greppable — no server required:
 
 ```bash
 # The whole board in one shot (column per TRDD)
-grep -H "^column:" design/tasks/*.md design/proposals/*.md 2>/dev/null
+trddgrep --porcelain --limit 0
 # Needs attention
-grep -lE "^column: (blocked|failed)$" design/tasks/*.md
+trddgrep --porcelain --limit 0 --column blocked
+trddgrep --porcelain --limit 0 --column failed
 ```
 
 Render it for the USER as a compact table (column → TRDDs with
