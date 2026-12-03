@@ -4,7 +4,7 @@ title: the plugin has no README and an unversioned manifest
 column: todo
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-10T00:29:46+0100
+updated: 2026-12-03T15:08:32+0100
 current-owner: user
 created-by: user
 task-type: docs
@@ -60,3 +60,7 @@ No README.md; .claude-plugin/plugin.json and package.json say 0.1.0 with no rele
 - README (audit item 14, 2026-11-04): to test rule changes from a checkout, install it at user scope.
 - Audit item 7(e) (2026-11-04): diagnostics print absolute paths to stderr, so anything capturing stderr into reports/ must run sanitize-reports.
 - [x] leak gate (review of c512ee2, 2026-11-05): before export, run sanitize-reports over design/ and grep design/ for host facts: /Users/, the home-folder username, PSS, AgentlensPro, orb config, node:24, python:3.12, load averages, corpus counts and installed tool versions. Redact them or move them into a LOCAL note.
+
+## Notes
+
+2026-12-03 - main-agent@3-pillars-tasks-management: README.md exists and both manifests read 0.2.4. The release-step box is met by scripts/publish.py: [11/15] bumps plugin.json (and pyproject or __version__ vars), and the node bump (TRDD-P3A58658) bumps package.json + package-lock.json and rebuilds bin/lib so the baked version cannot disagree; the marketplace registration is checked at [9/15]. The tag and release are publish.py's own [14/15] and [15/15]. Dry run 4 on 67c391c: exit 0, would tag v0.3.0. The box stays open until the real publish runs (needs the USER's word).
