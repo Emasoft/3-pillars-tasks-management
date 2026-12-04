@@ -4,7 +4,7 @@ title: Replace better-sqlite3 with the built-in node sqlite module
 column: dev
 status: tasked
 created: 2026-12-04T03:15:46+0100
-updated: 2026-12-04T05:45:56+0100
+updated: 2026-12-04T05:49:29+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -83,3 +83,6 @@ PROPOSAL FOR ACTION - PLEASE REVIEW
 5. Remove last: check bin/lib/*.mjs and dist/*.mjs hold no better-sqlite3 string; then drop better-sqlite3 from package.json and the lockfile, the build_tools.py --external entry, ensure-dev-binding and the launcher THREEP_DEPS_DIR/.node-abi code; rebuild; check:bundles.
 6. Run the CI-parity preflight alone on the changed files (cspell will likely flag errcode, DatabaseSync); fix; commit.
 7. Increment 3 (setup mod) goes to the mods-expert-developer agent only.
+Corrections 05:50 (from the review of 1a108f0): (a) only one test file uses THREEP_DEPS_DIR (tests/sqlite-data-dir.test.mjs); the old count of 55 is wrong for it. Size steps 2-3 from the sweep only. (b) There is no build_tools.py. Step 5's list comes from the sweep; the non-test files that name better-sqlite3, THREEP_DEPS_DIR or node-abi include scripts/build.mjs, scripts/build-options.mjs, scripts/ensure-dev-binding.sh, scripts/find-node.sh, the bin launchers, package-lock.json, .github/workflows/ci.yml, setup.config.json, NOTICE and README.md. (c) Step 1 also runs rules-text.test.mjs (it calls an index module).
+(d) hooks/plugin-setup: logic.ts is config-driven and names .node-abi only in a comment (line 18); its two tests (plugin-setup-io, plugin-setup-logic) use better-sqlite3 as fixture data. The real dependency list is setup.config.json, which step 5 edits; the mod code itself does not change, so the mod and its tests keep running after step 5. Any change to hooks/ still goes to the mods-expert-developer agent.
+(e) Step 4: verify each Node tarball against nodejs.org SHASUMS256.txt before running it, one directory per tarball under /private/tmp, total under 4 GB.
