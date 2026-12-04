@@ -4,7 +4,7 @@ title: Three commits carry a Co-Authored-By trailer against the standing no-attr
 column: todo
 status: tasked
 created: 2026-12-04T20:52:51+0100
-updated: 2026-12-04T20:52:54+0100
+updated: 2026-12-04T20:53:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -39,3 +39,4 @@ Acceptance: either (a) the three commits are rewritten without the trailer and t
 ## Acceptance
 
 - [ ] Either (a) the three commits are rewritten without the trailer, this card records the new SHAs, and `git log --format=%B 9869f87..HEAD | grep -c Co-Authored-By` returns 0; or (b) the owner declines the rewrite, in which case that decision is quoted verbatim here and this card closes on it.
+Measured 2026-12-04: `git log --format=%B 9869f87..HEAD | grep -c '^Co-Authored-By:'` returns 4 — 45c67bb, 5117b0a, 5799cf4, and 106427b, which also denies the trailer in its own prose.
