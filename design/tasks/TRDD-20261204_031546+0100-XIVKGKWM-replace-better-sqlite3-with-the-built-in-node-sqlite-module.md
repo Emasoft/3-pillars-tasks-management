@@ -4,7 +4,7 @@ title: Replace better-sqlite3 with the built-in node sqlite module
 column: dev
 status: tasked
 created: 2026-12-04T03:15:46+0100
-updated: 2026-12-04T08:29:20+0100
+updated: 2026-12-04T09:07:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -104,3 +104,4 @@ Step 5 check 07:45 (main agent read the diffs): the worker's 13 test files = the
 07:55: increment 2 committed as a24fb2d (34 files). Checks: lint, typecheck, check:bundles exit 0; no better-sqlite3 in bin/lib, dist, package.json, build-options.mjs; test_build_tools.py 25 passed; Node 22.23.5 and 26.13.1: launcher-node 17/17, launcher-entry 17/17, sqlite-data-dir 3/3, plugin-setup-config 11/11, sqlite-adapter 18/18, index-location-gaps 27/27, positional-args 34/34 (loads 27-36). Launchers keep the 22-26 range; engines.node >=22.16.0. Checkpoint ref refs/xivkgkwm-step5 is now redundant. Next: increment 3 (mods-expert-developer agent): delete readStamp/nativeBinary and their comment, one-time cleanup of stale node_modules/.node-abi/.src-version in users' data folders (allowing for older plugin copies), stale 'better-sqlite3 ABI' test comments.
 - 2026-12-04: increment 3 step 2 (removing the better-sqlite3 leftovers from the data folder) moved to TRDD-7HNFGD8A; the Q1-Q5 decisions are recorded there.
 - 2026-12-04: increment 4 (queued): the launchers bin/{trddgrep,prrdgrep,specgrep} and bin/*.mjs still add <DATA>/node_modules to NODE_PATH, though after a24fb2d the bundles require nothing from it. Remove it, with the launcher tests, after increment 3 step 1 is committed.
+- 2026-12-04: increment 3 committed 5f2bd14, increment 4 committed 0f1dc5a. Not shown red: the new .mjs entry assertions that no NODE_PATH entry is added. THREEP_DATA_DIR removal moved to TRDD-AQ8T9HCA.
