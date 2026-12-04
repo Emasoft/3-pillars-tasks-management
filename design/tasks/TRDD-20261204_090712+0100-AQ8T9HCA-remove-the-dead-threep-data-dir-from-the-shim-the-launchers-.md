@@ -4,7 +4,7 @@ title: remove the dead THREEP_DATA_DIR from the shim, the launchers and their te
 column: todo
 status: tasked
 created: 2026-12-04T09:07:12+0100
-updated: 2026-12-04T20:30:52+0100
+updated: 2026-12-04T20:33:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-04T09:07:12+0100
+implementation-commits: [9bec1ac]
 ---
 
 # remove the dead THREEP_DATA_DIR from the shim, the launchers and their tests
