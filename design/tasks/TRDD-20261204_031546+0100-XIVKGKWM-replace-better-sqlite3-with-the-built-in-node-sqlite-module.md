@@ -4,7 +4,7 @@ title: Replace better-sqlite3 with the built-in node sqlite module
 column: dev
 status: tasked
 created: 2026-12-04T03:15:46+0100
-updated: 2026-12-04T03:52:32+0100
+updated: 2026-12-04T04:29:32+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -61,3 +61,10 @@ Replace the native better-sqlite3 dependency (12.11.1, installed per Node ABI in
 - Increment 2: package.json drops better-sqlite3 and @types/better-sqlite3 (lockfile regenerated); scripts/build_tools.py drops --external:better-sqlite3; npm test drops ensure-dev-binding; find-node.sh floor 22.13 and no ceiling reason; launchers and the Windows node entry drop THREEP_DEPS_DIR and the .node-abi check; CI, README and rules text swept.
 - Increment 3 (mods-expert-developer agent only, hooks/plugin-setup): setup.config.json loses its deps step (better-sqlite3 was its only package), the .node-abi and lock stamps go, and the stale node_modules and stamps left in users' data folders are removed once.
 - Increment 2 also moves the tests (review finding, 2026-12-04): 55 test files under tests/ name better-sqlite3, THREEP_DEPS_DIR or loadSqlite (grep -rlE 'better-sqlite3|THREEP_DEPS_DIR|loadSqlite' tests); each moves to node:sqlite, the adapter or no deps dir before package.json drops better-sqlite3. Files importing better-sqlite3 directly: none.
+
+## Increment 1 state 2026-12-04
+
+- PAUSED on the owner instruction relayed by the llm-externalizer session (host swap-thrashing, 04:03; no heavy work until the owner says load is normal). Increment 1 is NOT committed: it lives only in stash@{0}, message 'WIP XIVKGKWM inc1 node:sqlite adapter; Node 22 fails tests 36,39,49 of index-location-gaps (unverified cause); not reviewed'. Files: src/lib/pillar/{sqlite-loader,index-db,index-verify,index-build}.ts, src/scripts/trddgrep.mjs, bin/lib/trddgrep.mjs, tests/sqlite-data-dir.test.mjs, and the new tests/sqlite-adapter.test.mjs (in the stash's untracked parent).
+- RESTORE BY PATH, never a plain pop: the stash also captured the O1QUN35P card rename that 5775806/05107ec later committed with newer box text. Use: git checkout stash@{0} -- <the seven tracked paths>; git checkout stash@{0}^3 -- tests/sqlite-adapter.test.mjs; then git stash drop only after the commit.
+- Worker report (reports_dev/sonnet-worker/xivkgkwm/20261204_040726+0100-xivkgkwm-inc1.md), read by the main agent 2026-12-04; its claims, not yet checked by the main agent: Node 26 102/102, Node 22 99/102 with tests 36, 39, 49 of tests/index-location-gaps.test.mjs failing ERR_DLOPEN_FAILED because those tests open better-sqlite3 themselves (built for ABI 147); a direct Node 22 run builds an index with empty stderr; no named-parameter calls and no row-prototype dependence in src. Main agent to run the three tests on Node 22 at HEAD and on the restored tree, and port them to node:sqlite, before the commit.
+- Kept from the worker (accepted): PRAGMA busy_timeout = 5000 in the constructor, because node:sqlite waits 0 ms by default and better-sqlite3 waits 5000, and openIndex reads pragmas before applyPragmas sets the timeout. Still to do in increment 1: SqliteUnavailableError names which check failed (import, FTS5 or URL open); the better-sqlite3 comments left at index-db.ts ~937 and index-verify.ts 76, 282.
