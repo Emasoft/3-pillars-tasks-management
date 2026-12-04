@@ -1,10 +1,10 @@
 ---
 trdd-id: 4V5O7D0L
 title: Widen the kanbangrep targets to every platform the precompiled-binaries rule names
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-04T03:16:04+0100
-updated: 2026-12-04T03:23:20+0100
+updated: 2026-12-04T04:04:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -38,8 +38,9 @@ The kanbangrep plan (TRDD-0L8OPJFX, plan rev 3, design/specs/proposals/20261105_
 
 ## Acceptance
 
-- [ ] Plan rev 4 (or a dated amendment on 0L8OPJFX) lists every target the rule names, with the build method per target, and TRDD-O1QUN35P, K85 and K86 cards cite it.
+- [x] Plan rev 4 (or a dated amendment on 0L8OPJFX) lists every target the rule names, with the build method per target, and TRDD-O1QUN35P, K85 and K86 cards cite it.
 
 ## Approval log
 
 - 2026-12-04T03:16:04+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-04T04:04:59+0100 — COMPLETE by main-agent@3-pillars-tasks-management. archived as complete (from column backburner).
