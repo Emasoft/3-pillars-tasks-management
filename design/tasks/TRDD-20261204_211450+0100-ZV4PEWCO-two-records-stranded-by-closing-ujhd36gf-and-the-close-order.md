@@ -4,7 +4,7 @@ title: two records stranded by closing UJHD36GF and the close-ordering question
 column: backburner
 status: tasked
 created: 2026-12-04T21:14:50+0100
-updated: 2026-12-04T21:15:02+0100
+updated: 2026-12-04T21:15:05+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -44,3 +44,7 @@ The open question this raises, for the rules rather than for code: when a card c
 The same review questioned whether `tests/handoffs-folder.test.mjs` proves X07RDUFF's box 2, whose wording is that a Markdown file in `design/handoffs/` "changes neither the board nor the lint or validate result" — three outcomes. I cited four test titles, and titles name the mechanism (walk path, index path), not the three-way claim. Reading the assertions settles it in the claim's favour: `tests/handoffs-folder.test.mjs:67` is `assert.deepEqual(after, before)` where `before` is three captured results — board stdout, `lint` stdout, and `validate` stdout (`:61`-`:63` pin each one to the real TRDD in `tasks/` first, so an empty or failing answer cannot pass), and `:68` additionally asserts the fake id appears in no board output. Line `:115`/`:116` repeat the same for the second test. So one assertion does cover all three outcomes at once, which is what box 2 claims.
 
 Recorded here because the close of X07RDUFF rests on it and the archived card cannot be annotated.
+
+## 4. The UJHD36GF review was a comparison, not a red-first run
+
+The review line appended to UJHD36GF said its standing disclosure was "CLOSED" by reading both functions. What was actually done: the async body and the sync twin were each read in one pass and compared property by property, and the two contract suites were run green (17/17). No red-first run was made for the async suite this turn. The card's own Verification section records that red-first evidence from 2026-11-09 — against `81a9fe5^`, 3-of-9 failing — so the card is not unsupported, but the line I wrote implied fresh discriminative proof and that implication is too strong. The honest statement: the diff was read by a human-equivalent pass for the first time, and the existing red-first evidence was not re-run.
