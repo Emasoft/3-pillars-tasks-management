@@ -55,8 +55,9 @@ export function installedDataDir(root) {
   return `${text.slice(0, at)}/plugins/data/${id}`
 }
 
-// Match the shell launcher: installed copies show only their derived CLAUDE_PLUGIN_DATA; dev copies use the basename.
-// Ignore foreign values silently because the janitor reads stderr.
+// Whether the child may keep the inherited CLAUDE_PLUGIN_DATA, by the rule of bin/<tool> (its comment says why): an
+// installed copy shows it only when it is the copy's own derived dir; a dev checkout when its basename starts with
+// "<plugin>-". Nothing is printed about an ignored value: the janitor reads the stderr of these tools.
 export function dataDirOf(root, env) {
   const inherited = env.CLAUDE_PLUGIN_DATA || ""
   const derived = installedDataDir(root)
