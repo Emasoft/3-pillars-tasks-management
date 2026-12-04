@@ -617,7 +617,7 @@ test('initPrrdScope with an explicit home that userDesignRoot resolved to its DD
   fs.writeFileSync(entry, `export { initPrrdScope } from ${lib('prrd-init.ts')}\nexport { userDesignRoot } from ${lib('user-design-root.ts')}\n`)
   buildSync({
     entryPoints: [entry], outfile: bundle, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { initPrrdScope, userDesignRoot } = await import(pathToFileURL(bundle).href)
@@ -855,7 +855,7 @@ test('insertLines accepts one trailing \\r on an inserted line and still refuses
   fs.writeFileSync(entry, `export { insertLines } from ${JSON.stringify(path.join(ROOT, 'src', 'lib', 'pillar', 'edit.ts'))}\n`)
   buildSync({
     entryPoints: [entry], outfile: bundle, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { insertLines } = await import(pathToFileURL(bundle).href)

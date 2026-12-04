@@ -25,7 +25,7 @@ function withWriter(check) {
       entryPoints: [path.join(root, "src/lib/pillar/edit.ts")],
       outfile: out, tsconfig: path.join(root, "tsconfig.json"),
       bundle: true, format: "esm", platform: "node", target: "node22",
-      external: ["better-sqlite3"], logLevel: "silent",
+      logLevel: "silent",
       banner: { js: "import{createRequire as __cr}from\"module\";const require=__cr(import.meta.url);" },
     })
     return import(pathToFileURL(out).href).then((writer) => check(dir, writer.atomicWrite, writer)).finally(() => fs.rmSync(dir, { recursive: true, force: true }))

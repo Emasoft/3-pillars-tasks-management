@@ -75,7 +75,6 @@ async function withValidator(check) {
       format: "esm",
       platform: "node",
       target: "node22",
-      external: ["better-sqlite3"],
       logLevel: "silent",
       banner: { js: "import{createRequire as __cr}from\"module\";const require=__cr(import.meta.url);" },
     })

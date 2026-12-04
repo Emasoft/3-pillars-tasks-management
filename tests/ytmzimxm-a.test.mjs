@@ -61,7 +61,7 @@ test('box 1: validateTrddFieldEdits refuses a day that does not exist on the cal
     const out = path.join(t, 'trdd-edit-guard.mjs')
     buildSync({
       entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-edit-guard.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-      bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+      bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
       banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
     })
     const { validateTrddFieldEdits } = await import(pathToFileURL(out).href)

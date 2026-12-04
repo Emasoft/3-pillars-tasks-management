@@ -364,7 +364,7 @@ test('every finding whose message names another card carries that card in relate
   const out = path.join(T, 'trdd-doctor.mjs')
   buildSync({
     entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-doctor.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { lintCorpus, LINT_RULE_CODES } = await import(pathToFileURL(out).href)

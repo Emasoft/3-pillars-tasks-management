@@ -8,9 +8,8 @@
 // command (trddgrep.mjs) on macOS and Linux, where the bash launcher already serves, and a bash shim cannot run where bash is
 // missing. WHY .mjs and never .js: the default Windows PATHEXT lists .JS and runs such a file with Windows Script Host.
 //
-// WHY it always starts a second Node: the bundle loads better-sqlite3 through createRequire, and a NODE_PATH set at run time
-// did not reach it (measured 2026-11-28 on Node 20.20.2, 22.23.5 and 26.13.1: set at run time, the package stayed
-// MODULE_NOT_FOUND; set before the start, it was found). The bash launcher pays two starts as well: its picker probe and the exec.
+// WHY it always starts a second Node: the Node that runs this entry may be outside the range, and the child gets its environment
+// (NODE_PATH, CLAUDE_PLUGIN_DATA) before it starts. The bash launcher pays two starts as well: its picker probe and the exec.
 //
 // WHY it must parse on a Node outside 22-26: such a Node has to reach the pick, or the "needs Node 22-26" line, not a
 // syntax error. Checked on Node 20.20.2 (2026-11-28); no oldest Node that parses it is claimed.
@@ -21,11 +20,11 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 export const PLUGIN = "3-pillars-tasks-management"
-// The better-sqlite3 prebuild range: NATIVE_MIN and NATIVE_MAX of scripts/find-node.sh and engines.node of package.json (a test
-// checks that the three agree).
+// The Node range: NATIVE_MIN and NATIVE_MAX of scripts/find-node.sh and engines.node of package.json (a test checks that the three
+// agree). The index needs node:sqlite, so Node 22.16 or later; an older Node in range still runs and answers from the corpus walk.
 export const NATIVE_MIN = 22
 export const NATIVE_MAX = 26
-// The probe of scripts/find-node.sh (_pn_probe) without its module load: "<major> <ABI>" from one start of the candidate.
+// The probe of scripts/find-node.sh (_pn_probe): "<major> <ABI>" from one start of the candidate.
 export const PROBE = 'const v = process.versions; v.node.split(".")[0] + " " + v.modules'
 const PROBE_TIMEOUT_MS = 15000
 // The fixed candidates of scripts/find-node.sh and scripts/build_tools.py (POSIX_NODE_CANDIDATES), a test checks the three
@@ -72,9 +71,8 @@ export function dataDirOf(root, env) {
       break
     }
   }
-  // WHY no <root>/.deps fallback (TRDD-XA9KN265): a dev checkout runs npm install at the root and the bundle resolves
-  // better-sqlite3 from <root>/node_modules; nothing fills <root>/.deps with the package since scripts/ensure-deps.sh was retired.
-  // An empty data is "none": the caller adds no NODE_PATH entry and reads no stamp.
+  // WHY no <root>/.deps fallback (TRDD-XA9KN265): a dev checkout has no data dir of its own and nothing fills <root>/.deps.
+  // An empty data is "none": the caller adds no NODE_PATH entry.
   return { data, showInherited: named(inherited) }
 }
 
@@ -88,12 +86,8 @@ const isFile = (p) => {
   }
 }
 
-// The ABI check of bin/trddgrep: trddgrep only (prrdgrep and specgrep never load better-sqlite3 and refuse --no-index), a
-// native module present in DATA (an empty data dir has none), and not a lone --version (its one-line answer is a frozen contract).
-export function checksAbi(tool, data, args) {
-  return tool === "trddgrep" && data !== "" && !(args.length === 1 && args[0] === "--version") && isFile(nativeBinary(data))
-}
-
+// WHY readStamp and nativeBinary stay (TRDD-XIVKGKWM): the launcher no longer calls them, but tests/plugin-setup-config.test.mjs does
+// until setup.config.json deps is null; delete both with that test.
 // The .node-abi stamp the plugin-setup mod writes, trailing newlines removed as a shell command substitution does; ""
 // when absent.
 export function readStamp(data) {
@@ -179,34 +173,19 @@ export function probe(node, platform = process.platform) {
   return m ? { path: node, major: Number(m[1]), abi: m[2] } : null
 }
 
-// The pick of scripts/find-node.sh pick_node_native with THREEP_NODE_ABI=want: the first in-range Node whose ABI is want, else
-// the first in-range Node, else null. Not ported: its dev-checkout preference (no stamp, a binary in <root>/node_modules).
-export function pickNode(env, want, platform = process.platform) {
-  let first = null
+// The pick of scripts/find-node.sh pick_node_native: the first in-range Node, else null.
+export function pickNode(env, platform = process.platform) {
   for (const cand of nodeCandidates(env, platform)) {
     const p = probe(cand, platform)
-    if (p === null || !inRange(p.major)) continue
-    if (first === null) first = p
-    if (!want || p.abi === want) return p
+    if (p !== null && inRange(p.major)) return p
   }
-  return first
+  return null
 }
 
-// Which Node runs the bundle, and whether --no-index is added. current: this process as { path, major, abi }; check: the ABI
-// check applies (checksAbi); built: the stamp; pick(want): another Node (pickNode). This Node runs when it is in range and
-// the stamp matches it. Another one is looked for only when it could do better: this Node is out of range, or the stamp names
-// another ABI. Null when no Node in range exists at all.
-export function chooseNode(current, check, built, pick) {
-  const ok = inRange(current.major)
-  if (ok && (!check || built === current.abi)) return { node: current, noIndex: false }
-  if (ok) {
-    const other = built === "" ? null : pick(built)
-    if (other !== null && other.abi === built) return { node: other, noIndex: false }
-    return { node: current, noIndex: true }
-  }
-  const other = pick(built)
-  if (other === null) return null
-  return { node: other, noIndex: check && other.abi !== built }
+// Which Node runs the bundle. current: this process as { path, major, abi }; pick(): another Node (pickNode). This Node runs
+// when it is in range; another one is looked for only when it is not. Null when no Node in range exists at all.
+export function chooseNode(current, pick) {
+  return inRange(current.major) ? current : pick()
 }
 
 function main() {
@@ -216,35 +195,24 @@ function main() {
   const args = process.argv.slice(2)
   const env = process.env
   const dataDir = dataDirOf(root, env)
-  const built = readStamp(dataDir.data)
   const current = { path: process.execPath, major: Number(process.versions.node.split(".")[0]), abi: process.versions.modules }
-  const choice = chooseNode(current, checksAbi(tool, dataDir.data, args), built, (want) => pickNode(env, want))
-  if (choice === null) {
-    process.stderr.write(`${tool}: needs Node ${NATIVE_MIN}-${NATIVE_MAX} (better-sqlite3 native build range); none found. Install one, e.g. 'brew install node@22' or 'nvm install 22'.\n`)
+  const node = chooseNode(current, () => pickNode(env))
+  if (node === null) {
+    process.stderr.write(`${tool}: needs Node ${NATIVE_MIN}-${NATIVE_MAX}; none found. Install one, e.g. 'brew install node@22' or 'nvm install 22'.\n`)
     process.exit(2)
-  }
-  const argv = args.slice()
-  if (choice.noIndex) {
-    process.stderr.write(`trddgrep: better-sqlite3 was built for Node ABI ${built || "unknown (no .node-abi stamp)"}, ${choice.node.path} is ABI ${choice.node.abi || "unknown"}; answering from the corpus walk (--no-index) until the next session start reinstalls it\n`)
-    if (!argv.includes("--no-index")) argv.push("--no-index")
   }
   const childEnv = Object.assign({}, env)
   if (!dataDir.showInherited) delete childEnv.CLAUDE_PLUGIN_DATA
   // WHY nothing is added for an empty data dir (TRDD-XA9KN265): path.join("", "node_modules") is the relative "node_modules" of the
-  // caller's cwd; a dev checkout resolves better-sqlite3 from <root>/node_modules by itself.
+  // caller's cwd.
   if (dataDir.data !== "") {
     const modules = path.join(dataDir.data, "node_modules")
     childEnv.NODE_PATH = env.NODE_PATH ? `${modules}${path.delimiter}${env.NODE_PATH}` : modules
   }
-  // WHY THREEP_DEPS_DIR (TRDD-TC6JUP7D): Claude Code's automatic npm install puts an UNBUILT better-sqlite3 in <cache>/<version>/node_modules and
-  // Node resolves parent node_modules BEFORE NODE_PATH, so the bundle resolves better-sqlite3 from THREEP_DEPS_DIR when set.
-  // Deleted when the data dir is empty so an inherited value never leaks in. CLAUDE_PLUGIN_DATA is not written (TRDD-VA8SPL2P).
-  if (dataDir.data !== "") childEnv.THREEP_DEPS_DIR = dataDir.data
-  else delete childEnv.THREEP_DEPS_DIR
   // ubs:ignore runs the Node chosen above on this plugin's own bundle (argv list, no shell), as the bash launcher execs it.
-  const r = spawnSync(choice.node.path, [path.join(root, "bin", "lib", `${tool}.mjs`)].concat(argv), { stdio: "inherit", env: childEnv })
+  const r = spawnSync(node.path, [path.join(root, "bin", "lib", `${tool}.mjs`)].concat(args), { stdio: "inherit", env: childEnv })
   if (r.error) {
-    process.stderr.write(`${tool}: cannot start ${choice.node.path}: ${r.error.message}\n`)
+    process.stderr.write(`${tool}: cannot start ${node.path}: ${r.error.message}\n`)
     process.exit(2)
   }
   // The exit status and the signal of the bundle reach the caller, as with the launcher's exec.

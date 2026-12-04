@@ -23,10 +23,9 @@ User scope is recommended: the tools and rules help in every project.
 
 ## Requirements
 
-- Node 22 to 26.
+- Node 22.16 to 26. The index uses the built-in `node:sqlite`, so nothing is installed from npm; a Node 22 older than 22.16 runs the tools from the corpus walk, with no index.
 - `bash`.
 - macOS or Linux.
-- `npm`, once: the first session start installs `better-sqlite3` for the index.
 
 ## Usage
 
@@ -76,7 +75,6 @@ The `plugin-setup` mod does this at each session start. In an interactive sessio
 - A tool bundle missing from `bin/lib`, built with `scripts/build_tools.py` (the plugin ships them built, so this runs only when one is missing).
 - Shims for `trddgrep`, `prrdgrep` and `specgrep` in the plugin data folder `bin/`.
 - Three rules in the `rules/` folder of your Claude config dir: `prrd-design-rules.md`, `trdd-design-tasks.md`, `universal-kanban.md`, and the reference files they point at, in the plugin data folder.
-- `better-sqlite3`, for the index, in the plugin data folder.
 
 ## Uninstall
 

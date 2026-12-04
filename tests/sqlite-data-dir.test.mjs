@@ -1,6 +1,6 @@
 // TRDD-XIVKGKWM: the index engine is the built-in node:sqlite, so the former THREEP_DEPS_DIR package-resolution cases are gone (decoy
-// package, symlinked node_modules, not-installed message). Kept: the launcher cases (the launchers still export THREEP_DEPS_DIR until
-// their own increment drops it) and the warn-once case. Temp dirs only, cleaned in finally; every child has a timeout.
+// package, symlinked node_modules, not-installed message). Kept: the launcher cases (the launchers no longer set THREEP_DEPS_DIR)
+// and the warn-once case. Temp dirs only, cleaned in finally; every child has a timeout.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -32,7 +32,7 @@ const runBundle = (root, design, home, env) =>
     timeout: 30000,
   })
 
-// A plugin root with the bash launcher and a stub bundle that prints THREEP_DEPS_DIR; scripts/ is linked from the repo.
+// A plugin root with the bash launcher and a stub bundle that prints the THREEP_DEPS_DIR it received; scripts/ is linked from the repo.
 function mkLauncherRoot(root) {
   fs.mkdirSync(path.join(root, "bin", "lib"), { recursive: true })
   fs.copyFileSync(path.join(REPO, "bin", "trddgrep"), path.join(root, "bin", "trddgrep"))
@@ -52,84 +52,29 @@ const launch = (root, home, env, entry = "bash") => {
   return JSON.parse(r.stdout.trim().split("\n").pop()).deps
 }
 
-test("the bash launcher exports THREEP_DEPS_DIR as the plugin data folder for a cache-layout install", { skip: POSIX }, () => {
-  const cfg = tmp("cfg")
-  const home = tmp("home")
-  try {
-    const root = path.join(cfg, "plugins", "cache", "mkt", "3-pillars-tasks-management", "1.0.0")
-    mkLauncherRoot(root)
-    assert.equal(launch(root, home, {}), path.join(cfg, "plugins", "data", "3-pillars-tasks-management-mkt"))
-  } finally {
-    fs.rmSync(cfg, { recursive: true, force: true })
-    fs.rmSync(home, { recursive: true, force: true })
-  }
-})
-
-test("the bash launcher clears an inherited THREEP_DEPS_DIR in a dev checkout", { skip: POSIX }, () => {
-  const base = tmp("dev")
-  const home = tmp("home")
-  try {
-    const root = path.join(base, "checkout")
-    mkLauncherRoot(root)
-    assert.equal(launch(root, home, { THREEP_DEPS_DIR: "/inherited/leak" }), null)
-  } finally {
-    fs.rmSync(base, { recursive: true, force: true })
-    fs.rmSync(home, { recursive: true, force: true })
-  }
-})
-
-test("the node entry passes THREEP_DEPS_DIR as the plugin data folder for a cache-layout install", { skip: POSIX }, () => {
-  const cfg = tmp("cfg")
-  const home = tmp("home")
-  try {
-    const root = path.join(cfg, "plugins", "cache", "mkt", "3-pillars-tasks-management", "1.0.0")
-    mkLauncherRoot(root)
-    assert.equal(launch(root, home, {}, "node"), path.join(cfg, "plugins", "data", "3-pillars-tasks-management-mkt"))
-  } finally {
-    fs.rmSync(cfg, { recursive: true, force: true })
-    fs.rmSync(home, { recursive: true, force: true })
-  }
-})
-
-test("the node entry drops an inherited THREEP_DEPS_DIR in a dev checkout", { skip: POSIX }, () => {
-  const base = tmp("dev")
-  const home = tmp("home")
-  try {
-    const root = path.join(base, "checkout")
-    mkLauncherRoot(root)
-    assert.equal(launch(root, home, { THREEP_DEPS_DIR: "/inherited/leak" }, "node"), null)
-  } finally {
-    fs.rmSync(base, { recursive: true, force: true })
-    fs.rmSync(home, { recursive: true, force: true })
-  }
-})
-
-test("the bash launcher overwrites an inherited THREEP_DEPS_DIR with the data folder of a cache-layout install", { skip: POSIX }, () => {
-  const cfg = tmp("cfg")
-  const home = tmp("home")
-  try {
-    const root = path.join(cfg, "plugins", "cache", "mkt", "3-pillars-tasks-management", "1.0.0")
-    mkLauncherRoot(root)
-    assert.equal(launch(root, home, { THREEP_DEPS_DIR: "/inherited/leak" }), path.join(cfg, "plugins", "data", "3-pillars-tasks-management-mkt"))
-  } finally {
-    fs.rmSync(cfg, { recursive: true, force: true })
-    fs.rmSync(home, { recursive: true, force: true })
-  }
-})
-
-test("the node entry overwrites an inherited THREEP_DEPS_DIR with the data folder of a cache-layout install", { skip: POSIX }, () => {
-  const cfg = tmp("cfg")
-  const home = tmp("home")
-  try {
-    const root = path.join(cfg, "plugins", "cache", "mkt", "3-pillars-tasks-management", "1.0.0")
-    mkLauncherRoot(root)
-    assert.equal(launch(root, home, { THREEP_DEPS_DIR: "/inherited/leak" }, "node"), path.join(cfg, "plugins", "data", "3-pillars-tasks-management-mkt"))
-  } finally {
-    fs.rmSync(cfg, { recursive: true, force: true })
-    fs.rmSync(home, { recursive: true, force: true })
-  }
-})
-
+// WHY (TRDD-XIVKGKWM): the bundle no longer resolves a package from THREEP_DEPS_DIR, so the launchers neither export, clear nor
+// overwrite it. A launcher that set it again would hand a stale data folder to every child; an inherited value must reach the
+// child untouched, and none inherited must stay unset, in a cache-layout install and in a dev checkout.
+for (const entry of ["bash", "node"]) {
+  test(`the ${entry} launcher never sets THREEP_DEPS_DIR: an inherited value passes through unchanged`, { skip: POSIX }, () => {
+    const base = tmp("layouts")
+    const home = tmp("home")
+    try {
+      const roots = {
+        "cache-layout install": path.join(base, "plugins", "cache", "mkt", "3-pillars-tasks-management", "1.0.0"),
+        "dev checkout": path.join(base, "checkout"),
+      }
+      for (const [label, root] of Object.entries(roots)) {
+        mkLauncherRoot(root)
+        assert.equal(launch(root, home, {}, entry), null, `${label}: nothing inherited, nothing set`)
+        assert.equal(launch(root, home, { THREEP_DEPS_DIR: "/inherited/keep" }, entry), "/inherited/keep", `${label}: an inherited value is passed on as it is`)
+      }
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true })
+      fs.rmSync(home, { recursive: true, force: true })
+    }
+  })
+}
 // TRDD-UCPMCQ7J (#38): an unavailable index engine warns ONCE per session (made unavailable with NODE_OPTIONS=--no-experimental-sqlite). The stamp lives under the fake HOME, so a
 // fresh tmp("home") is a fresh host: the same CLAUDE_SESSION_ID across two runs is the same session, a different id is
 // a new one, and no id at all is never suppressed.

@@ -1,7 +1,7 @@
 // C1 (TRDD-G8X0AJ8X) open boxes, plan 0.2.12 C1 row: the DD2 exit-128 and step-(2) cases, the seeded-failure order, the
 // dotfiles ~/.claude, the janitor DATA folder as an ordinary PROJECT corpus, the no-old-location sweep over four verbs, the LOCAL
 // slug against literal expected slugs (DD14), and two characterization snapshots (alias spellings, prrdgrep/specgrep env).
-// Runs the BUILT CLI (bin/lib/*.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/*.mjs) under a Node 22-26. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -333,7 +333,7 @@ test('localSlugDir with a fake env and no home argument puts the slug folder und
   const out = path.join(T, 'state-dir.mjs')
   buildSync({
     entryPoints: [path.join(ROOT, 'src', 'lib', 'pillar', 'state-dir.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { localSlugDir } = await import(pathToFileURL(out).href)
@@ -350,7 +350,7 @@ test('isInTreeLocal with a fake env and no home argument classifies against env.
   const out = path.join(T, 'index-decision.mjs')
   buildSync({
     entryPoints: [path.join(ROOT, 'src', 'lib', 'pillar', 'index-decision.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { isInTreeLocal } = await import(pathToFileURL(out).href)

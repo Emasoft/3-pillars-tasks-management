@@ -202,7 +202,7 @@ test('runPillarEdit called directly with expect AND expectBlank on one edit thro
   buildSync({
     stdin: { contents: "export { runPillarEdit, UsageError, palette } from './cli'\nexport { SPEC_KIND, corpusRootFor } from './kinds'\n", resolveDir: path.join(ROOT, 'src', 'lib', 'pillar'), loader: 'ts' },
     outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { runPillarEdit, UsageError, palette, SPEC_KIND, corpusRootFor } = await import(pathToFileURL(out).href)

@@ -345,7 +345,7 @@ test('the repair hint of a broken card outside any zone dir, under an ancestor n
   const out = path.join(T, 'trdd-store.mjs')
   buildSync({
     entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-store.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { unparsedCardRefusal } = await import(pathToFileURL(out).href)
@@ -369,7 +369,7 @@ test('every library write function refuses an unparsed card with status 409 and 
   const out = path.join(T, 'trdd-store.mjs')
   buildSync({
     entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-store.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const store = await import(pathToFileURL(out).href)
@@ -401,7 +401,7 @@ test('append STATE --create mints the canonical heading right after the title; o
   const out = path.join(T, 'trdd-store.mjs')
   buildSync({
     entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-store.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const store = await import(pathToFileURL(out).href)
@@ -619,7 +619,7 @@ test('s4: a batch fixCorpus leaves an unparsed card byte-identical and still rep
   const out = path.join(T, 'trdd-doctor.mjs')
   buildSync({
     entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-doctor.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { fixCorpus } = await import(pathToFileURL(out).href)

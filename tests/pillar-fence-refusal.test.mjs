@@ -135,7 +135,7 @@ test("fenceGated refuses a language-fenced file on disk even when both line view
   buildSync({
     stdin: { contents: "export { fenceGated } from \"./cli\"\nexport { GuardedEditError } from \"./edit-guard\"\n", resolveDir: path.join(ROOT, "src", "lib", "pillar"), loader: "ts" },
     outfile: out, tsconfig: path.join(ROOT, "tsconfig.json"),
-    bundle: true, format: "esm", platform: "node", target: "node22", external: ["better-sqlite3"], logLevel: "silent",
+    bundle: true, format: "esm", platform: "node", target: "node22", logLevel: "silent",
     banner: { js: "import{createRequire as __cr}from\"module\";const require=__cr(import.meta.url);" },
   })
   const { fenceGated, GuardedEditError } = await import(pathToFileURL(out).href)

@@ -13,7 +13,7 @@
 // a write that combines both evasions (built-up name AND a path outside the sandbox) passes both, a known gap.
 //
 // Runs the BUILT bundle (bin/lib/ must be current: the npm test script runs scripts/check-bundles.mjs first, which fails on a
-// stale or missing bin/lib/, then ensure-dev-binding, build.mjs and tests/*.test.mjs, which includes this file). No Node 22-26 => FAIL loudly, never skip.
+// stale or missing bin/lib/, then build.mjs and tests/*.test.mjs, which includes this file). No Node 22-26 => FAIL loudly, never skip.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
