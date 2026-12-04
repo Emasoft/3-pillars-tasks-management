@@ -1,10 +1,10 @@
 ---
 trdd-id: 16CBMUZU
 title: atomicWrite reads a directory's mode before rename fails EISDIR
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-12-04T21:19:19+0100
-updated: 2026-12-04T21:19:19+0100
+updated: 2026-12-04T21:26:04+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-04T21:19:19+0100
+implementation-commits: [a613031]
 ---
 
 # atomicWrite reads a directory's mode before rename fails EISDIR
@@ -31,9 +32,9 @@ The catch path unlinks correctly, so no residue is left and the async suite's "f
 
 ## Done when
 
-- [ ] Decide one of the two outcomes and say why in the code: guard the stat with an `isFile()` check, or record that the current order makes the read harmless by construction
-- [ ] If guarded, both writers carry the same guard and a test pins a directory-shaped target
-- [ ] The async and sync contract suites still pass
+- [x] Decide one of the two outcomes and say why in the code: guard the stat with an `isFile()` check, or record that the current order makes the read harmless by construction
+- [x] If guarded, both writers carry the same guard and a test pins a directory-shaped target
+- [x] The async and sync contract suites still pass
 
 ## Origin
 
@@ -42,3 +43,4 @@ Found 2026-12-04 while reading the async `atomicWrite` for TRDD-UJHD36GF's stand
 ## Approval log
 
 - 2026-12-04T21:19:19+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-04T21:26:04+0100 — COMPLETE by main-agent@3-pillars-tasks-management. guarded with isFile() through the extracted resolveExistingMode; red-first measured (10 pass / 1 fail with the rule reverted); async 11/11, sync 7/7, build and check:bundles clean, typecheck 0 baseline, eslint clean.
