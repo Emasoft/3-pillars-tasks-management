@@ -69,7 +69,11 @@ function sameWithAndWithoutHandoffs(extra) {
   addHandoffs(dd)
   const after = snapshot(dd, extra)
   assert.deepEqual(after, before)
+  // WHY the whole fixture content and not just the id: FAKE_ID alone would also be absent if the file
+  // were written with a different id, or not written at all, so it cannot tell a scanned handoffs file
+  // from a missing one. Asserting that no handoff content reached the board closes that gap.
   assert.doesNotMatch(after[0].stdout, new RegExp(FAKE_ID))
+  assert.doesNotMatch(after[0].stdout, new RegExp(ONLY_IN_HANDOFFS))
   // WHY a second pair of corpora: above, the index (when used) was built BEFORE the handoff files existed. Here one corpus has the
   // files from its first read, so the first index build itself is what is compared with a control corpus that has none.
   const norm = (snap, label) => snap.map((s) => ({ ...s, stdout: s.stdout.replaceAll(label, 'CORPUS'), stderr: s.stderr.replaceAll(label, 'CORPUS') }))
