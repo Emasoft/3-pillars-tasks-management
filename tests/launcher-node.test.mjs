@@ -20,24 +20,26 @@ const tmp = (l) => fs.mkdtempSync(path.join(os.tmpdir(), `3p-launch-${l}-`))
 
 // A dir holding one fake `node` that answers the picker probe (the one -p whose script reads v.node.split) with
 // "<major> <abi> <loads>", and execs the real Node for every other call, logging those argv lines to <dir>/argv.log (so a
-// test sees whether the launcher added --no-index), the NODE_PATH of each such call to <dir>/nodepath.log (so a test sees which
-// data dir the launcher chose) and every -p probe script to <dir>/probes.log (so a test counts how often the launcher spawned
+// test sees whether the launcher added --no-index), the NODE_PATH of each such call to <dir>/nodepath.log (so a test sees whether
+// the launcher added a data-dir entry) and every -p probe script to <dir>/probes.log (so a test counts how often the launcher spawned
 // the picked Node just to ask it something).
 function fakeNode(major, { abi = REAL_ABI, loads = 1 } = {}) {
   const dir = tmp(`node${major}`)
   const log = path.join(dir, "argv.log")
   const probes = path.join(dir, "probes.log")
   const nodePaths = path.join(dir, "nodepath.log")
+  const pluginData = path.join(dir, "plugindata.log")
   const body = [
     "#!/bin/bash",
     `if [ "$1" = -p ]; then printf "%s\\n" "$2" >> "${probes}"; case "$2" in *v.node.split*) echo "${major} ${abi} ${loads}"; exit 0 ;; esac; fi`,
     `printf "%s\\n" "$*" >> "${log}"`,
     `printf "%s\\n" "\${NODE_PATH:-}" >> "${nodePaths}"`,
+    `printf "%s\\n" "\${CLAUDE_PLUGIN_DATA-<unset>}" >> "${pluginData}"`,
     `exec "${REAL}" "$@"`,
     "",
   ].join("\n")
   fs.writeFileSync(path.join(dir, "node"), body, { mode: 0o755 })
-  return { dir, bin: path.join(dir, "node"), log, probes, nodePaths }
+  return { dir, bin: path.join(dir, "node"), log, probes, nodePaths, pluginData }
 }
 
 // No real Node reachable: PATH holds only the fake and the system tools, the fixed candidates are emptied and nvm points
@@ -75,6 +77,8 @@ const cliRuns = (fake, tool) => readLines(fake.log).filter((l) => l.includes(`bi
 const probeRuns = (fake) => readLines(fake.probes).filter((l) => l !== "")
 // The NODE_PATH the launcher handed the CLI: one line per CLI start (the log holds nothing else).
 const cliNodePaths = (fake) => readLines(fake.nodePaths).filter((_, i, a) => i < a.length - 1)
+// The CLAUDE_PLUGIN_DATA the CLI got, one line per CLI start ("<unset>" when it was not set).
+const cliPluginData = (fake) => readLines(fake.pluginData).filter((l) => l !== "")
 
 test("bare pick_node accepts Node 26 and refuses 21 and 27", () => {
   const n26 = fakeNode(26)
@@ -187,20 +191,23 @@ function cacheInstall(cfg) {
   fs.mkdirSync(own, { recursive: true })
   return { root, own }
 }
-// --no-index: these tests are about which data dir the launcher chose, not about the index.
+// --no-index: these tests are about the data dir the launcher handles, not about the index.
 const runInstalled = (root, f, env) => spawnSync("/bin/bash", [path.join(root, "bin", "trddgrep"), "--design-dir", mkDesign(), "--porcelain", "--no-index"], { env: hostEnv(f, env), encoding: "utf8", timeout: 90000 })
-// The data dir the launcher chose is the one its NODE_PATH entry names.
-const chose = (f, dir) => {
+// WHY (TRDD-XIVKGKWM): the launcher once prepended <DATA>/node_modules to NODE_PATH for better-sqlite3 (removed), so these tests
+// read the chosen data dir from it. It adds nothing now: true when no entry of the NODE_PATH the CLI got names any of dirs
+// (an inherited NODE_PATH passes through unchanged and is not an entry of ours).
+const addsNoEntry = (f, ...dirs) => {
   const seen = cliNodePaths(f)
   assert.equal(seen.length, 1, `one CLI start expected: ${seen.join(" | ")}`)
-  return seen[0] === path.join(dir, "node_modules")
+  const entries = seen[0].split(path.delimiter)
+  return dirs.every((dir) => !entries.includes(path.join(dir, "node_modules")))
 }
 
 // WHY: a janitor hook runs with the JANITOR's CLAUDE_PLUGIN_DATA, and a sibling plugin's hooks with a dir whose name starts
-// with ours (3-pillars-tasks-management-kanban-<mkt>); calling trddgrep from either must not take NODE_PATH from that dir.
+// with ours (3-pillars-tasks-management-kanban-<mkt>); calling trddgrep from either must not take the data dir from that value.
 // The plugin root sits in a cache layout (<x>/plugins/cache/<mkt>/<plugin>/<ver>), so the launcher must always use the DATA
 // dir derived from its own path.
-test("in a cache-layout install any inherited CLAUDE_PLUGIN_DATA (the janitor's, a sibling plugin's) is ignored for the derived one", () => {
+test("in a cache-layout install an inherited CLAUDE_PLUGIN_DATA (the janitor's, a sibling plugin's) adds no NODE_PATH entry, neither for it nor for the derived dir", () => {
   for (const name of ["ai-maestro-janitor-mkt", "3-pillars-tasks-management-kanban-mkt"]) {
     const base = fs.realpathSync(tmp("cfg"))
     const { root, own } = cacheInstall(base)
@@ -209,21 +216,42 @@ test("in a cache-layout install any inherited CLAUDE_PLUGIN_DATA (the janitor's,
     const f = fakeNode(22)
     const r = runInstalled(root, f, { CLAUDE_PLUGIN_DATA: foreign })
     assert.equal(r.status, 0, `${name}: ${r.stderr}`)
-    assert.ok(chose(f, own), `${name}: the launcher did not use its own DATA dir: ${cliNodePaths(f).join(" | ")}`)
+    assert.ok(addsNoEntry(f, own, foreign), `${name}: the launcher added a data-dir NODE_PATH entry: ${cliNodePaths(f).join(" | ")}`)
   }
 })
 
 // WHY: a CLAUDE_CONFIG_DIR can itself sit under a path containing /plugins/cache/; the match must anchor on the LAST
 // /plugins/cache/ segment, or the first-segment match reads marketplace/plugin/version from the wrong place, finds a fifth
-// path part, derives nothing and silently takes no data dir at all (NODE_PATH would then carry no entry).
-test("a CLAUDE_CONFIG_DIR whose own path contains /plugins/cache/ still derives the data dir from the last /plugins/cache/ segment", () => {
+// path part, derives nothing and silently takes no data dir at all (since TRDD-XIVKGKWM no NODE_PATH entry is added either way).
+test("a CLAUDE_CONFIG_DIR whose own path contains /plugins/cache/ still runs the launcher and adds no NODE_PATH entry for the derived dir", () => {
   const cfg = path.join(fs.realpathSync(tmp("cfg2")), "plugins", "cache", "outer")
   fs.mkdirSync(cfg, { recursive: true })
   const { root, own } = cacheInstall(cfg)
   const f = fakeNode(22)
   const r = runInstalled(root, f, {})
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(chose(f, own), `the launcher did not derive its own DATA dir: ${cliNodePaths(f).join(" | ")}`)
+  assert.ok(addsNoEntry(f, own), `the launcher added a data-dir NODE_PATH entry: ${cliNodePaths(f).join(" | ")}`)
+})
+
+// WHY (TRDD-XIVKGKWM): the data dir the launcher derives from an installed cache layout no longer feeds NODE_PATH, so the only
+// thing left that depends on it is which CLAUDE_PLUGIN_DATA reaches the CLI: an inherited value that equals the derived dir
+// stays, any other is unset. The sibling named 3-pillars-tasks-management-kanban-mkt is the discriminating case: a dev-checkout
+// (derived "") branch would keep it by its name, so this fails if the derivation is forced empty or anchors on the FIRST
+// /plugins/cache/ segment (the nested layout below). Both layouts are checked.
+test("in a cache-layout install (plain and nested under /plugins/cache/) the CLI sees an inherited CLAUDE_PLUGIN_DATA only when it equals the derived dir", () => {
+  for (const [label, outer] of [["plain", []], ["nested", ["plugins", "cache", "outer"]]]) {
+    const cfg = path.join(fs.realpathSync(tmp("cfg5")), ...outer)
+    fs.mkdirSync(cfg, { recursive: true })
+    const { root, own } = cacheInstall(cfg)
+    const sibling = path.join(cfg, "plugins", "data", "3-pillars-tasks-management-kanban-mkt")
+    fs.mkdirSync(sibling, { recursive: true })
+    const same = fakeNode(22)
+    assert.equal(runInstalled(root, same, { CLAUDE_PLUGIN_DATA: own }).status, 0)
+    assert.deepEqual(cliPluginData(same), [own], `${label}: an inherited CLAUDE_PLUGIN_DATA equal to the derived dir must reach the CLI`)
+    const other = fakeNode(22)
+    assert.equal(runInstalled(root, other, { CLAUDE_PLUGIN_DATA: sibling }).status, 0)
+    assert.deepEqual(cliPluginData(other), ["<unset>"], `${label}: a sibling plugin's CLAUDE_PLUGIN_DATA must not reach the CLI`)
+  }
 })
 
 // WHY: every janitor-hook call inherits the janitor's CLAUDE_PLUGIN_DATA, and stderr of these tools carries the exit-3
@@ -253,41 +281,41 @@ test("an inherited CLAUDE_PLUGIN_DATA named 3-pillars-tasks-management-* is igno
   }
 })
 // TRDD-VA8SPL2P: the <DATA>/bin shim hands its DATA dir over as THREEP_DATA_DIR (it must not write the harness-reserved
-// CLAUDE_PLUGIN_DATA). Each case below reads which dir the launcher chose from the NODE_PATH entry it handed the CLI.
+// CLAUDE_PLUGIN_DATA). Each case below checks that no <DATA>/node_modules entry reaches the CLI in NODE_PATH (TRDD-XIVKGKWM).
 function dataIn(parent, name) {
   const dir = path.join(parent, name)
   fs.mkdirSync(dir, { recursive: true })
   return dir
 }
 
-test("dev checkout: a THREEP_DATA_DIR named 3-pillars-tasks-management-* beats a foreign inherited CLAUDE_PLUGIN_DATA", () => {
+test("dev checkout: a THREEP_DATA_DIR named 3-pillars-tasks-management-* plus a foreign inherited CLAUDE_PLUGIN_DATA add no NODE_PATH entry", () => {
   const base = fs.realpathSync(tmp("tdd1"))
   const shim = dataIn(base, "3-pillars-tasks-management-x")
   const foreign = dataIn(base, "ai-maestro-janitor-x")
   const f = fakeNode(22)
   const r = launch("trddgrep", f, foreign, ["--design-dir", mkDesign(), "--porcelain"], { THREEP_DATA_DIR: shim })
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(chose(f, shim), `the launcher did not take THREEP_DATA_DIR: ${cliNodePaths(f).join(" | ")}`)
+  assert.ok(addsNoEntry(f, shim, foreign), `the launcher added a data-dir NODE_PATH entry: ${cliNodePaths(f).join(" | ")}`)
 })
 
-test("dev checkout: a THREEP_DATA_DIR with another name is ignored for the inherited CLAUDE_PLUGIN_DATA named 3-pillars-tasks-management-*", () => {
+test("dev checkout: a THREEP_DATA_DIR with another name plus an inherited CLAUDE_PLUGIN_DATA named 3-pillars-tasks-management-* add no NODE_PATH entry", () => {
   const base = fs.realpathSync(tmp("tdd2"))
   const stray = dataIn(base, "ai-maestro-janitor-x")
   const own = dataIn(base, "3-pillars-tasks-management-y")
   const f = fakeNode(22)
   const r = launch("trddgrep", f, own, ["--design-dir", mkDesign(), "--porcelain"], { THREEP_DATA_DIR: stray })
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(chose(f, own), `the launcher took a THREEP_DATA_DIR that is not named for this plugin: ${cliNodePaths(f).join(" | ")}`)
+  assert.ok(addsNoEntry(f, own, stray), `the launcher added a data-dir NODE_PATH entry: ${cliNodePaths(f).join(" | ")}`)
 })
 
-test("an installed (cache layout) launcher ignores THREEP_DATA_DIR for the derived dir", () => {
+test("an installed (cache layout) launcher with THREEP_DATA_DIR set adds no NODE_PATH entry for it or for the derived dir", () => {
   const cfg = fs.realpathSync(tmp("tdd3"))
   const { root, own } = cacheInstall(cfg)
   const shim = dataIn(fs.realpathSync(tmp("tdd3b")), "3-pillars-tasks-management-x")
   const f = fakeNode(22)
   const r = runInstalled(root, f, { THREEP_DATA_DIR: shim })
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(chose(f, own), `the launcher took THREEP_DATA_DIR in an installed copy: ${cliNodePaths(f).join(" | ")}`)
+  assert.ok(addsNoEntry(f, own, shim), `the launcher added a data-dir NODE_PATH entry in an installed copy: ${cliNodePaths(f).join(" | ")}`)
 })
 // WHY: the three launchers are one script whose tool is its own name; a fix applied to one copy only (as the DATA-dir
 // fixes could be) would leave prrdgrep or specgrep loading another plugin's modules.

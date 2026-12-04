@@ -183,8 +183,8 @@ test("installedDataDir and build_tools.py installed_data_dir give the same data 
   })
 })
 
-// The launcher is observed through the NODE_PATH it hands the stub bundle, never by copying its lines into the test.
-test("for an installed copy the launcher, the entry and build_tools.py name the same data dir", () => {
+// The launcher and the entry are observed through the NODE_PATH they hand the stub bundle, never by copying their lines into the test.
+test("for an installed copy the entry and build_tools.py name the same data dir, and neither the launcher nor the entry adds a NODE_PATH entry", () => {
   const layouts = [
     (cfg) => cacheRoot(cfg),
     (cfg) => cacheRoot(path.join(cfg, "plugins", "cache", "outer")),
@@ -198,9 +198,11 @@ test("for an installed copy the launcher, the entry and build_tools.py name the 
     const viaEntry = stubOut(runEntry(root, "trddgrep", ["x"], env)).nodePath
     const py = spawnSync("python3", ["-I", "-c", "import importlib.util, sys\nfrom pathlib import Path\ns = importlib.util.spec_from_file_location(\"bt\", sys.argv[1])\nm = importlib.util.module_from_spec(s)\ns.loader.exec_module(m)\nprint(m.installed_data_dir(Path(sys.argv[2])).as_posix())", path.join(ROOT, "scripts", "build_tools.py"), root], { encoding: "utf8", timeout: 90000 })
     assert.equal(py.status, 0, py.stderr)
-    const want = `${py.stdout.trim()}/node_modules`
-    assert.equal(viaLauncher, want, `launcher: ${root}`)
-    assert.equal(viaEntry, want, `entry: ${root}`)
+    // WHY (TRDD-XIVKGKWM): neither the launcher nor the entry hands the bundle <DATA>/node_modules any more (better-sqlite3 is gone),
+    // so the data dir they derive cannot be read from NODE_PATH. The entry derivation is still checked against build_tools.py.
+    assert.equal(E.installedDataDir(root), py.stdout.trim(), `entry: ${root}`)
+    assert.equal(viaLauncher, null, `launcher added a NODE_PATH entry: ${root}`)
+    assert.equal(viaEntry, null, `entry added a NODE_PATH entry: ${root}`)
   }
 })
 
@@ -223,7 +225,7 @@ test("the entry hands the bundle the same argv, CLAUDE_PLUGIN_DATA and NODE_PATH
     ["dev, a foreign dir inherited", dev, ["a"], { CLAUDE_PLUGIN_DATA: foreign }],
     ["dev, THREEP_DATA_DIR beats a foreign inherited dir", dev, ["a"], { THREEP_DATA_DIR: named, CLAUDE_PLUGIN_DATA: foreign }],
     ["dev, a THREEP_DATA_DIR with another name is ignored", dev, ["a"], { THREEP_DATA_DIR: foreign, CLAUDE_PLUGIN_DATA: named }],
-    ["dev, an existing NODE_PATH is kept after the data dir", dev, ["a"], { NODE_PATH: "/opt/x" }],
+    ["dev, an existing NODE_PATH passes through unchanged", dev, ["a"], { NODE_PATH: "/opt/x" }],
     ["a stale .node-abi stamp adds no --no-index", dev, ["--porcelain"], { THREEP_DATA_DIR: stale }],
     ["--no-index already given is passed once", dev, ["--no-index"], { THREEP_DATA_DIR: stale }],
     ["a lone --version is passed alone", dev, ["--version"], { THREEP_DATA_DIR: stale }],
@@ -236,6 +238,14 @@ test("the entry hands the bundle the same argv, CLAUDE_PLUGIN_DATA and NODE_PATH
     assert.deepEqual(stubOut(b), stubOut(a), label)
     assert.equal(b.status, a.status, `${label}: exit status`)
     assert.equal(b.stderr, a.stderr, `${label}: stderr`)
+  }
+  // WHY (TRDD-XIVKGKWM): the launcher and the entry once prepended <DATA>/node_modules to NODE_PATH for better-sqlite3. With it
+  // gone they must not, even with a data dir in play, and an inherited NODE_PATH reaches the bundle unchanged.
+  for (const [who, run] of [["launcher", runLauncher], ["entry", runEntry]]) {
+    for (const extra of [{ CLAUDE_PLUGIN_DATA: own, NODE_PATH: "/opt/x" }, { CLAUDE_PLUGIN_DATA: own }]) {
+      const out = stubOut(run(inst, "trddgrep", ["a"], hostEnv(fakeNode(22), extra)))
+      assert.equal(out.nodePath, extra.NODE_PATH === undefined ? null : extra.NODE_PATH, `${who} changed NODE_PATH: ${out.nodePath}`)
+    }
   }
   const sig = { STUB_SIGNAL: "SIGTERM" }
   const a = runLauncher(dev, "trddgrep", ["a"], hostEnv(fakeNode(22), sig))

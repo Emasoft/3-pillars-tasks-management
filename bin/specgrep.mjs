@@ -9,7 +9,7 @@
 // missing. WHY .mjs and never .js: the default Windows PATHEXT lists .JS and runs such a file with Windows Script Host.
 //
 // WHY it always starts a second Node: the Node that runs this entry may be outside the range, and the child gets its environment
-// (NODE_PATH, CLAUDE_PLUGIN_DATA) before it starts. The bash launcher pays two starts as well: its picker probe and the exec.
+// (CLAUDE_PLUGIN_DATA) before it starts. The bash launcher pays two starts as well: its picker probe and the exec.
 //
 // WHY it must parse on a Node outside 22-26: such a Node has to reach the pick, or the "needs Node 22-26" line, not a
 // syntax error. Checked on Node 20.20.2 (2026-11-28); no oldest Node that parses it is claimed.
@@ -72,7 +72,7 @@ export function dataDirOf(root, env) {
     }
   }
   // WHY no <root>/.deps fallback (TRDD-XA9KN265): a dev checkout has no data dir of its own and nothing fills <root>/.deps.
-  // An empty data is "none": the caller adds no NODE_PATH entry.
+  // An empty data is "none". Nothing reads data now that no NODE_PATH entry is built from it (TRDD-XIVKGKWM).
   return { data, showInherited: named(inherited) }
 }
 
@@ -188,12 +188,7 @@ function main() {
   }
   const childEnv = Object.assign({}, env)
   if (!dataDir.showInherited) delete childEnv.CLAUDE_PLUGIN_DATA
-  // WHY nothing is added for an empty data dir (TRDD-XA9KN265): path.join("", "node_modules") is the relative "node_modules" of the
-  // caller's cwd.
-  if (dataDir.data !== "") {
-    const modules = path.join(dataDir.data, "node_modules")
-    childEnv.NODE_PATH = env.NODE_PATH ? `${modules}${path.delimiter}${env.NODE_PATH}` : modules
-  }
+  // WHY NODE_PATH is left as inherited (TRDD-XIVKGKWM): the entry once prepended <DATA>/node_modules for better-sqlite3, now removed; the bundles import only Node built-ins.
   // ubs:ignore runs the Node chosen above on this plugin's own bundle (argv list, no shell), as the bash launcher execs it.
   const r = spawnSync(node.path, [path.join(root, "bin", "lib", `${tool}.mjs`)].concat(args), { stdio: "inherit", env: childEnv })
   if (r.error) {
