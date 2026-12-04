@@ -1,10 +1,10 @@
 ---
 trdd-id: 8WYTUN2F
 title: Piped stdout is truncated when the CLIs call process.exit after printing
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-04T13:40:38+0100
-updated: 2026-11-05T03:42:15+0100
+updated: 2026-12-04T21:13:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -47,6 +47,7 @@ Early hang-up: a reader that closes stdout or stderr early (`| head -1`) ends th
 
 - 2026-11-04T13:40:38+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-04T15:55:39+0100 — column → human_review. 9140f89 landed; boxes met; orchestrator gate Node 22 395/395, Node 26 pipe tests pass
+- 2026-12-04T21:13:10+0100 — COMPLETE by main-agent@3-pillars-tasks-management. owner-verified this turn: every acceptance box checked and the claim re-measured at HEAD.
 
 ## Provenance corrections
 

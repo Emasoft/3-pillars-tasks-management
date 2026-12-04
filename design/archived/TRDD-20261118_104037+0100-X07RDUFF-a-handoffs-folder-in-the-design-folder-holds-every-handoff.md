@@ -1,10 +1,10 @@
 ---
 trdd-id: X07RDUFF
 title: A handoffs folder in the design folder holds every handoff
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T10:40:37+0100
-updated: 2026-11-18T11:01:41+0100
+updated: 2026-12-04T21:13:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -46,3 +46,4 @@ BUILT in 88d4236 (2026-11-18): step 1 of the rule and the section Location of th
 
 - 2026-11-18T10:40:37+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T11:01:41+0100 — column → human_review by main-agent@3-pillars-tasks-management. Built in 88d4236 with both acceptance boxes ticked; the form of a handoff (point 3 of the task) waits for the USER's answer.
+- 2026-12-04T21:13:12+0100 — COMPLETE by main-agent@3-pillars-tasks-management. owner-verified this turn: every acceptance box checked and the claim re-measured at HEAD.
