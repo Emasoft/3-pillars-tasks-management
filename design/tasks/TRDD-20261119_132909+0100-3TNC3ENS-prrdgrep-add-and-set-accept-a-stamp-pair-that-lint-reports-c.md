@@ -1,10 +1,10 @@
 ---
 trdd-id: 3TNC3ENS
 title: prrdgrep add and set accept a stamp pair that lint reports clean though it cannot be true
-column: dev
+column: blocked
 status: tasked
 created: 2026-11-19T13:29:09+0100
-updated: 2026-12-04T09:45:07+0100
+updated: 2026-12-04T21:04:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,8 +17,11 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T13:29:09+0100
-blocked-by: []
-pre-block-column: 
+blocked-by: [decision:user]
+pre-block-column: dev
+blocker-probe: sh -c 'echo DECISION-PENDING'
+blocker-holds-if: match:^DECISION-PENDING$
+blocker-probe-canary: DECISION-PENDING
 ---
 
 # prrdgrep add and set accept a stamp pair that lint reports clean though it cannot be true
@@ -41,7 +44,9 @@ Make add and set refuse a block whose updated is earlier than its created. The l
 - 2026-11-19T15:49:02+0100 — column → dev by main-agent@3-pillars-tasks-management. fix dispatched
 - 2026-11-19T19:50:36+0100 — column → blocked by main-agent@3-pillars-tasks-management. box 1 met by 7dd9d41; the rest waits for USER question D1 on TRDD-4JWNJQEE
 - 2026-12-04T09:45:07+0100 — column → dev by main-agent@3-pillars-tasks-management. blocker TRDD-4JWNJQEE is complete; restored to pre-block-column Cleared blocked-by (all blockers terminal).
+- 2026-12-04T21:03:10+0100 — column → blocked by main-agent@3-pillars-tasks-management. box 2 needs a USER decision (what set writes on a rule with no block); measured live 2026-12-04, the defect is unchanged; golden rule G34.1 constrains the answer
 
 ## Results (2026-11-19)
 
 Main agent ~20:05 (the dispatched sonnet worker hung at 15:50 and was stopped at ~20:00; its measurement reports_dev/sonnet-worker/stamps/phase1-dist-prrdgrep.mjs.txt was read whole). Box 1 MET by 7dd9d41 (TRDD-7XT3GB1Y): add --meta updated:2019 with created:2025 and set updated earlier than created both exit 2, nothing written; tests tests/prrd-meta-block.test.mjs:180 and :733, tests/prrd-add-edit.test.mjs:543, which failed on the bundle before 7dd9d41 by that commit's record. Box 2 WAITS: what set writes on a rule with no block (today {key, updated:<now>} and no created, measured) is USER question D1 of TRDD-4JWNJQEE, and golden rule G34.1 says each rule carries created and updated; writing created at set time would record a creation that did not happen then. Box 3 is met for box 1's cases and waits with box 2 for the rest.
+2026-12-04T22:25:00+0100 — Box 2 decision measured live, not read from the code: built a scratch PRRD (git init in a temp dir, prrdgrep init, two rules added), appended 'Gamma' as a bare rule with NO metadata block, then ran `prrdgrep set S3.1 implemented false`. It exited 0 and wrote `- **Gamma {implemented:false, updated:2026-12-04T20:57:48+0100}` — updated present, created ABSENT. So the defect box 2 names is still live on the current bundle. The decision is asked of the USER and no answer came, so it is NOT made here. My recommendation, for the record only: writes NO stamp, because golden rule G34.1 (design/requirements/PRRD.md line 51) says created is 'for its first creation', and a rule that predates the metadata format has an unknown creation time; writing the set time would record a creation that did not happen then. Lint would then have to accept updated-without-created as created-unknown. The alternatives weighed: created=now (violates G34.1's own definition) and refuse-until-known (needs a new verb and a date nobody has). Unit tests cannot settle a semantics question; that is why this is recorded as a question rather than closed by test.
