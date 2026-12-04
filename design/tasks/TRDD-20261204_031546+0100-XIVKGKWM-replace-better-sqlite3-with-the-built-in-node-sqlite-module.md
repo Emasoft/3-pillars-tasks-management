@@ -4,7 +4,7 @@ title: Replace better-sqlite3 with the built-in node sqlite module
 column: dev
 status: tasked
 created: 2026-12-04T03:15:46+0100
-updated: 2026-12-04T04:29:32+0100
+updated: 2026-12-04T04:37:19+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -68,3 +68,4 @@ Replace the native better-sqlite3 dependency (12.11.1, installed per Node ABI in
 - RESTORE BY PATH, never a plain pop: the stash also captured the O1QUN35P card rename that 5775806/05107ec later committed with newer box text. Use: git checkout stash@{0} -- <the seven tracked paths>; git checkout stash@{0}^3 -- tests/sqlite-adapter.test.mjs; then git stash drop only after the commit.
 - Worker report (reports_dev/sonnet-worker/xivkgkwm/20261204_040726+0100-xivkgkwm-inc1.md), read by the main agent 2026-12-04; its claims, not yet checked by the main agent: Node 26 102/102, Node 22 99/102 with tests 36, 39, 49 of tests/index-location-gaps.test.mjs failing ERR_DLOPEN_FAILED because those tests open better-sqlite3 themselves (built for ABI 147); a direct Node 22 run builds an index with empty stderr; no named-parameter calls and no row-prototype dependence in src. Main agent to run the three tests on Node 22 at HEAD and on the restored tree, and port them to node:sqlite, before the commit.
 - Kept from the worker (accepted): PRAGMA busy_timeout = 5000 in the constructor, because node:sqlite waits 0 ms by default and better-sqlite3 waits 5000, and openIndex reads pragmas before applyPragmas sets the timeout. Still to do in increment 1: SqliteUnavailableError names which check failed (import, FTS5 or URL open); the better-sqlite3 comments left at index-db.ts ~937 and index-verify.ts 76, 282.
+- The stash commit is 89e7b6e (stash@{0} at 04:36; the index moves if another stash is pushed). Restore the paths from 89e7b6e, and the untracked test from its third parent 89e7b6e^3. The worker's busy_timeout reasons are still its claims, unchecked. The worker also deleted 5 THREEP_DEPS_DIR resolution cases from tests/sqlite-data-dir.test.mjs; confirm they are obsolete, not failing, before the commit.
