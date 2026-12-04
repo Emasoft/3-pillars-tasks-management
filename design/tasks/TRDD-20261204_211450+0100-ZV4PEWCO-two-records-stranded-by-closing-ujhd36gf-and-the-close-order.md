@@ -4,7 +4,7 @@ title: two records stranded by closing UJHD36GF and the close-ordering question
 column: backburner
 status: tasked
 created: 2026-12-04T21:14:50+0100
-updated: 2026-12-04T21:15:05+0100
+updated: 2026-12-04T21:15:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -48,3 +48,7 @@ Recorded here because the close of X07RDUFF rests on it and the archived card ca
 ## 4. The UJHD36GF review was a comparison, not a red-first run
 
 The review line appended to UJHD36GF said its standing disclosure was "CLOSED" by reading both functions. What was actually done: the async body and the sync twin were each read in one pass and compared property by property, and the two contract suites were run green (17/17). No red-first run was made for the async suite this turn. The card's own Verification section records that red-first evidence from 2026-11-09 — against `81a9fe5^`, 3-of-9 failing — so the card is not unsupported, but the line I wrote implied fresh discriminative proof and that implication is too strong. The honest statement: the diff was read by a human-equivalent pass for the first time, and the existing red-first evidence was not re-run.
+
+## 5. The two card closes attributed verification to the owner
+
+`8WYTUN2F` and `X07RDUFF` were moved in one command whose reason string read "owner-verified this turn". That is wrong on two counts: the owner gave no check for either card, and attributing the verification to them misstates who did it. This session verified both, and the evidence is in each card's commit message. The reason strings are fixed in the frozen Approval log and cannot be amended; this line is the correction of record.
