@@ -1,10 +1,10 @@
 ---
 trdd-id: XIVKGKWM
 title: Replace better-sqlite3 with the built-in node sqlite module
-column: design
+column: dev
 status: tasked
 created: 2026-12-04T03:15:46+0100
-updated: 2026-12-04T03:34:16+0100
+updated: 2026-12-04T03:42:44+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -45,12 +45,13 @@ Replace the native better-sqlite3 dependency (12.11.1, installed per Node ABI in
 
 - 2026-12-04T03:15:46+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-04T03:23:11+0100 — column → design by main-agent@3-pillars-tasks-management. probes done; design recorded
+- 2026-12-04T03:42:44+0100 — column → dev by main-agent@3-pillars-tasks-management. increment 1 is being built by a worker
 
 ## Probes 2026-12-04
 
 - Scratch script on Node 22.23.5 and 26.13.1 (identical results): FTS5 virtual tables work; an index built today by better-sqlite3 (WAL, user_version 5, application_id 1281849066) opens, integrity_check ok, all nine tables present; rows have a null prototype (assert.deepStrictEqual against a plain object would fail); a named-parameter object with an extra key throws ERR_INVALID_STATE 'Unknown named parameter' (better-sqlite3 ignores extras); readOnly on a missing file throws errcode 14 and creates nothing, a writable open creates the file (no fileMustExist option).
 - Errors: every SQLite failure throws code 'ERR_SQLITE_ERROR' with the result in numeric errcode (5 busy 'database is locked', 26 'file is not a database', 14 cannot open) and errstr. isBusyError (index-db.ts:387-390) reads code.startsWith('SQLITE_BUSY'|'SQLITE_LOCKED'), so without a mapping a busy index reads as damage: the heal-a-healthy-index bug of TRDD-65ECACCW again.
-- ? INFERRED, not measured: node:sqlite needs --experimental-sqlite before Node 22.13.0; find-node.sh admits any 22.x (NATIVE_MIN=22), so the floor becomes 22.13 unless a flag is passed. NATIVE_MAX=26 exists only for the better-sqlite3 prebuilds (find-node.sh:18-21).
+- ? INFERRED, not measured: node:sqlite needs --experimental-sqlite before Node 22.13.0; find-node.sh admits any 22.x (NATIVE_MIN=22), so the floor rises above 22.x; the next line (Node docs, FTS5) sets it, superseding the 22.13 guess first written here. NATIVE_MAX=26 exists only for the better-sqlite3 prebuilds (find-node.sh:18-21).
 - Node floor, from the Node docs history table (nodejs.org/docs/latest-v22.x/api/sqlite.html): node:sqlite unflagged in v22.13.0 and v23.4.0, added in v22.5.0. Third-party reports (github.com/vib795/agent-memory PR 47, feffef/terrarium issue 2071) say 22.13 lacked FTS5 until about 22.16; not measured here. Increment 1 probes FTS5 at load so a Node without it falls back to the walk; increment 2 sets the floor (22.16 unless measured lower). A file: URL with mode=rw opens an existing file read-write and refuses a missing one (errcode 14, nothing created), measured on 22.23.5 and 26.13.1: it replaces fileMustExist without a check-then-open race.
 
 ## Design 2026-12-04
