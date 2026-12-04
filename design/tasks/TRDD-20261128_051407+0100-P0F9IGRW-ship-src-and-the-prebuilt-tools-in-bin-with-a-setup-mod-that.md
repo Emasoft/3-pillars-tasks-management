@@ -1,10 +1,10 @@
 ---
 trdd-id: P0F9IGRW
 title: Ship src and the prebuilt tools in bin with a setup mod that builds only what is missing
-column: dev
+column: blocked
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-12-04T20:46:05+0100
+updated: 2026-12-04T20:46:19+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -18,6 +18,8 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-28T05:14:07+0100
 implementation-commits: [0f08df3, 9447503, 8e79722, 0b871b8, da82ef7, 435d9d8, 0f1dc6f, 0ed3471, 41240f1, b22ef11, d4add8f]
+blocked-by: [M2W23GB8]
+pre-block-column: dev
 ---
 
 # Ship src and the prebuilt tools in bin with a setup mod that builds only what is missing
@@ -57,6 +59,7 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 ## Approval log
 
 - 2026-11-28T05:14:07+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-04T20:46:19+0100 — column → blocked by main-agent@3-pillars-tasks-management. Box 8 needs a Windows machine; TRDD-M2W23GB8 carries it
 
 ## Plan v2
 
