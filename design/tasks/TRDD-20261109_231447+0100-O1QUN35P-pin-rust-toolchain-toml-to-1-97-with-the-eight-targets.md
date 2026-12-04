@@ -1,10 +1,10 @@
 ---
 trdd-id: O1QUN35P
-title: Pin rust-toolchain.toml to 1.97 with the four targets
+title: Pin rust-toolchain.toml to 1.97 with the eight targets
 column: todo
 status: tasked
 created: 2026-11-09T23:14:47+0100
-updated: 2026-12-04T04:05:17+0100
+updated: 2026-12-04T04:12:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -20,7 +20,7 @@ blocked-by: []
 pre-block-column: 
 ---
 
-# Pin rust-toolchain.toml to 1.97 with the four targets
+# Pin rust-toolchain.toml to 1.97 with the eight targets
 
 Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kanbangrep-plan-rev3.md), section 9, card K11, npt derived: Pin rust-toolchain.toml to 1.97 with the four targets.
 ## Done when

@@ -24,7 +24,7 @@ Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kan
 Template: T-INFRA (plan rev 3, section 8)
 Order (plan section 10): after K10.
 ## Done when
-- [ ] 4 targets built by the K10 method, CARGO_BUILD_JOBS=4, cross dirs removed after, `du -sh` recorded
+- [ ] the 8 targets of the 2026-12-04 amendment on TRDD-0L8OPJFX built by the per-target method listed there, CARGO_BUILD_JOBS=4, cross dirs removed after, `du -sh` recorded
 
 ## Approval log
 

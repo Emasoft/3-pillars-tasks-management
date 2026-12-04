@@ -23,7 +23,7 @@ labels: [kanbangrep, kgrep-e10]
 Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kanbangrep-plan-rev3.md), section 9, card K90.
 Template: T-FEAT (plan rev 3, section 8)
 ## Done when
-- [ ] with no fitting binary, a script compiles into the data dir only
+- [ ] a developer-only skill rebuilds kanbangrep from source; the install path never compiles and a missing binary exits 2 with a hint (2026-12-04 amendment on TRDD-0L8OPJFX)
 
 ## Approval log
 
