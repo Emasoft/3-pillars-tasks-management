@@ -24,7 +24,7 @@ pre-block-column:
 
 Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kanbangrep-plan-rev3.md), section 9, card K11, npt derived: Pin rust-toolchain.toml to 1.97 with the four targets.
 ## Done when
-- [ ] Pin rust-toolchain.toml to 1.97 with the four targets
+- [ ] Pin rust-toolchain.toml to 1.97 with the eight targets of the 2026-12-04 amendment on TRDD-0L8OPJFX
 
 ## Approval log
 
