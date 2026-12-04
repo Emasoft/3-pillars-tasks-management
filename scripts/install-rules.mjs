@@ -195,11 +195,11 @@ export function parseShim(buf) {
 // session's version is newer, its baked root is gone, or it is the same version at the same root (a repair); an older
 // session leaves it. A stale marked shim (tool gone from <root>/bin) is removed under the same guard; this also cleans a
 // <tool>.tmp-* left by a crashed write, which is why the marker decides, not the name. Unmarked files are never touched.
-export function installShims(root, dataNorm, version, semver) {
+export function installShims(root, dataRoot, version, semver) {
   const res = []
   const realRoot = fs.realpathSync(root)
   const binSrc = path.join(realRoot, "bin")
-  const binDst = path.join(dataNorm, "bin")
+  const binDst = path.join(dataRoot, "bin")
   let tools = []
   try {
     tools = fs.readdirSync(binSrc).filter((n) => {
