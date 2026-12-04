@@ -31,16 +31,20 @@ function tasksCard(designDir, id) {
   ].join('\n'))
 }
 function addHandoffs(designDir) {
-  const dir = path.join(designDir, 'handoffs')
+  const dir = path.join(designDir, "handoffs")
   fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, '20261118_110500+0100-session-handoff.md'),
+  fs.writeFileSync(path.join(dir, "20261118_110500+0100-session-handoff.md"),
     `# Handoff\n\nIn work: TRDD-AAAA1111 (read its STATE block). ${ONLY_IN_HANDOFFS}\n`)
   fs.writeFileSync(path.join(dir, `TRDD-20261118_110000+0100-${FAKE_ID}-fake.md`), [
-    '---', `trdd-id: ${FAKE_ID}`, 'title: fake card in the handoffs folder', 'column: dev',
-    'created: 2026-11-18T11:00:00+0100', 'updated: 2026-11-18T11:00:00+0100',
-    'current-owner: main', 'assignee: main', 'task-type: feature',
-    'min-approval-requirement: none', 'created-by: main', '---', '', `# TRDD-${FAKE_ID} fake ${ONLY_IN_HANDOFFS}`, '',
-  ].join('\n'))
+    "---", `trdd-id: ${FAKE_ID}`, "title: fake card in the handoffs folder", "column: dev",
+    "created: 2026-11-18T11:00:00+0100", "updated: 2026-11-18T11:00:00+0100",
+    "current-owner: main", "assignee: main", "task-type: feature",
+    "min-approval-requirement: none", "created-by: main", "---", "", `# TRDD-${FAKE_ID} fake ${ONLY_IN_HANDOFFS}`, "",
+  ].join("\n"))
+  // WHY these two checks: every comparison below compares two corpora that differ only by these files,
+  // so a silent write failure would leave both sides equal and the test green while proving nothing.
+  assert.ok(fs.existsSync(path.join(dir, "20261118_110500+0100-session-handoff.md")), "addHandoffs wrote the handoff note")
+  assert.ok(fs.existsSync(path.join(dir, `TRDD-20261118_110000+0100-${FAKE_ID}-fake.md`)), "addHandoffs wrote the TRDD-shaped file")
 }
 function cli(args, designDir) {
   const env = { ...process.env, HOME: T, NO_COLOR: '1', PILLARS_USER_DESIGN_DIR: path.join(T, 'user', 'design') }
