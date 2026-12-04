@@ -4,7 +4,7 @@ title: Verify the launchers on Windows with Git Bash and with the node entry
 column: todo
 status: tasked
 created: 2026-12-04T20:46:15+0100
-updated: 2026-12-04T20:46:15+0100
+updated: 2026-12-04T20:48:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -26,3 +26,8 @@ P0F9IGRW box 8 needs a Windows machine, which this host does not have. On Window
 ## Approval log
 
 - 2026-12-04T20:46:15+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Acceptance
+
+- [ ] **With Git Bash.** On a Windows host with Git Bash, each of the three tools runs by bare name from a plugin install, with nothing else on PATH: `trddgrep --version`, `trddgrep` (board), `prrdgrep list`, `specgrep list`. Expected: `--version` prints `3-pillars-tasks-management <version>` and exits 0; each other command exits 0. The bare name must resolve through the plugin's `bin/` (manifest chapter.md:644 puts only `bin/` on the Bash tool PATH), not through a `<DATA>/bin` shim.
+- [ ] **Without Git Bash (node entry).** On a Windows host where Claude Code registers no Bash tool, `node <plugin-root>/bin/<tool>.mjs` runs each of the three tools for the same four invocations. Expected: the same exit codes and the same output as the Git Bash run, and `--version` prints the same version. No runtime dependency needs installing: node:sqlite is built in since XIVKGKWM, so `~/.claude`-side data setup is the only prerequisite.

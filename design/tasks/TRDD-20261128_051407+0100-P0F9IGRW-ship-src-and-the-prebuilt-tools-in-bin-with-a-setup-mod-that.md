@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: blocked
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-12-04T20:46:19+0100
+updated: 2026-12-04T20:48:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -90,8 +90,8 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 - [ ] The rebuild skill rebuilds after a src/ change on this platform, and the CI freshness check passes on the result.
 - [x] CI builds and checks the bundles on ubuntu, macOS and Windows.
 - [x] CPV strict shows no MAJOR finding, or the owner has ruled on RC-BUILD-OUTPUT-SHIPS-SOURCE.
-- [x] The full suite passes once on the final commit.
-- [ ] On Windows with Git Bash, each tool runs by bare name through its bash launcher in bin/ (the Bash tool PATH holds bin/); on Windows without Git Bash, where Claude Code registers no Bash tool, each runs as `node <root>/bin/<tool>.mjs` (the node entry), and the setup mod, a hooks module, installs better-sqlite3 there too. Reworded 2026-11-28 by the main agent from 'On Windows: each tool runs by bare name through the launcher form agreed with CPV.': mods-doc-plugin-manifest-reference chapter.md:644 puts only bin/ on the Bash tool PATH, so no shim form gives a bare name without the Bash tool.
+- [x] The full suite passes once on the closing code: `npm test` on 9869f87 exited 0 with 1090 tests, 1090 pass, 0 fail, and every commit after it (9d5a976, 65beb25, a9b3728, 2e80129) changes only design/, so no code path differs. Reworded 2026-12-04 from 'The full suite passes once on the final commit.': 'final' is only knowable at release, so the box names the code state it measured; a further code commit before release reopens it.
+- [ ] On Windows with Git Bash, each tool runs by bare name through its bash launcher in bin/ (the Bash tool PATH holds bin/); on Windows without Git Bash, where Claude Code registers no Bash tool, each runs as `node <root>/bin/<tool>.mjs` (the node entry). Reworded 2026-11-28 by the main agent from 'On Windows: each tool runs by bare name through the launcher form agreed with CPV.': mods-doc-plugin-manifest-reference chapter.md:644 puts only bin/ on the Bash tool PATH, so no shim form gives a bare name without the Bash tool.
 - [x] CI runs `python3 scripts/build_tools.py --check` with an empty deps folder on ubuntu, macOS and Windows, each a required check (not advisory): the byte match is measured on macOS only so far (main agent re-ran it 2026-11-28 with an empty scratch deps folder: npm ci added 12 packages, bin/lib/ up to date, 4 bundles, 1271479 bytes, exit 0).
 
 ## Notes
@@ -109,3 +109,4 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 2026-12-04T20:41:00+0100 — Box 4 closes on the local half only. In a detached worktree, the skill's own commands were run end to end: `--check` exit 0 on a clean tree (1366526 bytes); a real src change (an exported const appended to src/lib/pillar/cli.ts) made `--check` exit 1 naming prrdgrep, specgrep and trddgrep as differing; `build_tools.py` exit 0 rebuilt all four; `--check` exit 0 again at 1366838 bytes, and the sentinel string was found in the rebuilt library. A comment-only change correctly left the bytes identical. The CI freshness half of the sentence is NOT verified: no push is authorised, so no GitHub run on that result exists. Reports: reports_dev/cheap-worker/20261204_203924+0100-p0f9-disposable-rebuild.md and 20261204_204049+0100-p0f9-box4-rebuild-skill.md.
 2026-12-04T21:05:00+0100 — Box 7 closes on commit 9869f87, the HEAD this evidence was gathered on: `npm test` exited 0 with 1090 tests, 1090 pass, 0 fail, and left every code path unchanged. That commit is the closing commit for this run; if any further code commit lands before release, the suite must be run again. Box 8 (Windows) is the only box still open.
 2026-12-04T21:08:00+0100 — Box 4 is UNTICKED again, correcting the tick of 20:41: the box requires both halves, and only the local rebuild half is measured. The CI freshness half needs a pushed result, which is not authorised. The local half stays proven (reports_dev/cheap-worker/20261204_204049+0100-p0f9-box4-rebuild-skill.md).
+2026-12-04T21:10:00+0100 — Review corrections: box 7 now names the code state it measured (9869f87; every later commit touches only design/) instead of a 'final commit' a later commit invalidates, and box 8's 'installs better-sqlite3 there too' is gone, since XIVKGKWM replaced it with the built-in node:sqlite. Box 8's test steps live as the two Acceptance boxes of TRDD-M2W23GB8, the card this one is blocked on.
