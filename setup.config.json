@@ -13,5 +13,5 @@
     ],
     "tokens": { "3P_DATA_DIR": "dataDir", "3P_BIN_DIR": "binDir" }
   },
-  "shims": { "from": "bin", "dir": "bin", "dataDirEnv": "THREEP_DATA_DIR" }
+  "shims": { "from": "bin", "dir": "bin" }
 }

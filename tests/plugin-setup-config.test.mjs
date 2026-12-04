@@ -71,10 +71,10 @@ test("hooks.json lists the one hooks module and no SessionStart command hook", (
 
 test("a shim the mod writes is read by install-rules.mjs (and so the uninstaller), and one install-rules.mjs wrote is read by the mod", () => {
   const ours = L.shimText(CONFIG, "darwin", { root: "/r o's", name: "trddgrep", version: "0.1.0", data: "/h/d" })
-  const theirs = IR.shimText("/r o's", "trddgrep", "0.1.0", "/h/d")
+  const theirs = IR.shimText("/r o's", "trddgrep", "0.1.0")
   assert.deepEqual(IR.parseShim(Buffer.from(ours)), { version: "0.1.0", root: "/r o's" })
   assert.deepEqual(L.parseShim(CONFIG, new Uint8Array(Buffer.from(theirs))), { version: "0.1.0", root: "/r o's" })
-  // Only the comment that names the writer differs: the launcher path, the exported DATA dir and the guard are the same.
+  // Only the comment that names the writer differs: the launcher path, guard and exec are identical.
   const a = ours.split("\n")
   const b = theirs.split("\n")
   assert.equal(a.length, b.length)
@@ -113,7 +113,7 @@ test("semver is read and ordered as install-rules.mjs reads and orders it", () =
   for (const a of ok) for (const b of ok) assert.equal(L.cmpSemver(a, b), IR.cmpSemver(a, b), `${a} ${b}`)
 })
 
-test("the shims are for the executables of bin/, the three launchers, and pass the DATA dir in the variable the launcher reads", { skip: !posix && "needs POSIX file modes" }, () => {
+test("the shipped config selects the three executable launchers and opts out of any shim DATA export", { skip: !posix && "needs POSIX file modes" }, () => {
   const bin = path.join(ROOT, CONFIG.shims.from)
   const entries = fs.readdirSync(bin).map((name) => {
     const st = fs.statSync(path.join(bin, name))
@@ -121,8 +121,7 @@ test("the shims are for the executables of bin/, the three launchers, and pass t
   })
   assert.deepEqual(L.shimTools(entries), ["prrdgrep", "specgrep", "trddgrep"])
   assert.equal(CONFIG.shims.dir, "bin")
-  assert.ok(read("bin/trddgrep").includes(`for cand in "\${${CONFIG.shims.dataDirEnv}:-}" "$inherited"; do`), "bin/trddgrep reads the variable")
-  assert.ok(read("bin/trddgrep.mjs").includes(`for (const cand of [env.${CONFIG.shims.dataDirEnv} || "", inherited]) {`), "bin/trddgrep.mjs reads the variable")
+  assert.equal(CONFIG.shims.dataDirEnv, undefined)
 })
 
 test("the Node probe, the fixed candidates, the fnm question and the Node range are the ones of bin/trddgrep.mjs and scripts/find-node.sh, and the range that of package.json engines.node", () => {

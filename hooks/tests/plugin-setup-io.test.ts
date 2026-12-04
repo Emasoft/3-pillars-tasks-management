@@ -69,7 +69,7 @@ const CONFIG = {
     lock: { dir: '.install.lock', staleMs: 600000, waitMs: 60000 },
   },
   rules: { groups: [], tokens: {} },
-  shims: { from: 'bin', dir: 'bin', dataDirEnv: 'THREEP_DATA_DIR' },
+  shims: { from: 'bin', dir: 'bin' },
 }
 
 type Run = { argv: string[]; cwd: string | undefined; env: Record<string, string> | undefined; timeoutMs: number | undefined }

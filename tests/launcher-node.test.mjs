@@ -280,42 +280,30 @@ test("an inherited CLAUDE_PLUGIN_DATA named 3-pillars-tasks-management-* is igno
     assert.equal(r.stderr, "", `CLAUDE_PLUGIN_DATA=${inherited}`)
   }
 })
-// TRDD-VA8SPL2P: the <DATA>/bin shim hands its DATA dir over as THREEP_DATA_DIR (it must not write the harness-reserved
-// CLAUDE_PLUGIN_DATA). Each case below checks that no <DATA>/node_modules entry reaches the CLI in NODE_PATH (TRDD-XIVKGKWM).
-function dataIn(parent, name) {
-  const dir = path.join(parent, name)
-  fs.mkdirSync(dir, { recursive: true })
-  return dir
-}
-
-test("dev checkout: a THREEP_DATA_DIR named 3-pillars-tasks-management-* plus a foreign inherited CLAUDE_PLUGIN_DATA add no NODE_PATH entry", () => {
-  const base = fs.realpathSync(tmp("tdd1"))
-  const shim = dataIn(base, "3-pillars-tasks-management-x")
-  const foreign = dataIn(base, "ai-maestro-janitor-x")
-  const f = fakeNode(22)
-  const r = launch("trddgrep", f, foreign, ["--design-dir", mkDesign(), "--porcelain"], { THREEP_DATA_DIR: shim })
-  assert.equal(r.status, 0, r.stderr)
-  assert.ok(addsNoEntry(f, shim, foreign), `the launcher added a data-dir NODE_PATH entry: ${cliNodePaths(f).join(" | ")}`)
+// A shim no longer feeds the launcher its DATA dir. Exercise the inherited value and NODE_PATH directly.
+test("dev checkout filters inherited plugin data and leaves NODE_PATH unchanged", () => {
+  const foreign = path.join(tmp("foreign"), "ai-maestro-janitor-x")
+  const own = mkData()
+  const nodePath = tmp("inherited-node-path")
+  for (const [data, expected] of [[foreign, "<unset>"], [own, own]]) {
+    const f = fakeNode(22)
+    const r = launch("trddgrep", f, data, ["--design-dir", mkDesign(), "--porcelain"], { NODE_PATH: nodePath })
+    assert.equal(r.status, 0, r.stderr)
+    assert.ok(addsNoEntry(f, own, foreign), `the launcher added a data-dir NODE_PATH entry: ${cliNodePaths(f).join(" | ")}`)
+    assert.deepEqual(cliNodePaths(f), [nodePath])
+    assert.deepEqual(cliPluginData(f), [expected])
+  }
 })
 
-test("dev checkout: a THREEP_DATA_DIR with another name plus an inherited CLAUDE_PLUGIN_DATA named 3-pillars-tasks-management-* add no NODE_PATH entry", () => {
-  const base = fs.realpathSync(tmp("tdd2"))
-  const stray = dataIn(base, "ai-maestro-janitor-x")
-  const own = dataIn(base, "3-pillars-tasks-management-y")
+test("installed launcher preserves its inherited plugin data and NODE_PATH without adding an entry", () => {
+  const { root, own } = cacheInstall(fs.realpathSync(tmp("cfg-own")))
   const f = fakeNode(22)
-  const r = launch("trddgrep", f, own, ["--design-dir", mkDesign(), "--porcelain"], { THREEP_DATA_DIR: stray })
+  const nodePath = tmp("inherited-node-path")
+  const r = runInstalled(root, f, { CLAUDE_PLUGIN_DATA: own, NODE_PATH: nodePath })
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(addsNoEntry(f, own, stray), `the launcher added a data-dir NODE_PATH entry: ${cliNodePaths(f).join(" | ")}`)
-})
-
-test("an installed (cache layout) launcher with THREEP_DATA_DIR set adds no NODE_PATH entry for it or for the derived dir", () => {
-  const cfg = fs.realpathSync(tmp("tdd3"))
-  const { root, own } = cacheInstall(cfg)
-  const shim = dataIn(fs.realpathSync(tmp("tdd3b")), "3-pillars-tasks-management-x")
-  const f = fakeNode(22)
-  const r = runInstalled(root, f, { THREEP_DATA_DIR: shim })
-  assert.equal(r.status, 0, r.stderr)
-  assert.ok(addsNoEntry(f, own, shim), `the launcher added a data-dir NODE_PATH entry in an installed copy: ${cliNodePaths(f).join(" | ")}`)
+  assert.ok(addsNoEntry(f, own), `the launcher added a data-dir NODE_PATH entry: ${cliNodePaths(f).join(" | ")}`)
+  assert.deepEqual(cliNodePaths(f), [nodePath])
+  assert.deepEqual(cliPluginData(f), [own])
 })
 // WHY: the three launchers are one script whose tool is its own name; a fix applied to one copy only (as the DATA-dir
 // fixes could be) would leave prrdgrep or specgrep loading another plugin's modules.

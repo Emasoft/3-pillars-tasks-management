@@ -220,15 +220,12 @@ test("the entry hands the bundle the same argv, CLAUDE_PLUGIN_DATA and NODE_PATH
     ["installed, its own dir inherited with a slash", inst, ["a"], { CLAUDE_PLUGIN_DATA: `${own}/` }],
     ["installed, a sibling plugin dir inherited", inst, ["a"], { CLAUDE_PLUGIN_DATA: path.join(cfg, "plugins", "data", "3-pillars-tasks-management-kanban-mkt") }],
     ["installed, the janitor dir inherited", inst, ["a"], { CLAUDE_PLUGIN_DATA: foreign }],
-    ["installed, THREEP_DATA_DIR set", inst, ["a"], { THREEP_DATA_DIR: named }],
     ["dev, a dir named for this plugin inherited", dev, ["a"], { CLAUDE_PLUGIN_DATA: named }],
     ["dev, a foreign dir inherited", dev, ["a"], { CLAUDE_PLUGIN_DATA: foreign }],
-    ["dev, THREEP_DATA_DIR beats a foreign inherited dir", dev, ["a"], { THREEP_DATA_DIR: named, CLAUDE_PLUGIN_DATA: foreign }],
-    ["dev, a THREEP_DATA_DIR with another name is ignored", dev, ["a"], { THREEP_DATA_DIR: foreign, CLAUDE_PLUGIN_DATA: named }],
     ["dev, an existing NODE_PATH passes through unchanged", dev, ["a"], { NODE_PATH: "/opt/x" }],
-    ["a stale .node-abi stamp adds no --no-index", dev, ["--porcelain"], { THREEP_DATA_DIR: stale }],
-    ["--no-index already given is passed once", dev, ["--no-index"], { THREEP_DATA_DIR: stale }],
-    ["a lone --version is passed alone", dev, ["--version"], { THREEP_DATA_DIR: stale }],
+    ["inherited stale DATA does not add --no-index", dev, ["--porcelain"], { CLAUDE_PLUGIN_DATA: stale }],
+    ["--no-index already given is passed once", dev, ["--no-index"], { CLAUDE_PLUGIN_DATA: stale }],
+    ["a lone --version is passed alone", dev, ["--version"], { CLAUDE_PLUGIN_DATA: stale }],
     ["exit status 7 passes through", dev, ["a"], { STUB_EXIT: "7" }],
   ]
   for (const [label, root, args, extra] of cases) {
@@ -309,14 +306,14 @@ test("chooseNode: this Node when it is in range, another Node only when it is no
 
 test("this Node runs trddgrep when it is in range: no candidate is probed, no line, no --no-index", () => {
   const f = fakeNode(22)
-  const r = runEntry(ROOT, "trddgrep", ["--design-dir", mkDesign(), "--porcelain"], hostEnv(f, { THREEP_DATA_DIR: mkData() }))
+  const r = runEntry(ROOT, "trddgrep", ["--design-dir", mkDesign(), "--porcelain"], hostEnv(f, { CLAUDE_PLUGIN_DATA: mkData() }))
   assert.equal(r.status, 0, r.stderr)
   assert.equal(r.stderr, "")
   assert.equal(lines(f.probes).length, 0, lines(f.probes).join(" | "))
 })
 
 test("a lone --version keeps its frozen one-line answer, with a stale .node-abi stamp in DATA", () => {
-  const r = runEntry(ROOT, "trddgrep", ["--version"], hostEnv(fakeNode(22), { THREEP_DATA_DIR: mkData({ stamp: "1" }) }))
+  const r = runEntry(ROOT, "trddgrep", ["--version"], hostEnv(fakeNode(22), { CLAUDE_PLUGIN_DATA: mkData({ stamp: "1" }) }))
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /^3-pillars-tasks-management \S+\n$/)
   assert.equal(r.stderr, "")
@@ -326,7 +323,7 @@ test("no entry prints an ABI warning or adds --no-index, whatever .node-abi stam
   for (const tool of TOOLS) {
     for (const stamp of [null, "1", String(Number(REAL_ABI) + 1)]) {
       const f = fakeNode(22)
-      const r = runEntry(ROOT, tool, ["--design-dir", mkDesign()], hostEnv(f, { THREEP_DATA_DIR: mkData({ stamp }) }))
+      const r = runEntry(ROOT, tool, ["--design-dir", mkDesign()], hostEnv(f, { CLAUDE_PLUGIN_DATA: mkData({ stamp }) }))
       assert.doesNotMatch(r.stderr, /unknown option --no-index/, `${tool} ${stamp}: ${r.stderr}`)
       assert.doesNotMatch(r.stderr, /built for Node ABI|answering from the corpus walk/, `${tool} ${stamp}: ${r.stderr}`)
       assert.ok(!cliRuns(f, tool).some((l) => l.split(" ").includes("--no-index")), `${tool} ${stamp}`)
@@ -335,7 +332,7 @@ test("no entry prints an ABI warning or adds --no-index, whatever .node-abi stam
 })
 test("with the real bundles the entry answers as the launcher: --version, a usage error, a board query", () => {
   for (const args of [["--version"], ["--no-such-flag"], ["--design-dir", mkDesign(), "--porcelain"]]) {
-    const env = hostEnv(fakeNode(22), { THREEP_DATA_DIR: mkData() })
+    const env = hostEnv(fakeNode(22), { CLAUDE_PLUGIN_DATA: mkData() })
     const a = runLauncher(ROOT, "trddgrep", args, env)
     const b = runEntry(ROOT, "trddgrep", args, env)
     assert.equal(b.status, a.status, args.join(" "))
@@ -361,5 +358,5 @@ test("a dev checkout with no named data dir has no data dir: no NODE_PATH entry,
     assert.equal(out.nodePath, null, `${who} added a NODE_PATH entry`)
     assert.deepEqual(out.argv, ["--design-dir", out.argv[1]], `${who} changed the arguments`)
   }
-  assert.deepEqual(E.dataDirOf(root, {}), { data: "", showInherited: false })
+  assert.deepEqual(E.dataDirOf(root, {}), { showInherited: false })
 })

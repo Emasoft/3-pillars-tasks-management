@@ -55,25 +55,14 @@ export function installedDataDir(root) {
   return `${text.slice(0, at)}/plugins/data/${id}`
 }
 
-// The data dir and whether the CLI may see the inherited CLAUDE_PLUGIN_DATA, by the rule of bin/trddgrep (its comment says
-// why): an installed copy always uses the derived dir and shows the inherited value only when it is that dir; a dev checkout
-// takes THREEP_DATA_DIR, else the inherited CLAUDE_PLUGIN_DATA, the first whose name starts with "<plugin>-", else no data dir ("").
-// Nothing is printed about an ignored value: the janitor reads the stderr of these tools.
+// Match the shell launcher: installed copies show only their derived CLAUDE_PLUGIN_DATA; dev copies use the basename.
+// Ignore foreign values silently because the janitor reads stderr.
 export function dataDirOf(root, env) {
   const inherited = env.CLAUDE_PLUGIN_DATA || ""
   const derived = installedDataDir(root)
-  if (derived !== null) return { data: derived, showInherited: inherited !== "" && stripSlash(slashed(inherited)) === derived }
-  const named = (p) => p !== "" && path.basename(stripSlash(p)).startsWith(`${PLUGIN}-`)
-  let data = ""
-  for (const cand of [env.THREEP_DATA_DIR || "", inherited]) {
-    if (named(cand)) {
-      data = cand
-      break
-    }
-  }
-  // WHY no <root>/.deps fallback (TRDD-XA9KN265): a dev checkout has no data dir of its own and nothing fills <root>/.deps.
-  // An empty data is "none". Nothing reads data now that no NODE_PATH entry is built from it (TRDD-XIVKGKWM).
-  return { data, showInherited: named(inherited) }
+  if (derived !== null) return { showInherited: inherited !== "" && stripSlash(slashed(inherited)) === derived }
+  const showInherited = inherited !== "" && path.basename(stripSlash(inherited)).startsWith(`${PLUGIN}-`)
+  return { showInherited }
 }
 
 const isFile = (p) => {
@@ -179,7 +168,7 @@ function main() {
   const root = path.dirname(path.dirname(file))
   const args = process.argv.slice(2)
   const env = process.env
-  const dataDir = dataDirOf(root, env)
+  const visible = dataDirOf(root, env)
   const current = { path: process.execPath, major: Number(process.versions.node.split(".")[0]), abi: process.versions.modules }
   const node = chooseNode(current, () => pickNode(env))
   if (node === null) {
@@ -187,7 +176,7 @@ function main() {
     process.exit(2)
   }
   const childEnv = Object.assign({}, env)
-  if (!dataDir.showInherited) delete childEnv.CLAUDE_PLUGIN_DATA
+  if (!visible.showInherited) delete childEnv.CLAUDE_PLUGIN_DATA
   // WHY NODE_PATH is left as inherited (TRDD-XIVKGKWM): the entry once prepended <DATA>/node_modules for better-sqlite3, now removed; the bundles import only Node built-ins.
   // ubs:ignore runs the Node chosen above on this plugin's own bundle (argv list, no shell), as the bash launcher execs it.
   const r = spawnSync(node.path, [path.join(root, "bin", "lib", `${tool}.mjs`)].concat(args), { stdio: "inherit", env: childEnv })

@@ -48,7 +48,7 @@ esac
 # equals the derived dir. A dev checkout, which has nothing to derive, shows the CLI an inherited CLAUDE_PLUGIN_DATA only when
 # its basename is 3-pillars-tasks-management-<...>; any other inherited value is unset, so the CLI never sees it.
 # TRDD-XIVKGKWM: the data dir used to feed NODE_PATH (better-sqlite3, removed); nothing reads it now, so the launcher keeps no
-# DATA variable and does not read THREEP_DATA_DIR.
+# data-dir env export.
 inherited="${CLAUDE_PLUGIN_DATA:-}"
 if [ -n "$derived" ]; then
 	# WHY nothing is printed about an inherited CLAUDE_PLUGIN_DATA, not even one named 3-pillars-tasks-management-*: a data-dir
