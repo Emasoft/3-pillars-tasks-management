@@ -1,10 +1,10 @@
 ---
 trdd-id: AQ8T9HCA
 title: remove the dead THREEP_DATA_DIR from the shim, the launchers and their tests
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-12-04T09:07:12+0100
-updated: 2026-12-04T20:33:17+0100
+updated: 2026-12-04T20:33:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -42,6 +42,7 @@ Mod code is developed only by the mods-expert-developer agent.
 - 2026-12-04T09:07:12+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 
 2026-12-04T17:46:20+0100 — Partial state: optional shim export implemented in setup and obsolete export removed from legacy installer/launchers. Workers reported focused shim, launcher and parity passes on Node 22/26. Hook typecheck stopped before compilation because generated declarations did not match the installed CLI; matching declarations must be generated in isolation before hook verification. No reload or bypass.
+- 2026-12-04T20:33:21+0100 — COMPLETE by main-agent@3-pillars-tasks-management. archived as complete (from column todo).
 
 ## Notes
 
