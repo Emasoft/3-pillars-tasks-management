@@ -4,7 +4,7 @@ title: Replace better-sqlite3 with the built-in node sqlite module
 column: design
 status: tasked
 created: 2026-12-04T03:15:46+0100
-updated: 2026-12-04T03:23:11+0100
+updated: 2026-12-04T03:34:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -51,9 +51,11 @@ Replace the native better-sqlite3 dependency (12.11.1, installed per Node ABI in
 - Scratch script on Node 22.23.5 and 26.13.1 (identical results): FTS5 virtual tables work; an index built today by better-sqlite3 (WAL, user_version 5, application_id 1281849066) opens, integrity_check ok, all nine tables present; rows have a null prototype (assert.deepStrictEqual against a plain object would fail); a named-parameter object with an extra key throws ERR_INVALID_STATE 'Unknown named parameter' (better-sqlite3 ignores extras); readOnly on a missing file throws errcode 14 and creates nothing, a writable open creates the file (no fileMustExist option).
 - Errors: every SQLite failure throws code 'ERR_SQLITE_ERROR' with the result in numeric errcode (5 busy 'database is locked', 26 'file is not a database', 14 cannot open) and errstr. isBusyError (index-db.ts:387-390) reads code.startsWith('SQLITE_BUSY'|'SQLITE_LOCKED'), so without a mapping a busy index reads as damage: the heal-a-healthy-index bug of TRDD-65ECACCW again.
 - ? INFERRED, not measured: node:sqlite needs --experimental-sqlite before Node 22.13.0; find-node.sh admits any 22.x (NATIVE_MIN=22), so the floor becomes 22.13 unless a flag is passed. NATIVE_MAX=26 exists only for the better-sqlite3 prebuilds (find-node.sh:18-21).
+- Node floor, from the Node docs history table (nodejs.org/docs/latest-v22.x/api/sqlite.html): node:sqlite unflagged in v22.13.0 and v23.4.0, added in v22.5.0. Third-party reports (github.com/vib795/agent-memory PR 47, feffef/terrarium issue 2071) say 22.13 lacked FTS5 until about 22.16; not measured here. Increment 1 probes FTS5 at load so a Node without it falls back to the walk; increment 2 sets the floor (22.16 unless measured lower). A file: URL with mode=rw opens an existing file read-write and refuses a missing one (errcode 14, nothing created), measured on 22.23.5 and 26.13.1: it replaces fileMustExist without a check-then-open race.
 
 ## Design 2026-12-04
 
 - Increment 1 (src, one commit, every commit runnable): sqlite-loader.ts loads node:sqlite lazily and returns a thin adapter over DatabaseSync: pragma(sql, {simple}) via prepare; transaction(fn) returning a callable with .immediate() that runs BEGIN IMMEDIATE / COMMIT / ROLLBACK on throw; an open option fileMustExist checked before the open; errors rethrown with code mapped from errcode & 0xff (5 SQLITE_BUSY, 6 SQLITE_LOCKED, 11 SQLITE_CORRUPT, 26 SQLITE_NOTADB, else SQLITE_ERROR) so isBusyError and the heal classifier read the same strings. The load stays lazy; SqliteUnavailableError and the walk fallback stay; the Node 22 ExperimentalWarning is silenced only around the load. Consumers (index-db, index-verify, index-build, trddgrep.mjs) change only their type import.
 - Increment 2: package.json drops better-sqlite3 and @types/better-sqlite3 (lockfile regenerated); scripts/build_tools.py drops --external:better-sqlite3; npm test drops ensure-dev-binding; find-node.sh floor 22.13 and no ceiling reason; launchers and the Windows node entry drop THREEP_DEPS_DIR and the .node-abi check; CI, README and rules text swept.
 - Increment 3 (mods-expert-developer agent only, hooks/plugin-setup): setup.config.json loses its deps step (better-sqlite3 was its only package), the .node-abi and lock stamps go, and the stale node_modules and stamps left in users' data folders are removed once.
+- Increment 2 also moves the tests (review finding, 2026-12-04): 55 test files under tests/ name better-sqlite3, THREEP_DEPS_DIR or loadSqlite (grep -rlE 'better-sqlite3|THREEP_DEPS_DIR|loadSqlite' tests); each moves to node:sqlite, the adapter or no deps dir before package.json drops better-sqlite3. Files importing better-sqlite3 directly: none.
