@@ -1,10 +1,10 @@
 ---
 trdd-id: E5TV4T47
 title: Freeze the trddgrep machine contracts the janitor consumes
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-04T11:09:15+0100
-updated: 2026-11-04T15:37:06+0100
+updated: 2026-12-04T21:13:51+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -35,6 +35,7 @@ implementation-commits: [4f5c7cc]
 
 - 2026-11-04T11:09:15+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-04T11:26:43+0100 — column → human_review by main-agent@3-pillars-tasks-management. 4f5c7cc freezes the contracts; boxes met; open review points under Implementation
+- 2026-12-04T21:13:51+0100 — COMPLETE by main-agent@3-pillars-tasks-management. re-verified this turn: tests/janitor-contracts.test.mjs 9/9 pass exit 0 covers acceptance boxes 1-4.
 
 ## Implementation
 
