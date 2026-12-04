@@ -97,6 +97,19 @@ export function documentLockKeyFor(
   return documentLockKey(corpusRoot, kind.name, documentId)
 }
 
+/**
+ * The mode atomicWrite copies onto its temp, from the object it stats.
+ *
+ * WHY this is its own exported function (TRDD-16CBMUZU): the mode must come from a REGULAR file.
+ * stat() also succeeds on a directory, a FIFO and a device, and a mode read from one of those is
+ * meaningless for the regular file that replace-or-create would install at that path. Kept pure and
+ * separate because the end-to-end outcome is IDENTICAL with and without the rule on this platform
+ * (measured: rename fails EISDIR either way), so a suite over the writers alone cannot tell a fixed
+ * writer from a broken one.
+ */
+export function resolveExistingMode(st: { isFile(): boolean; mode: number }): number {
+  return st.isFile() ? st.mode & 0o7777 : 0o644
+}
 /** One `AT LINE N REPLACE X WITH Y` instruction. `line` is 1-based, as a reader sees it. */
 export interface LineEdit {
   /** 1-based line number from the caller's read. */
@@ -663,7 +676,9 @@ export async function atomicWrite(filePath: string, content: string): Promise<vo
   // is absent — the ACCEPTED decision, mirroring the sync twin below.
   let mode = 0o644
   try {
-    mode = (await stat(filePath)).mode & 0o7777
+    // The rule lives in resolveExistingMode so a test can check it: a directory, FIFO or device
+    // passed here would otherwise contribute a mode that means nothing for the file installed.
+    mode = resolveExistingMode(await stat(filePath))
   } catch {
     // Original absent: the new file is created with 0o644 regardless of umask.
   }
@@ -736,7 +751,8 @@ export function atomicWriteSync(filePath: string, content: string): void {
   // longer temp name; acceptable for this store's path shapes.
   let mode = 0o644
   try {
-    mode = fsSync.statSync(filePath).mode & 0o7777
+    // Same rule as the async twin, through the same function (TRDD-16CBMUZU).
+    mode = resolveExistingMode(fsSync.statSync(filePath))
   } catch {
     // Original absent. EXISTENCE semantics kept (the old code created the target too
     // — statSync only fed the chmod); MODE semantics CHANGED to exactly 0o644, umask-blind: the

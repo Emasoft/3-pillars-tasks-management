@@ -130,6 +130,33 @@ test("two concurrent writers both succeed without truncation", { timeout: TIMEOU
   assert.deepEqual(fs.readdirSync(dir).filter(n => n.includes(".tmp")), [])
 }))
 
+// TRDD-16CBMUZU — the mode rule, checked directly.
+//
+// WHY a unit test and not another end-to-end case: a directory-shaped target fails EISDIR from rename
+// whether or not the rule exists, so a suite over atomicWrite alone passes against a writer that still
+// copies a directory's mode onto its temp. The rule is exported precisely so it can be checked here.
+test("TRDD-16CBMUZU: the copied mode comes only from a regular file", { timeout: TIMEOUT }, async () => withWriter(async (dir, _atomicWrite, edit) => {
+  assert.equal(typeof edit.resolveExistingMode, "function", "edit.ts must export resolveExistingMode")
+  // A regular file keeps its exact mode, including the set-uid/set-gid bits the writers deliberately
+  // preserve (TRDD-UJHD36GF: 0o4755 -> 0o755 is what a naive chmod-then-write would produce).
+  assert.equal(edit.resolveExistingMode({ isFile: () => true, mode: 0o100755 }), 0o755)
+  assert.equal(edit.resolveExistingMode({ isFile: () => true, mode: 0o104755 }), 0o4755)
+  assert.equal(edit.resolveExistingMode({ isFile: () => true, mode: 0o100444 }), 0o444)
+  // Anything that is not a regular file contributes the accepted created-target fallback, never its own
+  // mode: a directory's 0o711 means nothing for the file that would replace it.
+  assert.equal(edit.resolveExistingMode({ isFile: () => false, mode: 0o040711 }), 0o644)
+  assert.equal(edit.resolveExistingMode({ isFile: () => false, mode: 0o010600 }), 0o644)
+  // And against real objects, not only stand-ins.
+  const regular = path.join(dir, "regular")
+  fs.writeFileSync(regular, "x")
+  fs.chmodSync(regular, 0o640)
+  assert.equal(edit.resolveExistingMode(fs.statSync(regular)), 0o640)
+  const sub = path.join(dir, "subdir")
+  fs.mkdirSync(sub)
+  fs.chmodSync(sub, 0o711)
+  assert.equal(edit.resolveExistingMode(fs.statSync(sub)), 0o644, "a directory's mode must not be copied")
+}))
+
 // T2 — a directory-shaped target must fail with a platform-tolerant errno and leave no
 // temp residue in the parent (the temp this call created sits in dirname(target)).
 test("fails on a directory-shaped target without residue", { skip: process.platform === "win32", timeout: TIMEOUT }, async () => withWriter(async (dir, atomicWrite) => {

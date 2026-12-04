@@ -5093,6 +5093,9 @@ function documentLockKeyFor(corpusRoot, kind, rec) {
   const documentId = kind.source.mode === "per-document" ? kind.normalizeId(rec.id) : basename2(rec.filePath);
   return documentLockKey(corpusRoot, kind.name, documentId);
 }
+function resolveExistingMode(st) {
+  return st.isFile() ? st.mode & 4095 : 420;
+}
 function splitLines(text) {
   const trailingNewline = text.endsWith("\n");
   const body = trailingNewline ? text.slice(0, -1) : text;
@@ -5321,7 +5324,7 @@ async function insertLines(filePath, plan, opts = {}) {
 async function atomicWrite(filePath, content) {
   let mode = 420;
   try {
-    mode = (await stat2(filePath)).mode & 4095;
+    mode = resolveExistingMode(await stat2(filePath));
   } catch {
   }
   let tmp = "";
@@ -5362,7 +5365,7 @@ async function atomicWrite(filePath, content) {
 function atomicWriteSync(filePath, content) {
   let mode = 420;
   try {
-    mode = fsSync.statSync(filePath).mode & 4095;
+    mode = resolveExistingMode(fsSync.statSync(filePath));
   } catch {
   }
   let tmp = "";
