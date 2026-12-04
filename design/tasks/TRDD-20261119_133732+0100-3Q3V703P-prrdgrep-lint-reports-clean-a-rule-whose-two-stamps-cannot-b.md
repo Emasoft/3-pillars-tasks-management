@@ -4,7 +4,7 @@ title: prrdgrep lint reports clean a rule whose two stamps cannot both be true
 column: blocked
 status: tasked
 created: 2026-11-19T13:37:32+0100
-updated: 2026-12-04T21:04:23+0100
+updated: 2026-12-04T21:04:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
