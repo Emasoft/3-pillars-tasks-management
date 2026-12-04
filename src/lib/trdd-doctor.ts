@@ -2018,7 +2018,6 @@ export function readyQueueFrom(
     )
 }
 
-/** The READY QUEUE over this file's own corpus walk. Public API, frozen. */
 /* ------------------------------------------------------------------ *
  * Auto-repair — ONLY what is derivable from evidence already on disk. *
  * ------------------------------------------------------------------ */

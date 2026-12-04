@@ -5912,9 +5912,9 @@ __export(trdd_store_exports, {
   findTrddAcrossRoots: () => findTrddAcrossRoots,
   findTrddInSibling: () => findTrddInSibling,
   isoLocal: () => isoLocal,
-  listTrddFiles: () => listTrddFiles2,
+  listTrddFiles: () => listTrddFiles,
   migrateLegacyApprovalTier: () => migrateLegacyApprovalTier,
-  parseTrddFile: () => parseTrddFile2,
+  parseTrddFile: () => parseTrddFile,
   promoteTrdd: () => promoteTrdd,
   reasonTail: () => reasonTail,
   refuseTrdd: () => refuseTrdd,
@@ -5945,10 +5945,10 @@ function isoLocal(d = /* @__PURE__ */ new Date()) {
 function assertDesignDir(designDir2) {
   assertCorpusRoot(designDir2, TRDD_KIND);
 }
-function listTrddFiles2(designDir2, zone) {
+function listTrddFiles(designDir2, zone) {
   return listDocuments(designDir2, TRDD_KIND, zone);
 }
-function parseTrddFile2(filePath, zone) {
+function parseTrddFile(filePath, zone) {
   const id = idFromFilename(path7.basename(filePath));
   if (!id) return null;
   const doc = readDocument(filePath, TRDD_KIND, zone);
@@ -5971,9 +5971,9 @@ function parseTrddFile2(filePath, zone) {
 function findTrdd(designDir2, id) {
   const want = TRDD_KIND.normalizeId(id);
   for (const zone of TRDD_ZONES) {
-    for (const file of listTrddFiles2(designDir2, zone)) {
+    for (const file of listTrddFiles(designDir2, zone)) {
       if (idFromFilename(path7.basename(file)) === want) {
-        return parseTrddFile2(file, zone);
+        return parseTrddFile(file, zone);
       }
     }
   }
@@ -6702,7 +6702,7 @@ function archiveTrdd(designDir2, id, opts) {
   return withTrddLock(designDir2, id, async () => {
     if (opts.worktreeOnly) {
       const wanted = TRDD_KIND.normalizeId(id);
-      const matches = TRDD_ZONES.flatMap((zone) => listTrddFiles2(designDir2, zone)).filter((file) => idFromFilename(path7.basename(file)) === wanted);
+      const matches = TRDD_ZONES.flatMap((zone) => listTrddFiles(designDir2, zone)).filter((file) => idFromFilename(path7.basename(file)) === wanted);
       if (matches.length > 1) return { ok: false, status: 409, error: "ambiguous TRDD id; resolve duplicates before archiving" };
     }
     const trdd = findTrdd(designDir2, id);
@@ -7370,8 +7370,8 @@ function loadCorpus(designDir2) {
   const unparsed = [];
   const nodes = [];
   for (const zone of TRDD_ZONES) {
-    for (const file of listTrddFiles2(designDir2, zone)) {
-      const parsed = parseTrddFile2(file, zone);
+    for (const file of listTrddFiles(designDir2, zone)) {
+      const parsed = parseTrddFile(file, zone);
       if (!parsed) {
         unparsed.push(file);
         continue;
@@ -8938,8 +8938,8 @@ function cardFieldsFrom(fm) {
 }
 function* walkCards(designDir2, vanished2) {
   for (const zone of TRDD_ZONES) {
-    for (const file of listTrddFiles2(designDir2, zone)) {
-      const t = parseTrddFile2(file, zone);
+    for (const file of listTrddFiles(designDir2, zone)) {
+      const t = parseTrddFile(file, zone);
       if (!t) {
         vanished2.push(file);
         continue;
@@ -11967,7 +11967,6 @@ __export(index_verify_exports, {
   ledgerFileFor: () => ledgerFileFor,
   listIndexFiles: () => listIndexFiles,
   runIndexVerifySweep: () => runIndexVerifySweep,
-  runIndexVerifyTick: () => runIndexVerifyTick,
   verifyIndexFile: () => verifyIndexFile
 });
 import fs18 from "fs";
@@ -12061,49 +12060,7 @@ function runIndexVerifySweep(opts) {
   }
   return { dir, verdicts, recorded };
 }
-function runIndexVerifyTick(opts) {
-  const log = opts.log ?? ((m) => console.warn(m));
-  try {
-    const r = runIndexVerifySweep(opts);
-    const by = (s) => r.verdicts.filter((v) => v.state === s);
-    const unavailable3 = by("unavailable");
-    if (unavailable3.length) {
-      log(`[PillarIndexVerify] sweep skipped: ${unavailable3[0].detail} (non-fatal)`);
-      return r;
-    }
-    const damaged = by("damaged");
-    const behind = by("behind");
-    const downgrade = by("downgrade");
-    const foreign = by("foreign-builder");
-    const unreadable = by("unreadable");
-    const busy = by("busy");
-    if (damaged.length || behind.length || downgrade.length || foreign.length || unreadable.length) {
-      const parts = [];
-      for (const v of damaged) {
-        parts.push(
-          `DAMAGED ${path22.basename(v.file)} (${v.faults.map((f) => f.code).join(", ")}) \u2014 rebuild with: trddgrep index-verify --repair --design-dir <that corpus>/design`
-        );
-      }
-      if (behind.length) parts.push(`${behind.length} behind the ladder (migrate on next open \u2014 NOT damage)`);
-      if (downgrade.length)
-        parts.push(`${downgrade.length} written by a NEWER binary (upgrade the code; do NOT rebuild)`);
-      if (foreign.length)
-        parts.push(
-          `${foreign.length} built by another binary \u2014 take over with trddgrep index-verify --repair --take-over-foreign in that corpus (destructive: stop any other process using each index first): ${foreign.slice(0, 5).map((v) => path22.basename(v.file)).join(", ")}${foreign.length > 5 ? `, +${foreign.length - 5} more` : ""}`
-        );
-      if (unreadable.length)
-        parts.push(`${unreadable.length} unreadable (not judged as damage): ${unreadable.map((v) => path22.basename(v.file)).join(", ")}`);
-      const skipped = busy.length ? `; ${busy.length} skipped (in use)` : "";
-      const newly = r.recorded.length ? `; ${r.recorded.length} newly recorded in the heal ledger` : "";
-      log(`[PillarIndexVerify] ${r.verdicts.length} index(es) in ${r.dir}: ${parts.join("; ")}${skipped}${newly}`);
-    }
-    return r;
-  } catch (err) {
-    log(`[PillarIndexVerify] sweep failed (non-fatal): ${err?.message || err}`);
-    return null;
-  }
-}
-var VERIFY_BUSY_TIMEOUT_MS, SWEEP_LEDGER_REASON, DEFAULT_INTERVAL_MS, DEFAULT_INITIAL_DELAY_MS;
+var VERIFY_BUSY_TIMEOUT_MS, SWEEP_LEDGER_REASON;
 var init_index_verify = __esm({
   "src/lib/pillar/index-verify.ts"() {
     init_sqlite_loader();
@@ -12111,20 +12068,6 @@ var init_index_verify = __esm({
     init_index_db();
     VERIFY_BUSY_TIMEOUT_MS = 250;
     SWEEP_LEDGER_REASON = "scheduled full verify found damage (NOT repaired \u2014 the sweep cannot rebuild)";
-    DEFAULT_INTERVAL_MS = (() => {
-      const raw = process.env.AIM_PILLAR_INDEX_VERIFY_INTERVAL_MS;
-      if (raw === void 0 || raw.trim() === "") return 6 * 60 * 60 * 1e3;
-      const parsed = Number(raw);
-      if (!Number.isFinite(parsed)) return 6 * 60 * 60 * 1e3;
-      return parsed;
-    })();
-    DEFAULT_INITIAL_DELAY_MS = (() => {
-      const raw = process.env.AIM_PILLAR_INDEX_VERIFY_DELAY_MS;
-      if (raw === void 0 || raw.trim() === "") return 6e4;
-      const parsed = Number(raw);
-      if (!Number.isFinite(parsed)) return 6e4;
-      return parsed;
-    })();
   }
 });
 
@@ -12421,7 +12364,7 @@ import process2 from "process";
 import os8 from "os";
 var { makeStdioPipeSafe: makeStdioPipeSafe2 } = await Promise.resolve().then(() => (init_stdio(), stdio_exports));
 makeStdioPipeSafe2("trddgrep");
-var { TRDD_ZONES: TRDD_ZONES3, parseTrddFile: parseTrddFile3, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+var { TRDD_ZONES: TRDD_ZONES2, parseTrddFile: parseTrddFile2, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
 var { parseFrontmatterUntyped: parseFrontmatterUntyped2 } = await Promise.resolve().then(() => (init_gray_matter_nocache(), gray_matter_nocache_exports));
 var { normalizeTrddRef: normalizeTrddRef2, comparePriority: comparePriority2, classifyBlockerRef: classifyBlockerRef2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
 var { readyQueueFrom: readyQueueFrom2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
@@ -12895,7 +12838,7 @@ async function loadGraph() {
     cards.push(...indexed);
     for (const c of cards) {
       if (c.column !== "(none)") continue;
-      const t = parseTrddFile3(
+      const t = parseTrddFile2(
         c.filePath,
         /** @type {import('../lib/pillar/kinds.ts').TrddZone} */
         c.zone
@@ -13127,7 +13070,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
     const c = need(parseVerbArgs("show", argv.slice(1), { positionals: ["<id>"], usage: `${run} show <id> [--porcelain | --json] [--design-body | --no-design-body]` }).positionals[0]);
     let scoped = null;
     if (bodyScope !== "all") {
-      const pre = parseTrddFile3(c.filePath, c.zone);
+      const pre = parseTrddFile2(c.filePath, c.zone);
       if (!pre) {
         console.log(C.r("\n  the file moved mid-command (a concurrent git mv) \u2014 re-run\n"));
         break;
@@ -13141,7 +13084,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
       }
     }
     if (json) {
-      const t = parseTrddFile3(c.filePath, c.zone);
+      const t = parseTrddFile2(c.filePath, c.zone);
       if (!t) {
         console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) \u2014 re-run`);
         process2.exit(2);
@@ -13202,7 +13145,7 @@ ${fmt(c)}`);
     console.log(C.d(`  ${path24.relative(process2.cwd(), c.filePath)}`));
     const ob = openBlockers(c);
     if (ob.length) console.log(`  ${C.r("blocked by")} ${ob.join(", ")}   ${C.d("(" + run + " why " + c.id + ")")}`);
-    const fresh = bodyScope === "all" ? parseTrddFile3(c.filePath, c.zone) : { body: (
+    const fresh = bodyScope === "all" ? parseTrddFile2(c.filePath, c.zone) : { body: (
       /** @type {string} */
       scoped
     ) };
@@ -13239,7 +13182,7 @@ ${fmt(c)}`);
     if (porcelain) {
       const zoneRank = (z) => (
         /** @type {readonly string[]} */
-        TRDD_ZONES3.indexOf(z)
+        TRDD_ZONES2.indexOf(z)
       );
       const rows = cards.filter((c) => keep(c) && (columnVal === void 0 || c.column === columnVal)).sort((a, b) => zoneRank(a.zone) - zoneRank(b.zone) || (a.filePath < b.filePath ? -1 : a.filePath > b.filePath ? 1 : 0));
       const shown = limitVal === void 0 ? rows : capped(rows);
@@ -13594,7 +13537,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     {
       const { createTrdd: createTrdd2, readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
       const { candidateFrontmatter: candidateFrontmatter2, validateTrddCandidate: validateTrddCandidate2 } = await Promise.resolve().then(() => (init_trdd_candidate(), trdd_candidate_exports));
-      const { parseTrddFile: parseTrddFile4 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+      const { parseTrddFile: parseTrddFile3 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
       let list = argv.slice(1);
       const take = (name) => {
         const [value, next] = takeFlag2(list, name);
@@ -13673,7 +13616,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       }
       const written = fs20.readFileSync(result.file, "utf-8");
       const violations = validateTrddCandidate2(candidateFrontmatter2(written.split("\n")), result.zone);
-      if (!parseTrddFile4(result.file, result.zone)) {
+      if (!parseTrddFile3(result.file, result.zone)) {
         violations.push("the TRDD store cannot parse the file just written \u2014 it would be invisible to every board query");
       }
       if (violations.length) {
@@ -13930,8 +13873,8 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const asState = ar.values["--as"];
       const reason = ar.values["--reason"];
       const supersededBy = ar.values["--superseded-by"];
-      const { TRDD_ZONES: TRDD_ZONES4, trddIdFromFilename: trddIdFromFilename2, TRDD_KIND: TRDD_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
-      const { listTrddFiles: listTrddFiles3, isoLocal: isoLocal2, archiveTrdd: archiveTrdd2, withTrddLock: withTrddLock2, findTrdd: findTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+      const { TRDD_ZONES: TRDD_ZONES3, trddIdFromFilename: trddIdFromFilename2, TRDD_KIND: TRDD_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
+      const { listTrddFiles: listTrddFiles2, isoLocal: isoLocal2, archiveTrdd: archiveTrdd2, withTrddLock: withTrddLock2, findTrdd: findTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
       let id;
       const asPath = path24.resolve(process2.cwd(), target);
       if (fs20.existsSync(asPath) && fs20.statSync(asPath).isFile()) {
@@ -13946,8 +13889,8 @@ no index for this corpus yet \u2014 built on the first index-backed query
         const rel = path24.relative(corpusReal, resolved);
         const zoneDir = rel.split(path24.sep)[0];
         if (rel.startsWith("..") || path24.isAbsolute(rel) || !/** @type {readonly string[]} */
-        TRDD_ZONES4.includes(zoneDir)) {
-          console.error(`trddgrep: '${target}' is not inside ${designDir}/{${TRDD_ZONES4.join(",")}} \u2014 refusing to archive a path outside the corpus`);
+        TRDD_ZONES3.includes(zoneDir)) {
+          console.error(`trddgrep: '${target}' is not inside ${designDir}/{${TRDD_ZONES3.join(",")}} \u2014 refusing to archive a path outside the corpus`);
           process2.exit(2);
         }
         const fromName = trddIdFromFilename2(path24.basename(resolved));
@@ -13961,8 +13904,8 @@ no index for this corpus yet \u2014 built on the first index-backed query
       }
       const want = TRDD_KIND2.normalizeId(id);
       const matches = [];
-      for (const zone of TRDD_ZONES4) {
-        for (const file of listTrddFiles3(designDir, zone)) {
+      for (const zone of TRDD_ZONES3) {
+        for (const file of listTrddFiles2(designDir, zone)) {
           if (trddIdFromFilename2(path24.basename(file)) === want) matches.push(file);
         }
       }

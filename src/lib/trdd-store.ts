@@ -325,7 +325,6 @@ export function findTrddInSibling(designDir: string, id: string): ParsedTrdd | n
   return sibling ? findTrdd(sibling, id) : null
 }
 
-/** Read one TRDD by id (full frontmatter + body). */
 // ── line-based frontmatter writers (preserve the grep-first format) ──────────
 
 function escapeRe(s: string): string {
