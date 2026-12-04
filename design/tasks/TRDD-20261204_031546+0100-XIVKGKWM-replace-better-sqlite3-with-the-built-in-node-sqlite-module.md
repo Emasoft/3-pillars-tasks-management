@@ -4,7 +4,7 @@ title: Replace better-sqlite3 with the built-in node sqlite module
 column: dev
 status: tasked
 created: 2026-12-04T03:15:46+0100
-updated: 2026-12-04T05:39:38+0100
+updated: 2026-12-04T05:45:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -72,3 +72,14 @@ Replace the native better-sqlite3 dependency (12.11.1, installed per Node ABI in
 - 05:25: increment 1 is restored in the working tree (7 tracked files match 89e7b6e; tests/sqlite-adapter.test.mjs untracked), uncommitted. Refer to the backup by hash 89e7b6e only: it is now stash@{1}. stash@{0} is 75aa08e, the git guard's auto-backup-restore-20261204_051011 of the same 7 files; drop it with 89e7b6e after the commit. tests/index-location-gaps.test.mjs: the three better-sqlite3 opens (lines 379, 471, 696) and three readonly options (380, 472, 712) are ported to node:sqlite, untested. The Node 22 failures came from that file's own better-sqlite3 open, so Node 22 stays unproven until the ported tests run. Still to do: run the 3 filtered tests on Node 22 and 26 when the 1-min load is under 40 for several readings; error message names the failed check; reword better-sqlite3 comments (index-db.ts 936, index-verify.ts 75, 281); check the 5 deleted THREEP_DEPS_DIR cases are obsolete; check busy_timeout reasons; build, check:bundles, typecheck, adapter + index test files on Node 22 and 26; commit.
 - 05:35: increment 1 committed as dcc2919. Checks: build, typecheck, check:bundles exit 0; sqlite-adapter 18/18, sqlite-data-dir 7/7, index-location-gaps 27/27 on Node 22.23.5 and 26.13.1. The error names the failed step (import, open, FTS5, URL open). The 5 deleted THREEP_DEPS_DIR loader cases are obsolete: src/lib no longer reads THREEP_DEPS_DIR. busy_timeout 5000 at open keeps better-sqlite3's default timeout (node:sqlite's is 0). Stashes 75aa08e and 89e7b6e are now redundant; dropping them needs a guard confirmation each, so they stay. Next: increment 2.
 - 05:40 measured: PRAGMA busy_timeout on a fresh connection is 0 for node:sqlite DatabaseSync (Node 22.23.5 and 26.13.1) and 5000 for better-sqlite3 (Node 26.13.1). So the adapter's 5000 at open keeps the old behaviour; dcc2919's claim is now measured. Before increment 2: baseline the other index test files (archive-index, index-resilience, index-duplicate-blockers, index-location, plus the files that call the index modules by name: registry, positional-args, verify-all-spellings, mmwhlvn5-texts; no test files exist under the names index-db, index-build, index-verify, heal or busy) one at a time on Node 22 and 26 when the load allows.
+
+## Increment 2 plan 2026-12-04
+
+PROPOSAL FOR ACTION - PLEASE REVIEW
+1. Baseline first: run archive-index, index-resilience, index-duplicate-blockers, index-location, registry, positional-args, verify-all-spellings, mmwhlvn5-texts one file at a time on Node 22 and 26 (load under 40 for several readings). Record pass counts here.
+2. Sweep: search better-sqlite3, THREEP_DEPS_DIR, .node-abi and loadSqlite across tests, scripts, launchers, build_tools.py, workflows, rules, skills and docs, one tldr search per language with -k 1000. Re-count the test files (55 is an old count). Classify each test file: env plumbing only / asserts deps-dir behaviour (rewrite or delete with a reason) / direct better-sqlite3 require (port).
+3. Port consumers first, one shape per worker, pilot one file per shape and read its diff before the rest. Briefs anchor on exact text with stop-on-mismatch, never line numbers. One worker at a time. Commit after each file or batch.
+4. Node floor: fetch official Node 22.x tarballs into /private/tmp, run the loader probe (import, FTS5, mode=rw URL open) on each, set find-node and engines from the measured result. npx node@X is not a measurement.
+5. Remove last: check bin/lib/*.mjs and dist/*.mjs hold no better-sqlite3 string; then drop better-sqlite3 from package.json and the lockfile, the build_tools.py --external entry, ensure-dev-binding and the launcher THREEP_DEPS_DIR/.node-abi code; rebuild; check:bundles.
+6. Run the CI-parity preflight alone on the changed files (cspell will likely flag errcode, DatabaseSync); fix; commit.
+7. Increment 3 (setup mod) goes to the mods-expert-developer agent only.
