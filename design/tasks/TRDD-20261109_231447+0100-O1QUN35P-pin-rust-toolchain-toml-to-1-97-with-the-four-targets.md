@@ -1,10 +1,10 @@
 ---
 trdd-id: O1QUN35P
 title: Pin rust-toolchain.toml to 1.97 with the four targets
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-09T23:14:47+0100
-updated: 2026-11-09T23:15:56+0100
+updated: 2026-12-04T03:16:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -16,6 +16,8 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:14:47+0100
 labels: [kanbangrep, kgrep-e2]
+blocked-by: [4V5O7D0L]
+pre-block-column: todo
 ---
 
 # Pin rust-toolchain.toml to 1.97 with the four targets
@@ -27,3 +29,4 @@ Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kan
 ## Approval log
 
 - 2026-11-09T23:14:47+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-04T03:16:17+0100 — column → blocked by main-agent@3-pillars-tasks-management. target list waits on TRDD-4V5O7D0L (precompiled-binaries rule of 2026-12-03)
