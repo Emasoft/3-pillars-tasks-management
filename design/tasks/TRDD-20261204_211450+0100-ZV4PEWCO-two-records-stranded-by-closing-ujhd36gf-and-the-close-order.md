@@ -4,7 +4,7 @@ title: two records stranded by closing UJHD36GF and the close-ordering question
 column: backburner
 status: tasked
 created: 2026-12-04T21:14:50+0100
-updated: 2026-12-04T21:14:56+0100
+updated: 2026-12-04T21:15:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -38,3 +38,9 @@ While reviewing the async `atomicWrite` for UJHD36GF's standing disclosure, this
 UJHD36GF received two edits in one turn: a review line appended while the card was in `human_review` (not a terminal column), then the move to `complete`. The append is the earlier, legal edit and the move is the closing edit. A bookkeeping error happened in between: commit `91bafe2` named only the deleted `design/tasks/` path, so it committed the deletion and left the archived copy staged but uncommitted — at that commit the card existed nowhere. `8902ab4` added it back; at HEAD exactly one copy exists, under `design/archived/`.
 
 The open question this raises, for the rules rather than for code: when a card carries a review line and a move in one turn, should the rule say explicitly that the append must land in the same commit as the move? The terminal-freeze text forbids body edits AFTER the transition, and permits the closing edit itself, but says nothing about whether an append and the move may be split across commits. `91bafe2`/`8902ab4` show a split that would have silently destroyed the record had the second commit not been made.
+
+## 3. A correction to what I claimed about X07RDUFF
+
+The same review questioned whether `tests/handoffs-folder.test.mjs` proves X07RDUFF's box 2, whose wording is that a Markdown file in `design/handoffs/` "changes neither the board nor the lint or validate result" — three outcomes. I cited four test titles, and titles name the mechanism (walk path, index path), not the three-way claim. Reading the assertions settles it in the claim's favour: `tests/handoffs-folder.test.mjs:67` is `assert.deepEqual(after, before)` where `before` is three captured results — board stdout, `lint` stdout, and `validate` stdout (`:61`-`:63` pin each one to the real TRDD in `tasks/` first, so an empty or failing answer cannot pass), and `:68` additionally asserts the fake id appears in no board output. Line `:115`/`:116` repeat the same for the second test. So one assertion does cover all three outcomes at once, which is what box 2 claims.
+
+Recorded here because the close of X07RDUFF rests on it and the archived card cannot be annotated.
