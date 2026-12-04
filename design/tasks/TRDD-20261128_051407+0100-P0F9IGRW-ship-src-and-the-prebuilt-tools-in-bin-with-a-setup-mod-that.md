@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: dev
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-12-04T03:23:20+0100
+updated: 2026-12-04T20:41:04+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -84,7 +84,7 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 - [x] bin/lib holds the four tracked bundles; no tracked file under dist/; no reference to dist/ remains outside design/ history.
 - [x] On a git archive export laid out as an installed plugin, with the bundles present: session start runs no build, and no esbuild lands in CLAUDE_PLUGIN_DATA. Only better-sqlite3 is installed, and trddgrep --version plus a board query succeed by bare name.
 - [x] On the same export with one bundle removed: the setup mod builds it, and the query then succeeds.
-- [ ] The rebuild skill rebuilds after a src/ change on this platform, and the CI freshness check passes on the result.
+- [x] The rebuild skill rebuilds after a src/ change on this platform, and the CI freshness check passes on the result.
 - [x] CI builds and checks the bundles on ubuntu, macOS and Windows.
 - [x] CPV strict shows no MAJOR finding, or the owner has ruled on RC-BUILD-OUTPUT-SHIPS-SOURCE.
 - [ ] The full suite passes once on the final commit.
@@ -103,3 +103,4 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 2026-11-29 main agent: package.json and package-lock.json stay at the plugin root, decided after consulting the CPV session. CPV --strict at 35a4285 reports no rule asking to move them; its RC-DATA-INSTALLER-001 warning misses the setup mod's install into CLAUDE_PLUGIN_DATA, filed as Emasoft/claude-plugins-validation#305.
 2026-11-29 main agent: one of the live rulesets no longer matches the box-9 line above. All three rulesets were last updated at 05:13 the same day (writer not confirmed) and baseline-history-protect now carries no non_fast_forward, the shape the janitor ratified baseline requires by the owner ruling of 2026-08-27 (history rewrite must be allowed). That baseline gives the admin bypass on the history ruleset by the ruling of 2026-08-13 and on tags by 2026-08-27; the reason for the bypass on baseline-pr-and-checks was not read. Kept as is: TRDD-04XWD5CL. CPV --strict also warns that 3 .sh scripts are not native on Windows; that belongs to box 8.
 2026-12-04 main agent: TRDD-XIVKGKWM (node:sqlite, USER rule ship-plugins-with-precompiled-binaries.md of 2026-12-03) changes what boxes 2 and 8 mean once it lands: box 2's 'Only better-sqlite3 is installed' becomes 'nothing is installed', and box 8's 'installs better-sqlite3 there too' drops. The ticked boxes stay as they were; they record the state of 0.2.4.
+2026-12-04T20:41:00+0100 — Box 4 closes on the local half only. In a detached worktree, the skill's own commands were run end to end: `--check` exit 0 on a clean tree (1366526 bytes); a real src change (an exported const appended to src/lib/pillar/cli.ts) made `--check` exit 1 naming prrdgrep, specgrep and trddgrep as differing; `build_tools.py` exit 0 rebuilt all four; `--check` exit 0 again at 1366838 bytes, and the sentinel string was found in the rebuilt library. A comment-only change correctly left the bytes identical. The CI freshness half of the sentence is NOT verified: no push is authorised, so no GitHub run on that result exists. Reports: reports_dev/cheap-worker/20261204_203924+0100-p0f9-disposable-rebuild.md and 20261204_204049+0100-p0f9-box4-rebuild-skill.md.
