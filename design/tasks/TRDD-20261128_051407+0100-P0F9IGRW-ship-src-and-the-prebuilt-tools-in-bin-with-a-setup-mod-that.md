@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: blocked
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-12-04T20:48:48+0100
+updated: 2026-12-04T20:49:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -20,6 +20,8 @@ approval-datetime: 2026-11-28T05:14:07+0100
 implementation-commits: [0f08df3, 9447503, 8e79722, 0b871b8, da82ef7, 435d9d8, 0f1dc6f, 0ed3471, 41240f1, b22ef11, d4add8f]
 blocked-by: [M2W23GB8]
 pre-block-column: dev
+blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-M2W23GB8-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
+blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|superseded)$
 ---
 
 # Ship src and the prebuilt tools in bin with a setup mod that builds only what is missing
