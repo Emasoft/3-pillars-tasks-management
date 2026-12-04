@@ -76,26 +76,11 @@ export function dataDirOf(root, env) {
   return { data, showInherited: named(inherited) }
 }
 
-export const nativeBinary = (data) => path.join(data, "node_modules", "better-sqlite3", "build", "Release", "better_sqlite3.node")
-
 const isFile = (p) => {
   try {
     return fs.statSync(p).isFile()
   } catch {
     return false
-  }
-}
-
-// WHY readStamp and nativeBinary stay (TRDD-XIVKGKWM): the launcher no longer calls them, but tests/plugin-setup-config.test.mjs does
-// until setup.config.json deps is null; delete both with that test.
-// The .node-abi stamp the plugin-setup mod writes, trailing newlines removed as a shell command substitution does; ""
-// when absent.
-export function readStamp(data) {
-  if (data === "") return ""
-  try {
-    return fs.readFileSync(path.join(data, ".node-abi"), "utf8").replace(/\n+$/, "")
-  } catch {
-    return ""
   }
 }
 

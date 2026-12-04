@@ -1,5 +1,5 @@
 // C2 (TRDD-3Z8RW9PB): the host corpus registry at <home>/.claude/3-pillars/corpora.json (plan DD12 / 3P-CPY-05, supervisor rulings).
-// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a Node 22-26. No Node 22-26 => FAIL loudly, never skip.
 // FIXTURES LIVE OUTSIDE os.tmpdir(): the registry refuses corpora under the temp roots, so a fixture there would never register.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'

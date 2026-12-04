@@ -1,5 +1,5 @@
 // C1 (TRDD-G8X0AJ8X): the pillar index lives in a `design` folder per scope (project_scope_/local_scope_/user_scope_index_3ps.db), never under ~/.aimaestro or ~/.cache.
-// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a Node 22-26. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
