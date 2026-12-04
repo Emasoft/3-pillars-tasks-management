@@ -1,10 +1,10 @@
 ---
 trdd-id: XIVKGKWM
 title: Replace better-sqlite3 with the built-in node sqlite module
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-12-04T03:15:46+0100
-updated: 2026-12-04T20:45:58+0100
+updated: 2026-12-04T20:47:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-04T03:15:46+0100
+implementation-commits: [a24fb2d, 5f2bd14, 0f1dc5a]
 ---
 
 # Replace better-sqlite3 with the built-in node sqlite module
@@ -46,6 +47,7 @@ Replace the native better-sqlite3 dependency (12.11.1, installed per Node ABI in
 - 2026-12-04T03:15:46+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-04T03:23:11+0100 — column → design by main-agent@3-pillars-tasks-management. probes done; design recorded
 - 2026-12-04T03:42:44+0100 — column → dev by main-agent@3-pillars-tasks-management. increment 1 is being built by a worker
+- 2026-12-04T20:47:17+0100 — COMPLETE by main-agent@3-pillars-tasks-management. archived as complete (from column dev).
 
 ## Probes 2026-12-04
 
