@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: dev
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-11-29T09:16:45+0100
+updated: 2026-12-04T03:23:20+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -102,3 +102,4 @@ The CPV session relayed an owner answer "Strip-dev (Recommended)" (no src/ in th
 2026-11-29 main agent: boxes 2 and 3 checked on a real marketplace install of 0.2.4 (scratch HOME and CLAUDE_CONFIG_DIR), in place of a git archive export. (2) The first session start (not logged in) installed better-sqlite3 and its dependencies only; no esbuild, gray-matter or js-yaml and no build-deps folder were in the data folder afterwards; trddgrep --version printed 3-pillars-tasks-management 0.2.4 and a board query exited 0, by bare name through the data-folder shims and through the plugin's bin/. (3) With bin/lib/trddgrep.mjs moved aside, the next session start created build-deps/ in the data folder and rebuilt bin/lib (trddgrep.mjs came back with the same SHA-256, 125ebb8d...), and the bare-name query then exited 0. No debug log of the setup mod was found; the evidence is the files. Still open: box 4 (rebuild skill after a src/ change), box 7 (full suite on the closing commit), box 8 (Windows).
 2026-11-29 main agent: package.json and package-lock.json stay at the plugin root, decided after consulting the CPV session. CPV --strict at 35a4285 reports no rule asking to move them; its RC-DATA-INSTALLER-001 warning misses the setup mod's install into CLAUDE_PLUGIN_DATA, filed as Emasoft/claude-plugins-validation#305.
 2026-11-29 main agent: one of the live rulesets no longer matches the box-9 line above. All three rulesets were last updated at 05:13 the same day (writer not confirmed) and baseline-history-protect now carries no non_fast_forward, the shape the janitor ratified baseline requires by the owner ruling of 2026-08-27 (history rewrite must be allowed). That baseline gives the admin bypass on the history ruleset by the ruling of 2026-08-13 and on tags by 2026-08-27; the reason for the bypass on baseline-pr-and-checks was not read. Kept as is: TRDD-04XWD5CL. CPV --strict also warns that 3 .sh scripts are not native on Windows; that belongs to box 8.
+2026-12-04 main agent: TRDD-XIVKGKWM (node:sqlite, USER rule ship-plugins-with-precompiled-binaries.md of 2026-12-03) changes what boxes 2 and 8 mean once it lands: box 2's 'Only better-sqlite3 is installed' becomes 'nothing is installed', and box 8's 'installs better-sqlite3 there too' drops. The ticked boxes stay as they were; they record the state of 0.2.4.

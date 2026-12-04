@@ -4,7 +4,7 @@ title: Widen the kanbangrep targets to every platform the precompiled-binaries r
 column: backburner
 status: tasked
 created: 2026-12-04T03:16:04+0100
-updated: 2026-12-04T03:16:04+0100
+updated: 2026-12-04T03:23:20+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -34,6 +34,7 @@ The kanbangrep plan (TRDD-0L8OPJFX, plan rev 3, design/specs/proposals/20261105_
 - Whether a static musl binary counts for glibc hosts (it runs there) or the rule wants separate glibc builds: ask the USER if the plan keeps static musl only.
 - Windows x64 and arm64 targets, and a launcher entry that runs without Git Bash (the bash launcher of K85 does not; TRDD-P0F9IGRW item 12 chose a node entry for the JS tools).
 - Toolchain: the plan pins rustc 1.97; this host has stable and 1.100.0 installed (rustup toolchain list, 2026-12-04).
+- 2026-12-04 main agent default (advisor): the rule lists glibc and musl separately, so the plan takes it literally (separate glibc and musl builds per Linux CPU) unless the USER says a static musl binary is enough; the kanbangrep chain is not parked on that question.
 
 ## Acceptance
 
