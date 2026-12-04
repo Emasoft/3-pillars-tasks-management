@@ -871,7 +871,7 @@ function warnMissingSqliteOnce(err) {
 /**
  * The index path — tried FIRST, and never silently.
  *
- * `better-sqlite3` is a NATIVE module that hard-caps at Node 25, while this CLI
+ * `node:sqlite` is a built-in module that needs a recent Node 22, while this CLI
  * otherwise needs nothing but tsx. So the import is LAZY and guarded: on the wrong
  * Node, on a missing build, or on an index fault the tool must still work, because a
  * query tool that dies because its cache is broken is worse than one that has no
@@ -1591,18 +1591,18 @@ switch (cmd) {
         console.error(`trddgrep: corpus registry not pruned — ${/** @type {Error} */ (err)?.message ?? err}`)
       }
     }
-    // LAZY + guarded, like `tryIndex`: better-sqlite3 is native and caps at Node 25, and a
+    // LAZY + guarded, like `tryIndex`: node:sqlite may be unavailable on an older Node, and a
     // health command that dies because its own dependency is unavailable has told the
     // operator nothing about the thing they asked about.
     /** @type {typeof import('../lib/pillar/index-verify.ts')} */
     let mod
     try {
       mod = await import('../lib/pillar/index-verify.ts')
-      // The module now loads without better-sqlite3 (lazy loader): unavailability shows up here, at call time.
+      // The module loads without node:sqlite (lazy loader): unavailability shows up here, at call time.
       const { loadSqlite } = await import('../lib/pillar/sqlite-loader.ts')
       loadSqlite()
     } catch (err) {
-      // One line: the SqliteUnavailableError message already names better-sqlite3, the Node range and the corpus being unaffected.
+      // One line: the SqliteUnavailableError message already names node:sqlite and FTS5 and the corpus being unaffected.
       console.error(
         /** @type {NodeJS.ErrnoException} */ (err)?.code === 'sqlite-unavailable'
           ? `trddgrep: ${/** @type {Error} */ (err).message}`

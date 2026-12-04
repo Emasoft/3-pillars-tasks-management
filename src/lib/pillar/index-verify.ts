@@ -34,8 +34,7 @@
  */
 import fs from 'fs'
 import path from 'path'
-import type Database from 'better-sqlite3'
-import { loadSqlite, SqliteUnavailableError } from './sqlite-loader'
+import { loadSqlite, SqliteUnavailableError, type SqliteDb } from './sqlite-loader'
 import { INDEX_FILE_SUFFIX } from './state-dir'
 import {
   SCHEMA_VERSION,
@@ -73,7 +72,7 @@ export type IndexVerifyState =
   | 'damaged'
   /** Could not be opened as a SQLite database at all — or not read. NEVER judged as damage. */
   | 'unreadable'
-  /** better-sqlite3 itself could not load: ONE result for the whole sweep (file = the directory). Not a verdict on any index. */
+  /** node:sqlite itself could not load: ONE result for the whole sweep (file = the directory). Not a verdict on any index. */
   | 'unavailable'
 
 export interface IndexVerdict {
@@ -129,7 +128,7 @@ export function verifyIndexFile(file: string, opts: VerifyFileOptions = {}): Ind
   // Outside the try: an unavailable sqlite is not a verdict about THIS file; reporting it as 'unreadable' per
   // file would be the false 'looked and failed'. It propagates as SqliteUnavailableError (CLI exits 2).
   const Sqlite = loadSqlite()
-  let db: Database.Database | null = null
+  let db: SqliteDb | null = null
   try {
     db = new Sqlite(file, { fileMustExist: true })
     db.pragma(`busy_timeout = ${Math.max(0, Math.floor(busyMs))}`)
@@ -279,7 +278,7 @@ function recordDamageIfNew(v: IndexVerdict, now: () => string): boolean {
 }
 
 /**
- * One sweep of every index on this host. Synchronous — `better-sqlite3` is.
+ * One sweep of every index on this host. Synchronous — `node:sqlite`'s DatabaseSync is.
  *
  * Never throws for a per-file fault: one unreadable index must not stop the check on
  * the other N. A failure to LIST the directory does propagate, because that is the

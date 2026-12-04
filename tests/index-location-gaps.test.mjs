@@ -376,8 +376,8 @@ const toTodo = (dir, id, nameSuffix = '') => {
   fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('column: backburner', 'column: todo'))
 }
 test('box 46: an index moved with its slug design folder to another slug folder is resynced (old-path rows evicted), never trusted as is', () => {
-  const Database = createRequire(path.join(ROOT, 'package.json'))('better-sqlite3')
-  const rowPaths = (db) => { const d = new Database(db, { readonly: true }); try { return d.prepare('SELECT path FROM files').all().map((r) => r.path) } finally { d.close() } }
+  const { DatabaseSync: Database } = createRequire(import.meta.url)('node:sqlite')
+  const rowPaths = (db) => { const d = new Database(db, { readOnly: true }); try { return d.prepare('SELECT path FROM files').all().map((r) => r.path) } finally { d.close() } }
   for (const [name, move] of Object.entries(movers46)) {
     const from = path.join(T, '.claude', 'projects', `-old-${name.replace('+', '-')}`, 'design')
     const to = path.join(T, '.claude', 'projects', `-new-${name.replace('+', '-')}`, 'design')
@@ -468,8 +468,8 @@ test('alias characterization: ~/Code-like and /Volumes-like spellings, normal an
   const spellings = [path.join(T, 'home', 'Code', 'proj', 'design'), path.join(vol, 'proj', 'design')]
   const db = path.join(vol, 'proj', 'design', 'project_scope_index_3ps.db')
   const realDb = path.join(fs.realpathSync(vol), 'proj', 'design', 'project_scope_index_3ps.db')
-  const Database = createRequire(path.join(ROOT, 'package.json'))('better-sqlite3')
-  const rowPaths = () => { const d = new Database(db, { readonly: true }); try { return d.prepare('SELECT path FROM files').all().map((r) => r.path) } finally { d.close() } }
+  const { DatabaseSync: Database } = createRequire(import.meta.url)('node:sqlite')
+  const rowPaths = () => { const d = new Database(db, { readOnly: true }); try { return d.prepare('SELECT path FROM files').all().map((r) => r.path) } finally { d.close() } }
   const cardRel = 'tasks/TRDD-20261023_130000+0200-AAAA1111-probe.md'
   let inode
   for (const sp of [...spellings, spellings[0]]) {
@@ -693,7 +693,7 @@ test('the USER build under a fresh fake HOME creates nothing in ~/.claude beyond
 // file paths), so the rename must leave the index answering with the NEW path only and no stale row: this test builds the index
 // first, renames through the CLI, then asks again WITH the index (cli() here never passes --no-index).
 test('fix renaming an unsuffixed card in a slug-dir LOCAL root: the index built before answers after with the new path only, no stale row, clean stderr', () => {
-  const Database = createRequire(path.join(ROOT, 'package.json'))('better-sqlite3')
+  const { DatabaseSync: Database } = createRequire(import.meta.url)('node:sqlite')
   const slug = path.join(T, '.claude', 'projects', '-rename-slug', 'design')
   put(slug, 'REN00001')
   const b0 = cli(['--design-dir', slug, 'board'])
@@ -709,7 +709,7 @@ test('fix renaming an unsuffixed card in a slug-dir LOCAL root: the index built 
     assert.equal(r.stderr, '', args.join(' '))
     if (args[0] !== 'validate') assert.match(r.stdout, /REN00001/, args.join(' '))
   }
-  const d = new Database(db46(slug), { readonly: true })
+  const d = new Database(db46(slug), { readOnly: true })
   try {
     assert.deepEqual(d.prepare('SELECT path FROM files').all().map((r) => r.path), [renamed], 'a row names the old path, or the new one is missing')
   } finally { d.close() }

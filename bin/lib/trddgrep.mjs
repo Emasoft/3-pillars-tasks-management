@@ -104,8 +104,8 @@ function defaultUserDesignRoot(home = os.homedir()) {
   return path2.join(home, ".claude", "3-pillars", "design");
 }
 function userDesignRoot(env = process.env, home = os.homedir()) {
-  const override2 = env.PILLARS_USER_DESIGN_DIR;
-  if (override2) return path2.resolve(override2);
+  const override = env.PILLARS_USER_DESIGN_DIR;
+  if (override) return path2.resolve(override);
   return defaultUserDesignRoot(home);
 }
 var init_user_design_root = __esm({
@@ -11197,13 +11197,19 @@ var init_cli = __esm({
 // src/lib/pillar/sqlite-loader.ts
 var sqlite_loader_exports = {};
 __export(sqlite_loader_exports, {
+  DEFAULT_BUSY_TIMEOUT_MS: () => DEFAULT_BUSY_TIMEOUT_MS,
   SqliteUnavailableError: () => SqliteUnavailableError,
   loadSqlite: () => loadSqlite,
+  makeAdapter: () => makeAdapter,
+  modeRwTarget: () => modeRwTarget,
+  probeModeRwUrlOpen: () => probeModeRwUrlOpen,
   summarizeLoadFailure: () => summarizeLoadFailure
 });
 import nodeFs from "node:fs";
 import nodeModule from "node:module";
+import nodeOs from "node:os";
 import nodePath from "node:path";
+import nodeUrl from "node:url";
 function summarizeLoadFailure(raw) {
   const lines = raw.split("\n").map((l) => l.trim());
   const isItem = (l) => l.startsWith("- ") || l.startsWith("\u2192");
@@ -11216,62 +11222,177 @@ function summarizeLoadFailure(raw) {
   const redacted = kept.join(" ").replace(/(^|[\s'"(=:])(\/[^\s'"]+)/g, (_m, pre, p) => `${pre}\u2026/${p.slice(p.lastIndexOf("/") + 1)}`).replace(/[A-Za-z]:\\[^\s'"]+/g, (p) => `\u2026\\${p.slice(p.lastIndexOf("\\") + 1)}`);
   return redacted.length > MAX_REASON ? `${redacted.slice(0, MAX_REASON)}\u2026` : redacted;
 }
-function loadSqlite() {
-  if (override) {
-    try {
-      return override();
-    } catch (err) {
-      throw err instanceof SqliteUnavailableError ? err : new SqliteUnavailableError(err);
-    }
-  }
-  if (cachedModule) return cachedModule;
+function mapSqliteError(err) {
+  if (typeof err !== "object" || err === null) return err;
+  const { code, errcode } = err;
+  if (code !== "ERR_SQLITE_ERROR" || typeof errcode !== "number") return err;
+  Object.defineProperty(err, "code", {
+    value: PRIMARY_CODES[errcode & 255] ?? "SQLITE_ERROR",
+    writable: true,
+    configurable: true,
+    enumerable: true
+  });
+  return err;
+}
+function withSqliteCode(fn) {
   try {
-    const ctor = requireSqlite();
-    new ctor(":memory:").close();
+    return fn();
+  } catch (err) {
+    throw mapSqliteError(err);
+  }
+}
+function modeRwTarget(file) {
+  const url = nodeUrl.pathToFileURL(file);
+  url.searchParams.set("mode", "rw");
+  return url;
+}
+function makeAdapter(Raw) {
+  return class Db {
+    raw;
+    constructor(file, opts = {}) {
+      const target = opts.fileMustExist && !opts.readonly && file !== ":memory:" && file !== "" ? modeRwTarget(file) : file;
+      this.raw = withSqliteCode(() => opts.readonly ? new Raw(target, { readOnly: true }) : new Raw(target));
+      try {
+        this.exec(`PRAGMA busy_timeout = ${DEFAULT_BUSY_TIMEOUT_MS}`);
+      } catch (err) {
+        try {
+          this.raw.close();
+        } catch {
+        }
+        throw err;
+      }
+    }
+    exec(sql) {
+      withSqliteCode(() => this.raw.exec(sql));
+    }
+    prepare(sql) {
+      return new Statement(withSqliteCode(() => this.raw.prepare(sql)));
+    }
+    close() {
+      withSqliteCode(() => this.raw.close());
+    }
+    // WHY via prepare: DatabaseSync has no pragma(). Rows, or with `simple` the first column of the first row.
+    pragma(sql, opts) {
+      const rows = this.prepare(`PRAGMA ${sql}`).all();
+      if (!opts?.simple) return rows;
+      return rows[0] === void 0 ? void 0 : Object.values(rows[0])[0];
+    }
+    // WHY an explicit BEGIN/COMMIT/ROLLBACK: DatabaseSync has no transaction(). `immediate` takes the write lock up
+    // front (callers use it so a conflict surfaces at BEGIN, before any work, as BUSY).
+    transaction(fn) {
+      const wrap = (begin) => (...args) => {
+        this.exec(begin);
+        try {
+          const out = fn(...args);
+          this.exec("COMMIT");
+          return out;
+        } catch (err) {
+          try {
+            this.exec("ROLLBACK");
+          } catch {
+          }
+          throw err;
+        }
+      };
+      return Object.assign(wrap("BEGIN"), { immediate: wrap("BEGIN IMMEDIATE"), deferred: wrap("BEGIN") });
+    }
+  };
+}
+function probeModeRwUrlOpen(Raw) {
+  const missing2 = nodePath.join(nodeOs.tmpdir(), `3p-sqlite-probe-${process.pid}-${Date.now()}-nonexistent.db`);
+  let handle;
+  try {
+    handle = new Raw(modeRwTarget(missing2));
+  } catch (err) {
+    const errcode = err?.errcode;
+    if (typeof errcode === "number" && (errcode & 255) === 14) return;
+    throw new SqliteUnavailableError(err, "URL open");
+  }
+  try {
+    handle.close();
+  } catch {
+  }
+  try {
+    nodeFs.rmSync(missing2, { force: true });
+  } catch {
+  }
+  throw new SqliteUnavailableError(new Error("a mode=rw open of a missing file succeeded, so fileMustExist cannot be honoured"), "URL open");
+}
+function requireNodeSqlite() {
+  const original = process.emitWarning;
+  process.emitWarning = ((warning, ...rest2) => {
+    const text = typeof warning === "string" ? warning : warning?.message ?? "";
+    const typeArg = rest2[0];
+    const type = typeof typeArg === "string" ? typeArg : typeof typeArg === "object" && typeArg !== null ? typeArg.type : typeof warning === "string" ? void 0 : warning?.name;
+    if (type === "ExperimentalWarning" && /sqlite/i.test(text)) return;
+    return original.call(process, warning, ...rest2);
+  });
+  try {
+    return nodeModule.createRequire(import.meta.url)("node:sqlite");
+  } finally {
+    process.emitWarning = original;
+  }
+}
+function loadSqlite() {
+  if (cachedModule) return cachedModule;
+  let check = "import";
+  try {
+    const raw = requireNodeSqlite().DatabaseSync;
+    const ctor = makeAdapter(raw);
+    check = "open";
+    const probe = new ctor(":memory:");
+    try {
+      check = "FTS5";
+      probe.exec("CREATE VIRTUAL TABLE temp.fts5_probe USING fts5(a)");
+    } finally {
+      probe.close();
+    }
+    probeModeRwUrlOpen(raw);
     cachedModule = ctor;
     return ctor;
   } catch (err) {
-    throw err instanceof SqliteUnavailableError ? err : new SqliteUnavailableError(err);
+    throw err instanceof SqliteUnavailableError ? err : new SqliteUnavailableError(err, check);
   }
 }
-function requireSqlite() {
-  const dir = process.env.THREEP_DEPS_DIR;
-  if (typeof dir !== "string" || dir === "") return nodeModule.createRequire(import.meta.url)("better-sqlite3");
-  const req = nodeModule.createRequire(nodePath.join(dir, "package.json"));
-  const modules = [nodePath.join(dir, "node_modules")];
-  try {
-    modules.push(nodeFs.realpathSync(modules[0]));
-  } catch {
-  }
-  let resolved = null;
-  try {
-    resolved = req.resolve("better-sqlite3");
-  } catch {
-    resolved = null;
-  }
-  const found2 = resolved;
-  if (found2 === null || !modules.some((m) => found2.startsWith(m + nodePath.sep))) {
-    throw new SqliteUnavailableError(
-      new Error(`better-sqlite3 is not installed in the plugin data folder ${nodePath.resolve(dir)} (no node_modules/better-sqlite3 there); the next session start installs it`)
-    );
-  }
-  return req(found2);
-}
-var MAX_REASON, SqliteUnavailableError, cachedModule, override;
+var MAX_REASON, SqliteUnavailableError, PRIMARY_CODES, Statement, DEFAULT_BUSY_TIMEOUT_MS, cachedModule;
 var init_sqlite_loader = __esm({
   "src/lib/pillar/sqlite-loader.ts"() {
     MAX_REASON = 300;
     SqliteUnavailableError = class extends Error {
       code = "sqlite-unavailable";
-      constructor(cause) {
+      // WHY check (TRDD-XIVKGKWM): the load runs four steps (import, in-memory open, FTS5, URL open); naming the one that failed tells the user what to fix.
+      constructor(cause, check) {
         const why = summarizeLoadFailure(cause instanceof Error ? cause.message : String(cause));
         super(
-          `better-sqlite3 is unavailable (${why}) \u2014 the index needs it: native build, Node 22-26; the corpus is unaffected`,
+          `node:sqlite with FTS5 is unavailable (${check ? `${check} check failed: ` : ""}${why}) \u2014 the index needs the built-in SQLite engine and its FTS5 module; the corpus is unaffected`,
           { cause }
         );
         this.name = "SqliteUnavailableError";
       }
     };
+    PRIMARY_CODES = {
+      5: "SQLITE_BUSY",
+      6: "SQLITE_LOCKED",
+      11: "SQLITE_CORRUPT",
+      14: "SQLITE_CANTOPEN",
+      26: "SQLITE_NOTADB"
+    };
+    Statement = class {
+      raw;
+      constructor(raw) {
+        this.raw = raw;
+      }
+      run(...params) {
+        return withSqliteCode(() => this.raw.run(...params));
+      }
+      get(...params) {
+        return withSqliteCode(() => this.raw.get(...params));
+      }
+      all(...params) {
+        return withSqliteCode(() => this.raw.all(...params));
+      }
+    };
+    DEFAULT_BUSY_TIMEOUT_MS = 5e3;
     cachedModule = null;
   }
 });
@@ -11611,7 +11732,7 @@ function openIndex(file, opts = {}) {
   }
   return fresh.db;
 }
-var SCHEMA_VERSION, SCHEMA_DIGEST, MIGRATIONS, at, REQUIRED_TABLES, FTS_COLUMNS, DEFAULT_BUSY_TIMEOUT_MS, IndexFaultError, HEAL_LEDGER_MAX, NEVER_HEALED, TAKEOVER_BUSY_TIMEOUT_MS;
+var SCHEMA_VERSION, SCHEMA_DIGEST, MIGRATIONS, at, REQUIRED_TABLES, FTS_COLUMNS, IndexFaultError, HEAL_LEDGER_MAX, NEVER_HEALED, TAKEOVER_BUSY_TIMEOUT_MS;
 var init_index_db = __esm({
   "src/lib/pillar/index-db.ts"() {
     init_sqlite_loader();
@@ -11734,7 +11855,6 @@ var init_index_db = __esm({
       { name: "body", since: 1 },
       { name: "path", since: 2 }
     ];
-    DEFAULT_BUSY_TIMEOUT_MS = 5e3;
     IndexFaultError = class extends Error {
       fault;
       constructor(fault) {
