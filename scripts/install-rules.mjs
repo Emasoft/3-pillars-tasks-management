@@ -256,13 +256,13 @@ export function installShims(root, dataRoot, version, semver) {
 }
 
 // installShims with any throw turned into one error entry, so the shims never stop the rules.
-function runShims(root, dataNorm, version, semver) {
-  try { return installShims(root, dataNorm, version, semver) } catch (e) { return [{ action: "error", file: path.join(dataNorm, "bin"), why: e.message }] }
+function runShims(root, dataRoot, version, semver) {
+  try { return installShims(root, dataRoot, version, semver) } catch (e) { return [{ action: "error", file: path.join(dataRoot, "bin"), why: e.message }] }
 }
 
 // errors: for the USER message on EVERY session (a broken frozen path is worth repeating). ctx: one session line, only
 // when something was written, removed, left or failed; an all-unchanged run says nothing, so a quiet SessionStart stays quiet.
-function shimReport(shims, dataNorm) {
+function shimReport(shims, dataRoot) {
   const errors = shims.filter((r) => r.action === "error").map((r) => `error on shim ${r.file}: ${r.why}`)
   const parts = []
   for (const a of ["written", "removed"]) {
@@ -270,7 +270,7 @@ function shimReport(shims, dataNorm) {
     if (l.length) parts.push(`${a} ${l.map((r) => path.basename(r.file)).join(", ")}`)
   }
   for (const r of shims) if (r.action === "left" || r.action === "error") parts.push(`${r.action} ${path.basename(r.file)} (${r.why})`)
-  return { errors, ctx: parts.length ? `tool shims in ${path.join(dataNorm, "bin")}: ${parts.join(", ")}` : null }
+  return { errors, ctx: parts.length ? `tool shims in ${path.join(dataRoot, "bin")}: ${parts.join(", ")}` : null }
 }
 
 // Decides and performs the install of one file. Returns { action, file, backup?, why? }.
