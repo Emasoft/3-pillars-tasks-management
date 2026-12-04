@@ -4,7 +4,7 @@ title: two records stranded by closing UJHD36GF and the close-ordering question
 column: backburner
 status: tasked
 created: 2026-12-04T21:14:50+0100
-updated: 2026-12-04T21:15:08+0100
+updated: 2026-12-04T21:19:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,6 +28,15 @@ approval-datetime: 2026-12-04T21:14:50+0100
 ## Task
 
 Two facts about the close of TRDD-UJHD36GF have no durable home, because `trddgrep append` refuses any edit to an archived card (`TRDD-MQE5D28T` D8: "nothing may change one, not even `updated:` or the Approval log"). Did not, cannot, and must not edit the archived card. Recording them here.
+**Superseded by TRDD-16CBMUZU.** Section 1 below, the directory-mode observation, moved to its own card in `todo`, because it was the only item here anything could act on and `backburner` is the column least likely to be read. Sections 2-5 are records about other cards and stay here. `trddgrep append` on an archived card exits 2, so they cannot live on UJHD36GF or X07RDUFF; this card remains their home.
+**Correction to section 5.** The detail that mattered is now measured: the two "owner-verified this turn" reason strings sit in the frozen Approval logs of `8WYTUN2F` line 50 and `X07RDUFF` line 49, and an audit that reads only those archived cards sees the false attribution and nothing else. This card is in a different tree (`design/tasks/`), so it does not surface from that audit. Closing the gap is not an edit: the archived cards are immutable, and rewriting them is a history rewrite this repo forbids. The two honest options are (a) amend the rules so a close reason must name the actor that actually verified, which prevents a recurrence rather than repairing this one, and (b) accept the two strings as recorded errors with this card as the correction of record. That choice is the owner's, and until it is made this card stays open rather than claiming the matter settled.
+**Section 2, the close-ordering question, is answered by measurement.** The hypothesis was that a commit could leave a card existing nowhere. Measured on three throwaway repos, staging a `git mv` and then committing a partial namespec. All three exit 0, so nothing is refused and nothing warns:
+
+- naming ONLY the rename source commits the deletion: the card exists at zero paths, which is `91bafe2`. THIS IS THE FIX FIRST TRIED EARLIER ON THIS CARD, WHICH I WROTE AS A FAILING COMMIT. It does not fail. That earlier line was wrong and this replaces it.
+- naming ONLY the rename destination commits the insertion: the card exists at TWO paths.
+- naming BOTH paths commits the rename: one path, correct.
+
+So the hazard is not "the agent split a tool-produced namespec". It is `git commit <path>` itself: narrowed to any subset of a staged rename it commits a partial move, silently, with exit 0. The source-only form is the catastrophic one and the destination-only form is the silent-duplicate one. A guard is therefore possible and worth having, and the TRDD rules line should say: after a move, commit BOTH paths or stage nothing and commit the whole index. Which of those, and whether the guard belongs in `trddgrep move` or in the rules text, is the owner's to place.
 
 ## 1. The directory-mode observation
 
