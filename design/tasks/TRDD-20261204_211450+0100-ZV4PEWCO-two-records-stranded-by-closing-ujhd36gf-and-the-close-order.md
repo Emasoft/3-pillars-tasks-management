@@ -1,0 +1,40 @@
+---
+trdd-id: ZV4PEWCO
+title: two records stranded by closing UJHD36GF and the close-ordering question
+column: backburner
+status: tasked
+created: 2026-12-04T21:14:50+0100
+updated: 2026-12-04T21:14:56+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-04T21:14:50+0100
+---
+
+# two records stranded by closing UJHD36GF and the close-ordering question
+
+## Approval log
+
+- 2026-12-04T21:14:50+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Task
+
+Two facts about the close of TRDD-UJHD36GF have no durable home, because `trddgrep append` refuses any edit to an archived card (`TRDD-MQE5D28T` D8: "nothing may change one, not even `updated:` or the Approval log"). Did not, cannot, and must not edit the archived card. Recording them here.
+
+## 1. The directory-mode observation
+
+While reviewing the async `atomicWrite` for UJHD36GF's standing disclosure, this session observed: `stat()` succeeds on a DIRECTORY, so a directory-shaped target copies the directory's own mode onto the temp before `rename` fails with `EISDIR`. The catch path then unlinks correctly, so there is no residue — the async suite's "fails on a directory-shaped target without residue" covers that outcome — but the `mode` value read is meaningless, and on a platform where the rename succeeded (or the check were reordered) it would install a directory's mode onto a file. Worth a decision: either guard the stat with a `isFile()` check, or state that the current order makes the read harmless by construction.
+
+## 2. The close-ordering question
+
+UJHD36GF received two edits in one turn: a review line appended while the card was in `human_review` (not a terminal column), then the move to `complete`. The append is the earlier, legal edit and the move is the closing edit. A bookkeeping error happened in between: commit `91bafe2` named only the deleted `design/tasks/` path, so it committed the deletion and left the archived copy staged but uncommitted — at that commit the card existed nowhere. `8902ab4` added it back; at HEAD exactly one copy exists, under `design/archived/`.
+
+The open question this raises, for the rules rather than for code: when a card carries a review line and a move in one turn, should the rule say explicitly that the append must land in the same commit as the move? The terminal-freeze text forbids body edits AFTER the transition, and permits the closing edit itself, but says nothing about whether an append and the move may be split across commits. `91bafe2`/`8902ab4` show a split that would have silently destroyed the record had the second commit not been made.
