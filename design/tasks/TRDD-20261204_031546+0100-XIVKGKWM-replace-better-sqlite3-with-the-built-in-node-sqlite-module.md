@@ -4,7 +4,7 @@ title: Replace better-sqlite3 with the built-in node sqlite module
 column: dev
 status: tasked
 created: 2026-12-04T03:15:46+0100
-updated: 2026-12-04T09:40:44+0100
+updated: 2026-12-04T20:45:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -39,7 +39,7 @@ Replace the native better-sqlite3 dependency (12.11.1, installed per Node ABI in
 
 - [x] No tracked file imports better-sqlite3; package.json drops it and @types/better-sqlite3; the setup mod no longer installs it or stamps a Node ABI for it.
 - [x] The index opens, builds, verifies and self-heals as before: the index test files pass on Node 22 and 26, and stderr carries no ExperimentalWarning from a CLI run.
-- [ ] The full suite passes once on the closing commit.
+- [x] The full suite passes once on the closing commit.
 
 ## Approval log
 
@@ -107,3 +107,7 @@ Step 5 check 07:45 (main agent read the diffs): the worker's 13 test files = the
 - 2026-12-04: increment 3 committed 5f2bd14, increment 4 committed 0f1dc5a. Not shown red: the new .mjs entry assertions that no NODE_PATH entry is added. THREEP_DATA_DIR removal moved to TRDD-AQ8T9HCA.
 - 2026-12-04 09:30: box 2 checked. Index test files on Node 22.23.5 and 26.13.1: archive-index 21/21, index-duplicate-blockers 2/2, index-location-gaps 27/27, index-location 24/24, index-resilience 3/3, sqlite-adapter 18/18, sqlite-data-dir 3/3 (reports_dev/cheap-worker/20261204_092700+0100-box2-checks.md). CLI on a scratch corpus holding one card, per Node: the board, a search and index-verify exit 0 with empty stderr; the index db is created and index-verify prints ok. The only ExperimentalWarning seen comes from the test file's own direct require of node:sqlite (tests/index-location-gaps.test.mjs:379, also 471 and 696), which bypasses the product adapter. Also run: build, check:bundles (up to date), test:hooks 541 pass 0 fail.
 - 2026-12-04 09:40: box 1 checked. git grep for require(, from or import( of better-sqlite3 over src, scripts, hooks, tests and bin exits 1 (the 13 files that still name it do so in comments, messages or tests); package.json has neither better-sqlite3 nor @types/better-sqlite3; setup.config.json has deps null, so the setup mod installs nothing and writes no ABI stamp for this plugin (its generic stamp code stays for a config that declares deps). Box 2 evidence re-checked: each scratch corpus held its card and the board listed it on both Nodes.
+
+## Notes
+
+2026-12-04T21:05:00+0100 — Box 3 closes on commit 9869f87: `npm test` exited 0, 1090 tests, 1090 pass, 0 fail, and the tree carried no code change after the run. Any code commit after 9869f87 reopens this clause. The Windows launcher checks are not part of this card.
