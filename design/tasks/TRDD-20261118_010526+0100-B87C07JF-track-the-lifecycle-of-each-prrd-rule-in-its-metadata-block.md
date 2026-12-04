@@ -1,10 +1,10 @@
 ---
 trdd-id: B87C07JF
 title: Track the lifecycle of each PRRD rule in its metadata block
-column: blocked
+column: design
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-18T01:07:02+0100
+updated: 2026-12-04T09:45:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -16,8 +16,8 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T01:05:26+0100
 parent-trdd: N1WOZXB3
-blocked-by: [4JWNJQEE]
-pre-block-column: design
+blocked-by: []
+pre-block-column: 
 derived: true
 derived-kind: npt
 blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-4JWNJQEE-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
@@ -64,3 +64,4 @@ USER order (2026-11-18, quoted whole in TRDD-N1WOZXB3): "also to track whose req
 
 - 2026-11-18T01:05:26+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T01:05:31+0100 — column → blocked. waits for step 3, the metadata block (TRDD-4JWNJQEE)
+- 2026-12-04T09:45:06+0100 — column → design by main-agent@3-pillars-tasks-management. blocker TRDD-4JWNJQEE is complete; restored to pre-block-column Cleared blocked-by (all blockers terminal).

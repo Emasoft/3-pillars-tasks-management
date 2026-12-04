@@ -1,10 +1,10 @@
 ---
 trdd-id: 3Q3V703P
 title: prrdgrep lint reports clean a rule whose two stamps cannot both be true
-column: blocked
+column: dev
 status: tasked
 created: 2026-11-19T13:37:32+0100
-updated: 2026-11-19T19:50:45+0100
+updated: 2026-12-04T09:45:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,8 +17,8 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T13:37:32+0100
-blocked-by: [4JWNJQEE]
-pre-block-column: dev
+blocked-by: []
+pre-block-column: 
 ---
 
 # prrdgrep lint reports clean a rule whose two stamps cannot both be true
@@ -39,6 +39,7 @@ Make lint report a rule whose metadata block has updated earlier than created, a
 - 2026-11-19T13:37:32+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T15:49:02+0100 — column → dev by main-agent@3-pillars-tasks-management. fix dispatched
 - 2026-11-19T19:50:36+0100 — column → blocked by main-agent@3-pillars-tasks-management. box 1 met by 7dd9d41; the rest waits for USER question D1 on TRDD-4JWNJQEE
+- 2026-12-04T09:45:07+0100 — column → dev by main-agent@3-pillars-tasks-management. blocker TRDD-4JWNJQEE is complete; restored to pre-block-column Cleared blocked-by (all blockers terminal).
 
 ## Results (2026-11-19)
 
