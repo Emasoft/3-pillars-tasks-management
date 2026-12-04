@@ -83,7 +83,7 @@ function snapshot() {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'write-verbs-parse-error-'))
   REPO = path.join(T, 'proj')
   fs.mkdirSync(path.join(REPO, 'design', 'tasks'), { recursive: true })

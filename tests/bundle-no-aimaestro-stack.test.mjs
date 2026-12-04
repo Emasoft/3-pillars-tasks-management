@@ -44,7 +44,7 @@ const FORBIDDEN_PACKAGES = ['argon2']
 const TOOLS = ['trddgrep', 'prrdgrep', 'specgrep']
 
 test('no pillar bundle reaches the ai-maestro authority stack', () => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   assert.ok(fs.existsSync(path.join(ROOT, 'scripts', 'build-options.mjs')),
     'scripts/build-options.mjs is gone — the build and this guard must share one options object')
 

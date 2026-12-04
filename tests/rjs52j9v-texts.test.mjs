@@ -24,7 +24,7 @@ const BANNED = /USER-only|user at the keyboard|files a proposal/
 let T, DD
 
 beforeEach(() => {
-  assert.ok(NODE, "no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped")
+  assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   T = fs.mkdtempSync(path.join(os.tmpdir(), "rjs52j9v-"))
   DD = path.join(T, "proj", "design")
   fs.mkdirSync(path.join(DD, "tasks"), { recursive: true })

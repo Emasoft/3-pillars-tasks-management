@@ -21,7 +21,7 @@ const PARENT = 'PPPP1111'
 let T, DD
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'move-gate-'))
   DD = path.join(T, 'proj', 'design')
   for (const z of ['tasks', 'archived']) fs.mkdirSync(path.join(DD, z), { recursive: true })

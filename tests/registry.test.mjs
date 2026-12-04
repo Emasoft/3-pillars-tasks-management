@@ -45,7 +45,7 @@ const readReg = () => JSON.parse(fs.readFileSync(REG(), 'utf8'))
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   fs.mkdirSync(BASE, { recursive: true })
   T = fs.realpathSync(fs.mkdtempSync(path.join(BASE, 'registry-')))
 })

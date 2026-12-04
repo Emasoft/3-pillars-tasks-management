@@ -23,7 +23,7 @@ const PROPOSAL_ID = "PROBEPRP"
 const RETIRED = ["at the server", "MANAGER", "GFX57106", "verify()", "ai-maestro"]
 
 beforeEach(() => {
-  assert.ok(NODE, "no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped")
+  assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "approval-no-token-")))
   DD = path.join(T, "proj", "design")
   for (const z of ["proposals", "tasks", "archived"]) fs.mkdirSync(path.join(DD, z), { recursive: true })

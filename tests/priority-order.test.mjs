@@ -40,7 +40,7 @@ function cli(args) {
 const order = (stdout) => [...stdout.matchAll(/^\s+PRIO000\d\s+P(\S+)/gm)].map((m) => m[1])
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'priority-order-'))
   DD = path.join(T, 'proj', 'design')
   fs.mkdirSync(path.join(DD, 'tasks'), { recursive: true })

@@ -16,7 +16,7 @@ const NODE = picked.stdout.trim()
 
 /** Runs the built CLI against the scratch corpus `dd` under the fake home `home`. */
 function cli(home, dd, args) {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '')
   const r = spawnSync(NODE, [DIST, '--design-dir', dd, ...args], { encoding: 'utf8', env: { ...process.env, HOME: home, NO_COLOR: '1' } })

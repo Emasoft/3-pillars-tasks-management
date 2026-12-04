@@ -27,7 +27,7 @@ const run = (tool, args) => {
 const SELF = (tool) => path.join(DIST, `${tool}.mjs`)
 
 test("a bad argument names the running launcher, never the bare tool name", () => {
-  assert.ok(NODE, "no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped")
+  assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   T = fs.mkdtempSync(path.join(os.tmpdir(), "self-naming-"))
   try {
     for (const tool of TOOLS) {

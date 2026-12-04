@@ -72,7 +72,7 @@ function snapshot(dir) {
 
 /** Importing the bundle and calling walkCards, cardGraph and readyQueueInput changes nothing in a sandboxed folder. */
 test('card-graph bundle: import plus the three calls leave the sandbox folder unchanged (HOME, TMPDIR, XDG_*)', () => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   assert.ok(fs.existsSync(BUNDLE), `${BUNDLE} does not exist: run npm run build`)
   const T = fs.mkdtempSync(path.join(os.tmpdir(), 'card-graph-ro-'))
   try {

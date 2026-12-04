@@ -28,7 +28,7 @@ const files = (zone) => (fs.existsSync(path.join(PROJ, 'design', zone)) ? fs.rea
 const idOf = (name) => name.match(/-([A-Z0-9]{8})-/)[1]
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'local-card-move-'))
   PROJ = path.join(T, 'proj')
   fs.mkdirSync(path.join(PROJ, 'design'), { recursive: true })

@@ -22,7 +22,7 @@ let T, PDD, LDD
 
 const zones = (dd) => { for (const z of ['tasks', 'archived']) fs.mkdirSync(path.join(dd, z), { recursive: true }) }
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'xscope-'))
   const proj = path.join(T, 'proj')
   PDD = path.join(proj, 'design')

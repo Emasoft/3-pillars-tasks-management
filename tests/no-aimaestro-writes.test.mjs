@@ -61,7 +61,7 @@ function assertSame(actual, expected, label) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   // WHY this runs before the first spawn: the arms below execute the BUILT bundle, so a stale bin/lib/ would let them
   // pass against code the source no longer contains. `npm test` builds first, but run alone this file must not
   // validate yesterday's bundle.

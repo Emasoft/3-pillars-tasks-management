@@ -18,7 +18,7 @@ const SUCCESSOR = 'QZSUCC01'
 let T, DD
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'qzcmpb3c-'))
   DD = path.join(T, 'proj', 'design')
   for (const z of ['proposals', 'tasks', 'archived']) fs.mkdirSync(path.join(DD, z), { recursive: true })

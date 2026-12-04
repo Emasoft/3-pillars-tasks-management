@@ -58,7 +58,7 @@ function everything(dir, out = []) {
 const gitignoresUnder = (dir) => everything(dir).filter((p) => path.basename(p) === '.gitignore')
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'index-gaps-'))
   // The old locations exist, so a surviving ~/.aimaestro or ~/.cache rung would fire.
   fs.mkdirSync(path.join(T, '.aimaestro'))

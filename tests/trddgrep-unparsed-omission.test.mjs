@@ -49,7 +49,7 @@ function assertOmitted(r, what, ids = Object.keys(BROKEN)) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, "no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped")
+  assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "trddgrep-unparsed-")))
   DD = path.join(T, "proj", "design")
   for (const z of ["proposals", "tasks", "archived"]) fs.mkdirSync(path.join(DD, z), { recursive: true })

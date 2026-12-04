@@ -60,7 +60,7 @@ function assertLintClean() {
 const editS2 = (expect, replace, ...flags) => prrd('edit', 'S2.1', '--expect', expect, '--replace', replace, ...flags)
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'prrd-meta-block-'))
   DD = path.join(T, 'proj', 'design')
   fs.mkdirSync(path.join(DD, 'requirements'), { recursive: true })

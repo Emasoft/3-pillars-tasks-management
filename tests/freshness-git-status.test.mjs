@@ -28,7 +28,7 @@ function cli(designDir, args, extraPath) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   assert.ok(REAL_GIT, 'no git on PATH: this test must not be skipped')
   T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'freshness-git-status-')))
 })

@@ -37,7 +37,7 @@ const readReg = (realHome) => JSON.parse(fs.readFileSync(path.join(realHome, '.c
 const count = (out, re) => out.split('\n').filter((l) => re.test(l)).length
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   fs.mkdirSync(BASE, { recursive: true })
   T = fs.realpathSync(fs.mkdtempSync(path.join(BASE, 'spellings-')))
 })

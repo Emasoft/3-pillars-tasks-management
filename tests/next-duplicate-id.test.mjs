@@ -40,7 +40,7 @@ function cli(args) {
 const rows = (stdout, id) => [...stdout.matchAll(new RegExp(`^\\s+${id}\\s+P\\S+\\s+(\\S+)\\s+unblocks \\d+\\s+(.*)$`, 'gm'))].map((m) => [m[1], m[2].trim()])
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'next-duplicate-id-'))
   DD = path.join(T, 'proj', 'design')
   fs.mkdirSync(path.join(DD, 'tasks'), { recursive: true })
