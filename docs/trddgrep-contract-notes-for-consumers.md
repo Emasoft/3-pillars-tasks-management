@@ -1,0 +1,77 @@
+# trddgrep contract notes for a consumer session
+
+State of 2026-12-06. Written by the main agent of the 3-pillars-tasks-management project for a session that orchestrates other agents through these tools. It answers three of seven questions in part; the points still untested are listed near the end. Nothing here grants authority.
+
+## Evidence grades
+
+- **W** — run by a worker of this project on a 601-card scratch copy of a corpus, as stated in its report. The main agent of this project read that report and the run script whole, and saw row counts and first rows of the raw output, not every raw row. The copy held an index file, but the sqlite module was missing from the plugin data folder, so the release copy answered by corpus walk. The scripted calls ran with `HOME` set to a scratch folder and `XDG_DATA_HOME` set to the real data folder; the release copy finds its own data folder from its install path, so that folder was the real one. The lone `--version` call and one extra `env` call on each copy ran under the real home folder.
+- **M** — seen directly by the main agent of this project in its own command output.
+- **L** — a run by a worker of this project, read from that run log or recorded earlier in the same session; not repeated.
+- **O** — reported by the consumer session from its own runs (real home folder, plugin disabled in its project).
+- **F** — a file or git object was read or compared; nothing was run.
+- **U** — untested.
+
+## Which tool is which
+
+- The `trddgrep` in `~/.local/bin` is the ai-maestro launcher. Its last line runs `scripts/trddgrep.mjs` of the ai-maestro install recorded in `${XDG_DATA_HOME:-~/.local/share}/aimaestro/install-root`; the other branch (a `scripts/trddgrep.mjs` beside its own folder) does not apply on the host checked. It is not the code of this plugin. (F)
+- The tool of this plugin is `bin/trddgrep` inside an installed plugin version folder. The plugin cache can hold several versions side by side. (F)
+- In the earlier worker run, the copy labelled launcher left only an index under `.cache/3-pillars/pillar-index/` in its scratch home, and the copy labelled release left only `.claude/3-pillars/corpora.json` there (F: the two file listings). This shows two different code bases ran; which path each label was given rests on the worker report.
+- The setup hook of this plugin writes, for each executable of the plugin tool folder, a bash shim with a frozen path into a folder under the plugin data folder (F: comments and code of `hooks/plugin-setup/logic.ts`). The folder name is set in `setup.config.json` and was not read; whether anything puts that folder on PATH was not read.
+- Which entry point a consumer should load, and in which order, is **U**.
+
+## Version detection
+
+- `<plugin>/bin/trddgrep --version`, as the only argument, prints `3-pillars-tasks-management 0.2.4` and exits 0 (W, O). With `--design-dir` beside it, it exits 2 (W). The launcher rejects `--version` with exit 2 in both forms (W).
+- **The version string does not tell a release from the development tree.** The bundle file `bin/lib/trddgrep.mjs` of tag `v0.2.4` has the same git blob id as the one in the plugin cache, and differs from the one at the head of the working branch of this repository (F: blob ids compared). The working-branch copy also printed `0.2.4` (M: one run, under the real home folder). Commits made after the release (colour only on a terminal, warn once about the missing sqlite module, `index-verify --prune`, a built-in sqlite adapter) are dated after the release bundle (F: commit dates; behaviour not re-run).
+- Inference of the author, not tested: to tell the release from the development tree, compare the hash of the bundle file, not the version string. Whether each cached release prints its own version, and a supported way to pin, are **U**.
+
+## Machine interface (0.2.4 release bundle)
+
+- Whole board: `--design-dir <root> --porcelain --limit 0` with no pattern prints one row per card with five TAB fields: path, id, column, zone, title. One row per card file, on both corpora tested (W, O).
+- A pattern search stops at 25 rows whatever `--limit` says and prints `… and N more (narrow the pattern)` on stderr. Do not use a search as a listing. (W, O)
+- One card: `--porcelain show <id>` prints one row and exits 0. An unknown id exits 1 and prints three lines on stdout that carry colour escapes even when stdout is a file (F: 2 ESC bytes in the saved 53-byte output). Test the exit code, not the text. The fix that limits colour to a terminal is dated after this release.
+- `index-verify` exits 2 when the sqlite module is missing from the plugin data folder. (O)
+- Writes by the release copy in corpus-walk mode (O): after `new`, `append` without `--create` and `set`, the bare board listed every card file. Later `edit`, `set title`, `new` and `append` calls were reported without exit codes; afterwards `validate` showed one known row (issue 48 of this repository). `set title` renames the card file and stages the rename, as the help text says. `append --create` and `move` were not run on the release copy.
+
+## The launcher copy as a reader and a writer
+
+- Its bare board ignores `--porcelain` and prints grouped text; a pattern search is capped at 25 rows there as well. (W)
+- It printed colour escapes into a pipe on a no-match search (M) and into a file on a no-match `show` (F: 2 ESC bytes in the saved output).
+- It keeps its index under `.cache/3-pillars/pillar-index/` in the home folder, and in the run it wrote no registry file and no `design/.gitignore`. (W)
+- After a whitespace-only `edit` it left `updated:` unchanged, where the release copy bumped it (W). That edit changed nothing the card asserts, so this does not show a rule broken. Behaviour after a content edit is **U**.
+- `move` accepted `todo` to `complete` and `backburner` to `todo` in one call each, exit 0 (L). That the bare `trddgrep` used there was the launcher is inferred from PATH resolution. Reported as issue 50 of this repository. The `move` of this plugin is **U**.
+
+## Side effects of a read-only call (0.2.4 release bundle)
+
+- The first call on a corpus creates `design/.gitignore` with the line `*_index_3ps.db*`, once. (W) The narrower question of when that line is written is tracked by card TRDD-BSEHIYW7.
+- The corpus is written into a user-level registry, `~/.claude/3-pillars/corpora.json`. (W, under a scratch home folder.) The source of this repository appends a corpus only when it is new, is a corpus root, and lies outside the temporary folders; both bundles carry a function of that name (F: names only, bodies not read). The only redirect found is the `HOME` variable. Whether a way to disable it exists is **U**.
+
+## Column order
+
+- Until issue 50 is settled an orchestrator must walk the columns itself. The order of all 22 columns is in `rules/universal-kanban.md`; the meanings of the five 3.0.0 additions are in `rules/references/universal-kanban-3p300-columns.md`. The transition table in `rules/references/trdd-design-tasks-full.md` predates the 3.0.0 columns and must not be used as the legal set.
+
+## Interim position on which copy writes cards
+
+No ruling yet: the tests are not done. Whichever copy writes, the facts above ask this of the writer:
+
+- read `updated:` back after every write, and set it when it did not change;
+- move a card one column at a time, in the order of `rules/universal-kanban.md`;
+- expect the release copy to create `design/.gitignore` and to add the corpus to the user registry on first use. A comment by an earlier agent of this project on issue 37 says that file is meant to be committed.
+
+## Requests received from the consumer session, not yet decided
+
+- A compare-and-set form of `set` and of `move`: change the field only if its current value is the expected one, else exit non-zero and write nothing. `edit --expect ... --replace ...` on the frontmatter line may already cover part of this; that is **U**.
+- One machine-readable table of legal column transitions (from, to, who may).
+
+## Still untested
+
+1. Entry points to load, their order and paths. Two questions were put in writing: whether the shim folder under the plugin data folder is the supported stable entry point, and what its path is; and which copy a bare `trddgrep` resolves to once this plugin is enabled in a project.
+2. Addressing many projects and scope roots; the registry.
+3. Identity and the `--author`, `--authority` and `--approver` flags outside the ai-maestro harness.
+4. What both plugins need in order to stay consistent.
+5. Behaviour of the release copy when its index is available.
+6. `move` and `append --create` on the release copy; `updated:` after a content edit on either copy.
+
+## Reading limits for this repository
+
+A consumer session does not read these paths of this repository: `reports_dev/`; `.claude/local/`; any `*_dev/` folder; `.env*` files; `.claude/settings.local.json`; `.janitor/`; `.trashcan/`.
