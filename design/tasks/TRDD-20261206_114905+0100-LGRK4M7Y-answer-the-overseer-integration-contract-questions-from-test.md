@@ -4,7 +4,7 @@ title: Answer the Overseer integration contract questions from tests
 column: todo
 status: tasked
 created: 2026-12-06T11:49:05+0100
-updated: 2026-12-06T12:00:01+0100
+updated: 2026-12-06T12:27:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -27,3 +27,12 @@ USER, 2026-12-06, verbatim: "yes, of course, you are the solve responsible for t
 
 - 2026-12-06T11:49:05+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-06T12:00:01+0100 — column → todo by main-agent@3-pillars-tasks-management. USER order 2026-12-06: this session must guide the Overseer session; queued for work
+
+## Done when
+
+- [ ] each of the seven questions has a written answer tested on a named binary path
+- [ ] the answers are sent to the Overseer session and saved under docs
+
+## Design
+
+- Method: every answer comes from a run on a scratch copy of a corpus and names the binary path and its mode. The first measurements of 2026-12-06 (plugin copy 0.2.4 in corpus-walk mode, and the launcher copy) cover the machine interface, the whole-board read and version detection. Entry points, many-project addressing, authority flags and the shared consistency checks are still to be tested.

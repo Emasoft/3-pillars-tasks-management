@@ -4,7 +4,7 @@ title: Plan rev 3 card K11 and the id map still say four targets and cargo new
 column: backburner
 status: tasked
 created: 2026-12-06T11:49:16+0100
-updated: 2026-12-06T11:49:16+0100
+updated: 2026-12-06T12:27:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -26,3 +26,7 @@ design/specs/proposals/20261105_033624+0100-kanbangrep-plan-rev3.md lines 502 to
 ## Approval log
 
 - 2026-12-06T11:49:16+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Done when
+
+- [ ] the plan and id map state eight targets and the command actually used, or a dated note records why they stay as history
