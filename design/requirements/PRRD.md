@@ -1,11 +1,11 @@
 ---
-prrd-version: 0.1
-updated: 2026-11-18T13:57:43+0100
+prrd-version: 1.2
+updated: 2026-12-07T04:05:37+0100
 project: "3-pillars-tasks-management"
 project-id: 3-pillars-tasks-management
 canonical-source: "design/requirements/PRRD.md"
 mirrors: []
-highest-rule-number: 62
+highest-rule-number: 68
 ---
 
 # Project Requirements & Rules
@@ -77,6 +77,9 @@ with `prrdgrep add silver "<text>"`; golden rules are the USER's (`prrdgrep add 
 - **G60.1** — The debug log is redacted from secrets. {converted-to-trdd:false, need-specs:false, specs-written:false, implemented:false, source:N1WOZXB3, created:2026-11-19T04:14:22+0100, updated:2026-11-19T04:14:22+0100}
 - **G61.1** — prrdgrep creates a new rule and modifies an existing rule with distinct commands. {converted-to-trdd:false, need-specs:false, specs-written:false, implemented:false, source:N1WOZXB3, created:2026-11-19T04:14:22+0100, updated:2026-11-19T04:14:22+0100}
 - **G62.1** — prrdgrep never appends a new rule to an existing rule. {converted-to-trdd:false, need-specs:false, specs-written:false, implemented:false, source:N1WOZXB3, created:2026-11-19T04:14:22+0100, updated:2026-11-19T04:14:22+0100}
+- **G66.1** — Only the main agent, whatever its model, writes in the design folder and its subfolders. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:05:36+0100, updated:2026-12-07T04:05:36+0100}
+- **G67.1** — A subagent never writes in the design folder or its subfolders: subagents only implement, and never write designs or tasks. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:05:37+0100, updated:2026-12-07T04:05:37+0100}
+- **G68.1** — The plugin ships a mod that prevents subagents from writing into the design folder. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:05:37+0100, updated:2026-12-07T04:05:37+0100}
 
 ---
 

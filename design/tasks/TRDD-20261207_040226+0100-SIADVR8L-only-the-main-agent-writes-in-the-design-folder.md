@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: dev
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-07T04:03:01+0100
+updated: 2026-12-07T04:05:52+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T04:02:26+0100
+relevant-rules: [53, 54, 58, 59, 66, 67, 68]
 ---
 
 # Only the main agent writes in the design folder
@@ -36,6 +37,7 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - 2026-12-07T04:03:00+0100 — column → plan. USER order 2026-12-07; design and plan are on the card
 - 2026-12-07T04:03:00+0100 — column → dispatch. USER order 2026-12-07; design and plan are on the card
 - 2026-12-07T04:03:01+0100 — column → dev. USER order 2026-12-07; design and plan are on the card
+- 2026-12-07 — correction by main-agent@3-pillars-tasks-management: the moves from approval to dev were made in three seconds to start the ordered work. No separate design review, no check of every assumption and no plan file stand behind them.
 
 ## Done when
 
@@ -54,3 +56,4 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - Open point for the USER: PRRD G58.1 lets an agent switch any function off, and a subagent must not be able to switch this guard off.
 - USER, 2026-12-07, verbatim: "add a mod that prevents subagents from writing into the design folder."
 - Plan: hooks/design-guard/logic.ts holds pure decisions, hooks/design-guard/register.ts the wiring, one registerDesignGuard line in hooks/index.ts, tests in hooks/tests. Verified first: the mods docs say agentId is set for a subagent call and absent for the main conversation, and hooks/permission-mode/register.ts already relies on it.
+- Correction: the mods docs describe agentId for tool.check, from Claude Code 2.1.290; on tool.call it rests on this repository code and needs a live probe. An agent that runs as its own process has no agentId and passes as a main agent.
