@@ -1,11 +1,11 @@
 ---
-prrd-version: 1.23
-updated: 2026-12-07T04:37:59+0100
+prrd-version: 1.27
+updated: 2026-12-07T04:42:55+0100
 project: "3-pillars-tasks-management"
 project-id: 3-pillars-tasks-management
 canonical-source: "design/requirements/PRRD.md"
 mirrors: []
-highest-rule-number: 74
+highest-rule-number: 76
 ---
 
 # Project Requirements & Rules
@@ -78,14 +78,16 @@ with `prrdgrep add silver "<text>"`; golden rules are the USER's (`prrdgrep add 
 - **G61.1** — prrdgrep creates a new rule and modifies an existing rule with distinct commands. {converted-to-trdd:false, need-specs:false, specs-written:false, implemented:false, source:N1WOZXB3, created:2026-11-19T04:14:22+0100, updated:2026-11-19T04:14:22+0100}
 - **G62.1** — prrdgrep never appends a new rule to an existing rule. {converted-to-trdd:false, need-specs:false, specs-written:false, implemented:false, source:N1WOZXB3, created:2026-11-19T04:14:22+0100, updated:2026-11-19T04:14:22+0100}
 - **G66.3** — Only the main agent, whatever its model, writes in the design folder and its subfolders; the only exception is a mod automation, or a harness automation or functionality, invoked by the main agent or, in a harness with a registered guarantor server, by an entitled agent such as MANAGER, CHIEF-OF-STAFF or ORCHESTRATOR, and never activated intentionally by a subagent. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:05:36+0100, updated:2026-12-07T04:14:29+0100}
-- **G67.3** — A subagent never writes in the design folder or its subfolders: subagents only implement, and never write designs or tasks; the only exception is a mod automation, or a harness automation or functionality, invoked by the main agent or, in a harness with a registered guarantor server, by an entitled agent such as MANAGER, CHIEF-OF-STAFF or ORCHESTRATOR, and never activated intentionally by a subagent. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:05:37+0100, updated:2026-12-07T04:14:30+0100}
+- **G67.4** — A subagent never writes in the design folder or its subfolders: subagents never write designs or tasks in the design folder; the only exception is a mod automation, or a harness automation or functionality, invoked by the main agent or, in a harness with a registered guarantor server, by an entitled agent such as MANAGER, CHIEF-OF-STAFF or ORCHESTRATOR, and never activated intentionally by a subagent. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:05:37+0100, updated:2026-12-07T04:42:48+0100}
 - **G68.1** — The plugin ships a mod that prevents subagents from writing into the design folder. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:05:37+0100, updated:2026-12-07T04:05:37+0100}
 - **G69.1** — Design work can be delegated to subagents: a subagent saves its proposal files or mockups in the design_dev folder and notifies the main agent of the path; the ban of rules 66 and 67 does not cover such drafts. {converted-to-trdd:true, created:2026-12-07T04:28:05+0100, updated:2026-12-07T04:28:48+0100, need-specs:false, specs-written:false, implemented:false}
 - **G70.2** — The main agent reads and evaluates the design drafts of subagents, and it alone decides whether they are correct and follow its instructions, apart from the entitled external agent of rule 73. {converted-to-trdd:true, created:2026-12-07T04:28:06+0100, updated:2026-12-07T04:37:59+0100, need-specs:false, specs-written:false, implemented:false}
 - **G71.2** — Only the main agent moves files from the design_dev folder into the design folder; the only exception is the one of rule 66. {converted-to-trdd:true, created:2026-12-07T04:28:06+0100, updated:2026-12-07T04:31:12+0100, need-specs:false, specs-written:false, implemented:false}
 - **G72.1** — The design folder is git-tracked and project scoped; the design_dev folder, like every folder with the _dev suffix, is gitignored and local scoped, and its files are never pushed to GitHub. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:37:58+0100, updated:2026-12-07T04:37:58+0100}
 - **G73.1** — An entitled external agent that received the path of a file in design_dev examines the file and decides whether to move it into the design folder by invoking a mod. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:37:58+0100, updated:2026-12-07T04:37:58+0100}
-- **G74.1** — Mods let a remote agent list and access the local folders of a project instance if and only if it has the right entitlements and the guarantor confirms its identity. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:37:59+0100, updated:2026-12-07T04:37:59+0100}
+- **G74.2** — Mods let a remote agent list and access the local folders of a project instance, except files that may hold secrets, if and only if it has the right entitlements and the guarantor confirms its identity. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:37:59+0100, updated:2026-12-07T04:42:52+0100}
+- **G75.1** — The mod that saves requirement drafts and the mod that saves handoffs may write in the design folder. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:42:53+0100, updated:2026-12-07T04:42:53+0100}
+- **G76.1** — A subagent never explicitly invokes a mod that writes in the design folder or moves files into it. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:42:55+0100, updated:2026-12-07T04:42:55+0100}
 
 ---
 

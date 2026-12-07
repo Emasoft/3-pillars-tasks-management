@@ -153,7 +153,9 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     instructions, and is "the only one that can move those files into the design folder", apart
     from the automation of the exception above, as when an entitled external agent that got the path
     of a file in `design_dev/` examines it and decides whether to have a mod move it. `design/` is
-    git-tracked; `design_dev/`, like every `*_dev/` folder, is gitignored and never pushed.
+    git-tracked; `design_dev/`, like every `*_dev/` folder, is gitignored and never pushed. The mods
+    that save requirement drafts and handoffs may write in `design/`; "a subagent must never be the
+    one invoking explicitly the mods" (USER, 2026-12-07).
 
 ## `review-after:` — the expiring, self-releasing park
 

@@ -4,7 +4,7 @@ title: Two global rules contradict the design_dev folder of golden rule 69
 column: backburner
 status: tasked
 created: 2026-12-07T04:31:13+0100
-updated: 2026-12-07T04:39:56+0100
+updated: 2026-12-07T04:43:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -25,11 +25,12 @@ Golden rule 69 lets a subagent save design drafts in design_dev. The global rule
 
 ## Acceptance
 
-- [ ] both global rules agree with golden rule 69, or the USER declined the edit
+- [x] both global rules agree with golden rule 69, or the USER declined the edit
 
 ## Notes
 
 - USER, 2026-12-07, verbatim: "design is tracked (project scoped) while design_dev is gitignored (local scoped), as with all *_dev folders." This confirms the folder; it does not order the edit of the global rules.
+- 2026-12-07: the USER said "yes to all"; both global rules are updated.
 ## Approval log
 
 - 2026-12-07T04:31:13+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
