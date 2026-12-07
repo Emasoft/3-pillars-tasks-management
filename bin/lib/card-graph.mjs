@@ -3988,7 +3988,7 @@ var LOCAL_SCOPE_FILE_IGNORE_PATTERN = `**/design/**/*${LOCAL_SCOPE_SUFFIX}.md`;
 // src/lib/trdd-doctor.ts
 init_edit();
 init_corpus_identity();
-var TERMINAL_DONE3 = [...TERMINAL_DONE];
+var TERMINAL_DONE2 = [...TERMINAL_DONE];
 var REQUIRED_DATE_FIELDS = ["created", "updated"];
 var dateMissingRule = (req) => `${req.toUpperCase()}-MISSING`;
 var graphRuleCode = (kind) => `GRAPH-${kind.replace(/([A-Z])/g, "-$1").toUpperCase()}`;
@@ -4059,7 +4059,7 @@ function readyQueueFrom(inputs, outside) {
   };
   const unblocks = /* @__PURE__ */ new Map();
   for (const c of cards) {
-    if (TERMINAL_DONE3.includes(c.column) || c.zone === "archived") continue;
+    if (TERMINAL_DONE2.includes(c.column) || c.zone === "archived") continue;
     for (const dep of c.orderEdges) unblocks.set(dep, (unblocks.get(dep) ?? 0) + 1);
   }
   return cards.filter((c) => c.zone !== "archived" && WORKING_COLUMNS.includes(c.column) && c.column !== "blocked").filter((c) => c.orderEdges.every(isDone)).map((c) => ({

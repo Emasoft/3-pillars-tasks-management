@@ -2024,6 +2024,8 @@ switch (cmd) {
     // unrelated commit (b07f5e2), so it is printed every time — plain, uncoloured, one
     // greppable line, with paths relative to the git toplevel (computed by the store).
     if (res.stagedRename) console.log(`staged rename: ${res.stagedRename.from} -> ${res.stagedRename.to}`)
+    // TRDD-8SX41SOY (golden rule 83): a blocked-by write moves the card to blocked in the same call; say so, never silently.
+    if (res.movedToBlocked) console.log(`moved to blocked: column ${res.movedToBlocked.from} -> blocked; blocked-by is set, so the card waits in blocked`)
     process.exit(0)
   }
   break

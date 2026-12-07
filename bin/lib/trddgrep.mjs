@@ -6582,7 +6582,7 @@ async function nptGateRefusal(designDir2, trdd, column) {
   return `${trdd.id} cannot move to '${column}' \u2014 its npt card(s) ${open4.join(", ")} are not complete yet (an NPT must finish BEFORE the card is put in development, owner golden rule 82). Finish them first, or remove them from this card's npt: field if they are not real prerequisites, then move`;
 }
 function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso }) {
-  return withTrddLock(designDir2, id, () => {
+  return withTrddLock(designDir2, id, async () => {
     const trdd = findTrdd(designDir2, id);
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "set");
@@ -6665,6 +6665,23 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
     } catch (err) {
       if (renamedTo) undoRenameTrddFile(designDir2, trdd.filePath, renamedTo, renameTracked, before);
       throw err;
+    }
+    if (field === "blocked-by" && trdd.column !== "blocked" && !TERMINAL_DONE.has(trdd.column ?? "") && blockedByRefs(findTrdd(designDir2, trdd.id)?.frontmatter?.["blocked-by"]).length > 0) {
+      let moved;
+      try {
+        moved = await advanceColumn(designDir2, trdd.id, "blocked", {
+          iso: opts.iso,
+          note: "blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY)"
+        });
+      } catch (err) {
+        atomicWriteSync(trdd.filePath, before);
+        throw err;
+      }
+      if (!moved.ok) {
+        atomicWriteSync(trdd.filePath, before);
+        return { ...moved, error: `refusing the set \u2014 blocked-by on a card in '${trdd.column}' means moving it to blocked, and that move was refused: ${moved.error}; nothing was changed` };
+      }
+      return { ...moved, movedToBlocked: { from: trdd.column ?? "" } };
     }
     return {
       ok: true,
@@ -7334,7 +7351,7 @@ __export(trdd_doctor_exports, {
   PROBE_GATE_SINCE: () => PROBE_GATE_SINCE,
   REFERENCE_CONSISTENCY_RULES: () => REFERENCE_CONSISTENCY_RULES,
   SEVERITIES: () => SEVERITIES,
-  TERMINAL_DONE: () => TERMINAL_DONE3,
+  TERMINAL_DONE: () => TERMINAL_DONE2,
   TIER_TO_REQUIREMENT: () => TIER_TO_REQUIREMENT,
   VALID_COLUMNS: () => VALID_COLUMNS,
   WORKING_COLUMNS: () => WORKING_COLUMNS,
@@ -7388,7 +7405,7 @@ function removeBodyStateClaimLine(text) {
   return lines.join("\n");
 }
 function dateFieldRepairable(field, column) {
-  return field === "updated" || !TERMINAL_DONE3.includes(column);
+  return field === "updated" || !TERMINAL_DONE2.includes(column);
 }
 function frontmatterEnd(text) {
   return text.indexOf("\n---", 3);
@@ -7717,7 +7734,7 @@ function lintCorpus(designDir2) {
         // as APPROVAL-TIER-DEPRECATED earlier on this card, and subtler: that flag was
         // unconditionally wrong, this one is wrong only on the frozen subset, so the
         // corpus-wide `fix` run looked clean while the promise was live.
-        autofixable: agrees && !TERMINAL_DONE3.includes(c.column)
+        autofixable: agrees && !TERMINAL_DONE2.includes(c.column)
       });
     }
     if (c.designDividers > 1) {
@@ -8134,7 +8151,7 @@ function lintCorpus(designDir2) {
     const floor = String(c.fm["min-approval-requirement"] ?? "none").trim().toLowerCase();
     const rankFloor = AUTHORITY_RANK[floor];
     const inProposals = c.zone === "proposals" || c.column === "proposal" || c.column === "refused";
-    if ((approved === true || approved === "rejected") && !fmHas("approval-token") && !fmHas("mandate-token") && rankFloor !== void 0 && rankFloor > AUTHORITY_RANK["none"] && !TERMINAL_DONE3.includes(c.column) && c.zone !== "archived") {
+    if ((approved === true || approved === "rejected") && !fmHas("approval-token") && !fmHas("mandate-token") && rankFloor !== void 0 && rankFloor > AUTHORITY_RANK["none"] && !TERMINAL_DONE2.includes(c.column) && c.zone !== "archived") {
       add({
         rule: "APPROVAL-NO-TOKEN",
         severity: "warn",
@@ -8247,7 +8264,7 @@ function readyQueueFrom(inputs, outside2) {
   };
   const unblocks = /* @__PURE__ */ new Map();
   for (const c of cards2) {
-    if (TERMINAL_DONE3.includes(c.column) || c.zone === "archived") continue;
+    if (TERMINAL_DONE2.includes(c.column) || c.zone === "archived") continue;
     for (const dep of c.orderEdges) unblocks.set(dep, (unblocks.get(dep) ?? 0) + 1);
   }
   return cards2.filter((c) => c.zone !== "archived" && WORKING_COLUMNS.includes(c.column) && c.column !== "blocked").filter((c) => c.orderEdges.every(isDone)).map((c) => ({
@@ -8497,7 +8514,7 @@ ${line}`);
             }
           }
         }
-        const frozen = TERMINAL_DONE3.includes(c.column);
+        const frozen = TERMINAL_DONE2.includes(c.column);
         if (!frozen && c.bodyStateClaim && bodyClaimAgreesWithColumn(c.bodyStateClaim, c.column)) {
           const stripped = removeBodyStateClaimLine(text);
           if (stripped !== null) {
@@ -8560,7 +8577,7 @@ updated: ${stamp}`);
   }
   return results;
 }
-var TERMINAL_DONE3, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, PROBE_GATE_SINCE, BLOCKER_HOLDS_IF_RE, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
+var TERMINAL_DONE2, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, PROBE_GATE_SINCE, BLOCKER_HOLDS_IF_RE, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
 var init_trdd_doctor = __esm({
   "src/lib/trdd-doctor.ts"() {
     init_trdd_body();
@@ -8572,7 +8589,7 @@ var init_trdd_doctor = __esm({
     init_prrd_init();
     init_edit();
     init_corpus_identity();
-    TERMINAL_DONE3 = [...TERMINAL_DONE];
+    TERMINAL_DONE2 = [...TERMINAL_DONE];
     SEVERITIES = ["warn", "error"];
     REQUIRED_DATE_FIELDS = ["created", "updated"];
     dateMissingRule = (req) => `${req.toUpperCase()}-MISSING`;
@@ -13839,6 +13856,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       console.log(C.g(`${C.b(res.id)}  ${field}: ${value}`));
       console.log(C.d(`  ${path24.relative(process2.cwd(), res.filePath)}${noBump ? "  (mechanical \u2014 updated: untouched)" : ""}`));
       if (res.stagedRename) console.log(`staged rename: ${res.stagedRename.from} -> ${res.stagedRename.to}`);
+      if (res.movedToBlocked) console.log(`moved to blocked: column ${res.movedToBlocked.from} -> blocked; blocked-by is set, so the card waits in blocked`);
       process2.exit(0);
     }
     break;

@@ -119,7 +119,7 @@ export interface SearchOpts {
 
 export type TrddResult =
   // `tracked` (TRDD-HTWXJ3HD): true only when the zone move went through `git mv`, so only then is a rename staged; a LOCAL *_localscope.md card is gitignored and moves by plain rename.
-  | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string }; tracked?: boolean; cleanupWarning?: string }
+  | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string }; movedToBlocked?: { from: string }; tracked?: boolean; cleanupWarning?: string }
   | { ok: false; error: string; status: number }
 
 
@@ -1626,7 +1626,7 @@ export function setTrddField(
   value: string,
   opts: { iso: string; bump?: boolean } = { iso: isoLocal().iso },
 ): Promise<TrddResult> {
-  return withTrddLock(designDir, id, () => {
+  return withTrddLock(designDir, id, async () => {
     const trdd = findTrdd(designDir, id)
     if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
     // Parse-error guard: see unparsedCardRefusal.
@@ -1809,6 +1809,47 @@ export function setTrddField(
       // started — not one that kept its old name and its new title.
       if (renamedTo) undoRenameTrddFile(designDir, trdd.filePath, renamedTo, renameTracked, before)
       throw err
+    }
+    // ── blocked-by ⇒ blocked, IN THE SAME CALL (TRDD-8SX41SOY, owner golden rule 83) ────────────────
+    //
+    // WHY. Golden rule 83: a card waiting on others sits in `blocked`. Before this, `set <id> blocked-by
+    // [TRDD-X]` on a `todo` card exited 0 and left `column: todo`; only lint (GRAPH-BLOCKED-NOT-BLOCKED)
+    // objected afterwards, so an agent could leave the board lying about a card it had just parked. The
+    // field write now carries the move: `advanceColumn` owns entering `blocked` (3P-KAN-06 check, and it
+    // records `pre-block-column`), so it is CALLED, not re-implemented here.
+    //
+    // WHY CALLING IT IS SAFE. Both verbs lock on the same id key and `withJsonLock` is reentrant
+    // (see `withTrddLock`), so the nested acquire completes instead of deadlocking on our own lock.
+    //
+    // THE SAME SET OF CARDS LINT FLAGS: not already `blocked`, not archived, not `TERMINAL_DONE`. A
+    // proposals/ card is in that set, and `advanceColumn` refuses to move it (it only re-proposes), so the
+    // set is refused too — a proposal cannot hold a blocker it has no column to show.
+    //
+    // NO HALF STATE. The field is already on disk when the move runs; if the move is refused OR throws,
+    // `before` (the card as this verb found it) is written back, so the card is byte-identical and the
+    // caller gets the move's own message. Clearing (`[]`) and a card already in `blocked` are untouched:
+    // clearing stays `move --clear-blocker`'s job (it owns the pre-block-column restore).
+    if (
+      field === 'blocked-by' &&
+      trdd.column !== 'blocked' &&
+      !TERMINAL_DONE.has(trdd.column ?? '') &&
+      blockedByRefs(findTrdd(designDir, trdd.id)?.frontmatter?.['blocked-by']).length > 0
+    ) {
+      let moved: TrddResult
+      try {
+        moved = await advanceColumn(designDir, trdd.id, 'blocked', {
+          iso: opts.iso,
+          note: 'blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY)',
+        })
+      } catch (err) {
+        atomicWriteSync(trdd.filePath, before)
+        throw err
+      }
+      if (!moved.ok) {
+        atomicWriteSync(trdd.filePath, before)
+        return { ...moved, error: `refusing the set — blocked-by on a card in '${trdd.column}' means moving it to blocked, and that move was refused: ${moved.error}; nothing was changed` }
+      }
+      return { ...moved, movedToBlocked: { from: trdd.column ?? '' } }
     }
     // TRDD-FVGJ5Q3D: the title rename goes through `git mv`, which STAGES the rename in the
     // caller's index. That staging is kept on purpose — the board rule prescribes `git mv`
