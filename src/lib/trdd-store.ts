@@ -29,7 +29,7 @@ import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trd
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
 import { isFenceRefusal } from './gray-matter-nocache'
 import { validateTrddFieldEdits } from './trdd-edit-guard'
-import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, isDefinitiveCard, isParkedByOtherForm, statusForZone } from './trdd-vocabulary'
+import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isDefinitiveCard, isParkedByOtherForm, statusForZone } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, introducedViolations } from './pillar/trdd-candidate'
 import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
@@ -1382,6 +1382,11 @@ export function advanceColumn(
   // children is routine and stays legal.
   const completionRefusal = await completionGateRefusal(designDir, trdd, column)
   if (completionRefusal) return { ok: false, status: 409, error: completionRefusal }
+  // THE NPT GATE (TRDD-JFD6K4RP, owner golden rule 82): refused before any byte is written, like the
+  // completion gate above. It covers dispatch, dev and every later column, so `move <id> dev` can no
+  // longer succeed with an open npt and leave only the post-hoc lint to object. See `nptGateRefusal`.
+  const nptRefusal = await nptGateRefusal(designDir, trdd, column)
+  if (nptRefusal) return { ok: false, status: 409, error: nptRefusal }
   // TRDD-1G8FBSKZ: entering `blocked` must be EARNED — 3P-KAN-06 makes `blocked-by`
   // non-empty <=> `column: blocked`, and the move-in side enforced nothing, so a
   // card could park with `blocked-by: []` and no restore point (measured: committed
@@ -1569,6 +1574,27 @@ async function completionGateRefusal(designDir: string, trdd: ParsedTrdd, column
     return `${trdd.id} has ${boxes.open} of ${boxes.total} acceptance box(es) still unchecked — moving it to '${column}' would be a false completion. Either the work is not done, or an obsolete box must be struck through with its reason (never silently ticked)`
   }
   return null
+}
+
+/**
+ * THE NPT GATE ON `move` (TRDD-JFD6K4RP) — a card cannot be put in development, nor go past it,
+ * while a card in its `npt:` is still open. Returns the refusal message, or null.
+ *
+ * WHY: owner golden rule 82 (2026-12-07) — a card lists the TRDDs that must complete before it
+ * can be put in development. Before this, `move <id> dev` (and testing, review) succeeded with an
+ * open npt, and only lint's ORDER-NPT-VIOLATED, which started at `testing`, objected after the fact.
+ * Gated targets are `NPT_GATED_COLUMNS` (dispatch, dev and every column after); planning columns
+ * (todo, plan, ...), `blocked`, `failed` and `superseded` stay legal. The predicate is
+ * `openNptRefs` from lib/trdd-graph.ts, the one lint calls, resolved through `findTrddAcrossRoots`
+ * like every other ref: a ref that resolves to no card is not counted, exactly as in lint. The graph
+ * module imports this one, so it is imported LAZILY, like in `completionGateRefusal`.
+ */
+async function nptGateRefusal(designDir: string, trdd: ParsedTrdd, column: string): Promise<string | null> {
+  if (!NPT_GATED_COLUMNS.includes(column)) return null
+  const { openNptRefs } = await import('./trdd-graph')
+  const open = openNptRefs(trdd.frontmatter?.['npt'], (k) => findTrddAcrossRoots(designDir, k))
+  if (open.length === 0) return null
+  return `${trdd.id} cannot move to '${column}' — its npt card(s) ${open.join(', ')} are not complete yet (an NPT must finish BEFORE the card is put in development, owner golden rule 82). Finish them first, or remove them from this card's npt: field if they are not real prerequisites, then move`
 }
 
 

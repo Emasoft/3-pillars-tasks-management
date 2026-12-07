@@ -48,6 +48,7 @@ import {
   comparePriority,
   V1_STATUS_TO_COLUMN,
   TERMINAL_DONE as GRAPH_TERMINAL_DONE,
+  openNptRefs,
   VIOLATION_KINDS,
   type ViolationKind,
 } from './trdd-graph'
@@ -72,6 +73,7 @@ import {
   isDefinitiveCard,
   bodyClaimVerdict,
   parseDecisionBlocker,
+  NPT_GATED_COLUMNS,
 } from './trdd-vocabulary'
 export { BRACKET_COLUMNS, VALID_COLUMNS, isPipelineStateValue, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, defaultColumnForMissing }
 
@@ -1586,16 +1588,15 @@ export function lintCorpus(designDir: string): DoctorReport {
     }
 
     // (3) NPT ordering: a Necessary Prerequisite Task must be finished BEFORE the parent
-    //     proceeds past `dev`. A parent in testing/review/complete with an open NPT has
-    //     built on a foundation that does not exist yet.
-    const PAST_DEV = ['testing', 'ai_review', 'human_review', 'complete', 'publish', 'published', 'deploy', 'live', 'live_auditing']
-    if (PAST_DEV.includes(c.column)) {
-      const openNpt = asList(c.fm['npt'])
-        .map((x) => normalizeTrddRef(x.replace(/^TRDD-/i, '')))
-        .filter((k) => {
-          const n = refCard(k) // cross-root (TRDD-SEDTR2J8): npt is a blocker field, a PROJECT npt counts
-          return n && !TERMINAL_DONE.includes(n.column)
-        })
+    //     is put in development. TRDD-JFD6K4RP (owner golden rule 82, 2026-12-07: a card lists the
+    //     TRDDs that must complete before it can be put in development): the gate used to start at
+    //     `testing`, so a card in dispatch or dev with an open NPT passed lint (and `move` let it in).
+    //     NPT_GATED_COLUMNS (dispatch, dev and every column after) is shared with the write gate in
+    //     advanceColumn, and the open-NPT predicate `openNptRefs` is the same one it calls, so lint
+    //     and `move` cannot disagree.
+    if (NPT_GATED_COLUMNS.includes(c.column)) {
+      // cross-root (TRDD-SEDTR2J8): npt is a blocker field, a PROJECT npt counts
+      const openNpt = openNptRefs(c.fm['npt'], refCard)
       if (openNpt.length > 0) {
         add({
           rule: 'ORDER-NPT-VIOLATED',
@@ -1603,7 +1604,7 @@ export function lintCorpus(designDir: string): DoctorReport {
           severity: 'error',
           id: c.id,
           filePath: c.filePath,
-          message: `is '${c.column}' (past dev) while its NPT(s) ${openNpt.join(', ')} are unfinished — an NPT must complete BEFORE the parent proceeds past \`dev\`. This card is being tested/reviewed against a prerequisite that does not exist yet`,
+          message: `is '${c.column}' (dispatch, dev or later) while its NPT(s) ${openNpt.join(', ')} are unfinished — an NPT must complete BEFORE the parent is put in development. This card is being built/tested/reviewed against a prerequisite that does not exist yet`,
           autofixable: false,
         })
       }

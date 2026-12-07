@@ -3788,6 +3788,7 @@ __export(trdd_vocabulary_exports, {
   COMPLETION_CLAIMING_COLUMNS: () => COMPLETION_CLAIMING_COLUMNS,
   DECISION_BLOCKER_PREFIX: () => DECISION_BLOCKER_PREFIX,
   DEFINITIVE_COLUMNS: () => DEFINITIVE_COLUMNS,
+  NPT_GATED_COLUMNS: () => NPT_GATED_COLUMNS,
   SHIPPED: () => SHIPPED,
   TERMINAL_DONE: () => TERMINAL_DONE,
   TIER_TO_REQUIREMENT: () => TIER_TO_REQUIREMENT,
@@ -3966,7 +3967,7 @@ function blockedWithoutBlockerViolation(column, blockedByRaw) {
   if (column !== "blocked" || splitFlowList(blockedByRaw).length > 0) return null;
   return '"blocked-by" would be empty while column is "blocked" \u2014 a blocked card must name its blocker. To unblock it, use `trddgrep move <id> <col> --clear-blocker`, which clears blocked-by and moves the card out of blocked in one transition';
 }
-var V1_STATUS_TO_COLUMN, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, DEFINITIVE_COLUMNS, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, TRDD_IDENTITY_FORMS, DECISION_BLOCKER_PREFIX;
+var V1_STATUS_TO_COLUMN, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, DEFINITIVE_COLUMNS, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, TRDD_IDENTITY_FORMS, DECISION_BLOCKER_PREFIX;
 var init_trdd_vocabulary = __esm({
   "src/lib/trdd-vocabulary.ts"() {
     init_task();
@@ -3997,6 +3998,19 @@ var init_trdd_vocabulary = __esm({
       "published",
       "live"
     ]);
+    NPT_GATED_COLUMNS = [
+      "dispatch",
+      "dev",
+      "testing",
+      "ai_review",
+      "human_review",
+      "complete",
+      "publish",
+      "published",
+      "deploy",
+      "live",
+      "live_auditing"
+    ];
     DEFINITIVE_COLUMNS = /* @__PURE__ */ new Set([
       "complete",
       "completed",
@@ -5593,6 +5607,7 @@ __export(trdd_graph_exports, {
   normalizePriority: () => normalizePriority,
   normalizeTrddRef: () => normalizeTrddRef,
   openFlockChildren: () => openFlockChildren,
+  openNptRefs: () => openNptRefs,
   optionalRef: () => optionalRef,
   refList: () => refList,
   resolveTrddColumn: () => resolveTrddColumn,
@@ -5693,6 +5708,12 @@ function openFlockChildren(parent, lookup) {
 }
 function missingFlockChildren(parent, lookup) {
   return [...parent.npt, ...parent.eht].filter((c) => !lookup(c) && !V1_DERIVED_SLUG_RE.test(c));
+}
+function openNptRefs(npt, lookup) {
+  return refList(npt).filter((k) => {
+    const n = lookup(k);
+    return Boolean(n) && !TERMINAL_DONE.has(n.column);
+  });
 }
 function flockChildLookup(designDir2, own) {
   const missNodes = /* @__PURE__ */ new Map();
@@ -6452,6 +6473,8 @@ function advanceColumn(designDir2, id, column, opts) {
     }
     const completionRefusal = await completionGateRefusal(designDir2, trdd, column);
     if (completionRefusal) return { ok: false, status: 409, error: completionRefusal };
+    const nptRefusal = await nptGateRefusal(designDir2, trdd, column);
+    if (nptRefusal) return { ok: false, status: 409, error: nptRefusal };
     let setPreBlockColumn = "";
     if (column === "blocked") {
       const enteringRefs = blockedByRefs(trdd.frontmatter?.["blocked-by"]);
@@ -6545,6 +6568,13 @@ async function completionGateRefusal(designDir2, trdd, column) {
     return `${trdd.id} has ${boxes.open} of ${boxes.total} acceptance box(es) still unchecked \u2014 moving it to '${column}' would be a false completion. Either the work is not done, or an obsolete box must be struck through with its reason (never silently ticked)`;
   }
   return null;
+}
+async function nptGateRefusal(designDir2, trdd, column) {
+  if (!NPT_GATED_COLUMNS.includes(column)) return null;
+  const { openNptRefs: openNptRefs2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
+  const open4 = openNptRefs2(trdd.frontmatter?.["npt"], (k) => findTrddAcrossRoots(designDir2, k));
+  if (open4.length === 0) return null;
+  return `${trdd.id} cannot move to '${column}' \u2014 its npt card(s) ${open4.join(", ")} are not complete yet (an NPT must finish BEFORE the card is put in development, owner golden rule 82). Finish them first, or remove them from this card's npt: field if they are not real prerequisites, then move`;
 }
 function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso }) {
   return withTrddLock(designDir2, id, () => {
@@ -8019,12 +8049,8 @@ function lintCorpus(designDir2) {
         }
       }
     }
-    const PAST_DEV = ["testing", "ai_review", "human_review", "complete", "publish", "published", "deploy", "live", "live_auditing"];
-    if (PAST_DEV.includes(c.column)) {
-      const openNpt = asList(c.fm["npt"]).map((x) => normalizeTrddRef(x.replace(/^TRDD-/i, ""))).filter((k) => {
-        const n = refCard(k);
-        return n && !TERMINAL_DONE3.includes(n.column);
-      });
+    if (NPT_GATED_COLUMNS.includes(c.column)) {
+      const openNpt = openNptRefs(c.fm["npt"], refCard);
       if (openNpt.length > 0) {
         add({
           rule: "ORDER-NPT-VIOLATED",
@@ -8032,7 +8058,7 @@ function lintCorpus(designDir2) {
           severity: "error",
           id: c.id,
           filePath: c.filePath,
-          message: `is '${c.column}' (past dev) while its NPT(s) ${openNpt.join(", ")} are unfinished \u2014 an NPT must complete BEFORE the parent proceeds past \`dev\`. This card is being tested/reviewed against a prerequisite that does not exist yet`,
+          message: `is '${c.column}' (dispatch, dev or later) while its NPT(s) ${openNpt.join(", ")} are unfinished \u2014 an NPT must complete BEFORE the parent is put in development. This card is being built/tested/reviewed against a prerequisite that does not exist yet`,
           autofixable: false
         });
       }

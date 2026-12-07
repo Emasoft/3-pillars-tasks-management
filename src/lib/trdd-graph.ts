@@ -458,6 +458,25 @@ export function missingFlockChildren(
   return [...parent.npt, ...parent.eht].filter((c) => !lookup(c) && !V1_DERIVED_SLUG_RE.test(c))
 }
 
+/**
+ * The `npt:` refs of a card that resolve to a card still OPEN (column not terminal-done).
+ *
+ * ONE predicate, two callers (TRDD-JFD6K4RP): lint's ORDER-NPT-VIOLATED in lib/trdd-doctor.ts and
+ * the move gate `nptGateRefusal` in lib/trdd-store.ts, so `move` refuses exactly what lint would
+ * report (owner golden rule 82, 2026-12-07). Like the lint, only a ref that RESOLVES counts: a ref to
+ * no card is the separate childMissing finding, not an open prerequisite. The caller supplies the
+ * lookup, so each keeps its own cross-root resolution (lint: refCard; store: findTrddAcrossRoots).
+ */
+export function openNptRefs(
+  npt: unknown,
+  lookup: (id: string) => { column: string } | null | undefined,
+): string[] {
+  return refList(npt).filter((k) => {
+    const n = lookup(k)
+    return Boolean(n) && !TERMINAL_DONE.has(n!.column)
+  })
+}
+
 
 /**
  * THE card-ref resolver for the graph — ONE function, two callers (TRDD-PFLTAJEM): lint's

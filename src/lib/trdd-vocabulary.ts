@@ -78,6 +78,30 @@ export const COMPLETION_CLAIMING_COLUMNS: ReadonlySet<string> = new Set([
   'live',
 ])
 
+/**
+ * The columns a card may NOT enter while one of its `npt:` cards is still open (TRDD-JFD6K4RP).
+ *
+ * WHY: owner golden rule 82 (2026-12-07) — a card lists the TRDDs that must complete before it
+ * can be put in development. `dispatch` and `dev` are therefore gated, and so is every column
+ * after `dev`. ONE list, two callers, so they cannot drift: the write gate in `advanceColumn`
+ * (lib/trdd-store.ts) refuses the move, and lint's ORDER-NPT-VIOLATED (lib/trdd-doctor.ts) reports
+ * a card already sitting in one of them. Before this, the list began at `testing`, so `move <id> dev`
+ * succeeded with an open npt. `completed` and `cancelled` stay out, as in the lint before this change.
+ */
+export const NPT_GATED_COLUMNS: readonly string[] = [
+  'dispatch',
+  'dev',
+  'testing',
+  'ai_review',
+  'human_review',
+  'complete',
+  'publish',
+  'published',
+  'deploy',
+  'live',
+  'live_auditing',
+]
+
 
 /**
  * Is this CHILD still OPEN, for the flock gate?
