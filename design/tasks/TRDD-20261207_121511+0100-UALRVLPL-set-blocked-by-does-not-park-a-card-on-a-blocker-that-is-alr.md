@@ -1,10 +1,10 @@
 ---
 trdd-id: UALRVLPL
 title: set blocked-by does not park a card on a blocker that is already done
-column: backburner
+column: dev
 status: tasked
 created: 2026-12-07T12:15:11+0100
-updated: 2026-12-07T12:15:22+0100
+updated: 2026-12-07T13:52:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,6 +25,18 @@ relevant-rules: [83]
 
 Found 2026-12-07 by the main agent after TRDD-8SX41SOY (555bb13), on a scratch copy: set G16IRDB1 blocked-by "[TRDD-4JWNJQEE]" (an archived complete card) moved the card to blocked, and lint then reported BLOCKER-RELEASED, BLOCKED-WITHOUT-PROBE and GRAPH-DANGLING-BLOCKER errors. Fix: move to blocked only when at least one ref is open; refuse a blocker list that is all done or unresolvable, with the lint reason, and leave the card byte-identical. Tests on a scratch corpus.
 
+## Design decisions
+
+- 2026-12-07 main agent, after advisor review: judge only the LOCAL card refs of blocked-by (localRefList); decision: and gh:/cross-project refs always hold and still park the card.
+- Refuse if ANY local ref resolves to no card or to a TERMINAL_DONE column, not only when all do: the graph rules unknownBlocker and danglingBlocker fire per ref, so a mixed list [open, done] would still fail lint. Acceptance test: after a successful set, lint has no blocker finding on that card.
+- The done-set is TERMINAL_DONE (includes superseded), the set the graph's danglingBlocker uses. The leave-blocked gate and BLOCKER-RELEASED use SHIPPED (excludes superseded); that disagreement is its own card, not fixed here.
+- Placement: the entering-blocked gate of advanceColumn in src/lib/trdd-store.ts, so move <id> blocked and set blocked-by (which calls advanceColumn and restores the card bytes on refusal) refuse the same lists. The predicate lives in src/lib/trdd-graph.ts beside openNptRefs and resolves through findTrddAcrossRoots.
+- Out of scope: set blocked-by on a card already in blocked whose column does not change only if advanceColumn is not reached; re-parking through move is covered.
 ## Approval log
 
 - 2026-12-07T12:15:11+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-07T13:51:32+0100 — column → todo. taking it now: no owner decision needed (golden rule 83 defect found after 8SX41SOY).
+- 2026-12-07T13:52:04+0100 — column → verify_assumptions. assumptions read in code (trdd-store.ts advanceColumn enter-blocked gate, trdd-graph.ts danglingBlocker), plan recorded under Design decisions, self-dispatched to a sonnet-worker.
+- 2026-12-07T13:52:05+0100 — column → plan. assumptions read in code (trdd-store.ts advanceColumn enter-blocked gate, trdd-graph.ts danglingBlocker), plan recorded under Design decisions, self-dispatched to a sonnet-worker.
+- 2026-12-07T13:52:05+0100 — column → dispatch. assumptions read in code (trdd-store.ts advanceColumn enter-blocked gate, trdd-graph.ts danglingBlocker), plan recorded under Design decisions, self-dispatched to a sonnet-worker.
+- 2026-12-07T13:52:06+0100 — column → dev. assumptions read in code (trdd-store.ts advanceColumn enter-blocked gate, trdd-graph.ts danglingBlocker), plan recorded under Design decisions, self-dispatched to a sonnet-worker.
