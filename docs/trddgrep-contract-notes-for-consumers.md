@@ -43,13 +43,13 @@ State of 2026-12-07. Written by the main agent of the 3-pillars-tasks-management
 
 ## Side effects of a read-only call (0.2.4 release bundle)
 
-- The first call on a corpus creates `design/.gitignore` with the line `*_index_3ps.db*`, once. (W) The narrower question of when that line is written is tracked by card TRDD-BSEHIYW7.
+- Read another project only with `--no-index`: the board, `show`, `next`, `validate` and a search then write nothing into that project (M: scratch corpus, 0.2.4 release and working branch, 2026-12-07). Without it, the first call on a corpus creates `design/.gitignore` with the line `*_index_3ps.db*`, once. (W) The narrower question of when that line is written is tracked by card TRDD-BSEHIYW7.
 - The corpus is written into a user-level registry, `~/.claude/3-pillars/corpora.json`. (W, under a scratch home folder.) The source of this repository appends a corpus only when it is new, is a corpus root, and lies outside the temporary folders; both bundles carry a function of that name (F: names only, bodies not read). The only redirect found is the `HOME` variable. Whether a way to disable it exists is **U**.
 
 ## Who writes in `design/`
 
 - Order of the owner, 2026-12-07 (golden rules 66 and 67 of this project, step 17 of `rules/trdd-design-tasks.md`): only the main agent of a project writes in its `design/` folder and subfolders, whatever its model. Subagents implement and report; they never write cards, specs or the PRRD.
-- The only exception is a mod automation, or a harness automation or functionality, invoked by the main agent, or, in a harness with a registered guarantor server, by an entitled agent such as MANAGER, CHIEF-OF-STAFF or ORCHESTRATOR; never one that a subagent activates intentionally.
+- The only exception is a mod automation, or a harness automation or functionality, invoked by the main agent, or, in a harness with a registered guarantor server, by an entitled agent such as MANAGER, CHIEF-OF-STAFF or ORCHESTRATOR; never one that a subagent activates intentionally. The owner also allows the mods that save requirement drafts and handoffs (golden rule 75).
 - Design work can still be delegated: a subagent saves drafts or mockups in `design_dev/` and reports the path. The main agent evaluates them, and only it, or the automation above, moves them into `design/` (golden rules 69 to 71). `design_dev/`, like every `*_dev/` folder, is gitignored and never pushed. Golden rules 73 and 74 foresee mods that let an entitled remote agent reach it once a guarantor confirms its identity; none exists, so the reading limits below hold.
 - The mod that enforces this is not released.
 

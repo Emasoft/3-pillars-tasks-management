@@ -4,7 +4,7 @@ title: A read-only call writes design gitignore and registers the corpus
 column: backburner
 status: tasked
 created: 2026-12-06T11:49:13+0100
-updated: 2026-12-07T04:17:37+0100
+updated: 2026-12-07T04:46:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,3 +35,4 @@ Measured 2026-12-06 on a scratch copy of this corpus by a worker run with the pl
 ## Notes
 
 - 2026-12-07, main agent: correction. The source, src/lib/pillar/registry.ts, adds a corpus to the registry only when it is new, is a corpus root and lies outside the temporary folders. The when of the gitignore write is owned by TRDD-BSEHIYW7.
+- 2026-12-07, main agent: --no-index is a read that writes nothing into the project tree. On a scratch corpus, with the 0.2.4 release and the working branch, the board, show, next, validate and a search left no file with --no-index; the board and show without it left design/.gitignore, and the working branch also the index file. The registry write is separate and stays.
