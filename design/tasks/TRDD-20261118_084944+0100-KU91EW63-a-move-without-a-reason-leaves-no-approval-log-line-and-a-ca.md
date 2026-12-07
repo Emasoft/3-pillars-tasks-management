@@ -4,7 +4,7 @@ title: A move without a reason leaves no Approval log line and a card can skip c
 column: backburner
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-11-18T09:39:42+0100
+updated: 2026-12-07T04:19:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -23,6 +23,7 @@ approval-datetime: 2026-11-18T08:49:44+0100
 
 On 2026-11-18 `trddgrep move` took TRDD-4CMN5E0B from `design` straight to `dev` in one call, past the design reviews, `todo`, `verify_assumptions`, `plan` and `dispatch`, and wrote no line in the Approval log because no reason was given. The same day TRDD-4JWNJQEE went `dev`, `testing`, `ai_review`, `human_review` in three calls with no log line. The lines were written by hand afterwards. The tool that ran was the one on PATH, which is another implementation than this plugin's bundle; this plugin's own `move` was not tried.
 A case by the main session itself, 2026-11-18: TRDD-2EE3BIQY was moved from `design` to `human_review` in one move with a reason, and the tool accepted it (exit 0), although the columns between the two were not walked.
+- 2026-12-07, main agent, on a scratch card: the move of this plugin, 0.2.4 release and working branch alike, accepted todo to complete, backburner to todo, backburner to dev, design to dev and dev to todo in one call each, exit 0, and wrote one Approval log line every time, with or without a reason. So here the missing log line is a defect of the ai-maestro launcher only; the skipped columns are a defect of both. Issue 50 of this repository.
 
 ## Task
 
