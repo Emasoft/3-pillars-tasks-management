@@ -1,10 +1,10 @@
 ---
 trdd-id: UALRVLPL
 title: set blocked-by does not park a card on a blocker that is already done
-column: dev
+column: testing
 status: tasked
 created: 2026-12-07T12:15:11+0100
-updated: 2026-12-07T13:58:15+0100
+updated: 2026-12-07T14:00:44+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -19,6 +19,7 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T12:15:11+0100
 npt: []
 relevant-rules: [83]
+implementation-commits: [5804665]
 ---
 
 # set blocked-by does not park a card on a blocker that is already done
@@ -45,3 +46,4 @@ Found 2026-12-07 by the main agent after TRDD-8SX41SOY (555bb13), on a scratch c
 - 2026-12-07T13:52:05+0100 — column → plan. assumptions read in code (trdd-store.ts advanceColumn enter-blocked gate, trdd-graph.ts danglingBlocker), plan recorded under Design decisions, self-dispatched to a sonnet-worker.
 - 2026-12-07T13:52:05+0100 — column → dispatch. assumptions read in code (trdd-store.ts advanceColumn enter-blocked gate, trdd-graph.ts danglingBlocker), plan recorded under Design decisions, self-dispatched to a sonnet-worker.
 - 2026-12-07T13:52:06+0100 — column → dev. assumptions read in code (trdd-store.ts advanceColumn enter-blocked gate, trdd-graph.ts danglingBlocker), plan recorded under Design decisions, self-dispatched to a sonnet-worker.
+- 2026-12-07T14:00:44+0100 — column → testing. 5804665: 3 test files pass, typecheck and bundle check clean.
