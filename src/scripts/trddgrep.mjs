@@ -919,6 +919,14 @@ async function loadGraph() {
       const t = parseTrddFile(c.filePath, /** @type {import('../lib/pillar/kinds.ts').TrddZone} */ (c.zone))
       if (t?.parseError) c.parseError = t.parseError
     }
+    // TRDD-G16IRDB1: `next` drops an `approval` card whose min-approval-requirement is `user`, and the index does not
+    // carry that field (a column would need a migration for one verb). Approval cards are few, so each is read from its
+    // file here, exactly as the unparseable ones above; the walk path gets the same value from cardFieldsFrom.
+    for (const c of cards) {
+      if (c.column !== 'approval' || c.zone === 'archived') continue
+      const t = parseTrddFile(c.filePath, /** @type {import('../lib/pillar/kinds.ts').TrddZone} */ (c.zone))
+      c.minApproval = String(t?.frontmatter?.['min-approval-requirement'] ?? '').trim() || null
+    }
     for (const c of cards) byId.set(c.id, c)
     return
   }

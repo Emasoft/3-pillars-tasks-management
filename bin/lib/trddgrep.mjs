@@ -7370,6 +7370,7 @@ __export(trdd_doctor_exports, {
   BRACKET_COLUMNS: () => BRACKET_COLUMNS,
   CHECKLIST_GATE_SINCE: () => CHECKLIST_GATE_SINCE,
   LINT_RULE_CODES: () => LINT_RULE_CODES,
+  NOT_AGENT_READY_COLUMNS: () => NOT_AGENT_READY_COLUMNS,
   PROBE_GATE_SINCE: () => PROBE_GATE_SINCE,
   REFERENCE_CONSISTENCY_RULES: () => REFERENCE_CONSISTENCY_RULES,
   SEVERITIES: () => SEVERITIES,
@@ -8289,7 +8290,10 @@ function readyQueueFrom(inputs, outside2) {
     if (TERMINAL_DONE2.includes(c.column) || c.zone === "archived") continue;
     for (const dep of c.orderEdges) unblocks.set(dep, (unblocks.get(dep) ?? 0) + 1);
   }
-  return cards2.filter((c) => c.zone !== "archived" && WORKING_COLUMNS.includes(c.column) && c.column !== "blocked").filter((c) => c.orderEdges.every(isDone)).map((c) => ({
+  return cards2.filter(
+    (c) => c.zone !== "archived" && WORKING_COLUMNS.includes(c.column) && c.column !== "blocked" && !NOT_AGENT_READY_COLUMNS.includes(c.column) && // An approval card whose approver is the USER is the owner's to decide; other approval cards stay (main agent approves inside its mandate).
+    !(c.column === "approval" && c.minApproval === "user")
+  ).filter((c) => c.orderEdges.every(isDone)).map((c) => ({
     id: c.id,
     column: c.column,
     title: c.title,
@@ -8599,7 +8603,7 @@ updated: ${stamp}`);
   }
   return results;
 }
-var TERMINAL_DONE2, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, PROBE_GATE_SINCE, BLOCKER_HOLDS_IF_RE, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
+var TERMINAL_DONE2, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, PROBE_GATE_SINCE, BLOCKER_HOLDS_IF_RE, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, NOT_AGENT_READY_COLUMNS, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
 var init_trdd_doctor = __esm({
   "src/lib/trdd-doctor.ts"() {
     init_trdd_body();
@@ -8683,6 +8687,7 @@ var init_trdd_doctor = __esm({
     STATE_READS_DONE = {
       test: (text) => STATE_DONE_UPPER.test(text) || STATE_DONE_ANYCASE.test(text)
     };
+    NOT_AGENT_READY_COLUMNS = ["backburner", "design_human_review", "human_review"];
     CARD_REFERENCE_FIELDS = ["blocked-by", "npt", "eht", "parent-trdd", "supersedes", "superseded-by"];
     REFERENCE_CONSISTENCY_RULES = /* @__PURE__ */ new Set([
       // derived/parent back-link (npt:/eht: <-> derived:/derived-kind:/parent-trdd:)
@@ -9006,7 +9011,11 @@ function cardFieldsFrom(fm) {
     blockerRefs: BLOCKER_FIELDS.flatMap((f) => localRefList(f, fm[f])),
     // Scored only by the default SEARCH, which is walk-only by design — so this is
     // the one card field the index does not carry (see `lib/pillar/index-open.ts`).
-    labels: String(fm.labels ?? "")
+    labels: String(fm.labels ?? ""),
+    // The 4th scalar, read by `next` for an `approval` card only (TRDD-G16IRDB1). The index does not carry it
+    // (adding a column needs a migration for one column's one test), so trddgrep reads it from the file for the
+    // few approval cards on the index path. null = absent or blank.
+    minApproval: String(fm["min-approval-requirement"] ?? "").trim() || null
   };
 }
 function* walkCards(designDir2, vanished2) {
@@ -9069,7 +9078,9 @@ function readyQueueInput(cards2) {
     orderEdges: c.blockerRefs,
     // An archived card keeps whatever column it had (TRDD-MQE5D28T D2); without its
     // zone the ranker would list an archived `dev` card as ready work.
-    zone: c.zone
+    zone: c.zone,
+    // Only an `approval` card reads it (TRDD-G16IRDB1): a user-approver card is the owner's, not agent work.
+    minApproval: c.minApproval ?? null
   }));
 }
 var init_card_graph = __esm({
@@ -13044,6 +13055,15 @@ async function loadGraph() {
         c.zone
       );
       if (t?.parseError) c.parseError = t.parseError;
+    }
+    for (const c of cards) {
+      if (c.column !== "approval" || c.zone === "archived") continue;
+      const t = parseTrddFile2(
+        c.filePath,
+        /** @type {import('../lib/pillar/kinds.ts').TrddZone} */
+        c.zone
+      );
+      c.minApproval = String(t?.frontmatter?.["min-approval-requirement"] ?? "").trim() || null;
     }
     for (const c of cards) byId.set(c.id, c);
     return;

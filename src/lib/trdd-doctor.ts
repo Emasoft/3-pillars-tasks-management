@@ -1951,7 +1951,23 @@ export interface ReadyInput {
    *  alone cannot say "open": an archived `dev` card is history, never ready work. Optional
    *  only so a feeder that does not pass it yet keeps today's behaviour. */
   zone?: string
+  /** `min-approval-requirement` of the card, trimmed (null when absent). Read ONLY for an `approval` card:
+   *  `user` there means the owner is the approver, so the card is not agent work (TRDD-G16IRDB1). */
+  minApproval?: string | null
 }
+
+/**
+ * Columns `next` never lists, though WORKING_COLUMNS holds them (TRDD-G16IRDB1).
+ *
+ * WHY: WORKING_COLUMNS means OPEN (it also drives zones and doctor checks), so `next` listed parked
+ * and human-owned cards as agent work. `backburner` is not yet approved; `design_human_review` and
+ * `human_review` are the USER's columns in a standalone project (rules/universal-kanban.md). `design` and
+ * `approval` STAY: the main agent expands a design card in place and approves inside its mandate
+ * (rules/references/universal-kanban-3p300-columns.md); only an `approval` card whose
+ * `min-approval-requirement` is `user` is dropped, by the separate test in `readyQueueFrom`.
+ * An agent allowed to review in the owner's place reads these cards with the board view.
+ */
+export const NOT_AGENT_READY_COLUMNS: readonly string[] = ['backburner', 'design_human_review', 'human_review']
 
 /**
  * The READY QUEUE, over cards someone else read — every card whose prerequisites are
@@ -2001,7 +2017,15 @@ export function readyQueueFrom(
   // never DELIVERED, so its dependents stay blocked (A9) — GRAPH-BLOCKED-BY-DEFINITIVE tells
   // them to re-plan.
   return cards
-    .filter((c) => c.zone !== 'archived' && WORKING_COLUMNS.includes(c.column) && c.column !== 'blocked')
+    .filter(
+      (c) =>
+        c.zone !== 'archived' &&
+        WORKING_COLUMNS.includes(c.column) &&
+        c.column !== 'blocked' &&
+        !NOT_AGENT_READY_COLUMNS.includes(c.column) &&
+        // An approval card whose approver is the USER is the owner's to decide; other approval cards stay (main agent approves inside its mandate).
+        !(c.column === 'approval' && c.minApproval === 'user'),
+    )
     .filter((c) => c.orderEdges.every(isDone))
     .map((c) => ({
       id: c.id,

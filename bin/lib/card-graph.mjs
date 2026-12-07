@@ -4050,6 +4050,7 @@ var LINT_RULE_CODES = /* @__PURE__ */ new Set([
   ...REQUIRED_DATE_FIELDS.map(dateMissingRule),
   ...VIOLATION_KINDS.map(graphRuleCode)
 ]);
+var NOT_AGENT_READY_COLUMNS = ["backburner", "design_human_review", "human_review"];
 function readyQueueFrom(inputs, outside) {
   const byId = new Map(inputs.map((c) => [c.id, c]));
   const cards = [...byId.values()];
@@ -4062,7 +4063,10 @@ function readyQueueFrom(inputs, outside) {
     if (TERMINAL_DONE2.includes(c.column) || c.zone === "archived") continue;
     for (const dep of c.orderEdges) unblocks.set(dep, (unblocks.get(dep) ?? 0) + 1);
   }
-  return cards.filter((c) => c.zone !== "archived" && WORKING_COLUMNS.includes(c.column) && c.column !== "blocked").filter((c) => c.orderEdges.every(isDone)).map((c) => ({
+  return cards.filter(
+    (c) => c.zone !== "archived" && WORKING_COLUMNS.includes(c.column) && c.column !== "blocked" && !NOT_AGENT_READY_COLUMNS.includes(c.column) && // An approval card whose approver is the USER is the owner's to decide; other approval cards stay (main agent approves inside its mandate).
+    !(c.column === "approval" && c.minApproval === "user")
+  ).filter((c) => c.orderEdges.every(isDone)).map((c) => ({
     id: c.id,
     column: c.column,
     title: c.title,
@@ -4093,7 +4097,11 @@ function cardFieldsFrom(fm) {
     blockerRefs: BLOCKER_FIELDS.flatMap((f) => localRefList(f, fm[f])),
     // Scored only by the default SEARCH, which is walk-only by design — so this is
     // the one card field the index does not carry (see `lib/pillar/index-open.ts`).
-    labels: String(fm.labels ?? "")
+    labels: String(fm.labels ?? ""),
+    // The 4th scalar, read by `next` for an `approval` card only (TRDD-G16IRDB1). The index does not carry it
+    // (adding a column needs a migration for one column's one test), so trddgrep reads it from the file for the
+    // few approval cards on the index path. null = absent or blank.
+    minApproval: String(fm["min-approval-requirement"] ?? "").trim() || null
   };
 }
 function* walkCards(designDir, vanished) {
@@ -4156,7 +4164,9 @@ function readyQueueInput(cards) {
     orderEdges: c.blockerRefs,
     // An archived card keeps whatever column it had (TRDD-MQE5D28T D2); without its
     // zone the ranker would list an archived `dev` card as ready work.
-    zone: c.zone
+    zone: c.zone,
+    // Only an `approval` card reads it (TRDD-G16IRDB1): a user-approver card is the owner's, not agent work.
+    minApproval: c.minApproval ?? null
   }));
 }
 export {
