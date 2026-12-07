@@ -109,8 +109,12 @@ test('the every-issue rule is step 16 of the TRDD rule with the USER sentence, t
   const trdd = read('trdd-design-tasks.md')
   assert.match(trdd, /^16\. \*\*Every issue met while working becomes a TRDD, in the turn it is met\.\*\*/m, 'rules/trdd-design-tasks.md: step 16 heading missing')
   assert.ok(trdd.includes(SENTENCE), 'rules/trdd-design-tasks.md: the USER sentence is missing')
-  // USER, 2026-12-07: janitor and repo-maintenance issues may go to a janitor ticket instead of a TRDD; held here so an edit cannot drop it.
-  assert.ok(trdd.replace(/\s+/g, ' ').includes('unless they are related to the janitor or to the repo maintainance, in which case just opening a janitor tiket would be enough'), 'rules/trdd-design-tasks.md: step 16 lacks the janitor-ticket exception')
+  // USER, 2026-12-07: janitor and repo-maintenance issues may go to a janitor ticket instead of a TRDD; held here so an edit cannot
+  // drop it. Checked INSIDE step 16 (from its heading to step 17's), so the sentence cannot move to another step unnoticed.
+  const step16At = trdd.search(/^16\. /m)
+  const step17At = trdd.search(/^17\. /m)
+  assert.ok(step16At >= 0 && step17At > step16At, 'rules/trdd-design-tasks.md: steps 16 and 17 missing or out of order')
+  assert.ok(trdd.slice(step16At, step17At).replace(/\s+/g, ' ').includes('unless they are related to the janitor or to the repo maintainance, in which case just opening a janitor tiket would be enough'), 'rules/trdd-design-tasks.md: step 16 lacks the janitor-ticket exception')
   const notApplyAt = trdd.indexOf('## Does NOT apply to')
   assert.ok(notApplyAt >= 0, 'rules/trdd-design-tasks.md: the section "Does NOT apply to" is missing')
   assert.ok(trdd.slice(notApplyAt).includes('An ISSUE is never one'), 'rules/trdd-design-tasks.md: "Does NOT apply to" does not exclude issues ("An ISSUE is never one")')
@@ -121,8 +125,10 @@ test('the every-issue rule is step 16 of the TRDD rule with the USER sentence, t
   const discipline = kanban.slice(from, to)
   assert.ok(discipline.includes('**Every issue is a TRDD.**'), 'rules/universal-kanban.md: the "Every issue is a TRDD" bullet is missing under TRDD discipline')
   assert.ok(discipline.includes('`trdd-design-tasks.md` step 16'), 'rules/universal-kanban.md: the bullet does not point at step 16 of trdd-design-tasks.md')
+  assert.ok(discipline.replace(/\s+/g, ' ').includes('may go to a janitor ticket instead'), 'rules/universal-kanban.md: the bullet does not state the janitor-ticket exception of step 16')
   const reference = read('references/trdd-design-tasks-full.md')
   assert.ok(reference.split('\n').includes('## Every issue met while working becomes a TRDD'), 'rules/references/trdd-design-tasks-full.md: the section heading is missing')
+  assert.ok(reference.includes('**Janitor and repo maintenance.**'), 'rules/references/trdd-design-tasks-full.md: the janitor-ticket exception paragraph is missing')
   // The reference wraps the quote across two lines, so compare with whitespace collapsed.
   assert.ok(reference.replace(/\s+/g, ' ').includes(SENTENCE), 'rules/references/trdd-design-tasks-full.md: the USER sentence is missing')
 })

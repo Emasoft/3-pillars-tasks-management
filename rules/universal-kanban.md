@@ -103,7 +103,9 @@ Render it for the USER as a compact table (column → TRDDs with
   `trdd-design-tasks.md`; this rule adds no second state machine.
 - **Every issue is a TRDD.** An issue met while working is minted as a TRDD in the turn it
   is met (`trdd-design-tasks.md` step 16). An issue that is not on the board cannot be
-  pulled, so it is not being solved.
+  pulled, so it is not being solved. The one exception is in step 16: where the
+  ai-maestro-janitor plugin is installed, an issue about the janitor or about repo
+  maintenance may go to a janitor ticket instead.
 
 ## Why this exists
 

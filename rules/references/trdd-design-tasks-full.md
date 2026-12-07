@@ -548,6 +548,13 @@ per TRDD keeps the fix out of the card in work.
 output, the versions). Reporting it to its owner is an outward-facing act and stays with the
 USER.
 
+**Janitor and repo maintenance.** USER, 2026-12-07 (verbatim): "all the issues that a main
+agent found must be converted into TRDD (unless they are related to the janitor or to the repo
+maintainance, in which case just opening a janitor tiket would be enough)." Where the
+ai-maestro-janitor plugin is installed, the janitor ticket the main agent opens stands for the
+card of such an issue (step 16). A change to the project itself, a decision about it, or a bug
+in its code is never such an issue: it gets a TRDD.
+
 **Recurrence.** Search the board first. When an OPEN card covers the same issue, and reading
 that card confirms it (a similar title is not proof), append the new evidence there. A
 terminal card is frozen: mint a new card that cites it.
