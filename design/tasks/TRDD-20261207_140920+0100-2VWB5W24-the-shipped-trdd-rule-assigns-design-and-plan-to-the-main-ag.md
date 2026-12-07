@@ -4,7 +4,7 @@ title: the shipped TRDD rule assigns design and plan to the main agent or an exp
 column: backburner
 status: tasked
 created: 2026-12-07T14:09:20+0100
-updated: 2026-12-07T14:32:36+0100
+updated: 2026-12-07T20:15:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -26,6 +26,7 @@ Derived from TRDD-I6XT3XZG (owner order 2026-12-07, verbatim there). rules/trdd-
 ## Notes
 
 - 2026-12-07: the shipped rule text must also carry G88.1, the Haiku research step before design and before plan, as an explicit instruction to the main agent.
+- 2026-12-07: G85.2 became G85.3 (owner order quoted on TRDD-I6XT3XZG): the shipped rule text must carry the clause "If no expert agent specialized in the task is available, the main agent writes the design and the implementation plan itself."
 ## Approval log
 
 - 2026-12-07T14:09:20+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

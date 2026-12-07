@@ -4,7 +4,7 @@ title: trddgrep prrdgrep and specgrep answer SQL-like queries over card fields
 column: backburner
 status: tasked
 created: 2026-12-07T14:53:18+0100
-updated: 2026-12-07T20:08:21+0100
+updated: 2026-12-07T20:15:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -21,7 +21,7 @@ approval-datetime: 2026-12-07T14:53:18+0100
 
 # trddgrep prrdgrep and specgrep answer SQL-like queries over card fields
 
-Owner, 2026-12-07 (verbatim): "see? you forgot that i said to use an sql like query system for trrdgrep and the other tools. I must be able to query all TRDD from the last 48 hours that have their plan-preliminary-research done. how i'm supposed to do that in one liner if you did not implement sql like queries?" The earlier order it refers to is not recorded in this project (no card, spec or memory found by the main agent on 2026-12-07: searches for sql, query language, SELECT, query system). Example the query must answer in one line: every TRDD updated in the last 48 hours whose plan-preliminary-research-step is done. The pillar index is already SQLite (node:sqlite), a possible base; a read-only connection and a closed field list would keep a query from writing or reading outside the corpus. Design by an expert per G85.2 after Haiku research per G88.1.
+Owner, 2026-12-07 (verbatim): "see? you forgot that i said to use an sql like query system for trrdgrep and the other tools. I must be able to query all TRDD from the last 48 hours that have their plan-preliminary-research done. how i'm supposed to do that in one liner if you did not implement sql like queries?" The earlier order it refers to is not recorded in this project (no card, spec or memory found by the main agent on 2026-12-07: searches for sql, query language, SELECT, query system). Example the query must answer in one line: every TRDD updated in the last 48 hours whose plan-preliminary-research-step is done. The pillar index is already SQLite (node:sqlite), a possible base; a read-only connection and a closed field list would keep a query from writing or reading outside the corpus. Design per G85.3 (an expert, or the main agent when no specialized expert exists) after Haiku research per G88.1.
 
 ## Owner orders
 
