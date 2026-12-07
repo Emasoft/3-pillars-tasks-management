@@ -151,7 +151,9 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     files or mockups into the design_dev folder, and notify the main agent of the path." The main
     agent reads and evaluates those files, decides whether they are correct and follow its
     instructions, and is "the only one that can move those files into the design folder", apart
-    from the automation of the exception above. Keep `design_dev/` gitignored.
+    from the automation of the exception above: an entitled external agent that received the path
+    of a file in `design_dev/` examines it and decides whether to have a mod move it. `design/` is
+    git-tracked; `design_dev/`, like every `*_dev/` folder, is gitignored and never pushed.
 
 ## `review-after:` — the expiring, self-releasing park
 

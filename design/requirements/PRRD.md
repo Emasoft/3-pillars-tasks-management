@@ -1,11 +1,11 @@
 ---
-prrd-version: 1.19
-updated: 2026-12-07T04:31:12+0100
+prrd-version: 1.23
+updated: 2026-12-07T04:37:59+0100
 project: "3-pillars-tasks-management"
 project-id: 3-pillars-tasks-management
 canonical-source: "design/requirements/PRRD.md"
 mirrors: []
-highest-rule-number: 71
+highest-rule-number: 74
 ---
 
 # Project Requirements & Rules
@@ -81,8 +81,11 @@ with `prrdgrep add silver "<text>"`; golden rules are the USER's (`prrdgrep add 
 - **G67.3** — A subagent never writes in the design folder or its subfolders: subagents only implement, and never write designs or tasks; the only exception is a mod automation, or a harness automation or functionality, invoked by the main agent or, in a harness with a registered guarantor server, by an entitled agent such as MANAGER, CHIEF-OF-STAFF or ORCHESTRATOR, and never activated intentionally by a subagent. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:05:37+0100, updated:2026-12-07T04:14:30+0100}
 - **G68.1** — The plugin ships a mod that prevents subagents from writing into the design folder. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:05:37+0100, updated:2026-12-07T04:05:37+0100}
 - **G69.1** — Design work can be delegated to subagents: a subagent saves its proposal files or mockups in the design_dev folder and notifies the main agent of the path; the ban of rules 66 and 67 does not cover such drafts. {converted-to-trdd:true, created:2026-12-07T04:28:05+0100, updated:2026-12-07T04:28:48+0100, need-specs:false, specs-written:false, implemented:false}
-- **G70.1** — The main agent reads and evaluates the design drafts of subagents, and it alone decides whether they are correct and follow its instructions. {converted-to-trdd:true, created:2026-12-07T04:28:06+0100, updated:2026-12-07T04:29:00+0100, need-specs:false, specs-written:false, implemented:false}
+- **G70.2** — The main agent reads and evaluates the design drafts of subagents, and it alone decides whether they are correct and follow its instructions, apart from the entitled external agent of rule 73. {converted-to-trdd:true, created:2026-12-07T04:28:06+0100, updated:2026-12-07T04:37:59+0100, need-specs:false, specs-written:false, implemented:false}
 - **G71.2** — Only the main agent moves files from the design_dev folder into the design folder; the only exception is the one of rule 66. {converted-to-trdd:true, created:2026-12-07T04:28:06+0100, updated:2026-12-07T04:31:12+0100, need-specs:false, specs-written:false, implemented:false}
+- **G72.1** — The design folder is git-tracked and project scoped; the design_dev folder, like every folder with the _dev suffix, is gitignored and local scoped, and its files are never pushed to GitHub. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:37:58+0100, updated:2026-12-07T04:37:58+0100}
+- **G73.1** — An entitled external agent that received the path of a file in design_dev examines the file and decides whether to move it into the design folder by invoking a mod. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:37:58+0100, updated:2026-12-07T04:37:58+0100}
+- **G74.1** — Mods let a remote agent list and access the local folders of a project instance if and only if it has the right entitlements and the guarantor confirms its identity. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:37:59+0100, updated:2026-12-07T04:37:59+0100}
 
 ---
 
