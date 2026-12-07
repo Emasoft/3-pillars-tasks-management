@@ -4,7 +4,7 @@ title: trddgrep prrdgrep and specgrep answer SQL-like queries over card fields
 column: backburner
 status: tasked
 created: 2026-12-07T14:53:18+0100
-updated: 2026-12-07T15:24:27+0100
+updated: 2026-12-07T20:08:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -29,6 +29,7 @@ Owner, 2026-12-07 (verbatim): "see? you forgot that i said to use an sql like qu
 - Research report (Haiku, not yet read by the main agent): reports_dev/cheap-worker/20261207_150922+0100-research-sql-index.md. Expert design draft for the checklist gate: design_dev/I6XT3XZG/20261207_150114+0100-enforcement-design.md, under review by mods-forge-agent (reviewer type chosen by the main agent pending OD4).
 - 2026-12-07 (verbatim): "use a syntax that is as much as possible similar to SQL standard."
 2026-12-07, verbatim: "also consider that our index db is an sqlite db. while only the body keywords are stored in the index, the full frontmatter metadata should be stored as tables and it is directly queryable with SQL. so using SQL syntax makes sense (at least for the metadata)."
+- 2026-12-07 (verbatim): "remember that the current grep-like syntax must remain."
 ## Index facts
 
 2026-12-07, main agent, read in src/lib/pillar/index-db.ts:128-220 and a regex search of src (records_fts, insFts): the index (SCHEMA_VERSION 5) stores per card only id, column (records.col), title, priority and line, plus edges for blocked-by, npt, eht, superseded-by and parent-trdd. The table records_fts (id, title, body, path) exists but no code inserts into it, so body keywords are not stored today and search walks the files. created, updated, task-type, min-approval-requirement, the checklist fields and every other frontmatter field are not in the index. So the owner order needs a schema migration (v6) that stores every frontmatter field, and the query verb can then run SQL on SQLite directly, with no translator.
