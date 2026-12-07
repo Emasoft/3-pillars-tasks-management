@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: dev
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-07T04:49:22+0100
+updated: 2026-12-07T08:25:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,7 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T04:02:26+0100
-relevant-rules: [53, 54, 58, 59, 66, 67, 68, 69, 70, 71, 72, 75, 76, 77, 78]
+relevant-rules: [53, 54, 58, 59, 66, 67, 68, 69, 70, 71, 72, 75, 76, 77, 78, 79, 80]
 ---
 
 # Only the main agent writes in the design folder
@@ -47,7 +47,7 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - [ ] a subagent cannot switch the guard off
 - [ ] a subagent cannot reach design by activating a mod or harness automation; every such path of the mods of this plugin is listed and tested
 - [ ] a subagent write in design_dev passes, and a subagent move or copy from design_dev into design is refused; tests hold both
-- [ ] a janitor maintenance agent and an agent spawned by a mod pass; an ordinary subagent cannot pass as one, and a subagent cannot start one to get in; tests hold each case
+- [ ] a janitor background agent spawned by a mod or a cron fire, and an agent spawned by a mod, pass; a janitor agent invoked from a skill or a command is refused like any subagent; an ordinary subagent cannot pass as one, and a subagent cannot start one to get in; tests hold each case
 
 ## Design
 
@@ -68,3 +68,4 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - USER, 2026-12-07, verbatim: "yes to all, but remember that a subagent must never be the one invoking explicitly the mods." Yes to: no secret files for remote agents (rule 74), rules 70 and 72 to 74 confirmed, rule 67 reworded, the drafts and handoffs mods keep writing in design (rule 75), the two global rules updated. Rule 76 holds the limit on subagents.
 - USER, 2026-12-07, verbatim: "for the remaining things, i approve them. but ask the fable advisor audit anyway for potential issues that may have eluded us." A Fable audit of golden rules 66 to 76 and their texts was started the same day.
 - USER, 2026-12-07, verbatim, golden rules 77 and 78: "note that janitor background agents doing maintainance on the design files are to be considered an exception too, being no different than automated mods (mods too can spawn background agents, and those are to be considered part of the mods automated activity too, and consequently allowed to write in the design folder)."
+- USER, 2026-12-07, verbatim, golden rules 77.2, 79 and 80: "those janitor agents are not janitor background agents. those are invoed from skills or commands, and must not be allowed to write to the design folder. the main ageny must do the changes by itself. no exceptions! the background agents of the janitor instead can write in the design folder since those are spawned by mods or chron for executing chores and maintainance, so they can just be spawned to fix an error in a TRDD file formatting reported by a linter, for example. Every issue found by linters of the 3-pillars must either be solved directly by tthe main agent or a janitor ticket must be opened by the main agent and a lazily a background agent will be spawned by the janitor mod to solve the ticket. just now i asked the janitor plugin claude to ensure all tickets are handled by background agents without any intervention or awareness of the main agent, that cannot be disturbed by background chores that are only handled by the janitor mod. the mod of the janitor must also use jev to determine if a ticket is asking a maintainance chore or a fix for a janitor or repo configuration issue (that is allowed as ticket) or if the requested ticket was asking to make changes and decisions influencing the project itself, or to fix a bug of the project code (that should be opened as TRDD instead by the main agent), and refuse to open tickets for the latter type." This replaces the reading of rule 77.1: the agent types of the janitor plugin are not exempt by their type. The jev classification of tickets belongs to the janitor plugin.

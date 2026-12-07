@@ -1,11 +1,11 @@
 ---
-prrd-version: 1.33
-updated: 2026-12-07T04:49:20+0100
+prrd-version: 1.44
+updated: 2026-12-07T08:25:42+0100
 project: "3-pillars-tasks-management"
 project-id: 3-pillars-tasks-management
 canonical-source: "design/requirements/PRRD.md"
 mirrors: []
-highest-rule-number: 78
+highest-rule-number: 80
 ---
 
 # Project Requirements & Rules
@@ -88,8 +88,10 @@ with `prrdgrep add silver "<text>"`; golden rules are the USER's (`prrdgrep add 
 - **G74.2** — Mods let a remote agent list and access the local folders of a project instance, except files that may hold secrets, if and only if it has the right entitlements and the guarantor confirms its identity. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:37:59+0100, updated:2026-12-07T04:42:52+0100}
 - **G75.1** — The mod that saves requirement drafts and the mod that saves handoffs may write in the design folder. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:42:53+0100, updated:2026-12-07T04:42:53+0100}
 - **G76.2** — A subagent never explicitly invokes a mod that writes in the design folder or moves files into it, or a mod of rule 74. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:42:55+0100, updated:2026-12-07T04:49:19+0100}
-- **G77.1** — Janitor background agents doing maintenance on the design files may write in the design folder, as automated mods may. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:49:13+0100, updated:2026-12-07T04:49:13+0100}
+- **G77.2** — Only a janitor background agent that a mod or a cron fire spawns to run a chore or maintenance may write in the design folder; a janitor agent invoked from a skill or a command is a subagent and may not, and the main agent makes those changes itself. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:49:13+0100, updated:2026-12-07T08:25:23+0100}
 - **G78.1** — A background agent that a mod spawns is part of the automated activity of that mod and may write in the design folder. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:49:14+0100, updated:2026-12-07T04:49:14+0100}
+- **G79.1** — Every issue a 3-pillars linter finds is either fixed by the main agent itself or turned into a janitor ticket that the main agent opens and a janitor background agent works. {created:2026-12-07T08:25:24+0100, updated:2026-12-07T08:25:41+0100, converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false}
+- **G80.1** — A janitor ticket asks only for a maintenance chore or a fix of janitor or repository configuration; a change or decision about the project, or a bug in the project code, is a TRDD that the main agent opens instead. {created:2026-12-07T08:25:24+0100, updated:2026-12-07T08:25:42+0100, converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false}
 
 ---
 

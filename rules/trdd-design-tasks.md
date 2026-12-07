@@ -146,8 +146,8 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     harness automation or functionality, "invoked by the main agent (or in the case of the agent
     being acting inside an harnesses with a registered guarantoor server, invoked by an entitled
     agent like MANAGER or CHIEF-OF-STAFF or ORCHESTRATOR), never activated intentionally by
-    subagents." A subagent that the main agent starts is not automation,
-    except the janitor agents named below.
+    subagents." A subagent that the main agent starts is not automation, and neither is a janitor
+    agent invoked from a skill or a command: the main agent makes those changes itself.
     Design work can still be delegated (USER, 2026-12-07): "A subagent can still save the proposal
     files or mockups into the design_dev folder, and notify the main agent of the path." The main
     agent reads and evaluates those files, decides whether they are correct and follow its
@@ -157,8 +157,11 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     git-tracked; `design_dev/`, like every `*_dev/` folder, is gitignored and never pushed. The mods
     that save requirement drafts and handoffs may write in `design/`; "a subagent must never be the
     one invoking explicitly the mods" (USER, 2026-12-07). Background agents that a mod spawns, and
-    janitor background agents doing maintenance on the design files, count as automation and may
-    write in `design/` (USER, 2026-12-07).
+    janitor background agents that a mod or a cron fire spawns to run a chore or maintenance, count
+    as automation and may write in `design/` (USER, 2026-12-07). Every issue a 3-pillars linter
+    finds is fixed by the main agent itself or becomes a janitor ticket that the main agent opens; a
+    ticket asks only for a chore or a fix of janitor or repository configuration, and a change or
+    decision about the project, or a bug in its code, is a TRDD instead (USER, 2026-12-07).
 
 ## `review-after:` — the expiring, self-releasing park
 
