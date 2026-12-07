@@ -146,7 +146,8 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     harness automation or functionality, "invoked by the main agent (or in the case of the agent
     being acting inside an harnesses with a registered guarantoor server, invoked by an entitled
     agent like MANAGER or CHIEF-OF-STAFF or ORCHESTRATOR), never activated intentionally by
-    subagents." A subagent that the main agent starts is not automation.
+    subagents." A subagent that the main agent starts is not automation,
+    except the janitor agents named below.
     Design work can still be delegated (USER, 2026-12-07): "A subagent can still save the proposal
     files or mockups into the design_dev folder, and notify the main agent of the path." The main
     agent reads and evaluates those files, decides whether they are correct and follow its
@@ -155,7 +156,9 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     of a file in `design_dev/` examines it and decides whether to have a mod move it. `design/` is
     git-tracked; `design_dev/`, like every `*_dev/` folder, is gitignored and never pushed. The mods
     that save requirement drafts and handoffs may write in `design/`; "a subagent must never be the
-    one invoking explicitly the mods" (USER, 2026-12-07).
+    one invoking explicitly the mods" (USER, 2026-12-07). Background agents that a mod spawns, and
+    janitor background agents doing maintenance on the design files, count as automation and may
+    write in `design/` (USER, 2026-12-07).
 
 ## `review-after:` — the expiring, self-releasing park
 

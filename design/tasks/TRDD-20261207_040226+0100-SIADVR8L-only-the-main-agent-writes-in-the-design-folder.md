@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: dev
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-07T04:43:46+0100
+updated: 2026-12-07T04:49:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,7 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T04:02:26+0100
-relevant-rules: [53, 54, 58, 59, 66, 67, 68, 69, 70, 71, 72, 75, 76]
+relevant-rules: [53, 54, 58, 59, 66, 67, 68, 69, 70, 71, 72, 75, 76, 77, 78]
 ---
 
 # Only the main agent writes in the design folder
@@ -47,6 +47,7 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - [ ] a subagent cannot switch the guard off
 - [ ] a subagent cannot reach design by activating a mod or harness automation; every such path of the mods of this plugin is listed and tested
 - [ ] a subagent write in design_dev passes, and a subagent move or copy from design_dev into design is refused; tests hold both
+- [ ] a janitor maintenance agent and an agent spawned by a mod pass; an ordinary subagent cannot pass as one, and a subagent cannot start one to get in; tests hold each case
 
 ## Design
 
@@ -66,3 +67,4 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - USER, 2026-12-07, verbatim, golden rules 72 to 74: "design is tracked (project scoped) while design_dev is gitignored (local scoped), as with all *_dev folders. The artifacts inside those folders remain local, never pushed to github. When I say that an external agent can invoke a mod to move a file from the design_dev to the design, is because the remote agent received the message with the path to the local file in design_dev, examined it, and decide if move it into the design folder. The local folders of a project instance are still visible or accessible by entitled agents via mods that allow listing the dirst if and only if the remote agent has the right entitlements and the guarantoor confirm their identities." The remote mods are a separate TRDD.
 - USER, 2026-12-07, verbatim: "yes to all, but remember that a subagent must never be the one invoking explicitly the mods." Yes to: no secret files for remote agents (rule 74), rules 70 and 72 to 74 confirmed, rule 67 reworded, the drafts and handoffs mods keep writing in design (rule 75), the two global rules updated. Rule 76 holds the limit on subagents.
 - USER, 2026-12-07, verbatim: "for the remaining things, i approve them. but ask the fable advisor audit anyway for potential issues that may have eluded us." A Fable audit of golden rules 66 to 76 and their texts was started the same day.
+- USER, 2026-12-07, verbatim, golden rules 77 and 78: "note that janitor background agents doing maintainance on the design files are to be considered an exception too, being no different than automated mods (mods too can spawn background agents, and those are to be considered part of the mods automated activity too, and consequently allowed to write in the design folder)."
