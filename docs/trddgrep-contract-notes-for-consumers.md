@@ -31,7 +31,7 @@ State of 2026-12-07. Written by the main agent of the 3-pillars-tasks-management
 - A pattern search stops at 25 rows whatever `--limit` says and prints `… and N more (narrow the pattern)` on stderr. Do not use a search as a listing. (W, O)
 - One card: `--porcelain show <id>` prints one row and exits 0. An unknown id exits 1 and prints three lines on stdout that carry colour escapes even when stdout is a file (F: 2 ESC bytes in the saved 53-byte output). Test the exit code, not the text. The fix that limits colour to a terminal is dated after this release.
 - `index-verify` exits 2 when the sqlite module is missing from the plugin data folder. (O)
-- Writes by the release copy in corpus-walk mode (O): after `new`, `append` without `--create` and `set`, the bare board listed every card file. Later `edit`, `set title`, `new` and `append` calls were reported without exit codes; afterwards `validate` showed one known row (issue 48 of this repository). `set title` renames the card file and stages the rename, as the help text says. `append --create` and `move` were not run on the release copy.
+- Writes by the release copy in corpus-walk mode (O): after `new`, `append` without `--create` and `set`, the bare board listed every card file. Later `edit`, `set title`, `new` and `append` calls were reported without exit codes; afterwards `validate` showed one known row (issue 48 of this repository). `set title` renames the card file and stages the rename, as the help text says. `append --create` was not run on the release copy.
 
 ## The launcher copy as a reader and a writer
 
@@ -39,7 +39,7 @@ State of 2026-12-07. Written by the main agent of the 3-pillars-tasks-management
 - It printed colour escapes into a pipe on a no-match search (M; that the bare `trddgrep` used there was the launcher is inferred from PATH resolution in another shell) and into a file on a no-match `show` (F: 2 ESC bytes in the saved output).
 - It keeps its index under `.cache/3-pillars/pillar-index/` in the home folder, and in the run it wrote no registry file and no `design/.gitignore`. (W)
 - A content edit does not bump `updated:`; the same edit with the 0.2.4 release and with the working-branch copy does (M: one line of one card in a scratch corpus, 2026-12-07; O: the same on the launcher, one case). Prefer the plugin copy for `edit`, or set `updated:` by hand after it.
-- `move` accepted `todo` to `complete` and `backburner` to `todo` in one call each, exit 0 (L). That the bare `trddgrep` used there was the launcher is inferred from PATH resolution. Reported as issue 50 of this repository. The `move` of this plugin is **U**.
+- `move` accepted `todo` to `complete` and `backburner` to `todo` in one call each, exit 0 (L). That the bare `trddgrep` used there was the launcher is inferred from PATH resolution. Reported as issue 50 of this repository. The `move` of this plugin, 0.2.4 release and working branch, skips columns too, but logs every move on the card (M: five hops on a scratch card, 2026-12-07; TRDD-KU91EW63).
 
 ## Side effects of a read-only call (0.2.4 release bundle)
 
@@ -52,13 +52,26 @@ State of 2026-12-07. Written by the main agent of the 3-pillars-tasks-management
 - The only exception is a mod automation, or a harness automation or functionality, invoked by the main agent, or, in a harness with a registered guarantor server, by an entitled agent such as MANAGER, CHIEF-OF-STAFF or ORCHESTRATOR; never one that a subagent activates intentionally.
 - The mod that enforces this is not released.
 
+## Identity and authority
+
+- The guarantor contract is a draft, `design/specs/3p-guarantor-contract-v1.md`. Nothing may be built on it before the owner approves it, and seven questions are open for the owner (its section 11). So no guarantor server counts as registered today, and the exception for entitled agents cannot apply yet. (F)
+- Until then, read the order strictly: a session that manages several projects asks the main agent of each project to write that project's cards, and writes only its own. (Reading of the main agent of this project.)
+- `--author`, `--assignee`, `--approver` and `--authority` are text that the caller types. The help names one check: `main-agent@X` must match the project. They prove no identity. Outside a harness use `main-agent@<own project id>` and leave `--authority` at its default, `none`. (F)
+
+## Many projects
+
+- One call addresses one corpus, chosen by `--design-dir`. No released verb lists cards across projects; loop over the folders with `--porcelain --limit 0`. The registry file only records the corpora seen. (F)
+- `kanbangrep` is not built: the crate is a scaffold. Its cross-project semantics are in `design/specs/kanbangrep/cross-corpus.md`, a draft. (F)
+
 ## Column order
+
+- The `plan` column needs a plan file, and no rule says where. Undecided; meanwhile put it in `design/specs/proposals/` and name it on the card.
 
 - Until issue 50 is settled an orchestrator must walk the columns itself. The order of all 22 columns is in `rules/universal-kanban.md`; the meanings of the five 3.0.0 additions are in `rules/references/universal-kanban-3p300-columns.md`. The transition table in `rules/references/trdd-design-tasks-full.md` predates the 3.0.0 columns and must not be used as the legal set.
 
-## Interim position on which copy writes cards
+## Which copy writes cards
 
-No ruling yet: the tests are not done. Whichever copy writes, the facts above ask this of the writer:
+Interim ruling of the main agent of this project, 2026-12-07: write with the plugin copy, by absolute path: `~/.claude/plugins/cache/emasoft-plugins/3-pillars-tasks-management/0.2.4/bin/trddgrep`. The path pins the release. It bumps `updated:` and logs every move; the launcher did neither in the cases seen. Enabling the plugin is not needed to run that file. Whichever copy writes:
 
 - after a write that changes what the card asserts, read `updated:` back and set it when it did not change; a format-only repair must not bump it (rule `trdd-design-tasks.md`, step 7);
 - move a card through the columns in the order of `rules/universal-kanban.md`, with the exceptions both rule files name: `design_human_review` is skipped when `min-approval-requirement: none`, the branch after `complete` follows `release-via:`, and `blocked`, `failed` and `superseded` are reached from a working column;
@@ -66,7 +79,7 @@ No ruling yet: the tests are not done. Whichever copy writes, the facts above as
 
 ## Requests received from the consumer session, not yet decided
 
-- A compare-and-set form of `set` and of `move`: change the field only if its current value is the expected one, else exit non-zero and write nothing. `edit --expect ... --replace ...` on the frontmatter line may already cover part of this; that is **U**.
+- A compare-and-set form of `set` and of `move`: change the field only if its current value is the expected one, else exit non-zero and write nothing. For every field but `column`, `edit <id> --at-line N --expect '<whole line>' --replace '<whole line>'` already does it: a wrong `--expect` exits 2 and writes nothing (M, 0.2.4 release). Never `edit` the `column:` line: that is half a move. For `move`, undecided; a project with one writer, its main agent, has no such race between sessions.
 - One machine-readable table of legal column transitions (from, to, who may).
 
 ## Still untested
@@ -76,7 +89,7 @@ No ruling yet: the tests are not done. Whichever copy writes, the facts above as
 3. Identity and the `--author`, `--authority` and `--approver` flags outside the ai-maestro harness.
 4. What both plugins need in order to stay consistent.
 5. Behaviour of the release copy when its index is available.
-6. `move` and `append --create` on the release copy.
+6. `append --create` on the release copy.
 
 ## Reading limits for this repository
 
