@@ -25,6 +25,7 @@ import {
   isSigned,
   keepLabel,
   keyOf,
+  mainAgentOnlyText,
   modLabel,
   modSection,
   modsOf,
@@ -273,6 +274,9 @@ export function registerSwitches(on: On): void {
     const request = toolRequestOf(e as unknown as Record<string, unknown>, new Set(registry.keys()))
     if ('deny' in request) return { deny: request.deny }
     if ('set' in request) {
+      // The engine's own mark of who calls, never anything the caller wrote: a subagent may not switch off the guard that
+      // refuses it, nor switch on what writes in a design folder (TRDD-SIADVR8L).
+      if (e.agentId !== undefined && defOf(request.set).mainAgentOnly === true) return { deny: mainAgentOnlyText(defOf(request.set)) }
       const outcome = await setSwitch($, request.set, request.on, 'agent')
       if ('refuse' in outcome) return { deny: outcome.refuse }
       return { result: setText(defOf(request.set), request.on) }

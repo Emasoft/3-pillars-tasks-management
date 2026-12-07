@@ -9,6 +9,7 @@
 import type { Register } from 'claude-code'
 
 import { logEvent, maskedLog, startDebugLog } from './debug-log/register'
+import { registerDesignGuard } from './design-guard/register'
 import { registerHandoffs } from './handoffs/register'
 import { observeSentMessage, registerRequirementsDrafts, sentMessageFailed, startRequirementsDrafts } from './requirements-drafts/register'
 import { registerSwitches, startSwitches } from './switches/register'
@@ -61,6 +62,9 @@ export const register: Register = (on, options) => {
   registerPermissionMode(on, options)
   // plugin-setup (TRDD-P0F9IGRW 5d): its four functions and its debug log, as switches; its start is in session.start.
   registerPluginSetup()
+  // design-guard (TRDD-SIADVR8L): refuses a subagent's write in a design folder (tool.call), and notes which agents may
+  // write there as they start (agent.spawn) and which subagent runs are under way (turn.start, turn.complete).
+  registerDesignGuard(on)
 
   // The observer of a sent message, in this module's one prompt.submit hook: the engine refuses a module with two plain
   // hooks on one event, so a mod added later that observes it joins this hook, in a try of its own. The hook passes the

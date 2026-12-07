@@ -45,10 +45,11 @@ const PICKER = 'requirements-drafts.picker'
 // The functions /requirements-drafts on|off sets together. The debug log (TRDD-RWD5PW76) is not one of them: it is off
 // by default and records the mod's errors, so turning the mod on must not turn it on; it switches in /pillars-switches.
 const FUNCTIONS = [ROW_BUTTON, SAVE_COMMAND, PICKER] as const
+// mainAgentOnly: a draft is a write in design/, so a subagent may not switch a save on (TRDD-SIADVR8L).
 const SWITCHES: readonly SwitchDef[] = [
-  { id: ROW_BUTTON, mod: MOD, label: 'Save button under each sent message', defaultOn: true, legacyKey: 'enabled' },
-  { id: SAVE_COMMAND, mod: MOD, label: '/requirements-drafts-save', defaultOn: true, legacyKey: 'enabled' },
-  { id: PICKER, mod: MOD, label: '/requirements-drafts-pick', defaultOn: true, legacyKey: 'enabled' },
+  { id: ROW_BUTTON, mod: MOD, label: 'Save button under each sent message', defaultOn: true, legacyKey: 'enabled', mainAgentOnly: true },
+  { id: SAVE_COMMAND, mod: MOD, label: '/requirements-drafts-save', defaultOn: true, legacyKey: 'enabled', mainAgentOnly: true },
+  { id: PICKER, mod: MOD, label: '/requirements-drafts-pick', defaultOn: true, legacyKey: 'enabled', mainAgentOnly: true },
   debugLogSwitch(MOD),
 ]
 const offText = (command: string): string => `/${command} is off. Turn it on in /pillars-switches, or with /requirements-drafts on.`
