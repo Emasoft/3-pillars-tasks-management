@@ -1,11 +1,11 @@
 ---
-prrd-version: 1.45
-updated: 2026-12-07T08:44:27+0100
+prrd-version: 1.65
+updated: 2026-12-07T09:21:35+0100
 project: "3-pillars-tasks-management"
 project-id: 3-pillars-tasks-management
 canonical-source: "design/requirements/PRRD.md"
 mirrors: []
-highest-rule-number: 80
+highest-rule-number: 84
 ---
 
 # Project Requirements & Rules
@@ -92,6 +92,10 @@ with `prrdgrep add silver "<text>"`; golden rules are the USER's (`prrdgrep add 
 - **G78.1** — A background agent that a mod spawns is part of the automated activity of that mod and may write in the design folder. {converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false, created:2026-12-07T04:49:14+0100, updated:2026-12-07T04:49:14+0100}
 - **G79.1** — Every issue a 3-pillars linter finds is either fixed by the main agent itself or turned into a janitor ticket that the main agent opens and a janitor background agent works. {created:2026-12-07T08:25:24+0100, updated:2026-12-07T08:25:41+0100, converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false}
 - **G80.1** — A janitor ticket asks only for a maintenance chore or a fix of janitor or repository configuration; a change or decision about the project, or a bug in the project code, is a TRDD that the main agent opens instead. {created:2026-12-07T08:25:24+0100, updated:2026-12-07T08:25:42+0100, converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false}
+- **G81.1** — Every task is broken down into smaller subtasks, each with its own focused single-task TRDD where possible, instead of one big monolithic TRDD. {created:2026-12-07T09:20:49+0100, updated:2026-12-07T09:21:06+0100, converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false}
+- **G82.1** — Every TRDD lists the TRDDs that must be completed before it can be put in development. {created:2026-12-07T09:20:51+0100, updated:2026-12-07T09:21:15+0100, converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false}
+- **G83.1** — A TRDD waiting for other TRDDs to complete sits in the blocked column, and the TRDDs blocking it are given priority. {created:2026-12-07T09:20:53+0100, updated:2026-12-07T09:21:25+0100, converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false}
+- **G84.1** — trddgrep and the kanban board report every TRDD's prerequisites and blocked state updated and fresh on every read, through the indexer. {created:2026-12-07T09:20:56+0100, updated:2026-12-07T09:21:35+0100, converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false}
 
 ---
 
