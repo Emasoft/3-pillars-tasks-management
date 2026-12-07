@@ -4,7 +4,7 @@ title: design and plan columns go only to the main agent or an expert agent and 
 column: backburner
 status: tasked
 created: 2026-12-07T14:09:02+0100
-updated: 2026-12-07T14:32:35+0100
+updated: 2026-12-07T14:35:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,7 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T14:09:02+0100
-eht: [09HP1T95, 2VWB5W24, T4YFBOCN, HHU5M5AF]
+eht: [09HP1T95, 2VWB5W24, T4YFBOCN, HHU5M5AF, Y8BCGQ9K]
 ---
 
 # design and plan columns go only to the main agent or an expert agent and each is reviewed by another expert
@@ -32,6 +32,7 @@ Owner order 2026-12-07 (verbatim): "i noticed an important point: the planning p
 
 - 2026-12-07 (verbatim): "made golden rules out of my previous instructions. and plan mods to enforce those. also: both design and plan columns are phases that require a preliminary research and measure by subagents. You must explicitly instruct the main agent that when working on the TRDD in design and plan columns they must spawn haiku subagents to investigate, measure and research, before doing the design and before doing the planning."
 - Done by the main agent: golden rules G85.1 (who works design and plan), G86.1 (expert review before leaving design or plan), G87.1 (experts draft in design_dev, main agent copies), G88.1 (Haiku research before design and plan). Plan review is a condition for leaving plan, no new column (main agent's choice; the owner did not pick).
+- 2026-12-07 (verbatim): "you must use an expert for the design and for the planning. so you must spawn the mods-expert-developer agent to do the design and to do the implementation plan."
 ## Approval log
 
 - 2026-12-07T14:09:02+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
