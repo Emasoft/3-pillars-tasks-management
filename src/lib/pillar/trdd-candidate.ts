@@ -19,6 +19,7 @@
 import { VALID_COLUMNS, AUTHORITY_RANK, isPipelineStateValue, expectedZone, TRDD_STATUSES, statusForZone, bodyClaimVerdict, decisionBlockerViolation, blockedWithoutBlockerViolation } from '../trdd-vocabulary'
 import { parseBodyStateClaimLine } from '../trdd-body'
 import { TRDD_ZONES, type TrddZone } from './kinds'
+import { toolCommand } from './self-name'
 
 /**
  * The ONE refusal every write verb gives an archived card (TRDD-MQE5D28T D8, owner ruling
@@ -32,6 +33,16 @@ export function archivedWriteRefusal(zone: string | null | undefined, what: stri
   return zone === 'archived'
     ? `refusing ${what}: the card is in design/archived/ — archived cards are immutable, definitive history (TRDD-MQE5D28T D8); nothing may change one, not even \`updated:\` or the Approval log`
     : null
+}
+
+
+/**
+ * The ONE refusal for a write that would change a card's frontmatter `column:` outside `move`, shared by `set` and `edit`.
+ * WHY (golden rule 82, TRDD-QY8C91GH): `set` refused `column` but `edit --at-line N --expect "column: x" --replace "column: dev"`
+ * wrote it, skipping every move gate (npt gate, completion gate, zone `git mv`). One message, so the two verbs cannot drift.
+ */
+export function columnSetRefusal(): string {
+  return `refusing to set \`column:\` directly — a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand('trddgrep')} move <id> <column>\``
 }
 
 

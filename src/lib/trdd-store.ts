@@ -30,7 +30,7 @@ import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './
 import { isFenceRefusal } from './gray-matter-nocache'
 import { validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isDefinitiveCard, isParkedByOtherForm, statusForZone } from './trdd-vocabulary'
-import { archivedWriteRefusal, candidateFrontmatter, introducedViolations } from './pillar/trdd-candidate'
+import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, introducedViolations } from './pillar/trdd-candidate'
 import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
@@ -1639,7 +1639,7 @@ export function setTrddField(
       return {
         ok: false,
         status: 409,
-        error: `refusing to set \`column:\` directly — a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand('trddgrep')} move <id> <column>\``,
+        error: columnSetRefusal(),
       }
     }
     // A newline in the value would write ARBITRARY frontmatter — `parent: "X\nmandate:

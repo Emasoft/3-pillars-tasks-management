@@ -4162,6 +4162,38 @@ var init_trdd_body = __esm({
   }
 });
 
+// src/lib/pillar/self-name.ts
+var self_name_exports = {};
+__export(self_name_exports, {
+  shellWord: () => shellWord,
+  toolCommand: () => toolCommand
+});
+import fs2 from "fs";
+import path4 from "path";
+function shellWord(s) {
+  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
+}
+function toolCommand(name, argv1 = process.argv[1]) {
+  if (!argv1) return name;
+  const abs = path4.resolve(argv1);
+  const dir = path4.dirname(abs);
+  const here = path4.basename(abs);
+  const candidates = [];
+  if (here === `${name}.mjs`) candidates.push(abs);
+  candidates.push(path4.join(dir, `${name}.mjs`), path4.join(dir, name));
+  for (const cand of candidates) {
+    try {
+      if (fs2.statSync(cand).isFile()) return shellWord(path4.normalize(cand));
+    } catch {
+    }
+  }
+  return name;
+}
+var init_self_name = __esm({
+  "src/lib/pillar/self-name.ts"() {
+  }
+});
+
 // src/lib/pillar/trdd-candidate.ts
 var trdd_candidate_exports = {};
 __export(trdd_candidate_exports, {
@@ -4172,6 +4204,7 @@ __export(trdd_candidate_exports, {
   archivedEditRefusal: () => archivedEditRefusal,
   archivedWriteRefusal: () => archivedWriteRefusal,
   candidateFrontmatter: () => candidateFrontmatter,
+  columnSetRefusal: () => columnSetRefusal,
   introducedViolations: () => introducedViolations,
   protectedFieldViolations: () => protectedFieldViolations,
   recordOnlyRefusal: () => recordOnlyRefusal,
@@ -4179,6 +4212,9 @@ __export(trdd_candidate_exports, {
 });
 function archivedWriteRefusal(zone, what) {
   return zone === "archived" ? `refusing ${what}: the card is in design/archived/ \u2014 archived cards are immutable, definitive history (TRDD-MQE5D28T D8); nothing may change one, not even \`updated:\` or the Approval log` : null;
+}
+function columnSetRefusal() {
+  return `refusing to set \`column:\` directly \u2014 a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand("trddgrep")} move <id> <column>\``;
 }
 function archivedCorrectionVerdict(prevLines, nextLines, changedLines, column) {
   if (changedLines.length !== 1) {
@@ -4356,6 +4392,7 @@ var init_trdd_candidate = __esm({
     init_trdd_vocabulary();
     init_trdd_body();
     init_kinds();
+    init_self_name();
     WRITE_ONCE_FIELDS = ["created-by", "created"];
     RECORD_ONLY_FIELDS = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "verdict-token", "approval-token", "mandate-token"];
     ISO_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/;
@@ -4522,12 +4559,12 @@ var init_prrd_meta = __esm({
 });
 
 // src/lib/pillar/store.ts
-import fs2 from "fs";
-import path4 from "path";
+import fs3 from "fs";
+import path5 from "path";
 function assertCorpusRoot(root, kind) {
   let st;
   try {
-    st = fs2.statSync(root);
+    st = fs3.statSync(root);
   } catch (err) {
     const code = err?.code;
     throw new Error(
@@ -4537,20 +4574,20 @@ function assertCorpusRoot(root, kind) {
   if (!st.isDirectory()) throw new Error(`${kind.label} corpus path is not a directory: ${root}`);
 }
 function listDocuments(root, kind, zone) {
-  const dir = zone ? path4.join(root, zone) : root;
+  const dir = zone ? path5.join(root, zone) : root;
   let names;
   try {
-    names = fs2.readdirSync(dir);
+    names = fs3.readdirSync(dir);
   } catch (err) {
     if (err?.code === "ENOENT") return [];
     throw new Error(`cannot read ${kind.label} zone ${dir}: ${err.message}`);
   }
-  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path4.join(dir, n));
+  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path5.join(dir, n));
 }
 function readDocument(filePath, kind, zone) {
   let raw;
   try {
-    raw = fs2.readFileSync(filePath, "utf-8");
+    raw = fs3.readFileSync(filePath, "utf-8");
   } catch (err) {
     if (err?.code === "ENOENT") return null;
     throw new Error(`cannot read ${kind.label} ${filePath}: ${err.message}`);
@@ -4599,7 +4636,7 @@ function* recordsOf(doc, kind) {
     ...doc.parseError ? { parseError: doc.parseError } : {}
   };
   if (kind.source.mode === "per-document") {
-    const id = kind.source.idFromFilename(path4.basename(doc.filePath));
+    const id = kind.source.idFromFilename(path5.basename(doc.filePath));
     if (id) yield { ...base, id, line: null, text: doc.body };
     return;
   }
@@ -4641,7 +4678,7 @@ function findRecord(root, kind, id) {
     const { idFromFilename: idFromFilename2 } = kind.source;
     for (const zone of kind.zones) {
       for (const file of listDocuments(root, kind, zone)) {
-        const found2 = idFromFilename2(path4.basename(file));
+        const found2 = idFromFilename2(path5.basename(file));
         if (found2 && kind.normalizeId(found2) === want) {
           const doc = readDocument(file, kind, zone);
           if (!doc) return null;
@@ -5444,26 +5481,26 @@ var init_edit = __esm({
 
 // src/lib/trdd-archive-worktree.ts
 import { constants } from "node:fs";
-import fs3 from "node:fs/promises";
-import path5 from "node:path";
+import fs4 from "node:fs/promises";
+import path6 from "node:path";
 async function directory(dir) {
   const entry2 = await stat3(dir);
   if (!entry2.isDirectory()) throw new Error(`archive zone is not a physical directory: ${dir}`);
   return entry2;
 }
 async function archiveWorktreeOnly(designDir2, filePath, render) {
-  const relative = path5.relative(designDir2, filePath);
-  const zone = path5.dirname(relative);
+  const relative = path6.relative(designDir2, filePath);
+  const zone = path6.dirname(relative);
   if (zone !== "tasks" && zone !== "proposals") throw new Error("archive source is not in a writable TRDD zone");
-  const root = await fs3.realpath(designDir2);
-  const fromDir = path5.join(root, zone);
-  const toDir = path5.join(root, "archived");
-  const from = path5.join(fromDir, path5.basename(relative));
-  const to = path5.join(toDir, path5.basename(relative));
+  const root = await fs4.realpath(designDir2);
+  const fromDir = path6.join(root, zone);
+  const toDir = path6.join(root, "archived");
+  const from = path6.join(fromDir, path6.basename(relative));
+  const to = path6.join(toDir, path6.basename(relative));
   const fromParent = await directory(fromDir);
   const original = await stat3(from);
   if (!original.isFile() || original.nlink !== 1n) throw new Error("archive source must be a regular, single-link file");
-  const source = await fs3.open(from, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  const source = await fs4.open(from, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   let content;
   try {
     if (!sameSource(original, await source.stat({ bigint: true }))) throw new Error("archive source changed while opening");
@@ -5473,10 +5510,10 @@ async function archiveWorktreeOnly(designDir2, filePath, render) {
     await source.close();
   }
   const rendered = render(content);
-  await fs3.mkdir(toDir, { recursive: true });
+  await fs4.mkdir(toDir, { recursive: true });
   const toParent = await directory(toDir);
-  const tempDir = await fs3.mkdtemp(path5.join(toDir, ".trdd-archive-"));
-  const temp = path5.join(tempDir, "card");
+  const tempDir = await fs4.mkdtemp(path6.join(toDir, ".trdd-archive-"));
+  const temp = path6.join(tempDir, "card");
   let ownedDir;
   let ownedFile;
   let failure;
@@ -5484,7 +5521,7 @@ async function archiveWorktreeOnly(designDir2, filePath, render) {
   const sourceStillCurrent = async () => sameEntry(fromParent, await directory(fromDir)) && sameEntry(toParent, await directory(toDir)) && sameSource(original, await stat3(from));
   try {
     ownedDir = await directory(tempDir);
-    const staged = await fs3.open(temp, "wx", 384);
+    const staged = await fs4.open(temp, "wx", 384);
     let finished;
     try {
       ownedFile = await staged.stat({ bigint: true });
@@ -5497,7 +5534,7 @@ async function archiveWorktreeOnly(designDir2, filePath, render) {
     }
     if (!await sourceStillCurrent()) throw new Error("archive paths changed before publication");
     try {
-      await fs3.link(temp, to);
+      await fs4.link(temp, to);
     } catch (error) {
       if (error.code === "EEXIST") {
         throw new Error(`archive destination already exists: ${to}`, { cause: error });
@@ -5507,13 +5544,13 @@ async function archiveWorktreeOnly(designDir2, filePath, render) {
     const pairStillOwned = async () => sameFile(finished, await stat3(to)) && await sourceStillCurrent();
     try {
       if (!await pairStillOwned()) throw new Error("archive paths changed before source removal");
-      await fs3.unlink(from);
+      await fs4.unlink(from);
     } catch (error) {
       let recovered = false;
       let detail = "paths no longer match their snapshots";
       try {
         if (await pairStillOwned()) {
-          await fs3.unlink(to);
+          await fs4.unlink(to);
           recovered = true;
         }
       } catch (rollbackError) {
@@ -5532,9 +5569,9 @@ async function archiveWorktreeOnly(designDir2, filePath, render) {
       if (!ownedDir || !sameEntry(ownedDir, await directory(tempDir))) throw new Error("temporary directory changed");
       if (ownedFile) {
         if (!sameEntry(ownedFile, await stat3(temp))) throw new Error("temporary file changed");
-        await fs3.unlink(temp);
+        await fs4.unlink(temp);
       }
-      await fs3.rmdir(tempDir);
+      await fs4.rmdir(tempDir);
     } catch (error) {
       cleanupWarning = `archive temporary directory requires inspection: ${tempDir}: ${message(error)}`;
     }
@@ -5548,43 +5585,11 @@ async function archiveWorktreeOnly(designDir2, filePath, render) {
 var stat3, sameEntry, sameFile, sameSource, message;
 var init_trdd_archive_worktree = __esm({
   "src/lib/trdd-archive-worktree.ts"() {
-    stat3 = (file) => fs3.lstat(file, { bigint: true });
+    stat3 = (file) => fs4.lstat(file, { bigint: true });
     sameEntry = (a, b) => a.dev === b.dev && a.ino === b.ino;
     sameFile = (a, b) => b.isFile() && sameEntry(a, b) && a.size === b.size && a.mode === b.mode && a.mtimeNs === b.mtimeNs;
     sameSource = (a, b) => sameFile(a, b) && a.ctimeNs === b.ctimeNs && b.nlink === 1n;
     message = (error) => error instanceof Error ? error.message : String(error);
-  }
-});
-
-// src/lib/pillar/self-name.ts
-var self_name_exports = {};
-__export(self_name_exports, {
-  shellWord: () => shellWord,
-  toolCommand: () => toolCommand
-});
-import fs4 from "fs";
-import path6 from "path";
-function shellWord(s) {
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
-}
-function toolCommand(name, argv1 = process.argv[1]) {
-  if (!argv1) return name;
-  const abs = path6.resolve(argv1);
-  const dir = path6.dirname(abs);
-  const here = path6.basename(abs);
-  const candidates = [];
-  if (here === `${name}.mjs`) candidates.push(abs);
-  candidates.push(path6.join(dir, `${name}.mjs`), path6.join(dir, name));
-  for (const cand of candidates) {
-    try {
-      if (fs4.statSync(cand).isFile()) return shellWord(path6.normalize(cand));
-    } catch {
-    }
-  }
-  return name;
-}
-var init_self_name = __esm({
-  "src/lib/pillar/self-name.ts"() {
   }
 });
 
@@ -6588,7 +6593,7 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
       return {
         ok: false,
         status: 409,
-        error: `refusing to set \`column:\` directly \u2014 a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand("trddgrep")} move <id> <column>\``
+        error: columnSetRefusal()
       };
     }
     if (/[\r\n\u0000-\u001f]/.test(value) || /[\r\n\u0000-\u001f:\s]/.test(field)) {
@@ -9345,6 +9350,13 @@ function perDocumentCheck(kind, opts) {
     };
   }
   return ({ prevLines, nextLines }) => {
+    const columnLinesIn = (ls) => {
+      const end = ls.findIndex((l, i) => i > 0 && l.trim() === "---");
+      return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length;
+    };
+    const prevColumn = candidateFrontmatter(prevLines)?.["column"];
+    const nextColumn = candidateFrontmatter(nextLines)?.["column"];
+    if (columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
     const violations = zone ? introducedViolations(
       candidateFrontmatter(prevLines),
       candidateFrontmatter(nextLines),

@@ -3694,12 +3694,19 @@ var init_trdd_body = __esm({
   }
 });
 
+// src/lib/pillar/self-name.ts
+var init_self_name = __esm({
+  "src/lib/pillar/self-name.ts"() {
+  }
+});
+
 // src/lib/pillar/trdd-candidate.ts
 var init_trdd_candidate = __esm({
   "src/lib/pillar/trdd-candidate.ts"() {
     init_trdd_vocabulary();
     init_trdd_body();
     init_kinds();
+    init_self_name();
   }
 });
 
@@ -3794,12 +3801,6 @@ var init_edit = __esm({
 // src/lib/trdd-archive-worktree.ts
 var init_trdd_archive_worktree = __esm({
   "src/lib/trdd-archive-worktree.ts"() {
-  }
-});
-
-// src/lib/pillar/self-name.ts
-var init_self_name = __esm({
-  "src/lib/pillar/self-name.ts"() {
   }
 });
 

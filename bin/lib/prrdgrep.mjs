@@ -1262,7 +1262,37 @@ var init_trdd_body = __esm({
   }
 });
 
+// src/lib/pillar/self-name.ts
+import fs4 from "fs";
+import path6 from "path";
+function shellWord(s) {
+  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
+}
+function toolCommand(name, argv1 = process.argv[1]) {
+  if (!argv1) return name;
+  const abs = path6.resolve(argv1);
+  const dir = path6.dirname(abs);
+  const here = path6.basename(abs);
+  const candidates = [];
+  if (here === `${name}.mjs`) candidates.push(abs);
+  candidates.push(path6.join(dir, `${name}.mjs`), path6.join(dir, name));
+  for (const cand of candidates) {
+    try {
+      if (fs4.statSync(cand).isFile()) return shellWord(path6.normalize(cand));
+    } catch {
+    }
+  }
+  return name;
+}
+var init_self_name = __esm({
+  "src/lib/pillar/self-name.ts"() {
+  }
+});
+
 // src/lib/pillar/trdd-candidate.ts
+function columnSetRefusal() {
+  return `refusing to set \`column:\` directly \u2014 a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand("trddgrep")} move <id> <column>\``;
+}
 function archivedCorrectionVerdict(prevLines, nextLines, changedLines, column) {
   if (changedLines.length !== 1) {
     return {
@@ -1439,6 +1469,7 @@ var init_trdd_candidate = __esm({
     init_trdd_vocabulary();
     init_trdd_body();
     init_kinds();
+    init_self_name();
     WRITE_ONCE_FIELDS = ["created-by", "created"];
     RECORD_ONLY_FIELDS = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "verdict-token", "approval-token", "mandate-token"];
     ISO_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/;
@@ -5049,12 +5080,12 @@ var init_gray_matter_nocache = __esm({
 });
 
 // src/lib/pillar/store.ts
-import fs4 from "fs";
-import path6 from "path";
+import fs5 from "fs";
+import path7 from "path";
 function assertCorpusRoot(root, kind) {
   let st;
   try {
-    st = fs4.statSync(root);
+    st = fs5.statSync(root);
   } catch (err) {
     const code = err?.code;
     throw new Error(
@@ -5064,20 +5095,20 @@ function assertCorpusRoot(root, kind) {
   if (!st.isDirectory()) throw new Error(`${kind.label} corpus path is not a directory: ${root}`);
 }
 function listDocuments(root, kind, zone) {
-  const dir = zone ? path6.join(root, zone) : root;
+  const dir = zone ? path7.join(root, zone) : root;
   let names;
   try {
-    names = fs4.readdirSync(dir);
+    names = fs5.readdirSync(dir);
   } catch (err) {
     if (err?.code === "ENOENT") return [];
     throw new Error(`cannot read ${kind.label} zone ${dir}: ${err.message}`);
   }
-  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path6.join(dir, n));
+  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path7.join(dir, n));
 }
 function readDocument(filePath, kind, zone) {
   let raw;
   try {
-    raw = fs4.readFileSync(filePath, "utf-8");
+    raw = fs5.readFileSync(filePath, "utf-8");
   } catch (err) {
     if (err?.code === "ENOENT") return null;
     throw new Error(`cannot read ${kind.label} ${filePath}: ${err.message}`);
@@ -5126,7 +5157,7 @@ function* recordsOf(doc, kind) {
     ...doc.parseError ? { parseError: doc.parseError } : {}
   };
   if (kind.source.mode === "per-document") {
-    const id = kind.source.idFromFilename(path6.basename(doc.filePath));
+    const id = kind.source.idFromFilename(path7.basename(doc.filePath));
     if (id) yield { ...base, id, line: null, text: doc.body };
     return;
   }
@@ -5168,7 +5199,7 @@ function findRecord(root, kind, id) {
     const { idFromFilename } = kind.source;
     for (const zone of kind.zones) {
       for (const file of listDocuments(root, kind, zone)) {
-        const found = idFromFilename(path6.basename(file));
+        const found = idFromFilename(path7.basename(file));
         if (found && kind.normalizeId(found) === want) {
           const doc = readDocument(file, kind, zone);
           if (!doc) return null;
@@ -5200,8 +5231,8 @@ var init_store = __esm({
 });
 
 // src/lib/pillar/edit-guard.ts
-import fs5 from "fs";
-import path7 from "path";
+import fs6 from "fs";
+import path8 from "path";
 function prrdParts(id) {
   const m = /^([GS])(\d+)\.(\d+)$/.exec(id);
   if (!m) return null;
@@ -5355,11 +5386,11 @@ function pillarPreWriteCheck(kind, opts) {
           }
           if (isDeclNext && (!prevId || kind.normalizeId(prevId) !== key)) {
             const clash = opts.corpusRecords.find(
-              (r) => path7.resolve(r.filePath) !== path7.resolve(opts.filePath) && kind.normalizeId(r.id) === key
+              (r) => path8.resolve(r.filePath) !== path8.resolve(opts.filePath) && kind.normalizeId(r.id) === key
             );
             if (clash) {
               violations.push(
-                `line ${lineNo}: clause ${nextId} is already declared in ${path7.basename(clash.filePath)}:${clash.line ?? "-"}`
+                `line ${lineNo}: clause ${nextId} is already declared in ${path8.basename(clash.filePath)}:${clash.line ?? "-"}`
               );
             }
           }
@@ -5413,7 +5444,7 @@ function pillarPreWriteCheck(kind, opts) {
 function perDocumentCheck(kind, opts) {
   if (kind.name !== "trdd") return () => {
   };
-  const parent = path7.basename(path7.dirname(opts.filePath));
+  const parent = path8.basename(path8.dirname(opts.filePath));
   const zone = TRDD_ZONES.includes(parent) ? parent : null;
   if (zone === "archived") {
     return ({ prevLines, nextLines, changedLines }) => {
@@ -5424,6 +5455,13 @@ function perDocumentCheck(kind, opts) {
     };
   }
   return ({ prevLines, nextLines }) => {
+    const columnLinesIn = (ls) => {
+      const end = ls.findIndex((l, i) => i > 0 && l.trim() === "---");
+      return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length;
+    };
+    const prevColumn = candidateFrontmatter(prevLines)?.["column"];
+    const nextColumn = candidateFrontmatter(nextLines)?.["column"];
+    if (columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
     const violations = zone ? introducedViolations(
       candidateFrontmatter(prevLines),
       candidateFrontmatter(nextLines),
@@ -5488,10 +5526,10 @@ function lintPillarLines(kind, lines, opts) {
         }
       }
       const clash = opts.corpusRecords.find(
-        (r) => path7.resolve(r.filePath) !== path7.resolve(opts.filePath) && kind.normalizeId(r.id) === id
+        (r) => path8.resolve(r.filePath) !== path8.resolve(opts.filePath) && kind.normalizeId(r.id) === id
       );
       if (clash) {
-        at(pickedLine(matches), `clause ${id} is also declared in ${path7.basename(clash.filePath)}:${clash.line ?? "-"}`);
+        at(pickedLine(matches), `clause ${id} is also declared in ${path8.basename(clash.filePath)}:${clash.line ?? "-"}`);
       }
     }
     const fmEnd = frontmatterEnd(lines);
@@ -5515,7 +5553,7 @@ function lintPillarCorpus(root, kind) {
     if (doc.parseError) {
       findings.push({ filePath: doc.filePath, line: 1, message: `frontmatter does not parse: ${doc.parseError}` });
     }
-    const raw = fs5.readFileSync(doc.filePath, "utf-8");
+    const raw = fs6.readFileSync(doc.filePath, "utf-8");
     findings.push(...lintPillarLines(kind, raw.split("\n"), { filePath: doc.filePath, corpusRecords }));
   }
   return { documents, records: corpusRecords.length, findings };
@@ -5583,33 +5621,6 @@ var armed;
 var init_stdio = __esm({
   "src/lib/pillar/stdio.ts"() {
     armed = false;
-  }
-});
-
-// src/lib/pillar/self-name.ts
-import fs6 from "fs";
-import path8 from "path";
-function shellWord(s) {
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
-}
-function toolCommand(name, argv1 = process.argv[1]) {
-  if (!argv1) return name;
-  const abs = path8.resolve(argv1);
-  const dir = path8.dirname(abs);
-  const here = path8.basename(abs);
-  const candidates = [];
-  if (here === `${name}.mjs`) candidates.push(abs);
-  candidates.push(path8.join(dir, `${name}.mjs`), path8.join(dir, name));
-  for (const cand of candidates) {
-    try {
-      if (fs6.statSync(cand).isFile()) return shellWord(path8.normalize(cand));
-    } catch {
-    }
-  }
-  return name;
-}
-var init_self_name = __esm({
-  "src/lib/pillar/self-name.ts"() {
   }
 });
 

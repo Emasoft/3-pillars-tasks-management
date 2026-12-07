@@ -32,7 +32,7 @@ import type { PillarKind } from './kinds'
 import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isPipelineStateValue } from '../trdd-vocabulary'
 import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
-import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, introducedViolations, validateTrddCandidate } from './trdd-candidate'
+import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, columnSetRefusal, introducedViolations, validateTrddCandidate } from './trdd-candidate'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
 import { NumberRecordError, readNumberRecord } from './prrd-number-record'
 
@@ -478,6 +478,21 @@ function perDocumentCheck(
     }
   }
   return ({ prevLines, nextLines }) => {
+    // WHY (golden rule 82, TRDD-QY8C91GH): `edit` bypassed every move gate — `edit <id> --at-line 4 --expect "column: backburner"
+    // --replace "column: dev"` moved a card with no npt gate, no completion gate and no zone `git mv`, while `set` already refused
+    // `column`. Compared on the frontmatter value before and after, so a body line that merely contains the word column, and an
+    // edit that leaves the value unchanged, are untouched. Thrown before any byte is written (this runs as the pre-write check).
+    // A card whose header already carries TWO `column:` lines does not parse, and an edit is the only route that repairs it
+    // (tests/write-verbs-parse-error.test.mjs), so the one-column rule judges only a header with a single `column:` line. That
+    // header must also END with a single `column:` line: an edit that adds a duplicate with the same value would otherwise
+    // open the exemption for a second edit that rewrites the column (a two-step bypass of `move`).
+    const columnLinesIn = (ls: readonly string[]) => {
+      const end = ls.findIndex((l, i) => i > 0 && l.trim() === '---')
+      return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length
+    }
+    const prevColumn = candidateFrontmatter(prevLines)?.['column']
+    const nextColumn = candidateFrontmatter(nextLines)?.['column']
+    if (columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal())
     const violations = zone
       ? introducedViolations(
           candidateFrontmatter(prevLines),
