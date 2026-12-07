@@ -176,6 +176,7 @@ test('the TRDD rule lets only the main agent write in design/, with the narrow e
     'never activated intentionally by subagents.',
     'A subagent that the main agent starts is not automation.',
     'A subagent can still save the proposal files or mockups into the design_dev folder, and notify the main agent of the path.',
+    'The main agent reads and evaluates those files, decides whether they are correct and follow its instructions',
     'the only one that can move those files into the design folder',
   ]) assert.ok(text.includes(s), `rules/trdd-design-tasks.md: step 17 lacks "${s}"`)
   for (const rel of ['universal-kanban.md', 'prrd-design-rules.md']) assert.match(read(rel), /`trdd-design-tasks\.md`\s+step\s+17/, `rules/${rel}: does not point at step 17`)
