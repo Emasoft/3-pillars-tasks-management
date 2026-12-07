@@ -27,7 +27,7 @@ State of 2026-12-07. Written by the main agent of the 3-pillars-tasks-management
 
 ## Machine interface (0.2.4 release bundle)
 
-- Whole board: `--design-dir <root> --porcelain --limit 0` with no pattern prints one row per card with five TAB fields: path, id, column, zone, title. One row per card file, on both corpora tested (W, O).
+- Whole board: `--design-dir <root> --porcelain --limit 0` (add `--no-index` for a project that is not yours) with no pattern prints one row per card with five TAB fields: path, id, column, zone, title. One row per card file, on both corpora tested (W, O).
 - A pattern search stops at 25 rows whatever `--limit` says and prints `… and N more (narrow the pattern)` on stderr. Do not use a search as a listing. (W, O)
 - One card: `--porcelain show <id>` prints one row and exits 0. An unknown id exits 1 and prints three lines on stdout that carry colour escapes even when stdout is a file (F: 2 ESC bytes in the saved 53-byte output). Test the exit code, not the text. The fix that limits colour to a terminal is dated after this release.
 - `index-verify` exits 2 when the sqlite module is missing from the plugin data folder. (O)
@@ -61,7 +61,7 @@ State of 2026-12-07. Written by the main agent of the 3-pillars-tasks-management
 
 ## Many projects
 
-- One call addresses one corpus, chosen by `--design-dir`. No released verb lists cards across projects; loop over the folders with `--porcelain --limit 0`. The registry file only records the corpora seen. (F)
+- One call addresses one corpus, chosen by `--design-dir`. No released verb lists cards across projects; loop over the folders with `--no-index --porcelain --limit 0`. The registry file only records the corpora seen. (F)
 - `kanbangrep` is not built: the crate is a scaffold. Its cross-project semantics are in `design/specs/kanbangrep/cross-corpus.md`, a draft. (F)
 
 ## Column order
