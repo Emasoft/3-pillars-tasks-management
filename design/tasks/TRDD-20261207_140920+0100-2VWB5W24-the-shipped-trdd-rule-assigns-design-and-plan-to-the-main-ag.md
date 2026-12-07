@@ -4,7 +4,7 @@ title: the shipped TRDD rule assigns design and plan to the main agent or an exp
 column: backburner
 status: tasked
 created: 2026-12-07T14:09:20+0100
-updated: 2026-12-07T14:09:20+0100
+updated: 2026-12-07T14:32:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -23,6 +23,9 @@ approval-datetime: 2026-12-07T14:09:20+0100
 
 Derived from TRDD-I6XT3XZG (owner order 2026-12-07, verbatim there). rules/trdd-design-tasks.md gets the order as a step; rules/references/universal-kanban-3p300-columns.md changes design_ai_review (today: reviewed by the main agent) and plan (today: no review) to match. The expert drafts in design_dev and the main agent alone copies accepted text into the card body. Tests in tests/rules-text.test.mjs.
 
+## Notes
+
+- 2026-12-07: the shipped rule text must also carry G88.1, the Haiku research step before design and before plan, as an explicit instruction to the main agent.
 ## Approval log
 
 - 2026-12-07T14:09:20+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

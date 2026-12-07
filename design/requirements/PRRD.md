@@ -1,11 +1,11 @@
 ---
-prrd-version: 1.65
-updated: 2026-12-07T09:21:35+0100
+prrd-version: 1.69
+updated: 2026-12-07T14:32:23+0100
 project: "3-pillars-tasks-management"
 project-id: 3-pillars-tasks-management
 canonical-source: "design/requirements/PRRD.md"
 mirrors: []
-highest-rule-number: 84
+highest-rule-number: 88
 ---
 
 # Project Requirements & Rules
@@ -96,6 +96,10 @@ with `prrdgrep add silver "<text>"`; golden rules are the USER's (`prrdgrep add 
 - **G82.1** — Every TRDD lists the TRDDs that must be completed before it can be put in development. {created:2026-12-07T09:20:51+0100, updated:2026-12-07T09:21:15+0100, converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false}
 - **G83.1** — A TRDD waiting for other TRDDs to complete sits in the blocked column, and the TRDDs blocking it are given priority. {created:2026-12-07T09:20:53+0100, updated:2026-12-07T09:21:25+0100, converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false}
 - **G84.1** — trddgrep and the kanban board report every TRDD's prerequisites and blocked state updated and fresh on every read, through the indexer. {created:2026-12-07T09:20:56+0100, updated:2026-12-07T09:21:35+0100, converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false}
+- **G85.1** — The design and plan columns of a TRDD are worked only by the main agent or by an expert agent of the card's domain (for example the mods expert developer agent for mods, the iOS developer expert agent for iOS app features); a generic worker is never entrusted with them. {created:2026-12-07T14:32:22+0100, updated:2026-12-07T14:32:22+0100}
+- **G86.1** — A TRDD leaves the design column only after another expert agent has reviewed the design, and leaves the plan column only after another expert agent has reviewed the plan; the reviewer is never the author. {created:2026-12-07T14:32:22+0100, updated:2026-12-07T14:32:22+0100}
+- **G87.1** — An expert subagent writes its design, plan or review in the design_dev folder and reports the path; only the main agent decides whether to accept it and copies accepted content into the TRDD body. {created:2026-12-07T14:32:23+0100, updated:2026-12-07T14:32:23+0100}
+- **G88.1** — Before designing and before planning a TRDD, the main agent spawns Haiku subagents to investigate, measure and research what the design or plan depends on, and designs or plans only from their verified findings. {created:2026-12-07T14:32:23+0100, updated:2026-12-07T14:32:23+0100}
 
 ---
 
