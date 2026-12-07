@@ -1,10 +1,10 @@
 ---
 trdd-id: 8SX41SOY
 title: setting blocked-by on an open card moves it to blocked with its pre-block column
-column: dev
+column: testing
 status: tasked
 created: 2026-12-07T09:35:55+0100
-updated: 2026-12-07T11:59:46+0100
+updated: 2026-12-07T12:10:05+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -19,6 +19,7 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T09:35:55+0100
 npt: []
 relevant-rules: [81, 82, 83, 84]
+implementation-commits: [555bb13]
 ---
 
 # setting blocked-by on an open card moves it to blocked with its pre-block column
@@ -39,3 +40,4 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 - 2026-12-07T11:59:45+0100 — column → plan. golden rule 83 gap from the IOD5AQG0 audit; plan on the card; go-on-yourself in force.
 - 2026-12-07T11:59:46+0100 — column → dispatch. golden rule 83 gap from the IOD5AQG0 audit; plan on the card; go-on-yourself in force.
 - 2026-12-07T11:59:46+0100 — column → dev. golden rule 83 gap from the IOD5AQG0 audit; plan on the card; go-on-yourself in force.
+- 2026-12-07T12:10:05+0100 — column → testing. code committed 555bb13; four single test files green.
