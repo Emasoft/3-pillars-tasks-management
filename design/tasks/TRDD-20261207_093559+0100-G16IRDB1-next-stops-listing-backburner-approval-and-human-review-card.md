@@ -4,7 +4,7 @@ title: next stops listing backburner approval and human review cards as ready
 column: plan
 status: tasked
 created: 2026-12-07T09:35:59+0100
-updated: 2026-12-07T13:53:45+0100
+updated: 2026-12-07T13:58:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,12 +28,14 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 ## Notes
 
 - Main agent 2026-12-07: WORKING_COLUMNS (src/lib/trdd-vocabulary.ts:331) means OPEN and is also used for zones (:387) and doctor checks (src/lib/trdd-doctor.ts:1818), so the fix belongs in the ready filter of readyQueueFrom (src/lib/trdd-doctor.ts:2003), not in WORKING_COLUMNS. Whether human_review cards stay listed for an agent that may review in the owner place is a design choice to settle before dev.
+- 2026-12-07 main agent: this card was moved backburner to todo, skipping approval, design and design_ai_review, then through verify_assumptions, plan and dispatch in one loop with a reason written before the worker existed. The board claimed steps not yet done (same defect as KU91EW63). Recorded here, not hidden.
 ## Design decisions
 
 - 2026-12-07 main agent: next (readyQueueFrom, src/lib/trdd-doctor.ts:1974) stops listing backburner (not yet approved), approval (waits for its approver), design_human_review and human_review (the USER's columns in a standalone project, rules/universal-kanban.md). The fix is a named exclusion set in the ready filter; WORKING_COLUMNS keeps meaning OPEN.
 - design stays listed: by rules/references/universal-kanban-3p300-columns.md the main agent expands the card in place there, so it is agent work. The audit listed it; that part of the finding is rejected for this reason.
 - An agent allowed to review in the owner's place (go-on-yourself) still reads those cards with the board view; next is the agent work queue only. No new flag.
 - readyQueueFrom also feeds scripts/kanbangrep-oracle.mjs through bin/lib/card-graph.mjs; both bundles are rebuilt, and the oracle keeps answering with the code trddgrep runs.
+- Correction 2026-12-07 after review: approval STAYS in next. By universal-kanban-3p300-columns.md the main agent is the approver of a card inside its mandate, the same test that keeps design. Excluded: backburner, design_human_review, human_review.
 ## Approval log
 
 - 2026-12-07T09:35:59+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
