@@ -1,0 +1,42 @@
+---
+trdd-id: G16IRDB1
+title: next stops listing backburner approval and human review cards as ready
+column: plan
+status: tasked
+created: 2026-12-07T09:35:59+0100
+updated: 2026-12-07T13:53:45+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-07T09:35:59+0100
+npt: []
+relevant-rules: [81, 82, 83, 84]
+---
+
+# next stops listing backburner approval and human review cards as ready
+
+Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audit/20261207_092757+0100-npt-blocked-freshness.md); golden rules 81 to 84. WORKING_COLUMNS (src/lib/trdd-vocabulary.ts:331) includes backburner, design and human_review, so parked and human-review cards appear as workable.
+
+## Notes
+
+- Main agent 2026-12-07: WORKING_COLUMNS (src/lib/trdd-vocabulary.ts:331) means OPEN and is also used for zones (:387) and doctor checks (src/lib/trdd-doctor.ts:1818), so the fix belongs in the ready filter of readyQueueFrom (src/lib/trdd-doctor.ts:2003), not in WORKING_COLUMNS. Whether human_review cards stay listed for an agent that may review in the owner place is a design choice to settle before dev.
+## Design decisions
+
+- 2026-12-07 main agent: next (readyQueueFrom, src/lib/trdd-doctor.ts:1974) stops listing backburner (not yet approved), approval (waits for its approver), design_human_review and human_review (the USER's columns in a standalone project, rules/universal-kanban.md). The fix is a named exclusion set in the ready filter; WORKING_COLUMNS keeps meaning OPEN.
+- design stays listed: by rules/references/universal-kanban-3p300-columns.md the main agent expands the card in place there, so it is agent work. The audit listed it; that part of the finding is rejected for this reason.
+- An agent allowed to review in the owner's place (go-on-yourself) still reads those cards with the board view; next is the agent work queue only. No new flag.
+- readyQueueFrom also feeds scripts/kanbangrep-oracle.mjs through bin/lib/card-graph.mjs; both bundles are rebuilt, and the oracle keeps answering with the code trddgrep runs.
+## Approval log
+
+- 2026-12-07T09:35:59+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-07T13:53:44+0100 — column → todo. design recorded; filter location and consumers read in code (trdd-doctor.ts:1974, trddgrep.mjs:1191, kanbangrep-oracle.mjs:121).
+- 2026-12-07T13:53:44+0100 — column → verify_assumptions. design recorded; filter location and consumers read in code (trdd-doctor.ts:1974, trddgrep.mjs:1191, kanbangrep-oracle.mjs:121).
+- 2026-12-07T13:53:45+0100 — column → plan. design recorded; filter location and consumers read in code (trdd-doctor.ts:1974, trddgrep.mjs:1191, kanbangrep-oracle.mjs:121).
