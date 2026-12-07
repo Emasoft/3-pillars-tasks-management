@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: dev
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-07T04:17:19+0100
+updated: 2026-12-07T04:28:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,7 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T04:02:26+0100
-relevant-rules: [53, 54, 58, 59, 66, 67, 68]
+relevant-rules: [53, 54, 58, 59, 66, 67, 68, 69, 70, 71]
 ---
 
 # Only the main agent writes in the design folder
@@ -46,6 +46,7 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - [ ] the main agent and every read pass unchanged; tests hold both
 - [ ] a subagent cannot switch the guard off
 - [ ] a subagent cannot reach design by activating a mod or harness automation; every such path of the mods of this plugin is listed and tested
+- [ ] a subagent write in design_dev passes, and a subagent move or copy from design_dev into design is refused; tests hold both
 
 ## Design
 
@@ -61,3 +62,4 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - USER, 2026-12-07, verbatim: "yes, make any mod automation or harness automation an exception to the rule." A write by a mod or the harness passes, and so does an agent that a mod or the harness itself starts, where the guard can tell. A subagent that the main agent starts stays refused.
 - USER, 2026-12-07, verbatim, narrowing the exception: "but to be allowed to write in the dedign folder they must be automations or functionalities of the harness invoked by the main agent (or in the case of the agent being acting inside an harnesses with a registered guarantoor server, invoked by an entitled agent like MANAGER or CHIEF-OF-STAFF or ORCHESTRATOR), never activated intentionally by subagents." This replaces the wider reading in the line above.
 - The rule covers the write of the automation itself. The Agent tool is not such a functionality: a subagent, fork or workflow agent started by the main agent stays refused. Today two mods write in design: requirements-drafts when the USER runs its command or button, and handoffs when a compaction starts. Neither is invoked by the main agent; whether they pass is put to the USER.
+- USER, 2026-12-07, verbatim, golden rules 69 to 71: "important addition to the golden rules: the fact that only the main agent can write into the design folder doesn't mean that tasks involving the design cannot be delegated to subagents. A subagent can still save the proposal files or mockups into the design_dev folder, and notify the main agent of the path. But the main agent is the one that read/evaluate those files and ultimately decides if they are correct and made according o his instructions, and the main agent is the only one that can move those files into the design folder. the main agent only can decide and do that, along with the automated harness tools and mods that can be invoked by an entitled external agent if inside an harness with a registered guarantoor present and the agents have the right titles (MANAGER, CHIEF-OF-STAFF, ORCHESTRATOR) to do that."
