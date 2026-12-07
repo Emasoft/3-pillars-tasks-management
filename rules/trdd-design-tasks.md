@@ -135,6 +135,15 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     in the parent's `eht:` and in its own `blocked-by:`); one that stops the work goes in its
     `blocked-by:`; any other stands alone. The TRDD enters like every TRDD (`backburner`,
     scope by step 1). The cases (fixed on the spot, another project's issue): the reference.
+17. **Only the main agent writes in a `design/` folder, whatever its model.** USER, 2026-12-07:
+    "no subagent must write in the design folder. ever. the subagents implements only and do not
+    write design or tasks." This covers every file in every subfolder and every scope (TRDDs, the
+    PRRD, specs, handoffs), and every way of writing: a file tool, a shell command, or a write verb
+    of `trddgrep`, `prrdgrep` or `specgrep`. A subagent reads the TRDD it was given, implements,
+    and reports what it found, including any issue (step 16) and any fact the TRDD should record;
+    the main agent mints, edits, moves and ticks. The main agent never delegates such a write, and
+    says so in the prompt of every subagent. The plugin's own mods that save a file there are not
+    subagents.
 
 ## `review-after:` — the expiring, self-releasing park
 

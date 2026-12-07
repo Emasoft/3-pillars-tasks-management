@@ -31,7 +31,7 @@ lists it: it creates that scope's design folders and an empty PRRD.md. If not, s
 proceed — per USER directive 2026-11-03, an exception to "file the missing verb and stop". No
 PRRD, or an empty one, means no project rules: proceed unconstrained, never waiting for the
 USER's requirements.
-Golden rules come later, and only from the USER: typed by the USER, added by an agent the USER asked (`{{3P_BIN_DIR}}/prrdgrep add golden "<text>" --user`), or, in a project where the requirements-drafts mod converts drafts, written by the mod from a saved draft of the USER, through a subagent and a classifier model. Silver rules come from the project's own Claude outside the harness (`{{3P_BIN_DIR}}/prrdgrep add silver "<text>"`), the MANAGER inside it.
+Golden rules come later, and only from the USER: typed by the USER, added by an agent the USER asked (`{{3P_BIN_DIR}}/prrdgrep add golden "<text>" --user`), or, in a project where the requirements-drafts mod converts drafts, written by the mod from a saved draft of the USER, through a subagent and a classifier model. Silver rules come from the project's own Claude outside the harness (`{{3P_BIN_DIR}}/prrdgrep add silver "<text>"`), the MANAGER inside it. No subagent writes the PRRD: like every file under `design/`, it is the main agent's to write (`trdd-design-tasks.md` step 17).
 
 ## The two tiers
 

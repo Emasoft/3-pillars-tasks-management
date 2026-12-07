@@ -63,7 +63,9 @@ In a standalone project there is exactly ONE schedule and ONE worker:
 - **Self-managed.** The same Claude authors the TRDDs, moves
   them through the columns as it works, and reports the board state to
   the USER. The USER steers by approving proposals and reviewing
-  `human_review` TRDDs; the Claude does everything else.
+  `human_review` TRDDs; the Claude does everything else. That Claude is the
+  MAIN agent: a subagent implements, and never writes a TRDD or moves a
+  column (`trdd-design-tasks.md` step 17).
 - **WIP discipline.** Keep few TRDDs in the WORK columns
   (`dev`/`testing`/`ai_review`) at once; a mono-agent board with ten
   parallel `dev` TRDDs is a sign of context-thrash, not throughput.

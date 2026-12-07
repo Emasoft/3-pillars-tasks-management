@@ -1,0 +1,56 @@
+---
+trdd-id: SIADVR8L
+title: Only the main agent writes in the design folder
+column: dev
+status: tasked
+created: 2026-12-07T04:02:26+0100
+updated: 2026-12-07T04:03:01+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: feature
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-07T04:02:26+0100
+---
+
+# Only the main agent writes in the design folder
+
+USER, 2026-12-07, verbatim: "the rules must force only the main agent to write into the design folder. no matter the model. i will tell this to the 3-pillars-tasks-management plugin claude too. no subagent must write in the design folder. ever. the subagents implements only and do not write design or tasks. the main agent is the only allowed to write in the design folder and subfolders, since he is responsible for coordinating the job."
+
+The shipped rules do not say who may write in design/, and no hook stops a subagent. Two parts: the shipped rules state the order, and a mod refuses a write in a design corpus when the call carries an agentId.
+
+## Approval log
+
+- 2026-12-07T04:02:26+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-07T04:02:58+0100 — column → approval. USER order 2026-12-07; design and plan are on the card
+- 2026-12-07T04:02:58+0100 — column → design. USER order 2026-12-07; design and plan are on the card
+- 2026-12-07T04:02:59+0100 — column → design_ai_review. USER order 2026-12-07; design and plan are on the card
+- 2026-12-07T04:02:59+0100 — column → todo. USER order 2026-12-07; design and plan are on the card
+- 2026-12-07T04:03:00+0100 — column → verify_assumptions. USER order 2026-12-07; design and plan are on the card
+- 2026-12-07T04:03:00+0100 — column → plan. USER order 2026-12-07; design and plan are on the card
+- 2026-12-07T04:03:00+0100 — column → dispatch. USER order 2026-12-07; design and plan are on the card
+- 2026-12-07T04:03:01+0100 — column → dev. USER order 2026-12-07; design and plan are on the card
+
+## Done when
+
+- [x] the shipped rules say only the main agent writes in design, with the order of the USER quoted
+- [ ] a subagent write in a design corpus is refused, by the file tools, by the pillar CLIs and by a plain shell write; tests hold each case
+- [ ] the main agent and every read pass unchanged; tests hold both
+- [ ] a subagent cannot switch the guard off
+
+## Design
+
+- Who: a call with e.agentId set is a subagent or an in-process teammate and is refused, whatever its model. A call without it is the main agent and passes unchanged.
+- What: Edit, Write, MultiEdit and NotebookEdit on a path inside a design corpus of any scope (resolved, symlinks followed); the write verbs of trddgrep, prrdgrep and specgrep in Bash; and shell writes that name such a path. Reads pass. An ordinary folder named design that is not a corpus is not touched.
+- Limit, stated openly: the Bash part reads command text, so it is a guard and not a sandbox; a path hidden in a script or a variable can get past it.
+- The plugin mods that save handoffs and requirement drafts are plugin code, not subagents, and keep writing.
+- PRRD G53 and G54: the mods-expert-developer agent builds the mod. It writes hooks and tests only, never this card. PRRD G58 and G59 ask for a switch and a debug log.
+- Open point for the USER: PRRD G58.1 lets an agent switch any function off, and a subagent must not be able to switch this guard off.
+- USER, 2026-12-07, verbatim: "add a mod that prevents subagents from writing into the design folder."
+- Plan: hooks/design-guard/logic.ts holds pure decisions, hooks/design-guard/register.ts the wiring, one registerDesignGuard line in hooks/index.ts, tests in hooks/tests. Verified first: the mods docs say agentId is set for a subagent call and absent for the main conversation, and hooks/permission-mode/register.ts already relies on it.
