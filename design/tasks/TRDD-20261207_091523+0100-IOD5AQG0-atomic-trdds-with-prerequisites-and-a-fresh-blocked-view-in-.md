@@ -4,7 +4,7 @@ title: Atomic TRDDs with prerequisites and a fresh blocked view in trddgrep and 
 column: backburner
 status: tasked
 created: 2026-12-07T09:15:23+0100
-updated: 2026-12-07T09:36:29+0100
+updated: 2026-12-07T10:11:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: audit
@@ -18,7 +18,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T09:15:23+0100
 relevant-rules: [81, 82, 83, 84]
-eht: [JFD6K4RP, 8SX41SOY, NUXOGD66, 25SA1EEV, EYZBNSKR, Y2GGSXD0, G16IRDB1, ST0OLEZ4]
+eht: [JFD6K4RP, 8SX41SOY, NUXOGD66, 25SA1EEV, EYZBNSKR, Y2GGSXD0, G16IRDB1, ST0OLEZ4, set]
 npt: []
 ---
 

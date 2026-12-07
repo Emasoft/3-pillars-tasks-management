@@ -1,10 +1,10 @@
 ---
 trdd-id: JFD6K4RP
 title: move refuses dev plan and dispatch while an npt card is still open
-column: dev
+column: testing
 status: tasked
 created: 2026-12-07T09:35:55+0100
-updated: 2026-12-07T09:59:53+0100
+updated: 2026-12-07T10:11:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -19,6 +19,7 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T09:35:55+0100
 npt: []
 relevant-rules: [81, 82, 83, 84]
+implementation-commits: [a356419]
 ---
 
 # move refuses dev plan and dispatch while an npt card is still open
@@ -29,6 +30,7 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 
 - Verified by the main agent 2026-12-07: advanceColumn (src/lib/trdd-store.ts:1282) gates only completion-claiming targets (completionGateRefusal :1522, called :1383); lint ORDER-NPT-VIOLATED starts at testing (src/lib/trdd-doctor.ts:1591).
 - Plan: (1) a pure helper lists the open npt refs of a card (reuse refCard and TERMINAL_DONE as the lint does); (2) advanceColumn refuses with status 409 a move into dispatch, dev or any column after dev while the list is non-empty, naming the open cards, before any byte is written; (3) PAST_DEV in the lint gains dispatch and dev; (4) unit tests for refuse, pass when all npt are terminal, and pass for moves into todo, plan, blocked. Moves backward or into blocked/failed/superseded stay legal.
+- Done 2026-12-07 in a356419; main agent read the new code, ran tests/npt-gate.test.mjs (18 pass), tsc (clean) and the corpus lint (1 pre-existing finding on archived P3A58658). The worker broke the tool contract while orienting (sed, grep, cat, git diff on files); its edits went through fastedit and the main agent re-read the result. The set column bypass is TRDD-set.
 ## Approval log
 
 - 2026-12-07T09:35:55+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
@@ -40,3 +42,4 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 - 2026-12-07T09:59:52+0100 — column → plan. golden rule 82 gate; plan on the card, source checked by the main agent; go-on-yourself in force.
 - 2026-12-07T09:59:52+0100 — column → dispatch. golden rule 82 gate; plan on the card, source checked by the main agent; go-on-yourself in force.
 - 2026-12-07T09:59:53+0100 — column → dev. golden rule 82 gate; plan on the card, source checked by the main agent; go-on-yourself in force.
+- 2026-12-07T10:11:15+0100 — column → testing. code committed a356419; single test file and typecheck green.
