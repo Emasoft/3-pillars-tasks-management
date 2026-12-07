@@ -4,7 +4,7 @@ title: move refuses to leave design or plan without a recorded author and a diff
 column: backburner
 status: tasked
 created: 2026-12-07T14:09:21+0100
-updated: 2026-12-07T14:09:21+0100
+updated: 2026-12-07T14:46:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -23,6 +23,10 @@ approval-datetime: 2026-12-07T14:09:21+0100
 
 Derived from TRDD-I6XT3XZG (owner order 2026-12-07, verbatim there). Gate in advanceColumn: leaving design and leaving plan need author and reviewer fields, reviewer not the author. Open: which fields, how the tool learns who really wrote and reviewed (the design-guard mod sees spawns), and whether plan review is a gate condition or a new column (the 22-column vocabulary is ratified).
 
+## Owner orders
+
+- 2026-12-07 (verbatim; line breaks shown as /): "i suggest to add directly in the TRDD metadata a checklist for the design and for the plan column. those 2 checklists should be part of the metadata, so you get: column = design (or any column) / design-preliminary-research-step = done/pending / design-expert-agent-assignement = done/pending / plan-preliminary-research-step = done/pending / plan-expert-agent-assignement = done/pending / When the task is in the design or plan columns, the trddgrep should prevent the task to be changed/promoted to the next column if both of those checkpoints are not 'done'."
+- Main agent: this replaces the author/reviewer-field idea as the gate's shape. Open for the expert design: field spelling (owner wrote assignement), whether set may flip a field to done unchecked or the mod sets it from observed spawns (Y8BCGQ9K), and how the review of G86 fits (a third pair of fields or part of the assignment step).
 ## Approval log
 
 - 2026-12-07T14:09:21+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
