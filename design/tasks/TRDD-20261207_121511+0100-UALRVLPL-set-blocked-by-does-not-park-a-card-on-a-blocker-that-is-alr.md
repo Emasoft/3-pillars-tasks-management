@@ -4,7 +4,7 @@ title: set blocked-by does not park a card on a blocker that is already done
 column: testing
 status: tasked
 created: 2026-12-07T12:15:11+0100
-updated: 2026-12-07T14:00:44+0100
+updated: 2026-12-07T14:29:44+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -38,6 +38,7 @@ Found 2026-12-07 by the main agent after TRDD-8SX41SOY (555bb13), on a scratch c
 ## Notes
 
 - 2026-12-07 main agent: this card was moved backburner to todo, skipping approval, design and design_ai_review, then through verify_assumptions, plan and dispatch in one loop with a reason written before the worker existed. The board claimed steps not yet done (same defect as KU91EW63). Recorded here, not hidden.
+- 2026-12-07: its acceptance (no blocker finding after a successful set) is not met: a parked card gets BLOCKED-WITHOUT-PROBE (TRDD-B0YBI1GC). Held in testing until B0YBI1GC is settled.
 ## Approval log
 
 - 2026-12-07T12:15:11+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

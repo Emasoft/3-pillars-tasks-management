@@ -4,7 +4,7 @@ title: lint flags a card with no npt field and a card that bundles several tasks
 column: blocked
 status: tasked
 created: 2026-12-07T09:35:58+0100
-updated: 2026-12-07T14:17:57+0100
+updated: 2026-12-07T14:29:46+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -30,6 +30,7 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 ## Notes
 
 - 2026-12-07 main agent: to clear GRAPH-TWO-PARENTS, NUXOGD66 and 8W8NR7S3 now name ST0OLEZ4 and BKF4CA49 in blocked-by instead of npt (e736ee6). That takes a side in the rule-82 reading parked here: lint forbids two cards listing the same npt, so a shared prerequisite cannot be in npt for both. Revert if the owner reads rule 82 as prerequisites live in npt.
+- Correction: for ST0OLEZ4 the second claim came from IOD5AQG0 eht, so removing it from that audit parent would have kept NUXOGD66's npt; that option was not weighed. Net lint count did not change (two GRAPH-TWO-PARENTS out, two BLOCKED-WITHOUT-PROBE in).
 ## Approval log
 
 - 2026-12-07T09:35:58+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
