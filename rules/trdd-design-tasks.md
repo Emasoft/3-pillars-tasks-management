@@ -135,6 +135,10 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     in the parent's `eht:` and in its own `blocked-by:`); one that stops the work goes in its
     `blocked-by:`; any other stands alone. The TRDD enters like every TRDD (`backburner`,
     scope by step 1). The cases (fixed on the spot, another project's issue): the reference.
+    Exception (USER, 2026-12-07): "all the issues that a main agent found must be converted into
+    TRDD (unless they are related to the janitor or to the repo maintainance, in which case just
+    opening a janitor tiket would be enough)." Where the ai-maestro-janitor plugin is installed, a
+    janitor ticket the main agent opens stands for the TRDD of such an issue.
 17. **Only the main agent writes in a `design/` folder, whatever its model.** USER, 2026-12-07:
     "no subagent must write in the design folder. ever. the subagents implements only and do not
     write design or tasks." This covers every file in every subfolder and every scope (TRDDs, the

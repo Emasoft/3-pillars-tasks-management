@@ -109,6 +109,8 @@ test('the every-issue rule is step 16 of the TRDD rule with the USER sentence, t
   const trdd = read('trdd-design-tasks.md')
   assert.match(trdd, /^16\. \*\*Every issue met while working becomes a TRDD, in the turn it is met\.\*\*/m, 'rules/trdd-design-tasks.md: step 16 heading missing')
   assert.ok(trdd.includes(SENTENCE), 'rules/trdd-design-tasks.md: the USER sentence is missing')
+  // USER, 2026-12-07: janitor and repo-maintenance issues may go to a janitor ticket instead of a TRDD; held here so an edit cannot drop it.
+  assert.ok(trdd.replace(/\s+/g, ' ').includes('unless they are related to the janitor or to the repo maintainance, in which case just opening a janitor tiket would be enough'), 'rules/trdd-design-tasks.md: step 16 lacks the janitor-ticket exception')
   const notApplyAt = trdd.indexOf('## Does NOT apply to')
   assert.ok(notApplyAt >= 0, 'rules/trdd-design-tasks.md: the section "Does NOT apply to" is missing')
   assert.ok(trdd.slice(notApplyAt).includes('An ISSUE is never one'), 'rules/trdd-design-tasks.md: "Does NOT apply to" does not exclude issues ("An ISSUE is never one")')
