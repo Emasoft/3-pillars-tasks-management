@@ -161,3 +161,20 @@ test('the TRDD rule and its reference name handoffs/ as the home of handoffs and
     assert.ok(!/handoff[^.\n]*docs_dev/i.test(text), `rules/${rel}: sends session handoffs to docs_dev/ again`)
   }
 })
+
+// TRDD-SIADVR8L: USER, 2026-12-07, only the main agent writes in design/. WHY the exception is checked too: the USER first allowed any
+// automation and then narrowed it, so a later edit that drops a half of the condition would let a subagent in through an automation.
+test('the TRDD rule lets only the main agent write in design/, with the narrow exception, and the other two rules point at it', () => {
+  const step = read('trdd-design-tasks.md').match(/^17\. [\s\S]*?(?=^(?:18\. |## ))/m)
+  assert.ok(step, 'rules/trdd-design-tasks.md: step 17 is missing')
+  const text = step[0].replace(/\s+/g, ' ')
+  for (const s of [
+    '**Only the main agent writes in a `design/` folder, whatever its model.**',
+    'no subagent must write in the design folder. ever.',
+    'invoked by the main agent',
+    'with a registered guarantoor server, invoked by an entitled agent like MANAGER or CHIEF-OF-STAFF or ORCHESTRATOR',
+    'never activated intentionally by subagents.',
+    'A subagent that the main agent starts is not automation.',
+  ]) assert.ok(text.includes(s), `rules/trdd-design-tasks.md: step 17 lacks "${s}"`)
+  for (const rel of ['universal-kanban.md', 'prrd-design-rules.md']) assert.match(read(rel), /`trdd-design-tasks\.md`\s+step\s+17/, `rules/${rel}: does not point at step 17`)
+})
