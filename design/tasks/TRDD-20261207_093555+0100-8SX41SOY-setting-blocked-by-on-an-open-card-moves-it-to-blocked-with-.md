@@ -4,7 +4,7 @@ title: setting blocked-by on an open card moves it to blocked with its pre-block
 column: testing
 status: tasked
 created: 2026-12-07T09:35:55+0100
-updated: 2026-12-07T12:10:05+0100
+updated: 2026-12-07T12:15:23+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -29,6 +29,7 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 ## Design
 
 - Plan (main agent 2026-12-07): when set writes a non-empty blocked-by on a card not in blocked, the same write moves the card to blocked through the move path (records pre-block-column, zone unchanged), or, if the move cannot run inside set, set refuses and names the move command. Clearing blocked-by stays a move with --clear-blocker. Tests on a scratch corpus. Line numbers in the audit report are re-read before the change.
+- Main agent 2026-12-07: read the new block (src/lib/trdd-store.ts:1813-1853); advanceColumn itself is unchanged (555bb13 touches only that block and two lines of the set verb). Follow-up defect TRDD-UALRVLPL: a blocker that is already done parks the card anyway. The worker broke the tool contract (sed, grep, head, a python heredoc to write the test).
 ## Approval log
 
 - 2026-12-07T09:35:55+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
