@@ -1,10 +1,10 @@
 ---
 trdd-id: G16IRDB1
 title: next stops listing backburner approval and human review cards as ready
-column: dispatch
+column: testing
 status: tasked
 created: 2026-12-07T09:35:59+0100
-updated: 2026-12-07T14:00:53+0100
+updated: 2026-12-07T14:12:38+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -19,6 +19,7 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T09:35:59+0100
 npt: []
 relevant-rules: [81, 82, 83, 84]
+implementation-commits: [c2d63ea]
 ---
 
 # next stops listing backburner approval and human review cards as ready
@@ -44,3 +45,5 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 - 2026-12-07T13:53:44+0100 — column → verify_assumptions. design recorded; filter location and consumers read in code (trdd-doctor.ts:1974, trddgrep.mjs:1191, kanbangrep-oracle.mjs:121).
 - 2026-12-07T13:53:45+0100 — column → plan. design recorded; filter location and consumers read in code (trdd-doctor.ts:1974, trddgrep.mjs:1191, kanbangrep-oracle.mjs:121).
 - 2026-12-07T14:00:53+0100 — column → dispatch. dispatched to a sonnet-worker now.
+- 2026-12-07T14:12:35+0100 — column → dev. c2d63ea committed; next-ready-filter, next-duplicate-id and next-porcelain tests pass, typecheck and bundle check clean.
+- 2026-12-07T14:12:38+0100 — column → testing. c2d63ea committed; next-ready-filter, next-duplicate-id and next-porcelain tests pass, typecheck and bundle check clean.
