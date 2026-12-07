@@ -1,10 +1,10 @@
 ---
 trdd-id: QY8C91GH
 title: set column cannot bypass the npt gate of move
-column: dev
+column: testing
 status: tasked
 created: 2026-12-07T10:11:13+0100
-updated: 2026-12-07T11:00:32+0100
+updated: 2026-12-07T11:17:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -19,6 +19,7 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T10:11:13+0100
 npt: []
 relevant-rules: [82]
+implementation-commits: [2928a58]
 ---
 
 # set column cannot bypass the npt gate of move
@@ -28,6 +29,7 @@ Found 2026-12-07 while verifying TRDD-JFD6K4RP (golden rule 82): set <id> column
 ## Design
 
 - Correction by the main agent 2026-12-07, tested on a scratch copy: set <id> column dev is already refused (exit 2, "refusing to set column: directly ... Use move"). The real bypass is edit: edit <id> --at-line 4 --expect "column: backburner" --replace "column: dev" exits 0 and moves the card to dev with no npt check and no zone move. Plan: edit refuses a change to the column: line with the same message set gives, and a unit test holds it. The title still says set; the body is authoritative.
+- Main agent 2026-12-07: edit now refuses a changed column on a header with one column: line, and a same-value duplicate. Verified by the main agent on the final bundle: edit-column-refusal 7/7, npt-gate 18/18, move-gate 24/24, local-card-move 3/3, write-verbs-parse-error 107/107 (host under load). Left open, accepted for now: a header with no column: line (v1 status fallback) or with two or more column: lines can still be given a column by edit; the two-line case is the only repair route for a broken header. The worker broke the tool contract (grep, head, cat, heredoc) and ran a test file it did not touch; its code was re-read and re-run by the main agent.
 ## Approval log
 
 - 2026-12-07T10:11:13+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
@@ -39,3 +41,4 @@ Found 2026-12-07 while verifying TRDD-JFD6K4RP (golden rule 82): set <id> column
 - 2026-12-07T11:00:31+0100 — column → plan. bypass reproduced on a scratch copy; plan on the card; go-on-yourself in force.
 - 2026-12-07T11:00:32+0100 — column → dispatch. bypass reproduced on a scratch copy; plan on the card; go-on-yourself in force.
 - 2026-12-07T11:00:32+0100 — column → dev. bypass reproduced on a scratch copy; plan on the card; go-on-yourself in force.
+- 2026-12-07T11:17:24+0100 — column → testing. code committed 2928a58; five single test files green.
