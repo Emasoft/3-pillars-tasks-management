@@ -4,7 +4,7 @@ title: design and plan columns go only to the main agent or an expert agent and 
 column: backburner
 status: tasked
 created: 2026-12-07T14:09:02+0100
-updated: 2026-12-07T22:38:45+0100
+updated: 2026-12-07T22:39:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -29,6 +29,7 @@ Owner order 2026-12-07 (verbatim): "i noticed an important point: the planning p
 - 2026-12-07 main agent: today the designs and plans of TRDD-UALRVLPL and TRDD-G16IRDB1 were written by the main agent (allowed) but reviewed only by the advisor and the harness review, not by another expert agent; under this order that review was missing. The cards are already past plan; recorded, not redone.
 - Correction: UALRVLPL's design had one advisor call before the worker brief and the harness review; G16IRDB1's had only the harness review. From now on the main agent sends every design and plan it writes to another expert agent for review before leaving design or plan, while 09HP1T95, 2VWB5W24 and T4YFBOCN are pending.
 - Owner order 2026-12-07, verbatim: "i told you: the main agent is the fallback for all experts agents." Applied as G86.2. G87.1 binds only expert subagents, so when the main agent writes it records straight into the card.
+- Owner order 2026-12-07, verbatim: "if it is the main agent, it can write in the dedign folder as he wish, even correcting multiple time its own work. it is its own responsability after all." Applied as G86.3: the never-the-author clause binds expert reviewers only.
 ## Owner orders
 
 - 2026-12-07 (verbatim): "made golden rules out of my previous instructions. and plan mods to enforce those. also: both design and plan columns are phases that require a preliminary research and measure by subagents. You must explicitly instruct the main agent that when working on the TRDD in design and plan columns they must spawn haiku subagents to investigate, measure and research, before doing the design and before doing the planning."
