@@ -1,10 +1,10 @@
 ---
 trdd-id: EYZBNSKR
 title: lint flags a card with no npt field and a card that bundles several tasks
-column: backburner
+column: blocked
 status: tasked
 created: 2026-12-07T09:35:58+0100
-updated: 2026-12-07T09:36:22+0100
+updated: 2026-12-07T09:44:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,7 +18,9 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T09:35:58+0100
 npt: []
-relevant-rules: [66, 81, 82, 83, 84]
+relevant-rules: [81, 82, 83, 84]
+blocked-by: [decision:rule-82-reading]
+pre-block-column: backburner
 ---
 
 # lint flags a card with no npt field and a card that bundles several tasks
@@ -28,3 +30,4 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 ## Approval log
 
 - 2026-12-07T09:35:58+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-07T09:44:56+0100 — column → blocked. waits for the USER reading of rule 82 for existing cards.

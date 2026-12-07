@@ -4,7 +4,7 @@ title: eht and unblock-when are read by next and the board
 column: backburner
 status: tasked
 created: 2026-12-07T09:35:58+0100
-updated: 2026-12-07T09:36:23+0100
+updated: 2026-12-07T09:44:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,7 +18,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T09:35:58+0100
 npt: []
-relevant-rules: [66, 81, 82, 83, 84]
+relevant-rules: [81, 82, 83, 84]
 ---
 
 # eht and unblock-when are read by next and the board
