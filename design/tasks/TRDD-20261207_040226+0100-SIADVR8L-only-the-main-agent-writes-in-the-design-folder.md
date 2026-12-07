@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: dev
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-07T12:46:20+0100
+updated: 2026-12-07T13:15:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,6 +18,8 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T04:02:26+0100
 relevant-rules: [53, 54, 58, 59, 66, 67, 68, 69, 70, 71, 72, 75, 76, 77, 78, 79, 80]
+implementation-commits: [fb530ff]
+eht: [KZX8WIU8, EQVOUH97, 8W8NR7S3, WMCAMA8S]
 ---
 
 # Only the main agent writes in the design folder
@@ -75,3 +77,4 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - USER, 2026-12-07, verbatim, golden rules 77.2, 79 and 80: "those janitor agents are not janitor background agents. those are invoed from skills or commands, and must not be allowed to write to the design folder. the main ageny must do the changes by itself. no exceptions! the background agents of the janitor instead can write in the design folder since those are spawned by mods or chron for executing chores and maintainance, so they can just be spawned to fix an error in a TRDD file formatting reported by a linter, for example. Every issue found by linters of the 3-pillars must either be solved directly by tthe main agent or a janitor ticket must be opened by the main agent and a lazily a background agent will be spawned by the janitor mod to solve the ticket. just now i asked the janitor plugin claude to ensure all tickets are handled by background agents without any intervention or awareness of the main agent, that cannot be disturbed by background chores that are only handled by the janitor mod. the mod of the janitor must also use jev to determine if a ticket is asking a maintainance chore or a fix for a janitor or repo configuration issue (that is allowed as ticket) or if the requested ticket was asking to make changes and decisions influencing the project itself, or to fix a bug of the project code (that should be opened as TRDD instead by the main agent), and refuse to open tickets for the latter type." This replaces the reading of rule 77.1: the agent types of the janitor plugin are not exempt by their type. The jev classification of tickets belongs to the janitor plugin.
 - Fable audit of rules 66 to 80, 2026-12-07 (private, reports_dev/fable-advisor/20261207_111952+0100-design-rules-66-80-audit.md): NOT CLEAN, 2 blockers. Main agent verified one load-bearing claim in the engine types (.claude-plugin/types/claude-code/index.d.ts:233-243): an agent the main loop starts has no parentId and no spawnedBy, so a janitor agent spawned in a heartbeat turn cannot be told from any main-started subagent; prompt text can be forged. The rest rests on the audit. Owner decisions put to the USER the same day: definition of main agent vs own-process agents (B1), the cron-fire part of rule 77, the trigger of rule 78, rule 77 vs 78, rule 71 exceptions, rule 79 decision case, janitor tickets from subagents, sdk-origin drafts, converter exception, switch store and plugin files, E2Z2NEYY scope, index location.
 - USER, 2026-12-07, verbatim: "all the issues that a main agent found must be converted into TRDD (unless they are related to the janitor or to the repo maintainance, in which case just opening a janitor tiket would be enough). make sure to add this to the rules installed by the plugin." Added to step 16 of rules/trdd-design-tasks.md, which already ordered a TRDD for every issue; the exception applies where the janitor plugin is installed.
+- Guard committed fb530ff (2026-12-07). Main agent read: placeOf, exemptAs, factsOf, holdsCorpus and every tool.call, agent.spawn and turn hook with their .catch handlers in hooks/design-guard/register.ts; the 20 ubs:ignore lines (character, kind and typeof comparisons, no secret). Ran: hook suite 613/613 before the last two comment-only and dead-code edits, typecheck:hooks clean after them. The live worktree log (reports_dev/mods-expert/scratch/live/wt1-seen.jsonl) shows session root and repo root are the main checkout for a worktree subagent. The rest rests on the builder report. Open, one card each: KZX8WIU8 script and patch files, EQVOUH97 forced compaction, 8W8NR7S3 entitled agents, WMCAMA8S repo-lookup failure (owner decision). Pending owner decisions already listed above: rule 77 cron fire, item 6 plugin files. The guard is inert until a release ships and the plugin is enabled.
