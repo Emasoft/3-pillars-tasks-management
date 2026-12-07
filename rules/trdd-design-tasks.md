@@ -142,9 +142,11 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     of `trddgrep`, `prrdgrep` or `specgrep`. A subagent reads the TRDD it was given, implements,
     and reports what it found, including any issue (step 16) and any fact the TRDD should record;
     the main agent mints, edits, moves and ticks. The main agent never delegates such a write, and
-    says so in the prompt of every subagent. Exception (USER, 2026-12-07): "make any mod
-    automation or harness automation an exception to the rule." A write made by a mod or by the
-    harness passes. A subagent that the main agent starts is not automation.
+    says so in the prompt of every subagent. Exception (USER, 2026-12-07): a mod automation, or a
+    harness automation or functionality, "invoked by the main agent (or in the case of the agent
+    being acting inside an harnesses with a registered guarantoor server, invoked by an entitled
+    agent like MANAGER or CHIEF-OF-STAFF or ORCHESTRATOR), never activated intentionally by
+    subagents." A subagent that the main agent starts is not automation.
 
 ## `review-after:` — the expiring, self-releasing park
 
