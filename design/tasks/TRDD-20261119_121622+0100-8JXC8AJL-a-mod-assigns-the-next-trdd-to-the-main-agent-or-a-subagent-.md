@@ -4,7 +4,7 @@ title: a mod assigns the next TRDD to the main agent or a subagent with a defaul
 column: dev
 status: tasked
 created: 2026-11-19T12:16:22+0100
-updated: 2026-11-19T22:16:53+0100
+updated: 2026-12-07T14:14:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -73,6 +73,7 @@ Main agent, mod shape from the docs read in reports/fast-worker/20261119_191020+
 ## Notes
 
 - 2026-11-19 (main session, from TRDD-SD945Q0A, 86454a0): the mod reads trddgrep next --porcelain. Row: path (absolute) TAB id TAB column TAB zone TAB unblocks TAB title; 6 fields, not porcelainRow's 5; the title is last and whole. The 5th field is the unblocks count, not an ordinal rank; the row order is the rank. The default --limit 20 caps the rows too (the note goes to stderr), so the mod passes --limit 0 to see every workable card. An empty queue prints nothing on stdout, a NOTHING IS READY line on stderr, exit 0.
+- 2026-12-07 main agent: related owner order TRDD-I6XT3XZG (design and plan only by the main agent or an expert, each reviewed by another expert) and its child TRDD-HHU5M5AF (domain to expert map). This mod's per-column assignment must follow it.
 
 ## Plan (2026-11-19)
 

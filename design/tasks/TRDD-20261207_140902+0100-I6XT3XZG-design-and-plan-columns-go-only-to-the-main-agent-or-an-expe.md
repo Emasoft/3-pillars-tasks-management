@@ -4,7 +4,7 @@ title: design and plan columns go only to the main agent or an expert agent and 
 column: backburner
 status: tasked
 created: 2026-12-07T14:09:02+0100
-updated: 2026-12-07T14:09:30+0100
+updated: 2026-12-07T14:14:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -27,6 +27,7 @@ Owner order 2026-12-07 (verbatim): "i noticed an important point: the planning p
 ## Notes
 
 - 2026-12-07 main agent: today the designs and plans of TRDD-UALRVLPL and TRDD-G16IRDB1 were written by the main agent (allowed) but reviewed only by the advisor and the harness review, not by another expert agent; under this order that review was missing. The cards are already past plan; recorded, not redone.
+- Correction: UALRVLPL's design had one advisor call before the worker brief and the harness review; G16IRDB1's had only the harness review. From now on the main agent sends every design and plan it writes to another expert agent for review before leaving design or plan, while 09HP1T95, 2VWB5W24 and T4YFBOCN are pending.
 ## Approval log
 
 - 2026-12-07T14:09:02+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
