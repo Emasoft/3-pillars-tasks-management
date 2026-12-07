@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: dev
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-07T04:43:03+0100
+updated: 2026-12-07T04:43:46+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -65,3 +65,4 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - USER, 2026-12-07, verbatim, golden rules 69 to 71: "important addition to the golden rules: the fact that only the main agent can write into the design folder doesn't mean that tasks involving the design cannot be delegated to subagents. A subagent can still save the proposal files or mockups into the design_dev folder, and notify the main agent of the path. But the main agent is the one that read/evaluate those files and ultimately decides if they are correct and made according o his instructions, and the main agent is the only one that can move those files into the design folder. the main agent only can decide and do that, along with the automated harness tools and mods that can be invoked by an entitled external agent if inside an harness with a registered guarantoor present and the agents have the right titles (MANAGER, CHIEF-OF-STAFF, ORCHESTRATOR) to do that."
 - USER, 2026-12-07, verbatim, golden rules 72 to 74: "design is tracked (project scoped) while design_dev is gitignored (local scoped), as with all *_dev folders. The artifacts inside those folders remain local, never pushed to github. When I say that an external agent can invoke a mod to move a file from the design_dev to the design, is because the remote agent received the message with the path to the local file in design_dev, examined it, and decide if move it into the design folder. The local folders of a project instance are still visible or accessible by entitled agents via mods that allow listing the dirst if and only if the remote agent has the right entitlements and the guarantoor confirm their identities." The remote mods are a separate TRDD.
 - USER, 2026-12-07, verbatim: "yes to all, but remember that a subagent must never be the one invoking explicitly the mods." Yes to: no secret files for remote agents (rule 74), rules 70 and 72 to 74 confirmed, rule 67 reworded, the drafts and handoffs mods keep writing in design (rule 75), the two global rules updated. Rule 76 holds the limit on subagents.
+- USER, 2026-12-07, verbatim: "for the remaining things, i approve them. but ask the fable advisor audit anyway for potential issues that may have eluded us." A Fable audit of golden rules 66 to 76 and their texts was started the same day.
