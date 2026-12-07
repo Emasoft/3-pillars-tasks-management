@@ -1,10 +1,10 @@
 ---
 trdd-id: G16IRDB1
 title: next stops listing backburner approval and human review cards as ready
-column: plan
+column: dispatch
 status: tasked
 created: 2026-12-07T09:35:59+0100
-updated: 2026-12-07T13:58:16+0100
+updated: 2026-12-07T14:00:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -36,9 +36,11 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 - An agent allowed to review in the owner's place (go-on-yourself) still reads those cards with the board view; next is the agent work queue only. No new flag.
 - readyQueueFrom also feeds scripts/kanbangrep-oracle.mjs through bin/lib/card-graph.mjs; both bundles are rebuilt, and the oracle keeps answering with the code trddgrep runs.
 - Correction 2026-12-07 after review: approval STAYS in next. By universal-kanban-3p300-columns.md the main agent is the approver of a card inside its mandate, the same test that keeps design. Excluded: backburner, design_human_review, human_review.
+- Refinement after review: an approval card whose min-approval-requirement is user is the owner's, so it is excluded too; other approval cards stay.
 ## Approval log
 
 - 2026-12-07T09:35:59+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-07T13:53:44+0100 — column → todo. design recorded; filter location and consumers read in code (trdd-doctor.ts:1974, trddgrep.mjs:1191, kanbangrep-oracle.mjs:121).
 - 2026-12-07T13:53:44+0100 — column → verify_assumptions. design recorded; filter location and consumers read in code (trdd-doctor.ts:1974, trddgrep.mjs:1191, kanbangrep-oracle.mjs:121).
 - 2026-12-07T13:53:45+0100 — column → plan. design recorded; filter location and consumers read in code (trdd-doctor.ts:1974, trddgrep.mjs:1191, kanbangrep-oracle.mjs:121).
+- 2026-12-07T14:00:53+0100 — column → dispatch. dispatched to a sonnet-worker now.
