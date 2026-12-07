@@ -1,10 +1,10 @@
 # trddgrep contract notes for a consumer session
 
-State of 2026-12-06. Written by the main agent of the 3-pillars-tasks-management project for a session that orchestrates other agents through these tools. It answers three of seven questions in part; the points still untested are listed near the end. Nothing here grants authority.
+State of 2026-12-07. Written by the main agent of the 3-pillars-tasks-management project for a session that orchestrates other agents through these tools. It answers three of seven questions in part; the points still untested are listed near the end. Nothing here grants authority.
 
 ## Evidence grades
 
-- **W** — run by a worker of this project on a 601-card scratch copy of a corpus, as stated in its report. The main agent of this project read that report and the run script whole, and saw row counts and first rows of the raw output, not every raw row. The copy held an index file, but the sqlite module was missing from the plugin data folder, so the release copy answered by corpus walk. The scripted calls ran with `HOME` set to a scratch folder and `XDG_DATA_HOME` set to the real data folder; the release copy finds its own data folder from its install path, so that folder was the real one. The lone `--version` call and one extra `env` call on each copy ran under the real home folder.
+- **W** — run by a worker of this project on a 601-card scratch copy of a corpus, as stated in its report. The main agent of this project read that report and the run script whole, and saw row counts and first rows of the raw output, not every raw row. The copy held an index file, but the sqlite module was missing from the plugin data folder, so the release copy answered by corpus walk. The scripted calls ran with `HOME` set to a scratch folder and `XDG_DATA_HOME` set to the real data folder; by the worker report, the release copy finds its own data folder from its install path, so that folder was the real one. The lone `--version` call and one extra `env` call on each copy ran under the real home folder.
 - **M** — seen directly by the main agent of this project in its own command output.
 - **L** — a run by a worker of this project, read from that run log or recorded earlier in the same session; not repeated.
 - **O** — reported by the consumer session from its own runs (real home folder, plugin disabled in its project).
@@ -13,10 +13,10 @@ State of 2026-12-06. Written by the main agent of the 3-pillars-tasks-management
 
 ## Which tool is which
 
-- The `trddgrep` in `~/.local/bin` is the ai-maestro launcher. Its last line runs `scripts/trddgrep.mjs` of the ai-maestro install recorded in `${XDG_DATA_HOME:-~/.local/share}/aimaestro/install-root`; the other branch (a `scripts/trddgrep.mjs` beside its own folder) does not apply on the host checked. It is not the code of this plugin. (F)
+- The `trddgrep` in `~/.local/bin` is the ai-maestro launcher. Its last line runs `scripts/trddgrep.mjs` of the ai-maestro install recorded in `${XDG_DATA_HOME:-~/.local/share}/aimaestro/install-root`, or of a tree that holds that script beside the launcher folder. It is not the code of this plugin. (F)
 - The tool of this plugin is `bin/trddgrep` inside an installed plugin version folder. The plugin cache can hold several versions side by side. (F)
-- In the earlier worker run, the copy labelled launcher left only an index under `.cache/3-pillars/pillar-index/` in its scratch home, and the copy labelled release left only `.claude/3-pillars/corpora.json` there (F: the two file listings). This shows two different code bases ran; which path each label was given rests on the worker report.
-- The setup hook of this plugin writes, for each executable of the plugin tool folder, a bash shim with a frozen path into a folder under the plugin data folder (F: comments and code of `hooks/plugin-setup/logic.ts`). The folder name is set in `setup.config.json` and was not read; whether anything puts that folder on PATH was not read.
+- In the earlier worker run, the copy labelled launcher left only an index under `.cache/3-pillars/pillar-index/` in its scratch home, and the copy labelled release left only `.claude/3-pillars/corpora.json` there (F: the two file listings, taken by the run script before the extra calls). This is consistent with two different code bases; which path each label was given rests on the worker report.
+- The setup hook of this plugin writes, for each executable of the plugin tool folder, a bash shim with a frozen path into a folder under the plugin data folder (F: comments and code of `hooks/plugin-setup/logic.ts`). The folder is `bin` (F: `setup.config.json`); whether anything puts that folder on PATH was not read.
 - Which entry point a consumer should load, and in which order, is **U**.
 
 ## Version detection
@@ -36,15 +36,21 @@ State of 2026-12-06. Written by the main agent of the 3-pillars-tasks-management
 ## The launcher copy as a reader and a writer
 
 - Its bare board ignores `--porcelain` and prints grouped text; a pattern search is capped at 25 rows there as well. (W)
-- It printed colour escapes into a pipe on a no-match search (M) and into a file on a no-match `show` (F: 2 ESC bytes in the saved output).
+- It printed colour escapes into a pipe on a no-match search (M; that the bare `trddgrep` used there was the launcher is inferred from PATH resolution in another shell) and into a file on a no-match `show` (F: 2 ESC bytes in the saved output).
 - It keeps its index under `.cache/3-pillars/pillar-index/` in the home folder, and in the run it wrote no registry file and no `design/.gitignore`. (W)
-- After a whitespace-only `edit` it left `updated:` unchanged, where the release copy bumped it (W). That edit changed nothing the card asserts, so this does not show a rule broken. Behaviour after a content edit is **U**.
+- A content edit does not bump `updated:`; the same edit with the 0.2.4 release and with the working-branch copy does (M: one line of one card in a scratch corpus, 2026-12-07; O: the same on the launcher, one case). Prefer the plugin copy for `edit`, or set `updated:` by hand after it.
 - `move` accepted `todo` to `complete` and `backburner` to `todo` in one call each, exit 0 (L). That the bare `trddgrep` used there was the launcher is inferred from PATH resolution. Reported as issue 50 of this repository. The `move` of this plugin is **U**.
 
 ## Side effects of a read-only call (0.2.4 release bundle)
 
 - The first call on a corpus creates `design/.gitignore` with the line `*_index_3ps.db*`, once. (W) The narrower question of when that line is written is tracked by card TRDD-BSEHIYW7.
 - The corpus is written into a user-level registry, `~/.claude/3-pillars/corpora.json`. (W, under a scratch home folder.) The source of this repository appends a corpus only when it is new, is a corpus root, and lies outside the temporary folders; both bundles carry a function of that name (F: names only, bodies not read). The only redirect found is the `HOME` variable. Whether a way to disable it exists is **U**.
+
+## Who writes in `design/`
+
+- Order of the owner, 2026-12-07 (golden rules 66 and 67 of this project, step 17 of `rules/trdd-design-tasks.md`): only the main agent of a project writes in its `design/` folder and subfolders, whatever its model. Subagents implement and report; they never write cards, specs or the PRRD.
+- The only exception is a mod automation, or a harness automation or functionality, invoked by the main agent, or, in a harness with a registered guarantor server, by an entitled agent such as MANAGER, CHIEF-OF-STAFF or ORCHESTRATOR; never one that a subagent activates intentionally.
+- The mod that enforces this is not released.
 
 ## Column order
 
@@ -54,8 +60,8 @@ State of 2026-12-06. Written by the main agent of the 3-pillars-tasks-management
 
 No ruling yet: the tests are not done. Whichever copy writes, the facts above ask this of the writer:
 
-- read `updated:` back after every write, and set it when it did not change;
-- move a card one column at a time, in the order of `rules/universal-kanban.md`;
+- after a write that changes what the card asserts, read `updated:` back and set it when it did not change; a format-only repair must not bump it (rule `trdd-design-tasks.md`, step 7);
+- move a card through the columns in the order of `rules/universal-kanban.md`, with the exceptions both rule files name: `design_human_review` is skipped when `min-approval-requirement: none`, the branch after `complete` follows `release-via:`, and `blocked`, `failed` and `superseded` are reached from a working column;
 - expect the release copy to create `design/.gitignore` and to add the corpus to the user registry on first use. A comment by an earlier agent of this project on issue 37 says that file is meant to be committed.
 
 ## Requests received from the consumer session, not yet decided
@@ -70,7 +76,7 @@ No ruling yet: the tests are not done. Whichever copy writes, the facts above as
 3. Identity and the `--author`, `--authority` and `--approver` flags outside the ai-maestro harness.
 4. What both plugins need in order to stay consistent.
 5. Behaviour of the release copy when its index is available.
-6. `move` and `append --create` on the release copy; `updated:` after a content edit on either copy.
+6. `move` and `append --create` on the release copy.
 
 ## Reading limits for this repository
 
