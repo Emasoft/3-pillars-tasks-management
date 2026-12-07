@@ -176,7 +176,7 @@ test('the TRDD rule lets only the main agent write in design/, with the narrow e
     'never activated intentionally by subagents.',
     'A subagent that the main agent starts is not automation, and neither is a janitor agent invoked from a skill or a command: the main agent makes those changes itself.',
     'Background agents that a mod spawns, and janitor background agents that a mod or a cron fire spawns to run a chore or maintenance, count as automation and may write in `design/`',
-    'Every issue a 3-pillars linter finds is fixed by the main agent itself or becomes a janitor ticket that the main agent opens',
+    'Every issue a 3-pillars linter finds is fixed by the main agent itself or, where the ai-maestro-janitor plugin is installed, becomes a janitor ticket that the main agent opens',
     'a change or decision about the project, or a bug in its code, is a TRDD instead',
     'A subagent can still save the proposal files or mockups into the design_dev folder, and notify the main agent of the path.',
     'The main agent reads and evaluates those files, decides whether they are correct and follow its instructions',

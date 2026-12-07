@@ -159,9 +159,10 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     one invoking explicitly the mods" (USER, 2026-12-07). Background agents that a mod spawns, and
     janitor background agents that a mod or a cron fire spawns to run a chore or maintenance, count
     as automation and may write in `design/` (USER, 2026-12-07). Every issue a 3-pillars linter
-    finds is fixed by the main agent itself or becomes a janitor ticket that the main agent opens; a
-    ticket asks only for a chore or a fix of janitor or repository configuration, and a change or
-    decision about the project, or a bug in its code, is a TRDD instead (USER, 2026-12-07).
+    finds is fixed by the main agent itself or, where the ai-maestro-janitor plugin is installed,
+    becomes a janitor ticket that the main agent opens; a ticket asks only for a chore or a fix of
+    janitor or repository configuration, and a change or decision about the project, or a bug in its
+    code, is a TRDD instead (USER, 2026-12-07).
 
 ## `review-after:` — the expiring, self-releasing park
 
