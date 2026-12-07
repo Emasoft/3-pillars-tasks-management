@@ -5603,6 +5603,7 @@ __export(trdd_graph_exports, {
   VIOLATION_KINDS: () => VIOLATION_KINDS,
   checkTrddInvariants: () => checkTrddInvariants,
   classifyBlockerRef: () => classifyBlockerRef,
+  closedBlockerRefs: () => closedBlockerRefs,
   comparePriority: () => comparePriority,
   decisionRefList: () => decisionRefList,
   externalRefList: () => externalRefList,
@@ -5719,6 +5720,15 @@ function openNptRefs(npt, lookup) {
     const n = lookup(k);
     return Boolean(n) && !TERMINAL_DONE.has(n.column);
   });
+}
+function closedBlockerRefs(blockedBy, lookup) {
+  const out = [];
+  for (const ref of localRefList("blocked-by", blockedBy)) {
+    const n = lookup(ref);
+    if (!n) out.push({ ref, reason: "unresolved" });
+    else if (TERMINAL_DONE.has(n.column)) out.push({ ref, reason: "done", column: n.column });
+  }
+  return out;
 }
 function flockChildLookup(designDir2, own) {
   const missNodes = /* @__PURE__ */ new Map();
@@ -6489,6 +6499,18 @@ function advanceColumn(designDir2, id, column, opts) {
         return {
           ok: false,
           error: "3P-KAN-06: cannot move into blocked \u2014 `blocked-by` is empty and no other park form (a future `review-after:`, or a `hub-blocked`/`fleet-ask` label) is present. Set `blocked-by` (or one of those) first, then move.",
+          status: 409
+        };
+      }
+      const { closedBlockerRefs: closedBlockerRefs2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
+      const closed = closedBlockerRefs2(trdd.frontmatter?.["blocked-by"], (k) => findTrddAcrossRoots(designDir2, k));
+      if (closed.length) {
+        const why = closed.map(
+          (c) => c.reason === "done" ? `${c.ref} is ${c.column} \u2014 a done card cannot hold a block (lint: danglingBlocker)` : `${c.ref} resolves to no card (lint: unknownBlocker)`
+        );
+        return {
+          ok: false,
+          error: `cannot move into blocked \u2014 ${why.join("; ")} (blocked-by is ${JSON.stringify(trdd.frontmatter?.["blocked-by"])}; refs are shown normalized). Drop those refs from blocked-by (keep only open cards, a decision: or a gh: ref), then move`,
           status: 409
         };
       }

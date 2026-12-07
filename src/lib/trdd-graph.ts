@@ -477,6 +477,31 @@ export function openNptRefs(
   })
 }
 
+/**
+ * The LOCAL card refs of a `blocked-by:` value that cannot hold a block: a ref that resolves to NO
+ * card (`unresolved`) or to a card already in a `TERMINAL_DONE` column (`done`).
+ *
+ * ONE predicate for the entering-blocked gate of `advanceColumn` in lib/trdd-store.ts (TRDD-UALRVLPL,
+ * owner golden rule 83). It makes the same per-ref judgement as this module's own `unknownBlocker` and
+ * `danglingBlocker` findings, so `set blocked-by` / `move <id> blocked` refuse exactly the list lint would
+ * flag right after, instead of parking the card and leaving lint to object (lint's archived-card exemption is
+ * not mirrored: a card being moved into blocked is never archived). Only `localRefList` refs are
+ * judged: a `decision:`, `gh:` or cross-project ref has no local card to be done, so it is never returned
+ * and keeps parking the card. The caller supplies the lookup (store: findTrddAcrossRoots).
+ */
+export function closedBlockerRefs(
+  blockedBy: unknown,
+  lookup: (id: string) => { column: string } | null | undefined,
+): { ref: string; reason: 'unresolved' | 'done'; column?: string }[] {
+  const out: { ref: string; reason: 'unresolved' | 'done'; column?: string }[] = []
+  for (const ref of localRefList('blocked-by', blockedBy)) {
+    const n = lookup(ref)
+    if (!n) out.push({ ref, reason: 'unresolved' })
+    else if (TERMINAL_DONE.has(n.column)) out.push({ ref, reason: 'done', column: n.column })
+  }
+  return out
+}
+
 
 /**
  * THE card-ref resolver for the graph — ONE function, two callers (TRDD-PFLTAJEM): lint's

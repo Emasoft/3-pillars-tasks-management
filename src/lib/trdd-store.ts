@@ -1408,6 +1408,25 @@ export function advanceColumn(
         status: 409,
       }
     }
+    // TRDD-UALRVLPL (owner golden rule 83): a card parks on a blocker that can still hold it. A local ref
+    // that is already done (TERMINAL_DONE) or resolves to no card would be flagged by lint right after
+    // (danglingBlocker / unknownBlocker), so the move is refused HERE, before any byte is written; for
+    // `set blocked-by` the caller restores the card bytes. `decision:`/gh:/cross-project refs are never
+    // judged and still park. Same predicate as the graph (closedBlockerRefs), so lint and move agree.
+    const { closedBlockerRefs } = await import('./trdd-graph')
+    const closed = closedBlockerRefs(trdd.frontmatter?.['blocked-by'], (k) => findTrddAcrossRoots(designDir, k))
+    if (closed.length) {
+      const why = closed.map((c) =>
+        c.reason === 'done'
+          ? `${c.ref} is ${c.column} — a done card cannot hold a block (lint: danglingBlocker)`
+          : `${c.ref} resolves to no card (lint: unknownBlocker)`,
+      )
+      return {
+        ok: false,
+        error: `cannot move into blocked — ${why.join('; ')} (blocked-by is ${JSON.stringify(trdd.frontmatter?.['blocked-by'])}; refs are shown normalized). Drop those refs from blocked-by (keep only open cards, a decision: or a gh: ref), then move`,
+        status: 409,
+      }
+    }
     // A card already blocked (re-parking after an edit) keeps its existing restore
     // point — never overwrite a non-empty `pre-block-column` with the column it is
     // ALREADY in (`blocked`), which would erase the real place to put it back.

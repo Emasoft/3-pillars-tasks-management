@@ -49,6 +49,7 @@ function cli(args) {
 const field = (id, name) => (fs.readFileSync(fileOf(id), 'utf8').match(new RegExp(`^${name}: (.*)$`, 'm')) ?? [])[1]
 
 test('set blocked-by on a todo card moves it to blocked and records pre-block-column todo', () => {
+  card(DEP, { column: 'dev' }) // TRDD-UALRVLPL: the blocker must resolve to an open card
   card(CARD, { column: 'todo' })
   const r = cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}]`])
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
@@ -79,6 +80,7 @@ test('set blocked-by to an empty list on an open card does not move it', () => {
 test('a refused move rolls the field write back: the file is byte-identical and the exit is non-zero', () => {
   // A proposals/ card cannot be advanced (advanceColumn refuses any move from proposals/ but a re-propose), so the move
   // into blocked is REFUSED; the set must then undo its own field write instead of leaving blocked-by on a proposal.
+  card(DEP, { column: 'dev' }) // TRDD-UALRVLPL: an OPEN blocker, so the refusal under test is the proposals/ one, not the new done-blocker gate
   const dir = path.join(DD, 'proposals')
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, `TRDD-20261103_120000+0100-${CARD}-probe.md`)
@@ -96,6 +98,7 @@ test('a refused move rolls the field write back: the file is byte-identical and 
 })
 
 test('the CLI says it moved the card, and a dev card keeps dev as its restore point', () => {
+  card(DEP, { column: 'dev' }) // TRDD-UALRVLPL: the blocker must resolve to an open card
   card(CARD, { column: 'dev' })
   const r = cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}]`])
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
@@ -104,20 +107,19 @@ test('the CLI says it moved the card, and a dev card keeps dev as its restore po
   assert.equal(field(CARD, 'pre-block-column'), 'dev')
 })
 
-test('a blocker that is already complete still parks the card (set moves on the field, not on the blocker state)', () => {
+test('a blocker that is already complete no longer parks the card (TRDD-UALRVLPL: lint would report danglingBlocker); refused, byte-identical', () => {
   card(DEP, { column: 'complete' })
   card(CARD, { column: 'todo' })
+  const before = fs.readFileSync(fileOf(CARD), 'utf8')
   const r = cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}]`])
-  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
-  assert.equal(field(CARD, 'column'), 'blocked')
-  assert.equal(field(CARD, 'pre-block-column'), 'todo')
+  assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.equal(fs.readFileSync(fileOf(CARD), 'utf8'), before)
 })
 
-test('a free-text scalar blocked-by is one ref: the card moves to blocked with pre-block-column todo', () => {
+test('a free-text scalar blocked-by is one unresolvable ref: refused, card byte-identical (TRDD-UALRVLPL, lint reports unknownBlocker for it)', () => {
   card(CARD, { column: 'todo' })
+  const before = fs.readFileSync(fileOf(CARD), 'utf8')
   const r = cli(['set', CARD, 'blocked-by', 'waiting for X'])
-  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
-  assert.equal(field(CARD, 'column'), 'blocked')
-  assert.equal(field(CARD, 'pre-block-column'), 'todo')
-  assert.equal(field(CARD, 'blocked-by'), 'waiting for X')
+  assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.equal(fs.readFileSync(fileOf(CARD), 'utf8'), before)
 })
