@@ -142,8 +142,9 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     of `trddgrep`, `prrdgrep` or `specgrep`. A subagent reads the TRDD it was given, implements,
     and reports what it found, including any issue (step 16) and any fact the TRDD should record;
     the main agent mints, edits, moves and ticks. The main agent never delegates such a write, and
-    says so in the prompt of every subagent. The plugin's own mods that save a file there are not
-    subagents.
+    says so in the prompt of every subagent. Exception (USER, 2026-12-07): "make any mod
+    automation or harness automation an exception to the rule." A write made by a mod or by the
+    harness passes. A subagent that the main agent starts is not automation.
 
 ## `review-after:` — the expiring, self-releasing park
 

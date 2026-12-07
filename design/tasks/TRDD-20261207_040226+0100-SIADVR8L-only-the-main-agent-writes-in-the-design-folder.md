@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: dev
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-07T04:05:52+0100
+updated: 2026-12-07T04:09:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -57,3 +57,4 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - USER, 2026-12-07, verbatim: "add a mod that prevents subagents from writing into the design folder."
 - Plan: hooks/design-guard/logic.ts holds pure decisions, hooks/design-guard/register.ts the wiring, one registerDesignGuard line in hooks/index.ts, tests in hooks/tests. Verified first: the mods docs say agentId is set for a subagent call and absent for the main conversation, and hooks/permission-mode/register.ts already relies on it.
 - Correction: the mods docs describe agentId for tool.check, from Claude Code 2.1.290; on tool.call it rests on this repository code and needs a live probe. An agent that runs as its own process has no agentId and passes as a main agent.
+- USER, 2026-12-07, verbatim: "yes, make any mod automation or harness automation an exception to the rule." A write by a mod or the harness passes, and so does an agent that a mod or the harness itself starts, where the guard can tell. A subagent that the main agent starts stays refused.
