@@ -4,7 +4,7 @@ title: set column cannot bypass the npt gate of move
 column: backburner
 status: tasked
 created: 2026-12-07T10:11:13+0100
-updated: 2026-12-07T10:11:13+0100
+updated: 2026-12-07T10:11:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,8 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T10:11:13+0100
+npt: []
+relevant-rules: [82]
 ---
 
 # set column cannot bypass the npt gate of move
