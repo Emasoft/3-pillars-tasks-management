@@ -4,7 +4,7 @@ title: lint flags a card with no npt field and a card that bundles several tasks
 column: blocked
 status: tasked
 created: 2026-12-07T09:35:58+0100
-updated: 2026-12-07T09:44:58+0100
+updated: 2026-12-07T14:17:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -27,6 +27,9 @@ pre-block-column: backburner
 
 Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audit/20261207_092757+0100-npt-blocked-freshness.md); golden rules 81 to 84. No lint rule exists for either (src/lib/trdd-doctor.ts LINT_RULE_LITERALS :110). Golden rules 81 and 82. Open question for the USER: whether an explicit empty npt satisfies rule 82 and whether older cards are grandfathered.
 
+## Notes
+
+- 2026-12-07 main agent: to clear GRAPH-TWO-PARENTS, NUXOGD66 and 8W8NR7S3 now name ST0OLEZ4 and BKF4CA49 in blocked-by instead of npt (e736ee6). That takes a side in the rule-82 reading parked here: lint forbids two cards listing the same npt, so a shared prerequisite cannot be in npt for both. Revert if the owner reads rule 82 as prerequisites live in npt.
 ## Approval log
 
 - 2026-12-07T09:35:58+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

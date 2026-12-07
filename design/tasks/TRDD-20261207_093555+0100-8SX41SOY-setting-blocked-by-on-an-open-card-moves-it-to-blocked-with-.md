@@ -4,7 +4,7 @@ title: setting blocked-by on an open card moves it to blocked with its pre-block
 column: testing
 status: tasked
 created: 2026-12-07T09:35:55+0100
-updated: 2026-12-07T14:00:45+0100
+updated: 2026-12-07T14:17:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,6 +33,7 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 ## Notes
 
 - 2026-12-07: TRDD-UALRVLPL (5804665) changed this card's behaviour: set blocked-by naming a done card or free text (which lint reports as unknownBlocker) is now refused, not parked; two tests here were flipped to match.
+- 2026-12-07: each automatic park leaves a BLOCKED-WITHOUT-PROBE lint error (TRDD-B0YBI1GC); this card cannot leave testing until that is settled.
 ## Approval log
 
 - 2026-12-07T09:35:55+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
