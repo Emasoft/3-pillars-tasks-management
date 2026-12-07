@@ -1,6 +1,6 @@
 ---
-prrd-version: 1.71
-updated: 2026-12-07T20:08:21+0100
+prrd-version: 1.72
+updated: 2026-12-07T22:38:38+0100
 project: "3-pillars-tasks-management"
 project-id: 3-pillars-tasks-management
 canonical-source: "design/requirements/PRRD.md"
@@ -97,7 +97,7 @@ with `prrdgrep add silver "<text>"`; golden rules are the USER's (`prrdgrep add 
 - **G83.1** — A TRDD waiting for other TRDDs to complete sits in the blocked column, and the TRDDs blocking it are given priority. {created:2026-12-07T09:20:53+0100, updated:2026-12-07T09:21:25+0100, converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false}
 - **G84.1** — trddgrep and the kanban board report every TRDD's prerequisites and blocked state updated and fresh on every read, through the indexer. {created:2026-12-07T09:20:56+0100, updated:2026-12-07T09:21:35+0100, converted-to-trdd:true, need-specs:false, specs-written:false, implemented:false}
 - **G85.3** — In the design and plan columns of a TRDD the main agent spawns an expert subagent of the card's domain (for example the mods expert developer agent for mods, the iOS developer expert agent for iOS app features) to write the design and the implementation plan; a generic worker is never entrusted with them. If no expert agent specialized in the task is available, the main agent writes the design and the implementation plan itself. This rule weighs as much as G88. {created:2026-12-07T14:32:22+0100, updated:2026-12-07T20:08:21+0100}
-- **G86.1** — A TRDD leaves the design column only after another expert agent has reviewed the design, and leaves the plan column only after another expert agent has reviewed the plan; the reviewer is never the author. {created:2026-12-07T14:32:22+0100, updated:2026-12-07T14:32:22+0100}
+- **G86.2** — A TRDD leaves the design column only after another expert agent has reviewed the design, and leaves the plan column only after another expert agent has reviewed the plan; the reviewer is never the author. The main agent is the fallback for every expert agent: if no expert agent specialized in the task is available, the main agent does the review itself. {created:2026-12-07T14:32:22+0100, updated:2026-12-07T22:38:38+0100}
 - **G87.1** — An expert subagent writes its design, plan or review in the design_dev folder and reports the path; only the main agent decides whether to accept it and copies accepted content into the TRDD body. {created:2026-12-07T14:32:23+0100, updated:2026-12-07T14:32:23+0100}
 - **G88.1** — Before designing and before planning a TRDD, the main agent spawns Haiku subagents to investigate, measure and research what the design or plan depends on, and designs or plans only from their verified findings. {created:2026-12-07T14:32:23+0100, updated:2026-12-07T14:32:23+0100}
 
