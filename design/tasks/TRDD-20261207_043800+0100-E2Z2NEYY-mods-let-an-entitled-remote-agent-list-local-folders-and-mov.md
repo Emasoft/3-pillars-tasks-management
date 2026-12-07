@@ -4,7 +4,7 @@ title: Mods let an entitled remote agent list local folders and move a file from
 column: backburner
 status: tasked
 created: 2026-12-07T04:38:00+0100
-updated: 2026-12-07T04:38:00+0100
+updated: 2026-12-07T04:39:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,6 +18,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T04:38:00+0100
 relevant-rules: [66, 71, 73, 74]
+npt: [BKF4CA49]
 ---
 
 # Mods let an entitled remote agent list local folders and move a file from design_dev into design
@@ -30,8 +31,11 @@ Golden rules 66, 71, 73 and 74. It waits for the guarantor contract of TRDD-BKF4
 
 - [ ] a remote agent whose identity the guarantor confirms, with an entitled title, can list the local folders, read a file in design_dev and move it into design
 - [ ] any other agent, and any agent while no guarantor is registered, is refused; tests hold each case
-- [ ] no listing or read reaches GitHub or leaves the folders of the project instance
+- [ ] (derived by the main agent) a listing or read is confined to the folders of that project instance, also through a symlink or a .. path, and nothing is pushed to GitHub
 
+## Notes
+
+- Open point for the USER: local folders such as reports_dev can hold secrets. Golden rule 74 as written excludes none.
 ## Approval log
 
 - 2026-12-07T04:38:00+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

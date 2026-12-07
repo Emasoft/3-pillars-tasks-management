@@ -4,7 +4,7 @@ title: a guarantor contract lets any agent identity system vouch for agent ident
 column: design
 status: tasked
 created: 2026-11-19T00:25:18+0100
-updated: 2026-11-19T21:44:34+0100
+updated: 2026-12-07T04:39:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -50,6 +50,7 @@ Corrections to the plan; where the plan copy `design/specs/proposals/20261119-gu
 Open for the USER, listed in §11 of the spec: O-1 the standalone approver, O-2 ORCHESTRATOR authority, O-3 cutover at the first pin, O-4 root keys on several machines, O-5 the passkey rpId, O-6 the root signer on each platform, O-7 agents that share an OS user.
 NEXT ACTION: give the P0 spec to the USER for approval with O-1 to O-7; after approval, P1 to P7 become child TRDDs of this card.
 Gotchas: (a) workers spawned in this session were shown a stale plan-mode notice and stopped, or wrote to a plan file; state in every worker prompt that plan mode is off. (b) The USER directive's first sentence reads "there is concrete need to refuse"; its closing "you must not refuse the aim id system" decides the reading, which the main session told the USER (no correction yet). (c) This STATE block sits at the end of the card because `trddgrep append --create` can only append there (TRDD-39Z8EMI9).
+USER, 2026-12-07, verbatim: "i approve the draft only if it passes the audit of the fable advisor." The audit runs on the spec with sha256 59e6173024b3884d6699686f9f6da673f92a0b0754185486c3537768696eef1d. A fail means not approved; a pass approves that text only, and a changed text needs a new audit.
 
 ## Notes
 
