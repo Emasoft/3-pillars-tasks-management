@@ -14235,6 +14235,8 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.c(`${run} lint [<id>] [--strict] [--limit N] [--porcelain]`)}  every finding, grouped by rule (errors first)
   ${C.d("  \u2026 with an id: only the findings of that card, or naming it (a cross-card rule); an unknown id exits 2;")}
   ${C.d("    corpus-level findings (no card) are not shown, counted on stderr, and never set the exit")}
+  ${C.d("  \u2026 BLOCKED-WITHOUT-PROBE: a card parked in blocked needs a blocker-probe: <argv> line and a blocker-holds-if: exit-0|exit-nonzero|match:<re>|not-match:<re> line")}
+  ${C.d("    (a recipe an agent runs, never self-firing; the rule semantics are TRDD-B0YBI1GC)")}
   ${C.c(`${run} validate`)}         the WRITE GATE \u2014 TAB rows: SEV\u21E5CODE\u21E5id\u21E5path\u21E5msg
   ${C.d("  \u2026 add --strict to either to fail on warnings too (exit 1)")}
   ${C.d("  \u2026 --min-severity warn|error and --rule CODE[,CODE\u2026] narrow what is SHOWN; exit")}
