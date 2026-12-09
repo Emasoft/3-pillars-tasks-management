@@ -52,3 +52,6 @@ Repo: /Volumes/EmaUITEK4TBSSD/Code/3-pillars-tasks-management. No repo file edit
 - Card names, for a decision-only blocked card, remaining WARNs: BLOCKED-WITHOUT-PROBE, BLOCKER-DECISION-PENDING, GRAPH-DECISION-BLOCKER ("intended decision-blocker reporting").
 - Verified 2026-12-01 on pinned bundle blob 6c9ba943…; re-probed 2026-12-03 on shipped bundle. Issue #13 open per card. GRAPH-DEPTH1 half is a separate rule, not addressed.
 - DISCREPANCY (unverified): card says BLOCKED-WITHOUT-PROBE is WARN. Code gives error when updated >= 2026-08-27 (trdd-doctor.ts:1451). The card's WARN holds only if its probe test card had updated < 2026-08-27, or its bundle differs from src. Test card and bundle not read.
+
+## Caveats added by the main agent, 2026-12-09
+The advanceColumn conclusions come from a read the harness review called partly truncated; the completion and npt gate helpers were not opened. Line numbers other than the emit site (trdd-doctor.ts:1454) and PROBE_GATE_SINCE (trdd-doctor.ts:326) are approximate. The WARN-versus-error remark on TRDD-7V9JS39O is unverified.
