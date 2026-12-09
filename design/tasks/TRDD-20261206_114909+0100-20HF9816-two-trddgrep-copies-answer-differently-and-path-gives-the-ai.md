@@ -4,7 +4,7 @@ title: Two trddgrep copies answer differently and PATH gives the ai-maestro laun
 column: backburner
 status: tasked
 created: 2026-12-06T11:49:09+0100
-updated: 2026-12-07T04:17:20+0100
+updated: 2026-12-09T09:53:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,3 +35,4 @@ Measured 2026-12-06 on a scratch copy of this corpus (601 card files) by a worke
 ## Notes
 
 - 2026-12-07, main agent: difference 3 is settled. The same content edit of one line, on one scratch card, with three copies: the ai-maestro launcher left updated unchanged; the 0.2.4 release and the copy in this repository both bumped it. The Overseer session reports the same of the launcher on its own corpus. Step 7 of rules/trdd-design-tasks.md asks for the bump, so the launcher is the one at fault.
+- 2026-12-09 main agent: GitHub issues 53 (launcher edit leaves updated stale) and 51 (prrdgrep has no add verb on the launcher copy) are symptoms of which copy a consumer runs; see also TRDD-28XO7IVB. Close them after a push and a verified answer.
