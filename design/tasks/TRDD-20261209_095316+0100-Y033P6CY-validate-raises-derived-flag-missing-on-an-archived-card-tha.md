@@ -1,10 +1,10 @@
 ---
 trdd-id: Y033P6CY
 title: validate raises DERIVED-FLAG-MISSING on an archived card that no verb may repair
-column: backburner
+column: human_review
 status: tasked
 created: 2026-12-09T09:53:16+0100
-updated: 2026-12-09T09:53:16+0100
+updated: 2026-12-09T22:21:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -23,6 +23,16 @@ approval-datetime: 2026-12-09T09:53:16+0100
 
 Tracks GitHub issue 48 (Emasoft/3-pillars-tasks-management), opened 2026-12-06 by the Overseer main agent. Reported end state: card A (archived, complete) lists card B in eht; card B (archived, complete) lacks derived true; validate exits 1 with ERROR DERIVED-FLAG-MISSING on B; fix reports nothing to repair and set refuses because archived cards are immutable (TRDD-MQE5D28T D8). The write gate stays red for good. Options in the issue: (a) refuse the move to an archived column while the finding is open, (b) let fix add the mechanical derived true to an archived card, (c) do not raise the finding on an archived card. The reporter did not reproduce the path that made the corpus; the rule may predate the archive guard. Not yet reproduced by the main agent. The immutability rule is the owner contract, so option (b) needs the owner. Acceptance: pick an option with the owner, hold it with a single test file on a scratch corpus, and keep validate usable as a clean or dirty gate. Close issue 48 after a push.
 
+## Notes
+
+- 2026-12-09 main agent: reproduced with the plugin binary on a scratch corpus under /tmp: a child listed in its parent's eht, with parent-trdd set and no derived true, moved to cancelled without complaint; then validate exit 1 with DERIVED-FLAG-MISSING, fix said nothing to repair, set refused (archived is immutable). Option (a) of the issue taken without waiting, because it only tightens the gate: commit 2b9cf95 makes move refuse to archive such a card and says to run fix first (tests/move-derived-flag-gate.test.mjs, red against the HEAD bundle; predicate mirrors the doctor; two claimers or a mismatched parent are not gated, as in the doctor; the gate also covers in-place moves into definitive columns, untested). The bundle was restructured by the new lazy import (about 5,200 changed lines), smoke runs unchanged. NOT done and OWNER-BOUND: cards that are already archived in this state stay red. Options (b) let fix add derived true to an archived card, or (c) do not raise the finding on an archived card, each bend the immutability contract (TRDD-MQE5D28T D8). The card said to pick an option with the owner before coding; (a) was done first on my own call, the owner may overrule it. Issue 48 closes after a push the owner approves.
+
+## Acceptance
+
+- [x] a move into an archive column is refused while the card would keep DERIVED-FLAG-MISSING open, held by a test
+- [ ] OWNER: choose (b) or (c) for cards already archived in this state; validate stays usable as a clean or dirty gate
+
 ## Approval log
 
 - 2026-12-09T09:53:16+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-09T22:21:42+0100 — column → human_review. gate (a) committed in 2b9cf95; the choice (b) or (c) for already archived cards needs the owner.
