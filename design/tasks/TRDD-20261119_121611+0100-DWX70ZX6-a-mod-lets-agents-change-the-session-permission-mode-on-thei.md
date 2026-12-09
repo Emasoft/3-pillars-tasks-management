@@ -1,10 +1,10 @@
 ---
 trdd-id: DWX70ZX6
 title: a mod lets agents change the session permission mode on their own
-column: dev
+column: todo
 status: tasked
 created: 2026-11-19T12:16:11+0100
-updated: 2026-11-19T20:52:36+0100
+updated: 2026-12-09T06:18:00+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -47,6 +47,7 @@ Build a mod, shipped by this plugin, that lets an agent switch the session permi
 - 2026-11-19T20:19:55+0100 — column → plan by main-agent@3-pillars-tasks-management. probe results recorded; build plan in ## Plan; dispatched to mods-expert-developer agent, haiku high
 - 2026-11-19T20:19:55+0100 — column → dispatch by main-agent@3-pillars-tasks-management. probe results recorded; build plan in ## Plan; dispatched to mods-expert-developer agent, haiku high
 - 2026-11-19T20:19:55+0100 — column → dev by main-agent@3-pillars-tasks-management. probe results recorded; build plan in ## Plan; dispatched to mods-expert-developer agent, haiku high
+- 2026-12-09T06:18:00+0100 — column → todo. 2026-12-09: no worker is on it. The mod is wired (18c2f2f, 449b92a) but 0 of 4 boxes are ticked: the log line, the switch-off and the live terminal test are not shown done, and the live legs were held for host load on 2026-11-19. dev claimed activity that is not happening; the card goes back to todo to be pulled when the host load allows the live test. Facts checked on the full card by the main agent.
 
 ## Notes
 

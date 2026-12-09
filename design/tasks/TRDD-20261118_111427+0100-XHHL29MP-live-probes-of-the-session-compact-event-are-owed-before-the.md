@@ -1,10 +1,10 @@
 ---
 trdd-id: XHHL29MP
 title: Live probes of the session.compact event are owed before the handoffs mod is wired
-column: dev
+column: todo
 status: tasked
 created: 2026-11-18T11:14:27+0100
-updated: 2026-11-18T17:58:47+0100
+updated: 2026-12-09T06:20:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -55,6 +55,7 @@ ADDED after the automatic probes (2026-11-18), each seen or read by the main ses
 
 - 2026-11-18T11:14:27+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T11:23:24+0100 — column → dev by main-agent@3-pillars-tasks-management. Probes 1 to 4 were dispatched to the mods-expert-developer agent on 2026-11-18.
+- 2026-12-09T06:20:42+0100 — column → todo. 2026-12-09: no worker is on it. 0 of 3 boxes are ticked; probes 1 to 4 were dispatched on 2026-11-18 and no run is shown since; probe 5 needs another machine and the owner decides. dev claimed activity that is not happening; the card goes back to todo to be pulled when the host load allows live probes. Counts checked by the main agent.
 
 ## Probes owed after increment 2 of TRDD-0AL0B4Z0
 

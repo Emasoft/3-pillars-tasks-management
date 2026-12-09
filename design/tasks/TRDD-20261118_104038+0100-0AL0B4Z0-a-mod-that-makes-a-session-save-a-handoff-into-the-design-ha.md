@@ -1,10 +1,10 @@
 ---
 trdd-id: 0AL0B4Z0
 title: A mod that makes a session save a handoff into the design handoffs folder before every compaction
-column: dev
+column: todo
 status: tasked
 created: 2026-11-18T10:40:38+0100
-updated: 2026-11-18T17:45:56+0100
+updated: 2026-12-09T06:20:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -51,6 +51,7 @@ The folder and its rule are the TRDD minted with this one. Builder: the mods-exp
 
 - 2026-11-18T10:40:38+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T11:23:24+0100 — column → dev by main-agent@3-pillars-tasks-management. Increment 1 (the pure rules) is committed as 2966de0 and the design consult is on this TRDD; the live probes of TRDD-XHHL29MP come before increment 2.
+- 2026-12-09T06:20:43+0100 — column → todo. 2026-12-09: no worker is on it. 2 of 3 boxes ticked and four commits landed; the card itself says it stops for the owner on box 2 and the live load (questions Q1 to Q8 are unanswered) and its next step is the live probe of TRDD-XHHL29MP. dev claimed activity that is not happening; it goes back to todo and waits on the owner questions. Counts checked by the main agent.
 
 ## Design consult (2026-11-18)
 
