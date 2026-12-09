@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: todo
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-09T06:15:45+0100
+updated: 2026-12-09T06:29:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -41,6 +41,7 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - 2026-12-07T04:03:01+0100 — column → dev. USER order 2026-12-07; design and plan are on the card
 - 2026-12-07 — correction by main-agent@3-pillars-tasks-management: the moves from approval to dev were made in three seconds to start the ordered work. No separate design review, no check of every assumption and no plan file stand behind them.
 - 2026-12-09T06:15:45+0100 — column → todo. 2026-12-09: no worker is on this card. Guard committed in fb530ff, but 9 of 10 Done-when boxes are open, four EHT cards are open (KZX8WIU8, EQVOUH97, 8W8NR7S3, WMCAMA8S) and the owner decisions listed on the card are unanswered. dev claimed activity that is not happening, so the card goes back to todo; it is not done.
+- 2026-12-09 — correction by the main agent: the move reason above says 9 of 10 boxes open; a recount with grep on the card gives 1 ticked and 10 open (11 in all). The card is still not done.
 
 ## Done when
 
