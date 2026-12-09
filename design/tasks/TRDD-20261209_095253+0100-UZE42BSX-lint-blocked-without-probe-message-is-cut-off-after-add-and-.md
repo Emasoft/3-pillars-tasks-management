@@ -4,7 +4,7 @@ title: lint BLOCKED-WITHOUT-PROBE message is cut off after Add and help never na
 column: testing
 status: tasked
 created: 2026-12-09T09:52:53+0100
-updated: 2026-12-09T17:36:20+0100
+updated: 2026-12-09T17:58:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,11 +26,12 @@ Tracks GitHub issue 58 (Emasoft/3-pillars-tasks-management), opened 2026-12-07 b
 ## Notes
 
 - 2026-12-09 main agent: half reproduced. Help: 0 lines named the probe fields; fixed in commit 6451874 (two lines under lint in src/scripts/trddgrep.mjs, bundle rebuilt, tests/trddgrep-help-probe.test.mjs green and red against the old bundle, first assertion only seen failing). Cut-off sentence: NOT reproduced. The full sentence, with blocker-probe and blocker-holds-if, prints on a file, with --porcelain, under validate, and on a pseudo-terminal (script) with colour. Likely cause, unverified: the reporter's shell treated the backtick-quoted field names as command substitution when it echoed or quoted the output, so the text after the word Add vanished there. No change made to the message. Open point from the issue (does unblock-when satisfy the rule) stays with TRDD-B0YBI1GC. Issue 58 closes after a push the owner approves.
+- 2026-12-09 main agent, correction: acceptance box 2 is unticked again. Only lint --rule and validate --rule were run (file, porcelain, pseudo-terminal), not the write verbs that can emit the same finding, and the shell-substitution cause above is a guess. Asked the reporter on issue 58 for their version, command line and how the output reached them. Tick box 2 when they answer or when the write verbs have been run.
 
 ## Acceptance
 
 - [x] trddgrep help names blocker-probe and blocker-holds-if, held by a test
-- [x] the lint sentence names both fields in full on a file and on a terminal (checked: file, porcelain, validate and a pseudo-terminal all print it in full; nothing to fix)
+- [ ] the lint sentence names both fields in full on a file and on a terminal (checked: file, porcelain, validate and a pseudo-terminal all print it in full; nothing to fix)
 
 ## Approval log
 
