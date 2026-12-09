@@ -4,7 +4,7 @@ title: the board view silently ignores --porcelain and prints colour codes into 
 column: backburner
 status: tasked
 created: 2026-12-09T09:52:58+0100
-updated: 2026-12-09T09:52:58+0100
+updated: 2026-12-09T14:14:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -22,6 +22,10 @@ approval-datetime: 2026-12-09T09:52:58+0100
 # the board view silently ignores --porcelain and prints colour codes into a file
 
 Tracks GitHub issue 57 (Emasoft/3-pillars-tasks-management), opened 2026-12-07 by the claude-code-mods main agent. Symptom as reported: trddgrep with no verb (the board) accepts --porcelain and prints the human view with ANSI colour codes into a file, exit 0, no TAB, nothing on stderr. Expected: one TAB-separated record per card (path, id, column, zone, title) as show and search print, or exit 2 with a message. Also: colour codes are written when stdout is not a terminal. Low impact. Not yet reproduced by the main agent. Acceptance: pick one of the two behaviours with the owner or by the help text, hold it with a single test file, and stop writing colour codes when stdout is not a terminal. Close issue 57 after a push that carries the fix.
+
+## Notes
+
+- 2026-12-09 main agent: not reproduced. The reporter's exact command (--porcelain --column todo, stdout to a file) prints TAB rows with no escape codes on the working branch and on the installed 0.2.4 copy; bare --porcelain on the board is frozen by tests/janitor-contracts.test.mjs since 4f5c7cc (2026-11-04, v0.2.2). Asked the reporter on issue 57 for trddgrep --version, the resolved path and the environment. No fix until that answer; if it names 0.2.2 or newer, reproduce again with their command line and variables.
 
 ## Approval log
 
