@@ -596,7 +596,8 @@ export function appendToSection(content: string, marker: string, logLine: string
     const sep = content.endsWith('\n') ? '' : '\n'
     const lastSection = lines.reduce((acc, l, i) => (l.startsWith('## ') ? i : acc), -1)
     if (lastSection !== -1 && /^##\s+approval log\s*$/i.test(lines[lastSection].trim())) {
-      return `${lines.slice(0, lastSection).join('\n')}\n${canonicalMarker}\n\n${logLine}\n${lines.slice(lastSection).join('\n')}`
+      // WHY (issue 54): the Approval log heading must keep one blank line above it, so the new entry is not glued to the heading.
+      return `${lines.slice(0, lastSection).join('\n')}\n${canonicalMarker}\n\n${logLine}\n\n${lines.slice(lastSection).join('\n')}`
     }
     return `${content}${sep}\n${canonicalMarker}\n\n${logLine}\n`
   }

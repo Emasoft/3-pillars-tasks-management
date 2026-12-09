@@ -6182,6 +6182,7 @@ function appendToSection(content, marker, logLine, opts) {
 ${canonicalMarker}
 
 ${logLine}
+
 ${lines.slice(lastSection).join("\n")}`;
     }
     return `${content}${sep}
