@@ -7,7 +7,7 @@
 // DATA and design dirs only; every child has a timeout.
 // THREEP_LAUNCHER_ROOT may point at another copy of the plugin root (bin/ with its lib/ bundles, scripts/ and package.json),
 // used to see each assertion fail on a neutered copy.
-import { test } from "node:test"
+import { test, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import os from "node:os"
@@ -31,7 +31,10 @@ const E = await import(pathToFileURL(entryOf(ROOT)).href).finally(() => {
 const { installShims, parseSemver } = await import(pathToFileURL(path.join(ROOT, "scripts", "install-rules.mjs")).href)
 const REAL = process.execPath
 const REAL_ABI = process.versions.modules
-const tmp = (l) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `3p-entry-${l}-`)))
+// WHY (issue 52): remove every folder this file made, also when a test fails; they used to pile up in the temp folder.
+const madeDirs = []
+const tmp = (l) => { const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `3p-entry-${l}-`))); madeDirs.push(dir); return dir }
+after(() => { for (const dir of madeDirs) fs.rmSync(dir, { recursive: true, force: true }) })
 
 // A fake `node` as in tests/launcher-node.test.mjs: it answers a -p probe whose script reads v.node.split with
 // "<major> <abi> 1", logs that probe to probes.log, and execs the real Node for every other call, logging its argv to

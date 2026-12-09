@@ -4,7 +4,7 @@
 // shell scripts that report a given major and exec the real Node for anything else) make every host shape reproducible
 // offline. Temp HOME, DATA and design dirs only; every child has a timeout. THREEP_LAUNCHER_ROOT may point at another
 // copy of the plugin root (bin/ with its lib/ bundles, and scripts/), used to see each assertion fail on a neutered copy.
-import { test } from "node:test"
+import { test, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import os from "node:os"
@@ -16,7 +16,10 @@ const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const ROOT = process.env.THREEP_LAUNCHER_ROOT || REPO
 const REAL = process.execPath
 const REAL_ABI = process.versions.modules
-const tmp = (l) => fs.mkdtempSync(path.join(os.tmpdir(), `3p-launch-${l}-`))
+// WHY (issue 52): remove every folder this file made, also when a test fails; they used to pile up in the temp folder.
+const madeDirs = []
+const tmp = (l) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), `3p-launch-${l}-`)); madeDirs.push(dir); return dir }
+after(() => { for (const dir of madeDirs) fs.rmSync(dir, { recursive: true, force: true }) })
 
 // A dir holding one fake `node` that answers the picker probe (the one -p whose script reads v.node.split) with
 // "<major> <abi> <loads>", and execs the real Node for every other call, logging those argv lines to <dir>/argv.log (so a

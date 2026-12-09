@@ -3,7 +3,7 @@
 // janitor, and any agent without the tools on PATH, calls the FROZEN path <DATA>/bin/trddgrep; a shim that points at a
 // deleted cache dir, is downgraded by an older session, or swallows the exit status breaks every caller silently. Real
 // files in temp HOME, DATA and plugin-root dirs only; every child has a timeout.
-import { test } from "node:test"
+import { test, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import os from "node:os"
@@ -19,7 +19,10 @@ const UNINSTALLER = path.join(REPO, "scripts", "uninstall-rules.mjs")
 const RULES = ["prrd-design-rules.md", "trdd-design-tasks.md", "universal-kanban.md"]
 const REFS = ["prrd-design-rules-full.md", "trdd-design-tasks-full.md", "universal-kanban-3p300-columns.md"]
 const MARKER = "# 3-pillars-tasks-management:data-bin-shim"
-const tmp = (l) => fs.mkdtempSync(path.join(os.tmpdir(), `3p-shim-${l}-`))
+// WHY (issue 52): remove every folder this file made, also when a test fails; they used to pile up in the temp folder.
+const madeDirs = []
+const tmp = (l) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), `3p-shim-${l}-`)); madeDirs.push(dir); return dir }
+after(() => { for (const dir of madeDirs) fs.rmSync(dir, { recursive: true, force: true }) })
 // Prints the inherited CLAUDE_PLUGIN_DATA it received (the shim leaves it untouched), then each argument on its own line and exits 7.
 const STUB = ["#!/usr/bin/env bash", "printf 'inherited=%s\\n' \"${CLAUDE_PLUGIN_DATA:-}\"", "for a in \"$@\"; do printf '[%s]\\n' \"$a\"; done", "exit 7", ""].join("\n")
 function mkRoot({ version = "0.1.0", tools = ["trddgrep", "prrdgrep"] } = {}) {

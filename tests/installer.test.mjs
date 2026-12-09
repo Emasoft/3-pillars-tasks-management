@@ -5,7 +5,7 @@
 // test: a wrong write here overwrites a USER edit in ~/.claude/rules or overwrites a same-named file that carries no 3-pillars
 // marker, so every decision branch is pinned. Every test runs in temp HOME, DATA and plugin-root dirs (never the real home).
 // THREEP_INSTALLER may point at another copy (used to see each assertion fail on a neutered copy).
-import { test } from "node:test"
+import { test, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import os from "node:os"
@@ -24,7 +24,10 @@ const JANITOR_MARKER = ["ai-maestro-janitor", "installed-rule"].join(":")
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex")
 const after1 = (b) => b.subarray(b.indexOf(0x0a) + 1)
 
-function tmp(label) { return fs.mkdtempSync(path.join(os.tmpdir(), `3p-inst-${label}-`)) }
+// WHY (issue 52): remove every folder this file made, also when a test fails; they used to pile up in the temp folder.
+const madeDirs = []
+function tmp(label) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), `3p-inst-${label}-`)); madeDirs.push(dir); return dir }
+after(() => { for (const dir of madeDirs) fs.rmSync(dir, { recursive: true, force: true }) })
 
 // A plugin root holding the shipped rules, references and plugin.json (version overridable).
 function mkRoot({ version = "0.1.0" } = {}) {
