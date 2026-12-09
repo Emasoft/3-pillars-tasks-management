@@ -4,7 +4,7 @@ title: lint demands a blocker probe on a card blocked only by a human decision
 column: backburner
 status: tasked
 created: 2026-12-07T14:14:00+0100
-updated: 2026-12-07T14:17:56+0100
+updated: 2026-12-09T06:06:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,8 @@ Found 2026-12-07 by the main agent in trddgrep validate: BLOCKED-WITHOUT-PROBE (
 ## Notes
 
 - 2026-12-07 main agent: wider than decision-only parks. After set blocked-by parked NUXOGD66 (blocked by card ST0OLEZ4) and 8W8NR7S3 (blocked by card BKF4CA49), full validate reported BLOCKED-WITHOUT-PROBE on both. So every park that TRDD-8SX41SOY (in testing) makes automatically creates this error. A card blocker can be judged from the graph, so a probe should not be needed for it; options stay open for the decision kind.
+- 2026-12-09 main agent, settled by reading src/lib/trdd-doctor.ts (emit at line 1454, PROBE_GATE_SINCE = 2026-08-27 so the finding is an error for cards updated since) and src/lib/trdd-graph.ts (blockedNotBlocked, unknownBlocker, danglingBlocker): BLOCKED-WITHOUT-PROBE fires on every parked card without blocker-probe and blocker-holds-if, whatever the blocker kind. The graph reports a card blocker that is missing or done (danglingBlocker), but NO rule reports a card blocker that resolves and stays open forever, and cross-project, gh: and decision: refs are never judged by the graph. So narrowing the rule for card refs would drop a check it does not replace and would relax an error gate against the owner standing order; it is NOT done.
+- 2026-12-09 main agent, options that do not relax the gate: (A) set blocked-by and move to blocked also write a blocker-probe and blocker-holds-if for local card refs (a trddgrep show recipe whose output says the card is still open), and clear them when the park ends; (B) leave the rule and accept the error on each automatic park. A needs a design step (what trddgrep show prints, how the probe is run) before code. decision: refs need the owner (7V9JS39O left a warn spelling; the code gives an error). TRDD-8SX41SOY and TRDD-UALRVLPL stay held on this card, and their acceptance (no blocker finding after a successful set) covers local card refs only until the decision-ref route is chosen.
 ## Approval log
 
 - 2026-12-07T14:14:00+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
