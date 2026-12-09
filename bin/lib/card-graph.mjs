@@ -3937,6 +3937,138 @@ var init_trdd_graph = __esm({
   }
 });
 
+// src/lib/pillar/freshness.ts
+var init_freshness = __esm({
+  "src/lib/pillar/freshness.ts"() {
+  }
+});
+
+// src/lib/pillar/prrd-number-record.ts
+var init_prrd_number_record = __esm({
+  "src/lib/pillar/prrd-number-record.ts"() {
+  }
+});
+
+// src/lib/pillar/prrd-init.ts
+var LOCAL_SCOPE_FILE_IGNORE_PATTERN;
+var init_prrd_init = __esm({
+  "src/lib/pillar/prrd-init.ts"() {
+    init_kinds();
+    init_freshness();
+    init_user_design_root();
+    init_trdd_vocabulary();
+    init_edit();
+    init_prrd_number_record();
+    LOCAL_SCOPE_FILE_IGNORE_PATTERN = `**/design/**/*${LOCAL_SCOPE_SUFFIX}.md`;
+  }
+});
+
+// src/lib/trdd-doctor.ts
+function readyQueueFrom(inputs, outside) {
+  const byId = new Map(inputs.map((c) => [c.id, c]));
+  const cards = [...byId.values()];
+  const isDone = (id) => {
+    const c = byId.get(id) ?? outside(id);
+    return !c || SHIPPED.has(c.column);
+  };
+  const unblocks = /* @__PURE__ */ new Map();
+  for (const c of cards) {
+    if (TERMINAL_DONE2.includes(c.column) || c.zone === "archived") continue;
+    for (const dep of c.orderEdges) unblocks.set(dep, (unblocks.get(dep) ?? 0) + 1);
+  }
+  return cards.filter(
+    (c) => c.zone !== "archived" && WORKING_COLUMNS.includes(c.column) && c.column !== "blocked" && !NOT_AGENT_READY_COLUMNS.includes(c.column) && // An approval card whose approver is the USER is the owner's to decide; other approval cards stay (main agent approves inside its mandate).
+    !(c.column === "approval" && c.minApproval === "user")
+  ).filter((c) => c.orderEdges.every(isDone)).map((c) => ({
+    id: c.id,
+    column: c.column,
+    title: c.title,
+    priority: c.priority,
+    unblocks: unblocks.get(c.id) ?? 0
+  })).sort(
+    (a, b) => b.unblocks - a.unblocks || // Numeric, unprioritised last — the ONE comparator `board` uses too (TRDD-60F1KFYY);
+    // a text compare ranked P10 before P2.
+    comparePriority(a.priority, b.priority)
+  );
+}
+var TERMINAL_DONE2, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, NOT_AGENT_READY_COLUMNS;
+var init_trdd_doctor = __esm({
+  "src/lib/trdd-doctor.ts"() {
+    init_trdd_body();
+    init_trdd_store();
+    init_trdd_graph();
+    init_trdd_vocabulary();
+    init_trdd_vocabulary();
+    init_kinds();
+    init_prrd_init();
+    init_edit();
+    init_corpus_identity();
+    TERMINAL_DONE2 = [...TERMINAL_DONE];
+    REQUIRED_DATE_FIELDS = ["created", "updated"];
+    dateMissingRule = (req) => `${req.toUpperCase()}-MISSING`;
+    graphRuleCode = (kind) => `GRAPH-${kind.replace(/([A-Z])/g, "-$1").toUpperCase()}`;
+    LINT_RULE_LITERALS = [
+      "UNPARSEABLE",
+      "ID-DUPLICATE",
+      "LEGACY-REFUSED-FOLDER",
+      "COLUMN-MISSING",
+      "COLUMN-UNKNOWN",
+      "STATUS-HOLDS-COLUMN-VALUE",
+      "STATUS-INVALID",
+      "STATUS-ZONE-MISMATCH",
+      "STATUS-MISSING",
+      "SCOPE-CONTRADICTS-PATH",
+      "CARD-STORED-OUTSIDE-CORPUS",
+      "DATE-NOT-LOCAL-OFFSET",
+      "BODY-STATE-CLAIM",
+      "DESIGN-BODY-DIVIDER-DUPLICATE",
+      "DESIGN-INCLUDED-MISMATCH",
+      "DESIGN-APPROVED-WITHOUT-INCLUDED",
+      "DESIGN-DRAFT-WITHOUT-INCLUDED",
+      "DESIGN-REVISION-BEFORE-DRAFT",
+      "APPROVAL-FIELD-CONFLICT",
+      "APPROVAL-TIER-DEPRECATED",
+      "META-MISSING",
+      "TITLE-MISSING",
+      "TITLE-COLON",
+      "ID-SHAPE",
+      "ZONE-MISMATCH",
+      "TERMINAL-WITHOUT-CHECKLIST",
+      "TERMINAL-WITH-OPEN-BOX",
+      "UPDATED-IN-THE-FUTURE",
+      "BLOCKED-WITHOUT-BLOCKER",
+      "BLOCKED-NO-RESTORE-POINT",
+      "BLOCKED-WITHOUT-PROBE",
+      "BLOCKER-PROBE-BAD-PREDICATE",
+      "BLOCKER-PROBE-NO-CANARY",
+      "BLOCKER-UNRESOLVED",
+      "BLOCKER-DECISION-PENDING",
+      "BLOCKER-RELEASED",
+      "UNBLOCK-WHEN-INACTIVE",
+      "ORDER-NPT-VIOLATED",
+      "DERIVED-FLAG-MISSING",
+      "MANDATE-UNKNOWN-AUTHORITY",
+      "MANDATE-FORGED",
+      "APPROVAL-INCONSISTENT",
+      "APPROVAL-NO-JUDGE",
+      "APPROVAL-NO-TOKEN",
+      "APPROVAL-UNAPPROVED-IN-WORK-ZONE",
+      "DANGLING-REF",
+      "GRAPH-BLOCKED-BY-DEFINITIVE",
+      "STALE-COLUMN",
+      "LOCAL-SUFFIX-MISSING",
+      "LOCAL-CARD-TRACKED",
+      "PROJECT-CITES-LOCAL"
+    ];
+    LINT_RULE_CODES = /* @__PURE__ */ new Set([
+      ...LINT_RULE_LITERALS,
+      ...REQUIRED_DATE_FIELDS.map(dateMissingRule),
+      ...VIOLATION_KINDS.map(graphRuleCode)
+    ]);
+    NOT_AGENT_READY_COLUMNS = ["backburner", "design_human_review", "human_review"];
+  }
+});
+
 // src/lib/pillar/card-graph.ts
 init_trdd_store();
 init_trdd_graph();
@@ -3969,117 +4101,7 @@ function registryPath(home = os3.homedir()) {
 
 // src/lib/pillar/card-graph.ts
 init_kinds();
-
-// src/lib/trdd-doctor.ts
-init_trdd_body();
-init_trdd_store();
-init_trdd_graph();
-init_trdd_vocabulary();
-init_trdd_vocabulary();
-init_kinds();
-
-// src/lib/pillar/prrd-init.ts
-init_kinds();
-init_user_design_root();
-init_trdd_vocabulary();
-init_edit();
-var LOCAL_SCOPE_FILE_IGNORE_PATTERN = `**/design/**/*${LOCAL_SCOPE_SUFFIX}.md`;
-
-// src/lib/trdd-doctor.ts
-init_edit();
-init_corpus_identity();
-var TERMINAL_DONE2 = [...TERMINAL_DONE];
-var REQUIRED_DATE_FIELDS = ["created", "updated"];
-var dateMissingRule = (req) => `${req.toUpperCase()}-MISSING`;
-var graphRuleCode = (kind) => `GRAPH-${kind.replace(/([A-Z])/g, "-$1").toUpperCase()}`;
-var LINT_RULE_LITERALS = [
-  "UNPARSEABLE",
-  "ID-DUPLICATE",
-  "LEGACY-REFUSED-FOLDER",
-  "COLUMN-MISSING",
-  "COLUMN-UNKNOWN",
-  "STATUS-HOLDS-COLUMN-VALUE",
-  "STATUS-INVALID",
-  "STATUS-ZONE-MISMATCH",
-  "STATUS-MISSING",
-  "SCOPE-CONTRADICTS-PATH",
-  "CARD-STORED-OUTSIDE-CORPUS",
-  "DATE-NOT-LOCAL-OFFSET",
-  "BODY-STATE-CLAIM",
-  "DESIGN-BODY-DIVIDER-DUPLICATE",
-  "DESIGN-INCLUDED-MISMATCH",
-  "DESIGN-APPROVED-WITHOUT-INCLUDED",
-  "DESIGN-DRAFT-WITHOUT-INCLUDED",
-  "DESIGN-REVISION-BEFORE-DRAFT",
-  "APPROVAL-FIELD-CONFLICT",
-  "APPROVAL-TIER-DEPRECATED",
-  "META-MISSING",
-  "TITLE-MISSING",
-  "TITLE-COLON",
-  "ID-SHAPE",
-  "ZONE-MISMATCH",
-  "TERMINAL-WITHOUT-CHECKLIST",
-  "TERMINAL-WITH-OPEN-BOX",
-  "UPDATED-IN-THE-FUTURE",
-  "BLOCKED-WITHOUT-BLOCKER",
-  "BLOCKED-NO-RESTORE-POINT",
-  "BLOCKED-WITHOUT-PROBE",
-  "BLOCKER-PROBE-BAD-PREDICATE",
-  "BLOCKER-PROBE-NO-CANARY",
-  "BLOCKER-UNRESOLVED",
-  "BLOCKER-DECISION-PENDING",
-  "BLOCKER-RELEASED",
-  "UNBLOCK-WHEN-INACTIVE",
-  "ORDER-NPT-VIOLATED",
-  "DERIVED-FLAG-MISSING",
-  "MANDATE-UNKNOWN-AUTHORITY",
-  "MANDATE-FORGED",
-  "APPROVAL-INCONSISTENT",
-  "APPROVAL-NO-JUDGE",
-  "APPROVAL-NO-TOKEN",
-  "APPROVAL-UNAPPROVED-IN-WORK-ZONE",
-  "DANGLING-REF",
-  "GRAPH-BLOCKED-BY-DEFINITIVE",
-  "STALE-COLUMN",
-  "LOCAL-SUFFIX-MISSING",
-  "LOCAL-CARD-TRACKED",
-  "PROJECT-CITES-LOCAL"
-];
-var LINT_RULE_CODES = /* @__PURE__ */ new Set([
-  ...LINT_RULE_LITERALS,
-  ...REQUIRED_DATE_FIELDS.map(dateMissingRule),
-  ...VIOLATION_KINDS.map(graphRuleCode)
-]);
-var NOT_AGENT_READY_COLUMNS = ["backburner", "design_human_review", "human_review"];
-function readyQueueFrom(inputs, outside) {
-  const byId = new Map(inputs.map((c) => [c.id, c]));
-  const cards = [...byId.values()];
-  const isDone = (id) => {
-    const c = byId.get(id) ?? outside(id);
-    return !c || SHIPPED.has(c.column);
-  };
-  const unblocks = /* @__PURE__ */ new Map();
-  for (const c of cards) {
-    if (TERMINAL_DONE2.includes(c.column) || c.zone === "archived") continue;
-    for (const dep of c.orderEdges) unblocks.set(dep, (unblocks.get(dep) ?? 0) + 1);
-  }
-  return cards.filter(
-    (c) => c.zone !== "archived" && WORKING_COLUMNS.includes(c.column) && c.column !== "blocked" && !NOT_AGENT_READY_COLUMNS.includes(c.column) && // An approval card whose approver is the USER is the owner's to decide; other approval cards stay (main agent approves inside its mandate).
-    !(c.column === "approval" && c.minApproval === "user")
-  ).filter((c) => c.orderEdges.every(isDone)).map((c) => ({
-    id: c.id,
-    column: c.column,
-    title: c.title,
-    priority: c.priority,
-    unblocks: unblocks.get(c.id) ?? 0
-  })).sort(
-    (a, b) => b.unblocks - a.unblocks || // Numeric, unprioritised last — the ONE comparator `board` uses too (TRDD-60F1KFYY);
-    // a text compare ranked P10 before P2.
-    comparePriority(a.priority, b.priority)
-  );
-}
-
-// src/lib/pillar/card-graph.ts
+init_trdd_doctor();
 function cardFieldsFrom(fm) {
   return {
     // A STRING or null, never a number — the one form the index's TEXT column can

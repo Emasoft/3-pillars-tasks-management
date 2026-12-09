@@ -29,7 +29,7 @@ import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trd
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
 import { isFenceRefusal } from './gray-matter-nocache'
 import { validateTrddFieldEdits } from './trdd-edit-guard'
-import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isDefinitiveCard, isParkedByOtherForm, statusForZone } from './trdd-vocabulary'
+import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isDefinitiveCard, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, introducedViolations } from './pillar/trdd-candidate'
 import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
@@ -1388,6 +1388,10 @@ export function advanceColumn(
   // longer succeed with an open npt and leave only the post-hoc lint to object. See `nptGateRefusal`.
   const nptRefusal = await nptGateRefusal(designDir, trdd, column)
   if (nptRefusal) return { ok: false, status: 409, error: nptRefusal }
+  // THE DERIVED-FLAG GATE (issue 48, TRDD-Y033P6CY): refused before any byte is written, like the npt gate
+  // above. It covers the archive-eligible columns only. See `derivedFlagGateRefusal`.
+  const derivedRefusal = await derivedFlagGateRefusal(designDir, trdd, column)
+  if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
   // TRDD-1G8FBSKZ: entering `blocked` must be EARNED — 3P-KAN-06 makes `blocked-by`
   // non-empty <=> `column: blocked`, and the move-in side enforced nothing, so a
   // card could park with `blocked-by: []` and no restore point (measured: committed
@@ -1617,6 +1621,40 @@ async function nptGateRefusal(designDir: string, trdd: ParsedTrdd, column: strin
   return `${trdd.id} cannot move to '${column}' — its npt card(s) ${open.join(', ')} are not complete yet (an NPT must finish BEFORE the card is put in development, owner golden rule 82). Finish them first, or remove them from this card's npt: field if they are not real prerequisites, then move`
 }
 
+/**
+ * THE DERIVED-FLAG GATE ON ARCHIVE (issue 48, TRDD-Y033P6CY). A card that another card lists in its
+ * `eht:` or `npt:` must declare `derived: true` before it moves into an archive-eligible column. This
+ * mirrors the doctor DERIVED-FLAG-MISSING finding (lintCorpus in trdd-doctor.ts) line for line: that
+ * finding fires only when the flag is absent, exactly one card claims this one, and this card's
+ * `parent-trdd:` names that claimer.
+ *
+ * WHY: an archived card is immutable (TRDD-MQE5D28T D8) and `fixCorpus` skips archived cards, so a
+ * DERIVED-FLAG-MISSING left open on one can never be repaired. Before this gate `move <id> cancelled`
+ * succeeded and left the finding open forever. Refused before any write, like the npt gate. The gated
+ * columns are `DEFINITIVE_COLUMNS`, the archive-eligible set. An ambiguous lineage (two claimers) is not
+ * gated: the doctor reports it under another rule and `fix` does not repair it.
+ *
+ * The corpus comes from the doctor own walker `loadCorpus`, imported lazily because trdd-doctor imports
+ * this module. The claimers are matched the way lintCorpus builds its `claimedBy` index.
+ */
+async function derivedFlagGateRefusal(designDir: string, trdd: ParsedTrdd, column: string): Promise<string | null> {
+  if (!DEFINITIVE_COLUMNS.has(column)) return null
+  if (trdd.frontmatter?.['derived'] === true) return null
+  const { loadCorpus } = await import('./trdd-doctor')
+  const { normalizeTrddRef, refList } = await import('./trdd-graph')
+  const id = normalizeTrddRef(trdd.id)
+  const claimers: string[] = []
+  for (const card of loadCorpus(designDir).cards) {
+    for (const kind of ['npt', 'eht'] as const) {
+      for (const child of refList(card.fm[kind])) {
+        if (normalizeTrddRef(child.replace(/^TRDD-/i, '')) === id) claimers.push(card.id)
+      }
+    }
+  }
+  if (claimers.length !== 1) return null
+  if (normalizeTrddRef(String(trdd.frontmatter?.['parent-trdd'] ?? '')) !== claimers[0]) return null
+  return `${trdd.id} cannot move to '${column}' — TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`
+}
 
 /**
  * SET one frontmatter field, under the document lock, through the same candidate gate
@@ -2136,6 +2174,11 @@ const stillOpen = refs.filter((ref) => {
   // (release-via publish, so still in tasks/) still claims completion and must prove it.
   const completionRefusal = await completionGateRefusal(designDir, trdd, finalColumn)
   if (completionRefusal) return { ok: false, status: 409, error: completionRefusal }
+  // THE DERIVED-FLAG GATE ON THE ARCHIVE WRITE (issue 48, TRDD-Y033P6CY). `move <id> cancelled` routes
+  // here through archiveTrdd and never through advanceColumn, so the gate must sit on this primitive too.
+  // See `derivedFlagGateRefusal`.
+  const derivedRefusal = await derivedFlagGateRefusal(designDir, trdd, finalColumn)
+  if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
   const stagedMove = opts.worktreeOnly ? undefined : moveZone(designDir, trdd, 'archived')
   // status: archived, written in the SAME edit that moves the card — before it becomes
   // archived and (per IND base step 12) frozen for good.
