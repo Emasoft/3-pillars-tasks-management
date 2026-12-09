@@ -4,7 +4,7 @@ title: kanbangrep the fourth 3-pillars tool for kanban queries and a live kanban
 column: backburner
 status: tasked
 created: 2026-11-05T03:36:20+0100
-updated: 2026-12-04T04:04:28+0100
+updated: 2026-12-09T08:30:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -62,3 +62,7 @@ Rulings of the main session, reversible, the owner may change them. (1) ORDER: P
 - K89 staging (3JMNITYV): bin/native/<platform>/kanbangrep[.exe] plus .sha256 for the 7 platform names above. K88/K92 size budget: 4 MB per slice and 8 slices (the darwin-universal binary holds two) means up to about 32 MB in the plugin; record the total at staging.
 - K90 (C106YRB9) conflicts with the rule ('A plugin user must never need a compiler'): the build-from-source fallback stops being an install-path step. A missing binary exits 2 with a hint; rebuilding from source becomes a developer-only skill, as TRDD-P0F9IGRW Plan v2 item 4 did for the JS tools.
 - K93 (EQZ3TTJ2): the musl binaries run in alpine; the gnu binaries run in a glibc image (busybox:glibc or debian-slim), each under the section 7 limits.
+
+## Notes
+
+- 2026-12-09 main agent, board count: 145 cards labelled kanbangrep sit in todo (and so in next) while this parent card is in backburner. They are the Rust crate plan, not ready work: a crate of eight targets with benchmarks, fuzzing and a parity suite. I have not moved them: whether the crate goes ahead is the owner's call. Until then they inflate the ready queue (next lists 177). Options for the owner: (1) approve the crate and a worker plan; (2) have the cards moved to backburner with this parent, one decision recorded here.
