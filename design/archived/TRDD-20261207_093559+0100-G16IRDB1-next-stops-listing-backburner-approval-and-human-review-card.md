@@ -1,10 +1,10 @@
 ---
 trdd-id: G16IRDB1
 title: next stops listing backburner approval and human review cards as ready
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-07T09:35:59+0100
-updated: 2026-12-07T14:12:38+0100
+updated: 2026-12-09T05:45:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -38,6 +38,11 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 - readyQueueFrom also feeds scripts/kanbangrep-oracle.mjs through bin/lib/card-graph.mjs; both bundles are rebuilt, and the oracle keeps answering with the code trddgrep runs.
 - Correction 2026-12-07 after review: approval STAYS in next. By universal-kanban-3p300-columns.md the main agent is the approver of a card inside its mandate, the same test that keeps design. Excluded: backburner, design_human_review, human_review.
 - Refinement after review: an approval card whose min-approval-requirement is user is the owner's, so it is excluded too; other approval cards stay.
+## Acceptance
+
+- [x] next does not list backburner, design_human_review or human_review cards
+- [x] next still lists design, todo and approval cards whose min-approval-requirement is not user
+- [x] an approval card whose min-approval-requirement is user is not listed, on the index and --no-index paths
 ## Approval log
 
 - 2026-12-07T09:35:59+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
@@ -47,3 +52,6 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 - 2026-12-07T14:00:53+0100 — column → dispatch. dispatched to a sonnet-worker now.
 - 2026-12-07T14:12:35+0100 — column → dev. c2d63ea committed; next-ready-filter, next-duplicate-id and next-porcelain tests pass, typecheck and bundle check clean.
 - 2026-12-07T14:12:38+0100 — column → testing. c2d63ea committed; next-ready-filter, next-duplicate-id and next-porcelain tests pass, typecheck and bundle check clean.
+- 2026-12-09T05:45:41+0100 — column → ai_review. 2026-12-09: main agent re-ran tests/next-ready-filter.test.mjs on the current code (2 of 2 pass, index and --no-index paths).
+- 2026-12-09T05:45:42+0100 — column → human_review. 2026-12-09: AI review done at the previous step; the owner's go-on-yourself lets the main agent do the human review at this step.
+- 2026-12-09T05:45:54+0100 — COMPLETE by main-agent@3-pillars-tasks-management. 2026-12-09: acceptance items ticked after the card's single test file passed on the current code; human review done in the owner's place.
