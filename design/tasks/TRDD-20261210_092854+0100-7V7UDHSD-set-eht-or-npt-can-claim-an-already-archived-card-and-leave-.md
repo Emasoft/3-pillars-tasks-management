@@ -4,7 +4,7 @@ title: set eht or npt can claim an already archived card and leave DERIVED-FLAG-
 column: dev
 status: tasked
 created: 2026-12-10T09:28:54+0100
-updated: 2026-12-10T17:15:52+0100
+updated: 2026-12-10T17:16:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -21,7 +21,7 @@ approval-datetime: 2026-12-10T09:28:54+0100
 
 # set eht or npt can claim an already archived card and leave DERIVED-FLAG-MISSING open for good
 
-Found by a harness review and reproduced 2026-12-10 on a scratch corpus under /tmp: child B with parent-trdd A is moved to cancelled, then set A eht [B] succeeds, and validate exits 1 with DERIVED-FLAG-MISSING on the archived B, which no verb may repair. The gate of commit 2b9cf95 (TRDD-Y033P6CY, issue 48) covers only the other order, claim first and archive second. Likely fix: refuse set, edit and new when they add to eht or npt an archived card that lacks derived true and whose parent-trdd names the claiming card. Hold it with a single test file.
+Found by a harness review and reproduced 2026-12-10 on a scratch corpus under /tmp: child B with parent-trdd A is moved to cancelled, then set A eht [B] succeeds, and validate exits 1 with DERIVED-FLAG-MISSING on the archived B, which no verb may repair. The gate of commit 2b9cf95 (TRDD-Y033P6CY, issue 48) covers only the other order, claim first and archive second. Chosen fix (2026-12-10): refuse to archive a card while its eht or npt holds the only claim on an archived card that lacks derived true and names it as parent-trdd. This keeps the error undoable, it does not stop it from appearing: claim after archive, and dropping one of two claims, still raise it while a claimer is open. Cost: a true lineage entry must be deleted before such a parent can be archived. Hold it with a single test file.
 
 ## Notes
 
