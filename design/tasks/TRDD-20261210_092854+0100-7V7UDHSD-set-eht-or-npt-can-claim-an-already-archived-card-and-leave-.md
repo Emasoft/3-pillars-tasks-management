@@ -1,10 +1,10 @@
 ---
 trdd-id: 7V7UDHSD
 title: set eht or npt can claim an already archived card and leave DERIVED-FLAG-MISSING open for good
-column: human_review
+column: todo
 status: tasked
 created: 2026-12-10T09:28:54+0100
-updated: 2026-12-10T17:01:14+0100
+updated: 2026-12-10T17:08:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,8 +27,10 @@ Found by a harness review and reproduced 2026-12-10 on a scratch corpus under /t
 
 - 2026-12-10 main agent: a third path reproduced on a scratch corpus under /tmp. Child X claimed in eht by P1 and P2, parent-trdd P1, is archived (allowed, validate shows only WARN GRAPH-TWO-PARENTS). Then set P2 eht [] succeeds and validate exits 1 with DERIVED-FLAG-MISSING on the archived X. Dropping that claim is the correct repair of two parents, so it must not be gated. A write-side gate therefore narrows the hole but cannot close it. Also: new cannot cause this (a fresh id is not named by any archived child's parent-trdd), so drop new from the scope. A gate on set and edit would also forbid recording a true lineage fact on the parent.
 - 2026-12-10 main agent, OWNER decision needed. Recommended: option (c) of issue 48 as a downgrade, report DERIVED-FLAG-MISSING as WARN on an archived card. validate then exits 0 (without --strict), the fact stays visible, no archived card is written, and all three paths are covered with no new gate. It relaxes one lint severity, so it is not done without the owner. Option (b), fix writes derived true into the archived card, changes frozen history.
+- 2026-12-10 main agent, CORRECTION of the two notes above (the permanence claim and the recommendation are WITHDRAWN). Tested on scratch corpora under /tmp. Claim after archive: set A eht [] makes validate exit 0 again. Two claimers, one dropped: adding the claim back returns to WARN GRAPH-TWO-PARENTS and exit 0, even with the other claimer archived. So the error is reversible while the card needed for the undo is open. It becomes permanent when that card is archived: claim after archive, then move A cancelled succeeds, and set A eht is refused. No lint downgrade is needed for new cases. Write-side plan, tightening only: (1) refuse to archive a card whose eht or npt is the sole claim on an archived card that lacks derived true and names it as parent-trdd, and say to remove the claim first; (2) refuse dropping a claim when the one claim left belongs to an already archived parent in that state, because the card that could undo it may be archived next. Neither is built or tested. Pairs that are already both archived stay red; for those only options b or c of issue 48 remain.
 
 ## Approval log
 
 - 2026-12-10T09:28:54+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-10T17:01:14+0100 — column → human_review. owner must choose how an archived card with DERIVED-FLAG-MISSING is treated; recommendation is a WARN downgrade.
+- 2026-12-10T17:08:57+0100 — column → todo. no owner decision needed, the undo works while the claimer is open and a write-side check can keep it that way.
