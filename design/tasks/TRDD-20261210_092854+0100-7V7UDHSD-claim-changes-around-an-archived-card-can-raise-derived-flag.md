@@ -4,7 +4,7 @@ title: claim changes around an archived card can raise DERIVED-FLAG-MISSING and 
 column: dev
 status: tasked
 created: 2026-12-10T09:28:54+0100
-updated: 2026-12-10T17:21:35+0100
+updated: 2026-12-10T17:28:33+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -21,7 +21,7 @@ approval-datetime: 2026-12-10T09:28:54+0100
 
 # claim changes around an archived card can raise DERIVED-FLAG-MISSING and archiving the claimer removes the undo
 
-Found by a harness review and reproduced 2026-12-10 on a scratch corpus under /tmp: child B with parent-trdd A is moved to cancelled, then set A eht [B] succeeds, and validate exits 1 with DERIVED-FLAG-MISSING on the archived B, which cannot be edited itself, although removing the claim clears the error while A is open. The gate of commit 2b9cf95 (TRDD-Y033P6CY, issue 48) covers only the other order, claim first and archive second. Chosen fix (2026-12-10): refuse to archive a card while its eht or npt holds the only claim on an archived card that lacks derived true and names it as parent-trdd. This keeps the error undoable, it does not stop it from appearing: claim after archive, and dropping one of two claims, still raise it while a claimer is open. Cost: a true lineage entry must be deleted before such a parent can be archived. Hold it with a single test file.
+Found by a harness review and reproduced 2026-12-10 on a scratch corpus under /tmp: child B with parent-trdd A is moved to cancelled, then set A eht [B] succeeds, and validate exits 1 with DERIVED-FLAG-MISSING on the archived B, which cannot be edited itself, although removing the claim clears the error while A is open. The gate of commit 2b9cf95 (TRDD-Y033P6CY, issue 48) covers only the other order, claim first and archive second. Chosen fix (2026-12-10): refuse to archive a card while its eht or npt holds the only claim on an archived card that lacks derived true and names it as parent-trdd. This keeps the error undoable only while the card being archived still holds that sole claim (see the limit under Notes). It does not stop the error from appearing: claim after archive, and dropping one of two claims, still raise it while a claimer is open. Cost: a true lineage entry must be deleted before such a parent can be archived. Hold it with a single test file.
 
 ## Notes
 
