@@ -8435,6 +8435,7 @@ async function nptGateRefusal(designDir2, trdd, column) {
 async function derivedFlagGateRefusal(designDir2, trdd, column) {
   if (!DEFINITIVE_COLUMNS.has(column)) return null;
   if (trdd.frontmatter?.["derived"] === true) return null;
+  if (String(trdd.frontmatter?.["parent-trdd"] ?? "").trim() === "") return null;
   const { loadCorpus: loadCorpus2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
   const { normalizeTrddRef: normalizeTrddRef3, refList: refList2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
   const id = normalizeTrddRef3(trdd.id);
@@ -8449,6 +8450,37 @@ async function derivedFlagGateRefusal(designDir2, trdd, column) {
   if (claimers.length !== 1) return null;
   if (normalizeTrddRef3(String(trdd.frontmatter?.["parent-trdd"] ?? "")) !== claimers[0]) return null;
   return `${trdd.id} cannot move to '${column}' \u2014 TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`;
+}
+async function soleClaimArchiveRefusal(designDir2, trdd) {
+  const { normalizeTrddRef: normalizeTrddRef3, refList: refList2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
+  const ownChildren = [...refList2(trdd.frontmatter?.["eht"]), ...refList2(trdd.frontmatter?.["npt"])];
+  if (ownChildren.length === 0) return null;
+  const { loadCorpus: loadCorpus2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
+  const cards2 = loadCorpus2(designDir2).cards;
+  const id = normalizeTrddRef3(trdd.id);
+  const kept = [];
+  for (const ref of ownChildren) {
+    const childId = normalizeTrddRef3(ref.replace(/^TRDD-/i, ""));
+    const child = cards2.find((c) => c.id === childId);
+    if (!child || child.zone !== "archived") continue;
+    if (child.fm["derived"] === true) continue;
+    if (normalizeTrddRef3(String(child.fm["parent-trdd"] ?? "")) !== id) continue;
+    kept.push(childId);
+  }
+  for (const childId of kept) {
+    let claimers = 0;
+    for (const card of cards2) {
+      for (const kind of ["npt", "eht"]) {
+        for (const child of refList2(card.fm[kind])) {
+          if (normalizeTrddRef3(child.replace(/^TRDD-/i, "")) === childId) claimers++;
+        }
+      }
+    }
+    if (claimers === 1) {
+      return `${trdd.id} cannot be archived \u2014 its eht:/npt: holds the only claim on archived TRDD-${childId}, which lacks derived: true, so once this card is archived that claim can no longer be removed to clear DERIVED-FLAG-MISSING. Remove TRDD-${childId} from this card's eht:/npt: first, then move`;
+    }
+  }
+  return null;
 }
 function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso }) {
   return withTrddLock(designDir2, id, async () => {
@@ -8670,6 +8702,8 @@ function archiveTrdd(designDir2, id, opts) {
     if (completionRefusal) return { ok: false, status: 409, error: completionRefusal };
     const derivedRefusal = await derivedFlagGateRefusal(designDir2, trdd, finalColumn);
     if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal };
+    const soleClaimRefusal = await soleClaimArchiveRefusal(designDir2, trdd);
+    if (soleClaimRefusal) return { ok: false, status: 409, error: soleClaimRefusal };
     const stagedMove = opts.worktreeOnly ? void 0 : moveZone(designDir2, trdd, "archived");
     const edits = [["updated", opts.iso], ["status", statusForZone("archived")]];
     if (opts.state) edits.unshift(["column", opts.state]);

@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
-const DIST = path.join(ROOT, "bin", "lib", "trddgrep.mjs")
+const DIST = process.env.THREEP_TRDDGREP_DIST || path.join(ROOT, "bin", "lib", "trddgrep.mjs")
 const picked = spawnSync("bash", ["-c", `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: "utf8" })
 const NODE = picked.stdout.trim()
 let T, DD
@@ -45,6 +45,32 @@ function claimedChild() {
   assert.equal(s1.status, 0, `set eht: ${s1.stdout}${s1.stderr}`)
   const s2 = cli(["set", C, "parent-trdd", P])
   assert.equal(s2.status, 0, `set parent-trdd: ${s2.stdout}${s2.stderr}`)
+  return { P, C }
+}
+
+
+/** A child that may move to complete: release-via publish, one ticked box, parent-trdd names P, no derived flag. */
+function completableChild(id, parent) {
+  const lines = [
+    "---", `trdd-id: ${id}`, "title: derived gate completable child", "column: dev",
+    "created: 2026-12-10T12:00:00+0100", "updated: 2026-12-10T12:00:00+0100",
+    "current-owner: main", "assignee: main", "task-type: feature", "min-approval-requirement: none",
+    "release-via: publish", `parent-trdd: ${parent}`, "npt: []", "eht: []",
+    "blocked-by: []", "implementation-commits: []", "created-by: main",
+    "---", "", `# TRDD-${id} completable child`, "", "## Done when", "- [x] item 1", "",
+  ]
+  fs.writeFileSync(path.join(DD, "tasks", `TRDD-20261210_120000+0100-${id}-gate.md`), lines.join("\n"))
+}
+/** P lists an archived child C under eht: (or npt:) and C names P as parent without derived: true (the sole-claim archive case). */
+function archivedClaimed(kind = "eht") {
+  const P = mint("derived gate parent")
+  const C = mint("derived gate child")
+  const s1 = cli(["set", C, "parent-trdd", P])
+  assert.equal(s1.status, 0, `set parent-trdd: ${s1.stdout}${s1.stderr}`)
+  const m = cli(["move", C, "cancelled", "--reason", "x"])
+  assert.equal(m.status, 0, `move C cancelled: ${m.stdout}${m.stderr}`)
+  const s2 = cli(["set", P, kind, `[${C}]`])
+  assert.equal(s2.status, 0, `set ${kind}: ${s2.stdout}${s2.stderr}`)
   return { P, C }
 }
 
@@ -115,4 +141,98 @@ test("mismatched parent-trdd: the gate does not refuse, because fix would not re
   const r = cli(["move", C, "cancelled", "--reason", "x"])
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.equal(locate(C).zone, "archived")
+})
+
+test("archive route: a parent whose eht: holds the only claim on an archived child without derived is refused, names the claim, and writes nothing", () => {
+  const { P } = archivedClaimed()
+  const before = fs.readFileSync(locate(P).file, "utf8")
+  const r = cli(["move", P, "cancelled", "--reason", "x"])
+  assert.equal(r.status, 2, `${r.stdout}${r.stderr}`)
+  assert.ok((r.stdout + r.stderr).includes("only claim"), r.stdout + r.stderr)
+  assert.equal(locate(P).zone, "tasks", "a refused archive moved the card")
+  assert.equal(fs.readFileSync(locate(P).file, "utf8"), before, "a refused archive wrote")
+})
+
+test("archive route: an npt: claim (not eht:) on an archived child is refused the same way, names the only claim, and writes nothing", () => {
+  const { P } = archivedClaimed("npt")
+  const before = fs.readFileSync(locate(P).file, "utf8")
+  const r = cli(["move", P, "cancelled", "--reason", "x"])
+  assert.equal(r.status, 2, `${r.stdout}${r.stderr}`)
+  assert.ok((r.stdout + r.stderr).includes("only claim"), r.stdout + r.stderr)
+  assert.equal(locate(P).zone, "tasks", "a refused archive moved the card")
+  assert.equal(fs.readFileSync(locate(P).file, "utf8"), before, "a refused archive wrote")
+})
+
+test("archive route: once the parent drops the eht: claim, the same archive passes with exit 0 and the corpus lints clean", () => {
+  const { P } = archivedClaimed()
+  const s = cli(["set", P, "eht", "[]"])
+  assert.equal(s.status, 0, `set eht: ${s.stdout}${s.stderr}`)
+  const r = cli(["move", P, "cancelled", "--reason", "x"])
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.equal(locate(P).zone, "archived")
+  const l = cli(["lint"])
+  assert.equal(l.status, 0, `lint after the drop: ${l.stdout}${l.stderr}`)
+})
+
+test("archive route: two claimers of the archived child make the lineage ambiguous, so the archive passes with exit 0", () => {
+  const { P, C } = archivedClaimed()
+  const P2 = mint("derived gate second parent")
+  const s = cli(["set", P2, "npt", `[${C}]`])
+  assert.equal(s.status, 0, `set npt: ${s.stdout}${s.stderr}`)
+  const r = cli(["move", P, "cancelled", "--reason", "x"])
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.equal(locate(P).zone, "archived")
+})
+
+test("archive route: an archived child with derived: true does not block the parent archive, exit 0", () => {
+  const { P, C } = claimedChild()
+  const f = cli(["fix", C])
+  assert.equal(f.status, 0, `${f.stdout}${f.stderr}`)
+  const m = cli(["move", C, "cancelled", "--reason", "x"])
+  assert.equal(m.status, 0, `${m.stdout}${m.stderr}`)
+  const r = cli(["move", P, "cancelled", "--reason", "x"])
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.equal(locate(P).zone, "archived")
+})
+
+test("archive route: a child still open does not block the parent archive, exit 0", () => {
+  const { P, C } = claimedChild()
+  const r = cli(["move", P, "cancelled", "--reason", "x"])
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.equal(locate(P).zone, "archived")
+  assert.equal(locate(C).zone, "tasks")
+})
+
+test("archive route: an archived child whose parent-trdd names another card does not block the parent archive, exit 0", () => {
+  const P = mint("derived gate parent")
+  const C = mint("derived gate child")
+  const Q = mint("derived gate other parent")
+  const s1 = cli(["set", C, "parent-trdd", Q])
+  assert.equal(s1.status, 0, `set parent-trdd: ${s1.stdout}${s1.stderr}`)
+  const s2 = cli(["set", P, "eht", `[${C}]`])
+  assert.equal(s2.status, 0, `set eht: ${s2.stdout}${s2.stderr}`)
+  const m = cli(["move", C, "cancelled", "--reason", "x"])
+  assert.equal(m.status, 0, `${m.stdout}${m.stderr}`)
+  const r = cli(["move", P, "cancelled", "--reason", "x"])
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.equal(locate(P).zone, "archived")
+})
+
+test("advance route: a child with no derived flag is refused at complete, fix repairs it, and the same move then passes and stays in tasks/", () => {
+  const P = mint("derived gate parent")
+  const C = "GGGG0001"
+  completableChild(C, P)
+  const s = cli(["set", P, "eht", `[${C}]`])
+  assert.equal(s.status, 0, `set eht: ${s.stdout}${s.stderr}`)
+  const before = fs.readFileSync(locate(C).file, "utf8")
+  const r = cli(["move", C, "complete", "--reason", "x"])
+  assert.equal(r.status, 2, `${r.stdout}${r.stderr}`)
+  assert.ok((r.stdout + r.stderr).includes("DERIVED-FLAG-MISSING"), r.stdout + r.stderr)
+  assert.equal(locate(C).zone, "tasks", "a refused move left tasks/")
+  assert.equal(fs.readFileSync(locate(C).file, "utf8"), before, "a refused move wrote")
+  const f = cli(["fix", C])
+  assert.equal(f.status, 0, `${f.stdout}${f.stderr}`)
+  const m = cli(["move", C, "complete", "--reason", "x"])
+  assert.equal(m.status, 0, `${m.stdout}${m.stderr}`)
+  assert.equal(locate(C).zone, "tasks")
 })

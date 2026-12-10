@@ -1640,6 +1640,8 @@ async function nptGateRefusal(designDir: string, trdd: ParsedTrdd, column: strin
 async function derivedFlagGateRefusal(designDir: string, trdd: ParsedTrdd, column: string): Promise<string | null> {
   if (!DEFINITIVE_COLUMNS.has(column)) return null
   if (trdd.frontmatter?.['derived'] === true) return null
+  // WHY: a card with no parent-trdd can never be the claimed child (no claimer id is empty), so skip the corpus walk.
+  if (String(trdd.frontmatter?.['parent-trdd'] ?? '').trim() === '') return null
   const { loadCorpus } = await import('./trdd-doctor')
   const { normalizeTrddRef, refList } = await import('./trdd-graph')
   const id = normalizeTrddRef(trdd.id)
@@ -1654,6 +1656,48 @@ async function derivedFlagGateRefusal(designDir: string, trdd: ParsedTrdd, colum
   if (claimers.length !== 1) return null
   if (normalizeTrddRef(String(trdd.frontmatter?.['parent-trdd'] ?? '')) !== claimers[0]) return null
   return `${trdd.id} cannot move to '${column}' — TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`
+}
+
+/**
+ * THE SOLE-CLAIM ARCHIVE GUARD (TRDD-7V7UDHSD). Refuses to archive a card whose own eht: or npt: holds the only
+ * claim on an archived child that lacks derived: true, when that child's parent-trdd: names this card. It is the
+ * archive-side twin of derivedFlagGateRefusal: the same lineage, checked one card earlier.
+ *
+ * WHY: while this card is open, removing its claim clears DERIVED-FLAG-MISSING on the archived child. Once this card is
+ * archived the claim is frozen, and the only way left is a second claim from another card, which may record a false parent.
+ * This guard only stops that archive step: claim-after-archive, and dropping one of two claims, still raise the finding.
+ * Claims are counted per list entry, as lintCorpus does, so two entries are not a sole claim.
+ */
+async function soleClaimArchiveRefusal(designDir: string, trdd: ParsedTrdd): Promise<string | null> {
+  const { normalizeTrddRef, refList } = await import('./trdd-graph')
+  const ownChildren = [...refList(trdd.frontmatter?.['eht']), ...refList(trdd.frontmatter?.['npt'])]
+  if (ownChildren.length === 0) return null
+  const { loadCorpus } = await import('./trdd-doctor')
+  const cards = loadCorpus(designDir).cards
+  const id = normalizeTrddRef(trdd.id)
+  const kept: string[] = []
+  for (const ref of ownChildren) {
+    const childId = normalizeTrddRef(ref.replace(/^TRDD-/i, ''))
+    const child = cards.find((c) => c.id === childId)
+    if (!child || child.zone !== 'archived') continue
+    if (child.fm['derived'] === true) continue
+    if (normalizeTrddRef(String(child.fm['parent-trdd'] ?? '')) !== id) continue
+    kept.push(childId)
+  }
+  for (const childId of kept) {
+    let claimers = 0
+    for (const card of cards) {
+      for (const kind of ['npt', 'eht'] as const) {
+        for (const child of refList(card.fm[kind])) {
+          if (normalizeTrddRef(child.replace(/^TRDD-/i, '')) === childId) claimers++
+        }
+      }
+    }
+    if (claimers === 1) {
+      return `${trdd.id} cannot be archived — its eht:/npt: holds the only claim on archived TRDD-${childId}, which lacks derived: true, so once this card is archived that claim can no longer be removed to clear DERIVED-FLAG-MISSING. Remove TRDD-${childId} from this card's eht:/npt: first, then move`
+    }
+  }
+  return null
 }
 
 /**
@@ -2179,6 +2223,10 @@ const stillOpen = refs.filter((ref) => {
   // See `derivedFlagGateRefusal`.
   const derivedRefusal = await derivedFlagGateRefusal(designDir, trdd, finalColumn)
   if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
+  // THE SOLE-CLAIM ARCHIVE GUARD (TRDD-7V7UDHSD): refused before any byte is written, like the derived gate above.
+  // See soleClaimArchiveRefusal for the WHY.
+  const soleClaimRefusal = await soleClaimArchiveRefusal(designDir, trdd)
+  if (soleClaimRefusal) return { ok: false, status: 409, error: soleClaimRefusal }
   const stagedMove = opts.worktreeOnly ? undefined : moveZone(designDir, trdd, 'archived')
   // status: archived, written in the SAME edit that moves the card — before it becomes
   // archived and (per IND base step 12) frozen for good.
