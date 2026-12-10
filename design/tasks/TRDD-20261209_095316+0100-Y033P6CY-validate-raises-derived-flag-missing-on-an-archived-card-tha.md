@@ -4,7 +4,7 @@ title: validate raises DERIVED-FLAG-MISSING on an archived card that no verb may
 column: human_review
 status: tasked
 created: 2026-12-09T09:53:16+0100
-updated: 2026-12-10T09:28:55+0100
+updated: 2026-12-10T17:00:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,6 +27,7 @@ Tracks GitHub issue 48 (Emasoft/3-pillars-tasks-management), opened 2026-12-06 b
 
 - 2026-12-09 main agent: reproduced with the plugin binary on a scratch corpus under /tmp: a child listed in its parent's eht, with parent-trdd set and no derived true, moved to cancelled without complaint; then validate exit 1 with DERIVED-FLAG-MISSING, fix said nothing to repair, set refused (archived is immutable). Option (a) of the issue taken without waiting, because it only tightens the gate: commit 2b9cf95 makes move refuse to archive such a card and says to run fix first (tests/move-derived-flag-gate.test.mjs, red against the HEAD bundle; predicate mirrors the doctor; two claimers or a mismatched parent are not gated, as in the doctor; the gate also covers in-place moves into definitive columns, untested). The bundle was restructured by the new lazy import (about 5,200 changed lines), smoke runs unchanged. NOT done and OWNER-BOUND: cards that are already archived in this state stay red. Options (b) let fix add derived true to an archived card, or (c) do not raise the finding on an archived card, each bend the immutability contract (TRDD-MQE5D28T D8). The card said to pick an option with the owner before coding; (a) was done first on my own call, the owner may overrule it. Issue 48 closes after a push the owner approves.
 - 2026-12-10 main agent: the gate of 2b9cf95 does not cover the reverse order. Reproduced: child archived first, parent then sets eht to it, validate exit 1 for good. Tracked as TRDD-7V7UDHSD. Also unproven: the red run of the new test against the old bundle is the worker's report only, and the in-place advanceColumn path has no test.
+- 2026-12-10 main agent: the class cannot be closed on the write side; see TRDD-7V7UDHSD for the third path and the recommendation (c as a WARN downgrade). Checked now: the doctor's asList is refList (src/lib/trdd-doctor.ts:397), so the gate of 2b9cf95 reads refs as the doctor does.
 
 ## Acceptance
 
