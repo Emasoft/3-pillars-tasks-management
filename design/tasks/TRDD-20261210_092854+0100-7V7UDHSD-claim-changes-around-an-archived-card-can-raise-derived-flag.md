@@ -1,10 +1,10 @@
 ---
 trdd-id: 7V7UDHSD
-title: set eht or npt can claim an already archived card and leave DERIVED-FLAG-MISSING open for good
+title: claim changes around an archived card can raise DERIVED-FLAG-MISSING and archiving the claimer removes the undo
 column: dev
 status: tasked
 created: 2026-12-10T09:28:54+0100
-updated: 2026-12-10T17:16:09+0100
+updated: 2026-12-10T17:21:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -19,9 +19,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-10T09:28:54+0100
 ---
 
-# set eht or npt can claim an already archived card and leave DERIVED-FLAG-MISSING open for good
+# claim changes around an archived card can raise DERIVED-FLAG-MISSING and archiving the claimer removes the undo
 
-Found by a harness review and reproduced 2026-12-10 on a scratch corpus under /tmp: child B with parent-trdd A is moved to cancelled, then set A eht [B] succeeds, and validate exits 1 with DERIVED-FLAG-MISSING on the archived B, which no verb may repair. The gate of commit 2b9cf95 (TRDD-Y033P6CY, issue 48) covers only the other order, claim first and archive second. Chosen fix (2026-12-10): refuse to archive a card while its eht or npt holds the only claim on an archived card that lacks derived true and names it as parent-trdd. This keeps the error undoable, it does not stop it from appearing: claim after archive, and dropping one of two claims, still raise it while a claimer is open. Cost: a true lineage entry must be deleted before such a parent can be archived. Hold it with a single test file.
+Found by a harness review and reproduced 2026-12-10 on a scratch corpus under /tmp: child B with parent-trdd A is moved to cancelled, then set A eht [B] succeeds, and validate exits 1 with DERIVED-FLAG-MISSING on the archived B, which cannot be edited itself, although removing the claim clears the error while A is open. The gate of commit 2b9cf95 (TRDD-Y033P6CY, issue 48) covers only the other order, claim first and archive second. Chosen fix (2026-12-10): refuse to archive a card while its eht or npt holds the only claim on an archived card that lacks derived true and names it as parent-trdd. This keeps the error undoable, it does not stop it from appearing: claim after archive, and dropping one of two claims, still raise it while a claimer is open. Cost: a true lineage entry must be deleted before such a parent can be archived. Hold it with a single test file.
 
 ## Notes
 
@@ -29,6 +29,7 @@ Found by a harness review and reproduced 2026-12-10 on a scratch corpus under /t
 - 2026-12-10 main agent, OWNER decision needed. Recommended: option (c) of issue 48 as a downgrade, report DERIVED-FLAG-MISSING as WARN on an archived card. validate then exits 0 (without --strict), the fact stays visible, no archived card is written, and all three paths are covered with no new gate. It relaxes one lint severity, so it is not done without the owner. Option (b), fix writes derived true into the archived card, changes frozen history.
 - 2026-12-10 main agent, CORRECTION of the two notes above (the permanence claim and the recommendation are WITHDRAWN). Tested on scratch corpora under /tmp. Claim after archive: set A eht [] makes validate exit 0 again. Two claimers, one dropped: adding the claim back returns to WARN GRAPH-TWO-PARENTS and exit 0, even with the other claimer archived. So the error is reversible while the card needed for the undo is open. It becomes permanent when that card is archived: claim after archive, then move A cancelled succeeds, and set A eht is refused. No lint downgrade is needed for new cases. Write-side plan, tightening only: (1) refuse to archive a card whose eht or npt is the sole claim on an archived card that lacks derived true and names it as parent-trdd, and say to remove the claim first; (2) refuse dropping a claim when the one claim left belongs to an already archived parent in that state, because the card that could undo it may be archived next. Neither is built or tested. Pairs that are already both archived stay red; for those only options b or c of issue 48 remain.
 - 2026-12-10 main agent, after a harness review: check 2 of the plan above (refuse dropping a claim) is dropped, it would block removing a wrong claim. The last sentence above is wrong too: a pair that is already both archived can be cleared without options b or c, by a second claim from an open card (validate then shows only WARN GRAPH-TWO-PARENTS), at the price of a possibly false lineage record.
+- 2026-12-10 main agent, limit of the chosen check: it protects only a card that still holds the sole claim. In the dropped-claim path the card that dropped its claim may then be archived freely, so with the other parent already archived the only way left is a possibly false claim from a third card. Decided too: the derived-flag call in advanceColumn stays, with a test; it is not removed.
 
 ## Acceptance
 
