@@ -1,10 +1,10 @@
 ---
 trdd-id: DOS2IZ6H
 title: set and edit refuse to write the recorded column fields
-column: backburner
+column: dev
 status: tasked
 created: 2026-12-11T14:57:48+0100
-updated: 2026-12-11T15:04:41+0100
+updated: 2026-12-11T16:44:52+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,6 +31,17 @@ Design on TRDD-I4Y21VED. pre-block-column and pre-fail-column join RECORD_ONLY_F
 
 - Prerequisites: none. Independent of TRDD-FMHX7E2W; both come before TRDD-KU91EW63.
 
+## Plan
+
+- Add pre-block-column and pre-fail-column to RECORD_ONLY_FIELDS in src/lib/pillar/trdd-candidate.ts; make the refusal sentence name move for these two. Tests: set and edit refuse each field; move to blocked still writes pre-block-column. Rebuild bin/lib.
+
 ## Approval log
 
 - 2026-12-11T14:57:48+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-11T16:44:43+0100 — column → design. Design is on TRDD-I4Y21VED.
+- 2026-12-11T16:44:44+0100 — column → design_ai_review. Covered by the advisor review of that design.
+- 2026-12-11T16:44:45+0100 — column → todo. Accepted.
+- 2026-12-11T16:44:47+0100 — column → verify_assumptions. RECORD_ONLY_FIELDS and its two users read on 2026-12-11.
+- 2026-12-11T16:44:48+0100 — column → plan. Plan appended.
+- 2026-12-11T16:44:51+0100 — column → dispatch. Plan written.
+- 2026-12-11T16:44:52+0100 — column → dev. Handed to a worker.
