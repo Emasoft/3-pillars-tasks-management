@@ -4,7 +4,7 @@ title: a move into failed records pre-fail-column and keeps the record between b
 column: backburner
 status: tasked
 created: 2026-12-11T14:57:46+0100
-updated: 2026-12-11T14:57:46+0100
+updated: 2026-12-11T15:04:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,10 @@ Design on TRDD-I4Y21VED. advanceColumn writes pre-fail-column on entry into fail
 ## Acceptance
 
 - [ ] entering failed records the column left, and going between blocked and failed keeps the last lifecycle column, held by tests
+
+## Notes
+
+- Prerequisites: none. Independent of TRDD-DOS2IZ6H; both come before TRDD-KU91EW63.
 
 ## Approval log
 

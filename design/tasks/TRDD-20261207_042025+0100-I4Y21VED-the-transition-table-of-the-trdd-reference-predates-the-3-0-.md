@@ -4,7 +4,7 @@ title: The transition table of the TRDD reference predates the 3.0.0 columns
 column: verify_assumptions
 status: tasked
 created: 2026-12-07T04:20:25+0100
-updated: 2026-12-11T14:58:48+0100
+updated: 2026-12-11T15:04:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -52,18 +52,18 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - set blocked-by moves a card to blocked by calling advanceColumn (read in setTrddField, src/lib/trdd-store.ts), so the check and the record cover that path. Clearing blocked-by does not change the column.
 - Schema, the keys of the JSON: order (list from planned to complete); after_complete (lists keyed by the release-via values publish and deploy); optional (column to condition: true, or a field with equals, or a field with lacks); from_any (blocked, failed, superseded, cancelled); return_to (blocked to pre-block-column, failed to pre-fail-column); missing_record (backburner); aliases (completed to complete).
 - Override: --allow-skip needs --reason. It covers a skip, a target off the path, and leaving blocked or failed past the record. It never bypasses the completion, npt or derived-flag gates and does not replace --clear-blocker. The archive verb takes it too.
-- Scope: the check stops a hop, not a walk; the columns can still be walked one by one without the work. It breaks current behaviour (about one logged move in five), so the commit that adds it is marked breaking for the changelog.
+- Scope: the check stops a hop, not a walk; the columns can still be walked one by one without the work. It breaks current behaviour (19 percent of moves between two logged columns, 39 percent if every card started in backburner; see Corpus replay), so the commit that adds it is marked breaking for the changelog.
 - 2026-12-11 design review by the advisor asked for the replayed wording of the forward rule, a schema, the override scope, split cards and the scope line; all applied. For verify_assumptions: spot-read the design to todo and verify_assumptions to testing cards of the replay; confirm check-bundles catches a change of the JSON alone; confirm fix never rewrites an existing column (searched, not read).
 
 ## Corpus replay
 
 - 2026-12-11. A worker replayed the column moves logged in 636 cards through these rules (script scripts_dev/p50-replay.mjs, gitignored; its report is under reports_dev/). Frontmatter values are those of today, not of the time of each move.
-- 92 of 484 logged hops are refused. 52 end in complete (from dev 28, todo 16, testing 7, verify_assumptions 1), 13 are todo to dev, 7 are design to todo, 7 leave blocked past the column the replay could reconstruct, 13 are other forward skips.
-- The 92 is an upper bound: a move made with no log line, followed by a logged one, counts as a skip. No refused hop was checked against git history.
+- 92 of 484 hops between two logged columns are refused. No first move of a card is among the 484. 52 end in complete (from dev 28, todo 16, testing 7, verify_assumptions 1), 13 are todo to dev, 7 are design to todo, 7 leave blocked past the column the replay could reconstruct, 13 are other forward skips.
+- Within those 484 the 92 is an upper bound: a move made with no log line, followed by a logged one, counts as a skip. No refused hop was checked against git history.
 - By the pair list, no refusal looks like a missing legal edge (judgement of the main agent; the cards behind the pairs were not read).
-- The report also assumes a first move from backburner on each card and finds 204 of 270 skipping. No log holds those moves, so that figure is not evidence about moves.
+- No log holds the column a card was created in. If each card started in backburner, 204 of the 270 first logged moves skip (83 straight to complete, 45 to dev; 130 of those 270 cards have no other logged move), and 296 of 754 moves in all are refused. The true share is unknown.
 - Today 18 cards are in blocked, each with a pre-block-column, and none is in failed. The missing-record rule therefore strands no card of this corpus.
-- Result: the table stays as designed. About one logged move in five would have needed the override.
+- Result: the table stays as designed. Between 19 and 39 percent are the two readings of the cost; at the higher one, passing the override may become routine.
 - The LOCAL corpus of this repository has no card in blocked or failed (read 2026-12-11).
 
 ## Approval log

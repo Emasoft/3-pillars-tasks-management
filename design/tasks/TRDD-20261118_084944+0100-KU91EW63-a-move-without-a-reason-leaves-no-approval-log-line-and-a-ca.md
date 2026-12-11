@@ -4,7 +4,7 @@ title: A move without a reason leaves no Approval log line and a card can skip c
 column: blocked
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-12-11T14:58:40+0100
+updated: 2026-12-11T15:04:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,8 +17,8 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T08:49:44+0100
 blocked-by: [I4Y21VED, FMHX7E2W, DOS2IZ6H]
 pre-block-column: design
-blocker-probe: ls design/tasks
-blocker-holds-if: match:-(I4Y21VED|FMHX7E2W|DOS2IZ6H)-
+blocker-probe: ls design/archived/*-I4Y21VED-* design/archived/*-FMHX7E2W-* design/archived/*-DOS2IZ6H-*
+blocker-holds-if: exit-nonzero
 ---
 
 # A move without a reason leaves no Approval log line and a card can skip columns

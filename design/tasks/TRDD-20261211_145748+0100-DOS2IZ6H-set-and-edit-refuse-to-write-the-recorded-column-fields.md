@@ -4,7 +4,7 @@ title: set and edit refuse to write the recorded column fields
 column: backburner
 status: tasked
 created: 2026-12-11T14:57:48+0100
-updated: 2026-12-11T14:57:48+0100
+updated: 2026-12-11T15:04:41+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,10 @@ Design on TRDD-I4Y21VED. pre-block-column and pre-fail-column join RECORD_ONLY_F
 ## Acceptance
 
 - [ ] set and edit refuse both fields, and move still writes them, held by tests
+
+## Notes
+
+- Prerequisites: none. Independent of TRDD-FMHX7E2W; both come before TRDD-KU91EW63.
 
 ## Approval log
 
