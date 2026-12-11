@@ -146,5 +146,6 @@ test('a newline inside one replacement cannot inject a second column line into a
   const at = before.split('\n').indexOf('npt: []') + 1
   const r = cli(['edit', CARD, '--at-line', String(at), '--expect', 'npt: []', '--replace', 'npt: []\ncolumn: dev', '--no-bump'])
   assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(`${r.stdout}${r.stderr}`, /refusing to set `column:` directly/)
   assert.equal(fs.readFileSync(fileOf(CARD), 'utf8'), before)
 })
