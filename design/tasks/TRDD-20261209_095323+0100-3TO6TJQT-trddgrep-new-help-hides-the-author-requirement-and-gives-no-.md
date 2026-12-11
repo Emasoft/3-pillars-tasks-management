@@ -1,10 +1,10 @@
 ---
 trdd-id: 3TO6TJQT
 title: trddgrep new help hides the author requirement and gives no preflight for it
-column: backburner
+column: design
 status: tasked
 created: 2026-12-09T09:53:23+0100
-updated: 2026-12-09T09:53:23+0100
+updated: 2026-12-11T03:47:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -26,3 +26,4 @@ Tracks GitHub issue 46 (Emasoft/3-pillars-tasks-management), opened 2026-12-05 b
 ## Approval log
 
 - 2026-12-09T09:53:23+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-11T03:47:49+0100 — column → design. research started.
