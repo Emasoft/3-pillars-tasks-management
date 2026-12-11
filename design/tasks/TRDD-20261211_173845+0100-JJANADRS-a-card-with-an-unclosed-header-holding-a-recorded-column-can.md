@@ -4,7 +4,7 @@ title: a card with an unclosed header holding a recorded column cannot be repair
 column: backburner
 status: tasked
 created: 2026-12-11T17:38:45+0100
-updated: 2026-12-11T17:38:45+0100
+updated: 2026-12-11T17:49:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,10 @@ Since the recorded column fields became record-only (TRDD-DOS2IZ6H), edit refuse
 ## Acceptance
 
 - [ ] a tool route repairs such a card without letting a generic write choose the recorded column
+
+## Notes
+
+- 2026-12-11 correction: it is not shown that such a card could be repaired by edit before TRDD-DOS2IZ6H. An unclosed header with one column line is refused by the column guard anyway, and the approval and mandate fields were already record-only. That change adds one more reason to refuse.
 
 ## Approval log
 
