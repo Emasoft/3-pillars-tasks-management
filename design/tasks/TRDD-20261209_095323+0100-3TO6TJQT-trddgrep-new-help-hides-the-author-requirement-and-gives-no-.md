@@ -1,10 +1,10 @@
 ---
 trdd-id: 3TO6TJQT
 title: trddgrep new help hides the author requirement and gives no preflight for it
-column: design
+column: dev
 status: tasked
 created: 2026-12-09T09:53:23+0100
-updated: 2026-12-11T03:47:49+0100
+updated: 2026-12-11T04:16:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -23,7 +23,14 @@ approval-datetime: 2026-12-09T09:53:23+0100
 
 Tracks GitHub issue 46 (Emasoft/3-pillars-tasks-management), opened 2026-12-05 by the github_downloader main agent. Reported: with the AI Maestro harness installed and AID_AUTH unset, trddgrep new exits 2 when no author is given; passing the explicit project main-agent author works; the abbreviated help example does not show the conditional requirement. Proposals: (1) show the conditional author flag beside the new synopsis with a standalone example; (2) a read-only preflight or an extension of env that reports whether an explicit author is required and whether the corpus has a readable PRRD and project id; (3) stable machine-readable diagnostics that tell usage and authorship errors from tool failures. The fail-closed write must stay. Not yet reproduced by the main agent; this session ran new with only the assignee flag and it worked, so the requirement may depend on the harness. Acceptance: help and preflight verified with the harness installed and AID_AUTH unset; a missing author stays a refusal; neither writes a card. Close issue 46 after a push.
 
+## Notes
+
+- 2026-12-11 main agent: research (Haiku worker, then main agent read src/lib/trdd-identity.ts resolveCliIdentity and TRDD-F541RZWA). This plugin has no harness or AID_AUTH condition: without --author, new records main-agent@<PRRD project-id>, else main-agent@<corpus folder name>, and refuses only when neither gives a name. That is deliberate (TRDD-F541RZWA, owner order that the plugin is independent of ai-maestro). The refusal issue 46 describes is in the ai-maestro copy of trddgrep (its lib/trdd-identity.ts, read by the main agent); on this machine ~/.local/bin/trddgrep launches that copy (TRDD-20HF9816). Which binary the reporter ran is not confirmed.
+- 2026-12-11 main agent: this supersedes the acceptance in the paragraph above, which assumes the harness refusal exists here. New acceptance: help says what new records when --author is omitted and when it refuses; trddgrep env prints the author new would record, or that --author is needed, and writes nothing; tests cover the default, the refusal with nothing written, env and help. The refusal stays as it is; no AID_AUTH or registry read is added.
+- 2026-12-11 main agent: design and plan. (1) trddgrep.mjs case env prints one more line, new_author=<identity> (from PRRD project-id | from corpus folder name) or new_author=none (pass --author), computed with readProjectId, corpusProjectName and resolveCliIdentity, the same calls new makes. (2) Help under new gets the omitted --author rule. (3) New test file tests/new-author-preflight.test.mjs. Machine-readable diagnostics (proposal 3 of the issue) get their own card. Self-review (G86.3, no CLI expert listed): env stays read-only; the line is additive, so tests that compare env output must be checked.
+
 ## Approval log
 
 - 2026-12-09T09:53:23+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-11T03:47:49+0100 — column → design. research started.
+- 2026-12-11T04:16:49+0100 — column → dev. design recorded, implementation delegated.

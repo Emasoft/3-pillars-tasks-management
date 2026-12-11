@@ -4,7 +4,7 @@ title: document how to read a whole PRRD including prose outside numbered rules
 column: testing
 status: tasked
 created: 2026-12-09T09:53:19+0100
-updated: 2026-12-11T03:44:38+0100
+updated: 2026-12-11T04:16:26+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -29,6 +29,7 @@ Tracks GitHub issue 47 (Emasoft/3-pillars-tasks-management), opened 2026-12-05 b
 - 2026-12-11 main agent: design, supersedes the list --text proposal. specgrep show --path <document> already prints a whole document with line numbers (spec-read.ts, cli.ts specSourcePath), and prrdgrep refuses it with exit 2 (Haiku probe, then cli.ts read by the main agent). So widen show --path to prrdgrep, share the reader, refuse --json with it, update help and docs/claude-rules/pillar-cli-usage.md, add tests. The numbered view drops CR and ends every line with LF; it is a reading view that matches edit --path --at-line. No CLI expert agent is listed, so the main agent designed, planned and reviews this itself (PRRD G85.3, G86.3).
 - 2026-12-11 main agent: plan. (1) spec-read.ts reader takes the pillar kind; its one caller is cli.ts (tldr references). (2) cli.ts allows show --path for prrd and refuses --json with it. (3) help and pillar-cli-usage.md. (4) tests in pillar-edit-path.test.mjs. (5) run it on this repo's PRRD and compare line counts. Self-review of design and plan (G86.3): safety checks of the reader unchanged; output is a numbered view, not byte-identical; a relative path resolves against the cwd, not the corpus. Skill text: a search of this repo's skills/ and rules/ found no line naming the Read tool or a PRRD read command, so nothing there is edited; the user-level rule that forbids Read on PRRD files is outside the project.
 - 2026-12-11 main agent: built in 3014f27. pillar-edit-path.test.mjs 26 pass (worker run); main agent ran check-bundles, typecheck and ubs (0 critical), read the changed code, and ran the command on this repo's PRRD: 114 lines, text identical to the file. Issue 47 to be closed after a push.
+- 2026-12-11 main agent: the bare name prrdgrep on this machine runs the ai-maestro copy, which refuses show --path (TRDD-20HF9816). The closing comment on issue 47 must say that the command needs this plugin build.
 
 ## Approval log
 
