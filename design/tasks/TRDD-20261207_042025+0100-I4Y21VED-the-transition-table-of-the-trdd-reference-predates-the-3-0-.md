@@ -1,10 +1,10 @@
 ---
 trdd-id: I4Y21VED
 title: The transition table of the TRDD reference predates the 3.0.0 columns
-column: dev
+column: testing
 status: tasked
 created: 2026-12-07T04:20:25+0100
-updated: 2026-12-11T15:59:16+0100
+updated: 2026-12-11T16:14:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -76,6 +76,7 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - archive: writes only the state asked with --as, from any column, with no order check (trdd-store.ts, finalColumn). It has no --allow-skip flag yet.
 - Tests: about 28 existing move or archive calls would be refused by these rules, from reading fixtures; some line numbers are not pinned.
 - 2026-12-11, main agent: read the Approval logs of QYWKYZM0 and 1V2Q1SZC. Both go from design to todo within a second with no design review, so both are real skips. So 7 of the 9 hops are checked, one of them (53GAE0MO) by judgement, and 2 were not found.
+- 2026-12-11: built in a86fe4d. column-transitions and rules-text tests 16 of 16 pass, run by the main agent; installer 23 of 23 and check-bundles by the worker. ubs: 0 critical, 8 warnings, all in the new test file (sync fs and JSON.parse in a test).
 
 ## Plan
 
@@ -99,3 +100,4 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - 2026-12-11T15:34:38+0100 — column → plan. Assumptions checked and recorded.
 - 2026-12-11T15:52:10+0100 — column → dispatch. Rules text and plan complete.
 - 2026-12-11T15:52:12+0100 — column → dev. Handed to a worker.
+- 2026-12-11T16:14:16+0100 — column → testing. Built in a86fe4d; tests pass.
