@@ -1,10 +1,10 @@
 ---
 trdd-id: DOS2IZ6H
 title: set and edit refuse to write the recorded column fields
-column: dev
+column: testing
 status: tasked
 created: 2026-12-11T14:57:48+0100
-updated: 2026-12-11T17:25:20+0100
+updated: 2026-12-11T17:41:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,6 +34,7 @@ Design on TRDD-I4Y21VED. pre-block-column and pre-fail-column join RECORD_ONLY_F
 - 2026-12-11, corrections to the checks above. Check (7) is withdrawn as worded: the claim that dropping the record line lets edit repair the header is not shown and is probably false, because other record-only fields and the column guard compare against an empty header too. Prove it on a scratch card before telling the user anything about it. Check (1) also requires that the test edit changes pre-block-column while closing the header and leaves the file byte-identical. New check (8): the worker diff also changes candidateFrontmatter (splits elements on newlines), outside the brief; read it, find which edits it newly refuses or allows, require a test or move it to its own card. "Broken header" here means a missing or unclosed fence only.
 - 2026-12-11, check (8) revised: keep the candidateFrontmatter newline split in this commit, because the new refusal appears to depend on it, and require a test that an edit replacement with a newline cannot add pre-block-column. The hole at HEAD has its own card (title: an edit replacement holding a newline). The column-guard half of the reason given under check (7) is unverified.
 - 2026-12-11, more checks before commit, from the worker turn review (inferred from the diff, not run): (9) a bare carriage return, a quoted key or a space before the colon may still add pre-block-column past the gate; test each through edit and refuse it. (10) a test for a newline injection on a card with a closed, valid header. (11) tldr references candidateFrontmatter and run the tests of its callers. TRDD-4SA57UYG is the card for the newline gap at HEAD; this commit is meant to close it too once (9) and (10) pass. The user was told of the possible gap on 2026-12-11.
+- 2026-12-11: built in 5d6e11d. Main agent: check-bundles, typecheck, record-column-fields, blocked-by-set and move-gate pass; ubs 0 critical; the removed skip is in no bundle; the broken-header and newline tests assert the refusal and unchanged bytes. The open checks (bypass spellings, zone-less edit) moved to TRDD-BIARK6KN, the lost repair route to TRDD-JJANADRS. Not done: the newline test was not seen to fail without the split (TRDD-4SA57UYG stays open); HTTP clients of editTrdd outside src unchecked.
 
 ## Plan
 
@@ -49,3 +50,4 @@ Design on TRDD-I4Y21VED. pre-block-column and pre-fail-column join RECORD_ONLY_F
 - 2026-12-11T16:44:48+0100 — column → plan. Plan appended.
 - 2026-12-11T16:44:51+0100 — column → dispatch. Plan written.
 - 2026-12-11T16:44:52+0100 — column → dev. Handed to a worker.
+- 2026-12-11T17:41:47+0100 — column → testing. Built in 5d6e11d; checks pass; remaining routes carded.

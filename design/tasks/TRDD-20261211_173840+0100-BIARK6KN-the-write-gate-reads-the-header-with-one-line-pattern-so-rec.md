@@ -1,0 +1,32 @@
+---
+trdd-id: BIARK6KN
+title: the write gate reads the header with one line pattern so record fields may be forged through edit
+column: backburner
+status: tasked
+created: 2026-12-11T17:38:40+0100
+updated: 2026-12-11T17:38:40+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: security
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-11T17:38:40+0100
+---
+
+# the write gate reads the header with one line pattern so record fields may be forged through edit
+
+Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and the turn reviews, none of it run. Probable routes past the record-only and column gates: a bare carriage return in a replacement; a card with CRLF line ends; a quoted key or a space before the colon; an edit of a file outside a known zone folder; an edit of an unclosed header that does not close it. These cover approval and mandate fields too, not only the recorded column. Whether the released 0.2.4 has them is not checked. Related: TRDD-DOS2IZ6H, TRDD-4SA57UYG.
+
+## Acceptance
+
+- [ ] each route is run on a scratch card, and every one that writes a record-only field is refused, held by a test
+
+## Approval log
+
+- 2026-12-11T17:38:40+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
