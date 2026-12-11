@@ -1,10 +1,10 @@
 ---
 trdd-id: I4Y21VED
 title: The transition table of the TRDD reference predates the 3.0.0 columns
-column: design
+column: design_ai_review
 status: tasked
 created: 2026-12-07T04:20:25+0100
-updated: 2026-12-11T14:47:38+0100
+updated: 2026-12-11T14:54:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -48,8 +48,20 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - set and edit refuse to write pre-block-column and pre-fail-column, because rewriting the record would be a skip with no override (decision).
 - Known limit: approved, min-approval-requirement, review-requirements and release-via decide which columns are optional, and set can change them. The check reads the card as it is.
 - A test pins the column order printed in rules/universal-kanban.md and in the reference to the data file.
+- set blocked-by moves a card to blocked by calling advanceColumn (read in setTrddField, src/lib/trdd-store.ts), so the check and the record cover that path. Clearing blocked-by does not change the column.
+
+## Corpus replay
+
+- 2026-12-11. A worker replayed the column moves logged in 636 cards through these rules (script scripts_dev/p50-replay.mjs, gitignored; its report is under reports_dev/). Frontmatter values are those of today, not of the time of each move.
+- 92 of 484 logged hops are refused. 52 end in complete (from dev 28, todo 16, testing 7, verify_assumptions 1), 13 are todo to dev, 7 are design to todo, 7 leave blocked past the column the replay could reconstruct, 13 are other forward skips.
+- The 92 is an upper bound: a move made with no log line, followed by a logged one, counts as a skip. No refused hop was checked against git history.
+- By the pair list, no refusal looks like a missing legal edge (judgement of the main agent; the cards behind the pairs were not read).
+- The report also assumes a first move from backburner on each card and finds 204 of 270 skipping. No log holds those moves, so that figure is not evidence about moves.
+- Today 18 cards are in blocked, each with a pre-block-column, and none is in failed. The missing-record rule therefore strands no card of this corpus.
+- Result: the table stays as designed. About one logged move in five would have needed the override.
 
 ## Approval log
 
 - 2026-12-07T04:20:25+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-11T14:42:18+0100 — column → design. Design of the transition table starts; TRDD-KU91EW63 waits on it.
+- 2026-12-11T14:54:22+0100 — column → design_ai_review. Design written, corpus replay read; review starts.
