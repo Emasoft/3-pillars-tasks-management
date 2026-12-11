@@ -2390,6 +2390,19 @@ switch (cmd) {
     } else {
       console.log(`registry=${registryPath()} unreadable (${reg.error})`)
     }
+    // The PRRD state, then the writer `new` would record without --author. Same calls as `case 'new'`
+    // (readProjectId, then resolveCliIdentity with no explicit flag). env only prints them: nothing is written.
+    const { resolveCliIdentity } = await import('../lib/trdd-identity.ts')
+    const { corpusProjectName } = await import('../lib/pillar/prrd-init.ts')
+    const { readProjectId } = await import('../lib/trdd-create.ts')
+    const envPid = readProjectId(designDir)
+    const envProjectId = 'id' in envPid ? envPid.id : null
+    console.log('id' in envPid ? `prrd_project_id=${envPid.id}` : `prrd_project_id=none (${envPid.why})`)
+    let envCorpus = true
+    // assertDesignDir throws when the folder is no TRDD corpus, where new refuses; env must not name a writer then.
+    try { assertDesignDir(designDir) } catch { envCorpus = false }
+    const newWho = resolveCliIdentity({ flag: '--author', projectId: envProjectId, fallbackProjectId: corpusProjectName(designDir) })
+    console.log(!envCorpus ? 'new_author=none (no TRDD corpus here, new would refuse)' : newWho.ok ? `new_author=${newWho.identity} (from ${envProjectId ? 'PRRD project-id' : 'corpus folder name'})` : 'new_author=none (pass --author)')
     process.exit(0)
   }
   break
@@ -2468,6 +2481,9 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  --authority defaults to none — the only default that can never over-grant. ROLE is one of')}
   ${C.d('  none | orchestrator | chief-of-staff | manager | user | maestro (the same ladder --min-approval reads).')}
   ${C.d('  With no PRRD project-id, `main-agent@X` must name the corpus folder name (normalized).')}
+  ${C.d('  --author is optional: without it the card records main-agent@<PRRD project-id>, or main-agent@<corpus folder name> when the PRRD has none.')}
+  ${C.d('  Without --author, new is refused (exit 2, nothing written) only when neither gives a usable name. `env` prints which one applies.')}
+  ${C.c(`${run} new --title T --task-type bugfix --author main-agent@<project-id>`)}
 
   ${C.c(`${run} set <id> <field> <value>`)}   one frontmatter field, no line numbers
   ${C.d('  --no-bump   a MECHANICAL repair — leaves `updated:` alone so the board order holds.')}
