@@ -1364,6 +1364,9 @@ function archivedEditRefusal(verdict, column) {
   return `refusing the edit: ${frozen}, with ONE exception: a body line that FALSELY and MACHINE-VERIFIABLY contradicts \`column: ${column}\` may be removed or corrected. This edit targets a pipeline-state claim, but it does not qualify: ${verdict.detail}. The check the tool performs is mechanical: the claim's leading clause must name a pipeline position the TRDD vocabulary KNOWS (the ratified column set, or the v1 \`status:\` map), and that position must DIFFER from the card's \`column:\`. A claim that merely disagrees in wording, adds context, or names an action rather than a pipeline position cannot be proven false by a machine, so it is not removable.`;
 }
 function recordOnlyRefusal(field) {
+  if (field === "pre-block-column" || field === "pre-fail-column") {
+    return `${field}: is written only by the move verb, never by a generic field write`;
+  }
   return `${field}: is written only by the create/approve code paths, never by a generic field write`;
 }
 function protectedFieldViolations(prev, next, opts = {}) {
@@ -1384,10 +1387,11 @@ function protectedFieldViolations(prev, next, opts = {}) {
   return bad;
 }
 function candidateFrontmatter(lines) {
-  if ((lines[0] ?? "").trim() !== "---") return null;
+  const rows = lines.flatMap((l) => l.split("\n"));
+  if ((rows[0] ?? "").trim() !== "---") return null;
   const fm = {};
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i] ?? "";
+  for (let i = 1; i < rows.length; i++) {
+    const line = rows[i] ?? "";
     if (line.trim() === "---") return fm;
     const m = line.match(/^([A-Za-z][A-Za-z0-9_-]*):\s?(.*)$/);
     if (m) fm[m[1]] = m[2].trim();
@@ -1471,7 +1475,7 @@ var init_trdd_candidate = __esm({
     init_kinds();
     init_self_name();
     WRITE_ONCE_FIELDS = ["created-by", "created"];
-    RECORD_ONLY_FIELDS = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "verdict-token", "approval-token", "mandate-token"];
+    RECORD_ONLY_FIELDS = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "verdict-token", "approval-token", "mandate-token", "pre-block-column", "pre-fail-column"];
     ISO_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/;
     ID_RE = /^[A-Z0-9]{8}$/;
   }

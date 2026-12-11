@@ -231,15 +231,20 @@ export const WRITE_ONCE_FIELDS = ['created-by', 'created'] as const
  * approval the D4 watchdog then trusts. `verdict-token` and `approval-token` are record-only too: no verb of this plugin
  * writes them (TRDD-CEZSHEZI, TRDD-06G43RK2), and a hand-written id would be forged proof, so the tools refuse it. `mandate-token` is
  * minted by the create route (TRDD-ADYYHLIC) for the same reason.
+ * `pre-block-column` and `pre-fail-column` are record-only too: a rewritten record lets a card skip columns.
  */
-export const RECORD_ONLY_FIELDS = ['approval-judge', 'approval-datetime', 'mandate', 'mandated-by', 'verdict-token', 'approval-token', 'mandate-token'] as const
+export const RECORD_ONLY_FIELDS = ['approval-judge', 'approval-datetime', 'mandate', 'mandated-by', 'verdict-token', 'approval-token', 'mandate-token', 'pre-block-column', 'pre-fail-column'] as const
 
 /**
- * The ONE sentence both write paths (`trddgrep set` via `protectedFieldViolations`, and the API's
- * `editTrdd` via `validateTrddFieldEdits`) give for a record-only field. It lives here, beside the
- * list, so the two gates cannot drift apart again in wording or in which fields they cover (TRDD-2G1AR7BB).
+ * One function words the refusal for a record-only field, and both write paths use it: `trddgrep set`
+ * (via `protectedFieldViolations`) and the API's `editTrdd` (via `validateTrddFieldEdits`). It lives here, beside the
+ * list, so the two gates cannot drift apart again in wording or in which fields they cover (TRDD-2G1AR7BB). The two
+ * column fields name the move verb instead of the create/approve paths.
  */
 export function recordOnlyRefusal(field: string): string {
+  if (field === 'pre-block-column' || field === 'pre-fail-column') {
+    return `${field}: is written only by the move verb, never by a generic field write`
+  }
   return `${field}: is written only by the create/approve code paths, never by a generic field write`
 }
 
@@ -292,10 +297,13 @@ const ID_RE = /^[A-Z0-9]{8}$/
  * whether that is a violation (it is, for a TRDD) or simply out of scope.
  */
 export function candidateFrontmatter(lines: readonly string[]): Record<string, string> | null {
-  if ((lines[0] ?? '').trim() !== '---') return null
+  // A replacement that carries a newline arrives as ONE element but lands as several file lines, so a closing `---` hidden
+  // in such an element was never seen. Split every element first: the gate judges the lines the file will actually hold.
+  const rows = lines.flatMap((l) => l.split('\n'))
+  if ((rows[0] ?? '').trim() !== '---') return null
   const fm: Record<string, string> = {}
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i] ?? ''
+  for (let i = 1; i < rows.length; i++) {
+    const line = rows[i] ?? ''
     if (line.trim() === '---') return fm
     const m = line.match(/^([A-Za-z][A-Za-z0-9_-]*):\s?(.*)$/)
     if (m) fm[m[1]] = m[2].trim()
