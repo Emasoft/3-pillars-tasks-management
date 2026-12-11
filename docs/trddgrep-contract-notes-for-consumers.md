@@ -68,20 +68,19 @@ State of 2026-12-07. Written by the main agent of the 3-pillars-tasks-management
 
 - The `plan` column needs a plan file, and no rule says where. Undecided; meanwhile put it in `design/specs/proposals/` and name it on the card.
 
-- Until issue 50 is settled an orchestrator must walk the columns itself. The order of all 22 columns is in `rules/universal-kanban.md`; the meanings of the five 3.0.0 additions are in `rules/references/universal-kanban-3p300-columns.md`. The transition table in `rules/references/trdd-design-tasks-full.md` predates the 3.0.0 columns and must not be used as the legal set.
+- Until issue 50 is settled an orchestrator must walk the columns itself. The order of all 22 columns is in `rules/universal-kanban.md`; the meanings of the five 3.0.0 additions are in `rules/references/universal-kanban-3p300-columns.md`. The table of legal transitions, as JSON, is in `rules/references/trdd-design-tasks-full.md` under "Transitioning a TRDD between columns"; `move` does not enforce it yet. It does not say who may move; that belongs to the multi-agent overlay.
 
 ## Which copy writes cards
 
 Interim ruling of the main agent of this project, 2026-12-07: write with the plugin copy, by absolute path: `~/.claude/plugins/cache/emasoft-plugins/3-pillars-tasks-management/0.2.4/bin/trddgrep`. The path pins the release. It bumps `updated:` and logs every move; the launcher did neither in the cases seen. Enabling the plugin is not needed to run that file. Whichever copy writes:
 
 - after a write that changes what the card asserts, read `updated:` back and set it when it did not change; a format-only repair must not bump it (rule `trdd-design-tasks.md`, step 7);
-- move a card through the columns in the order of `rules/universal-kanban.md`, with the exceptions both rule files name: `design_human_review` is skipped when `min-approval-requirement: none`, the branch after `complete` follows `release-via:`, and `blocked`, `failed` and `superseded` are reached from a working column;
+- move a card through the columns in the order of `rules/universal-kanban.md`, with the exceptions both rule files name: `design_human_review` is skipped when `min-approval-requirement: none`, the branch after `complete` follows `release-via:`, and `blocked`, `failed`, `superseded` and `cancelled` may be entered from any column;
 - expect the release copy to create `design/.gitignore` and to add the corpus to the user registry on first use. A comment by an earlier agent of this project on issue 37 says that file is meant to be committed.
 
 ## Requests received from the consumer session, not yet decided
 
 - A compare-and-set form of `set` and of `move`: change the field only if its current value is the expected one, else exit non-zero and write nothing. For every field but `column`, `edit <id> --at-line N --expect '<whole line>' --replace '<whole line>'` already does it: a wrong `--expect` exits 2 and writes nothing (M, 0.2.4 release). Never `edit` the `column:` line: that is half a move. For `move`, undecided; a project with one writer, its main agent, has no such race between sessions.
-- One machine-readable table of legal column transitions (from, to, who may).
 
 ## Still untested
 

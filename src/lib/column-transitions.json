@@ -1,0 +1,19 @@
+{
+  "order": ["planned", "backburner", "approval", "design", "design_ai_review", "design_human_review", "todo", "verify_assumptions", "plan", "dispatch", "dev", "testing", "ai_review", "human_review", "complete"],
+  "after_complete": {
+    "publish": ["publish", "published"],
+    "deploy": ["deploy", "live", "live_auditing"]
+  },
+  "optional": {
+    "planned": true,
+    "backburner": { "field": "approved", "equals": "true" },
+    "approval": { "field": "approved", "equals": "true" },
+    "design_human_review": { "field": "min-approval-requirement", "equals": "none" },
+    "human_review": { "field": "review-requirements", "lacks": "human-review" },
+    "live_auditing": true
+  },
+  "from_any": ["blocked", "failed", "superseded", "cancelled"],
+  "return_to": { "blocked": "pre-block-column", "failed": "pre-fail-column" },
+  "missing_record": "backburner",
+  "aliases": { "completed": "complete" }
+}

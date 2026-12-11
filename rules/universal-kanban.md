@@ -98,9 +98,10 @@ Render it for the USER as a compact table (column → TRDDs with
 - **Todo-list entries reference their TRDD** (`TRDD-<id8>` in the
   subject) so the ephemeral session todo list and the durable board
   stay linked.
-- **Column moves follow the TRDD rules** — the transition table, the
-  folder lifecycle, and the `updated:` bump live in
-  `trdd-design-tasks.md`; this rule adds no second state machine.
+- **Column moves follow the TRDD rules** — the folder lifecycle and the
+  `updated:` bump live in `trdd-design-tasks.md`; the table of legal
+  transitions is in `{{3P_DATA_DIR}}/rules-reference/trdd-design-tasks-full.md`.
+  This rule adds no second state machine.
 - **Every issue is a TRDD.** An issue met while working is minted as a TRDD in the turn it
   is met (`trdd-design-tasks.md` step 16). An issue that is not on the board cannot be
   pulled, so it is not being solved. The one exception is in step 16: where the
