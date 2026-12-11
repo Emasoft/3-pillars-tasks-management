@@ -4,7 +4,7 @@ title: The transition table of the TRDD reference predates the 3.0.0 columns
 column: dev
 status: tasked
 created: 2026-12-07T04:20:25+0100
-updated: 2026-12-11T15:52:12+0100
+updated: 2026-12-11T15:59:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,7 +33,7 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 
 - Written by the main agent on 2026-12-11 (G85.3: no expert for this subject). The advisor saw the outline. The main agent read the written text after commit de3561f, together with the turn review, and corrected the exit from failed, the missing-record rule and the citations (G86.3). Draft until the corpus replay is read.
 - Source: 3-pillars spec 4.0.0 (ai-maestro checkout, spec file commit a40fdce19), clauses 3P-KAN-04, 05, 06, 07, 08, 09, 18, 20, 21. "Decision" marks an edge with no source.
-- Form (decision): the table is one JSON file, src/lib/column-transitions.json, imported by the tool. The same JSON is printed in a fenced block of rules/references/universal-kanban-3p300-columns.md, because the installer copies only .md files, and a test holds the two equal. No new verb: the refusal message names the legal next columns.
+- Form (decision): the table is one JSON file, src/lib/column-transitions.json, which the tool will import (TRDD-KU91EW63). The same JSON is printed in a fenced block of rules/references/trdd-design-tasks-full.md, because the installer copies only .md files, and a test holds the two equal. No new verb: the refusal message names the legal next columns.
 - Order: the lifecycle of 3P-KAN-04 from backburner to complete. After complete the path follows release-via: publish then published; or deploy, live, live_auditing; nothing when absent or none.
 - Forward: legal when no required column lies strictly between the current column and the target, so an optional column may be entered or passed. A target that is not on the path of the card is refused. This is the rule the replay ran.
 - Optional: design_human_review when min-approval-requirement is none (3P-KAN-18). human_review unless review-requirements includes human-review (3P-KAN-04, old reference table). live_auditing always (3P-KAN-04).
@@ -75,6 +75,7 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - Replay hops: 7 of the 9 design to todo and verify_assumptions to testing hops were read and judged real skips (53GAE0MO is a judgement call). 2 design to todo hops were not found.
 - archive: writes only the state asked with --as, from any column, with no order check (trdd-store.ts, finalColumn). It has no --allow-skip flag yet.
 - Tests: about 28 existing move or archive calls would be refused by these rules, from reading fixtures; some line numbers are not pinned.
+- 2026-12-11, main agent: read the Approval logs of QYWKYZM0 and 1V2Q1SZC. Both go from design to todo within a second with no design review, so both are real skips. So 7 of the 9 hops are checked, one of them (53GAE0MO) by judgement, and 2 were not found.
 
 ## Plan
 
