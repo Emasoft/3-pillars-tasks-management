@@ -3,7 +3,7 @@ import { lstat, open, readdir, realpath } from "node:fs/promises"
 import path from "node:path"
 import { TextDecoder } from "node:util"
 import { refuseLanguageFence } from "../gray-matter-nocache"
-import { SPEC_KIND } from "./kinds"
+import { SPEC_KIND, type PillarKind } from "./kinds"
 
 const MAX_SPEC_SOURCE_BYTES = 4 * 1024 * 1024
 const NON_PRINTING = /[\p{Cc}\p{Bidi_Control}]/u
@@ -17,10 +17,11 @@ function sameFile(a: BigIntStats, b: BigIntStats): boolean {
     a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs
 }
 
-/** Read only a named spec, including its frontmatter. Record walks read siblings and drop source lines. */
-export async function readSpecSourceLines(root: string, given: string): Promise<string[]> {
+/** Read only a named document of the pillar kind (a spec by default, the PRRD for prrdgrep), whole, frontmatter and prose included. Record walks read siblings and drop source lines. */
+export async function readSpecSourceLines(root: string, given: string, kind: PillarKind = SPEC_KIND): Promise<string[]> {
+  const noun = kind.name === "prrd" ? "PRRD" : "spec"
   if (!given.trim() || NON_PRINTING.test(given) || NON_PRINTING.test(root)) {
-    throw new Error("--path requires a printable spec path")
+    throw new Error(`--path requires a printable ${noun} path`)
   }
   const selectedRoot = path.resolve(root)
   const requested = path.resolve(given)
@@ -28,26 +29,26 @@ export async function readSpecSourceLines(root: string, given: string): Promise<
   const name = path.basename(requested)
   try {
     const rootEntry = await lstat(selectedRoot, { bigint: true })
-    if (!rootEntry.isDirectory()) throw new Error("spec corpus root must be a regular directory")
+    if (!rootEntry.isDirectory()) throw new Error(`${noun} corpus root must be a regular directory`)
     const physicalRoot = await realpath(selectedRoot)
-    const zone = SPEC_KIND.zones.find((z) =>
+    const zone = kind.zones.find((z) =>
       parent === path.join(selectedRoot, z) || parent === path.join(physicalRoot, z))
-    if (zone === undefined || !SPEC_KIND.isDocument(name)) {
-      throw new Error("--path is not a spec document in the selected corpus")
+    if (zone === undefined || !kind.isDocument(name)) {
+      throw new Error(`--path is not a ${noun} document in the selected corpus`)
     }
     const folder = path.join(physicalRoot, zone)
     const folderEntry = await lstat(folder, { bigint: true })
     if (!folderEntry.isDirectory() || await realpath(parent) !== folder) {
-      throw new Error("spec zone must be a regular directory inside the corpus")
+      throw new Error(`${noun} zone must be a regular directory inside the corpus`)
     }
     // Use the spelling on disk so the spec filter also holds on case-insensitive filesystems.
     if (!(await readdir(folder)).includes(name)) {
-      throw new Error("--path does not name an exact spec directory entry")
+      throw new Error(`--path does not name an exact ${noun} directory entry`)
     }
     const target = path.join(folder, name)
     const before = await lstat(target, { bigint: true })
-    if (!before.isFile() || before.nlink !== 1n) throw new Error("--path must name a regular, unlinked spec file")
-    if (before.size > BigInt(MAX_SPEC_SOURCE_BYTES)) throw new Error("--path spec exceeds the 4 MiB read limit")
+    if (!before.isFile() || before.nlink !== 1n) throw new Error(`--path must name a regular, unlinked ${noun} file`)
+    if (before.size > BigInt(MAX_SPEC_SOURCE_BYTES)) throw new Error(`--path ${noun} exceeds the 4 MiB read limit`)
     const selected = async () => sameEntry(rootEntry, await lstat(selectedRoot, { bigint: true })) &&
       await realpath(selectedRoot) === physicalRoot &&
       sameEntry(folderEntry, await lstat(folder, { bigint: true })) && await realpath(parent) === folder
@@ -57,7 +58,7 @@ export async function readSpecSourceLines(root: string, given: string): Promise<
     let raw: string
     try {
       if (!sameFile(before, await fd.stat({ bigint: true })) || !(await selected())) {
-        throw new Error("spec changed while it was opened")
+        throw new Error(`${noun} changed while it was opened`)
       }
       const bytes = Buffer.alloc(Number(before.size) + 1)
       let length = 0
@@ -68,7 +69,7 @@ export async function readSpecSourceLines(root: string, given: string): Promise<
       }
       if (BigInt(length) !== before.size || !sameFile(before, await fd.stat({ bigint: true })) ||
           !sameFile(before, await lstat(target, { bigint: true })) || !(await selected())) {
-        throw new Error("spec changed while it was read")
+        throw new Error(`${noun} changed while it was read`)
       }
       raw = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, length))
     } finally {
@@ -78,13 +79,13 @@ export async function readSpecSourceLines(root: string, given: string): Promise<
     const lines = raw.split(/\r?\n/)
     if (raw === "" || raw.endsWith("\n")) lines.pop()
     if (lines.some((line) => NON_PRINTING.test(line.replace(/\t/g, "")))) {
-      throw new Error("spec source contains unsafe control characters")
+      throw new Error(`${noun} source contains unsafe control characters`)
     }
     return lines
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code
-    if (code === "ERR_ENCODING_INVALID_ENCODED_DATA") throw new Error("spec source is not valid UTF-8")
-    if (typeof code === "string") throw new Error(`cannot read selected spec (${code})`)
+    if (code === "ERR_ENCODING_INVALID_ENCODED_DATA") throw new Error(`${noun} source is not valid UTF-8`)
+    if (typeof code === "string") throw new Error(`cannot read selected ${noun} (${code})`)
     throw error
   }
 }

@@ -556,8 +556,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     }
     // WHY refused, not ignored (TRDD-1GHIKENX; the CFNN5M55 class of bug above): `--path` names the document an `edit` writes, so on any
     // other verb it would be dropped with exit 0 and nothing written.
-    // The spec source view is the only read-only exception to the edit path flag.
-    const specSourcePath = kind.name === "spec" && cmd === "show" ? pathVal : undefined
+    // The spec and PRRD source views are the only read-only exceptions to the edit path flag.
+    const specSourcePath = (kind.name === "spec" || kind.name === "prrd") && cmd === "show" ? pathVal : undefined
     if (pathVal !== undefined && cmd !== "edit" && specSourcePath === undefined) throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd}\`)`)
     const arg = positional[1]
     // A FIXED-COUNT verb refuses an extra positional (TRDD-WADR21A3). Measured at 0fff3dc on a fixture
@@ -734,11 +734,11 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     if (kind.name === 'prrd' && !fs.existsSync(root)) return die(noPrrdHint(root, found.rule), 2)
     assertCorpusRoot(root, kind)
     if (specSourcePath !== undefined) {
-      if (porcelain || limitVal !== undefined || userAuthority) {
+      if (porcelain || limitVal !== undefined || userAuthority || json) {
         throw new UsageError("show --path accepts --design-dir and --path only")
       }
       // Validate the entire selected document before emitting any source lines.
-      const lines = await readSpecSourceLines(root, specSourcePath)
+      const lines = await readSpecSourceLines(root, specSourcePath, kind)
       const output = lines.map((line, i) => `${i + 1}\t${line}\n`).join("")
       await new Promise<void>((resolve, reject) => {
         process.stdout.write(output, error => {
@@ -1710,7 +1710,7 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
 
   ${C.c(`${cmd}`)}                      every ${kind.label} record
   ${C.c(`${cmd} show <id>`)}            one record, with where it lives${kind.name === 'prrd' ? ' (a rule number alone, 58, is accepted)' : ''}
-  ${kind.name === "spec" ? `${C.c(`${cmd} show --path <file>`)}   numbered source lines (no record ID needed)\n  ` : ""}${C.c(`${cmd} <pattern>`)}            ranked search over id and text
+  ${kind.name === "spec" || kind.name === "prrd" ? `${C.c(`${cmd} show --path <file>`)}   numbered source lines of the whole document, prose included (each line as number TAB text; no record ID needed)\n  ` : ""}${C.c(`${cmd} <pattern>`)}            ranked search over id and text
 
   ${C.c('--porcelain')}           machine-readable: one record per line, TAB-separated
       fields, in this order (additive-only contract): path (absolute) · id ·

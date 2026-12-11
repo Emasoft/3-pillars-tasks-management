@@ -186,6 +186,42 @@ test("specgrep show --path refuses an outside document and a symlink", () => {
   assert.ok(fs.lstatSync(alias).isSymbolicLink())
 })
 
+test("prrdgrep show --path numbers the whole PRRD, prose included", () => {
+  const text = `${FM}Intro prose stays in the listing.\n\n${SILVER_H}\n\n- **S2.1** — silver two\n`
+  put(PRRD_FILE(), text)
+  const r = run("prrdgrep", ["show", "--path", PRRD_FILE()])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const expected = ["---", "prrd-version: 0.1", `updated: ${FM_UPD}`, "project: probe", "---", "", "# Project Requirements & Rules", "", "Intro prose stays in the listing.", "", SILVER_H, "", "- **S2.1** — silver two"]
+  assert.equal(r.stdout, expected.map((line, i) => `${i + 1}\t${line}\n`).join(""))
+  assert.equal(read(PRRD_FILE()), text)
+})
+
+test("prrdgrep show --path refuses --json and prints nothing", () => {
+  put(PRRD_FILE(), PRRD_RULES)
+  const r = run("prrdgrep", ["show", "--path", PRRD_FILE(), "--json"])
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.equal(r.stdout, "")
+  assert.match(r.stderr, /show --path accepts --design-dir and --path only/)
+  assert.equal(read(PRRD_FILE()), PRRD_RULES)
+})
+
+test("prrdgrep help names show --path", () => {
+  put(PRRD_FILE(), PRRD_RULES)
+  const r = run("prrdgrep", ["help"])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /show --path <file>/)
+})
+
+test("prrdgrep show --path refuses a document that is not a PRRD and prints nothing", () => {
+  const notes = path.join(path.dirname(PRRD_FILE()), "notes.md")
+  put(PRRD_FILE(), PRRD_RULES)
+  put(notes, "# Notes\n")
+  const r = run("prrdgrep", ["show", "--path", notes])
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.equal(r.stdout, "")
+  assert.match(r.stderr, /not a PRRD document/)
+})
+
 test('specgrep edit --path refuses a language-fenced document, exit 2, bytes unchanged', () => {
   const FENCED = `---js\n${SPEC}`
   put(SPEC_FILE(), FENCED)

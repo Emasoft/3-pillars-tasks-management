@@ -9609,9 +9609,10 @@ function sameEntry2(a, b) {
 function sameFile2(a, b) {
   return b.isFile() && b.nlink === 1n && sameEntry2(a, b) && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 }
-async function readSpecSourceLines(root, given) {
+async function readSpecSourceLines(root, given, kind = SPEC_KIND) {
+  const noun = kind.name === "prrd" ? "PRRD" : "spec";
   if (!given.trim() || NON_PRINTING.test(given) || NON_PRINTING.test(root)) {
-    throw new Error("--path requires a printable spec path");
+    throw new Error(`--path requires a printable ${noun} path`);
   }
   const selectedRoot = path17.resolve(root);
   const requested = path17.resolve(given);
@@ -9619,31 +9620,31 @@ async function readSpecSourceLines(root, given) {
   const name = path17.basename(requested);
   try {
     const rootEntry = await lstat(selectedRoot, { bigint: true });
-    if (!rootEntry.isDirectory()) throw new Error("spec corpus root must be a regular directory");
+    if (!rootEntry.isDirectory()) throw new Error(`${noun} corpus root must be a regular directory`);
     const physicalRoot = await realpath(selectedRoot);
-    const zone = SPEC_KIND.zones.find((z) => parent === path17.join(selectedRoot, z) || parent === path17.join(physicalRoot, z));
-    if (zone === void 0 || !SPEC_KIND.isDocument(name)) {
-      throw new Error("--path is not a spec document in the selected corpus");
+    const zone = kind.zones.find((z) => parent === path17.join(selectedRoot, z) || parent === path17.join(physicalRoot, z));
+    if (zone === void 0 || !kind.isDocument(name)) {
+      throw new Error(`--path is not a ${noun} document in the selected corpus`);
     }
     const folder = path17.join(physicalRoot, zone);
     const folderEntry = await lstat(folder, { bigint: true });
     if (!folderEntry.isDirectory() || await realpath(parent) !== folder) {
-      throw new Error("spec zone must be a regular directory inside the corpus");
+      throw new Error(`${noun} zone must be a regular directory inside the corpus`);
     }
     if (!(await readdir2(folder)).includes(name)) {
-      throw new Error("--path does not name an exact spec directory entry");
+      throw new Error(`--path does not name an exact ${noun} directory entry`);
     }
     const target = path17.join(folder, name);
     const before = await lstat(target, { bigint: true });
-    if (!before.isFile() || before.nlink !== 1n) throw new Error("--path must name a regular, unlinked spec file");
-    if (before.size > BigInt(MAX_SPEC_SOURCE_BYTES)) throw new Error("--path spec exceeds the 4 MiB read limit");
+    if (!before.isFile() || before.nlink !== 1n) throw new Error(`--path must name a regular, unlinked ${noun} file`);
+    if (before.size > BigInt(MAX_SPEC_SOURCE_BYTES)) throw new Error(`--path ${noun} exceeds the 4 MiB read limit`);
     const selected = async () => sameEntry2(rootEntry, await lstat(selectedRoot, { bigint: true })) && await realpath(selectedRoot) === physicalRoot && sameEntry2(folderEntry, await lstat(folder, { bigint: true })) && await realpath(parent) === folder;
     const flags = constants2.O_RDONLY | (constants2.O_NOFOLLOW ?? 0) | (constants2.O_NONBLOCK ?? 0);
     const fd = await open3(target, flags);
     let raw;
     try {
       if (!sameFile2(before, await fd.stat({ bigint: true })) || !await selected()) {
-        throw new Error("spec changed while it was opened");
+        throw new Error(`${noun} changed while it was opened`);
       }
       const bytes = Buffer.alloc(Number(before.size) + 1);
       let length = 0;
@@ -9653,7 +9654,7 @@ async function readSpecSourceLines(root, given) {
         length += bytesRead;
       }
       if (BigInt(length) !== before.size || !sameFile2(before, await fd.stat({ bigint: true })) || !sameFile2(before, await lstat(target, { bigint: true })) || !await selected()) {
-        throw new Error("spec changed while it was read");
+        throw new Error(`${noun} changed while it was read`);
       }
       raw = new TextDecoder2("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, length));
     } finally {
@@ -9663,13 +9664,13 @@ async function readSpecSourceLines(root, given) {
     const lines = raw.split(/\r?\n/);
     if (raw === "" || raw.endsWith("\n")) lines.pop();
     if (lines.some((line) => NON_PRINTING.test(line.replace(/\t/g, "")))) {
-      throw new Error("spec source contains unsafe control characters");
+      throw new Error(`${noun} source contains unsafe control characters`);
     }
     return lines;
   } catch (error) {
     const code = error.code;
-    if (code === "ERR_ENCODING_INVALID_ENCODED_DATA") throw new Error("spec source is not valid UTF-8");
-    if (typeof code === "string") throw new Error(`cannot read selected spec (${code})`);
+    if (code === "ERR_ENCODING_INVALID_ENCODED_DATA") throw new Error(`${noun} source is not valid UTF-8`);
+    if (typeof code === "string") throw new Error(`cannot read selected ${noun} (${code})`);
     throw error;
   }
 }
@@ -10435,7 +10436,7 @@ async function runPillarCli(kind, argv2) {
       if (porcelain2) throw new UsageError("--json and --porcelain cannot be used together: give one");
       if (cmd2 !== "list" && cmd2 !== "show" && trddSelector === void 0) throw new UsageError(`--json applies only to \`list\`, \`show\`, or \`validate <TRDD>\` (got it on \`${cmd2}\`)`);
     }
-    const specSourcePath = kind.name === "spec" && cmd2 === "show" ? pathVal2 : void 0;
+    const specSourcePath = (kind.name === "spec" || kind.name === "prrd") && cmd2 === "show" ? pathVal2 : void 0;
     if (pathVal2 !== void 0 && cmd2 !== "edit" && specSourcePath === void 0) throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd2}\`)`);
     const arg = positional[1];
     const FIXED_ARITY = /* @__PURE__ */ new Map([["show", 1], ["edit", 1], ["set", 3], ["promote", 1], ["demote", 1], ["list", 0], ["lint", 0], ["validate", 0], ["env", 0], ["init", 0]]);
@@ -10541,10 +10542,10 @@ async function runPillarCli(kind, argv2) {
     if (kind.name === "prrd" && !fs16.existsSync(root)) return die(noPrrdHint(root, found2.rule), 2);
     assertCorpusRoot(root, kind);
     if (specSourcePath !== void 0) {
-      if (porcelain2 || limitVal2 !== void 0 || userAuthority) {
+      if (porcelain2 || limitVal2 !== void 0 || userAuthority || json2) {
         throw new UsageError("show --path accepts --design-dir and --path only");
       }
-      const lines = await readSpecSourceLines(root, specSourcePath);
+      const lines = await readSpecSourceLines(root, specSourcePath, kind);
       const output = lines.map((line, i) => `${i + 1}	${line}
 `).join("");
       await new Promise((resolve, reject) => {
@@ -11185,7 +11186,7 @@ ${C2.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
 
   ${C2.c(`${cmd2}`)}                      every ${kind.label} record
   ${C2.c(`${cmd2} show <id>`)}            one record, with where it lives${kind.name === "prrd" ? " (a rule number alone, 58, is accepted)" : ""}
-  ${kind.name === "spec" ? `${C2.c(`${cmd2} show --path <file>`)}   numbered source lines (no record ID needed)
+  ${kind.name === "spec" || kind.name === "prrd" ? `${C2.c(`${cmd2} show --path <file>`)}   numbered source lines of the whole document, prose included (each line as number TAB text; no record ID needed)
   ` : ""}${C2.c(`${cmd2} <pattern>`)}            ranked search over id and text
 
   ${C2.c("--porcelain")}           machine-readable: one record per line, TAB-separated
