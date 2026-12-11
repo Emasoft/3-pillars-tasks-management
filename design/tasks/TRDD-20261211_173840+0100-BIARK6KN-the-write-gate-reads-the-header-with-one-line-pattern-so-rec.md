@@ -1,10 +1,10 @@
 ---
 trdd-id: BIARK6KN
 title: the write gate reads the header with one line pattern so record fields may be forged through edit
-column: backburner
+column: design
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-11T17:38:40+0100
+updated: 2026-12-11T17:54:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -30,3 +30,4 @@ Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and 
 ## Approval log
 
 - 2026-12-11T17:38:40+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-11T17:54:34+0100 — column → design. Running each route on scratch cards.
