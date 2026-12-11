@@ -1,10 +1,10 @@
 ---
 trdd-id: I4Y21VED
 title: The transition table of the TRDD reference predates the 3.0.0 columns
-column: plan
+column: dev
 status: tasked
 created: 2026-12-07T04:20:25+0100
-updated: 2026-12-11T15:38:03+0100
+updated: 2026-12-11T15:52:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -84,6 +84,7 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 4. New test tests/column-transitions.test.mjs: the fenced JSON equals the file; order plus after_complete matches the chain in rules/universal-kanban.md and the DEFAULT_STATUSES order; no file under rules/ still has backburner followed by todo.
 5. Checks: that test, tests/rules-text.test.mjs, check-bundles, ubs on the changed files. Enforcement is not part of this card.
 - Plan written by the main agent (G85.3) and reviewed by the advisor on 2026-12-11 (G86.3): not ready to hand out. First the main agent writes the exact rules text, in one home (trdd-design-tasks-full.md if universal-kanban.md points there), with the evaluation rules spelled out; the test compares parsed JSON; consumer notes line 72 and the pending table request join this card. Nothing imports the JSON until TRDD-KU91EW63.
+- 2026-12-11: exact rules text written by the main agent (draft in design_dev/I4Y21VED/). It replaces steps 2 and 3: the table goes in trdd-design-tasks-full.md, and universal-kanban.md points there, because the file it named holds no table. The test compares the parsed fence with the JSON file and pins every key.
 
 ## Approval log
 
@@ -95,3 +96,5 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - 2026-12-11T14:58:44+0100 — column → todo. Design reviewed by the advisor, revisions applied and read back by the main agent; design_human_review is optional here.
 - 2026-12-11T14:58:48+0100 — column → verify_assumptions. Three open assumptions listed in the design go to a worker.
 - 2026-12-11T15:34:38+0100 — column → plan. Assumptions checked and recorded.
+- 2026-12-11T15:52:10+0100 — column → dispatch. Rules text and plan complete.
+- 2026-12-11T15:52:12+0100 — column → dev. Handed to a worker.
