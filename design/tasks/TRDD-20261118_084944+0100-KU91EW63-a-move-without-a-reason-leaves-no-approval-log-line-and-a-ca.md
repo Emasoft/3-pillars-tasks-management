@@ -4,7 +4,7 @@ title: A move without a reason leaves no Approval log line and a card can skip c
 column: blocked
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-12-11T14:42:36+0100
+updated: 2026-12-11T14:47:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -46,7 +46,8 @@ Check what this plugin's `trddgrep move` does in both cases, compare it with the
 - A refused move exits non-zero, writes nothing and names the skipped columns. Override: --allow-skip with a mandatory --reason; the Approval log line names the skipped columns.
 - Tests: flip the PIN test at tests/move-gate.test.mjs:178-182; other tests that skip columns walk them or pass --allow-skip. Add a log-line test for a move without --reason if none exists.
 - Docs: the help text, and docs/trddgrep-contract-notes-for-consumers.md lines 42, 72 and 78.
-- Read before the code brief: whether fixCorpus rewrites an existing column; validateTrddFieldEdits; the archive verb.
+- Read before the code brief: whether fixCorpus rewrites an existing column; validateTrddFieldEdits; the archive verb; the test files the research report lists as not read, among them rules-text.test.mjs and janitor-contracts.test.mjs.
+- advanceColumn writes pre-fail-column on entry into failed; set and edit refuse that field and pre-block-column (TRDD-I4Y21VED).
 
 ## Approval log
 

@@ -1,10 +1,10 @@
 ---
 trdd-id: TJODVJQR
-title: new --column places a card at any column and skips the order
+title: new --column places a card at a later column with no order check
 column: backburner
 status: tasked
 created: 2026-12-11T14:42:02+0100
-updated: 2026-12-11T14:42:02+0100
+updated: 2026-12-11T14:47:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -19,9 +19,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-11T14:42:02+0100
 ---
 
-# new --column places a card at any column and skips the order
+# new --column places a card at a later column with no order check
 
-The new verb places a card at whatever --column names, with no order check, so it is the same skip as a move without a hop. The Approval log of TRDD-KU91EW63 records a card created straight into todo on 2026-11-18. Split off from TRDD-KU91EW63, which checks moves only.
+Read from the source, not run: the new verb accepts a later column in --column with no order check, so it is the same skip as a move without a hop. It does check that the column is valid and fits the folder, and the command refuses blocked. The Approval log of TRDD-KU91EW63 records a card created straight into todo on 2026-11-18. Split off from TRDD-KU91EW63, which checks moves only.
 
 ## Acceptance
 
