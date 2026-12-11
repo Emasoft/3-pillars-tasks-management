@@ -4,7 +4,7 @@ title: A move without a reason leaves no Approval log line and a card can skip c
 column: blocked
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-12-11T15:04:39+0100
+updated: 2026-12-11T15:08:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,7 +17,7 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T08:49:44+0100
 blocked-by: [I4Y21VED, FMHX7E2W, DOS2IZ6H]
 pre-block-column: design
-blocker-probe: ls design/archived/*-I4Y21VED-* design/archived/*-FMHX7E2W-* design/archived/*-DOS2IZ6H-*
+blocker-probe: grep -q '^column:.complete' design/archived/*-I4Y21VED-*.md && grep -q '^column:.complete' design/archived/*-FMHX7E2W-*.md && grep -q '^column:.complete' design/archived/*-DOS2IZ6H-*.md
 blocker-holds-if: exit-nonzero
 ---
 
@@ -51,6 +51,7 @@ Check what this plugin's `trddgrep move` does in both cases, compare it with the
 - Read before the code brief: whether fixCorpus rewrites an existing column; validateTrddFieldEdits; the archive verb; the test files the research report lists as not read, among them rules-text.test.mjs and janitor-contracts.test.mjs.
 - advanceColumn writes pre-fail-column on entry into failed; set and edit refuse that field and pre-block-column (TRDD-I4Y21VED).
 - Split 2026-12-11 after the design review: writing pre-fail-column and its carry-over is TRDD-FMHX7E2W, and refusing set and edit on the record fields is TRDD-DOS2IZ6H. Both come first, so no intermediate state has a bypass. This card keeps the skip refusal and the override, with the scope stated on TRDD-I4Y21VED.
+- 2026-12-11: refusing is the choice of the main agent. Issue 50 accepts either a refusal (or an override) or a rule that says a skip is allowed. Choosing to warn only would mean rewriting the acceptance box of this card.
 
 ## Approval log
 

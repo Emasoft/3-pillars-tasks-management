@@ -4,7 +4,7 @@ title: The transition table of the TRDD reference predates the 3.0.0 columns
 column: verify_assumptions
 status: tasked
 created: 2026-12-07T04:20:25+0100
-updated: 2026-12-11T15:04:37+0100
+updated: 2026-12-11T15:08:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -63,7 +63,7 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - By the pair list, no refusal looks like a missing legal edge (judgement of the main agent; the cards behind the pairs were not read).
 - No log holds the column a card was created in. If each card started in backburner, 204 of the 270 first logged moves skip (83 straight to complete, 45 to dev; 130 of those 270 cards have no other logged move), and 296 of 754 moves in all are refused. The true share is unknown.
 - Today 18 cards are in blocked, each with a pre-block-column, and none is in failed. The missing-record rule therefore strands no card of this corpus.
-- Result: the table stays as designed. Between 19 and 39 percent are the two readings of the cost; at the higher one, passing the override may become routine.
+- Result: the table stays as designed. The cost has two estimates, 19 and 39 percent; neither bounds the true share. At the higher one, passing the override may become routine.
 - The LOCAL corpus of this repository has no card in blocked or failed (read 2026-12-11).
 
 ## Approval log
