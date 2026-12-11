@@ -4,7 +4,7 @@ title: set and edit refuse to write the recorded column fields
 column: dev
 status: tasked
 created: 2026-12-11T14:57:48+0100
-updated: 2026-12-11T17:19:39+0100
+updated: 2026-12-11T17:25:20+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,6 +33,7 @@ Design on TRDD-I4Y21VED. pre-block-column and pre-fail-column join RECORD_ONLY_F
 - 2026-12-11, checks owed by the main agent on the worker handback, before any commit: (1) read the broken-header test and require that it asserts the record-only refusal text, not only a non-zero exit; (2) no bin/lib bundle holds the removed prev === null skip; build, check-bundles, typecheck and the five test files pass on the final source; (3) search src and rules for advice to hand-write either field, and read each hit; (4) verify the claim that edit outside a known zone folder skips this refusal, and card it if true; (5) one verdict per verb (move, new, archive, fix) that their own writes do not hit the refusal; (6) can a blocked card with an empty record still be left; (7) tell the user edit cannot repair an unclosed header while keeping either field (read, not run), and that dropping the line passes this check.
 - 2026-12-11, corrections to the checks above. Check (7) is withdrawn as worded: the claim that dropping the record line lets edit repair the header is not shown and is probably false, because other record-only fields and the column guard compare against an empty header too. Prove it on a scratch card before telling the user anything about it. Check (1) also requires that the test edit changes pre-block-column while closing the header and leaves the file byte-identical. New check (8): the worker diff also changes candidateFrontmatter (splits elements on newlines), outside the brief; read it, find which edits it newly refuses or allows, require a test or move it to its own card. "Broken header" here means a missing or unclosed fence only.
 - 2026-12-11, check (8) revised: keep the candidateFrontmatter newline split in this commit, because the new refusal appears to depend on it, and require a test that an edit replacement with a newline cannot add pre-block-column. The hole at HEAD has its own card (title: an edit replacement holding a newline). The column-guard half of the reason given under check (7) is unverified.
+- 2026-12-11, more checks before commit, from the worker turn review (inferred from the diff, not run): (9) a bare carriage return, a quoted key or a space before the colon may still add pre-block-column past the gate; test each through edit and refuse it. (10) a test for a newline injection on a card with a closed, valid header. (11) tldr references candidateFrontmatter and run the tests of its callers. TRDD-4SA57UYG is the card for the newline gap at HEAD; this commit is meant to close it too once (9) and (10) pass. The user was told of the possible gap on 2026-12-11.
 
 ## Plan
 
