@@ -1,13 +1,13 @@
 ---
 trdd-id: 69Y9XZ0N
 title: document how to read a whole PRRD including prose outside numbered rules
-column: backburner
+column: dev
 status: tasked
 created: 2026-12-09T09:53:19+0100
-updated: 2026-12-10T17:03:07+0100
+updated: 2026-12-11T03:22:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
-task-type: docs
+task-type: feature
 min-approval-requirement: none
 scope: project
 project-id: 3-pillars-tasks-management
@@ -26,7 +26,9 @@ Tracks GitHub issue 47 (Emasoft/3-pillars-tasks-management), opened 2026-12-05 b
 ## Notes
 
 - 2026-12-10 main agent: reproduced on a scratch PRRD under /tmp. No prrdgrep read prints text outside numbered rules: list and list --json give rules only, a search for a prose-only phrase exits 1, show takes only a rule id, env prints the corpus folder. docs/claude-rules/pillar-cli-usage.md: a search for whole, prose, read the PRRD and --json found no PRRD read path. So a new read-only form is needed. Proposed, not yet built: a flag on list (list --text) that prints each corpus document verbatim, for prrdgrep and specgrep (shared src/lib/pillar/cli.ts), because a new verb word would change what the grep-like search does with that word. Not built yet: host load average was 352.
+- 2026-12-11 main agent: design, supersedes the list --text proposal. specgrep show --path <document> already prints a whole document with line numbers (spec-read.ts, cli.ts specSourcePath), and prrdgrep refuses it with exit 2 (Haiku probe, then cli.ts read by the main agent). So widen show --path to prrdgrep, share the reader, refuse --json with it, update help and docs/claude-rules/pillar-cli-usage.md, add tests. The numbered view drops CR and ends every line with LF; it is a reading view that matches edit --path --at-line. No CLI expert agent is listed, so the main agent designed, planned and reviews this itself (PRRD G85.3, G86.3).
 
 ## Approval log
 
 - 2026-12-09T09:53:19+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-11T03:22:03+0100 — column → dev. design recorded, implementation delegated.
