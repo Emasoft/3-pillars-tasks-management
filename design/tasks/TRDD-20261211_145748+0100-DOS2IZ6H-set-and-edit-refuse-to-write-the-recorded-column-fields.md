@@ -4,7 +4,7 @@ title: set and edit refuse to write the recorded column fields
 column: dev
 status: tasked
 created: 2026-12-11T14:57:48+0100
-updated: 2026-12-11T16:44:52+0100
+updated: 2026-12-11T17:12:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,6 +30,7 @@ Design on TRDD-I4Y21VED. pre-block-column and pre-fail-column join RECORD_ONLY_F
 ## Notes
 
 - Prerequisites: none. Independent of TRDD-FMHX7E2W; both come before TRDD-KU91EW63.
+- 2026-12-11, checks owed by the main agent on the worker handback, before any commit: (1) read the broken-header test and require that it asserts the record-only refusal text, not only a non-zero exit; (2) no bin/lib bundle holds the removed prev === null skip; build, check-bundles, typecheck and the five test files pass on the final source; (3) search src and rules for advice to hand-write either field, and read each hit; (4) verify the claim that edit outside a known zone folder skips this refusal, and card it if true; (5) one verdict per verb (move, new, archive, fix) that their own writes do not hit the refusal; (6) can a blocked card with an empty record still be left; (7) tell the user edit cannot repair an unclosed header while keeping either field (read, not run), and that dropping the line passes this check.
 
 ## Plan
 
