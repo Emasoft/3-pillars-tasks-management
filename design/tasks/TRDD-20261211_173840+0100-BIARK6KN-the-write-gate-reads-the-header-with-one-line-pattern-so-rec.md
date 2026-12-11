@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: design
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-11T17:54:34+0100
+updated: 2026-12-11T18:03:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -26,6 +26,10 @@ Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and 
 ## Acceptance
 
 - [ ] each route is run on a scratch card, and every one that writes a record-only field is refused, held by a test
+
+## Notes
+
+- 2026-12-11, one more route, read from source and NOT run: the editTrdd path (host app field edit) refuses a record-only key only by exact name, and setFrontmatterField writes the key and value as given. A key with quotes or a trailing space, or a value holding a newline, may get a protected field written. The command-line matrix now running does not cover this path.
 
 ## Approval log
 
