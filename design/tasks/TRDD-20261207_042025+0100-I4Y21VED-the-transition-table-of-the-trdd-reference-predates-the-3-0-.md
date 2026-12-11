@@ -1,10 +1,10 @@
 ---
 trdd-id: I4Y21VED
 title: The transition table of the TRDD reference predates the 3.0.0 columns
-column: verify_assumptions
+column: plan
 status: tasked
 created: 2026-12-07T04:20:25+0100
-updated: 2026-12-11T15:08:15+0100
+updated: 2026-12-11T15:34:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -52,8 +52,9 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - set blocked-by moves a card to blocked by calling advanceColumn (read in setTrddField, src/lib/trdd-store.ts), so the check and the record cover that path. Clearing blocked-by does not change the column.
 - Schema, the keys of the JSON: order (list from planned to complete); after_complete (lists keyed by the release-via values publish and deploy); optional (column to condition: true, or a field with equals, or a field with lacks); from_any (blocked, failed, superseded, cancelled); return_to (blocked to pre-block-column, failed to pre-fail-column); missing_record (backburner); aliases (completed to complete).
 - Override: --allow-skip needs --reason. It covers a skip, a target off the path, and leaving blocked or failed past the record. It never bypasses the completion, npt or derived-flag gates and does not replace --clear-blocker. The archive verb takes it too.
-- Scope: the check stops a hop, not a walk; the columns can still be walked one by one without the work. It breaks current behaviour (19 percent of moves between two logged columns, 39 percent if every card started in backburner; see Corpus replay), so the commit that adds it is marked breaking for the changelog.
+- Scope: the check stops a hop, not a walk; the order check itself asks for no work, so the columns can still be walked one by one. The older gates still apply and refuse some moves, such as complete with unticked boxes or open child cards. It breaks current behaviour (19 percent of moves between two logged columns, 39 percent if every card started in backburner; see Corpus replay), so the commit that adds it is marked breaking for the changelog.
 - 2026-12-11 design review by the advisor asked for the replayed wording of the forward rule, a schema, the override scope, split cards and the scope line; all applied. For verify_assumptions: spot-read the design to todo and verify_assumptions to testing cards of the replay; confirm check-bundles catches a change of the JSON alone; confirm fix never rewrites an existing column (searched, not read).
+- Leaving blocked or failed: cancelled and superseded are always allowed; complete and completed follow the record like any forward move. An archive without --as changes no column, so nothing is checked.
 
 ## Corpus replay
 
@@ -66,6 +67,23 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - Result: the table stays as designed. The cost has two estimates, 19 and 39 percent; neither bounds the true share. At the higher one, passing the override may become routine.
 - The LOCAL corpus of this repository has no card in blocked or failed (read 2026-12-11).
 
+## Verification
+
+- 2026-12-11, by a worker; its report is under reports_dev/. The main agent read the report and, for archive, the code.
+- JSON import: check-bundles sees a changed JSON file only when one of the four build entries imports it. esbuild needs no flag. tsconfig.json has no resolveJsonModule and no type check was run with such an import.
+- fix: read, not run. It never rewrites a real column name; it does re-spell a column value that parses as a timestamp.
+- Replay hops: 7 of the 9 design to todo and verify_assumptions to testing hops were read and judged real skips (53GAE0MO is a judgement call). 2 design to todo hops were not found.
+- archive: writes only the state asked with --as, from any column, with no order check (trdd-store.ts, finalColumn). It has no --allow-skip flag yet.
+- Tests: about 28 existing move or archive calls would be refused by these rules, from reading fixtures; some line numbers are not pinned.
+
+## Plan
+
+1. Create src/lib/column-transitions.json with exactly: {"order":["planned","backburner","approval","design","design_ai_review","design_human_review","todo","verify_assumptions","plan","dispatch","dev","testing","ai_review","human_review","complete"],"after_complete":{"publish":["publish","published"],"deploy":["deploy","live","live_auditing"]},"optional":{"planned":true,"backburner":{"field":"approved","equals":"true"},"approval":{"field":"approved","equals":"true"},"design_human_review":{"field":"min-approval-requirement","equals":"none"},"human_review":{"field":"review-requirements","lacks":"human-review"},"live_auditing":true},"from_any":["blocked","failed","superseded","cancelled"],"return_to":{"blocked":"pre-block-column","failed":"pre-fail-column"},"missing_record":"backburner","aliases":{"completed":"complete"}}
+2. rules/references/universal-kanban-3p300-columns.md: add a section Legal column moves with the rules of ## Design in plain words and the same JSON in a json fence. It says that move does not refuse a skip yet (TRDD-KU91EW63).
+3. rules/references/trdd-design-tasks-full.md: rewrite the pipeline chains and the table under Transitioning a TRDD between columns to the 3.0.0 order, keeping each side effect, and point to the new section.
+4. New test tests/column-transitions.test.mjs: the fenced JSON equals the file; order plus after_complete matches the chain in rules/universal-kanban.md and the DEFAULT_STATUSES order; no file under rules/ still has backburner followed by todo.
+5. Checks: that test, tests/rules-text.test.mjs, check-bundles, ubs on the changed files. Enforcement is not part of this card.
+
 ## Approval log
 
 - 2026-12-07T04:20:25+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
@@ -75,3 +93,4 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - 2026-12-11T14:58:03+0100 — column → design_ai_review. Revisions from the advisor review applied.
 - 2026-12-11T14:58:44+0100 — column → todo. Design reviewed by the advisor, revisions applied and read back by the main agent; design_human_review is optional here.
 - 2026-12-11T14:58:48+0100 — column → verify_assumptions. Three open assumptions listed in the design go to a worker.
+- 2026-12-11T15:34:38+0100 — column → plan. Assumptions checked and recorded.
