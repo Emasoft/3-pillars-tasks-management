@@ -1,10 +1,10 @@
 ---
 trdd-id: I4Y21VED
 title: The transition table of the TRDD reference predates the 3.0.0 columns
-column: backburner
+column: design
 status: tasked
 created: 2026-12-07T04:20:25+0100
-updated: 2026-12-07T04:20:25+0100
+updated: 2026-12-11T14:42:29+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,6 +28,24 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - [ ] the reference and rules/universal-kanban.md name one order, and no text of the reference keeps the old one
 - [ ] one machine-readable table of legal moves is shipped, or the reason not to is recorded here
 
+## Design
+
+- Written by the main agent on 2026-12-11 (G85.3: no expert for this subject). Reviewed by the built-in advisor on the outline, then by the main agent (G86.3). Draft until the corpus replay is read.
+- Source: 3-pillars spec 4.0.0 (ai-maestro checkout, spec file commit a40fdce19), clauses 3P-KAN-04, 05, 06, 07, 08, 09, 18, 20, 21. "Decision" marks an edge with no source.
+- Form (decision): one JSON data file under rules/references/, imported by the tool, so the shipped table and the enforced table are the same file.
+- Order: the lifecycle of 3P-KAN-04 from backburner to complete. After complete the path follows release-via: publish then published; or deploy, live, live_auditing; nothing when absent or none.
+- Forward: legal only to the next required column of the path of the card.
+- Optional: design_human_review when min-approval-requirement is none (3P-KAN-18). human_review unless review-requirements includes human-review (3P-KAN-04, old reference table). live_auditing always (3P-KAN-04).
+- Optional (decision): backburner and approval when approved is true, because both only mean waiting for approval.
+- planned sits ahead of backburner (3P-KAN-20). completed counts as complete (decision).
+- Backward: every backward move is legal. 3P-KAN-05 names testing to dev, ai_review to dev, and each design review to design; the rest is a decision, because a backward move claims no work that was not done.
+- Entered from any column: blocked, which needs blocked-by (3P-KAN-06), failed (3P-KAN-07), superseded (3P-KAN-08), cancelled.
+- Leaving blocked: to pre-block-column (3P-KAN-06) or earlier (decision). With no pre-block-column, no further than todo (decision).
+- Leaving failed (decision): no further than dev. 3P-KAN-07 only says it is retryable.
+- Pre-3.0.0 cards (3P-KAN-21): the frontmatter does not say when a card entered its column, so an old card that needs a refused hop uses the override.
+- Who may move: left out. 3P-KAN-09 puts it in the ai-maestro overlay, and this plugin reads no ai-maestro state.
+
 ## Approval log
 
 - 2026-12-07T04:20:25+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-11T14:42:18+0100 — column → design. Design of the transition table starts; TRDD-KU91EW63 waits on it.

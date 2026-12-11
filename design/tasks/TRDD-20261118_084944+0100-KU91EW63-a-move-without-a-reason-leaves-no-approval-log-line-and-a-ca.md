@@ -1,10 +1,10 @@
 ---
 trdd-id: KU91EW63
 title: A move without a reason leaves no Approval log line and a card can skip columns
-column: design
+column: blocked
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-12-11T14:21:20+0100
+updated: 2026-12-11T14:42:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -15,6 +15,8 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T08:49:44+0100
+blocked-by: [I4Y21VED]
+pre-block-column: design
 ---
 
 # A move without a reason leaves no Approval log line and a card can skip columns
@@ -37,9 +39,20 @@ Check what this plugin's `trddgrep move` does in both cases, compare it with the
 
 - 2026-12-09 main agent: GitHub issue 50 (Emasoft/3-pillars-tasks-management) tracks this card: move accepts a hop that skips lifecycle columns, and no machine-readable table of legal transitions exists. Not yet tested on the plugin build by the main agent; close the issue after that test and a push.
 - 2026-12-11 main agent: correction to the 2026-12-09 line above: the plugin build was tested on 2026-12-07 (see ## Issue), so only the push is still open for closing issue 50.
+## Design
+
+- Written by the main agent on 2026-12-11. The table it enforces is designed on TRDD-I4Y21VED.
+- One pure refusal function in src/lib/trdd-store.ts beside completionGateRefusal and nptGateRefusal, run after them so their messages stay. Called by advanceColumn and archiveTrdd. promoteTrdd and refuseTrdd write one fixed column from proposals/, so they get no check (decision).
+- A refused move exits non-zero, writes nothing and names the skipped columns. Override: --allow-skip with a mandatory --reason; the Approval log line names the skipped columns.
+- Tests: flip the PIN test at tests/move-gate.test.mjs:178-182; other tests that skip columns walk them or pass --allow-skip. Add a log-line test for a move without --reason if none exists.
+- Docs: the help text, and docs/trddgrep-contract-notes-for-consumers.md lines 42, 72 and 78.
+- Read before the code brief: whether fixCorpus rewrites an existing column; validateTrddFieldEdits; the archive verb.
+
 ## Approval log
 
 - 2026-11-18T08:49:44+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T08:58:35+0100 — column → backburner. Back to the entry column of the shipped rule (rules/trdd-design-tasks.md: a new card starts in backburner). The card was minted straight into todo on 2026-11-18 with no design step; open point 7 of TRDD-2EE3BIQY decides the column of an issue card.
 - 2026-12-11T14:21:19+0100 — column → approval. Taking up issue 50; card is inside the main agent's mandate.
 - 2026-12-11T14:21:20+0100 — column → design. Approved under the mandate; design of the legal-transition table starts.
+- 2026-12-11T14:42:29+0100 — column → blocked. blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY).
+- 2026-12-11T14:42:30+0100 — column → blocked. Waits for the transition table of TRDD-I4Y21VED (G82, G83).

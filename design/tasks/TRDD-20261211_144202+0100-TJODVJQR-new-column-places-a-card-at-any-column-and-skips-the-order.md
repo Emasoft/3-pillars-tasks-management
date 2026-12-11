@@ -1,0 +1,32 @@
+---
+trdd-id: TJODVJQR
+title: new --column places a card at any column and skips the order
+column: backburner
+status: tasked
+created: 2026-12-11T14:42:02+0100
+updated: 2026-12-11T14:42:02+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-11T14:42:02+0100
+---
+
+# new --column places a card at any column and skips the order
+
+The new verb places a card at whatever --column names, with no order check, so it is the same skip as a move without a hop. The Approval log of TRDD-KU91EW63 records a card created straight into todo on 2026-11-18. Split off from TRDD-KU91EW63, which checks moves only.
+
+## Acceptance
+
+- [ ] new refuses a column past the entry columns unless an explicit override is given, or the reason not to is recorded here, held by a test
+
+## Approval log
+
+- 2026-12-11T14:42:02+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
