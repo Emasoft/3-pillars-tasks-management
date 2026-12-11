@@ -4,7 +4,7 @@ title: A move without a reason leaves no Approval log line and a card can skip c
 column: backburner
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-12-09T09:53:52+0100
+updated: 2026-12-11T05:00:18+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -36,6 +36,7 @@ Check what this plugin's `trddgrep move` does in both cases, compare it with the
 ## Notes
 
 - 2026-12-09 main agent: GitHub issue 50 (Emasoft/3-pillars-tasks-management) tracks this card: move accepts a hop that skips lifecycle columns, and no machine-readable table of legal transitions exists. Not yet tested on the plugin build by the main agent; close the issue after that test and a push.
+- 2026-12-11 main agent: correction to the 2026-12-09 line above: the plugin build was tested on 2026-12-07 (see ## Issue), so only the push is still open for closing issue 50.
 ## Approval log
 
 - 2026-11-18T08:49:44+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

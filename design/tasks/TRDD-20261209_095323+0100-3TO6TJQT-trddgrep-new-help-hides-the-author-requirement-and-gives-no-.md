@@ -4,7 +4,7 @@ title: trddgrep new help hides the author requirement and gives no preflight for
 column: testing
 status: tasked
 created: 2026-12-09T09:53:23+0100
-updated: 2026-12-11T04:56:33+0100
+updated: 2026-12-11T05:00:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -31,6 +31,7 @@ Tracks GitHub issue 46 (Emasoft/3-pillars-tasks-management), opened 2026-12-05 b
 - 2026-12-11 main agent: the folder-name fallback is not in v0.2.4 (git grep of the tag), so the released plugin also refuses without --author when the PRRD has no project-id; the issue 46 comment was edited to say so. env will also print the PRRD project-id or why there is none (second half of proposal 2).
 - 2026-12-11 main agent: limits kept on purpose. The omitted --author rule is in the full help only; new --help prints the one-line usage, which already shows --author as optional, and help without a corpus prints a stub. env echoes up to 40 characters of an unparseable project-id value, because that is the reason readProjectId gives new as well, and the value is a project name from a tracked file.
 - 2026-12-11 main agent: built in 1cce681. Test files run one at a time, all passing: new-author-preflight 6, index-location 24, index-location-gaps 27, positional-args 34, registry 14 (worker run); prrd-init 64, no-aimaestro-writes 4, janitor-contracts 9, bundle-no-aimaestro-stack 1, authority-help (main agent run). ubs 0 critical; check-bundles clean. Issue 46 stays open until the reporter says which binary ran and a push is approved.
+- 2026-12-11 main agent: not covered, from reading the code only: new also exits 2 from a LOCAL start with no boundary (found.rule local-scope, boundary null, trddgrep.mjs about line 660). env does not check this, so it could name an author there if a design folder exists at that path.
 
 ## Approval log
 
