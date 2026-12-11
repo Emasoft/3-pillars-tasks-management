@@ -1,0 +1,32 @@
+---
+trdd-id: FMHX7E2W
+title: a move into failed records pre-fail-column and keeps the record between blocked and failed
+column: backburner
+status: tasked
+created: 2026-12-11T14:57:46+0100
+updated: 2026-12-11T14:57:46+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-11T14:57:46+0100
+---
+
+# a move into failed records pre-fail-column and keeps the record between blocked and failed
+
+Design on TRDD-I4Y21VED. advanceColumn writes pre-fail-column on entry into failed, as it writes pre-block-column. Going between blocked and failed carries the last lifecycle column over. Without this record a card can only leave failed for backburner once TRDD-KU91EW63 is built.
+
+## Acceptance
+
+- [ ] entering failed records the column left, and going between blocked and failed keeps the last lifecycle column, held by tests
+
+## Approval log
+
+- 2026-12-11T14:57:46+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

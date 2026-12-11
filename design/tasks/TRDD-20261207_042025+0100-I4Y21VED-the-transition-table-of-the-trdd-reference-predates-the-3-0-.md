@@ -1,10 +1,10 @@
 ---
 trdd-id: I4Y21VED
 title: The transition table of the TRDD reference predates the 3.0.0 columns
-column: design_ai_review
+column: verify_assumptions
 status: tasked
 created: 2026-12-07T04:20:25+0100
-updated: 2026-12-11T14:54:22+0100
+updated: 2026-12-11T14:58:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T04:20:25+0100
+last-design-revision: 2026-12-11T14:57:45+0100
 ---
 
 # The transition table of the TRDD reference predates the 3.0.0 columns
@@ -32,9 +33,9 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 
 - Written by the main agent on 2026-12-11 (G85.3: no expert for this subject). The advisor saw the outline. The main agent read the written text after commit de3561f, together with the turn review, and corrected the exit from failed, the missing-record rule and the citations (G86.3). Draft until the corpus replay is read.
 - Source: 3-pillars spec 4.0.0 (ai-maestro checkout, spec file commit a40fdce19), clauses 3P-KAN-04, 05, 06, 07, 08, 09, 18, 20, 21. "Decision" marks an edge with no source.
-- Form (decision): one JSON data file under rules/references/, imported by the tool, so the shipped table and the enforced table are the same file.
+- Form (decision): the table is one JSON file, src/lib/column-transitions.json, imported by the tool. The same JSON is printed in a fenced block of rules/references/universal-kanban-3p300-columns.md, because the installer copies only .md files, and a test holds the two equal. No new verb: the refusal message names the legal next columns.
 - Order: the lifecycle of 3P-KAN-04 from backburner to complete. After complete the path follows release-via: publish then published; or deploy, live, live_auditing; nothing when absent or none.
-- Forward: legal only to the next required column of the path of the card.
+- Forward: legal when no required column lies strictly between the current column and the target, so an optional column may be entered or passed. A target that is not on the path of the card is refused. This is the rule the replay ran.
 - Optional: design_human_review when min-approval-requirement is none (3P-KAN-18). human_review unless review-requirements includes human-review (3P-KAN-04, old reference table). live_auditing always (3P-KAN-04).
 - Optional (decision): backburner and approval when approved is true, because both only mean waiting for approval.
 - planned sits ahead of backburner (3P-KAN-20). completed counts as complete (decision).
@@ -49,6 +50,10 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - Known limit: approved, min-approval-requirement, review-requirements and release-via decide which columns are optional, and set can change them. The check reads the card as it is.
 - A test pins the column order printed in rules/universal-kanban.md and in the reference to the data file.
 - set blocked-by moves a card to blocked by calling advanceColumn (read in setTrddField, src/lib/trdd-store.ts), so the check and the record cover that path. Clearing blocked-by does not change the column.
+- Schema, the keys of the JSON: order (list from planned to complete); after_complete (lists keyed by the release-via values publish and deploy); optional (column to condition: true, or a field with equals, or a field with lacks); from_any (blocked, failed, superseded, cancelled); return_to (blocked to pre-block-column, failed to pre-fail-column); missing_record (backburner); aliases (completed to complete).
+- Override: --allow-skip needs --reason. It covers a skip, a target off the path, and leaving blocked or failed past the record. It never bypasses the completion, npt or derived-flag gates and does not replace --clear-blocker. The archive verb takes it too.
+- Scope: the check stops a hop, not a walk; the columns can still be walked one by one without the work. It breaks current behaviour (about one logged move in five), so the commit that adds it is marked breaking for the changelog.
+- 2026-12-11 design review by the advisor asked for the replayed wording of the forward rule, a schema, the override scope, split cards and the scope line; all applied. For verify_assumptions: spot-read the design to todo and verify_assumptions to testing cards of the replay; confirm check-bundles catches a change of the JSON alone; confirm fix never rewrites an existing column (searched, not read).
 
 ## Corpus replay
 
@@ -59,9 +64,14 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - The report also assumes a first move from backburner on each card and finds 204 of 270 skipping. No log holds those moves, so that figure is not evidence about moves.
 - Today 18 cards are in blocked, each with a pre-block-column, and none is in failed. The missing-record rule therefore strands no card of this corpus.
 - Result: the table stays as designed. About one logged move in five would have needed the override.
+- The LOCAL corpus of this repository has no card in blocked or failed (read 2026-12-11).
 
 ## Approval log
 
 - 2026-12-07T04:20:25+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-11T14:42:18+0100 — column → design. Design of the transition table starts; TRDD-KU91EW63 waits on it.
 - 2026-12-11T14:54:22+0100 — column → design_ai_review. Design written, corpus replay read; review starts.
+- 2026-12-11T14:57:40+0100 — column → design. Advisor design review asked for revisions.
+- 2026-12-11T14:58:03+0100 — column → design_ai_review. Revisions from the advisor review applied.
+- 2026-12-11T14:58:44+0100 — column → todo. Design reviewed by the advisor, revisions applied and read back by the main agent; design_human_review is optional here.
+- 2026-12-11T14:58:48+0100 — column → verify_assumptions. Three open assumptions listed in the design go to a worker.
