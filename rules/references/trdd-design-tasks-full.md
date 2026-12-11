@@ -27,8 +27,8 @@ new TRDDs use v2.
 
 ## What's new in v2
 
-- **`column:` replaces `status:`**. The 22-column kanban pipeline +
-  `blocked` is the canonical state machine.
+- **`column:` replaces `status:`**. The 22-column kanban board,
+  `blocked` included, is the canonical state machine.
 - **NPT and EHT relationships** — every TRDD can spawn Necessary
   Prerequisite Task children (`npt:`) and Effects Handling Task children
   (`eht:`), in addition to traditional `blocked-by:`.
