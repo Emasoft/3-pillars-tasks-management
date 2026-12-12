@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: design
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-12T06:29:11+0100
+updated: 2026-12-12T06:43:52+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -31,6 +31,7 @@ Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and 
 
 - 2026-12-11, one more route, read from source and NOT run: the editTrdd path (host app field edit) refuses a record-only key only by exact name, and setFrontmatterField writes the key and value as given. A key with quotes or a trailing space, or a value holding a newline, may get a protected field written. The command-line matrix now running does not cover this path.
 - 2026-12-12, RUN (matrix of 20 cases on scratch cards, read by me in full: reports_dev/cheap-worker/20261212_062740+0100-biark6kn-matrix-r3.md; harness script tests_dev/biark6kn/matrix.mjs). Controls behaved: benign edit accepted, plain approval-judge and an LF column edit refused, on both builds. On THIS branch these edit/set spellings wrote approval-judge and the reader returned the forged value: double-quoted key, single-quoted key, escaped key, space before colon, merge key, bare CR, fake fence line, CRLF card plain write, and set with a quoted key; a CRLF card also let the column change to todo. Released 0.2.4 shows the same ten plus the newline route, so it is affected. The plain newline route is refused on this branch. NOT TESTED on either build: card in a sub folder or other folder (the verb cannot find it) and an unclosed header (edit refused without --no-bump; with --no-bump the line is written and the card no longer parses). Worker breached the tool contract in setup only (node -e, pipes, Read); matrix rows come from the script. The author main-agent@scratch is refused by this branch and accepted by 0.2.4.
+- 2026-12-12, corrections to the result note above. Count: nine routes wrote the record-only field approval-judge (one of them is a set call, the rest are edit spellings) and one more route (CRLF card) changed the column; so a record-only field CAN be written. Whether anything honours a forged value is unchecked: in src only the doctor lint reads approval-judge (src search, TypeScript), and the approval watchdog it names is outside this repo; the scratch cards still read approved=false. Also found: an edit that indents the line (two leading spaces) was accepted on both builds and left the card unparseable (show exit 3). The matrix reader was plain gray-matter, not the plugin parser, so "reader returned the forged value" is by that reader; the harness is sound by its controls, the script was not read by me. Exploit spellings stay on this card, so the card text itself is the exposure until fixed: keep the branch unpushed.
 
 ## Approval log
 
