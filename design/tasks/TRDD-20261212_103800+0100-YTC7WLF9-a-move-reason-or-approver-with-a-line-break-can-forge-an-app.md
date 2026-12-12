@@ -4,7 +4,7 @@ title: a move reason or approver with a line break can forge an approval log lin
 column: backburner
 status: tasked
 created: 2026-12-12T10:38:00+0100
-updated: 2026-12-12T10:38:00+0100
+updated: 2026-12-12T10:43:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -27,6 +27,10 @@ Read in src on 2026-12-12 (reasonTail only trims, trdd-store.ts about 483) and r
 
 - [ ] reason, note and approver are one line with no control characters, refused before any write
 - [ ] a test per move target (planned, refused, advance, archive) fails on HEAD
+
+## Notes
+
+- 2026-12-12 status of the evidence: the code reading is mine; the run on a scratch card was reported by the second reviewer and NOT reproduced by me. Reproduce it on a scratch card under /tmp before the fix is built. This card is already in a local commit; a push would publish it.
 
 ## Approval log
 
