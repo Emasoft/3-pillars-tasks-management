@@ -29,7 +29,7 @@ import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trd
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
 import { isFenceRefusal } from './gray-matter-nocache'
 import { validateTrddFieldEdits } from './trdd-edit-guard'
-import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isDefinitiveCard, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS } from './trdd-vocabulary'
+import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isDefinitiveCard, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, supersededByFlowList } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, introducedViolations } from './pillar/trdd-candidate'
 import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
@@ -331,6 +331,33 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/**
+ * The 400 refusal of the sink checks (TRDD-BIARK6KN), or null when every text is clean. `headerPairs` are values or names that land
+ * in the card header or in a log-line prefix (an approver, a judge, an iso stamp, a field value): judged RAW, never trimmed, and a tab
+ * is refused. `logPairs` are the free log text (a reason, a note, a rationale): judged AFTER trim, because `reasonTail` trims them
+ * before they are written (so a trailing newline alone stays accepted), and a tab is allowed. An undefined text is skipped.
+ *
+ * WHY IT RETURNS A RESULT AND NEVER THROWS: the exported verbs are called by host routes with no try/catch, so a throw is a 500.
+ * WHY IT IS CALLED AT THE TOP OF EACH VERB and never inside `reasonTail`: `promoteTrdd` and `archiveTrdd` have already moved the
+ * card by the time the log line is built, so a refusal raised there leaves the card moved and every retry hits the zone guard.
+ * The message names the field and the kind of character, never the character itself.
+ */
+function refuseUnsafe(
+  headerPairs: Array<[string, string | undefined]>,
+  logPairs: Array<[string, string | undefined]> = [],
+): { ok: false; status: 400; error: string } | null {
+  const judged: Array<[string, string | undefined, boolean]> = [
+    ...headerPairs.map(([label, text]): [string, string | undefined, boolean] => [label, text === undefined ? undefined : String(text), false]),
+    ...logPairs.map(([label, text]): [string, string | undefined, boolean] => [label, text === undefined ? undefined : String(text).trim(), true]),
+  ]
+  for (const [label, text, allowTab] of judged) {
+    if (text === undefined) continue
+    const unsafe = findUnsafeText(text, { allowTab })
+    if (unsafe) return { ok: false, status: 400, error: `refusing ${label}: it holds ${unsafe}; it must be one line of plain text` }
+  }
+  return null
+}
+
 /** Raised by {@link setFrontmatterField} when the content has no usable `---` frontmatter
  *  block, so a caller can report the failure instead of writing an unchanged file. */
 export class NoFrontmatterError extends Error {
@@ -358,6 +385,14 @@ export class NoFrontmatterError extends Error {
  * document does not acquire one stray LF-only line.
  */
 export function setFrontmatterField(content: string, field: string, value: string): string {
+  // THROWING BACKSTOP (TRDD-BIARK6KN): every verb refuses a bad key or value with a 400 before it writes; this stops any other caller (a library user,
+  // a future writer) from landing a quoted key, a second header line or an unreadable character through the one funnel every writer shares.
+  // Every in-repo caller passes a literal key and a one-line value ([], [ID], a column, a status, an iso stamp).
+  if (!FIELD_KEY_GRAMMAR.test(field)) {
+    throw new Error('refusing to set a frontmatter field: the name must be a letter then letters, digits, hyphen or underscore')
+  }
+  const unsafeValue = findUnsafeText(String(value))
+  if (unsafeValue) throw new Error(`refusing to set a frontmatter field: the value holds ${unsafeValue}; it must be one line of plain text`)
   const lines = content.split('\n')
   const isFence = (line: string | undefined): boolean => line !== undefined && line.trimEnd() === '---'
   if (!isFence(lines[0])) {
@@ -556,6 +591,12 @@ function findHeadingLine(lines: string[], heading: string): number {
 }
 
 export function appendToSection(content: string, marker: string, logLine: string, opts?: { create?: boolean }): string {
+  // THROWING BACKSTOP (TRDD-BIARK6KN): the verbs refuse these with a 400 before any move or write; this stops a caller that skips them from landing a second log
+  // bullet or a header line. The heading is judged like a header value; the line is log text, so a tab is allowed. No in-repo caller passes a multi-line value.
+  for (const [label, text, allowTab] of [['section heading', marker, false], ['log line', logLine, true]] as const) {
+    const unsafe = findUnsafeText(text, { allowTab })
+    if (unsafe) throw new Error(`refusing to append: the ${label} holds ${unsafe}; it must be one line of plain text`)
+  }
   const create = opts?.create ?? true
   const lines = content.split('\n')
   const start = findHeadingLine(lines, marker)
@@ -648,6 +689,14 @@ export function editTrdd(
   // the host app's HTTP route uses, so the refusal is labelled `field edit`: a plain `edit` label would read as refusing the `trddgrep edit` its own hint recommends.
   const unparsed = unparsedCardRefusal(trdd, 'field edit')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  // THE SINK CHECKS (TRDD-BIARK6KN), before the edit guard and before any write: every key must fit the key grammar (no quoted key, no
+  // space before the colon, no merge key) and every value, with iso, must be one line of plain text. Without it setFrontmatterField below would throw (a 500 for the host route).
+  const badKey = Object.keys(fields).find((k) => !FIELD_KEY_GRAMMAR.test(k))
+  if (badKey !== undefined) {
+    return { ok: false, status: 400, error: 'refusing the edit: a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)' }
+  }
+  const unsafe = refuseUnsafe([...Object.entries(fields).map(([k, v]): [string, string] => [k, v]), ['iso', iso]])
+  if (unsafe) return unsafe
 
   // Validate the exact set of fields that will actually land on disk — including
   // `updated`, which this function always writes alongside the caller's edits, so
@@ -1172,6 +1221,10 @@ export function promoteTrdd(
   // Parse-error guard: see unparsedCardRefusal.
   const unparsed = unparsedCardRefusal(trdd, 'move')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  // THE SINK CHECKS (TRDD-BIARK6KN), BEFORE moveZone below: a refusal raised after the move would leave the card in tasks/ with its old column, and every retry would then fail the zone guard.
+  // approver and iso are judged raw; the rationale is log text (after trim, tab allowed).
+  const unsafe = refuseUnsafe([['approver', opts.approver], ['iso', opts.iso]], [['rationale', opts.rationale]])
+  if (unsafe) return unsafe
   if (trdd.zone !== 'proposals') {
     return { ok: false, error: `Only a proposal can be approved; ${trdd.id} is in ${trdd.zone}`, status: 409 }
   }
@@ -1227,6 +1280,9 @@ export function refuseTrdd(
   // Parse-error guard: see unparsedCardRefusal.
   const unparsed = unparsedCardRefusal(trdd, 'move')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  // THE SINK CHECKS (TRDD-BIARK6KN): before any write; approver and iso judged raw, the reason as log text (after trim, tab allowed).
+  const unsafe = refuseUnsafe([['approver', opts.approver], ['iso', opts.iso]], [['reason', opts.reason]])
+  if (unsafe) return unsafe
   if (trdd.zone !== 'proposals') {
     return { ok: false, error: `Only a proposal can be refused; ${trdd.id} is in ${trdd.zone}`, status: 409 }
   }
@@ -1314,6 +1370,9 @@ export function advanceColumn(
   // Parse-error guard: see unparsedCardRefusal.
   const unparsed = unparsedCardRefusal(trdd, 'move')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  // THE SINK CHECKS (TRDD-BIARK6KN): approver, judge and iso are header or log-prefix text and are judged raw; the note is log text, judged after trim, tab allowed. Before any write.
+  const unsafe = refuseUnsafe([['approver', opts.approver], ['judge', opts.approval?.judge], ['iso', opts.iso]], [['note', opts.note]])
+  if (unsafe) return unsafe
   // A proposals/ card may advance through THIS verb for exactly one transition —
   // re-proposing (column -> 'proposal', e.g. off `refused`) — never any other column.
   // A wider "any column, from proposals/" gate would let a column whose
@@ -1747,9 +1806,14 @@ export function setTrddField(
     // A newline in the value would write ARBITRARY frontmatter — `parent: "X\nmandate:
     // true"` forges the exact approval record the zone routing exists to gate. The same
     // guard createTrdd carries, for the same reason, on the other write path.
-    if (/[\r\n\u0000-\u001f]/.test(value) || /[\r\n\u0000-\u001f:\s]/.test(field)) {
-      return { ok: false, status: 400, error: 'field and value must be one line, and a field name carries no colon or whitespace' }
+    // TRDD-BIARK6KN: the value class is the shared one (C0, DEL, C1, U+2028/9, non-characters, lone surrogates), judged RAW and never trimmed:
+    // a value ending in U+2028 passed the identity check (which trims) and was written untrimmed. The name must also fit the key grammar,
+    // which refuses a quoted key, a key with a space before the colon and a merge key.
+    if (!FIELD_KEY_GRAMMAR.test(field)) {
+      return { ok: false, status: 400, error: 'refusing the set: field and value must be one line, and a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)' }
     }
+    const unsafeSet = refuseUnsafe([['value', value], ['iso', opts.iso]])
+    if (unsafeSet) return unsafeSet
     // ONE read, held as `before`. The first version re-read the file for the gate's
     // "before" side — harmless inside the lock (no other writer) but it made the
     // comparison look like it might be against a different state than the one edited.
@@ -2015,6 +2079,9 @@ export function appendTrddSection(
     if (/[\r\n\u0000-\u001f]/.test(text) || /[\r\n\u0000-\u001f]/.test(heading)) {
       return { ok: false, status: 400, error: 'the heading and the text must each be one line — a newline here could open a second `---` fence and everything after it would read as frontmatter' }
     }
+    // The wider one-line class (TRDD-BIARK6KN): DEL, C1, U+2028/9 and the rest would otherwise reach the throwing backstop in appendToSection and escape this verb as a 500; the tab stays refused here, as above.
+    const unsafeAppend = refuseUnsafe([['text', text], ['heading', heading], ['iso', opts.iso]])
+    if (unsafeAppend) return unsafeAppend
     let content = fs.readFileSync(trdd.filePath, 'utf-8')
     const willCreate = findHeadingLine(content.split('\n'), heading) === -1
     if (willCreate && !opts.create) {
@@ -2145,6 +2212,17 @@ export function archiveTrdd(
   // Parse-error guard: see unparsedCardRefusal.
   const unparsed = unparsedCardRefusal(trdd, 'archive')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  // THE SINK CHECKS (TRDD-BIARK6KN), before ANY move or write: moveZone runs far below, and a refusal raised after it would leave the card moved.
+  // supersededBy is judged whatever the state is: a state other than superseded drops it silently, and a hostile value must not pass that way.
+  let supersededId: string | undefined
+  if (opts.supersededBy) {
+    const parsed = parseSupersededById(opts.supersededBy)
+    if (!parsed.ok) return { ok: false, status: 400, error: parsed.reason }
+    supersededId = parsed.id
+  }
+  // state is a column name written raw into the header (the CLI limits it to the three finished states, a library caller is not limited), so it gets the same class check before moveZone.
+  const unsafe = refuseUnsafe([['approver', opts.approver], ['judge', opts.approval?.judge], ['iso', opts.iso], ['state', opts.state]], [['reason', opts.reason]])
+  if (unsafe) return unsafe
   // `refused` is a column, not a zone — a refused proposal is OPEN (not terminal) and
   // archives through this same function like any other proposals/ or tasks/ card, once
   // its author decides to (owner ruling 2026-09-24). An ALREADY-archived card is refused
@@ -2256,8 +2334,9 @@ const stillOpen = refs.filter((ref) => {
   )) {
     edits.push([k, v])
   }
-  if (opts.state === 'superseded' && opts.supersededBy) {
-    edits.push(['superseded-by', `[${opts.supersededBy}]`])
+  // WHY the normalized id (TRDD-BIARK6KN): what is written is the id parseSupersededById accepted (trimmed, UPPER CASE), never the raw caller text.
+  if (opts.state === 'superseded' && supersededId) {
+    edits.push(['superseded-by', supersededByFlowList(supersededId)])
   }
   let clearNote = ''
   if (clearBlockedBy) {

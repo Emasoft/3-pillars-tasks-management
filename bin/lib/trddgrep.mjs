@@ -3788,7 +3788,9 @@ __export(trdd_vocabulary_exports, {
   COMPLETION_CLAIMING_COLUMNS: () => COMPLETION_CLAIMING_COLUMNS,
   DECISION_BLOCKER_PREFIX: () => DECISION_BLOCKER_PREFIX,
   DEFINITIVE_COLUMNS: () => DEFINITIVE_COLUMNS,
+  FIELD_KEY_GRAMMAR: () => FIELD_KEY_GRAMMAR,
   NPT_GATED_COLUMNS: () => NPT_GATED_COLUMNS,
+  ONE_LINE_REFUSED: () => ONE_LINE_REFUSED,
   SHIPPED: () => SHIPPED,
   TERMINAL_DONE: () => TERMINAL_DONE,
   TIER_TO_REQUIREMENT: () => TIER_TO_REQUIREMENT,
@@ -3802,6 +3804,7 @@ __export(trdd_vocabulary_exports, {
   decisionBlockerViolation: () => decisionBlockerViolation,
   defaultColumnForMissing: () => defaultColumnForMissing,
   expectedZone: () => expectedZone,
+  findUnsafeText: () => findUnsafeText,
   formatTrddIdentity: () => formatTrddIdentity,
   frontmatterDay: () => frontmatterDay,
   isDecisionBlocker: () => isDecisionBlocker,
@@ -3812,10 +3815,12 @@ __export(trdd_vocabulary_exports, {
   isRecordedSuccessor: () => isRecordedSuccessor,
   parkReason: () => parkReason,
   parseDecisionBlocker: () => parseDecisionBlocker,
+  parseSupersededById: () => parseSupersededById,
   parseTrddIdentity: () => parseTrddIdentity,
   refValues: () => refValues,
   splitFlowList: () => splitFlowList,
   statusForZone: () => statusForZone,
+  supersededByFlowList: () => supersededByFlowList,
   unquoteRef: () => unquoteRef
 });
 function isFlockChildOpen(column, zone) {
@@ -3967,7 +3972,33 @@ function blockedWithoutBlockerViolation(column, blockedByRaw) {
   if (column !== "blocked" || splitFlowList(blockedByRaw).length > 0) return null;
   return '"blocked-by" would be empty while column is "blocked" \u2014 a blocked card must name its blocker. To unblock it, use `trddgrep move <id> <col> --clear-blocker`, which clears blocked-by and moves the card out of blocked in one transition';
 }
-var V1_STATUS_TO_COLUMN, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, DEFINITIVE_COLUMNS, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, TRDD_IDENTITY_FORMS, DECISION_BLOCKER_PREFIX;
+function findUnsafeText(value, opts = {}) {
+  for (const ch of value) {
+    if (ch === "	" && opts.allowTab) continue;
+    if (!ONE_LINE_REFUSED.test(ch)) continue;
+    const cp = ch.codePointAt(0) ?? 0;
+    if (cp === 10 || cp === 13) return "a line break";
+    if (cp === 8232 || cp === 8233) return "a line separator";
+    if (cp === 9) return "a tab";
+    if (cp >= 55296 && cp <= 57343) return "a lone surrogate";
+    if (cp === 65534 || cp === 65535) return "a non-character";
+    return "a control character";
+  }
+  return null;
+}
+function parseSupersededById(raw) {
+  const id = raw.trim();
+  const unsafe = findUnsafeText(id);
+  if (unsafe) return { ok: false, reason: `refusing superseded-by: it holds ${unsafe}; it must be one 8-character id on one line` };
+  if (!/^[A-Za-z0-9]{8}$/.test(id)) {
+    return { ok: false, reason: "refusing superseded-by: it is not an id (one 8-character id of letters and digits; no TRDD- prefix, no list, no brackets)" };
+  }
+  return { ok: true, id: id.toUpperCase() };
+}
+function supersededByFlowList(id) {
+  return /^[0-9]+$/.test(id) || /^[0-9]+E[0-9]+$/.test(id) ? `["${id}"]` : `[${id}]`;
+}
+var V1_STATUS_TO_COLUMN, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, DEFINITIVE_COLUMNS, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, TRDD_IDENTITY_FORMS, DECISION_BLOCKER_PREFIX, ONE_LINE_REFUSED, FIELD_KEY_GRAMMAR;
 var init_trdd_vocabulary = __esm({
   "src/lib/trdd-vocabulary.ts"() {
     init_task();
@@ -4055,6 +4086,8 @@ var init_trdd_vocabulary = __esm({
     AGENT_IDENTITY = /^([A-Za-z0-9_][A-Za-z0-9._-]*)#([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
     TRDD_IDENTITY_FORMS = "`user` | `main-agent@<project-id>` | `<agent-name>#<agent-uuid>`";
     DECISION_BLOCKER_PREFIX = "decision:";
+    ONE_LINE_REFUSED = /[\u0000-\u001F\u007F-\u009F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\uD800-\uDFFF]/u;
+    FIELD_KEY_GRAMMAR = /^[A-Za-z][A-Za-z0-9_-]*$/;
   }
 });
 
@@ -7893,7 +7926,24 @@ function findTrddInSibling(designDir2, id) {
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+function refuseUnsafe(headerPairs, logPairs = []) {
+  const judged = [
+    ...headerPairs.map(([label, text]) => [label, text === void 0 ? void 0 : String(text), false]),
+    ...logPairs.map(([label, text]) => [label, text === void 0 ? void 0 : String(text).trim(), true])
+  ];
+  for (const [label, text, allowTab] of judged) {
+    if (text === void 0) continue;
+    const unsafe = findUnsafeText(text, { allowTab });
+    if (unsafe) return { ok: false, status: 400, error: `refusing ${label}: it holds ${unsafe}; it must be one line of plain text` };
+  }
+  return null;
+}
 function setFrontmatterField(content, field, value) {
+  if (!FIELD_KEY_GRAMMAR.test(field)) {
+    throw new Error("refusing to set a frontmatter field: the name must be a letter then letters, digits, hyphen or underscore");
+  }
+  const unsafeValue = findUnsafeText(String(value));
+  if (unsafeValue) throw new Error(`refusing to set a frontmatter field: the value holds ${unsafeValue}; it must be one line of plain text`);
   const lines = content.split("\n");
   const isFence = (line) => line !== void 0 && line.trimEnd() === "---";
   if (!isFence(lines[0])) {
@@ -7988,6 +8038,10 @@ function findHeadingLine(lines, heading) {
   return lines.findIndex((l) => l.trim().toLowerCase() === wanted);
 }
 function appendToSection(content, marker, logLine, opts) {
+  for (const [label, text, allowTab] of [["section heading", marker, false], ["log line", logLine, true]]) {
+    const unsafe = findUnsafeText(text, { allowTab });
+    if (unsafe) throw new Error(`refusing to append: the ${label} holds ${unsafe}; it must be one line of plain text`);
+  }
   const create = opts?.create ?? true;
   const lines = content.split("\n");
   const start = findHeadingLine(lines, marker);
@@ -8039,6 +8093,12 @@ function editTrdd(designDir2, id, fields, iso) {
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "field edit");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const badKey = Object.keys(fields).find((k) => !FIELD_KEY_GRAMMAR.test(k));
+    if (badKey !== void 0) {
+      return { ok: false, status: 400, error: "refusing the edit: a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)" };
+    }
+    const unsafe = refuseUnsafe([...Object.entries(fields).map(([k, v]) => [k, v]), ["iso", iso]]);
+    if (unsafe) return unsafe;
     const guard = validateTrddFieldEdits(
       { ...fields, updated: iso },
       trdd.frontmatter,
@@ -8218,6 +8278,8 @@ function promoteTrdd(designDir2, id, opts) {
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "move");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const unsafe = refuseUnsafe([["approver", opts.approver], ["iso", opts.iso]], [["rationale", opts.rationale]]);
+    if (unsafe) return unsafe;
     if (trdd.zone !== "proposals") {
       return { ok: false, error: `Only a proposal can be approved; ${trdd.id} is in ${trdd.zone}`, status: 409 };
     }
@@ -8252,6 +8314,8 @@ function refuseTrdd(designDir2, id, opts) {
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "move");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const unsafe = refuseUnsafe([["approver", opts.approver], ["iso", opts.iso]], [["reason", opts.reason]]);
+    if (unsafe) return unsafe;
     if (trdd.zone !== "proposals") {
       return { ok: false, error: `Only a proposal can be refused; ${trdd.id} is in ${trdd.zone}`, status: 409 };
     }
@@ -8280,6 +8344,8 @@ function advanceColumn(designDir2, id, column, opts) {
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "move");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const unsafe = refuseUnsafe([["approver", opts.approver], ["judge", opts.approval?.judge], ["iso", opts.iso]], [["note", opts.note]]);
+    if (unsafe) return unsafe;
     const proposalsReproposeOnly = trdd.zone === "proposals" && column === "proposal";
     if (trdd.zone !== "tasks" && !proposalsReproposeOnly) {
       return { ok: false, error: `Only an open (tasks/) TRDD can be advanced, or a proposals/ card re-proposed to column 'proposal'; ${trdd.id} is in ${trdd.zone}`, status: 409 };
@@ -8501,9 +8567,11 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
         error: columnSetRefusal()
       };
     }
-    if (/[\r\n\u0000-\u001f]/.test(value) || /[\r\n\u0000-\u001f:\s]/.test(field)) {
-      return { ok: false, status: 400, error: "field and value must be one line, and a field name carries no colon or whitespace" };
+    if (!FIELD_KEY_GRAMMAR.test(field)) {
+      return { ok: false, status: 400, error: "refusing the set: field and value must be one line, and a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)" };
     }
+    const unsafeSet = refuseUnsafe([["value", value], ["iso", opts.iso]]);
+    if (unsafeSet) return unsafeSet;
     const before = fs8.readFileSync(trdd.filePath, "utf-8");
     let content = migrateLegacyApprovalTier(before).content;
     content = setFrontmatterField(content, field, value);
@@ -8609,6 +8677,8 @@ function appendTrddSection(designDir2, id, heading, text, opts) {
     if (/[\r\n\u0000-\u001f]/.test(text) || /[\r\n\u0000-\u001f]/.test(heading)) {
       return { ok: false, status: 400, error: "the heading and the text must each be one line \u2014 a newline here could open a second `---` fence and everything after it would read as frontmatter" };
     }
+    const unsafeAppend = refuseUnsafe([["text", text], ["heading", heading], ["iso", opts.iso]]);
+    if (unsafeAppend) return unsafeAppend;
     let content = fs8.readFileSync(trdd.filePath, "utf-8");
     const willCreate = findHeadingLine(content.split("\n"), heading) === -1;
     if (willCreate && !opts.create) {
@@ -8669,6 +8739,14 @@ function archiveTrdd(designDir2, id, opts) {
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "archive");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    let supersededId;
+    if (opts.supersededBy) {
+      const parsed = parseSupersededById(opts.supersededBy);
+      if (!parsed.ok) return { ok: false, status: 400, error: parsed.reason };
+      supersededId = parsed.id;
+    }
+    const unsafe = refuseUnsafe([["approver", opts.approver], ["judge", opts.approval?.judge], ["iso", opts.iso], ["state", opts.state]], [["reason", opts.reason]]);
+    if (unsafe) return unsafe;
     if (trdd.zone === "archived") {
       return {
         ok: false,
@@ -8718,8 +8796,8 @@ function archiveTrdd(designDir2, id, opts) {
     )) {
       edits.push([k, v]);
     }
-    if (opts.state === "superseded" && opts.supersededBy) {
-      edits.push(["superseded-by", `[${opts.supersededBy}]`]);
+    if (opts.state === "superseded" && supersededId) {
+      edits.push(["superseded-by", supersededByFlowList(supersededId)]);
     }
     let clearNote = "";
     if (clearBlockedBy) {

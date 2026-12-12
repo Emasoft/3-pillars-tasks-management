@@ -782,3 +782,64 @@ export function blockedWithoutBlockerViolation(column: string, blockedByRaw: unk
   if (column !== 'blocked' || splitFlowList(blockedByRaw).length > 0) return null
   return '"blocked-by" would be empty while column is "blocked" — a blocked card must name its blocker. To unblock it, use `trddgrep move <id> <col> --clear-blocker`, which clears blocked-by and moves the card out of blocked in one transition'
 }
+
+/**
+ * THE ONE-LINE CLASS (TRDD-BIARK6KN): the code points no header value, field name, id or log-line text may carry, because a
+ * reader or a line-based writer would take them for a line end, a hidden control or an unreadable character. It is C0
+ * (U+0000-U+001F, so CR, LF and TAB too), DEL, C1 (U+0080-U+009F, so NEL), U+2028, U+2029, the non-characters U+FFFE and
+ * U+FFFF, and lone surrogates (in a `u` regex a surrogate pair is ONE code point, so a surrogate still in the class is a
+ * lone one). Every member is an escape, so this source holds no invisible character. No `g` flag: a global regex keeps
+ * `lastIndex` between `.test` calls and would answer differently on the second value.
+ */
+// eslint-disable-next-line no-control-regex -- the class IS the control characters, on purpose
+export const ONE_LINE_REFUSED = /[\u0000-\u001F\u007F-\u009F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\uD800-\uDFFF]/u
+
+/**
+ * The first character of `value` that is in {@link ONE_LINE_REFUSED}, described in words, or null when the value is clean.
+ * The description never echoes the character, so a refusal message cannot carry the hostile text back into a log or a card.
+ * `allowTab` is for free log text (a reason, a note, a rationale), where a tab is harmless; header values and names refuse it.
+ */
+export function findUnsafeText(value: string, opts: { allowTab?: boolean } = {}): string | null {
+  for (const ch of value) {
+    if (ch === '\t' && opts.allowTab) continue
+    if (!ONE_LINE_REFUSED.test(ch)) continue
+    const cp = ch.codePointAt(0) ?? 0
+    if (cp === 0x0a || cp === 0x0d) return 'a line break'
+    if (cp === 0x2028 || cp === 0x2029) return 'a line separator'
+    if (cp === 0x09) return 'a tab'
+    if (cp >= 0xd800 && cp <= 0xdfff) return 'a lone surrogate'
+    if (cp === 0xfffe || cp === 0xffff) return 'a non-character'
+    return 'a control character'
+  }
+  return null
+}
+
+/** The grammar of a frontmatter field NAME the write verbs accept (TRDD-BIARK6KN): a letter, then letters, digits, `_` or `-`. It refuses a quoted key, a key with a space before the colon and a merge key. */
+export const FIELD_KEY_GRAMMAR = /^[A-Za-z][A-Za-z0-9_-]*$/
+
+/**
+ * The `superseded-by` value a write verb accepts (TRDD-BIARK6KN): ONE id of exactly 8 letters or digits, after a trim,
+ * written UPPER CASE (the TRDD rules write ids upper case). A `TRDD-` prefix, a comma list, brackets, a 7 or 9 character
+ * value, an empty value and any text with a control character are refused, with a reason that never echoes the raw value.
+ * The readers accept more (a prefix, a list); this verb-side grammar is narrower on purpose and the help text says "an id".
+ */
+export function parseSupersededById(raw: string): { ok: true; id: string } | { ok: false; reason: string } {
+  const id = raw.trim()
+  const unsafe = findUnsafeText(id)
+  if (unsafe) return { ok: false, reason: `refusing superseded-by: it holds ${unsafe}; it must be one 8-character id on one line` }
+  if (!/^[A-Za-z0-9]{8}$/.test(id)) {
+    return { ok: false, reason: 'refusing superseded-by: it is not an id (one 8-character id of letters and digits; no TRDD- prefix, no list, no brackets)' }
+  }
+  return { ok: true, id: id.toUpperCase() }
+}
+
+/**
+ * The flow list a write verb writes for one 8-character id: `[ID]`, or `["ID"]` when a YAML reader would turn the BARE
+ * id into a number. After {@link parseSupersededById} (upper case, no underscore) that happens for exactly two shapes:
+ * all digits (a leading zero reads as an octal-style number, 00123456 as 42798) and digits, `E`, digits (a float,
+ * 1E345678 as Infinity). `0X...` and `0B...` stay strings in js-yaml 3, which only knows the lower-case prefixes.
+ * A quoted id round-trips to the same string through the readers; a number-typed one would raise DANGLING-REF.
+ */
+export function supersededByFlowList(id: string): string {
+  return /^[0-9]+$/.test(id) || /^[0-9]+E[0-9]+$/.test(id) ? `["${id}"]` : `[${id}]`
+}
