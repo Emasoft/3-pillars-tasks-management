@@ -4,7 +4,7 @@ title: reported not reproduced - set accepts edge whitespace that the gate trims
 column: backburner
 status: tasked
 created: 2026-12-12T23:53:17+0100
-updated: 2026-12-13T00:15:11+0100
+updated: 2026-12-13T00:28:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -31,6 +31,7 @@ The write gate compares the trimmed line view, JS trim strips more whitespace co
 ## Notes
 
 2026-12-13 partly checked by me on a scratch corpus: set of an edge-whitespace value into mandate is refused (guarded field) and into approval-judge is refused (not an identity). Keys outside the guarded list accept such values, as free fields do. Whether the other record-only fields are reachable is not shown; review claim stays unreproduced.
+2026-12-13 read by me: RECORD_ONLY_FIELDS has 9 entries (approval-judge, approval-datetime, mandate, mandated-by, verdict-token, approval-token, mandate-token, pre-block-column, pre-fail-column), not 8. The two keys that accepted edge whitespace in my run are not in that list, so they are free fields and not part of this claim. Still untried: the other 7 listed fields.
 
 ## Approval log
 
