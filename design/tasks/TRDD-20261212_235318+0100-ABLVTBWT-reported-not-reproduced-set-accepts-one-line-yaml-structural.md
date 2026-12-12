@@ -4,7 +4,7 @@ title: reported not reproduced - set accepts one-line YAML-structural values tha
 column: backburner
 status: tasked
 created: 2026-12-12T23:53:18+0100
-updated: 2026-12-12T23:58:35+0100
+updated: 2026-12-13T00:15:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -27,6 +27,10 @@ A one-line value with YAML-structural characters passes the one-line check and m
 
 - [ ] I reproduced it on a scratch card under /tmp before a fix is built
 - [ ] a test fails on HEAD and passes after, and the refusal leaves the design tree unchanged
+
+## Notes
+
+2026-12-13 reproduced by me on a scratch corpus: set with a lone double-quote value exits 0, then show exits 3 and lint reports UNPARSEABLE; the card drops off the board. Phase 2 needs a parse-before-write check on set.
 
 ## Approval log
 

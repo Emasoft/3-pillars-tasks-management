@@ -4,7 +4,7 @@ title: reported not reproduced - set accepts edge whitespace that the gate trims
 column: backburner
 status: tasked
 created: 2026-12-12T23:53:17+0100
-updated: 2026-12-12T23:53:17+0100
+updated: 2026-12-13T00:15:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -27,6 +27,10 @@ The write gate compares the trimmed line view, JS trim strips more whitespace co
 
 - [ ] I reproduced it on a scratch card under /tmp before a fix is built
 - [ ] a test fails on HEAD and passes after, and the refusal leaves the design tree unchanged
+
+## Notes
+
+2026-12-13 partly checked by me on a scratch corpus: set of an edge-whitespace value into mandate is refused (guarded field) and into approval-judge is refused (not an identity). Keys outside the guarded list accept such values, as free fields do. Whether the other record-only fields are reachable is not shown; review claim stays unreproduced.
 
 ## Approval log
 
