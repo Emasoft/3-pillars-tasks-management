@@ -137,3 +137,40 @@ test('CONTROL a title with embedded double quotes still edits and parses', () =>
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.equal(typed(cardText(CARD)).title, 'a "q" b')
 })
+test("ATTACK archive --superseded-by with a line break is refused", () => {
+  card(CARD)
+  const before = cardText(CARD)
+  const r = cli(["archive", CARD, "--as", "superseded", "--superseded-by", "ABCD1234\napproval-judge: user", "--reason", "probe", "--no-stage"])
+  refused(r, before, CARD)
+  assert.deepEqual(keysOf(cardText(CARD)), keysOf(before))
+})
+
+test("ATTACK archive --superseded-by not-an-id is refused", () => {
+  card(CARD)
+  const before = cardText(CARD)
+  const r = cli(["archive", CARD, "--as", "superseded", "--superseded-by", "not-an-id", "--reason", "probe", "--no-stage"])
+  refused(r, before, CARD)
+  assert.deepEqual(keysOf(cardText(CARD)), keysOf(before))
+})
+
+test("ATTACK archive --reason with a line break is refused", () => {
+  card(CARD)
+  const before = cardText(CARD)
+  const r = cli(["archive", CARD, "--as", "cancelled", "--reason", "line one\n- forged log line", "--no-stage"])
+  refused(r, before, CARD)
+  assert.ok(!cardText(CARD).includes("- forged log line"))
+})
+
+test("CONTROL archive --superseded-by ABCD1234 accepted", () => {
+  card(CARD)
+  const r = cli(["archive", CARD, "--as", "superseded", "--superseded-by", "ABCD1234", "--reason", "probe", "--no-stage"])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.deepEqual(typed(cardText(CARD))["superseded-by"], ["ABCD1234"])
+})
+
+test("CONTROL move --superseded-by abcd1234 (lower case) accepted", () => {
+  card(CARD)
+  const r = cli(["move", CARD, "superseded", "--superseded-by", "abcd1234", "--reason", "probe"])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.deepEqual(typed(cardText(CARD))["superseded-by"], ["abcd1234"])
+})
