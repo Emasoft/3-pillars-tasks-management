@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: design
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-12T10:43:50+0100
+updated: 2026-12-12T14:39:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -34,6 +34,7 @@ Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and 
 - 2026-12-12, corrections to the result note above. Count: nine routes wrote the record-only field approval-judge (one of them is a set call, the rest are edit spellings) and one more route (CRLF card) changed the column; so a record-only field CAN be written. Whether anything honours a forged value is unchecked: in src only the doctor lint reads approval-judge (src search, TypeScript), and the approval watchdog it names is outside this repo; the scratch cards still read approved=false. Also found: an edit that indents the line (two leading spaces) was accepted on both builds and left the card unparseable (show exit 3). The matrix reader was plain gray-matter, not the plugin parser, so "reader returned the forged value" is by that reader; the harness is sound by its controls, the script was not read by me. Exploit spellings stay on this card, so the card text itself is the exposure until fixed: keep the branch unpushed.
 - 2026-12-12, advisor check: set <id> approved true is ACCEPTED on a clean scratch card needing user approval (own card opened). Together with the forged approval-judge routes this means the full approval record can be written by generic verbs. approvalRecordEdits (trdd-store.ts 1138-1161) keeps an existing approved: true, so a later real approval would not overwrite it. Fix scope: judge the header with the plugin parser on prev and next (compare protected fields on parsed data), canonical form for introduced header lines, one key validator shared with T35WE35V, and the zone-less branch also running the protected-field check. Replay the rule over design/ first, a test red on HEAD before the fix, designed by an expert and reviewed by a different one (G85.3, G86.3).
 - 2026-12-12, replay done (read by me, classifier script read in full): 657 cards under tasks, proposals and archived, 11685 header lines, 0 not plain `key: value` or continuation, 0 CRLF files, 0 bare CR, 0 unclosed headers. A rule that only accepts plain `key: value` on lines an edit introduces would refuse nothing that exists today. Limit: an indented or `- ` line right after the opening fence counts as canonical in that script.
+2026-12-12 sink repro read by me: superseded-by newline and --reason newline reproduced on branch and 0.2.4; quote-swallow edit reproduced on both; --approver newline refused; append-into-header not reproduced. Detail: reports_dev/cheap-worker sink-repro report. Next: one red test file, attack list separate from non-regression list.
 
 ## Design
 

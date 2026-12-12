@@ -4,7 +4,7 @@ title: append finds a heading line inside the card header
 column: backburner
 status: tasked
 created: 2026-12-12T10:38:00+0100
-updated: 2026-12-12T10:43:50+0100
+updated: 2026-12-12T14:39:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -31,6 +31,7 @@ Read in src on 2026-12-12 (findHeadingLine searches every line, trdd-store.ts ab
 ## Notes
 
 - 2026-12-12 status of the evidence: the code reading is mine; the run on a scratch card was reported by the second reviewer and NOT reproduced by me. Reproduce it on a scratch card under /tmp before the fix is built. This card is already in a local commit; a push would publish it.
+2026-12-12: NOT reproduced by me with a clean header (append refuses, or --create writes a body section). One chained shape (heading-shaped line placed in the header by edit, then append) also wrote into the body. Other chained shapes untried, so this card stays unproven; test T-append is a probe, not an attack case, until one shape lands in the header.
 
 ## Approval log
 
