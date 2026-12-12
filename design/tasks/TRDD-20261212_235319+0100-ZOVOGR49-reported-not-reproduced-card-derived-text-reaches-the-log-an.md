@@ -4,7 +4,7 @@ title: reported not reproduced - card-derived text reaches the log and header un
 column: backburner
 status: tasked
 created: 2026-12-12T23:53:19+0100
-updated: 2026-12-12T23:53:19+0100
+updated: 2026-12-12T23:58:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -21,7 +21,7 @@ approval-datetime: 2026-12-12T23:53:19+0100
 
 # reported not reproduced - card-derived text reaches the log and header unchecked, only the throwing backstop
 
-min-approval-requirement and column of the existing card are written into the log and header of promote, refuse and archive with no verb-level check; a card whose header holds U+2028, NEL or DEL there makes the backstop throw, so it cannot be approved or refused until hand-repaired. Fix idea, judge card-derived text at verb entry and return a 400. Source: the security review of commit edd1c9e, report design_dev/BIARK6KN/20261212_234324+0100-phase1-diff-review.md (exploit detail stays there). NOT reproduced by me yet; the reviewer measured it on the built CLI with gray-matter as a stand-in for the plugin reader.
+min-approval-requirement and column of the existing card are written into the log and header of promote, refuse and archive with no verb-level check; a card whose header holds a character of the refused class there makes the backstop throw, so it cannot be approved or refused until hand-repaired. Fix idea, judge card-derived text at verb entry and return a 400. Source: the security review of commit edd1c9e, report design_dev/BIARK6KN/20261212_234324+0100-phase1-diff-review.md (exploit detail stays there). NOT reproduced by me yet; the reviewer measured it on the built CLI with gray-matter as a stand-in for the plugin reader.
 
 ## Acceptance
 
