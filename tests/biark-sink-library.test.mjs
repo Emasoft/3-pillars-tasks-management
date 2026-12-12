@@ -126,7 +126,9 @@ test("CONTROL archiveTrdd state superseded with supersededBy ABCD1234: succeeds"
 
 test("ATTACK archiveTrdd reason with a newline: no forged log line on its own line", async () => {
   await withCard("dev", async (dd) => {
-    await outcome(() => store.archiveTrdd(dd, ID, { approver: APPROVER, state: "superseded", reason: "one\n- forged log line", iso: ISO }))
+    const before = snapshot(dd)
+    const o = await outcome(() => store.archiveTrdd(dd, ID, { approver: APPROVER, state: "superseded", reason: "one\n- forged log line", iso: ISO }))
+    assertRefused(o, before, dd)
     assert.equal(forgedLineIn(dd), false, "a forged log line landed on its own line")
   })
 })
@@ -140,7 +142,9 @@ test("CONTROL archiveTrdd reason plain: succeeds", async () => {
 
 test("ATTACK advanceColumn todo to dev with a note holding a newline: no forged log line on its own line", async () => {
   await withCard("todo", async (dd) => {
-    await outcome(() => store.advanceColumn(dd, ID, "dev", { iso: ISO, note: "one\n- forged log line" }))
+    const before = snapshot(dd)
+    const o = await outcome(() => store.advanceColumn(dd, ID, "dev", { iso: ISO, note: "one\n- forged log line" }))
+    assertRefused(o, before, dd)
     assert.equal(forgedLineIn(dd), false, "a forged log line landed on its own line")
   })
 })

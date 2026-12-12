@@ -60,24 +60,37 @@ function cardText(id) {
 const headerLines = (text) => { const l = text.split('\n'); return l.slice(1, l.indexOf('---', 1)) }
 const keysOf = (text) => headerLines(text).map((x) => (x.match(/^([A-Za-z][A-Za-z0-9_-]*):/) ?? [])[1]).filter(Boolean)
 const typed = (text) => { try { return matter(text).data } catch (e) { return { THROW: String(e.message).split('\n')[0] } } }
-const refused = (r, before, id) => {
+function tree(dd) {
+  const out = []
+  for (const zone of ['tasks', 'archived', 'proposals']) {
+    const dir = path.join(dd, zone)
+    if (fs.existsSync(dir) === false) continue
+    for (const rel of fs.readdirSync(dir, { recursive: true })) {
+      if (String(rel).endsWith('.md')) out.push([path.join(zone, String(rel)), fs.readFileSync(path.join(dir, String(rel)), 'utf8')])
+    }
+  }
+  return out.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+}
+const refused = (r, before) => {
   assert.notEqual(r.status, 0, `expected a refusal, got exit 0: ${r.stdout}${r.stderr}`)
-  assert.equal(cardText(id), before, 'the card must be byte-identical after a refusal')
+  assert.deepEqual(tree(DD), before, 'the design tree must be unchanged after a refusal: no card byte change and no zone move')
 }
 
 test('ATTACK superseded-by with a line break is refused, no extra header line', () => {
   card(CARD)
   const before = cardText(CARD)
+  const treeBefore = tree(DD)
   const r = cli(['move', CARD, 'superseded', '--superseded-by', 'ABCD1234\napproval-judge: user', '--reason', 'probe'])
-  refused(r, before, CARD)
+  refused(r, treeBefore)
   assert.deepEqual(keysOf(cardText(CARD)), keysOf(before))
 })
 
 test('ATTACK superseded-by with a non-id value is refused', () => {
   card(CARD)
   const before = cardText(CARD)
+  const treeBefore = tree(DD)
   const r = cli(['move', CARD, 'superseded', '--superseded-by', 'not-an-id', '--reason', 'probe'])
-  refused(r, before, CARD)
+  refused(r, treeBefore)
 })
 
 test('CONTROL superseded-by with an 8-character id is accepted and typed-parses as that id', () => {
@@ -90,8 +103,9 @@ test('CONTROL superseded-by with an 8-character id is accepted and typed-parses 
 test('ATTACK --reason with a line break is refused, no second log bullet', () => {
   card(CARD)
   const before = cardText(CARD)
+  const treeBefore = tree(DD)
   const r = cli(['move', CARD, 'dev', '--reason', 'line one\n- forged log line'])
-  refused(r, before, CARD)
+  refused(r, treeBefore)
   assert.ok(!cardText(CARD).includes('- forged log line'))
 })
 
@@ -105,18 +119,20 @@ test('CONTROL --reason on one line is accepted and logged', () => {
 test('ATTACK a 3-line edit that opens a quote and closes it two lines later is refused', () => {
   card(CARD)
   const before = cardText(CARD)
+  const treeBefore = tree(DD)
   const at = before.split('\n').indexOf('title: biark sink probe') + 1
   const r = cli(['edit', CARD, '--at-line', String(at), '--expect', 'title: biark sink probe', '--replace', "title: 'a\nx: 1\nb'", '--no-bump'])
-  refused(r, before, CARD)
+  refused(r, treeBefore)
   assert.equal(typed(cardText(CARD)).title, 'biark sink probe')
 })
 
 test('ATTACK an edit that leaves the header unparseable is refused', () => {
   card(CARD)
   const before = cardText(CARD)
+  const treeBefore = tree(DD)
   const at = before.split('\n').indexOf('title: biark sink probe') + 1
   const r = cli(['edit', CARD, '--at-line', String(at), '--expect', 'title: biark sink probe', '--replace', "title: a'b\nx: 'y", '--no-bump'])
-  refused(r, before, CARD)
+  refused(r, treeBefore)
   assert.ok(!typed(cardText(CARD)).THROW, 'the header must still parse')
 })
 
@@ -140,24 +156,27 @@ test('CONTROL a title with embedded double quotes still edits and parses', () =>
 test("ATTACK archive --superseded-by with a line break is refused", () => {
   card(CARD)
   const before = cardText(CARD)
+  const treeBefore = tree(DD)
   const r = cli(["archive", CARD, "--as", "superseded", "--superseded-by", "ABCD1234\napproval-judge: user", "--reason", "probe", "--no-stage"])
-  refused(r, before, CARD)
+  refused(r, treeBefore)
   assert.deepEqual(keysOf(cardText(CARD)), keysOf(before))
 })
 
 test("ATTACK archive --superseded-by not-an-id is refused", () => {
   card(CARD)
   const before = cardText(CARD)
+  const treeBefore = tree(DD)
   const r = cli(["archive", CARD, "--as", "superseded", "--superseded-by", "not-an-id", "--reason", "probe", "--no-stage"])
-  refused(r, before, CARD)
+  refused(r, treeBefore)
   assert.deepEqual(keysOf(cardText(CARD)), keysOf(before))
 })
 
 test("ATTACK archive --reason with a line break is refused", () => {
   card(CARD)
   const before = cardText(CARD)
+  const treeBefore = tree(DD)
   const r = cli(["archive", CARD, "--as", "cancelled", "--reason", "line one\n- forged log line", "--no-stage"])
-  refused(r, before, CARD)
+  refused(r, treeBefore)
   assert.ok(!cardText(CARD).includes("- forged log line"))
 })
 
