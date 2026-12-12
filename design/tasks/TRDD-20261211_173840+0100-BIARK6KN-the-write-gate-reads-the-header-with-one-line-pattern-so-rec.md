@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: design
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-12T14:39:08+0100
+updated: 2026-12-12T16:35:01+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -35,6 +35,7 @@ Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and 
 - 2026-12-12, advisor check: set <id> approved true is ACCEPTED on a clean scratch card needing user approval (own card opened). Together with the forged approval-judge routes this means the full approval record can be written by generic verbs. approvalRecordEdits (trdd-store.ts 1138-1161) keeps an existing approved: true, so a later real approval would not overwrite it. Fix scope: judge the header with the plugin parser on prev and next (compare protected fields on parsed data), canonical form for introduced header lines, one key validator shared with T35WE35V, and the zone-less branch also running the protected-field check. Replay the rule over design/ first, a test red on HEAD before the fix, designed by an expert and reviewed by a different one (G85.3, G86.3).
 - 2026-12-12, replay done (read by me, classifier script read in full): 657 cards under tasks, proposals and archived, 11685 header lines, 0 not plain `key: value` or continuation, 0 CRLF files, 0 bare CR, 0 unclosed headers. A rule that only accepts plain `key: value` on lines an edit introduces would refuse nothing that exists today. Limit: an indented or `- ` line right after the opening fence counts as canonical in that script.
 2026-12-12 sink repro read by me: superseded-by newline and --reason newline reproduced on branch and 0.2.4; quote-swallow edit reproduced on both; --approver newline refused; append-into-header not reproduced. Detail: reports_dev/cheap-worker sink-repro report. Next: one red test file, attack list separate from non-regression list.
+2026-12-12 review of the red tests (advisor): tracked file only drives the CLI, so add library-level cases (store push, setFrontmatterField, editTrdd), port the nine approval routes and the CRLF column route from the gitignored matrix, add the non-regression list, pin the accepted superseded-by forms (TRDD- prefix, lower case, several ids) and what one line means (CR, CRLF), and give each attack a loose message match. Route A readers fail closed (UNPARSEABLE, card omitted); see M8SR0Y50. The test oracle calls gray-matter without options: pass an options object to bypass its string cache.
 
 ## Design
 
