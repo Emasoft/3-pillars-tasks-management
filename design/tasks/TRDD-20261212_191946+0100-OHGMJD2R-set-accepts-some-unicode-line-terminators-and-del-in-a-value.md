@@ -1,10 +1,10 @@
 ---
 trdd-id: OHGMJD2R
-title: set accepts some Unicode line terminators and DEL in a value, past the gate
+title: reported, not reproduced - set may accept some Unicode line terminators and DEL in a value, past the gate
 column: backburner
 status: tasked
 created: 2026-12-12T19:19:46+0100
-updated: 2026-12-12T19:19:46+0100
+updated: 2026-12-12T19:28:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
