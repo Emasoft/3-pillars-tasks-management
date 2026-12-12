@@ -187,9 +187,52 @@ test("CONTROL archive --superseded-by ABCD1234 accepted", () => {
   assert.deepEqual(typed(cardText(CARD))["superseded-by"], ["ABCD1234"])
 })
 
-test("CONTROL move --superseded-by abcd1234 (lower case) accepted", () => {
+test("CONTROL move --superseded-by abcd1234 (lower case) is accepted and written upper case", () => {
   card(CARD)
   const r = cli(["move", CARD, "superseded", "--superseded-by", "abcd1234", "--reason", "probe"])
   assert.equal(r.status, 0, r.stdout + r.stderr)
-  assert.deepEqual(typed(cardText(CARD))["superseded-by"], ["abcd1234"])
+  assert.deepEqual(typed(cardText(CARD))["superseded-by"], ["ABCD1234"])
+})
+test("CONTROL move --superseded-by 00123456 (all digits) is written quoted and round-trips as a string", () => {
+  card(CARD)
+  const r = cli(["move", CARD, "superseded", "--superseded-by", "00123456", "--reason", "probe"])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.ok(cardText(CARD).split("\n").includes(`superseded-by: ["00123456"]`))
+  assert.deepEqual(typed(cardText(CARD))["superseded-by"], ["00123456"])
+})
+
+test("CONTROL move --superseded-by 1E345678 (digits E digits) is written quoted and round-trips as a string", () => {
+  card(CARD)
+  const r = cli(["move", CARD, "superseded", "--superseded-by", "1E345678", "--reason", "probe"])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.ok(cardText(CARD).split("\n").includes(`superseded-by: ["1E345678"]`))
+  assert.deepEqual(typed(cardText(CARD))["superseded-by"], ["1E345678"])
+})
+
+test("ATTACK move --superseded-by with a TRDD- prefix is refused", () => {
+  card(CARD)
+  const treeBefore = tree(DD)
+  const r = cli(["move", CARD, "superseded", "--superseded-by", "TRDD-ABCD1234", "--reason", "probe"])
+  refused(r, treeBefore)
+})
+
+test("ATTACK move --superseded-by with a comma list is refused", () => {
+  card(CARD)
+  const treeBefore = tree(DD)
+  const r = cli(["move", CARD, "superseded", "--superseded-by", "ABCD1234,EFGH5678", "--reason", "probe"])
+  refused(r, treeBefore)
+})
+
+test("ATTACK move --superseded-by with 7 characters is refused", () => {
+  card(CARD)
+  const treeBefore = tree(DD)
+  const r = cli(["move", CARD, "superseded", "--superseded-by", "ABCD123", "--reason", "probe"])
+  refused(r, treeBefore)
+})
+
+test("CONTROL move --superseded-by with surrounding spaces is trimmed", () => {
+  card(CARD)
+  const r = cli(["move", CARD, "superseded", "--superseded-by", " abcd1234 ", "--reason", "probe"])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.deepEqual(typed(cardText(CARD))["superseded-by"], ["ABCD1234"])
 })
