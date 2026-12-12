@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: design
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-12T21:24:42+0100
+updated: 2026-12-12T21:28:29+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -42,6 +42,7 @@ Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and 
 2026-12-12 verification of DESIGN REVIEW 1, by me: I READ trdd-store.ts and confirm only the ordering behind F1: promoteTrdd calls moveZone (:1178) before the reasonTail argument is evaluated (:1198-1205), archiveTrdd calls moveZone (:2230) before its log line is built, so a throw in reasonTail would leave a moved card. The reviewer's probe of this is SIMULATED (injected throws in an in-memory copy, not a real validator). NOT verified by me: F2 (host routes unread), F4 call-site count, F5 index and lint casing (reviewer READ, never run), the plugin parseFrontmatter (all typed parses are gray-matter, a proxy), and the reviewer's measurements. So every ACCEPT in the note above is the reviewer's reading plus my reading of F1 only. The reviewer was a backend architect, not a security specialist: this review satisfies G86.3 only nominally and a security-minded review is still owed. Character classes stay described by name here; the code point list lives in design_dev.
 2026-12-12 test status after ec7314f: refused() in the CLI sink file compares the design tree (tasks, archived, proposals only, recursive) and the library snapshot is zone-keyed and byte-exact but top-level files only (I read both helpers). Both comparisons are MEANT to catch a card that moved with the same bytes; neither has run past the exit-status assertion, so that is UNPROVEN until a fix makes it pass or a mutation run shows it. ubs on both files: 0 critical, 20 warnings, all fs sync calls in tests. Still owed: promote and refuse cases, a git-tracked scratch corpus, set line-terminator and DEL cases (OHGMJD2R), real-corpus approver form, a gate-reaching case for the lookup-refused GUARDs. The validators are built until these tests go green.
 2026-12-12 tests/biark-lifecycle-sinks.test.mjs committed: 9 tests, 6 attacks red at the exit-status assertion on HEAD (I ran it once myself), 3 green (2 controls, 1 guard). Their later assertions are unproven. Owed still: real-corpus approver form, gate-reaching case for the lookup-refused GUARDs, mutation or refusing-build run to prove the tree comparisons, lower-case control update at fix time.
+2026-12-12 CORRECTION of coverage wording: the committed red tests cover the routes carded so far, not every route. NOT covered: set approved true (TW5HVWBF), the append-into-header route (not reproduced), LF-only and bare-CR variants of the CRLF cases, the real-corpus approver form, a gate-reaching case for the lookup-refused GUARDs, and editTrdd host callers. The uppercase superseded-by write is PROPOSED; the lower-case control in ddf6987 pins HEAD and changes on purpose with the fix. I read the whole lifecycle test file (head, helpers, bodies): the git-tracked test reassigns DD to a scratch repo that afterEach removes; its last assertions have never run on HEAD.
 
 ## Design
 
