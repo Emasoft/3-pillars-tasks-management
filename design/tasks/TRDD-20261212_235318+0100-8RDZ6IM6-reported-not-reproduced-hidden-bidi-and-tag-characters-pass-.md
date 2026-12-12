@@ -4,7 +4,7 @@ title: reported not reproduced - hidden, bidi and tag characters pass the one-li
 column: backburner
 status: tasked
 created: 2026-12-12T23:53:18+0100
-updated: 2026-12-12T23:53:18+0100
+updated: 2026-12-13T00:44:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -27,6 +27,10 @@ Zero-width, bidi override and tag characters pass both readers unchanged; they r
 
 - [ ] I reproduced it on a scratch card under /tmp before a fix is built
 - [ ] a test fails on HEAD and passes after, and the refusal leaves the design tree unchanged
+
+## Notes
+
+2026-12-13 reproduced by me on a scratch corpus: set exits 0 for a free field holding a bidi override plus a zero-width character, and for a title holding a tag character; the title write also renames the file. Hidden and direction-changing characters pass the one-line class. Whether to refuse them is a design choice for phase 2: the card text a human reads can differ from what is stored.
 
 ## Approval log
 
