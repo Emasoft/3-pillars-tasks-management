@@ -1,0 +1,33 @@
+---
+trdd-id: M3EER0NN
+title: reported not reproduced - set accepts edge whitespace that the gate trims but YAML keeps, in record-only fields
+column: backburner
+status: tasked
+created: 2026-12-12T23:53:17+0100
+updated: 2026-12-12T23:53:17+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: security
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-12T23:53:17+0100
+---
+
+# reported not reproduced - set accepts edge whitespace that the gate trims but YAML keeps, in record-only fields
+
+The write gate compares the trimmed line view, JS trim strips more whitespace code points than YAML does, so a whitespace-only value or whitespace at the edge of an existing value lands in record-only fields. Sibling of OHGMJD2R, narrower. Fix idea, in header values refuse a value that differs from its trim, or is empty after trim. Source: the security review of commit edd1c9e, report design_dev/BIARK6KN/20261212_234324+0100-phase1-diff-review.md (exploit detail stays there). NOT reproduced by me yet; the reviewer measured it on the built CLI with gray-matter as a stand-in for the plugin reader.
+
+## Acceptance
+
+- [ ] I reproduced it on a scratch card under /tmp before a fix is built
+- [ ] a test fails on HEAD and passes after, and the refusal leaves the design tree unchanged
+
+## Approval log
+
+- 2026-12-12T23:53:17+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
