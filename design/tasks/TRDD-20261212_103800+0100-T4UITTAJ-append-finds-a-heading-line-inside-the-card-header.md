@@ -1,0 +1,33 @@
+---
+trdd-id: T4UITTAJ
+title: append finds a heading line inside the card header
+column: backburner
+status: tasked
+created: 2026-12-12T10:38:00+0100
+updated: 2026-12-12T10:38:00+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: security
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-12T10:38:00+0100
+---
+
+# append finds a heading line inside the card header
+
+Read in src on 2026-12-12 (findHeadingLine searches every line, trdd-store.ts about 549) and run by the second reviewer: a header comment that looks like a section heading lets append write a line into the header. Not run by me. Related: TRDD-BIARK6KN.
+
+## Acceptance
+
+- [ ] heading search and section insert look at the body only
+- [ ] a test fails on HEAD and passes after
+
+## Approval log
+
+- 2026-12-12T10:38:00+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
