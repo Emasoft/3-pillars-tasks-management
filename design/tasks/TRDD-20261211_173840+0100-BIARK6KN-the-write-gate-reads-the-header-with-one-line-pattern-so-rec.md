@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: design
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-12T16:35:01+0100
+updated: 2026-12-12T17:29:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -36,6 +36,7 @@ Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and 
 - 2026-12-12, replay done (read by me, classifier script read in full): 657 cards under tasks, proposals and archived, 11685 header lines, 0 not plain `key: value` or continuation, 0 CRLF files, 0 bare CR, 0 unclosed headers. A rule that only accepts plain `key: value` on lines an edit introduces would refuse nothing that exists today. Limit: an indented or `- ` line right after the opening fence counts as canonical in that script.
 2026-12-12 sink repro read by me: superseded-by newline and --reason newline reproduced on branch and 0.2.4; quote-swallow edit reproduced on both; --approver newline refused; append-into-header not reproduced. Detail: reports_dev/cheap-worker sink-repro report. Next: one red test file, attack list separate from non-regression list.
 2026-12-12 review of the red tests (advisor): tracked file only drives the CLI, so add library-level cases (store push, setFrontmatterField, editTrdd), port the nine approval routes and the CRLF column route from the gitignored matrix, add the non-regression list, pin the accepted superseded-by forms (TRDD- prefix, lower case, several ids) and what one line means (CR, CRLF), and give each attack a loose message match. Route A readers fail closed (UNPARSEABLE, card omitted); see M8SR0Y50. The test oracle calls gray-matter without options: pass an options object to bypass its string cache.
+2026-12-12 test files committed (5431130 approval routes, 2670fb8 library sinks, 9e565bd CLI sinks). Read in src/scripts/trddgrep.mjs: move calls advanceColumn (note) and archiveTrdd, set calls setTrddField; the edit verb does not call editTrdd (host apps do). So a store-level check covers the move and set verbs, and editTrdd needs its own. Decided rule for the sink validators (proposal, pinned by the controls): superseded-by is one comma-separated list, each id 8 characters with an optional TRDD- prefix, any case; no CR, LF or control character in any of reason, approver, note, superseded-by, field name or value. Open: ATTACK checks after the first (byte-identical, typed parse) never ran; GUARD cases 16-18 do not reach the approval gate; the real-corpus approver form is untested; oracle is gray-matter, a proxy for the plugin reader; two setTrddField cases are already green (existing guard).
 
 ## Design
 
