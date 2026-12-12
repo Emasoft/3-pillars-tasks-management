@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: design
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-12T08:01:55+0100
+updated: 2026-12-12T08:13:20+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -38,6 +38,7 @@ Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and 
 ## Design
 
 - DESIGN (main agent, fallback of G85.3 because no card-domain expert agent exists; review by a different agent owed, G86.3). Cause: the gate reads the header with a line pattern while every reader parses it as YAML, so any spelling the pattern misses is invisible to it. Change: (1) JUDGE WITH THE READER: in the pre-write check join prev and next lines, run the plugin parseFrontmatter on both, and compare every protected field (record-only list plus approved, plus write-once) on the parsed data; any difference is refused. If prev parsed and next does not, refuse (covers indent and unclosed-with-no-bump). If prev did not parse (repair path), next may fail too, but the old line-pattern check still runs on introduced lines. (2) CANONICAL FORM on introduced header lines only: a changed or added line inside the header must match ^[A-Za-z][A-Za-z0-9_-]*: ?[^\r\n]*$ or be a continuation line; no lone CR. (3) setFrontmatterField and set: field must match the key pattern, value one line, no CR or LF; one shared validator, also used for T35WE35V. (4) the zone-less branch of the edit guard runs the same protected-field check. (5) approved joins the record-only list only if no other writer needs a generic write of it: the implementation plan must list every writer first. Must not break: write-verbs-parse-error repair, benign CRLF edits, values with colons or quotes, flow lists, move/promote/archive writers. Tests: one test file, oracle is the plugin parseFrontmatter, the 20 matrix cases plus complex keys, tags, anchors, escapes, flow mappings and Unicode line separators, each seen RED on HEAD before the fix.
+- DESIGN AMENDMENT 2026-12-12 after harness review: (a) a continuation line (leading space, tab or "- ") is accepted only when the nearest line above it inside the header is a key line or another continuation, so an orphan one directly after the opening fence is refused; the replay must be run again with that rule before the fix lands. (b) Explicit test cases before implementation: duplicate keys (js-yaml 3 throws, gray-matter may differ), a protected field arriving through a spelling the parser normalises, BOM, trailing spaces after a fence, a `---` inside a block scalar; any case where the gate and gray-matter disagree on where the header ends is refused. (c) The reviewer agent is a generic backend architect, not an expert of this card domain, so G86.3 is met only nominally; a second review by a security-minded agent is owed before the fix leaves design. (d) Exposure: this card and its notes hold the bypass spellings; the owner chooses between a private advisory and fix-then-push, and the branch stays unpushed meanwhile. Held on purpose and uncommitted: the K07 spec proposal and the C311PDCE card.
 
 ## Approval log
 
