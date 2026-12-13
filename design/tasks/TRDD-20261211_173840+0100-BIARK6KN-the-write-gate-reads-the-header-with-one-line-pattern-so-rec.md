@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: plan
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-13T03:17:44+0100
+updated: 2026-12-13T03:41:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -55,6 +55,7 @@ Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and 
 Tests red first: the 13 existing red edit-verb cases, set with a value that breaks the header, set approved, append with a heading spelled inside the header, edit of an edge-whitespace record value, the hidden-character classes, non-string reason.
 2026-12-13 note on the move to plan: it went from design to plan in one hop, skipping the review columns. The two earlier design reviews are recorded on this card as nominal or partial; a security review of the phase 2 brief is running before any code.
 2026-12-13 writers of approved searched in hooks and src/scripts too: none (one hook test name mentions the word). Adding approved to the protected list stands.
+2026-12-13 the append-into-header route is reproduced on 0.2.4 (TRDD-T4UITTAJ). Version 2 rule added for move, promote, refuse and archive: header closing fence and parse kept, checked on the final bytes before any write or file move, no field compare. The host edit call (editTrdd) compares protected fields but not column.
 
 ## Design
 
