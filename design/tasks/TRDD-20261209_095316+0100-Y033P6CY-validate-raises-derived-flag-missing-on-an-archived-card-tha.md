@@ -4,7 +4,7 @@ title: validate raises DERIVED-FLAG-MISSING on an archived card that no verb may
 column: dev
 status: tasked
 created: 2026-12-09T09:53:16+0100
-updated: 2026-12-13T03:41:33+0100
+updated: 2026-12-13T05:19:44+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -32,6 +32,7 @@ Tracks GitHub issue 48 (Emasoft/3-pillars-tasks-management), opened 2026-12-06 b
 - 2026-12-10 main agent, for the owner's b or c choice: doing neither is also possible. An already stuck pair can be cleared by a second claim from an open card (WARN GRAPH-TWO-PARENTS, validate exit 0), at the price of a possibly false lineage record. Option c weakens a lint check.
 2026-12-13 decision by the main agent under the owner full-autonomy order (quoted on TRDD-KBT7IQCT): option c for archived cards only. DERIVED-FLAG-MISSING on an archived card is a warn, as the graph findings on archived cards already are (D8 forbids the repair). Open cards keep the error, and the write-side gates stay.
 2026-12-13 decision REVERSED, supersedes the warn note above: the severity stays error, because the standing order is never to relax a quality gate and the pair can be cleared by a claim from an open card. The fix is a message on archived cards that names that undo and its price, a second recorded claim.
+2026-12-13 the archived-card message treats a finished unarchived claimer as uneditable. A finished unarchived CHILD is still repaired by fix, which writes the derived flag on it; left as is, because the flag restores a pointer the parent already asserts. Fixed in commit 9b7bdae and a follow-up.
 
 ## Acceptance
 
