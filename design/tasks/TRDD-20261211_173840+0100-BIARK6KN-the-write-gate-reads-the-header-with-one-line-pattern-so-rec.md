@@ -1,10 +1,10 @@
 ---
 trdd-id: BIARK6KN
 title: the write gate reads the header with one line pattern so record fields may be forged through edit
-column: design
+column: plan
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-12T23:53:32+0100
+updated: 2026-12-13T01:37:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -45,6 +45,14 @@ Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and 
 2026-12-12 CORRECTION of coverage wording: the committed red tests cover the routes carded so far, not every route. NOT covered: set approved true (TW5HVWBF), the append-into-header route (not reproduced), LF-only and bare-CR variants of the CRLF cases, the real-corpus approver form, a gate-reaching case for the lookup-refused GUARDs, and editTrdd host callers. The uppercase superseded-by write is PROPOSED; the lower-case control in ddf6987 pins HEAD and changes on purpose with the fix. I read the whole lifecycle test file (head, helpers, bodies): the git-tracked test reassigns DD to a scratch repo that afterEach removes; its last assertions have never run on HEAD.
 2026-12-12 after edd1c9e (phase 1 source): I ran 13 EXISTING test files one at a time and all passed: move-gate, move-reason-period, lint-card-id, positional-args, write-verbs-parse-error, ytmzimxm-a, blocked-by-set, trdd-append-create-blank-line, edit-expect-flags, pillar-edit-path, move-derived-flag-gate, column-transitions, edit-column-refusal. The ids in the commit subject (M8SR0Y50, YTC7WLF9, OHGMJD2R) name the work; none is closed: each still waits for the security review and their acceptance boxes. POSSIBLE BREAKING CHANGE for hosts: the verbs now refuse --superseded-by values with a TRDD- prefix, a comma list or brackets and write the id upper case; readers accept more. Only this repo's design/ was replayed (3 values); the ai-maestro and janitor corpora and the host routes were NOT. supersededByFlowList (quoting numeric-looking ids) is untested and rests on reading js-yaml 3 behaviour. The throw paths left (checkTrddBox iso, a hand-corrupted stored column) and the callers of the backstops are the worker's reading, not verified by me. bin/lib/trddgrep.mjs is generated and was checked only by check-bundles (ubs ignores bin/lib).
 2026-12-12 SECURITY REVIEW of edd1c9e (code reviewer on Sonnet, report in design_dev/BIARK6KN, exploit detail stays there). Verdict of the reviewer: keep the commit; do not close OHGMJD2R, M8SR0Y50 or YTC7WLF9 yet. Its line-break and control-character coverage and the check-before-move order hold for string inputs by its reading and probes. NEW findings, each its own card, none reproduced by me: M3EER0NN (edge whitespace that the gate trims and YAML keeps, into 8 record-only fields), ABLVTBWT (one-line YAML-structural values make the card unparseable through set), 8RDZ6IM6 (hidden, bidi and tag characters pass), C5Z9R584 (a non-string reason throws after the move), ZOVOGR49 (card-derived text reaches log and header unchecked). Its top 3 open gaps: the edit-verb routes plus set approved true (TW5HVWBF), ABLVTBWT, M3EER0NN. LIMITS: the reviewer did not read or run the four biark test files, did not read the host routes or the plugin parser (gray-matter stand-in), ran five scratch node scripts and broke the tool contract (disclosed in its report). So this review satisfies G86.3 only partly; I have not weighed every claim myself.
+2026-12-13 IMPLEMENTATION PLAN phase 2 (main agent; no card-domain expert exists, G85.3 fallback; research G88.1 = the probe, replay and writer-list rounds above plus my reading of edit-guard.ts, trdd-candidate.ts, setTrddField, appendTrddSection).
+1. One shared predicate beside the record-only list: parse prev and next with the plugin reader; if prev parses and next does not, refuse; compare record-only fields, approved and set write-once fields on the parsed typed values with deep equality; when prev does not parse (repair), compare next against the line view of prev. The existing line-view comparison stays, so the gate only gets stricter.
+2. Ratchet on the edit verb: a header line the edit introduces is blank, a comment, or a key line that parses alone, after one trailing CR is stripped; control characters refused. A list is written in flow style, and the refusal says so.
+3. The predicate runs in the edit guard (also with no zone folder), setTrddField, editTrdd. approved joins the record-only list.
+4. Section search in append and appendToSection starts after the header (TRDD-T4UITTAJ).
+5. The shared one-line class also refuses bidi override and isolate, zero-width space, word joiner, BOM and tag characters; zero-width joiner and non-joiner stay (emoji and some scripts need them) (TRDD-8RDZ6IM6).
+6. A non-string log value is refused before any move (TRDD-C5Z9R584).
+Tests red first: the 13 existing red edit-verb cases, set with a value that breaks the header, set approved, append with a heading spelled inside the header, edit of an edge-whitespace record value, the hidden-character classes, non-string reason.
 
 ## Design
 
@@ -63,3 +71,4 @@ Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and 
 
 - 2026-12-11T17:38:40+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-11T17:54:34+0100 — column → design. Running each route on scratch cards.
+- 2026-12-13T01:36:07+0100 — column → plan. design reviewed twice by other agents; implementation plan appended.
