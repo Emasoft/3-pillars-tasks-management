@@ -1,10 +1,10 @@
 ---
 trdd-id: 8RDZ6IM6
-title: reported not reproduced - hidden, bidi and tag characters pass the one-line check
+title: hidden, bidi and tag characters pass the one-line value check
 column: backburner
 status: tasked
 created: 2026-12-12T23:53:18+0100
-updated: 2026-12-13T00:44:03+0100
+updated: 2026-12-13T02:26:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -19,7 +19,7 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-12T23:53:18+0100
 ---
 
-# reported not reproduced - hidden, bidi and tag characters pass the one-line check
+# hidden, bidi and tag characters pass the one-line value check
 
 Zero-width, bidi override and tag characters pass both readers unchanged; they reorder or hide text for a human or an agent reading a card. The doc comment above the class says it blocks a hidden control, which it does not for these. Decision needed, refuse the format characters in header and log text, or document the limit. Source: the security review of commit edd1c9e, report design_dev/BIARK6KN/20261212_234324+0100-phase1-diff-review.md (exploit detail stays there). NOT reproduced by me yet; the reviewer measured it on the built CLI with gray-matter as a stand-in for the plugin reader.
 

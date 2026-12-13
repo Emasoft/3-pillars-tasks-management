@@ -1,10 +1,10 @@
 ---
 trdd-id: ABLVTBWT
-title: reported not reproduced - set accepts one-line YAML-structural values that make the card unparseable
+title: set accepts a one-line value that makes the card header unparseable
 column: backburner
 status: tasked
 created: 2026-12-12T23:53:18+0100
-updated: 2026-12-13T00:15:11+0100
+updated: 2026-12-13T02:26:23+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -19,7 +19,7 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-12T23:53:18+0100
 ---
 
-# reported not reproduced - set accepts one-line YAML-structural values that make the card unparseable
+# set accepts a one-line value that makes the card header unparseable
 
 A one-line value with YAML-structural characters passes the one-line check and makes the header unparseable, so the card disappears from the board (the M8SR0Y50 symptom, through set). Fix idea, parse the candidate header with the reader options before the write and refuse on a throw (part of the header ratchet design). Source: the security review of commit edd1c9e, report design_dev/BIARK6KN/20261212_234324+0100-phase1-diff-review.md (exploit detail stays there). NOT reproduced by me yet; the reviewer measured it on the built CLI with gray-matter as a stand-in for the plugin reader.
 
