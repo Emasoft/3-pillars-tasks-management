@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: plan
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-13T03:48:11+0100
+updated: 2026-12-13T05:09:29+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -57,6 +57,7 @@ Tests red first: the 13 existing red edit-verb cases, set with a value that brea
 2026-12-13 writers of approved searched in hooks and src/scripts too: none (one hook test name mentions the word). Adding approved to the protected list stands.
 2026-12-13 the append-into-header route is reproduced on 0.2.4 (TRDD-T4UITTAJ). Version 2 rule added for move, promote, refuse and archive: header closing fence and parse kept, checked on the final bytes before any write or file move, no field compare. The host edit call (editTrdd) compares protected fields but not column.
 2026-12-13 the released 0.2.4 returns a forged approval-judge, approved and column through edit plus append (TRDD-T4UITTAJ). Evidence is private in reports_dev/main/biark-024-evidence.
+2026-12-13 design version 2 REJECTED by review, on the reviewer's hand-written model of v2 over the real CLI, not on shipped code. Version 3 needs a typed compare in every writer and a narrower protected-line rule on the repair path; even with both, two damaged-card cases stay open. Not probed: promote, refuse, archive, a legacy approval-tier card. Detail in the gitignored report under reports_dev/code-reviewer. No security code until v3 is reviewed.
 
 ## Design
 
