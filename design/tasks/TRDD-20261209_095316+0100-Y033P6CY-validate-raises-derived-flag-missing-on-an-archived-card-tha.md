@@ -1,10 +1,10 @@
 ---
 trdd-id: Y033P6CY
 title: validate raises DERIVED-FLAG-MISSING on an archived card that no verb may repair
-column: human_review
+column: dev
 status: tasked
 created: 2026-12-09T09:53:16+0100
-updated: 2026-12-10T17:21:32+0100
+updated: 2026-12-13T03:24:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,6 +30,7 @@ Tracks GitHub issue 48 (Emasoft/3-pillars-tasks-management), opened 2026-12-06 b
 - 2026-12-10 main agent: the class cannot be closed on the write side; see TRDD-7V7UDHSD for the third path and the recommendation (c as a WARN downgrade). Checked now: the doctor's asList is refList (src/lib/trdd-doctor.ts:397), so the gate of 2b9cf95 reads refs as the doctor does.
 - 2026-12-10 main agent, CORRECTION: the note above saying the class cannot be closed on the write side is withdrawn. See the correction on TRDD-7V7UDHSD. Still open on the gate of 2b9cf95: the in-place advanceColumn refusal has no test, and the red run of the new test file against the old bundle is the worker's report only.
 - 2026-12-10 main agent, for the owner's b or c choice: doing neither is also possible. An already stuck pair can be cleared by a second claim from an open card (WARN GRAPH-TWO-PARENTS, validate exit 0), at the price of a possibly false lineage record. Option c weakens a lint check.
+2026-12-13 decision by the main agent under the owner full-autonomy order (quoted on TRDD-KBT7IQCT): option c for archived cards only. DERIVED-FLAG-MISSING on an archived card is a warn, as the graph findings on archived cards already are (D8 forbids the repair). Open cards keep the error, and the write-side gates stay.
 
 ## Acceptance
 
@@ -40,3 +41,4 @@ Tracks GitHub issue 48 (Emasoft/3-pillars-tasks-management), opened 2026-12-06 b
 
 - 2026-12-09T09:53:16+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-09T22:21:42+0100 — column → human_review. gate (a) committed in 2b9cf95; the choice (b) or (c) for already archived cards needs the owner.
+- 2026-12-13T03:24:02+0100 — column → dev. decision taken under the owner full-autonomy order, a worker is implementing it.
