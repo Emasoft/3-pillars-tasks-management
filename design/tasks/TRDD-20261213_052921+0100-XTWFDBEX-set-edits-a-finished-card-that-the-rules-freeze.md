@@ -1,0 +1,28 @@
+---
+trdd-id: XTWFDBEX
+title: set edits a finished card that the rules freeze
+column: backburner
+status: tasked
+created: 2026-12-13T05:29:21+0100
+updated: 2026-12-13T05:29:21+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-13T05:29:21+0100
+---
+
+# set edits a finished card that the rules freeze
+
+Observed 2026-12-13: set <id> eht [] exits 0 and writes on a card with column complete that still sits in design/tasks. IND rule 12 allows only updated and superseded-by there. editTrdd validates that; the set verb does not appear to call isDefinitiveCard (by a reference search, not yet traced). Also check append, check-box, and fix writing the derived flag on a finished child. Decide which writers must refuse, with tests.
+
+## Approval log
+
+- 2026-12-13T05:29:21+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
