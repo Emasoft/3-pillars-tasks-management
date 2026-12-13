@@ -1,10 +1,10 @@
 ---
 trdd-id: Y033P6CY
 title: validate raises DERIVED-FLAG-MISSING on an archived card that no verb may repair
-column: dev
+column: testing
 status: tasked
 created: 2026-12-09T09:53:16+0100
-updated: 2026-12-13T05:19:44+0100
+updated: 2026-12-13T05:32:04+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-09T09:53:16+0100
+implementation-commits: [9b7bdae, 4366e7c]
 ---
 
 # validate raises DERIVED-FLAG-MISSING on an archived card that no verb may repair
@@ -44,3 +45,4 @@ Tracks GitHub issue 48 (Emasoft/3-pillars-tasks-management), opened 2026-12-06 b
 - 2026-12-09T09:53:16+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-09T22:21:42+0100 — column → human_review. gate (a) committed in 2b9cf95; the choice (b) or (c) for already archived cards needs the owner.
 - 2026-12-13T03:24:02+0100 — column → dev. decision taken under the owner full-autonomy order, a worker is implementing it.
+- 2026-12-13T05:32:04+0100 — column → testing. implemented and single test files pass; full suite runs before the push.
