@@ -1,5 +1,5 @@
 // `--limit N` caps the search rows (issue 60): --limit 1 prints one row, --limit 0 prints every row, and the default stays 25.
-// `--version` answers with `--design-dir DIR` ahead of it (issue 61), with the same line as the bare `--version`.
+// `--version` answers with `--design-dir` on either side and in both spellings (issue 61), with the same line as the bare `--version`.
 // Runs the BUILT bundle (bin/lib/trddgrep.mjs) under a fake HOME and a temp corpus. Nothing here skips.
 import { test, beforeEach, afterEach } from "node:test"
 import assert from "node:assert/strict"

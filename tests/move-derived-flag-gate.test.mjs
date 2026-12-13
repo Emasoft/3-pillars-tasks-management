@@ -87,9 +87,18 @@ for (const kind of ["eht", "npt"]) {
     const v = cli(["validate"])
     assert.equal(v.status, 0, `${v.stdout}${v.stderr}`)
     assert.doesNotMatch(v.stdout, /DERIVED-FLAG-MISSING/)
+    assert.doesNotMatch(v.stdout, /^WARN\t/m)
   })
 }
 
+test("a claimer finished but not archived is frozen, so the message names the second-claim route instead of editing it", () => {
+  const { P } = archivedClaimed()
+  const file = locate(P).file
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/^column: .*$/m, "column: complete"))
+  const r = cli(["validate"])
+  assert.ok(r.stdout.includes(`TRDD-${P} is archived or finished too`), r.stdout)
+  assert.ok(!r.stdout.includes(`from the eht list of TRDD-${P}`), r.stdout)
+})
 test("when the only claimer is archived too, the message names the second-claim route, which keeps the other claim and turns the error into a warning", () => {
   const { P, C } = archivedClaimed()
   const P2 = mint("derived gate second parent")
@@ -101,7 +110,7 @@ test("when the only claimer is archived too, the message names the second-claim 
   assert.equal(s2.status, 0, `drop P2: ${s2.stdout}${s2.stderr}`)
   const r = cli(["validate"])
   assert.equal(r.status, 1, `${r.stdout}${r.stderr}`)
-  assert.ok(r.stdout.includes(`TRDD-${P} is archived too`), r.stdout)
+  assert.ok(r.stdout.includes(`TRDD-${P} is archived or finished too`), r.stdout)
   assert.ok(r.stdout.includes("keeping the entries already there"), r.stdout)
   const O = mint("derived gate open claimer")
   const OTHER = mint("derived gate other child")
@@ -289,4 +298,18 @@ test("advance route: a child with no derived flag is refused at complete, fix re
   const m = cli(["move", C, "complete", "--reason", "x"])
   assert.equal(m.status, 0, `${m.stdout}${m.stderr}`)
   assert.equal(locate(C).zone, "tasks")
+})
+
+test("a finished but unarchived child without derived is still repaired by fix, so its repair message holds", () => {
+  const P = mint("derived gate parent")
+  const C = "GGGG0002"
+  completableChild(C, P)
+  const file = locate(C).file
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/^column: .*$/m, "column: complete"))
+  const s = cli(["set", P, "eht", `[${C}]`])
+  assert.equal(s.status, 0, `set eht: ${s.stdout}${s.stderr}`)
+  assert.match(cli(["validate"]).stdout, /DERIVED-FLAG-MISSING/)
+  const f = cli(["fix", C])
+  assert.equal(f.status, 0, `${f.stdout}${f.stderr}`)
+  assert.match(fs.readFileSync(locate(C).file, "utf8"), /^derived: true$/m)
 })

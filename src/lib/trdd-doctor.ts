@@ -645,6 +645,11 @@ export function lintCorpus(designDir: string): DoctorReport {
 
   // Build the derivation index once: who claims whom as an NPT/EHT child.
   const claimedBy = new Map<string, { parent: string; kind: 'npt' | 'eht' }[]>()
+  // A finished card not yet archived is frozen like an archived one, so no undo may ask for an edit to it.
+  const isFrozenClaimer = (id: string): boolean => {
+    const claimer = byId.get(id)?.[0]
+    return claimer !== undefined && isDefinitiveCard(claimer.column, claimer.zone)
+  }
   for (const c of cards) {
     for (const kind of ['npt', 'eht'] as const) {
       for (const child of asList(c.fm[kind])) {
@@ -1634,13 +1639,13 @@ export function lintCorpus(designDir: string): DoctorReport {
           // TRDD-T2D3IT36: the message names the parent, so the finding must be reachable from `lint <parent>`.
           related: [claims[0].parent],
           // An archived card cannot be repaired (D8), so its message names the undo. A claimer that is still open can simply drop
-          // the claim; an archived claimer cannot be edited either, which leaves a second claim (turns the error into a warning).
+          // the claim; an archived or finished claimer cannot be edited, which leaves a second claim (turns the error into a warning).
           message: c.zone !== 'archived'
             ? `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\` — repair the missing half, never delete the half that is there`
             : `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\`; this card is archived and cannot be edited. ` +
-              (byId.get(claims[0].parent)?.[0]?.zone !== 'archived'
+              (!isFrozenClaimer(claims[0].parent)
                 ? `To clear it, drop TRDD-${c.id} from the ${claims[0].kind} list of TRDD-${claims[0].parent}, keeping the other entries (\`set ${claims[0].parent} ${claims[0].kind} "[<other ids>]"\` replaces the whole list)`
-                : `TRDD-${claims[0].parent} is archived too. To clear it, add TRDD-${c.id} to the eht list of an open card, keeping the entries already there (\`set <open-id> eht "[<existing ids>, ${c.id}]"\` replaces the whole list): that records a second claim, so validate will then report GRAPH-TWO-PARENTS on this card; do it only if that is acceptable`),
+                : `TRDD-${claims[0].parent} is archived or finished too, and such a card is not to be edited. To clear it, add TRDD-${c.id} to the eht list of an open card, keeping the entries already there (\`set <open-id> eht "[<existing ids>, ${c.id}]"\` replaces the whole list): that records a second claim, so validate will then report GRAPH-TWO-PARENTS on this card; do it only if that is acceptable`),
           autofixable: true,
         })
       }

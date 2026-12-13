@@ -6362,7 +6362,7 @@ async function upgradePrrd(prrdPath, opts, stamp) {
         const maxNumber = highestDeclaredNumber(lines, declarationRe, idFromMatch);
         const recordLine = `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`;
         const keyAt = (key) => lines.findIndex((l, i) => i > 0 && i < close && l.replace(/\r$/, "").startsWith(key));
-        const versionAt2 = keyAt(PRRD_VERSION_KEY);
+        const versionAt = keyAt(PRRD_VERSION_KEY);
         const updatedAt = keyAt(PRRD_UPDATED_KEY);
         const versionSeed = `${PRRD_VERSION_KEY} 0.1`;
         const updatedSeed = `${PRRD_UPDATED_KEY} 0`;
@@ -6373,11 +6373,11 @@ async function upgradePrrd(prrdPath, opts, stamp) {
         if (close < 0) {
           index = 0;
           block = ["---", versionSeed, updatedSeed, recordLine, "---"];
-        } else if (versionAt2 < 0) {
+        } else if (versionAt < 0) {
           index = 1;
           block = [versionSeed, ...updatedAt < 0 ? [updatedSeed] : [], ...recordIfMissing];
         } else if (updatedAt < 0) {
-          index = versionAt2 + 1;
+          index = versionAt + 1;
           block = [updatedSeed, ...recordIfMissing];
         } else if (record2 === null) {
           index = close;
@@ -6602,6 +6602,10 @@ function lintCorpus(designDir2) {
     return crossRoot.get(k) ?? null;
   };
   const claimedBy = /* @__PURE__ */ new Map();
+  const isFrozenClaimer = (id) => {
+    const claimer = byId2.get(id)?.[0];
+    return claimer !== void 0 && isDefinitiveCard(claimer.column, claimer.zone);
+  };
   for (const c of cards2) {
     for (const kind of ["npt", "eht"]) {
       for (const child of asList(c.fm[kind])) {
@@ -7203,8 +7207,8 @@ function lintCorpus(designDir2) {
           // TRDD-T2D3IT36: the message names the parent, so the finding must be reachable from `lint <parent>`.
           related: [claims[0].parent],
           // An archived card cannot be repaired (D8), so its message names the undo. A claimer that is still open can simply drop
-          // the claim; an archived claimer cannot be edited either, which leaves a second claim (turns the error into a warning).
-          message: c.zone !== "archived" ? `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\` \u2014 repair the missing half, never delete the half that is there` : `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\`; this card is archived and cannot be edited. ` + (byId2.get(claims[0].parent)?.[0]?.zone !== "archived" ? `To clear it, drop TRDD-${c.id} from the ${claims[0].kind} list of TRDD-${claims[0].parent}, keeping the other entries (\`set ${claims[0].parent} ${claims[0].kind} "[<other ids>]"\` replaces the whole list)` : `TRDD-${claims[0].parent} is archived too. To clear it, add TRDD-${c.id} to the eht list of an open card, keeping the entries already there (\`set <open-id> eht "[<existing ids>, ${c.id}]"\` replaces the whole list): that records a second claim, so validate will then report GRAPH-TWO-PARENTS on this card; do it only if that is acceptable`),
+          // the claim; an archived or finished claimer cannot be edited, which leaves a second claim (turns the error into a warning).
+          message: c.zone !== "archived" ? `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\` \u2014 repair the missing half, never delete the half that is there` : `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\`; this card is archived and cannot be edited. ` + (!isFrozenClaimer(claims[0].parent) ? `To clear it, drop TRDD-${c.id} from the ${claims[0].kind} list of TRDD-${claims[0].parent}, keeping the other entries (\`set ${claims[0].parent} ${claims[0].kind} "[<other ids>]"\` replaces the whole list)` : `TRDD-${claims[0].parent} is archived or finished too, and such a card is not to be edited. To clear it, add TRDD-${c.id} to the eht list of an open card, keeping the entries already there (\`set <open-id> eht "[<existing ids>, ${c.id}]"\` replaces the whole list): that records a second claim, so validate will then report GRAPH-TWO-PARENTS on this card; do it only if that is acceptable`),
           autofixable: true
         });
       }
@@ -11101,12 +11105,12 @@ function prrdFileStampEdits(kind, filePath, lines, edits, iso, inserted = []) {
     );
   };
   const stamps = [];
-  const versionAt2 = indexOfKey(PRRD_VERSION_KEY);
-  if (!callerOwns(PRRD_VERSION_KEY, versionAt2)) {
-    if (versionAt2 < 0) throw refusal(`the PRRD has no ${PRRD_VERSION_KEY} line in its frontmatter`);
-    const line = noCr(lines[versionAt2]);
+  const versionAt = indexOfKey(PRRD_VERSION_KEY);
+  if (!callerOwns(PRRD_VERSION_KEY, versionAt)) {
+    if (versionAt < 0) throw refusal(`the PRRD has no ${PRRD_VERSION_KEY} line in its frontmatter`);
+    const line = noCr(lines[versionAt]);
     const m = /^prrd-version:( *)(["']?)(\d+)\.(\d+)\2( *)$/.exec(line);
-    if (!m) throw refusal(`line ${versionAt2 + 1} of the PRRD reads ${JSON.stringify(line)}: ${PRRD_VERSION_KEY} must be <digits>.<digits>, quotes allowed`);
+    if (!m) throw refusal(`line ${versionAt + 1} of the PRRD reads ${JSON.stringify(line)}: ${PRRD_VERSION_KEY} must be <digits>.<digits>, quotes allowed`);
     const [, space, quote, major, minor, trail] = m;
     const after = lines.flatMap((l, i) => {
       const e = edits.find((x) => x.line === i + 1);
@@ -11119,7 +11123,7 @@ function prrdFileStampEdits(kind, filePath, lines, edits, iso, inserted = []) {
       return d !== null && idFromMatch(d).startsWith("G");
     });
     const next = BigInt(major) === 0n && golden ? "1.0" : `${major}.${BigInt(minor) + 1n}`;
-    stamps.push({ line: versionAt2 + 1, expect: line, replace: `${PRRD_VERSION_KEY}${space}${quote}${next}${quote}${trail}` });
+    stamps.push({ line: versionAt + 1, expect: line, replace: `${PRRD_VERSION_KEY}${space}${quote}${next}${quote}${trail}` });
   }
   const updatedAt = indexOfKey(PRRD_UPDATED_KEY);
   if (!callerOwns(PRRD_UPDATED_KEY, updatedAt)) {
@@ -12734,9 +12738,9 @@ process2.on("uncaughtException", (err) => {
   process2.exit(2);
 });
 var rawArgv = process2.argv.slice(2);
-var versionAt = rawArgv.indexOf("--version");
-var beside = rawArgv.filter((_, i) => i !== versionAt);
-var versionOnly = versionAt >= 0 && (beside.length === 0 || beside.length === 1 && /^--design-dir=./.test(beside[0]) || beside.length === 2 && versionAt !== 1 && beside[0] === "--design-dir" && beside[1].length > 0 && !beside[1].startsWith("--"));
+var versionArgAt = rawArgv.indexOf("--version");
+var beside = rawArgv.filter((_, i) => i !== versionArgAt);
+var versionOnly = versionArgAt >= 0 && (beside.length === 0 || beside.length === 1 && /^--design-dir=./.test(beside[0]) || beside.length === 2 && versionArgAt !== 1 && beside[0] === "--design-dir" && beside[1].length > 0 && !beside[1].startsWith("--"));
 if (versionOnly) {
   const { versionLine: versionLine2 } = await Promise.resolve().then(() => (init_plugin_version(), plugin_version_exports));
   console.log(versionLine2());

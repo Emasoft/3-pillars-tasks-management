@@ -100,11 +100,11 @@ const rawArgv = process.argv.slice(2)
 // janitor checks on an explicit path, so it prints exactly `3-pillars-tasks-management <version>` and exits 0 even with no
 // design/ anywhere. Run here, before takeFlag/findDesignRoot/KNOWN_FLAGS, any of which would refuse it or write to stderr.
 // issue 61: `--design-dir DIR` (or `--design-dir=DIR`) on either side answers the same line; the corpus is never read here. Any other argument, or a --design-dir with no value, is an unknown option.
-const versionAt = rawArgv.indexOf('--version')
-const beside = rawArgv.filter((_, i) => i !== versionAt)
-const versionOnly = versionAt >= 0 && (beside.length === 0
+const versionArgAt = rawArgv.indexOf('--version')
+const beside = rawArgv.filter((_, i) => i !== versionArgAt)
+const versionOnly = versionArgAt >= 0 && (beside.length === 0
   || (beside.length === 1 && /^--design-dir=./.test(beside[0]))
-  || (beside.length === 2 && versionAt !== 1 && beside[0] === '--design-dir' && beside[1].length > 0 && !beside[1].startsWith('--')))
+  || (beside.length === 2 && versionArgAt !== 1 && beside[0] === '--design-dir' && beside[1].length > 0 && !beside[1].startsWith('--')))
 if (versionOnly) {
   const { versionLine } = await import('../lib/pillar/plugin-version.ts')
   console.log(versionLine())
