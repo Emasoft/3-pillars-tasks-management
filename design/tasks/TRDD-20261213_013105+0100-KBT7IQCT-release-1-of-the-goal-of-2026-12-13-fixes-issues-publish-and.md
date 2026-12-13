@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-13T02:35:17+0100
+updated: 2026-12-13T02:47:32+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -39,6 +39,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 2026-12-13 audit of all 495 unpublished commits, supersedes the publish-route note above on rewrite: a hook added on 2026-11-30 held the full home path with the local user name and was fixed later, so history still carries it; the name is in no public commit or tag. Volume paths in the range are already public on main. gitleaks and trufflehog (all results, 4179 chunks) found nothing.
 2026-12-13 decision: one rewrite of origin/main..branch only, replacing the user name and removing four Co-Authored-By trailers, in a scratch clone, with a backup branch and a tracked old-to-new commit map. No PRRD or repo rule forbids it; the owner wrote in the go-on-yourself order: if the git history needs to be rewritten, rewrite it.
 2026-12-13 the publish pushes to main with the admin bypass of the five required checks, as v0.2.4 did (this repo has no pull request). CI signal before the tag: a draft pull request, Commitlint expected red on old subjects, never merged through.
+2026-12-13 checks before the rewrite: the real host names appear in no unpushed commit diff or message; the user name is on no remote ref or tag; the branch rulesets were created 2026-11-29 before v0.2.4 was published, so that direct push used the admin bypass. The rewrite changes every commit id from 2026-11-30 on, including 9c3bdb9, 84e48bc, dcc2919 and 6451874 cited in comments on issues 50, 56 and 58; the closing comments give the new ids from the map. The pull-request part of the publish-route note is superseded too: a draft pull request is opened for CI.
 
 ## Approval log
 
