@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: backburner
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-13T01:31:05+0100
+updated: 2026-12-13T01:49:04+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -32,6 +32,10 @@ Release 1 ships the fixes and the issue closures. The Rust tool kanbangrep (nati
 Order: 1 TRDD-BIARK6KN phase 2 with TRDD-ABLVTBWT and TRDD-TW5HVWBF; 2 open issue code (59, 50, 48, others already fixed unreleased); 3 audit of the unpublished range for private data; 4 push the branch and open a PR for CI; 5 publish from main with scripts/publish.py; 6 install with the claude plugin CLI and verify; 7 answer and close issues one by one.
 
 Attribution trailers stay omitted (TRDD-98ZBVC5D).
+
+## Notes
+
+2026-12-13 publish route, decided on facts: origin/main is an ancestor of the branch (fast-forward); the marketplace installs from main; scripts/publish.py pushes HEAD to main and needs a clean tree; Commitlint runs on pull requests only and 35 of 495 unpushed subjects exceed 100 characters. So: fast-forward main, run publish.py there with --minor, no pull request, no history rewrite. Commit ids cited on cards stay valid.
 
 ## Approval log
 
