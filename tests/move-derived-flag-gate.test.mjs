@@ -74,6 +74,60 @@ function archivedClaimed(kind = "eht") {
   return { P, C }
 }
 
+for (const kind of ["eht", "npt"]) {
+  test(`an archived child without derived, claimed by an open card under ${kind}:, is an ERROR whose message says to drop that claim, and dropping it clears the corpus`, () => {
+    const { P } = archivedClaimed(kind)
+    const r = cli(["validate"])
+    assert.equal(r.status, 1, `${r.stdout}${r.stderr}`)
+    assert.match(r.stdout, /^ERROR\tDERIVED-FLAG-MISSING\t/m)
+    assert.ok(r.stdout.includes("this card is archived and cannot be edited"), r.stdout)
+    assert.ok(r.stdout.includes(`from the ${kind} list of TRDD-${P}`), r.stdout)
+    const s = cli(["set", P, kind, "[]"])
+    assert.equal(s.status, 0, `set ${kind}: ${s.stdout}${s.stderr}`)
+    const v = cli(["validate"])
+    assert.equal(v.status, 0, `${v.stdout}${v.stderr}`)
+    assert.doesNotMatch(v.stdout, /DERIVED-FLAG-MISSING/)
+  })
+}
+
+test("when the only claimer is archived too, the message names the second-claim route, which keeps the other claim and turns the error into a warning", () => {
+  const { P, C } = archivedClaimed()
+  const P2 = mint("derived gate second parent")
+  const s1 = cli(["set", P2, "npt", `[${C}]`])
+  assert.equal(s1.status, 0, `set npt: ${s1.stdout}${s1.stderr}`)
+  const m = cli(["move", P, "cancelled", "--reason", "x"])
+  assert.equal(m.status, 0, `move P: ${m.stdout}${m.stderr}`)
+  const s2 = cli(["set", P2, "npt", "[]"])
+  assert.equal(s2.status, 0, `drop P2: ${s2.stdout}${s2.stderr}`)
+  const r = cli(["validate"])
+  assert.equal(r.status, 1, `${r.stdout}${r.stderr}`)
+  assert.ok(r.stdout.includes(`TRDD-${P} is archived too`), r.stdout)
+  assert.ok(r.stdout.includes("keeping the entries already there"), r.stdout)
+  const O = mint("derived gate open claimer")
+  const OTHER = mint("derived gate other child")
+  const s3 = cli(["set", O, "eht", `[${OTHER}]`])
+  assert.equal(s3.status, 0, `set eht: ${s3.stdout}${s3.stderr}`)
+  const s4 = cli(["set", OTHER, "parent-trdd", O])
+  assert.equal(s4.status, 0, `set parent-trdd: ${s4.stdout}${s4.stderr}`)
+  const f = cli(["fix", OTHER])
+  assert.equal(f.status, 0, `${f.stdout}${f.stderr}`)
+  const s5 = cli(["set", O, "eht", `[${OTHER}, ${C}]`])
+  assert.equal(s5.status, 0, `set eht: ${s5.stdout}${s5.stderr}`)
+  assert.match(fs.readFileSync(locate(O).file, "utf8"), new RegExp(`^eht:.*${OTHER}.*${C}`, "m"))
+  const v = cli(["validate"])
+  assert.equal(v.status, 0, `${v.stdout}${v.stderr}`)
+  assert.match(v.stdout, /^WARN\tGRAPH-TWO-PARENTS\t/m)
+  assert.doesNotMatch(v.stdout, /DERIVED-FLAG-MISSING/)
+})
+
+test("an open child that lacks derived: true is still an ERROR, and validate exits 1", () => {
+  claimedChild()
+  const r = cli(["validate"])
+  assert.equal(r.status, 1, `${r.stdout}${r.stderr}`)
+  assert.match(r.stdout, /^ERROR\tDERIVED-FLAG-MISSING\t/m)
+  assert.ok(r.stdout.includes("repair the missing half"), r.stdout)
+})
+
 beforeEach(() => {
   assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   T = fs.mkdtempSync(path.join(os.tmpdir(), "move-derived-flag-gate-"))

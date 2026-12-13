@@ -210,7 +210,8 @@ export interface CreateTrddResult {
    * Set ONLY when the card was minted WITHOUT `project-id:` — one line naming the
    * source that was missing. The mint still succeeded; this is a nag, not an error,
    * and the caller is what prints it (the CLI to stderr, the API route by returning
-   * this object). Absent on a card that carries the field.
+   * this object). Absent on a card that carries the field, and absent when the repo has no PRRD at all
+   * (no requirements/PRRD.md): there is no project-id to fill in then.
    */
   warning?: string
 }
@@ -430,5 +431,6 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   const tmp = `${file}.tmp`
   fs.writeFileSync(tmp, lines.join('\n'), 'utf8')
   fs.renameSync(tmp, file)
-  return { id, file, zone, column, minApproval, mandate: isMandate, ...(projectId && 'why' in projectId ? { warning: projectId.why } : {}) }
+  // A repo with no PRRD at all has no project-id to fill in, so the nag is skipped (trddgrep serves such repos too); a PRRD that exists but lacks the field still warns.
+  return { id, file, zone, column, minApproval, mandate: isMandate, ...(projectId && 'why' in projectId && fs.existsSync(path.join(designDir, 'requirements', 'PRRD.md')) ? { warning: projectId.why } : {}) }
 }

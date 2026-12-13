@@ -6362,7 +6362,7 @@ async function upgradePrrd(prrdPath, opts, stamp) {
         const maxNumber = highestDeclaredNumber(lines, declarationRe, idFromMatch);
         const recordLine = `${HIGHEST_RULE_NUMBER_KEY} ${maxNumber}`;
         const keyAt = (key) => lines.findIndex((l, i) => i > 0 && i < close && l.replace(/\r$/, "").startsWith(key));
-        const versionAt = keyAt(PRRD_VERSION_KEY);
+        const versionAt2 = keyAt(PRRD_VERSION_KEY);
         const updatedAt = keyAt(PRRD_UPDATED_KEY);
         const versionSeed = `${PRRD_VERSION_KEY} 0.1`;
         const updatedSeed = `${PRRD_UPDATED_KEY} 0`;
@@ -6373,11 +6373,11 @@ async function upgradePrrd(prrdPath, opts, stamp) {
         if (close < 0) {
           index = 0;
           block = ["---", versionSeed, updatedSeed, recordLine, "---"];
-        } else if (versionAt < 0) {
+        } else if (versionAt2 < 0) {
           index = 1;
           block = [versionSeed, ...updatedAt < 0 ? [updatedSeed] : [], ...recordIfMissing];
         } else if (updatedAt < 0) {
-          index = versionAt + 1;
+          index = versionAt2 + 1;
           block = [updatedSeed, ...recordIfMissing];
         } else if (record2 === null) {
           index = close;
@@ -7202,7 +7202,9 @@ function lintCorpus(designDir2) {
           filePath: c.filePath,
           // TRDD-T2D3IT36: the message names the parent, so the finding must be reachable from `lint <parent>`.
           related: [claims[0].parent],
-          message: `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\` \u2014 repair the missing half, never delete the half that is there`,
+          // An archived card cannot be repaired (D8), so its message names the undo. A claimer that is still open can simply drop
+          // the claim; an archived claimer cannot be edited either, which leaves a second claim (turns the error into a warning).
+          message: c.zone !== "archived" ? `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\` \u2014 repair the missing half, never delete the half that is there` : `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\`; this card is archived and cannot be edited. ` + (byId2.get(claims[0].parent)?.[0]?.zone !== "archived" ? `To clear it, drop TRDD-${c.id} from the ${claims[0].kind} list of TRDD-${claims[0].parent}, keeping the other entries (\`set ${claims[0].parent} ${claims[0].kind} "[<other ids>]"\` replaces the whole list)` : `TRDD-${claims[0].parent} is archived too. To clear it, add TRDD-${c.id} to the eht list of an open card, keeping the entries already there (\`set <open-id> eht "[<existing ids>, ${c.id}]"\` replaces the whole list): that records a second claim, so validate will then report GRAPH-TWO-PARENTS on this card; do it only if that is acceptable`),
           autofixable: true
         });
       }
@@ -11099,12 +11101,12 @@ function prrdFileStampEdits(kind, filePath, lines, edits, iso, inserted = []) {
     );
   };
   const stamps = [];
-  const versionAt = indexOfKey(PRRD_VERSION_KEY);
-  if (!callerOwns(PRRD_VERSION_KEY, versionAt)) {
-    if (versionAt < 0) throw refusal(`the PRRD has no ${PRRD_VERSION_KEY} line in its frontmatter`);
-    const line = noCr(lines[versionAt]);
+  const versionAt2 = indexOfKey(PRRD_VERSION_KEY);
+  if (!callerOwns(PRRD_VERSION_KEY, versionAt2)) {
+    if (versionAt2 < 0) throw refusal(`the PRRD has no ${PRRD_VERSION_KEY} line in its frontmatter`);
+    const line = noCr(lines[versionAt2]);
     const m = /^prrd-version:( *)(["']?)(\d+)\.(\d+)\2( *)$/.exec(line);
-    if (!m) throw refusal(`line ${versionAt + 1} of the PRRD reads ${JSON.stringify(line)}: ${PRRD_VERSION_KEY} must be <digits>.<digits>, quotes allowed`);
+    if (!m) throw refusal(`line ${versionAt2 + 1} of the PRRD reads ${JSON.stringify(line)}: ${PRRD_VERSION_KEY} must be <digits>.<digits>, quotes allowed`);
     const [, space, quote, major, minor, trail] = m;
     const after = lines.flatMap((l, i) => {
       const e = edits.find((x) => x.line === i + 1);
@@ -11117,7 +11119,7 @@ function prrdFileStampEdits(kind, filePath, lines, edits, iso, inserted = []) {
       return d !== null && idFromMatch(d).startsWith("G");
     });
     const next = BigInt(major) === 0n && golden ? "1.0" : `${major}.${BigInt(minor) + 1n}`;
-    stamps.push({ line: versionAt + 1, expect: line, replace: `${PRRD_VERSION_KEY}${space}${quote}${next}${quote}${trail}` });
+    stamps.push({ line: versionAt2 + 1, expect: line, replace: `${PRRD_VERSION_KEY}${space}${quote}${next}${quote}${trail}` });
   }
   const updatedAt = indexOfKey(PRRD_UPDATED_KEY);
   if (!callerOwns(PRRD_UPDATED_KEY, updatedAt)) {
@@ -12678,7 +12680,7 @@ ${mandateLine}` : h), "");
   const tmp = `${file}.tmp`;
   fs19.writeFileSync(tmp, lines.join("\n"), "utf8");
   fs19.renameSync(tmp, file);
-  return { id, file, zone, column, minApproval, mandate: isMandate, ...projectId && "why" in projectId ? { warning: projectId.why } : {} };
+  return { id, file, zone, column, minApproval, mandate: isMandate, ...projectId && "why" in projectId && fs19.existsSync(path23.join(designDir2, "requirements", "PRRD.md")) ? { warning: projectId.why } : {} };
 }
 var ID_ALPHABET, isoNow, TASK_TYPES;
 var init_trdd_create = __esm({
@@ -12732,7 +12734,10 @@ process2.on("uncaughtException", (err) => {
   process2.exit(2);
 });
 var rawArgv = process2.argv.slice(2);
-if (rawArgv.length === 1 && rawArgv[0] === "--version") {
+var versionAt = rawArgv.indexOf("--version");
+var beside = rawArgv.filter((_, i) => i !== versionAt);
+var versionOnly = versionAt >= 0 && (beside.length === 0 || beside.length === 1 && /^--design-dir=./.test(beside[0]) || beside.length === 2 && versionAt !== 1 && beside[0] === "--design-dir" && beside[1].length > 0 && !beside[1].startsWith("--"));
+if (versionOnly) {
   const { versionLine: versionLine2 } = await Promise.resolve().then(() => (init_plugin_version(), plugin_version_exports));
   console.log(versionLine2());
   process2.exit(0);
@@ -14407,7 +14412,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d('    objects; comments dropped; a bare key: is null, ~ and null are the strings "~" and "null"),')}
   ${C.d("    blocked-by, npt, eht, implementation-commits, state (or null)")}
   ${C.c(`${run} --version`)}        prints 3-pillars-tasks-management <version> (prrdgrep, specgrep too);
-  ${C.d("    --version must be the only argument: next to any other it is an unknown option (exit 2)")}
+  ${C.d("    --version must be the only argument, or have --design-dir DIR beside it (trddgrep only): with any other it is an unknown option (exit 2)")}
   ${C.c(`${run} fix`)}              write the mechanically-derivable repairs (--dry-run first)
 
   ${C.c(`${run} new --title T --task-type X`)}   mint a card with EVERY mandatory field
@@ -14500,7 +14505,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
 
   ${C.d("--limit N    rows per list before board/roots/next stop AND SAY SO (default 20;")}
   ${C.d("             0 = no limit, which reproduces the un-capped output exactly). The")}
-  ${C.d("             search has always had its own stated cap of 25 and is unaffected.")}
+  ${C.d("             search caps its rows the same way (default 25; 0 = no limit), with a note of what it dropped.")}
   ${C.d("             lint: caps the entries shown per rule (default 6; 0 = all of them).")}
   ${C.d("             lint --porcelain: one TAB row per finding, as validate prints, uncapped.")}
   ${C.d("--column C   board only \u2014 list just column C (its heading still shows the true size)")}
@@ -14563,22 +14568,24 @@ ${phraseHint}`));
       if (omitted.size) exitPartial();
       process2.exit(1);
     }
+    const searchLimit = limitVal === void 0 ? 25 : limit;
+    const shown = searchLimit === 0 ? hits : hits.slice(0, searchLimit);
     if (porcelain) {
-      for (const h of hits.slice(0, 25)) {
+      for (const h of shown) {
         console.log(porcelainRow(h.c));
       }
-      if (hits.length > 25) console.error(`\u2026 and ${hits.length - 25} more (narrow the pattern)`);
+      if (hits.length > shown.length) console.error(`\u2026 and ${hits.length - shown.length} more (narrow the pattern)`);
       break;
     }
     console.log(C.b(`
 ${hits.length} match(es) for /${pattern}/i
 `));
-    for (const h of hits.slice(0, 25)) {
+    for (const h of shown) {
       const z = h.c.zone === "tasks" ? C.g("open") : C.d(h.c.zone);
       console.log(`  ${fmt(h.c)} ${C.d(`[${z}${h.bodyHits ? `, ${h.bodyHits} in body` : ""}]`)}`);
     }
-    if (hits.length > 25) console.log(C.d(`
-  \u2026 and ${hits.length - 25} more`));
+    if (hits.length > shown.length) console.log(C.d(`
+  \u2026 and ${hits.length - shown.length} more`));
     console.log();
   }
 }

@@ -99,7 +99,13 @@ const rawArgv = process.argv.slice(2)
 // `--version` ALONE answers before any flag parse, walk-up or corpus check (TRDD-E5TV4T47): it is the frozen line the
 // janitor checks on an explicit path, so it prints exactly `3-pillars-tasks-management <version>` and exits 0 even with no
 // design/ anywhere. Run here, before takeFlag/findDesignRoot/KNOWN_FLAGS, any of which would refuse it or write to stderr.
-if (rawArgv.length === 1 && rawArgv[0] === '--version') {
+// issue 61: `--design-dir DIR` (or `--design-dir=DIR`) on either side answers the same line; the corpus is never read here. Any other argument, or a --design-dir with no value, is an unknown option.
+const versionAt = rawArgv.indexOf('--version')
+const beside = rawArgv.filter((_, i) => i !== versionAt)
+const versionOnly = versionAt >= 0 && (beside.length === 0
+  || (beside.length === 1 && /^--design-dir=./.test(beside[0]))
+  || (beside.length === 2 && versionAt !== 1 && beside[0] === '--design-dir' && beside[1].length > 0 && !beside[1].startsWith('--')))
+if (versionOnly) {
   const { versionLine } = await import('../lib/pillar/plugin-version.ts')
   console.log(versionLine())
   process.exit(0)
@@ -540,8 +546,8 @@ if (NO_POSITIONAL_VERBS.has(cmd)) {
 // is output no reader can use and no pager makes meaningful — rendering it was also a
 // measurable slice of the query's own cost (TRDD-C069SK9E). `0` means unlimited, and it
 // is what reproduces the pre-cap output byte-for-byte, so the bound is a DEFAULT rather
-// than a capability removed. The default SEARCH is untouched: it has always capped at
-// its own 25 and has always said what it dropped, which is the convention these follow.
+// than a capability removed. The default SEARCH takes the same `--limit` (default 25 there, not 20; `0` = all),
+// and it has always said what it dropped, which is the convention these follow.
 const DEFAULT_LIMIT = 20
 const limit = limitVal === undefined ? DEFAULT_LIMIT : Number(limitVal)
 if (!Number.isInteger(limit) || limit < 0) {
@@ -2467,7 +2473,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('    objects; comments dropped; a bare key: is null, ~ and null are the strings "~" and "null"),')}
   ${C.d('    blocked-by, npt, eht, implementation-commits, state (or null)')}
   ${C.c(`${run} --version`)}        prints 3-pillars-tasks-management <version> (prrdgrep, specgrep too);
-  ${C.d('    --version must be the only argument: next to any other it is an unknown option (exit 2)')}
+  ${C.d('    --version must be the only argument, or have --design-dir DIR beside it (trddgrep only): with any other it is an unknown option (exit 2)')}
   ${C.c(`${run} fix`)}              write the mechanically-derivable repairs (--dry-run first)
 
   ${C.c(`${run} new --title T --task-type X`)}   mint a card with EVERY mandatory field
@@ -2560,7 +2566,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
 
   ${C.d('--limit N    rows per list before board/roots/next stop AND SAY SO (default 20;')}
   ${C.d('             0 = no limit, which reproduces the un-capped output exactly). The')}
-  ${C.d('             search has always had its own stated cap of 25 and is unaffected.')}
+  ${C.d('             search caps its rows the same way (default 25; 0 = no limit), with a note of what it dropped.')}
   ${C.d('             lint: caps the entries shown per rule (default 6; 0 = all of them).')}
   ${C.d('             lint --porcelain: one TAB row per finding, as validate prints, uncapped.')}
   ${C.d('--column C   board only — list just column C (its heading still shows the true size)')}
@@ -2668,21 +2674,24 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
       if (omitted.size) exitPartial()
       process.exit(1)
     }
+    // --limit caps the search rows (issue 60): 25 by default, 0 = unlimited. The cap note names what it dropped.
+    const searchLimit = limitVal === undefined ? 25 : limit
+    const shown = searchLimit === 0 ? hits : hits.slice(0, searchLimit)
     if (porcelain) {
       // Same TAB contract as `show`; the cap note goes to STDERR — stdout is the machine
       // surface, and a consumer must still learn the listing was capped.
-      for (const h of hits.slice(0, 25)) {
+      for (const h of shown) {
         console.log(porcelainRow(h.c))
       }
-      if (hits.length > 25) console.error(`… and ${hits.length - 25} more (narrow the pattern)`)
+      if (hits.length > shown.length) console.error(`… and ${hits.length - shown.length} more (narrow the pattern)`)
       break
     }
     console.log(C.b(`\n${hits.length} match(es) for /${pattern}/i\n`))
-    for (const h of hits.slice(0, 25)) {
+    for (const h of shown) {
       const z = h.c.zone === 'tasks' ? C.g('open') : C.d(h.c.zone)
       console.log(`  ${fmt(h.c)} ${C.d(`[${z}${h.bodyHits ? `, ${h.bodyHits} in body` : ''}]`)}`)
     }
-    if (hits.length > 25) console.log(C.d(`\n  … and ${hits.length - 25} more`))
+    if (hits.length > shown.length) console.log(C.d(`\n  … and ${hits.length - shown.length} more`))
     console.log()
   }
 }
