@@ -244,3 +244,19 @@ test('the help text of move says which moves need --approver and what a main ses
   assert.ok(flat.includes('Without the flag such a move takes the identity main-agent@<project-id>, and is REFUSED when the corpus declares no PRRD project-id.'), r.stdout)
   assert.ok(!/AID_AUTH|agent registry/.test(flat), `the help still names AID_AUTH or an agent registry: ${r.stdout}`)
 })
+
+// TRDD-OBBPY6IC (spec clause 3P-KAN-05): a return from a design review to design bumps last-design-revision.
+test('move from either design review back to design writes last-design-revision, other moves do not', () => {
+  const revision = () => fs.readFileSync(fileOf(PARENT), 'utf8').match(/^last-design-revision: (.*)$/m)?.[1]
+  const updated = () => fs.readFileSync(fileOf(PARENT), 'utf8').match(/^updated: (.*)$/m)[1]
+  for (const from of ['design_ai_review', 'design_human_review']) {
+    card(PARENT, { column: from })
+    moved(cli(['move', PARENT, 'design', '--reason', 'rejected']), `${from} -> design`)
+    assert.equal(revision(), updated(), from)
+  }
+  for (const [from, to] of [['todo', 'design'], ['design_ai_review', 'design_human_review']]) {
+    card(PARENT, { column: from })
+    moved(cli(['move', PARENT, to]), `${from} -> ${to}`)
+    assert.equal(revision(), undefined, `${from} -> ${to}`)
+  }
+})

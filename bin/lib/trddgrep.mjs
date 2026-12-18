@@ -8767,6 +8767,8 @@ function advanceColumn(designDir2, id, column, opts) {
     content = migrateLegacyApprovalTier(content).content;
     content = setFrontmatterField(content, "column", column);
     content = setFrontmatterField(content, "updated", opts.iso);
+    const designRejected = column === "design" && (trdd.column === "design_ai_review" || trdd.column === "design_human_review");
+    if (designRejected) content = setFrontmatterField(content, "last-design-revision", opts.iso);
     const approvalEdits = approvalRecordEdits(
       opts.approval ? { judge: opts.approval.judge, datetime: opts.iso } : void 0,
       trdd.frontmatter,
@@ -8797,6 +8799,7 @@ function advanceColumn(designDir2, id, column, opts) {
     }
     const writes = [["column", column], ...approvalEdits, ["verdict-token", null]];
     if (setPreBlockColumn) writes.push(["pre-block-column", setPreBlockColumn]);
+    if (designRejected) writes.push(["last-design-revision", opts.iso]);
     if (clearBlockedBy) writes.push(["pre-block-column", null]);
     const refused = headerRefusal(before, content, trdd.filePath, "move", { writes });
     if (refused) return refused;

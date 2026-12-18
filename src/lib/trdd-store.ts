@@ -1582,6 +1582,9 @@ export function advanceColumn(
   content = migrateLegacyApprovalTier(content).content
   content = setFrontmatterField(content, 'column', column)
   content = setFrontmatterField(content, 'updated', opts.iso)
+  // TRDD-OBBPY6IC (spec 3P-KAN-05): a design review sending the card back is a design revision.
+  const designRejected = column === 'design' && (trdd.column === 'design_ai_review' || trdd.column === 'design_human_review')
+  if (designRejected) content = setFrontmatterField(content, 'last-design-revision', opts.iso)
   // THE APPROVAL RECORD, WHEN A JUDGE WAS NAMED (ai-maestro#181).
   //
   // `opts.approval` is set ONLY by a caller that was given a judge BY NAME — the
@@ -1642,6 +1645,7 @@ export function advanceColumn(
   // THE HEADER GUARD (TRDD-BIARK6KN): the pairs listed here are exactly what this verb wrote above, never caller-chosen keys.
   const writes: Array<[string, string | null]> = [['column', column], ...approvalEdits, ['verdict-token', null]]
   if (setPreBlockColumn) writes.push(['pre-block-column', setPreBlockColumn])
+  if (designRejected) writes.push(['last-design-revision', opts.iso])
   if (clearBlockedBy) writes.push(['pre-block-column', null])
   const refused = headerRefusal(before, content, trdd.filePath, 'move', { writes })
   if (refused) return refused
