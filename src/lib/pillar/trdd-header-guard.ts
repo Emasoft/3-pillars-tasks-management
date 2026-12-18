@@ -272,7 +272,7 @@ function damagedRefusal(prevData: Typed | null, nextData: Typed | null, prev: He
   }
   if (lines.length) return `guarded line(s) ${lines.join(', ')} would change on a header that needs repair`
   if (!prev.diverged && next.diverged) return 'the write would leave a header whose closing line the writers and the reader disagree on'
-  // The byte freeze, every step (nextData null included). WHY every step: R judges only the key lines, so without it a first step could
+  // Both freezes (text and value), every step (nextData null included). WHY every step: R judges only the key lines, so without it a first step could
   // retype, empty or rewrite the continuation rows of a guarded entry while the header stays broken, and the step that repairs it would then
   // start from the new rows. The text freeze leaves out blank and comment-only rows, so the value read with them kept must stay too (review
   // 2026-12-18: the interior blank row of a spread plain value, a `#` row inside a spread quoted value); a value that does not parse keeps
