@@ -4,7 +4,7 @@ title: a terminal card cannot retire a stale npt so ORDER-NPT-VIOLATED never cle
 column: blocked
 status: tasked
 created: 2026-11-19T12:15:54+0100
-updated: 2026-11-19T13:38:13+0100
+updated: 2026-12-18T20:41:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -19,6 +19,8 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T12:15:54+0100
 blocked-by: ["decision:user — for an archived card whose npt names live cards, a retire verb (exception to the immutability ruling), a lint warning, or an error; see section Design"]
 pre-block-column: todo
+blocker-probe: grep -c '^- USER ruling:' design/tasks/TRDD-20261119_121554+0100-3ADY4QB5-a-terminal-card-cannot-retire-a-stale-npt-so-order-npt-viola.md
+blocker-holds-if: match:^0$
 ---
 
 # a terminal card cannot retire a stale npt so ORDER-NPT-VIOLATED never clears
