@@ -92,8 +92,8 @@ test("a placeholder account name passes the gate", () => {
   }
 })
 
-test("system profiles and a home folder inside a longer path pass the gate", () => {
-  for (const target of [["", "Users", "Shared", "x"].join("/"), ["C:", "Users", "Public", "x"].join("\\"), ["src", "home", "components", "a.ts"].join("/")]) {
+test("system profiles pass the gate", () => {
+  for (const target of [["", "Users", "Shared", "x"].join("/"), ["C:", "Users", "Public", "x"].join("\\")]) {
     const id = cardNaming(target)
     const r = cli(["move", id, "cancelled", "--reason", "probe"])
     assert.equal(r.status, 0, `${target}: ${r.out}`)
@@ -143,15 +143,43 @@ test("a clean publish card finishes in place and stays in tasks/", () => {
   assert.equal(locate(id).zone, "tasks")
 })
 
-test("an account called all and a path glued to a flag under home are caught", () => {
-  for (const target of [["", "home", "all", "x"].join("/"), `-I${TARGETS.Linux}`]) {
+// Refused wherever it stands: a refusal is undone by rewriting a line, a miss is permanent once the card is archived.
+const CAUGHT = {
+  "an account called all": ["", "home", "all", "x"].join("/"),
+  "a path glued to -I": `-I${TARGETS.Linux}`,
+  "a path glued to -isystem": `-isystem${TARGETS.Linux}`,
+  "a path on a mounted volume": ["", "Volumes", "disk", "Users", "alice", "x"].join("/"),
+  "a file URL": `file://${TARGETS.Linux}`,
+  "a file URL with a host": `file://server.local${TARGETS.macOS}`,
+  "a relative path": ["src", "home", "components", "a.ts"].join("/"),
+  "a web address": `https://example.com${["", "home", "settings", "x"].join("/")}`,
+  "a Git Bash path": ["", "c", "Users", "alice", "x"].join("/"),
+  "a Cygwin path": ["", "cygdrive", "c", "Users", "alice", "x"].join("/"),
+  "a path under another absolute folder": ["", "export", "home", "alice", "x"].join("/"),
+  "a volume name with a space": ["", "Volumes", "Macintosh HD", "Users", "alice", "x"].join("/"),
+  "a curly quoted path": `\u201c${TARGETS.macOS}`,
+  "a path after a plus": `+${TARGETS.macOS}`,
+  "a path after an underscore": `_${TARGETS.macOS}`,
+  "a path in a sed expression": `s#${TARGETS.macOS}`,
+}
+for (const [label, target] of Object.entries(CAUGHT)) {
+  test(`${label} is caught`, () => {
     const id = cardNaming(target)
     assertGated(id, ["move", id, "cancelled", "--reason", "probe"])
+  })
+}
+
+// The remedy for a relative path: start it at the folder, without the leading slash.
+test("a relative path that starts at the home or Users folder, and a placeholder account, pass", () => {
+  for (const target of ["home/components/a.ts", "Users/Models/User.php", ["C:", "Users", "%USERNAME%", "x"].join("\\")]) {
+    const id = cardNaming(target)
+    const r = cli(["move", id, "cancelled", "--reason", "probe"])
+    assert.equal(r.status, 0, `${target}: ${r.out}`)
   }
 })
 
 test("the All Users profile and a placeholder segment in a route pass", () => {
-  for (const target of [["C:", "Users", "All Users", "x"].join("\\"), ["", "api", "Users", "{id}", "posts"].join("/")]) {
+  for (const target of [["C:", "Users", "All Users", "x"].join("\\"), ["", "Users", "{id}", "posts"].join("/")]) {
     const id = cardNaming(target)
     const r = cli(["move", id, "cancelled", "--reason", "probe"])
     assert.equal(r.status, 0, `${target}: ${r.out}`)

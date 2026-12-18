@@ -1799,7 +1799,7 @@ async function derivedFlagGateRefusal(designDir: string, trdd: ParsedTrdd, colum
 }
 
 /** A home folder path; group 1 or 2 is the account. A placeholder in angle brackets or an env variable does not match. */
-const HOME_PATH = /(?:\/Users\/|(?:(?<![\w.~-])|(?<=-[IL]))\/home\/)([^\\/\s<>"'`$*()[\]{}|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]{}|%]+)/g
+const HOME_PATH = /\/(?:Users|home)\/([^\\/\s<>"'`$*()[\]{}|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]{}|%]+)/g
 /** Names that are no person, as the release check reads them in Markdown: its examples, placeholders and system profiles. */
 const NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker … u tester someone default public shared`.split(` `))
 const namesAccount = (text: string): boolean =>
@@ -1817,7 +1817,7 @@ const namesAccount = (text: string): boolean =>
  */
 function homePathGateRefusal(trdd: ParsedTrdd, logText: string | undefined): string | null {
   const refuse = (where: string) =>
-    `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path that names an account; use a relative path or a <name> placeholder (reopen a finished card with move first; an archived card can no longer be edited)`
+    `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or use a <name> placeholder (reopen a finished card with move first; an archived card can no longer be edited)`
   // The reason lands in the Approval log, so it is judged too.
   if (namesAccount(logText ?? ``)) return refuse(`the reason`)
   const at = fs.readFileSync(trdd.filePath, `utf-8`).split(`\n`).findIndex(namesAccount)
