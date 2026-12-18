@@ -254,6 +254,12 @@ test('move from either design review back to design writes last-design-revision,
     moved(cli(['move', PARENT, 'design', '--reason', 'rejected']), `${from} -> design`)
     assert.equal(revision(), updated(), from)
   }
+  // A second rejection replaces the earlier stamp.
+  card(PARENT, { column: 'design_ai_review' })
+  fs.writeFileSync(fileOf(PARENT), fs.readFileSync(fileOf(PARENT), 'utf8').replace(/^updated: .*$/m, (l) => `${l}\nlast-design-revision: 2026-11-03T12:00:00+0100`))
+  moved(cli(['move', PARENT, 'design', '--reason', 'rejected again']), 'second rejection')
+  assert.equal(revision(), updated())
+  assert.notEqual(revision(), '2026-11-03T12:00:00+0100')
   for (const [from, to] of [['todo', 'design'], ['design_ai_review', 'design_human_review']]) {
     card(PARENT, { column: from })
     moved(cli(['move', PARENT, to]), `${from} -> ${to}`)
