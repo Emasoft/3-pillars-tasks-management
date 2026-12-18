@@ -598,9 +598,13 @@ function perDocumentCheck(
         }
       }
     }
+    // A broken FINISHED header is judged by the two checks below as closed before its title heading. Unclosed, or closed by a later
+    // --- in the body, they read it as absent or as holding body lines, and refused the very edit that repairs it.
+    const heading = titleHeadingAt(prevLines)
+    const asMeant = finished && broken && heading > 0 ? [...prevLines.slice(0, heading), '---'] : null
     const violations = zone
       ? introducedViolations(
-          candidateFrontmatter(prevLines),
+          candidateFrontmatter(asMeant ?? prevLines),
           candidateFrontmatter(nextLines),
           zone,
         )
@@ -613,7 +617,7 @@ function perDocumentCheck(
           violations.map((v) => `  • ${v}`).join('\n'),
       )
     }
-    guardHeader(prevText, nextText)
+    guardHeader(asMeant ? asMeant.join('\n') + '\n' : prevText, nextText)
   }
 }
 

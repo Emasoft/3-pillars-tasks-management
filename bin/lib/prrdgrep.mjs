@@ -5773,11 +5773,11 @@ function perDocumentCheck(kind, opts) {
       const isStamp = (value) => value !== void 0 && ISO_OFFSET_RE.test(value) && updatedValueRefusal(value) === null;
       const isStampMove = (n) => inHeader(n) && stampOf(prevLines[n - 1]) !== void 0 && isStamp(stampOf(nextLines[n - 1]));
       if (broken) {
-        const heading = titleHeadingAt(prevLines);
-        const limit = heading < 0 ? headerEnd : heading;
+        const heading2 = titleHeadingAt(prevLines);
+        const limit = heading2 < 0 ? headerEnd : heading2;
         const isUpdated = (l) => /^updated:/.test(l ?? "");
         const stampHolds = (n) => isUpdated(nextLines[n - 1]) ? isStamp(stampOf(nextLines[n - 1])) : !isUpdated(prevLines[n - 1]) || nextLines.slice(1, limit).some(isUpdated);
-        const realCloser = headerEnd > 0 && (heading < 0 || headerEnd < heading);
+        const realCloser = headerEnd > 0 && (heading2 < 0 || headerEnd < heading2);
         const sameShape = nextText.split("\n").length === prevText.split("\n").length && (!realCloser || nextLines.findIndex(isClosing) === headerEnd);
         const allowed = changedLines.every((n) => n > 1 && n - 1 < limit && stampHolds(n));
         if (!sameShape || !allowed || editColumnOf(nextText, nextLines, zone, opts.filePath) !== judgedColumn) {
@@ -5791,8 +5791,10 @@ function perDocumentCheck(kind, opts) {
         }
       }
     }
+    const heading = titleHeadingAt(prevLines);
+    const asMeant = finished && broken && heading > 0 ? [...prevLines.slice(0, heading), "---"] : null;
     const violations = zone ? introducedViolations(
-      candidateFrontmatter(prevLines),
+      candidateFrontmatter(asMeant ?? prevLines),
       candidateFrontmatter(nextLines),
       zone
     ) : validateTrddCandidate(candidateFrontmatter(nextLines), "tasks").filter(
@@ -5804,7 +5806,7 @@ function perDocumentCheck(kind, opts) {
 ` + violations.map((v) => `  \u2022 ${v}`).join("\n")
       );
     }
-    guardHeader(prevText, nextText);
+    guardHeader(asMeant ? asMeant.join("\n") + "\n" : prevText, nextText);
   };
 }
 function lintPillarLines(kind, lines, opts) {
