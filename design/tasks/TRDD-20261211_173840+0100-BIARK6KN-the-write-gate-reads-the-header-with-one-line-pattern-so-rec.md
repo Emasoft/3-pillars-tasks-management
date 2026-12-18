@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: dev
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-18T15:14:38+0100
+updated: 2026-12-18T15:18:04+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -17,7 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-11T17:38:40+0100
-implementation-commits: [6eefa52, a8875d1, 259b25b, fc7f697, 8ae491e, f86da1b, 99516ec, 2feac78, 7ba7aca, e990bb6, 8df194f, e891750, e58193b]
+implementation-commits: [6eefa52, a8875d1, 259b25b, fc7f697, 8ae491e, f86da1b, 99516ec, 2feac78, 7ba7aca, e990bb6, 8df194f, e891750, e58193b, d2c1044]
 ---
 
 # the write gate reads the header with one line pattern so record fields may be forged through edit

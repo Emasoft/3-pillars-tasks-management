@@ -4,7 +4,7 @@ title: Edit cannot repair some broken lines inside a protected value of a damage
 column: todo
 status: tasked
 created: 2026-12-18T14:01:41+0100
-updated: 2026-12-18T15:15:17+0100
+updated: 2026-12-18T15:17:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,7 +27,7 @@ BIARK6KN 2026-12-18, limits of the value row freeze, read against valueRows in t
 
 Consequence: verb mode refuses an unreadable card and edit refuses these repairs, and agents may not hand edit a card. So no permitted agent tool repairs such a card; the owner repairs it or allows an exception.
 Reproduced on HEAD 2026-12-18, a fourth limit. A stray line between the lines of a multi line plain value can be replaced, but closing the next broken line is then refused (approval-judge would change).
-Reproduced 2026-12-18. After a protected | or > block that is the last entry but one, replacing the last broken line with a comment or removing it is refused (the value's final line break is lost by the guard's reading). Workaround: repair that line in place as a key.
+Run 2026-12-18. A protected | or > block followed only by a broken key line, replacing that line with a comment is refused. Replacing it with an empty text or closing its quote is accepted. Carded as a bug of its own.
 
 ## Approval log
 
