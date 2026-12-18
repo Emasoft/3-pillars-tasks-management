@@ -1,10 +1,10 @@
 ---
 trdd-id: QY0E2KQ8
 title: refuse to archive a card that holds a machine-bound absolute path
-column: dev
+column: testing
 status: tasked
 created: 2026-12-18T20:45:25+0100
-updated: 2026-12-18T23:46:04+0100
+updated: 2026-12-19T00:13:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -42,8 +42,10 @@ Part of GitHub issue 63 that needs no USER ruling, because it only tightens a ga
 2026-12-18 main agent: this supersedes the earlier note that offered dropping the trailing slash in a link, which changes where the link points. The only remedy named for a link is writing the account segment as <name>, which also changes the address, so a real link cannot be kept as written. Still open before this card leaves dev: a full rerun of the test files that move or archive cards.
 2026-12-18 main agent: the refusal names these remedies, superseding the two earlier remedy notes. A relative path starts at the folder without its leading slash. An account segment is written as <name>. A real link is given as its host, then its path without the leading slash.
 2026-12-18 main agent: supersedes the note above on remedies. The host-then-path advice was removed because it is refused when the folder word is not the first path segment. The remedies are a relative path started at the folder without its leading slash, and the account segment written as <name>. A real link cannot be kept as written.
+2026-12-19 main agent: verified on f910b60 and 7f71baf. Build, bundle check and typecheck passed, and 24 related test files passed, among them the gate 32 of 32. The full suite was not run.
 
 ## Approval log
 
 - 2026-12-18T20:45:25+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-18T22:15:39+0100 — column → dev. review done; building the gate.
+- 2026-12-19T00:13:11+0100 — column → testing. related test files pass, the full suite waits for the push.

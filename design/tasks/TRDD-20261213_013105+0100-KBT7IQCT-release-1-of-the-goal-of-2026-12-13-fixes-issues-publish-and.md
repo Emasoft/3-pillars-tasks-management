@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-18T23:46:06+0100
+updated: 2026-12-19T00:13:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -48,6 +48,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 2026-12-18 main agent: hook commits without a card id to squash before any push, found so far: 6eefa52 a8875d1 259b25b 630b566 90c0490 05cba73 e5037a4 1a4df5c (does not build alone) c908aac. The list may be incomplete, so read the branch log whole before the rewrite.
 2026-12-18 main agent: the closing comment on issue 63 must say the check also refuses web links, routes and relative paths. The squash message must not repeat the b6bc89f claim that every home path naming an account is refused, because a path with no slash after the account, and names with a space, bracket or dollar sign, pass. Under the full-autonomy order the main agent decides 3TNC3ENS, WSJZJBMS and WMCAMA8S and records each on its card.
 2026-12-18 main agent: 3TNC3ENS goes back to the USER because it turns on reading golden rule G34.1. The main agent decides only WSJZJBMS and WMCAMA8S, and WMCAMA8S can only keep the current refusal because security is not relaxed.
+2026-12-19 main agent: add f910b60 to the hook commits to squash.
 
 ## Approval log
 
