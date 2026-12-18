@@ -4,7 +4,7 @@ title: GitHub issue 63 no verb redacts an absolute path in an archived card
 column: blocked
 status: tasked
 created: 2026-12-18T01:08:12+0100
-updated: 2026-12-18T20:41:11+0100
+updated: 2026-12-18T20:41:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -20,7 +20,7 @@ approval-datetime: 2026-12-18T01:08:12+0100
 blocked-by: [decision:user — redact verb on archived cards or refuse issue 63; see section Design]
 pre-block-column: todo
 blocker-probe: grep -c '^- USER ruling:' design/tasks/TRDD-20261218_010812+0100-B96KOJGE-github-issue-63-no-verb-redacts-an-absolute-path-in-an-archi.md
-blocker-holds-if: match:^0$
+blocker-holds-if: not-match:^[1-9]
 ---
 
 # GitHub issue 63 no verb redacts an absolute path in an archived card
