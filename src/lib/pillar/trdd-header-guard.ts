@@ -166,33 +166,38 @@ const named = (keys: readonly string[]): string => `guarded field(s) ${keys.join
  * entries() accepts, a quoted key or a blank before the colon included), plus each later row of that entry that is indented (a blank or a
  * tab first) or is a list item (`-` then a blank or the line end; `--- x` is not one), the rows after a stray column-0 line included.
  * Blank and comment-only rows are left out, except under a block scalar key (| or >), where they are part of the text: there only the
- * trailing blank rows are dropped. When the key line does not parse alone (an open quote or flow collection), every row of the entry, since
- * any of them can hold the value. undefined = the card has no such entry.
+ * trailing blank rows are dropped. `interior` keeps them for every value, dropping only the trailing ones (blank, and comment-only outside a
+ * block scalar): the text the value is READ from, since such a row inside a spread plain or quoted value is part of it. When the key line
+ * does not parse alone (an open quote or flow collection), every row of the entry, since any of them can hold the value. undefined = the
+ * card has no such entry.
  * WHY not every row of the entry: a stray column-0 line of a damaged card (a broken quote, an early `--- x` fence) is cut into the entry
  * above it but cannot hold its value, so the honest repair of that line must pass, while every row that can hold the value stays frozen.
  */
-function valueRows(rows: readonly Row[], key: string): string | undefined {
+function valueRows(rows: readonly Row[], key: string, interior = false): string | undefined {
   const e = entries(rows).find((x) => x.key === key && x.first !== null)
   if (e?.first == null) return undefined
   let rest: Row[] = e.rest
   if (yamlFragmentParses(e.first.text)) {
     const valueRow = (t: string): boolean => /^[ \t]/.test(t) || /^-(?:[ \t]|$)/.test(t)
     const blankOrComment = (t: string): boolean => t.trim() === '' || t.trim().startsWith('#')
-    rest = e.block
+    const keepFree = e.block || interior
+    rest = keepFree
       ? e.rest.filter((r) => valueRow(r.text) || blankOrComment(r.text))
       : e.rest.filter((r) => valueRow(r.text) && !blankOrComment(r.text))
-    while (e.block && rest.length > 0 && rest[rest.length - 1].text.trim() === '') rest = rest.slice(0, -1)
+    // Under a block scalar a comment-looking row is text, so only blank rows trail; elsewhere a trailing comment-only row is a comment.
+    const trailing = (t: string): boolean => t.trim() === '' || (!e.block && t.trim().startsWith('#'))
+    while (keepFree && rest.length > 0 && trailing(rest[rest.length - 1].text)) rest = rest.slice(0, -1)
   }
   return [e.first, ...rest].map((r) => r.text).join('\n')
 }
 
 /**
- * What the reader saw for a guarded key before the write, on a card whose header does not parse: its valueRows parsed on their own.
- * undefined = the card has no such entry; UNREADABLE = the rows do not parse alone, or do not hold the key. No prefix search: a value that
- * cannot be read whole is never guessed at (the byte freeze in damagedRefusal keeps its rows as they are).
+ * What the reader saw for a guarded key, on a card whose header does not parse: its valueRows with the interior blank and comment-only rows
+ * kept, parsed on their own. undefined = the card has no such entry; UNREADABLE = the rows do not parse alone, or do not hold the key. No
+ * prefix search: a value that cannot be read whole is never guessed at (damagedRefusal then keeps its rows byte for byte).
  */
 function entryValue(rows: readonly Row[], key: string, filePath: string): unknown {
-  const text = valueRows(rows, key)
+  const text = valueRows(rows, key, true)
   if (text === undefined) return undefined
   const data = typed(`---\n${text}\n---\n`, filePath)
   return data === null || !Object.hasOwn(data, key) ? UNREADABLE : data[key]
@@ -226,10 +231,17 @@ function damagedRefusal(prevData: Typed | null, nextData: Typed | null, prev: He
   if (!prev.diverged && next.diverged) return 'the write would leave a header whose closing line the writers and the reader disagree on'
   // The byte freeze, every step (nextData null included). WHY every step: R judges only the key lines, so without it a first step could
   // retype, empty or rewrite the continuation rows of a guarded entry while the header stays broken, and the step that repairs it would then
-  // start from the new rows.
+  // start from the new rows. The text freeze leaves out blank and comment-only rows, so the value read with them kept must stay too (review
+  // 2026-12-18: the interior blank row of a spread plain value, a `#` row inside a spread quoted value); a value that does not parse keeps
+  // those rows byte for byte instead.
   const changed = GUARDED_KEYS.filter((key) => {
     const was = valueRows(prev.rows, key)
-    return was !== undefined && valueRows(next.rows, key) !== was
+    if (was === undefined) return false
+    if (valueRows(next.rows, key) !== was) return true
+    const before = entryValue(prev.rows, key, filePath)
+    if (before === UNREADABLE) return valueRows(next.rows, key, true) !== valueRows(prev.rows, key, true)
+    const after = entryValue(next.rows, key, filePath)
+    return after === UNREADABLE || !same(after, before)
   })
   if (changed.length) return named(changed)
   if (nextData === null) return null // one step of a longer repair
