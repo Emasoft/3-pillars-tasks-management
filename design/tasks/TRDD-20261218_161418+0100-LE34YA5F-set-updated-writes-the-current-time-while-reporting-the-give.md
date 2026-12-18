@@ -4,7 +4,7 @@ title: set updated writes the current time while reporting the given date
 column: todo
 status: tasked
 created: 2026-12-18T16:14:18+0100
-updated: 2026-12-18T16:20:24+0100
+updated: 2026-12-18T16:29:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,7 @@ Probed 2026-12-18 on a scratch corpus: set <id> updated 2020-01-01T00:00:00+0100
 ## Notes
 
 2026-12-18 GitHub issue 64. Exit 0 confirmed on a scratch card. set with --no-bump accepts a future date today, so the fix must refuse a future value on every path. The stamp line dates from 9998c96 and is in v0.2.4.
+2026-12-18 the released v0.2.4 build was run on a scratch card: it reported the given date and wrote the current time. On a finished card edit also accepted a future date; open cards not tried.
 
 ## Approval log
 

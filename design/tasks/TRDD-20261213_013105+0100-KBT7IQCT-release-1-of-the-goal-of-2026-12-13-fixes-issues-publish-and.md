@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-18T16:20:30+0100
+updated: 2026-12-18T16:29:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -44,6 +44,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 2026-12-18 squashing lowers the commit count by exactly the squashed hook commits (6eefa52, a8875d1, 259b25b and any later Auto-commit ones). The same-count check of the plan must allow that and nothing else.
 2026-12-18 checks that must all pass before the rewritten branch replaces the old one: a backup branch holds the old tip; the rewritten tip tree differs from the old tip tree only by the replaced user name and home path; origin/main is still an ancestor; a scan of the rewritten range (blobs and messages) finds no user name, home path or Co-Authored-By trailer; git filter-repo runs only in the scratch clone, never in the real repo.
 2026-12-18 before closing issues: open one GitHub tracking issue for the gap cards from TRDD-BIARK6KN that have none, with plain class-level titles only.
+2026-12-18 the tracking issue for the BIARK6KN gap cards is GitHub issue 65.
 
 ## Approval log
 
