@@ -139,7 +139,7 @@ export function parseFrontmatter(raw: string, filePath: string): { data: Record<
  *   - a sequence is an array, a mapping an object, at any depth; comments are dropped;
  *   - the null forms, MEASURED on js-yaml 3.15.2: a bare `key:` (no value at all) is null, the ONE non-string scalar;
  *     `key: ~` is the string "~" and `key: null` the string "null" (FAILSAFE resolves no null tag);
- *   - a `__proto__:` key stays an own key of the result; the prototype is untouched (measured).
+ *   - a `__proto__:` key stays an own key of the result; the prototype is untouched (measured). ubs:ignore — comment text, nothing is assigned
  *
  * WHY js-yaml FAILSAFE_SCHEMA: it resolves only str, seq and map, so nothing is typed into a number, boolean, Date or
  * null. `safeLoad`, NEVER `load`: in js-yaml 3 `load` uses DEFAULT_FULL_SCHEMA, whose `!!js/function` tag is a
@@ -166,4 +166,17 @@ export function parseFrontmatterUntyped(raw: string, filePath: string): Record<s
 const UNTYPED_OPTIONS = {
   // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
   engines: { ...MATTER_OPTIONS.engines, yaml: (block: string) => yaml.safeLoad(block, { schema: yaml.FAILSAFE_SCHEMA }) as object },
+}
+
+/**
+ * Does this text parse as YAML by itself? A syntax question only, for the header guard (TRDD-BIARK6KN): the value is thrown away, so the
+ * FAILSAFE schema, which types nothing and runs nothing, is enough.
+ */
+export function yamlFragmentParses(text: string): boolean {
+  try {
+    yaml.safeLoad(text, { schema: yaml.FAILSAFE_SCHEMA })
+    return true
+  } catch {
+    return false
+  }
 }

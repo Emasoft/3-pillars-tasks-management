@@ -1251,7 +1251,7 @@ var require_timestamp = __commonJS({
       return false;
     }
     function constructYamlTimestamp(data) {
-      var match, year, month, day, hour, minute, second, fraction = 0, delta = null, tz_hour, tz_minute, date;
+      var match, year, month, day, hour, minute, second2, fraction = 0, delta = null, tz_hour, tz_minute, date;
       match = YAML_DATE_REGEXP.exec(data);
       if (match === null) match = YAML_TIMESTAMP_REGEXP.exec(data);
       if (match === null) throw new Error("Date resolve error");
@@ -1263,7 +1263,7 @@ var require_timestamp = __commonJS({
       }
       hour = +match[4];
       minute = +match[5];
-      second = +match[6];
+      second2 = +match[6];
       if (match[7]) {
         fraction = match[7].slice(0, 3);
         while (fraction.length < 3) {
@@ -1277,7 +1277,7 @@ var require_timestamp = __commonJS({
         delta = (tz_hour * 60 + tz_minute) * 6e4;
         if (match[9] === "-") delta = -delta;
       }
-      date = new Date(Date.UTC(year, month, day, hour, minute, second, fraction));
+      date = new Date(Date.UTC(year, month, day, hour, minute, second2, fraction));
       if (delta) date.setTime(date.getTime() - delta);
       return date;
     }
@@ -3692,7 +3692,8 @@ __export(gray_matter_nocache_exports, {
   isFenceRefusal: () => isFenceRefusal,
   parseFrontmatter: () => parseFrontmatter,
   parseFrontmatterUntyped: () => parseFrontmatterUntyped,
-  refuseLanguageFence: () => refuseLanguageFence
+  refuseLanguageFence: () => refuseLanguageFence,
+  yamlFragmentParses: () => yamlFragmentParses
 });
 function isFenceRefusal(message2) {
   return typeof message2 === "string" && message2.startsWith(FENCE_REFUSAL);
@@ -3721,6 +3722,14 @@ function parseFrontmatterUntyped(raw, filePath) {
   if (data === void 0 || data === null) return {};
   if (typeof data !== "object" || Array.isArray(data)) throw new Error(`frontmatter is not a mapping \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
   return data;
+}
+function yamlFragmentParses(text) {
+  try {
+    yaml.safeLoad(text, { schema: yaml.FAILSAFE_SCHEMA });
+    return true;
+  } catch {
+    return false;
+  }
 }
 var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
@@ -4449,13 +4458,13 @@ function splitMeta(line) {
   const m = PRRD_META_TAIL_RE.exec(line);
   if (!m) return null;
   const seen = /* @__PURE__ */ new Set();
-  const entries = [];
+  const entries2 = [];
   for (const entry2 of rawEntries(m[1])) {
     if (seen.has(entry2.key)) continue;
     seen.add(entry2.key);
-    entries.push(entry2);
+    entries2.push(entry2);
   }
-  return { body: line.slice(0, m.index), entries };
+  return { body: line.slice(0, m.index), entries: entries2 };
 }
 function stripMeta(line) {
   return line.replace(PRRD_META_TAIL_RE, (tail) => tail.endsWith("\r") ? "\r" : "");
@@ -4485,8 +4494,8 @@ function metaViolations(line) {
   }
   const bad = [];
   const seen = /* @__PURE__ */ new Set();
-  const entries = rawEntries(m[1]);
-  for (const { key, value } of entries) {
+  const entries2 = rawEntries(m[1]);
+  for (const { key, value } of entries2) {
     if (seen.has(key)) bad.push(`metadata key ${JSON.stringify(key)} appears more than once`);
     seen.add(key);
     if (PRRD_META_BOOLEAN_KEYS.includes(key) && value !== "true" && value !== "false") {
@@ -4500,8 +4509,8 @@ function metaViolations(line) {
       }
     }
   }
-  const createdValue = entries.find((e) => e.key === "created")?.value;
-  const updatedValue = entries.find((e) => e.key === "updated")?.value;
+  const createdValue = entries2.find((e) => e.key === "created")?.value;
+  const updatedValue = entries2.find((e) => e.key === "updated")?.value;
   const created = instantOf(createdValue);
   const updated = instantOf(updatedValue);
   if (created !== void 0 && updated !== void 0 && updated < created) {
@@ -4515,7 +4524,7 @@ function createdWriteOnceMessage(value) {
 function stampViolations(prevLine, nextLine) {
   const was = splitMeta(prevLine)?.entries ?? [];
   const now = splitMeta(nextLine)?.entries ?? [];
-  const valueIn = (entries, key) => entries.find((e) => e.key === key)?.value;
+  const valueIn = (entries2, key) => entries2.find((e) => e.key === key)?.value;
   const bad = [];
   const created = valueIn(was, "created");
   if (created !== void 0 && valueIn(now, "created") !== created) bad.push(createdWriteOnceMessage(created));
@@ -4539,19 +4548,19 @@ function setMetaKey(line, key, value) {
     const ending = /[ \t]*\r?$/.exec(line)[0];
     return `${line.slice(0, line.length - ending.length)} {${key}:${value}}${ending}`;
   }
-  const entries = rawEntries(m[1]);
-  const at2 = entries.findIndex((entry2) => entry2.key === key);
+  const entries2 = rawEntries(m[1]);
+  const at2 = entries2.findIndex((entry2) => entry2.key === key);
   if (at2 < 0) {
-    entries.push({ key, value });
+    entries2.push({ key, value });
   } else {
-    if (key === "created" && entries[at2].value !== value) {
-      throw new MetaSetError(createdWriteOnceMessage(entries[at2].value));
+    if (key === "created" && entries2[at2].value !== value) {
+      throw new MetaSetError(createdWriteOnceMessage(entries2[at2].value));
     }
-    entries[at2] = { key, value };
+    entries2[at2] = { key, value };
   }
   const leading = /^[ \t]+/.exec(m[0])[0];
   const trailing = m[0].slice(m[0].lastIndexOf("}") + 1);
-  return `${line.slice(0, m.index)}${leading}${formatMetaBlock(entries)}${trailing}`;
+  return `${line.slice(0, m.index)}${leading}${formatMetaBlock(entries2)}${trailing}`;
 }
 function ruleData(line) {
   const m = PRRD_DECLARATION_RE.exec(line);
@@ -4576,14 +4585,14 @@ function parseMetaArg(raw) {
   }
   return { key, value };
 }
-function newRuleMeta(typed, now) {
-  const entries = [...typed];
-  if (!entries.some((e) => e.key === "created")) entries.push({ key: "created", value: now });
-  if (!entries.some((e) => e.key === "updated")) entries.push({ key: "updated", value: now });
-  return entries;
+function newRuleMeta(typed2, now) {
+  const entries2 = [...typed2];
+  if (!entries2.some((e) => e.key === "created")) entries2.push({ key: "created", value: now });
+  if (!entries2.some((e) => e.key === "updated")) entries2.push({ key: "updated", value: now });
+  return entries2;
 }
-function formatMetaBlock(entries) {
-  return `{${entries.map((e) => `${e.key}:${e.value}`).join(", ")}}`;
+function formatMetaBlock(entries2) {
+  return `{${entries2.map((e) => `${e.key}:${e.value}`).join(", ")}}`;
 }
 var MetaSetError;
 var init_prrd_meta = __esm({
@@ -4727,12 +4736,12 @@ function findRecord(root, kind, id) {
   }
   const numberOf = kind.numberOf;
   if (numberOf && numberOf(want) === want) {
-    const same = [...walkRecords(root, kind)].filter((rec) => numberOf(kind.normalizeId(rec.id)) === want);
-    if (same.length > 1) {
-      const named = same.map((rec) => `line ${rec.line}: ${rec.text.trim()}`).join("; ");
-      throw new Error(`${kind.label} number ${want} is declared ${same.length} times (${named}); a number must name one rule`);
+    const same2 = [...walkRecords(root, kind)].filter((rec) => numberOf(kind.normalizeId(rec.id)) === want);
+    if (same2.length > 1) {
+      const named2 = same2.map((rec) => `line ${rec.line}: ${rec.text.trim()}`).join("; ");
+      throw new Error(`${kind.label} number ${want} is declared ${same2.length} times (${named2}); a number must name one rule`);
     }
-    return same[0] ?? null;
+    return same2[0] ?? null;
   }
   for (const rec of walkRecords(root, kind)) {
     if (kind.normalizeId(rec.id) === want) return rec;
@@ -5311,14 +5320,13 @@ async function replaceAtLines(filePath, edits, opts = {}) {
 -${before}
 +${after}`);
       }
-      if (opts.preWriteCheck) {
-        opts.preWriteCheck({
-          prevLines,
-          nextLines: alignedNext,
-          changedLines: ordered.map((e) => e.line)
-        });
-      }
       const next = nextLines.length === 0 ? "" : nextLines.join("\n") + (trailingNewline ? "\n" : "");
+      if (opts.preWriteCheck) {
+        opts.preWriteCheck(
+          { prevLines, nextLines: alignedNext, changedLines: ordered.map((e) => e.line) },
+          { prevText: original, nextText: next }
+        );
+      }
       const didWrite = next !== original;
       if (didWrite) {
         await atomicWrite(filePath, next);
@@ -5391,8 +5399,9 @@ async function insertLines(filePath, plan, opts = {}) {
         ...removeIndex === void 0 ? [] : [shifted(removeIndex + 1)],
         ...inserted.map((_, k) => index + k + 1)
       ].sort((a, b) => a - b);
-      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines: alignedNext, changedLines });
-      await atomicWrite(filePath, nextLines.join("\n") + (endsWithNewline ? "\n" : ""));
+      const nextText = nextLines.join("\n") + (endsWithNewline ? "\n" : "");
+      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines: alignedNext, changedLines }, { prevText: original, nextText });
+      await atomicWrite(filePath, nextText);
       const removal = removeIndex === void 0 ? "" : `@@ line ${removeIndex + 1} @@
 -${lines[removeIndex]}
 `;
@@ -5513,6 +5522,168 @@ var init_edit = __esm({
         this.name = "StaleDocumentError";
       }
     };
+  }
+});
+
+// src/lib/pillar/trdd-header-guard.ts
+import { isDeepStrictEqual } from "node:util";
+function fences(lines) {
+  if (!isFence(lines[0]?.replace(/^\uFEFF/, ""))) return { open: false, reader: -1, writer: -1 };
+  return {
+    open: true,
+    reader: lines.findIndex((l, i) => i > 0 && l.startsWith("---")),
+    writer: lines.findIndex((l, i) => i > 0 && isFence(l))
+  };
+}
+function headerBodyStart(lines) {
+  const f = fences(lines);
+  if (!f.open) return 0;
+  if (f.reader < 0 && f.writer < 0) throw new NoFrontmatterError("the opening `---` fence is never closed");
+  return 1 + Math.max(f.reader, f.writer);
+}
+function headerOf(document) {
+  const lines = document.split("\n");
+  const f = fences(lines);
+  const rows = [];
+  if (f.open) {
+    for (let i = 1; i < (f.writer < 0 ? lines.length : f.writer); i++) {
+      for (const text of lines[i].replace(/\r$/, "").split("\r")) rows.push({ text, line: i + 1 });
+    }
+  }
+  return { rows, diverged: f.open && f.reader !== f.writer };
+}
+function typed(document, filePath) {
+  try {
+    return parseFrontmatter(document, filePath).data;
+  } catch {
+    return null;
+  }
+}
+function typedOfLine(key, value, filePath) {
+  const data = typed(`---
+${key}: ${value}
+---
+`, filePath);
+  return data === null ? UNREADABLE : data[key];
+}
+function looseLines(rows, key) {
+  const re = new RegExp(`^([ \\t]*)(["']?${key}["']?[ \\t]*):(.*)$`);
+  const out = [];
+  for (const row of rows) {
+    const m = re.exec(row.text);
+    if (m) out.push({ norm: JSON.stringify([m[1], m[2], m[3].trim()]), strict: m[1] === "" && m[2] === key, value: m[3].trim() });
+  }
+  return out;
+}
+function entries(rows) {
+  const cut = [{ key: "", value: "", first: null, rest: [] }];
+  for (const row of rows) {
+    const m = KEY_LINE.exec(row.text);
+    if (m) cut.push({ key: m[1].trim().replace(/^(["'])(.*)\1$/, "$2"), value: m[2].trim(), first: row, rest: [] });
+    else cut[cut.length - 1].rest.push(row);
+  }
+  return cut.map(({ key, value, first, rest: rest2 }) => {
+    const content = rest2.map((r) => r.text).filter((t) => t.trim() !== "" && !t.trim().startsWith("#"));
+    const block = BLOCK_SCALAR.test(value);
+    const list = (value === "" || value.startsWith("#")) && content.length > 0 && LIST_ITEM.test(content[0]) && content.every((t) => LIST_ITEM.test(t) || ITEM_MEMBER.test(t));
+    const multiLine = content.length > 0 || first !== null && !yamlFragmentParses(first.text);
+    return { key, first, rest: rest2, multiLine, block, list };
+  });
+}
+function lineShapeRefusal(prev, next) {
+  const nextEntries = entries(next.rows);
+  const blockText = new Set(nextEntries.filter((e) => e.block).flatMap((e) => e.rest.filter((r) => /^(?:[ \t]|$)/.test(r.text))));
+  const old = /* @__PURE__ */ new Map();
+  for (const r of prev.rows) old.set(r.text, (old.get(r.text) ?? 0) + 1);
+  for (const row of next.rows) {
+    const seen = old.get(row.text) ?? 0;
+    if (seen > 0) old.set(row.text, seen - 1);
+    else if (!blockText.has(row) && !yamlFragmentParses(row.text)) return `new header line ${row.line} does not parse on its own as YAML`;
+  }
+  const spread = new Set(entries(prev.rows).filter((e) => e.multiLine && !e.block && !e.list).map((e) => e.key));
+  const bad = nextEntries.find((e) => e.multiLine && !e.block && !e.list && !spread.has(e.key));
+  if (!bad) return null;
+  const at2 = (bad.first ?? bad.rest[0]).line;
+  return `the value at header line ${at2} would be spread over several lines; only a block scalar (| or >) or a list may span lines`;
+}
+function damagedRefusal(prevData, nextData, prev, next, filePath) {
+  const lines = [];
+  for (const key of GUARDED_KEYS) {
+    const p = looseLines(prev.rows, key).map((l) => l.norm);
+    const n = looseLines(next.rows, key).map((l) => l.norm);
+    let at2 = 0;
+    const kept = key === "column" && p.length >= 2 ? n.length === 1 && n[0] === p[0] : p.every((l) => n.includes(l)) && n.every((l) => (at2 = p.indexOf(l, at2) + 1) > 0);
+    if (!kept) lines.push(key);
+  }
+  if (lines.length) return `guarded line(s) ${lines.join(", ")} would change on a header that needs repair`;
+  if (!prev.diverged && next.diverged) return "the write would leave a header whose closing line the writers and the reader disagree on";
+  if (nextData === null) return null;
+  const values = [];
+  for (const key of GUARDED_KEYS) {
+    const now = nextData[key];
+    const before = prevData?.[key];
+    const base = looseLines(prev.rows, key).find((l) => l.strict)?.value;
+    const fromLine = base === void 0 ? UNREADABLE : typedOfLine(key, base, filePath);
+    const matches = !empty(before) && same(now, before) || base !== void 0 && same(now, fromLine);
+    const want = empty(before) ? fromLine : before;
+    const lost = want !== UNREADABLE && !empty(want) && !same(now, want) && !(prevData !== null && base !== void 0 && same(now, fromLine));
+    if (!empty(now) && !matches || lost) values.push(key);
+  }
+  return values.length ? named(values) : null;
+}
+function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
+  const refuse = (why) => why === null ? null : `header guard (TRDD-BIARK6KN): ${why}`;
+  const prevData = typed(prevText, filePath);
+  const nextData = typed(nextText, filePath);
+  const prev = headerOf(prevText);
+  const next = headerOf(nextText);
+  if (prevData === null || prev.diverged) {
+    if (mode === "verb") return refuse("the header does not parse, or its closing line is ambiguous: repair it with `edit` first");
+    const why = damagedRefusal(prevData, nextData, prev, next, filePath);
+    return refuse(why ?? (prevData !== null && nextData !== null ? lineShapeRefusal(prev, next) : null));
+  }
+  if (nextData === null) return refuse("the write would leave the header unreadable");
+  if (next.diverged) return refuse("the write would leave a header whose closing line the writers and the reader disagree on");
+  const writes = new Map(allow.writes ?? []);
+  const bad = [];
+  for (const key of GUARDED_KEYS) {
+    const was = prevData[key];
+    const now = nextData[key];
+    const filled = allow.fill?.includes(key) === true && empty(was);
+    if (writes.has(key)) {
+      const value = writes.get(key) ?? null;
+      if (value === null ? !empty(now) : !same(now, typedOfLine(key, value, filePath))) bad.push(key);
+    } else if (!same(now, was) && !filled && !(allow.sameInstant?.includes(key) === true && second(now) === second(was))) {
+      bad.push(key);
+    } else if (!filled && looseLines(next.rows, key).length > looseLines(prev.rows, key).length) {
+      bad.push(key);
+    }
+  }
+  if (bad.length) return refuse(named(bad));
+  return mode === "edit" ? refuse(lineShapeRefusal(prev, next)) : null;
+}
+var NoFrontmatterError, GUARDED_KEYS, isFence, UNREADABLE, empty, same, second, KEY_LINE, BLOCK_SCALAR, LIST_ITEM, ITEM_MEMBER, named;
+var init_trdd_header_guard = __esm({
+  "src/lib/pillar/trdd-header-guard.ts"() {
+    init_gray_matter_nocache();
+    init_trdd_candidate();
+    NoFrontmatterError = class extends Error {
+      constructor(reason) {
+        super(`cannot set a frontmatter field: ${reason}`);
+        this.name = "NoFrontmatterError";
+      }
+    };
+    GUARDED_KEYS = [...RECORD_ONLY_FIELDS, ...WRITE_ONCE_FIELDS, "approved", "column"];
+    isFence = (line) => line !== void 0 && line.trimEnd() === "---";
+    UNREADABLE = /* @__PURE__ */ Symbol("unreadable");
+    empty = (v) => v === void 0 || v === null || v === "";
+    same = (a, b) => empty(a) && empty(b) || isDeepStrictEqual(a, b);
+    second = (v) => Math.floor((v instanceof Date ? v.getTime() : typeof v === "string" ? Date.parse(v) : NaN) / 1e3);
+    KEY_LINE = /^(?![ \t#]|-(?:[ \t]|$))(.*?):(?:[ \t]+|$)(.*)$/;
+    BLOCK_SCALAR = /^[|>][+-]?[0-9]?[+-]?[ \t]*(?:#.*)?$/;
+    LIST_ITEM = /^[ \t]*-(?:[ \t]|$)/;
+    ITEM_MEMBER = /^[ \t]+[^ \t#:"'-][^:]*:(?:[ \t]|$)/;
+    named = (keys) => `guarded field(s) ${keys.join(", ")} would change`;
   }
 });
 
@@ -7505,6 +7676,7 @@ function fixCorpus(designDir2, opts = {}) {
       if (err?.code === "ENOENT") continue;
       throw err;
     }
+    const original = text;
     const hasFm = /^---\r?\n/.test(text);
     if (!hasFm) {
       if (isTarget) {
@@ -7682,6 +7854,12 @@ derived-kind: ${kind}`);
         text = /^updated:/m.test(text) ? text.replace(/^updated:.*$/m, `updated: ${stamp}`) : text.replace(/^(created:.*)$/m, `$1
 updated: ${stamp}`);
       }
+      const refused = headerWriteRefusal(original, text, c.filePath, { fill: ["column", "created"], sameInstant: ["created", "approval-datetime"] }, "verb");
+      if (refused) {
+        if (opts.onRefused) opts.onRefused(c.id, refused);
+        else console.error(`fix: ${c.id} not repaired, ${refused}`);
+        continue;
+      }
       if (!opts.dryRun) {
         atomicWriteSync(fs7.realpathSync(c.filePath), text);
         if (renameTo) fs7.renameSync(c.filePath, renameTo);
@@ -7702,6 +7880,7 @@ var init_trdd_doctor = __esm({
     init_kinds();
     init_prrd_init();
     init_edit();
+    init_trdd_header_guard();
     init_corpus_identity();
     TERMINAL_DONE2 = [...TERMINAL_DONE];
     SEVERITIES = ["warn", "error"];
@@ -7944,6 +8123,10 @@ function refuseUnsafe(headerPairs, logPairs = []) {
   }
   return null;
 }
+function headerRefusal(prevText, nextText, filePath, what, allow = {}) {
+  const why = headerWriteRefusal(prevText, nextText, filePath, allow, "verb");
+  return why ? { ok: false, status: 409, error: `refusing the ${what}: ${why}` } : null;
+}
 function setFrontmatterField(content, field, value) {
   if (!FIELD_KEY_GRAMMAR.test(field)) {
     throw new Error("refusing to set a frontmatter field: the name must be a letter then letters, digits, hyphen or underscore");
@@ -7951,13 +8134,13 @@ function setFrontmatterField(content, field, value) {
   const unsafeValue = findUnsafeText(String(value));
   if (unsafeValue) throw new Error(`refusing to set a frontmatter field: the value holds ${unsafeValue}; it must be one line of plain text`);
   const lines = content.split("\n");
-  const isFence = (line) => line !== void 0 && line.trimEnd() === "---";
-  if (!isFence(lines[0])) {
+  const isFence2 = (line) => line !== void 0 && line.trimEnd() === "---";
+  if (!isFence2(lines[0])) {
     throw new NoFrontmatterError("the document does not open with a `---` fence");
   }
   let end = -1;
   for (let i = 1; i < lines.length; i++) {
-    if (isFence(lines[i])) {
+    if (isFence2(lines[i])) {
       end = i;
       break;
     }
@@ -8010,10 +8193,10 @@ function updatedBumpEdits(iso) {
 }
 function removeFrontmatterField(content, field) {
   const lines = content.split("\n");
-  const isFence = (l) => l !== void 0 && l.trimEnd() === "---";
-  if (!isFence(lines[0])) return content;
+  const isFence2 = (l) => l !== void 0 && l.trimEnd() === "---";
+  if (!isFence2(lines[0])) return content;
   const re = new RegExp(`^${escapeRe(field)}:`);
-  for (let i = 1; i < lines.length && !isFence(lines[i]); i++) {
+  for (let i = 1; i < lines.length && !isFence2(lines[i]); i++) {
     if (re.test(lines[i])) {
       lines.splice(i, 1);
       break;
@@ -8033,15 +8216,21 @@ function isStateAlias(heading) {
   return heading.replace(/^##\s*/, "").trim().toLowerCase() === "state";
 }
 function existingSectionHeadings(content) {
-  return content.split("\n").filter((l) => /^##\s+\S/.test(l.trimEnd())).map((l) => l.trim());
+  const lines = content.split("\n");
+  return lines.slice(headerBodyStart(lines)).filter((l) => /^##\s+\S/.test(l.trimEnd())).map((l) => l.trim());
 }
 function findHeadingLine(lines, heading) {
+  const from = headerBodyStart(lines);
+  const body = lines.slice(from);
+  let at2;
   if (isStateAlias(heading)) {
     const re = new RegExp(STATE_HEADING_SOURCE, "i");
-    return lines.findIndex((l) => re.test(l.trimEnd()));
+    at2 = body.findIndex((l) => re.test(l.trimEnd()));
+  } else {
+    const wanted = (heading.startsWith("## ") ? heading : `## ${heading}`).trim().toLowerCase();
+    at2 = body.findIndex((l) => l.trim().toLowerCase() === wanted);
   }
-  const wanted = (heading.startsWith("## ") ? heading : `## ${heading}`).trim().toLowerCase();
-  return lines.findIndex((l) => l.trim().toLowerCase() === wanted);
+  return at2 === -1 ? -1 : from + at2;
 }
 function appendToSection(content, marker, logLine, opts) {
   for (const [label, text, allowTab] of [["section heading", marker, false], ["log line", logLine, true]]) {
@@ -8057,16 +8246,17 @@ function appendToSection(content, marker, logLine, opts) {
     }
     const state = isStateAlias(marker);
     const canonicalMarker = state ? `## \u23F5 STATE \u2014 READ THIS FIRST ON RESUME (authoritative; supersedes the body) \u2014 ${isoLocal().iso.slice(0, 10)}` : marker.startsWith("## ") ? marker : `## ${marker}`;
-    const firstSection = lines.findIndex((l, i) => i > 0 && l.startsWith("## "));
+    const from = headerBodyStart(lines);
+    const firstSection = lines.findIndex((l, i) => i >= from && i > 0 && l.startsWith("## "));
     if (state) {
       const leadEnd = firstSection === -1 ? lines.length : firstSection;
       let at2 = leadEnd;
-      while (at2 > 1 && lines[at2 - 1].trim() === "") at2--;
+      while (at2 > Math.max(1, from) && lines[at2 - 1].trim() === "") at2--;
       lines.splice(at2, 0, "", canonicalMarker, "", logLine);
       return lines.join("\n");
     }
     const sep = content.endsWith("\n") ? "" : "\n";
-    const lastSection = lines.reduce((acc, l, i) => l.startsWith("## ") ? i : acc, -1);
+    const lastSection = lines.reduce((acc, l, i) => i >= from && l.startsWith("## ") ? i : acc, -1);
     if (lastSection !== -1 && /^##\s+approval log\s*$/i.test(lines[lastSection].trim())) {
       return `${lines.slice(0, lastSection).join("\n")}
 ${canonicalMarker}
@@ -8113,11 +8303,15 @@ function editTrdd(designDir2, id, fields, iso) {
       trdd.zone
     );
     if (!guard.ok) return { ok: false, error: guard.error, status: 400 };
-    let content = fs8.readFileSync(trdd.filePath, "utf-8");
+    const before = fs8.readFileSync(trdd.filePath, "utf-8");
+    let content = before;
     for (const [k, v] of Object.entries(fields)) {
       content = setFrontmatterField(content, k, v);
     }
     content = setFrontmatterField(content, "updated", iso);
+    const writes = Object.entries(fields).filter(([k]) => k === "column" || k === "approved");
+    const refused = headerRefusal(before, content, trdd.filePath, "edit", { writes, fill: ["created-by", "created"] });
+    if (refused) return refused;
     atomicWriteSync(trdd.filePath, content);
     return { ok: true, id: trdd.id, column: trdd.column, filePath: trdd.filePath };
   });
@@ -8235,7 +8429,11 @@ function renderTrddEdit(source, edits, logLine) {
   return appendApprovalLog(content, logLine);
 }
 function editAt(filePath, edits, logLine) {
-  atomicWriteSync(filePath, renderTrddEdit(fs8.readFileSync(filePath, "utf-8"), edits, logLine));
+  const source = fs8.readFileSync(filePath, "utf-8");
+  const next = renderTrddEdit(source, edits, logLine);
+  const why = headerWriteRefusal(source, next, filePath, { writes: edits }, "verb");
+  if (why) throw new Error(`refusing the write: ${why}`);
+  atomicWriteSync(filePath, next);
 }
 function undoMoveZone(designDir2, fromPath, toPath, tracked) {
   const projectRoot = path10.dirname(designDir2);
@@ -8289,7 +8487,6 @@ function promoteTrdd(designDir2, id, opts) {
     if (trdd.zone !== "proposals") {
       return { ok: false, error: `Only a proposal can be approved; ${trdd.id} is in ${trdd.zone}`, status: 409 };
     }
-    const { toPath: newPath, tracked } = moveZone(designDir2, trdd, "tasks");
     const reqStr = minApprovalSuffix(trdd.frontmatter);
     const fields = [
       ["column", "planned"],
@@ -8302,15 +8499,12 @@ function promoteTrdd(designDir2, id, opts) {
       // a promote is the one transition that actually CHANGES which zone-status applies.
       ["status", statusForZone("tasks")]
     ];
-    editAfterMove(
-      designDir2,
-      trdd.filePath,
-      newPath,
-      tracked,
-      fields,
-      `- ${opts.iso} \u2014 APPROVED by ${opts.approver}${reqStr}.${reasonTail(opts.rationale ?? "promoted proposal \u2192 planned")}`
-    );
-    if (tracked) stageMovedFile(designDir2, newPath);
+    const logLine = `- ${opts.iso} \u2014 APPROVED by ${opts.approver}${reqStr}.${reasonTail(opts.rationale ?? "promoted proposal \u2192 planned")}`;
+    const source = fs8.readFileSync(trdd.filePath, "utf-8");
+    const refused = headerRefusal(source, renderTrddEdit(source, fields, logLine), trdd.filePath, "move", { writes: fields });
+    if (refused) return refused;
+    const { toPath: newPath, tracked } = moveZone(designDir2, trdd, "tasks");
+    editAfterMove(designDir2, trdd.filePath, newPath, tracked, fields, logLine);
     return { ok: true, id: trdd.id, from: "proposals", to: "tasks", column: "planned", filePath: newPath, tracked };
   });
 }
@@ -8328,11 +8522,11 @@ function refuseTrdd(designDir2, id, opts) {
     const reqStr = minApprovalSuffix(trdd.frontmatter);
     const fields = [["column", "refused"], ["updated", opts.iso]];
     if (!trdd.frontmatter?.status) fields.push(["status", statusForZone("proposals")]);
-    editAt(
-      trdd.filePath,
-      fields,
-      `- ${opts.iso} \u2014 REFUSED by ${opts.approver}${reqStr}.${reasonTail(opts.reason ?? "refused at proposal gate")}`
-    );
+    const logLine = `- ${opts.iso} \u2014 REFUSED by ${opts.approver}${reqStr}.${reasonTail(opts.reason ?? "refused at proposal gate")}`;
+    const source = fs8.readFileSync(trdd.filePath, "utf-8");
+    const refused = headerRefusal(source, renderTrddEdit(source, fields, logLine), trdd.filePath, "move", { writes: fields });
+    if (refused) return refused;
+    editAt(trdd.filePath, fields, logLine);
     return { ok: true, id: trdd.id, from: "proposals", to: "proposals", column: "refused", filePath: trdd.filePath };
   });
 }
@@ -8426,15 +8620,17 @@ function advanceColumn(designDir2, id, column, opts) {
         }
       }
     }
-    let content = fs8.readFileSync(trdd.filePath, "utf-8");
+    const before = fs8.readFileSync(trdd.filePath, "utf-8");
+    let content = before;
     content = migrateLegacyApprovalTier(content).content;
     content = setFrontmatterField(content, "column", column);
     content = setFrontmatterField(content, "updated", opts.iso);
-    for (const [k, v] of approvalRecordEdits(
+    const approvalEdits = approvalRecordEdits(
       opts.approval ? { judge: opts.approval.judge, datetime: opts.iso } : void 0,
       trdd.frontmatter,
       column
-    )) {
+    );
+    for (const [k, v] of approvalEdits) {
       content = setFrontmatterField(content, k, v);
     }
     if (!trdd.frontmatter?.status) {
@@ -8457,6 +8653,11 @@ function advanceColumn(designDir2, id, column, opts) {
         `- ${opts.iso} \u2014 column \u2192 ${column}${who}.${reasonTail(opts.note ?? "")}${clearNote}`
       );
     }
+    const writes = [["column", column], ...approvalEdits, ["verdict-token", null]];
+    if (setPreBlockColumn) writes.push(["pre-block-column", setPreBlockColumn]);
+    if (clearBlockedBy) writes.push(["pre-block-column", null]);
+    const refused = headerRefusal(before, content, trdd.filePath, "move", { writes });
+    if (refused) return refused;
     atomicWriteSync(trdd.filePath, content);
     return { ok: true, id: trdd.id, column, filePath: trdd.filePath };
   });
@@ -8590,6 +8791,8 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
     if (violations.length) {
       return { ok: false, status: 409, error: `refusing the set \u2014 it would introduce: ${violations.join("; ")}` };
     }
+    const headerRefused = headerRefusal(before, content, trdd.filePath, "set", { fill: ["created-by", "created"] });
+    if (headerRefused) return headerRefused;
     let renamedTo = null;
     let renameTracked = false;
     let stagedRename;
@@ -8702,8 +8905,11 @@ function appendTrddSection(designDir2, id, heading, text, opts) {
         error: `refusing to create "## ${heading.replace(/^##\s*/, "")}" on a definitive card (column: ${trdd.column} in design/${trdd.zone}/) \u2014 only "## Approval log" may be created here`
       };
     }
+    const before = content;
     content = appendToSection(content, marker, text, { create: true });
     if (opts.bump !== false) content = setFrontmatterField(content, "updated", opts.iso);
+    const refused = headerRefusal(before, content, trdd.filePath, "append");
+    if (refused) return refused;
     atomicWriteSync(trdd.filePath, content);
     return { ok: true, id: trdd.id, column: trdd.column ?? "", filePath: trdd.filePath, created: willCreate };
   });
@@ -8730,6 +8936,8 @@ function checkTrddBox(designDir2, id, ordinal, opts) {
     lines[box.index] = `${box.prefix}${mark}${box.suffix}`;
     let next = lines.join("\n");
     if (opts.bump !== false) next = setFrontmatterField(next, "updated", opts.iso);
+    const refused = headerRefusal(content, next, trdd.filePath, "check-box");
+    if (refused) return refused;
     atomicWriteSync(trdd.filePath, next);
     return { ok: true, id: trdd.id, column: trdd.column ?? "", filePath: trdd.filePath };
   });
@@ -8792,7 +9000,6 @@ function archiveTrdd(designDir2, id, opts) {
     if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal };
     const soleClaimRefusal = await soleClaimArchiveRefusal(designDir2, trdd);
     if (soleClaimRefusal) return { ok: false, status: 409, error: soleClaimRefusal };
-    const stagedMove = opts.worktreeOnly ? void 0 : moveZone(designDir2, trdd, "archived");
     const edits = [["updated", opts.iso], ["status", statusForZone("archived")]];
     if (opts.state) edits.unshift(["column", opts.state]);
     for (const [k, v] of approvalRecordEdits(
@@ -8812,8 +9019,12 @@ function archiveTrdd(designDir2, id, opts) {
       clearNote = opts.clearBlocker ? " Cleared blocked-by (--clear-blocker override)." : " Cleared blocked-by (all blockers terminal).";
     }
     const logLine = opts.state ? `- ${opts.iso} \u2014 ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || "none"})`)}${clearNote}` : `- ${opts.iso} \u2014 ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? "archived as-is \u2014 definitive")}`;
+    const source = fs8.readFileSync(trdd.filePath, "utf-8");
+    const refused = headerRefusal(source, renderTrddEdit(source, edits, logLine), trdd.filePath, "archive", { writes: edits });
+    if (refused) return refused;
+    const stagedMove = opts.worktreeOnly ? void 0 : moveZone(designDir2, trdd, "archived");
     if (!stagedMove) {
-      const result = await archiveWorktreeOnly(designDir2, trdd.filePath, (source) => renderTrddEdit(source, edits, logLine));
+      const result = await archiveWorktreeOnly(designDir2, trdd.filePath, (source2) => renderTrddEdit(source2, edits, logLine));
       return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, ...result, tracked: false };
     }
     const { toPath: newPath, tracked } = stagedMove;
@@ -8822,7 +9033,7 @@ function archiveTrdd(designDir2, id, opts) {
     return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath, tracked };
   });
 }
-var idFromFilename, NoFrontmatterError, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS;
+var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS;
 var init_trdd_store = __esm({
   "src/lib/trdd-store.ts"() {
     init_kinds();
@@ -8834,16 +9045,11 @@ var init_trdd_store = __esm({
     init_trdd_body();
     init_json_io();
     init_edit();
+    init_trdd_header_guard();
     init_trdd_archive_worktree();
     init_self_name();
     init_trdd_vocabulary();
     idFromFilename = trddIdFromFilename;
-    NoFrontmatterError = class extends Error {
-      constructor(reason) {
-        super(`cannot set a frontmatter field: ${reason}`);
-        this.name = "NoFrontmatterError";
-      }
-    };
     STATE_HEADING_SOURCE = String.raw`^##[ \t]*⏵?[ \t]*STATE(?![\w-])(?![ \t]+\w)`;
     SectionNotFoundError = class extends Error {
       constructor(heading, existing) {
@@ -8888,9 +9094,9 @@ function localSlugDir(projectDir, env = process.env, home = env.HOME ?? os3.home
   return path11.join(home, ".claude", "projects", slugOf(typedProjectDir(projectDir, env)));
 }
 function typedProjectDir(found2, env) {
-  const typed = env.CLAUDE_PROJECT_DIR;
-  if (!typed) return found2;
-  const t = path11.resolve(typed);
+  const typed2 = env.CLAUDE_PROJECT_DIR;
+  if (!typed2) return found2;
+  const t = path11.resolve(typed2);
   try {
     return fs9.realpathSync(t) === fs9.realpathSync(found2) ? t : found2;
   } catch (err) {
@@ -9534,17 +9740,21 @@ function pillarPreWriteCheck(kind, opts) {
 function perDocumentCheck(kind, opts) {
   if (kind.name !== "trdd") return () => {
   };
+  const guardHeader = (prevText, nextText) => {
+    const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ["column", "created-by", "created"] }, "edit");
+    if (why) throw new GuardedEditError(`refusing the edit: ${why}`);
+  };
   const parent = path16.basename(path16.dirname(opts.filePath));
   const zone = TRDD_ZONES.includes(parent) ? parent : null;
   if (zone === "archived") {
-    return ({ prevLines, nextLines, changedLines }) => {
+    return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
       const column = candidateFrontmatter(prevLines)?.["column"] ?? "";
       const verdict = archivedCorrectionVerdict(prevLines, nextLines, changedLines, column);
-      if (verdict.ok) return;
-      throw new GuardedEditError(archivedEditRefusal(verdict, column));
+      if (!verdict.ok) throw new GuardedEditError(archivedEditRefusal(verdict, column));
+      guardHeader(prevText, nextText);
     };
   }
-  return ({ prevLines, nextLines }) => {
+  return ({ prevLines, nextLines }, { prevText, nextText }) => {
     const columnLinesIn = (ls) => {
       const end = ls.findIndex((l, i) => i > 0 && l.trim() === "---");
       return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length;
@@ -9565,6 +9775,7 @@ function perDocumentCheck(kind, opts) {
 ` + violations.map((v) => `  \u2022 ${v}`).join("\n")
       );
     }
+    guardHeader(prevText, nextText);
   };
 }
 function lintPillarLines(kind, lines, opts) {
@@ -9657,6 +9868,7 @@ var init_edit_guard = __esm({
     init_trdd_candidate();
     init_prrd_meta();
     init_prrd_number_record();
+    init_trdd_header_guard();
     GuardedEditError = class extends Error {
       constructor(message2) {
         super(message2);
@@ -11031,7 +11243,7 @@ async function runPillarTierFlip(kind, root, verb, number, C2, tool, opts) {
   return process.exit(0);
 }
 function fenceGated(filePath, check) {
-  return (ctx) => {
+  return (ctx, doc) => {
     let onDisk = "";
     try {
       onDisk = fs16.readFileSync(filePath, "utf8");
@@ -11045,7 +11257,7 @@ function fenceGated(filePath, check) {
         throw new GuardedEditError(err.message);
       }
     }
-    check(ctx);
+    check(ctx, doc);
   };
 }
 function documentAtPath(root, kind, given) {
@@ -12378,14 +12590,14 @@ function verifyIndexFile(file, opts = {}) {
   }
 }
 function listIndexFiles(dir) {
-  let entries;
+  let entries2;
   try {
-    entries = fs18.readdirSync(dir);
+    entries2 = fs18.readdirSync(dir);
   } catch (err) {
     if (err.code === "ENOENT") return [];
     throw err;
   }
-  return entries.filter((e) => e.endsWith(INDEX_FILE_SUFFIX)).sort().map((e) => path22.join(dir, e));
+  return entries2.filter((e) => e.endsWith(INDEX_FILE_SUFFIX)).sort().map((e) => path22.join(dir, e));
 }
 function recordDamageIfNew(v, now) {
   const ledger = ledgerFileFor(v.file);
@@ -12508,14 +12720,14 @@ function idTaken(id, roots) {
   for (const root of roots) {
     for (const zone of TRDD_ZONES) {
       const dir = path23.join(root, zone);
-      let entries;
+      let entries2;
       try {
-        entries = fs19.readdirSync(dir);
+        entries2 = fs19.readdirSync(dir);
       } catch (err) {
         if (err.code === "ENOENT") continue;
         throw err;
       }
-      if (entries.some((f) => f.toUpperCase().includes(needle))) return true;
+      if (entries2.some((f) => f.toUpperCase().includes(needle))) return true;
     }
   }
   return false;
@@ -12681,8 +12893,18 @@ ${mandateLine}` : h), "");
     lines.push("## Approval log", "");
     if (mandateLine) lines.push(mandateLine, "");
   }
+  const minted = lines.join("\n");
+  let mintedTitle;
+  try {
+    mintedTitle = parseFrontmatter(minted, file).data.title;
+  } catch {
+    mintedTitle = void 0;
+  }
+  if (String(mintedTitle ?? "") !== title) {
+    throw new Error("title does not survive the header round trip (YAML reads a leading quote, bracket or @ as syntax, ` #` as a comment, and some words as null or a date) \u2014 nothing written");
+  }
   const tmp = `${file}.tmp`;
-  fs19.writeFileSync(tmp, lines.join("\n"), "utf8");
+  fs19.writeFileSync(tmp, minted, "utf8");
   fs19.renameSync(tmp, file);
   return { id, file, zone, column, minApproval, mandate: isMandate, ...projectId && "why" in projectId && fs19.existsSync(path23.join(designDir2, "requirements", "PRRD.md")) ? { warning: projectId.why } : {} };
 }
@@ -12696,6 +12918,7 @@ var init_trdd_create = __esm({
     init_freshness();
     init_trdd_identity();
     init_user_design_root();
+    init_gray_matter_nocache();
     ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     isoNow = () => isoLocal();
     TASK_TYPES = /* @__PURE__ */ new Set(["feature", "bugfix", "refactor", "docs", "infra", "security", "artifact", "spike", "audit"]);
@@ -12998,19 +13221,19 @@ if (minSeverityVal !== void 0 || ruleVal !== void 0) {
   }
   const minSeverityRank = minSeverityVal === void 0 ? 0 : severityRank[minSeverityVal];
   if (ruleVal !== void 0) {
-    const entries = ruleVal.split(",").map((s) => s.trim());
-    if (entries.some((s) => s === "")) {
+    const entries2 = ruleVal.split(",").map((s) => s.trim());
+    if (entries2.some((s) => s === "")) {
       console.error(`trddgrep: --rule takes a comma list of rule codes with no empty entry, not ${JSON.stringify(ruleVal)}`);
       process2.exit(2);
     }
-    const unknown = entries.filter((s) => !LINT_RULE_CODES2.has(s));
+    const unknown = entries2.filter((s) => !LINT_RULE_CODES2.has(s));
     if (unknown.length > 0) {
       console.error(
         `trddgrep: --rule: unknown rule code(s) ${unknown.join(", ")} \u2014 valid codes (LINT_RULE_CODES in lib/trdd-doctor.ts): ` + [...LINT_RULE_CODES2].sort().join(", ")
       );
       process2.exit(2);
     }
-    ruleFilter = new Set(entries);
+    ruleFilter = new Set(entries2);
   }
   filterFindings = (findings) => findings.filter((f) => severityRank[f.severity] >= minSeverityRank && (!ruleFilter || ruleFilter.has(f.rule)));
 }
@@ -13130,7 +13353,14 @@ no TRDD with id '${fixId}' in either root
     process2.exit(2);
   }
   const before = lintCorpus2(designDir).findings.filter((f) => f.id === target.id);
-  const results = await withTrddLock2(designDir, target.id, () => fixCorpus2(designDir, { dryRun, selector: (c) => c.id === target.id }));
+  let fixRefused = null;
+  const results = await withTrddLock2(designDir, target.id, () => fixCorpus2(designDir, { dryRun, selector: (c) => c.id === target.id, onRefused: (_id, why) => {
+    fixRefused = why;
+  } }));
+  if (fixRefused) {
+    console.error(`trddgrep: could not run \u2014 fix refused, nothing written: ${target.id}, ${fixRefused}`);
+    process2.exit(2);
+  }
   if (results.length === 0) {
     console.log(C.g(`nothing for \`fix\` to repair on ${target.id} \u2014 run \`${run} validate\``));
     process2.exit(0);

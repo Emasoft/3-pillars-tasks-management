@@ -757,14 +757,13 @@ async function replaceAtLines(filePath, edits, opts = {}) {
 -${before}
 +${after}`);
       }
-      if (opts.preWriteCheck) {
-        opts.preWriteCheck({
-          prevLines,
-          nextLines: alignedNext,
-          changedLines: ordered.map((e) => e.line)
-        });
-      }
       const next = nextLines.length === 0 ? "" : nextLines.join("\n") + (trailingNewline ? "\n" : "");
+      if (opts.preWriteCheck) {
+        opts.preWriteCheck(
+          { prevLines, nextLines: alignedNext, changedLines: ordered.map((e) => e.line) },
+          { prevText: original, nextText: next }
+        );
+      }
       const didWrite = next !== original;
       if (didWrite) {
         await atomicWrite(filePath, next);
@@ -837,8 +836,9 @@ async function insertLines(filePath, plan, opts = {}) {
         ...removeIndex === void 0 ? [] : [shifted(removeIndex + 1)],
         ...inserted.map((_, k) => index + k + 1)
       ].sort((a, b) => a - b);
-      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines: alignedNext, changedLines });
-      await atomicWrite(filePath, nextLines.join("\n") + (endsWithNewline ? "\n" : ""));
+      const nextText = nextLines.join("\n") + (endsWithNewline ? "\n" : "");
+      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines: alignedNext, changedLines }, { prevText: original, nextText });
+      await atomicWrite(filePath, nextText);
       const removal = removeIndex === void 0 ? "" : `@@ line ${removeIndex + 1} @@
 -${lines[removeIndex]}
 `;
@@ -1493,13 +1493,13 @@ function splitMeta(line) {
   const m = PRRD_META_TAIL_RE.exec(line);
   if (!m) return null;
   const seen = /* @__PURE__ */ new Set();
-  const entries = [];
+  const entries2 = [];
   for (const entry2 of rawEntries(m[1])) {
     if (seen.has(entry2.key)) continue;
     seen.add(entry2.key);
-    entries.push(entry2);
+    entries2.push(entry2);
   }
-  return { body: line.slice(0, m.index), entries };
+  return { body: line.slice(0, m.index), entries: entries2 };
 }
 function stripMeta(line) {
   return line.replace(PRRD_META_TAIL_RE, (tail) => tail.endsWith("\r") ? "\r" : "");
@@ -1529,8 +1529,8 @@ function metaViolations(line) {
   }
   const bad = [];
   const seen = /* @__PURE__ */ new Set();
-  const entries = rawEntries(m[1]);
-  for (const { key, value } of entries) {
+  const entries2 = rawEntries(m[1]);
+  for (const { key, value } of entries2) {
     if (seen.has(key)) bad.push(`metadata key ${JSON.stringify(key)} appears more than once`);
     seen.add(key);
     if (PRRD_META_BOOLEAN_KEYS.includes(key) && value !== "true" && value !== "false") {
@@ -1544,8 +1544,8 @@ function metaViolations(line) {
       }
     }
   }
-  const createdValue = entries.find((e) => e.key === "created")?.value;
-  const updatedValue = entries.find((e) => e.key === "updated")?.value;
+  const createdValue = entries2.find((e) => e.key === "created")?.value;
+  const updatedValue = entries2.find((e) => e.key === "updated")?.value;
   const created = instantOf(createdValue);
   const updated = instantOf(updatedValue);
   if (created !== void 0 && updated !== void 0 && updated < created) {
@@ -1559,7 +1559,7 @@ function createdWriteOnceMessage(value) {
 function stampViolations(prevLine, nextLine) {
   const was = splitMeta(prevLine)?.entries ?? [];
   const now = splitMeta(nextLine)?.entries ?? [];
-  const valueIn = (entries, key) => entries.find((e) => e.key === key)?.value;
+  const valueIn = (entries2, key) => entries2.find((e) => e.key === key)?.value;
   const bad = [];
   const created = valueIn(was, "created");
   if (created !== void 0 && valueIn(now, "created") !== created) bad.push(createdWriteOnceMessage(created));
@@ -1583,19 +1583,19 @@ function setMetaKey(line, key, value) {
     const ending = /[ \t]*\r?$/.exec(line)[0];
     return `${line.slice(0, line.length - ending.length)} {${key}:${value}}${ending}`;
   }
-  const entries = rawEntries(m[1]);
-  const at = entries.findIndex((entry2) => entry2.key === key);
+  const entries2 = rawEntries(m[1]);
+  const at = entries2.findIndex((entry2) => entry2.key === key);
   if (at < 0) {
-    entries.push({ key, value });
+    entries2.push({ key, value });
   } else {
-    if (key === "created" && entries[at].value !== value) {
-      throw new MetaSetError(createdWriteOnceMessage(entries[at].value));
+    if (key === "created" && entries2[at].value !== value) {
+      throw new MetaSetError(createdWriteOnceMessage(entries2[at].value));
     }
-    entries[at] = { key, value };
+    entries2[at] = { key, value };
   }
   const leading = /^[ \t]+/.exec(m[0])[0];
   const trailing = m[0].slice(m[0].lastIndexOf("}") + 1);
-  return `${line.slice(0, m.index)}${leading}${formatMetaBlock(entries)}${trailing}`;
+  return `${line.slice(0, m.index)}${leading}${formatMetaBlock(entries2)}${trailing}`;
 }
 function ruleData(line) {
   const m = PRRD_DECLARATION_RE.exec(line);
@@ -1620,14 +1620,14 @@ function parseMetaArg(raw) {
   }
   return { key, value };
 }
-function newRuleMeta(typed, now) {
-  const entries = [...typed];
-  if (!entries.some((e) => e.key === "created")) entries.push({ key: "created", value: now });
-  if (!entries.some((e) => e.key === "updated")) entries.push({ key: "updated", value: now });
-  return entries;
+function newRuleMeta(typed2, now) {
+  const entries2 = [...typed2];
+  if (!entries2.some((e) => e.key === "created")) entries2.push({ key: "created", value: now });
+  if (!entries2.some((e) => e.key === "updated")) entries2.push({ key: "updated", value: now });
+  return entries2;
 }
-function formatMetaBlock(entries) {
-  return `{${entries.map((e) => `${e.key}:${e.value}`).join(", ")}}`;
+function formatMetaBlock(entries2) {
+  return `{${entries2.map((e) => `${e.key}:${e.value}`).join(", ")}}`;
 }
 var MetaSetError;
 var init_prrd_meta = __esm({
@@ -2600,7 +2600,7 @@ var require_timestamp = __commonJS({
       return false;
     }
     function constructYamlTimestamp(data) {
-      var match, year, month, day, hour, minute, second, fraction = 0, delta = null, tz_hour, tz_minute, date;
+      var match, year, month, day, hour, minute, second2, fraction = 0, delta = null, tz_hour, tz_minute, date;
       match = YAML_DATE_REGEXP.exec(data);
       if (match === null) match = YAML_TIMESTAMP_REGEXP.exec(data);
       if (match === null) throw new Error("Date resolve error");
@@ -2612,7 +2612,7 @@ var require_timestamp = __commonJS({
       }
       hour = +match[4];
       minute = +match[5];
-      second = +match[6];
+      second2 = +match[6];
       if (match[7]) {
         fraction = match[7].slice(0, 3);
         while (fraction.length < 3) {
@@ -2626,7 +2626,7 @@ var require_timestamp = __commonJS({
         delta = (tz_hour * 60 + tz_minute) * 6e4;
         if (match[9] === "-") delta = -delta;
       }
-      date = new Date(Date.UTC(year, month, day, hour, minute, second, fraction));
+      date = new Date(Date.UTC(year, month, day, hour, minute, second2, fraction));
       if (delta) date.setTime(date.getTime() - delta);
       return date;
     }
@@ -5056,6 +5056,14 @@ function parseFrontmatter(raw, filePath) {
   }
   return { data: data ?? {}, content: parsed.content ?? "" };
 }
+function yamlFragmentParses(text) {
+  try {
+    yaml.safeLoad(text, { schema: yaml.FAILSAFE_SCHEMA });
+    return true;
+  } catch {
+    return false;
+  }
+}
 var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
@@ -5215,12 +5223,12 @@ function findRecord(root, kind, id) {
   }
   const numberOf = kind.numberOf;
   if (numberOf && numberOf(want) === want) {
-    const same = [...walkRecords(root, kind)].filter((rec) => numberOf(kind.normalizeId(rec.id)) === want);
-    if (same.length > 1) {
-      const named = same.map((rec) => `line ${rec.line}: ${rec.text.trim()}`).join("; ");
-      throw new Error(`${kind.label} number ${want} is declared ${same.length} times (${named}); a number must name one rule`);
+    const same2 = [...walkRecords(root, kind)].filter((rec) => numberOf(kind.normalizeId(rec.id)) === want);
+    if (same2.length > 1) {
+      const named2 = same2.map((rec) => `line ${rec.line}: ${rec.text.trim()}`).join("; ");
+      throw new Error(`${kind.label} number ${want} is declared ${same2.length} times (${named2}); a number must name one rule`);
     }
-    return same[0] ?? null;
+    return same2[0] ?? null;
   }
   for (const rec of walkRecords(root, kind)) {
     if (kind.normalizeId(rec.id) === want) return rec;
@@ -5231,6 +5239,156 @@ var init_store = __esm({
   "src/lib/pillar/store.ts"() {
     init_gray_matter_nocache();
     init_prrd_meta();
+  }
+});
+
+// src/lib/pillar/trdd-header-guard.ts
+import { isDeepStrictEqual } from "node:util";
+function fences(lines) {
+  if (!isFence(lines[0]?.replace(/^\uFEFF/, ""))) return { open: false, reader: -1, writer: -1 };
+  return {
+    open: true,
+    reader: lines.findIndex((l, i) => i > 0 && l.startsWith("---")),
+    writer: lines.findIndex((l, i) => i > 0 && isFence(l))
+  };
+}
+function headerOf(document) {
+  const lines = document.split("\n");
+  const f = fences(lines);
+  const rows = [];
+  if (f.open) {
+    for (let i = 1; i < (f.writer < 0 ? lines.length : f.writer); i++) {
+      for (const text of lines[i].replace(/\r$/, "").split("\r")) rows.push({ text, line: i + 1 });
+    }
+  }
+  return { rows, diverged: f.open && f.reader !== f.writer };
+}
+function typed(document, filePath) {
+  try {
+    return parseFrontmatter(document, filePath).data;
+  } catch {
+    return null;
+  }
+}
+function typedOfLine(key, value, filePath) {
+  const data = typed(`---
+${key}: ${value}
+---
+`, filePath);
+  return data === null ? UNREADABLE : data[key];
+}
+function looseLines(rows, key) {
+  const re = new RegExp(`^([ \\t]*)(["']?${key}["']?[ \\t]*):(.*)$`);
+  const out = [];
+  for (const row of rows) {
+    const m = re.exec(row.text);
+    if (m) out.push({ norm: JSON.stringify([m[1], m[2], m[3].trim()]), strict: m[1] === "" && m[2] === key, value: m[3].trim() });
+  }
+  return out;
+}
+function entries(rows) {
+  const cut = [{ key: "", value: "", first: null, rest: [] }];
+  for (const row of rows) {
+    const m = KEY_LINE.exec(row.text);
+    if (m) cut.push({ key: m[1].trim().replace(/^(["'])(.*)\1$/, "$2"), value: m[2].trim(), first: row, rest: [] });
+    else cut[cut.length - 1].rest.push(row);
+  }
+  return cut.map(({ key, value, first, rest }) => {
+    const content = rest.map((r) => r.text).filter((t) => t.trim() !== "" && !t.trim().startsWith("#"));
+    const block = BLOCK_SCALAR.test(value);
+    const list = (value === "" || value.startsWith("#")) && content.length > 0 && LIST_ITEM.test(content[0]) && content.every((t) => LIST_ITEM.test(t) || ITEM_MEMBER.test(t));
+    const multiLine = content.length > 0 || first !== null && !yamlFragmentParses(first.text);
+    return { key, first, rest, multiLine, block, list };
+  });
+}
+function lineShapeRefusal(prev, next) {
+  const nextEntries = entries(next.rows);
+  const blockText = new Set(nextEntries.filter((e) => e.block).flatMap((e) => e.rest.filter((r) => /^(?:[ \t]|$)/.test(r.text))));
+  const old = /* @__PURE__ */ new Map();
+  for (const r of prev.rows) old.set(r.text, (old.get(r.text) ?? 0) + 1);
+  for (const row of next.rows) {
+    const seen = old.get(row.text) ?? 0;
+    if (seen > 0) old.set(row.text, seen - 1);
+    else if (!blockText.has(row) && !yamlFragmentParses(row.text)) return `new header line ${row.line} does not parse on its own as YAML`;
+  }
+  const spread = new Set(entries(prev.rows).filter((e) => e.multiLine && !e.block && !e.list).map((e) => e.key));
+  const bad = nextEntries.find((e) => e.multiLine && !e.block && !e.list && !spread.has(e.key));
+  if (!bad) return null;
+  const at = (bad.first ?? bad.rest[0]).line;
+  return `the value at header line ${at} would be spread over several lines; only a block scalar (| or >) or a list may span lines`;
+}
+function damagedRefusal(prevData, nextData, prev, next, filePath) {
+  const lines = [];
+  for (const key of GUARDED_KEYS) {
+    const p = looseLines(prev.rows, key).map((l) => l.norm);
+    const n = looseLines(next.rows, key).map((l) => l.norm);
+    let at = 0;
+    const kept = key === "column" && p.length >= 2 ? n.length === 1 && n[0] === p[0] : p.every((l) => n.includes(l)) && n.every((l) => (at = p.indexOf(l, at) + 1) > 0);
+    if (!kept) lines.push(key);
+  }
+  if (lines.length) return `guarded line(s) ${lines.join(", ")} would change on a header that needs repair`;
+  if (!prev.diverged && next.diverged) return "the write would leave a header whose closing line the writers and the reader disagree on";
+  if (nextData === null) return null;
+  const values = [];
+  for (const key of GUARDED_KEYS) {
+    const now = nextData[key];
+    const before = prevData?.[key];
+    const base = looseLines(prev.rows, key).find((l) => l.strict)?.value;
+    const fromLine = base === void 0 ? UNREADABLE : typedOfLine(key, base, filePath);
+    const matches = !empty(before) && same(now, before) || base !== void 0 && same(now, fromLine);
+    const want = empty(before) ? fromLine : before;
+    const lost = want !== UNREADABLE && !empty(want) && !same(now, want) && !(prevData !== null && base !== void 0 && same(now, fromLine));
+    if (!empty(now) && !matches || lost) values.push(key);
+  }
+  return values.length ? named(values) : null;
+}
+function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
+  const refuse = (why) => why === null ? null : `header guard (TRDD-BIARK6KN): ${why}`;
+  const prevData = typed(prevText, filePath);
+  const nextData = typed(nextText, filePath);
+  const prev = headerOf(prevText);
+  const next = headerOf(nextText);
+  if (prevData === null || prev.diverged) {
+    if (mode === "verb") return refuse("the header does not parse, or its closing line is ambiguous: repair it with `edit` first");
+    const why = damagedRefusal(prevData, nextData, prev, next, filePath);
+    return refuse(why ?? (prevData !== null && nextData !== null ? lineShapeRefusal(prev, next) : null));
+  }
+  if (nextData === null) return refuse("the write would leave the header unreadable");
+  if (next.diverged) return refuse("the write would leave a header whose closing line the writers and the reader disagree on");
+  const writes = new Map(allow.writes ?? []);
+  const bad = [];
+  for (const key of GUARDED_KEYS) {
+    const was = prevData[key];
+    const now = nextData[key];
+    const filled = allow.fill?.includes(key) === true && empty(was);
+    if (writes.has(key)) {
+      const value = writes.get(key) ?? null;
+      if (value === null ? !empty(now) : !same(now, typedOfLine(key, value, filePath))) bad.push(key);
+    } else if (!same(now, was) && !filled && !(allow.sameInstant?.includes(key) === true && second(now) === second(was))) {
+      bad.push(key);
+    } else if (!filled && looseLines(next.rows, key).length > looseLines(prev.rows, key).length) {
+      bad.push(key);
+    }
+  }
+  if (bad.length) return refuse(named(bad));
+  return mode === "edit" ? refuse(lineShapeRefusal(prev, next)) : null;
+}
+var GUARDED_KEYS, isFence, UNREADABLE, empty, same, second, KEY_LINE, BLOCK_SCALAR, LIST_ITEM, ITEM_MEMBER, named;
+var init_trdd_header_guard = __esm({
+  "src/lib/pillar/trdd-header-guard.ts"() {
+    init_gray_matter_nocache();
+    init_trdd_candidate();
+    GUARDED_KEYS = [...RECORD_ONLY_FIELDS, ...WRITE_ONCE_FIELDS, "approved", "column"];
+    isFence = (line) => line !== void 0 && line.trimEnd() === "---";
+    UNREADABLE = /* @__PURE__ */ Symbol("unreadable");
+    empty = (v) => v === void 0 || v === null || v === "";
+    same = (a, b) => empty(a) && empty(b) || isDeepStrictEqual(a, b);
+    second = (v) => Math.floor((v instanceof Date ? v.getTime() : typeof v === "string" ? Date.parse(v) : NaN) / 1e3);
+    KEY_LINE = /^(?![ \t#]|-(?:[ \t]|$))(.*?):(?:[ \t]+|$)(.*)$/;
+    BLOCK_SCALAR = /^[|>][+-]?[0-9]?[+-]?[ \t]*(?:#.*)?$/;
+    LIST_ITEM = /^[ \t]*-(?:[ \t]|$)/;
+    ITEM_MEMBER = /^[ \t]+[^ \t#:"'-][^:]*:(?:[ \t]|$)/;
+    named = (keys) => `guarded field(s) ${keys.join(", ")} would change`;
   }
 });
 
@@ -5448,17 +5606,21 @@ function pillarPreWriteCheck(kind, opts) {
 function perDocumentCheck(kind, opts) {
   if (kind.name !== "trdd") return () => {
   };
+  const guardHeader = (prevText, nextText) => {
+    const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ["column", "created-by", "created"] }, "edit");
+    if (why) throw new GuardedEditError(`refusing the edit: ${why}`);
+  };
   const parent = path8.basename(path8.dirname(opts.filePath));
   const zone = TRDD_ZONES.includes(parent) ? parent : null;
   if (zone === "archived") {
-    return ({ prevLines, nextLines, changedLines }) => {
+    return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
       const column = candidateFrontmatter(prevLines)?.["column"] ?? "";
       const verdict = archivedCorrectionVerdict(prevLines, nextLines, changedLines, column);
-      if (verdict.ok) return;
-      throw new GuardedEditError(archivedEditRefusal(verdict, column));
+      if (!verdict.ok) throw new GuardedEditError(archivedEditRefusal(verdict, column));
+      guardHeader(prevText, nextText);
     };
   }
-  return ({ prevLines, nextLines }) => {
+  return ({ prevLines, nextLines }, { prevText, nextText }) => {
     const columnLinesIn = (ls) => {
       const end = ls.findIndex((l, i) => i > 0 && l.trim() === "---");
       return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length;
@@ -5479,6 +5641,7 @@ function perDocumentCheck(kind, opts) {
 ` + violations.map((v) => `  \u2022 ${v}`).join("\n")
       );
     }
+    guardHeader(prevText, nextText);
   };
 }
 function lintPillarLines(kind, lines, opts) {
@@ -5571,6 +5734,7 @@ var init_edit_guard = __esm({
     init_trdd_candidate();
     init_prrd_meta();
     init_prrd_number_record();
+    init_trdd_header_guard();
     GuardedEditError = class extends Error {
       constructor(message) {
         super(message);
@@ -6973,7 +7137,7 @@ async function runPillarTierFlip(kind, root, verb, number, C, tool, opts) {
   return process.exit(0);
 }
 function fenceGated(filePath, check) {
-  return (ctx) => {
+  return (ctx, doc) => {
     let onDisk = "";
     try {
       onDisk = fs9.readFileSync(filePath, "utf8");
@@ -6987,7 +7151,7 @@ function fenceGated(filePath, check) {
         throw new GuardedEditError(err.message);
       }
     }
-    check(ctx);
+    check(ctx, doc);
   };
 }
 function documentAtPath(root, kind, given) {

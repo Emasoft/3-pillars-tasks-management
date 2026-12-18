@@ -815,7 +815,13 @@ if (cmd === 'fix') {
   // WHY THE LOCK (TRDD-YTMZIMXM box 18): fix reads the corpus, then writes the card. A move of this card between those two
   // steps would make fix write it back at the old path, so both run under the card's identity lock, the one the store verbs
   // take (withTrddLock with the same trddLockKey). A writer that takes no lock is not covered.
-  const results = await withTrddLock(designDir, target.id, () => fixCorpus(designDir, { dryRun, selector: (c) => c.id === target.id }))
+  // The header guard (TRDD-BIARK6KN) can refuse the repair of this one card: say so and exit non-zero, never "nothing to repair".
+  let fixRefused = null
+  const results = await withTrddLock(designDir, target.id, () => fixCorpus(designDir, { dryRun, selector: (c) => c.id === target.id, onRefused: (_id, why) => { fixRefused = why } }))
+  if (fixRefused) {
+    console.error(`trddgrep: could not run — fix refused, nothing written: ${target.id}, ${fixRefused}`)
+    process.exit(2)
+  }
   if (results.length === 0) {
     console.log(C.g(`nothing for \`fix\` to repair on ${target.id} — run \`${run} validate\``))
     process.exit(0)

@@ -1319,7 +1319,7 @@ type PreWriteCheck = NonNullable<ReplaceOpts['preWriteCheck']>
  * fault throws. A refusal is a GuardedEditError: the CLI prints BLOCKED and exits 2, the file byte-identical.
  */
 export function fenceGated(filePath: string, check: PreWriteCheck): PreWriteCheck {
-  return (ctx) => {
+  return (ctx, doc) => {
     let onDisk = ''
     try {
       onDisk = fs.readFileSync(filePath, 'utf8')
@@ -1333,7 +1333,7 @@ export function fenceGated(filePath: string, check: PreWriteCheck): PreWriteChec
         throw new GuardedEditError((err as Error).message)
       }
     }
-    check(ctx)
+    check(ctx, doc)
   }
 }
 

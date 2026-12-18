@@ -29,6 +29,7 @@ import { ensurePatternIgnored, LOCAL_SCOPE_FILE_IGNORE_PATTERN, type InitStep } 
 import { gitRoot } from './pillar/freshness'
 import { mainAgentProjectMismatch } from './trdd-identity'
 import { userDesignRoot } from './pillar/user-design-root'
+import { parseFrontmatter } from './gray-matter-nocache'
 
 const ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' // 8-char UPPERCASE base36 — the canonical id
 
@@ -427,9 +428,23 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
     if (mandateLine) lines.push(mandateLine, '')
   }
 
+  // THE ROUND TRIP (TRDD-BIARK6KN): a title that starts with a quote, a bracket or `@`, holds a ` #` (YAML reads a comment) or reads as null
+  // or a date would mint an unreadable card or a different title. Judged before anything is written. A title such as `123` or `true` passes
+  // this String() compare and is still read back as a number or a boolean.
+  const minted = lines.join('\n')
+  let mintedTitle: unknown
+  try {
+    mintedTitle = parseFrontmatter(minted, file).data.title
+  } catch {
+    mintedTitle = undefined
+  }
+  if (String(mintedTitle ?? '') !== title) {
+    throw new Error('title does not survive the header round trip (YAML reads a leading quote, bracket or @ as syntax, ` #` as a comment, and some words as null or a date) — nothing written')
+  }
+
   // Atomic: temp + rename, so a crash mid-write cannot leave a half-card the board parses.
   const tmp = `${file}.tmp`
-  fs.writeFileSync(tmp, lines.join('\n'), 'utf8')
+  fs.writeFileSync(tmp, minted, 'utf8')
   fs.renameSync(tmp, file)
   // A repo with no PRRD at all has no project-id to fill in, so the nag is skipped (trddgrep serves such repos too); a PRRD that exists but lacks the field still warns.
   return { id, file, zone, column, minApproval, mandate: isMandate, ...(projectId && 'why' in projectId && fs.existsSync(path.join(designDir, 'requirements', 'PRRD.md')) ? { warning: projectId.why } : {}) }

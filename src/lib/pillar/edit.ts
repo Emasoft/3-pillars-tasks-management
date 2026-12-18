@@ -216,6 +216,11 @@ export interface ReplaceOpts extends JsonLockOpts {
     prevLines: readonly string[]
     nextLines: readonly string[]
     changedLines: readonly number[]
+  }, doc: {
+    /** The whole document as read inside the lock, and exactly as it would be written (TRDD-BIARK6KN): the aligned views are not the file.
+     *  A second argument, so the context keeps its old shape. */
+    prevText: string
+    nextText: string
   }) => void
 }
 
@@ -483,22 +488,22 @@ export async function replaceAtLines(
         diffParts.push(`@@ line ${e.line} @@\n-${before}\n+${after}`)
       }
 
+      // ZERO lines ⇒ an EMPTY document, not a document holding one empty line. The
+      // trailing newline terminates the LAST line that is there; a document with no
+      // lines has nothing to terminate.
+      // Built BEFORE the veto so the veto judges the exact bytes that would land (TRDD-BIARK6KN).
+      const next =
+        nextLines.length === 0 ? '' : nextLines.join('\n') + (trailingNewline ? '\n' : '')
+
       // PASS 3 — the pre-write veto, on the exact content that would be persisted.
       // AFTER the apply (so it judges results, not intentions) and BEFORE the write
       // (so a refusal leaves the file byte-identical, like every other block here).
       if (opts.preWriteCheck) {
-        opts.preWriteCheck({
-          prevLines,
-          nextLines: alignedNext,
-          changedLines: ordered.map((e) => e.line),
-        })
+        opts.preWriteCheck(
+          { prevLines, nextLines: alignedNext, changedLines: ordered.map((e) => e.line) },
+          { prevText: original, nextText: next },
+        )
       }
-
-      // ZERO lines ⇒ an EMPTY document, not a document holding one empty line. The
-      // trailing newline terminates the LAST line that is there; a document with no
-      // lines has nothing to terminate.
-      const next =
-        nextLines.length === 0 ? '' : nextLines.join('\n') + (trailingNewline ? '\n' : '')
 
       // Byte-identical result ⇒ skip the write. Not an optimisation: a write that
       // changes nothing still bumps mtime, and mtime is what every freshness probe
@@ -633,8 +638,9 @@ export async function insertLines(
         ...(removeIndex === undefined ? [] : [shifted(removeIndex + 1)]),
         ...inserted.map((_, k) => index + k + 1),
       ].sort((a, b) => a - b)
-      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines: alignedNext, changedLines })
-      await atomicWrite(filePath, nextLines.join('\n') + (endsWithNewline ? '\n' : ''))
+      const nextText = nextLines.join('\n') + (endsWithNewline ? '\n' : '')
+      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines: alignedNext, changedLines }, { prevText: original, nextText })
+      await atomicWrite(filePath, nextText)
       const removal = removeIndex === undefined ? '' : `@@ line ${removeIndex + 1} @@\n-${lines[removeIndex]}\n`
       return {
         path: filePath,

@@ -236,7 +236,7 @@ test("zone-less card: the pre-write check still guards it", () => {
   const check = editGuard.pillarPreWriteCheck(kinds.TRDD_KIND, { filePath: "/scratch/elsewhere/card.md", corpusRecords: [] })
   const next = sub("x-probe: a", "approval-judge: user")
   assert.throws(
-    () => check({ prevLines: healthy.split("\n"), nextLines: next.split("\n"), changedLines: [15], prevText: healthy, nextText: next }),
+    () => check({ prevLines: healthy.split("\n"), nextLines: next.split("\n"), changedLines: [15] }, { prevText: healthy, nextText: next }),
     /approval-judge/,
   )
 })

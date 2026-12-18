@@ -34,6 +34,7 @@ import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, introduce
 import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
+import { NoFrontmatterError, headerBodyStart, headerWriteRefusal, type HeaderAllow } from './pillar/trdd-header-guard'
 import { archiveWorktreeOnly } from './trdd-archive-worktree'
 import { toolCommand } from './pillar/self-name'
 
@@ -358,14 +359,21 @@ function refuseUnsafe(
   return null
 }
 
-/** Raised by {@link setFrontmatterField} when the content has no usable `---` frontmatter
- *  block, so a caller can report the failure instead of writing an unchanged file. */
-export class NoFrontmatterError extends Error {
-  constructor(reason: string) {
-    super(`cannot set a frontmatter field: ${reason}`)
-    this.name = 'NoFrontmatterError'
-  }
+/** The 409 of a verb whose own output the header guard (TRDD-BIARK6KN) refuses, or null. `allow` holds what the verb itself writes. */
+function headerRefusal(
+  prevText: string,
+  nextText: string,
+  filePath: string,
+  what: string,
+  allow: HeaderAllow = {},
+): { ok: false; status: 409; error: string } | null {
+  const why = headerWriteRefusal(prevText, nextText, filePath, allow, 'verb')
+  return why ? { ok: false, status: 409, error: `refusing the ${what}: ${why}` } : null
 }
+
+/** Raised by {@link setFrontmatterField} when the content has no usable `---` frontmatter block, so a caller can report the failure
+ *  instead of writing an unchanged file. It lives in the header-guard leaf, which the heading helpers need it from. */
+export { NoFrontmatterError }
 
 /**
  * Set (or insert) a single `field: value` line inside the `---` frontmatter.
@@ -567,7 +575,8 @@ function isStateAlias(heading: string): boolean {
 
 /** Every `## ` heading line in `content`, verbatim (for a "no such section" error message). */
 export function existingSectionHeadings(content: string): string[] {
-  return content.split('\n').filter((l) => /^##\s+\S/.test(l.trimEnd())).map((l) => l.trim())
+  const lines = content.split('\n')
+  return lines.slice(headerBodyStart(lines)).filter((l) => /^##\s+\S/.test(l.trimEnd())).map((l) => l.trim())
 }
 
 /** Thrown by `appendToSection` when `opts.create` is `false` and the heading has no match. */
@@ -582,12 +591,18 @@ export class SectionNotFoundError extends Error {
  * Every other heading matches by exact text, case-insensitive — the STATE alias is the one
  * heading a caller may address without typing its dated, marker-carrying full text. */
 function findHeadingLine(lines: string[], heading: string): number {
+  // The search starts AFTER the header (TRDD-T4UITTAJ): a `## …` comment inside it is not a section.
+  const from = headerBodyStart(lines)
+  const body = lines.slice(from)
+  let at: number
   if (isStateAlias(heading)) {
     const re = new RegExp(STATE_HEADING_SOURCE, 'i')
-    return lines.findIndex((l) => re.test(l.trimEnd()))
+    at = body.findIndex((l) => re.test(l.trimEnd()))
+  } else {
+    const wanted = (heading.startsWith('## ') ? heading : `## ${heading}`).trim().toLowerCase()
+    at = body.findIndex((l) => l.trim().toLowerCase() === wanted)
   }
-  const wanted = (heading.startsWith('## ') ? heading : `## ${heading}`).trim().toLowerCase()
-  return lines.findIndex((l) => l.trim().toLowerCase() === wanted)
+  return at === -1 ? -1 : from + at
 }
 
 export function appendToSection(content: string, marker: string, logLine: string, opts?: { create?: boolean }): string {
@@ -626,16 +641,18 @@ export function appendToSection(content: string, marker: string, logLine: string
     // review then flagged as a rule violation. So: STATE goes after the lead (the H1 title and
     // any paragraph before the first `## ` heading), and any other marker goes at EOF unless
     // the Approval log is the last section, in which case it goes just before it.
-    const firstSection = lines.findIndex((l, i) => i > 0 && l.startsWith('## '))
+    // WHY headerBodyStart (TRDD-T4UITTAJ): a header comment can be spelled `## …`; no heading search may see a header line.
+    const from = headerBodyStart(lines)
+    const firstSection = lines.findIndex((l, i) => i >= from && i > 0 && l.startsWith('## '))
     if (state) {
       const leadEnd = firstSection === -1 ? lines.length : firstSection
       let at = leadEnd
-      while (at > 1 && lines[at - 1].trim() === '') at--
+      while (at > Math.max(1, from) && lines[at - 1].trim() === '') at--
       lines.splice(at, 0, '', canonicalMarker, '', logLine)
       return lines.join('\n')
     }
     const sep = content.endsWith('\n') ? '' : '\n'
-    const lastSection = lines.reduce((acc, l, i) => (l.startsWith('## ') ? i : acc), -1)
+    const lastSection = lines.reduce((acc, l, i) => (i >= from && l.startsWith('## ') ? i : acc), -1)
     if (lastSection !== -1 && /^##\s+approval log\s*$/i.test(lines[lastSection].trim())) {
       // WHY (issue 54): the Approval log heading must keep one blank line above it, so the new entry is not glued to the heading.
       return `${lines.slice(0, lastSection).join('\n')}\n${canonicalMarker}\n\n${logLine}\n\n${lines.slice(lastSection).join('\n')}`
@@ -711,11 +728,17 @@ export function editTrdd(
   )
   if (!guard.ok) return { ok: false, error: guard.error, status: 400 }
 
-  let content = fs.readFileSync(trdd.filePath, 'utf-8')
+  const before = fs.readFileSync(trdd.filePath, 'utf-8')
+  let content = before
   for (const [k, v] of Object.entries(fields)) {
     content = setFrontmatterField(content, k, v)
   }
   content = setFrontmatterField(content, 'updated', iso)
+  // THE HEADER GUARD (TRDD-BIARK6KN). `column` and `approved` are the two guarded keys the host route sends on purpose (it authenticates
+  // its caller); every other guarded field must come out as it went in.
+  const writes = Object.entries(fields).filter(([k]) => k === 'column' || k === 'approved')
+  const refused = headerRefusal(before, content, trdd.filePath, 'edit', { writes, fill: ['created-by', 'created'] })
+  if (refused) return refused
   atomicWriteSync(trdd.filePath, content)
   return { ok: true, id: trdd.id, column: trdd.column, filePath: trdd.filePath }
   })
@@ -1072,7 +1095,12 @@ function renderTrddEdit(source: string, edits: Array<[string, string | null]>, l
 }
 
 function editAt(filePath: string, edits: Array<[string, string | null]>, logLine: string): void {
-  atomicWriteSync(filePath, renderTrddEdit(fs.readFileSync(filePath, 'utf-8'), edits, logLine))
+  const source = fs.readFileSync(filePath, 'utf-8')
+  const next = renderTrddEdit(source, edits, logLine)
+  // THE THROWING BACKSTOP of the header guard (TRDD-BIARK6KN): every verb that reaches here has already judged and returned a 409.
+  const why = headerWriteRefusal(source, next, filePath, { writes: edits }, 'verb')
+  if (why) throw new Error(`refusing the write: ${why}`)
+  atomicWriteSync(filePath, next)
 }
 
 /**
@@ -1228,7 +1256,6 @@ export function promoteTrdd(
   if (trdd.zone !== 'proposals') {
     return { ok: false, error: `Only a proposal can be approved; ${trdd.id} is in ${trdd.zone}`, status: 409 }
   }
-  const { toPath: newPath, tracked } = moveZone(designDir, trdd, 'tasks')
   // Record the card's approval requirement by its TITLE, never the retired numeric
   // tier (MANAGER ruling ai-maestro#65-B1/#69; ai-maestro#66 Q9 — the read side
   // lib/trdd-authz.ts already speaks the title ladder; this is the write side).
@@ -1248,16 +1275,15 @@ export function promoteTrdd(
     // a promote is the one transition that actually CHANGES which zone-status applies.
     ['status', statusForZone('tasks')],
   ]
+  const logLine = `- ${opts.iso} — APPROVED by ${opts.approver}${reqStr}.${reasonTail(opts.rationale ?? 'promoted proposal → planned')}`
 
-  editAfterMove(
-    designDir,
-    trdd.filePath,
-    newPath,
-    tracked,
-    fields,
-    `- ${opts.iso} — APPROVED by ${opts.approver}${reqStr}.${reasonTail(opts.rationale ?? 'promoted proposal → planned')}`,
-  )
-  if (tracked) stageMovedFile(designDir, newPath)
+  // THE HEADER GUARD (TRDD-BIARK6KN) judges the rendered card BEFORE the move: a refusal after moveZone would leave the card in tasks/.
+  const source = fs.readFileSync(trdd.filePath, 'utf-8')
+  const refused = headerRefusal(source, renderTrddEdit(source, fields, logLine), trdd.filePath, 'move', { writes: fields })
+  if (refused) return refused
+  const { toPath: newPath, tracked } = moveZone(designDir, trdd, 'tasks')
+
+  editAfterMove(designDir, trdd.filePath, newPath, tracked, fields, logLine)
   return { ok: true, id: trdd.id, from: 'proposals', to: 'tasks', column: 'planned', filePath: newPath, tracked }
   })
 }
@@ -1292,11 +1318,11 @@ export function refuseTrdd(
   // an already-correct status is left alone (setFrontmatterField would happily overwrite a
   // value someone hand-corrected; there is nothing here that needs correcting).
   if (!trdd.frontmatter?.status) fields.push(['status', statusForZone('proposals')])
-  editAt(
-    trdd.filePath,
-    fields,
-    `- ${opts.iso} — REFUSED by ${opts.approver}${reqStr}.${reasonTail(opts.reason ?? 'refused at proposal gate')}`,
-  )
+  const logLine = `- ${opts.iso} — REFUSED by ${opts.approver}${reqStr}.${reasonTail(opts.reason ?? 'refused at proposal gate')}`
+  const source = fs.readFileSync(trdd.filePath, 'utf-8')
+  const refused = headerRefusal(source, renderTrddEdit(source, fields, logLine), trdd.filePath, 'move', { writes: fields })
+  if (refused) return refused
+  editAt(trdd.filePath, fields, logLine)
   return { ok: true, id: trdd.id, from: 'proposals', to: 'proposals', column: 'refused', filePath: trdd.filePath }
   })
 }

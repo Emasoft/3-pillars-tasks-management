@@ -35,6 +35,15 @@ import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
 import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, columnSetRefusal, introducedViolations, validateTrddCandidate } from './trdd-candidate'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
 import { NumberRecordError, readNumberRecord } from './prrd-number-record'
+import { headerWriteRefusal } from './trdd-header-guard'
+
+/** What `replaceAtLines` and `insertLines` hand the veto: the aligned line views, then the whole document before and after. */
+type EditCtx = {
+  prevLines: readonly string[]
+  nextLines: readonly string[]
+  changedLines: readonly number[]
+}
+type WholeDoc = { prevText: string; nextText: string }
 
 /** A refused pillar edit — the CLIs print it as `BLOCKED <tool>: …` and exit 2. */
 export class GuardedEditError extends Error {
@@ -193,11 +202,7 @@ export interface PillarGuardOpts {
 export function pillarPreWriteCheck(
   kind: PillarKind,
   opts: PillarGuardOpts,
-): (ctx: {
-  prevLines: readonly string[]
-  nextLines: readonly string[]
-  changedLines: readonly number[]
-}) => void {
+): (ctx: EditCtx, doc: WholeDoc) => void {
   if (kind.source.mode === 'per-document') return perDocumentCheck(kind, opts)
   if (kind.source.mode !== 'per-line') return () => {}
   const declIdAt = declIdReader(kind)
@@ -449,8 +454,14 @@ export function pillarPreWriteCheck(
 function perDocumentCheck(
   kind: PillarKind,
   opts: PillarGuardOpts,
-): (ctx: { prevLines: readonly string[]; nextLines: readonly string[]; changedLines: readonly number[] }) => void {
+): (ctx: EditCtx, doc: WholeDoc) => void {
   if (kind.name !== 'trdd') return () => {}
+  // THE HEADER GUARD (TRDD-BIARK6KN) is the LAST statement of EVERY closure below, the archived and zone-less ones included, so the
+  // existing checks and their messages come first and it only ever adds a refusal.
+  const guardHeader = (prevText: string, nextText: string): void => {
+    const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ['column', 'created-by', 'created'] }, 'edit')
+    if (why) throw new GuardedEditError(`refusing the edit: ${why}`)
+  }
   // The zone is the file's parent directory. An unrecognised parent is not a fault here
   // — the caller may be editing a corpus laid out some other way — but it does mean the
   // zone⇄column clause has nothing to compare against, so it is skipped rather than
@@ -470,14 +481,14 @@ function perDocumentCheck(
   // It is not wired to any environment variable: a card's immutability is not a
   // tool-level permission.
   if (zone === 'archived') {
-    return ({ prevLines, nextLines, changedLines }) => {
+    return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
       const column = candidateFrontmatter(prevLines)?.['column'] ?? ''
       const verdict = archivedCorrectionVerdict(prevLines, nextLines, changedLines, column)
-      if (verdict.ok) return
-      throw new GuardedEditError(archivedEditRefusal(verdict, column))
+      if (!verdict.ok) throw new GuardedEditError(archivedEditRefusal(verdict, column))
+      guardHeader(prevText, nextText)
     }
   }
-  return ({ prevLines, nextLines }) => {
+  return ({ prevLines, nextLines }, { prevText, nextText }) => {
     // WHY (golden rule 82, TRDD-QY8C91GH): `edit` bypassed every move gate — `edit <id> --at-line 4 --expect "column: backburner"
     // --replace "column: dev"` moved a card with no npt gate, no completion gate and no zone `git mv`, while `set` already refused
     // `column`. Compared on the frontmatter value before and after, so a body line that merely contains the word column, and an
@@ -508,6 +519,7 @@ function perDocumentCheck(
           violations.map((v) => `  • ${v}`).join('\n'),
       )
     }
+    guardHeader(prevText, nextText)
   }
 }
 

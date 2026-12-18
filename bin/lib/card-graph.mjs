@@ -3701,12 +3701,15 @@ var init_self_name = __esm({
 });
 
 // src/lib/pillar/trdd-candidate.ts
+var WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS;
 var init_trdd_candidate = __esm({
   "src/lib/pillar/trdd-candidate.ts"() {
     init_trdd_vocabulary();
     init_trdd_body();
     init_kinds();
     init_self_name();
+    WRITE_ONCE_FIELDS = ["created-by", "created"];
+    RECORD_ONLY_FIELDS = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "verdict-token", "approval-token", "mandate-token", "pre-block-column", "pre-fail-column"];
   }
 });
 
@@ -3798,6 +3801,16 @@ var init_edit = __esm({
   }
 });
 
+// src/lib/pillar/trdd-header-guard.ts
+var GUARDED_KEYS;
+var init_trdd_header_guard = __esm({
+  "src/lib/pillar/trdd-header-guard.ts"() {
+    init_gray_matter_nocache();
+    init_trdd_candidate();
+    GUARDED_KEYS = [...RECORD_ONLY_FIELDS, ...WRITE_ONCE_FIELDS, "approved", "column"];
+  }
+});
+
 // src/lib/trdd-archive-worktree.ts
 var init_trdd_archive_worktree = __esm({
   "src/lib/trdd-archive-worktree.ts"() {
@@ -3856,6 +3869,7 @@ var init_trdd_store = __esm({
     init_trdd_body();
     init_json_io();
     init_edit();
+    init_trdd_header_guard();
     init_trdd_archive_worktree();
     init_self_name();
     init_trdd_vocabulary();
@@ -4002,6 +4016,7 @@ var init_trdd_doctor = __esm({
     init_kinds();
     init_prrd_init();
     init_edit();
+    init_trdd_header_guard();
     init_corpus_identity();
     TERMINAL_DONE2 = [...TERMINAL_DONE];
     REQUIRED_DATE_FIELDS = ["created", "updated"];
