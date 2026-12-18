@@ -33,6 +33,7 @@ import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isPipelineStateValue } from '../trdd-vocabulary'
 import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
 import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, columnSetRefusal, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, validateTrddCandidate } from './trdd-candidate'
+import { parseFrontmatter } from '../gray-matter-nocache'
 import { updatedValueRefusal } from '../trdd-edit-guard'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
 import { NumberRecordError, readNumberRecord } from './prrd-number-record'
@@ -442,6 +443,19 @@ export function pillarPreWriteCheck(
 // the fixer-vs-linter asymmetry (a repair the report never mentioned).
 
 /**
+ * A card's column as set, append and check-box read it (parseTrddFile: the YAML value), so a quoted or commented one is still the
+ * column. On a header that does not parse, the raw value without its trailing comment and surrounding quotes.
+ */
+function judgedColumnOf(text: string, lines: readonly string[], filePath: string): string {
+  try {
+    const column = parseFrontmatter(text, filePath).data['column']
+    return typeof column === 'string' ? column : ''
+  } catch {
+    return (candidateFrontmatter(lines)?.['column'] ?? '').replace(/\s+#.*$/, '').trim().replace(/^(["'])(.*)\1$/, '$2')
+  }
+}
+
+/**
  * The per-document gate: judge the CANDIDATE frontmatter, inside the lock, on the exact
  * bytes that would land. Only TRDD is per-document, so the predicate is TRDD's — shared
  * verbatim with `trddgrep new` and `trddgrep move` (`./trdd-candidate`), because a gate
@@ -483,7 +497,7 @@ function perDocumentCheck(
   // tool-level permission.
   if (zone === 'archived') {
     return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
-      const column = candidateFrontmatter(prevLines)?.['column'] ?? ''
+      const column = judgedColumnOf(prevText, prevLines, opts.filePath)
       const verdict = archivedCorrectionVerdict(prevLines, nextLines, changedLines, column)
       if (!verdict.ok) throw new GuardedEditError(archivedEditRefusal(verdict, column))
       guardHeader(prevText, nextText)
@@ -506,7 +520,8 @@ function perDocumentCheck(
     const nextColumn = candidateFrontmatter(nextLines)?.['column']
     if (columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal())
     // A FINISHED card not yet archived (issue 62): the same verdict as the archived closure above, so edit has one exception, not two.
-    const finished = finishedWriteRefusal(prevColumn ?? '', zone, 'the edit')
+    const judgedColumn = judgedColumnOf(prevText, prevLines, opts.filePath)
+    const finished = finishedWriteRefusal(judgedColumn, zone, 'the edit')
     if (finished) {
       const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.'
       // An entry of nextLines is the whole replacement text of one line, so a newline in it adds lines: judged on the joined text.
@@ -521,7 +536,7 @@ function perDocumentCheck(
       }
       const assertions = changedLines.filter((n) => !isStampMove(n))
       if (assertions.length > 0) {
-        const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, prevColumn ?? '')
+        const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, judgedColumn)
         if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}. ${routes}`)
       }
     }

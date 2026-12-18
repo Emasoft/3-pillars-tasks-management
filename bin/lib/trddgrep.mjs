@@ -8961,7 +8961,7 @@ function appendTrddSection(designDir2, id, heading, text, opts) {
     const unsafeAppend = refuseUnsafe([["text", text], ["heading", heading], ["iso", opts.iso]]);
     if (unsafeAppend) return unsafeAppend;
     const isApprovalLog = marker.replace(/^##\s*/, "").trim().toLowerCase() === "approval log";
-    const addsBlock = /^(#|```|~~~|<|[-=]+$)/.test(text.trim());
+    const addsBlock = /^(#{1,6}(\s|$)|```|~~~|<|[-=]+$)/.test(text.trim());
     const finished = isApprovalLog && !addsBlock ? null : finishedWriteRefusal(trdd.column, trdd.zone, isApprovalLog ? "an Approval log line that is a heading, a setext underline, a code fence or an HTML opener" : "the append");
     if (finished) return { ok: false, status: 409, error: finished };
     let content = fs8.readFileSync(trdd.filePath, "utf-8");
@@ -9807,6 +9807,14 @@ function pillarPreWriteCheck(kind, opts) {
     }
   };
 }
+function judgedColumnOf(text, lines, filePath) {
+  try {
+    const column = parseFrontmatter(text, filePath).data["column"];
+    return typeof column === "string" ? column : "";
+  } catch {
+    return (candidateFrontmatter(lines)?.["column"] ?? "").replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");
+  }
+}
 function perDocumentCheck(kind, opts) {
   if (kind.name !== "trdd") return () => {
   };
@@ -9818,7 +9826,7 @@ function perDocumentCheck(kind, opts) {
   const zone = TRDD_ZONES.includes(parent) ? parent : null;
   if (zone === "archived") {
     return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
-      const column = candidateFrontmatter(prevLines)?.["column"] ?? "";
+      const column = judgedColumnOf(prevText, prevLines, opts.filePath);
       const verdict = archivedCorrectionVerdict(prevLines, nextLines, changedLines, column);
       if (!verdict.ok) throw new GuardedEditError(archivedEditRefusal(verdict, column));
       guardHeader(prevText, nextText);
@@ -9832,7 +9840,8 @@ function perDocumentCheck(kind, opts) {
     const prevColumn = candidateFrontmatter(prevLines)?.["column"];
     const nextColumn = candidateFrontmatter(nextLines)?.["column"];
     if (columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
-    const finished = finishedWriteRefusal(prevColumn ?? "", zone, "the edit");
+    const judgedColumn = judgedColumnOf(prevText, prevLines, opts.filePath);
+    const finished = finishedWriteRefusal(judgedColumn, zone, "the edit");
     if (finished) {
       const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.';
       if (nextLines.join("\n").split("\n").length !== prevLines.length) throw new GuardedEditError(`${finished}. edit on a finished card may not add lines. ${routes}`);
@@ -9844,7 +9853,7 @@ function perDocumentCheck(kind, opts) {
       };
       const assertions = changedLines.filter((n) => !isStampMove(n));
       if (assertions.length > 0) {
-        const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, prevColumn ?? "");
+        const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, judgedColumn);
         if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}. ${routes}`);
       }
     }
@@ -9952,6 +9961,7 @@ var init_edit_guard = __esm({
     init_trdd_vocabulary();
     init_kinds();
     init_trdd_candidate();
+    init_gray_matter_nocache();
     init_trdd_edit_guard();
     init_prrd_meta();
     init_prrd_number_record();

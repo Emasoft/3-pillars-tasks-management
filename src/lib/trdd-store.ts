@@ -2130,7 +2130,7 @@ export function appendTrddSection(
     const isApprovalLog = marker.replace(/^##\s*/, '').trim().toLowerCase() === 'approval log'
     // That exception is for a log line: the text lands raw, so a `#` heading or a setext underline (`---`, `===`) would add a
     // section, and a code fence or a leading `<` (an HTML comment or block) would hide what follows.
-    const addsBlock = /^(#|```|~~~|<|[-=]+$)/.test(text.trim())
+    const addsBlock = /^(#{1,6}(\s|$)|```|~~~|<|[-=]+$)/.test(text.trim())
     const finished = isApprovalLog && !addsBlock ? null : finishedWriteRefusal(trdd.column, trdd.zone, isApprovalLog ? 'an Approval log line that is a heading, a setext underline, a code fence or an HTML opener' : 'the append')
     if (finished) return { ok: false, status: 409, error: finished }
     let content = fs.readFileSync(trdd.filePath, 'utf-8')

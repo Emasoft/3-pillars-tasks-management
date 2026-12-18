@@ -174,6 +174,63 @@ function assertEditRefused(id, from, to) {
   return [[], ["--no-bump"]].map((extra) => assertRefused(id, () => editLine(id, from, to, ...extra)))
 }
 
+/** Moves a finished card with a quoted column into archived/, with node fs. */
+function archivedQuotedCard(title) {
+  const id = finishedCardAs(title, 'column: "complete"')
+  const { file } = locate(id)
+  fs.renameSync(file, path.join(DD, "archived", path.basename(file)))
+  return id
+}
+
+test("edit: a correction to a claim that disagrees with a quoted column is refused", () => {
+  const id = finishedCardAs("quoted refused card", 'column: "complete"')
+  assertEditRefused(id, "**Status:** Not started", "**Status:** dev")
+})
+
+test("edit: an archived card with a quoted column takes the true correction", () => {
+  const id = archivedQuotedCard("archived quoted correction card")
+  const r = editLine(id, "**Status:** Not started", "**Status:** Complete", "--no-bump")
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(textOf(id), /^\*\*Status:\*\* Complete$/m)
+})
+
+test("edit: an archived card with a quoted column refuses a disagreeing correction", () => {
+  const id = archivedQuotedCard("archived quoted refused card")
+  assertEditRefused(id, "**Status:** Not started", "**Status:** dev")
+})
+
+test("append: a line that starts with # but is no heading still appends to the Approval log of a finished card", () => {
+  const id = finishedCard("append hash number card")
+  const r = cli(["append", id, "Approval log", "#65 closed"])
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(textOf(id), /^#65 closed$/m)
+})
+
+/** A finished card whose column: line is rewritten to `columnLines`, with node fs. */
+function finishedCardAs(title, columnLines) {
+  const id = finishedCard(title)
+  fs.writeFileSync(locate(id).file, textOf(id).replace(/^column: .*$/m, columnLines))
+  return id
+}
+
+for (const [label, columnLines] of [
+  ["a double-quoted column", 'column: "complete"'],
+  ["a single-quoted column", "column: 'complete'"],
+  ["a column with a trailing comment", "column: complete # done"],
+  ["a quoted column on a header that does not parse", 'column: "complete"\nbroken: [unclosed'],
+]) {
+  test(`edit: the body of a finished card with ${label} is refused`, () => {
+    assertEditRefused(finishedCardAs("quoted column card", columnLines), "- old", "- new")
+  })
+}
+
+test("edit: a false state claim on a finished card with a quoted column can still be corrected", () => {
+  const id = finishedCardAs("quoted correction card", 'column: "complete"')
+  const r = editLine(id, "**Status:** Not started", "**Status:** Complete")
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(textOf(id), /^\*\*Status:\*\* Complete$/m)
+})
+
 test("edit: correcting a false state claim by removing it succeeds with the updated: stamp", () => {
   const id = finishedCard("removal correction card")
   const r = editLine(id, "**Status:** Not started", "", "--allow-empty-replace")
