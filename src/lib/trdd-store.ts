@@ -1501,7 +1501,8 @@ export function advanceColumn(
       }
     }
   }
-  let content = fs.readFileSync(trdd.filePath, 'utf-8')
+  const before = fs.readFileSync(trdd.filePath, 'utf-8')
+  let content = before
   // The same on-touch migration `editAt` runs — advanceColumn writes its own frontmatter
   // rather than going through it, and a migration that fires on three of the four
   // transition verbs is the drift this repo keeps finding in pairs of near-identical paths.
@@ -1524,11 +1525,12 @@ export function advanceColumn(
   // judge and leaves the field at `false` manufactures exactly that contradiction — and
   // on a move to a terminal column the archive FREEZES it, so no verb can ever repair
   // it (the defect the card records).
-  for (const [k, v] of approvalRecordEdits(
+  const approvalEdits = approvalRecordEdits(
     opts.approval ? { judge: opts.approval.judge, datetime: opts.iso } : undefined,
     trdd.frontmatter,
     column,
-  )) {
+  )
+  for (const [k, v] of approvalEdits) {
     content = setFrontmatterField(content, k, v)
   }
   // status: tasked (or, on the sole proposals/ transition this verb allows —
@@ -1564,6 +1566,12 @@ export function advanceColumn(
       `- ${opts.iso} — column → ${column}${who}.${reasonTail(opts.note ?? '')}${clearNote}`,
     )
   }
+  // THE HEADER GUARD (TRDD-BIARK6KN): the pairs listed here are exactly what this verb wrote above, never caller-chosen keys.
+  const writes: Array<[string, string | null]> = [['column', column], ...approvalEdits, ['verdict-token', null]]
+  if (setPreBlockColumn) writes.push(['pre-block-column', setPreBlockColumn])
+  if (clearBlockedBy) writes.push(['pre-block-column', null])
+  const refused = headerRefusal(before, content, trdd.filePath, 'move', { writes })
+  if (refused) return refused
   atomicWriteSync(trdd.filePath, content)
   return { ok: true, id: trdd.id, column, filePath: trdd.filePath }
   })
@@ -1844,6 +1852,8 @@ export function setTrddField(
     if (violations.length) {
       return { ok: false, status: 409, error: `refusing the set — it would introduce: ${violations.join('; ')}` }
     }
+    const headerRefused = headerRefusal(before, content, trdd.filePath, 'set', { fill: ['created-by', 'created'] })
+    if (headerRefused) return headerRefused
 
 
     // ── THE RENAME (ai-maestro#171) ────────────────────────────────────────────────────
@@ -2106,8 +2116,11 @@ export function appendTrddSection(
         error: `refusing to create "## ${heading.replace(/^##\s*/, '')}" on a definitive card (column: ${trdd.column} in design/${trdd.zone}/) — only "## Approval log" may be created here`,
       }
     }
+    const before = content
     content = appendToSection(content, marker, text, { create: true })
     if (opts.bump !== false) content = setFrontmatterField(content, 'updated', opts.iso)
+    const refused = headerRefusal(before, content, trdd.filePath, 'append')
+    if (refused) return refused
     atomicWriteSync(trdd.filePath, content)
     return { ok: true, id: trdd.id, column: trdd.column ?? '', filePath: trdd.filePath, created: willCreate }
   })
@@ -2159,6 +2172,8 @@ export function checkTrddBox(
     lines[box.index] = `${box.prefix}${mark}${box.suffix}`
     let next = lines.join('\n')
     if (opts.bump !== false) next = setFrontmatterField(next, 'updated', opts.iso)
+    const refused = headerRefusal(content, next, trdd.filePath, 'check-box')
+    if (refused) return refused
     atomicWriteSync(trdd.filePath, next)
     return { ok: true, id: trdd.id, column: trdd.column ?? '', filePath: trdd.filePath }
   })
@@ -2305,7 +2320,7 @@ const stillOpen = refs.filter((ref) => {
   // See soleClaimArchiveRefusal for the WHY.
   const soleClaimRefusal = await soleClaimArchiveRefusal(designDir, trdd)
   if (soleClaimRefusal) return { ok: false, status: 409, error: soleClaimRefusal }
-  const stagedMove = opts.worktreeOnly ? undefined : moveZone(designDir, trdd, 'archived')
+  // The move into archived/ is made further down, once the header guard has judged what would be written (TRDD-BIARK6KN).
   // status: archived, written in the SAME edit that moves the card — before it becomes
   // archived and (per IND base step 12) frozen for good.
   // `column` is written ONLY when a finished column was requested; as-is keeps it untouched.
@@ -2354,6 +2369,11 @@ const stillOpen = refs.filter((ref) => {
       // 'archived'; the card's previous column is trdd.column, so name it explicitly; an absent column prints 'none'.
       ? `- ${opts.iso} — ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || 'none'})`)}${clearNote}`
       : `- ${opts.iso} — ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? 'archived as-is — definitive')}`
+  // THE HEADER GUARD (TRDD-BIARK6KN) judges the rendered card BEFORE any move, for both routes: a refusal after moveZone would leave the card moved.
+  const source = fs.readFileSync(trdd.filePath, 'utf-8')
+  const refused = headerRefusal(source, renderTrddEdit(source, edits, logLine), trdd.filePath, 'archive', { writes: edits })
+  if (refused) return refused
+  const stagedMove = opts.worktreeOnly ? undefined : moveZone(designDir, trdd, 'archived')
   if (!stagedMove) {
     // The opt-in path publishes the rendered card without invoking git mv or git add.
     const result = await archiveWorktreeOnly(designDir, trdd.filePath, source => renderTrddEdit(source, edits, logLine))
