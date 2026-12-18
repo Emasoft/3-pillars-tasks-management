@@ -1,23 +1,22 @@
 ---
 trdd-id: H4MWHRP0
 title: user-scope rules and skills require a PRRD before rules specs or TRDDs but forbid creating one without user requirements
-column: blocked
+column: todo
 status: tasked
 created: 2026-11-03T23:08:01+0100
-updated: 2026-12-18T23:51:52+0100
+updated: 2026-12-18T23:54:07+0100
 current-owner: user
 created-by: user
 task-type: bugfix
 min-approval-requirement: none
-assignee: user
+assignee: main-agent@3-pillars-tasks-management
 mandate: true
 mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T23:08:01+0100
 implementation-commits: [07a2d6f, 2a803bc, 60f5500, 675d67b]
-pre-block-column: dev
-blocked-by: ["decision:owner cross-repo authorization — open boxes need edits in the repos that ship each rules/skills file (janitor repo, ai-maestro repo), not only this plugin"]
+blocked-by: []
 ---
 
 # user-scope rules and skills require a PRRD before rules specs or TRDDs but forbid creating one without user requirements
@@ -34,6 +33,7 @@ blocked-by: ["decision:owner cross-repo authorization — open boxes need edits 
 - 2026-11-03T23:34:22+0100 — column → plan. USER directive 2026-11-03: prrdgrep init --scope project|local|user
 - 2026-11-03T23:34:22+0100 — column → dispatch. USER directive 2026-11-03: prrdgrep init --scope project|local|user
 - 2026-11-03T23:34:22+0100 — column → dev. USER directive 2026-11-03: prrdgrep init --scope project|local|user
+- 2026-12-18T23:54:07+0100 — column → todo. the port and its comparison are work in this repository and need no decision. Cleared blocked-by (--clear-blocker override).
 
 ## USER directive
 
@@ -82,3 +82,4 @@ The repository of this plugin itself has no `design/requirements/PRRD.md`, so ea
 2026-12-18 main agent: the cross-repo blocker looks stale. The card itself records that a USER directive moved the rule files into this plugin rules/, that the janitor branch is never merged and that its text is ported here. Check that port and the ai-maestro files before asking the USER for any cross-repo authorization.
 2026-12-18 main agent: corrects the note above, which said a directive moved the rule files. The card names this plugin rules/ as their home, but the port box and the box about rules living here are unchecked, so the port is open and the card stays blocked. Check rules/ for the ported text before asking the USER for any cross-repo authorization.
 2026-12-18 main agent: a markdown search of rules/ found the prrdgrep init text in four rules files. It was not compared with the commits this card lists, so the port is still unchecked. Next step for the main agent is that comparison. The USER is asked about ai-maestro only if it shows a file there that still needs a change.
+2026-12-18 main agent: the rule text to port is in the janitor commits 698782e4 127926b5 a17f2148 23c434db 15a3f0f5 on branch fix/prrd-bootstrap-init, including governance-trdd-kanban.md, which was not among the four rules files the search found. Compare those commits with rules/. No authorization is needed for that, so the card leaves blocked.
