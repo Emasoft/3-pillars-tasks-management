@@ -8871,7 +8871,7 @@ async function derivedFlagGateRefusal(designDir2, trdd, column) {
   return `${trdd.id} cannot move to '${column}' \u2014 TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`;
 }
 function homePathGateRefusal(trdd, logText) {
-  const refuse = (where) => `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or use a <name> placeholder (reopen a finished card with move first; an archived card can no longer be edited)`;
+  const refuse = (where) => `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or write the account segment as <name>, in web links and routes too; a real link cannot be kept as written (reopen a finished card with move first; an archived card can no longer be edited)`;
   if (namesAccount(logText ?? ``)) return refuse(`the reason`);
   const at2 = fs8.readFileSync(trdd.filePath, `utf-8`).split(`
 `).findIndex(namesAccount);
