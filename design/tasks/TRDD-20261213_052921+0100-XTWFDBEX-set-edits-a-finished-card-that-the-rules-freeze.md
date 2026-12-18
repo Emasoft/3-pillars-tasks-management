@@ -4,7 +4,7 @@ title: set edits a finished card that the rules freeze
 column: dev
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T18:20:09+0100
+updated: 2026-12-18T18:29:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -42,6 +42,7 @@ Tracks GitHub issue 62.
 2026-12-18 final header rule, replaces the blank-line boundary which failed open on a blank line above column: (read from the rule, not run): on a broken or unclosed card the title heading is the boundary, any column: line before it naming a finished column counts, and nothing from the heading down may change. The no-fence write was reproduced with a healthy title too. v0.2.4 does have a partial freeze (field gate and section creation); issue 62 is about the routes it misses.
 2026-12-18 to test on the delivered build: two-step repairs that move the heading boundary (overwrite the blank line above the title, or write a blank and a # comment above column:); the boundary must be the same before and after an edit. v0.2.4: only the refusal to create a section through append is taken as released behaviour; its field check may be library only, not verified.
 2026-12-18 more cases for the delivered build, not run: a comment line starting with a hash right after the opening --- or after a blank line above column: would be taken for the title heading, so the card would count as not finished; check that the refusal tests also run with --no-bump.
+2026-12-18 reproduced on the committed build: a finished card with no closing fence and a comment line right after the opening --- accepted a body edit, so the heading boundary fails open there. Fix after the worker report. Also by review: the two last tests, blank line above column: and no blank before the heading, were never seen failing.
 
 ## Approval log
 
