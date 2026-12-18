@@ -1986,8 +1986,9 @@ switch (cmd) {
     if (skips && !['proposal', 'planned', 'backburner'].includes(result.column)) {
       try {
         const { appendApprovalLog, reasonTail, isoLocal } = await import('../lib/trdd-store.ts')
+        const { atomicWriteSync } = await import('../lib/pillar/edit.ts')
         const line = `- ${isoLocal().iso} — created in column ${result.column} by ${who.identity}, skipping the entry columns.${reasonTail(/** @type {string} */ (reason))}`
-        fs.writeFileSync(result.file, appendApprovalLog(fs.readFileSync(result.file, 'utf-8'), line))
+        atomicWriteSync(result.file, appendApprovalLog(fs.readFileSync(result.file, 'utf-8'), line))
       } catch (err) {
         fs.unlinkSync(result.file)
         console.error(`trddgrep: refusing to create — the override could not be recorded: ${/** @type {Error} */ (err)?.message ?? err}`)

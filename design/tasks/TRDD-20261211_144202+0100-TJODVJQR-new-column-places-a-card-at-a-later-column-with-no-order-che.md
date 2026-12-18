@@ -4,7 +4,7 @@ title: new --column places a card at a later column with no order check
 column: backburner
 status: tasked
 created: 2026-12-11T14:42:02+0100
-updated: 2026-12-19T00:31:12+0100
+updated: 2026-12-19T00:36:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,6 +30,7 @@ Read from the source, not run: the new verb accepts a later column in --column w
 ## Notes
 
 2026-12-19 main agent: decision. The entry columns of new are proposal, planned and backburner, because the shipped rules start a new card in backburner and todo is past the approval and design columns. An audit card may also start at live_auditing. Any other column needs --allow-skip with a one-line --reason, which is logged on the card. This changes new --column todo, which the main agent used to mint cards.
+2026-12-19 main agent: corrects the note above. A card that lands in proposals records nothing, because it keeps column proposal and skips no column.
 
 ## Approval log
 
