@@ -30,7 +30,7 @@ import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './
 import { isFenceRefusal } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, supersededByFlowList } from './trdd-vocabulary'
-import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE } from './pillar/trdd-candidate'
+import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, repairableHeaderEnd } from './pillar/trdd-candidate'
 import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
@@ -294,7 +294,7 @@ function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseErr
   }
   const finished = finishedRepairOf(trdd.filePath)
   if (finished === 'by-hand') {
-    return `${stopped}to repair it by hand: the card is finished and its closing --- is missing; correct the frontmatter in ${path.basename(trdd.filePath)}`
+    return `${stopped}to repair it by hand: the card is finished and \`edit\` cannot repair this header (no closing ---, a "# " line before it, or the card is archived); correct the frontmatter in ${path.basename(trdd.filePath)}`
   }
   const edit = `${toolCommand('trddgrep')} --design-dir ${shellQuote(root)} edit ${trdd.id}`
   const placeholders = `${edit} --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'`
@@ -306,7 +306,7 @@ function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseErr
 
 /**
  * What a message may promise for a broken header on a FINISHED card, where `edit` takes only a narrow repair: 'maybe', or 'by-hand'
- * when no line closes the header (edit refuses every such edit). null = not finished, or the file cannot be read.
+ * where the edit gate is sure to refuse (archived card, or no closing line it may repair above). null = not finished, or unreadable.
  */
 function finishedRepairOf(filePath: string): 'maybe' | 'by-hand' | null {
   let text: string
@@ -318,7 +318,7 @@ function finishedRepairOf(filePath: string): 'maybe' | 'by-hand' | null {
   const zoneDir = path.basename(path.dirname(path.resolve(filePath)))
   const zone = (TRDD_ZONES as readonly string[]).includes(zoneDir) ? (zoneDir as TrddZone) : null
   if (finishedColumnsIn(text, zone).length === 0) return null
-  return text.split('\n').some((l, i) => i > 0 && l.startsWith('---')) ? 'maybe' : 'by-hand'
+  return zone !== 'archived' && repairableHeaderEnd(text.split('\n')) > 0 ? 'maybe' : 'by-hand'
 }
 
 /**

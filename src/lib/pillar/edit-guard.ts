@@ -32,7 +32,7 @@ import type { PillarKind } from './kinds'
 import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isPipelineStateValue } from '../trdd-vocabulary'
 import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
-import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, validateTrddCandidate } from './trdd-candidate'
+import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
 import { parseFrontmatter } from '../gray-matter-nocache'
 import { updatedValueRefusal } from '../trdd-edit-guard'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
@@ -561,8 +561,7 @@ function perDocumentCheck(
           isUpdated(nextLines[n - 1]) ? isStamp(stampOf(nextLines[n - 1])) : !isUpdated(prevLines[n - 1]) || nextLines.slice(1, headerEnd).some(isUpdated)
         const lineCount = (text: string) => text.split(/\r\n|\r|\n/).length
         const repaired =
-          headerEnd > 0 &&
-          !prevLines.slice(1, headerEnd).some((l) => l.startsWith('# ')) &&
+          repairableHeaderEnd(prevLines) > 0 &&
           lineCount(nextText) === lineCount(prevText) &&
           nextText.split('\n').findIndex(isClosing) === headerEnd &&
           changedLines.every((n) => inHeader(n) && stampHolds(n)) &&

@@ -554,6 +554,52 @@ test("move and fix: a broken open card keeps the earlier text", () => {
   }
 })
 
+test("message: a lost closing --- with a later --- in the body is sent to a by-hand repair, as the edit gate refuses it", () => {
+  for (const out of unparsedRefusals(unclosedCard("later fence message card", null, LATER_FENCE))) {
+    assert.match(out, /to repair it by hand: /)
+    assert.doesNotMatch(out, /--at-line|may be repairable|can repair/)
+  }
+})
+
+test("message: the completion gate gives a broken finished child the wording its repair allows", () => {
+  const breakTitle = (id) => fs.writeFileSync(locate(id).file, textOf(id).replace(/^title: .*$/m, "title: probe: broken"))
+  const dropCloser = (id) => {
+    const lines = textOf(id).split("\n")
+    lines.splice(lines.indexOf("---", 1), 1)
+    fs.writeFileSync(locate(id).file, lines.join("\n"))
+  }
+  const archive = (id) => {
+    breakTitle(id)
+    const { file } = locate(id)
+    fs.renameSync(file, path.join(DD, "archived", path.basename(file)))
+  }
+  const maybe = /it may be repairable with edit, otherwise repair the file by hand/
+  for (const [damage, expected] of [[breakTitle, maybe], [dropCloser, /to repair it by hand: /], [archive, /to repair it by hand: /]]) {
+    const parent = mint("gate parent card")
+    const child = finishedCard("gate child card")
+    const s = cli(["set", parent, "eht", `[${child}]`])
+    assert.equal(s.status, 0, `set eht: ${s.stdout}${s.stderr}`)
+    damage(child)
+    const r = assertRefused(parent, () => cli(["move", parent, "complete"]))
+    const out = `${r.stdout}${r.stderr}`
+    assert.match(out, expected)
+    if (expected !== maybe) assert.doesNotMatch(out, /--at-line|may be repairable/)
+  }
+})
+
+test("message: an ambiguous closing line keeps the earlier text on an open card and offers only a maybe on a finished one", () => {
+  // The reader closes at ----, the writers at the later exact --- in the body, so the two disagree while the header parses.
+  const ambiguate = (id) => fs.writeFileSync(locate(id).file, `${textOf(id).replace("\n---\n", "\n----\n")}\n---\n`)
+  const open = mintAt("ambiguous open card", "dev")
+  ambiguate(open)
+  const a = assertRefused(open, () => cli(["set", open, "eht", "[]"]))
+  assert.match(`${a.stdout}${a.stderr}`, /closing line is ambiguous: repair it with `edit` first/)
+  const done = finishedCard("ambiguous finished card")
+  ambiguate(done)
+  const b = assertRefused(done, () => cli(["append", done, "Approval log", "x"]))
+  assert.match(`${b.stdout}${b.stderr}`, /closing line is ambiguous: it may be repairable with `edit`, otherwise repair the file by hand/)
+})
+
 beforeEach(() => {
   assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   T = fs.mkdtempSync(path.join(os.tmpdir(), "frozen-card-writes-"))

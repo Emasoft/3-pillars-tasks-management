@@ -4,9 +4,11 @@
  * fence) cannot change an approval, mandate, restore-point, identity or column field. It only ever ADDS refusals to the existing gates.
  * A leaf: it imports no store, so the store, the edit gate, fix and the heading helpers can all use it without a cycle.
  */
+import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { parseFrontmatter, yamlFragmentParses } from '../gray-matter-nocache'
-import { RECORD_ONLY_FIELDS, WRITE_ONCE_FIELDS } from './trdd-candidate'
+import { TRDD_ZONES, type TrddZone } from './kinds'
+import { finishedColumnsIn, RECORD_ONLY_FIELDS, WRITE_ONCE_FIELDS } from './trdd-candidate'
 
 /** Raised when a document that opens a `---` header has no usable one, so a caller reports it instead of writing. */
 export class NoFrontmatterError extends Error {
@@ -315,7 +317,13 @@ export function headerWriteRefusal(prevText: string, nextText: string, filePath:
   const prev = headerOf(prevText)
   const next = headerOf(nextText)
   if (prevData === null || prev.diverged) {
-    if (mode === 'verb') return refuse('the header does not parse, or its closing line is ambiguous: it may be repairable with `edit`, otherwise repair the file by hand')
+    if (mode === 'verb') {
+      // A finished card takes only a narrow repair by edit, so its message promises less than an unfinished card's.
+      const zoneDir = path.basename(path.dirname(path.resolve(filePath)))
+      const zone = (TRDD_ZONES as readonly string[]).includes(zoneDir) ? (zoneDir as TrddZone) : null
+      const advice = finishedColumnsIn(prevText, zone).length ? 'it may be repairable with `edit`, otherwise repair the file by hand' : 'repair it with `edit` first'
+      return refuse(`the header does not parse, or its closing line is ambiguous: ${advice}`)
+    }
     const why = damagedRefusal(prevData, nextData, prev, next, filePath)
     return refuse(why ?? (prevData !== null && nextData !== null ? lineShapeRefusal(prev, next) : null))
   }

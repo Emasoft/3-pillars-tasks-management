@@ -3806,6 +3806,7 @@ var GUARDED_KEYS;
 var init_trdd_header_guard = __esm({
   "src/lib/pillar/trdd-header-guard.ts"() {
     init_gray_matter_nocache();
+    init_kinds();
     init_trdd_candidate();
     GUARDED_KEYS = [...RECORD_ONLY_FIELDS, ...WRITE_ONCE_FIELDS, "approved", "column"];
   }

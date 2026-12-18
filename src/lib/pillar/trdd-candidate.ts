@@ -70,6 +70,17 @@ export function finishedColumnsIn(text: string, zone: TrddZone | null): string[]
 
 
 /**
+ * The closing line above which `edit` may repair the broken header of a finished card, or -1: no later line starts with ---, or a
+ * `# ` line stands before it (with the real closing --- lost, a later one in the body would make body text count as header). The
+ * `edit` gate and the repair messages both use it, so a message never offers what the gate is sure to refuse.
+ */
+export function repairableHeaderEnd(lines: readonly string[]): number {
+  const end = lines.findIndex((l, i) => i > 0 && l.startsWith('---'))
+  return end > 0 && !lines.slice(1, end).some((l) => l.startsWith('# ')) ? end : -1
+}
+
+
+/**
  * The ONE refusal for a write that would change a card's frontmatter `column:` outside `move`, shared by `set` and `edit`.
  * WHY (golden rule 82, TRDD-QY8C91GH): `set` refused `column` but `edit --at-line N --expect "column: x" --replace "column: dev"`
  * wrote it, skipping every move gate (npt gate, completion gate, zone `git mv`). One message, so the two verbs cannot drift.
