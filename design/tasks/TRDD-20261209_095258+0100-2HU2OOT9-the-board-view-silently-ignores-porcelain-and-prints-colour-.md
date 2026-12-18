@@ -4,7 +4,7 @@ title: the board view silently ignores --porcelain and prints colour codes into 
 column: backburner
 status: tasked
 created: 2026-12-09T09:52:58+0100
-updated: 2026-12-18T08:19:09+0100
+updated: 2026-12-18T08:20:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,6 +28,7 @@ Tracks GitHub issue 57 (Emasoft/3-pillars-tasks-management), opened 2026-12-07 b
 - 2026-12-09 main agent: not reproduced. The reporter's exact command (--porcelain --column todo, stdout to a file) prints TAB rows with no escape codes on the working branch and on the installed 0.2.4 copy; bare --porcelain on the board is frozen by tests/janitor-contracts.test.mjs since 4f5c7cc (2026-11-04, v0.2.2). Asked the reporter on issue 57 for trddgrep --version, the resolved path and the environment. No fix until that answer; if it names 0.2.2 or newer, reproduce again with their command line and variables.
 - 2026-12-11 main agent: unchecked lead: the symptom of GitHub issue 57 may come from the ai-maestro copy that bare names run (TRDD-20HF9816).
 2026-12-18 reproduced on a scratch corpus: the ai-maestro launcher copy ignores --porcelain on the board and writes colour codes into a file (exit 0); the plugin copy writes a TAB row. GitHub issue 57 told the reporter. Same root as TRDD-20HF9816.
+2026-12-18 launcher defects filed as Emasoft/ai-maestro issue 192.
 
 ## Approval log
 
