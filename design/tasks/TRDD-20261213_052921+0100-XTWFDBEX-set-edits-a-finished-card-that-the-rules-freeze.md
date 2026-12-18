@@ -1,10 +1,10 @@
 ---
 trdd-id: XTWFDBEX
 title: set edits a finished card that the rules freeze
-column: dev
+column: blocked
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T08:44:56+0100
+updated: 2026-12-18T09:26:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,8 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-13T05:29:21+0100
+blocked-by: [TRDD-BIARK6KN]
+pre-block-column: dev
 ---
 
 # set edits a finished card that the rules freeze
@@ -34,3 +36,4 @@ Tracks GitHub issue 62.
 - 2026-12-13T05:29:21+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-18T08:14:25+0100 — column → todo. open issue 62, inside the standing order to fix every open issue.
 - 2026-12-18T08:35:59+0100 — column → dev. red tests are being written.
+- 2026-12-18T09:26:36+0100 — column → blocked. blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY).

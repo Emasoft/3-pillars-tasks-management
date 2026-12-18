@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: dev
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-18T09:20:07+0100
+updated: 2026-12-18T09:26:33+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -61,6 +61,7 @@ Tests red first: the 13 existing red edit-verb cases, set with a value that brea
 Also not probed by the v2 review: editTrdd, edit --path and every line-insert route. Report file 20261213_041633+0100-biark6kn-v2-review.md.
 2026-12-18 design v3 reviewed: implement with named changes. Before code: (1) a damaged-card edit must not hide guarded values, so compare both ways and refuse newly introduced divergence; (2) a key a verb writes must equal what it wrote, no equal-previous shortcut; (3) compare timestamps to whole seconds and make a refused single-target fix exit non-zero. Also: allow removing a byte-identical duplicate line, fix the L2 claim, rewrite or cover the one red test that stays red. Changes 1 and 2 ran together on 10 test files only; the full suite and both red-test files are not run with them. Design and review files are in design_dev/BIARK6KN and reports_dev/code-reviewer (20261218_011848 and 20261218_090141).
 2026-12-18 accepted rules for implementation. Every card writer compares a fixed set of guarded header keys before and after, with a per-verb allow list; a key the verb writes must read back as written. On an unparseable card: compare both ways, refuse newly introduced divergence, and keep leading indentation when comparing loose lines; a byte-identical duplicate line may be removed. Timestamps compare to whole seconds; a refused single-target fix exits non-zero. edit on a parseable card refuses a new header line that does not parse alone. No existing test expectation changes.
+2026-12-18 also binding: guarded keys are the record-only fields, the write-once fields, approved and column. On a parseable card an edit may not add a header line that looks like a guarded key the verb does not write, and verbs refuse a card whose header fences diverge. The review findings come from the reviewer's scratch implementation, not shipped code. Residual left open: on an unparseable card a field written only in a quoted or escaped spelling may still be hidden.
 
 ## Design
 
