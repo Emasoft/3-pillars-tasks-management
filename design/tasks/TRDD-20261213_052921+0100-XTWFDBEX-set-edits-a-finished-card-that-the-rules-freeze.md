@@ -4,7 +4,7 @@ title: set edits a finished card that the rules freeze
 column: dev
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T16:12:15+0100
+updated: 2026-12-18T16:20:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,6 +31,7 @@ Tracks GitHub issue 62.
 2026-12-18 tests/frozen-card-writes.test.mjs: set eht, set title, edit, append to an existing section and check-box all fail to refuse on a finished card (5 red), 5 controls green. Implementation waits for the BIARK6KN writer changes, which touch the same writers; TRDD-BIARK6KN lands first.
 2026-12-18 edit exceptions on a finished card follow the archived-zone correction verdict, the same rule set, not a second one.
 2026-12-18 ruling after review, replaces the earlier wording of the edit and set exceptions: set on a finished card allows superseded-by and updated; append allows the Approval log; edit allows only the false state claim correction and its own updated stamp. superseded-by and Approval log changes go through set and append, not edit. An archived card still refuses set and append entirely, unchanged by this card.
+2026-12-18 found on a scratch card: the edit exemption for the updated: line on a finished card accepted more than a single value. Tighten it to one line with one value, with a refusal test, before this card moves.
 
 ## Approval log
 

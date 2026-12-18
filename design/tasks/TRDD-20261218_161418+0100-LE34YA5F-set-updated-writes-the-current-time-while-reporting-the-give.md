@@ -4,7 +4,7 @@ title: set updated writes the current time while reporting the given date
 column: todo
 status: tasked
 created: 2026-12-18T16:14:18+0100
-updated: 2026-12-18T16:14:18+0100
+updated: 2026-12-18T16:20:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -22,6 +22,10 @@ approval-datetime: 2026-12-18T16:14:18+0100
 # set updated writes the current time while reporting the given date
 
 Probed 2026-12-18 on a scratch corpus: set <id> updated 2020-01-01T00:00:00+0100 printed that value as written, exit 0, and the file held the current time. The set handler in src/lib/trdd-store.ts writes the field and then stamps updated: over it unless --no-bump is passed. Fix together with TRDD-XTWFDBEX: no automatic stamp when the field being set is updated.
+
+## Notes
+
+2026-12-18 GitHub issue 64. Exit 0 confirmed on a scratch card. set with --no-bump accepts a future date today, so the fix must refuse a future value on every path. The stamp line dates from 9998c96 and is in v0.2.4.
 
 ## Approval log
 
