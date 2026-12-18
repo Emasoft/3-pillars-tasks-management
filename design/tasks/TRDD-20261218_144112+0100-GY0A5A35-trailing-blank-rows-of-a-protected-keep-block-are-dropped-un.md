@@ -4,7 +4,7 @@ title: Trailing blank rows of a protected keep block are dropped unread
 column: todo
 status: tasked
 created: 2026-12-18T14:41:12+0100
-updated: 2026-12-18T14:41:12+0100
+updated: 2026-12-18T14:45:50+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -22,6 +22,10 @@ approval-datetime: 2026-12-18T14:41:12+0100
 # Trailing blank rows of a protected keep block are dropped unread
 
 BIARK6KN 2026-12-18. Read from the code of valueRows, not run. Only a protected value of a damaged card written as a keep block scalar (|+ or >+) is concerned, where trailing blank rows belong to the value. No run shows that edit can delete or replace such a row, since it refuses an empty --expect.
+
+## Notes
+
+It may be unreachable through edit. Probe before fixing.
 
 ## Approval log
 
