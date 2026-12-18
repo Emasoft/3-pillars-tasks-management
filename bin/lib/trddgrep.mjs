@@ -5215,6 +5215,17 @@ var init_json_io = __esm({
 });
 
 // src/lib/pillar/edit.ts
+var edit_exports = {};
+__export(edit_exports, {
+  StaleDocumentError: () => StaleDocumentError,
+  atomicWrite: () => atomicWrite,
+  atomicWriteSync: () => atomicWriteSync,
+  documentLockKey: () => documentLockKey,
+  documentLockKeyFor: () => documentLockKeyFor,
+  insertLines: () => insertLines,
+  replaceAtLines: () => replaceAtLines,
+  resolveExistingMode: () => resolveExistingMode
+});
 import fsSync from "fs";
 import cryptoSync from "crypto";
 import { readFile as readFile2, rename as rename2, unlink as unlink2, stat as stat2, open as open2 } from "fs/promises";
@@ -14457,11 +14468,12 @@ no index for this corpus yet \u2014 built on the first index-backed query
       if (skips && !["proposal", "planned", "backburner"].includes(result.column)) {
         try {
           const { appendApprovalLog: appendApprovalLog2, reasonTail: reasonTail2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+          const { atomicWriteSync: atomicWriteSync2 } = await Promise.resolve().then(() => (init_edit(), edit_exports));
           const line = `- ${isoLocal2().iso} \u2014 created in column ${result.column} by ${who.identity}, skipping the entry columns.${reasonTail2(
             /** @type {string} */
             reason
           )}`;
-          fs20.writeFileSync(result.file, appendApprovalLog2(fs20.readFileSync(result.file, "utf-8"), line));
+          atomicWriteSync2(result.file, appendApprovalLog2(fs20.readFileSync(result.file, "utf-8"), line));
         } catch (err) {
           fs20.unlinkSync(result.file);
           console.error(`trddgrep: refusing to create \u2014 the override could not be recorded: ${/** @type {Error} */
