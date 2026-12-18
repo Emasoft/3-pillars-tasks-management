@@ -4,7 +4,7 @@ title: set edits a finished card that the rules freeze
 column: dev
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T17:35:45+0100
+updated: 2026-12-18T17:55:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,6 +34,7 @@ Tracks GitHub issue 62.
 2026-12-18 found on a scratch card: the edit exemption for the updated: line on a finished card accepted more than a single value. Tighten it to one line with one value, with a refusal test, before this card moves.
 2026-12-18 conditions for the finished-card exceptions, sent to the worker: the header updated: change is exempt only as one valid local-offset value not in the future with an unchanged line count; set updated refuses a future value; an Approval log append must refuse text that would open a heading. Probes on the branch build showed each of the three holes.
 2026-12-18 reproduced at a875598: edit rewrites the body of a finished card whose column is quoted, because it reads the raw line while set reads the parsed value. Sent to the worker. A card with no column, an empty column or only status: is not finished for any verb and stays so.
+2026-12-18 reproduced after 8eaa528: a finished card whose header does not parse has no repair route, since edit refuses it as finished while fix and move point to edit. Sent to the worker.
 
 ## Approval log
 
