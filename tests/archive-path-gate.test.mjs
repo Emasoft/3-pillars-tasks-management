@@ -63,7 +63,7 @@ const ARCHIVE = (id) => ["archive", id, "--approver", "user", "--reason", "probe
 function assertGated(id, args) {
   const before = fs.readFileSync(locate(id).file)
   const r = cli(args)
-  assert.notEqual(r.status, 0, r.out)
+  assert.equal(r.status, 2, r.out)
   assert.match(r.out, /line \d+ holds a home folder path/)
   assert.equal(locate(id).zone, "tasks")
   assert.deepEqual(fs.readFileSync(locate(id).file), before)
@@ -105,7 +105,7 @@ test("a home path in the reason is refused, because the reason is written into t
   for (const args of [["move", id, "cancelled", "--reason", TARGETS.macOS], ["archive", id, "--approver", "user", "--reason", TARGETS.macOS]]) {
     const before = fs.readFileSync(locate(id).file)
     const r = cli(args)
-    assert.notEqual(r.status, 0, r.out)
+    assert.equal(r.status, 2, r.out)
     assert.match(r.out, /the reason holds a home folder path/)
     assert.deepEqual(fs.readFileSync(locate(id).file), before)
   }
@@ -128,7 +128,7 @@ test("a publish card, finished in place in tasks/, is gated on its body and its 
     fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/^column: .*$/m, (line) => `${line}\nrelease-via: publish`))
     const before = fs.readFileSync(file)
     const r = cli(["move", id, "complete", "--reason", reason])
-    assert.notEqual(r.status, 0, r.out)
+    assert.equal(r.status, 2, r.out)
     assert.match(r.out, /holds a home folder path/)
     assert.deepEqual(fs.readFileSync(file), before)
   }
@@ -168,6 +168,18 @@ for (const [label, target] of Object.entries(CAUGHT)) {
     assertGated(id, ["move", id, "cancelled", "--reason", "probe"])
   })
 }
+
+test("the remedy the refusal names passes: <name> in a link, at any depth", () => {
+  const id = cardNaming(TARGETS.Linux)
+  const refusal = cli(["move", id, "cancelled", "--reason", "probe"]).out
+  assert.match(refusal, /write the account segment as <name>/)
+  assert.doesNotMatch(refusal, /drop the|give its host/)
+  for (const route of [["", "home", "<name>", "x"], ["", "api", "Users", "<name>", "posts"]]) {
+    const link = cardNaming(`https://example.com${route.join("/")}`)
+    const r = cli(["move", link, "cancelled", "--reason", "probe"])
+    assert.equal(r.status, 0, `${route.join("/")}: ${r.out}`)
+  }
+})
 
 // The remedy for a relative path: start it at the folder, without the leading slash.
 test("a relative path that starts at the home or Users folder, and a placeholder account, pass", () => {
