@@ -4,7 +4,7 @@ title: refuse to archive a card that holds a machine-bound absolute path
 column: dev
 status: tasked
 created: 2026-12-18T20:45:25+0100
-updated: 2026-12-18T22:45:02+0100
+updated: 2026-12-18T22:48:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -34,6 +34,7 @@ Part of GitHub issue 63 that needs no USER ruling, because it only tightens a ga
 2026-12-18 review, to do after the running tests report: judge finished cards in tasks too and name the reopen route; test the in-place move of a release-via publish card; drop the boundary for Users paths; pass an all-dots segment and made-up accounts such as dev and u; search tests for move and archive calls and run the missing ones.
 2026-12-18 open: the account list was not matched to the release check lists; a home path glued to a flag still passes; a route or folder named Users inside a longer path is refused though it names no account; the publish-card test has no positive control; run biark-header-guard, cross-scope-refs, no-aimaestro-writes and positional-args on 59b5633.
 2026-12-18 read from the release check source: it does NOT skip dev, so 59b5633 is wrong to pass it and its commit message is wrong on that point. It also skips yourname and its variants, me, myuser, myname, my, your, xxx, victim, attacker and, in Markdown, u, tester and someone, and the system profiles in any case. To do after the test run: match that list and use another account name in the tests.
+2026-12-18 bb242ea and 3804c7a: the account list now follows the release check and a clean publish card control exists. Still open: all is skipped even without a following Users, which the check reports; a path glued to a flag under home; a Users route inside a URL; run card-graph-bundle-read-only.
 
 ## Approval log
 
