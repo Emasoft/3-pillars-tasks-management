@@ -4,7 +4,7 @@ title: a move back from a design review does not bump last-design-revision
 column: testing
 status: tasked
 created: 2026-12-11T14:42:04+0100
-updated: 2026-12-19T00:25:11+0100
+updated: 2026-12-19T00:40:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,6 +30,7 @@ Clause 3P-KAN-05 of the 3-pillars spec 4.0.0 says a return from design_ai_review
 ## Notes
 
 2026-12-19 main agent: fixed in 9241018. The new test failed before the fix and passes after it, with five related test files. The full suite was not run.
+2026-12-19 main agent: this card went from backburner to testing in one move, past the columns between, which is the skip that issue 50 is about. A card parked in blocked between a design review and design gets no revision stamp; that route is left as it is, because leaving blocked returns the card to its review column first.
 
 ## Approval log
 
