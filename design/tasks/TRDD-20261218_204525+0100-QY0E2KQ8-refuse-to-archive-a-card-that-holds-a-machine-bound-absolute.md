@@ -4,7 +4,7 @@ title: refuse to archive a card that holds a machine-bound absolute path
 column: dev
 status: tasked
 created: 2026-12-18T20:45:25+0100
-updated: 2026-12-18T22:29:09+0100
+updated: 2026-12-18T22:31:38+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -30,6 +30,7 @@ Part of GitHub issue 63 that needs no USER ruling, because it only tightens a ga
 ## Notes
 
 2026-12-18 built in 05cba73 (automatic commit) and 4dec158. archive-path-gate 10 of 10. Left before testing: add the new refusal to design/specs/kanbangrep/trddgrep-refusal-formats.md.
+2026-12-18 review, to do after the running tests report: judge finished cards in tasks too and name the reopen route; test the in-place move of a release-via publish card; drop the boundary for Users paths; pass an all-dots segment and made-up accounts such as dev and u; search tests for move and archive calls and run the missing ones.
 
 ## Approval log
 
