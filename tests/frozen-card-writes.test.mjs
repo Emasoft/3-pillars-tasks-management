@@ -56,11 +56,35 @@ function bytesOf(id) {
   return fs.readFileSync(locate(id).file)
 }
 
+test("control: move to dev reopens a complete card with exit 0", () => {
+  const id = mintAt("control reopen card", "complete")
+  const r = cli(["move", id, "dev"])
+  assert.match(fs.readFileSync(locate(id).file, "utf8"), /^column: dev$/m)
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+})
+
+test("control: fix on a complete card that lacks derived true writes derived true, exit 0", () => {
+  const P = mint("control fix parent")
+  const C = mint("control fix child")
+  const s1 = cli(["set", C, "parent-trdd", P])
+  assert.equal(s1.status, 0, `set parent-trdd: ${s1.stdout}${s1.stderr}`)
+  const s2 = cli(["set", P, "eht", `[${C}]`])
+  assert.equal(s2.status, 0, `set eht: ${s2.stdout}${s2.stderr}`)
+  const file = locate(C).file
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/^column: .*$/m, "column: complete"))
+  assert.doesNotMatch(fs.readFileSync(locate(C).file, "utf8"), /^derived: true$/m)
+  const f = cli(["fix", C])
+  assert.equal(f.status, 0, `${f.stdout}${f.stderr}`)
+  assert.match(fs.readFileSync(locate(C).file, "utf8"), /^derived: true$/m)
+})
+
 test("frozen: edit --expect and --replace on a complete card exits non-zero and writes no byte", () => {
   const id = mintAt("frozen edit card", "complete")
   addBox(id)
   const before = bytesOf(id)
-  const r = cli(["edit", id, "--expect", "- [ ] item", "--replace", "- [ ] other"])
+  const line = String(before).split("\n").indexOf("- [ ] item") + 1
+  assert.ok(line > 0, "the box line is in the card")
+  const r = cli(["edit", id, "--at-line", String(line), "--expect", "- [ ] item", "--replace", "- [ ] other"])
   assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.deepEqual(bytesOf(id), before, "a refused edit wrote")
 })
@@ -83,8 +107,9 @@ test("frozen: set title on a complete card exits non-zero and writes no byte", (
 
 test("frozen: append Notes on a complete card exits non-zero and writes no byte", () => {
   const id = mintAt("frozen append card", "complete")
+  fs.appendFileSync(locate(id).file, "\n## Notes\n\nold\n")
   const before = bytesOf(id)
-  const r = cli(["append", id, "Notes", "x", "--create"])
+  const r = cli(["append", id, "Notes", "x"])
   assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.deepEqual(bytesOf(id), before, "a refused append wrote")
 })
