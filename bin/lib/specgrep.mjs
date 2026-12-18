@@ -5708,8 +5708,32 @@ function judgedColumnOf(text, lines, filePath) {
     const column = parseFrontmatter(text, filePath).data["column"];
     return typeof column === "string" ? column : "";
   } catch {
-    return (candidateFrontmatter(lines)?.["column"] ?? "").replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");
+    return bareValue(candidateFrontmatter(lines)?.["column"] ?? "");
   }
+}
+function headerParses(text, filePath) {
+  try {
+    parseFrontmatter(text, filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function bareValue(raw) {
+  return raw.replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");
+}
+function isBrokenHeader(text, lines, filePath) {
+  return lines[0]?.trimEnd() === "---" && (!lines.some((l, i) => i > 0 && l.startsWith("---")) || !headerParses(text, filePath));
+}
+function titleHeadingAt(lines) {
+  return lines.findIndex((l, i) => i > 0 && l.startsWith("# ") && (lines[i - 1].trim() === "" || lines[i - 1].startsWith("---")));
+}
+function editColumnOf(text, lines, zone, filePath) {
+  if (!isBrokenHeader(text, lines, filePath)) return judgedColumnOf(text, lines, filePath);
+  const heading = titleHeadingAt(lines);
+  const scanned = heading < 0 ? lines : lines.slice(0, heading);
+  const values = scanned.filter((l) => /^column:/.test(l)).map((l) => bareValue(l.slice("column:".length)));
+  return values.find((v) => finishedWriteRefusal(v, zone, "") !== null) ?? values[0] ?? "";
 }
 function perDocumentCheck(kind, opts) {
   if (kind.name !== "trdd") return () => {
@@ -5735,22 +5759,36 @@ function perDocumentCheck(kind, opts) {
     };
     const prevColumn = candidateFrontmatter(prevLines)?.["column"];
     const nextColumn = candidateFrontmatter(nextLines)?.["column"];
-    if (columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
-    const judgedColumn = judgedColumnOf(prevText, prevLines, opts.filePath);
+    const broken = isBrokenHeader(prevText, prevLines, opts.filePath);
+    const judgedColumn = editColumnOf(prevText, prevLines, zone, opts.filePath);
     const finished = finishedWriteRefusal(judgedColumn, zone, "the edit");
+    if (!(finished && broken) && columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
     if (finished) {
       const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.';
       if (nextLines.join("\n").split("\n").length !== prevLines.length) throw new GuardedEditError(`${finished}. edit on a finished card may not add lines. ${routes}`);
-      const headerEnd = prevLines.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
+      const isClosing = (l, i) => i > 0 && l.startsWith("---");
+      const headerEnd = prevLines.findIndex(isClosing);
+      const inHeader = (n) => n > 1 && n - 1 < headerEnd;
       const stampOf = (l) => /^updated:[ \t]*(\S+)[ \t]*$/.exec((l ?? "").replace(/\r$/, ""))?.[1];
-      const isStampMove = (n) => {
-        const next = stampOf(nextLines[n - 1]);
-        return n - 1 < headerEnd && stampOf(prevLines[n - 1]) !== void 0 && next !== void 0 && ISO_OFFSET_RE.test(next) && updatedValueRefusal(next) === null;
-      };
-      const assertions = changedLines.filter((n) => !isStampMove(n));
-      if (assertions.length > 0) {
-        const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, judgedColumn);
-        if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}. ${routes}`);
+      const isStamp = (value) => value !== void 0 && ISO_OFFSET_RE.test(value) && updatedValueRefusal(value) === null;
+      const isStampMove = (n) => inHeader(n) && stampOf(prevLines[n - 1]) !== void 0 && isStamp(stampOf(nextLines[n - 1]));
+      if (broken) {
+        const heading = titleHeadingAt(prevLines);
+        const limit = heading < 0 ? headerEnd : heading;
+        const isUpdated = (l) => /^updated:/.test(l ?? "");
+        const stampHolds = (n) => isUpdated(nextLines[n - 1]) ? isStamp(stampOf(nextLines[n - 1])) : !isUpdated(prevLines[n - 1]) || nextLines.slice(1, limit).some(isUpdated);
+        const realCloser = headerEnd > 0 && (heading < 0 || headerEnd < heading);
+        const sameShape = nextText.split("\n").length === prevText.split("\n").length && (!realCloser || nextLines.findIndex(isClosing) === headerEnd);
+        const allowed = changedLines.every((n) => n > 1 && n - 1 < limit && stampHolds(n));
+        if (!sameShape || !allowed || editColumnOf(nextText, nextLines, zone, opts.filePath) !== judgedColumn) {
+          throw new GuardedEditError(`${finished}. Its header does not parse or is not closed: edit may change only the lines before the title heading (without one, before the closing ---), keeping the line count, the closing --- and the column, with a real updated: stamp. ${routes}`);
+        }
+      } else {
+        const assertions = changedLines.filter((n) => !isStampMove(n));
+        if (assertions.length > 0) {
+          const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, judgedColumn);
+          if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}. ${routes}`);
+        }
       }
     }
     const violations = zone ? introducedViolations(
