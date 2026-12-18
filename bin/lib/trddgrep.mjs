@@ -6837,7 +6837,7 @@ function hidesFinishedColumn(c) {
 function lintCorpus(designDir2) {
   const { cards: cards2, unparsed, nodes } = loadCorpus(designDir2);
   const findings = [];
-  const archivedPaths = new Set(cards2.filter((c) => c.zone === "archived").map((c) => c.filePath));
+  const archivedPaths = new Set(cards2.filter((c) => c.zone === "archived" || !c.column && hidesFinishedColumn(c)).map((c) => c.filePath));
   const add = (f) => {
     if (!LINT_RULE_CODES.has(f.rule)) throw new Error(`lint emitted rule ${f.rule}, which is not in LINT_RULE_CODES \u2014 register it`);
     findings.push(archivedPaths.has(f.filePath) ? { ...f, autofixable: false } : f);
@@ -6930,7 +6930,7 @@ function lintCorpus(designDir2) {
         id: c.id,
         filePath: c.filePath,
         message: hidesFinishedColumn(c) ? "no `column:` in the header, but a finished `column:` line sits outside the header (a stray --- line?) \u2014 repair the file by hand; fix leaves it alone" : `no \`column:\` \u2014 the card cannot be placed on the board, so it appears in NO count and NO column (it is invisible, not broken). Auto-fix sets \`${defaultColumnForMissing(c.fm)}\` per the uncertainty law (3P-TRDD-11: backburner unless approved; design, or design_ai_review when a design body is already present)`,
-        autofixable: !hidesFinishedColumn(c)
+        autofixable: true
       });
     } else if (!VALID_COLUMNS.includes(c.column)) {
       add({
@@ -7765,6 +7765,7 @@ function fixCorpus(designDir2, opts = {}) {
   for (const c of cards2) {
     if (c.parseError) continue;
     if (c.zone === "archived") continue;
+    if (!c.column && hidesFinishedColumn(c)) continue;
     if (opts.selector && !opts.selector(c)) continue;
     if (neighbourhood && !neighbourhood.has(c.id)) continue;
     const isTarget = !neighbourhoodTarget || c.id === neighbourhoodTarget;
@@ -7854,7 +7855,7 @@ function fixCorpus(designDir2, opts = {}) {
           col = mapped;
           record2("semantic", `status: ${statusRaw} \u2192 column: ${mapped} (a column value in the wrong field)`);
         }
-        if (!c.column && !statusIsPipelineState && !hidesFinishedColumn(c)) {
+        if (!c.column && !statusIsPipelineState) {
           const hasColumnKey = /^column:/m.test(text);
           const fallbackColumn = defaultColumnForMissing(c.fm);
           const next = hasColumnKey ? text.replace(/^column:.*$/m, `column: ${fallbackColumn}`) : text.replace(/^(trdd-id:.*)$/m, `$1

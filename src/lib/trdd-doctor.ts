@@ -568,7 +568,7 @@ export function lintCorpus(designDir: string): DoctorReport {
   // at its loop head, so no finding on one may promise a repair. ONE choke point here, so
   // every current and future `autofixable: true` site agrees with the fixer — a linter and
   // its --fix must never diverge on what they will touch.
-  const archivedPaths = new Set(cards.filter((c) => c.zone === 'archived').map((c) => c.filePath))
+  const archivedPaths = new Set(cards.filter((c) => c.zone === 'archived' || (!c.column && hidesFinishedColumn(c))).map((c) => c.filePath))
   const add = (f: Finding) => {
     // THE REGISTRY IS THE LAW (TRDD-HDJBEYKP): `trddgrep --rule` refuses any code not in
     // LINT_RULE_CODES, so a code emitted here without being registered would be a finding no
@@ -727,7 +727,7 @@ export function lintCorpus(designDir: string): DoctorReport {
         message: hidesFinishedColumn(c)
           ? 'no `column:` in the header, but a finished `column:` line sits outside the header (a stray --- line?) — repair the file by hand; fix leaves it alone'
           : `no \`column:\` — the card cannot be placed on the board, so it appears in NO count and NO column (it is invisible, not broken). Auto-fix sets \`${defaultColumnForMissing(c.fm)}\` per the uncertainty law (3P-TRDD-11: backburner unless approved; design, or design_ai_review when a design body is already present)`,
-        autofixable: !hidesFinishedColumn(c),
+        autofixable: true,
       })
     } else if (!VALID_COLUMNS.includes(c.column)) {
       add({
@@ -2305,6 +2305,9 @@ export function fixCorpus(
     // in every repair branch, so a branch added later cannot forget it. The lint's `add`
     // choke point marks every archived finding non-autofixable to match.
     if (c.zone === 'archived') continue
+    // No repair at all on a card whose finished column: line the parser does not see: any branch below (the status: migration
+    // too) would write an open column into the header above it and unfreeze the card (TRDD-XTWFDBEX).
+    if (!c.column && hidesFinishedColumn(c)) continue
     // NARROWING THE WRITE, NOT THE READ. `cards` above is the WHOLE corpus (`loadCorpus`)
     // and `claimedBy` above is built over EVERY card, both unfiltered — the repairs below
     // are partly CROSS-CARD (the `derived:` back-link needs every parent's `npt:`/`eht:`).
@@ -2479,9 +2482,7 @@ export function fixCorpus(
         // presence would leave it column-less forever, because branch (b) above no longer
         // fires for it — the two conditions have to be complements or the card falls through
         // both. Adding the missing field is not repurposing the other one: `status:` survives.
-        // Never where a finished column: line exists that the parser did not see (a stray --- line above it): the replace below
-        // would overwrite that line with a default and unfreeze a finished card (TRDD-XTWFDBEX).
-        if (!c.column && !statusIsPipelineState && !hidesFinishedColumn(c)) {
+        if (!c.column && !statusIsPipelineState) {
           // INSERT only when there is genuinely no `column:` KEY.
           //
           // `c.column` is falsy for TWO different shapes: "no key at all", and "the key is

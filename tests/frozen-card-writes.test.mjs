@@ -664,15 +664,17 @@ test("a stray --- above column: under a header that still parses keeps a finishe
 })
 
 test("fix never rewrites the finished column: line a stray --- hides, and lint does not promise it", () => {
-  const id = finishedCard("stray fence fix card")
-  fs.writeFileSync(locate(id).file, textOf(id).replace(/^column: /m, "---\ncolumn: "))
-  const lint = cli(["lint", id])
-  assert.match(`${lint.stdout}${lint.stderr}`, /a finished `column:` line sits outside the header/)
-  cli(["fix", id])
-  assert.match(textOf(id), /^column: complete$/m)
-  assert.doesNotMatch(textOf(id), /^column: backburner$/m)
+  for (const above of ["---\ncolumn: ", "status: dev\n---\ncolumn: "]) {
+    const id = finishedCard("stray fence fix card")
+    fs.writeFileSync(locate(id).file, textOf(id).replace(/^status:.*\n/m, "").replace(/^column: /m, above))
+    const lint = cli(["lint", id])
+    assert.match(`${lint.stdout}${lint.stderr}`, /a finished `column:` line sits outside the header/)
+    const before = bytesOf(id)
+    const r = cli(["fix", id])
+    assert.ok(r.status === 0 || r.status === 1, `${r.stdout}${r.stderr}`)
+    assert.deepEqual(bytesOf(id), before, "fix wrote a card it must leave alone")
+  }
 })
-
 test("a finished card with a damaged opening --- takes no edit, append, check-box or set (review finding 4)", () => {
   for (const above of ["\n", "<<<<<<< HEAD\n"]) {
     const id = finishedCard("damaged opening card")
