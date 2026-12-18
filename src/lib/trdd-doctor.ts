@@ -2344,10 +2344,10 @@ export function fixCorpus(
       // it would RE-CREATE the file at its old path, so skipping is the only correct
       // action. Any other errno is a real fault on a file we just parsed successfully,
       // and swallowing it would drop a repair without a word.
-    const original = text
-    const hasFm = /^---\r?\n/.test(text)
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') continue
       throw err
     }
+    const original = text
     const hasFm = /^---\r?\n/.test(text)
 
     // A file with no frontmatter at all: build one from the H1 + git.

@@ -1,0 +1,242 @@
+// TRDD-BIARK6KN, library layer of the header guard (src/lib/pillar/trdd-header-guard.ts): every card writer judges its own output with the parser
+// every reader uses. ATTACK cases must be refused, PASS cases must return null. Also the store, create and fix call sites that no CLI route reaches.
+// Bundles the sources with esbuild (the pattern of tests/biark-sink-library.test.mjs) under a scratch design dir. No card under design/ is touched.
+import { test, after } from "node:test"
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
+const ISO = "2026-12-01T10:00:00+0100"
+const OLD = "2026-11-03T12:00:00+0100"
+
+const { buildSync } = await import("esbuild")
+const BUNDLE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "biark-header-bundle-"))
+after(() => fs.rmSync(BUNDLE_DIR, { recursive: true, force: true }))
+async function load(rel) {
+  const out = path.join(BUNDLE_DIR, path.basename(rel, ".ts") + ".mjs")
+  buildSync({
+    entryPoints: [path.join(ROOT, rel)],
+    outfile: out,
+    tsconfig: path.join(ROOT, "tsconfig.json"),
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    target: "node22",
+    logLevel: "silent",
+    banner: { js: "import{createRequire as __cr}from \"module\";const require=__cr(import.meta.url);" },
+  })
+  return import(pathToFileURL(out).href)
+}
+const guard = await load("src/lib/pillar/trdd-header-guard.ts")
+const store = await load("src/lib/trdd-store.ts")
+const doctor = await load("src/lib/trdd-doctor.ts")
+const editGuard = await load("src/lib/pillar/edit-guard.ts")
+const kinds = await load("src/lib/pillar/kinds.ts")
+
+const BASE = [
+  "trdd-id: HDRA0001", "title: header probe", "column: todo", `created: ${OLD}`, `updated: ${OLD}`, "assignee: main",
+  "task-type: feature", "min-approval-requirement: none", "release-via: publish", "npt: []", "eht: []", "blocked-by: []", "created-by: main", "x-probe: a",
+]
+const BODY = "\n# header probe\n\n## Notes\n\n- [ ] a\n\n## Approval log\n"
+const doc = (header) => `---\n${header.join("\n")}\n---\n${BODY}`
+const healthy = doc(BASE)
+/** healthy with one header line replaced by `repl` (which may hold several lines). */
+const sub = (line, repl, from = healthy) => {
+  assert.ok(from.includes(line), "setup: no line " + line)
+  return from.replace(line, () => repl)
+}
+const EDIT = { fill: ["column", "created-by", "created"] }
+const judge = (prev, next, allow = EDIT, mode = "edit") => guard.headerWriteRefusal(prev, next, "/scratch/design/tasks/card.md", allow, mode)
+const ok = (prev, next, allow, mode) => assert.equal(judge(prev, next, allow, mode), null)
+const no = (prev, next, re, allow, mode) => {
+  const why = judge(prev, next, allow, mode)
+  assert.equal(typeof why, "string", "expected a refusal")
+  assert.match(why, re)
+}
+
+test("PASS healthy: spacing-only change, CRLF edit, column fill, sameInstant with milliseconds", () => {
+  ok(healthy, sub("column: todo", "column:  todo"))
+  const crlf = healthy.replace(/\n/g, "\r\n")
+  ok(crlf, sub("x-probe: a", "x-probe: b", crlf))
+  const noColumn = sub("column: todo\n", "")
+  ok(noColumn, sub("title: header probe", "title: header probe\ncolumn: todo", noColumn))
+  const z = sub(`created: ${OLD}`, "created: 2026-08-01T10:00:00.123Z")
+  ok(z, sub("created: 2026-08-01T10:00:00.123Z", "created: 2026-08-01T12:00:00+0200", z), { sameInstant: ["created"] }, "verb")
+  no(z, sub("created: 2026-08-01T10:00:00.123Z", "created: 2026-08-01T12:00:01+0200", z), /created/, { sameInstant: ["created"] }, "verb")
+})
+
+test("ATTACK healthy: quoted key, merge key, escaped key, unreadable result, early fence", () => {
+  for (const repl of ['x-probe: a\n"approval-judge": user', "x-probe: a\n<<: {approval-judge: user}", 'x-probe: a\n"approval\\x2Djudge": user']) {
+    no(healthy, sub("x-probe: a", repl), /approval-judge/)
+  }
+  no(healthy, sub("x-probe: a", 'x-probe: "a'), /unreadable/)
+  no(healthy, sub("title: header probe", "title: header probe\n--- x"), /clos|fence/)
+  const approved = sub("x-probe: a", "approved: true\nx-probe: a")
+  no(approved, sub("approved: true", "approved: true\n----", approved), /clos|fence/)
+})
+
+test("writes: a listed pair must be exactly what lands, an unchanged value does not count (finding 2)", () => {
+  const next = sub("column: todo", "column: dev\napproved: true\napproval-judge: main-agent@x\napproval-datetime: " + ISO)
+  const writes = [["column", "dev"], ["approved", "true"], ["approval-judge", "main-agent@x"], ["approval-datetime", ISO]]
+  ok(healthy, next, { writes }, "verb")
+  no(healthy, next, /approv/, {}, "verb")
+  no(healthy, sub("main-agent@x", "main-agent@x folded", next), /approval-judge/, { writes }, "verb")
+  no(healthy, healthy, /column/, { writes: [["column", "dev"]] }, "verb")
+  no(healthy, healthy, /approved/, { writes: [["approved", "true"]] }, "verb")
+  no(healthy, healthy, /column/, { writes: [["column", null]] }, "verb")
+})
+
+test("ATTACK rule P: a plant in any spelling is refused at the plant; the same text in a plain value passes", () => {
+  const plants = [
+    "x-probe: a\nnote: |\n  approval-judge: user",
+    "x-probe: a\nnest:\n  approved: true",
+    "x-probe: 'a\n\"approval-judge\": user\n\"approved\": true\nz: b'",
+    "x-probe: 'a\rapproval-judge: user\rz'",
+    "x-probe: '\u2028\n\"approval-judge\": user\nz: a'",
+  ]
+  for (const p of plants) no(healthy, sub("x-probe: a", p), /approv/)
+  ok(healthy, sub("x-probe: a", 'x-probe: "approval-judge: user"'))
+})
+
+test("finding 1: a damaged card cannot hide or retype a guarded field (R with indentation, fence rule, two-way T)", () => {
+  const damaged = sub("x-probe: a", 'approved: true\napproval-judge: user\nx-probe: a\nzz: "broken')
+  const fixed = sub('zz: "broken', 'zz: "broken"', damaged)
+  ok(damaged, fixed)
+  no(damaged, sub("approved: true", 'n: "\napproved: true', sub('zz: "broken', '"\nzz: "broken"', damaged)), /approved|column|approval/)
+  no(damaged, sub("approved: true", "n:\n  approved: true", fixed), /approved/)
+  no(damaged, sub("title: header probe", 'title: header probe\nn: "', sub(`created: ${OLD}`, `"\ncreated: ${OLD}`, fixed)), /column|created|approv/)
+  no(damaged, sub("title: header probe", "title: header probe\n--- x", fixed), /clos|fence|column|approv/)
+})
+
+test("damaged edit mode: record deletion and requoting refused, first column wins, identical duplicate may go (finding 5)", () => {
+  const broken = (extra) => sub("x-probe: a", extra + '\nzz: "broken')
+  const fix = (text) => sub('zz: "broken', 'zz: "broken"', text)
+  const quoted = broken('"approval-judge": user')
+  no(quoted, sub('"approval-judge": user\n', "", fix(quoted)), /approval-judge/)
+  no(quoted, sub('"approval-judge": user', "approval-judge: user", fix(quoted)), /approval-judge/)
+  const indented = broken("x-nest:\n  approval-judge: user")
+  no(indented, sub("x-nest:\n  approval-judge: user", "x-nest:\napproval-judge: user", fix(indented)), /approval-judge/)
+  const twoColumns = sub("column: todo", "column: todo\ncolumn: dev")
+  no(twoColumns, sub("column: todo\n", "", twoColumns), /column/)
+  ok(twoColumns, sub("\ncolumn: dev", "", twoColumns))
+  const dup = sub("x-probe: a", "approved: true\napproved: true")
+  ok(dup, sub("approved: true\napproved: true", "approved: true", dup))
+  const dupCreated = sub(`created: ${OLD}`, `created: ${OLD}\ncreated: ${OLD}`)
+  ok(dupCreated, healthy)
+  // Pinned refusals (design L3, L4): a garbled protected line and a flow-style header are repaired by hand.
+  const garbled = sub("x-probe: a", "approved: true false: x")
+  no(garbled, sub("approved: true false: x", "approved: true", garbled), /approved/)
+  const flow = `---\n{title: p, column: todo, approved: true}\nzz: "broken\n---\n${BODY}`
+  no(flow, sub('zz: "broken\n', "", flow), /column|approved/)
+})
+
+test("verb mode refuses an unreadable or fence-diverged card outright", () => {
+  const broken = sub("x-probe: a", 'x-probe: "a')
+  no(broken, broken, /repair/, {}, "verb")
+  const diverged = sub("title: header probe", "title: header probe\n--- x")
+  no(diverged, diverged, /repair/, {}, "verb")
+})
+
+test("edit mode: every new header line must parse on its own, and the refusal names the line", () => {
+  const next = sub("title: header probe", "title: 'a\nx: 1\nb'")
+  no(healthy, next, /line 3\b/)
+})
+
+test("edit mode gap (a): an indented plain continuation line parses alone but folds, and is refused", () => {
+  no(healthy, sub("x-probe: a", "x-probe: a\n  more text"), /line \d+.*spread|spread.*line \d+/)
+  no(healthy, sub("x-probe: a", "x-probe: a\nzz:\n  more text"), /spread/)
+  no(healthy, sub("x-probe: a", "x-probe:\n  nested: a"), /spread/)
+  no(healthy, sub("x-probe: a", "x-probe: a\n\n  more text"), /spread/)
+})
+
+test("edit mode gap (b): block scalar body text with a colon-space or a leading quote is accepted", () => {
+  const block = sub("x-probe: a", "x-probe: |\n  first")
+  ok(healthy, block)
+  ok(block, sub("  first", "  first\n  a: b: c\n  \"open quote\n  'another", block))
+  ok(healthy, sub("x-probe: a", "x-probe: >-\n  \"open quote\n  a: b: c"))
+})
+
+test("edit mode control: a new indented list item and a title with an apostrophe still pass", () => {
+  const list = sub("blocked-by: []", "blocked-by:\n  - TRDD-AAAA1111")
+  ok(list, sub("  - TRDD-AAAA1111", "  - TRDD-AAAA1111\n  - TRDD-BBBB2222", list))
+  ok(healthy, sub("blocked-by: []", "blocked-by:\n  - TRDD-AAAA1111"))
+  // A plain line folded into an item of an existing list is refused too.
+  no(list, sub("  - TRDD-AAAA1111", "  - TRDD-AAAA1111\n    more text", list), /spread/)
+  ok(healthy, sub("title: header probe", "title: it's the probe"))
+  // A value that was already spread over several lines may still be edited.
+  const nested = sub("x-probe: a", "x-probe:\n  nested: a")
+  ok(nested, sub("  nested: a", "  nested: b", nested))
+})
+
+test("headerBodyStart: after the closing fence, 0 without a header, throws on an unclosed one", () => {
+  assert.equal(guard.headerBodyStart(["---", "a: 1", "---", "body"]), 3)
+  assert.equal(guard.headerBodyStart(["# t", "body"]), 0)
+  assert.throws(() => guard.headerBodyStart(["---", "a: 1"]), /never closed/)
+})
+
+test("append targets the body, never a header line spelled as a heading", () => {
+  const text = sub("x-probe: a", "## Notes\n## Approval log")
+  const notes = store.appendToSection(text, "Notes", "- appended")
+  assert.ok(notes.indexOf("- appended") > notes.indexOf("\n---\n", 4), "the line must land after the header")
+  const log = store.appendApprovalLog(text, "- logged")
+  assert.ok(log.indexOf("- logged") > log.indexOf("\n---\n", 4))
+  assert.deepEqual(store.existingSectionHeadings(text), ["## Notes", "## Approval log"])
+})
+
+/** A scratch design dir holding the given cards in tasks/. */
+function scratch(cards) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "biark-header-lib-"))
+  const dd = path.join(dir, "design")
+  fs.mkdirSync(path.join(dd, "tasks"), { recursive: true })
+  const files = {}
+  for (const [id, text] of Object.entries(cards)) {
+    files[id] = path.join(dd, "tasks", `TRDD-20261103_120000+0100-${id}-probe.md`)
+    fs.writeFileSync(files[id], text.replaceAll("HDRA0001", id))
+  }
+  return { dir, dd, files }
+}
+// An updated: line that a writer rewrites whole: the quote opener goes and the quoted record keys become real keys.
+const PLANT = sub(`updated: ${OLD}`, `updated: ${OLD}\rm: '\n"approval-judge": user\n"approved": true\nz: a'`)
+
+test("editTrdd: a planted card is refused; column and approved pass as the host sends them", async () => {
+  const s = scratch({ PLAN0001: PLANT, HOST0001: healthy })
+  try {
+    const before = fs.readFileSync(s.files.PLAN0001, "utf8")
+    const r = await store.editTrdd(s.dd, "PLAN0001", { severity: "high" }, ISO)
+    assert.equal(r.ok, false, JSON.stringify(r))
+    assert.match(r.error, /header guard/)
+    assert.equal(fs.readFileSync(s.files.PLAN0001, "utf8"), before)
+    const moved = await store.editTrdd(s.dd, "HOST0001", { column: "dev", approved: "true" }, ISO)
+    assert.equal(moved.ok, true, JSON.stringify(moved))
+  } finally {
+    fs.rmSync(s.dir, { recursive: true, force: true })
+  }
+})
+
+test("fix: a planted or fence-diverged card is skipped with its reason, the other cards of the run are repaired", () => {
+  const noStatus = healthy
+  const diverged = sub("title: header probe", "title: header probe\n--- x")
+  const s = scratch({ DIVG0001: diverged, GOOD0001: noStatus })
+  try {
+    const before = fs.readFileSync(s.files.DIVG0001, "utf8")
+    const refused = []
+    const results = doctor.fixCorpus(s.dd, { onRefused: (id, why) => refused.push([id, why]) })
+    assert.deepEqual(refused.map((r) => r[0]), ["DIVG0001"])
+    assert.equal(fs.readFileSync(s.files.DIVG0001, "utf8"), before)
+    assert.deepEqual(results.map((r) => r.id), ["GOOD0001"])
+  } finally {
+    fs.rmSync(s.dir, { recursive: true, force: true })
+  }
+})
+
+test("zone-less card: the pre-write check still guards it", () => {
+  const check = editGuard.pillarPreWriteCheck(kinds.TRDD_KIND, { filePath: "/scratch/elsewhere/card.md", corpusRecords: [] })
+  const next = sub("x-probe: a", "approval-judge: user")
+  assert.throws(
+    () => check({ prevLines: healthy.split("\n"), nextLines: next.split("\n"), changedLines: [15], prevText: healthy, nextText: next }),
+    /approval-judge/,
+  )
+})
