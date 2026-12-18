@@ -4,8 +4,8 @@ title: user-scope rules and skills require a PRRD before rules specs or TRDDs bu
 column: todo
 status: tasked
 created: 2026-11-03T23:08:01+0100
-updated: 2026-12-18T23:54:07+0100
-current-owner: user
+updated: 2026-12-18T23:58:32+0100
+current-owner: main-agent@3-pillars-tasks-management
 created-by: user
 task-type: bugfix
 min-approval-requirement: none
@@ -83,3 +83,4 @@ The repository of this plugin itself has no `design/requirements/PRRD.md`, so ea
 2026-12-18 main agent: corrects the note above, which said a directive moved the rule files. The card names this plugin rules/ as their home, but the port box and the box about rules living here are unchecked, so the port is open and the card stays blocked. Check rules/ for the ported text before asking the USER for any cross-repo authorization.
 2026-12-18 main agent: a markdown search of rules/ found the prrdgrep init text in four rules files. It was not compared with the commits this card lists, so the port is still unchecked. Next step for the main agent is that comparison. The USER is asked about ai-maestro only if it shows a file there that still needs a change.
 2026-12-18 main agent: the rule text to port is in the janitor commits 698782e4 127926b5 a17f2148 23c434db 15a3f0f5 on branch fix/prrd-bootstrap-init, including governance-trdd-kanban.md, which was not among the four rules files the search found. Compare those commits with rules/. No authorization is needed for that, so the card leaves blocked.
+2026-12-18 main agent: the port is itself an item of plan phase P1 (migration plan line 46), so P1 is the work and not a prerequisite, and it runs as derived cards under TRDD-53GAE0MO. The box that locates every text and its repository is the step that covers ai-maestro, which the janitor comparison cannot. Contact with ai-maestro is decision D6 on TRDD-53GAE0MO, still open for the USER, so this card may return to the USER.
