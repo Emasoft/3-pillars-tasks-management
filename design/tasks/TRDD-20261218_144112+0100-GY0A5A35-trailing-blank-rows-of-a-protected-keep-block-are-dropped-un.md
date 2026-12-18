@@ -4,7 +4,7 @@ title: Trailing blank rows of a protected keep block are dropped unread
 column: todo
 status: tasked
 created: 2026-12-18T14:41:12+0100
-updated: 2026-12-18T14:45:50+0100
+updated: 2026-12-18T14:50:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -26,6 +26,7 @@ BIARK6KN 2026-12-18. Read from the code of valueRows, not run. Only a protected 
 ## Notes
 
 It may be unreachable through edit. Probe before fixing.
+Reproduced on HEAD 2026-12-18, no edit of the blank row is needed. On a damaged card with approval-judge written as |+ with a trailing blank row, the honest repair of another broken line is refused. The worker was asked to fix it in BIARK6KN.
 
 ## Approval log
 
