@@ -1,10 +1,10 @@
 ---
 trdd-id: BIARK6KN
 title: the write gate reads the header with one line pattern so record fields may be forged through edit
-column: dev
+column: ai_review
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-18T11:59:42+0100
+updated: 2026-12-18T12:01:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -85,3 +85,4 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 - 2026-12-11T17:54:34+0100 — column → design. Running each route on scratch cards.
 - 2026-12-13T01:36:07+0100 — column → plan. design reviewed twice by other agents; implementation plan appended.
 - 2026-12-18T09:20:07+0100 — column → dev. implementation dispatched after the design v3 review.
+- 2026-12-18T12:01:53+0100 — column → ai_review. implementation committed in fc7f697; separate code review running.
