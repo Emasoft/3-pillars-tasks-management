@@ -4,7 +4,7 @@ title: Edit cannot repair some broken lines inside a protected value of a damage
 column: todo
 status: tasked
 created: 2026-12-18T14:01:41+0100
-updated: 2026-12-18T14:06:22+0100
+updated: 2026-12-18T14:14:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,7 @@ BIARK6KN 2026-12-18, limits of the value row freeze, read against valueRows in t
 ## Notes
 
 Consequence: verb mode refuses an unreadable card and edit refuses these repairs, and agents may not hand edit a card. So no permitted agent tool repairs such a card; the owner repairs it or allows an exception.
+Reproduced on HEAD 2026-12-18, a fourth limit. A stray line between the lines of a multi line plain value can be replaced, but closing the next broken line is then refused (approval-judge would change).
 
 ## Approval log
 
