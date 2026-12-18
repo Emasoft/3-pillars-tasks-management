@@ -1,10 +1,10 @@
 ---
 trdd-id: BIARK6KN
 title: the write gate reads the header with one line pattern so record fields may be forged through edit
-column: dev
+column: testing
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-18T15:31:54+0100
+updated: 2026-12-18T15:43:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -73,6 +73,7 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 2026-12-18 review: write-verbs-parse-error must be rerun on the final build (the 107 passes are from an earlier guard). The two UNREADABLE_LAST tests are added coverage, not a bug fix (by code reading).
 2026-12-18 hook commits 8df194f and e891750 not yet verified by the main agent.
 2026-12-18 open defects of this work: G098RZO6 (comment refusal, cause in readEntry read not proven) and the last-entry block reading card.
+2026-12-18 main agent verified HEAD: build, check-bundles, typecheck clean and nine test files pass (guard 32, routes 35, sink 20, library 13, approval 27, edit-path 26, expect 49, prrd 54, parse-error 107). Full suite not run. The inline comment is fixed.
 
 ## Design
 
@@ -96,3 +97,4 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 - 2026-12-18T09:20:07+0100 — column → dev. implementation dispatched after the design v3 review.
 - 2026-12-18T12:01:53+0100 — column → ai_review. implementation committed in fc7f697; separate code review running.
 - 2026-12-18T13:04:27+0100 — column → dev. code review asked for changes.
+- 2026-12-18T15:43:42+0100 — column → testing. nine test files pass on HEAD, open defects carded, full suite waits for the push.
