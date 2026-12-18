@@ -4,7 +4,7 @@ title: set edits a finished card that the rules freeze
 column: dev
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T15:45:01+0100
+updated: 2026-12-18T15:49:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -29,6 +29,7 @@ Observed 2026-12-13: set <id> eht [] exits 0 and writes on a card with column co
 Tracks GitHub issue 62.
 2026-12-18 writer decision: on a finished card set (other than superseded-by), edit, check-box and append (other than Approval log) refuse; move stays allowed as the closing and archiving path; fix stays allowed for mechanical repairs, including the derived flag (decided on TRDD-Y033P6CY).
 2026-12-18 tests/frozen-card-writes.test.mjs: set eht, set title, edit, append to an existing section and check-box all fail to refuse on a finished card (5 red), 5 controls green. Implementation waits for the BIARK6KN writer changes, which touch the same writers; TRDD-BIARK6KN lands first.
+2026-12-18 edit exceptions on a finished card follow the archived-zone correction verdict, the same rule set, not a second one.
 
 ## Approval log
 
