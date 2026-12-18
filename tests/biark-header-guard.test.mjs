@@ -223,9 +223,13 @@ test("damaged edit mode: a trailing comment-looking row of a value that never pa
   no(UNREADABLE_LAST, sub("  # y", "  # z", UNREADABLE_LAST), /approval-judge/)
 })
 
+const KEEP = sub("x-probe: a", "x-probe: a\napproval-judge: |+\n  user\n\nzz: \"broken")
 test("damaged edit mode: a keep block scalar (|+) holds its trailing blank row, so the honest repair of another line passes", () => {
-  const keep = sub("x-probe: a", "x-probe: a\napproval-judge: |+\n  user\n\nzz: \"broken")
-  ok(keep, sub("zz: \"broken", "zz: \"broken\"", keep))
+  ok(KEEP, sub("zz: \"broken", "zz: \"broken\"", KEEP))
+})
+
+test("damaged edit mode: a keep block scalar (|+) holds its trailing blank row, so deleting that row is refused", () => {
+  no(KEEP, sub("  user\n\n", "  user\n", KEEP), /approval-judge/)
 })
 
 test("damaged edit mode: the fence rule alone refuses a result that is still unreadable but now diverges", () => {
