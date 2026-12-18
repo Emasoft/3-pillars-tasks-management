@@ -213,6 +213,16 @@ test("damaged edit mode (i): the last row of a spread quoted value may look like
   no(QUOTED_LAST, sub("  # b\"", "  # c\"", QUOTED_LAST), /approval-judge/)
 })
 
+// Two unreadable results are not "the same value": a trailing comment-looking row stays in the text that is compared byte for byte.
+const UNREADABLE_LAST = sub("x-probe: a", "approval-judge:\n  \"x\n  # y\nx-probe: a\nzz: \"broken")
+test("damaged edit mode: a trailing comment-looking row of a value that never parses is kept; deleting it is refused", () => {
+  no(UNREADABLE_LAST, sub("\n  # y", "", UNREADABLE_LAST), /approval-judge/)
+})
+
+test("damaged edit mode: a trailing comment-looking row of a value that never parses is kept; changing it is refused", () => {
+  no(UNREADABLE_LAST, sub("  # y", "  # z", UNREADABLE_LAST), /approval-judge/)
+})
+
 test("damaged edit mode: the fence rule alone refuses a result that is still unreadable but now diverges", () => {
   const damaged = sub("x-probe: a", "x-probe: a\nzz: \"broken")
   no(damaged, sub("zz: \"broken", "zz: \"broken\n--- x", damaged), /closing line/)
