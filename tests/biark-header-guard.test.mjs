@@ -180,6 +180,19 @@ test("damaged edit mode: the freeze holds the rows that can hold a guarded value
   ok(text, sub("zz: \"broken", "zz: \"broken\"", text))
   no(text, sub("\n  two", "", text), /approval-judge/)
   no(text, sub("  one\n\n", "  one\n", text), /approval-judge/)
+  // (a) again: the stray line between two list items replaced by an empty line repairs the card.
+  ok(list, sub("\"broken", "", list))
+})
+
+test("damaged edit mode (f): the interior blank row of a plain value spread over several rows is part of the value", () => {
+  // one\ntwo, not one two: deleting the blank row changes the parsed value though no frozen row changes.
+  const plain = sub("x-probe: a", "approval-judge:\n  one\n\n  two\nx-probe: a\nzz: \"broken")
+  no(plain, sub("  one\n\n", "  one\n", plain), /approval-judge/)
+})
+
+test("damaged edit mode (g): a comment-looking row inside a quoted value spread over several rows is part of the value", () => {
+  const quotedRows = sub("x-probe: a", "approval-judge:\n  \"one\n  # b\n  two\"\nx-probe: a\nzz: \"broken")
+  no(quotedRows, sub("\n  # b", "", quotedRows), /approval-judge/)
 })
 
 test("damaged edit mode: the fence rule alone refuses a result that is still unreadable but now diverges", () => {

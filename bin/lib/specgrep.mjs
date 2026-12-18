@@ -5317,20 +5317,22 @@ function lineShapeRefusal(prev, next) {
   const at = (bad.first ?? bad.rest[0]).line;
   return `the value at header line ${at} would be spread over several lines; only a block scalar (| or >) or a list may span lines`;
 }
-function valueRows(rows, key) {
+function valueRows(rows, key, interior = false) {
   const e = entries(rows).find((x) => x.key === key && x.first !== null);
   if (e?.first == null) return void 0;
   let rest = e.rest;
   if (yamlFragmentParses(e.first.text)) {
     const valueRow = (t) => /^[ \t]/.test(t) || /^-(?:[ \t]|$)/.test(t);
     const blankOrComment = (t) => t.trim() === "" || t.trim().startsWith("#");
-    rest = e.block ? e.rest.filter((r) => valueRow(r.text) || blankOrComment(r.text)) : e.rest.filter((r) => valueRow(r.text) && !blankOrComment(r.text));
-    while (e.block && rest.length > 0 && rest[rest.length - 1].text.trim() === "") rest = rest.slice(0, -1);
+    const keepFree = e.block || interior;
+    rest = keepFree ? e.rest.filter((r) => valueRow(r.text) || blankOrComment(r.text)) : e.rest.filter((r) => valueRow(r.text) && !blankOrComment(r.text));
+    const trailing = (t) => t.trim() === "" || !e.block && t.trim().startsWith("#");
+    while (keepFree && rest.length > 0 && trailing(rest[rest.length - 1].text)) rest = rest.slice(0, -1);
   }
   return [e.first, ...rest].map((r) => r.text).join("\n");
 }
 function entryValue(rows, key, filePath) {
-  const text = valueRows(rows, key);
+  const text = valueRows(rows, key, true);
   if (text === void 0) return void 0;
   const data = typed(`---
 ${text}
@@ -5351,7 +5353,12 @@ function damagedRefusal(prevData, nextData, prev, next, filePath) {
   if (!prev.diverged && next.diverged) return "the write would leave a header whose closing line the writers and the reader disagree on";
   const changed = GUARDED_KEYS.filter((key) => {
     const was = valueRows(prev.rows, key);
-    return was !== void 0 && valueRows(next.rows, key) !== was;
+    if (was === void 0) return false;
+    if (valueRows(next.rows, key) !== was) return true;
+    const before = entryValue(prev.rows, key, filePath);
+    if (before === UNREADABLE) return valueRows(next.rows, key, true) !== valueRows(prev.rows, key, true);
+    const after = entryValue(next.rows, key, filePath);
+    return after === UNREADABLE || !same(after, before);
   });
   if (changed.length) return named(changed);
   if (nextData === null) return null;
