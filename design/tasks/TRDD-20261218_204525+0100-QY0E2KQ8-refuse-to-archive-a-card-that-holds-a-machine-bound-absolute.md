@@ -4,7 +4,7 @@ title: refuse to archive a card that holds a machine-bound absolute path
 column: dev
 status: tasked
 created: 2026-12-18T20:45:25+0100
-updated: 2026-12-18T22:15:39+0100
+updated: 2026-12-18T22:29:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -26,6 +26,10 @@ Part of GitHub issue 63 that needs no USER ruling, because it only tightens a ga
 ## Design
 
 2026-12-18 main agent: the gate must run while the card body can still be edited, that is when a card first enters a finished column and when the archive verb takes an unfinished card. A finished card not yet archived is frozen, so the gate must not refuse it or it could never be archived nor fixed. Placeholder account names such as a name in angle brackets must pass. Build after the issue 62 code review returns, so the files under review do not move.
+
+## Notes
+
+2026-12-18 built in 05cba73 (automatic commit) and 4dec158. archive-path-gate 10 of 10. Left before testing: add the new refusal to design/specs/kanbangrep/trddgrep-refusal-formats.md.
 
 ## Approval log
 
