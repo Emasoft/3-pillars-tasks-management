@@ -4,7 +4,7 @@ title: atomic-write mode tests fail when TMPDIR is /tmp
 column: todo
 status: tasked
 created: 2026-12-18T08:12:04+0100
-updated: 2026-12-18T08:36:02+0100
+updated: 2026-12-18T08:41:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,6 +28,7 @@ Observed 2026-12-18: the two 'preserves existing POSIX mode' tests (atomic-write
 2026-12-18 cause verified: the sync contract test run alone with TMPDIR=/tmp gives 6 pass 1 fail (mode 02755 not preserved); both files pass 18 of 18 with the default temp folder.
 The body line saying the cause is likely and not verified is superseded: both mode test files fail alone with TMPDIR=/tmp and pass with TMPDIR set to a gitignored tests_dev/tmp folder in the project.
 2026-12-18 the in-project temp folder is not a substitute: two DD2 tests of index-location-gaps fail with TMPDIR inside the repository and pass under /tmp. So neither folder passes the whole suite; this blocks a clean pre-push run.
+2026-12-18 correction: a /tmp subfolder set to group staff passes both mode test files, so the pre-push run is not blocked; run the suite with TMPDIR pointing at such a folder. The note saying neither folder passes is superseded.
 
 ## Approval log
 
