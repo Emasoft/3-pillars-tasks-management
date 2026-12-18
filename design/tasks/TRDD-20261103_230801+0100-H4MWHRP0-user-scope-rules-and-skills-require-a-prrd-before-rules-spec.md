@@ -4,7 +4,7 @@ title: user-scope rules and skills require a PRRD before rules specs or TRDDs bu
 column: blocked
 status: tasked
 created: 2026-11-03T23:08:01+0100
-updated: 2026-11-20T00:03:45+0100
+updated: 2026-12-18T23:49:12+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -76,3 +76,8 @@ Review of 675d67b (2026-11-04):
 ## Seen in the repository of this plugin (2026-11-18)
 
 The repository of this plugin itself has no `design/requirements/PRRD.md`, so each mint of a TRDD there prints "no project-id". That has a TRDD of its own, TRDD-L1M4KRNF, which is to run `prrdgrep init --scope project` of this repository's build there, after the checks it lists.
+
+## Notes
+
+2026-12-18 main agent: the cross-repo blocker looks stale. The card itself records that a USER directive moved the rule files into this plugin rules/, that the janitor branch is never merged and that its text is ported here. Check that port and the ai-maestro files before asking the USER for any cross-repo authorization.
+2026-12-18 main agent: corrects the note above, which said a directive moved the rule files. The card names this plugin rules/ as their home, but the port box and the box about rules living here are unchecked, so the port is open and the card stays blocked. Check rules/ for the ported text before asking the USER for any cross-repo authorization.
