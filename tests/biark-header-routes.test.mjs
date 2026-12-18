@@ -161,8 +161,8 @@ test('CONTROL freeze: deleting a stray column-0 line after a list, an inline or 
 })
 test('freeze: a block scalar keeps its interior blank row; an unrelated repair passes, deleting a row of the block does not', () => {
   const extra = ['approval-judge: |', '  one', '', '  two', 'zz: "broken']
-  refused(() => del(card({ extra }), '  two'))
   const file = card({ extra })
+  refused(() => del(file, '  two'))
   accepted(edit(file, [ZZ]))
   assert.equal(typed(text(file))['approval-judge'], 'one\n\ntwo\n')
 })
