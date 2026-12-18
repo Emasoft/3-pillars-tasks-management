@@ -1817,7 +1817,7 @@ const namesAccount = (text: string): boolean =>
  */
 function homePathGateRefusal(trdd: ParsedTrdd, logText: string | undefined): string | null {
   const refuse = (where: string) =>
-    `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or use a <name> placeholder (reopen a finished card with move first; an archived card can no longer be edited)`
+    `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or write the account segment as <name>, in web links and routes too (reopen a finished card with move first; an archived card can no longer be edited)`
   // The reason lands in the Approval log, so it is judged too.
   if (namesAccount(logText ?? ``)) return refuse(`the reason`)
   const at = fs.readFileSync(trdd.filePath, `utf-8`).split(`\n`).findIndex(namesAccount)
