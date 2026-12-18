@@ -4,7 +4,7 @@ title: set edits a finished card that the rules freeze
 column: dev
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T18:29:37+0100
+updated: 2026-12-18T18:41:46+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -43,6 +43,7 @@ Tracks GitHub issue 62.
 2026-12-18 to test on the delivered build: two-step repairs that move the heading boundary (overwrite the blank line above the title, or write a blank and a # comment above column:); the boundary must be the same before and after an edit. v0.2.4: only the refusal to create a section through append is taken as released behaviour; its field check may be library only, not verified.
 2026-12-18 more cases for the delivered build, not run: a comment line starting with a hash right after the opening --- or after a blank line above column: would be taken for the title heading, so the card would count as not finished; check that the refusal tests also run with --no-bump.
 2026-12-18 reproduced on the committed build: a finished card with no closing fence and a comment line right after the opening --- accepted a body edit, so the heading boundary fails open there. Fix after the worker report. Also by review: the two last tests, blank line above column: and no blank before the heading, were never seen failing.
+2026-12-18 decision, to build after the current worker reports, not run yet: drop the title heading boundary. When the previous header does not parse or is not closed and any column: line anywhere in the previous text names a finished column, allow edit only as a one step repair: the new header is closed and parses, its column is that finished one, line count unchanged, changed lines no lower than the new closing fence, updated: conditions hold. Otherwise unchanged behaviour. Accepted limit: two broken lines in a finished header need a hand edit. Also test that a repair cannot alter a guarded field, and run move-gate, move-derived-flag-gate, record-column-fields, set-title-rename and prrd-add-edit on the final build.
 
 ## Approval log
 
