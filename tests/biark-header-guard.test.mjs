@@ -195,6 +195,24 @@ test("damaged edit mode (g): a comment-looking row inside a quoted value spread 
   no(quotedRows, sub("\n  # b", "", quotedRows), /approval-judge/)
 })
 
+const BLOCK_NEXT_ROW = sub("x-probe: a", "approval-judge:\n  |\n  A\n  # B\nx-probe: a\nzz: \"broken")
+test("damaged edit mode (h): a trailing comment-looking row of a block scalar opened on the next row is part of the value; deleting it is refused", () => {
+  no(BLOCK_NEXT_ROW, sub("\n  # B", "", BLOCK_NEXT_ROW), /approval-judge/)
+})
+
+test("damaged edit mode (h): a trailing comment-looking row of a block scalar opened on the next row is part of the value; changing it is refused", () => {
+  no(BLOCK_NEXT_ROW, sub("  # B", "  # C", BLOCK_NEXT_ROW), /approval-judge/)
+})
+
+const QUOTED_LAST = sub("x-probe: a", "approval-judge:\n  \"one\n  # b\"\nx-probe: a\nzz: \"broken")
+test("damaged edit mode (i): the last row of a spread quoted value may look like a comment; deleting it is refused", () => {
+  no(QUOTED_LAST, sub("\n  # b\"", "", QUOTED_LAST), /approval-judge/)
+})
+
+test("damaged edit mode (i): the last row of a spread quoted value may look like a comment; changing it is refused", () => {
+  no(QUOTED_LAST, sub("  # b\"", "  # c\"", QUOTED_LAST), /approval-judge/)
+})
+
 test("damaged edit mode: the fence rule alone refuses a result that is still unreadable but now diverges", () => {
   const damaged = sub("x-probe: a", "x-probe: a\nzz: \"broken")
   no(damaged, sub("zz: \"broken", "zz: \"broken\n--- x", damaged), /closing line/)

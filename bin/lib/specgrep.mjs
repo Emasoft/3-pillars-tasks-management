@@ -5317,22 +5317,38 @@ function lineShapeRefusal(prev, next) {
   const at = (bad.first ?? bad.rest[0]).line;
   return `the value at header line ${at} would be spread over several lines; only a block scalar (| or >) or a list may span lines`;
 }
-function valueRows(rows, key, interior = false) {
+function valueRows(rows, key, interior = false, filePath = "") {
   const e = entries(rows).find((x) => x.key === key && x.first !== null);
   if (e?.first == null) return void 0;
+  const first = e.first;
   let rest = e.rest;
-  if (yamlFragmentParses(e.first.text)) {
+  if (yamlFragmentParses(first.text)) {
     const valueRow = (t) => /^[ \t]/.test(t) || /^-(?:[ \t]|$)/.test(t);
     const blankOrComment = (t) => t.trim() === "" || t.trim().startsWith("#");
     const keepFree = e.block || interior;
     rest = keepFree ? e.rest.filter((r) => valueRow(r.text) || blankOrComment(r.text)) : e.rest.filter((r) => valueRow(r.text) && !blankOrComment(r.text));
-    const trailing = (t) => t.trim() === "" || !e.block && t.trim().startsWith("#");
-    while (keepFree && rest.length > 0 && trailing(rest[rest.length - 1].text)) rest = rest.slice(0, -1);
+    const read = (list) => {
+      const data = typed(`---
+${[first, ...list].map((r) => r.text).join("\n")}
+---
+`, filePath);
+      return data === null || !Object.hasOwn(data, key) ? UNREADABLE : data[key];
+    };
+    while (keepFree && rest.length > 0) {
+      const last = rest[rest.length - 1].text.trim();
+      const shorter = rest.slice(0, -1);
+      if (last === "") rest = shorter;
+      else if (!e.block && interior && last.startsWith("#")) {
+        const withIt = read(rest);
+        if (withIt === UNREADABLE || !same(withIt, read(shorter))) break;
+        rest = shorter;
+      } else break;
+    }
   }
-  return [e.first, ...rest].map((r) => r.text).join("\n");
+  return [first, ...rest].map((r) => r.text).join("\n");
 }
 function entryValue(rows, key, filePath) {
-  const text = valueRows(rows, key, true);
+  const text = valueRows(rows, key, true, filePath);
   if (text === void 0) return void 0;
   const data = typed(`---
 ${text}
@@ -5356,7 +5372,7 @@ function damagedRefusal(prevData, nextData, prev, next, filePath) {
     if (was === void 0) return false;
     if (valueRows(next.rows, key) !== was) return true;
     const before = entryValue(prev.rows, key, filePath);
-    if (before === UNREADABLE) return valueRows(next.rows, key, true) !== valueRows(prev.rows, key, true);
+    if (before === UNREADABLE) return valueRows(next.rows, key, true, filePath) !== valueRows(prev.rows, key, true, filePath);
     const after = entryValue(next.rows, key, filePath);
     return after === UNREADABLE || !same(after, before);
   });
