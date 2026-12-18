@@ -1,10 +1,10 @@
 ---
 trdd-id: QY0E2KQ8
 title: refuse to archive a card that holds a machine-bound absolute path
-column: todo
+column: dev
 status: tasked
 created: 2026-12-18T20:45:25+0100
-updated: 2026-12-18T20:49:21+0100
+updated: 2026-12-18T22:15:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -30,3 +30,4 @@ Part of GitHub issue 63 that needs no USER ruling, because it only tightens a ga
 ## Approval log
 
 - 2026-12-18T20:45:25+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-18T22:15:39+0100 — column → dev. review done; building the gate.

@@ -1,10 +1,10 @@
 ---
 trdd-id: XTWFDBEX
 title: set edits a finished card that the rules freeze
-column: dev
+column: testing
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T22:09:17+0100
+updated: 2026-12-18T22:15:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -67,3 +67,4 @@ Tracks GitHub issue 62.
 - 2026-12-18T15:45:01+0100 — column → dev. the BIARK6KN writer changes it waited for are committed and verified. Cleared blocked-by (--clear-blocker override).
 - 2026-12-18T20:07:46+0100 — column → testing. verified on build, typecheck and 17 test files; closes after the full suite.
 - 2026-12-18T20:51:04+0100 — column → dev. code review found a critical and seven important holes.
+- 2026-12-18T22:15:37+0100 — column → testing. review findings fixed; 26 single test files pass; full suite waits for the push.
