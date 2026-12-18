@@ -162,9 +162,33 @@ function lineShapeRefusal(prev: Header, next: Header): string | null {
 const named = (keys: readonly string[]): string => `guarded field(s) ${keys.join(', ')} would change`
 
 /**
+ * What the reader saw for a guarded key before the write, on a card whose header does not parse: the key's FIRST top-level entry (its key
+ * line at indent 0 in any spelling entries() accepts, a quoted key or a blank before the colon included, plus the continuation rows entries()
+ * gives it), parsed on its own; when the whole entry does not parse, its longest prefix that does. undefined = the card has no such entry;
+ * UNREADABLE = no prefix parses, or the only readable prefix is empty while content rows follow it (a value that cannot be read is never
+ * taken for an empty one).
+ * WHY the whole entry, not the inline value of the first plain line (review 2026-12-18, finding 1): a block value (`key:` then an indented
+ * value) read as "" and a spaced or quoted key read as nothing, so the honest repair was refused and a removal of the value was accepted.
+ * WHY the longest prefix: the broken row of a damaged card can be cut into a guarded entry (a column-0 line with no key, an indented row);
+ * the rows before it still hold the value, inline or block, so the honest repair keeps it and a removal of it is refused.
+ */
+function entryBaseline(rows: readonly Row[], key: string, filePath: string): unknown {
+  const entry = entries(rows).find((e) => e.key === key && e.first !== null)
+  if (entry?.first == null) return undefined
+  const all = [entry.first, ...entry.rest]
+  const content = (r: Row): boolean => r.text.trim() !== '' && !r.text.trim().startsWith('#')
+  for (let n = all.length; n >= 1; n--) {
+    const data = typed(`---\n${all.slice(0, n).map((r) => r.text).join('\n')}\n---\n`, filePath)
+    if (data === null || !Object.hasOwn(data, key)) continue
+    return empty(data[key]) && all.slice(n).some(content) ? UNREADABLE : data[key]
+  }
+  return UNREADABLE
+}
+
+/**
  * A card that needs repair (header unreadable, or the two closing fences disagree), repaired by `edit` only. The guarded LINES may not
  * change (first `column:` wins among duplicates, an identical duplicate may be dropped), and once the result parses, each guarded field
- * holds exactly what the card already held.
+ * holds exactly what the card already held (its typed value, or the entryBaseline of a card that did not parse).
  */
 function damagedRefusal(prevData: Typed | null, nextData: Typed | null, prev: Header, next: Header, filePath: string): string | null {
   const lines: string[] = []
@@ -180,17 +204,34 @@ function damagedRefusal(prevData: Typed | null, nextData: Typed | null, prev: He
   }
   if (lines.length) return `guarded line(s) ${lines.join(', ')} would change on a header that needs repair`
   if (!prev.diverged && next.diverged) return 'the write would leave a header whose closing line the writers and the reader disagree on'
+  // Every step, the ones that leave the header unreadable included: a guarded entry whose value can be read keeps that value, and one whose
+  // value cannot be read keeps its rows byte for byte. WHY: R judges only the key lines, so without this a first step could retype, empty or
+  // rewrite the continuation rows of a block value while the header stays broken, and the step that repairs it would then take the new rows
+  // as the baseline (review 2026-12-18: two-step retype, and two-step unlock of an unreadable entry).
+  const entryText = (rows: readonly Row[], key: string): string | undefined => {
+    const e = entries(rows).find((x) => x.key === key && x.first !== null)
+    return e?.first == null ? undefined : [e.first, ...e.rest].map((r) => r.text).join('\n')
+  }
+  const moved = GUARDED_KEYS.filter((key) => {
+    const was = entryBaseline(prev.rows, key, filePath)
+    if (was === undefined) return false
+    if (was === UNREADABLE) return entryText(next.rows, key) !== entryText(prev.rows, key)
+    return !same(entryBaseline(next.rows, key, filePath), was)
+  })
+  if (moved.length) return named(moved)
   if (nextData === null) return null // one step of a longer repair
   const values: string[] = []
   for (const key of GUARDED_KEYS) {
     const now = nextData[key]
     const before = prevData?.[key]
-    const base = looseLines(prev.rows, key).find((l) => l.strict)?.value
-    const fromLine = base === undefined ? UNREADABLE : typedOfLine(key, base, filePath)
-    const matches = (!empty(before) && same(now, before)) || (base !== undefined && same(now, fromLine))
-    const want = empty(before) ? fromLine : before
-    const lost = want !== UNREADABLE && !empty(want) && !same(now, want) && !(prevData !== null && base !== undefined && same(now, fromLine))
-    if ((!empty(now) && !matches) || lost) values.push(key)
+    const fromLine = entryBaseline(prev.rows, key, filePath)
+    const found = fromLine !== undefined
+    const matches = (!empty(before) && same(now, before)) || (found && same(now, fromLine))
+    const want = empty(before) ? (found ? fromLine : UNREADABLE) : before
+    const lost = want !== UNREADABLE && !empty(want) && !same(now, want) && !(prevData !== null && found && same(now, fromLine))
+    // An entry that exists but whose value no prefix can read is frozen: emptying it is refused too, or "unreadable" would act as "empty".
+    const frozen = found && fromLine === UNREADABLE && empty(before) && empty(now)
+    if ((!empty(now) && !matches) || lost || frozen) values.push(key)
   }
   return values.length ? named(values) : null
 }

@@ -97,13 +97,39 @@ for (const [name, extra, pairs] of DAMAGED) {
     refused(() => edit(file, pairs))
   })
 }
-test('ATTACK B5a and B5b: an indented or quoted record line may not become a real one during a repair', () => {
+test('ATTACK B5a and B5b, either gate: an indented or quoted record line may not become a real one during a repair', () => {
   const indented = card({ extra: ['x-nest:', '  approval-judge: user', 'zz: "broken'] })
   // Either gate may answer first: the line gate sees the column-0 record appear, the header guard sees the line change.
   const either = /header guard|never by a generic field write/
   refused(() => edit(indented, [['  approval-judge: user', 'approval-judge: user'], ZZ]), either)
   const quoted = card({ extra: ['"approval-judge": user', 'zz: "broken'] })
   refused(() => edit(quoted, [['"approval-judge": user', 'approval-judge: user'], ZZ]), either)
+})
+// WHY these two (review 2026-12-18, finding 2): B5a/B5b above also pass on the pre-guard build, because the old line gate refuses a record
+// line that appears at column 0 unquoted. The results below never hold such a line, so the old gate sees nothing and only the header guard
+// can refuse them.
+test('ATTACK B5c, header guard only: an indented record line re-spelled as a quoted key, which the line gate cannot see', () => {
+  const indented = card({ extra: ['x-nest:', '  approval-judge: user', 'zz: "broken'] })
+  refused(() => edit(indented, [['  approval-judge: user', '"approval-judge": user'], ZZ]))
+})
+test('ATTACK B5d, header guard only: a quoted record line re-spelled with a blank before the colon, which the line gate cannot see', () => {
+  const quoted = card({ extra: ['"approval-judge": user', 'zz: "broken'] })
+  refused(() => edit(quoted, [['"approval-judge": user', 'approval-judge : user'], ZZ]))
+})
+// Finding 1 of the same review: the damaged-mode baseline is the whole top-level entry, through the CLI, both directions.
+test('CONTROL finding 1 entry baseline: a block or spaced record survives the honest repair of another line', () => {
+  const block = card({ extra: ['approval-judge:', '  user', 'zz: "broken'] })
+  accepted(edit(block, [ZZ]))
+  assert.equal(typed(text(block))['approval-judge'], 'user')
+  const spaced = card({ extra: ['approved : true', 'zz: "broken'] })
+  accepted(edit(spaced, [ZZ]))
+  assert.equal(typed(text(spaced)).approved, true)
+})
+test('ATTACK finding 1 entry baseline: a block value commented out, a spaced record swallowed in a quoted scalar', () => {
+  const block = card({ extra: ['approval-judge:', '  user', 'zz: "broken'] })
+  refused(() => edit(block, [['  user', '  # user'], ZZ]))
+  const spaced = card({ extra: ['approved : true', 'zz: "broken'] })
+  refused(() => edit(spaced, [['created-by: main', 'created-by: main\nn: "'], [ZZ[0], '"\n' + ZZ[1]]]))
 })
 test('CONTROL finding 5: a repair may drop a duplicate identical record line', () => {
   const file = card({ extra: ['approved: true', 'approved: true'] })

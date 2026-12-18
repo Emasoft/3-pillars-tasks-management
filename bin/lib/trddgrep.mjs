@@ -5606,6 +5606,21 @@ function lineShapeRefusal(prev, next) {
   const at2 = (bad.first ?? bad.rest[0]).line;
   return `the value at header line ${at2} would be spread over several lines; only a block scalar (| or >) or a list may span lines`;
 }
+function entryBaseline(rows, key, filePath) {
+  const entry2 = entries(rows).find((e) => e.key === key && e.first !== null);
+  if (entry2?.first == null) return void 0;
+  const all = [entry2.first, ...entry2.rest];
+  const content = (r) => r.text.trim() !== "" && !r.text.trim().startsWith("#");
+  for (let n = all.length; n >= 1; n--) {
+    const data = typed(`---
+${all.slice(0, n).map((r) => r.text).join("\n")}
+---
+`, filePath);
+    if (data === null || !Object.hasOwn(data, key)) continue;
+    return empty(data[key]) && all.slice(n).some(content) ? UNREADABLE : data[key];
+  }
+  return UNREADABLE;
+}
 function damagedRefusal(prevData, nextData, prev, next, filePath) {
   const lines = [];
   for (const key of GUARDED_KEYS) {
@@ -5617,17 +5632,29 @@ function damagedRefusal(prevData, nextData, prev, next, filePath) {
   }
   if (lines.length) return `guarded line(s) ${lines.join(", ")} would change on a header that needs repair`;
   if (!prev.diverged && next.diverged) return "the write would leave a header whose closing line the writers and the reader disagree on";
+  const entryText = (rows, key) => {
+    const e = entries(rows).find((x) => x.key === key && x.first !== null);
+    return e?.first == null ? void 0 : [e.first, ...e.rest].map((r) => r.text).join("\n");
+  };
+  const moved = GUARDED_KEYS.filter((key) => {
+    const was = entryBaseline(prev.rows, key, filePath);
+    if (was === void 0) return false;
+    if (was === UNREADABLE) return entryText(next.rows, key) !== entryText(prev.rows, key);
+    return !same(entryBaseline(next.rows, key, filePath), was);
+  });
+  if (moved.length) return named(moved);
   if (nextData === null) return null;
   const values = [];
   for (const key of GUARDED_KEYS) {
     const now = nextData[key];
     const before = prevData?.[key];
-    const base = looseLines(prev.rows, key).find((l) => l.strict)?.value;
-    const fromLine = base === void 0 ? UNREADABLE : typedOfLine(key, base, filePath);
-    const matches = !empty(before) && same(now, before) || base !== void 0 && same(now, fromLine);
-    const want = empty(before) ? fromLine : before;
-    const lost = want !== UNREADABLE && !empty(want) && !same(now, want) && !(prevData !== null && base !== void 0 && same(now, fromLine));
-    if (!empty(now) && !matches || lost) values.push(key);
+    const fromLine = entryBaseline(prev.rows, key, filePath);
+    const found2 = fromLine !== void 0;
+    const matches = !empty(before) && same(now, before) || found2 && same(now, fromLine);
+    const want = empty(before) ? found2 ? fromLine : UNREADABLE : before;
+    const lost = want !== UNREADABLE && !empty(want) && !same(now, want) && !(prevData !== null && found2 && same(now, fromLine));
+    const frozen = found2 && fromLine === UNREADABLE && empty(before) && empty(now);
+    if (!empty(now) && !matches || lost || frozen) values.push(key);
   }
   return values.length ? named(values) : null;
 }

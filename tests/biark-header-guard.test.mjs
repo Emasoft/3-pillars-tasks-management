@@ -111,6 +111,60 @@ test("finding 1: a damaged card cannot hide or retype a guarded field (R with in
   no(damaged, sub("title: header probe", "title: header probe\n--- x", fixed), /clos|fence|column|approv/)
 })
 
+test("finding 1 (review 2): the damaged-mode baseline is the whole top-level entry, so a block, spaced or quoted record survives an honest repair and cannot be removed", () => {
+  const broken = (extra) => sub("x-probe: a", extra + "\nx-probe: a\nzz: \"broken")
+  const fix = (text) => sub("zz: \"broken", "zz: \"broken\"", text)
+  // Block form: the value stands on the continuation row of the entry.
+  const block = broken("approval-judge:\n  user")
+  ok(block, fix(block))
+  no(block, sub("  user", "  # user", fix(block)), /approval-judge/)
+  // A blank before the colon.
+  const spaced = broken("approved : true")
+  ok(spaced, fix(spaced))
+  no(spaced, sub("created-by: main", "created-by: main\nn: \"", sub("zz: \"broken", "\"\nzz: \"broken\"", spaced)), /approved/)
+  // A quoted key.
+  const quoted = broken("\"approval-judge\": user")
+  ok(quoted, fix(quoted))
+  // The broken row belongs to the guarded entry itself (a column-0 line with no key is cut into the entry above it), so the whole entry
+  // does not parse: its longest parsable prefix is the baseline then, in both directions, for an inline and for a block value.
+  const inside = sub("x-probe: a", "approval-judge: user\n\"broken\nx-probe: a")
+  ok(inside, sub("\n\"broken", "", inside))
+  no(inside, sub("created-by: main", "created-by: main\nn: \"", sub("\"broken", "\"", inside)), /approval-judge/)
+  const blockInside = sub("x-probe: a", "approval-judge:\n  user\n\"broken\nx-probe: a")
+  ok(blockInside, sub("\n\"broken", "", blockInside))
+  no(blockInside, sub("  user\n\"broken", "  # user", blockInside), /approval-judge/)
+  // An entry whose value no prefix can read is frozen: neither emptied nor given a value (a hand repair, like design L3).
+  const unreadable = sub("x-probe: a", "approval-judge:\n  \"x\nx-probe: a")
+  no(unreadable, sub("  \"x", "  # x", unreadable), /approval-judge/)
+  no(unreadable, sub("  \"x", "  other", unreadable), /approval-judge/)
+})
+
+test("damaged edit mode: a step that leaves the header unreadable may not change the readable value of a guarded entry (two-step retype)", () => {
+  const block = sub("x-probe: a", "approval-judge:\n  user\nx-probe: a\nzz: \"broken")
+  no(block, sub("  user", "  other", block), /approval-judge/)
+  no(block, sub("\n  user", "", block), /approval-judge/)
+  no(block, sub("  user", "  \"x", block), /approval-judge/)
+  ok(block, sub("x-probe: a", "x-probe: b", block))
+})
+
+test("damaged edit mode: an unreadable guarded entry keeps its rows in every step, so two edits cannot unlock it", () => {
+  const locked = sub("x-probe: a", "approval-judge:\n  \"x\nx-probe: a\nzz: \"broken")
+  no(locked, sub("  \"x", "  other", locked), /approval-judge/)
+  no(locked, sub("  \"x", "  # x", locked), /approval-judge/)
+  ok(locked, sub("zz: \"broken", "zz: \"broken\"", locked))
+})
+
+test("damaged edit mode: the fence rule alone refuses a result that is still unreadable but now diverges", () => {
+  const damaged = sub("x-probe: a", "x-probe: a\nzz: \"broken")
+  no(damaged, sub("zz: \"broken", "zz: \"broken\n--- x", damaged), /closing line/)
+})
+
+test("damaged edit mode: a diverged card that parses is repaired under the line shape rule too", () => {
+  const diverged = sub("title: header probe", "title: header probe\n--- x")
+  ok(diverged, sub("--- x", "# x", diverged))
+  no(diverged, sub("x-probe: a", "x-probe: a\n  more text", sub("--- x", "# x", diverged)), /spread/)
+})
+
 test("damaged edit mode: record deletion and requoting refused, first column wins, identical duplicate may go (finding 5)", () => {
   const broken = (extra) => sub("x-probe: a", extra + '\nzz: "broken')
   const fix = (text) => sub('zz: "broken', 'zz: "broken"', text)
@@ -142,7 +196,10 @@ test("verb mode refuses an unreadable or fence-diverged card outright", () => {
 
 test("edit mode: every new header line must parse on its own, and the refusal names the line", () => {
   const next = sub("title: header probe", "title: 'a\nx: 1\nb'")
-  no(healthy, next, /line 3\b/)
+  no(healthy, next, /line 3 does not parse on its own/)
+  // Under a value that was already spread the spread rule is excused, so only the line rule can answer (review finding 2).
+  const nested = sub("x-probe: a", "x-probe:\n  nested: a")
+  no(nested, sub("  nested: a", "  nested: 'a\n    b'", nested), /new header line 16 does not parse on its own/)
 })
 
 test("edit mode gap (a): an indented plain continuation line parses alone but folds, and is refused", () => {
