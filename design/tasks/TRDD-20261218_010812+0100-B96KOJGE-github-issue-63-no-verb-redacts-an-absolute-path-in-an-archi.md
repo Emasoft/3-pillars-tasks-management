@@ -1,10 +1,10 @@
 ---
 trdd-id: B96KOJGE
 title: GitHub issue 63 no verb redacts an absolute path in an archived card
-column: backburner
+column: todo
 status: tasked
 created: 2026-12-18T01:08:12+0100
-updated: 2026-12-18T01:08:12+0100
+updated: 2026-12-18T08:14:26+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -26,3 +26,4 @@ Issue 63, opened 2026-12-16 from the llm-externalizer project. A release gate (C
 ## Approval log
 
 - 2026-12-18T01:08:12+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-18T08:14:26+0100 — column → todo. open issue 63 reports a blocked release in another project.

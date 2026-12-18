@@ -1,10 +1,10 @@
 ---
 trdd-id: XTWFDBEX
 title: set edits a finished card that the rules freeze
-column: backburner
+column: todo
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-13T05:29:21+0100
+updated: 2026-12-18T08:14:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,3 +26,4 @@ Observed 2026-12-13: set <id> eht [] exits 0 and writes on a card with column co
 ## Approval log
 
 - 2026-12-13T05:29:21+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-18T08:14:25+0100 — column → todo. open issue 62, inside the standing order to fix every open issue.
