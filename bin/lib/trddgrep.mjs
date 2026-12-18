@@ -9217,10 +9217,11 @@ var init_trdd_store = __esm({
     };
     LEGACY_TIER_LABEL = { "0": "none", "1": "chief-of-staff", "2": "manager", "3": "user" };
     PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded"]);
-    HOME_PATH = /(?:\/Users\/|(?<![\w.~-])\/home\/)([^\\/\s<>"'`$*()[\]|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]|%]+)/g;
-    NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker \u2026 u tester someone default public shared all`.split(` `));
+    HOME_PATH = /(?:\/Users\/|(?:(?<![\w.~-])|(?<=-[IL]))\/home\/)([^\\/\s<>"'`$*()[\]{}|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]{}|%]+)/g;
+    NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker \u2026 u tester someone default public shared`.split(` `));
     namesAccount = (text) => [...text.matchAll(HOME_PATH)].some((m) => {
       const name = (m[1] ?? m[2]).toLowerCase();
+      if (name === `all` && /^\s+users(?:[\\/]|$)/i.test(text.slice((m.index ?? 0) + m[0].length))) return false;
       return !/^\.+$/.test(name) && !NOT_A_PERSON.has(name.replace(/[.,;:]+$/, ``));
     });
   }

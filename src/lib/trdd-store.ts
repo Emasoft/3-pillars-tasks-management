@@ -1799,12 +1799,14 @@ async function derivedFlagGateRefusal(designDir: string, trdd: ParsedTrdd, colum
 }
 
 /** A home folder path; group 1 or 2 is the account. A placeholder in angle brackets or an env variable does not match. */
-const HOME_PATH = /(?:\/Users\/|(?<![\w.~-])\/home\/)([^\\/\s<>"'`$*()[\]|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]|%]+)/g
+const HOME_PATH = /(?:\/Users\/|(?:(?<![\w.~-])|(?<=-[IL]))\/home\/)([^\\/\s<>"'`$*()[\]{}|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]{}|%]+)/g
 /** Names that are no person, as the release check reads them in Markdown: its examples, placeholders and system profiles. */
-const NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker … u tester someone default public shared all`.split(` `))
+const NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker … u tester someone default public shared`.split(` `))
 const namesAccount = (text: string): boolean =>
   [...text.matchAll(HOME_PATH)].some((m) => {
     const name = (m[1] ?? m[2]).toLowerCase()
+    // `all` is a person unless it is the first word of the "All Users" profile.
+    if (name === `all` && /^\s+users(?:[\\/]|$)/i.test(text.slice((m.index ?? 0) + m[0].length))) return false
     return !/^\.+$/.test(name) && !NOT_A_PERSON.has(name.replace(/[.,;:]+$/, ``))
   })
 

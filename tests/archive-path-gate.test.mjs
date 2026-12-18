@@ -143,6 +143,21 @@ test("a clean publish card finishes in place and stays in tasks/", () => {
   assert.equal(locate(id).zone, "tasks")
 })
 
+test("an account called all and a path glued to a flag under home are caught", () => {
+  for (const target of [["", "home", "all", "x"].join("/"), `-I${TARGETS.Linux}`]) {
+    const id = cardNaming(target)
+    assertGated(id, ["move", id, "cancelled", "--reason", "probe"])
+  }
+})
+
+test("the All Users profile and a placeholder segment in a route pass", () => {
+  for (const target of [["C:", "Users", "All Users", "x"].join("\\"), ["", "api", "Users", "{id}", "posts"].join("/")]) {
+    const id = cardNaming(target)
+    const r = cli(["move", id, "cancelled", "--reason", "probe"])
+    assert.equal(r.status, 0, `${target}: ${r.out}`)
+  }
+})
+
 test("a path glued to a compiler flag is caught, made-up and elided accounts pass", () => {
   const glued = cardNaming(`-I${TARGETS.macOS}`)
   assertGated(glued, ["move", glued, "cancelled", "--reason", "probe"])
