@@ -30,7 +30,7 @@ import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './
 import { isFenceRefusal } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, supersededByFlowList } from './trdd-vocabulary'
-import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, repairableHeaderEnd } from './pillar/trdd-candidate'
+import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd } from './pillar/trdd-candidate'
 import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
@@ -319,6 +319,21 @@ function finishedRepairOf(filePath: string): 'maybe' | 'by-hand' | null {
   const zone = (TRDD_ZONES as readonly string[]).includes(zoneDir) ? (zoneDir as TrddZone) : null
   if (finishedColumnsIn(text, zone).length === 0) return null
   return zone !== 'archived' && repairableHeaderEnd(text.split('\n')) > 0 ? 'maybe' : 'by-hand'
+}
+
+/**
+ * The column set, append and check-box judge a card by. A card whose line 1 does not open the header (a blank line or a merge marker
+ * above ---) parses as a card with no column, so these verbs wrote a finished card freely (issue 62 review, finding 4): such a card is
+ * judged by its finished column: lines, as the edit gate judges it. Read inside the caller's lock.
+ */
+function frozenJudgedColumn(trdd: ParsedTrdd): string {
+  let text: string
+  try {
+    text = fs.readFileSync(trdd.filePath, 'utf-8')
+  } catch {
+    return trdd.column
+  }
+  return opensHeader(text.split(/\r\n|\r|\n/)[0]) ? trdd.column : (finishedColumnsIn(text, trdd.zone)[0] ?? trdd.column)
 }
 
 /**
@@ -1866,7 +1881,7 @@ export function setTrddField(
       }
     }
     // A finished card takes `set` of `superseded-by` and `updated` only (issue 62).
-    const finished = field === 'superseded-by' || field === 'updated' ? null : finishedWriteRefusal(trdd.column, trdd.zone, `to set \`${field}:\``)
+    const finished = field === 'superseded-by' || field === 'updated' ? null : finishedWriteRefusal(frozenJudgedColumn(trdd), trdd.zone, `to set \`${field}:\``)
     if (finished) return { ok: false, status: 409, error: finished }
     // A newline in the value would write ARBITRARY frontmatter — `parent: "X\nmandate:
     // true"` forges the exact approval record the zone routing exists to gate. The same
@@ -1880,9 +1895,15 @@ export function setTrddField(
     const unsafeSet = refuseUnsafe([['value', value], ['iso', opts.iso]])
     if (unsafeSet) return unsafeSet
     // `editTrdd`'s rule for `updated:` (no future, no impossible date), with or without --no-bump: the automatic stamp no longer
-    // overwrites a bad value. A value that is not a local-offset stamp at all is left to the gate below, which names that format.
-    const badStamp = field === 'updated' && ISO_OFFSET_RE.test(value) ? updatedValueRefusal(value) : null
-    if (badStamp) return { ok: false, status: 409, error: `refusing the set — ${badStamp}` }
+    // overwrites a bad value. Judged on the RAW value (issue 62 review, finding 1): a padded, impossible or empty value ("" is what a
+    // failed `$(date)` sends) skipped the future check and reached a gate that trims and skips an empty value, so it was written.
+    if (field === 'updated') {
+      if (!ISO_OFFSET_RE.test(value)) {
+        return { ok: false, status: 409, error: `refusing the set — updated: ${JSON.stringify(value)} is not ISO 8601 with a local offset (YYYY-MM-DDTHH:MM:SS+HHMM)` }
+      }
+      const badStamp = updatedValueRefusal(value)
+      if (badStamp) return { ok: false, status: 409, error: `refusing the set — ${badStamp}` }
+    }
     // ONE read, held as `before`. The first version re-read the file for the gate's
     // "before" side — harmless inside the lock (no other writer) but it made the
     // comparison look like it might be against a different state than the one edited.
@@ -2157,9 +2178,10 @@ export function appendTrddSection(
     // `marker`, the heading that would be written, and before the missing-section 400 so it never suggests `--create`.
     const isApprovalLog = marker.replace(/^##\s*/, '').trim().toLowerCase() === 'approval log'
     // That exception is for a log line: the text lands raw, so a `#` heading or a setext underline (`---`, `===`) would add a
-    // section, and a code fence or a leading `<` (an HTML comment or block) would hide what follows.
-    const addsBlock = /^(#{1,6}(\s|$)|```|~~~|<|[-=]+$)/.test(text.trim())
-    const finished = isApprovalLog && !addsBlock ? null : finishedWriteRefusal(trdd.column, trdd.zone, isApprovalLog ? 'an Approval log line that is a heading, a setext underline, a code fence or an HTML opener' : 'the append')
+    // section, and a code fence or a leading `<` (an HTML comment or block) would hide what follows. A task box would add an open box
+    // that check-box may not tick on a finished card, so the card would claim unfinished work (issue 62 review, finding 7).
+    const addsBlock = /^(#{1,6}(\s|$)|```|~~~|<|[-=]+$|([-*+]|\d+[.)])\s+\[[ xX]\])/.test(text.trim())
+    const finished = isApprovalLog && !addsBlock ? null : finishedWriteRefusal(frozenJudgedColumn(trdd), trdd.zone, isApprovalLog ? 'an Approval log line that is a heading, a setext underline, a code fence, an HTML opener or a task box' : 'the append')
     if (finished) return { ok: false, status: 409, error: finished }
     let content = fs.readFileSync(trdd.filePath, 'utf-8')
     const willCreate = findHeadingLine(content.split('\n'), heading) === -1
@@ -2209,7 +2231,7 @@ export function checkTrddBox(
     // transition was judged on — history, not a to-do list.
     const archived = archivedWriteRefusal(trdd.zone, 'to change a checkbox')
     if (archived) return { ok: false, status: 409, error: archived }
-    const finished = finishedWriteRefusal(trdd.column, trdd.zone, 'to change a checkbox')
+    const finished = finishedWriteRefusal(frozenJudgedColumn(trdd), trdd.zone, 'to change a checkbox')
     if (finished) return { ok: false, status: 409, error: finished }
     const content = fs.readFileSync(trdd.filePath, 'utf-8')
     const lines = content.split('\n')
