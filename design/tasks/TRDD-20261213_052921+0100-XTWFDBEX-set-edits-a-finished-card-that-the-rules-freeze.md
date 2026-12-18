@@ -4,7 +4,7 @@ title: set edits a finished card that the rules freeze
 column: testing
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T22:15:37+0100
+updated: 2026-12-18T22:18:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -57,6 +57,7 @@ Tracks GitHub issue 62.
 2026-12-18 correction to the line above: the batch edit probe rewrote title, task-type, eht, implementation-commits, owner and updated, not every header line (trdd-id, column and status stayed). The intact-card refusals were probed on one complete card in tasks only.
 2026-12-18 found by reading, not yet reproduced: fix on a card with a stray --- above column: sees no column and rewrites the real finished column line with a default, which unfreezes it. To fix after the current change is committed.
 2026-12-18 the review fixes are in 630b566 (sources and test), 075c16d (bundles only, despite its subject) and 90c0490 plus the commit after it (fix verb). 630b566 and 90c0490 are automatic commits; squash them at release.
+2026-12-18 correction to the testing reason: not every one of the files ran on the final build. After the trdd-doctor changes only frozen-card-writes and the 14 doctor-related files ran again.
 
 ## Approval log
 
