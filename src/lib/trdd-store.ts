@@ -1530,6 +1530,17 @@ export function advanceColumn(
   // that way after an empty-variable parse, then flagged BLOCKED-NO-RESTORE-POINT by
   // the doctor). Sibling of the ISGUYYLN block above, which owns the EXIT side of
   // this same invariant on this same function.
+  // TRDD-FMHX7E2W: both restore records name the last LIFECYCLE column held, so blocked and failed hand it to each other.
+  // The four exception columns are not lifecycle columns, so a record naming one (earlier releases wrote them) is no record.
+  const exceptional = ['blocked', 'failed', 'superseded', 'cancelled']
+  const lifecycle = (value: string): string => (exceptional.includes(value) ? '' : value)
+  const recorded = (k: string): string => lifecycle(String(trdd.frontmatter?.[k] ?? '').trim())
+  const heldColumn =
+    trdd.column === 'blocked' ? recorded('pre-block-column')
+    : trdd.column === 'failed' ? recorded('pre-fail-column')
+    : lifecycle(trdd.column)
+  const setPreFailColumn = column === 'failed' && trdd.column !== 'failed' ? heldColumn : ''
+  const dropPreFailColumn = column !== 'failed' && trdd.column === 'failed'
   let setPreBlockColumn = ''
   if (column === 'blocked') {
     const enteringRefs = blockedByRefs(trdd.frontmatter?.['blocked-by'])
@@ -1564,15 +1575,9 @@ export function advanceColumn(
         status: 409,
       }
     }
-    // A card already blocked (re-parking after an edit) keeps its existing restore
-    // point — never overwrite a non-empty `pre-block-column` with the column it is
-    // ALREADY in (`blocked`), which would erase the real place to put it back.
-    if (trdd.column !== 'blocked') {
-      const existing = String(trdd.frontmatter?.['pre-block-column'] ?? '').trim()
-      if (existing === '') {
-        setPreBlockColumn = trdd.column
-      }
-    }
+    // A card already blocked keeps its restore point. Entering from any other column writes the last lifecycle column held
+    // (TRDD-FMHX7E2W): a park by review-after or a label leaves the old record behind, which would be stale.
+    if (trdd.column !== 'blocked') setPreBlockColumn = heldColumn || 'backburner'
   }
   const before = fs.readFileSync(trdd.filePath, 'utf-8')
   let content = before
@@ -1619,6 +1624,8 @@ export function advanceColumn(
   if (setPreBlockColumn) {
     content = setFrontmatterField(content, 'pre-block-column', setPreBlockColumn)
   }
+  if (setPreFailColumn) content = setFrontmatterField(content, 'pre-fail-column', setPreFailColumn)
+  if (dropPreFailColumn) content = removeFrontmatterField(content, 'pre-fail-column')
   let clearNote = ''
   if (clearBlockedBy) {
     content = setFrontmatterField(content, 'blocked-by', '[]')
@@ -1647,6 +1654,8 @@ export function advanceColumn(
   if (setPreBlockColumn) writes.push(['pre-block-column', setPreBlockColumn])
   if (designRejected) writes.push(['last-design-revision', opts.iso])
   if (clearBlockedBy) writes.push(['pre-block-column', null])
+  if (setPreFailColumn) writes.push(['pre-fail-column', setPreFailColumn])
+  if (dropPreFailColumn) writes.push(['pre-fail-column', null])
   const refused = headerRefusal(before, content, trdd.filePath, 'move', { writes })
   if (refused) return refused
   atomicWriteSync(trdd.filePath, content)

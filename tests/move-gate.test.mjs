@@ -266,3 +266,57 @@ test('move from either design review back to design writes last-design-revision,
     assert.equal(revision(), undefined, `${from} -> ${to}`)
   }
 })
+
+// TRDD-FMHX7E2W: the failed and blocked records name the last lifecycle column the card held.
+test('entering failed records the column left, and blocked and failed carry it over', () => {
+  const field = (k) => fs.readFileSync(fileOf(PARENT), 'utf8').match(new RegExp(`^${k}: (.*)$`, 'm'))?.[1]
+  const park = () => fs.writeFileSync(fileOf(PARENT), fs.readFileSync(fileOf(PARENT), 'utf8').replace('blocked-by: []', 'blocked-by: [decision:probe]'))
+  card(PARENT, { column: 'testing' })
+  moved(cli(['move', PARENT, 'failed', '--reason', 'probe']), 'testing -> failed')
+  assert.equal(field('pre-fail-column'), 'testing')
+  park()
+  moved(cli(['move', PARENT, 'blocked', '--reason', 'probe']), 'failed -> blocked')
+  assert.equal(field('pre-block-column'), 'testing')
+  assert.equal(field('pre-fail-column'), undefined)
+  moved(cli(['move', PARENT, 'failed', '--reason', 'probe', '--clear-blocker']), 'blocked -> failed')
+  assert.equal(field('pre-fail-column'), 'testing')
+  moved(cli(['move', PARENT, 'dev', '--reason', 'probe']), 'failed -> dev')
+  assert.equal(field('pre-fail-column'), undefined)
+})
+
+// TRDD-FMHX7E2W: a park by review-after keeps its record on the way out; the next entry must replace it.
+test('a stale record is replaced, and a column with no record falls back to backburner', () => {
+  const field = (k) => fs.readFileSync(fileOf(PARENT), 'utf8').match(new RegExp(`^${k}: (.*)$`, 'm'))?.[1]
+  const add = (line) => fs.writeFileSync(fileOf(PARENT), fs.readFileSync(fileOf(PARENT), 'utf8').replace(/^blocked-by: .*$/m, (l) => `${l}\n${line}`))
+  const move = (to) => moved(cli(['move', PARENT, to, '--reason', 'probe']), `-> ${to}`)
+  card(PARENT, { column: 'dev' })
+  add('review-after: 2999-01-01')
+  move('blocked')
+  move('testing')
+  move('failed')
+  move('blocked')
+  assert.equal(field('pre-block-column'), 'testing')
+  card(PARENT, { column: 'failed' })
+  add('review-after: 2999-01-01')
+  move('blocked')
+  assert.equal(field('pre-block-column'), 'backburner')
+  card(PARENT, { column: 'superseded' })
+  move('failed')
+  assert.equal(field('pre-fail-column'), undefined)
+})
+
+// TRDD-FMHX7E2W: earlier releases could record an exception column; it must not be handed on as a restore point.
+test('an old record naming an exception column is treated as no record', () => {
+  const field = (k) => fs.readFileSync(fileOf(PARENT), 'utf8').match(new RegExp(`^${k}: (.*)$`, 'm'))?.[1]
+  const add = (lines) => fs.writeFileSync(fileOf(PARENT), fs.readFileSync(fileOf(PARENT), 'utf8').replace(/^blocked-by: .*$/m, lines))
+  for (const old of ['failed', 'blocked', 'superseded', 'cancelled']) {
+    card(PARENT, { column: 'blocked' })
+    add(`blocked-by: [decision:probe]\npre-block-column: ${old}`)
+    moved(cli(['move', PARENT, 'failed', '--reason', 'probe', '--clear-blocker']), `pre-block ${old}`)
+    assert.equal(field('pre-fail-column'), undefined, old)
+    card(PARENT, { column: 'failed' })
+    add(`blocked-by: [decision:probe]\npre-fail-column: ${old}`)
+    moved(cli(['move', PARENT, 'blocked', '--reason', 'probe']), `pre-fail ${old}`)
+    assert.equal(field('pre-block-column'), 'backburner', old)
+  }
+})

@@ -4,7 +4,7 @@ title: a move into failed records pre-fail-column and keeps the record between b
 column: dev
 status: tasked
 created: 2026-12-11T14:57:46+0100
-updated: 2026-12-19T00:50:21+0100
+updated: 2026-12-19T00:57:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,6 +30,7 @@ Design on TRDD-I4Y21VED. advanceColumn writes pre-fail-column on entry into fail
 ## Notes
 
 - Prerequisites: none. Independent of TRDD-DOS2IZ6H; both come before TRDD-KU91EW63.
+2026-12-19 main agent: choices made while building. Entering blocked from any column but blocked writes the last lifecycle column held, else backburner, replacing any older record, because a park by review-after or a label leaves one behind. A record naming blocked, failed, superseded or cancelled counts as none. Archiving keeps pre-fail-column as history, since no verb moves an archived card.
 
 ## Approval log
 
