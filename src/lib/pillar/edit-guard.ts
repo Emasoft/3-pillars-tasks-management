@@ -32,7 +32,8 @@ import type { PillarKind } from './kinds'
 import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isPipelineStateValue } from '../trdd-vocabulary'
 import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
-import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, columnSetRefusal, finishedWriteRefusal, introducedViolations, validateTrddCandidate } from './trdd-candidate'
+import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, columnSetRefusal, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, validateTrddCandidate } from './trdd-candidate'
+import { updatedValueRefusal } from '../trdd-edit-guard'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
 import { NumberRecordError, readNumberRecord } from './prrd-number-record'
 import { headerWriteRefusal } from './trdd-header-guard'
@@ -507,13 +508,21 @@ function perDocumentCheck(
     // A FINISHED card not yet archived (issue 62): the same verdict as the archived closure above, so edit has one exception, not two.
     const finished = finishedWriteRefusal(prevColumn ?? '', zone, 'the edit')
     if (finished) {
-      // The header's updated: stamp is left out: edit writes it itself in the same write (updatedBumpEdits) and it may always move on a
-      // finished card that is not archived. Counted, it made every correction a two-line edit, so the verdict refused them all.
+      const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.'
+      // An entry of nextLines is the whole replacement text of one line, so a newline in it adds lines: judged on the joined text.
+      if (nextLines.join('\n').split('\n').length !== prevLines.length) throw new GuardedEditError(`${finished}. edit on a finished card may not add lines. ${routes}`)
+      // The header's updated: stamp is left out of the verdict: edit writes it itself (updatedBumpEdits) and it may move on a finished
+      // card that is not archived. Only a one-line stamp before and after, the new one a local-offset time that is not in the future.
       const headerEnd = prevLines.findIndex((l, i) => i > 0 && l.trimEnd() === '---')
-      const assertions = changedLines.filter((n) => !(n - 1 < headerEnd && [prevLines, nextLines].every((ls) => /^updated:/.test(ls[n - 1] ?? ''))))
+      const stampOf = (l: string | undefined) => /^updated:[ \t]*(\S+)[ \t]*$/.exec((l ?? '').replace(/\r$/, ''))?.[1]
+      const isStampMove = (n: number) => {
+        const next = stampOf(nextLines[n - 1])
+        return n - 1 < headerEnd && stampOf(prevLines[n - 1]) !== undefined && next !== undefined && ISO_OFFSET_RE.test(next) && updatedValueRefusal(next) === null
+      }
+      const assertions = changedLines.filter((n) => !isStampMove(n))
       if (assertions.length > 0) {
         const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, prevColumn ?? '')
-        if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}`)
+        if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}. ${routes}`)
       }
     }
     const violations = zone
