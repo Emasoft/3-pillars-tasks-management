@@ -4,7 +4,7 @@ title: set edits a finished card that the rules freeze
 column: dev
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T18:05:32+0100
+updated: 2026-12-18T18:09:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -39,6 +39,7 @@ Tracks GitHub issue 62.
 2026-12-18 final repair rule, replaces both earlier ones: on a finished card whose header does not parse, edit may change header lines only, with the line count and the closing --- unchanged, the column unchanged and the updated: conditions holding. The per-line conditions were dropped because they left duplicated-key cards unrepairable. Healthy header lines can change on such a card, accepted since only a hand edit breaks a finished card (read from code, not run).
 2026-12-18 open, inferred and not run: on a finished card whose closing --- is mistyped or missing, the repair rule may refuse to restore the fence, leaving no verb route. The worker was asked to probe it. On a finished card with a broken header, title, trdd-id, min-approval-requirement and other unguarded header fields can change while the header stays broken.
 2026-12-18 reproduced: a finished card with no closing --- accepted a body edit. Rule sent to the worker: the header region ends at the first --- or blank line, the column is judged from it, nothing after it may change, and a duplicated updated: line may be emptied. Correction to the earlier note: a hand edit is not the only way to break a header, a merge conflict could too (inferred). Repeat the quoted-column broken-header probe on the final build.
+2026-12-18 final header rule, replaces the blank-line boundary which failed open on a blank line above column: (read from the rule, not run): on a broken or unclosed card the title heading is the boundary, any column: line before it naming a finished column counts, and nothing from the heading down may change. The no-fence write was reproduced with a healthy title too. v0.2.4 does have a partial freeze (field gate and section creation); issue 62 is about the routes it misses.
 
 ## Approval log
 
