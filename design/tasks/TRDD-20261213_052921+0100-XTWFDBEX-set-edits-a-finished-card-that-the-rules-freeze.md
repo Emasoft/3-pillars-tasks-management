@@ -4,7 +4,7 @@ title: set edits a finished card that the rules freeze
 column: testing
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T20:07:46+0100
+updated: 2026-12-18T20:14:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -50,6 +50,7 @@ Tracks GitHub issue 62.
 2026-12-18 open after the last worker round, from review, not run: the header guard verb-mode message can offer edit for a finished card that edit will refuse (archived, or a hash-space header line). Check on the final build.
 2026-12-18 known limit until fixed, from review, not run: the header guard verb-mode message may offer edit where the edit gate refuses (archived card or hash-space header line). Both workers were stopped; the main agent runs the final checks on 7252601.
 2026-12-18 verified by the main agent on b5f1a35: build, check-bundles and typecheck exit 0; 17 test files pass, frozen-card-writes rerun alone 63 of 63 after ae30e81 changed it mid run; full suite not run. Scratch probes refuse a body edit with a header comment and no closer, a --- written into the body, an append and an unterminated column quote. Final behaviour: a finished card with a closing fence defect or two broken lines is repaired by hand.
+2026-12-18 correction on the scratch probes: of the first four, the append was refused by the older parse error, not the freeze. Rerun on clean cards: two line updated:, a heading through the Approval log, a quoted column, a missing closer and append --create under a mistyped closer are all refused by the freeze. A finished card with a hash-space header line also needs a hand repair. Cards in testing; an independent review of the source diff was ordered. No worker report exists.
 
 ## Approval log
 
