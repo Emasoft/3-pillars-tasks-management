@@ -4,7 +4,7 @@ title: set edits a finished card that the rules freeze
 column: dev
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T20:51:47+0100
+updated: 2026-12-18T21:46:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -55,6 +55,7 @@ Tracks GitHub issue 62.
 2026-12-18 result of that rerun: with closer ---- and a later --- in the body, append --create on the finished scratch card was refused as finished, exit 2.
 2026-12-18 review (reports_dev/code-reviewer/20261218_204530+0100-issue62-review.md, gitignored): set updated accepts padded or empty values; broken-header judging misses column spellings and reads body lines; a damaged opening fence leaves a finished card writable; one batch edit may rewrite every header line; a CRLF claim correction is refused; an Approval log append may add an open box; four test assertions cannot fail. All accepted and being fixed.
 2026-12-18 correction to the line above: the batch edit probe rewrote title, task-type, eht, implementation-commits, owner and updated, not every header line (trdd-id, column and status stayed). The intact-card refusals were probed on one complete card in tasks only.
+2026-12-18 found by reading, not yet reproduced: fix on a card with a stray --- above column: sees no column and rewrites the real finished column line with a default, which unfreezes it. To fix after the current change is committed.
 
 ## Approval log
 

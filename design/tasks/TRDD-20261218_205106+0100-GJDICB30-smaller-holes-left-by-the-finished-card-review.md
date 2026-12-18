@@ -4,7 +4,7 @@ title: smaller holes left by the finished-card review
 column: todo
 status: tasked
 created: 2026-12-18T20:51:06+0100
-updated: 2026-12-18T20:59:30+0100
+updated: 2026-12-18T21:46:05+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,6 +27,7 @@ From the review of TRDD-XTWFDBEX, reproduced there and below its blocking bar. (
 
 2026-12-18 two gaps kept by the XTWFDBEX fix: (4) a broken header written in flow style, a mapping in braces, is not scanned for a finished column; (5) an open card whose first --- line is damaged and whose body shows a finished column example is frozen and needs a hand repair.
 2026-12-18 decided: the finished-column scan of a broken header stays whole-file, because cutting it at a --- line can unfreeze a finished card. Kept gap (6): an open card with a broken header and a finished column example in its body is frozen and needs a hand repair.
+2026-12-18 more gaps kept: (7) a card whose header parses without a column key, such as an old status-only card, is frozen when any line reads as a finished column; (8) on a damaged-opening card a bumped edit still advises --no-bump, which is then refused; (9) no test targets the by-hand repair message for a damaged opening, and the blank or comment line spelling was never run without its fix.
 
 ## Approval log
 
