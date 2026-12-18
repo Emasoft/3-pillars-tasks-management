@@ -1,10 +1,10 @@
 ---
 trdd-id: TJODVJQR
 title: new --column places a card at a later column with no order check
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-11T14:42:02+0100
-updated: 2026-12-19T00:36:16+0100
+updated: 2026-12-19T00:49:27+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,13 +25,15 @@ Read from the source, not run: the new verb accepts a later column in --column w
 
 ## Acceptance
 
-- [ ] new refuses a column past the entry columns unless an explicit override is given, or the reason not to is recorded here, held by a test
+- [x] new refuses a column past the entry columns unless an explicit override is given, or the reason not to is recorded here, held by a test
 
 ## Notes
 
 2026-12-19 main agent: decision. The entry columns of new are proposal, planned and backburner, because the shipped rules start a new card in backburner and todo is past the approval and design columns. An audit card may also start at live_auditing. Any other column needs --allow-skip with a one-line --reason, which is logged on the card. This changes new --column todo, which the main agent used to mint cards.
 2026-12-19 main agent: corrects the note above. A card that lands in proposals records nothing, because it keeps column proposal and skips no column.
+2026-12-19 main agent: verified after 17372c6 and 5c4d54f. The new test failed on the build before the change. Build, bundle check, typecheck and the test files that call new, found by a search for both quote styles, passed. The failed-write branch has no test. The full suite was not run. The card went from backburner to testing in one move.
 
 ## Approval log
 
 - 2026-12-11T14:42:02+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-19T00:49:27+0100 — column → testing. related test files pass, the full suite waits for the push.
