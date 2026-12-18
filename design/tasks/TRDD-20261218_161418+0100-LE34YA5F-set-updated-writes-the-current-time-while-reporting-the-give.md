@@ -1,10 +1,10 @@
 ---
 trdd-id: LE34YA5F
 title: set updated writes the current time while reporting the given date
-column: testing
+column: dev
 status: tasked
 created: 2026-12-18T16:14:18+0100
-updated: 2026-12-18T20:07:51+0100
+updated: 2026-12-18T20:54:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,3 +35,4 @@ Probed 2026-12-18 on a scratch corpus: set <id> updated 2020-01-01T00:00:00+0100
 
 - 2026-12-18T16:14:18+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-18T20:07:51+0100 — column → testing. fixed within XTWFDBEX.
+- 2026-12-18T20:54:21+0100 — column → dev. review reproduced empty and padded updated values written by its own change.
