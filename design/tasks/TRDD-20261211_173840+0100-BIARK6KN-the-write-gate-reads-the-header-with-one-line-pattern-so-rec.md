@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: dev
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-18T14:41:00+0100
+updated: 2026-12-18T14:52:01+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -70,6 +70,7 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 2026-12-18 open: the value row rule drops blank and # rows of multi line plain or quoted values (review, traced). Probed on HEAD: edit cannot delete or replace a blank row because an empty --expect is refused; the # row case is not reproduced.
 2026-12-18 hook commits 2feac78 and 7ba7aca hold the blank row fix, not yet tested by the main agent. Open: a trailing # row of a value can be trimmed and then deleted (review, traced); tests added by the worker, fix pending.
 2026-12-18 hook commit e990bb6 holds the trailing # row fix, not yet verified by the main agent. Still to do after the worker report: the inline comment in damagedRefusal still says byte freeze; list the worker's awk read in its breaches.
+2026-12-18 review: write-verbs-parse-error must be rerun on the final build (the 107 passes are from an earlier guard). The two UNREADABLE_LAST tests are added coverage, not a bug fix (by code reading).
 
 ## Design
 
