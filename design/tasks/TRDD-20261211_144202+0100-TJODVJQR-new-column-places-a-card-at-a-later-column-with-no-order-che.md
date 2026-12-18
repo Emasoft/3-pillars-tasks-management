@@ -4,7 +4,7 @@ title: new --column places a card at a later column with no order check
 column: testing
 status: tasked
 created: 2026-12-11T14:42:02+0100
-updated: 2026-12-19T00:49:27+0100
+updated: 2026-12-19T00:53:44+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -32,6 +32,7 @@ Read from the source, not run: the new verb accepts a later column in --column w
 2026-12-19 main agent: decision. The entry columns of new are proposal, planned and backburner, because the shipped rules start a new card in backburner and todo is past the approval and design columns. An audit card may also start at live_auditing. Any other column needs --allow-skip with a one-line --reason, which is logged on the card. This changes new --column todo, which the main agent used to mint cards.
 2026-12-19 main agent: corrects the note above. A card that lands in proposals records nothing, because it keeps column proposal and skips no column.
 2026-12-19 main agent: verified after 17372c6 and 5c4d54f. The new test failed on the build before the change. Build, bundle check, typecheck and the test files that call new, found by a search for both quote styles, passed. The failed-write branch has no test. The full suite was not run. The card went from backburner to testing in one move.
+2026-12-19 main agent: corrects the note above on what ran when. On the final bundle ran positional-args, archive-path-gate, frozen-card-writes, janitor-contracts, move-derived-flag-gate, new-no-prrd-warning, search-limit and biark-lifecycle-sinks. Twelve other files ran on the build before the atomic-write change, two of which (rules-text, trddgrep-unparsed-omission) were not found by the search for new.
 
 ## Approval log
 
