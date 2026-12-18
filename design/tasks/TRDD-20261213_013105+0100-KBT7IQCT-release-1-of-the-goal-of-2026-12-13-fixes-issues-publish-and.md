@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-18T12:04:15+0100
+updated: 2026-12-18T13:08:45+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -41,6 +41,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 2026-12-13 the publish pushes to main with the admin bypass of the five required checks, as v0.2.4 did (this repo has no pull request). CI signal before the tag: a draft pull request, Commitlint expected red on old subjects, never merged through.
 2026-12-13 checks before the rewrite: the real host names appear in no unpushed commit diff or message; the user name is on no remote ref or tag; the branch rulesets were created 2026-11-29 before v0.2.4 was published, so that direct push used the admin bypass. The rewrite changes every commit id from 2026-11-30 on, including 9c3bdb9, 84e48bc, dcc2919 and 6451874 cited in comments on issues 50, 56 and 58; the closing comments give the new ids from the map. The pull-request part of the publish-route note is superseded too: a draft pull request is opened for CI.
 2026-12-18 history rewrite: the auto-commit hook's 6eefa52, a8875d1, 259b25b do not stand alone (first consistent commit is fc7f697); squash them into it in the narrow rewrite.
+2026-12-18 squashing lowers the commit count by exactly the squashed hook commits (6eefa52, a8875d1, 259b25b and any later Auto-commit ones). The same-count check of the plan must allow that and nothing else.
 
 ## Approval log
 
