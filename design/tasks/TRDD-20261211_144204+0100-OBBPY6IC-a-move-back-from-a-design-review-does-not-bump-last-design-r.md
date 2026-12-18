@@ -1,10 +1,10 @@
 ---
 trdd-id: OBBPY6IC
 title: a move back from a design review does not bump last-design-revision
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-11T14:42:04+0100
-updated: 2026-12-11T14:42:04+0100
+updated: 2026-12-19T00:25:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,8 +25,13 @@ Clause 3P-KAN-05 of the 3-pillars spec 4.0.0 says a return from design_ai_review
 
 ## Acceptance
 
-- [ ] a move from either design review back to design bumps last-design-revision, held by a test
+- [x] a move from either design review back to design bumps last-design-revision, held by a test
+
+## Notes
+
+2026-12-19 main agent: fixed in 9241018. The new test failed before the fix and passes after it, with five related test files. The full suite was not run.
 
 ## Approval log
 
 - 2026-12-11T14:42:04+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-19T00:25:11+0100 — column → testing. related test files pass, the full suite waits for the push.
