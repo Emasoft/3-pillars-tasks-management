@@ -45,7 +45,8 @@ function cardNaming(target, column = "dev") {
   const id = /created (\w{8})/.exec(r.stdout)[1]
   const { file } = locate(id)
   const text = fs.readFileSync(file, "utf8").replace(/^column: .*$/m, `column: ${column}`)
-  fs.writeFileSync(file, `${text}\nsee ${target} for details\n`)
+  // A ticked acceptance box, so the completion gate does not refuse first.
+  fs.writeFileSync(file, `${text}\n## Done when\n\n- [x] done\n\nsee ${target} for details\n`)
   return id
 }
 
@@ -88,6 +89,25 @@ test("a placeholder account name passes the gate", () => {
     const r = cli(["move", id, "cancelled", "--reason", "probe"])
     assert.equal(r.status, 0, r.out)
     assert.equal(locate(id).zone, "archived")
+  }
+})
+
+test("system profiles and a home folder inside a longer path pass the gate", () => {
+  for (const target of [["", "Users", "Shared", "x"].join("/"), ["C:", "Users", "Public", "x"].join("\\"), ["src", "home", "components", "a.ts"].join("/")]) {
+    const id = cardNaming(target)
+    const r = cli(["move", id, "cancelled", "--reason", "probe"])
+    assert.equal(r.status, 0, `${target}: ${r.out}`)
+  }
+})
+
+test("a home path in the reason is refused, because the reason is written into the card", () => {
+  const id = cardNaming("docs/file.txt")
+  for (const args of [["move", id, "cancelled", "--reason", TARGETS.macOS], ["archive", id, "--approver", "user", "--reason", TARGETS.macOS]]) {
+    const before = fs.readFileSync(locate(id).file)
+    const r = cli(args)
+    assert.notEqual(r.status, 0, r.out)
+    assert.match(r.out, /the reason holds a home folder path/)
+    assert.deepEqual(fs.readFileSync(locate(id).file), before)
   }
 })
 

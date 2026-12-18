@@ -8729,6 +8729,8 @@ function advanceColumn(designDir2, id, column, opts) {
     if (nptRefusal) return { ok: false, status: 409, error: nptRefusal };
     const derivedRefusal = await derivedFlagGateRefusal(designDir2, trdd, column);
     if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal };
+    const pathRefusal = DEFINITIVE_COLUMNS.has(column) ? homePathGateRefusal(trdd, opts.note) : null;
+    if (pathRefusal) return { ok: false, status: 409, error: pathRefusal };
     let setPreBlockColumn = "";
     if (column === "blocked") {
       const enteringRefs = blockedByRefs(trdd.frontmatter?.["blocked-by"]);
@@ -8867,6 +8869,14 @@ async function derivedFlagGateRefusal(designDir2, trdd, column) {
   if (claimers.length !== 1) return null;
   if (normalizeTrddRef3(String(trdd.frontmatter?.["parent-trdd"] ?? "")) !== claimers[0]) return null;
   return `${trdd.id} cannot move to '${column}' \u2014 TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`;
+}
+function homePathGateRefusal(trdd, logText) {
+  const refuse = (where) => `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path that names an account; use a relative path or a <name> placeholder (an archived card can no longer be edited)`;
+  if (HOME_PATH.test(logText ?? ``)) return refuse(`the reason`);
+  if (finishedWriteRefusal(trdd.column, trdd.zone, ``)) return null;
+  const at2 = fs8.readFileSync(trdd.filePath, `utf-8`).split(`
+`).findIndex((line) => HOME_PATH.test(line));
+  return at2 < 0 ? null : refuse(`line ${at2 + 1}`);
 }
 async function soleClaimArchiveRefusal(designDir2, trdd) {
   const { normalizeTrddRef: normalizeTrddRef3, refList: refList2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
@@ -9145,6 +9155,8 @@ function archiveTrdd(designDir2, id, opts) {
     if (completionRefusal) return { ok: false, status: 409, error: completionRefusal };
     const derivedRefusal = await derivedFlagGateRefusal(designDir2, trdd, finalColumn);
     if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal };
+    const archivePathRefusal = homePathGateRefusal(trdd, opts.reason);
+    if (archivePathRefusal) return { ok: false, status: 409, error: archivePathRefusal };
     const soleClaimRefusal = await soleClaimArchiveRefusal(designDir2, trdd);
     if (soleClaimRefusal) return { ok: false, status: 409, error: soleClaimRefusal };
     const edits = [["updated", opts.iso], ["status", statusForZone("archived")]];
@@ -9180,7 +9192,7 @@ function archiveTrdd(designDir2, id, opts) {
     return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath, tracked };
   });
 }
-var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS;
+var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS, HOME_PATH;
 var init_trdd_store = __esm({
   "src/lib/trdd-store.ts"() {
     init_kinds();
@@ -9206,6 +9218,7 @@ var init_trdd_store = __esm({
     };
     LEGACY_TIER_LABEL = { "0": "none", "1": "chief-of-staff", "2": "manager", "3": "user" };
     PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded"]);
+    HOME_PATH = /(?:(?<![\w.~-])\/(?:Users|home)\/(?!(?:name|username|user|you|example|Shared)\/)[^\\/\s<>"'`$*()[\]|]+\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/](?!(?:name|username|user|you|example|shared|public|default|all|Shared|Public|Default|All)(?![\w.-]))[^\\/\s<>"'`$*()[\]|%]+)/;
   }
 });
 

@@ -1522,7 +1522,7 @@ export function advanceColumn(
   // above. It covers the archive-eligible columns only. See `derivedFlagGateRefusal`.
   const derivedRefusal = await derivedFlagGateRefusal(designDir, trdd, column)
   if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
-  const pathRefusal = DEFINITIVE_COLUMNS.has(column) ? homePathGateRefusal(trdd) : null
+  const pathRefusal = DEFINITIVE_COLUMNS.has(column) ? homePathGateRefusal(trdd, opts.note) : null
   if (pathRefusal) return { ok: false, status: 409, error: pathRefusal }
   // TRDD-1G8FBSKZ: entering `blocked` must be EARNED — 3P-KAN-06 makes `blocked-by`
   // non-empty <=> `column: blocked`, and the move-in side enforced nothing, so a
@@ -1799,20 +1799,21 @@ async function derivedFlagGateRefusal(designDir: string, trdd: ParsedTrdd, colum
 }
 
 /** A home folder path that names an account. A placeholder in angle brackets or an env variable does not match. */
-const HOME_PATH = /(?:\/(?:Users|home)\/(?!(?:name|username|user|you|example)\/)[^\\/\s<>"'`$*()[\]|]+\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/](?!(?:name|username|user|you|example)(?![\w.-]))[^\\/\s<>"'`$*()[\]|%]+)/
+const HOME_PATH = /(?:(?<![\w.~-])\/(?:Users|home)\/(?!(?:name|username|user|you|example|Shared)\/)[^\\/\s<>"'`$*()[\]|]+\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/](?!(?:name|username|user|you|example|shared|public|default|all|Shared|Public|Default|All)(?![\w.-]))[^\\/\s<>"'`$*()[\]|%]+)/
 
 /**
  * Refuses to finish or archive a card that holds a machine-bound home path (issue 63, TRDD-QY0E2KQ8), while the body can
  * still be edited: an archived card takes no write, so a release gate that reports the path could never be satisfied.
  * A card already finished is frozen and passes, or it could be neither archived nor fixed.
  */
-function homePathGateRefusal(trdd: ParsedTrdd): string | null {
+function homePathGateRefusal(trdd: ParsedTrdd, logText: string | undefined): string | null {
+  const refuse = (where: string) =>
+    `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path that names an account; use a relative path or a <name> placeholder (an archived card can no longer be edited)`
+  // The reason lands in the Approval log, so it is judged too, on a finished card as well: refusing it costs nothing.
+  if (HOME_PATH.test(logText ?? ``)) return refuse(`the reason`)
   if (finishedWriteRefusal(trdd.column, trdd.zone, ``)) return null
-  const lines = fs.readFileSync(trdd.filePath, `utf-8`).split(`\n`)
-  const at = lines.findIndex((line) => HOME_PATH.test(line))
-  return at < 0
-    ? null
-    : `refusing to finish ${trdd.id}: line ${at + 1} holds a home folder path that names an account; replace it with a relative path or a <name> placeholder first (an archived card can no longer be edited)`
+  const at = fs.readFileSync(trdd.filePath, `utf-8`).split(`\n`).findIndex((line) => HOME_PATH.test(line))
+  return at < 0 ? null : refuse(`line ${at + 1}`)
 }
 
 /**
@@ -2416,7 +2417,7 @@ const stillOpen = refs.filter((ref) => {
   const derivedRefusal = await derivedFlagGateRefusal(designDir, trdd, finalColumn)
   if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
   // Every card entering archived/ is judged, whatever column it keeps (a failed card archived as-is too).
-  const archivePathRefusal = homePathGateRefusal(trdd)
+  const archivePathRefusal = homePathGateRefusal(trdd, opts.reason)
   if (archivePathRefusal) return { ok: false, status: 409, error: archivePathRefusal }
   // THE SOLE-CLAIM ARCHIVE GUARD (TRDD-7V7UDHSD): refused before any byte is written, like the derived gate above.
   // See soleClaimArchiveRefusal for the WHY.
