@@ -1,10 +1,10 @@
 ---
 trdd-id: 992KAXMD
 title: a long session still falls back to the corpus walk because better-sqlite3 is reported missing
-column: backburner
+column: blocked
 status: tasked
 created: 2026-12-09T09:53:03+0100
-updated: 2026-12-09T21:28:57+0100
+updated: 2026-12-18T08:19:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,8 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-09T09:53:03+0100
+blocked-by: [TRDD-KBT7IQCT]
+pre-block-column: backburner
 ---
 
 # a long session still falls back to the corpus walk because better-sqlite3 is reported missing
@@ -34,3 +36,4 @@ Tracks GitHub issue 56 (Emasoft/3-pillars-tasks-management), opened 2026-12-07 b
 ## Approval log
 
 - 2026-12-09T09:53:03+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-18T08:19:12+0100 — column → blocked. blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY).

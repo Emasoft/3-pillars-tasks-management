@@ -4,7 +4,7 @@ title: set edits a finished card that the rules freeze
 column: todo
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T08:14:25+0100
+updated: 2026-12-18T08:19:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -22,6 +22,10 @@ approval-datetime: 2026-12-13T05:29:21+0100
 # set edits a finished card that the rules freeze
 
 Observed 2026-12-13: set <id> eht [] exits 0 and writes on a card with column complete that still sits in design/tasks. IND rule 12 allows only updated and superseded-by there. editTrdd validates that; the set verb does not appear to call isDefinitiveCard (by a reference search, not yet traced). Also check append, check-box, and fix writing the derived flag on a finished child. Decide which writers must refuse, with tests.
+
+## Notes
+
+Tracks GitHub issue 62.
 
 ## Approval log
 
