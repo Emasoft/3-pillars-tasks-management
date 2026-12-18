@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: dev
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-18T13:04:27+0100
+updated: 2026-12-18T13:57:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -17,7 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-11T17:38:40+0100
-implementation-commits: [6eefa52, a8875d1, 259b25b, fc7f697]
+implementation-commits: [6eefa52, a8875d1, 259b25b, fc7f697, 8ae491e]
 ---
 
 # the write gate reads the header with one line pattern so record fields may be forged through edit
@@ -65,6 +65,7 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 2026-12-18 also binding: guarded keys are the record-only fields, the write-once fields, approved and column. On a parseable card an edit may not add a header line that looks like a guarded key the verb does not write, and verbs refuse a card whose header fences diverge. The review findings come from the reviewer's scratch implementation, not shipped code. Residual left open: on an unparseable card a field written only in a quoted or escaped spelling may still be hidden.
 2026-12-18 implemented in fc7f697 (first consistent commit; the hook's 6eefa52, a8875d1, 259b25b do not stand alone). build, check-bundles, typecheck clean; biark attack tests green. Known gaps: title 123 or true reads back non-string; unparseable card may hide a quoted or escaped field; V0 corpus replay and R-1 writer-table test not done. Separate code review pending.
 2026-12-18 code review: changes needed. (1) damaged card: the guard baseline is the inline value only, so an honest repair of a block or spaced key is refused and a crafted edit can remove the value. (2) two tests do not pin their rule. Report reports_dev/code-reviewer/20261218_125103+0100-biark6kn-impl-review.md.
+2026-12-18 checkpoint 8ae491e, probed on a copy: in a damaged card a list row after the broken line can still be deleted (hole). A narrower freeze of value rows is being tested. It departs from design 3.4 rule T, so the design text must follow. Open: two-step cases tested in the library only; other multi-step routes unexplored.
 
 ## Design
 
