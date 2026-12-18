@@ -196,8 +196,10 @@ function valueRows(rows: readonly Row[], key: string, interior = false, filePath
       const shorter = rest.slice(0, -1)
       if (last === '') rest = shorter
       else if (!e.block && interior && last.startsWith('#')) {
+        // Trim only when BOTH reads succeed and agree: two unreadable results are not "the same value".
         const withIt = read(rest)
-        if (withIt === UNREADABLE || !same(withIt, read(shorter))) break
+        const without = read(shorter)
+        if (withIt === UNREADABLE || without === UNREADABLE || !same(withIt, without)) break
         rest = shorter
       } else break
     }

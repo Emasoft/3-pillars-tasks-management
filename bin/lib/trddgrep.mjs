@@ -5629,7 +5629,8 @@ ${[first, ...list].map((r) => r.text).join("\n")}
       if (last === "") rest2 = shorter;
       else if (!e.block && interior && last.startsWith("#")) {
         const withIt = read(rest2);
-        if (withIt === UNREADABLE || !same(withIt, read(shorter))) break;
+        const without = read(shorter);
+        if (withIt === UNREADABLE || without === UNREADABLE || !same(withIt, without)) break;
         rest2 = shorter;
       } else break;
     }
