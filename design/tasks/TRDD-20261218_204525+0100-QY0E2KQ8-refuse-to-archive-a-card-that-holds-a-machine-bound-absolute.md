@@ -4,7 +4,7 @@ title: refuse to archive a card that holds a machine-bound absolute path
 column: dev
 status: tasked
 created: 2026-12-18T20:45:25+0100
-updated: 2026-12-18T23:31:18+0100
+updated: 2026-12-18T23:38:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -39,6 +39,7 @@ Part of GitHub issue 63 that needs no USER ruling, because it only tightens a ga
 2026-12-18 decision, supersedes matching the check pattern: the gate catches machine-bound home paths only (at the start of a word, after a flag, or under a mount root). Relative paths, routes and web addresses pass although the release check reports relative ones (measured with its own function; filed on claude-plugins-validation). Not caught: /root, other system paths, a home folder under another absolute folder. The card note correction of the earlier round sits in commit 1045643, which raced a foreground commit.
 2026-12-18 supersedes the note of commit bc307d0, not yet verified: no exemptions. Any Users or home folder followed by an account name is refused wherever it stands, routes, web addresses and relative paths included, as the release check reads them. A relative path is written from that folder without the leading slash. Decided after four hand-made boundary rules each passed a real machine path. Not caught: the root account folder and other system paths, a home folder with no trailing slash, an account starting with a character the pattern excludes. Accepted over-refusal: a quoted search pattern standing where the account name would.
 2026-12-18 verified: archive-path-gate 31 of 31, move-gate, frozen-card-writes, move-derived-flag-gate and card-graph-bundle-read-only pass. Left before testing: the refusal gives no remedy for a web link or route (write the segment in angle brackets or drop the trailing slash), and the refusal table in design/specs/kanbangrep/trddgrep-refusal-formats.md. An account name containing a space, bracket or dollar sign passes.
+2026-12-18 main agent: this supersedes the earlier note that offered dropping the trailing slash in a link, which changes where the link points. The only remedy named for a link is writing the account segment as <name>, which also changes the address, so a real link cannot be kept as written. Still open before this card leaves dev: a full rerun of the test files that move or archive cards.
 
 ## Approval log
 
