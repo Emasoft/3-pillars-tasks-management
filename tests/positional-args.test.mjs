@@ -417,9 +417,31 @@ test('TRDD-YTMZIMXM: fix and index-verify answer <verb> --help / -h with their u
 
 test('TRDD-YTMZIMXM: new --help lists --column, which new honours as the starting column', () => {
   assert.ok(cli(['new', '--help']).stdout.includes('[--column C]'), 'new --help omits --column')
-  const r = cli(['new', '--title', 'column probe', '--task-type', 'feature', '--column', 'todo', '--author', 'user'])
-  ok(r, 'new --column todo')
+  const args = ['new', '--title', 'column probe', '--task-type', 'feature', '--column', 'todo', '--author', 'user']
+  // TRDD-TJODVJQR: a column past the entry columns is refused unless the skip is allowed with a reason.
+  for (const extra of [[], ['--allow-skip'], ['--reason', 'why']]) {
+    const refused = cli([...args, ...extra])
+    assert.equal(refused.status, 2, `${extra.join(' ')}: ${refused.stdout}${refused.stderr}`)
+    assert.match(refused.stderr, /refusing to create/)
+  }
+  const stray = cli(['new', '--title', 'column probe', '--task-type', 'feature', '--author', 'user', '--allow-skip'])
+  assert.equal(stray.status, 2, `${stray.stdout}${stray.stderr}`)
+  assert.match(stray.stderr, /apply only with a --column/)
+  const twoLines = cli([...args, '--allow-skip', '--reason', 'one\n## Done when'])
+  assert.equal(twoLines.status, 2, `${twoLines.stdout}${twoLines.stderr}`)
+  assert.match(twoLines.stderr, /must be one line/)
+  const audit = cli(['new', '--title', 'audit probe', '--task-type', 'audit', '--column', 'live_auditing', '--author', 'user'])
+  ok(audit, 'an audit card enters at live_auditing')
+  const proposal = cli([...args, '--min-approval', 'manager', '--allow-skip', '--reason', 'probe'])
+  ok(proposal, 'a proposal keeps column proposal')
+  assert.match(proposal.stdout, /column=proposal/, proposal.stdout)
+  const proposed = /(\S+\.md)/.exec(proposal.stdout)[1]
+  assert.doesNotMatch(fs.readFileSync(path.resolve(proposed), 'utf8'), /skipping the entry columns/)
+  const r = cli([...args, '--allow-skip', '--reason', 'probe of the override'])
+  ok(r, 'new --column todo with the override')
   assert.match(r.stdout, /column=todo/, r.stdout)
+  const file = /(\S+\.md)/.exec(r.stdout)[1]
+  assert.match(fs.readFileSync(path.resolve(file), 'utf8'), /created in column todo by user, skipping the entry columns\. probe of the override\./)
 })
 
 test('TRDD-4A7C2Z8B: fix --path finds the card through a symlinked spelling of its path, on either side', () => {

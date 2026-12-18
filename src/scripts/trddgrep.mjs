@@ -437,7 +437,7 @@ const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'che
 const FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--dry-run]`
 const MUTATING_VERB_USAGE = new Map([
   ['edit', `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
-  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
+  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
   ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]`],
   ['set', `${run} set <id> <field> <value> [--no-bump]`],
   ['append', `${run} append <id> "## Approval log" "<text>" [--create] [--no-bump]`],
@@ -1874,6 +1874,11 @@ switch (cmd) {
     // _localscope.md, gitignored by name) into THIS corpus. A switch, so it goes through takeSwitch (stops at the `--` marker).
     const localSwitch = takeSwitch(list, '--local')
     list = localSwitch[1]
+    // TRDD-TJODVJQR (issue 50): creating a card at a later column is the same skip as a move over several columns.
+    const reason = take('--reason')
+    const skipSwitch = takeSwitch(list, '--allow-skip')
+    list = skipSwitch[1]
+    const allowSkip = skipSwitch[0]
     // STRAY TOKENS ARE A REFUSAL, never a silent drop — the same contract `edit` carries.
     // A mutating verb that ignores a token performs a DIFFERENT write than the one asked
     // cspell:ignore titel (deliberate typo: the example is a mistyped flag)
@@ -1906,6 +1911,25 @@ switch (cmd) {
           'so the card would be blocked on nothing. Create it in another column, then ' +
           `\`${run} set <id> blocked-by "[<blocker-id>]" \` and \`${run} move <id> blocked\``,
       )
+      process.exit(2)
+    }
+    // TRDD-TJODVJQR: the entry columns. An audit card enters at live_auditing (the shipped column table).
+    const skips = columnVal !== undefined && !['proposal', 'planned', 'backburner'].includes(columnVal) &&
+      !(columnVal === 'live_auditing' && taskType === 'audit')
+    if (skips && !(allowSkip && reason?.trim())) {
+      console.error(
+        `trddgrep: refusing to create — column ${columnVal} skips the entry columns. Create the card without --column ` +
+          'and move it, or pass --allow-skip with --reason <why>',
+      )
+      process.exit(2)
+    }
+    // The reason is written into the card, so a line break in it could add headings or ticked boxes.
+    if (reason !== undefined && /[\r\n]/.test(reason)) {
+      console.error('trddgrep: refusing to create — --reason must be one line')
+      process.exit(2)
+    }
+    if (!skips && (allowSkip || reason !== undefined)) {
+      console.error('trddgrep: refusing to create — --allow-skip and --reason apply only with a --column past the entry columns')
       process.exit(2)
     }
     // AUTHORITY DEFAULTS TO `none`, deliberately. It decides whether the card is born a
@@ -1957,6 +1981,19 @@ switch (cmd) {
       process.exit(2)
     }
 
+    // The override is recorded on the card, so a skipped column is never silent. Only for a card that really landed past
+    // the entry columns (a proposal keeps `column: proposal`). Written before the gate below, so the gate judges it too.
+    if (skips && !['proposal', 'planned', 'backburner'].includes(result.column)) {
+      try {
+        const { appendApprovalLog, reasonTail, isoLocal } = await import('../lib/trdd-store.ts')
+        const line = `- ${isoLocal().iso} — created in column ${result.column} by ${who.identity}, skipping the entry columns.${reasonTail(/** @type {string} */ (reason))}`
+        fs.writeFileSync(result.file, appendApprovalLog(fs.readFileSync(result.file, 'utf-8'), line))
+      } catch (err) {
+        fs.unlinkSync(result.file)
+        console.error(`trddgrep: refusing to create — the override could not be recorded: ${/** @type {Error} */ (err)?.message ?? err}`)
+        process.exit(2)
+      }
+    }
     // POST-WRITE GATE. The card was written by a function that means to write it
     // correctly; this asks the SHARED predicate — the same one `trddgrep edit` is gated
     // on — whether it did. A card that would not pass is DELETED rather than left for a
@@ -2485,6 +2522,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.c(`${run} new --title T --task-type X`)}   mint a card with EVERY mandatory field
   ${C.d('  --author W --assignee W --column C --min-approval ROLE --authority ROLE')}
   ${C.d('  --parent ID --npt A,B --eht A,B --body TEXT --local')}
+  ${C.d('  A --column past proposal, planned, backburner (live_auditing for an audit card) needs --allow-skip and --reason TEXT.')}
   ${C.d("  --acceptance CHECKLIST adds unchecked Markdown items, one per line, under ## Acceptance.")}
   ${C.d('  --local mints a LOCAL-scope card: scope local, no project-id, name ending in _localscope.md, and the git')}
   ${C.d('  root .gitignore gets **/design/**/*_localscope.md first (the mint is refused, nothing written, if git still would not ignore it).')}

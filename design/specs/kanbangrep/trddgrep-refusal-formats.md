@@ -176,6 +176,10 @@ Source of truth: `src/scripts/trddgrep.mjs` (T), with the lib modules it calls. 
 | 161 | `\`trddgrep edit\` refuses a language fence as well; replace the first line of <basename> with a bare \`---\` by hand` (the repair hint that replaces the tail of row 19 for a fence-refused card) | as row 19 (2) | stderr | `fix`, `move`, `archive` (rows 19, 49, 60) and the completion gate (row 101) | src/lib/trdd-store.ts:291 (unparsedRepairHint, chosen when `isFenceRefusal`) |
 | 162 | `  repair with: trddgrep index-verify --repair` (stdout, C.d colour, two leading spaces) | 1 (the exit for a `damaged` state, row 121; the line prints before it) | stdout | `index-verify` without `--repair`, when the state is `damaged` | src/scripts/trddgrep.mjs:1535 |
 | 163 | `refusing to finish or archive <id>: <where> holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or write the account segment as <name>, in web links and routes too; a real link cannot be kept as written (reopen a finished card with move first; an archived card can no longer be edited)` (`<where>` is `line <n>` or `the reason`; `<name>` is literal text; status 409) | 2 | stderr | `move` into a finishing column, `archive` | src/lib/trdd-store.ts (homePathGateRefusal) |
+| 164 | `trddgrep: refusing to create — column <column> skips the entry columns. Create the card without --column and move it, or pass --allow-skip with --reason <why>` | 2 | stderr | `new` | src/scripts/trddgrep.mjs (case new) |
+| 165 | `trddgrep: refusing to create — --reason must be one line` | 2 | stderr | `new` | src/scripts/trddgrep.mjs (case new) |
+| 166 | `trddgrep: refusing to create — --allow-skip and --reason apply only with a --column past the entry columns` | 2 | stderr | `new` | src/scripts/trddgrep.mjs (case new) |
+| 167 | `trddgrep: refusing to create — the override could not be recorded: <error>` (the new card is removed) | 2 | stderr | `new` | src/scripts/trddgrep.mjs (case new) |
 
 ## Lib text for `res.error` (rows 44, 46, 55, 64)
 

@@ -67,6 +67,7 @@ State of 2026-12-07. Written by the main agent of the 3-pillars-tasks-management
 ## Column order
 
 - The `plan` column needs a plan file, and no rule says where. Undecided; meanwhile put it in `design/specs/proposals/` and name it on the card.
+- After release 0.2.4, `new --column` with any column past `proposal`, `planned` or `backburner` (`live_auditing` excepted for an audit card) is refused unless `--allow-skip --reason <why>` is given, so `new --column todo` needs both.
 
 - Until issue 50 is settled an orchestrator must walk the columns itself. The order of all 22 columns is in `rules/universal-kanban.md`; the meanings of the five 3.0.0 additions are in `rules/references/universal-kanban-3p300-columns.md`. The table of legal transitions, as JSON, is in `rules/references/trdd-design-tasks-full.md` under "Transitioning a TRDD between columns"; `move` does not enforce it yet. It does not say who may move; that belongs to the multi-agent overlay.
 

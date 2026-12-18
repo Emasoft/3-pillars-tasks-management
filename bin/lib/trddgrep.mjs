@@ -13348,7 +13348,7 @@ var STRICT_PARSE_VERBS = /* @__PURE__ */ new Set(["edit", "new", "move", "set", 
 var FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--dry-run]`;
 var MUTATING_VERB_USAGE = /* @__PURE__ */ new Map([
   ["edit", `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
-  ["new", `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
+  ["new", `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
   ["move", `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]`],
   ["set", `${run} set <id> <field> <value> [--no-bump]`],
   ["append", `${run} append <id> "## Approval log" "<text>" [--create] [--no-bump]`],
@@ -14378,6 +14378,10 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const acceptance = take("--acceptance");
       const localSwitch = takeSwitch2(list, "--local");
       list = localSwitch[1];
+      const reason = take("--reason");
+      const skipSwitch = takeSwitch2(list, "--allow-skip");
+      list = skipSwitch[1];
+      const allowSkip = skipSwitch[0];
       if (list.length > 0) {
         console.error(
           `trddgrep: unrecognised argument(s) on \`new\`: ${list.join(" ")} \u2014 see \`${run} help\``
@@ -14396,6 +14400,21 @@ no index for this corpus yet \u2014 built on the first index-backed query
         console.error(
           `trddgrep: refusing to create \u2014 a card cannot be created blocked: \`new\` cannot record a blocker, so the card would be blocked on nothing. Create it in another column, then \`${run} set <id> blocked-by "[<blocker-id>]" \` and \`${run} move <id> blocked\``
         );
+        process2.exit(2);
+      }
+      const skips = columnVal !== void 0 && !["proposal", "planned", "backburner"].includes(columnVal) && !(columnVal === "live_auditing" && taskType === "audit");
+      if (skips && !(allowSkip && reason?.trim())) {
+        console.error(
+          `trddgrep: refusing to create \u2014 column ${columnVal} skips the entry columns. Create the card without --column and move it, or pass --allow-skip with --reason <why>`
+        );
+        process2.exit(2);
+      }
+      if (reason !== void 0 && /[\r\n]/.test(reason)) {
+        console.error("trddgrep: refusing to create \u2014 --reason must be one line");
+        process2.exit(2);
+      }
+      if (!skips && (allowSkip || reason !== void 0)) {
+        console.error("trddgrep: refusing to create \u2014 --allow-skip and --reason apply only with a --column past the entry columns");
         process2.exit(2);
       }
       const splitIds = (v) => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -14434,6 +14453,21 @@ no index for this corpus yet \u2014 built on the first index-backed query
         console.error(`trddgrep: refusing to create \u2014 ${/** @type {Error} */
         err?.message ?? err}`);
         process2.exit(2);
+      }
+      if (skips && !["proposal", "planned", "backburner"].includes(result.column)) {
+        try {
+          const { appendApprovalLog: appendApprovalLog2, reasonTail: reasonTail2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+          const line = `- ${isoLocal2().iso} \u2014 created in column ${result.column} by ${who.identity}, skipping the entry columns.${reasonTail2(
+            /** @type {string} */
+            reason
+          )}`;
+          fs20.writeFileSync(result.file, appendApprovalLog2(fs20.readFileSync(result.file, "utf-8"), line));
+        } catch (err) {
+          fs20.unlinkSync(result.file);
+          console.error(`trddgrep: refusing to create \u2014 the override could not be recorded: ${/** @type {Error} */
+          err?.message ?? err}`);
+          process2.exit(2);
+        }
       }
       const written = fs20.readFileSync(result.file, "utf-8");
       const violations = validateTrddCandidate2(candidateFrontmatter2(written.split("\n")), result.zone);
@@ -14874,6 +14908,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.c(`${run} new --title T --task-type X`)}   mint a card with EVERY mandatory field
   ${C.d("  --author W --assignee W --column C --min-approval ROLE --authority ROLE")}
   ${C.d("  --parent ID --npt A,B --eht A,B --body TEXT --local")}
+  ${C.d("  A --column past proposal, planned, backburner (live_auditing for an audit card) needs --allow-skip and --reason TEXT.")}
   ${C.d("  --acceptance CHECKLIST adds unchecked Markdown items, one per line, under ## Acceptance.")}
   ${C.d("  --local mints a LOCAL-scope card: scope local, no project-id, name ending in _localscope.md, and the git")}
   ${C.d("  root .gitignore gets **/design/**/*_localscope.md first (the mint is refused, nothing written, if git still would not ignore it).")}
