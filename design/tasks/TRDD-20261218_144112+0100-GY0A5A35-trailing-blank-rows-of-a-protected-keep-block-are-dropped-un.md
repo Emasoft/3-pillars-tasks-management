@@ -1,10 +1,10 @@
 ---
 trdd-id: GY0A5A35
 title: Trailing blank rows of a protected keep block are dropped unread
-column: todo
+column: testing
 status: tasked
 created: 2026-12-18T14:41:12+0100
-updated: 2026-12-18T14:50:37+0100
+updated: 2026-12-18T16:39:05+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -27,7 +27,9 @@ BIARK6KN 2026-12-18. Read from the code of valueRows, not run. Only a protected 
 
 It may be unreachable through edit. Probe before fixing.
 Reproduced on HEAD 2026-12-18, no edit of the blank row is needed. On a damaged card with approval-judge written as |+ with a trailing blank row, the honest repair of another broken line is refused. The worker was asked to fix it in BIARK6KN.
+2026-12-18 fixed within BIARK6KN: two tests in tests/biark-header-guard.test.mjs cover the keep-block trailing blank row, and that file passed.
 
 ## Approval log
 
 - 2026-12-18T14:41:12+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-18T16:39:05+0100 — column → testing. fixed within BIARK6KN and covered by passing tests.
