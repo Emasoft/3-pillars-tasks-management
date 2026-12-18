@@ -1,10 +1,10 @@
 ---
 trdd-id: XTWFDBEX
 title: set edits a finished card that the rules freeze
-column: dev
+column: testing
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T19:38:30+0100
+updated: 2026-12-18T20:07:46+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -18,6 +18,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-13T05:29:21+0100
 blocked-by: []
+implementation-commits: [570e651, 6ea8584, a875598, 8eaa528, c633c35, 8e26bb6, de6c6bc, cd8a438, c2aae72, 7252601, ae30e81]
 ---
 
 # set edits a finished card that the rules freeze
@@ -48,6 +49,7 @@ Tracks GitHub issue 62.
 2026-12-18 by review, added to the rule sent to the fresh worker, not run: refuse the repair when a hash-space line lies between the opening --- and the closer; detect a finished column even with an unterminated quote; messages say a broken line may be repairable with edit, otherwise by hand.
 2026-12-18 open after the last worker round, from review, not run: the header guard verb-mode message can offer edit for a finished card that edit will refuse (archived, or a hash-space header line). Check on the final build.
 2026-12-18 known limit until fixed, from review, not run: the header guard verb-mode message may offer edit where the edit gate refuses (archived card or hash-space header line). Both workers were stopped; the main agent runs the final checks on 7252601.
+2026-12-18 verified by the main agent on b5f1a35: build, check-bundles and typecheck exit 0; 17 test files pass, frozen-card-writes rerun alone 63 of 63 after ae30e81 changed it mid run; full suite not run. Scratch probes refuse a body edit with a header comment and no closer, a --- written into the body, an append and an unterminated column quote. Final behaviour: a finished card with a closing fence defect or two broken lines is repaired by hand.
 
 ## Approval log
 
@@ -56,3 +58,4 @@ Tracks GitHub issue 62.
 - 2026-12-18T08:35:59+0100 — column → dev. red tests are being written.
 - 2026-12-18T09:26:36+0100 — column → blocked. blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY).
 - 2026-12-18T15:45:01+0100 — column → dev. the BIARK6KN writer changes it waited for are committed and verified. Cleared blocked-by (--clear-blocker override).
+- 2026-12-18T20:07:46+0100 — column → testing. verified on build, typecheck and 17 test files; closes after the full suite.

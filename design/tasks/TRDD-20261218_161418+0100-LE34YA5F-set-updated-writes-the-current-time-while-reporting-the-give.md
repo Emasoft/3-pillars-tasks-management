@@ -1,10 +1,10 @@
 ---
 trdd-id: LE34YA5F
 title: set updated writes the current time while reporting the given date
-column: todo
+column: testing
 status: tasked
 created: 2026-12-18T16:14:18+0100
-updated: 2026-12-18T16:38:56+0100
+updated: 2026-12-18T20:07:51+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-18T16:14:18+0100
+implementation-commits: [6ea8584, a875598]
 ---
 
 # set updated writes the current time while reporting the given date
@@ -28,7 +29,9 @@ Probed 2026-12-18 on a scratch corpus: set <id> updated 2020-01-01T00:00:00+0100
 2026-12-18 GitHub issue 64. Exit 0 confirmed on a scratch card. set with --no-bump accepts a future date today, so the fix must refuse a future value on every path. The stamp line dates from 9998c96 and is in v0.2.4.
 2026-12-18 the released v0.2.4 build was run on a scratch card: it reported the given date and wrote the current time. On a finished card edit also accepted a future date; open cards not tried.
 2026-12-18 the edit future-date probe ran on the branch build, not on v0.2.4.
+2026-12-18 fixed within XTWFDBEX; frozen-card-writes passes.
 
 ## Approval log
 
 - 2026-12-18T16:14:18+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-18T20:07:51+0100 — column → testing. fixed within XTWFDBEX.
