@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: dev
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-18T14:32:45+0100
+updated: 2026-12-18T14:41:00+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -17,7 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-11T17:38:40+0100
-implementation-commits: [6eefa52, a8875d1, 259b25b, fc7f697, 8ae491e, f86da1b, 99516ec, 2feac78, 7ba7aca]
+implementation-commits: [6eefa52, a8875d1, 259b25b, fc7f697, 8ae491e, f86da1b, 99516ec, 2feac78, 7ba7aca, e990bb6]
 ---
 
 # the write gate reads the header with one line pattern so record fields may be forged through edit
@@ -69,6 +69,7 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 2026-12-18 same probes on 8ae491e: removing a stray line after a block value and after a one line value is accepted (correct).
 2026-12-18 open: the value row rule drops blank and # rows of multi line plain or quoted values (review, traced). Probed on HEAD: edit cannot delete or replace a blank row because an empty --expect is refused; the # row case is not reproduced.
 2026-12-18 hook commits 2feac78 and 7ba7aca hold the blank row fix, not yet tested by the main agent. Open: a trailing # row of a value can be trimmed and then deleted (review, traced); tests added by the worker, fix pending.
+2026-12-18 hook commit e990bb6 holds the trailing # row fix, not yet verified by the main agent. Still to do after the worker report: the inline comment in damagedRefusal still says byte freeze; list the worker's awk read in its breaches.
 
 ## Design
 
