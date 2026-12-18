@@ -5607,44 +5607,53 @@ function lineShapeRefusal(prev, next) {
   return `the value at header line ${at2} would be spread over several lines; only a block scalar (| or >) or a list may span lines`;
 }
 function valueRows(rows, key, interior = false, filePath = "") {
-  const e = entries(rows).find((x) => x.key === key && x.first !== null);
-  if (e?.first == null) return void 0;
-  const first = e.first;
+  const found2 = guardedEntry(rows, key);
+  if (found2 === void 0) return void 0;
+  const { entry: e, first, followed } = found2;
   let rest2 = e.rest;
   if (yamlFragmentParses(first.text)) {
     const valueRow = (t) => /^[ \t]/.test(t) || /^-(?:[ \t]|$)/.test(t);
     const blankOrComment = (t) => t.trim() === "" || t.trim().startsWith("#");
     const keepFree = e.block || interior;
     rest2 = keepFree ? e.rest.filter((r) => valueRow(r.text) || blankOrComment(r.text)) : e.rest.filter((r) => valueRow(r.text) && !blankOrComment(r.text));
-    const read = (list) => {
-      const data = typed(`---
-${[first, ...list].map((r) => r.text).join("\n")}
----
-`, filePath);
-      return data === null || !Object.hasOwn(data, key) ? UNREADABLE : data[key];
-    };
+    const read = (list) => readEntry([first, ...list].map((r) => r.text).join("\n"), key, filePath, followed);
     while (keepFree && rest2.length > 0) {
       const last = rest2[rest2.length - 1].text.trim();
       const shorter = rest2.slice(0, -1);
-      if (last === "") rest2 = shorter;
-      else if (!e.block && interior && last.startsWith("#")) {
-        const withIt = read(rest2);
-        const without = read(shorter);
-        if (withIt === UNREADABLE || without === UNREADABLE || !same(withIt, without)) break;
+      const trailing = last === "" || !e.block && last.startsWith("#");
+      if (!trailing) break;
+      if (!interior) {
+        if (last !== "") break;
         rest2 = shorter;
-      } else break;
+        continue;
+      }
+      const withIt = read(rest2);
+      const without = read(shorter);
+      if (withIt === UNREADABLE || without === UNREADABLE || !same(withIt, without)) break;
+      rest2 = shorter;
     }
   }
   return [first, ...rest2].map((r) => r.text).join("\n");
 }
-function entryValue(rows, key, filePath) {
-  const text = valueRows(rows, key, true, filePath);
-  if (text === void 0) return void 0;
+function guardedEntry(rows, key) {
+  const all = entries(rows);
+  const at2 = all.findIndex((x) => x.key === key && x.first !== null);
+  const entry2 = all[at2];
+  if (entry2?.first == null) return void 0;
+  return { entry: entry2, first: entry2.first, followed: at2 < all.length - 1 };
+}
+function readEntry(text, key, filePath, followed) {
   const data = typed(`---
 ${text}
----
+${followed ? "x-header-guard-end: 0\n" : ""}---
 `, filePath);
   return data === null || !Object.hasOwn(data, key) ? UNREADABLE : data[key];
+}
+function entryValue(rows, key, filePath) {
+  const text = valueRows(rows, key, true, filePath);
+  const found2 = guardedEntry(rows, key);
+  if (text === void 0 || found2 === void 0) return void 0;
+  return readEntry(text, key, filePath, found2.followed);
 }
 function damagedRefusal(prevData, nextData, prev, next, filePath) {
   const lines = [];
