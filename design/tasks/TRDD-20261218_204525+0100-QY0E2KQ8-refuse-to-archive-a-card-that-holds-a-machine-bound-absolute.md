@@ -4,7 +4,7 @@ title: refuse to archive a card that holds a machine-bound absolute path
 column: dev
 status: tasked
 created: 2026-12-18T20:45:25+0100
-updated: 2026-12-18T22:54:39+0100
+updated: 2026-12-18T23:03:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -36,6 +36,7 @@ Part of GitHub issue 63 that needs no USER ruling, because it only tightens a ga
 2026-12-18 read from the release check source: it does NOT skip dev, so 59b5633 is wrong to pass it and its commit message is wrong on that point. It also skips yourname and its variants, me, myuser, myname, my, your, xxx, victim, attacker and, in Markdown, u, tester and someone, and the system profiles in any case. To do after the test run: match that list and use another account name in the tests.
 2026-12-18 bb242ea and 3804c7a: the account list now follows the release check and a clean publish card control exists. Still open: all is skipped even without a following Users, which the check reports; a path glued to a flag under home; a Users route inside a URL; run card-graph-bundle-read-only.
 2026-12-18 correction: after bb242ea the account list did not yet follow the release check, which reports an account called all. Decided: the gate matches the check pattern for home paths with no path boundary, because a miss is permanent once archived and a refusal only asks for a rewrite.
+2026-12-18 decision, supersedes matching the check pattern: the gate catches machine-bound home paths only (at the start of a word, after a flag, or under a mount root). Relative paths, routes and web addresses pass although the release check reports relative ones (measured with its own function; filed on claude-plugins-validation). Not caught: /root, other system paths, a home folder under another absolute folder. The card note correction of the earlier round sits in commit 1045643, which raced a foreground commit.
 
 ## Approval log
 
