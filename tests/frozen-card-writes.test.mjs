@@ -522,6 +522,38 @@ test("edit: the body of a broken open card can still be changed", () => {
   assert.match(textOf(id), /^- new$/m)
 })
 
+/** The output of `move` and of `fix` on a card whose header does not parse, both refused with the bytes unchanged. */
+function unparsedRefusals(id) {
+  return [["move", id, "dev"], ["fix", id]].map((args) => {
+    const r = assertRefused(id, () => cli(args))
+    return `${r.stdout}${r.stderr}`
+  })
+}
+
+test("move and fix: a broken finished card is offered edit only as a maybe", () => {
+  for (const out of unparsedRefusals(brokenHeaderCard("maybe message card"))) {
+    assert.match(out, /a single broken header line may be repairable with/)
+    assert.match(out, /it may be repairable with edit, otherwise repair the file by hand.*--at-line/)
+    assert.doesNotMatch(out, /can repair|to repair it:/)
+  }
+})
+
+test("move and fix: a broken finished card with no closing --- is sent to a by-hand repair only", () => {
+  for (const out of unparsedRefusals(unclosedCard("by hand message card", null))) {
+    assert.match(out, /to repair it by hand: /)
+    assert.doesNotMatch(out, /--at-line|may be repairable|can repair/)
+  }
+})
+
+test("move and fix: a broken open card keeps the earlier text", () => {
+  const id = mintAt("open message card", "dev")
+  fs.writeFileSync(locate(id).file, textOf(id).replace(/^title: .*$/m, "title: probe: broken"))
+  for (const out of unparsedRefusals(id)) {
+    assert.match(out, /only `[^`]*edit` \(guarded line replace\) can repair it/)
+    assert.match(out, /to repair it: .*--at-line/)
+  }
+})
+
 beforeEach(() => {
   assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   T = fs.mkdtempSync(path.join(os.tmpdir(), "frozen-card-writes-"))

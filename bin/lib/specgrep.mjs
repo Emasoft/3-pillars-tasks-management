@@ -1305,6 +1305,12 @@ function finishedWriteRefusal(column, zone, what) {
   const finished = zone === null ? DEFINITIVE_COLUMNS.has(column) : isDefinitiveCard(column, zone);
   return finished ? `refusing ${what}: the card is finished (column: ${column}) \u2014 new work needs a new card (or reopen this one with \`${toolCommand("trddgrep")} move <id> <column>\`)` : null;
 }
+function bareValue(raw) {
+  return raw.replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");
+}
+function finishedColumnsIn(text, zone) {
+  return text.split(/\r\n|\r|\n/).filter((l) => /^column:/.test(l)).map((l) => bareValue(l.slice("column:".length)).replace(/^["']|["']$/g, "").trim()).filter((v) => finishedWriteRefusal(v, zone, "") !== null);
+}
 function columnSetRefusal() {
   return `refusing to set \`column:\` directly \u2014 a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand("trddgrep")} move <id> <column>\``;
 }
@@ -5719,14 +5725,8 @@ function headerParses(text, filePath) {
     return false;
   }
 }
-function bareValue(raw) {
-  return raw.replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");
-}
 function isBrokenHeader(text, lines, filePath) {
   return lines[0]?.replace(/^\uFEFF/, "").trimEnd() === "---" && (!lines.some((l, i) => i > 0 && l.startsWith("---")) || !headerParses(text, filePath));
-}
-function finishedColumnsIn(text, zone) {
-  return text.split(/\r\n|\r|\n/).filter((l) => /^column:/.test(l)).map((l) => bareValue(l.slice("column:".length)).replace(/^["']|["']$/g, "").trim()).filter((v) => finishedWriteRefusal(v, zone, "") !== null);
 }
 function perDocumentCheck(kind, opts) {
   if (kind.name !== "trdd") return () => {

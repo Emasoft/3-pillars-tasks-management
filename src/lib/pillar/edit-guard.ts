@@ -32,7 +32,7 @@ import type { PillarKind } from './kinds'
 import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isPipelineStateValue } from '../trdd-vocabulary'
 import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
-import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, columnSetRefusal, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, validateTrddCandidate } from './trdd-candidate'
+import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, validateTrddCandidate } from './trdd-candidate'
 import { parseFrontmatter } from '../gray-matter-nocache'
 import { updatedValueRefusal } from '../trdd-edit-guard'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
@@ -465,27 +465,10 @@ function headerParses(text: string, filePath: string): boolean {
   }
 }
 
-/** A raw header value without its trailing # comment and surrounding quotes. */
-function bareValue(raw: string): string {
-  return raw.replace(/\s+#.*$/, '').trim().replace(/^(["'])(.*)\1$/, '$2')
-}
-
 /** A header that opens but is not closed, or does not parse. */
 function isBrokenHeader(text: string, lines: readonly string[], filePath: string): boolean {
   // The reader strips a byte order mark, so the opening fence is found the same way here.
   return lines[0]?.replace(/^\uFEFF/, '').trimEnd() === '---' && (!lines.some((l, i) => i > 0 && l.startsWith('---')) || !headerParses(text, filePath))
-}
-
-/**
- * The finished values among all column: lines of the text, trailing # comment removed and a quote stripped from either end on its own
- * (an unterminated quote must not hide a finished column).
- */
-function finishedColumnsIn(text: string, zone: TrddZone | null): string[] {
-  return text
-    .split(/\r\n|\r|\n/)
-    .filter((l) => /^column:/.test(l))
-    .map((l) => bareValue(l.slice('column:'.length)).replace(/^["']|["']$/g, '').trim())
-    .filter((v) => finishedWriteRefusal(v, zone, '') !== null)
 }
 
 /**

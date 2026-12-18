@@ -30,7 +30,7 @@ import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './
 import { isFenceRefusal } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, supersededByFlowList } from './trdd-vocabulary'
-import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE } from './pillar/trdd-candidate'
+import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE } from './pillar/trdd-candidate'
 import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
@@ -230,10 +230,11 @@ export function unparsedCardRefusal(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | '
   // A language fence (`---js`) is refused by `edit` too, on purpose (TRDD-COME41V8: frontmatter never executes code),
   // so pointing at `edit` would be a dead end. The fix is one line, by hand.
   if (isFenceRefusal(trdd.parseError)) return `${head} — ${unparsedRepairHint(trdd)}`
-  const tail =
-    corpusRootOf(trdd.filePath) === null
-      ? 'repair it by hand (see below)'
-      : `a single broken header line may be repairable with \`${toolCommand('trddgrep')} edit\` (guarded line replace), otherwise repair the file by hand; on a finished card edit also needs the closing --- intact`
+  const edit = `\`${toolCommand('trddgrep')} edit\` (guarded line replace)`
+  const finished = finishedRepairOf(trdd.filePath)
+  let tail = `only ${edit} can repair it`
+  if (finished === 'maybe') tail = `a single broken header line may be repairable with ${edit}, otherwise repair the file by hand`
+  if (finished === 'by-hand' || corpusRootOf(trdd.filePath) === null) tail = 'repair it by hand (see below)'
   return `${head} — ${tail}\n${unparsedRepairHint(trdd)}`
 }
 
@@ -291,9 +292,33 @@ function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseErr
     const what = stopped ? 'the broken line' : 'the frontmatter'
     return `${stopped}to repair it by hand: ${path.basename(trdd.filePath)} is not directly in a proposals/, tasks/ or archived/ folder of a design corpus, so \`${toolCommand('trddgrep')} edit\` cannot reach it; correct ${what} in that file`
   }
+  const finished = finishedRepairOf(trdd.filePath)
+  if (finished === 'by-hand') {
+    return `${stopped}to repair it by hand: the card is finished and its closing --- is missing; correct the frontmatter in ${path.basename(trdd.filePath)}`
+  }
   const edit = `${toolCommand('trddgrep')} --design-dir ${shellQuote(root)} edit ${trdd.id}`
   const placeholders = `${edit} --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'`
+  if (finished === 'maybe') {
+    return `${stopped}it may be repairable with edit, otherwise repair the file by hand; the edit form: ${placeholders}`
+  }
   return `${stopped}to repair it: ${placeholders}`
+}
+
+/**
+ * What a message may promise for a broken header on a FINISHED card, where `edit` takes only a narrow repair: 'maybe', or 'by-hand'
+ * when no line closes the header (edit refuses every such edit). null = not finished, or the file cannot be read.
+ */
+function finishedRepairOf(filePath: string): 'maybe' | 'by-hand' | null {
+  let text: string
+  try {
+    text = fs.readFileSync(filePath, 'utf8')
+  } catch {
+    return null
+  }
+  const zoneDir = path.basename(path.dirname(path.resolve(filePath)))
+  const zone = (TRDD_ZONES as readonly string[]).includes(zoneDir) ? (zoneDir as TrddZone) : null
+  if (finishedColumnsIn(text, zone).length === 0) return null
+  return text.split('\n').some((l, i) => i > 0 && l.startsWith('---')) ? 'maybe' : 'by-hand'
 }
 
 /**

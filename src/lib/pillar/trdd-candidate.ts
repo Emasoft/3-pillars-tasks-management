@@ -50,6 +50,25 @@ export function finishedWriteRefusal(column: string, zone: TrddZone | null, what
 }
 
 
+/** A raw header value without its trailing # comment and surrounding quotes. */
+export function bareValue(raw: string): string {
+  return raw.replace(/\s+#.*$/, '').trim().replace(/^(["'])(.*)\1$/, '$2')
+}
+
+/**
+ * The finished values among all column: lines of the text, trailing # comment removed and a quote stripped from either end on its own
+ * (an unterminated quote must not hide a finished column). The judge of a card whose header cannot be delimited: the `edit` gate and
+ * the unparsed-card messages use it, so they cannot disagree on which broken card is finished.
+ */
+export function finishedColumnsIn(text: string, zone: TrddZone | null): string[] {
+  return text
+    .split(/\r\n|\r|\n/)
+    .filter((l) => /^column:/.test(l))
+    .map((l) => bareValue(l.slice('column:'.length)).replace(/^["']|["']$/g, '').trim())
+    .filter((v) => finishedWriteRefusal(v, zone, '') !== null)
+}
+
+
 /**
  * The ONE refusal for a write that would change a card's frontmatter `column:` outside `move`, shared by `set` and `edit`.
  * WHY (golden rule 82, TRDD-QY8C91GH): `set` refused `column` but `edit --at-line N --expect "column: x" --replace "column: dev"`

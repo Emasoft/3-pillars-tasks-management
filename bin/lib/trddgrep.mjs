@@ -4245,8 +4245,10 @@ __export(trdd_candidate_exports, {
   archivedCorrectionVerdict: () => archivedCorrectionVerdict,
   archivedEditRefusal: () => archivedEditRefusal,
   archivedWriteRefusal: () => archivedWriteRefusal,
+  bareValue: () => bareValue,
   candidateFrontmatter: () => candidateFrontmatter,
   columnSetRefusal: () => columnSetRefusal,
+  finishedColumnsIn: () => finishedColumnsIn,
   finishedWriteRefusal: () => finishedWriteRefusal,
   introducedViolations: () => introducedViolations,
   protectedFieldViolations: () => protectedFieldViolations,
@@ -4259,6 +4261,12 @@ function archivedWriteRefusal(zone, what) {
 function finishedWriteRefusal(column, zone, what) {
   const finished = zone === null ? DEFINITIVE_COLUMNS.has(column) : isDefinitiveCard(column, zone);
   return finished ? `refusing ${what}: the card is finished (column: ${column}) \u2014 new work needs a new card (or reopen this one with \`${toolCommand("trddgrep")} move <id> <column>\`)` : null;
+}
+function bareValue(raw) {
+  return raw.replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");
+}
+function finishedColumnsIn(text, zone) {
+  return text.split(/\r\n|\r|\n/).filter((l) => /^column:/.test(l)).map((l) => bareValue(l.slice("column:".length)).replace(/^["']|["']$/g, "").trim()).filter((v) => finishedWriteRefusal(v, zone, "") !== null);
 }
 function columnSetRefusal() {
   return `refusing to set \`column:\` directly \u2014 a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand("trddgrep")} move <id> <column>\``;
@@ -8138,7 +8146,11 @@ function unparsedCardRefusal(trdd, verb) {
   if (!trdd?.parseError) return null;
   const head = `could not run \u2014 ${verb} refused, nothing written: ${trdd.id} frontmatter does not parse (${oneLine(trdd.parseError)})`;
   if (isFenceRefusal(trdd.parseError)) return `${head} \u2014 ${unparsedRepairHint(trdd)}`;
-  const tail = corpusRootOf(trdd.filePath) === null ? "repair it by hand (see below)" : `a single broken header line may be repairable with \`${toolCommand("trddgrep")} edit\` (guarded line replace), otherwise repair the file by hand; on a finished card edit also needs the closing --- intact`;
+  const edit = `\`${toolCommand("trddgrep")} edit\` (guarded line replace)`;
+  const finished = finishedRepairOf(trdd.filePath);
+  let tail = `only ${edit} can repair it`;
+  if (finished === "maybe") tail = `a single broken header line may be repairable with ${edit}, otherwise repair the file by hand`;
+  if (finished === "by-hand" || corpusRootOf(trdd.filePath) === null) tail = "repair it by hand (see below)";
   return `${head} \u2014 ${tail}
 ${unparsedRepairHint(trdd)}`;
 }
@@ -8165,9 +8177,28 @@ function unparsedRepairHint(trdd) {
     const what = stopped ? "the broken line" : "the frontmatter";
     return `${stopped}to repair it by hand: ${path10.basename(trdd.filePath)} is not directly in a proposals/, tasks/ or archived/ folder of a design corpus, so \`${toolCommand("trddgrep")} edit\` cannot reach it; correct ${what} in that file`;
   }
+  const finished = finishedRepairOf(trdd.filePath);
+  if (finished === "by-hand") {
+    return `${stopped}to repair it by hand: the card is finished and its closing --- is missing; correct the frontmatter in ${path10.basename(trdd.filePath)}`;
+  }
   const edit = `${toolCommand("trddgrep")} --design-dir ${shellQuote(root)} edit ${trdd.id}`;
   const placeholders = `${edit} --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'`;
+  if (finished === "maybe") {
+    return `${stopped}it may be repairable with edit, otherwise repair the file by hand; the edit form: ${placeholders}`;
+  }
   return `${stopped}to repair it: ${placeholders}`;
+}
+function finishedRepairOf(filePath) {
+  let text;
+  try {
+    text = fs8.readFileSync(filePath, "utf8");
+  } catch {
+    return null;
+  }
+  const zoneDir = path10.basename(path10.dirname(path10.resolve(filePath)));
+  const zone = TRDD_ZONES.includes(zoneDir) ? zoneDir : null;
+  if (finishedColumnsIn(text, zone).length === 0) return null;
+  return text.split("\n").some((l, i) => i > 0 && l.startsWith("---")) ? "maybe" : "by-hand";
 }
 function findTrddAcrossRoots(designDir2, id) {
   return findTrdd(designDir2, id) ?? findTrddInSibling(designDir2, id);
@@ -9823,14 +9854,8 @@ function headerParses(text, filePath) {
     return false;
   }
 }
-function bareValue(raw) {
-  return raw.replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");
-}
 function isBrokenHeader(text, lines, filePath) {
   return lines[0]?.replace(/^\uFEFF/, "").trimEnd() === "---" && (!lines.some((l, i) => i > 0 && l.startsWith("---")) || !headerParses(text, filePath));
-}
-function finishedColumnsIn(text, zone) {
-  return text.split(/\r\n|\r|\n/).filter((l) => /^column:/.test(l)).map((l) => bareValue(l.slice("column:".length)).replace(/^["']|["']$/g, "").trim()).filter((v) => finishedWriteRefusal(v, zone, "") !== null);
 }
 function perDocumentCheck(kind, opts) {
   if (kind.name !== "trdd") return () => {
