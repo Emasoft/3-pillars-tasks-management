@@ -1,10 +1,10 @@
 ---
 trdd-id: XTWFDBEX
 title: set edits a finished card that the rules freeze
-column: testing
+column: dev
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T20:23:52+0100
+updated: 2026-12-18T20:51:05+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -53,6 +53,7 @@ Tracks GitHub issue 62.
 2026-12-18 correction on the scratch probes: of the first four, the append was refused by the older parse error, not the freeze. Rerun on clean cards: two line updated:, a heading through the Approval log, a quoted column, a missing closer and append --create under a mistyped closer are all refused by the freeze. A finished card with a hash-space header line also needs a hand repair. Cards in testing; an independent review of the source diff was ordered. No worker report exists.
 2026-12-18 the earlier append --create probe lacked the later --- fence; rerun with closer ---- and a later --- in the body: see the next commit message for the result.
 2026-12-18 result of that rerun: with closer ---- and a later --- in the body, append --create on the finished scratch card was refused as finished, exit 2.
+2026-12-18 review (reports_dev/code-reviewer/20261218_204530+0100-issue62-review.md, gitignored): set updated accepts padded or empty values; broken-header judging misses column spellings and reads body lines; a damaged opening fence leaves a finished card writable; one batch edit may rewrite every header line; a CRLF claim correction is refused; an Approval log append may add an open box; four test assertions cannot fail. All accepted and being fixed.
 
 ## Approval log
 
@@ -62,3 +63,4 @@ Tracks GitHub issue 62.
 - 2026-12-18T09:26:36+0100 — column → blocked. blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY).
 - 2026-12-18T15:45:01+0100 — column → dev. the BIARK6KN writer changes it waited for are committed and verified. Cleared blocked-by (--clear-blocker override).
 - 2026-12-18T20:07:46+0100 — column → testing. verified on build, typecheck and 17 test files; closes after the full suite.
+- 2026-12-18T20:51:04+0100 — column → dev. code review found a critical and seven important holes.

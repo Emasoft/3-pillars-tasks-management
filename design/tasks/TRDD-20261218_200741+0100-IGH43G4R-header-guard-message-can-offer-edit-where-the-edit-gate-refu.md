@@ -4,7 +4,7 @@ title: header guard message can offer edit where the edit gate refuses
 column: todo
 status: tasked
 created: 2026-12-18T20:07:41+0100
-updated: 2026-12-18T20:07:41+0100
+updated: 2026-12-18T20:51:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -22,6 +22,10 @@ approval-datetime: 2026-12-18T20:07:41+0100
 # header guard message can offer edit where the edit gate refuses
 
 From review of TRDD-XTWFDBEX, not run: the verb mode refusal in src/lib/pillar/trdd-header-guard.ts picks the edit wording from finished column lines alone. finishedRepairOf also checks the archived zone and the repairable header end. Make both use one test. Wording only, no write is let through.
+
+## Notes
+
+2026-12-18 third case from review: with a closing line of four dashes and a later --- line, set says the header may be repairable with edit, but edit refuses the fence line because the header parses.
 
 ## Approval log
 
