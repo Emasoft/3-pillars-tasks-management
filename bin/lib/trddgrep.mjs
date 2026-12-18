@@ -8871,7 +8871,7 @@ async function derivedFlagGateRefusal(designDir2, trdd, column) {
   return `${trdd.id} cannot move to '${column}' \u2014 TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`;
 }
 function homePathGateRefusal(trdd, logText) {
-  const refuse = (where) => `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path that names an account; use a relative path or a <name> placeholder (reopen a finished card with move first; an archived card can no longer be edited)`;
+  const refuse = (where) => `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or use a <name> placeholder (reopen a finished card with move first; an archived card can no longer be edited)`;
   if (namesAccount(logText ?? ``)) return refuse(`the reason`);
   const at2 = fs8.readFileSync(trdd.filePath, `utf-8`).split(`
 `).findIndex(namesAccount);
@@ -9217,7 +9217,7 @@ var init_trdd_store = __esm({
     };
     LEGACY_TIER_LABEL = { "0": "none", "1": "chief-of-staff", "2": "manager", "3": "user" };
     PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded"]);
-    HOME_PATH = /(?:\/Users\/|(?:(?<![\w.~-])|(?<=-[IL]))\/home\/)([^\\/\s<>"'`$*()[\]{}|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]{}|%]+)/g;
+    HOME_PATH = /\/(?:Users|home)\/([^\\/\s<>"'`$*()[\]{}|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]{}|%]+)/g;
     NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker \u2026 u tester someone default public shared`.split(` `));
     namesAccount = (text) => [...text.matchAll(HOME_PATH)].some((m) => {
       const name = (m[1] ?? m[2]).toLowerCase();
