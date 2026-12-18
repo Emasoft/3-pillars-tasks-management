@@ -51,11 +51,11 @@ function cardNaming(target, column = "dev") {
 }
 
 const TARGETS = {
-  macOS: ["", "Users", "someone", "file.txt"].join("/"),
-  Linux: ["", "home", "someone", "file.txt"].join("/"),
-  Windows: ["C:", "Users", "someone", "file.txt"].join("\\"),
-  "Windows without a trailing separator": ["C:", "Users", "someone"].join("\\"),
-  "lower case Windows": ["c:", "users", "someone", "file.txt"].join("\\"),
+  macOS: ["", "Users", "alice", "file.txt"].join("/"),
+  Linux: ["", "home", "alice", "file.txt"].join("/"),
+  Windows: ["C:", "Users", "alice", "file.txt"].join("\\"),
+  "Windows without a trailing separator": ["C:", "Users", "alice"].join("\\"),
+  "lower case Windows": ["c:", "users", "alice", "file.txt"].join("\\"),
 }
 const ARCHIVE = (id) => ["archive", id, "--approver", "user", "--reason", "probe"]
 
@@ -134,10 +134,21 @@ test("a publish card, finished in place in tasks/, is gated on its body and its 
   }
 })
 
+test("a clean publish card finishes in place and stays in tasks/", () => {
+  const id = cardNaming("docs/file.txt")
+  const { file } = locate(id)
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/^column: .*$/m, (line) => `${line}\nrelease-via: publish`))
+  const r = cli(["move", id, "complete", "--reason", "probe"])
+  assert.equal(r.status, 0, r.out)
+  assert.equal(locate(id).zone, "tasks")
+})
+
 test("a path glued to a compiler flag is caught, made-up and elided accounts pass", () => {
   const glued = cardNaming(`-I${TARGETS.macOS}`)
   assertGated(glued, ["move", glued, "cancelled", "--reason", "probe"])
-  for (const target of [["", "home", "dev", "x"].join("/"), ["", "Users", "u", "x"].join("/"), ["", "Users", "...", "x"].join("/")]) {
+  const dev = cardNaming(["", "home", "dev", "x"].join("/"))
+  assertGated(dev, ["move", dev, "cancelled", "--reason", "probe"])
+  for (const target of [["", "home", "Tester", "x"].join("/"), ["", "Users", "u", "x"].join("/"), ["", "Users", "...", "x"].join("/")]) {
     const id = cardNaming(target)
     const r = cli(["move", id, "cancelled", "--reason", "probe"])
     assert.equal(r.status, 0, `${target}: ${r.out}`)

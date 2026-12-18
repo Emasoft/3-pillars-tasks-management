@@ -8872,9 +8872,9 @@ async function derivedFlagGateRefusal(designDir2, trdd, column) {
 }
 function homePathGateRefusal(trdd, logText) {
   const refuse = (where) => `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path that names an account; use a relative path or a <name> placeholder (reopen a finished card with move first; an archived card can no longer be edited)`;
-  if (HOME_PATH.test(logText ?? ``)) return refuse(`the reason`);
+  if (namesAccount(logText ?? ``)) return refuse(`the reason`);
   const at2 = fs8.readFileSync(trdd.filePath, `utf-8`).split(`
-`).findIndex((line) => HOME_PATH.test(line));
+`).findIndex(namesAccount);
   return at2 < 0 ? null : refuse(`line ${at2 + 1}`);
 }
 async function soleClaimArchiveRefusal(designDir2, trdd) {
@@ -9191,7 +9191,7 @@ function archiveTrdd(designDir2, id, opts) {
     return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath, tracked };
   });
 }
-var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS, HOME_PATH;
+var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS, HOME_PATH, NOT_A_PERSON, namesAccount;
 var init_trdd_store = __esm({
   "src/lib/trdd-store.ts"() {
     init_kinds();
@@ -9217,7 +9217,12 @@ var init_trdd_store = __esm({
     };
     LEGACY_TIER_LABEL = { "0": "none", "1": "chief-of-staff", "2": "manager", "3": "user" };
     PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded"]);
-    HOME_PATH = /(?:(?:\/Users|(?<![\w.~-])\/home)\/(?!(?:name|username|user|you|example|dev|u|Shared|\.+)\/)[^\\/\s<>"'`$*()[\]|]+\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/](?!(?:name|username|user|you|example|dev|u|shared|public|default|all|Shared|Public|Default|All|\.+)(?![\w.-]))[^\\/\s<>"'`$*()[\]|%]+)/;
+    HOME_PATH = /(?:\/Users\/|(?<![\w.~-])\/home\/)([^\\/\s<>"'`$*()[\]|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]|%]+)/g;
+    NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker \u2026 u tester someone default public shared all`.split(` `));
+    namesAccount = (text) => [...text.matchAll(HOME_PATH)].some((m) => {
+      const name = (m[1] ?? m[2]).toLowerCase();
+      return !/^\.+$/.test(name) && !NOT_A_PERSON.has(name.replace(/[.,;:]+$/, ``));
+    });
   }
 });
 

@@ -1798,8 +1798,15 @@ async function derivedFlagGateRefusal(designDir: string, trdd: ParsedTrdd, colum
   return `${trdd.id} cannot move to '${column}' — TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`
 }
 
-/** A home folder path that names an account. A placeholder in angle brackets or an env variable does not match. */
-const HOME_PATH = /(?:(?:\/Users|(?<![\w.~-])\/home)\/(?!(?:name|username|user|you|example|dev|u|Shared|\.+)\/)[^\\/\s<>"'`$*()[\]|]+\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/](?!(?:name|username|user|you|example|dev|u|shared|public|default|all|Shared|Public|Default|All|\.+)(?![\w.-]))[^\\/\s<>"'`$*()[\]|%]+)/
+/** A home folder path; group 1 or 2 is the account. A placeholder in angle brackets or an env variable does not match. */
+const HOME_PATH = /(?:\/Users\/|(?<![\w.~-])\/home\/)([^\\/\s<>"'`$*()[\]|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]|%]+)/g
+/** Names that are no person, as the release check reads them in Markdown: its examples, placeholders and system profiles. */
+const NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker … u tester someone default public shared all`.split(` `))
+const namesAccount = (text: string): boolean =>
+  [...text.matchAll(HOME_PATH)].some((m) => {
+    const name = (m[1] ?? m[2]).toLowerCase()
+    return !/^\.+$/.test(name) && !NOT_A_PERSON.has(name.replace(/[.,;:]+$/, ``))
+  })
 
 /**
  * Refuses to finish or archive a card that holds a machine-bound home path (issue 63, TRDD-QY0E2KQ8), while the body can
@@ -1810,8 +1817,8 @@ function homePathGateRefusal(trdd: ParsedTrdd, logText: string | undefined): str
   const refuse = (where: string) =>
     `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path that names an account; use a relative path or a <name> placeholder (reopen a finished card with move first; an archived card can no longer be edited)`
   // The reason lands in the Approval log, so it is judged too.
-  if (HOME_PATH.test(logText ?? ``)) return refuse(`the reason`)
-  const at = fs.readFileSync(trdd.filePath, `utf-8`).split(`\n`).findIndex((line) => HOME_PATH.test(line))
+  if (namesAccount(logText ?? ``)) return refuse(`the reason`)
+  const at = fs.readFileSync(trdd.filePath, `utf-8`).split(`\n`).findIndex(namesAccount)
   return at < 0 ? null : refuse(`line ${at + 1}`)
 }
 
