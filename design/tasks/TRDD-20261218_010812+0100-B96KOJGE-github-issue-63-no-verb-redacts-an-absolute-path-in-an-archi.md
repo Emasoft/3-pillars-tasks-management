@@ -4,7 +4,7 @@ title: GitHub issue 63 no verb redacts an absolute path in an archived card
 column: blocked
 status: tasked
 created: 2026-12-18T01:08:12+0100
-updated: 2026-12-18T20:41:39+0100
+updated: 2026-12-18T20:45:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -29,11 +29,12 @@ Issue 63, opened 2026-12-16 from the llm-externalizer project. A release gate (C
 
 ## Design
 
-2026-12-18 main agent: a redact verb must write to design/archived/, which the USER ruling of 2026-09-24 forbids (archivedWriteRefusal, TRDD-MQE5D28T D8). Same ruling question as TRDD-3ADY4QB5 and TRDD-S9CRV1XS. No code until the USER rules. Options: (a) a redact verb as a narrow exception: archived or finished card, body only, one absolute path to a relative or placeholder form, no updated bump, dated Approval log line without the old path; (b) keep the ruling: issue 63 is refused and the reporting project excludes design/archived/ from its release gate, or edits by hand.
+2026-12-18 main agent: a redact verb must write to design/archived/, which the USER ruling of 2026-09-24 forbids (archivedWriteRefusal, TRDD-MQE5D28T D8). This question is about archived cards only; finished cards not yet archived are frozen by a separate rule. TRDD-3ADY4QB5 puts a different question to the USER and this answer does not settle it. No code until the USER rules. Options: (a) a redact verb that changes only the username segment of a path, with a dated Approval log line (the proposal recorded on TRDD-S9CRV1XS); (b) a redact verb that replaces a whole absolute path with a relative or placeholder form, body only, no updated bump, log line without the old path; (c) keep the ruling: issue 63 is refused, the four reported cards stay as they are and that project stays blocked unless it loosens its release gate or the USER edits by hand. Record the answer as one line starting exactly "- USER ruling:".
 
 ## Notes
 
 2026-12-18 research report: reports_dev/cheap-worker/20261218_203439+0100-issue63-research.md (gitignored). Its test list misses two verb lists found by review: tests/positional-args.test.mjs:447-471 and tests/no-aimaestro-writes.test.mjs:146-175.
+2026-12-18 the research report's test list is incomplete beyond those two: the worker's search output was cut by the tool wrapper and the lost hits were never recovered, so search the tests again before building. Its sentence that no path scanner exists in src means only that no home-path-specific scanner was found by that keyword search.
 
 ## Approval log
 
