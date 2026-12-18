@@ -111,9 +111,35 @@ test("a home path in the reason is refused, because the reason is written into t
   }
 })
 
-test("an already finished card is frozen, so the gate does not stop its archival", () => {
+test("a finished card with a home path is refused, and can be reopened, fixed and archived", () => {
   const id = cardNaming(TARGETS.macOS, "complete")
-  const r = cli(ARCHIVE(id))
+  assertGated(id, ARCHIVE(id))
+  assert.equal(cli(["move", id, "dev", "--reason", "fix the path"]).status, 0)
+  const { file } = locate(id)
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(TARGETS.macOS, "docs/file.txt"))
+  const r = cli(["move", id, "complete", "--reason", "probe"])
   assert.equal(r.status, 0, r.out)
-  assert.equal(locate(id).zone, "archived")
+})
+
+test("a publish card, finished in place in tasks/, is gated on its body and its reason", () => {
+  for (const [target, reason] of [[TARGETS.macOS, "probe"], ["docs/file.txt", TARGETS.Linux]]) {
+    const id = cardNaming(target)
+    const { file } = locate(id)
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/^column: .*$/m, (line) => `${line}\nrelease-via: publish`))
+    const before = fs.readFileSync(file)
+    const r = cli(["move", id, "complete", "--reason", reason])
+    assert.notEqual(r.status, 0, r.out)
+    assert.match(r.out, /holds a home folder path/)
+    assert.deepEqual(fs.readFileSync(file), before)
+  }
+})
+
+test("a path glued to a compiler flag is caught, made-up and elided accounts pass", () => {
+  const glued = cardNaming(`-I${TARGETS.macOS}`)
+  assertGated(glued, ["move", glued, "cancelled", "--reason", "probe"])
+  for (const target of [["", "home", "dev", "x"].join("/"), ["", "Users", "u", "x"].join("/"), ["", "Users", "...", "x"].join("/")]) {
+    const id = cardNaming(target)
+    const r = cli(["move", id, "cancelled", "--reason", "probe"])
+    assert.equal(r.status, 0, `${target}: ${r.out}`)
+  }
 })

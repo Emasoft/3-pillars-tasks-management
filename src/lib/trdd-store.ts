@@ -1799,19 +1799,18 @@ async function derivedFlagGateRefusal(designDir: string, trdd: ParsedTrdd, colum
 }
 
 /** A home folder path that names an account. A placeholder in angle brackets or an env variable does not match. */
-const HOME_PATH = /(?:(?<![\w.~-])\/(?:Users|home)\/(?!(?:name|username|user|you|example|Shared)\/)[^\\/\s<>"'`$*()[\]|]+\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/](?!(?:name|username|user|you|example|shared|public|default|all|Shared|Public|Default|All)(?![\w.-]))[^\\/\s<>"'`$*()[\]|%]+)/
+const HOME_PATH = /(?:(?:\/Users|(?<![\w.~-])\/home)\/(?!(?:name|username|user|you|example|dev|u|Shared|\.+)\/)[^\\/\s<>"'`$*()[\]|]+\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/](?!(?:name|username|user|you|example|dev|u|shared|public|default|all|Shared|Public|Default|All|\.+)(?![\w.-]))[^\\/\s<>"'`$*()[\]|%]+)/
 
 /**
  * Refuses to finish or archive a card that holds a machine-bound home path (issue 63, TRDD-QY0E2KQ8), while the body can
  * still be edited: an archived card takes no write, so a release gate that reports the path could never be satisfied.
- * A card already finished is frozen and passes, or it could be neither archived nor fixed.
+ * A finished card still in tasks/ is judged too: move reopens it, so it can be fixed first.
  */
 function homePathGateRefusal(trdd: ParsedTrdd, logText: string | undefined): string | null {
   const refuse = (where: string) =>
-    `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path that names an account; use a relative path or a <name> placeholder (an archived card can no longer be edited)`
-  // The reason lands in the Approval log, so it is judged too, on a finished card as well: refusing it costs nothing.
+    `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path that names an account; use a relative path or a <name> placeholder (reopen a finished card with move first; an archived card can no longer be edited)`
+  // The reason lands in the Approval log, so it is judged too.
   if (HOME_PATH.test(logText ?? ``)) return refuse(`the reason`)
-  if (finishedWriteRefusal(trdd.column, trdd.zone, ``)) return null
   const at = fs.readFileSync(trdd.filePath, `utf-8`).split(`\n`).findIndex((line) => HOME_PATH.test(line))
   return at < 0 ? null : refuse(`line ${at + 1}`)
 }
