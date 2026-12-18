@@ -3858,7 +3858,7 @@ function findTrddInSibling(designDir, id) {
   const sibling = projectDesignDirForLocal(designDir);
   return sibling ? findTrdd(sibling, id) : null;
 }
-var idFromFilename, STATE_HEADING_SOURCE;
+var idFromFilename, STATE_HEADING_SOURCE, NOT_A_PERSON;
 var init_trdd_store = __esm({
   "src/lib/trdd-store.ts"() {
     init_kinds();
@@ -3876,6 +3876,7 @@ var init_trdd_store = __esm({
     init_trdd_vocabulary();
     idFromFilename = trddIdFromFilename;
     STATE_HEADING_SOURCE = String.raw`^##[ \t]*⏵?[ \t]*STATE(?![\w-])(?![ \t]+\w)`;
+    NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker \u2026 u tester someone default public shared all`.split(` `));
   }
 });
 
