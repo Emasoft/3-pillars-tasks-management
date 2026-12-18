@@ -125,15 +125,15 @@ test("finding 1 (review 2): the damaged-mode baseline is the whole top-level ent
   // A quoted key.
   const quoted = broken("\"approval-judge\": user")
   ok(quoted, fix(quoted))
-  // The broken row belongs to the guarded entry itself (a column-0 line with no key is cut into the entry above it), so the whole entry
-  // does not parse: its longest parsable prefix is the baseline then, in both directions, for an inline and for a block value.
+  // The broken row is a column-0 line with no key, so entries() cuts it into the guarded entry above it; it cannot hold that value, so the
+  // freeze leaves it out and the honest repair (deleting it) passes, while a change to a row that can hold the value is refused.
   const inside = sub("x-probe: a", "approval-judge: user\n\"broken\nx-probe: a")
   ok(inside, sub("\n\"broken", "", inside))
   no(inside, sub("created-by: main", "created-by: main\nn: \"", sub("\"broken", "\"", inside)), /approval-judge/)
   const blockInside = sub("x-probe: a", "approval-judge:\n  user\n\"broken\nx-probe: a")
   ok(blockInside, sub("\n\"broken", "", blockInside))
   no(blockInside, sub("  user\n\"broken", "  # user", blockInside), /approval-judge/)
-  // An entry whose value no prefix can read is frozen: neither emptied nor given a value (a hand repair, like design L3).
+  // An entry whose value rows do not parse alone is frozen: neither emptied nor given a value (a hand repair).
   const unreadable = sub("x-probe: a", "approval-judge:\n  \"x\nx-probe: a")
   no(unreadable, sub("  \"x", "  # x", unreadable), /approval-judge/)
   no(unreadable, sub("  \"x", "  other", unreadable), /approval-judge/)
@@ -152,6 +152,34 @@ test("damaged edit mode: an unreadable guarded entry keeps its rows in every ste
   no(locked, sub("  \"x", "  other", locked), /approval-judge/)
   no(locked, sub("  \"x", "  # x", locked), /approval-judge/)
   ok(locked, sub("zz: \"broken", "zz: \"broken\"", locked))
+})
+
+test("damaged edit mode: the freeze holds the rows that can hold a guarded value, a stray column-0 line among them may go", () => {
+  // A row after a broken line inside a guarded entry is frozen too (the longest-prefix rule let it go: review 2026-12-18).
+  const card = sub("x-probe: a", "approval-judge:\n  - A\n\"broken\n  - B\nx-probe: a\nzz: \"broken")
+  no(card, sub("\n  - B", "", card), /approval-judge/)
+  // (a) a list value split by a stray line: its items are frozen, the stray line may go.
+  const list = sub("x-probe: a", "approval-judge:\n  - A\n\"broken\n  - B\nx-probe: a")
+  no(list, sub("\n  - B", "", list), /approval-judge/)
+  ok(list, sub("\n\"broken", "", list))
+  // (b) an inline value with a stray line after it.
+  const inline = sub("created-by: main", "created-by: main\n\"broken")
+  ok(inline, sub("\n\"broken", "", inline))
+  // (c) a block value with a stray line after it: the stray line may go, the value row may not be commented out.
+  const block = sub("x-probe: a", "approval-judge:\n  user\n\"broken\nx-probe: a")
+  ok(block, sub("\n\"broken", "", block))
+  no(block, sub("  user", "  # user", block), /approval-judge/)
+  // (d) an early `--- x` fence right after a guarded key is no list item, so it is not frozen and its repair passes.
+  const afterColumn = sub("column: todo", "column: todo\n--- x")
+  ok(afterColumn, sub("\n--- x", "", afterColumn))
+  ok(afterColumn, sub("--- x", "# x", afterColumn))
+  const afterCreated = sub(`created: ${OLD}`, `created: ${OLD}\n--- x`)
+  ok(afterCreated, sub("\n--- x", "", afterCreated))
+  // (e) a block scalar keeps its interior blank row: an unrelated repair passes, deleting a row of the block is refused.
+  const text = sub("x-probe: a", "approval-judge: |\n  one\n\n  two\nx-probe: a\nzz: \"broken")
+  ok(text, sub("zz: \"broken", "zz: \"broken\"", text))
+  no(text, sub("\n  two", "", text), /approval-judge/)
+  no(text, sub("  one\n\n", "  one\n", text), /approval-judge/)
 })
 
 test("damaged edit mode: the fence rule alone refuses a result that is still unreadable but now diverges", () => {

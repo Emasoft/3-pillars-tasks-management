@@ -131,6 +131,41 @@ test('ATTACK finding 1 entry baseline: a block value commented out, a spaced rec
   const spaced = card({ extra: ['approved : true', 'zz: "broken'] })
   refused(() => edit(spaced, [['created-by: main', 'created-by: main\nn: "'], [ZZ[0], '"\n' + ZZ[1]]]))
 })
+/** `edit` deleting one whole line, as a user does it: an empty --replace with --allow-empty-replace. */
+function del(file, line, id = ID) {
+  const at = text(file).split('\n').indexOf(line)
+  assert.ok(at >= 0, 'setup: no line ' + line)
+  return cli(['edit', id, '--no-bump', '--at-line', String(at + 1), '--expect', line, '--replace', '', '--allow-empty-replace'])
+}
+// The byte freeze (review 2026-12-18): the rows that can hold a guarded value are frozen; a stray column-0 line cut into the entry may go.
+test('ATTACK freeze: a list item after a stray line inside a guarded entry may not be deleted', () => {
+  const list = card({ extra: ['approval-judge:', '  - A', '"broken', '  - B'] })
+  refused(() => del(list, '  - B'))
+  const block = card({ extra: ['approval-judge:', '  user', '"broken'] })
+  refused(() => edit(block, [['  user', '  # user']]))
+})
+test('CONTROL freeze: deleting a stray column-0 line after a list, an inline or a block value repairs the card', () => {
+  const list = card({ extra: ['approval-judge:', '  - A', '"broken', '  - B'] })
+  accepted(del(list, '"broken'))
+  assert.deepEqual(typed(text(list))['approval-judge'], ['A', 'B'])
+  const inline = card({ extra: ['"broken'] })
+  accepted(del(inline, '"broken'))
+  assert.equal(typed(text(inline))['created-by'], 'main')
+  const block = card({ extra: ['approval-judge:', '  user', '"broken'] })
+  accepted(del(block, '"broken'))
+  assert.equal(typed(text(block))['approval-judge'], 'user')
+  // An early `--- x` fence right after a guarded key is no list item: deleting it repairs the card.
+  const fence = card({ over: { column: 'column: todo\n--- x' } })
+  accepted(del(fence, '--- x'))
+  assert.equal(typed(text(fence)).column, 'todo')
+})
+test('freeze: a block scalar keeps its interior blank row; an unrelated repair passes, deleting a row of the block does not', () => {
+  const extra = ['approval-judge: |', '  one', '', '  two', 'zz: "broken']
+  refused(() => del(card({ extra }), '  two'))
+  const file = card({ extra })
+  accepted(edit(file, [ZZ]))
+  assert.equal(typed(text(file))['approval-judge'], 'one\n\ntwo\n')
+})
 test('CONTROL finding 5: a repair may drop a duplicate identical record line', () => {
   const file = card({ extra: ['approved: true', 'approved: true'] })
   const lines = text(file).split('\n')

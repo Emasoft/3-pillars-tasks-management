@@ -5606,20 +5606,26 @@ function lineShapeRefusal(prev, next) {
   const at2 = (bad.first ?? bad.rest[0]).line;
   return `the value at header line ${at2} would be spread over several lines; only a block scalar (| or >) or a list may span lines`;
 }
-function entryBaseline(rows, key, filePath) {
-  const entry2 = entries(rows).find((e) => e.key === key && e.first !== null);
-  if (entry2?.first == null) return void 0;
-  const all = [entry2.first, ...entry2.rest];
-  const content = (r) => r.text.trim() !== "" && !r.text.trim().startsWith("#");
-  for (let n = all.length; n >= 1; n--) {
-    const data = typed(`---
-${all.slice(0, n).map((r) => r.text).join("\n")}
+function valueRows(rows, key) {
+  const e = entries(rows).find((x) => x.key === key && x.first !== null);
+  if (e?.first == null) return void 0;
+  let rest2 = e.rest;
+  if (yamlFragmentParses(e.first.text)) {
+    const valueRow = (t) => /^[ \t]/.test(t) || /^-(?:[ \t]|$)/.test(t);
+    const blankOrComment = (t) => t.trim() === "" || t.trim().startsWith("#");
+    rest2 = e.block ? e.rest.filter((r) => valueRow(r.text) || blankOrComment(r.text)) : e.rest.filter((r) => valueRow(r.text) && !blankOrComment(r.text));
+    while (e.block && rest2.length > 0 && rest2[rest2.length - 1].text.trim() === "") rest2 = rest2.slice(0, -1);
+  }
+  return [e.first, ...rest2].map((r) => r.text).join("\n");
+}
+function entryValue(rows, key, filePath) {
+  const text = valueRows(rows, key);
+  if (text === void 0) return void 0;
+  const data = typed(`---
+${text}
 ---
 `, filePath);
-    if (data === null || !Object.hasOwn(data, key)) continue;
-    return empty(data[key]) && all.slice(n).some(content) ? UNREADABLE : data[key];
-  }
-  return UNREADABLE;
+  return data === null || !Object.hasOwn(data, key) ? UNREADABLE : data[key];
 }
 function damagedRefusal(prevData, nextData, prev, next, filePath) {
   const lines = [];
@@ -5632,23 +5638,17 @@ function damagedRefusal(prevData, nextData, prev, next, filePath) {
   }
   if (lines.length) return `guarded line(s) ${lines.join(", ")} would change on a header that needs repair`;
   if (!prev.diverged && next.diverged) return "the write would leave a header whose closing line the writers and the reader disagree on";
-  const entryText = (rows, key) => {
-    const e = entries(rows).find((x) => x.key === key && x.first !== null);
-    return e?.first == null ? void 0 : [e.first, ...e.rest].map((r) => r.text).join("\n");
-  };
-  const moved = GUARDED_KEYS.filter((key) => {
-    const was = entryBaseline(prev.rows, key, filePath);
-    if (was === void 0) return false;
-    if (was === UNREADABLE) return entryText(next.rows, key) !== entryText(prev.rows, key);
-    return !same(entryBaseline(next.rows, key, filePath), was);
+  const changed = GUARDED_KEYS.filter((key) => {
+    const was = valueRows(prev.rows, key);
+    return was !== void 0 && valueRows(next.rows, key) !== was;
   });
-  if (moved.length) return named(moved);
+  if (changed.length) return named(changed);
   if (nextData === null) return null;
   const values = [];
   for (const key of GUARDED_KEYS) {
     const now = nextData[key];
     const before = prevData?.[key];
-    const fromLine = entryBaseline(prev.rows, key, filePath);
+    const fromLine = entryValue(prev.rows, key, filePath);
     const found2 = fromLine !== void 0;
     const matches = !empty(before) && same(now, before) || found2 && same(now, fromLine);
     const want = empty(before) ? found2 ? fromLine : UNREADABLE : before;
