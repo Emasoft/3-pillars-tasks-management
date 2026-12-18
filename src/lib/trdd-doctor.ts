@@ -219,6 +219,7 @@ import { SHIPPED } from './trdd-vocabulary'
 import { LOCAL_SCOPE_SUFFIX, isLocalScopeName, scopeOfDesignDir, type CorpusScope } from './pillar/kinds'
 import { IgnoreNotAchievedError, ensureLocalCardIgnored } from './pillar/prrd-init'
 import { atomicWriteSync } from './pillar/edit'
+import { headerWriteRefusal } from './pillar/trdd-header-guard'
 import { corpusIdentity } from './corpus-identity'
 
 /** A grep-first bool field is written `true`/`false` (bare or quoted). Anything else is undefined. */
@@ -2235,7 +2236,14 @@ export function referenceNeighbourhood(cards: readonly Card[], targetId: string)
  */
 export function fixCorpus(
   designDir: string,
-  opts: { dryRun?: boolean; now?: string; selector?: (c: Card) => boolean; neighbourhoodOf?: string } = {},
+  opts: {
+    dryRun?: boolean
+    now?: string
+    selector?: (c: Card) => boolean
+    neighbourhoodOf?: string
+    /** Told of each card the header guard would not let fix write; without it the reason goes to stderr. */
+    onRefused?: (id: string, why: string) => void
+  } = {},
 ): FixResult[] {
   const { cards } = loadCorpus(designDir)
   // `isoLocal()` replaces an inline `toISOString().replace(/\.\d+Z$/, '+0000')`. That
@@ -2336,7 +2344,8 @@ export function fixCorpus(
       // it would RE-CREATE the file at its old path, so skipping is the only correct
       // action. Any other errno is a real fault on a file we just parsed successfully,
       // and swallowing it would drop a repair without a word.
-      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') continue
+    const original = text
+    const hasFm = /^---\r?\n/.test(text)
       throw err
     }
     const hasFm = /^---\r?\n/.test(text)
@@ -2727,6 +2736,15 @@ export function fixCorpus(
       // TRDD-HTWXJ3HD: the content is written at the card's CURRENT path first, then the file is renamed (atomicWriteSync
       // swaps a temp file over the card, so a crash between the two steps leaves a whole card under its old name, never a
       // half-written or doubled one). The destination check is before ANY write, at the `renameTo` assignment above.
+      // THE HEADER GUARD (TRDD-BIARK6KN), card by card: a refused card is skipped with its reason (no write, no rename) and the run goes on.
+      // Judged on a dry run too, so it never promises a repair the real run refuses. fix fills a missing column or created, and re-spells
+      // the two dated record fields to the same second; no other guarded field may differ.
+      const refused = headerWriteRefusal(original, text, c.filePath, { fill: ['column', 'created'], sameInstant: ['created', 'approval-datetime'] }, 'verb')
+      if (refused) {
+        if (opts.onRefused) opts.onRefused(c.id, refused)
+        else console.error(`fix: ${c.id} not repaired, ${refused}`)
+        continue
+      }
       if (!opts.dryRun) {
         atomicWriteSync(fs.realpathSync(c.filePath), text)
         if (renameTo) fs.renameSync(c.filePath, renameTo)
