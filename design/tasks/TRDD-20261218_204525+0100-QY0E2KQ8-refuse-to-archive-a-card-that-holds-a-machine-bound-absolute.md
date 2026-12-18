@@ -4,7 +4,7 @@ title: refuse to archive a card that holds a machine-bound absolute path
 column: dev
 status: tasked
 created: 2026-12-18T20:45:25+0100
-updated: 2026-12-18T22:31:38+0100
+updated: 2026-12-18T22:44:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -26,11 +26,13 @@ Part of GitHub issue 63 that needs no USER ruling, because it only tightens a ga
 ## Design
 
 2026-12-18 main agent: the gate must run while the card body can still be edited, that is when a card first enters a finished column and when the archive verb takes an unfinished card. A finished card not yet archived is frozen, so the gate must not refuse it or it could never be archived nor fixed. Placeholder account names such as a name in angle brackets must pass. Build after the issue 62 code review returns, so the files under review do not move.
+2026-12-18 supersedes the sentence above about frozen cards: a finished card in tasks/ is judged too, because move reopens it (built in 59b5633).
 
 ## Notes
 
 2026-12-18 built in 05cba73 (automatic commit) and 4dec158. archive-path-gate 10 of 10. Left before testing: add the new refusal to design/specs/kanbangrep/trddgrep-refusal-formats.md.
 2026-12-18 review, to do after the running tests report: judge finished cards in tasks too and name the reopen route; test the in-place move of a release-via publish card; drop the boundary for Users paths; pass an all-dots segment and made-up accounts such as dev and u; search tests for move and archive calls and run the missing ones.
+2026-12-18 open: the account list was not matched to the release check lists; a home path glued to a flag still passes; a route or folder named Users inside a longer path is refused though it names no account; the publish-card test has no positive control; run biark-header-guard, cross-scope-refs, no-aimaestro-writes and positional-args on 59b5633.
 
 ## Approval log
 
