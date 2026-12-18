@@ -5779,7 +5779,7 @@ function perDocumentCheck(kind, opts) {
     const nextColumn = candidateFrontmatter(nextLines)?.["column"];
     const broken = isBrokenHeader(prevText, prevLines, opts.filePath);
     const finishedValues = broken ? finishedColumnsIn(prevText, zone) : [];
-    const judgedColumn = broken ? finishedValues[0] ?? "" : judgedColumnOf(prevText, prevLines, opts.filePath);
+    const judgedColumn = broken ? finishedValues[0] ?? "" : judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? "");
     const finished = finishedWriteRefusal(judgedColumn, zone, "the edit");
     if (!(finished && broken) && columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
     if (finished) {
