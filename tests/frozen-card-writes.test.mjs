@@ -596,7 +596,7 @@ test("message: an ambiguous closing line keeps the earlier text on an open card 
   assert.match(`${a.stdout}${a.stderr}`, /closing line is ambiguous: repair it with `edit` first/)
   const done = finishedCard("ambiguous finished card")
   ambiguate(done)
-  const b = assertRefused(done, () => cli(["append", done, "Approval log", "x"]))
+  const b = assertRefused(done, () => cli(["set", done, "updated", "2021-02-03T04:05:06+0100"]))
   assert.match(`${b.stdout}${b.stderr}`, /closing line is ambiguous: it may be repairable with `edit`, otherwise repair the file by hand/)
 })
 
