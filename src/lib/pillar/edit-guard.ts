@@ -472,24 +472,20 @@ function bareValue(raw: string): string {
 
 /** A header that opens but is not closed, or does not parse. */
 function isBrokenHeader(text: string, lines: readonly string[], filePath: string): boolean {
-  return lines[0]?.trimEnd() === '---' && (!lines.some((l, i) => i > 0 && l.startsWith('---')) || !headerParses(text, filePath))
-}
-
-/** The card's title heading, before which a broken header must have ended: the first `# ` line after a blank or --- line, or -1. */
-function titleHeadingAt(lines: readonly string[]): number {
-  return lines.findIndex((l, i) => i > 0 && l.startsWith('# ') && (lines[i - 1].trim() === '' || lines[i - 1].startsWith('---')))
+  // The reader strips a byte order mark, so the opening fence is found the same way here.
+  return lines[0]?.replace(/^\uFEFF/, '').trimEnd() === '---' && (!lines.some((l, i) => i > 0 && l.startsWith('---')) || !headerParses(text, filePath))
 }
 
 /**
- * The column `edit` judges. Of a broken header: any column: line before the title heading (the whole file without one) that names a
- * finished column, else the first. Otherwise judgedColumnOf.
+ * The finished values among all column: lines of the text, trailing # comment removed and a quote stripped from either end on its own
+ * (an unterminated quote must not hide a finished column).
  */
-function editColumnOf(text: string, lines: readonly string[], zone: TrddZone | null, filePath: string): string {
-  if (!isBrokenHeader(text, lines, filePath)) return judgedColumnOf(text, lines, filePath)
-  const heading = titleHeadingAt(lines)
-  const scanned = heading < 0 ? lines : lines.slice(0, heading)
-  const values = scanned.filter((l) => /^column:/.test(l)).map((l) => bareValue(l.slice('column:'.length)))
-  return values.find((v) => finishedWriteRefusal(v, zone, '') !== null) ?? values[0] ?? ''
+function finishedColumnsIn(text: string, zone: TrddZone | null): string[] {
+  return text
+    .split(/\r\n|\r|\n/)
+    .filter((l) => /^column:/.test(l))
+    .map((l) => bareValue(l.slice('column:'.length)).replace(/^["']|["']$/g, '').trim())
+    .filter((v) => finishedWriteRefusal(v, zone, '') !== null)
 }
 
 /**
@@ -555,16 +551,14 @@ function perDocumentCheck(
     }
     const prevColumn = candidateFrontmatter(prevLines)?.['column']
     const nextColumn = candidateFrontmatter(nextLines)?.['column']
-    // A broken header is judged by its own rules: closing it makes the per-line reader see a column for the first time.
+    // A broken header (does not parse, or is not closed) cannot be delimited, so a finished column: line anywhere freezes the card.
     const broken = isBrokenHeader(prevText, prevLines, opts.filePath)
-    const judgedColumn = editColumnOf(prevText, prevLines, zone, opts.filePath)
+    const finishedValues = broken ? finishedColumnsIn(prevText, zone) : []
+    const judgedColumn = broken ? (finishedValues[0] ?? '') : judgedColumnOf(prevText, prevLines, opts.filePath)
     const finished = finishedWriteRefusal(judgedColumn, zone, 'the edit')
     if (!(finished && broken) && columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal())
     // A FINISHED card not yet archived (issue 62): the same verdict as the archived closure above, so edit has one exception, not two.
     if (finished) {
-      const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.'
-      // An entry of nextLines is the whole replacement text of one line, so a newline in it adds lines: judged on the joined text.
-      if (nextLines.join('\n').split('\n').length !== prevLines.length) throw new GuardedEditError(`${finished}. edit on a finished card may not add lines. ${routes}`)
       // The header's updated: stamp is left out of the verdict: edit writes it itself (updatedBumpEdits) and it may move on a finished
       // card that is not archived. Only a one-line stamp before and after, the new one a local-offset time that is not in the future.
       // The header ends at the first later line that starts with ---, as the parser ends it.
@@ -575,22 +569,31 @@ function perDocumentCheck(
       const isStamp = (value: string | undefined) => value !== undefined && ISO_OFFSET_RE.test(value) && updatedValueRefusal(value) === null
       const isStampMove = (n: number) => inHeader(n) && stampOf(prevLines[n - 1]) !== undefined && isStamp(stampOf(nextLines[n - 1]))
       if (broken) {
-        // THE REPAIR of a header that does not parse or is not closed (a hand edit or a merge conflict): no other verb can, set, fix
-        // and move refuse the card. Only lines before the title heading may change (without a heading: before the closing ---, none
-        // if unclosed), keeping the line count, a real closing --- and the column.
-        const heading = titleHeadingAt(prevLines)
-        const limit = heading < 0 ? headerEnd : heading
+        // THE REPAIR of a header that does not parse or is not closed (a hand edit or a merge conflict), fail-closed: one edit above an
+        // intact closing --- that makes the header parse, keeping the line count, that closing line and a finished column. A # line in
+        // the header refuses it: with the real closing --- lost, a later --- in the body would make body text count as header.
         // updated: stays a real stamp: a line written as updated: takes a valid one, and one may go only while another stays.
         const isUpdated = (l: string | undefined) => /^updated:/.test(l ?? '')
         const stampHolds = (n: number) =>
-          isUpdated(nextLines[n - 1]) ? isStamp(stampOf(nextLines[n - 1])) : !isUpdated(prevLines[n - 1]) || nextLines.slice(1, limit).some(isUpdated)
-        const realCloser = headerEnd > 0 && (heading < 0 || headerEnd < heading)
-        const sameShape = nextText.split('\n').length === prevText.split('\n').length && (!realCloser || nextLines.findIndex(isClosing) === headerEnd)
-        const allowed = changedLines.every((n) => n > 1 && n - 1 < limit && stampHolds(n))
-        if (!sameShape || !allowed || editColumnOf(nextText, nextLines, zone, opts.filePath) !== judgedColumn) {
-          throw new GuardedEditError(`${finished}. Its header does not parse or is not closed: edit may change only the lines before the title heading (without one, before the closing ---), keeping the line count, the closing --- and the column, with a real updated: stamp. ${routes}`)
+          isUpdated(nextLines[n - 1]) ? isStamp(stampOf(nextLines[n - 1])) : !isUpdated(prevLines[n - 1]) || nextLines.slice(1, headerEnd).some(isUpdated)
+        const lineCount = (text: string) => text.split(/\r\n|\r|\n/).length
+        const repaired =
+          headerEnd > 0 &&
+          !prevLines.slice(1, headerEnd).some((l) => l.startsWith('# ')) &&
+          lineCount(nextText) === lineCount(prevText) &&
+          nextText.split('\n').findIndex(isClosing) === headerEnd &&
+          changedLines.every((n) => inHeader(n) && stampHolds(n)) &&
+          headerParses(nextText, opts.filePath) &&
+          finishedValues.includes(judgedColumnOf(nextText, nextLines, opts.filePath))
+        if (!repaired) {
+          throw new GuardedEditError(
+            `refusing the edit: the card is finished (column: ${judgedColumn}) and its header does not parse or is not closed. A single broken header line above an intact closing --- may be repairable with edit (same line count, same closing line, a finished column, a real updated: stamp, no "# " line in the header); otherwise repair the file by hand.`,
+          )
         }
       } else {
+        const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.'
+        // An entry of nextLines is the whole replacement text of one line, so a newline in it adds lines: judged on the joined text.
+        if (nextLines.join('\n').split('\n').length !== prevLines.length) throw new GuardedEditError(`${finished}. edit on a finished card may not add lines. ${routes}`)
         const assertions = changedLines.filter((n) => !isStampMove(n))
         if (assertions.length > 0) {
           const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, judgedColumn)
@@ -598,13 +601,9 @@ function perDocumentCheck(
         }
       }
     }
-    // A broken FINISHED header is judged by the two checks below as closed before its title heading. Unclosed, or closed by a later
-    // --- in the body, they read it as absent or as holding body lines, and refused the very edit that repairs it.
-    const heading = titleHeadingAt(prevLines)
-    const asMeant = finished && broken && heading > 0 ? [...prevLines.slice(0, heading), '---'] : null
     const violations = zone
       ? introducedViolations(
-          candidateFrontmatter(asMeant ?? prevLines),
+          candidateFrontmatter(prevLines),
           candidateFrontmatter(nextLines),
           zone,
         )
@@ -617,7 +616,7 @@ function perDocumentCheck(
           violations.map((v) => `  • ${v}`).join('\n'),
       )
     }
-    guardHeader(asMeant ? asMeant.join('\n') + '\n' : prevText, nextText)
+    guardHeader(prevText, nextText)
   }
 }
 

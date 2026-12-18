@@ -315,7 +315,7 @@ export function headerWriteRefusal(prevText: string, nextText: string, filePath:
   const prev = headerOf(prevText)
   const next = headerOf(nextText)
   if (prevData === null || prev.diverged) {
-    if (mode === 'verb') return refuse('the header does not parse, or its closing line is ambiguous: repair it with `edit` first')
+    if (mode === 'verb') return refuse('the header does not parse, or its closing line is ambiguous: it may be repairable with `edit`, otherwise repair the file by hand')
     const why = damagedRefusal(prevData, nextData, prev, next, filePath)
     return refuse(why ?? (prevData !== null && nextData !== null ? lineShapeRefusal(prev, next) : null))
   }

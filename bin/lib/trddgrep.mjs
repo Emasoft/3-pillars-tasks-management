@@ -5706,7 +5706,7 @@ function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
   const prev = headerOf(prevText);
   const next = headerOf(nextText);
   if (prevData === null || prev.diverged) {
-    if (mode === "verb") return refuse("the header does not parse, or its closing line is ambiguous: repair it with `edit` first");
+    if (mode === "verb") return refuse("the header does not parse, or its closing line is ambiguous: it may be repairable with `edit`, otherwise repair the file by hand");
     const why = damagedRefusal(prevData, nextData, prev, next, filePath);
     return refuse(why ?? (prevData !== null && nextData !== null ? lineShapeRefusal(prev, next) : null));
   }
@@ -8138,7 +8138,7 @@ function unparsedCardRefusal(trdd, verb) {
   if (!trdd?.parseError) return null;
   const head = `could not run \u2014 ${verb} refused, nothing written: ${trdd.id} frontmatter does not parse (${oneLine(trdd.parseError)})`;
   if (isFenceRefusal(trdd.parseError)) return `${head} \u2014 ${unparsedRepairHint(trdd)}`;
-  const tail = corpusRootOf(trdd.filePath) === null ? "repair it by hand (see below)" : `only \`${toolCommand("trddgrep")} edit\` (guarded line replace) can repair it`;
+  const tail = corpusRootOf(trdd.filePath) === null ? "repair it by hand (see below)" : `a single broken header line may be repairable with \`${toolCommand("trddgrep")} edit\` (guarded line replace), otherwise repair the file by hand; on a finished card edit also needs the closing --- intact`;
   return `${head} \u2014 ${tail}
 ${unparsedRepairHint(trdd)}`;
 }
@@ -9827,17 +9827,10 @@ function bareValue(raw) {
   return raw.replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");
 }
 function isBrokenHeader(text, lines, filePath) {
-  return lines[0]?.trimEnd() === "---" && (!lines.some((l, i) => i > 0 && l.startsWith("---")) || !headerParses(text, filePath));
+  return lines[0]?.replace(/^\uFEFF/, "").trimEnd() === "---" && (!lines.some((l, i) => i > 0 && l.startsWith("---")) || !headerParses(text, filePath));
 }
-function titleHeadingAt(lines) {
-  return lines.findIndex((l, i) => i > 0 && l.startsWith("# ") && (lines[i - 1].trim() === "" || lines[i - 1].startsWith("---")));
-}
-function editColumnOf(text, lines, zone, filePath) {
-  if (!isBrokenHeader(text, lines, filePath)) return judgedColumnOf(text, lines, filePath);
-  const heading = titleHeadingAt(lines);
-  const scanned = heading < 0 ? lines : lines.slice(0, heading);
-  const values = scanned.filter((l) => /^column:/.test(l)).map((l) => bareValue(l.slice("column:".length)));
-  return values.find((v) => finishedWriteRefusal(v, zone, "") !== null) ?? values[0] ?? "";
+function finishedColumnsIn(text, zone) {
+  return text.split(/\r\n|\r|\n/).filter((l) => /^column:/.test(l)).map((l) => bareValue(l.slice("column:".length)).replace(/^["']|["']$/g, "").trim()).filter((v) => finishedWriteRefusal(v, zone, "") !== null);
 }
 function perDocumentCheck(kind, opts) {
   if (kind.name !== "trdd") return () => {
@@ -9864,12 +9857,11 @@ function perDocumentCheck(kind, opts) {
     const prevColumn = candidateFrontmatter(prevLines)?.["column"];
     const nextColumn = candidateFrontmatter(nextLines)?.["column"];
     const broken = isBrokenHeader(prevText, prevLines, opts.filePath);
-    const judgedColumn = editColumnOf(prevText, prevLines, zone, opts.filePath);
+    const finishedValues = broken ? finishedColumnsIn(prevText, zone) : [];
+    const judgedColumn = broken ? finishedValues[0] ?? "" : judgedColumnOf(prevText, prevLines, opts.filePath);
     const finished = finishedWriteRefusal(judgedColumn, zone, "the edit");
     if (!(finished && broken) && columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
     if (finished) {
-      const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.';
-      if (nextLines.join("\n").split("\n").length !== prevLines.length) throw new GuardedEditError(`${finished}. edit on a finished card may not add lines. ${routes}`);
       const isClosing = (l, i) => i > 0 && l.startsWith("---");
       const headerEnd = prevLines.findIndex(isClosing);
       const inHeader = (n) => n > 1 && n - 1 < headerEnd;
@@ -9877,17 +9869,18 @@ function perDocumentCheck(kind, opts) {
       const isStamp = (value) => value !== void 0 && ISO_OFFSET_RE.test(value) && updatedValueRefusal(value) === null;
       const isStampMove = (n) => inHeader(n) && stampOf(prevLines[n - 1]) !== void 0 && isStamp(stampOf(nextLines[n - 1]));
       if (broken) {
-        const heading2 = titleHeadingAt(prevLines);
-        const limit2 = heading2 < 0 ? headerEnd : heading2;
         const isUpdated = (l) => /^updated:/.test(l ?? "");
-        const stampHolds = (n) => isUpdated(nextLines[n - 1]) ? isStamp(stampOf(nextLines[n - 1])) : !isUpdated(prevLines[n - 1]) || nextLines.slice(1, limit2).some(isUpdated);
-        const realCloser = headerEnd > 0 && (heading2 < 0 || headerEnd < heading2);
-        const sameShape = nextText.split("\n").length === prevText.split("\n").length && (!realCloser || nextLines.findIndex(isClosing) === headerEnd);
-        const allowed = changedLines.every((n) => n > 1 && n - 1 < limit2 && stampHolds(n));
-        if (!sameShape || !allowed || editColumnOf(nextText, nextLines, zone, opts.filePath) !== judgedColumn) {
-          throw new GuardedEditError(`${finished}. Its header does not parse or is not closed: edit may change only the lines before the title heading (without one, before the closing ---), keeping the line count, the closing --- and the column, with a real updated: stamp. ${routes}`);
+        const stampHolds = (n) => isUpdated(nextLines[n - 1]) ? isStamp(stampOf(nextLines[n - 1])) : !isUpdated(prevLines[n - 1]) || nextLines.slice(1, headerEnd).some(isUpdated);
+        const lineCount = (text) => text.split(/\r\n|\r|\n/).length;
+        const repaired = headerEnd > 0 && !prevLines.slice(1, headerEnd).some((l) => l.startsWith("# ")) && lineCount(nextText) === lineCount(prevText) && nextText.split("\n").findIndex(isClosing) === headerEnd && changedLines.every((n) => inHeader(n) && stampHolds(n)) && headerParses(nextText, opts.filePath) && finishedValues.includes(judgedColumnOf(nextText, nextLines, opts.filePath));
+        if (!repaired) {
+          throw new GuardedEditError(
+            `refusing the edit: the card is finished (column: ${judgedColumn}) and its header does not parse or is not closed. A single broken header line above an intact closing --- may be repairable with edit (same line count, same closing line, a finished column, a real updated: stamp, no "# " line in the header); otherwise repair the file by hand.`
+          );
         }
       } else {
+        const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.';
+        if (nextLines.join("\n").split("\n").length !== prevLines.length) throw new GuardedEditError(`${finished}. edit on a finished card may not add lines. ${routes}`);
         const assertions = changedLines.filter((n) => !isStampMove(n));
         if (assertions.length > 0) {
           const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, judgedColumn);
@@ -9895,10 +9888,8 @@ function perDocumentCheck(kind, opts) {
         }
       }
     }
-    const heading = titleHeadingAt(prevLines);
-    const asMeant = finished && broken && heading > 0 ? [...prevLines.slice(0, heading), "---"] : null;
     const violations = zone ? introducedViolations(
-      candidateFrontmatter(asMeant ?? prevLines),
+      candidateFrontmatter(prevLines),
       candidateFrontmatter(nextLines),
       zone
     ) : validateTrddCandidate(candidateFrontmatter(nextLines), "tasks").filter(
@@ -9910,7 +9901,7 @@ function perDocumentCheck(kind, opts) {
 ` + violations.map((v) => `  \u2022 ${v}`).join("\n")
       );
     }
-    guardHeader(asMeant ? asMeant.join("\n") + "\n" : prevText, nextText);
+    guardHeader(prevText, nextText);
   };
 }
 function lintPillarLines(kind, lines, opts) {

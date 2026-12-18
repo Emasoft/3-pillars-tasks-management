@@ -202,21 +202,17 @@ test("edit: the body of a finished card with a missing closing --- is refused", 
   for (const tail of ["", LATER_FENCE]) assertEditRefused(unclosedCard("no closer card", null, tail), "- old", "- new")
 })
 
-test("edit: a missing closing --- is restored from a region end line that holds a space", () => {
+test("edit: a missing closing --- cannot be restored by edit", () => {
   const id = unclosedCard("no closer restore card", null)
   fs.writeFileSync(locate(id).file, textOf(id).replace("\n\n", "\n \n"))
-  const r = editLine(id, " ", "---", "--no-bump")
-  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
-  assertEditRefused(id, "- old", "- new")
+  assertEditRefused(id, " ", "---")
 })
 
 for (const [label, tail] of [["with a later --- in the body", LATER_FENCE], ["with no later ---", ""]]) {
-  test(`edit: a mistyped closing --- ${label} leaves the body frozen and can be restored`, () => {
+  test(`edit: a mistyped closing --- ${label} leaves the body frozen and cannot be restored by edit`, () => {
     const id = unclosedCard("mistyped closer card", "-- -", tail)
     assertEditRefused(id, "- old", "- new")
-    const r = editLine(id, "-- -", "---", "--no-bump")
-    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
-    assertEditRefused(id, "- old", "- new")
+    assertEditRefused(id, "-- -", "---")
   })
 }
 
@@ -249,14 +245,10 @@ test("edit: a duplicated updated: can be emptied, the only updated: cannot", () 
   assertRefused(broken, () => editLine(broken, OLD_STAMP, "", "--allow-empty-replace", "--no-bump"))
 })
 
-test("edit: two broken header lines of a finished card are repaired in two steps", () => {
+test("edit: a finished card with two broken header lines takes no first repair", () => {
   const id = cardWithHeaderLine("two broken lines card", "title", () => "owner: a: b")
   fs.writeFileSync(locate(id).file, textOf(id).replace(/^title: .*$/m, "title: probe: broken"))
-  for (const [from, to] of [["title: probe: broken", "title: probe repaired"], ["owner: a: b", "owner: probe"]]) {
-    const r = editLine(id, from, to)
-    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
-  }
-  assertEditRefused(id, "- old", "- new")
+  for (const [from, to] of [["title: probe: broken", "title: probe repaired"], ["owner: a: b", "owner: probe"]]) assertEditRefused(id, from, to)
 })
 
 test("edit: the closing --- of a finished card whose header does not parse cannot be changed", () => {
@@ -463,6 +455,73 @@ test("append to the Approval log of a finished card succeeds and writes the line
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.match(textOf(id), /a new entry/)
 })
+// The broken-card rule: on a header that does not parse or is not closed, a finished column: line ANYWHERE freezes the card, and edit
+// takes only a repair above an intact closing --- that makes the header parse.
+test("edit: a comment after the opening --- does not unfreeze the body of an unclosed finished card", () => {
+  const id = unclosedCard("comment no closer card", null)
+  fs.writeFileSync(locate(id).file, textOf(id).replace(/^---\n/, "---\n# x\n"))
+  assertEditRefused(id, "- old", "- new")
+  // A plain body line: the list line above is also held by the header guard's freeze, this one only by the rule.
+  assertEditRefused(id, "**Status:** Not started", "**Status:** Complete")
+})
+
+test("edit: a comment above column: of a broken closed card keeps the body and the title line frozen", () => {
+  for (const [at, to] of [[/^column: /m, "\n# x\ncolumn: "], [/^---\n/, "---\n# x\n"]]) {
+    const id = brokenHeaderCard("comment closed card")
+    fs.writeFileSync(locate(id).file, textOf(id).replace(at, to))
+    assertEditRefused(id, "- old", "- new")
+    assertEditRefused(id, "title: probe: broken", "title: probe repaired")
+  }
+})
+
+test("edit: with a comment that has no space after the # the title of a broken closed card can be repaired", () => {
+  const id = brokenHeaderCard("spaceless comment card")
+  fs.writeFileSync(locate(id).file, textOf(id).replace(/^column: /m, "\n#x\ncolumn: "))
+  assertEditRefused(id, "- old", "- new")
+  const r = editLine(id, "title: probe: broken", "title: probe repaired")
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assertEditRefused(id, "- old", "- new")
+})
+
+test("edit: writing --- over a body line or a blank line of an unclosed finished card is refused", () => {
+  const id = unclosedCard("fence write card", null)
+  fs.writeFileSync(locate(id).file, textOf(id).replace("\n\n", "\n \n"))
+  for (const from of [" ", "- old", "**Status:** Not started"]) assertEditRefused(id, from, "---")
+})
+
+test("edit: body lines before a later --- of a card with a missing closing --- are not repairable header lines", () => {
+  for (const body of ["\nnote: a: b\n\n# Title\n", "\n# Title\n\nnote: a: b\n"]) {
+    const id = unclosedCard("later fence card", null)
+    const header = textOf(id).slice(0, textOf(id).indexOf("\n\n"))
+    fs.writeFileSync(locate(id).file, `${header}\n${body}\n---\n\nafter the rule\n`)
+    assertEditRefused(id, "note: a: b", "note: rewritten")
+  }
+})
+
+test("edit: a finished column with an unterminated or a stray quote keeps the body frozen", () => {
+  for (const column of ['column: "complete', "column: 'complete", 'column: complete"\nbroken: [unclosed', 'column: "complete # done']) {
+    assertEditRefused(finishedCardAs("stray quote card", column), "- old", "- new")
+  }
+})
+
+test("edit: changing a guarded field instead of repairing a broken finished card is refused", () => {
+  const stamp = "approval-datetime: 2020-01-01T00:00:00+0100"
+  const other = "approval-datetime: 2021-01-01T00:00:00+0100"
+  const id = cardWithHeaderLine("guarded field card", "title", () => stamp)
+  fs.writeFileSync(locate(id).file, textOf(id).replace(/^title: .*$/m, "title: probe: broken"))
+  assertEditRefused(id, stamp, other)
+  // Here the header would parse afterwards: only the header guard can refuse it.
+  assertEditRefused(cardWithHeaderLine("planted field card", "title", () => "[junk"), "[junk", other)
+})
+
+test("edit: the body of a broken open card can still be changed", () => {
+  const id = mintAt("broken open card", "dev")
+  fs.writeFileSync(locate(id).file, `${textOf(id).replace(/^title: .*$/m, "title: probe: broken")}\n- old\n`)
+  const r = editLine(id, "- old", "- new")
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(textOf(id), /^- new$/m)
+})
+
 beforeEach(() => {
   assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   T = fs.mkdtempSync(path.join(os.tmpdir(), "frozen-card-writes-"))

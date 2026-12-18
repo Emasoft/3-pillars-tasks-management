@@ -230,7 +230,10 @@ export function unparsedCardRefusal(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | '
   // A language fence (`---js`) is refused by `edit` too, on purpose (TRDD-COME41V8: frontmatter never executes code),
   // so pointing at `edit` would be a dead end. The fix is one line, by hand.
   if (isFenceRefusal(trdd.parseError)) return `${head} — ${unparsedRepairHint(trdd)}`
-  const tail = corpusRootOf(trdd.filePath) === null ? 'repair it by hand (see below)' : `only \`${toolCommand('trddgrep')} edit\` (guarded line replace) can repair it`
+  const tail =
+    corpusRootOf(trdd.filePath) === null
+      ? 'repair it by hand (see below)'
+      : `a single broken header line may be repairable with \`${toolCommand('trddgrep')} edit\` (guarded line replace), otherwise repair the file by hand; on a finished card edit also needs the closing --- intact`
   return `${head} — ${tail}\n${unparsedRepairHint(trdd)}`
 }
 
