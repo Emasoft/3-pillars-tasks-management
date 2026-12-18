@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: dev
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-18T15:18:04+0100
+updated: 2026-12-18T15:31:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -72,6 +72,7 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 2026-12-18 hook commit e990bb6 holds the trailing # row fix, not yet verified by the main agent. Still to do after the worker report: the inline comment in damagedRefusal still says byte freeze; list the worker's awk read in its breaches.
 2026-12-18 review: write-verbs-parse-error must be rerun on the final build (the 107 passes are from an earlier guard). The two UNREADABLE_LAST tests are added coverage, not a bug fix (by code reading).
 2026-12-18 hook commits 8df194f and e891750 not yet verified by the main agent.
+2026-12-18 open defects of this work: G098RZO6 (comment refusal, cause in readEntry read not proven) and the last-entry block reading card.
 
 ## Design
 
