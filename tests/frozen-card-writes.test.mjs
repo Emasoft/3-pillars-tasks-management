@@ -243,6 +243,10 @@ test("edit: a duplicated updated: can be emptied, the only updated: cannot", () 
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
   const broken = brokenHeaderCard("only updated card")
   assertRefused(broken, () => editLine(broken, OLD_STAMP, "", "--allow-empty-replace", "--no-bump"))
+  // The only updated: line is the broken one, so emptying it would make the header parse: only the stamp check can refuse it.
+  const junk = finishedCard("only junk updated card")
+  fs.writeFileSync(locate(junk).file, textOf(junk).replace(OLD_STAMP, "updated: a: b"))
+  assertRefused(junk, () => editLine(junk, "updated: a: b", "", "--allow-empty-replace", "--no-bump"))
 })
 
 test("edit: a finished card with two broken header lines takes no first repair", () => {
@@ -259,6 +263,9 @@ test("edit: the closing --- of a finished card whose header does not parse canno
       assertRefused(id, () => cli(["edit", id, "--at-line", String(closing), "--expect", "---", "--replace", to, ...extra]))
     }
   }
+  // The repair of the last header line into a closing line moves the closing line up: only the closing-line check can refuse it.
+  const last = cardWithHeaderLine("moved fence card", "approval-datetime", () => "owner: a: b")
+  for (const extra of [[], ["--no-bump"]]) assertRefused(last, () => editLine(last, "owner: a: b", "---", ...extra))
 })
 
 test("edit: a junk header line of a finished card can be repaired, then the body is frozen", () => {
@@ -300,6 +307,13 @@ test("edit: the header repair of a finished card cannot move the column, add lin
   assertEditRefused(id, "column: complete", "column: dev")
   assertEditRefused(id, "title: probe: broken", "title: probe repaired\nsmuggled-field: yes")
   assertEditRefused(id, OLD_STAMP, "updated: 2099-01-01T00:00:00+0100")
+  // The line repaired is the broken one, so only the finished-column check or the header guard (dup: both refuse it) and the stamp
+  // check (junk) can refuse these.
+  const dup = finishedCardAs("duplicate column card", "column: complete\ncolumn: dev")
+  for (const extra of [[], ["--no-bump"]]) assertRefused(dup, () => editLine(dup, "column: complete", "", "--allow-empty-replace", ...extra))
+  const junk = finishedCard("junk stamp card")
+  fs.writeFileSync(locate(junk).file, textOf(junk).replace(OLD_STAMP, "updated: a: b"))
+  assertRefused(junk, () => editLine(junk, "updated: a: b", "updated: 2099-01-01T00:00:00+0100", "--no-bump"))
 })
 
 /** Moves a finished card with a quoted column into archived/, with node fs. */
@@ -512,6 +526,11 @@ test("edit: changing a guarded field instead of repairing a broken finished card
   assertEditRefused(id, stamp, other)
   // Here the header would parse afterwards: only the header guard can refuse it.
   assertEditRefused(cardWithHeaderLine("planted field card", "title", () => "[junk"), "[junk", other)
+  // The broken line is a guarded field no frontmatter rule polices (approved:), so its repair alone makes the header parse: only the
+  // header guard can refuse it.
+  const own = finishedCard("guarded broken field card")
+  fs.writeFileSync(locate(own).file, textOf(own).replace(/^approved: .*$/m, "approved: true x: y"))
+  assertEditRefused(own, "approved: true x: y", "approved: false")
 })
 
 test("edit: the body of a broken open card can still be changed", () => {
@@ -598,6 +617,94 @@ test("message: an ambiguous closing line keeps the earlier text on an open card 
   ambiguate(done)
   const b = assertRefused(done, () => cli(["set", done, "updated", "2021-02-03T04:05:06+0100"]))
   assert.match(`${b.stdout}${b.stderr}`, /closing line is ambiguous: it may be repairable with `edit`, otherwise repair the file by hand/)
+})
+
+// Issue 62 review (TRDD-XTWFDBEX), findings 1 and 3-7: each test reproduces one hole the review found open.
+test("set updated refuses a padded, impossible or empty value on a finished and on an open card (review finding 1)", () => {
+  const id = finishedCard("set padded stamp card")
+  for (const value of [" 2099-01-01T00:00:00+0100", "2099-01-01T00:00:00+0100 ", " 2021-02-30T00:00:00+0100", ""]) {
+    for (const extra of [[], ["--no-bump"]]) assertRefused(id, () => cli(["set", id, "updated", value, ...extra]))
+  }
+  const open = mintAt("set empty stamp card", "dev")
+  const r = assertRefused(open, () => cli(["set", open, "updated", ""]))
+  assert.match(`${r.stdout}${r.stderr}`, /updated: "" is not ISO 8601 .*YYYY-MM-DDTHH:MM:SS\+HHMM/)
+})
+
+test("edit: a broken finished card keeps its body frozen whatever the spelling of its column line (review finding 3)", () => {
+  for (const column of [
+    "  column: complete",
+    "\"column\": complete\nbroken: [x",
+    "column : complete\nbroken: [x",
+    "column:\n  complete\nbroken: [x",
+    "column: |\n  complete\nbroken: [x",
+    "column: !!str complete\nbroken: [x",
+    "column: &a complete\nbroken: [x",
+    "column:\n\n  # done\n  complete\nbroken: [x",
+  ]) {
+    assertEditRefused(finishedCardAs("column spelling card", column), "- old", "- new")
+  }
+})
+
+test("edit: a stray --- above column: of a broken finished card keeps the body frozen", () => {
+  const id = brokenHeaderCard("stray fence card")
+  fs.writeFileSync(locate(id).file, textOf(id).replace(/^column: /m, "---\ncolumn: "))
+  assertEditRefused(id, "- old", "- new")
+})
+
+test("a stray --- above column: under a header that still parses keeps a finished card frozen", () => {
+  const id = finishedCard("parsed stray fence card")
+  addBox(id)
+  fs.writeFileSync(locate(id).file, `${textOf(id).replace(/^column: /m, "---\ncolumn: ")}\n## Notes\n\nold\n`)
+  assertEditRefused(id, "- old", "- new")
+  for (const extra of [[], ["--no-bump"]]) {
+    assertRefused(id, () => cli(["append", id, "Notes", "x", ...extra]))
+    assertRefused(id, () => cli(["check-box", id, "1", ...extra]))
+    assertRefused(id, () => cli(["set", id, "title", "x", ...extra]))
+  }
+})
+
+test("a finished card with a damaged opening --- takes no edit, append, check-box or set (review finding 4)", () => {
+  for (const above of ["\n", "<<<<<<< HEAD\n"]) {
+    const id = finishedCard("damaged opening card")
+    addBox(id)
+    fs.writeFileSync(locate(id).file, `${above}${textOf(id)}\n## Notes\n\nold\n`)
+    for (const extra of [[], ["--no-bump"]]) {
+      const r = assertRefused(id, () => editLine(id, "- old", "- new", ...extra))
+      // Without --no-bump the bump step refuses first, with its own message.
+      if (extra.length) assert.match(`${r.stdout}${r.stderr}`, /line 1 does not open the header \(---\): repair the file by hand/)
+      assertRefused(id, () => cli(["append", id, "Notes", "x", ...extra]))
+      assertRefused(id, () => cli(["check-box", id, "1", ...extra]))
+      assertRefused(id, () => cli(["set", id, "title", "x", ...extra]))
+    }
+  }
+})
+
+test("edit: one batch may not repair a broken finished header and rewrite another header line (review finding 5)", () => {
+  const id = brokenHeaderCard("batch repair card")
+  const lines = textOf(id).split("\n")
+  const triple = (from, to) => ["--at-line", String(lines.indexOf(from) + 1), "--expect", from, "--replace", to]
+  for (const extra of [[], ["--no-bump"]]) {
+    assertRefused(id, () => cli(["edit", id, ...triple("title: probe: broken", "title: probe repaired"), ...triple("task-type: feature", "task-type: bugfix"), ...extra]))
+  }
+})
+
+test("edit: a false state claim on a CRLF finished card can be corrected (review finding 6)", () => {
+  for (const extra of [[], ["--no-bump"]]) {
+    const id = finishedCard("crlf correction card")
+    fs.writeFileSync(locate(id).file, textOf(id).replace(/\n/g, "\r\n"))
+    const line = textOf(id).split("\r\n").indexOf("**Status:** Not started") + 1
+    const r = cli(["edit", id, "--at-line", String(line), "--expect", "**Status:** Not started", "--replace", "**Status:** Complete", ...extra])
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+    assert.match(textOf(id), /^\*\*Status:\*\* Complete\r?$/m)
+  }
+})
+
+test("append: a task box under the Approval log of a finished card is refused (review finding 7)", () => {
+  const id = finishedCard("append task box card")
+  for (const text of ["- [ ] unfinished work", "* [x] done", "1. [ ] step", "2) [X] step"]) {
+    const r = assertRefused(id, () => cli(["append", id, "Approval log", text]))
+    assert.match(`${r.stdout}${r.stderr}`, /a task box/)
+  }
 })
 
 beforeEach(() => {

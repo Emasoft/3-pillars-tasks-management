@@ -318,7 +318,8 @@ function finishedRepairOf(filePath: string): 'maybe' | 'by-hand' | null {
   const zoneDir = path.basename(path.dirname(path.resolve(filePath)))
   const zone = (TRDD_ZONES as readonly string[]).includes(zoneDir) ? (zoneDir as TrddZone) : null
   if (finishedColumnsIn(text, zone).length === 0) return null
-  return zone !== 'archived' && repairableHeaderEnd(text.split('\n')) > 0 ? 'maybe' : 'by-hand'
+  // A card whose line 1 does not open the header takes no one-line repair (removing the junk line changes the line count).
+  return zone !== 'archived' && opensHeader(text.split(/\r\n|\r|\n/)[0]) && repairableHeaderEnd(text.split('\n')) > 0 ? 'maybe' : 'by-hand'
 }
 
 /**
@@ -333,7 +334,8 @@ function frozenJudgedColumn(trdd: ParsedTrdd): string {
   } catch {
     return trdd.column
   }
-  return opensHeader(text.split(/\r\n|\r|\n/)[0]) ? trdd.column : (finishedColumnsIn(text, trdd.zone)[0] ?? trdd.column)
+  // The same holds for a header that opens but shows no column, as when a stray --- line cuts it above column:.
+  return opensHeader(text.split(/\r\n|\r|\n/)[0]) && trdd.column ? trdd.column : (finishedColumnsIn(text, trdd.zone)[0] ?? trdd.column)
 }
 
 /**

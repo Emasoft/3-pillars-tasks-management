@@ -55,17 +55,37 @@ export function bareValue(raw: string): string {
   return raw.replace(/\s+#.*$/, '').trim().replace(/^(["'])(.*)\1$/, '$2')
 }
 
+/** Does this first line open a frontmatter header? The reader strips a byte order mark, so it is stripped here too. Shared by the edit
+ * gate and the set/append/check-box verbs, so they agree on which card has no opening fence (issue 62 review, finding 4). */
+export function opensHeader(firstLine: string | undefined): boolean {
+  return firstLine?.replace(/^\uFEFF/, '').trimEnd() === '---'
+}
+
 /**
- * The finished values among all column: lines of the text, trailing # comment removed and a quote stripped from either end on its own
- * (an unterminated quote must not hide a finished column). The judge of a card whose header cannot be delimited: the `edit` gate and
- * the unparsed-card messages use it, so they cannot disagree on which broken card is finished.
+ * The finished values among ALL column: lines of the text. The judge of a card whose header cannot be delimited or parsed: the `edit`
+ * gate, the unparsed-card messages and the set/append/check-box verbs (a card with a damaged opening fence) use it, so they cannot
+ * disagree on which broken card is finished. The whole text is scanned, never a guessed header region: a stray --- above
+ * `column: complete` must not hide the finished column. The price is a fail-closed false freeze of an open broken card whose body
+ * shows `column: complete` in an example; that card is repaired by hand.
+ * WHY THE SPELLINGS (issue 62 review, finding 3): no YAML parser reads a broken header, so every spelling a hand edit or YAML gives a
+ * column key is matched: indented, a quoted key, a space before the colon, the value on the next line (empty or a block indicator), a
+ * leading YAML tag or anchor (`!!str`, `&a`), a trailing # comment and a quote on either end on its own (an unterminated quote must not
+ * hide a finished column). Each of these let a finished card take a body edit.
  */
 export function finishedColumnsIn(text: string, zone: TrddZone | null): string[] {
-  return text
-    .split(/\r\n|\r|\n/)
-    .filter((l) => /^column:/.test(l))
-    .map((l) => bareValue(l.slice('column:'.length)).replace(/^["']|["']$/g, '').trim())
-    .filter((v) => finishedWriteRefusal(v, zone, '') !== null)
+  const lines = text.split(/\r\n|\r|\n/)
+  const columnLine = /^\s*["']?column["']?\s*:(.*)$/
+  const clean = (raw: string) => bareValue(raw.replace(/^\s*([!&]\S*(\s+|$))+/, '')).replace(/^["']|["']$/g, '').trim()
+  const values: string[] = []
+  lines.forEach((l, i) => {
+    const m = columnLine.exec(l)
+    if (!m) return
+    const value = clean(m[1] ?? '')
+    // The value may stand on a later line, after blank or comment lines (review): the next content line is read.
+    const later = lines.slice(i + 1).find((n) => n.trim() !== '' && !n.trim().startsWith('#'))
+    values.push(value === '' || /^[|>][-+0-9]*$/.test(value) ? clean(later ?? '') : value)
+  })
+  return values.filter((v) => finishedWriteRefusal(v, zone, '') !== null)
 }
 
 
@@ -158,8 +178,10 @@ export function archivedCorrectionVerdict(
   // is what the card SAID, and the correction is judged against what it said, not against
   // what the edit turned it into.
   const idx = lineNo - 1
-  const prevLine = prevLines[idx]
-  const nextLine = nextLines[idx]
+  // A CRLF card keeps a trailing \r on every line, and the claim parser's (\S.*)$ cannot pass it, so a true correction of a CRLF
+  // card was refused (issue 62 review, finding 6): judged without it.
+  const prevLine = prevLines[idx]?.replace(/\r$/, '')
+  const nextLine = nextLines[idx]?.replace(/\r$/, '')
   if (prevLine === undefined || nextLine === undefined) {
     return { ok: false, reason: 'not-a-claim', detail: `line ${lineNo} is not in the document` }
   }

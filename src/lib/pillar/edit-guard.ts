@@ -32,7 +32,7 @@ import type { PillarKind } from './kinds'
 import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isPipelineStateValue } from '../trdd-vocabulary'
 import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
-import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
+import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
 import { parseFrontmatter } from '../gray-matter-nocache'
 import { updatedValueRefusal } from '../trdd-edit-guard'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
@@ -465,10 +465,11 @@ function headerParses(text: string, filePath: string): boolean {
   }
 }
 
-/** A header that opens but is not closed, or does not parse. */
+/** A header that does not open on line 1, is not closed, or does not parse. */
 function isBrokenHeader(text: string, lines: readonly string[], filePath: string): boolean {
-  // The reader strips a byte order mark, so the opening fence is found the same way here.
-  return lines[0]?.replace(/^\uFEFF/, '').trimEnd() === '---' && (!lines.some((l, i) => i > 0 && l.startsWith('---')) || !headerParses(text, filePath))
+  // A damaged OPENING fence (a blank line or a merge marker above ---) is broken too (issue 62 review, finding 4): judged as not
+  // broken, the card read as having no column and a finished card took any edit. opensHeader strips a byte order mark, as the reader.
+  return !opensHeader(lines[0]) || !lines.some((l, i) => i > 0 && l.startsWith('---')) || !headerParses(text, filePath)
 }
 
 /**
@@ -537,7 +538,8 @@ function perDocumentCheck(
     // A broken header (does not parse, or is not closed) cannot be delimited, so a finished column: line anywhere freezes the card.
     const broken = isBrokenHeader(prevText, prevLines, opts.filePath)
     const finishedValues = broken ? finishedColumnsIn(prevText, zone) : []
-    const judgedColumn = broken ? (finishedValues[0] ?? '') : judgedColumnOf(prevText, prevLines, opts.filePath)
+    // A header that parses but shows no column (a stray --- line above column:) is judged by the finished column: lines too.
+    const judgedColumn = broken ? (finishedValues[0] ?? '') : (judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? ''))
     const finished = finishedWriteRefusal(judgedColumn, zone, 'the edit')
     if (!(finished && broken) && columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal())
     // A FINISHED card not yet archived (issue 62): the same verdict as the archived closure above, so edit has one exception, not two.
@@ -565,11 +567,18 @@ function perDocumentCheck(
           lineCount(nextText) === lineCount(prevText) &&
           nextText.split('\n').findIndex(isClosing) === headerEnd &&
           changedLines.every((n) => inHeader(n) && stampHolds(n)) &&
+          // ONE repaired line (issue 62 review, finding 5): a batch of --at-line triples rewrote every header line of a broken finished
+          // card in one edit. Only the updated: stamp may move beside it.
+          changedLines.filter((n) => !isStampMove(n)).length <= 1 &&
           headerParses(nextText, opts.filePath) &&
           finishedValues.includes(judgedColumnOf(nextText, nextLines, opts.filePath))
         if (!repaired) {
+          // A card whose line 1 does not open the header cannot be repaired by a one-line edit (removing the junk line changes the line
+          // count), so its message offers only a hand repair (issue 62 review).
           throw new GuardedEditError(
-            `refusing the edit: the card is finished (column: ${judgedColumn}) and its header does not parse or is not closed. A single broken header line above an intact closing --- may be repairable with edit (same line count, same closing line, a finished column, a real updated: stamp, no "# " line in the header); otherwise repair the file by hand.`,
+            opensHeader(prevLines[0])
+              ? `refusing the edit: the card is finished (column: ${judgedColumn}) and its header does not parse or is not closed. A single broken header line above an intact closing --- may be repairable with edit (same line count, same closing line, a finished column, a real updated: stamp, no "# " line in the header); otherwise repair the file by hand.`
+              : `refusing the edit: the card is finished (column: ${judgedColumn}) and its line 1 does not open the header (---): repair the file by hand.`,
           )
         }
       } else {

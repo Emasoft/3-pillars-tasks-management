@@ -4251,6 +4251,7 @@ __export(trdd_candidate_exports, {
   finishedColumnsIn: () => finishedColumnsIn,
   finishedWriteRefusal: () => finishedWriteRefusal,
   introducedViolations: () => introducedViolations,
+  opensHeader: () => opensHeader,
   protectedFieldViolations: () => protectedFieldViolations,
   recordOnlyRefusal: () => recordOnlyRefusal,
   repairableHeaderEnd: () => repairableHeaderEnd,
@@ -4266,8 +4267,22 @@ function finishedWriteRefusal(column, zone, what) {
 function bareValue(raw) {
   return raw.replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");
 }
+function opensHeader(firstLine) {
+  return firstLine?.replace(/^\uFEFF/, "").trimEnd() === "---";
+}
 function finishedColumnsIn(text, zone) {
-  return text.split(/\r\n|\r|\n/).filter((l) => /^column:/.test(l)).map((l) => bareValue(l.slice("column:".length)).replace(/^["']|["']$/g, "").trim()).filter((v) => finishedWriteRefusal(v, zone, "") !== null);
+  const lines = text.split(/\r\n|\r|\n/);
+  const columnLine = /^\s*["']?column["']?\s*:(.*)$/;
+  const clean = (raw) => bareValue(raw.replace(/^\s*([!&]\S*(\s+|$))+/, "")).replace(/^["']|["']$/g, "").trim();
+  const values = [];
+  lines.forEach((l, i) => {
+    const m = columnLine.exec(l);
+    if (!m) return;
+    const value = clean(m[1] ?? "");
+    const later = lines.slice(i + 1).find((n) => n.trim() !== "" && !n.trim().startsWith("#"));
+    values.push(value === "" || /^[|>][-+0-9]*$/.test(value) ? clean(later ?? "") : value);
+  });
+  return values.filter((v) => finishedWriteRefusal(v, zone, "") !== null);
 }
 function repairableHeaderEnd(lines) {
   const end = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
@@ -4289,8 +4304,8 @@ function archivedCorrectionVerdict(prevLines, nextLines, changedLines, column) {
     return { ok: false, reason: "not-a-claim", detail: "the edit names no line" };
   }
   const idx = lineNo - 1;
-  const prevLine = prevLines[idx];
-  const nextLine = nextLines[idx];
+  const prevLine = prevLines[idx]?.replace(/\r$/, "");
+  const nextLine = nextLines[idx]?.replace(/\r$/, "");
   if (prevLine === void 0 || nextLine === void 0) {
     return { ok: false, reason: "not-a-claim", detail: `line ${lineNo} is not in the document` };
   }
@@ -8210,7 +8225,16 @@ function finishedRepairOf(filePath) {
   const zoneDir = path11.basename(path11.dirname(path11.resolve(filePath)));
   const zone = TRDD_ZONES.includes(zoneDir) ? zoneDir : null;
   if (finishedColumnsIn(text, zone).length === 0) return null;
-  return zone !== "archived" && repairableHeaderEnd(text.split("\n")) > 0 ? "maybe" : "by-hand";
+  return zone !== "archived" && opensHeader(text.split(/\r\n|\r|\n/)[0]) && repairableHeaderEnd(text.split("\n")) > 0 ? "maybe" : "by-hand";
+}
+function frozenJudgedColumn(trdd) {
+  let text;
+  try {
+    text = fs8.readFileSync(trdd.filePath, "utf-8");
+  } catch {
+    return trdd.column;
+  }
+  return opensHeader(text.split(/\r\n|\r|\n/)[0]) ? trdd.column : finishedColumnsIn(text, trdd.zone)[0] ?? trdd.column;
 }
 function findTrddAcrossRoots(designDir2, id) {
   return findTrdd(designDir2, id) ?? findTrddInSibling(designDir2, id);
@@ -8885,15 +8909,20 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
         error: columnSetRefusal()
       };
     }
-    const finished = field === "superseded-by" || field === "updated" ? null : finishedWriteRefusal(trdd.column, trdd.zone, `to set \`${field}:\``);
+    const finished = field === "superseded-by" || field === "updated" ? null : finishedWriteRefusal(frozenJudgedColumn(trdd), trdd.zone, `to set \`${field}:\``);
     if (finished) return { ok: false, status: 409, error: finished };
     if (!FIELD_KEY_GRAMMAR.test(field)) {
       return { ok: false, status: 400, error: "refusing the set: field and value must be one line, and a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)" };
     }
     const unsafeSet = refuseUnsafe([["value", value], ["iso", opts.iso]]);
     if (unsafeSet) return unsafeSet;
-    const badStamp = field === "updated" && ISO_OFFSET_RE.test(value) ? updatedValueRefusal(value) : null;
-    if (badStamp) return { ok: false, status: 409, error: `refusing the set \u2014 ${badStamp}` };
+    if (field === "updated") {
+      if (!ISO_OFFSET_RE.test(value)) {
+        return { ok: false, status: 409, error: `refusing the set \u2014 updated: ${JSON.stringify(value)} is not ISO 8601 with a local offset (YYYY-MM-DDTHH:MM:SS+HHMM)` };
+      }
+      const badStamp = updatedValueRefusal(value);
+      if (badStamp) return { ok: false, status: 409, error: `refusing the set \u2014 ${badStamp}` };
+    }
     const before = fs8.readFileSync(trdd.filePath, "utf-8");
     let content = migrateLegacyApprovalTier(before).content;
     content = setFrontmatterField(content, field, value);
@@ -9004,8 +9033,8 @@ function appendTrddSection(designDir2, id, heading, text, opts) {
     const unsafeAppend = refuseUnsafe([["text", text], ["heading", heading], ["iso", opts.iso]]);
     if (unsafeAppend) return unsafeAppend;
     const isApprovalLog = marker.replace(/^##\s*/, "").trim().toLowerCase() === "approval log";
-    const addsBlock = /^(#{1,6}(\s|$)|```|~~~|<|[-=]+$)/.test(text.trim());
-    const finished = isApprovalLog && !addsBlock ? null : finishedWriteRefusal(trdd.column, trdd.zone, isApprovalLog ? "an Approval log line that is a heading, a setext underline, a code fence or an HTML opener" : "the append");
+    const addsBlock = /^(#{1,6}(\s|$)|```|~~~|<|[-=]+$|([-*+]|\d+[.)])\s+\[[ xX]\])/.test(text.trim());
+    const finished = isApprovalLog && !addsBlock ? null : finishedWriteRefusal(frozenJudgedColumn(trdd), trdd.zone, isApprovalLog ? "an Approval log line that is a heading, a setext underline, a code fence, an HTML opener or a task box" : "the append");
     if (finished) return { ok: false, status: 409, error: finished };
     let content = fs8.readFileSync(trdd.filePath, "utf-8");
     const willCreate = findHeadingLine(content.split("\n"), heading) === -1;
@@ -9033,7 +9062,7 @@ function checkTrddBox(designDir2, id, ordinal, opts) {
     if (unparsed) return { ok: false, status: 409, error: unparsed };
     const archived = archivedWriteRefusal(trdd.zone, "to change a checkbox");
     if (archived) return { ok: false, status: 409, error: archived };
-    const finished = finishedWriteRefusal(trdd.column, trdd.zone, "to change a checkbox");
+    const finished = finishedWriteRefusal(frozenJudgedColumn(trdd), trdd.zone, "to change a checkbox");
     if (finished) return { ok: false, status: 409, error: finished };
     const content = fs8.readFileSync(trdd.filePath, "utf-8");
     const lines = content.split("\n");
@@ -9867,7 +9896,7 @@ function headerParses(text, filePath) {
   }
 }
 function isBrokenHeader(text, lines, filePath) {
-  return lines[0]?.replace(/^\uFEFF/, "").trimEnd() === "---" && (!lines.some((l, i) => i > 0 && l.startsWith("---")) || !headerParses(text, filePath));
+  return !opensHeader(lines[0]) || !lines.some((l, i) => i > 0 && l.startsWith("---")) || !headerParses(text, filePath);
 }
 function perDocumentCheck(kind, opts) {
   if (kind.name !== "trdd") return () => {
@@ -9909,10 +9938,12 @@ function perDocumentCheck(kind, opts) {
         const isUpdated = (l) => /^updated:/.test(l ?? "");
         const stampHolds = (n) => isUpdated(nextLines[n - 1]) ? isStamp(stampOf(nextLines[n - 1])) : !isUpdated(prevLines[n - 1]) || nextLines.slice(1, headerEnd).some(isUpdated);
         const lineCount = (text) => text.split(/\r\n|\r|\n/).length;
-        const repaired = repairableHeaderEnd(prevLines) > 0 && lineCount(nextText) === lineCount(prevText) && nextText.split("\n").findIndex(isClosing) === headerEnd && changedLines.every((n) => inHeader(n) && stampHolds(n)) && headerParses(nextText, opts.filePath) && finishedValues.includes(judgedColumnOf(nextText, nextLines, opts.filePath));
+        const repaired = repairableHeaderEnd(prevLines) > 0 && lineCount(nextText) === lineCount(prevText) && nextText.split("\n").findIndex(isClosing) === headerEnd && changedLines.every((n) => inHeader(n) && stampHolds(n)) && // ONE repaired line (issue 62 review, finding 5): a batch of --at-line triples rewrote every header line of a broken finished
+        // card in one edit. Only the updated: stamp may move beside it.
+        changedLines.filter((n) => !isStampMove(n)).length <= 1 && headerParses(nextText, opts.filePath) && finishedValues.includes(judgedColumnOf(nextText, nextLines, opts.filePath));
         if (!repaired) {
           throw new GuardedEditError(
-            `refusing the edit: the card is finished (column: ${judgedColumn}) and its header does not parse or is not closed. A single broken header line above an intact closing --- may be repairable with edit (same line count, same closing line, a finished column, a real updated: stamp, no "# " line in the header); otherwise repair the file by hand.`
+            opensHeader(prevLines[0]) ? `refusing the edit: the card is finished (column: ${judgedColumn}) and its header does not parse or is not closed. A single broken header line above an intact closing --- may be repairable with edit (same line count, same closing line, a finished column, a real updated: stamp, no "# " line in the header); otherwise repair the file by hand.` : `refusing the edit: the card is finished (column: ${judgedColumn}) and its line 1 does not open the header (---): repair the file by hand.`
           );
         }
       } else {
