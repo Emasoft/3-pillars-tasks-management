@@ -4,7 +4,7 @@ title: set edits a finished card that the rules freeze
 column: dev
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T17:58:07+0100
+updated: 2026-12-18T18:00:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -36,6 +36,7 @@ Tracks GitHub issue 62.
 2026-12-18 reproduced at a875598: edit rewrites the body of a finished card whose column is quoted, because it reads the raw line while set reads the parsed value. Sent to the worker. A card with no column, an empty column or only status: is not finished for any verb and stays so.
 2026-12-18 reproduced after 8eaa528: a finished card whose header does not parse has no repair route, since edit refuses it as finished while fix and move point to edit. Sent to the worker.
 2026-12-18 repair rule for a finished card whose header does not parse, replaces the wider one sent first: header lines only, same line count, column unchanged, each changed line keeps its key, and either the new header parses or that line was broken alone and now parses. Probes after 8eaa528: single-quoted and commented columns refuse a body edit; a false state claim on a quoted card can still be corrected.
+2026-12-18 final repair rule, replaces both earlier ones: on a finished card whose header does not parse, edit may change header lines only, with the line count and the closing --- unchanged, the column unchanged and the updated: conditions holding. The per-line conditions were dropped because they left duplicated-key cards unrepairable. Healthy header lines can change on such a card, accepted since only a hand edit breaks a finished card (read from code, not run).
 
 ## Approval log
 
