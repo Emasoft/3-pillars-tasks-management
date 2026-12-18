@@ -4014,6 +4014,7 @@ var init_trdd_doctor = __esm({
     init_trdd_graph();
     init_trdd_vocabulary();
     init_trdd_vocabulary();
+    init_trdd_candidate();
     init_kinds();
     init_prrd_init();
     init_edit();

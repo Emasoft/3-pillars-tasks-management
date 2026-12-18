@@ -216,6 +216,7 @@ export function countDesignDividers(body: string): number {
 }
 
 import { SHIPPED } from './trdd-vocabulary'
+import { finishedColumnsIn } from './pillar/trdd-candidate'
 import { LOCAL_SCOPE_SUFFIX, isLocalScopeName, scopeOfDesignDir, type CorpusScope } from './pillar/kinds'
 import { IgnoreNotAchievedError, ensureLocalCardIgnored } from './pillar/prrd-init'
 import { atomicWriteSync } from './pillar/edit'
@@ -555,6 +556,11 @@ export function loadCorpus(designDir: string): { cards: Card[]; unparsed: string
 // would put a corpus walker behind every write. Re-exported so every importer is unchanged.
 export { expectedZone }
 
+/** A card read as having no column whose file still holds a finished column: line: neither lint nor fix may default it. */
+function hidesFinishedColumn(c: Card): boolean {
+  return finishedColumnsIn(fs.readFileSync(c.filePath, 'utf-8'), c.zone).length > 0
+}
+
 export function lintCorpus(designDir: string): DoctorReport {
   const { cards, unparsed, nodes } = loadCorpus(designDir)
   const findings: Finding[] = []
@@ -718,8 +724,10 @@ export function lintCorpus(designDir: string): DoctorReport {
         severity: 'error',
         id: c.id,
         filePath: c.filePath,
-        message: `no \`column:\` — the card cannot be placed on the board, so it appears in NO count and NO column (it is invisible, not broken). Auto-fix sets \`${defaultColumnForMissing(c.fm)}\` per the uncertainty law (3P-TRDD-11: backburner unless approved; design, or design_ai_review when a design body is already present)`,
-        autofixable: true,
+        message: hidesFinishedColumn(c)
+          ? 'no `column:` in the header, but a finished `column:` line sits outside the header (a stray --- line?) — repair the file by hand; fix leaves it alone'
+          : `no \`column:\` — the card cannot be placed on the board, so it appears in NO count and NO column (it is invisible, not broken). Auto-fix sets \`${defaultColumnForMissing(c.fm)}\` per the uncertainty law (3P-TRDD-11: backburner unless approved; design, or design_ai_review when a design body is already present)`,
+        autofixable: !hidesFinishedColumn(c),
       })
     } else if (!VALID_COLUMNS.includes(c.column)) {
       add({
@@ -2471,7 +2479,9 @@ export function fixCorpus(
         // presence would leave it column-less forever, because branch (b) above no longer
         // fires for it — the two conditions have to be complements or the card falls through
         // both. Adding the missing field is not repurposing the other one: `status:` survives.
-        if (!c.column && !statusIsPipelineState) {
+        // Never where a finished column: line exists that the parser did not see (a stray --- line above it): the replace below
+        // would overwrite that line with a default and unfreeze a finished card (TRDD-XTWFDBEX).
+        if (!c.column && !statusIsPipelineState && !hidesFinishedColumn(c)) {
           // INSERT only when there is genuinely no `column:` KEY.
           //
           // `c.column` is falsy for TWO different shapes: "no key at all", and "the key is

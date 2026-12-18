@@ -6831,6 +6831,9 @@ function loadCorpus(designDir2) {
   }
   return { cards: cards2, unparsed, nodes };
 }
+function hidesFinishedColumn(c) {
+  return finishedColumnsIn(fs7.readFileSync(c.filePath, "utf-8"), c.zone).length > 0;
+}
 function lintCorpus(designDir2) {
   const { cards: cards2, unparsed, nodes } = loadCorpus(designDir2);
   const findings = [];
@@ -6926,8 +6929,8 @@ function lintCorpus(designDir2) {
         severity: "error",
         id: c.id,
         filePath: c.filePath,
-        message: `no \`column:\` \u2014 the card cannot be placed on the board, so it appears in NO count and NO column (it is invisible, not broken). Auto-fix sets \`${defaultColumnForMissing(c.fm)}\` per the uncertainty law (3P-TRDD-11: backburner unless approved; design, or design_ai_review when a design body is already present)`,
-        autofixable: true
+        message: hidesFinishedColumn(c) ? "no `column:` in the header, but a finished `column:` line sits outside the header (a stray --- line?) \u2014 repair the file by hand; fix leaves it alone" : `no \`column:\` \u2014 the card cannot be placed on the board, so it appears in NO count and NO column (it is invisible, not broken). Auto-fix sets \`${defaultColumnForMissing(c.fm)}\` per the uncertainty law (3P-TRDD-11: backburner unless approved; design, or design_ai_review when a design body is already present)`,
+        autofixable: !hidesFinishedColumn(c)
       });
     } else if (!VALID_COLUMNS.includes(c.column)) {
       add({
@@ -7851,7 +7854,7 @@ function fixCorpus(designDir2, opts = {}) {
           col = mapped;
           record2("semantic", `status: ${statusRaw} \u2192 column: ${mapped} (a column value in the wrong field)`);
         }
-        if (!c.column && !statusIsPipelineState) {
+        if (!c.column && !statusIsPipelineState && !hidesFinishedColumn(c)) {
           const hasColumnKey = /^column:/m.test(text);
           const fallbackColumn = defaultColumnForMissing(c.fm);
           const next = hasColumnKey ? text.replace(/^column:.*$/m, `column: ${fallbackColumn}`) : text.replace(/^(trdd-id:.*)$/m, `$1
@@ -7980,6 +7983,7 @@ var init_trdd_doctor = __esm({
     init_trdd_graph();
     init_trdd_vocabulary();
     init_trdd_vocabulary();
+    init_trdd_candidate();
     init_kinds();
     init_prrd_init();
     init_edit();
