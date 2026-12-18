@@ -16,7 +16,7 @@
  * derived-TRDD depth invariant) stays in `lib/trdd-doctor.ts`, which walks it. A gate
  * that had to load the corpus would put an O(N) walk inside the write lock.
  */
-import { VALID_COLUMNS, AUTHORITY_RANK, isPipelineStateValue, expectedZone, TRDD_STATUSES, statusForZone, bodyClaimVerdict, decisionBlockerViolation, blockedWithoutBlockerViolation } from '../trdd-vocabulary'
+import { VALID_COLUMNS, AUTHORITY_RANK, isPipelineStateValue, expectedZone, TRDD_STATUSES, statusForZone, bodyClaimVerdict, decisionBlockerViolation, blockedWithoutBlockerViolation, DEFINITIVE_COLUMNS, isDefinitiveCard } from '../trdd-vocabulary'
 import { parseBodyStateClaimLine } from '../trdd-body'
 import { TRDD_ZONES, type TrddZone } from './kinds'
 import { toolCommand } from './self-name'
@@ -32,6 +32,20 @@ import { toolCommand } from './self-name'
 export function archivedWriteRefusal(zone: string | null | undefined, what: string): string | null {
   return zone === 'archived'
     ? `refusing ${what}: the card is in design/archived/ — archived cards are immutable, definitive history (TRDD-MQE5D28T D8); nothing may change one, not even \`updated:\` or the Approval log`
+    : null
+}
+
+
+/**
+ * The ONE refusal for a verb write to a finished card that is not archived yet (issue 62, TRDD-XTWFDBEX), shared by `set`, `edit`,
+ * `append` and `check-box`; each caller keeps its own exception. WHY: a finished card is frozen after the transition that made it
+ * terminal, and these verbs wrote it anyway. `move` and `fix` do not call this: closing, reopening and mechanical repair stay allowed.
+ * `zone` is null when the file sits in no zone folder: the column alone then decides.
+ */
+export function finishedWriteRefusal(column: string, zone: TrddZone | null, what: string): string | null {
+  const finished = zone === null ? DEFINITIVE_COLUMNS.has(column) : isDefinitiveCard(column, zone)
+  return finished
+    ? `refusing ${what}: the card is finished (column: ${column}) — new work needs a new card (or reopen this one with \`${toolCommand('trddgrep')} move <id> <column>\`)`
     : null
 }
 

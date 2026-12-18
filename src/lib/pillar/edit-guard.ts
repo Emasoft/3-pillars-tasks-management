@@ -32,7 +32,7 @@ import type { PillarKind } from './kinds'
 import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isPipelineStateValue } from '../trdd-vocabulary'
 import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
-import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, columnSetRefusal, introducedViolations, validateTrddCandidate } from './trdd-candidate'
+import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, columnSetRefusal, finishedWriteRefusal, introducedViolations, validateTrddCandidate } from './trdd-candidate'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
 import { NumberRecordError, readNumberRecord } from './prrd-number-record'
 import { headerWriteRefusal } from './trdd-header-guard'
@@ -488,7 +488,7 @@ function perDocumentCheck(
       guardHeader(prevText, nextText)
     }
   }
-  return ({ prevLines, nextLines }, { prevText, nextText }) => {
+  return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
     // WHY (golden rule 82, TRDD-QY8C91GH): `edit` bypassed every move gate — `edit <id> --at-line 4 --expect "column: backburner"
     // --replace "column: dev"` moved a card with no npt gate, no completion gate and no zone `git mv`, while `set` already refused
     // `column`. Compared on the frontmatter value before and after, so a body line that merely contains the word column, and an
@@ -504,6 +504,18 @@ function perDocumentCheck(
     const prevColumn = candidateFrontmatter(prevLines)?.['column']
     const nextColumn = candidateFrontmatter(nextLines)?.['column']
     if (columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal())
+    // A FINISHED card not yet archived (issue 62): the same verdict as the archived closure above, so edit has one exception, not two.
+    const finished = finishedWriteRefusal(prevColumn ?? '', zone, 'the edit')
+    if (finished) {
+      // The header's updated: stamp is left out: edit writes it itself in the same write (updatedBumpEdits) and it may always move on a
+      // finished card that is not archived. Counted, it made every correction a two-line edit, so the verdict refused them all.
+      const headerEnd = prevLines.findIndex((l, i) => i > 0 && l.trimEnd() === '---')
+      const assertions = changedLines.filter((n) => !(n - 1 < headerEnd && [prevLines, nextLines].every((ls) => /^updated:/.test(ls[n - 1] ?? ''))))
+      if (assertions.length > 0) {
+        const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, prevColumn ?? '')
+        if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}`)
+      }
+    }
     const violations = zone
       ? introducedViolations(
           candidateFrontmatter(prevLines),

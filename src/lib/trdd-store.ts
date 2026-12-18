@@ -29,8 +29,8 @@ import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trd
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
 import { isFenceRefusal } from './gray-matter-nocache'
 import { validateTrddFieldEdits } from './trdd-edit-guard'
-import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isDefinitiveCard, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, supersededByFlowList } from './trdd-vocabulary'
-import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, introducedViolations } from './pillar/trdd-candidate'
+import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, supersededByFlowList } from './trdd-vocabulary'
+import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedWriteRefusal, introducedViolations } from './pillar/trdd-candidate'
 import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
@@ -1837,6 +1837,9 @@ export function setTrddField(
         error: columnSetRefusal(),
       }
     }
+    // A finished card takes `set` of `superseded-by` only (issue 62).
+    const finished = field === 'superseded-by' ? null : finishedWriteRefusal(trdd.column, trdd.zone, `to set \`${field}:\``)
+    if (finished) return { ok: false, status: 409, error: finished }
     // A newline in the value would write ARBITRARY frontmatter — `parent: "X\nmandate:
     // true"` forges the exact approval record the zone routing exists to gate. The same
     // guard createTrdd carries, for the same reason, on the other write path.
@@ -2090,9 +2093,8 @@ export function setTrddField(
  * `append <id> STATE "x"` on a card whose heading is `## ⏵ STATE — READ THIS FIRST ON
  * RESUME` (no exact-text match) minted a duplicate `## STATE` section instead of erroring —
  * observed 4 times in one session. The caller now must pass `--create` to opt back into
- * that. Creating a NEW section on a terminal-column card is refused too (IND base §12
- * freezes the body), except for `## Approval log`, which is append-only and exempt from the
- * freeze.
+ * that. A finished card takes an append under `## Approval log` only (IND base §12 freezes
+ * the body; the Approval log is append-only and exempt from the freeze).
  */
 export function appendTrddSection(
   designDir: string,
@@ -2118,6 +2120,11 @@ export function appendTrddSection(
     // The wider one-line class (TRDD-BIARK6KN): DEL, C1, U+2028/9 and the rest would otherwise reach the throwing backstop in appendToSection and escape this verb as a 500; the tab stays refused here, as above.
     const unsafeAppend = refuseUnsafe([['text', text], ['heading', heading], ['iso', opts.iso]])
     if (unsafeAppend) return unsafeAppend
+    // A finished card takes an append under `## Approval log` only (issue 62), into an existing section or a new one. Judged on
+    // `marker`, the heading that would be written, and before the missing-section 400 so it never suggests `--create`.
+    const isApprovalLog = marker.replace(/^##\s*/, '').trim().toLowerCase() === 'approval log'
+    const finished = isApprovalLog ? null : finishedWriteRefusal(trdd.column, trdd.zone, 'the append')
+    if (finished) return { ok: false, status: 409, error: finished }
     let content = fs.readFileSync(trdd.filePath, 'utf-8')
     const willCreate = findHeadingLine(content.split('\n'), heading) === -1
     if (willCreate && !opts.create) {
@@ -2125,21 +2132,6 @@ export function appendTrddSection(
         ok: false,
         status: 400,
         error: `no section named "${heading}"; existing sections: ${existingSectionHeadings(content).join(', ') || '(none)'} — pass --create to add it`,
-      }
-    }
-    // The `## Approval log` heading is append-only and explicitly exempt from the
-    // definitive-card freeze (IND base §12) — every other heading is ordinary body
-    // prose, so creating one on a card whose body is otherwise definitive would be
-    // the freeze's exact violation. Uses `isDefinitiveCard` (owner ruling
-    // 2026-09-24), not the narrower flock-done TERMINAL_DONE: a `failed` card in
-    // design/tasks/ is OPEN for retry and becomes definitive only once archived —
-    // see the comment on `DEFINITIVE_COLUMNS`/`isDefinitiveCard` in trdd-vocabulary.ts.
-    const isApprovalLog = heading.replace(/^##\s*/, '').trim().toLowerCase() === 'approval log'
-    if (willCreate && !isApprovalLog && isDefinitiveCard(trdd.column, trdd.zone)) {
-      return {
-        ok: false,
-        status: 409,
-        error: `refusing to create "## ${heading.replace(/^##\s*/, '')}" on a definitive card (column: ${trdd.column} in design/${trdd.zone}/) — only "## Approval log" may be created here`,
       }
     }
     const before = content
@@ -2181,6 +2173,8 @@ export function checkTrddBox(
     // transition was judged on — history, not a to-do list.
     const archived = archivedWriteRefusal(trdd.zone, 'to change a checkbox')
     if (archived) return { ok: false, status: 409, error: archived }
+    const finished = finishedWriteRefusal(trdd.column, trdd.zone, 'to change a checkbox')
+    if (finished) return { ok: false, status: 409, error: finished }
     const content = fs.readFileSync(trdd.filePath, 'utf-8')
     const lines = content.split('\n')
     const mark = opts.check === false ? ' ' : 'x'

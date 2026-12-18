@@ -4247,6 +4247,7 @@ __export(trdd_candidate_exports, {
   archivedWriteRefusal: () => archivedWriteRefusal,
   candidateFrontmatter: () => candidateFrontmatter,
   columnSetRefusal: () => columnSetRefusal,
+  finishedWriteRefusal: () => finishedWriteRefusal,
   introducedViolations: () => introducedViolations,
   protectedFieldViolations: () => protectedFieldViolations,
   recordOnlyRefusal: () => recordOnlyRefusal,
@@ -4254,6 +4255,10 @@ __export(trdd_candidate_exports, {
 });
 function archivedWriteRefusal(zone, what) {
   return zone === "archived" ? `refusing ${what}: the card is in design/archived/ \u2014 archived cards are immutable, definitive history (TRDD-MQE5D28T D8); nothing may change one, not even \`updated:\` or the Approval log` : null;
+}
+function finishedWriteRefusal(column, zone, what) {
+  const finished = zone === null ? DEFINITIVE_COLUMNS.has(column) : isDefinitiveCard(column, zone);
+  return finished ? `refusing ${what}: the card is finished (column: ${column}) \u2014 new work needs a new card (or reopen this one with \`${toolCommand("trddgrep")} move <id> <column>\`)` : null;
 }
 function columnSetRefusal() {
   return `refusing to set \`column:\` directly \u2014 a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand("trddgrep")} move <id> <column>\``;
@@ -8834,6 +8839,8 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
         error: columnSetRefusal()
       };
     }
+    const finished = field === "superseded-by" ? null : finishedWriteRefusal(trdd.column, trdd.zone, `to set \`${field}:\``);
+    if (finished) return { ok: false, status: 409, error: finished };
     if (!FIELD_KEY_GRAMMAR.test(field)) {
       return { ok: false, status: 400, error: "refusing the set: field and value must be one line, and a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)" };
     }
@@ -8948,6 +8955,9 @@ function appendTrddSection(designDir2, id, heading, text, opts) {
     }
     const unsafeAppend = refuseUnsafe([["text", text], ["heading", heading], ["iso", opts.iso]]);
     if (unsafeAppend) return unsafeAppend;
+    const isApprovalLog = marker.replace(/^##\s*/, "").trim().toLowerCase() === "approval log";
+    const finished = isApprovalLog ? null : finishedWriteRefusal(trdd.column, trdd.zone, "the append");
+    if (finished) return { ok: false, status: 409, error: finished };
     let content = fs8.readFileSync(trdd.filePath, "utf-8");
     const willCreate = findHeadingLine(content.split("\n"), heading) === -1;
     if (willCreate && !opts.create) {
@@ -8955,14 +8965,6 @@ function appendTrddSection(designDir2, id, heading, text, opts) {
         ok: false,
         status: 400,
         error: `no section named "${heading}"; existing sections: ${existingSectionHeadings(content).join(", ") || "(none)"} \u2014 pass --create to add it`
-      };
-    }
-    const isApprovalLog = heading.replace(/^##\s*/, "").trim().toLowerCase() === "approval log";
-    if (willCreate && !isApprovalLog && isDefinitiveCard(trdd.column, trdd.zone)) {
-      return {
-        ok: false,
-        status: 409,
-        error: `refusing to create "## ${heading.replace(/^##\s*/, "")}" on a definitive card (column: ${trdd.column} in design/${trdd.zone}/) \u2014 only "## Approval log" may be created here`
       };
     }
     const before = content;
@@ -8982,6 +8984,8 @@ function checkTrddBox(designDir2, id, ordinal, opts) {
     if (unparsed) return { ok: false, status: 409, error: unparsed };
     const archived = archivedWriteRefusal(trdd.zone, "to change a checkbox");
     if (archived) return { ok: false, status: 409, error: archived };
+    const finished = finishedWriteRefusal(trdd.column, trdd.zone, "to change a checkbox");
+    if (finished) return { ok: false, status: 409, error: finished };
     const content = fs8.readFileSync(trdd.filePath, "utf-8");
     const lines = content.split("\n");
     const mark = opts.check === false ? " " : "x";
@@ -9814,7 +9818,7 @@ function perDocumentCheck(kind, opts) {
       guardHeader(prevText, nextText);
     };
   }
-  return ({ prevLines, nextLines }, { prevText, nextText }) => {
+  return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
     const columnLinesIn = (ls) => {
       const end = ls.findIndex((l, i) => i > 0 && l.trim() === "---");
       return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length;
@@ -9822,6 +9826,15 @@ function perDocumentCheck(kind, opts) {
     const prevColumn = candidateFrontmatter(prevLines)?.["column"];
     const nextColumn = candidateFrontmatter(nextLines)?.["column"];
     if (columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
+    const finished = finishedWriteRefusal(prevColumn ?? "", zone, "the edit");
+    if (finished) {
+      const headerEnd = prevLines.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
+      const assertions = changedLines.filter((n) => !(n - 1 < headerEnd && [prevLines, nextLines].every((ls) => /^updated:/.test(ls[n - 1] ?? ""))));
+      if (assertions.length > 0) {
+        const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, prevColumn ?? "");
+        if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}`);
+      }
+    }
     const violations = zone ? introducedViolations(
       candidateFrontmatter(prevLines),
       candidateFrontmatter(nextLines),

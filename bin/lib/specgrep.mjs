@@ -375,6 +375,9 @@ var init_task = __esm({
 });
 
 // src/lib/trdd-vocabulary.ts
+function isDefinitiveCard(column, zone) {
+  return DEFINITIVE_COLUMNS.has(column) || zone === "archived";
+}
 function isPipelineStateValue(raw) {
   const key = raw.trim().toLowerCase();
   if (!key) return false;
@@ -489,7 +492,7 @@ function blockedWithoutBlockerViolation(column, blockedByRaw) {
   if (column !== "blocked" || splitFlowList(blockedByRaw).length > 0) return null;
   return '"blocked-by" would be empty while column is "blocked" \u2014 a blocked card must name its blocker. To unblock it, use `trddgrep move <id> <col> --clear-blocker`, which clears blocked-by and moves the card out of blocked in one transition';
 }
-var V1_STATUS_TO_COLUMN, TERMINAL_DONE, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, DECISION_BLOCKER_PREFIX;
+var V1_STATUS_TO_COLUMN, TERMINAL_DONE, DEFINITIVE_COLUMNS, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, DECISION_BLOCKER_PREFIX;
 var init_trdd_vocabulary = __esm({
   "src/lib/trdd-vocabulary.ts"() {
     init_task();
@@ -513,6 +516,14 @@ var init_trdd_vocabulary = __esm({
       "published",
       "live",
       "superseded"
+    ]);
+    DEFINITIVE_COLUMNS = /* @__PURE__ */ new Set([
+      "complete",
+      "completed",
+      "superseded",
+      "published",
+      "live",
+      "cancelled"
     ]);
     BRACKET_COLUMNS = ["proposal", "planned", "refused", "completed", "cancelled"];
     VALID_COLUMNS = [...DEFAULT_STATUSES, ...BRACKET_COLUMNS];
@@ -1290,6 +1301,10 @@ var init_self_name = __esm({
 });
 
 // src/lib/pillar/trdd-candidate.ts
+function finishedWriteRefusal(column, zone, what) {
+  const finished = zone === null ? DEFINITIVE_COLUMNS.has(column) : isDefinitiveCard(column, zone);
+  return finished ? `refusing ${what}: the card is finished (column: ${column}) \u2014 new work needs a new card (or reopen this one with \`${toolCommand("trddgrep")} move <id> <column>\`)` : null;
+}
 function columnSetRefusal() {
   return `refusing to set \`column:\` directly \u2014 a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand("trddgrep")} move <id> <column>\``;
 }
@@ -5680,7 +5695,7 @@ function perDocumentCheck(kind, opts) {
       guardHeader(prevText, nextText);
     };
   }
-  return ({ prevLines, nextLines }, { prevText, nextText }) => {
+  return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
     const columnLinesIn = (ls) => {
       const end = ls.findIndex((l, i) => i > 0 && l.trim() === "---");
       return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length;
@@ -5688,6 +5703,15 @@ function perDocumentCheck(kind, opts) {
     const prevColumn = candidateFrontmatter(prevLines)?.["column"];
     const nextColumn = candidateFrontmatter(nextLines)?.["column"];
     if (columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
+    const finished = finishedWriteRefusal(prevColumn ?? "", zone, "the edit");
+    if (finished) {
+      const headerEnd = prevLines.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
+      const assertions = changedLines.filter((n) => !(n - 1 < headerEnd && [prevLines, nextLines].every((ls) => /^updated:/.test(ls[n - 1] ?? ""))));
+      if (assertions.length > 0) {
+        const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, prevColumn ?? "");
+        if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}`);
+      }
+    }
     const violations = zone ? introducedViolations(
       candidateFrontmatter(prevLines),
       candidateFrontmatter(nextLines),
