@@ -30,7 +30,7 @@ import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './
 import { isFenceRefusal } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, supersededByFlowList } from './trdd-vocabulary'
-import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedWriteRefusal, introducedViolations } from './pillar/trdd-candidate'
+import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE } from './pillar/trdd-candidate'
 import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
@@ -1851,8 +1851,9 @@ export function setTrddField(
     }
     const unsafeSet = refuseUnsafe([['value', value], ['iso', opts.iso]])
     if (unsafeSet) return unsafeSet
-    // The rule `editTrdd` applies to `updated:`, with or without --no-bump: the automatic stamp no longer overwrites a bad value.
-    const badStamp = field === 'updated' ? updatedValueRefusal(value) : null
+    // `editTrdd`'s rule for `updated:` (no future, no impossible date), with or without --no-bump: the automatic stamp no longer
+    // overwrites a bad value. A value that is not a local-offset stamp at all is left to the gate below, which names that format.
+    const badStamp = field === 'updated' && ISO_OFFSET_RE.test(value) ? updatedValueRefusal(value) : null
     if (badStamp) return { ok: false, status: 409, error: `refusing the set — ${badStamp}` }
     // ONE read, held as `before`. The first version re-read the file for the gate's
     // "before" side — harmless inside the lock (no other writer) but it made the
@@ -2127,9 +2128,10 @@ export function appendTrddSection(
     // A finished card takes an append under `## Approval log` only (issue 62), into an existing section or a new one. Judged on
     // `marker`, the heading that would be written, and before the missing-section 400 so it never suggests `--create`.
     const isApprovalLog = marker.replace(/^##\s*/, '').trim().toLowerCase() === 'approval log'
-    // That exception is for a log line: the text lands raw, so a `#` heading or a setext underline (`---`, `===`) would add a section.
-    const makesHeading = /^(#|[-=]+$)/.test(text.trim())
-    const finished = isApprovalLog && !makesHeading ? null : finishedWriteRefusal(trdd.column, trdd.zone, isApprovalLog ? 'an Approval log line that is a heading or a setext underline' : 'the append')
+    // That exception is for a log line: the text lands raw, so a `#` heading or a setext underline (`---`, `===`) would add a
+    // section, and a code fence or a leading `<` (an HTML comment or block) would hide what follows.
+    const addsBlock = /^(#|```|~~~|<|[-=]+$)/.test(text.trim())
+    const finished = isApprovalLog && !addsBlock ? null : finishedWriteRefusal(trdd.column, trdd.zone, isApprovalLog ? 'an Approval log line that is a heading, a setext underline, a code fence or an HTML opener' : 'the append')
     if (finished) return { ok: false, status: 409, error: finished }
     let content = fs.readFileSync(trdd.filePath, 'utf-8')
     const willCreate = findHeadingLine(content.split('\n'), heading) === -1

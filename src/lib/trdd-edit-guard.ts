@@ -126,6 +126,12 @@ function isIsoDate(raw: string): boolean {
   return cal.getUTCFullYear() === year && cal.getUTCMonth() === month - 1 && cal.getUTCDate() === day
 }
 
+/** The rule for an `updated:` value, null when legal: an ISO-8601 date, not in the future. Shared by `editTrdd`, `set` and `edit` on a finished card; the CLI verbs also require the local-offset form. */
+export function updatedValueRefusal(raw: string): string | null {
+  if (!isIsoDate(raw)) return `"updated" value "${raw}" does not parse as an ISO-8601 date`
+  return new Date(raw).getTime() > Date.now() ? `"updated" value "${raw}" is in the future — never type a timestamp, read the clock` : null
+}
+
 /**
  * Validate a set of frontmatter field EDITS against a TRDD's CURRENT frontmatter,
  * refusing anything that would leave the card in a state the corpus grammar forbids.
@@ -342,9 +348,8 @@ export function validateTrddFieldEdits(
     if (!isIsoDate(raw)) {
       return { ok: false, error: `"${field}" value "${raw}" does not parse as an ISO-8601 date` }
     }
-    if (field === 'updated' && new Date(raw).getTime() > Date.now()) {
-      return { ok: false, error: `"updated" value "${raw}" is in the future — never type a timestamp, read the clock` }
-    }
+    const future = field === 'updated' ? updatedValueRefusal(raw) : null
+    if (future) return { ok: false, error: future }
   }
 
   return { ok: true }

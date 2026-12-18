@@ -4805,6 +4805,10 @@ function isIsoDate(raw) {
   cal.setUTCFullYear(year, month - 1, day);
   return cal.getUTCFullYear() === year && cal.getUTCMonth() === month - 1 && cal.getUTCDate() === day;
 }
+function updatedValueRefusal(raw) {
+  if (!isIsoDate(raw)) return `"updated" value "${raw}" does not parse as an ISO-8601 date`;
+  return new Date(raw).getTime() > Date.now() ? `"updated" value "${raw}" is in the future \u2014 never type a timestamp, read the clock` : null;
+}
 function validateTrddFieldEdits(fields, current, resolveId, zone) {
   const archived = archivedWriteRefusal(zone, "the field edit");
   if (archived) return { ok: false, error: archived };
@@ -4924,9 +4928,8 @@ function validateTrddFieldEdits(fields, current, resolveId, zone) {
     if (!isIsoDate(raw)) {
       return { ok: false, error: `"${field}" value "${raw}" does not parse as an ISO-8601 date` };
     }
-    if (field === "updated" && new Date(raw).getTime() > Date.now()) {
-      return { ok: false, error: `"updated" value "${raw}" is in the future \u2014 never type a timestamp, read the clock` };
-    }
+    const future = field === "updated" ? updatedValueRefusal(raw) : null;
+    if (future) return { ok: false, error: future };
   }
   return { ok: true };
 }
@@ -8839,17 +8842,19 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
         error: columnSetRefusal()
       };
     }
-    const finished = field === "superseded-by" ? null : finishedWriteRefusal(trdd.column, trdd.zone, `to set \`${field}:\``);
+    const finished = field === "superseded-by" || field === "updated" ? null : finishedWriteRefusal(trdd.column, trdd.zone, `to set \`${field}:\``);
     if (finished) return { ok: false, status: 409, error: finished };
     if (!FIELD_KEY_GRAMMAR.test(field)) {
       return { ok: false, status: 400, error: "refusing the set: field and value must be one line, and a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)" };
     }
     const unsafeSet = refuseUnsafe([["value", value], ["iso", opts.iso]]);
     if (unsafeSet) return unsafeSet;
+    const badStamp = field === "updated" && ISO_OFFSET_RE.test(value) ? updatedValueRefusal(value) : null;
+    if (badStamp) return { ok: false, status: 409, error: `refusing the set \u2014 ${badStamp}` };
     const before = fs8.readFileSync(trdd.filePath, "utf-8");
     let content = migrateLegacyApprovalTier(before).content;
     content = setFrontmatterField(content, field, value);
-    if (opts.bump !== false) content = setFrontmatterField(content, "updated", opts.iso);
+    if (opts.bump !== false && field !== "updated") content = setFrontmatterField(content, "updated", opts.iso);
     const violations = introducedViolations(
       candidateFrontmatter(before.split("\n")),
       candidateFrontmatter(content.split("\n")),
@@ -8956,7 +8961,8 @@ function appendTrddSection(designDir2, id, heading, text, opts) {
     const unsafeAppend = refuseUnsafe([["text", text], ["heading", heading], ["iso", opts.iso]]);
     if (unsafeAppend) return unsafeAppend;
     const isApprovalLog = marker.replace(/^##\s*/, "").trim().toLowerCase() === "approval log";
-    const finished = isApprovalLog ? null : finishedWriteRefusal(trdd.column, trdd.zone, "the append");
+    const addsBlock = /^(#|```|~~~|<|[-=]+$)/.test(text.trim());
+    const finished = isApprovalLog && !addsBlock ? null : finishedWriteRefusal(trdd.column, trdd.zone, isApprovalLog ? "an Approval log line that is a heading, a setext underline, a code fence or an HTML opener" : "the append");
     if (finished) return { ok: false, status: 409, error: finished };
     let content = fs8.readFileSync(trdd.filePath, "utf-8");
     const willCreate = findHeadingLine(content.split("\n"), heading) === -1;
@@ -9828,11 +9834,18 @@ function perDocumentCheck(kind, opts) {
     if (columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
     const finished = finishedWriteRefusal(prevColumn ?? "", zone, "the edit");
     if (finished) {
+      const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.';
+      if (nextLines.join("\n").split("\n").length !== prevLines.length) throw new GuardedEditError(`${finished}. edit on a finished card may not add lines. ${routes}`);
       const headerEnd = prevLines.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
-      const assertions = changedLines.filter((n) => !(n - 1 < headerEnd && [prevLines, nextLines].every((ls) => /^updated:/.test(ls[n - 1] ?? ""))));
+      const stampOf = (l) => /^updated:[ \t]*(\S+)[ \t]*$/.exec((l ?? "").replace(/\r$/, ""))?.[1];
+      const isStampMove = (n) => {
+        const next = stampOf(nextLines[n - 1]);
+        return n - 1 < headerEnd && stampOf(prevLines[n - 1]) !== void 0 && next !== void 0 && ISO_OFFSET_RE.test(next) && updatedValueRefusal(next) === null;
+      };
+      const assertions = changedLines.filter((n) => !isStampMove(n));
       if (assertions.length > 0) {
         const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, prevColumn ?? "");
-        if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}`);
+        if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}. ${routes}`);
       }
     }
     const violations = zone ? introducedViolations(
@@ -9939,6 +9952,7 @@ var init_edit_guard = __esm({
     init_trdd_vocabulary();
     init_kinds();
     init_trdd_candidate();
+    init_trdd_edit_guard();
     init_prrd_meta();
     init_prrd_number_record();
     init_trdd_header_guard();

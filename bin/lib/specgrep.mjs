@@ -5257,6 +5257,31 @@ var init_store = __esm({
   }
 });
 
+// src/lib/trdd-edit-guard.ts
+function isIsoDate(raw) {
+  if (!raw.trim()) return false;
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return false;
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw.trim());
+  if (!ymd) return true;
+  const year = Number(ymd[1]);
+  const month = Number(ymd[2]);
+  const day = Number(ymd[3]);
+  const cal = /* @__PURE__ */ new Date(0);
+  cal.setUTCFullYear(year, month - 1, day);
+  return cal.getUTCFullYear() === year && cal.getUTCMonth() === month - 1 && cal.getUTCDate() === day;
+}
+function updatedValueRefusal(raw) {
+  if (!isIsoDate(raw)) return `"updated" value "${raw}" does not parse as an ISO-8601 date`;
+  return new Date(raw).getTime() > Date.now() ? `"updated" value "${raw}" is in the future \u2014 never type a timestamp, read the clock` : null;
+}
+var init_trdd_edit_guard = __esm({
+  "src/lib/trdd-edit-guard.ts"() {
+    init_trdd_vocabulary();
+    init_trdd_candidate();
+  }
+});
+
 // src/lib/pillar/trdd-header-guard.ts
 import { isDeepStrictEqual } from "node:util";
 function fences(lines) {
@@ -5705,11 +5730,18 @@ function perDocumentCheck(kind, opts) {
     if (columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
     const finished = finishedWriteRefusal(prevColumn ?? "", zone, "the edit");
     if (finished) {
+      const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.';
+      if (nextLines.join("\n").split("\n").length !== prevLines.length) throw new GuardedEditError(`${finished}. edit on a finished card may not add lines. ${routes}`);
       const headerEnd = prevLines.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
-      const assertions = changedLines.filter((n) => !(n - 1 < headerEnd && [prevLines, nextLines].every((ls) => /^updated:/.test(ls[n - 1] ?? ""))));
+      const stampOf = (l) => /^updated:[ \t]*(\S+)[ \t]*$/.exec((l ?? "").replace(/\r$/, ""))?.[1];
+      const isStampMove = (n) => {
+        const next = stampOf(nextLines[n - 1]);
+        return n - 1 < headerEnd && stampOf(prevLines[n - 1]) !== void 0 && next !== void 0 && ISO_OFFSET_RE.test(next) && updatedValueRefusal(next) === null;
+      };
+      const assertions = changedLines.filter((n) => !isStampMove(n));
       if (assertions.length > 0) {
         const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, prevColumn ?? "");
-        if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}`);
+        if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}. ${routes}`);
       }
     }
     const violations = zone ? introducedViolations(
@@ -5816,6 +5848,7 @@ var init_edit_guard = __esm({
     init_trdd_vocabulary();
     init_kinds();
     init_trdd_candidate();
+    init_trdd_edit_guard();
     init_prrd_meta();
     init_prrd_number_record();
     init_trdd_header_guard();

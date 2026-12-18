@@ -142,6 +142,134 @@ test("control: set eht on a card still in dev exits 0", () => {
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
 })
 
+/** The card as text. */
+const textOf = (id) => fs.readFileSync(locate(id).file, "utf8")
+/** The first card line that starts with `start`. */
+const lineStarting = (id, start) => textOf(id).split("\n").find((l) => l.startsWith(start))
+const OLD_STAMP = "updated: 2020-01-01T00:00:00+0100"
+/** A complete card with an old updated: stamp (so the edit stamp always differs), a false state claim and an Approval log. */
+function finishedCard(title) {
+  const id = mintAt(title, "complete")
+  const text = textOf(id).replace(/^updated: .*$/m, `${OLD_STAMP}\nsuperseded-by: []`)
+  fs.writeFileSync(locate(id).file, `${text}\n**Status:** Not started\n\n## Approval log\n\n- old\n`)
+  return id
+}
+/** `edit` of the whole line `from` into `to`. */
+function editLine(id, from, to, ...extra) {
+  const line = textOf(id).split("\n").indexOf(from) + 1
+  assert.ok(line > 0, `the card has the line ${from}`)
+  return cli(["edit", id, "--at-line", String(line), "--expect", from, "--replace", to, ...extra])
+}
+/** A refused write: non-zero exit and not one byte changed. */
+function assertRefused(id, write) {
+  const before = bytesOf(id)
+  const r = write()
+  assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.deepEqual(bytesOf(id), before, "a refused write wrote")
+  return r
+}
+
+/** The same `edit`, refused both with and without --no-bump. */
+function assertEditRefused(id, from, to) {
+  return [[], ["--no-bump"]].map((extra) => assertRefused(id, () => editLine(id, from, to, ...extra)))
+}
+
+test("edit: correcting a false state claim by removing it succeeds with the updated: stamp", () => {
+  const id = finishedCard("removal correction card")
+  const r = editLine(id, "**Status:** Not started", "", "--allow-empty-replace")
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.doesNotMatch(textOf(id), /Not started/)
+  assert.notEqual(lineStarting(id, "updated:"), OLD_STAMP)
+})
+
+test("append: a code fence or an HTML opener under the Approval log of a finished card is refused", () => {
+  const id = finishedCard("append fence card")
+  for (const text of ["```", "```js", "  ~~~", "<!-- hidden", "<details>"]) {
+    assertRefused(id, () => cli(["append", id, "Approval log", text]))
+  }
+})
+
+test("append: a heading or a setext underline under the Approval log of a finished card is refused", () => {
+  const id = finishedCard("append heading card")
+  for (const text of ["## Anything", "# Title", "  ### indented", "---", "===", "-"]) {
+    assertRefused(id, () => cli(["append", id, "Approval log", text]))
+  }
+})
+
+test("append: a normal \"- ...\" line still appends to the Approval log of a finished card", () => {
+  const id = finishedCard("append dash line card")
+  const r = cli(["append", id, "Approval log", "- 2026-01-01 approved # and more"])
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(textOf(id), /^- 2026-01-01 approved # and more$/m)
+})
+
+test("edit: correcting a false state claim succeeds although edit also stamps updated:", () => {
+  const id = finishedCard("correction card")
+  const r = editLine(id, "**Status:** Not started", "**Status:** Complete")
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(textOf(id), /^\*\*Status:\*\* Complete$/m)
+  assert.notEqual(lineStarting(id, "updated:"), OLD_STAMP)
+})
+
+test("edit: correcting a false state claim with --no-bump succeeds and keeps updated:", () => {
+  const id = finishedCard("no bump correction card")
+  const r = editLine(id, "**Status:** Not started", "**Status:** Complete", "--no-bump")
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(textOf(id), /^\*\*Status:\*\* Complete$/m)
+  assert.equal(lineStarting(id, "updated:"), OLD_STAMP)
+})
+
+test("edit: superseded-by: on a finished card is refused and the message names the set command", () => {
+  const id = finishedCard("edit superseded card")
+  for (const r of assertEditRefused(id, "superseded-by: []", "superseded-by: [TRDD-AAAAAAAA]")) assert.match(`${r.stdout}${r.stderr}`, /set <id> superseded-by/)
+})
+
+test("edit: adding an Approval log line on a finished card is refused and the message names the append command", () => {
+  const id = finishedCard("edit approval card")
+  for (const r of assertEditRefused(id, "- old", "- old\n- new")) assert.match(`${r.stdout}${r.stderr}`, /append <id> "Approval log"/)
+})
+
+test("edit: a replacement that adds lines is refused, on the updated: line and on a corrected claim", () => {
+  const id = finishedCard("edit smuggle card")
+  assertEditRefused(id, OLD_STAMP, "updated: 2026-01-01T00:00:00+0100\nsmuggled-field: yes")
+  assertEditRefused(id, "**Status:** Not started", "**Status:** Complete\n\n## Smuggled")
+  assertEditRefused(id, "**Status:** Not started", "**Status:**\nComplete, and a second line")
+})
+
+test("edit: a future or junk updated: value on a finished card is refused", () => {
+  const id = finishedCard("edit future card")
+  assertEditRefused(id, OLD_STAMP, "updated: 2099-01-01T00:00:00+0100")
+  assertEditRefused(id, OLD_STAMP, "updated: soon")
+  assertEditRefused(id, OLD_STAMP, "updated: 2021-01-01")
+})
+
+test("set superseded-by on a finished card succeeds and writes the value", () => {
+  const id = finishedCard("set superseded card")
+  const other = mint("set superseded other")
+  const r = cli(["set", id, "superseded-by", `[TRDD-${other}]`])
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.equal(lineStarting(id, "superseded-by:"), `superseded-by: [TRDD-${other}]`)
+})
+
+test("set updated on a finished card succeeds and writes the given value", () => {
+  const id = finishedCard("set updated card")
+  const r = cli(["set", id, "updated", "2021-02-03T04:05:06+0100"])
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.equal(lineStarting(id, "updated:"), "updated: 2021-02-03T04:05:06+0100")
+})
+
+test("set updated to a future date is refused, with and without --no-bump", () => {
+  const id = finishedCard("set future card")
+  assertRefused(id, () => cli(["set", id, "updated", "2099-01-01T00:00:00+0100"]))
+  assertRefused(id, () => cli(["set", id, "updated", "2099-01-01T00:00:00+0100", "--no-bump"]))
+})
+
+test("append to the Approval log of a finished card succeeds and writes the line", () => {
+  const id = finishedCard("append approval card")
+  const r = cli(["append", id, "Approval log", "a new entry"])
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(textOf(id), /a new entry/)
+})
 beforeEach(() => {
   assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   T = fs.mkdtempSync(path.join(os.tmpdir(), "frozen-card-writes-"))
