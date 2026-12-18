@@ -4,7 +4,7 @@ title: a long session still falls back to the corpus walk because better-sqlite3
 column: blocked
 status: tasked
 created: 2026-12-09T09:53:03+0100
-updated: 2026-12-18T08:19:12+0100
+updated: 2026-12-18T08:36:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,6 +28,7 @@ Tracks GitHub issue 56 (Emasoft/3-pillars-tasks-management), opened 2026-12-07 b
 ## Notes
 
 - 2026-12-09 main agent: the reporter's two follow-up comments (2026-12-07: the data folder named in the warning does not exist; the install is disabled) were missed when this card was written. Read now. Findings: released 0.2.4 (cache copy) still loads better-sqlite3 (4 mentions in bin/lib/trddgrep.mjs, 0 of node:sqlite); the branch bundle has 0 mentions of better-sqlite3 and loads node:sqlite (commit dcc2919, 2026-12-04, in none of the tags v0.2.2 to v0.2.4). src/lib/pillar/sqlite-loader.ts read whole: better-sqlite3 appears in comments only; the load is require of node:sqlite with an in-memory open, an FTS5 probe and a mode=rw URL probe, failing as SqliteUnavailableError (walk fallback, never a heal). Run on the branch with Node 26.13.1: board read with the index on, empty stderr, index-verify ok. Not tested: Node 22 to 25 (stash note on XIVKGKWM says Node 22 failed index-location-gaps tests 36, 39, 49, cause unverified). Side effect to know: index-verify marked four registry corpora under the system temp folder as missing (it writes the registry), which I had not expected. Answered on issue 56. Closes after the release that carries dcc2919, on the owner's word.
+2026-12-18 index-location-gaps passes 27 of 27 with Node 22.23.5 first on PATH (the CLI runs on it) and TMPDIR=/tmp. The full suite on Node 22 is not run.
 
 ## Acceptance
 

@@ -1,10 +1,10 @@
 ---
 trdd-id: XTWFDBEX
 title: set edits a finished card that the rules freeze
-column: todo
+column: dev
 status: tasked
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T08:19:10+0100
+updated: 2026-12-18T08:35:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,8 +26,10 @@ Observed 2026-12-13: set <id> eht [] exits 0 and writes on a card with column co
 ## Notes
 
 Tracks GitHub issue 62.
+2026-12-18 writer decision: on a finished card set (other than superseded-by), edit, check-box and append (other than Approval log) refuse; move stays allowed as the closing and archiving path; fix stays allowed for mechanical repairs, including the derived flag (decided on TRDD-Y033P6CY).
 
 ## Approval log
 
 - 2026-12-13T05:29:21+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-18T08:14:25+0100 — column → todo. open issue 62, inside the standing order to fix every open issue.
+- 2026-12-18T08:35:59+0100 — column → dev. red tests are being written.
