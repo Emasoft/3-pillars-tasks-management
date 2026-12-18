@@ -4,7 +4,7 @@ title: Edit can change the trdd-id of a card
 column: todo
 status: tasked
 created: 2026-12-18T13:04:26+0100
-updated: 2026-12-18T13:04:26+0100
+updated: 2026-12-18T13:06:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -22,6 +22,10 @@ approval-datetime: 2026-12-18T13:04:26+0100
 # Edit can change the trdd-id of a card
 
 Found by the BIARK6KN code review 2026-12-18 (observed, also before fc7f697). trdd-id is not a guarded field. The id is the identity of the card and must be write-once.
+
+## Notes
+
+2026-12-18 reproduced on a scratch card, edit --at-line 2 changes trdd-id with exit 0.
 
 ## Approval log
 
