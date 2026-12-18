@@ -1,10 +1,10 @@
 ---
 trdd-id: FMHX7E2W
 title: a move into failed records pre-fail-column and keeps the record between blocked and failed
-column: backburner
+column: dev
 status: tasked
 created: 2026-12-11T14:57:46+0100
-updated: 2026-12-11T15:04:40+0100
+updated: 2026-12-19T00:50:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,3 +34,4 @@ Design on TRDD-I4Y21VED. advanceColumn writes pre-fail-column on entry into fail
 ## Approval log
 
 - 2026-12-11T14:57:46+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-19T00:50:21+0100 — column → dev. work starts, no recorded prerequisite.
