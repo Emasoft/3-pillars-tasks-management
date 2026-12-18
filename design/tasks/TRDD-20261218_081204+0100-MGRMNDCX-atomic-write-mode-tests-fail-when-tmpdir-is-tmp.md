@@ -1,0 +1,28 @@
+---
+trdd-id: MGRMNDCX
+title: atomic-write mode tests fail when TMPDIR is /tmp
+column: backburner
+status: tasked
+created: 2026-12-18T08:12:04+0100
+updated: 2026-12-18T08:12:04+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-18T08:12:04+0100
+---
+
+# atomic-write mode tests fail when TMPDIR is /tmp
+
+Observed 2026-12-18: the two 'preserves existing POSIX mode' tests (atomic-write sync and async contract) fail with TMPDIR=/tmp, expected 1517 (02755) got 493 (0755). Both files pass 18 of 18 with the default temp folder. Likely cause, not verified: a folder under /tmp takes a group the user is not in, so the setgid bit is dropped. The tests should either place their scratch folder where setgid survives or assert only what the platform allows. Do not weaken the mode-preservation assertion.
+
+## Approval log
+
+- 2026-12-18T08:12:04+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
