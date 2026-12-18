@@ -174,6 +174,142 @@ function assertEditRefused(id, from, to) {
   return [[], ["--no-bump"]].map((extra) => assertRefused(id, () => editLine(id, from, to, ...extra)))
 }
 
+test("edit: a blank line above column: on a broken finished card does not unfreeze the body", () => {
+  const id = brokenHeaderCard("blank above column card")
+  fs.writeFileSync(locate(id).file, textOf(id).replace(/^column: /m, "\ncolumn: "))
+  assertEditRefused(id, "- old", "- new")
+})
+
+test("edit: an unclosed finished card with no blank line before its title heading keeps its body frozen", () => {
+  const id = unclosedCard("no blank card", null)
+  fs.writeFileSync(locate(id).file, textOf(id).replace(/\n\n# /, "\n# "))
+  assertEditRefused(id, "- old", "- new")
+})
+
+/** A finished card whose closing --- is replaced by `closer` (null removes the line), with `tail` appended to the body. */
+function unclosedCard(title, closer, tail = "") {
+  const id = finishedCard(title)
+  const lines = textOf(id).split("\n")
+  const at = lines.indexOf("---", 1)
+  if (closer === null) lines.splice(at, 1)
+  else lines[at] = closer
+  fs.writeFileSync(locate(id).file, lines.join("\n") + tail)
+  return id
+}
+const LATER_FENCE = "\n---\n\nafter the rule\n"
+
+test("edit: the body of a finished card with a missing closing --- is refused", () => {
+  for (const tail of ["", LATER_FENCE]) assertEditRefused(unclosedCard("no closer card", null, tail), "- old", "- new")
+})
+
+test("edit: a missing closing --- is restored from a region end line that holds a space", () => {
+  const id = unclosedCard("no closer restore card", null)
+  fs.writeFileSync(locate(id).file, textOf(id).replace("\n\n", "\n \n"))
+  const r = editLine(id, " ", "---", "--no-bump")
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assertEditRefused(id, "- old", "- new")
+})
+
+for (const [label, tail] of [["with a later --- in the body", LATER_FENCE], ["with no later ---", ""]]) {
+  test(`edit: a mistyped closing --- ${label} leaves the body frozen and can be restored`, () => {
+    const id = unclosedCard("mistyped closer card", "-- -", tail)
+    assertEditRefused(id, "- old", "- new")
+    const r = editLine(id, "-- -", "---", "--no-bump")
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+    assertEditRefused(id, "- old", "- new")
+  })
+}
+
+/** A finished card with one extra header line after the line starting with `key`. */
+function cardWithHeaderLine(title, key, extraLine) {
+  const id = finishedCard(title)
+  fs.writeFileSync(locate(id).file, textOf(id).replace(new RegExp(`^${key}:.*$`, "m"), (line) => `${line}\n${extraLine(line)}`))
+  return id
+}
+/** `edit` of the first line `from` into an empty line, which must succeed. */
+function emptyLine(id, from) {
+  const r = editLine(id, from, "", "--allow-empty-replace")
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+}
+
+for (const key of ["title", "column"]) {
+  test(`edit: a duplicated ${key}: on a finished card is repaired by emptying one line, then the body is frozen`, () => {
+    const id = cardWithHeaderLine("duplicated key card", key, (line) => line)
+    emptyLine(id, lineStarting(id, `${key}:`))
+    assert.equal(textOf(id).split("\n").filter((l) => l.startsWith(`${key}:`)).length, 1)
+    assertEditRefused(id, "- old", "- new")
+  })
+}
+
+test("edit: a duplicated updated: can be emptied, the only updated: cannot", () => {
+  const id = cardWithHeaderLine("duplicated updated card", "updated", () => "updated: 2021-01-01T00:00:00+0100")
+  const r = editLine(id, "updated: 2021-01-01T00:00:00+0100", "", "--allow-empty-replace", "--no-bump")
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  const broken = brokenHeaderCard("only updated card")
+  assertRefused(broken, () => editLine(broken, OLD_STAMP, "", "--allow-empty-replace", "--no-bump"))
+})
+
+test("edit: two broken header lines of a finished card are repaired in two steps", () => {
+  const id = cardWithHeaderLine("two broken lines card", "title", () => "owner: a: b")
+  fs.writeFileSync(locate(id).file, textOf(id).replace(/^title: .*$/m, "title: probe: broken"))
+  for (const [from, to] of [["title: probe: broken", "title: probe repaired"], ["owner: a: b", "owner: probe"]]) {
+    const r = editLine(id, from, to)
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  }
+  assertEditRefused(id, "- old", "- new")
+})
+
+test("edit: the closing --- of a finished card whose header does not parse cannot be changed", () => {
+  const id = brokenHeaderCard("broken fence card")
+  const closing = textOf(id).split("\n").indexOf("---", 1) + 1
+  for (const extra of [[], ["--no-bump"]]) {
+    for (const to of ["----", "# gone"]) {
+      assertRefused(id, () => cli(["edit", id, "--at-line", String(closing), "--expect", "---", "--replace", to, ...extra]))
+    }
+  }
+})
+
+test("edit: a junk header line of a finished card can be repaired, then the body is frozen", () => {
+  const id = cardWithHeaderLine("broken keyless card", "title", () => "[junk")
+  const r = editLine(id, "[junk", "# junk removed")
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assertEditRefused(id, "- old", "- new")
+})
+
+/** A finished card whose header does not parse: the title has a second unquoted colon. */
+function brokenHeaderCard(title) {
+  const id = finishedCard(title)
+  fs.writeFileSync(locate(id).file, textOf(id).replace(/^title: .*$/m, "title: probe: broken"))
+  return id
+}
+
+test("edit: the broken title line of a finished card whose header does not parse can be repaired", () => {
+  for (const extra of [[], ["--no-bump"]]) {
+    const id = brokenHeaderCard("broken repair card")
+    const r = editLine(id, "title: probe: broken", "title: probe repaired", ...extra)
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+    assert.equal(lineStarting(id, "title:"), "title: probe repaired")
+  }
+})
+
+test("edit: a body line of a finished card whose header does not parse is refused", () => {
+  assertEditRefused(brokenHeaderCard("broken body card"), "- old", "- new")
+})
+
+test("edit: once the header of a finished card is repaired, the body is frozen again", () => {
+  const id = brokenHeaderCard("broken then repaired card")
+  const r = editLine(id, "title: probe: broken", "title: probe repaired")
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assertEditRefused(id, "- old", "- new")
+})
+
+test("edit: the header repair of a finished card cannot move the column, add lines or write a future updated:", () => {
+  const id = brokenHeaderCard("broken guard card")
+  assertEditRefused(id, "column: complete", "column: dev")
+  assertEditRefused(id, "title: probe: broken", "title: probe repaired\nsmuggled-field: yes")
+  assertEditRefused(id, OLD_STAMP, "updated: 2099-01-01T00:00:00+0100")
+})
+
 /** Moves a finished card with a quoted column into archived/, with node fs. */
 function archivedQuotedCard(title) {
   const id = finishedCardAs(title, 'column: "complete"')
