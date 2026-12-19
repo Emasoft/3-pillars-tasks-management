@@ -1,10 +1,10 @@
 ---
 trdd-id: FMHX7E2W
 title: a move into failed records pre-fail-column and keeps the record between blocked and failed
-column: dev
+column: testing
 status: tasked
 created: 2026-12-11T14:57:46+0100
-updated: 2026-12-19T00:57:30+0100
+updated: 2026-12-19T01:15:27+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,14 +25,16 @@ Design on TRDD-I4Y21VED. advanceColumn writes pre-fail-column on entry into fail
 
 ## Acceptance
 
-- [ ] entering failed records the column left, and going between blocked and failed keeps the last lifecycle column, held by tests
+- [x] entering failed records the column left, and going between blocked and failed keeps the last lifecycle column, held by tests
 
 ## Notes
 
 - Prerequisites: none. Independent of TRDD-DOS2IZ6H; both come before TRDD-KU91EW63.
-2026-12-19 main agent: choices made while building. Entering blocked from any column but blocked writes the last lifecycle column held, else backburner, replacing any older record, because a park by review-after or a label leaves one behind. A record naming blocked, failed, superseded or cancelled counts as none. Archiving keeps pre-fail-column as history, since no verb moves an archived card.
+- 2026-12-19 main agent: choices made while building. Entering blocked from any column but blocked writes the last lifecycle column held, else backburner, replacing any older record, because a park by review-after or a label leaves one behind. A record naming blocked, failed, superseded or cancelled counts as none. Archiving keeps pre-fail-column as history, since no verb moves an archived card. A card coming from superseded or cancelled has no lifecycle column, so entering blocked writes backburner over any older record. This is kept, because an older record could name a later column than the card really held.
+- 2026-12-19 main agent: verified on edb48ef. Build, bundle check, typecheck and the test files that move or archive cards, found by a search for quoted move and archive calls, passed. The full suite was not run.
 
 ## Approval log
 
 - 2026-12-11T14:57:46+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-19T00:50:21+0100 — column → dev. work starts, no recorded prerequisite.
+- 2026-12-19T01:15:27+0100 — column → testing. related test files pass, the full suite waits for the push.
