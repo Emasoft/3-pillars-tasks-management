@@ -4,7 +4,7 @@ title: edit title check misses some cards with a respelled title key
 column: backburner
 status: tasked
 created: 2026-12-19T05:53:11+0100
-updated: 2026-12-19T05:53:11+0100
+updated: 2026-12-19T05:58:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -22,6 +22,10 @@ approval-datetime: 2026-12-19T05:53:11+0100
 # edit title check misses some cards with a respelled title key
 
 A card whose header already spells the key another way (title with a space before the colon, or a quoted key) has no line starting title:, so edit's line checks skip it. The parsed type check refuses a change to a number or boolean there, but by reading the code not a plain title cut at a space-hash. Not probed. Also not checked: whether edit on an archived card can change a header title line (the archived branch of edit-guard.ts runs archivedCorrectionVerdict and guardHeader only). Related: TRDD-18WEQYQ4.
+
+## Notes
+
+- By reading, not probed: on a card with a respelled title key, edit may also delete or rename that line. The line check is skipped, the type check needs a title still present, and title is not among the header guard's listed keys as far as read (RECORD_ONLY_FIELDS and WRITE_ONCE_FIELDS not expanded). Also the two duplicate-line tests are refused by the older header guard, so the new rules' handling of a second line is untested.
 
 ## Approval log
 
