@@ -693,7 +693,7 @@ export function appendToSection(content: string, marker: string, logLine: string
       const leadEnd = firstSection === -1 ? lines.length : firstSection
       let at = leadEnd
       while (at > Math.max(1, from) && lines[at - 1].trim() === '') at--
-      lines.splice(at, 0, '', canonicalMarker, '', logLine)
+      lines.splice(at, 0, '', canonicalMarker, '', logLine, ...((lines[at] ?? '').startsWith('## ') ? [''] : []))
       return lines.join('\n')
     }
     const sep = content.endsWith('\n') ? '' : '\n'

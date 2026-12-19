@@ -44,3 +44,8 @@ test("appendToSection: a new section keeps blank lines when there was none above
   const out = appendToSection("# T\n\n## Acceptance\n\n- [ ] x\n## Approval log\n\n- entry\n", "Notes", "- line", { create: true })
   assert.ok(out.includes("- [ ] x\n\n## Notes\n\n- line\n\n## Approval log"), out)
 })
+
+test("appendToSection: a new STATE block keeps a blank line above a heading that had none", () => {
+  const out = appendToSection("# T\n\nlead\n## Approval log\n\n- entry\n", "STATE", "- line", { create: true })
+  assert.ok(out.includes("- line\n\n## Approval log"), out)
+})

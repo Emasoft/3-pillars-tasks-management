@@ -8424,7 +8424,7 @@ function appendToSection(content, marker, logLine, opts) {
       const leadEnd = firstSection === -1 ? lines.length : firstSection;
       let at2 = leadEnd;
       while (at2 > Math.max(1, from) && lines[at2 - 1].trim() === "") at2--;
-      lines.splice(at2, 0, "", canonicalMarker, "", logLine);
+      lines.splice(at2, 0, "", canonicalMarker, "", logLine, ...(lines[at2] ?? "").startsWith("## ") ? [""] : []);
       return lines.join("\n");
     }
     const sep = content.endsWith("\n") ? "" : "\n";
