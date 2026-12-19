@@ -5863,6 +5863,9 @@ function perDocumentCheck(kind, opts) {
     };
     const nextTitle = titleOf(nextText);
     const prevTitle = titleOf(prevText);
+    if (prevTitle !== void 0 && nextTitle === void 0) {
+      throw new GuardedEditError("refusing the edit: the card must keep its title");
+    }
     if (nextTitle !== void 0 && typeof nextTitle !== "string" && (typeof prevTitle === "string" || String(nextTitle) !== String(prevTitle))) {
       throw new GuardedEditError("refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text");
     }

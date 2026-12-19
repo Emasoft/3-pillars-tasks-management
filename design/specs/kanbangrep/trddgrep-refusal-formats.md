@@ -189,6 +189,7 @@ Rows of the `edit` verb added after release 0.2.4 (printed after `trddgrep: `):
 | 169 | `refusing the edit: trdd-id is written once, when the card is created` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
 | 170 | ``refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text`` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
 | 171 | `` refusing the edit: the card must keep a line starting `title:` `` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
+| 172 | `refusing the edit: the card must keep its title` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
 ## Lib text for `res.error` (rows 44, 46, 55, 64)
 
 These strings reach stderr through `trddgrep: ${res.error}`. The exit code is the status rule in each row. Strings copied from the lib:

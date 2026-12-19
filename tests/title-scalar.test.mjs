@@ -99,7 +99,7 @@ test('edit refuses a re-spelled numeric title key, a cut quoted title and a seco
   const [name] = cards()
   const file = path.join(DD, 'tasks', name)
   const before = fs.readFileSync(file, 'utf8')
-  for (const [to, why] of [['title : 123', /must keep a line starting/], ['title: "a" #b"', /title would be read|header unreadable/], ['title: a plain title\ntitle: a plain title', /header unreadable/]]) {
+  for (const [to, why] of [['title : 123', /must keep a line starting/], ['title: "a" #b"', /title would be read/], ['title: a plain title\ntitle: a plain title', /header unreadable/]]) {
     const r = editLine(before, name, 'title: a plain title', to)
     assert.notEqual(r.status, 0, `${to}: ${r.stdout}${r.stderr}`)
     assert.match(`${r.stdout}${r.stderr}`, why, to)
@@ -130,5 +130,17 @@ test('edit refuses to turn a quoted title into a number under a respelled key', 
   const r = editLine(before, name, 'title : "123"', 'title : 123')
   assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.match(`${r.stdout}${r.stderr}`, /title would be read/)
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+})
+
+test('edit refuses to remove a title written under a respelled key', () => {
+  assert.equal(mint('a plain title').status, 0)
+  const [name] = cards()
+  const file = path.join(DD, 'tasks', name)
+  const before = fs.readFileSync(file, 'utf8').replace('title: a plain title', 'title : a plain title')
+  fs.writeFileSync(file, before)
+  const r = editLine(before, name, 'title : a plain title', 'note : a plain title')
+  assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(`${r.stdout}${r.stderr}`, /must keep its title/)
   assert.equal(fs.readFileSync(file, 'utf8'), before)
 })

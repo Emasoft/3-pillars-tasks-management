@@ -640,6 +640,9 @@ function perDocumentCheck(
     }
     const nextTitle = titleOf(nextText)
     const prevTitle = titleOf(prevText)
+    if (prevTitle !== undefined && nextTitle === undefined) {
+      throw new GuardedEditError('refusing the edit: the card must keep its title')
+    }
     if (nextTitle !== undefined && typeof nextTitle !== 'string' && (typeof prevTitle === 'string' || String(nextTitle) !== String(prevTitle))) {
       throw new GuardedEditError('refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text')
     }
