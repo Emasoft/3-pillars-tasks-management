@@ -4,7 +4,7 @@ title: fix and edit no longer write a title as another type
 column: testing
 status: tasked
 created: 2026-12-19T04:04:56+0100
-updated: 2026-12-19T06:12:34+0100
+updated: 2026-12-19T06:14:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,6 +31,7 @@ Follow-up of TRDD-Z3M0IOWY. fixCorpus writes title lines from the heading in trd
 - 2026-12-19: edit on a non-archived card now refuses to remove the line starting title:, and refuses a title that stops being text (title : 123 over a quoted 123 passed before). title-scalar 9/9; typecheck, lint, check-bundles clean. Remaining gaps are on TRDD-BBYHCPLX.
 - Narrows the note above: the refusals cover the cases tested, not every title that stops being text; see BBYHCPLX. Lint ran before the last edits to title-scalar.test.mjs and is owed again.
 - The subject of commit 043466f overstates the fix: edit refuses the tested ways only. Cases still open are on TRDD-BBYHCPLX.
+- The fix spans commits 635c3e6 (title line and type checks) and 043466f (removal refusal); a revert or history rewrite must take both. Lint ran clean after the removal fix, and title-scalar passes 10/10.
 
 ## Approval log
 
