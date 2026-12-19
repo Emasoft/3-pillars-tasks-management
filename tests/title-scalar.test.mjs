@@ -168,6 +168,18 @@ test('edit accepts a respelled title rewritten on a line starting title:', () =>
   assert.match(fs.readFileSync(file, 'utf8'), /^title: another plain title$/m)
 })
 
+test('edit checks a second title line added while the header is damaged', () => {
+  assert.equal(mint('a plain title').status, 0)
+  const [name] = cards()
+  const file = path.join(DD, 'tasks', name)
+  const before = fs.readFileSync(file, 'utf8').replace('title: a plain title', 'title: a plain title\nzz: "broken')
+  fs.writeFileSync(file, before)
+  const r = editLine(before, name, 'title: a plain title', 'title: a plain title\ntitle: 123')
+  assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(`${r.stdout}${r.stderr}`, /title would be read/)
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+})
+
 test('edit refuses to change the title of an archived card', () => {
   assert.equal(mint('a plain title').status, 0)
   const [name] = cards()
