@@ -8742,6 +8742,12 @@ function advanceColumn(designDir2, id, column, opts) {
     if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal };
     const pathRefusal = DEFINITIVE_COLUMNS.has(column) ? homePathGateRefusal(trdd, opts.note) : null;
     if (pathRefusal) return { ok: false, status: 409, error: pathRefusal };
+    const exceptional = ["blocked", "failed", "superseded", "cancelled"];
+    const lifecycle = (value) => exceptional.includes(value) ? "" : value;
+    const recorded = (k) => lifecycle(String(trdd.frontmatter?.[k] ?? "").trim());
+    const heldColumn = trdd.column === "blocked" ? recorded("pre-block-column") : trdd.column === "failed" ? recorded("pre-fail-column") : lifecycle(trdd.column);
+    const setPreFailColumn = column === "failed" && trdd.column !== "failed" ? heldColumn : "";
+    const dropPreFailColumn = column !== "failed" && trdd.column === "failed";
     let setPreBlockColumn = "";
     if (column === "blocked") {
       const enteringRefs = blockedByRefs(trdd.frontmatter?.["blocked-by"]);
@@ -8766,12 +8772,7 @@ function advanceColumn(designDir2, id, column, opts) {
           status: 409
         };
       }
-      if (trdd.column !== "blocked") {
-        const existing = String(trdd.frontmatter?.["pre-block-column"] ?? "").trim();
-        if (existing === "") {
-          setPreBlockColumn = trdd.column;
-        }
-      }
+      if (trdd.column !== "blocked") setPreBlockColumn = heldColumn || "backburner";
     }
     const before = fs8.readFileSync(trdd.filePath, "utf-8");
     let content = before;
@@ -8794,6 +8795,8 @@ function advanceColumn(designDir2, id, column, opts) {
     if (setPreBlockColumn) {
       content = setFrontmatterField(content, "pre-block-column", setPreBlockColumn);
     }
+    if (setPreFailColumn) content = setFrontmatterField(content, "pre-fail-column", setPreFailColumn);
+    if (dropPreFailColumn) content = removeFrontmatterField(content, "pre-fail-column");
     let clearNote = "";
     if (clearBlockedBy) {
       content = setFrontmatterField(content, "blocked-by", "[]");
@@ -8812,6 +8815,8 @@ function advanceColumn(designDir2, id, column, opts) {
     if (setPreBlockColumn) writes.push(["pre-block-column", setPreBlockColumn]);
     if (designRejected) writes.push(["last-design-revision", opts.iso]);
     if (clearBlockedBy) writes.push(["pre-block-column", null]);
+    if (setPreFailColumn) writes.push(["pre-fail-column", setPreFailColumn]);
+    if (dropPreFailColumn) writes.push(["pre-fail-column", null]);
     const refused = headerRefusal(before, content, trdd.filePath, "move", { writes });
     if (refused) return refused;
     atomicWriteSync(trdd.filePath, content);
