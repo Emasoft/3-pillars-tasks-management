@@ -4,7 +4,7 @@ title: header fields of a finished card can change while its header is broken
 column: todo
 status: tasked
 created: 2026-12-18T18:05:33+0100
-updated: 2026-12-19T07:13:25+0100
+updated: 2026-12-19T07:14:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -27,6 +27,7 @@ Found 2026-12-18 while fixing GitHub issue 62. This card holds the field questio
 
 - 2026-12-19: the sentence above about the writable body of an unclosed card is older than the final rule on TRDD-XTWFDBEX (nothing from the title heading down may change). That rule was not run today.
 - Correction: whether an unclosed card's body is frozen is unconfirmed today. TRDD-XTWFDBEX records a later fail-open case (comment after the opening ---); the test at frozen-card-writes.test.mjs:474 covers it and the run is still going. Its two-step and --no-bump cases were not checked.
+- The run finished: move-gate, append, record-column-fields and frozen-card-writes passed 115 of 115, including the test at line 474. That confirms the titled no-fence cases only; the two-step and --no-bump cases of TRDD-XTWFDBEX are still not checked.
 
 ## Approval log
 
