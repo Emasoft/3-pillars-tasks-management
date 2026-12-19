@@ -4,7 +4,7 @@ title: fix and edit no longer write a title as another type
 column: testing
 status: tasked
 created: 2026-12-19T04:04:56+0100
-updated: 2026-12-19T04:56:33+0100
+updated: 2026-12-19T05:28:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,6 +27,7 @@ Follow-up of TRDD-Z3M0IOWY. fixCorpus writes title lines from the heading in trd
 
 - 2026-12-19 main agent: fix reproduced writing title 123 from a heading, it now quotes such a title at both places. 145 of 145 in title-scalar, write-verbs-parse-error and biark-header-routes. The edit verb is still unchecked.
 - 2026-12-19 main agent: edit did write title 123, now refused. Both title writes of fix are tested. 219 of 219 in title-scalar, write-verbs-parse-error, biark-header-routes and frozen-card-writes.
+- 2026-12-19 main agent: edit checks the parsed title of the new header and each added title line. The library writer editTrdd has no title check, read from a search and not run.
 
 ## Approval log
 

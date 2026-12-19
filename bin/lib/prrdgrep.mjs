@@ -5851,6 +5851,17 @@ function perDocumentCheck(kind, opts) {
     if (prevId.length > 0 && (nextId.length === 0 || added("trdd-id").length > 0)) {
       throw new GuardedEditError("refusing the edit: trdd-id is written once, when the card is created");
     }
+    const titleOf = (text) => {
+      try {
+        return parseFrontmatter(text, opts.filePath).data.title;
+      } catch {
+        return void 0;
+      }
+    };
+    const nextTitle = titleOf(nextText);
+    if (nextTitle !== void 0 && typeof nextTitle !== "string" && String(nextTitle) !== String(titleOf(prevText))) {
+      throw new GuardedEditError("refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text");
+    }
     for (const line of added("title")) {
       const raw = line.slice("title:".length).trim();
       let read;
@@ -5863,7 +5874,8 @@ ${line}
         read = void 0;
       }
       const quoted = raw.startsWith('"') || raw.startsWith("'");
-      if (quoted ? typeof read !== "string" : !titleSurvivesHeader(raw)) {
+      const whole = /^"(\\.|[^"\\])*"$/.test(raw) || /^'(''|[^'])*'$/.test(raw);
+      if (quoted ? typeof read !== "string" || !whole : !titleSurvivesHeader(raw)) {
         throw new GuardedEditError("refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text");
       }
     }

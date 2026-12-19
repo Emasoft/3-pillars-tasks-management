@@ -626,6 +626,18 @@ function perDocumentCheck(
     if (prevId.length > 0 && (nextId.length === 0 || added('trdd-id').length > 0)) {
       throw new GuardedEditError('refusing the edit: trdd-id is written once, when the card is created')
     }
+    // The parsed title too, so a key spelled another way (`title : 123`) cannot slip past the line match.
+    const titleOf = (text: string): unknown => {
+      try {
+        return parseFrontmatter(text, opts.filePath).data.title
+      } catch {
+        return undefined
+      }
+    }
+    const nextTitle = titleOf(nextText)
+    if (nextTitle !== undefined && typeof nextTitle !== 'string' && String(nextTitle) !== String(titleOf(prevText))) {
+      throw new GuardedEditError('refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text')
+    }
     for (const line of added('title')) {
       const raw = line.slice('title:'.length).trim()
       let read: unknown
@@ -635,7 +647,9 @@ function perDocumentCheck(
         read = undefined
       }
       const quoted = raw.startsWith('"') || raw.startsWith("'")
-      if (quoted ? typeof read !== 'string' : !titleSurvivesHeader(raw)) {
+      // A quoted value is text only when the quotes hold the whole line: `"a" #b"` reads as `a`.
+      const whole = /^"(\\.|[^"\\])*"$/.test(raw) || /^'(''|[^'])*'$/.test(raw)
+      if (quoted ? typeof read !== 'string' || !whole : !titleSurvivesHeader(raw)) {
         throw new GuardedEditError('refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text')
       }
     }

@@ -93,3 +93,16 @@ test('edit refuses a changed trdd-id and a title with a comment mark', () => {
   }
   assert.equal(editLine(before, name, 'title: a plain title', 'title: "123"').status, 0, 'a quoted title is text')
 })
+
+test('edit refuses a re-spelled numeric title key, a cut quoted title and a second title line', () => {
+  assert.equal(mint('a plain title').status, 0)
+  const [name] = cards()
+  const file = path.join(DD, 'tasks', name)
+  const before = fs.readFileSync(file, 'utf8')
+  for (const to of ['title : 123', 'title: "a" #b"', 'title: a plain title\ntitle: a plain title']) {
+    const r = editLine(before, name, 'title: a plain title', to)
+    assert.notEqual(r.status, 0, `${to}: ${r.stdout}${r.stderr}`)
+    assert.match(`${r.stdout}${r.stderr}`, /title would be read|header guard|violation/, to)
+    assert.equal(fs.readFileSync(file, 'utf8'), before, to)
+  }
+})

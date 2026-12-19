@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-19T04:56:57+0100
+updated: 2026-12-19T05:27:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -69,6 +69,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 - 2026-12-19 main agent: release checks on origin/main to b0bde02. gitleaks scanned 682 commits, no leaks. No diff holds the short host name. trufflehog was not rerun. The strict CPV run of the publish pipeline was refused by jev-auto-allow and is not done, and TRDD-IYUI457P records CPV false positives that blocked strict runs on 2026-11-20 with the filing question still unanswered. Order stays audit, rewrite, full run, push.
 - 2026-12-19 main agent: commit messages from origin/main to HEAD hold no short host name. The trufflehog rerun was refused by jev-auto-allow. The CI-parity preflight, stage 8 of publish.py, has not been run.
 - 2026-12-19 main agent: ruling on retries. A green run that does not explain the earlier timing failures will not clear a push and will not close any card. IEYM490T must name the cause, or the USER decides.
+- 2026-12-19 main agent: with no squash, commit c8eac57 enters history although its edit guard failed four existing tests. 34eebf4 and later replace it. Which other hook commits fail tests was not checked.
 
 ## Approval log
 
