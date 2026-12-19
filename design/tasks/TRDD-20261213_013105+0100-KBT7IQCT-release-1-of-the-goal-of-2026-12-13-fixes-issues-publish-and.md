@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-19T01:44:58+0100
+updated: 2026-12-19T02:15:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -63,6 +63,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 - 2026-12-19 main agent: corrects the note above. The cause of the hooks kit failure is not established, see TRDD-IEYM490T.
 - 2026-12-19 main agent: the pre-push full run starts only when the tree is final and the push is the next step, not merely when the load drops.
 - 2026-12-19 main agent: supersedes the squash notes above. 35 unpushed commits carry the trailer of the auto-commit hook, far more than the lists above name, on 2026-12-18 and 2026-12-19. Decision, no squash. Squashing only tidies intermediate commits that do not build alone, and it adds risk to the rewrite. The narrow rewrite replaces the user name and home path and strips the four Co-Authored-By trailers, so the commit count must stay the same.
+- 2026-12-19 main agent: audit step for the user name, scan of origin/main to HEAD. Commits whose diff adds or removes it, 7a9917c aa362c4 67c391c 5b5c6d6. Commit messages holding it, aa362c4 only. The secret scanners and the host names were not rescanned for the commits made after 2026-12-13.
 
 ## Approval log
 
