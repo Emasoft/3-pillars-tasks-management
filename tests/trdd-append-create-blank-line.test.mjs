@@ -34,3 +34,13 @@ test("appendToSection: with no Approval log the new section ends with the log li
   const out = appendToSection("# T\n\n## Acceptance\n\n- [ ] x\n", "Notes", "- line", { create: true })
   assert.ok(out.endsWith("- line\n"), out)
 })
+
+test("appendToSection: a log heading with no blank line above it gets one, in an existing section", () => {
+  const out = appendToSection("# T\n\n## Notes\n\n- old\n## Approval log\n\n- entry\n", "Notes", "- line")
+  assert.ok(out.includes("- old\n- line\n\n## Approval log"), out)
+})
+
+test("appendToSection: a new section keeps blank lines when there was none above the log heading", () => {
+  const out = appendToSection("# T\n\n## Acceptance\n\n- [ ] x\n## Approval log\n\n- entry\n", "Notes", "- line", { create: true })
+  assert.ok(out.includes("- [ ] x\n\n## Notes\n\n- line\n\n## Approval log"), out)
+})

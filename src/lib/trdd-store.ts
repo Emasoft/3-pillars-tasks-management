@@ -700,7 +700,9 @@ export function appendToSection(content: string, marker: string, logLine: string
     const lastSection = lines.reduce((acc, l, i) => (i >= from && l.startsWith('## ') ? i : acc), -1)
     if (lastSection !== -1 && /^##\s+approval log\s*$/i.test(lines[lastSection].trim())) {
       // WHY (issue 54): the Approval log heading must keep one blank line above it, so the new entry is not glued to the heading.
-      return `${lines.slice(0, lastSection).join('\n')}\n${canonicalMarker}\n\n${logLine}\n\n${lines.slice(lastSection).join('\n')}`
+      const above = lines.slice(0, lastSection)
+      if (above.length > 0 && above[above.length - 1].trim() !== '') above.push('')
+      return `${above.join('\n')}\n${canonicalMarker}\n\n${logLine}\n\n${lines.slice(lastSection).join('\n')}`
     }
     return `${content}${sep}\n${canonicalMarker}\n\n${logLine}\n`
   }
@@ -718,7 +720,9 @@ export function appendToSection(content: string, marker: string, logLine: string
   let insertAt = end
   while (insertAt > start + 1 && lines[insertAt - 1].trim() === '') insertAt--
 
-  lines.splice(insertAt, 0, logLine)
+  // Issue 54: with no blank line before the Approval log, the entry would be glued to that heading.
+  const gluedToLog = /^##\s+approval log\s*$/i.test((lines[insertAt] ?? '').trim())
+  lines.splice(insertAt, 0, logLine, ...(gluedToLog ? [''] : []))
   return lines.join('\n')
 }
 

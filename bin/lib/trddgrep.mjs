@@ -8430,7 +8430,9 @@ function appendToSection(content, marker, logLine, opts) {
     const sep = content.endsWith("\n") ? "" : "\n";
     const lastSection = lines.reduce((acc, l, i) => i >= from && l.startsWith("## ") ? i : acc, -1);
     if (lastSection !== -1 && /^##\s+approval log\s*$/i.test(lines[lastSection].trim())) {
-      return `${lines.slice(0, lastSection).join("\n")}
+      const above = lines.slice(0, lastSection);
+      if (above.length > 0 && above[above.length - 1].trim() !== "") above.push("");
+      return `${above.join("\n")}
 ${canonicalMarker}
 
 ${logLine}
@@ -8452,7 +8454,8 @@ ${logLine}
   }
   let insertAt = end;
   while (insertAt > start + 1 && lines[insertAt - 1].trim() === "") insertAt--;
-  lines.splice(insertAt, 0, logLine);
+  const gluedToLog = /^##\s+approval log\s*$/i.test((lines[insertAt] ?? "").trim());
+  lines.splice(insertAt, 0, logLine, ...gluedToLog ? [""] : []);
   return lines.join("\n");
 }
 function editTrdd(designDir2, id, fields, iso) {

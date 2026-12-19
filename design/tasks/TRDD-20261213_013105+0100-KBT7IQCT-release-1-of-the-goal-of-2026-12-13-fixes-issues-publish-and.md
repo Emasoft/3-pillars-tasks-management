@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-19T06:53:49+0100
+updated: 2026-12-19T07:00:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -73,6 +73,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 - 2026-12-19 main agent: with no squash, commit c8eac57 enters history although its edit guard failed four existing tests. 34eebf4 and later replace it. Which other hook commits fail tests was not checked.
 - Before the rewrite or release notes: the subject of commit 043466f overstates its fix (see TRDD-18WEQYQ4; open cases on TRDD-BBYHCPLX).
 - Issue states to carry into the release answers: 58 help fixed, cut-off message not reproduced; 56 fixed on the branch, Node 22 to 25 not tested; 48 has an open OWNER box on TRDD-Y033P6CY, an eighth decision for the USER.
+- None of the twelve issues listed as fixed on the branch has a completed card: testing, todo, backburner or blocked. Unticked boxes: UZE42BSX (58), Y033P6CY (48), 992KAXMD (56), 20HF9816 (46, 51, 53). The owner decision list on this card may be incomplete: SIADVR8L also records pending ones, not yet read.
 
 ## Approval log
 
