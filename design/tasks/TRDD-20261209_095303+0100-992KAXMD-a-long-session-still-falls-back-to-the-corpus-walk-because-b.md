@@ -4,7 +4,7 @@ title: a long session still falls back to the corpus walk because better-sqlite3
 column: blocked
 status: tasked
 created: 2026-12-09T09:53:03+0100
-updated: 2026-12-18T08:36:03+0100
+updated: 2026-12-19T10:21:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -19,6 +19,8 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-09T09:53:03+0100
 blocked-by: [TRDD-KBT7IQCT]
 pre-block-column: backburner
+blocker-probe: grep -cE '^column:[[:space:]]+(complete|completed|published|live|superseded|cancelled)$' design/tasks/TRDD-20261213_013105+0100-KBT7IQCT-release-1-of-the-goal-of-2026-12-13-fixes-issues-publish-and.md
+blocker-holds-if: not-match:^[1-9]
 ---
 
 # a long session still falls back to the corpus walk because better-sqlite3 is reported missing

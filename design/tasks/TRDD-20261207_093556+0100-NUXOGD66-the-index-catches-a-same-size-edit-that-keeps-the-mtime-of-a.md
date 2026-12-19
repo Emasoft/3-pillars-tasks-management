@@ -4,7 +4,7 @@ title: the index catches a same-size edit that keeps the mtime of a dirty card
 column: blocked
 status: tasked
 created: 2026-12-07T09:35:56+0100
-updated: 2026-12-07T14:13:10+0100
+updated: 2026-12-19T10:21:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -21,6 +21,8 @@ npt: []
 relevant-rules: [81, 82, 83, 84]
 blocked-by: [ST0OLEZ4]
 pre-block-column: backburner
+blocker-probe: grep -cE '^column:[[:space:]]+(complete|completed|published|live|superseded|cancelled)$' design/tasks/TRDD-20261207_093600+0100-ST0OLEZ4-the-trddgrep-index-lives-outside-the-design-folder.md
+blocker-holds-if: not-match:^[1-9]
 ---
 
 # the index catches a same-size edit that keeps the mtime of a dirty card

@@ -4,7 +4,7 @@ title: the design guard lets entitled agents act through a registered guarantor
 column: blocked
 status: tasked
 created: 2026-12-07T13:15:36+0100
-updated: 2026-12-07T14:13:16+0100
+updated: 2026-12-19T10:21:19+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -21,6 +21,8 @@ npt: []
 relevant-rules: [66, 67]
 blocked-by: [BKF4CA49]
 pre-block-column: backburner
+blocker-probe: grep -cE '^column:[[:space:]]+(complete|completed|published|live|superseded|cancelled)$' design/tasks/TRDD-20261119_002518+0100-BKF4CA49-a-guarantor-contract-lets-any-agent-identity-system-vouch-fo.md
+blocker-holds-if: not-match:^[1-9]
 ---
 
 # the design guard lets entitled agents act through a registered guarantor
