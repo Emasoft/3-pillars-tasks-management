@@ -186,9 +186,13 @@ function valueRows(rows: readonly Row[], key: string, interior = false, filePath
   if (yamlFragmentParses(first.text)) {
     const valueRow = (t: string): boolean => /^[ \t]/.test(t) || /^-(?:[ \t]|$)/.test(t)
     const blankOrComment = (t: string): boolean => t.trim() === '' || t.trim().startsWith('#')
+    // Not so when an indented row still follows: deleting that `#` row would pull the later row into the value, so it stays frozen.
+    const endsBlock = (r: Row, i: number): boolean =>
+      e.block && r.text.startsWith('#') && !e.rest.slice(i + 1).some((l) => valueRow(l.text) && l.text.trim() !== '')
     const keepFree = e.block || interior
     rest = keepFree
-      ? e.rest.filter((r) => valueRow(r.text) || blankOrComment(r.text))
+      // A `#` row at column 0 ends a block scalar (TRDD-G098RZO6): it is never text, so the honest repair that comments a broken line out passes.
+      ? e.rest.filter((r, i) => valueRow(r.text) || (blankOrComment(r.text) && !endsBlock(r, i)))
       : e.rest.filter((r) => valueRow(r.text) && !blankOrComment(r.text))
     const read = (list: readonly Row[]): unknown => readEntry([first, ...list].map((r) => r.text).join('\n'), key, filePath, followed)
     // In the read text (interior) a trailing blank row, or a trailing comment-only row outside a `key: |` block, is trimmed only when BOTH
@@ -219,7 +223,8 @@ function guardedEntry(rows: readonly Row[], key: string): { entry: Entry; first:
   const at = all.findIndex((x) => x.key === key && x.first !== null)
   const entry = all[at]
   if (entry?.first == null) return undefined
-  return { entry, first: entry.first, followed: at < all.length - 1 }
+  // A stray column-0 row follows the value just as a key line does (TRDD-G098RZO6): the reader then keeps a block value's final line break.
+  return { entry, first: entry.first, followed: at < all.length - 1 || entry.rest.some((r) => /^[^ \t-]/.test(r.text)) }
 }
 
 /**

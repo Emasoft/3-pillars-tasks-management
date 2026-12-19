@@ -5400,8 +5400,9 @@ function valueRows(rows, key, interior = false, filePath = "") {
   if (yamlFragmentParses(first.text)) {
     const valueRow = (t) => /^[ \t]/.test(t) || /^-(?:[ \t]|$)/.test(t);
     const blankOrComment = (t) => t.trim() === "" || t.trim().startsWith("#");
+    const endsBlock = (r, i) => e.block && r.text.startsWith("#") && !e.rest.slice(i + 1).some((l) => valueRow(l.text) && l.text.trim() !== "");
     const keepFree = e.block || interior;
-    rest = keepFree ? e.rest.filter((r) => valueRow(r.text) || blankOrComment(r.text)) : e.rest.filter((r) => valueRow(r.text) && !blankOrComment(r.text));
+    rest = keepFree ? e.rest.filter((r, i) => valueRow(r.text) || blankOrComment(r.text) && !endsBlock(r, i)) : e.rest.filter((r) => valueRow(r.text) && !blankOrComment(r.text));
     const read = (list) => readEntry([first, ...list].map((r) => r.text).join("\n"), key, filePath, followed);
     while (keepFree && rest.length > 0) {
       const last = rest[rest.length - 1].text.trim();
@@ -5426,7 +5427,7 @@ function guardedEntry(rows, key) {
   const at = all.findIndex((x) => x.key === key && x.first !== null);
   const entry2 = all[at];
   if (entry2?.first == null) return void 0;
-  return { entry: entry2, first: entry2.first, followed: at < all.length - 1 };
+  return { entry: entry2, first: entry2.first, followed: at < all.length - 1 || entry2.rest.some((r) => /^[^ \t-]/.test(r.text)) };
 }
 function readEntry(text, key, filePath, followed) {
   const data = typed(`---

@@ -252,6 +252,24 @@ test("damaged edit mode: a card whose header does not parse is repaired under th
   no(damaged, sub("x-probe: a", "x-probe: a\n  more text", damaged), /spread/)
 })
 
+test("damaged edit mode: the last broken line after a protected block may become a comment (TRDD-G098RZO6)", () => {
+  for (const style of ["|", ">", "|-", "|+"]) {
+    const head = `approval-judge: ${style}\n  user`
+    for (const [before, after] of [["", ""], ["", "\n  second"]]) {
+      const damaged = doc([...BASE, head + before + after, "zz: \"broken"])
+      ok(damaged, sub("zz: \"broken", "# zz: broken", damaged))
+      // The same when the broken line has no colon, so it is a stray row of the guarded entry itself.
+      const stray = doc([...BASE, head + before + after, "broken \"row"])
+      ok(stray, sub("broken \"row", "# broken row", stray))
+      // An indented row is block text: changing it while repairing is still refused.
+      no(damaged, sub("  user", "  other", sub("zz: \"broken", "# zz: broken", damaged)), /approval-judge/)
+      // A `#` row with an indented row after it stays frozen: deleting it would pull that row into the value.
+      const pulled = doc([...BASE, head + "\n# c\n  extra", "zz: \"broken"])
+      no(pulled, sub("# c\n", "", sub("zz: \"broken", "# zz: broken", pulled)), /approval-judge/)
+    }
+  }
+})
+
 test("damaged edit mode: record deletion and requoting refused, first column wins, identical duplicate may go (finding 5)", () => {
   const broken = (extra) => sub("x-probe: a", extra + '\nzz: "broken')
   const fix = (text) => sub('zz: "broken', 'zz: "broken"', text)
