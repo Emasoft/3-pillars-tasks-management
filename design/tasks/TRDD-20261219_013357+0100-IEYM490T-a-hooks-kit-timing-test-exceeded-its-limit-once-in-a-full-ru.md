@@ -4,7 +4,7 @@ title: a hooks kit timing test exceeded its limit once in a full run
 column: backburner
 status: tasked
 created: 2026-12-19T01:33:57+0100
-updated: 2026-12-19T09:31:37+0100
+updated: 2026-12-19T09:43:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -36,6 +36,8 @@ The full run of 2026-12-19 on 9281969 failed the quoted-value reader linearity t
 - 2026-12-19 main agent: corrects the note above. Its load figure was one reading taken before the first run only, 1, 5 and 15 minute averages 46, 64, 79. A kit probe of the growth ratio of the test, run at load 75 to 76, reproduced failing ratios, colon run then @ 6.7, 30.5 and 2.0 and hex runs 26.7, 5.2 and 4.8, against a limit of 8. In the same run the colon timing at 4096 characters was 118 ms against 22 and 28 ms in earlier runs, and hex steps reached 11 times. So the readings swing several times over at this load, and the cause is not established. The 24 times bun figure compared elapsed time with processor time and is not a measured ratio.
 - 2026-12-19 main agent: open blocker of the release, cause unknown. Next step is the growth ratio probe on a quiet machine, to tell a slow path from measurement noise.
 - 2026-12-19 found: commit eb00ff0 had deleted the LINEAR_TEST constant, so logic.test.ts did not load at all in the full suite (error: LINEAR_TEST is not defined), which was the 1 failure of the recent full runs. Restored in 05b375c; the hooks kit then passed 613 of 613 with logic.test.ts run alone after the rest. The earlier timing failures are a separate matter and their cause is still not named, so this card stays open.
+- 2026-12-19 correction: the load error (LINEAR_TEST is not defined) was seen in one full run only; the two earlier failures of the full suite were timing failures, not that error. So 05b375c did not close this card.
+- 2026-12-19 second full run after 05b375c: pytest 98 passed, 1 failed (test_node_suite[hooks-kit], 565 s). Inside it the kit ran 613 tests, 612 pass, 1 fail: the 2026-10-31 linearity test, shape 'key blocks', 'over 60000 ms' (118 s). The same test passed in 43 s when the kit was run alone with npm run test:hooks (613 pass, 0 fail, read from hooks-run.txt lines 306-311 and 646-647). Load averages were 19 to 38 at the time of the check, other sessions share the machine. Cause not established: wall-clock load is a candidate, a slow key block scan is not excluded. A CPU-time measure would be a change to the test gate and is left for a decision. Not closable.
 
 ## Approval log
 
