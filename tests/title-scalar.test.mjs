@@ -144,3 +144,15 @@ test('edit refuses to remove a title written under a respelled key', () => {
   assert.match(`${r.stdout}${r.stderr}`, /must keep its title/)
   assert.equal(fs.readFileSync(file, 'utf8'), before)
 })
+
+test('edit refuses to change the title through a line not starting title:', () => {
+  assert.equal(mint('a plain title').status, 0)
+  const [name] = cards()
+  const file = path.join(DD, 'tasks', name)
+  const before = fs.readFileSync(file, 'utf8').replace('title: a plain title', 'title : a plain title')
+  fs.writeFileSync(file, before)
+  const r = editLine(before, name, 'title : a plain title', 'title : a plain #1 title')
+  assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(`${r.stdout}${r.stderr}`, /on a line starting/)
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+})

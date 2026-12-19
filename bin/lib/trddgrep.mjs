@@ -10068,6 +10068,9 @@ function perDocumentCheck(kind, opts) {
     if (nextTitle !== void 0 && typeof nextTitle !== "string" && (typeof prevTitle === "string" || String(nextTitle) !== String(prevTitle))) {
       throw new GuardedEditError("refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text");
     }
+    if (prevTitle !== void 0 && String(nextTitle) !== String(prevTitle) && added("title").length === 0) {
+      throw new GuardedEditError("refusing the edit: write a changed title on a line starting `title:`");
+    }
     for (const line of added("title")) {
       const raw = line.slice("title:".length).trim();
       let read;

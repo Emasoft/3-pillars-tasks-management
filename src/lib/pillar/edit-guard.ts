@@ -646,6 +646,10 @@ function perDocumentCheck(
     if (nextTitle !== undefined && typeof nextTitle !== 'string' && (typeof prevTitle === 'string' || String(nextTitle) !== String(prevTitle))) {
       throw new GuardedEditError('refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text')
     }
+    // The rules below read added `title:` lines only, so a change made through any other line is refused.
+    if (prevTitle !== undefined && String(nextTitle) !== String(prevTitle) && added('title').length === 0) {
+      throw new GuardedEditError('refusing the edit: write a changed title on a line starting `title:`')
+    }
     for (const line of added('title')) {
       const raw = line.slice('title:'.length).trim()
       let read: unknown
