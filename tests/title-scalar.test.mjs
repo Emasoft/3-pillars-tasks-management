@@ -47,3 +47,12 @@ test('set title refuses a number and leaves the card byte-identical', () => {
   assert.deepEqual(cards(), [name])
   assert.equal(fs.readFileSync(file, 'utf8'), before)
 })
+
+// TRDD-18WEQYQ4: fix takes a missing title from the heading, so it must quote one the header would read as another type.
+test('fix writes a numeric heading as a quoted title', () => {
+  const file = path.join(DD, 'tasks', 'TRDD-20261103_120000+0100-AAAA0001-probe.md')
+  fs.writeFileSync(file, '# TRDD-AAAA0001 — 123\n\nbody\n')
+  const r = cli(['fix', 'AAAA0001'])
+  const after = fs.readFileSync(file, 'utf8')
+  assert.match(after, /^title: "123"$/m, `${r.stdout}${r.stderr}${after}`)
+})

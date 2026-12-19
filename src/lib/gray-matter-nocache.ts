@@ -125,6 +125,11 @@ export function titleSurvivesHeader(title: string): boolean {
     return false
   }
 }
+/** The text to write after `title: `. `fix` takes the title from the heading and cannot refuse it, so one that would not be read
+ *  back as the same string is quoted (TRDD-18WEQYQ4). */
+export function headerTitle(title: string): string {
+  return titleSurvivesHeader(title) ? title : JSON.stringify(title)
+}
 /** The ONE typed frontmatter parse function. Throws on a language fence and on a non-mapping top level; the caller reports it. */
 export function parseFrontmatter(raw: string, filePath: string): { data: Record<string, unknown>; content: string } {
   refuseLanguageFence(raw, filePath)

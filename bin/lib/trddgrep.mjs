@@ -3689,6 +3689,7 @@ var require_gray_matter = __commonJS({
 var gray_matter_nocache_exports = {};
 __export(gray_matter_nocache_exports, {
   FENCE_REFUSAL: () => FENCE_REFUSAL,
+  headerTitle: () => headerTitle,
   isFenceRefusal: () => isFenceRefusal,
   parseFrontmatter: () => parseFrontmatter,
   parseFrontmatterUntyped: () => parseFrontmatterUntyped,
@@ -3717,6 +3718,9 @@ title: ${title}
   } catch {
     return false;
   }
+}
+function headerTitle(title) {
+  return titleSurvivesHeader(title) ? title : JSON.stringify(title);
 }
 function parseFrontmatter(raw, filePath) {
   refuseLanguageFence(raw, filePath);
@@ -7820,7 +7824,7 @@ function fixCorpus(designDir2, opts = {}) {
         const fm = [
           "---",
           `trdd-id: ${id}`,
-          `title: ${title.replace(/:/g, " \u2014")}`,
+          `title: ${headerTitle(title.replace(/:/g, " \u2014"))}`,
           // A card with NO frontmatter can prove nothing about its own approval, so the
           // helper lands it at `backburner` (3P-TRDD-11). It used to be hard-coded `todo`,
           // which since 3.0.0 would assert both "approved" and "designed" about a file whose
@@ -7925,7 +7929,7 @@ ${line}`) : fmText.replace(/^---\r?\n/, (open4) => `${open4}${line}
           const title = c.h1.replace(/^TRDD-[0-9a-fA-F-]+\s+—\s+/, "").trim();
           if (title) {
             const hasTitleKey = /^title:/m.test(text);
-            const line = `title: ${title.replace(/:/g, " \u2014")}`;
+            const line = `title: ${headerTitle(title.replace(/:/g, " \u2014"))}`;
             const next = hasTitleKey ? text.replace(/^title:.*$/m, line) : text.replace(/^(trdd-id:.*)$/m, `$1
 ${line}`);
             if (next !== text) {
@@ -8011,6 +8015,7 @@ var init_trdd_doctor = __esm({
     init_trdd_graph();
     init_trdd_vocabulary();
     init_trdd_vocabulary();
+    init_gray_matter_nocache();
     init_trdd_candidate();
     init_kinds();
     init_prrd_init();

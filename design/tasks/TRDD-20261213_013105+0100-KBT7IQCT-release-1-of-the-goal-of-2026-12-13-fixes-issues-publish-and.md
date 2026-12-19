@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-19T04:18:59+0100
+updated: 2026-12-19T04:40:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -67,6 +67,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 - 2026-12-19 main agent: audit step for the user name, scan of origin/main to HEAD. Commits whose diff adds or removes it, 7a9917c aa362c4 67c391c 5b5c6d6. Commit messages holding it, aa362c4 only. The secret scanners and the host names were not rescanned for the commits made after 2026-12-13.
 - 2026-12-19 main agent: the rewrite is stopped by the guards. git_safety_guard.py refused git filter-repo on the scratch clone /tmp/3p-staff/rewrite, and jev-auto-allow with cc-plugin-privacy refused writing the replacement file. No other route was tried. Base 8eaf03a, old tip c75d97b. The current tree holds no user name, so a correct rewrite leaves the tip tree identical. Waiting for the USER to run the two commands or to allow them.
 - 2026-12-19 main agent: release checks on origin/main to b0bde02. gitleaks scanned 682 commits, no leaks. No diff holds the short host name. trufflehog was not rerun. The strict CPV run of the publish pipeline was refused by jev-auto-allow and is not done, and TRDD-IYUI457P records CPV false positives that blocked strict runs on 2026-11-20 with the filing question still unanswered. Order stays audit, rewrite, full run, push.
+- 2026-12-19 main agent: commit messages from origin/main to HEAD hold no short host name. The trufflehog rerun was refused by jev-auto-allow. The CI-parity preflight, stage 8 of publish.py, has not been run.
 
 ## Approval log
 

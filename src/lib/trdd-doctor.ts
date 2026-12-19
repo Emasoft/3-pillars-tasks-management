@@ -216,6 +216,7 @@ export function countDesignDividers(body: string): number {
 }
 
 import { SHIPPED } from './trdd-vocabulary'
+import { headerTitle } from './gray-matter-nocache'
 import { finishedColumnsIn, restorableColumn } from './pillar/trdd-candidate'
 import { LOCAL_SCOPE_SUFFIX, isLocalScopeName, scopeOfDesignDir, type CorpusScope } from './pillar/kinds'
 import { IgnoreNotAchievedError, ensureLocalCardIgnored } from './pillar/prrd-init'
@@ -2373,7 +2374,7 @@ export function fixCorpus(
         const fm = [
           '---',
           `trdd-id: ${id}`,
-          `title: ${title.replace(/:/g, ' —')}`,
+          `title: ${headerTitle(title.replace(/:/g, ' —'))}`,
           // A card with NO frontmatter can prove nothing about its own approval, so the
           // helper lands it at `backburner` (3P-TRDD-11). It used to be hard-coded `todo`,
           // which since 3.0.0 would assert both "approved" and "designed" about a file whose
@@ -2590,7 +2591,7 @@ export function fixCorpus(
             // Same two-shapes hazard as `column:` above — an empty `title:` parses to null,
             // so inserting would produce a duplicate key and an unparseable card.
             const hasTitleKey = /^title:/m.test(text)
-            const line = `title: ${title.replace(/:/g, ' —')}`
+            const line = `title: ${headerTitle(title.replace(/:/g, ' —'))}`
             const next = hasTitleKey
               ? text.replace(/^title:.*$/m, line)
               : text.replace(/^(trdd-id:.*)$/m, `$1\n${line}`)
