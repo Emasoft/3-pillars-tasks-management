@@ -626,7 +626,11 @@ function perDocumentCheck(
     if (prevId.length > 0 && (nextId.length === 0 || added('trdd-id').length > 0)) {
       throw new GuardedEditError('refusing the edit: trdd-id is written once, when the card is created')
     }
-    // The parsed title too, so a key spelled another way (`title : 123`) cannot slip past the line match.
+    // A key spelled another way (`title : x`) escapes the line rules below, so the line itself has to stay.
+    if (headerLines(prevLines, 'title').length > 0 && headerLines(nextLines, 'title').length === 0) {
+      throw new GuardedEditError('refusing the edit: the card must keep a line starting `title:`')
+    }
+    // The parsed type too: a card whose key is already spelled another way has no line for the rules below.
     const titleOf = (text: string): unknown => {
       try {
         return parseFrontmatter(text, opts.filePath).data.title
@@ -635,7 +639,8 @@ function perDocumentCheck(
       }
     }
     const nextTitle = titleOf(nextText)
-    if (nextTitle !== undefined && typeof nextTitle !== 'string' && String(nextTitle) !== String(titleOf(prevText))) {
+    const prevTitle = titleOf(prevText)
+    if (nextTitle !== undefined && typeof nextTitle !== 'string' && (typeof prevTitle === 'string' || String(nextTitle) !== String(prevTitle))) {
       throw new GuardedEditError('refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text')
     }
     for (const line of added('title')) {

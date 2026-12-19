@@ -85,7 +85,7 @@ test('edit refuses a changed trdd-id and a title with a comment mark', () => {
   const file = path.join(DD, 'tasks', name)
   const before = fs.readFileSync(file, 'utf8')
   const id = name.split('-')[2]
-  for (const [from, to, why] of [[`trdd-id: ${id}`, 'trdd-id: ZZZZ9999', /trdd-id/], ['title: a plain title', 'title: a plain #1 title', /title/], [`trdd-id: ${id}`, `trdd-id: ${id}\ntrdd-id: ${id}`, /./]]) {
+  for (const [from, to, why] of [[`trdd-id: ${id}`, 'trdd-id: ZZZZ9999', /trdd-id is written once/], ['title: a plain title', 'title: a plain #1 title', /title would be read/], [`trdd-id: ${id}`, `trdd-id: ${id}\ntrdd-id: ${id}`, /header unreadable/]]) {
     const r = editLine(before, name, from, to)
     assert.notEqual(r.status, 0, `${to}: ${r.stdout}${r.stderr}`)
     assert.match(`${r.stdout}${r.stderr}`, why, to)
@@ -99,10 +99,36 @@ test('edit refuses a re-spelled numeric title key, a cut quoted title and a seco
   const [name] = cards()
   const file = path.join(DD, 'tasks', name)
   const before = fs.readFileSync(file, 'utf8')
-  for (const to of ['title : 123', 'title: "a" #b"', 'title: a plain title\ntitle: a plain title']) {
+  for (const [to, why] of [['title : 123', /must keep a line starting/], ['title: "a" #b"', /title would be read|header unreadable/], ['title: a plain title\ntitle: a plain title', /header unreadable/]]) {
     const r = editLine(before, name, 'title: a plain title', to)
     assert.notEqual(r.status, 0, `${to}: ${r.stdout}${r.stderr}`)
-    assert.match(`${r.stdout}${r.stderr}`, /title would be read|header guard|violation/, to)
+    assert.match(`${r.stdout}${r.stderr}`, why, to)
     assert.equal(fs.readFileSync(file, 'utf8'), before, to)
   }
+})
+
+test('edit keeps a title: line, so a key spelled another way is refused', () => {
+  assert.equal(mint('a plain title').status, 0)
+  const [name] = cards()
+  const file = path.join(DD, 'tasks', name)
+  assert.equal(editLine(fs.readFileSync(file, 'utf8'), name, 'title: a plain title', 'title: "123"').status, 0)
+  const before = fs.readFileSync(file, 'utf8')
+  for (const to of ['title : 123', 'title : a plain #1 title']) {
+    const r = editLine(before, name, 'title: "123"', to)
+    assert.notEqual(r.status, 0, `${to}: ${r.stdout}${r.stderr}`)
+    assert.match(`${r.stdout}${r.stderr}`, /must keep a line starting/, to)
+    assert.equal(fs.readFileSync(file, 'utf8'), before, to)
+  }
+})
+
+test('edit refuses to turn a quoted title into a number under a respelled key', () => {
+  assert.equal(mint('a plain title').status, 0)
+  const [name] = cards()
+  const file = path.join(DD, 'tasks', name)
+  const before = fs.readFileSync(file, 'utf8').replace('title: a plain title', 'title : "123"')
+  fs.writeFileSync(file, before)
+  const r = editLine(before, name, 'title : "123"', 'title : 123')
+  assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(`${r.stdout}${r.stderr}`, /title would be read/)
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
 })

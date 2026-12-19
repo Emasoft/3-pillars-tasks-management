@@ -5851,6 +5851,9 @@ function perDocumentCheck(kind, opts) {
     if (prevId.length > 0 && (nextId.length === 0 || added("trdd-id").length > 0)) {
       throw new GuardedEditError("refusing the edit: trdd-id is written once, when the card is created");
     }
+    if (headerLines(prevLines, "title").length > 0 && headerLines(nextLines, "title").length === 0) {
+      throw new GuardedEditError("refusing the edit: the card must keep a line starting `title:`");
+    }
     const titleOf = (text) => {
       try {
         return parseFrontmatter(text, opts.filePath).data.title;
@@ -5859,7 +5862,8 @@ function perDocumentCheck(kind, opts) {
       }
     };
     const nextTitle = titleOf(nextText);
-    if (nextTitle !== void 0 && typeof nextTitle !== "string" && String(nextTitle) !== String(titleOf(prevText))) {
+    const prevTitle = titleOf(prevText);
+    if (nextTitle !== void 0 && typeof nextTitle !== "string" && (typeof prevTitle === "string" || String(nextTitle) !== String(prevTitle))) {
       throw new GuardedEditError("refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text");
     }
     for (const line of added("title")) {
