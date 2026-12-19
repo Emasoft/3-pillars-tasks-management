@@ -179,7 +179,7 @@ test('edit refuses to change the title of an archived card', () => {
   for (const to of ['title: 123', 'title : a plain title', 'title: another']) {
     const r = editLine(before, name, 'title: a plain title', to)
     assert.notEqual(r.status, 0, `${to}: ${r.stdout}${r.stderr}`)
-    assert.match(`${r.stdout}${r.stderr}`, /refusing/, to)
+    assert.match(`${r.stdout}${r.stderr}`, /is archived\b|immutab/i, to)
     assert.equal(fs.readFileSync(file, 'utf8'), before, to)
   }
 })
