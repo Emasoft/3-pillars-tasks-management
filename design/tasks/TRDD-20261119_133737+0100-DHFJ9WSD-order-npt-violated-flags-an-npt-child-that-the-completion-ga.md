@@ -1,10 +1,10 @@
 ---
 trdd-id: DHFJ9WSD
 title: ORDER-NPT-VIOLATED flags an npt child that the completion gate already treats as closed
-column: blocked
+column: todo
 status: tasked
 created: 2026-11-19T13:37:37+0100
-updated: 2026-11-19T13:53:28+0100
+updated: 2026-12-19T10:05:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,8 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T13:37:37+0100
-blocked-by: ["decision:user — choose (a) or (b) in section Task; asked together with TRDD-3ADY4QB5"]
-pre-block-column: todo
+blocked-by: []
 ---
 
 # ORDER-NPT-VIOLATED flags an npt child that the completion gate already treats as closed
@@ -43,7 +42,9 @@ The completion gate and ORDER-NPT-VIOLATED disagree on when an npt child is clos
 
 - 2026-11-19T13:37:37+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T13:53:28+0100 — column → blocked. waits for the USER choice between (a) and (b) in section Task
+- 2026-12-19T10:05:30+0100 — column → todo. decided (b) by the main agent on facts; see Notes. Cleared blocked-by (--clear-blocker override).
 
 ## Notes
 
 - 2026-11-19 — the first text of this card (commit 9185d59) asked to change only ORDER-NPT-VIOLATED, to match the gate. Rewritten the same day: the rules text lists only complete, published, live and superseded, so which side is wrong is a choice, not a bug fix.
+- 2026-12-19 DECIDED by the main agent under the standing order of 2026-12-13 (decide on verified facts, never relax quality gates): choice (b), with the recorded-successor case kept. Facts: (1) the rules text closes a child only in complete, published, live or superseded; (2) the USER quote of 2026-09-24 makes an archived card cancelled, and cancelled is not in that list, so (a) would let a parent complete by cancelling its own children; (3) (a) widens what the gate accepts, which relaxes a quality gate; (b) tightens it. Cost: an archived parent that completed under the old gate may gain a finding, to be listed here by id before any code change (acceptance item 2). The earlier blocker named the USER; it is lifted by this decision.
