@@ -72,7 +72,24 @@ test('edit refuses to turn a title into a number and leaves the card byte-identi
   const before = fs.readFileSync(file, 'utf8')
   const at = String(before.split('\n').indexOf('title: a plain title') + 1)
   const r = cli(['edit', name.split('-')[2], '--at-line', at, '--expect', 'title: a plain title', '--replace', 'title: 123'])
-  assert.match(`${r.stdout}${r.stderr}`, /title would be read as/)
+  assert.match(`${r.stdout}${r.stderr}`, /the title would be read as/)
   assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.equal(fs.readFileSync(file, 'utf8'), before)
+})
+
+// TRDD-1ZPAQSJD, TRDD-18WEQYQ4: edit keeps the trdd-id, and any title line it writes is read back as the same text.
+const editLine = (before, name, from, to) => cli(['edit', name.split('-')[2], '--at-line', String(before.split('\n').indexOf(from) + 1), '--expect', from, '--replace', to])
+test('edit refuses a changed trdd-id and a title with a comment mark', () => {
+  assert.equal(mint('a plain title').status, 0)
+  const [name] = cards()
+  const file = path.join(DD, 'tasks', name)
+  const before = fs.readFileSync(file, 'utf8')
+  const id = name.split('-')[2]
+  for (const [from, to, why] of [[`trdd-id: ${id}`, 'trdd-id: ZZZZ9999', /trdd-id/], ['title: a plain title', 'title: a plain #1 title', /title/]]) {
+    const r = editLine(before, name, from, to)
+    assert.notEqual(r.status, 0, `${to}: ${r.stdout}${r.stderr}`)
+    assert.match(`${r.stdout}${r.stderr}`, why, to)
+    assert.equal(fs.readFileSync(file, 'utf8'), before, to)
+  }
+  assert.equal(editLine(before, name, 'title: a plain title', 'title: "123"').status, 0, 'a quoted title is text')
 })

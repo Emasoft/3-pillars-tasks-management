@@ -33,7 +33,7 @@ import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isPipelineStateValue } from '../trdd-vocabulary'
 import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
 import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
-import { parseFrontmatter } from '../gray-matter-nocache'
+import { parseFrontmatter, titleSurvivesHeader } from '../gray-matter-nocache'
 import { updatedValueRefusal } from '../trdd-edit-guard'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
 import { NumberRecordError, readNumberRecord } from './prrd-number-record'
@@ -592,17 +592,24 @@ function perDocumentCheck(
         }
       }
     }
-    // TRDD-18WEQYQ4: `set` and `new` refuse a title that is not read back as text, so `edit` may not turn a text title into another type.
-    const titleOf = (text: string): unknown => {
-      try {
-        return parseFrontmatter(text, opts.filePath).data.title
-      } catch {
-        return undefined
-      }
+    // TRDD-1ZPAQSJD: the trdd-id is the card's identity, so edit keeps it (a repair may only drop a duplicate of a value it keeps).
+    const headerValues = (ls: readonly string[], key: string): string[] => {
+      const end = ls.findIndex((l, i) => i > 0 && l.startsWith('---'))
+      return ls.slice(1, end < 0 ? ls.length : end).filter((l) => l.startsWith(`${key}:`)).map((l) => l.slice(key.length + 1).trim())
     }
-    const nextTitle = titleOf(nextText)
-    if (typeof titleOf(prevText) === 'string' && nextTitle !== undefined && typeof nextTitle !== 'string') {
-      throw new GuardedEditError('refusing the edit: the title would be read as a number, a boolean, a date or nothing, not as text')
+    const prevIds = headerValues(prevLines, 'trdd-id')
+    const nextIds = headerValues(nextLines, 'trdd-id')
+    if (prevIds.length > 0 && (nextIds.length === 0 || nextIds.some((v) => !prevIds.includes(v)))) {
+      throw new GuardedEditError('refusing the edit: trdd-id is written once, when the card is created')
+    }
+    // TRDD-18WEQYQ4: a title line that edit writes is read back as the same text, the rule set and new apply. A quoted one is text.
+    const prevTitles = headerValues(prevLines, 'title')
+    for (const title of headerValues(nextLines, 'title')) {
+      if (prevTitles.includes(title)) continue
+      const quoted = /^(["']).*\1$/.test(title)
+      if (!quoted && !titleSurvivesHeader(title)) {
+        throw new GuardedEditError('refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text')
+      }
     }
     const violations = zone
       ? introducedViolations(

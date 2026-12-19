@@ -10020,16 +10020,22 @@ function perDocumentCheck(kind, opts) {
         }
       }
     }
-    const titleOf = (text) => {
-      try {
-        return parseFrontmatter(text, opts.filePath).data.title;
-      } catch {
-        return void 0;
-      }
+    const headerValues = (ls, key) => {
+      const end = ls.findIndex((l, i) => i > 0 && l.startsWith("---"));
+      return ls.slice(1, end < 0 ? ls.length : end).filter((l) => l.startsWith(`${key}:`)).map((l) => l.slice(key.length + 1).trim());
     };
-    const nextTitle = titleOf(nextText);
-    if (typeof titleOf(prevText) === "string" && nextTitle !== void 0 && typeof nextTitle !== "string") {
-      throw new GuardedEditError("refusing the edit: the title would be read as a number, a boolean, a date or nothing, not as text");
+    const prevIds = headerValues(prevLines, "trdd-id");
+    const nextIds = headerValues(nextLines, "trdd-id");
+    if (prevIds.length > 0 && (nextIds.length === 0 || nextIds.some((v) => !prevIds.includes(v)))) {
+      throw new GuardedEditError("refusing the edit: trdd-id is written once, when the card is created");
+    }
+    const prevTitles = headerValues(prevLines, "title");
+    for (const title of headerValues(nextLines, "title")) {
+      if (prevTitles.includes(title)) continue;
+      const quoted = /^(["']).*\1$/.test(title);
+      if (!quoted && !titleSurvivesHeader(title)) {
+        throw new GuardedEditError("refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text");
+      }
     }
     const violations = zone ? introducedViolations(
       candidateFrontmatter(prevLines),

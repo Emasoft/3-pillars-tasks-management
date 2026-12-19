@@ -182,6 +182,12 @@ Source of truth: `src/scripts/trddgrep.mjs` (T), with the lib modules it calls. 
 | 167 | `trddgrep: refusing to create — the override could not be recorded: <error>` (the new card is removed) | 2 | stderr | `new` | src/scripts/trddgrep.mjs (case new) |
 | 168 | `refusing title for <id> — YAML would not read it back as the same text (a number, a date, true or null, a leading quote, bracket or @, \` #\`, or a space at either end)` (409; `new` refuses the same titles with `title does not survive the header round trip ...`, except outer spaces, which `new` trims) | 2 | stderr | `set <id> title` | src/lib/trdd-store.ts |
 
+Rows of the `edit` verb added after release 0.2.4 (printed after `trddgrep: `):
+
+| # | text | exit | stream | verb | source |
+|---|---|---|---|---|---|
+| 169 | `refusing the edit: trdd-id is written once, when the card is created` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
+| 170 | `refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at \` #\`, not as that text` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
 ## Lib text for `res.error` (rows 44, 46, 55, 64)
 
 These strings reach stderr through `trddgrep: ${res.error}`. The exit code is the status rule in each row. Strings copied from the lib:
