@@ -42,22 +42,12 @@ try {
     fs.copyFileSync(src, dest);
     fs.chmodSync(dest, st.mode);
   }
-  // TRDD-IEYM490T: the kit runs every test file at once. logic.test.ts measures wall time, and beside the other
-  // files its linearity tests failed in two full runs (cause not established), so as a mitigation it runs alone,
-  // after the rest. Same tests, same limits.
-  const testFiles = files.filter((f) => /\.test\.tsx?$/.test(f));
-  const alone = "hooks/tests/logic.test.ts";
-  if (!testFiles.includes(alone)) throw new Error(`${alone} is not in the git file set`);
-  const parked = path.join(tmp, `${alone}.parked`);
-  fs.renameSync(path.join(tmp, alone), parked);
-  const run = () => spawnSync("claude", ["plugin", "test", tmp], { stdio: "inherit" });
-  const rest = run();
-  // Both runs always happen, so one failure does not hide the other; either failure fails the gate.
-  for (const f of testFiles) if (f !== alone) fs.rmSync(path.join(tmp, f), { force: true });
-  fs.renameSync(parked, path.join(tmp, alone));
-  const last = run();
-  for (const r of [rest, last]) if (r.error) console.error("claude did not start:", r.error);
-  status = rest.status === 0 && last.status === 0 ? 0 : 1;
+  const r = spawnSync("claude", ["plugin", "test", tmp], { stdio: "inherit" });
+  if (r.error) {
+    console.error("claude did not start:", r.error);
+  } else if (r.status !== null) {
+    status = r.status;
+  }
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

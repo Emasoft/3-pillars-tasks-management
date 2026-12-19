@@ -123,11 +123,10 @@ const SLOW_SHAPE_MS = 60_000
 // stops at MIN_RUN_MS or at its size cap, and each shape is measured at most three times. So this
 // timeout names a test that ran too long, and nothing around the kit run stops a hang (the comment
 // named tests/test_mod_tests.py, which does not exist). The kit runs each test file in its own process,
-// all at once, and the tests of one file one after another. scripts/test-hooks.mjs runs this file
-// alone, after the others, to reduce timing failures; their cause is not established (TRDD-IEYM490T).
-// Measured before that change: 5 x 140 s here, 30 s for the refusal test and about 1 s for the rest
+// all at once, and the tests of one file one after another.
+// Measured 2026-10-31: 5 x 140 s here, 30 s for the refusal test and about 1 s for the rest
 // make 731 s. The slowest of these tests took 75 s, in runs that shared the machine at load averages
-// of 18 to 89 (2026-10-31).
+// of 18 to 89.
 
 /** An input of at least size characters: unit repeated, after head and before tail. */
 const repeated = (unit: string, head = '', tail = '') => (size: number) =>
