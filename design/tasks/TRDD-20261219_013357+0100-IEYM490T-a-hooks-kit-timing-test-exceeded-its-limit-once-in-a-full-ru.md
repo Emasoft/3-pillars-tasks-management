@@ -4,7 +4,7 @@ title: a hooks kit timing test exceeded its limit once in a full run
 column: backburner
 status: tasked
 created: 2026-12-19T01:33:57+0100
-updated: 2026-12-19T09:50:42+0100
+updated: 2026-12-19T09:55:23+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -39,6 +39,7 @@ The full run of 2026-12-19 on 9281969 failed the quoted-value reader linearity t
 - 2026-12-19 correction: the load error (LINEAR_TEST is not defined) was seen in one full run only; the two earlier failures of the full suite were timing failures, not that error. So 05b375c did not close this card.
 - 2026-12-19 second full run after 05b375c: pytest 98 passed, 1 failed (test_node_suite[hooks-kit], 565 s). Inside it the kit ran 613 tests, 612 pass, 1 fail: the 2026-10-31 linearity test, shape 'key blocks', 'over 60000 ms' (118 s). The same test passed in 43 s when the kit was run alone with npm run test:hooks (613 pass, 0 fail, read from hooks-run.txt lines 306-311 and 646-647). Load averages were 19 to 38 at the time of the check, other sessions share the machine. Cause not established: wall-clock load is a candidate, a slow key block scan is not excluded. A CPU-time measure would be a change to the test gate and is left for a decision. Not closable.
 - 2026-12-19 tried and reverted (ad47ffa, reverted in ccbb302): budgeting each shape by processor time (process.cpuUsage) instead of wall time. Its first kit run failed anyway, on another shape ('Go assignments', over 60000 ms of PROCESSOR time, test 147 s wall, 2026-10-24 test). So load does not only stretch wall time here, or a scan really is slow on that shape. Seen so far: key blocks failed in one full run, Go assignments in one kit run, both passed in other runs (quiet kit run: 43 s and 49 s). Not established: whether the shapes have a slow path or the machine load slows them. Next: print both clocks per shape and repeat the failing route, before any change to the gate. The test file is back to wall time.
+- 2026-12-19 tally, wall-time test, route npm run test:hooks (not the pytest route): run 1 pass 613/0, run 3 pass 613/0; the failing runs were one pytest full run (key blocks shape) and one kit run on the processor-time variant (Go assignments shape). Each failure is one sample, with no load reading taken during it and no processor clock for a passing run, so the inference that load is not the cause is weak. Also: edits to a test gate were auto-committed by the claude-autocommit hook (ad47ffa) before any result; hold such edits in a scratch copy until measured. Also: npm run typecheck:hooks is refused on stale types (written by Claude Code 2.1.337, installed 2.1.353), so hooks code is not type-checked until the types are regenerated. Stop condition: one more pytest hooks-kit repeat; if it passes, park the card in backburner as an unexplained flake with this tally; if it fails, add per-shape timing output.
 
 ## Approval log
 
