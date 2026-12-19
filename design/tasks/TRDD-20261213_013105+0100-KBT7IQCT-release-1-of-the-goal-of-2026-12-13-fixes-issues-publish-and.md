@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-19T01:33:58+0100
+updated: 2026-12-19T01:36:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -53,6 +53,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 - 2026-12-19 main agent: add edb48ef to the hook commits to squash.
 - 2026-12-19 main agent: release 1 ships without issue 50, because TRDD-KU91EW63 waits on three cards that close only after a green full suite. The first full run, on 9281969, failed eslint on three unused variables in tests/biark-sink-routes.test.mjs, fixed in c096b8e.
 - 2026-12-19 main agent: the run on 9281969 ended with 97 passed and 2 failed, eslint (fixed in c096b8e) and the hooks kit (one wall-clock test under heavy load). npm test and tsc passed. The tree changed during that run, so a fresh full run on the final commit is needed before any card closes or any push. Shipping release 1 without issue 50 is a sequencing choice of the main agent. The seven open USER points stay open with nothing changed, B96KOJGE, 3ADY4QB5, DHFJ9WSD, ST0OLEZ4, EYZBNSKR, 3TNC3ENS and H4MWHRP0. WSJZJBMS and WMCAMA8S are not yet decided.
+- 2026-12-19 main agent: corrects the note above. The cause of the hooks kit failure is not established, see TRDD-IEYM490T.
 
 ## Approval log
 
