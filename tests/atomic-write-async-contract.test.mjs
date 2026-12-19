@@ -19,6 +19,8 @@ const TIMEOUT = 10_000
 
 function withWriter(check) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "atomic-write-async-"))
+  // A folder under /tmp takes group wheel, and chmod drops setgid for a group the user is not in (TRDD-MGRMNDCX).
+  if (process.getgid) fs.chownSync(dir, -1, process.getgid())
   try {
     const out = path.join(dir, "edit.mjs")
     buildSync({
