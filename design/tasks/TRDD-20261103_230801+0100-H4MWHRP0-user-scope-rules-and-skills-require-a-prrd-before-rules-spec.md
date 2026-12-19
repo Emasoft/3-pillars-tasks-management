@@ -1,10 +1,10 @@
 ---
 trdd-id: H4MWHRP0
 title: user-scope rules and skills require a PRRD before rules specs or TRDDs but forbid creating one without user requirements
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-03T23:08:01+0100
-updated: 2026-12-18T23:58:32+0100
+updated: 2026-12-19T01:24:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: user
 task-type: bugfix
@@ -16,7 +16,10 @@ approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T23:08:01+0100
 implementation-commits: [07a2d6f, 2a803bc, 60f5500, 675d67b]
-blocked-by: []
+blocked-by: [decision:user — plan decision D7 on taking over the three hand-written rule files]
+pre-block-column: todo
+blocker-probe: grep -c '^- USER ruling:' design/tasks/TRDD-20261103_230801+0100-H4MWHRP0-user-scope-rules-and-skills-require-a-prrd-before-rules-spec.md
+blocker-holds-if: not-match:^[1-9]
 ---
 
 # user-scope rules and skills require a PRRD before rules specs or TRDDs but forbid creating one without user requirements
@@ -34,6 +37,8 @@ blocked-by: []
 - 2026-11-03T23:34:22+0100 — column → dispatch. USER directive 2026-11-03: prrdgrep init --scope project|local|user
 - 2026-11-03T23:34:22+0100 — column → dev. USER directive 2026-11-03: prrdgrep init --scope project|local|user
 - 2026-12-18T23:54:07+0100 — column → todo. the port and its comparison are work in this repository and need no decision. Cleared blocked-by (--clear-blocker override).
+- 2026-12-19T01:24:33+0100 — column → blocked. blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY).
+- 2026-12-19T01:24:36+0100 — column → blocked. the governance rule file waits on plan decision D7.
 
 ## USER directive
 
@@ -84,3 +89,4 @@ The repository of this plugin itself has no `design/requirements/PRRD.md`, so ea
 2026-12-18 main agent: a markdown search of rules/ found the prrdgrep init text in four rules files. It was not compared with the commits this card lists, so the port is still unchecked. Next step for the main agent is that comparison. The USER is asked about ai-maestro only if it shows a file there that still needs a change.
 2026-12-18 main agent: the rule text to port is in the janitor commits 698782e4 127926b5 a17f2148 23c434db 15a3f0f5 on branch fix/prrd-bootstrap-init, including governance-trdd-kanban.md, which was not among the four rules files the search found. Compare those commits with rules/. No authorization is needed for that, so the card leaves blocked.
 2026-12-18 main agent: the port is itself an item of plan phase P1 (migration plan line 46), so P1 is the work and not a prerequisite, and it runs as derived cards under TRDD-53GAE0MO. The box that locates every text and its repository is the step that covers ai-maestro, which the janitor comparison cannot. Contact with ai-maestro is decision D6 on TRDD-53GAE0MO, still open for the USER, so this card may return to the USER.
+- 2026-12-19 main agent: corrects the two notes above. The six-file port is recorded on TRDD-DZRRWNRH and the janitor text was not compared with rules/ again. governance-trdd-kanban.md was held back under plan decision D7, which is the USER's and has no recorded answer, and TRDD-KNXQ5OYR asks for the USER's approval of an exact diff before that file is edited. The card goes back to blocked.
