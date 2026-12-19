@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-19T01:42:29+0100
+updated: 2026-12-19T01:43:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -55,6 +55,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 - 2026-12-19 main agent: the run on 9281969 ended with 97 passed and 2 failed, eslint (fixed in c096b8e) and the hooks kit (one wall-clock test under heavy load). npm test and tsc passed. The tree changed during that run, so a fresh full run on the final commit is needed before any card closes or any push. Shipping release 1 without issue 50 is a sequencing choice of the main agent. The seven open USER points stay open with nothing changed, B96KOJGE, 3ADY4QB5, DHFJ9WSD, ST0OLEZ4, EYZBNSKR, 3TNC3ENS and H4MWHRP0. WSJZJBMS and WMCAMA8S are not yet decided.
 - 2026-12-19 main agent: corrects the note above. The cause of the hooks kit failure is not established, see TRDD-IEYM490T.
 - 2026-12-19 main agent: the pre-push full run starts only when the tree is final and the push is the next step, not merely when the load drops.
+- 2026-12-19 main agent: supersedes the squash notes above. 35 unpushed commits carry the trailer of the auto-commit hook, far more than the lists above name, on 2026-12-18 and 2026-12-19. Decision, no squash. Squashing only tidies intermediate commits that do not build alone, and it adds risk to the rewrite. The narrow rewrite replaces the user name and home path and strips the four Co-Authored-By trailers, so the commit count must stay the same.
 
 ## Approval log
 
