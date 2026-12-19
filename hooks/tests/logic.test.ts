@@ -121,11 +121,9 @@ const SLOW_SHAPE_MS = 60_000
 // (measured on 2026-10-31 with claude plugin test 2.1.316: a 20 s busy loop under timeoutMs 2000 ran
 // the full 20 s, then failed). The measurement bounds its own work instead: the size search (runSize)
 // stops at MIN_RUN_MS or at its size cap, and each shape is measured at most three times. So this
-// timeout names a test that ran too long, and only the 900 s that tests/test_mod_tests.py gives the
-// whole kit run stops a hang. The kit runs each test file in its own process, all at once, and the
-// tests of one file one after another, so this file sets the time: 5 x 140 s here, 30 s for the
-// refusal test and about 1 s for the rest make 731 s, 169 s under that budget. The slowest of these
-// tests took 75 s, in runs that shared the machine at load averages of 18 to 89 (2026-10-31).
+// timeout names a test that ran too long. The kit runs each test file in its own process, all at once,
+// and the tests of one file one after another; scripts/test-hooks.mjs runs this file alone, after the
+// others, so their load does not stretch these wall times (TRDD-IEYM490T).
 const LINEAR_TEST = { timeoutMs: 140_000 }
 
 /** An input of at least size characters: unit repeated, after head and before tail. */
