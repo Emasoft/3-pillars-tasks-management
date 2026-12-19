@@ -4,7 +4,7 @@ title: a hooks kit timing test exceeded its limit once in a full run
 column: backburner
 status: tasked
 created: 2026-12-19T01:33:57+0100
-updated: 2026-12-19T03:27:49+0100
+updated: 2026-12-19T03:30:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,6 +30,7 @@ The full run of 2026-12-19 on 9281969 failed the quoted-value reader linearity t
 - 2026-12-19 main agent: second full run, on 2280c63, 98 passed and 1 failed in 1273 s, the hooks kit with 611 pass and 2 fail. Two other timing tests of the redact scans failed this time, many short query values over 60000 ms, and a colon run then @ with time ratios 2.4, 14.1, 8.8. The quoted-value reader test passed at 62236 ms. Load averages were 61 to 65 on 14 cores at the start. Different tests failing in two runs points at wall-clock timing sensitivity, but this is not proven. Next step is to measure the process CPU time instead of wall time with the same limits, if the hooks test kit offers it.
 - 2026-12-19 main agent: decision, as a mitigation scripts/test-hooks.mjs runs logic.test.ts in its own second kit run, same tests and limits, both runs always made. The cause is not established. Probed only the global process object in the kit, it is not defined; an import of node:process was not tried.
 - 2026-12-19 main agent: the run-alone mitigation failed and is reverted, the hook commits af43297 and eb00ff0 are undone in the runner. Alone, logic.test.ts ran 50 tests in 592 s with 1 failure, load up to 123. The other 14 files passed 563 tests in 43 s, so their load ends early and does not explain the failures. The colon run then @ shape failed in two runs with ratios up to 32, so a real non-linear path in redact is possible. Next, time that shape outside the kit with process CPU time.
+- 2026-12-19 main agent: timed outside the kit by process CPU time, both shapes that failed the lone run grow linearly from 4096 to 1048576 characters, colon run then @ 3.1 to 181.9 ms and hex runs that end in a word 0.2 to 38.5 ms. So these two shows no defect in redact, and the failures are of the wall-clock measurement. The other shapes were not probed. Proposed fix, move the linearity tests to the node test suite and time them by CPU time with the same shapes and limits.
 
 ## Approval log
 
