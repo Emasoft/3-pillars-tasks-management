@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-19T01:43:02+0100
+updated: 2026-12-19T01:44:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -20,6 +20,13 @@ approval-datetime: 2026-12-13T01:31:05+0100
 ---
 
 # release 1 of the goal of 2026-12-13 fixes issues publish and install
+
+## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-12-19
+
+- NEXT: audit of the unpublished commits (pending), then the one narrow rewrite in a scratch clone, then the full run on the final tree, then push.
+- No squash. Cost: the intermediate hook commits become permanent public history. 12 of the 35 change src without a bin change, and 1a4df5c does not build alone. Which others fail to build was not tested. Tell the user before the push.
+- The rewrite must keep the commit count, so run git filter-repo with empty commits kept (--prune-empty never).
+- The auto-commit hook line in a commit body is a tool marker, not an attribution trailer (main agent ruling). Only the four Co-Authored-By trailers are removed.
 
 ## User order (2026-12-13, verbatim)
 
