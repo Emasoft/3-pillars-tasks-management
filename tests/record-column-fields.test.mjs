@@ -149,3 +149,12 @@ test('a newline inside one replacement cannot inject a second column line into a
   assert.match(`${r.stdout}${r.stderr}`, /refusing to set `column:` directly/)
   assert.equal(fs.readFileSync(fileOf(CARD), 'utf8'), before)
 })
+
+test('lint never offers an exception column as a restore point', () => {
+  card(DEP, { column: 'complete' })
+  card(CARD, { column: 'blocked', blockedBy: `[TRDD-${DEP}]`, extra: ['pre-block-column: superseded'] })
+  const out = cli(['lint']).stdout
+  assert.doesNotMatch(out, /Restore to `superseded`/)
+  assert.match(out, /no restore point recorded/)
+  assert.match(out, /BLOCKED-NO-RESTORE-POINT/)
+})

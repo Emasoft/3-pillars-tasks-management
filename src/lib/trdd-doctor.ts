@@ -216,7 +216,7 @@ export function countDesignDividers(body: string): number {
 }
 
 import { SHIPPED } from './trdd-vocabulary'
-import { finishedColumnsIn } from './pillar/trdd-candidate'
+import { finishedColumnsIn, restorableColumn } from './pillar/trdd-candidate'
 import { LOCAL_SCOPE_SUFFIX, isLocalScopeName, scopeOfDesignDir, type CorpusScope } from './pillar/kinds'
 import { IgnoreNotAchievedError, ensureLocalCardIgnored } from './pillar/prrd-init'
 import { atomicWriteSync } from './pillar/edit'
@@ -1307,7 +1307,7 @@ export function lintCorpus(designDir: string): DoctorReport {
         ? ''
         : ' (the 2026-07-31 grandfather boundary could not be evaluated: `updated:` is unparseable — failing open; the boundary reads `updated:` as a proxy for the terminal transition)'
       if (!day || day >= CHECKLIST_GATE_SINCE) {
-        const back = String(c.fm['pre-block-column'] ?? '').trim() || 'dev'
+        const back = restorableColumn(c.fm['pre-block-column']) || 'dev'
         // G8 (TRDD-MQE5D28T D8): on an ARCHIVED card the remedy these messages name — "move it
         // back" — is an un-archive, which D8 forbids, so the finding is unfixable by design. It
         // stays as a forensic detector (a hand-`git mv`'d card, or one archived before the
@@ -1409,13 +1409,13 @@ export function lintCorpus(designDir: string): DoctorReport {
       })
     }
 
-    if (!archived && c.column === 'blocked' && !fmHas('pre-block-column')) {
+    if (!archived && c.column === 'blocked' && !restorableColumn(c.fm['pre-block-column'])) {
       add({
         rule: 'BLOCKED-NO-RESTORE-POINT',
         severity: 'warn',
         id: c.id,
         filePath: c.filePath,
-        message: 'blocked without `pre-block-column:` — when the blocker clears there is no record of where to put it back, so it will land in the wrong column or be forgotten',
+        message: 'blocked without a usable `pre-block-column:` — when the blocker clears there is no record of where to put it back, so it will land in the wrong column or be forgotten',
         autofixable: false,
       })
     }
@@ -1587,14 +1587,14 @@ export function lintCorpus(designDir: string): DoctorReport {
           resolved.length === allBlockers.length &&
           resolved.every((r) => SHIPPED.has(r.card.column))
         ) {
-          const restore = String(c.fm['pre-block-column'] ?? '').trim()
+          const restore = restorableColumn(c.fm['pre-block-column'])
           add({
             rule: 'BLOCKER-RELEASED',
             related: resolved.map((r) => r.id),
             severity: 'error',
             id: c.id,
             filePath: c.filePath,
-            message: `\`blocked-by:\` [${resolved.map((r) => `${r.id}:${r.card.column}`).join(', ')}] are ALL terminal-done — nothing is left holding this block. Restore to \`${restore || 'no restore point recorded — pre-block-column: is empty'}\` (this doctor never auto-moves a card; the release is a decision the owner records)`,
+            message: `\`blocked-by:\` [${resolved.map((r) => `${r.id}:${r.card.column}`).join(', ')}] are ALL terminal-done — nothing is left holding this block. Restore to \`${restore || 'no restore point recorded — pre-block-column: names no column to restore'}\` (this doctor never auto-moves a card; the release is a decision the owner records)`,
             autofixable: false,
           })
         }

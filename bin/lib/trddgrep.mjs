@@ -4255,6 +4255,7 @@ __export(trdd_candidate_exports, {
   protectedFieldViolations: () => protectedFieldViolations,
   recordOnlyRefusal: () => recordOnlyRefusal,
   repairableHeaderEnd: () => repairableHeaderEnd,
+  restorableColumn: () => restorableColumn,
   validateTrddCandidate: () => validateTrddCandidate
 });
 function archivedWriteRefusal(zone, what) {
@@ -4360,6 +4361,10 @@ function archivedEditRefusal(verdict, column) {
     return `refusing the edit: ${frozen}. The ONE exception IND rule 12 allows is removing (or correcting) a body line that FALSELY and MACHINE-VERIFIABLY contradicts the card's \`column:\` \u2014 and this edit does not qualify: ${verdict.detail}. To be permitted it would have to touch exactly ONE body line carrying a pipeline-state claim whose leading clause names a pipeline position that DIFFERS from \`column: ${column}\`, and replace it either with nothing (a removal) or with a claim that AGREES with that column.`;
   }
   return `refusing the edit: ${frozen}, with ONE exception: a body line that FALSELY and MACHINE-VERIFIABLY contradicts \`column: ${column}\` may be removed or corrected. This edit targets a pipeline-state claim, but it does not qualify: ${verdict.detail}. The check the tool performs is mechanical: the claim's leading clause must name a pipeline position the TRDD vocabulary KNOWS (the ratified column set, or the v1 \`status:\` map), and that position must DIFFER from the card's \`column:\`. A claim that merely disagrees in wording, adds context, or names an action rather than a pipeline position cannot be proven false by a machine, so it is not removable.`;
+}
+function restorableColumn(value) {
+  const column = String(value ?? "").trim();
+  return ["blocked", "failed", "superseded", "cancelled"].includes(column) ? "" : column;
 }
 function recordOnlyRefusal(field) {
   if (field === "pre-block-column" || field === "pre-fail-column") {
@@ -7299,7 +7304,7 @@ function lintCorpus(designDir2) {
       const day = frontmatterDay(c.fm["updated"]);
       const boundaryNote = day ? "" : " (the 2026-07-31 grandfather boundary could not be evaluated: `updated:` is unparseable \u2014 failing open; the boundary reads `updated:` as a proxy for the terminal transition)";
       if (!day || day >= CHECKLIST_GATE_SINCE) {
-        const back = String(c.fm["pre-block-column"] ?? "").trim() || "dev";
+        const back = restorableColumn(c.fm["pre-block-column"]) || "dev";
         const archived2 = c.zone === "archived";
         const history = " \u2014 history: archived cards are immutable (D8); the archive transition gate should have refused this";
         if (c.boxes.total === 0) {
@@ -7353,13 +7358,13 @@ function lintCorpus(designDir2) {
         autofixable: false
       });
     }
-    if (!archived && c.column === "blocked" && !fmHas("pre-block-column")) {
+    if (!archived && c.column === "blocked" && !restorableColumn(c.fm["pre-block-column"])) {
       add({
         rule: "BLOCKED-NO-RESTORE-POINT",
         severity: "warn",
         id: c.id,
         filePath: c.filePath,
-        message: "blocked without `pre-block-column:` \u2014 when the blocker clears there is no record of where to put it back, so it will land in the wrong column or be forgotten",
+        message: "blocked without a usable `pre-block-column:` \u2014 when the blocker clears there is no record of where to put it back, so it will land in the wrong column or be forgotten",
         autofixable: false
       });
     }
@@ -7455,14 +7460,14 @@ function lintCorpus(designDir2) {
           // `resolved` is empty and the every() below is vacuously true.
           blockedBy.length > 0 && resolved.length === allBlockers.length && resolved.every((r) => SHIPPED.has(r.card.column))
         ) {
-          const restore = String(c.fm["pre-block-column"] ?? "").trim();
+          const restore = restorableColumn(c.fm["pre-block-column"]);
           add({
             rule: "BLOCKER-RELEASED",
             related: resolved.map((r) => r.id),
             severity: "error",
             id: c.id,
             filePath: c.filePath,
-            message: `\`blocked-by:\` [${resolved.map((r) => `${r.id}:${r.card.column}`).join(", ")}] are ALL terminal-done \u2014 nothing is left holding this block. Restore to \`${restore || "no restore point recorded \u2014 pre-block-column: is empty"}\` (this doctor never auto-moves a card; the release is a decision the owner records)`,
+            message: `\`blocked-by:\` [${resolved.map((r) => `${r.id}:${r.card.column}`).join(", ")}] are ALL terminal-done \u2014 nothing is left holding this block. Restore to \`${restore || "no restore point recorded \u2014 pre-block-column: names no column to restore"}\` (this doctor never auto-moves a card; the release is a decision the owner records)`,
             autofixable: false
           });
         }
@@ -8742,10 +8747,8 @@ function advanceColumn(designDir2, id, column, opts) {
     if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal };
     const pathRefusal = DEFINITIVE_COLUMNS.has(column) ? homePathGateRefusal(trdd, opts.note) : null;
     if (pathRefusal) return { ok: false, status: 409, error: pathRefusal };
-    const exceptional = ["blocked", "failed", "superseded", "cancelled"];
-    const lifecycle = (value) => exceptional.includes(value) ? "" : value;
-    const recorded = (k) => lifecycle(String(trdd.frontmatter?.[k] ?? "").trim());
-    const heldColumn = trdd.column === "blocked" ? recorded("pre-block-column") : trdd.column === "failed" ? recorded("pre-fail-column") : lifecycle(trdd.column);
+    const recorded = (k) => restorableColumn(trdd.frontmatter?.[k]);
+    const heldColumn = trdd.column === "blocked" ? recorded("pre-block-column") : trdd.column === "failed" ? recorded("pre-fail-column") : restorableColumn(trdd.column);
     const setPreFailColumn = column === "failed" && trdd.column !== "failed" ? heldColumn : "";
     const dropPreFailColumn = column !== "failed" && trdd.column === "failed";
     let setPreBlockColumn = "";

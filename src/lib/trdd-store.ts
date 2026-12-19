@@ -30,7 +30,7 @@ import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './
 import { isFenceRefusal } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, supersededByFlowList } from './trdd-vocabulary'
-import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd } from './pillar/trdd-candidate'
+import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, restorableColumn } from './pillar/trdd-candidate'
 import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
@@ -1531,14 +1531,12 @@ export function advanceColumn(
   // the doctor). Sibling of the ISGUYYLN block above, which owns the EXIT side of
   // this same invariant on this same function.
   // TRDD-FMHX7E2W: both restore records name the last LIFECYCLE column held, so blocked and failed hand it to each other.
-  // The four exception columns are not lifecycle columns, so a record naming one (earlier releases wrote them) is no record.
-  const exceptional = ['blocked', 'failed', 'superseded', 'cancelled']
-  const lifecycle = (value: string): string => (exceptional.includes(value) ? '' : value)
-  const recorded = (k: string): string => lifecycle(String(trdd.frontmatter?.[k] ?? '').trim())
+  // A record naming an exception column is no record (see restorableColumn).
+  const recorded = (k: string): string => restorableColumn(trdd.frontmatter?.[k])
   const heldColumn =
     trdd.column === 'blocked' ? recorded('pre-block-column')
     : trdd.column === 'failed' ? recorded('pre-fail-column')
-    : lifecycle(trdd.column)
+    : restorableColumn(trdd.column)
   const setPreFailColumn = column === 'failed' && trdd.column !== 'failed' ? heldColumn : ''
   const dropPreFailColumn = column !== 'failed' && trdd.column === 'failed'
   let setPreBlockColumn = ''

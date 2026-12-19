@@ -301,6 +301,13 @@ export const WRITE_ONCE_FIELDS = ['created-by', 'created'] as const
  */
 export const RECORD_ONLY_FIELDS = ['approval-judge', 'approval-datetime', 'mandate', 'mandated-by', 'verdict-token', 'approval-token', 'mandate-token', 'pre-block-column', 'pre-fail-column'] as const
 
+/** The column a restore record names, or '' when it names none. The exception columns are not lifecycle columns, so a
+ *  record naming one (earlier releases wrote them) is no record (TRDD-FMHX7E2W, TRDD-EVZ9QXF2). One function, so move and lint agree. */
+export function restorableColumn(value: unknown): string {
+  const column = String(value ?? '').trim()
+  return ['blocked', 'failed', 'superseded', 'cancelled'].includes(column) ? '' : column
+}
+
 /**
  * One function words the refusal for a record-only field, and both write paths use it: `trddgrep set`
  * (via `protectedFieldViolations`) and the API's `editTrdd` (via `validateTrddFieldEdits`). It lives here, beside the
