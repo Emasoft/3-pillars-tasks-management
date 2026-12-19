@@ -625,6 +625,19 @@ test("message: an ambiguous closing line offers edit on an open card and a hand 
   assert.doesNotMatch(`${b.stdout}${b.stderr}`, /`edit`/)
 })
 
+test("message: a broken archived finished card is told edit cannot repair it (pin, TRDD-IGH43G4R)", () => {
+  const id = finishedCard("archived broken finished card")
+  fs.writeFileSync(locate(id).file, textOf(id).replace(/^title: .*$/m, "title: probe: broken"))
+  const { file } = locate(id)
+  fs.renameSync(file, path.join(DD, "archived", path.basename(file)))
+  const r = cli(["set", id, "updated", "2021-02-03T04:05:06+0100"])
+  assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
+  // The unparsed-card check answers before the header guard here, and it already says the card is archived. This pins that message;
+  // the header guard's own archived wording is not reachable through the CLI, so it has no test of its own (TRDD-IGH43G4R).
+  assert.match(`${r.stdout}${r.stderr}`, /`edit` cannot repair this header .*or the card is archived/)
+  assert.doesNotMatch(`${r.stdout}${r.stderr}`, /may be repairable/)
+})
+
 // Issue 62 review (TRDD-XTWFDBEX), findings 1 and 3-7: each test reproduces one hole the review found open.
 test("set updated refuses a padded, impossible or empty value on a finished and on an open card (review finding 1)", () => {
   const id = finishedCard("set padded stamp card")
