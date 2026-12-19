@@ -250,26 +250,32 @@ test("damaged edit mode: a card whose header does not parse is repaired under th
   no(damaged, sub("x-probe: a", "x-probe: a\n  more text", fixed), /spread/)
   // Two steps: folding while the header is still broken would be excused as "already spread" by the step that repairs it.
   no(damaged, sub("x-probe: a", "x-probe: a\n  more text", damaged), /spread/)
+  // The cost of judging every step: a step that adds a line which does not parse on its own is refused, even while the header stays broken.
+  no(damaged, sub("zz: \"broken", "zz: \"broken\nyy: \"also broken", damaged), /does not parse on its own/)
 })
 
 test("damaged edit mode: the last broken line after a protected block may become a comment (TRDD-G098RZO6)", () => {
-  for (const style of ["|", ">", "|-", "|+"]) {
-    const head = `approval-judge: ${style}\n  user`
-    for (const [before, after] of [["", ""], ["", "\n  second"]]) {
-      const damaged = doc([...BASE, head + before + after, "zz: \"broken"])
-      ok(damaged, sub("zz: \"broken", "# zz: broken", damaged))
-      // The same when the broken line has no colon, so it is a stray row of the guarded entry itself.
-      const stray = doc([...BASE, head + before + after, "broken \"row"])
-      ok(stray, sub("broken \"row", "# broken row", stray))
-      // An indented row is block text: changing it while repairing is still refused.
-      no(damaged, sub("  user", "  other", sub("zz: \"broken", "# zz: broken", damaged)), /approval-judge/)
-      // A `#` row with an indented row after it stays frozen: deleting it would pull that row into the value.
-      const pulled = doc([...BASE, head + "\n# c\n  extra", "zz: \"broken"])
-      no(pulled, sub("# c\n", "", sub("zz: \"broken", "# zz: broken", pulled)), /approval-judge/)
+  // Two guarded keys: a block value under approval-judge, and under column (which BASE spells on a plain line).
+  const noColumn = BASE.filter((l) => !l.startsWith("column:"))
+  for (const [key, rows, value] of [["approval-judge", BASE, "user"], ["column", noColumn, "todo"]]) {
+    for (const style of ["|", ">", "|-", "|+"]) {
+      const head = `${key}: ${style}\n  ${value}`
+      // Plain, a second indented row, and a trailing blank row (which a keep block holds).
+      for (const tail of ["", "\n  second", "\n"]) {
+        const damaged = doc([...rows, head + tail, "zz: \"broken"])
+        ok(damaged, sub("zz: \"broken", "# zz: broken", damaged))
+        // The same when the broken line has no colon, so it is a stray row of the guarded entry itself.
+        const stray = doc([...rows, head + tail, "broken \"row"])
+        ok(stray, sub("broken \"row", "# broken row", stray))
+        // An indented row is block text: changing it while repairing is still refused.
+        no(damaged, sub(`  ${value}`, "  other", sub("zz: \"broken", "# zz: broken", damaged)), new RegExp(key))
+        // A `#` row with an indented row after it stays frozen: deleting it would pull that row into the value.
+        const pulled = doc([...rows, head + "\n# c\n  extra", "zz: \"broken"])
+        no(pulled, sub("# c\n", "", sub("zz: \"broken", "# zz: broken", pulled)), new RegExp(key))
+      }
     }
   }
 })
-
 test("damaged edit mode: record deletion and requoting refused, first column wins, identical duplicate may go (finding 5)", () => {
   const broken = (extra) => sub("x-probe: a", extra + '\nzz: "broken')
   const fix = (text) => sub('zz: "broken', 'zz: "broken"', text)

@@ -294,7 +294,7 @@ function damagedRefusal(prevData: Typed | null, nextData: Typed | null, prev: He
     return after === UNREADABLE || !same(after, before)
   })
   if (changed.length) return named(changed)
-  if (nextData === null) return null // one step of a longer repair
+  if (nextData === null) return null // the guarded fields are frozen above; the line shape rule still judges this step
   const values: string[] = []
   for (const key of GUARDED_KEYS) {
     const now = nextData[key]
