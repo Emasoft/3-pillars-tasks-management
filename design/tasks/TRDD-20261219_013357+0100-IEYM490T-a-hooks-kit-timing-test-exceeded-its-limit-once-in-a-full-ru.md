@@ -4,7 +4,7 @@ title: a hooks kit timing test exceeded its limit once in a full run
 column: backburner
 status: tasked
 created: 2026-12-19T01:33:57+0100
-updated: 2026-12-19T03:30:59+0100
+updated: 2026-12-19T03:37:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,6 +31,7 @@ The full run of 2026-12-19 on 9281969 failed the quoted-value reader linearity t
 - 2026-12-19 main agent: decision, as a mitigation scripts/test-hooks.mjs runs logic.test.ts in its own second kit run, same tests and limits, both runs always made. The cause is not established. Probed only the global process object in the kit, it is not defined; an import of node:process was not tried.
 - 2026-12-19 main agent: the run-alone mitigation failed and is reverted, the hook commits af43297 and eb00ff0 are undone in the runner. Alone, logic.test.ts ran 50 tests in 592 s with 1 failure, load up to 123. The other 14 files passed 563 tests in 43 s, so their load ends early and does not explain the failures. The colon run then @ shape failed in two runs with ratios up to 32, so a real non-linear path in redact is possible. Next, time that shape outside the kit with process CPU time.
 - 2026-12-19 main agent: timed outside the kit by process CPU time, both shapes that failed the lone run grow linearly from 4096 to 1048576 characters, colon run then @ 3.1 to 181.9 ms and hex runs that end in a word 0.2 to 38.5 ms. So these two shows no defect in redact, and the failures are of the wall-clock measurement. The other shapes were not probed. Proposed fix, move the linearity tests to the node test suite and time them by CPU time with the same shapes and limits.
+- 2026-12-19 main agent: corrects the Node timing note above, which timed another engine. Under bun the two shapes also grow linearly up to 4194304 characters, colon run then @ 5.5 to 1425 ms from 16384, hex runs 1.6 to 317 ms. The kit engine itself was not timed, the kit has no process global and refuses the node:process import. The lone run failed at load up to 123, read after it ended, and the passing lone run was at about 77. The failures are intermittent. The proposal to move the tests to the node suite is withdrawn.
 
 ## Approval log
 
