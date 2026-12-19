@@ -606,7 +606,7 @@ test("message: the completion gate gives a broken finished child the wording its
   }
 })
 
-test("message: an ambiguous closing line keeps the earlier text on an open card and offers only a maybe on a finished one", () => {
+test("message: an ambiguous closing line offers edit on an open card and a hand repair on a finished one", () => {
   // The reader closes at ----, the writers at the later exact --- in the body, so the two disagree while the header parses.
   const ambiguate = (id) => fs.writeFileSync(locate(id).file, `${textOf(id).replace("\n---\n", "\n----\n")}\n---\n`)
   const open = mintAt("ambiguous open card", "dev")
@@ -616,7 +616,11 @@ test("message: an ambiguous closing line keeps the earlier text on an open card 
   const done = finishedCard("ambiguous finished card")
   ambiguate(done)
   const b = assertRefused(done, () => cli(["set", done, "updated", "2021-02-03T04:05:06+0100"]))
-  assert.match(`${b.stdout}${b.stderr}`, /closing line is ambiguous: it may be repairable with `edit`, otherwise repair the file by hand/)
+  // The header parses, so `edit` judges the finished card as healthy and refuses the fence line: the message must not offer it.
+  assertRefused(done, () => cli(["edit", done, "--expect", "----", "--replace", "---"]))
+  assert.match(`${b.stdout}${b.stderr}`, /closing line is ambiguous: repair the file by hand/)
+  // The same test as the edit gate: an archived card is never offered `edit`.
+  assert.doesNotMatch(`${b.stdout}${b.stderr}`, /`edit`/)
 })
 
 // Issue 62 review (TRDD-XTWFDBEX), findings 1 and 3-7: each test reproduces one hole the review found open.

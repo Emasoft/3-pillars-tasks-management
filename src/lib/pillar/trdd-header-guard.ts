@@ -8,7 +8,7 @@ import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { parseFrontmatter, yamlFragmentParses } from '../gray-matter-nocache'
 import { TRDD_ZONES, type TrddZone } from './kinds'
-import { finishedColumnsIn, RECORD_ONLY_FIELDS, WRITE_ONCE_FIELDS } from './trdd-candidate'
+import { finishedColumnsIn, finishedRepairable, RECORD_ONLY_FIELDS, WRITE_ONCE_FIELDS } from './trdd-candidate'
 
 /** Raised when a document that opens a `---` header has no usable one, so a caller reports it instead of writing. */
 export class NoFrontmatterError extends Error {
@@ -326,7 +326,11 @@ export function headerWriteRefusal(prevText: string, nextText: string, filePath:
       // A finished card takes only a narrow repair by edit, so its message promises less than an unfinished card's.
       const zoneDir = path.basename(path.dirname(path.resolve(filePath)))
       const zone = (TRDD_ZONES as readonly string[]).includes(zoneDir) ? (zoneDir as TrddZone) : null
-      const advice = finishedColumnsIn(prevText, zone).length ? 'it may be repairable with `edit`, otherwise repair the file by hand' : 'repair it with `edit` first'
+      // `edit` repairs a finished card only while its header does not parse: one that parses under an ambiguous closing line takes no edit.
+      let advice = 'repair it with `edit` first'
+      if (finishedColumnsIn(prevText, zone).length) {
+        advice = prevData === null && finishedRepairable(prevText, zone) ? 'it may be repairable with `edit`, otherwise repair the file by hand' : 'repair the file by hand'
+      }
       return refuse(`the header does not parse, or its closing line is ambiguous: ${advice}`)
     }
     const why = damagedRefusal(prevData, nextData, prev, next, filePath)

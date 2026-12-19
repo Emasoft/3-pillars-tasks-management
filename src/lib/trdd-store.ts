@@ -30,7 +30,7 @@ import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './
 import { isFenceRefusal, titleSurvivesHeader } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, supersededByFlowList } from './trdd-vocabulary'
-import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, restorableColumn } from './pillar/trdd-candidate'
+import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn } from './pillar/trdd-candidate'
 import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
@@ -318,8 +318,8 @@ function finishedRepairOf(filePath: string): 'maybe' | 'by-hand' | null {
   const zoneDir = path.basename(path.dirname(path.resolve(filePath)))
   const zone = (TRDD_ZONES as readonly string[]).includes(zoneDir) ? (zoneDir as TrddZone) : null
   if (finishedColumnsIn(text, zone).length === 0) return null
-  // A card whose line 1 does not open the header takes no one-line repair (removing the junk line changes the line count).
-  return zone !== 'archived' && opensHeader(text.split(/\r\n|\r|\n/)[0]) && repairableHeaderEnd(text.split('\n')) > 0 ? 'maybe' : 'by-hand'
+  // The same test as every other refusal message.
+  return finishedRepairable(text, zone) ? 'maybe' : 'by-hand'
 }
 
 /**

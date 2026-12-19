@@ -1329,6 +1329,9 @@ function repairableHeaderEnd(lines) {
   const end = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
   return end > 0 && !lines.slice(1, end).some((l) => l.startsWith("# ")) ? end : -1;
 }
+function finishedRepairable(text, zone) {
+  return zone !== "archived" && opensHeader(text.split(/\r\n|\r|\n/)[0] ?? "") && repairableHeaderEnd(text.split("\n")) > 0;
+}
 function columnSetRefusal() {
   return `refusing to set \`column:\` directly \u2014 a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand("trddgrep")} move <id> <column>\``;
 }
@@ -5488,7 +5491,10 @@ function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
     if (mode === "verb") {
       const zoneDir = path8.basename(path8.dirname(path8.resolve(filePath)));
       const zone = TRDD_ZONES.includes(zoneDir) ? zoneDir : null;
-      const advice = finishedColumnsIn(prevText, zone).length ? "it may be repairable with `edit`, otherwise repair the file by hand" : "repair it with `edit` first";
+      let advice = "repair it with `edit` first";
+      if (finishedColumnsIn(prevText, zone).length) {
+        advice = prevData === null && finishedRepairable(prevText, zone) ? "it may be repairable with `edit`, otherwise repair the file by hand" : "repair the file by hand";
+      }
       return refuse(`the header does not parse, or its closing line is ambiguous: ${advice}`);
     }
     const why = damagedRefusal(prevData, nextData, prev, next, filePath);

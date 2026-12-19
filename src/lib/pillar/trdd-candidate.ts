@@ -99,6 +99,15 @@ export function repairableHeaderEnd(lines: readonly string[]): number {
   return end > 0 && !lines.slice(1, end).some((l) => l.startsWith('# ')) ? end : -1
 }
 
+/**
+ * May `edit` repair the broken header of this FINISHED card? No on an archived card, on one whose line 1 does not open the header (removing
+ * the junk line changes the line count), and where no closing line may be repaired above. One test for every refusal message
+ * (TRDD-IGH43G4R). The caller has already found the header broken: a header that parses gets no repair from the edit gate.
+ */
+export function finishedRepairable(text: string, zone: TrddZone | null): boolean {
+  return zone !== 'archived' && opensHeader(text.split(/\r\n|\r|\n/)[0] ?? '') && repairableHeaderEnd(text.split('\n')) > 0
+}
+
 
 /**
  * The ONE refusal for a write that would change a card's frontmatter `column:` outside `move`, shared by `set` and `edit`.
