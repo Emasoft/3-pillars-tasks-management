@@ -29,6 +29,7 @@ test('new refuses a title YAML reads as a number or boolean, and writes nothing'
   for (const title of ['123', 'true', '1.5']) {
     const r = mint(title)
     assert.notEqual(r.status, 0, `${title}: ${r.stdout}${r.stderr}`)
+    assert.match(r.stderr, /does not survive the header round trip/, title)
     assert.deepEqual(cards(), [], title)
   }
   const ok = mint('123 fixes')
@@ -42,6 +43,7 @@ test('set title refuses a number and leaves the card byte-identical', () => {
   const before = fs.readFileSync(file, 'utf8')
   const r = cli(['set', name.split('-')[2], 'title', '123'])
   assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(`${r.stdout}${r.stderr}`, /refusing title for/)
   assert.deepEqual(cards(), [name])
   assert.equal(fs.readFileSync(file, 'utf8'), before)
 })

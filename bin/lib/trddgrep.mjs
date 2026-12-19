@@ -8989,7 +8989,7 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
     let stagedRename;
     if (field === "title") {
       if (!titleSurvivesHeader(value)) {
-        return { ok: false, status: 409, error: `refusing title for ${trdd.id} \u2014 YAML would not read it back as the same text (a number, a date, true or null, a leading quote, bracket or @, or \` #\`)` };
+        return { ok: false, status: 409, error: `refusing title for ${trdd.id} \u2014 YAML would not read it back as the same text (a number, a date, true or null, a leading quote, bracket or @, \` #\`, or a space at either end)` };
       }
       const target = renamedTrddPath(trdd, value);
       if (!target) {
@@ -13149,13 +13149,7 @@ ${mandateLine}` : h), "");
     if (mandateLine) lines.push(mandateLine, "");
   }
   const minted = lines.join("\n");
-  let mintedTitle;
-  try {
-    mintedTitle = parseFrontmatter(minted, file).data.title;
-  } catch {
-    mintedTitle = void 0;
-  }
-  if (mintedTitle !== title) {
+  if (!titleSurvivesHeader(title)) {
     throw new Error("title does not survive the header round trip (YAML reads a leading quote, bracket or @ as syntax, ` #` as a comment, and a number, a date or words such as true and null as another type) \u2014 nothing written");
   }
   const tmp = `${file}.tmp`;

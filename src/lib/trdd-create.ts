@@ -29,7 +29,7 @@ import { ensurePatternIgnored, LOCAL_SCOPE_FILE_IGNORE_PATTERN, type InitStep } 
 import { gitRoot } from './pillar/freshness'
 import { mainAgentProjectMismatch } from './trdd-identity'
 import { userDesignRoot } from './pillar/user-design-root'
-import { parseFrontmatter } from './gray-matter-nocache'
+import { titleSurvivesHeader } from './gray-matter-nocache'
 
 const ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' // 8-char UPPERCASE base36 — the canonical id
 
@@ -428,17 +428,10 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
     if (mandateLine) lines.push(mandateLine, '')
   }
 
-  // THE ROUND TRIP (TRDD-BIARK6KN): a title that starts with a quote, a bracket or `@`, holds a ` #` (YAML reads a comment) or reads as null
-  // or a date would mint an unreadable card or a different title. Judged before anything is written. The compare is strict, so a title
-  // read back as a number or a boolean is refused too (TRDD-Z3M0IOWY).
+  // THE ROUND TRIP (TRDD-BIARK6KN, TRDD-Z3M0IOWY): the title must be read back as the same string, see titleSurvivesHeader. Judged
+  // before anything is written. `set title` uses the same check.
   const minted = lines.join('\n')
-  let mintedTitle: unknown
-  try {
-    mintedTitle = parseFrontmatter(minted, file).data.title
-  } catch {
-    mintedTitle = undefined
-  }
-  if (mintedTitle !== title) {
+  if (!titleSurvivesHeader(title)) {
     throw new Error('title does not survive the header round trip (YAML reads a leading quote, bracket or @ as syntax, ` #` as a comment, and a number, a date or words such as true and null as another type) — nothing written')
   }
 

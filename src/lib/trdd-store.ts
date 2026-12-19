@@ -2030,7 +2030,7 @@ export function setTrddField(
     let stagedRename: { from: string; to: string } | undefined
     if (field === 'title') {
       if (!titleSurvivesHeader(value)) {
-        return { ok: false, status: 409, error: `refusing title for ${trdd.id} — YAML would not read it back as the same text (a number, a date, true or null, a leading quote, bracket or @, or \` #\`)` }
+        return { ok: false, status: 409, error: `refusing title for ${trdd.id} — YAML would not read it back as the same text (a number, a date, true or null, a leading quote, bracket or @, \` #\`, or a space at either end)` }
       }
       const target = renamedTrddPath(trdd, value)
       if (!target) {
