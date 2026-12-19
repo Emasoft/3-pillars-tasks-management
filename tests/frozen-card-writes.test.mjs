@@ -617,9 +617,11 @@ test("message: an ambiguous closing line offers edit on an open card and a hand 
   ambiguate(done)
   const b = assertRefused(done, () => cli(["set", done, "updated", "2021-02-03T04:05:06+0100"]))
   // The header parses, so `edit` judges the finished card as healthy and refuses the fence line: the message must not offer it.
-  assertRefused(done, () => cli(["edit", done, "--expect", "----", "--replace", "---"]))
+  const at = String(textOf(done).split("\n").indexOf("----") + 1)
+  const e = assertRefused(done, () => cli(["edit", done, "--at-line", at, "--expect", "----", "--replace", "---"]))
+  assert.match(`${e.stdout}${e.stderr}`, /the card is finished.*edit may only correct a body line/)
   assert.match(`${b.stdout}${b.stderr}`, /closing line is ambiguous: repair the file by hand/)
-  // The same test as the edit gate: an archived card is never offered `edit`.
+  // The header parses, so the message must not name `edit` at all.
   assert.doesNotMatch(`${b.stdout}${b.stderr}`, /`edit`/)
 })
 
