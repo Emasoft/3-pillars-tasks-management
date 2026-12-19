@@ -4,7 +4,7 @@ title: a hooks kit timing test exceeded its limit once in a full run
 column: backburner
 status: tasked
 created: 2026-12-19T01:33:57+0100
-updated: 2026-12-19T03:01:05+0100
+updated: 2026-12-19T03:10:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,6 +28,7 @@ The full run of 2026-12-19 on 9281969 failed the quoted-value reader linearity t
 - 2026-12-19 main agent: corrects the body. The cause is not established. Load was read only after the run ended, and the test code records at most 13.7 s per measurement, three per shape, at load 52 to 124, which stays under the 60000 ms limit. A slow path or a newer test runner is as open as load. Next step is a run of that test file alone.
 - 2026-12-19 main agent: logic.test.ts run alone from a copy of HEAD without the other hooks tests passed 50 of 50 in 304.57 s, the same test taking 26060.91 ms (82957 ms in the full run). Load was 79 before and 76 after. This does not show the cause, since the lone file runs without the other test files beside it.
 - 2026-12-19 main agent: second full run, on 2280c63, 98 passed and 1 failed in 1273 s, the hooks kit with 611 pass and 2 fail. Two other timing tests of the redact scans failed this time, many short query values over 60000 ms, and a colon run then @ with time ratios 2.4, 14.1, 8.8. The quoted-value reader test passed at 62236 ms. Load averages were 61 to 65 on 14 cores at the start. Different tests failing in two runs points at wall-clock timing sensitivity, but this is not proven. Next step is to measure the process CPU time instead of wall time with the same limits, if the hooks test kit offers it.
+- 2026-12-19 main agent: decision, as a mitigation scripts/test-hooks.mjs runs logic.test.ts in its own second kit run, same tests and limits, both runs always made. The cause is not established. Probed only the global process object in the kit, it is not defined; an import of node:process was not tried.
 
 ## Approval log
 

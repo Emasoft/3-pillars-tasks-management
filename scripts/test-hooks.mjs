@@ -43,7 +43,8 @@ try {
     fs.chmodSync(dest, st.mode);
   }
   // TRDD-IEYM490T: the kit runs every test file at once. logic.test.ts measures wall time, and beside the other
-  // files its linearity tests failed in two full runs, so it runs alone, after the rest. Same tests, same limits.
+  // files its linearity tests failed in two full runs (cause not established), so as a mitigation it runs alone,
+  // after the rest. Same tests, same limits.
   const testFiles = files.filter((f) => /\.test\.tsx?$/.test(f));
   const alone = "hooks/tests/logic.test.ts";
   if (!testFiles.includes(alone)) throw new Error(`${alone} is not in the git file set`);
@@ -57,7 +58,7 @@ try {
   const last = run();
   for (const r of [rest, last]) if (r.error) console.error("claude did not start:", r.error);
   status = rest.status === 0 && last.status === 0 ? 0 : 1;
-  } finally {
+} finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 process.exit(status);

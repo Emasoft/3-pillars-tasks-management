@@ -121,10 +121,13 @@ const SLOW_SHAPE_MS = 60_000
 // (measured on 2026-10-31 with claude plugin test 2.1.316: a 20 s busy loop under timeoutMs 2000 ran
 // the full 20 s, then failed). The measurement bounds its own work instead: the size search (runSize)
 // stops at MIN_RUN_MS or at its size cap, and each shape is measured at most three times. So this
-// timeout names a test that ran too long. The kit runs each test file in its own process, all at once,
-// and the tests of one file one after another; scripts/test-hooks.mjs runs this file alone, after the
-// others, so their load does not stretch these wall times (TRDD-IEYM490T).
-const LINEAR_TEST = { timeoutMs: 140_000 }
+// timeout names a test that ran too long, and nothing around the kit run stops a hang (the comment
+// named tests/test_mod_tests.py, which does not exist). The kit runs each test file in its own process,
+// all at once, and the tests of one file one after another. scripts/test-hooks.mjs runs this file
+// alone, after the others, to reduce timing failures; their cause is not established (TRDD-IEYM490T).
+// Measured before that change: 5 x 140 s here, 30 s for the refusal test and about 1 s for the rest
+// make 731 s. The slowest of these tests took 75 s, in runs that shared the machine at load averages
+// of 18 to 89 (2026-10-31).
 
 /** An input of at least size characters: unit repeated, after head and before tail. */
 const repeated = (unit: string, head = '', tail = '') => (size: number) =>
@@ -832,7 +835,7 @@ describe('redact and refusal', () => {
   })
   // Inputs of 4 MiB under the kit's default of 5000 ms took 2.3 s on a busy machine (measured on
   // 2026-10-31). The timeout names a slow run once it returns; it cannot stop the synchronous scan (see
-  // LINEAR_TEST), so only the outer budget of tests/test_mod_tests.py stops a hang.
+  // LINEAR_TEST), and nothing around the kit run stops a hang.
   test('only empty and oversize text are refused, and the size checked is the size stored', { timeoutMs: 30_000 }, () => {
     expect(refusal('  ')).toMatch(/empty/)
     expect(refusal('x'.repeat(MAX_TEXT_BYTES + 1))).toMatch(/4 MiB/)

@@ -582,7 +582,7 @@ describe('row button under a sent message', () => {
 
   // A 4 MiB input under the kit's default of 5000 ms took 2.0 s on a busy machine (measured on
   // 2026-10-31). The timeout names a slow run once it returns; it cannot stop the synchronous redact
-  // scan, so only the outer budget of tests/test_mod_tests.py stops a hang.
+  // scan, and nothing around the kit run stops a hang.
   test('a message that redaction makes larger than 4 MiB is refused, and nothing is written', { timeoutMs: 60_000 }, async ($, on) => {
     const world = stubs(on)
     await start($)
