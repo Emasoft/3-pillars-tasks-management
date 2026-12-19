@@ -592,25 +592,6 @@ function perDocumentCheck(
         }
       }
     }
-    // TRDD-1ZPAQSJD: the trdd-id is the card's identity, so edit keeps it (a repair may only drop a duplicate of a value it keeps).
-    const headerValues = (ls: readonly string[], key: string): string[] => {
-      const end = ls.findIndex((l, i) => i > 0 && l.startsWith('---'))
-      return ls.slice(1, end < 0 ? ls.length : end).filter((l) => l.startsWith(`${key}:`)).map((l) => l.slice(key.length + 1).trim())
-    }
-    const prevIds = headerValues(prevLines, 'trdd-id')
-    const nextIds = headerValues(nextLines, 'trdd-id')
-    if (prevIds.length > 0 && (nextIds.length === 0 || nextIds.some((v) => !prevIds.includes(v)))) {
-      throw new GuardedEditError('refusing the edit: trdd-id is written once, when the card is created')
-    }
-    // TRDD-18WEQYQ4: a title line that edit writes is read back as the same text, the rule set and new apply. A quoted one is text.
-    const prevTitles = headerValues(prevLines, 'title')
-    for (const title of headerValues(nextLines, 'title')) {
-      if (prevTitles.includes(title)) continue
-      const quoted = /^(["']).*\1$/.test(title)
-      if (!quoted && !titleSurvivesHeader(title)) {
-        throw new GuardedEditError('refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text')
-      }
-    }
     const violations = zone
       ? introducedViolations(
           candidateFrontmatter(prevLines),
@@ -627,6 +608,37 @@ function perDocumentCheck(
       )
     }
     guardHeader(prevText, nextText)
+    // LAST, so every older refusal keeps its message. TRDD-1ZPAQSJD: the trdd-id is the card's identity. TRDD-18WEQYQ4: a title line
+    // edit writes is read back as the same text. A repair may drop a duplicate line, never add one.
+    const headerLines = (ls: readonly string[], key: string): string[] => {
+      const all = ls.join('\n').split('\n')
+      const end = all.findIndex((l, i) => i > 0 && l.startsWith('---'))
+      return all.slice(1, end < 0 ? all.length : end).filter((l) => l.startsWith(`${key}:`)).map((l) => l.trimEnd())
+    }
+    const added = (key: string): string[] => {
+      const before = headerLines(prevLines, key)
+      const after = headerLines(nextLines, key)
+      const changed = after.filter((l) => !before.includes(l))
+      return after.length > Math.max(before.length, 1) ? after : changed
+    }
+    const prevId = headerLines(prevLines, 'trdd-id')
+    const nextId = headerLines(nextLines, 'trdd-id')
+    if (prevId.length > 0 && (nextId.length === 0 || added('trdd-id').length > 0)) {
+      throw new GuardedEditError('refusing the edit: trdd-id is written once, when the card is created')
+    }
+    for (const line of added('title')) {
+      const raw = line.slice('title:'.length).trim()
+      let read: unknown
+      try {
+        read = parseFrontmatter(`---\n${line}\n---\n`, opts.filePath).data.title
+      } catch {
+        read = undefined
+      }
+      const quoted = raw.startsWith('"') || raw.startsWith("'")
+      if (quoted ? typeof read !== 'string' : !titleSurvivesHeader(raw)) {
+        throw new GuardedEditError('refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text')
+      }
+    }
   }
 }
 

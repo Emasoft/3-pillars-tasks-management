@@ -85,7 +85,7 @@ test('edit refuses a changed trdd-id and a title with a comment mark', () => {
   const file = path.join(DD, 'tasks', name)
   const before = fs.readFileSync(file, 'utf8')
   const id = name.split('-')[2]
-  for (const [from, to, why] of [[`trdd-id: ${id}`, 'trdd-id: ZZZZ9999', /trdd-id/], ['title: a plain title', 'title: a plain #1 title', /title/]]) {
+  for (const [from, to, why] of [[`trdd-id: ${id}`, 'trdd-id: ZZZZ9999', /trdd-id/], ['title: a plain title', 'title: a plain #1 title', /title/], [`trdd-id: ${id}`, `trdd-id: ${id}\ntrdd-id: ${id}`, /./]]) {
     const r = editLine(before, name, from, to)
     assert.notEqual(r.status, 0, `${to}: ${r.stdout}${r.stderr}`)
     assert.match(`${r.stdout}${r.stderr}`, why, to)
