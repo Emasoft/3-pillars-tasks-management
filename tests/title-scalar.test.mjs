@@ -56,3 +56,23 @@ test('fix writes a numeric heading as a quoted title', () => {
   const after = fs.readFileSync(file, 'utf8')
   assert.match(after, /^title: "123"$/m, `${r.stdout}${r.stderr}${after}`)
 })
+
+test('fix backfills a missing title on a card that has frontmatter, quoting a numeric one', () => {
+  const file = path.join(DD, 'tasks', 'TRDD-20261103_120000+0100-BBBB0002-probe.md')
+  fs.writeFileSync(file, '---\ntrdd-id: BBBB0002\ncolumn: backburner\n---\n# TRDD-BBBB0002 — 456\n\nbody\n')
+  const r = cli(['fix', 'BBBB0002'])
+  const after = fs.readFileSync(file, 'utf8')
+  assert.match(after, /^title: "456"$/m, `${r.stdout}${r.stderr}${after}`)
+})
+
+test('edit refuses to turn a title into a number and leaves the card byte-identical', () => {
+  assert.equal(mint('a plain title').status, 0)
+  const [name] = cards()
+  const file = path.join(DD, 'tasks', name)
+  const before = fs.readFileSync(file, 'utf8')
+  const at = String(before.split('\n').indexOf('title: a plain title') + 1)
+  const r = cli(['edit', name.split('-')[2], '--at-line', at, '--expect', 'title: a plain title', '--replace', 'title: 123'])
+  assert.match(`${r.stdout}${r.stderr}`, /title would be read as/)
+  assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+})

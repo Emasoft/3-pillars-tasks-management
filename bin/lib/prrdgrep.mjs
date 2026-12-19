@@ -5811,6 +5811,17 @@ function perDocumentCheck(kind, opts) {
         }
       }
     }
+    const titleOf = (text) => {
+      try {
+        return parseFrontmatter(text, opts.filePath).data.title;
+      } catch {
+        return void 0;
+      }
+    };
+    const nextTitle = titleOf(nextText);
+    if (typeof titleOf(prevText) === "string" && nextTitle !== void 0 && typeof nextTitle !== "string") {
+      throw new GuardedEditError("refusing the edit: the title would be read as a number, a boolean, a date or nothing, not as text");
+    }
     const violations = zone ? introducedViolations(
       candidateFrontmatter(prevLines),
       candidateFrontmatter(nextLines),

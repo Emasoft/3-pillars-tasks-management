@@ -592,6 +592,18 @@ function perDocumentCheck(
         }
       }
     }
+    // TRDD-18WEQYQ4: `set` and `new` refuse a title that is not read back as text, so `edit` may not turn a text title into another type.
+    const titleOf = (text: string): unknown => {
+      try {
+        return parseFrontmatter(text, opts.filePath).data.title
+      } catch {
+        return undefined
+      }
+    }
+    const nextTitle = titleOf(nextText)
+    if (typeof titleOf(prevText) === 'string' && nextTitle !== undefined && typeof nextTitle !== 'string') {
+      throw new GuardedEditError('refusing the edit: the title would be read as a number, a boolean, a date or nothing, not as text')
+    }
     const violations = zone
       ? introducedViolations(
           candidateFrontmatter(prevLines),
