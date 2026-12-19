@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-19T01:15:31+0100
+updated: 2026-12-19T01:24:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -51,6 +51,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 2026-12-19 main agent: add f910b60 to the hook commits to squash.
 2026-12-19 main agent: more hook commits to squash before any push: 17372c6 and 5c4d54f. The hook made both while the change was still untested, and 5c4d54f changes source that no committed bundle matches yet.
 - 2026-12-19 main agent: add edb48ef to the hook commits to squash.
+- 2026-12-19 main agent: release 1 ships without issue 50, because TRDD-KU91EW63 waits on three cards that close only after a green full suite. The first full run, on 9281969, failed eslint on three unused variables in tests/biark-sink-routes.test.mjs, fixed in c096b8e.
 
 ## Approval log
 
