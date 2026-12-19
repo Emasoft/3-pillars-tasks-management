@@ -4,7 +4,7 @@ title: header fields of a finished card can change while its header is broken
 column: todo
 status: tasked
 created: 2026-12-18T18:05:33+0100
-updated: 2026-12-18T18:15:37+0100
+updated: 2026-12-19T07:09:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -22,6 +22,10 @@ approval-datetime: 2026-12-18T18:05:33+0100
 # header fields of a finished card can change while its header is broken
 
 Found 2026-12-18 while fixing GitHub issue 62. This card holds the field question only: by the repair rule of TRDD-XTWFDBEX, unguarded header fields can change while a header stays broken (read from the rule, not run). The writable body of an unclosed card belongs to TRDD-XTWFDBEX and is still open.
+
+## Notes
+
+- 2026-12-19: the sentence above about the writable body of an unclosed card is older than the final rule on TRDD-XTWFDBEX (nothing from the title heading down may change). That rule was not run today.
 
 ## Approval log
 
