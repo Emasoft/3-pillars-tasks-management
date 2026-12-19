@@ -4,7 +4,7 @@ title: A title such as 123 or true is read back as a number or boolean
 column: testing
 status: tasked
 created: 2026-12-18T12:01:48+0100
-updated: 2026-12-19T04:04:57+0100
+updated: 2026-12-19T04:11:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,6 +27,7 @@ Found 2026-12-18 during BIARK6KN (fc7f697). The round trip check in src/lib/trdd
 
 - 2026-12-19 main agent: reproduced on new and on set title, then fixed with one shared check in both. 143 of 143 in title-scalar, positional-args and write-verbs-parse-error. The edit verb was not checked for the same case.
 - 2026-12-19 main agent: new now calls the same titleSurvivesHeader as set, which the note above claimed before it was true. 36 of 36 in title-scalar and positional-args. The fix and edit routes have their own follow-up card.
+- 2026-12-19 main agent: corrects the note above. new does not call titleSurvivesHeader, it parses the whole minted card with the strict compare, so a header broken by another value is refused too. set calls titleSurvivesHeader. 178 of 178 in title-scalar, positional-args, write-verbs-parse-error and biark-header-routes.
 
 ## Approval log
 

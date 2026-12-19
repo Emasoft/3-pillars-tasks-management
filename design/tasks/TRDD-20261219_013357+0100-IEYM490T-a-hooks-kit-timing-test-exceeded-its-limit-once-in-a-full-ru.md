@@ -4,7 +4,7 @@ title: a hooks kit timing test exceeded its limit once in a full run
 column: backburner
 status: tasked
 created: 2026-12-19T01:33:57+0100
-updated: 2026-12-19T03:47:21+0100
+updated: 2026-12-19T04:11:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,6 +34,7 @@ The full run of 2026-12-19 on 9281969 failed the quoted-value reader linearity t
 - 2026-12-19 main agent: corrects the Node timing note above, which timed another engine. Under bun the two shapes also grow linearly up to 4194304 characters, colon run then @ 5.5 to 1425 ms from 16384, hex runs 1.6 to 317 ms. The kit engine itself was not timed, the kit has no process global and refuses the node:process import. The lone run failed at load up to 123, read after it ended, and the passing lone run was at about 77. The failures are intermittent. The proposal to move the tests to the node suite is withdrawn.
 - 2026-12-19 main agent: timed inside the test kit with a scratch probe, two runs. colon run then @ took 21.7, 87.1, 386, 1752 and 8396 ms from 4096 to 1048576 characters in the second run, about 24 times the bun time at 1048576, growing by about 4.5 per fourfold step. The first run read 4120 ms at 262144, so single readings jump by more than twice at load 46 to 79. hex runs stayed near linear. So the bun proposal is withdrawn, bun does not behave like the kit. Next, find which redaction pattern is slow on colon runs in the kit engine and make it cheaper, then rerun the linearity tests.
 - 2026-12-19 main agent: corrects the note above. Its load figure was one reading taken before the first run only, 1, 5 and 15 minute averages 46, 64, 79. A kit probe of the growth ratio of the test, run at load 75 to 76, reproduced failing ratios, colon run then @ 6.7, 30.5 and 2.0 and hex runs 26.7, 5.2 and 4.8, against a limit of 8. In the same run the colon timing at 4096 characters was 118 ms against 22 and 28 ms in earlier runs, and hex steps reached 11 times. So the readings swing several times over at this load, and the cause is not established. The 24 times bun figure compared elapsed time with processor time and is not a measured ratio.
+- 2026-12-19 main agent: open blocker of the release, cause unknown. Next step is the growth ratio probe on a quiet machine, to tell a slow path from measurement noise.
 
 ## Approval log
 

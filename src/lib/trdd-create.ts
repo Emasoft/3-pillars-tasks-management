@@ -29,7 +29,7 @@ import { ensurePatternIgnored, LOCAL_SCOPE_FILE_IGNORE_PATTERN, type InitStep } 
 import { gitRoot } from './pillar/freshness'
 import { mainAgentProjectMismatch } from './trdd-identity'
 import { userDesignRoot } from './pillar/user-design-root'
-import { titleSurvivesHeader } from './gray-matter-nocache'
+import { parseFrontmatter } from './gray-matter-nocache'
 
 const ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' // 8-char UPPERCASE base36 — the canonical id
 
@@ -429,9 +429,16 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   }
 
   // THE ROUND TRIP (TRDD-BIARK6KN, TRDD-Z3M0IOWY): the title must be read back as the same string, see titleSurvivesHeader. Judged
-  // before anything is written. `set title` uses the same check.
+  // before anything is written. The WHOLE minted card is parsed, not the title line alone, so a header that any other value
+  // broke is refused too. `set title` checks the title with titleSurvivesHeader.
   const minted = lines.join('\n')
-  if (!titleSurvivesHeader(title)) {
+  let mintedTitle: unknown
+  try {
+    mintedTitle = parseFrontmatter(minted, file).data.title
+  } catch {
+    mintedTitle = undefined
+  }
+  if (mintedTitle !== title) {
     throw new Error('title does not survive the header round trip (YAML reads a leading quote, bracket or @ as syntax, ` #` as a comment, and a number, a date or words such as true and null as another type) — nothing written')
   }
 

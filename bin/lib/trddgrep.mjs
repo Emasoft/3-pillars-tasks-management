@@ -13149,7 +13149,13 @@ ${mandateLine}` : h), "");
     if (mandateLine) lines.push(mandateLine, "");
   }
   const minted = lines.join("\n");
-  if (!titleSurvivesHeader(title)) {
+  let mintedTitle;
+  try {
+    mintedTitle = parseFrontmatter(minted, file).data.title;
+  } catch {
+    mintedTitle = void 0;
+  }
+  if (mintedTitle !== title) {
     throw new Error("title does not survive the header round trip (YAML reads a leading quote, bracket or @ as syntax, ` #` as a comment, and a number, a date or words such as true and null as another type) \u2014 nothing written");
   }
   const tmp = `${file}.tmp`;
