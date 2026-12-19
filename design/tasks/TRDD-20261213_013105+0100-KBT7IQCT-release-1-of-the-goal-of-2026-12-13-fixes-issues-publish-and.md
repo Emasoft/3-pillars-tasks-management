@@ -28,7 +28,7 @@ approval-datetime: 2026-12-13T01:31:05+0100
 - The rewrite must keep the commit count, so run git filter-repo with empty commits kept (--prune-empty never).
 - The auto-commit hook line in a commit body is a tool marker, not an attribution trailer (main agent ruling). Only the four Co-Authored-By trailers are removed.
 - Update after commit 4f54c9a. Blockers: (a) git_safety_guard.py refuses git filter-repo, USER; (b) strict validation and trufflehog denied, publish preflight not tried, USER; (c) timing failure cause unknown, TRDD-IEYM490T; (d) no full run on the final tree. The rewrite commands given to the USER earlier are WITHDRAWN and /tmp/3p-staff/rewrite is stale: fresh ones are owed once files are final. Decision cards waiting on the USER: B96KOJGE, 3ADY4QB5, DHFJ9WSD, ST0OLEZ4, EYZBNSKR, 3TNC3ENS, H4MWHRP0. Issue 50 card KU91EW63 is blocked by I4Y21VED, FMHX7E2W, DOS2IZ6H (testing). Next card to work: IXT7OFHN.
-- The last full run (2280c63) failed in the hooks kit, TRDD-IEYM490T.
+- The last full run (2280c63) failed in the hooks kit, TRDD-IEYM490T. One more decision waits on the USER beyond those listed above: Y033P6CY (issue 48). Open cards for issues this branch touches: 20HF9816 (46, 51, 53), 3ZLALZFV (54), 4ZDR6XLJ (62).
 
 ## User order (2026-12-13, verbatim)
 

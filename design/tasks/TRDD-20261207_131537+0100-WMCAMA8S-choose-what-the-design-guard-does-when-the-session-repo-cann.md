@@ -4,7 +4,7 @@ title: choose what the design guard does when the session repo cannot be read
 column: backburner
 status: tasked
 created: 2026-12-07T13:15:37+0100
-updated: 2026-12-19T06:50:23+0100
+updated: 2026-12-19T06:57:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -29,6 +29,7 @@ Gap of the design guard (fb530ff, TRDD-SIADVR8L), from the builder report (repor
 ## Notes
 
 - 2026-12-19 main agent decision: keep the current behaviour, refuse every subagent write when the session repo cannot be read. It is the stricter choice and needs no code change.
+- The statements about current behaviour and no code change rest on this card's 2026-12-07 text; the guard code was not read on 2026-12-19.
 
 ## Approval log
 
