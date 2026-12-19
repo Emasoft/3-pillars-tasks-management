@@ -27,6 +27,7 @@ approval-datetime: 2026-12-13T01:31:05+0100
 - No squash. Cost: the intermediate hook commits become permanent public history. 12 of the 35 change src without a bin change, and 1a4df5c does not build alone. Which others fail to build was not tested. Tell the user before the push.
 - The rewrite must keep the commit count, so run git filter-repo with empty commits kept (--prune-empty never).
 - The auto-commit hook line in a commit body is a tool marker, not an attribution trailer (main agent ruling). Only the four Co-Authored-By trailers are removed.
+- Update after commit 4f54c9a. Blockers: (a) git_safety_guard.py refuses git filter-repo, USER; (b) strict validation and trufflehog denied, publish preflight not tried, USER; (c) timing failure cause unknown, TRDD-IEYM490T; (d) no full run on the final tree. The rewrite commands given to the USER earlier are WITHDRAWN and /tmp/3p-staff/rewrite is stale: fresh ones are owed once files are final. Decision cards waiting on the USER: B96KOJGE, 3ADY4QB5, DHFJ9WSD, ST0OLEZ4, EYZBNSKR, 3TNC3ENS, H4MWHRP0. Issue 50 card KU91EW63 is blocked by I4Y21VED, FMHX7E2W, DOS2IZ6H (testing). Next card to work: IXT7OFHN.
 - Blocker 1: the guards refused the history rewrite, waiting for the USER. Do it only after the tree is final, in a fresh clone. Blocker 2: the full run on 2280c63 failed in the hooks kit, see TRDD-IEYM490T. The NEXT line above is older than both.
 
 ## User order (2026-12-13, verbatim)
