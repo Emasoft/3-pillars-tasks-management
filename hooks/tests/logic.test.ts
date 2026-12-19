@@ -127,6 +127,7 @@ const SLOW_SHAPE_MS = 60_000
 // The timeouts of this file add up to a budget: 5 x 140 s here, 30 s for the refusal test and about 1 s for the rest
 // make 731 s. The slowest of these tests measured 75 s, in runs that shared the machine at load averages
 // of 18 to 89.
+const LINEAR_TEST = { timeoutMs: 140_000 }
 
 /** An input of at least size characters: unit repeated, after head and before tail. */
 const repeated = (unit: string, head = '', tail = '') => (size: number) =>
