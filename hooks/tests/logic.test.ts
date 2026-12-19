@@ -133,15 +133,6 @@ const LINEAR_TEST = { timeoutMs: 140_000 }
 const repeated = (unit: string, head = '', tail = '') => (size: number) =>
   head + unit.repeat(Math.ceil(size / unit.length)) + tail
 
-/** Processor time this process has used, in milliseconds; the wall clock where the runtime cannot say (the old behaviour). */
-function busyMs(): number {
-  if (typeof process !== 'undefined' && typeof process.cpuUsage === 'function') {
-    const used = process.cpuUsage()
-    return (used.user + used.system) / 1000
-  }
-  return performance.now()
-}
-
 /** The time of runs redact calls on text, back to back, in milliseconds. */
 function timed(text: string, runs = 1): number {
   const begin = performance.now()
@@ -208,7 +199,7 @@ function growth(make: (size: number) => string): number {
 function notLinear(shapes: Record<string, (size: number) => string>): string[] {
   const slow: string[] = []
   for (const [name, make] of Object.entries(shapes)) {
-    const began = busyMs()
+    const began = performance.now()
     const ratios: number[] = []
     let high = 0
     while (high < 2 && ratios.length - high < 2) {
@@ -217,9 +208,7 @@ function notLinear(shapes: Record<string, (size: number) => string>): string[] {
       if (ratio >= GROWTH_LIMIT) high += 1
     }
     if (high >= 2) slow.push(`${name}: t(4n)/t(n) = ${ratios.map((ratio) => ratio.toFixed(1)).join(', ')}`)
-    // The budget is the processor time the shapes took, not the wall time: a machine shared with other sessions stretches the wall time of
-    // a linear scan (118 s against a limit of 60 s in a full run at load averages of 19 to 38, TRDD-IEYM490T) and leaves its CPU time alone.
-    if (busyMs() - began > SLOW_SHAPE_MS) slow.push(`${name}: over ${SLOW_SHAPE_MS} ms of processor time`)
+    if (performance.now() - began > SLOW_SHAPE_MS) slow.push(`${name}: over ${SLOW_SHAPE_MS} ms`)
   }
   return slow
 }
@@ -857,12 +846,6 @@ describe('redact and refusal', () => {
     const grown = 'token=a '.repeat(Math.ceil(MAX_TEXT_BYTES / 3 / 8))
     expect(refusal(grown)).toBeUndefined()
     expect(refusal(redact(grown).text)).toMatch(/4 MiB/)
-  })
-  test('the processor-time clock of the budget moves while a scan runs, so the budget can trip', () => {
-    // A clock that read 0 would let a slow shape pass the budget unseen.
-    const before = busyMs()
-    timed('a'.repeat(1 << 20), 3)
-    expect(busyMs()).toBeGreaterThan(before)
   })
   test('the size search stops where the 4n input would cross the size limit, counted in UTF-8 bytes', () => {
     // [unit, the largest n whose 4n input fits]: 1 byte a character, 3 (•), and 2 a UTF-16 unit (a
