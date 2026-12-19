@@ -4,7 +4,7 @@ title: lint flags a card with no npt field and a card that bundles several tasks
 column: blocked
 status: tasked
 created: 2026-12-07T09:35:58+0100
-updated: 2026-12-19T10:17:06+0100
+updated: 2026-12-19T10:20:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -21,6 +21,8 @@ npt: []
 relevant-rules: [81, 82, 83, 84]
 blocked-by: [decision:rule-82-reading]
 pre-block-column: backburner
+blocker-probe: grep -c '^- USER ruling:' design/tasks/TRDD-20261207_093558+0100-EYZBNSKR-lint-flags-a-card-with-no-npt-field-and-a-card-that-bundles-.md
+blocker-holds-if: not-match:^[1-9]
 ---
 
 # lint flags a card with no npt field and a card that bundles several tasks
