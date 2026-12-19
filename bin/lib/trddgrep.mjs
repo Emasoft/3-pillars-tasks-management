@@ -3693,6 +3693,7 @@ __export(gray_matter_nocache_exports, {
   parseFrontmatter: () => parseFrontmatter,
   parseFrontmatterUntyped: () => parseFrontmatterUntyped,
   refuseLanguageFence: () => refuseLanguageFence,
+  titleSurvivesHeader: () => titleSurvivesHeader,
   yamlFragmentParses: () => yamlFragmentParses
 });
 function isFenceRefusal(message2) {
@@ -3706,6 +3707,16 @@ function refuseLanguageFence(raw, filePath) {
   if (rest2 === "") return;
   const language = rest2.replace(UNPRINTABLE, "").trim();
   throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
+}
+function titleSurvivesHeader(title) {
+  try {
+    return parseFrontmatter(`---
+title: ${title}
+---
+`, "title").data.title === title;
+  } catch {
+    return false;
+  }
 }
 function parseFrontmatter(raw, filePath) {
   refuseLanguageFence(raw, filePath);
@@ -8977,6 +8988,9 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
     let renameTracked = false;
     let stagedRename;
     if (field === "title") {
+      if (!titleSurvivesHeader(value)) {
+        return { ok: false, status: 409, error: `refusing title for ${trdd.id} \u2014 YAML would not read it back as the same text (a number, a date, true or null, a leading quote, bracket or @, or \` #\`)` };
+      }
       const target = renamedTrddPath(trdd, value);
       if (!target) {
         return {
@@ -13141,8 +13155,8 @@ ${mandateLine}` : h), "");
   } catch {
     mintedTitle = void 0;
   }
-  if (String(mintedTitle ?? "") !== title) {
-    throw new Error("title does not survive the header round trip (YAML reads a leading quote, bracket or @ as syntax, ` #` as a comment, and some words as null or a date) \u2014 nothing written");
+  if (mintedTitle !== title) {
+    throw new Error("title does not survive the header round trip (YAML reads a leading quote, bracket or @ as syntax, ` #` as a comment, and a number, a date or words such as true and null as another type) \u2014 nothing written");
   }
   const tmp = `${file}.tmp`;
   fs19.writeFileSync(tmp, minted, "utf8");

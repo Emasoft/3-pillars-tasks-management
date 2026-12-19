@@ -116,6 +116,15 @@ export function refuseLanguageFence(raw: string, filePath: string): void {
   throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed — ${filePath.replace(UNPRINTABLE, '')}`)
 }
 
+/** True when a `title: <title>` line is read back as that same string. A title such as `123`, `true` or a date is read as
+ *  another type, and a quote, a bracket, `@` or ` #` changes or breaks it (TRDD-BIARK6KN, TRDD-Z3M0IOWY). */
+export function titleSurvivesHeader(title: string): boolean {
+  try {
+    return parseFrontmatter(`---\ntitle: ${title}\n---\n`, 'title').data.title === title
+  } catch {
+    return false
+  }
+}
 /** The ONE typed frontmatter parse function. Throws on a language fence and on a non-mapping top level; the caller reports it. */
 export function parseFrontmatter(raw: string, filePath: string): { data: Record<string, unknown>; content: string } {
   refuseLanguageFence(raw, filePath)

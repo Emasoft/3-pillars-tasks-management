@@ -429,8 +429,8 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   }
 
   // THE ROUND TRIP (TRDD-BIARK6KN): a title that starts with a quote, a bracket or `@`, holds a ` #` (YAML reads a comment) or reads as null
-  // or a date would mint an unreadable card or a different title. Judged before anything is written. A title such as `123` or `true` passes
-  // this String() compare and is still read back as a number or a boolean.
+  // or a date would mint an unreadable card or a different title. Judged before anything is written. The compare is strict, so a title
+  // read back as a number or a boolean is refused too (TRDD-Z3M0IOWY).
   const minted = lines.join('\n')
   let mintedTitle: unknown
   try {
@@ -438,8 +438,8 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   } catch {
     mintedTitle = undefined
   }
-  if (String(mintedTitle ?? '') !== title) {
-    throw new Error('title does not survive the header round trip (YAML reads a leading quote, bracket or @ as syntax, ` #` as a comment, and some words as null or a date) — nothing written')
+  if (mintedTitle !== title) {
+    throw new Error('title does not survive the header round trip (YAML reads a leading quote, bracket or @ as syntax, ` #` as a comment, and a number, a date or words such as true and null as another type) — nothing written')
   }
 
   // Atomic: temp + rename, so a crash mid-write cannot leave a half-card the board parses.

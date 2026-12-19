@@ -1,10 +1,10 @@
 ---
 trdd-id: Z3M0IOWY
 title: A title such as 123 or true is read back as a number or boolean
-column: todo
+column: testing
 status: tasked
 created: 2026-12-18T12:01:48+0100
-updated: 2026-12-18T12:04:17+0100
+updated: 2026-12-19T03:55:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -23,7 +23,12 @@ approval-datetime: 2026-12-18T12:01:48+0100
 
 Found 2026-12-18 during BIARK6KN (fc7f697). The round trip check in src/lib/trdd-create.ts compares String values only, so new accepts such a title. Readers using the typed parser (parseFrontmatter) then get a non-string; parseFrontmatterUntyped (show --json) types nothing. Read from the code, not reproduced.
 
+## Notes
+
+- 2026-12-19 main agent: reproduced on new and on set title, then fixed with one shared check in both. 143 of 143 in title-scalar, positional-args and write-verbs-parse-error. The edit verb was not checked for the same case.
+
 ## Approval log
 
 - 2026-12-18T12:01:48+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-18T12:04:17+0100 — column → todo. shortcoming found for the active goal, ready to work.
+- 2026-12-19T03:55:06+0100 — column → testing. fix built, related test files pass.

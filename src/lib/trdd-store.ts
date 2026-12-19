@@ -27,7 +27,7 @@ import path from 'path'
 import { execFileSync } from 'child_process'
 import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
-import { isFenceRefusal } from './gray-matter-nocache'
+import { isFenceRefusal, titleSurvivesHeader } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, supersededByFlowList } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, restorableColumn } from './pillar/trdd-candidate'
@@ -2029,6 +2029,9 @@ export function setTrddField(
     let renameTracked = false
     let stagedRename: { from: string; to: string } | undefined
     if (field === 'title') {
+      if (!titleSurvivesHeader(value)) {
+        return { ok: false, status: 409, error: `refusing title for ${trdd.id} — YAML would not read it back as the same text (a number, a date, true or null, a leading quote, bracket or @, or \` #\`)` }
+      }
       const target = renamedTrddPath(trdd, value)
       if (!target) {
         return {
