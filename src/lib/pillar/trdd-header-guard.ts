@@ -134,7 +134,7 @@ function entries(rows: readonly Row[]): Entry[] {
 }
 
 /**
- * THE LINE SHAPE RULE of the edit path, judged when the header parses before and after. Two halves, both needed:
+ * THE LINE SHAPE RULE of the edit path, judged on every edit, the steps that repair a damaged header included. Two halves, both needed:
  * (1) every header line that is new in the result parses on its own as YAML, except the body lines of a block scalar (free text);
  * (2) no value that fitted on one line becomes spread over several, unless it is written as a block scalar (| or >) or a list. Half (1)
  * alone misses an indented plain continuation line, which parses alone and still folds into the value above it.
@@ -325,7 +325,9 @@ export function headerWriteRefusal(prevText: string, nextText: string, filePath:
       return refuse(`the header does not parse, or its closing line is ambiguous: ${advice}`)
     }
     const why = damagedRefusal(prevData, nextData, prev, next, filePath)
-    return refuse(why ?? (prevData !== null && nextData !== null ? lineShapeRefusal(prev, next) : null))
+    // The line shape rule runs on EVERY step, whether or not the header parses (TRDD-IXT7OFHN). Skipped while it did not parse, a folded line
+    // rode in with the repair of the broken one; added one step earlier, the repairing step excused it as "already spread".
+    return refuse(why ?? lineShapeRefusal(prev, next))
   }
   if (nextData === null) return refuse('the write would leave the header unreadable')
   if (next.diverged) return refuse('the write would leave a header whose closing line the writers and the reader disagree on')

@@ -243,6 +243,15 @@ test("damaged edit mode: a diverged card that parses is repaired under the line 
   no(diverged, sub("x-probe: a", "x-probe: a\n  more text", sub("--- x", "# x", diverged)), /spread/)
 })
 
+test("damaged edit mode: a card whose header does not parse is repaired under the line shape rule too (TRDD-IXT7OFHN)", () => {
+  const damaged = sub("x-probe: a", "x-probe: a\nzz: \"broken")
+  const fixed = sub("zz: \"broken", "zz: \"broken\"", damaged)
+  ok(damaged, fixed)
+  no(damaged, sub("x-probe: a", "x-probe: a\n  more text", fixed), /spread/)
+  // Two steps: folding while the header is still broken would be excused as "already spread" by the step that repairs it.
+  no(damaged, sub("x-probe: a", "x-probe: a\n  more text", damaged), /spread/)
+})
+
 test("damaged edit mode: record deletion and requoting refused, first column wins, identical duplicate may go (finding 5)", () => {
   const broken = (extra) => sub("x-probe: a", extra + '\nzz: "broken')
   const fix = (text) => sub('zz: "broken', 'zz: "broken"', text)

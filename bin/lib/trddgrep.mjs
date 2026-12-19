@@ -5773,7 +5773,7 @@ function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
       return refuse(`the header does not parse, or its closing line is ambiguous: ${advice}`);
     }
     const why = damagedRefusal(prevData, nextData, prev, next, filePath);
-    return refuse(why ?? (prevData !== null && nextData !== null ? lineShapeRefusal(prev, next) : null));
+    return refuse(why ?? lineShapeRefusal(prev, next));
   }
   if (nextData === null) return refuse("the write would leave the header unreadable");
   if (next.diverged) return refuse("the write would leave a header whose closing line the writers and the reader disagree on");
