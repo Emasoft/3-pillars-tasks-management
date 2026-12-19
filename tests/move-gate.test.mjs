@@ -105,12 +105,22 @@ for (const via of ['none', 'publish']) {
     refused(['move', PARENT, 'complete', ...ap], ['NO acceptance checklist'], 'no checklist')
   })
 
-  test(`${route}: an archived child and a recorded successor do NOT block the move to complete`, () => {
-    // archived/ keeps the column the card had (D2): an archived `dev` child is history, not open work.
-    child('AAAA0001', { column: 'dev', zone: 'archived' })
+  test(`${route}: an archived child in a closing column and a recorded successor do NOT block the move to complete`, () => {
+    child('AAAA0001', { column: 'complete', zone: 'archived' })
     card(PARENT, { via, eht: ['AAAA0001'] })
-    moved(cli(['move', PARENT, 'complete', ...ap]), 'archived child')
+    moved(cli(['move', PARENT, 'complete', ...ap]), 'archived complete child')
   })
+
+  // TRDD-DHFJ9WSD, choice (b): an archived card keeps its column, and only complete | published | live | superseded close a child.
+  for (const col of ['dev', 'cancelled']) {
+    test(`${route}: an archived ${col} child blocks the move to complete, in eht and in npt`, () => {
+      child('AAAA0001', { column: col, zone: 'archived' })
+      card(PARENT, { via, eht: ['AAAA0001'] })
+      refused(['move', PARENT, 'complete', ...ap], ['AAAA0001'], `archived ${col} eht`)
+      card(PARENT, { via, npt: ['AAAA0001'] })
+      refused(['move', PARENT, 'complete', ...ap], ['AAAA0001'], `archived ${col} npt`)
+    })
+  }
 
   test(`${route}: a successor recorded by superseded-by on the parent, or by supersedes on the child, does not block`, () => {
     child('SSSS0001', { column: 'dev' })
@@ -185,7 +195,12 @@ test('move and lint agree on every flock case: the move refuses exactly where li
   const scenarios = [
     ['open eht child', () => child('XXXX0001', { column: 'dev' }), {}, true],
     ['open npt child', () => child('XXXX0001', { column: 'blocked' }), { npt: ['XXXX0001'], eht: [] }, true],
-    ['archived dev child', () => child('XXXX0001', { column: 'dev', zone: 'archived' }), {}, false],
+    // TRDD-DHFJ9WSD, choice (b): only the rules text columns close a child. An archived card keeps its column, so an archived
+    // dev or cancelled child is still open for the parent; the recorded successor and a terminal child stay closed.
+    ['archived dev child', () => child('XXXX0001', { column: 'dev', zone: 'archived' }), {}, true],
+    ['archived cancelled child', () => child('XXXX0001', { column: 'cancelled', zone: 'archived' }), {}, true],
+    ['archived cancelled npt child', () => child('XXXX0001', { column: 'cancelled', zone: 'archived' }), { npt: ['XXXX0001'], eht: [] }, true],
+    ['archived superseded child', () => child('XXXX0001', { column: 'superseded', zone: 'archived' }), {}, false],
     ['superseded-by successor', () => child('XXXX0001', { column: 'dev' }), { supersededBy: ['XXXX0001'] }, false],
     ['supersedes successor', () => child('XXXX0001', { column: 'dev', supersedes: [PARENT] }), {}, false],
     ['terminal child', () => child('XXXX0001', { column: 'complete', zone: 'archived' }), {}, false],

@@ -3847,8 +3847,8 @@ __export(trdd_vocabulary_exports, {
   supersededByFlowList: () => supersededByFlowList,
   unquoteRef: () => unquoteRef
 });
-function isFlockChildOpen(column, zone) {
-  return zone !== "archived" && !TERMINAL_DONE.has(column);
+function isFlockChildOpen(column) {
+  return !TERMINAL_DONE.has(column);
 }
 function isRecordedSuccessor(parentId, childId, parentSupersededBy, childSupersedes) {
   return parentSupersededBy.includes(childId) || childSupersedes.includes(parentId);
@@ -6057,7 +6057,7 @@ function openFlockChildren(parent, lookup) {
   return [...parent.npt, ...parent.eht].filter((c) => {
     const k = lookup(c);
     if (!k) return false;
-    if (!isFlockChildOpen(k.column, k.zone)) return false;
+    if (!isFlockChildOpen(k.column)) return false;
     if (isRecordedSuccessor(parent.id, k.id, parent.supersededBy, k.supersedes)) return false;
     return true;
   });
@@ -6068,7 +6068,7 @@ function missingFlockChildren(parent, lookup) {
 function openNptRefs(npt, lookup) {
   return refList(npt).filter((k) => {
     const n = lookup(k);
-    return Boolean(n) && !TERMINAL_DONE.has(n.column);
+    return Boolean(n) && isFlockChildOpen(n.column);
   });
 }
 function closedBlockerRefs(blockedBy, lookup) {

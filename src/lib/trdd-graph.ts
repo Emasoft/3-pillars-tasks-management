@@ -421,8 +421,8 @@ export function toGraphNode(t: ParsedTrdd): TrddNode | null {
  *
  * A child counts as open only when it RESOLVES (a missing child is the separate
  * `childMissing` finding — which `missingFlockChildren` below reports to lint AND to the
- * move gate, TRDD-GCHCG10O — not an open child), is still open (`isFlockChildOpen`: not
- * archived, not terminal-done), and is not the parent's RECORDED SUCCESSOR
+ * move gate, TRDD-GCHCG10O — not an open child), is still open (`isFlockChildOpen`: its COLUMN is not
+ * terminal-done, whatever its zone, TRDD-DHFJ9WSD), and is not the parent's RECORDED SUCCESSOR
  * (`isRecordedSuccessor`: `superseded-by:` on the parent or `supersedes:` on the child —
  * the work continues there, so it is no hole the parent left).
  */
@@ -433,7 +433,7 @@ export function openFlockChildren(
   return [...parent.npt, ...parent.eht].filter((c) => {
     const k = lookup(c)
     if (!k) return false
-    if (!isFlockChildOpen(k.column, k.zone)) return false
+    if (!isFlockChildOpen(k.column)) return false
     if (isRecordedSuccessor(parent.id, k.id, parent.supersededBy, k.supersedes)) return false
     return true
   })
@@ -473,7 +473,7 @@ export function openNptRefs(
 ): string[] {
   return refList(npt).filter((k) => {
     const n = lookup(k)
-    return Boolean(n) && !TERMINAL_DONE.has(n!.column)
+    return Boolean(n) && isFlockChildOpen(n!.column)
   })
 }
 

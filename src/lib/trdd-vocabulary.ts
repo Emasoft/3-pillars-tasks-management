@@ -102,22 +102,23 @@ export const NPT_GATED_COLUMNS: readonly string[] = [
   'live_auditing',
 ]
 
-
 /**
- * Is this CHILD still OPEN, for the flock gate?
+ * Is this CHILD still OPEN, for the flock gate? The column decides, never the zone (TRDD-DHFJ9WSD, choice (b)).
  *
- * OPEN means: not in an archived zone, and not in a terminal-done column. The
- * `TERMINAL_DONE` half is the rule's own list — `complete | published | live |
+ * OPEN means: not in a terminal-done column. That list is the rule's own — `complete | published | live |
  * superseded` — so a SUPERSEDED child counts as DONE, exactly as the rule says
  * (ai-maestro-trdd-approval.md, § "A parent is COMPLETE only when its whole flock is":
  * "every id in (npt: ∪ eht:) sits in a terminal column (complete | published | live |
  * superseded)").
  *
- * The zone half is D2 (TRDD-MQE5D28T): an archived card keeps whatever column it had, so
- * the column alone no longer says "open" — an archived `dev` card is definitive history.
+ * WHY NO ZONE HALF: an archived card keeps the column it had (D2, TRDD-MQE5D28T), and the USER made an archived card
+ * cancelled (quote of 2026-09-24), which is not a closing column. With a zone half, a parent could complete by
+ * cancelling its own children, and lint (ORDER-NPT-VIOLATED, which reads the column) then flagged the archived
+ * parent with a finding no verb can clear. One predicate, so the move gate, GRAPH-FALSE-COMPLETE and
+ * ORDER-NPT-VIOLATED agree.
  */
-export function isFlockChildOpen(column: string, zone: string): boolean {
-  return zone !== 'archived' && !TERMINAL_DONE.has(column)
+export function isFlockChildOpen(column: string): boolean {
+  return !TERMINAL_DONE.has(column)
 }
 
 /**
