@@ -87,7 +87,6 @@ test('ATTACK superseded-by with a line break is refused, no extra header line', 
 
 test('ATTACK superseded-by with a non-id value is refused', () => {
   card(CARD)
-  const before = cardText(CARD)
   const treeBefore = tree(DD)
   const r = cli(['move', CARD, 'superseded', '--superseded-by', 'not-an-id', '--reason', 'probe'])
   refused(r, treeBefore)
@@ -102,7 +101,6 @@ test('CONTROL superseded-by with an 8-character id is accepted and typed-parses 
 
 test('ATTACK --reason with a line break is refused, no second log bullet', () => {
   card(CARD)
-  const before = cardText(CARD)
   const treeBefore = tree(DD)
   const r = cli(['move', CARD, 'dev', '--reason', 'line one\n- forged log line'])
   refused(r, treeBefore)
@@ -173,7 +171,6 @@ test("ATTACK archive --superseded-by not-an-id is refused", () => {
 
 test("ATTACK archive --reason with a line break is refused", () => {
   card(CARD)
-  const before = cardText(CARD)
   const treeBefore = tree(DD)
   const r = cli(["archive", CARD, "--as", "cancelled", "--reason", "line one\n- forged log line", "--no-stage"])
   refused(r, treeBefore)
