@@ -4,7 +4,7 @@ title: a hooks kit timing test exceeded its limit once in a full run
 column: backburner
 status: tasked
 created: 2026-12-19T01:33:57+0100
-updated: 2026-12-19T04:11:42+0100
+updated: 2026-12-19T09:31:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,6 +35,7 @@ The full run of 2026-12-19 on 9281969 failed the quoted-value reader linearity t
 - 2026-12-19 main agent: timed inside the test kit with a scratch probe, two runs. colon run then @ took 21.7, 87.1, 386, 1752 and 8396 ms from 4096 to 1048576 characters in the second run, about 24 times the bun time at 1048576, growing by about 4.5 per fourfold step. The first run read 4120 ms at 262144, so single readings jump by more than twice at load 46 to 79. hex runs stayed near linear. So the bun proposal is withdrawn, bun does not behave like the kit. Next, find which redaction pattern is slow on colon runs in the kit engine and make it cheaper, then rerun the linearity tests.
 - 2026-12-19 main agent: corrects the note above. Its load figure was one reading taken before the first run only, 1, 5 and 15 minute averages 46, 64, 79. A kit probe of the growth ratio of the test, run at load 75 to 76, reproduced failing ratios, colon run then @ 6.7, 30.5 and 2.0 and hex runs 26.7, 5.2 and 4.8, against a limit of 8. In the same run the colon timing at 4096 characters was 118 ms against 22 and 28 ms in earlier runs, and hex steps reached 11 times. So the readings swing several times over at this load, and the cause is not established. The 24 times bun figure compared elapsed time with processor time and is not a measured ratio.
 - 2026-12-19 main agent: open blocker of the release, cause unknown. Next step is the growth ratio probe on a quiet machine, to tell a slow path from measurement noise.
+- 2026-12-19 found: commit eb00ff0 had deleted the LINEAR_TEST constant, so logic.test.ts did not load at all in the full suite (error: LINEAR_TEST is not defined), which was the 1 failure of the recent full runs. Restored in 05b375c; the hooks kit then passed 613 of 613 with logic.test.ts run alone after the rest. The earlier timing failures are a separate matter and their cause is still not named, so this card stays open.
 
 ## Approval log
 

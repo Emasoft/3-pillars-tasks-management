@@ -4,7 +4,7 @@ title: Edit refuses to turn the last broken line after a protected block into a 
 column: testing
 status: tasked
 created: 2026-12-18T15:18:02+0100
-updated: 2026-12-19T07:33:24+0100
+updated: 2026-12-19T09:31:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,7 @@ BIARK6KN 2026-12-18, run on scratch cards with | and > blocks. Cause read from t
 ## Notes
 
 - 2026-12-19 fixed and committed on fix/release-readiness, not released. Reproduced by a failing test first. The first fix let a comment row be deleted in front of an indented row, which is now refused and tested. 17 edit test files 641/641, typecheck, lint and bundle check clean. No full suite run.
+- 2026-12-19 widened in 4bc19fe: the column key, trailing blank rows and the keep block are now covered; biark-header-guard 34/34. The fix relaxes one freeze (a column-0 comment row after a block value), narrowed after the first attempt was too broad.
 
 ## Approval log
 
