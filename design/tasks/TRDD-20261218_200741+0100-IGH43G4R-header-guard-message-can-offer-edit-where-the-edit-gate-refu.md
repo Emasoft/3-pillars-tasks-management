@@ -1,10 +1,10 @@
 ---
 trdd-id: IGH43G4R
 title: header guard message can offer edit where the edit gate refuses
-column: todo
+column: testing
 status: tasked
 created: 2026-12-18T20:07:41+0100
-updated: 2026-12-18T20:51:06+0100
+updated: 2026-12-19T07:47:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,7 +26,9 @@ From review of TRDD-XTWFDBEX, not run: the verb mode refusal in src/lib/pillar/t
 ## Notes
 
 2026-12-18 third case from review: with a closing line of four dashes and a later --- line, set says the header may be repairable with edit, but edit refuses the fence line because the header parses.
+- 2026-12-19 fixed and committed on fix/release-readiness, not released. The third case was reproduced by test (edit refuses, set offered it) and the archived case follows from the shared test but has no test of its own. 17 edit test files 641/641, typecheck, lint and bundle check clean. No full suite run.
 
 ## Approval log
 
 - 2026-12-18T20:07:41+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-19T07:47:09+0100 — column → testing. fix committed, full suite not run yet.
