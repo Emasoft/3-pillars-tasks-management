@@ -156,3 +156,14 @@ test('edit refuses to change the title through a line not starting title:', () =
   assert.match(`${r.stdout}${r.stderr}`, /on a line starting/)
   assert.equal(fs.readFileSync(file, 'utf8'), before)
 })
+
+test('edit accepts a respelled title rewritten on a line starting title:', () => {
+  assert.equal(mint('a plain title').status, 0)
+  const [name] = cards()
+  const file = path.join(DD, 'tasks', name)
+  const before = fs.readFileSync(file, 'utf8').replace('title: a plain title', 'title : a plain title')
+  fs.writeFileSync(file, before)
+  const r = editLine(before, name, 'title : a plain title', 'title: another plain title')
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.match(fs.readFileSync(file, 'utf8'), /^title: another plain title$/m)
+})

@@ -4,7 +4,7 @@ title: edit title check misses some cards with a respelled title key
 column: backburner
 status: tasked
 created: 2026-12-19T05:53:11+0100
-updated: 2026-12-19T06:21:08+0100
+updated: 2026-12-19T06:31:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,6 +28,7 @@ A card whose header already spells the key another way (title with a space befor
 - By reading, not probed: on a card with a respelled title key, edit may also delete or rename that line. The line check is skipped, the type check needs a title still present, and title is not among the header guard's listed keys as far as read (RECORD_ONLY_FIELDS and WRITE_ONCE_FIELDS not expanded). Also the two duplicate-line tests are refused by the older header guard, so the new rules' handling of a second line is untested.
 - Closed 2026-12-19: removal of a respelled title was accepted (probed), and edit now refuses it (title-scalar 10/10). Still open: a cut at space-hash on a respelled key, archived cards, and second title lines under the new rules.
 - Closed 2026-12-19: the space-hash cut under a respelled key was accepted (probed); edit now refuses a changed title that no added line starting title: carries (title-scalar 11/11). Still open: archived cards, second title lines under the new rules.
+- A respelled title rewritten on a line starting title: is accepted (title-scalar 12/12). The 16 edit files passed 620 of 620 on commit 3200377.
 
 ## Approval log
 
