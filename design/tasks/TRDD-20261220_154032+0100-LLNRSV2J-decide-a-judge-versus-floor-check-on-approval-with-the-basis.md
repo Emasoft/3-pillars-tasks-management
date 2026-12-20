@@ -4,7 +4,7 @@ title: decide a judge-versus-floor check on approval, with the basis read from t
 column: todo
 status: tasked
 created: 2026-12-20T15:40:32+0100
-updated: 2026-12-20T15:42:32+0100
+updated: 2026-12-20T15:43:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -26,6 +26,7 @@ Owns the judge-versus-floor question left by the archived FQ8T7LC4 and UQSL6F6W 
 ## Notes
 
 - 2026-12-20 read of the mandate check in src/lib/trdd-edit-guard.ts, lines 315 to 340 whole: when mandate is true, mandated-by (lower-cased, 'self' read as none) and min-approval-requirement are looked up in AUTHORITY_RANK; an unknown value on either side is refused ('the ladder does not know'); mandated-by ranked below the floor is refused ('that is not an approval, it is a forged one'). So a stored field that names a TITLE IS ranked against the floor, on the edit path: it is mandated-by, not approval-judge. approval-judge holds an identity (user, main-agent@project, name#uuid), and by the reads and probes on this card nothing ranks it. Narrowed limit: this is the edit guard's write path for a mandate card; whether move or archive reach it was not traced. Owed on this card: the gate helpers' bodies, the doctor's MANDATE-FORGED rule in context, then the decision.
+- 2026-12-20 doctor rule read in context (trdd-doctor.ts 1660 to 1700 whole): MANDATE-FORGED (error) and MANDATE-UNKNOWN-AUTHORITY (warn) rank mandated-by against the floor only when mandate is true; the same logic as the edit guard. Neither reads approval-judge. Wording, scoped to what was read and probed: the move flag refuses a title as approver; a stored approval-judge may hold a title (lint accepted orchestrator@z36 with only APPROVAL-NO-TOKEN); no rule or verb found so far ranks a stored approval-judge, by search over src and whole reads of the four store verbs, the edit-guard mandate check and this doctor rule; the seven gate helpers and the doctor lint block past 210-character cuts were not read to the end. Closure basis of FQ8T7LC4 and UQSL6F6W: boxes written by the main agent; no independent acceptance exists, and the question stays open here until the owed reads are done. Load reading at this note: 15:43  up 6 days,  6:11, 1 user, load averages: 31.42 31.27 28.15
 
 ## Approval log
 
