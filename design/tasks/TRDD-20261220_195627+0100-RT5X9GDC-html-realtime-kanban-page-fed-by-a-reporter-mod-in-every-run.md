@@ -4,7 +4,7 @@ title: HTML realtime kanban page fed by a reporter mod in every running Claude i
 column: backburner
 status: tasked
 created: 2026-12-20T19:56:27+0100
-updated: 2026-12-20T20:50:46+0100
+updated: 2026-12-20T20:51:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -42,6 +42,7 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 - The mod-pane kanban cards LMWUIMEM and DSAIGCOU are a different, later task and are not touched here.
 - Owner decision 2026-12-20: the skill starts the helper with the --detach marker that node-close documents. Probe d with the marker is still unmeasured: the command was refused twice by the guard (0.76, 0.77).
 - Unread: whether node-close also ends a process kept by the marker on a foreground command when the starting session exits, and whether the marker works as a script argument. Probe d part 2 must measure both before the helper is built.
+- Owner decision 2026-12-20 after probe e2: build the poller with parallel reads (50 at a time), one list per folder per tick, every fetch raced against 3 s, an overlap guard, a full scan only on the first report or a snapshot command. Known risk: one tick stalled 18.6 s in the probe, cause unmeasured.
 
 ## Probe results
 
