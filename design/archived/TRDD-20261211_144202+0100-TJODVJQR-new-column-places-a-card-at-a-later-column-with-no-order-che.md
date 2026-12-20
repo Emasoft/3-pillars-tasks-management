@@ -1,10 +1,10 @@
 ---
 trdd-id: TJODVJQR
 title: new --column places a card at a later column with no order check
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-11T14:42:02+0100
-updated: 2026-12-19T01:16:06+0100
+updated: 2026-12-20T12:35:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,8 +34,10 @@ Read from the source, not run: the new verb accepts a later column in --column w
 2026-12-19 main agent: verified after 17372c6 and 5c4d54f. The new test failed on the build before the change. Build, bundle check, typecheck and the test files that call new, found by a search for both quote styles, passed. The failed-write branch has no test. The full suite was not run. The card went from backburner to testing in one move.
 2026-12-19 main agent: corrects the note above on what ran when. On the final bundle ran positional-args, archive-path-gate, frozen-card-writes, janitor-contracts, move-derived-flag-gate, new-no-prrd-warning, search-limit and biark-lifecycle-sinks. Twelve other files ran on the build before the atomic-write change, two of which (rules-text, trddgrep-unparsed-omission) were not found by the search for new.
 - 2026-12-19 main agent: the other ten files run on the earlier build are end-of-options, new-author-preflight, lint-card-id, biark-header-routes, biark-approval-routes, authority-help, no-aimaestro-writes, prrd-init, local-card-move and index-location-gaps.
+- 2026-12-20 main agent: full suite run 3 (/tmp/3p-staff/full-run3.txt): 98 groups passed, only hooks-kit failed, by timeouts at load above 150 (TRDD-IEYM490T). The test files this card names are Node groups inside the 98. Tests added after that run started are not in it. Closing on that evidence.
 
 ## Approval log
 
 - 2026-12-11T14:42:02+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-19T00:49:27+0100 — column → testing. related test files pass, the full suite waits for the push.
+- 2026-12-20T12:35:14+0100 — COMPLETE by main-agent@3-pillars-tasks-management. box held by a test that failed before the change; full suite run 3 passed all Node groups.
