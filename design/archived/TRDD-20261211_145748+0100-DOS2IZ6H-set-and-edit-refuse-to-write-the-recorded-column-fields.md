@@ -1,10 +1,10 @@
 ---
 trdd-id: DOS2IZ6H
 title: set and edit refuse to write the recorded column fields
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-11T14:57:48+0100
-updated: 2026-12-11T18:03:05+0100
+updated: 2026-12-20T12:58:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,7 +25,7 @@ Design on TRDD-I4Y21VED. pre-block-column and pre-fail-column join RECORD_ONLY_F
 
 ## Acceptance
 
-- [ ] set and edit refuse both fields, and move still writes them, held by tests
+- [x] set and edit refuse both fields, and move still writes them, held by tests
 
 ## Notes
 
@@ -38,6 +38,7 @@ Design on TRDD-I4Y21VED. pre-block-column and pre-fail-column join RECORD_ONLY_F
 - 2026-12-11, owed checks run after commit 5d6e11d (they were skipped before it): (2) positional-args, write-verbs-parse-error, edit-column-refusal and pillar-edit-path pass. (3) no rules text tells anyone to set or edit either field. (5) introducedViolations, which holds the refusal, is called only by set (trdd-store.ts:1775) and edit (edit-guard.ts:497), so move, new, archive and fix do not hit it (references, not run per verb). (6) read, not run: advanceColumn asks no recorded column to leave blocked. (11) candidateFrontmatter is called from edit-guard.ts, set and new; the tests above cover them. ubs: 0 critical, 23 warnings, all synchronous file calls in the test. The second-column test now asserts the refusal text, 9 of 9 pass.
 - 2026-12-11, narrowing the note above: checks (4) zone-less edit and (9) bypass spellings were NOT run; they are on TRDD-BIARK6KN. (6) was read only. (3) src now searched too: the field names occur in trdd-store.ts, trdd-candidate.ts and trdd-doctor.ts; the doctor message read at line 1583 names the restore column and asks no hand write; its other hits in lintCorpus were not read line by line. (5) traced introducedViolations only; editTrdd reaches the same refusal through validateTrddFieldEdits. (11) no named test was shown to exercise the new-verb caller. ubs lists five of the 23 warning places, all in the test file.
 - 2026-12-11, follow-up: (5) the editTrdd route is now traced by reading, not run: editTrdd calls validateTrddFieldEdits (trdd-store.ts line 656), which refuses a record-only key by exact name. (3) is finished for the doctor: its lines 1296, 1398, 1404, 1515, 1576 and 1583 name pre-block-column and none read asks for a hand write. The earlier src search covered TypeScript and JavaScript only; src/lib/column-transitions.json also names both fields.
+- 2026-12-20 main agent, fresh probes on the branch build in a scratch corpus under /tmp. set pre-block-column and set pre-fail-column both exit 2 with 'is written only by the move verb, never by a generic field write'. edit of an existing pre-block-column line exits 2 with the same reason (a first edit probe of mine replaced the trdd-id line and was refused by the header guard for another reason, so it proves nothing; the second probe is the valid one). The park path (set blocked-by, which calls advanceColumn) wrote pre-block-column: backburner on the card, so the move machinery still writes it. Not probed: edit of pre-fail-column, and a move into failed. The tests record-column-fields, move-gate and blocked-by-set passed in full run 3 of 2026-12-20. Closing on that.
 
 ## Plan
 
@@ -54,3 +55,4 @@ Design on TRDD-I4Y21VED. pre-block-column and pre-fail-column join RECORD_ONLY_F
 - 2026-12-11T16:44:51+0100 — column → dispatch. Plan written.
 - 2026-12-11T16:44:52+0100 — column → dev. Handed to a worker.
 - 2026-12-11T17:41:47+0100 — column → testing. Built in 5d6e11d; checks pass; remaining routes carded.
+- 2026-12-20T12:58:14+0100 — COMPLETE by main-agent@3-pillars-tasks-management. set and edit refuse the record fields, probed live; move machinery writes it; tests passed in run 3.
