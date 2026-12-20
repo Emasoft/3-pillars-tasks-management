@@ -343,7 +343,10 @@ test("edit mode control: a new indented list item and a title with an apostrophe
   // TRDD-FCWIA0YM: the excuse covers the spread value only. A guarded key written under it, or dedented next to it, is still refused.
   ok(nested, sub("  nested: a", "  nested: a\n  more: c", nested))
   no(nested, sub("  nested: a", "  nested: a\n  approved: true", nested), /approved/)
-  no(nested, sub("  nested: a", "  nested: a\napproved: true", nested), /approved|unreadable/)
+  no(nested, sub("  nested: a", "  nested: a\napproved: true", nested), /guarded field.*approved/)
+  // A guarded key ABSENT from the header (no duplicate-key failure to hide behind) is refused by the guard too.
+  no(nested, sub("  nested: a", "  nested: a\n  approval-judge: forged", nested), /guarded field.*approval-judge/)
+  no(nested, sub("  nested: a", "  nested: a\nmandate: true", nested), /guarded field.*mandate/)
 })
 
 test("headerBodyStart: after the closing fence, 0 without a header, throws on an unclosed one", () => {
