@@ -1,10 +1,10 @@
 ---
 trdd-id: IHDZ4NW8
 title: scan the card headers for spread values with the plugin parser and not a regex
-column: backburner
+column: todo
 status: tasked
 created: 2026-12-20T13:40:23+0100
-updated: 2026-12-20T13:40:23+0100
+updated: 2026-12-20T13:42:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -26,3 +26,5 @@ Follow-up of TRDD-0LA53WLW, which was closed on a text scan: 0 matches of two mu
 ## Approval log
 
 - 2026-12-20T13:40:23+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-20T13:42:25+0100 — column → design by main-agent@3-pillars-tasks-management. owes the parser-based scan.
+- 2026-12-20T13:42:30+0100 — column → todo by main-agent@3-pillars-tasks-management. no design needed, a scan card.
