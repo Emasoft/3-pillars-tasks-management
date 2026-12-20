@@ -127,6 +127,24 @@ test('lint does not flag a card in todo or plan with an open npt', () => {
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
 })
 
+// TRDD-DHFJ9WSD, choice (b): ORDER-NPT-VIOLATED reads the column of an npt child, whatever its zone. An archived child that was
+// cancelled (or left in dev) is still open for its parent; an archived complete child is closed.
+test('lint ORDER-NPT-VIOLATED counts an archived cancelled npt child as open and an archived complete one as closed', () => {
+  const archived = (col) => {
+    fs.rmSync(path.join(DD, 'archived', path.basename(fileOf(OPEN))), { force: true })
+    card(OPEN, { column: col })
+    fs.renameSync(fileOf(OPEN), path.join(DD, 'archived', path.basename(fileOf(OPEN))))
+  }
+  archived('cancelled')
+  card(PARENT, { column: 'dev', npt: [OPEN] })
+  const bad = cli(['lint', '--rule', 'ORDER-NPT-VIOLATED'])
+  assert.equal(bad.status, 1, `an archived cancelled npt child was not counted open: ${bad.stdout}${bad.stderr}`)
+  assert.ok((bad.stdout + bad.stderr).includes(PARENT), `finding does not name the parent: ${bad.stdout}${bad.stderr}`)
+  archived('complete')
+  const ok = cli(['lint', '--rule', 'ORDER-NPT-VIOLATED'])
+  assert.equal(ok.status, 0, `an archived complete npt child was counted open: ${ok.stdout}${ok.stderr}`)
+})
+
 // A LOCAL card may cite a PROJECT card in npt (TRDD-SEDTR2J8). The write gate resolves through findTrddAcrossRoots and lint
 // through refCard, so both must treat an open PROJECT npt as open and a done one as done.
 function localProject() {
