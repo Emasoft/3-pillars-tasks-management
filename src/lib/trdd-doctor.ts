@@ -2326,6 +2326,8 @@ export function fixCorpus(
     // TRDD-HTWXJ3HD: the path this card is renamed to by this pass (the _localscope suffix), or null. Set inside the
     // frontmatter branch, acted on where the repaired text is written.
     let renameTo: string | null = null
+    // TRDD-1X5MAUMW: the .gitignore line of a LOCAL rename is appended only after the header guard accepted the card (see below).
+    let pendingIgnore: string | null = null
     /**
      * Record a repair AND its verdict. The kind is a REQUIRED argument precisely so a new
      * branch cannot be added without deciding it — an implicit default is how this bug
@@ -2709,7 +2711,9 @@ export function fixCorpus(
       // the name, NOTHING is renamed and the finding stays (stderr says so); a git fault (not a refusal) propagates.
       let ignore: ReturnType<typeof ensureLocalCardIgnored> | 'refused' = 'no-git'
       try {
-        ignore = ensureLocalCardIgnored(target, opts.dryRun === true)
+        // Always the CHECK form here: the real append waits until the header guard has accepted this card (TRDD-1X5MAUMW).
+        ignore = ensureLocalCardIgnored(target, true)
+        if (ignore === 'would-append' && opts.dryRun !== true) pendingIgnore = target
       } catch (err) {
         if (!(err instanceof IgnoreNotAchievedError)) throw err
         ignore = 'refused'
@@ -2718,7 +2722,7 @@ export function fixCorpus(
       if (ignore !== 'refused') {
         renameTo = target
         // A dry run only checks `git check-ignore`: the real run can still refuse (a nested negation rule), so it says 'would try'.
-        const ignoreNote = ignore === 'appended' ? ' and the .gitignore line was added' : ignore === 'would-append' ? ' and would try to add the .gitignore line (git does not ignore the new name yet)' : ''
+        const ignoreNote = ignore === 'appended' ? ' and the .gitignore line was added' : ignore === 'would-append' ? (opts.dryRun === true ? ' and would try to add the .gitignore line (git does not ignore the new name yet)' : ' and the .gitignore line is added') : ''
         record('mechanical', `renamed ${path.basename(c.filePath)} → ${path.basename(target)} (a LOCAL card's name ends in ${LOCAL_SCOPE_SUFFIX}.md)${ignoreNote}`)
       }
     }
@@ -2764,6 +2768,17 @@ export function fixCorpus(
         continue
       }
       if (!opts.dryRun) {
+        // TRDD-1X5MAUMW: the header guard accepted the card, so the ignore line may now be written. If git still would not ignore the new
+        // name, nothing is written or renamed for this card (the finding stays), as the check form above would have done.
+        if (pendingIgnore) {
+          try {
+            ensureLocalCardIgnored(pendingIgnore, false)
+          } catch (err) {
+            if (!(err instanceof IgnoreNotAchievedError)) throw err
+            console.error(`fix: ${path.basename(c.filePath)} not renamed — ${err.message}`)
+            continue
+          }
+        }
         atomicWriteSync(fs.realpathSync(c.filePath), text)
         if (renameTo) fs.renameSync(c.filePath, renameTo)
       }

@@ -7811,6 +7811,7 @@ function fixCorpus(designDir2, opts = {}) {
     const changes = [];
     let semantic = false;
     let renameTo = null;
+    let pendingIgnore = null;
     const record2 = (kind, msg) => {
       changes.push(msg);
       if (kind === "semantic") semantic = true;
@@ -7983,7 +7984,8 @@ derived-kind: ${kind}`);
       if (fs7.existsSync(target)) throw new Error(`the destination ${path10.basename(target)} already exists \u2014 refusing to overwrite it`);
       let ignore = "no-git";
       try {
-        ignore = ensureLocalCardIgnored(target, opts.dryRun === true);
+        ignore = ensureLocalCardIgnored(target, true);
+        if (ignore === "would-append" && opts.dryRun !== true) pendingIgnore = target;
       } catch (err) {
         if (!(err instanceof IgnoreNotAchievedError)) throw err;
         ignore = "refused";
@@ -7991,7 +7993,7 @@ derived-kind: ${kind}`);
       }
       if (ignore !== "refused") {
         renameTo = target;
-        const ignoreNote = ignore === "appended" ? " and the .gitignore line was added" : ignore === "would-append" ? " and would try to add the .gitignore line (git does not ignore the new name yet)" : "";
+        const ignoreNote = ignore === "appended" ? " and the .gitignore line was added" : ignore === "would-append" ? opts.dryRun === true ? " and would try to add the .gitignore line (git does not ignore the new name yet)" : " and the .gitignore line is added" : "";
         record2("mechanical", `renamed ${path10.basename(c.filePath)} \u2192 ${path10.basename(target)} (a LOCAL card's name ends in ${LOCAL_SCOPE_SUFFIX}.md)${ignoreNote}`);
       }
     }
@@ -8010,6 +8012,15 @@ updated: ${stamp}`);
         continue;
       }
       if (!opts.dryRun) {
+        if (pendingIgnore) {
+          try {
+            ensureLocalCardIgnored(pendingIgnore, false);
+          } catch (err) {
+            if (!(err instanceof IgnoreNotAchievedError)) throw err;
+            console.error(`fix: ${path10.basename(c.filePath)} not renamed \u2014 ${err.message}`);
+            continue;
+          }
+        }
         atomicWriteSync(fs7.realpathSync(c.filePath), text);
         if (renameTo) fs7.renameSync(c.filePath, renameTo);
       }
