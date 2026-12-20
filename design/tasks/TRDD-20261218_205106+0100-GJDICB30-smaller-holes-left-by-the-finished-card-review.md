@@ -4,7 +4,7 @@ title: smaller holes left by the finished-card review
 column: todo
 status: tasked
 created: 2026-12-18T20:51:06+0100
-updated: 2026-12-20T15:05:59+0100
+updated: 2026-12-20T15:08:19+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -45,6 +45,7 @@ From the review of TRDD-XTWFDBEX, reproduced there and below its blocking bar. (
 - 2026-12-20 wording limits, from review, replacing the claims two notes above: gap 8: only the prefix of the --no-bump refusal is shown uniform; the reason after it comes from each throw site of NoFrontmatterError, none of which was read. Gap 10: the wording was fixed and pinned for ONE spelling (an indented code example); finishedColumnsIn was not read, so for other shapes the phrase 'an example written in the body' is unverified. The comment at trdd-doctor.ts line 560 forbids defaulting such a card; the stated reason (it would unfreeze it) is my inference. The old message text was grepped in tests, src and design/specs only.
 - 2026-12-20: the note on archived J6NRZ9NE box 3 saying lint checks that a block holding updated also holds created is superseded by the decision on TRDD-3TNC3ENS (lint accepts updated without created). The Stamps line in rules/prrd-design-rules.md (commit 9060bcb) rests on live probes on a scratch PRRD: add, edit/set created, set updated earlier than created, edit remove updated/block, set moves updated, edit version raise stamps updated. prrdgrep help text was not searched for stale stamp wording.
 - 2026-12-20 correction: the note above says prrdgrep help was not searched. It was read afterwards (lines 50-130 of the help, add/set/edit/lint sections) and matches the Stamps line. Probed live on a scratch PRRD: set on a rule with no block writes updated only, lint clean; the 3TNC3ENS card records the same probe (2026-12-04) and a pin test.
+- 2026-12-20 second correction: the first correction said the add, set, edit and lint help sections were read; at that point only lines 50-130 (add, set, promote, demote, list, show, validate) had been read. The whole help (all 150 lines) was read afterwards: the edit section and the lint line say nothing about stamps, so nothing there disagrees with the Stamps line; the help does not state lint's date checks at all. The scratch probe of set on a block-less rule used a hand-written bare rule, S2.1, inserted into a PRRD made by init and add; set bumped prrd-version 0.2 to 0.3 and lint exited 0. It covers that one shape only. The 5 rules-reading test files passed 79 of 79.
 
 ## Approval log
 
