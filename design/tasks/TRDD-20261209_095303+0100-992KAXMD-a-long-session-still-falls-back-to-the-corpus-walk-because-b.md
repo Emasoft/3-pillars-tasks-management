@@ -4,7 +4,7 @@ title: a long session still falls back to the corpus walk because better-sqlite3
 column: blocked
 status: tasked
 created: 2026-12-09T09:53:03+0100
-updated: 2026-12-20T11:53:11+0100
+updated: 2026-12-20T12:03:29+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,6 +33,8 @@ Tracks GitHub issue 56 (Emasoft/3-pillars-tasks-management), opened 2026-12-07 b
 2026-12-18 index-location-gaps passes 27 of 27 with Node 22.23.5 first on PATH (the CLI runs on it) and TMPDIR=/tmp. The full suite on Node 22 is not run.
 - 2026-12-20 main agent: seven index and sqlite test files (sqlite-adapter, sqlite-data-dir, index-resilience, index-location, index-location-gaps, archive-index, index-duplicate-blockers) run with Node v22.23.5 (/opt/homebrew/opt/node@22/bin/node --test): 98 pass, 0 fail, exit 0, output in /tmp/3p-staff/node22-index.txt, read whole. Node 22 and 26 are therefore shown; 23 to 25 not yet.
 - 2026-12-20 main agent: Node 23, 24 and 25 are not tested here. npm install of node@24 (and 23, 25) did not run its postinstall (scripts are off), and the arch package node-darwin-arm64 has no 23, 24 or 25 tag to install. The only other route is to download a release tarball and run it, which I did not do without a checksum chain I can verify. So the declared range 22 to 26 is shown at both ends (22.23.5 and 26.13.1) and the middle is open; a CI matrix on those versions is the way to close it. The temporary installs were deleted from /tmp.
+- 2026-12-20 CORRECTION to the Node 22 note above: it is wrong for the CLI. The tests spawn the CLI through scripts/find-node.sh pick_node, which takes the node on PATH first (read whole); on this host the default PATH node is v26.13.1, so only the test runner was Node 22 and the 98 passes do not show the CLI on Node 22. The Node 26 and Node 22 scopes also differ: the Node 26 evidence was a board read and index-verify, not these seven files. Rerun with Node 22 first on PATH follows.
+- 2026-12-20 rerun, valid: with PATH=/opt/homebrew/opt/node@22/bin first, pick_node prints /opt/homebrew/opt/node@22/bin/node (v22.23.5, probed), so the CLI the tests spawn runs on Node 22. The same seven files: 98 tests, 98 pass, 0 fail, 0 cancelled, exit 0 (/tmp/3p-staff/node22-path-index.txt). Node 22 is now shown for these files; Node 26 only for the earlier board read and index-verify; 23 to 25 untested. Wording of the earlier Node 23-25 note: observed that npm install node@24 left no binary and node-darwin-arm64@24 gave ETARGET; the cause (scripts off) was not checked.
 
 ## Acceptance
 

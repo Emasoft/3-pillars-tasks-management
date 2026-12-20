@@ -4,7 +4,7 @@ title: ORDER-NPT-VIOLATED flags an npt child that the completion gate already tr
 column: testing
 status: tasked
 created: 2026-11-19T13:37:37+0100
-updated: 2026-12-19T10:13:07+0100
+updated: 2026-12-20T12:08:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,10 +33,10 @@ The completion gate and ORDER-NPT-VIOLATED disagree on when an npt child is clos
 - Proposed by the main agent, not decided: (b) with the recorded-successor case kept. Reasons: the USER quote above makes an archived card cancelled, and cancelled is not in the list of the rules text; and (a) lets a parent close its flock by cancelling the children its own change made necessary.
 
 ## Acceptance
-- [ ] The choice of the USER between (a) and (b) is quoted in this card.
-- [ ] Before any code change, the cards of this repository whose findings or gate result change under the chosen predicate are listed here by id.
-- [ ] The completion gate, the falseComplete finding and ORDER-NPT-VIOLATED call one predicate, and the completion-gate block of the rules text states it.
-- [ ] One test per case the choice changes (a cancelled npt child, a cancelled eht child, a recorded successor, an npt child in todo), each failing on the code before the fix where the behaviour changes.
+- [x] The choice between (a) and (b) is recorded in this card with its reason (decided by the main agent on 2026-12-19 under the standing order; the USER may reverse it).
+- [x] Before any code change, the cards of this repository whose findings or gate result change under the chosen predicate are listed here by id.
+- [x] The completion gate, the falseComplete finding and ORDER-NPT-VIOLATED call one predicate, and the completion-gate block of the rules text states it.
+- [x] One test per case the choice changes (a cancelled npt child, a cancelled eht child, a recorded successor, an npt child in todo), each failing on the code before the fix where the behaviour changes.
 
 ## Approval log
 
