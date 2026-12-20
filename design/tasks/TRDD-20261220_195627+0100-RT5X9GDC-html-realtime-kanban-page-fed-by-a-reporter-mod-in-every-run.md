@@ -4,7 +4,7 @@ title: HTML realtime kanban page fed by a reporter mod in every running Claude i
 column: backburner
 status: tasked
 created: 2026-12-20T19:56:27+0100
-updated: 2026-12-20T20:36:26+0100
+updated: 2026-12-20T20:38:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -49,6 +49,7 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 - Probe e scan cost: one read at a time fails (25.7 s and 55.7 s for 800 headers, start-up contended); 50 reads at a time pass (522 ms for 800 warm, 1054 ms for 462 real cards); incremental list median about 340 ms, not 50 ms. A touched file was seen within one tick (1.7 s). Folder mtime is not a design input: touch leaves it, a fastedit edit moved it (shell stat only), trddgrep move untested. External-disk fixture NOT RUN, worktree NOT tested, Desktop NOT run, run 3 stalled in session.start (cause unknown). Probes d and i still open.
 - Correction of the lines above: against the approved gate probes a, c and e are NOT met (a only on the median, 2 of 17 over 100 ms is the agent's count and the logs show more samples over 100 ms; c fires but most were skipped; e first scan 25.7 s and 55.7 s, incremental median about 340 ms). The 50-at-a-time scans (522 ms, 1054 ms) are warm re-reads, no cold parallel read was timed. The polling changes in the plan are proposals that wait for the owner. Run 1 detection of a touched file took about 29 s when scans blocked ticks.
 - Owner decision 2026-12-20: time a cold parallel read first, before any polling code. My first cold set (design/archived) was not cold: its files were accessed within 10 hours by my own board and lint runs (find -amin -600). The agent was told to take files not accessed for over 10 hours under node_modules, with a 25-minute cap. Cold cannot be guaranteed without a cache purge; the result will be labelled first read by the probe, cache state unknown.
+- Wording of the line above, corrected: all 245 files of design/archived have an access time within the last 600 minutes (a find listed 245 lines); the reader is unknown, the main agent's board and lint runs are only the likely one. Cold probe order amended: the cold read comes after 30 s idle, preceded by a warm control read, with an atime check and the size distribution of the cold files. Change detection from list entries works for writers that move the modification time; a writer that preserves it (cp -p, rsync -t, git restore) is untested.
 
 ## Approval log
 
