@@ -1,10 +1,10 @@
 ---
 trdd-id: XTWFDBEX
 title: set edits a finished card that the rules freeze
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-13T05:29:21+0100
-updated: 2026-12-18T22:18:28+0100
+updated: 2026-12-20T13:14:32+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -58,6 +58,11 @@ Tracks GitHub issue 62.
 2026-12-18 found by reading, not yet reproduced: fix on a card with a stray --- above column: sees no column and rewrites the real finished column line with a default, which unfreezes it. To fix after the current change is committed.
 2026-12-18 the review fixes are in 630b566 (sources and test), 075c16d (bundles only, despite its subject) and 90c0490 plus the commit after it (fix verb). 630b566 and 90c0490 are automatic commits; squash them at release.
 2026-12-18 correction to the testing reason: not every one of the files ran on the final build. After the trdd-doctor changes only frozen-card-writes and the 14 doctor-related files ran again.
+- 2026-12-20 fresh run: frozen-card-writes 73/73 at HEAD, and the full pytest run 3 of 2026-12-20 passed every Node group (its one failure was hooks-kit timing, IEYM490T). Live probes on a scratch card archived by move: set eht, set title, append and check-box --uncheck all exit 2 (archived cards are immutable). A finished card still in tasks/ (published, live) was not probed live; the test file holds it, incl. the stray fence case at line 673.
+
+## Acceptance
+
+- [x] set, edit, check-box and append refuse to change a finished card except the allowed exceptions, held by frozen-card-writes (box added 2026-12-20 by the main agent, the card had none; the finished-card-in-tasks route was held by the test only, not probed live now)
 
 ## Approval log
 
@@ -69,3 +74,4 @@ Tracks GitHub issue 62.
 - 2026-12-18T20:07:46+0100 — column → testing. verified on build, typecheck and 17 test files; closes after the full suite.
 - 2026-12-18T20:51:04+0100 — column → dev. code review found a critical and seven important holes.
 - 2026-12-18T22:15:37+0100 — column → testing. review findings fixed; 26 single test files pass; full suite waits for the push.
+- 2026-12-20T13:14:32+0100 — COMPLETE by main-agent@3-pillars-tasks-management. frozen-card-writes 73/73, full run node groups green, archived probes; tasks-zone finished route by test only, disclosed.
