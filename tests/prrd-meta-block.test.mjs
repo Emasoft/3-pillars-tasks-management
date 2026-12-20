@@ -543,6 +543,17 @@ test('set of created on a rule with no block lands, and a later set of another k
   assertLintClean()
 })
 
+// TRDD-3TNC3ENS box 2, decided 2026-12-20: a set on a rule with no block writes the change stamp (updated) and never a created,
+// because updated is true at write time and a created stamp would claim a creation that did not happen then (G34.1). Lint stays clean.
+test('set on a rule with no block stamps updated, writes no created, and lint stays clean', () => {
+  put(BASE)
+  setOk('S3.1', 'implemented', 'true')
+  const line = read().split('\n').find((l) => l.includes('**S3.1**'))
+  assert.match(line, /\{implemented:true, updated:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}\}\s*$/)
+  assert.ok(!line.includes('created'), line)
+  assertLintClean()
+})
+
 // TRDD-4JWNJQEE increment C2: `list --json` and `show <id> --json` give the rules as data. Line numbers are those of BASE:
 // G1.1 is on line 10, S2.1 on line 16, S3.1 on line 17. `path` is relative to the corpus root, as `show` prints it.
 const rule = (id, tier, number, version, text, meta, line, lines) => ({ id, tier, number, version, text, meta, line, lines, path: 'PRRD.md' })
