@@ -1,10 +1,10 @@
 ---
 trdd-id: QY0E2KQ8
 title: refuse to archive a card that holds a machine-bound absolute path
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-18T20:45:25+0100
-updated: 2026-12-19T00:13:11+0100
+updated: 2026-12-20T13:13:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -43,9 +43,15 @@ Part of GitHub issue 63 that needs no USER ruling, because it only tightens a ga
 2026-12-18 main agent: the refusal names these remedies, superseding the two earlier remedy notes. A relative path starts at the folder without its leading slash. An account segment is written as <name>. A real link is given as its host, then its path without the leading slash.
 2026-12-18 main agent: supersedes the note above on remedies. The host-then-path advice was removed because it is refused when the folder word is not the first path segment. The remedies are a relative path started at the folder without its leading slash, and the account segment written as <name>. A real link cannot be kept as written.
 2026-12-19 main agent: verified on f910b60 and 7f71baf. Build, bundle check and typecheck passed, and 24 related test files passed, among them the gate 32 of 32. The full suite was not run.
+- 2026-12-20 fresh run: archive-path-gate 32/32 at HEAD. Live probe on a scratch card with a home path in its body and a ticked checklist: move to complete exit 2 naming line 22 and the remedies. The archive verb was not probed live; the full suite was not run.
+
+## Acceptance
+
+- [x] a card holding a machine-bound home path is refused on move to a finished column, naming the line, held by archive-path-gate (box added 2026-12-20 by the main agent, the card had none; the archive verb route was not re-probed, and the four reported archived cards stay as they are)
 
 ## Approval log
 
 - 2026-12-18T20:45:25+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-18T22:15:39+0100 — column → dev. review done; building the gate.
 - 2026-12-19T00:13:11+0100 — column → testing. related test files pass, the full suite waits for the push.
+- 2026-12-20T13:13:12+0100 — COMPLETE by main-agent@3-pillars-tasks-management. archive-path-gate 32/32 and live move probe; archive verb not probed, disclosed.
