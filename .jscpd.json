@@ -9,6 +9,10 @@
     "**/node_modules/**",
     "**/.git/**",
     "bin/lib/**",
+    "bin/*.mjs",
+    "bin/prrdgrep",
+    "bin/specgrep",
+    "bin/trddgrep",
     "design/**",
     "CHANGELOG.md"
   ]
