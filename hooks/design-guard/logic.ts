@@ -602,13 +602,16 @@ const WRAPPERS = table({
   timeout: '-s -k', gtimeout: '-s -k', caffeinate: '-t -w', setsid: '', noglob: '', nocorrect: '', arch: '', xargs: '-I -n -P -L -s -d -E -a -J -R', parallel: '-j -a', npx: '-p --package',
   bunx: '', uvx: '--from --with', uv: '--with --python -p', npm: '', pnpm: '', yarn: '', poetry: '', pipenv: '', flock: '-w', rtk: '', su: '', watch: '-n', script: '', chronic: '',
 })
+const RUN_EXEC = /^(?:exec|x)$/
+const RUN_EXEC_DLX = /^(?:exec|dlx)$/
 /** The words of a wrapper that come before the program: timeout's duration, flock's file, the run of `uv run`. */
 const WRAPPER_WORDS = table({
-  timeout: /^[\d.]+[smhd]?$/, gtimeout: /^[\d.]+[smhd]?$/, flock: /^/, uv: /^run$/, npm: /^(?:exec|x)$/, pnpm: /^(?:exec|dlx)$/, yarn: /^(?:exec|dlx)$/, poetry: /^run$/, pipenv: /^run$/,
+  timeout: /^[\d.]+[smhd]?$/, gtimeout: /^[\d.]+[smhd]?$/, flock: /^/, uv: /^run$/, npm: RUN_EXEC, pnpm: RUN_EXEC_DLX, yarn: RUN_EXEC_DLX, poetry: /^run$/, pipenv: /^run$/,
 })
 /** Types text into a terminal, so a slash command in its arguments would run as a person's. */
 const TYPISTS = set('tmux screen osascript expect kitty wezterm zellij cliclick claude')
-const TAKES_WORD = table({ touch: '-r -d -t -A', truncate: '-s -r', mkdir: '-m', mktemp: '-p -t', install: '-m -o -g -S', cp: '-S', rsync: '-e -f --exclude --include --filter --rsh', emacs: '-f -l' })
+const RSYNC_FLAGS = '-e -f --exclude --include --filter --rsh'
+const TAKES_WORD = table({ touch: '-r -d -t -A', truncate: '-s -r', mkdir: '-m', mktemp: '-p -t', install: '-m -o -g -S', cp: '-S', rsync: RSYNC_FLAGS, emacs: '-f -l' })
 const FASTEDIT_WORDS = '--snippet --insert-after --insert-before --replace-literal --occurrence --lines --after --replace --indent --backend --model-path --api-base --api-model --edits --content --content-file --out --by --rows --level --only -o --file-edits'
 /** A program or script whose own name says it changes files: what it is given counts as written. */
 const WRITE_NAME = /(?:^|[-_.])(?:delete|remove|write|edit|move|rename|replace|fix|format|update|create|append|patch|sync|sanitize)(?:[-_.]|$)/
@@ -658,7 +661,8 @@ const PILLAR_VERBS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ['prrdgrep', set('edit add set promote demote init')],
   ['specgrep', set('edit add set promote demote init')],
 ])
-const pillarName = (word: string): string => programName(word).replace(/\.(?:mjs|cjs|js|sh|ps1)$/, '')
+const SCRIPT_EXTENSIONS = ['mjs', 'cjs', 'js', 'sh', 'ps1']
+const pillarName = (word: string): string => programName(word).replace(new RegExp(`\\.(?:${SCRIPT_EXTENSIONS.join('|')})$`), '')
 
 /**
  * The write verb of a pillar CLI call, or undefined for a read. A verb with nothing after it is not one (the CLI only
@@ -789,16 +793,17 @@ function fastedit(read: Reading, scope: Scope, args: readonly string[]): void {
   else wrote(read, scope, paths[0] ?? '', verb === 'rename-all')
 }
 
+const PERL_RUBY = set('perl ruby')
 /** The inline code of an interpreter's call, and the words that are no option and no code. */
 function codeOf(name: string, args: readonly string[]): { code: string[]; files: string[] } {
   // perl -I and ruby -I take a folder, and -M a module, so a letter that ends one of them is no -e.
-  const given = /^(?:perl|ruby)$/.test(name) ? /^-(?![MImxV])\w*[eE]$/ : /^-\w*[eEcr]$/
+  const given = PERL_RUBY.has(name) ? /^-(?![MImxV])\w*[eE]$/ : /^-\w*[eEcr]$/
   const code: string[] = []
   const files: string[] = []
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!
     if (files.length === 0 && (given.test(arg) || /^(?:-p|-pe|--eval|--print)$/.test(arg))) {
-      if (args[i + 1] !== undefined && !(arg === '-p' && /^(?:perl|ruby)$/.test(name))) code.push(args[++i]!)
+      if (args[i + 1] !== undefined && !(arg === '-p' && PERL_RUBY.has(name))) code.push(args[++i]!)
     } else if (files.length === 0 && arg === '-m') i++
     else if (!arg.startsWith('-') || arg === '-') files.push(arg)
   }
@@ -826,7 +831,7 @@ function interpreted(read: Reading, scope: Scope, name: string, args: readonly s
   if (name === 'deno' && files[0] === 'eval') code = files.splice(0, 2).slice(1)
   if (awk && !flagged(args, /^-f/)) code = files.splice(0, 1)
   // perl -i, ruby -i, gawk -i inplace: the files are rewritten in place.
-  const inPlace = awk ? optionValues(args, /^-i$/).includes('inplace') : /^(?:perl|ruby)$/.test(name) && flagged(args, /^-(?![MImxVeE])[a-zA-Z0-9]*i/)
+  const inPlace = awk ? optionValues(args, /^-i$/).includes('inplace') : PERL_RUBY.has(name) && flagged(args, /^-(?![MImxVeE])[a-zA-Z0-9]*i/)
   if (inPlace) for (const file of files) wrote(read, scope, file)
   const script = files.find((file) => file !== 'run')
   if (code.length === 0 && script !== undefined && script !== '-') return scripted(read, scope, script, args, from)
@@ -1059,8 +1064,10 @@ export function readCommand(text: string): Reading {
   return read
 }
 
-const POWERSHELL_WRITE =
-  />|\b(?:Set|Add|Clear)-Content\b|\bOut-File\b|\b(?:New|Remove|Move|Copy|Rename|Set)-Item(?:Property)?\b|\bTee-Object\b|\bExport-\w+\b|\bExpand-Archive\b|\bInvoke-(?:Expression|WebRequest)\b|::(?:Write|Append|Delete|Move|Copy|Create)\w*\(|(?:^|[\s;|&(])(?:sc|ac|clc|ni|ri|mi|ci|cpi|rni|iex|iwr|del|erase|rd|rmdir|md|mkdir|rm|mv|cp|copy|move|ren|tee|fastedit|git|python|node)(?=\s)/i
+const POWERSHELL_WRITE_HEAD =
+  />|\b(?:Set|Add|Clear)-Content\b|\bOut-File\b|\b(?:New|Remove|Move|Copy|Rename|Set)-Item(?:Property)?\b|\bTee-Object\b|\bExport-\w+\b|\bExpand-Archive\b|\bInvoke-(?:Expression|WebRequest)\b|::(?:Write|Append|Delete|Move|Copy|Create)\w*\(/
+const POWERSHELL_PROGRAMS = ['sc', 'ac', 'clc', 'ni', 'ri', 'mi', 'ci', 'cpi', 'rni', 'iex', 'iwr', 'del', 'erase', 'rd', 'rmdir', 'md', 'mkdir', 'rm', 'mv', 'cp', 'copy', 'move', 'ren', 'tee', 'fastedit', 'git', 'python', 'node']
+const POWERSHELL_WRITE = new RegExp(`${POWERSHELL_WRITE_HEAD.source}|(?:^|[\\s;|&(])(?:${POWERSHELL_PROGRAMS.join('|')})(?=\\s)`, 'i')
 
 /** A PowerShell command is not read word by word: one that writes at all and names a design folder cannot be told apart. */
 export function readPowerShell(text: string): Reading {
@@ -1144,8 +1151,10 @@ function readInput(tool: string, input: Record<string, unknown>): Reading {
 }
 
 // Asked in the hook's .catch, which has one second: no reader that could be what ran out of time, and a short text only.
-const ANY_SHELL_WRITE =
-  />(?!\s*(?:&|\/dev\/null))|\b(?:tee|cp|mv|rm|rmdir|mkdir|touch|ln|dd|install|rsync|truncate|fastedit|patch|python\d?|node|perl|ruby|eval|xargs|unlink|chmod|chown|sponge|tar|unzip|gzip|gunzip|wget|tmux|osascript)\b|(?:^|[;&|(]\s*)(?:(?:ba|z|da|k)?sh|claude)\s|\bcurl\b.{0,200}\s-\w*[oO]|\bfind\b.{0,200}\s-(?:delete|exec|ok)|\bsed\b.{0,200}\s-\w*i|\bgit\b.{0,200}\b(?:mv|rm|checkout|restore|clean|apply|stash|reset)\b|\b(?:trddgrep|prrdgrep|specgrep)\b.{0,200}(?:\b(?:edit|new|move|set|append|check-box|archive|fix|add|promote|demote|init)\b|--repair)/
+const ANY_SHELL_WRITE_WORDS = ['tee', 'cp', 'mv', 'rm', 'rmdir', 'mkdir', 'touch', 'ln', 'dd', 'install', 'rsync', 'truncate', 'fastedit', 'patch', 'python\\d?', 'node', 'perl', 'ruby', 'eval', 'xargs', 'unlink', 'chmod', 'chown', 'sponge', 'tar', 'unzip', 'gzip', 'gunzip', 'wget', 'tmux', 'osascript']
+const ANY_SHELL_WRITE_REST =
+  /(?:^|[;&|(]\s*)(?:(?:ba|z|da|k)?sh|claude)\s|\bcurl\b.{0,200}\s-\w*[oO]|\bfind\b.{0,200}\s-(?:delete|exec|ok)|\bsed\b.{0,200}\s-\w*i|\bgit\b.{0,200}\b(?:mv|rm|checkout|restore|clean|apply|stash|reset)\b|\b(?:trddgrep|prrdgrep|specgrep)\b.{0,200}(?:\b(?:edit|new|move|set|append|check-box|archive|fix|add|promote|demote|init)\b|--repair)/
+const ANY_SHELL_WRITE = new RegExp(`>(?!\\s*(?:&|\\/dev\\/null))|\\b(?:${ANY_SHELL_WRITE_WORDS.join('|')})\\b|${ANY_SHELL_WRITE_REST.source}`)
 
 /** Whether a call whose check failed is a write, so it is refused: a file tool, a command that may write, a writing tool. */
 export function maybeWrites(tool: string, call: Record<string, unknown>): boolean {
@@ -1193,7 +1202,8 @@ export type Spawn = { parentAgentId?: string | undefined; workflow?: unknown; re
  * its own is another session).
  */
 export function exemptAs(spawn: Spawn, by: { tier: string }, subagentAtWork: boolean): boolean {
-  if (spawn.parentAgentId !== undefined || spawn.workflow !== undefined || spawn.resume !== undefined) return false
+  const { parentAgentId, workflow, resume } = spawn
+  if (parentAgentId !== undefined || workflow !== undefined || resume !== undefined) return false
   return MOD_TIERS.has(by.tier) && !subagentAtWork
 }
 
