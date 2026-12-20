@@ -7019,7 +7019,7 @@ function lintCorpus(designDir2) {
         severity: "error",
         id: c.id,
         filePath: c.filePath,
-        message: hidesFinishedColumn(c) ? "no `column:` in the header, but a finished `column:` line sits outside the header (a stray --- line?) \u2014 repair the file by hand; fix leaves it alone" : `no \`column:\` \u2014 the card cannot be placed on the board, so it appears in NO count and NO column (it is invisible, not broken). Auto-fix sets \`${defaultColumnForMissing(c.fm)}\` per the uncertainty law (3P-TRDD-11: backburner unless approved; design, or design_ai_review when a design body is already present)`,
+        message: hidesFinishedColumn(c) ? "no `column:` in the header, but a finished `column:` line sits outside the header (a stray --- line above it, or an example written in the body) \u2014 repair the file by hand; fix leaves it alone" : `no \`column:\` \u2014 the card cannot be placed on the board, so it appears in NO count and NO column (it is invisible, not broken). Auto-fix sets \`${defaultColumnForMissing(c.fm)}\` per the uncertainty law (3P-TRDD-11: backburner unless approved; design, or design_ai_review when a design body is already present)`,
         autofixable: true
       });
     } else if (!VALID_COLUMNS.includes(c.column)) {

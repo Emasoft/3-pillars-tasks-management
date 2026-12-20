@@ -726,7 +726,7 @@ export function lintCorpus(designDir: string): DoctorReport {
         id: c.id,
         filePath: c.filePath,
         message: hidesFinishedColumn(c)
-          ? 'no `column:` in the header, but a finished `column:` line sits outside the header (a stray --- line?) — repair the file by hand; fix leaves it alone'
+          ? 'no `column:` in the header, but a finished `column:` line sits outside the header (a stray --- line above it, or an example written in the body) — repair the file by hand; fix leaves it alone'
           : `no \`column:\` — the card cannot be placed on the board, so it appears in NO count and NO column (it is invisible, not broken). Auto-fix sets \`${defaultColumnForMissing(c.fm)}\` per the uncertainty law (3P-TRDD-11: backburner unless approved; design, or design_ai_review when a design body is already present)`,
         autofixable: true,
       })

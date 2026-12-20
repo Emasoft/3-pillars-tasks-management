@@ -705,6 +705,15 @@ test("fix never rewrites the finished column: line a stray --- hides, and lint d
     assert.deepEqual(bytesOf(id), before, "fix wrote a card it must leave alone")
   }
 })
+test("lint on a column-less card with a finished column example in the body names the example, not only a stray fence (TRDD-GJDICB30 gap 10)", () => {
+  const id = mint("column-less example card")
+  fs.writeFileSync(locate(id).file, `${textOf(id).replace(/^column: .*\n/m, "")}\nExample of a finished card:\n\n    column: complete\n`)
+  const lint = cli(["lint", id])
+  assert.match(`${lint.stdout}${lint.stderr}`, /a stray --- line above it, or an example written in the body/)
+  const before = bytesOf(id)
+  cli(["fix", id])
+  assert.deepEqual(bytesOf(id), before, "fix wrote a card it must leave alone")
+})
 test("a finished card with a damaged opening --- takes no edit, append, check-box or set (review finding 4)", () => {
   for (const above of ["\n", "<<<<<<< HEAD\n"]) {
     const id = finishedCard("damaged opening card")
