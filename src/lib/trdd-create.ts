@@ -310,20 +310,6 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   const nameSuffix = scope === 'local' ? LOCAL_SCOPE_SUFFIX : ''
   const dir = path.join(designDir, zone)
   const file = path.join(dir, `TRDD-${stamp}-${id}-${slugPart}${nameSuffix}.md`)
-  // TRDD-HTWXJ3HD: a suffixed card inside a git work tree must be ignored BEFORE it exists, so there is no moment at which a LOCAL
-  // card is committable. If git still does not ignore it after the append, the mint is refused with NOTHING written: the zone dir
-  // is created only after this check (the git probe runs from the nearest EXISTING ancestor of `dir`), and ensurePatternIgnored
-  // restores the .gitignore it appended to. Outside a repository nothing can commit the card, so there is nothing to ensure.
-  if (nameSuffix !== '') {
-    let existing = dir
-    while (!fs.existsSync(existing)) existing = path.dirname(existing)
-    const root = gitRoot(existing)
-    if (root !== null) {
-      const probe = path.relative(root, path.join(fs.realpathSync(existing), path.relative(existing, dir), path.basename(file)))
-      ensurePatternIgnored(root, LOCAL_SCOPE_FILE_IGNORE_PATTERN, probe, 'git ignore check', [] as InitStep[], [], null)
-    }
-  }
-  fs.mkdirSync(dir, { recursive: true })
 
   const lines = [
     '---',
@@ -442,6 +428,22 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
     throw new Error('title does not survive the header round trip (YAML reads a leading quote, bracket or @ as syntax, ` #` as a comment, and a number, a date or words such as true and null as another type) — nothing written')
   }
 
+  // TRDD-2GSI4RTK: the ignore line and the zone dir are written only AFTER the title round trip above passes. Before, a refused
+  // mint (title 123, say) had already appended the line to .gitignore although it reported 'nothing written'.
+  // TRDD-HTWXJ3HD: a suffixed card inside a git work tree must be ignored BEFORE it exists, so there is no moment at which a LOCAL
+  // card is committable. If git still does not ignore it after the append, the mint is refused with NOTHING written: the zone dir
+  // is created only after this check (the git probe runs from the nearest EXISTING ancestor of `dir`), and ensurePatternIgnored
+  // restores the .gitignore it appended to. Outside a repository nothing can commit the card, so there is nothing to ensure.
+  if (nameSuffix !== '') {
+    let existing = dir
+    while (!fs.existsSync(existing)) existing = path.dirname(existing)
+    const root = gitRoot(existing)
+    if (root !== null) {
+      const probe = path.relative(root, path.join(fs.realpathSync(existing), path.relative(existing, dir), path.basename(file)))
+      ensurePatternIgnored(root, LOCAL_SCOPE_FILE_IGNORE_PATTERN, probe, 'git ignore check', [] as InitStep[], [], null)
+    }
+  }
+  fs.mkdirSync(dir, { recursive: true })
   // Atomic: temp + rename, so a crash mid-write cannot leave a half-card the board parses.
   const tmp = `${file}.tmp`
   fs.writeFileSync(tmp, minted, 'utf8')

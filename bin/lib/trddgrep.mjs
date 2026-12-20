@@ -13146,16 +13146,6 @@ function createTrdd(designDir2, opts) {
   const nameSuffix = scope === "local" ? LOCAL_SCOPE_SUFFIX : "";
   const dir = path24.join(designDir2, zone);
   const file = path24.join(dir, `TRDD-${stamp}-${id}-${slugPart}${nameSuffix}.md`);
-  if (nameSuffix !== "") {
-    let existing = dir;
-    while (!fs19.existsSync(existing)) existing = path24.dirname(existing);
-    const root = gitRoot(existing);
-    if (root !== null) {
-      const probe = path24.relative(root, path24.join(fs19.realpathSync(existing), path24.relative(existing, dir), path24.basename(file)));
-      ensurePatternIgnored(root, LOCAL_SCOPE_FILE_IGNORE_PATTERN, probe, "git ignore check", [], [], null);
-    }
-  }
-  fs19.mkdirSync(dir, { recursive: true });
   const lines = [
     "---",
     `trdd-id: ${id}`,
@@ -13228,6 +13218,16 @@ ${mandateLine}` : h), "");
   if (mintedTitle !== title) {
     throw new Error("title does not survive the header round trip (YAML reads a leading quote, bracket or @ as syntax, ` #` as a comment, and a number, a date or words such as true and null as another type) \u2014 nothing written");
   }
+  if (nameSuffix !== "") {
+    let existing = dir;
+    while (!fs19.existsSync(existing)) existing = path24.dirname(existing);
+    const root = gitRoot(existing);
+    if (root !== null) {
+      const probe = path24.relative(root, path24.join(fs19.realpathSync(existing), path24.relative(existing, dir), path24.basename(file)));
+      ensurePatternIgnored(root, LOCAL_SCOPE_FILE_IGNORE_PATTERN, probe, "git ignore check", [], [], null);
+    }
+  }
+  fs19.mkdirSync(dir, { recursive: true });
   const tmp = `${file}.tmp`;
   fs19.writeFileSync(tmp, minted, "utf8");
   fs19.renameSync(tmp, file);
