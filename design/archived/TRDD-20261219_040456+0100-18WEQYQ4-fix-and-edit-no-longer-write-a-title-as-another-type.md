@@ -1,10 +1,10 @@
 ---
 trdd-id: 18WEQYQ4
 title: fix and edit no longer write a title as another type
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-19T04:04:56+0100
-updated: 2026-12-19T06:29:22+0100
+updated: 2026-12-20T13:11:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,8 +33,14 @@ Follow-up of TRDD-Z3M0IOWY. fixCorpus writes title lines from the heading in trd
 - The subject of commit 043466f overstates the fix: edit refuses the tested ways only. Cases still open are on TRDD-BBYHCPLX.
 - The fix spans commits 635c3e6 (title line and type checks) and 043466f (removal refusal); a revert or history rewrite must take both. Lint ran clean after the removal fix, and title-scalar passes 10/10.
 - Commit 3200377 also changes this guard: a revert or rewrite must take 635c3e6, 043466f and 3200377.
+- 2026-12-20 fresh run: title-scalar 14/14 at HEAD. Live probes on a scratch card: edit of the title line to 123 exit 2 (would be read as a number); edit replacing the title line with another key exit 2 (card must keep a title: line). editTrdd still has no title check (unprobed); BBYHCPLX stays parked.
+
+## Acceptance
+
+- [x] fix and the edit verb refuse to write a title that is read as another type, and edit refuses to drop the title line, held by title-scalar (box added 2026-12-20 by the main agent, the card had none; the library writer editTrdd and the wider cases on TRDD-BBYHCPLX are NOT covered)
 
 ## Approval log
 
 - 2026-12-19T04:04:56+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-19T04:56:33+0100 — column → testing. fix built, related test files pass.
+- 2026-12-20T13:11:39+0100 — COMPLETE by main-agent@3-pillars-tasks-management. title-scalar 14/14 and live edit probes; editTrdd and BBYHCPLX cases not covered, disclosed.
