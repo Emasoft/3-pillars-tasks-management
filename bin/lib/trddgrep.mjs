@@ -9023,6 +9023,9 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
       const badStamp = updatedValueRefusal(value);
       if (badStamp) return { ok: false, status: 409, error: `refusing the set \u2014 ${badStamp}` };
     }
+    if (field === "superseded-by" && !/^\[?\s*(TRDD-)?[A-Za-z0-9]{8}(\s*,\s*(TRDD-)?[A-Za-z0-9]{8})*\s*\]?$/.test(value)) {
+      return { ok: false, status: 400, error: "refusing superseded-by: it is not an id list (8-character ids of letters and digits, each with an optional TRDD- prefix, comma separated, brackets optional)" };
+    }
     const before = fs8.readFileSync(trdd.filePath, "utf-8");
     let content = migrateLegacyApprovalTier(before).content;
     content = setFrontmatterField(content, field, value);

@@ -1953,6 +1953,12 @@ export function setTrddField(
       const badStamp = updatedValueRefusal(value)
       if (badStamp) return { ok: false, status: 409, error: `refusing the set — ${badStamp}` }
     }
+    // TRDD-GJDICB30 gap 3: `set superseded-by` refuses prose. It keeps accepting what the readers accept (one or several 8-character ids, each
+    // with an optional TRDD- prefix, bare or in brackets; frozen-card-writes pins [TRDD-id]); `move --superseded-by` stays on its narrower one-id
+    // grammar. Before, any prose was written and the corpus then read it as a dangling reference.
+    if (field === 'superseded-by' && !/^\[?\s*(TRDD-)?[A-Za-z0-9]{8}(\s*,\s*(TRDD-)?[A-Za-z0-9]{8})*\s*\]?$/.test(value)) {
+      return { ok: false, status: 400, error: 'refusing superseded-by: it is not an id list (8-character ids of letters and digits, each with an optional TRDD- prefix, comma separated, brackets optional)' }
+    }
     // ONE read, held as `before`. The first version re-read the file for the gate's
     // "before" side — harmless inside the lock (no other writer) but it made the
     // comparison look like it might be against a different state than the one edited.

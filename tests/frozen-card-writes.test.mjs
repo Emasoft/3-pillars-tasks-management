@@ -450,6 +450,17 @@ test("set superseded-by on a finished card succeeds and writes the value", () =>
   assert.equal(lineStarting(id, "superseded-by:"), `superseded-by: [TRDD-${other}]`)
 })
 
+test("set superseded-by refuses prose and a wrong-length id, and leaves the card unchanged (TRDD-GJDICB30)", () => {
+  const id = finishedCard("set superseded prose card")
+  for (const bad of ["some free prose here", "[TRDD-ABC]", "TRDD-ABCD12345", "a; b"]) {
+    const before = lineStarting(id, "superseded-by:")
+    const r = cli(["set", id, "superseded-by", bad])
+    assert.equal(r.status, 2, `${bad}: ${r.stdout}${r.stderr}`)
+    assert.match(`${r.stdout}${r.stderr}`, /not an id list/)
+    assert.equal(lineStarting(id, "superseded-by:"), before)
+  }
+})
+
 test("set updated on a finished card succeeds and writes the given value", () => {
   const id = finishedCard("set updated card")
   const r = cli(["set", id, "updated", "2021-02-03T04:05:06+0100"])
