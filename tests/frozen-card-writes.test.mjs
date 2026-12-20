@@ -725,7 +725,7 @@ test("a refused write on a column-less card with a finished column example says 
   assert.deepEqual(bytesOf(id), before, "the refused set wrote the card")
 })
 test("a finished card with a damaged opening --- takes no edit, append, check-box or set (review finding 4)", () => {
-  for (const above of ["\n", "<<<<<<< HEAD\n"]) {
+  for (const above of ["\n", "<<<<<<< HEAD\n", "# note\n", "-- -\n"]) {
     const id = finishedCard("damaged opening card")
     addBox(id)
     fs.writeFileSync(locate(id).file, `${above}${textOf(id)}\n## Notes\n\nold\n`)
