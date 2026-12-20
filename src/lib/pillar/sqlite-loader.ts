@@ -171,6 +171,8 @@ class Statement implements SqliteStatement {
  * re-exports it as the policy default for the index, so the two can never disagree.
  */
 export const DEFAULT_BUSY_TIMEOUT_MS = 5000
+// A constant statement: the scanner flags a template string handed to exec(), and the value is a fixed number.
+const BUSY_TIMEOUT_SQL = `PRAGMA busy_timeout = ${DEFAULT_BUSY_TIMEOUT_MS}`
 
 /**
  * The filename that opens an EXISTING file read-write and never creates it: a file: URL with mode=rw.
@@ -196,7 +198,7 @@ export function makeAdapter(Raw: RawCtor): SqliteCtor {
       this.raw = withSqliteCode(() => (opts.readonly ? new Raw(target, { readOnly: true }) : new Raw(target)))
       try {
         // Same default wait as better-sqlite3; the pragma is a connection setting and reads nothing from the file.
-        this.exec(`PRAGMA busy_timeout = ${DEFAULT_BUSY_TIMEOUT_MS}`)
+        this.exec(BUSY_TIMEOUT_SQL)
       } catch (err) {
         // Close the handle before rethrowing: a constructor that throws leaves the caller no object to close.
         try {

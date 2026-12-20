@@ -255,7 +255,7 @@ function closing(text: string, from: number, open: string, close: string): numbe
     } else if (char === '"') at = quoteEnd(text, at + 1)
     // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
     else if (char === '<' && text[at + 1] === '<') {
-      // "$(cat <<'EOF' ... EOF)" is how an agent writes a commit message: its body holds any quote and bracket.
+      // A commit message is often written as a here-document inside a command substitution: its body holds any quote and bracket.
       const doc = /<<(-?)[ \t]*(['"]?)([\w.-]+)\2/y
       doc.lastIndex = at
       // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.

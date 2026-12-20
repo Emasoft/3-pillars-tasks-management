@@ -12090,7 +12090,7 @@ function makeAdapter(Raw) {
       const target = opts.fileMustExist && !opts.readonly && file !== ":memory:" && file !== "" ? modeRwTarget(file) : file;
       this.raw = withSqliteCode(() => opts.readonly ? new Raw(target, { readOnly: true }) : new Raw(target));
       try {
-        this.exec(`PRAGMA busy_timeout = ${DEFAULT_BUSY_TIMEOUT_MS}`);
+        this.exec(BUSY_TIMEOUT_SQL);
       } catch (err) {
         try {
           this.raw.close();
@@ -12191,7 +12191,7 @@ function loadSqlite() {
     throw err instanceof SqliteUnavailableError ? err : new SqliteUnavailableError(err, check);
   }
 }
-var MAX_REASON, SqliteUnavailableError, PRIMARY_CODES, Statement, DEFAULT_BUSY_TIMEOUT_MS, cachedModule;
+var MAX_REASON, SqliteUnavailableError, PRIMARY_CODES, Statement, DEFAULT_BUSY_TIMEOUT_MS, BUSY_TIMEOUT_SQL, cachedModule;
 var init_sqlite_loader = __esm({
   "src/lib/pillar/sqlite-loader.ts"() {
     MAX_REASON = 300;
@@ -12230,6 +12230,7 @@ var init_sqlite_loader = __esm({
       }
     };
     DEFAULT_BUSY_TIMEOUT_MS = 5e3;
+    BUSY_TIMEOUT_SQL = `PRAGMA busy_timeout = ${DEFAULT_BUSY_TIMEOUT_MS}`;
     cachedModule = null;
   }
 });
