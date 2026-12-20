@@ -4,7 +4,7 @@ title: HTML realtime kanban page fed by a reporter mod in every running Claude i
 column: backburner
 status: tasked
 created: 2026-12-20T19:56:27+0100
-updated: 2026-12-20T20:03:18+0100
+updated: 2026-12-20T20:21:04+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -40,6 +40,7 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 - Design: a reporter mod polls the design folders with a clock timer and posts deltas with http fetch; a plain-Node helper on 127.0.0.1 serves the page and an event stream and queues a snapshot command for every instance when a page connects; the page is spectator-only with no size limit and a FLIP animation; a skill starts the helper and opens the page.
 - Gate: phases 2 to 6 wait on probes a, b, c, e, i, on probe d with or without the node-close opt-in marker, and on the owner decision about the helper start.
 - The mod-pane kanban cards LMWUIMEM and DSAIGCOU are a different, later task and are not touched here.
+- Owner decision 2026-12-20: the skill starts the helper with the --detach marker that node-close documents. Probe d with the marker is still unmeasured: the command was refused twice by the guard (0.76, 0.77).
 
 ## Approval log
 
