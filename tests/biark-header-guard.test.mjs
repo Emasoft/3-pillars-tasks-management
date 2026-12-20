@@ -400,6 +400,26 @@ test("fix: a planted or fence-diverged card is skipped with its reason, the othe
   }
 })
 
+test("fix with no onRefused: a refused card comes back as a result row with a refused reason and its file is untouched (TRDD-B6C5M2GZ)", () => {
+  const diverged = sub("title: header probe", "title: header probe\n--- x")
+  const s = scratch({ DIVG0001: diverged, GOOD0001: healthy })
+  const quiet = console.error
+  console.error = () => {}
+  try {
+    const before = fs.readFileSync(s.files.DIVG0001, "utf8")
+    const results = doctor.fixCorpus(s.dd)
+    const row = results.find((r) => r.id === "DIVG0001")
+    assert.ok(row, "the refused card is missing from the results")
+    assert.equal(typeof row.refused, "string")
+    assert.deepEqual(row.changes, [])
+    assert.equal(fs.readFileSync(s.files.DIVG0001, "utf8"), before)
+    const good = results.find((r) => r.id === "GOOD0001")
+    assert.ok(good && good.refused === undefined, "a repaired card must carry no refused field")
+  } finally {
+    console.error = quiet
+    fs.rmSync(s.dir, { recursive: true, force: true })
+  }
+})
 test("zone-less card: the pre-write check still guards it", () => {
   const check = editGuard.pillarPreWriteCheck(kinds.TRDD_KIND, { filePath: "/scratch/elsewhere/card.md", corpusRecords: [] })
   const next = sub("x-probe: a", "approval-judge: user")

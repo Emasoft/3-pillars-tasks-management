@@ -8003,7 +8003,10 @@ updated: ${stamp}`);
       const refused = headerWriteRefusal(original, text, c.filePath, { fill: ["column", "created"], sameInstant: ["created", "approval-datetime"] }, "verb");
       if (refused) {
         if (opts.onRefused) opts.onRefused(c.id, refused);
-        else console.error(`fix: ${c.id} not repaired, ${refused}`);
+        else {
+          console.error(`fix: ${c.id} not repaired, ${refused}`);
+          results.push({ filePath: c.filePath, id: c.id, changes: [], bumped: false, refused });
+        }
         continue;
       }
       if (!opts.dryRun) {

@@ -2152,6 +2152,8 @@ export interface FixResult {
    * see the `record` helper in `fixCorpus` for the test and why it matters.
    */
   bumped: boolean
+  /** TRDD-B6C5M2GZ: set when the header guard refused this card's repair (nothing was written); absent on a repaired card. */
+  refused?: string
 }
 
 /**
@@ -2754,7 +2756,11 @@ export function fixCorpus(
       const refused = headerWriteRefusal(original, text, c.filePath, { fill: ['column', 'created'], sameInstant: ['created', 'approval-datetime'] }, 'verb')
       if (refused) {
         if (opts.onRefused) opts.onRefused(c.id, refused)
-        else console.error(`fix: ${c.id} not repaired, ${refused}`)
+        else {
+          console.error(`fix: ${c.id} not repaired, ${refused}`)
+          // TRDD-B6C5M2GZ: a library caller that passes no onRefused still learns the card was skipped, from the result row.
+          results.push({ filePath: c.filePath, id: c.id, changes: [], bumped: false, refused })
+        }
         continue
       }
       if (!opts.dryRun) {
