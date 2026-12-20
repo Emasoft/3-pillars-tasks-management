@@ -1263,6 +1263,43 @@ var init_prrd_init = __esm({
 });
 
 // src/lib/trdd-body.ts
+function bodyStartIndex(lines) {
+  if (lines[0]?.trimEnd() !== "---") return 0;
+  const close = lines.findIndex((l, i) => i > 0 && l.trimEnd() === "---");
+  return close === -1 ? null : close + 1;
+}
+function fencedLines(lines, start) {
+  const fenced = lines.map(() => false);
+  let open4 = null;
+  for (let i = start; i < lines.length; i++) {
+    const line = lines[i];
+    if (open4 === null) {
+      const m = line.match(/^\s*(`{3,}|~{3,})/);
+      if (m) {
+        open4 = { marker: m[1].charAt(0), length: m[1].length };
+        fenced[i] = true;
+      }
+      continue;
+    }
+    fenced[i] = true;
+    const close = line.match(/^\s*(`{3,}|~{3,})\s*$/);
+    if (close && close[1].charAt(0) === open4.marker && close[1].length >= open4.length) open4 = null;
+  }
+  return fenced;
+}
+function bodyStateClaimLines(lines) {
+  const start = bodyStartIndex(lines);
+  if (start === null) return [];
+  const fenced = fencedLines(lines, start);
+  const claims = [];
+  for (let i = start; i < lines.length; i++) {
+    const line = lines[i];
+    if (fenced[i] || /^\s*>/.test(line)) continue;
+    const claim = parseBodyStateClaimLine(line);
+    if (claim !== null) claims.push({ index: i, claim });
+  }
+  return claims;
+}
 function parseBodyStateClaimLine(line) {
   if (line === void 0) return null;
   const m = line.match(/^\s*(?:\*\*(?:Status|Column):\*\*|(?:Status|Column):)\s*(\S.*)$/i);
@@ -1357,6 +1394,13 @@ function archivedCorrectionVerdict(prevLines, nextLines, changedLines, column) {
     return { ok: false, reason: "not-a-claim", detail: `line ${lineNo} is unchanged \u2014 this is a no-op, not a correction` };
   }
   const claim = parseBodyStateClaimLine(prevLine);
+  if (claim !== null && !bodyStateClaimLines(prevLines.map((l) => l.replace(/\r$/, ""))).some((c) => c.index === idx)) {
+    return {
+      ok: false,
+      reason: "not-a-claim",
+      detail: `line ${lineNo} looks like a state claim but sits inside a code fence, a quote or the header, where it is an example and not a statement of the card's state`
+    };
+  }
   if (claim === null) {
     return {
       ok: false,
@@ -1393,6 +1437,13 @@ function archivedCorrectionVerdict(prevLines, nextLines, changedLines, column) {
         ok: false,
         reason: "not-a-claim",
         detail: `the replacement claims "${nextClaim}", which does not AGREE with \`column: ${column}\` \u2014 the exception permits removing the false line or correcting it to the true position, and nothing else`
+      };
+    }
+    if (!/^[A-Za-z][A-Za-z_ -]*$/.test(nextClaim) || /\s[-—–]\s/.test(nextClaim)) {
+      return {
+        ok: false,
+        reason: "not-a-claim",
+        detail: `the replacement claims ${JSON.stringify(nextClaim.slice(0, 80))}, which carries more than the position \u2014 the corrected claim is the bare position (for example \`complete\`) and nothing else`
       };
     }
   }

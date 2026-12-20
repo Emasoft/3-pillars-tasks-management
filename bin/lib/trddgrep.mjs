@@ -4349,6 +4349,13 @@ function archivedCorrectionVerdict(prevLines, nextLines, changedLines, column) {
     return { ok: false, reason: "not-a-claim", detail: `line ${lineNo} is unchanged \u2014 this is a no-op, not a correction` };
   }
   const claim = parseBodyStateClaimLine(prevLine);
+  if (claim !== null && !bodyStateClaimLines(prevLines.map((l) => l.replace(/\r$/, ""))).some((c) => c.index === idx)) {
+    return {
+      ok: false,
+      reason: "not-a-claim",
+      detail: `line ${lineNo} looks like a state claim but sits inside a code fence, a quote or the header, where it is an example and not a statement of the card's state`
+    };
+  }
   if (claim === null) {
     return {
       ok: false,
@@ -4385,6 +4392,13 @@ function archivedCorrectionVerdict(prevLines, nextLines, changedLines, column) {
         ok: false,
         reason: "not-a-claim",
         detail: `the replacement claims "${nextClaim}", which does not AGREE with \`column: ${column}\` \u2014 the exception permits removing the false line or correcting it to the true position, and nothing else`
+      };
+    }
+    if (!/^[A-Za-z][A-Za-z_ -]*$/.test(nextClaim) || /\s[-—–]\s/.test(nextClaim)) {
+      return {
+        ok: false,
+        reason: "not-a-claim",
+        detail: `the replacement claims ${JSON.stringify(nextClaim.slice(0, 80))}, which carries more than the position \u2014 the corrected claim is the bare position (for example \`complete\`) and nothing else`
       };
     }
   }

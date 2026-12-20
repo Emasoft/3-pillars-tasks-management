@@ -4,7 +4,7 @@ title: smaller holes left by the finished-card review
 column: todo
 status: tasked
 created: 2026-12-18T20:51:06+0100
-updated: 2026-12-20T14:05:17+0100
+updated: 2026-12-20T14:21:26+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,6 +33,7 @@ From the review of TRDD-XTWFDBEX, reproduced there and below its blocking bar. (
 2026-12-18 gap (11) is closed by 59b5633, which judges finished cards at archive time.
 - 2026-12-20 gap (1) first half fixed: append no longer lands inside a fenced example of the same heading (reproduced on the branch build before the fix: the line was written inside the fence), and the section end search skips headings inside fences. fencedLineMask moved to src/lib/pillar/fence-mask.ts (cli.ts re-exports it). tests/append-skips-fenced-heading.test.mjs 3/3; with trdd-append-create-blank-line, frozen-card-writes, biark-header-guard, prrd-add-edit 172/172; build, check:bundles, typecheck pass. STILL OPEN on this card: the level-1 heading that follows the log, a heading spelled with two spaces plus --create, and gaps (2) to (10). The card stays open.
 - 2026-12-20 gap (3) first half fixed: set superseded-by refused nothing before (prose such as 'some free prose here' exit 0 on the branch build, reproduced). It now refuses anything that is not a list of 8-character ids with an optional TRDD- prefix, brackets optional ('not an id list', exit 2, card unchanged); the form frozen-card-writes already pinned ([TRDD-id]) still passes, and move --superseded-by keeps its narrower one-id grammar. Test added to frozen-card-writes (74/74; with the other four files that mention superseded-by 165+). Still open: set also renames approval-tier on a legacy card (second half of gap 3), the level-1 heading case and the two-space heading with --create (gap 1), and gaps 2 and 4 to 10.
+- 2026-12-20 gap (2) fixed, both halves reproduced first (library layer, archivedCorrectionVerdict, tests/claim-correction-shape.test.mjs red 2 of 3 before the fix): (2a) a corrected claim followed by free prose was accepted because bodyClaimKey reads only the clause before a dash or parenthesis; the replacement must now be the bare position (letters, spaces, hyphens, no ' - ' or dash clause). (2b) a claim-shaped line inside a code fence, a quote or the header was treated as a claim and could be rewritten; the previous line must now be one the claim walker reports (bodyStateClaimLines), checked on the CR-stripped lines so a CRLF card still corrects. Test file 3/3 green after the fix with a CRLF control; 89 over the files that mention claims; build, check:bundles, typecheck pass. The CLI path could not be probed live: an archived card is immutable on this branch and a finished card in tasks/ was not set up. Still open on this card: gap 1 rest, gap 3 legacy approval-tier rename, gaps 4 to 10.
 
 ## Approval log
 

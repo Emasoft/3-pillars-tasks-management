@@ -17,7 +17,7 @@
  * that had to load the corpus would put an O(N) walk inside the write lock.
  */
 import { VALID_COLUMNS, AUTHORITY_RANK, isPipelineStateValue, expectedZone, TRDD_STATUSES, statusForZone, bodyClaimVerdict, decisionBlockerViolation, blockedWithoutBlockerViolation, DEFINITIVE_COLUMNS, isDefinitiveCard } from '../trdd-vocabulary'
-import { parseBodyStateClaimLine } from '../trdd-body'
+import { bodyStateClaimLines, parseBodyStateClaimLine } from '../trdd-body'
 import { TRDD_ZONES, type TrddZone } from './kinds'
 import { toolCommand } from './self-name'
 
@@ -198,6 +198,15 @@ export function archivedCorrectionVerdict(
     return { ok: false, reason: 'not-a-claim', detail: `line ${lineNo} is unchanged — this is a no-op, not a correction` }
   }
   const claim = parseBodyStateClaimLine(prevLine)
+  // TRDD-GJDICB30 gap 2b: only a line the claim walker itself reports is a claim. A claim-shaped line inside a fenced code block, a
+  // blockquote or the header is an example, not a statement of the card's state, and the correction must not rewrite it.
+  if (claim !== null && !bodyStateClaimLines(prevLines.map((l) => l.replace(/\r$/, ''))).some((c) => c.index === idx)) {
+    return {
+      ok: false,
+      reason: 'not-a-claim',
+      detail: `line ${lineNo} looks like a state claim but sits inside a code fence, a quote or the header, where it is an example and not a statement of the card's state`,
+    }
+  }
   if (claim === null) {
     return {
       ok: false,
@@ -241,6 +250,15 @@ export function archivedCorrectionVerdict(
         ok: false,
         reason: 'not-a-claim',
         detail: `the replacement claims "${nextClaim}", which does not AGREE with \`column: ${column}\` — the exception permits removing the false line or correcting it to the true position, and nothing else`,
+      }
+    }
+    // TRDD-GJDICB30 gap 2a: the corrected claim is the bare position and nothing else. bodyClaimKey reads only the clause before a dash or a
+    // parenthesis, so a replacement such as 'Status: complete — and then any prose' agreed with the column and carried the prose in.
+    if (!/^[A-Za-z][A-Za-z_ -]*$/.test(nextClaim) || /\s[-—–]\s/.test(nextClaim)) {
+      return {
+        ok: false,
+        reason: 'not-a-claim',
+        detail: `the replacement claims ${JSON.stringify(nextClaim.slice(0, 80))}, which carries more than the position — the corrected claim is the bare position (for example \`complete\`) and nothing else`,
       }
     }
   }
