@@ -357,6 +357,14 @@ test("damaged card holding a guarded key in a quoted or escaped spelling: retypi
   }
 })
 
+test("a guarded keep block scalar as the LAST header entry: edits that change its value are refused (TRDD-Q1A5NRW0)", () => {
+  const last = doc([...BASE, "approval-judge: |+", "  user", ""])
+  // Under |+ the trailing blank row belongs to the value, so adding a row, adding text or changing text all change it.
+  no(last, last.replace("  user\n\n---", "  user\n\n\n---"), /approval-judge/)
+  no(last, last.replace("  user\n\n---", "  user\n  more\n\n---"), /approval-judge/)
+  no(last, last.replace("  user\n\n---", "  other\n\n---"), /approval-judge/)
+})
+
 test("headerBodyStart: after the closing fence, 0 without a header, throws on an unclosed one", () => {
   assert.equal(guard.headerBodyStart(["---", "a: 1", "---", "body"]), 3)
   assert.equal(guard.headerBodyStart(["# t", "body"]), 0)
