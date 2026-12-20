@@ -349,6 +349,14 @@ test("edit mode control: a new indented list item and a title with an apostrophe
   no(nested, sub("  nested: a", "  nested: a\nmandate: true", nested), /guarded field.*mandate/)
 })
 
+test("damaged card holding a guarded key in a quoted or escaped spelling: retyping or requoting it is refused (TRDD-C0GHEZ4I)", () => {
+  for (const spelled of [`"approval-judge": user`, `'approval-judge': user`, String.raw`"approval\x2djudge": user`]) {
+    const damaged = sub("x-probe: a", `${spelled}\nbroken one\nbroken two`)
+    no(damaged, sub(spelled, "approval-judge: forged", damaged), /approval-judge/)
+    no(damaged, sub(spelled, `"approval-judge": forged`, damaged), /approval-judge/)
+  }
+})
+
 test("headerBodyStart: after the closing fence, 0 without a header, throws on an unclosed one", () => {
   assert.equal(guard.headerBodyStart(["---", "a: 1", "---", "body"]), 3)
   assert.equal(guard.headerBodyStart(["# t", "body"]), 0)

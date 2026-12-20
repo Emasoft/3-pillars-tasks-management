@@ -4,7 +4,7 @@ title: probe the multi-step damaged-card routes that TRDD-FI3PE57R left unprobed
 column: todo
 status: tasked
 created: 2026-12-20T13:42:39+0100
-updated: 2026-12-20T13:42:40+0100
+updated: 2026-12-20T13:46:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -22,6 +22,10 @@ approval-datetime: 2026-12-20T13:42:39+0100
 # probe the multi-step damaged-card routes that TRDD-FI3PE57R left unprobed
 
 Remainder of TRDD-FI3PE57R, closed after one real two-step route (repair the broken line, then flip approved: refused at the flip). The four attack first steps hit approved directly, so they show one-step refusal only, and step 2 of the indent and quote attacks never ran (probe fault: the line number was empty, so those two exit codes come from the probe, not the guard). Unprobed: a first step that does not touch approved (a different guarded key, the fence, the broken line altered in a way the guard accepts) followed by a second step; three-step routes; other guarded keys (approval-judge, mandate); a damaged card whose break is a bad fence. The probes were also not byte-compared per card, only the approved line was read back. Do it with exit codes captured, tldr reads of the cards, and a byte comparison before and after.
+
+## Notes
+
+- 2026-12-20 closes the gap left by TRDD-C0GHEZ4I (archived, not editable): the headline scenario, a damaged card that ALREADY holds a guarded key in a double-quoted, single-quoted or escaped (approval\x2djudge) spelling, was probed with the escape written into the card by printf %s (checked with od: literal backslash x 2 d). Retyping it to a plain or requoted forged value: all six calls exit 2, card bytes identical (cmp). Regression test added to biark-header-guard (36/36 at HEAD): it fails (1 of 36) when the guarded-lines refusal at trdd-header-guard.ts line 280 is disabled, and passes again after undo. Also stated: the earlier C0GHEZ4I closure was on new keys over a broken line only. The step-2 exit codes of the FI3PE57R indent and quote attacks came from a probe fault (empty line number), not from the guard; this card still owes those two steps.
 
 ## Approval log
 
