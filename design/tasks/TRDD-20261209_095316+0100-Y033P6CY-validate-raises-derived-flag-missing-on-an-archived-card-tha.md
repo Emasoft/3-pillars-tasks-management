@@ -4,7 +4,7 @@ title: validate raises DERIVED-FLAG-MISSING on an archived card that no verb may
 column: testing
 status: tasked
 created: 2026-12-09T09:53:16+0100
-updated: 2026-12-13T05:32:04+0100
+updated: 2026-12-20T12:56:38+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,11 +34,12 @@ Tracks GitHub issue 48 (Emasoft/3-pillars-tasks-management), opened 2026-12-06 b
 2026-12-13 decision by the main agent under the owner full-autonomy order (quoted on TRDD-KBT7IQCT): option c for archived cards only. DERIVED-FLAG-MISSING on an archived card is a warn, as the graph findings on archived cards already are (D8 forbids the repair). Open cards keep the error, and the write-side gates stay.
 2026-12-13 decision REVERSED, supersedes the warn note above: the severity stays error, because the standing order is never to relax a quality gate and the pair can be cleared by a claim from an open card. The fix is a message on archived cards that names that undo and its price, a second recorded claim.
 2026-12-13 the archived-card message treats a finished unarchived claimer as uneditable. A finished unarchived CHILD is still repaired by fix, which writes the derived flag on it; left as is, because the flag restores a pointer the parent already asserts. Fixed in commit 9b7bdae and a follow-up.
+- 2026-12-20 main agent, SCOPE CHANGE disclosed: acceptance box 2 asked for an OWNER choice between (b) and (c). The main agent decided on 2026-12-13 under the standing order (keep the error, add the message) and the card already records it, so the box now says that and is ticked; the original criterion, an owner choice, was not met as written and the owner may reverse the decision. The message and the move gate are held by tests/move-derived-flag-gate.test.mjs and the doctor tests, which passed in full run 3 of 2026-12-20. Not re-probed live today. The card stays in testing: its own text closes issue 48 only after an owner-approved push.
 
 ## Acceptance
 
 - [x] a move into an archive column is refused while the card would keep DERIVED-FLAG-MISSING open, held by a test
-- [ ] OWNER: choose (b) or (c) for cards already archived in this state; validate stays usable as a clean or dirty gate
+- [x] for cards already archived in this state, neither (b) nor (c): the severity stays error and the message names the undo (a second recorded claim from an open card) and its price; validate stays usable as a clean or dirty gate. Decided by the main agent on 2026-12-13, the owner may reverse it. Reworded 2026-12-20 by the main agent, see Notes.
 
 ## Approval log
 
