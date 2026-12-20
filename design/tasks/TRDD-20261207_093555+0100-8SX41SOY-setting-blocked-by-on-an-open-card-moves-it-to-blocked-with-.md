@@ -4,7 +4,7 @@ title: setting blocked-by on an open card moves it to blocked with its pre-block
 column: testing
 status: tasked
 created: 2026-12-07T09:35:55+0100
-updated: 2026-12-07T14:17:56+0100
+updated: 2026-12-20T17:27:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,6 +34,8 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 
 - 2026-12-07: TRDD-UALRVLPL (5804665) changed this card's behaviour: set blocked-by naming a done card or free text (which lint reports as unknownBlocker) is now refused, not parked; two tests here were flipped to match.
 - 2026-12-07: each automatic park leaves a BLOCKED-WITHOUT-PROBE lint error (TRDD-B0YBI1GC); this card cannot leave testing until that is settled.
+- 2026-12-20 fresh run of the behaviour, branch build, scratch corpus /tmp/3p-staff/g6 (two cards minted with new, both backburner): set <child> blocked-by [<blocker>] exit 0, printed 'moved to blocked: column backburner -> blocked; blocked-by is set, so the card waits in blocked'; the child's header then read column blocked, blocked-by [<blocker>], pre-block-column backburner; lint of that corpus exit 1 with ONE finding, BLOCKED-WITHOUT-PROBE on the child (error). So the card's promise holds on this build and the side effect noted above is still live: every automatic park raises that error until TRDD-B0YBI1GC (backburner, not started) decides whether a probe can be demanded of a card parked by a card id. The card stays in testing; it has no Acceptance section, so a move to complete would be refused until promises are added. Not covered here: the done-blocker refusal (that is TRDD-UALRVLPL), a card in a column other than backburner.
+
 ## Approval log
 
 - 2026-12-07T09:35:55+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
