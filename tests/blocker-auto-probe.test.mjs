@@ -89,6 +89,30 @@ test('the holds-if pattern reads only the tab-delimited column: an open blocker 
   assert.ok(re.test(done.stdout), `a COMPLETE blocker row does not match the done pattern: ${JSON.stringify(done.stdout)}`)
 })
 
+test('negative control: a card parked on TWO refs carries no probe pair, and the doctor flags it (also proves the comma-list --rule is accepted)', () => {
+  card(DEP, { column: 'dev' })
+  card(DEP2, { column: 'dev' })
+  card(CARD, { column: 'todo' })
+  assert.equal(cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}, TRDD-${DEP2}]`]).status, 0)
+  assert.equal(field(CARD, 'blocker-probe'), undefined)
+  const out = probeLint()
+  assert.ok(out.includes(CARD) && out.includes('BLOCKED-WITHOUT-PROBE'), `the doctor did not flag the probe-less park: ${out}`)
+})
+
+test('archiving a parked card with --clear-blocker removes the auto probe pair from the archived card', () => {
+  card(DEP, { column: 'dev' })
+  card(CARD, { column: 'todo' })
+  assert.equal(cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}]`]).status, 0)
+  assert.equal(field(CARD, 'blocker-probe'), PROBE(DEP))
+  const r = cli(['move', CARD, 'cancelled', '--clear-blocker', '--approver', 'main-agent@design', '--reason', 'archive-clear probe test'])
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  const name = fs.readdirSync(path.join(DD, 'archived')).find((f) => f.includes(CARD))
+  assert.ok(name, 'the card is not in archived/')
+  const text = fs.readFileSync(path.join(DD, 'archived', name), 'utf8')
+  assert.match(text, /^column: cancelled$/m)
+  assert.doesNotMatch(text, /^blocker-probe:/m)
+  assert.doesNotMatch(text, /^blocker-holds-if:/m)
+})
 test('two card refs: parked as today, no probe fields written', () => {
   card(DEP, { column: 'dev' })
   card(DEP2, { column: 'dev' })
