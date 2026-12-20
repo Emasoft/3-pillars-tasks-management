@@ -8795,6 +8795,20 @@ function blockedByRefs(v) {
   if (typeof v === "string" && v.trim() && v.trim().toLowerCase() !== "null") return [normalizeBlockerRef(v)];
   return [];
 }
+async function autoBlockerProbe(blockedBy) {
+  const raws = (Array.isArray(blockedBy) ? blockedBy : [blockedBy]).map((x) => String(x ?? "").trim()).filter((s) => s && s.toLowerCase() !== "null");
+  if (raws.length !== 1) return null;
+  const { classifyBlockerRef: classifyBlockerRef3 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
+  if (classifyBlockerRef3(raws[0]) !== "local") return null;
+  const id = normalizeBlockerRef(raws[0]);
+  return /^[A-Z0-9]{8}$/.test(id) ? { probe: `trddgrep show ${id} --porcelain`, holdsIf: AUTO_PROBE_HOLDS_IF } : null;
+}
+function hasOwnProbe(fm) {
+  return Boolean(String(fm["blocker-probe"] ?? "").trim() || String(fm["blocker-holds-if"] ?? "").trim());
+}
+function isAutoProbe(fm) {
+  return AUTO_PROBE_RE.test(String(fm["blocker-probe"] ?? "").trim()) && String(fm["blocker-holds-if"] ?? "").trim() === AUTO_PROBE_HOLDS_IF;
+}
 function advanceColumn(designDir2, id, column, opts) {
   return withTrddLock(designDir2, id, async () => {
     const trdd = findTrdd(designDir2, id);
@@ -8900,11 +8914,22 @@ function advanceColumn(designDir2, id, column, opts) {
       content = setFrontmatterField(content, "pre-block-column", setPreBlockColumn);
     }
     if (setPreFailColumn) content = setFrontmatterField(content, "pre-fail-column", setPreFailColumn);
+    if (setPreBlockColumn && !hasOwnProbe(trdd.frontmatter ?? {})) {
+      const auto = await autoBlockerProbe(trdd.frontmatter?.["blocked-by"]);
+      if (auto) {
+        content = setFrontmatterField(content, "blocker-probe", auto.probe);
+        content = setFrontmatterField(content, "blocker-holds-if", auto.holdsIf);
+      }
+    }
     if (dropPreFailColumn) content = removeFrontmatterField(content, "pre-fail-column");
     let clearNote = "";
     if (clearBlockedBy) {
       content = setFrontmatterField(content, "blocked-by", "[]");
       content = removeFrontmatterField(content, "pre-block-column");
+      if (isAutoProbe(trdd.frontmatter ?? {})) {
+        content = removeFrontmatterField(content, "blocker-probe");
+        content = removeFrontmatterField(content, "blocker-holds-if");
+      }
       clearNote = opts.clearBlocker ? " Cleared blocked-by (--clear-blocker override)." : " Cleared blocked-by (all blockers terminal).";
     }
     content = removeFrontmatterField(content, "verdict-token");
@@ -9065,6 +9090,17 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
     const before = fs8.readFileSync(trdd.filePath, "utf-8");
     let content = migrateLegacyApprovalTier(before).content;
     content = setFrontmatterField(content, field, value);
+    if (field === "blocked-by" && trdd.column === "blocked" && (!hasOwnProbe(trdd.frontmatter ?? {}) || isAutoProbe(trdd.frontmatter ?? {}))) {
+      const items = value.trim().replace(/^\[|\]$/g, "").split(",").map((s) => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+      const auto = await autoBlockerProbe(items);
+      if (auto) {
+        content = setFrontmatterField(content, "blocker-probe", auto.probe);
+        content = setFrontmatterField(content, "blocker-holds-if", auto.holdsIf);
+      } else {
+        content = removeFrontmatterField(content, "blocker-probe");
+        content = removeFrontmatterField(content, "blocker-holds-if");
+      }
+    }
     if (opts.bump !== false && field !== "updated") content = setFrontmatterField(content, "updated", opts.iso);
     const violations = introducedViolations(
       candidateFrontmatter(before.split("\n")),
@@ -9302,6 +9338,7 @@ function archiveTrdd(designDir2, id, opts) {
     if (clearBlockedBy) {
       edits.push(["blocked-by", "[]"]);
       edits.push(["pre-block-column", null]);
+      if (isAutoProbe(trdd.frontmatter ?? {})) edits.push(["blocker-probe", null], ["blocker-holds-if", null]);
       clearNote = opts.clearBlocker ? " Cleared blocked-by (--clear-blocker override)." : " Cleared blocked-by (all blockers terminal).";
     }
     const logLine = opts.state ? `- ${opts.iso} \u2014 ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || "none"})`)}${clearNote}` : `- ${opts.iso} \u2014 ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? "archived as-is \u2014 definitive")}`;
@@ -9319,7 +9356,7 @@ function archiveTrdd(designDir2, id, opts) {
     return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath, tracked };
   });
 }
-var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS, HOME_PATH, NOT_A_PERSON, namesAccount;
+var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS, AUTO_PROBE_HOLDS_IF, AUTO_PROBE_RE, HOME_PATH, NOT_A_PERSON, namesAccount;
 var init_trdd_store = __esm({
   "src/lib/trdd-store.ts"() {
     init_kinds();
@@ -9346,6 +9383,8 @@ var init_trdd_store = __esm({
     };
     LEGACY_TIER_LABEL = { "0": "none", "1": "chief-of-staff", "2": "manager", "3": "user" };
     PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded"]);
+    AUTO_PROBE_HOLDS_IF = "not-match:\\t(complete|completed|cancelled|superseded|published|live)\\t";
+    AUTO_PROBE_RE = /^trddgrep show [A-Z0-9]{8} --porcelain$/;
     HOME_PATH = /\/(?:Users|home)\/([^\\/\s<>"'`$*()[\]{}|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]{}|%]+)/g;
     NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker \u2026 u tester someone default public shared`.split(` `));
     namesAccount = (text) => [...text.matchAll(HOME_PATH)].some((m) => {
