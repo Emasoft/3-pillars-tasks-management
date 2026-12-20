@@ -1,10 +1,10 @@
 ---
 trdd-id: I4Y21VED
 title: The transition table of the TRDD reference predates the 3.0.0 columns
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-07T04:20:25+0100
-updated: 2026-12-11T16:14:16+0100
+updated: 2026-12-20T12:52:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,8 +26,8 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 
 ## Acceptance
 
-- [ ] the reference and rules/universal-kanban.md name one order, and no text of the reference keeps the old one
-- [ ] one machine-readable table of legal moves is shipped, or the reason not to is recorded here
+- [x] the reference and rules/universal-kanban.md name one order, and no text of the reference keeps the old one
+- [x] one machine-readable table of legal moves is shipped, or the reason not to is recorded here
 
 ## Design
 
@@ -77,6 +77,7 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - Tests: about 28 existing move or archive calls would be refused by these rules, from reading fixtures; some line numbers are not pinned.
 - 2026-12-11, main agent: read the Approval logs of QYWKYZM0 and 1V2Q1SZC. Both go from design to todo within a second with no design review, so both are real skips. So 7 of the 9 hops are checked, one of them (53GAE0MO) by judgement, and 2 were not found.
 - 2026-12-11: built in a86fe4d. column-transitions and rules-text tests 16 of 16 pass, run by the main agent; installer 23 of 23 and check-bundles by the worker. ubs: 0 critical, 8 warnings, all in the new test file (sync fs and JSON.parse in a test).
+- 2026-12-20 main agent: checked now, not from the old notes. src/lib/column-transitions.json exists (907 bytes, 2026-12-11). tests/column-transitions.test.mjs and tests/rules-text.test.mjs run alone: 16 tests, 16 pass, 0 fail (/tmp/3p-staff/i4y-tests.txt); the card says these pin the fenced JSON to the file and forbid the old backburner-to-todo order in rules/. Both files also passed in full run 3. Boxes 1 and 2 ticked on that. I did not re-read the rules text itself; the pin test is the evidence. Nothing imports the JSON until TRDD-KU91EW63, as the card says.
 
 ## Plan
 
@@ -101,3 +102,4 @@ The table under Transitioning a TRDD between columns and the lifecycle paths in 
 - 2026-12-11T15:52:10+0100 — column → dispatch. Rules text and plan complete.
 - 2026-12-11T15:52:12+0100 — column → dev. Handed to a worker.
 - 2026-12-11T16:14:16+0100 — column → testing. Built in a86fe4d; tests pass.
+- 2026-12-20T12:52:36+0100 — COMPLETE by main-agent@3-pillars-tasks-management. both boxes met: table file shipped, pinning tests 16 of 16 pass now and in run 3.
