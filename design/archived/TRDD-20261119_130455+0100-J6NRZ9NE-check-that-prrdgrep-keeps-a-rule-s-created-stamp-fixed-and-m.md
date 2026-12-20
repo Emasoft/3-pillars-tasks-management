@@ -1,10 +1,10 @@
 ---
 trdd-id: J6NRZ9NE
 title: check that prrdgrep keeps a rule's created stamp fixed and moves updated with its version
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-11-19T13:04:55+0100
-updated: 2026-11-19T13:38:06+0100
+updated: 2026-12-20T14:59:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -26,11 +26,12 @@ The mods-expert-developer repo card QWOQBLCF asked that prrdgrep lint check the 
 ## Acceptance
 - [x] Each prrdgrep write path (add, edit, set, init --upgrade) is run against a scratch PRRD: `created` never changes once written, and `updated` changes whenever the rule's version changes. Each result is recorded on this card with the command and its output.
 - [x] Every write path that breaks either property gets its own bugfix card.
-- [ ] QWOQBLCF also asked for a lint check of these two properties and for a line in rules/prrd-design-rules.md. lint reads one file and no history, so decide what it can check from one file (for example, that `updated` is not earlier than `created`); then add one line to rules/prrd-design-rules.md that says which stamp properties are enforced, and by which verb.
+- [x] QWOQBLCF also asked for a lint check of these two properties and for a line in rules/prrd-design-rules.md. lint reads one file and no history, so decide what it can check from one file (for example, that `updated` is not earlier than `created`); then add one line to rules/prrd-design-rules.md that says which stamp properties are enforced, and by which verb.
 
 ## Approval log
 
 - 2026-11-19T13:04:55+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-20T14:59:15+0100 — COMPLETE by main-agent@3-pillars-tasks-management. all three boxes ticked; rules line written, stamps probed live.
 
 ## Results
 
@@ -42,3 +43,4 @@ The mods-expert-developer repo card QWOQBLCF asked that prrdgrep lint check the 
 - lint checks only the format and calendar day of each stamp (metaViolations in src/lib/pillar/prrd-meta.ts, called from edit-guard.ts:266). From one file it could also check that updated is not earlier than created, and that a block holding updated also holds created. The two history properties can be enforced only at write time.
 - Bugfix cards from these results: TRDD-IU6HDHQY (edit) and TRDD-3TNC3ENS (add and set) and TRDD-3Q3V703P (lint).
 - Box 3 decision, by the main agent on 2026-11-19: from one file lint can check only two stamp properties, that updated is not earlier than created and that a block holding updated also holds created; they are TRDD-3Q3V703P. The line in rules/prrd-design-rules.md is written once TRDD-IU6HDHQY, TRDD-3TNC3ENS and TRDD-3Q3V703P land, so that it states what is enforced, not what is planned.
+- 2026-12-20 box 3 done. The three bugfix cards (IU6HDHQY, 3TNC3ENS, 3Q3V703P) are complete, so the line in rules/prrd-design-rules.md is written (a Stamps bullet under the metadata block section). Checked live on a scratch PRRD with this branch build: add stamps created equal to updated; edit of created exits 2 'write-once'; set of created exits 2 'write-once'; set of updated to a date earlier than created exits 2; lint reports 'updated is earlier than created' as an error (exit 1) and a block with updated and no created passes lint (exit 0, clean), which is the 3TNC3ENS decision. Taken from the closed cards, not re-run: edit refusing to remove updated or a stamped block, and edit stamping updated on a version raise. Tests reading that rules file: 5 files, 79/79.
