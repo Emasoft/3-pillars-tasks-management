@@ -4,7 +4,7 @@ title: read the move and promote approver checks and re-state the FQ8T7LC4 count
 column: todo
 status: tasked
 created: 2026-12-20T15:30:45+0100
-updated: 2026-12-20T15:33:23+0100
+updated: 2026-12-20T15:34:31+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -27,6 +27,7 @@ Owed by the archived TRDD-FQ8T7LC4, whose box I wrote and ticked myself at closi
 
 - 2026-12-20 read of the approver handling in src/lib/trdd-store.ts, by a regex search of the file for approval-judge, AUTHORITY_RANK and approver, whole result read (14 results). Matched lines only, the function bodies were NOT read whole: promoteTrdd (1304 to 1352), refuseTrdd (1361 to 1391), advanceColumn (1428 to 1680) and archiveTrdd (2334 to 2535) take the approver as a string, pass it with the iso stamp through refuseUnsafe (a text-safety check, TRDD-BIARK6KN) and write it as approval-judge (promote 1334, record built by approvalRecordEdits 1298) and as the log-line name. AUTHORITY_RANK matched nowhere in this file. So by the matched lines no move or promote path compares the approver's rank with min-approval-requirement; the FQ8T7LC4 reason 'no rule compares judge with floor' also holds for these verbs, as far as the matches show. Status of the FQ8T7LC4 closure: provisional, resting on matched lines, one line-start-and-quoted floor count, and my own inference; this card stays open until the four function bodies are read whole. Counts quoted from the search tool (724 files, 702 approval-judge hits) were not recounted by a second command.
 - 2026-12-20 second read. promoteTrdd (1304 to 1352) and refuseTrdd (1361 to 1391) were read WHOLE with tldr body: both only run the sink checks, the zone check and headerRefusal, and use the floor only through minApprovalSuffix for the log text ('(min-approval-requirement: X)'); neither compares the approver's rank with it. A search of the whole file for minApproval, min-approval, Rank and requirement (7 results, all read) finds the floor read only in migrateLegacyApprovalTier (1136 to 1151) and minApprovalSuffix (1229 to 1238); advanceColumn (1428 to 1680) and archiveTrdd (2334 to 2535) have no match, so by search neither reads the floor, which is absence by search and not by reading the bodies. A search of all of src for approval-judge, approvalJudge and AUTHORITY_RANK lists six files: trdd-doctor, trdd-create, trdd-candidate, trdd-edit-guard, trdd-store and trdd-vocabulary; the first four were covered on FQ8T7LC4, trdd-store here, trdd-vocabulary (where the rank table lives) not read. Evidence so far supports 'no verb compares the approver with the floor'. Open: read the bodies of advanceColumn and archiveTrdd whole and the use sites in trdd-vocabulary.ts.
+- 2026-12-20 third read: the seventh file named by the harness, src/scripts/trddgrep.mjs, was searched (javascript, 3 files in src/scripts): one hit, line 2056, a check that a created-by, current-owner, assignee or approval-judge value passes the identity grammar before set; it compares no rank. Wording limit: 'no verb compares the approver with the floor' holds for the TypeScript files listed and this script by search; advanceColumn and archiveTrdd bodies and the use sites in trdd-vocabulary.ts are still unread.
 
 ## Approval log
 
