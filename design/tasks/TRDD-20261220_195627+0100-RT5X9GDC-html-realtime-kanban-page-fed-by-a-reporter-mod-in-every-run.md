@@ -4,7 +4,7 @@ title: HTML realtime kanban page fed by a reporter mod in every running Claude i
 column: backburner
 status: tasked
 created: 2026-12-20T19:56:27+0100
-updated: 2026-12-20T20:29:46+0100
+updated: 2026-12-20T20:32:52+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -47,6 +47,7 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 
 - Probes a b c e g h, 2026-12-20, two contended runs in a scratch plugin under /tmp (agent report plus my read of its logs): a loopback fetch answered 200 in all 17 calls, median 4 ms, 2 of 17 over 100 ms, TCP and Unix socket and localhost and ::1 all work; one tick hung 35 s or more despite a 3 s timeout, cause unknown. b run file written by another process was read every tick. c timer fires while idle (28 fires in 60 s). g bind both loopbacks or use 127.0.0.1. h session id changes after /clear, session.start does not fire again, timer keeps running.
 - Probe e scan cost: one read at a time fails (25.7 s and 55.7 s for 800 headers, start-up contended); 50 reads at a time pass (522 ms for 800 warm, 1054 ms for 462 real cards); incremental list median about 340 ms, not 50 ms. A touched file was seen within one tick (1.7 s). Folder mtime is not a design input: touch leaves it, a fastedit edit moved it (shell stat only), trddgrep move untested. External-disk fixture NOT RUN, worktree NOT tested, Desktop NOT run, run 3 stalled in session.start (cause unknown). Probes d and i still open.
+- Correction of the lines above: against the approved gate probes a, c and e are NOT met (a only on the median, 2 of 17 over 100 ms is the agent's count and the logs show more samples over 100 ms; c fires but most were skipped; e first scan 25.7 s and 55.7 s, incremental median about 340 ms). The 50-at-a-time scans (522 ms, 1054 ms) are warm re-reads, no cold parallel read was timed. The polling changes in the plan are proposals that wait for the owner. Run 1 detection of a touched file took about 29 s when scans blocked ticks.
 
 ## Approval log
 
