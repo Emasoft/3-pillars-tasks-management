@@ -647,8 +647,11 @@ function findHeadingLine(lines: string[], heading: string): number {
     const re = new RegExp(STATE_HEADING_SOURCE, 'i')
     at = body.findIndex((l) => re.test(l.trimEnd()))
   } else {
-    const wanted = (heading.startsWith('## ') ? heading : `## ${heading}`).trim().toLowerCase()
-    at = body.findIndex((l) => l.trim().toLowerCase() === wanted)
+    // TRDD-GJDICB30 gap 1: runs of white space inside a heading do not make a different heading, so '## Approval  log' finds the real log
+    // (with --create it used to add a second, look-alike section).
+    const norm = (s: string): string => s.trim().replace(/\s+/g, ' ').toLowerCase()
+    const wanted = norm(heading.startsWith('## ') ? heading : `## ${heading}`)
+    at = body.findIndex((l) => norm(l) === wanted)
   }
   return at === -1 ? -1 : from + at
 }
@@ -714,7 +717,8 @@ export function appendToSection(content: string, marker: string, logLine: string
   const fencedAll = fencedLineMask(lines)
   let end = lines.length
   for (let i = start + 1; i < lines.length; i++) {
-    if (!fencedAll[i] && lines[i].startsWith('## ')) {
+    // A level-1 heading ends the section too (TRDD-GJDICB30 gap 1): text after it is not part of this section. A `###` subheading does not.
+    if (!fencedAll[i] && /^#{1,2} /.test(lines[i])) {
       end = i
       break
     }

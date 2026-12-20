@@ -47,6 +47,23 @@ test('a heading spelled only inside a fence is not a section: append without --c
   assert.ok(!fs.readFileSync(FILE, 'utf8').includes('- X'), 'the refused append still wrote')
 })
 
+test('a level-1 heading after the log ends the section: the line lands before it, not at the end of the file (gap 1)', () => {
+  fs.writeFileSync(FILE, card('## Approval log\n\n- real entry\n\n# Appendix title\n\nappendix text'))
+  const r = cli(['append', 'APP00001', 'Approval log', '- APPENDED'])
+  assert.equal(r.status, 0, out(r))
+  const text = fs.readFileSync(FILE, 'utf8')
+  assert.ok(text.indexOf('- APPENDED') > text.indexOf('- real entry'))
+  assert.ok(text.indexOf('- APPENDED') < text.indexOf('# Appendix title'), 'the line was written after the appendix')
+})
+
+test('a heading spelled with two spaces finds the real section and adds no second one, with --create too (gap 1)', () => {
+  fs.writeFileSync(FILE, card('## Approval log\n\n- real entry'))
+  const r = cli(['append', 'APP00001', 'Approval  log', '- SPACED', '--create'])
+  assert.equal(r.status, 0, out(r))
+  const text = fs.readFileSync(FILE, 'utf8')
+  assert.equal((text.match(/^## Approval/gm) ?? []).length, 1, 'a second Approval heading was added')
+  assert.ok(text.indexOf('- SPACED') > text.indexOf('- real entry'))
+})
 test('control: an unfenced section still takes the append at its end', () => {
   fs.writeFileSync(FILE, card('## Notes\n\n- first'))
   const r = cli(['append', 'APP00001', 'Notes', '- second'])

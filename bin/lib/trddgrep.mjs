@@ -8473,8 +8473,9 @@ function findHeadingLine(lines, heading) {
     const re = new RegExp(STATE_HEADING_SOURCE, "i");
     at2 = body.findIndex((l) => re.test(l.trimEnd()));
   } else {
-    const wanted = (heading.startsWith("## ") ? heading : `## ${heading}`).trim().toLowerCase();
-    at2 = body.findIndex((l) => l.trim().toLowerCase() === wanted);
+    const norm = (s) => s.trim().replace(/\s+/g, " ").toLowerCase();
+    const wanted = norm(heading.startsWith("## ") ? heading : `## ${heading}`);
+    at2 = body.findIndex((l) => norm(l) === wanted);
   }
   return at2 === -1 ? -1 : from + at2;
 }
@@ -8522,7 +8523,7 @@ ${logLine}
   const fencedAll = fencedLineMask(lines);
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++) {
-    if (!fencedAll[i] && lines[i].startsWith("## ")) {
+    if (!fencedAll[i] && /^#{1,2} /.test(lines[i])) {
       end = i;
       break;
     }
