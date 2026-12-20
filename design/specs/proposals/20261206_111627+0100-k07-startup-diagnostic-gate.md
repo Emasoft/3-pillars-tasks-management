@@ -2,34 +2,40 @@ DRAFT — not reviewed; not the authority for any run.
 
 # K07 startup diagnostic gate (macOS, one attempt)
 
-Owner: TRDD-C311PDCE (K07). Status: proposal.
+Owner: TRDD-C311PDCE (K07). Status: proposal. Rewritten 2026-12-06 from the session records of the procedure reviewed on 2026-12-05. The reviewed run brief itself was not recovered, so this text needs its own review before any run.
 
 ## Purpose
 
-One startup-only macOS diagnostic of the pinned notify 8.2.1 watcher. It is not acceptance evidence: it does not count toward the two-platform acceptance box, and it does not decide the notify pin.
+One startup-only macOS diagnostic of the pinned notify 8.2.1 watcher. It is not acceptance evidence: it does not count toward the two-platform acceptance box and does not decide the notify pin.
 
-## Measured basis (2026-12-06, before this spec)
+## Probe
 
-- fseventsd (pid 575), `top -l 7 -s 10`, first placeholder sample dropped, six 10-second samples of CPU percent: 102.2, 105.6, 111.7, 99.5, 106.6, 101.1. Every sample is above 50%.
-- Load average (1, 5, 15 min) before the sampling: 17.28, 23.77, 32.31. After: 20.98, 24.07, 31.82.
-- Earlier K07 evidence (the single-control report and its run.log) carries no load reading, so the 5 s warm-up miss has no host-load context.
+No probe is known to implement this. `scripts_dev/kanbangrep/k07-single-controls-v2/src/main.rs` has a warm-up gate (exact-path callback and applied bytes within five seconds); a keyword read found no quiet window and no second marker write in it. Read its run path before deciding between changing it and writing a new probe.
 
-## Host gate
+## Host condition (checked immediately before the run)
 
-Immediately before and immediately after the run, record the 1-minute load average and six 10-second fseventsd CPU samples, and keep them beside the result.
+- The 1-minute load average is below the core count (14 on the measuring host). Basis: below the core count there is no run-queue backlog to delay a callback.
+- A process snapshot saved to a file shows no compiler process (cargo, rustc, clippy-driver) from any session. Basis: compiler runs were the concurrent load seen on 2026-12-06.
+- If either check fails, wait. After three failed readings at least 30 minutes apart, report to the user; do not spend the attempt.
+- No fseventsd threshold is set: on 2026-12-06 it read 99.5 to 111.7 percent CPU on six 10 s samples under a 1-minute load of 17 to 28, and one minute gives no baseline. Record six 10 s fseventsd samples and the load before and after the run, beside the result.
+- A callback missed while the condition held is a finding. Any other miss is inconclusive, never loss.
 
-- If fseventsd is persistently above 50% (as measured above: 99.5 to 111.7 on all six samples), it is treated as chronic. The run proceeds with the readings recorded beside the result. A missed callback is then classified "inconclusive under load", never "loss".
-- Otherwise the run waits until the 1-minute load is below 14 and fseventsd is below 50%.
+## Build
 
-## Procedure
+- `rustup run 1.97 cargo build --locked --offline`, capped at 45 seconds.
+- Clear compiler and wrapper overrides, check the Cargo configuration for overrides, and verify the locked inputs.
+- The build trace must name the resolved Rust 1.97 compiler path, not just `rustc`.
 
-1. One attempt, no retry.
-2. Build: 45 s cap, Rust 1.97, `--locked`, offline.
-3. Probe: TERM at 20 s, kill at 22 s.
-4. After `watch()` returns: 5 s gate for the exact-path callback and the event-applied record.
-5. 5 s quiet observation.
-6. Then a distinct marker write, with 5 s observation.
-7. Buffer timestamps in memory and print nothing before the first write.
-8. Record entry and completion of both writes.
-9. Record the earliest receipt of each callback separately from the byte application.
-10. A later receipt never rescues the first gate: if the first gate was missed, the result stays missed (classified per the host gate), whatever arrives afterwards.
+## Run (one attempt)
+
+1. Buffer all timestamps; print nothing before the first write.
+2. Start the watch. After `watch()` returns, write the first marker; record entry and completion of the write on the monotonic clock of the callback handler.
+3. Gate 1 (five seconds): the exact-path callback is received and the event-applied bytes equal the written bytes. Record the earliest exact-path receipt and the byte application separately. Application after the deadline is reported separately and is not delayed receipt. A later duplicate never reclassifies the earliest receipt and never rescues this gate.
+4. Quiet observation (five seconds): no write is made.
+5. Write a distinct second marker; record entry and completion on the same clock; observe for five seconds.
+6. A first-marker callback counts as quiet only if it falls inside the quiet window and strictly precedes the entry of the second write. A callback at the boundary or during the write does not qualify.
+7. Send TERM at 20 seconds from process launch; force-kill at 22 seconds if the probe is still running. A timeout is inconclusive.
+
+## Result
+
+Report pass, fail or inconclusive, with the raw log as the authority. No acceptance box is ticked and the notify pin is unchanged, whatever the result.
