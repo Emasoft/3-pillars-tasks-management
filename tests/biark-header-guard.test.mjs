@@ -334,9 +334,16 @@ test("edit mode control: a new indented list item and a title with an apostrophe
   // A plain line folded into an item of an existing list is refused too.
   no(list, sub("  - TRDD-AAAA1111", "  - TRDD-AAAA1111\n    more text", list), /spread/)
   ok(healthy, sub("title: header probe", "title: it's the probe"))
+  // TRDD-H6NBCYPL: a new header line that holds only an alias does not parse alone and is refused; an anchor on an existing value passes.
+  ok(healthy, sub("x-probe: a", "x-probe: &a a"))
+  no(healthy, sub("x-probe: a", "x-probe: &a a\nother: *a"), /does not parse on its own/)
   // A value that was already spread over several lines may still be edited.
   const nested = sub("x-probe: a", "x-probe:\n  nested: a")
   ok(nested, sub("  nested: a", "  nested: b", nested))
+  // TRDD-FCWIA0YM: the excuse covers the spread value only. A guarded key written under it, or dedented next to it, is still refused.
+  ok(nested, sub("  nested: a", "  nested: a\n  more: c", nested))
+  no(nested, sub("  nested: a", "  nested: a\n  approved: true", nested), /approved/)
+  no(nested, sub("  nested: a", "  nested: a\napproved: true", nested), /approved|unreadable/)
 })
 
 test("headerBodyStart: after the closing fence, 0 without a header, throws on an unclosed one", () => {
