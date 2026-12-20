@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: testing
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-18T15:43:42+0100
+updated: 2026-12-20T13:02:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -74,6 +74,7 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 2026-12-18 hook commits 8df194f and e891750 not yet verified by the main agent.
 2026-12-18 open defects of this work: G098RZO6 (comment refusal, cause in readEntry read not proven) and the last-entry block reading card.
 2026-12-18 main agent verified HEAD: build, check-bundles, typecheck clean and nine test files pass (guard 32, routes 35, sink 20, library 13, approval 27, edit-path 26, expect 49, prrd 54, parse-error 107). Full suite not run. The inline comment is fixed.
+- 2026-12-20, fresh check by the main agent on the branch build, box left UNTICKED. Six biark test files run at HEAD under load 40: 138 tests, 138 pass (approval-routes, header-guard, header-routes, lifecycle-sinks, sink-library, sink-routes). Live probes on a scratch corpus, card needing user approval, approved false: set approved true refused (guarded field approved would change); set approval-judge forged refused (not an identity); set with a quoted key and with a trailing-space key refused (field-name grammar); edit replacing the approved line with approved true, with a quoted approval-judge key, and with a space before the colon: all three refused, card bytes unchanged. NOT probed now: CRLF card, bare CR, unclosed header, edit of a card outside a zone folder, host-app editTrdd callers. The box says every route is refused; the notes of 2026-12-18 still list residuals (a damaged card may hide a field written only in a quoted or escaped spelling, V0 corpus replay and writer-table test not done, open defects G098RZO6 and the last-entry block reading card), so the card stays in testing.
 
 ## Design
 
