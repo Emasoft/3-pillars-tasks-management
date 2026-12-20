@@ -4293,9 +4293,11 @@ __export(trdd_candidate_exports, {
 function archivedWriteRefusal(zone, what) {
   return zone === "archived" ? `refusing ${what}: the card is in design/archived/ \u2014 archived cards are immutable, definitive history (TRDD-MQE5D28T D8); nothing may change one, not even \`updated:\` or the Approval log` : null;
 }
-function finishedWriteRefusal(column, zone, what) {
+function finishedWriteRefusal(column, zone, what, fromBody = false) {
   const finished = zone === null ? DEFINITIVE_COLUMNS.has(column) : isDefinitiveCard(column, zone);
-  return finished ? `refusing ${what}: the card is finished (column: ${column}) \u2014 new work needs a new card (or reopen this one with \`${toolCommand("trddgrep")} move <id> <column>\`)` : null;
+  if (!finished) return null;
+  const where = fromBody ? `the header has no column, and a finished \`column: ${column}\` line sits elsewhere in the file` : `column: ${column}`;
+  return `refusing ${what}: the card is finished (${where}) \u2014 new work needs a new card (or reopen this one with \`${toolCommand("trddgrep")} move <id> <column>\`)`;
 }
 function bareValue(raw) {
   return raw.replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");
@@ -8346,6 +8348,10 @@ function frozenJudgedColumn(trdd) {
   }
   return opensHeader(text.split(/\r\n|\r|\n/)[0]) && trdd.column ? trdd.column : finishedColumnsIn(text, trdd.zone)[0] ?? trdd.column;
 }
+function frozenRefusal(trdd, what) {
+  const column = frozenJudgedColumn(trdd);
+  return finishedWriteRefusal(column, trdd.zone, what, column !== trdd.column);
+}
 function findTrddAcrossRoots(designDir2, id) {
   return findTrdd(designDir2, id) ?? findTrddInSibling(designDir2, id);
 }
@@ -9040,7 +9046,7 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
         error: columnSetRefusal()
       };
     }
-    const finished = field === "superseded-by" || field === "updated" ? null : finishedWriteRefusal(frozenJudgedColumn(trdd), trdd.zone, `to set \`${field}:\``);
+    const finished = field === "superseded-by" || field === "updated" ? null : frozenRefusal(trdd, `to set \`${field}:\``);
     if (finished) return { ok: false, status: 409, error: finished };
     if (!FIELD_KEY_GRAMMAR.test(field)) {
       return { ok: false, status: 400, error: "refusing the set: field and value must be one line, and a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)" };
@@ -9170,7 +9176,7 @@ function appendTrddSection(designDir2, id, heading, text, opts) {
     if (unsafeAppend) return unsafeAppend;
     const isApprovalLog = marker.replace(/^##\s*/, "").trim().toLowerCase() === "approval log";
     const addsBlock = /^(#{1,6}(\s|$)|```|~~~|<|[-=]+$|([-*+]|\d+[.)])\s+\[[ xX]\])/.test(text.trim());
-    const finished = isApprovalLog && !addsBlock ? null : finishedWriteRefusal(frozenJudgedColumn(trdd), trdd.zone, isApprovalLog ? "an Approval log line that is a heading, a setext underline, a code fence, an HTML opener or a task box" : "the append");
+    const finished = isApprovalLog && !addsBlock ? null : frozenRefusal(trdd, isApprovalLog ? "an Approval log line that is a heading, a setext underline, a code fence, an HTML opener or a task box" : "the append");
     if (finished) return { ok: false, status: 409, error: finished };
     let content = fs8.readFileSync(trdd.filePath, "utf-8");
     const willCreate = findHeadingLine(content.split("\n"), heading) === -1;
@@ -9198,7 +9204,7 @@ function checkTrddBox(designDir2, id, ordinal, opts) {
     if (unparsed) return { ok: false, status: 409, error: unparsed };
     const archived = archivedWriteRefusal(trdd.zone, "to change a checkbox");
     if (archived) return { ok: false, status: 409, error: archived };
-    const finished = finishedWriteRefusal(frozenJudgedColumn(trdd), trdd.zone, "to change a checkbox");
+    const finished = frozenRefusal(trdd, "to change a checkbox");
     if (finished) return { ok: false, status: 409, error: finished };
     const content = fs8.readFileSync(trdd.filePath, "utf-8");
     const lines = content.split("\n");

@@ -339,6 +339,12 @@ function frozenJudgedColumn(trdd: ParsedTrdd): string {
   return opensHeader(text.split(/\r\n|\r|\n/)[0]) && trdd.column ? trdd.column : (finishedColumnsIn(text, trdd.zone)[0] ?? trdd.column)
 }
 
+/** The finished-card refusal for a verb write, naming where the finished column came from (the header, or a line elsewhere in a column-less card). */
+function frozenRefusal(trdd: ParsedTrdd, what: string): string | null {
+  const column = frozenJudgedColumn(trdd)
+  return finishedWriteRefusal(column, trdd.zone, what, column !== trdd.column)
+}
+
 /**
  * THE cross-root TRDD resolver (TRDD-SEDTR2J8) — the one owner of the LOCAL→PROJECT fallback.
  * Every ref a card makes to another card (npt/eht through `flockChildLookup` in trdd-graph,
@@ -1934,7 +1940,7 @@ export function setTrddField(
       }
     }
     // A finished card takes `set` of `superseded-by` and `updated` only (issue 62).
-    const finished = field === 'superseded-by' || field === 'updated' ? null : finishedWriteRefusal(frozenJudgedColumn(trdd), trdd.zone, `to set \`${field}:\``)
+    const finished = field === 'superseded-by' || field === 'updated' ? null : frozenRefusal(trdd, `to set \`${field}:\``)
     if (finished) return { ok: false, status: 409, error: finished }
     // A newline in the value would write ARBITRARY frontmatter — `parent: "X\nmandate:
     // true"` forges the exact approval record the zone routing exists to gate. The same
@@ -2242,7 +2248,7 @@ export function appendTrddSection(
     // section, and a code fence or a leading `<` (an HTML comment or block) would hide what follows. A task box would add an open box
     // that check-box may not tick on a finished card, so the card would claim unfinished work (issue 62 review, finding 7).
     const addsBlock = /^(#{1,6}(\s|$)|```|~~~|<|[-=]+$|([-*+]|\d+[.)])\s+\[[ xX]\])/.test(text.trim())
-    const finished = isApprovalLog && !addsBlock ? null : finishedWriteRefusal(frozenJudgedColumn(trdd), trdd.zone, isApprovalLog ? 'an Approval log line that is a heading, a setext underline, a code fence, an HTML opener or a task box' : 'the append')
+    const finished = isApprovalLog && !addsBlock ? null : frozenRefusal(trdd, isApprovalLog ? 'an Approval log line that is a heading, a setext underline, a code fence, an HTML opener or a task box' : 'the append')
     if (finished) return { ok: false, status: 409, error: finished }
     let content = fs.readFileSync(trdd.filePath, 'utf-8')
     const willCreate = findHeadingLine(content.split('\n'), heading) === -1
@@ -2292,7 +2298,7 @@ export function checkTrddBox(
     // transition was judged on — history, not a to-do list.
     const archived = archivedWriteRefusal(trdd.zone, 'to change a checkbox')
     if (archived) return { ok: false, status: 409, error: archived }
-    const finished = finishedWriteRefusal(frozenJudgedColumn(trdd), trdd.zone, 'to change a checkbox')
+    const finished = frozenRefusal(trdd, 'to change a checkbox')
     if (finished) return { ok: false, status: 409, error: finished }
     const content = fs.readFileSync(trdd.filePath, 'utf-8')
     const lines = content.split('\n')

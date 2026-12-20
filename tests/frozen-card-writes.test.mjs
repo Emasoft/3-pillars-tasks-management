@@ -714,6 +714,16 @@ test("lint on a column-less card with a finished column example in the body name
   cli(["fix", id])
   assert.deepEqual(bytesOf(id), before, "fix wrote a card it must leave alone")
 })
+test("a refused write on a column-less card with a finished column example says the header has no column (TRDD-GJDICB30 gap 7)", () => {
+  const id = mint("column-less refusal card")
+  fs.writeFileSync(locate(id).file, `${textOf(id).replace(/^column: .*\n/m, "")}\nExample of a finished card:\n\n    column: complete\n`)
+  const before = bytesOf(id)
+  const r = cli(["set", id, "priority", "1"])
+  assert.equal(r.status, 2, `${r.stdout}${r.stderr}`)
+  assert.match(`${r.stdout}${r.stderr}`, /the header has no column, and a finished `column: complete` line sits elsewhere in the file/)
+  assert.doesNotMatch(`${r.stdout}${r.stderr}`, /the card is finished \(column: complete\)/)
+  assert.deepEqual(bytesOf(id), before, "the refused set wrote the card")
+})
 test("a finished card with a damaged opening --- takes no edit, append, check-box or set (review finding 4)", () => {
   for (const above of ["\n", "<<<<<<< HEAD\n"]) {
     const id = finishedCard("damaged opening card")

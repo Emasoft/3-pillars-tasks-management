@@ -1338,9 +1338,11 @@ var init_self_name = __esm({
 });
 
 // src/lib/pillar/trdd-candidate.ts
-function finishedWriteRefusal(column, zone, what) {
+function finishedWriteRefusal(column, zone, what, fromBody = false) {
   const finished = zone === null ? DEFINITIVE_COLUMNS.has(column) : isDefinitiveCard(column, zone);
-  return finished ? `refusing ${what}: the card is finished (column: ${column}) \u2014 new work needs a new card (or reopen this one with \`${toolCommand("trddgrep")} move <id> <column>\`)` : null;
+  if (!finished) return null;
+  const where = fromBody ? `the header has no column, and a finished \`column: ${column}\` line sits elsewhere in the file` : `column: ${column}`;
+  return `refusing ${what}: the card is finished (${where}) \u2014 new work needs a new card (or reopen this one with \`${toolCommand("trddgrep")} move <id> <column>\`)`;
 }
 function bareValue(raw) {
   return raw.replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");

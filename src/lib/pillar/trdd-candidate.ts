@@ -42,11 +42,12 @@ export function archivedWriteRefusal(zone: string | null | undefined, what: stri
  * terminal, and these verbs wrote it anyway. `move` and `fix` do not call this: closing, reopening and mechanical repair stay allowed.
  * `zone` is null when the file sits in no zone folder: the column alone then decides.
  */
-export function finishedWriteRefusal(column: string, zone: TrddZone | null, what: string): string | null {
+export function finishedWriteRefusal(column: string, zone: TrddZone | null, what: string, fromBody = false): string | null {
   const finished = zone === null ? DEFINITIVE_COLUMNS.has(column) : isDefinitiveCard(column, zone)
-  return finished
-    ? `refusing ${what}: the card is finished (column: ${column}) — new work needs a new card (or reopen this one with \`${toolCommand('trddgrep')} move <id> <column>\`)`
-    : null
+  if (!finished) return null
+  // A card with no column in its header is frozen by a finished `column:` line elsewhere in the file: say so, not "column: X" as if the header held it.
+  const where = fromBody ? `the header has no column, and a finished \`column: ${column}\` line sits elsewhere in the file` : `column: ${column}`
+  return `refusing ${what}: the card is finished (${where}) — new work needs a new card (or reopen this one with \`${toolCommand('trddgrep')} move <id> <column>\`)`
 }
 
 
