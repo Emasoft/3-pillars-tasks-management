@@ -1,0 +1,29 @@
+---
+trdd-id: LLNRSV2J
+title: decide a judge-versus-floor check on approval, with the basis read from the code and the open limits
+column: todo
+status: tasked
+created: 2026-12-20T15:40:32+0100
+updated: 2026-12-20T15:40:45+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: docs
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-20T15:40:32+0100
+---
+
+# decide a judge-versus-floor check on approval, with the basis read from the code and the open limits
+
+Owns the judge-versus-floor question left by the archived FQ8T7LC4 and UQSL6F6W (both closed on boxes the main agent wrote at closing; this card holds the open part, so the decision is not final on those boxes alone). Facts, each read or probed 2026-12-20: (1) The rank ladder is AUTHORITY_RANK in trdd-vocabulary.ts 361 to 368: none 0, orchestrator 1, chief-of-staff 2, manager 3, user 4, maestro 4. (2) At card creation the author's rank comes from the --authority option (trdd-create.ts around 254 to 265), compared with the floor, so a mandate is valid only when authority >= floor; it is not derived from an identity. (3) The move verb's --approver flag takes only user, main-agent@project or agent-name#uuid: --approver orchestrator@z36 exit 2 on a floor-user card; an approver main-agent@z35 (not on the ladder) moved a floor-user card, exit 0, lint warned only APPROVAL-NO-TOKEN. (4) A stored approval-judge of orchestrator@z36 on a hand-written card was accepted by lint (one warning, no rank finding). (5) No file under src compares an approval-judge with the floor (searched for approval-judge, approvalJudge, AUTHORITY_RANK; the bodies of promoteTrdd, refuseTrdd, advanceColumn, archiveTrdd read whole; the seven gate helpers they call not opened). (6) No card of this corpus has a floor above none (regex over 724 files, line-start, quoted and indented spellings). INFERENCE, not read: that the missing rule is explained by identities carrying no title. Limits: one verb, one floor, one judge shape per probe; flow-style and broken-header spellings of the floor not covered; the mandated-by comparison in trdd-edit-guard.ts 328 to 333 was not reopened this round. Owed: read those gate helpers and the edit-guard mandate check, then decide between accept-as-design (record why) and a warning rule driven by the --authority source.
+
+## Approval log
+
+- 2026-12-20T15:40:32+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-20T15:40:45+0100 — column → todo by main-agent@3-pillars-tasks-management. owns the open judge-versus-floor question; reads and probes listed on the card.
