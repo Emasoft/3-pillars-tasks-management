@@ -4,7 +4,7 @@ title: Four commits carry a Co-Authored-By trailer against the standing no-attri
 column: todo
 status: tasked
 created: 2026-12-04T20:52:51+0100
-updated: 2026-12-20T16:31:47+0100
+updated: 2026-12-20T16:35:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
