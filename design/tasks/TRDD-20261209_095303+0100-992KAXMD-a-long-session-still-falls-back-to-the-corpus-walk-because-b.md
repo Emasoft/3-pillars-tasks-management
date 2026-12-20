@@ -4,7 +4,7 @@ title: a long session still falls back to the corpus walk because better-sqlite3
 column: blocked
 status: tasked
 created: 2026-12-09T09:53:03+0100
-updated: 2026-12-19T10:21:22+0100
+updated: 2026-12-20T11:53:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,6 +31,8 @@ Tracks GitHub issue 56 (Emasoft/3-pillars-tasks-management), opened 2026-12-07 b
 
 - 2026-12-09 main agent: the reporter's two follow-up comments (2026-12-07: the data folder named in the warning does not exist; the install is disabled) were missed when this card was written. Read now. Findings: released 0.2.4 (cache copy) still loads better-sqlite3 (4 mentions in bin/lib/trddgrep.mjs, 0 of node:sqlite); the branch bundle has 0 mentions of better-sqlite3 and loads node:sqlite (commit dcc2919, 2026-12-04, in none of the tags v0.2.2 to v0.2.4). src/lib/pillar/sqlite-loader.ts read whole: better-sqlite3 appears in comments only; the load is require of node:sqlite with an in-memory open, an FTS5 probe and a mode=rw URL probe, failing as SqliteUnavailableError (walk fallback, never a heal). Run on the branch with Node 26.13.1: board read with the index on, empty stderr, index-verify ok. Not tested: Node 22 to 25 (stash note on XIVKGKWM says Node 22 failed index-location-gaps tests 36, 39, 49, cause unverified). Side effect to know: index-verify marked four registry corpora under the system temp folder as missing (it writes the registry), which I had not expected. Answered on issue 56. Closes after the release that carries dcc2919, on the owner's word.
 2026-12-18 index-location-gaps passes 27 of 27 with Node 22.23.5 first on PATH (the CLI runs on it) and TMPDIR=/tmp. The full suite on Node 22 is not run.
+- 2026-12-20 main agent: seven index and sqlite test files (sqlite-adapter, sqlite-data-dir, index-resilience, index-location, index-location-gaps, archive-index, index-duplicate-blockers) run with Node v22.23.5 (/opt/homebrew/opt/node@22/bin/node --test): 98 pass, 0 fail, exit 0, output in /tmp/3p-staff/node22-index.txt, read whole. Node 22 and 26 are therefore shown; 23 to 25 not yet.
+- 2026-12-20 main agent: Node 23, 24 and 25 are not tested here. npm install of node@24 (and 23, 25) did not run its postinstall (scripts are off), and the arch package node-darwin-arm64 has no 23, 24 or 25 tag to install. The only other route is to download a release tarball and run it, which I did not do without a checksum chain I can verify. So the declared range 22 to 26 is shown at both ends (22.23.5 and 26.13.1) and the middle is open; a CI matrix on those versions is the way to close it. The temporary installs were deleted from /tmp.
 
 ## Acceptance
 
