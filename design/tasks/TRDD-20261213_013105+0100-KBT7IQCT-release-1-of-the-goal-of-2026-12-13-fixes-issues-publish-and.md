@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-20T15:52:38+0100
+updated: 2026-12-20T16:00:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -77,6 +77,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 - 2026-12-20 audit step, gitleaks only: gitleaks git over b0bde02..HEAD (log-opts range) scanned 139 commits, 225.76 KB, exit 0, 'no leaks found' (output read whole). This extends the 2026-12-19 note (origin/main to b0bde02, 682 commits, no leaks). NOT redone for these 139 commits: the user-name and home-path scan, the short host name scan in diffs and messages, trufflehog (refused earlier), the CI-parity preflight (stage 8 of publish.py). The rewrite, strict validation and a final-tree full run remain open.
 - 2026-12-20 audit step, home path: git log -S for the home-folder prefix of this machine's user (spelled /Users/ plus the first letters of the account) over b0bde02..HEAD, hashes only, exit 0, 0 commits whose diff adds or removes it; git log --grep '/Users/' over the same range (messages), exit 0, 0 commits. So the 139 commits since the 2026-12-19 audit add no such path. Limits: the pickaxe tests the one spelling given (not a bare account name, not other path forms), and it tests where the count of the string changes, so a commit that moves it inside a file is not seen. The full user-name scan, the short host name scan, trufflehog and the CI-parity preflight remain open; the four commits that already hold the name (7a9917c aa362c4 67c391c 5b5c6d6) are before b0bde02.
 - 2026-12-20 strict validation RAN (uvx cpv-remote-validate v5.32.1 --strict, exit 1): CRITICAL 9, MAJOR 6, MINOR 1, NIT 3, WARNING 7; nothing refused the command this time, so the allow-rule blocker named on this card was not a blocker today. Findings and owed reads are on TRDD-YL2G5YCT (todo). The publish stays blocked until they are decided. Whether publish.py applies the same gate is not read.
+- 2026-12-20 correction of the note above (strict validation RAN): that note says the allow-rule blocker named on this card was not a blocker today. The wording that stands: the strict validator was permitted today; why jev-auto-allow refused it on 2026-12-19 is unknown, so an allow rule is not ruled out. Findings and measurements are on TRDD-YL2G5YCT; on this branch tree the strict gate fails, the v0.2.4 clone report holds no execution-class finding. Items open for the release, once each: a route for the history rewrite (the guard's confirmation code was seen for filter-branch only; the human confirms), what makes the strict gate pass for the execution-class findings (unread), the three decision cards, FQ8T7LC4 and UQSL6F6W (closed on boxes the main agent wrote; the question is open on LLNRSV2J), the seven gate helpers (unread), publish.py's validator pin (not compared).
 
 ## Approval log
 
