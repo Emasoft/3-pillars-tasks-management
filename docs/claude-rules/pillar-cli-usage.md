@@ -7,7 +7,7 @@ Each project decides whether to add it to its own rules.
 
 Run in the project or pass `--design-dir /path/to/project/design` before the command.
 Use `trddgrep help`, `prrdgrep help`, and `specgrep help` for the supported verbs.
-Run `--version` on the tool you invoke to check which version is on your PATH.
+Run `--version` on the plugin copy to check its version; the ai-maestro launcher copy rejects `--version`.
 
 - `trddgrep` shows the board. `trddgrep next` finds ready work, and `trddgrep why <id>` shows blockers.
 - `trddgrep show <id> --porcelain` returns the path and metadata for the exact TRDD. To understand a TRDD, read the whole file through its final line with the approved reader, such as `tldr body`. For a frontmatter field, use `trddgrep show <id> --json`.
@@ -19,14 +19,17 @@ Run `--version` on the tool you invoke to check which version is on your PATH.
 
 ## Which trddgrep, prrdgrep and specgrep copy to run
 
-Two copies can be installed: the ai-maestro launcher copy and this plugin's copy (0.2.4 release).
+Two copies can be installed: the ai-maestro launcher copy and this plugin's copy (the in-repo build; the 0.2.4 tag is older).
 Whichever is first on PATH answers. Measured 2026-12-06 to 2026-12-11:
 
 - On the launcher copy, the board ignores `--porcelain`, `--version` is rejected, `edit` leaves
   `updated:` stale, `prrdgrep show --path` and `prrdgrep add` are unknown, and `trddgrep new`
   refuses without `--author`.
-- The plugin copy bumps `updated:`, supports `--porcelain` and `show --path`, and uses a default
-  when `--author` is omitted.
+- The plugin copy in this repository bumps `updated:` and supports `--porcelain` and `show --path`.
+  Its `trddgrep new` records a default author when `--author` is omitted; the released 0.2.4 tag
+  does not have that default and also refuses when the PRRD has no project-id. The launcher
+  refusals above were reported on GitHub issues 46, 51 and 53; which binary each reporter ran is
+  not confirmed.
 
 A consumer that needs these must run the plugin copy by absolute path (`bin/trddgrep`,
 `bin/prrdgrep` or `bin/specgrep` in the plugin folder), because a bare name on PATH may reach
