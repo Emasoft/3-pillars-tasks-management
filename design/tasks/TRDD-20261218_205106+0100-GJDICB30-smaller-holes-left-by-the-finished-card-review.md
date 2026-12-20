@@ -4,7 +4,7 @@ title: smaller holes left by the finished-card review
 column: todo
 status: tasked
 created: 2026-12-18T20:51:06+0100
-updated: 2026-12-20T15:03:26+0100
+updated: 2026-12-20T15:05:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -44,6 +44,7 @@ From the review of TRDD-XTWFDBEX, reproduced there and below its blocking bar. (
 - 2026-12-20 evidence added for gaps 8 and 10, after review. (a) Red on old shown for gap 10: with the old message restored in the source and the bundle rebuilt, the new frozen-card-writes test fails (1 of 75); after the undo and rebuild it passes 75/75; source and bundle tree clean. (b) The freeze intent is quoted from the code (trdd-doctor.ts line 560): hidesFinishedColumn is 'a card read as having no column whose file still holds a finished column: line: neither lint nor fix may default it', so defaulting such a card would unfreeze it; the rewording touches the message only. The detector is finishedColumnsIn, which reads the whole file, so the message wording covers every shape it matches; only an indented-code spelling was probed and pinned. (c) Gap 8 uniformity: trdd-store.ts lines 505 to 518 were read in full: the refusal is built in one place from NoFrontmatterError, so the text is the same for any opening that setFrontmatterField rejects with that error; the four shapes were still not each read. (d) Callers of the old text: grep over tests, src and design/specs found it only in trdd-doctor.ts; the doctor, lint and validate test files were not all rerun.
 - 2026-12-20 wording limits, from review, replacing the claims two notes above: gap 8: only the prefix of the --no-bump refusal is shown uniform; the reason after it comes from each throw site of NoFrontmatterError, none of which was read. Gap 10: the wording was fixed and pinned for ONE spelling (an indented code example); finishedColumnsIn was not read, so for other shapes the phrase 'an example written in the body' is unverified. The comment at trdd-doctor.ts line 560 forbids defaulting such a card; the stated reason (it would unfreeze it) is my inference. The old message text was grepped in tests, src and design/specs only.
 - 2026-12-20: the note on archived J6NRZ9NE box 3 saying lint checks that a block holding updated also holds created is superseded by the decision on TRDD-3TNC3ENS (lint accepts updated without created). The Stamps line in rules/prrd-design-rules.md (commit 9060bcb) rests on live probes on a scratch PRRD: add, edit/set created, set updated earlier than created, edit remove updated/block, set moves updated, edit version raise stamps updated. prrdgrep help text was not searched for stale stamp wording.
+- 2026-12-20 correction: the note above says prrdgrep help was not searched. It was read afterwards (lines 50-130 of the help, add/set/edit/lint sections) and matches the Stamps line. Probed live on a scratch PRRD: set on a rule with no block writes updated only, lint clean; the 3TNC3ENS card records the same probe (2026-12-04) and a pin test.
 
 ## Approval log
 

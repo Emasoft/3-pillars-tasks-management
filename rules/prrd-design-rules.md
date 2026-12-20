@@ -84,8 +84,8 @@ not rule text: changing it does not bump the version, and a citation never inclu
   rules as data (`text` without the block, `meta` with its entries, `lines` for how many lines a rule spans).
 - Stamps: `add` writes `created` equal to `updated`. `set` and `edit` refuse to change or remove `created` once written
   (write-once) and refuse to remove `updated`; `set` moves `updated` on every block change, `edit` stamps it when it raises the
-  version. `lint` reads one file and no history: it checks that both are real ISO dates and that `updated` is not earlier than
-  `created`; a block with `updated` and no `created` passes (it is the shape `set` writes on a rule with no block, decided on TRDD-3TNC3ENS).
+  version; `lint` reads one file and no history: it checks that both are real ISO dates and that `updated` is not earlier than
+  `created`. A block with `updated` and no `created` passes lint: `set` writes exactly that on a rule that had no block (decided on TRDD-3TNC3ENS).
 - The block of a golden rule is part of the golden rule: any change of it needs `--user`.
 - Full grammar, edge cases and refusals: the reference.
 
