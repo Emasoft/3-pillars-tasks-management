@@ -3845,6 +3845,7 @@ __export(trdd_vocabulary_exports, {
   splitFlowList: () => splitFlowList,
   statusForZone: () => statusForZone,
   supersededByFlowList: () => supersededByFlowList,
+  supersededByListRefusal: () => supersededByListRefusal,
   unquoteRef: () => unquoteRef
 });
 function isFlockChildOpen(column) {
@@ -4018,6 +4019,21 @@ function parseSupersededById(raw) {
     return { ok: false, reason: "refusing superseded-by: it is not an id (one 8-character id of letters and digits; no TRDD- prefix, no list, no brackets)" };
   }
   return { ok: true, id: id.toUpperCase() };
+}
+function supersededByListRefusal(raw) {
+  const text = raw.trim();
+  const opens = text.startsWith("[");
+  if (opens !== text.endsWith("]")) return "refusing superseded-by: the brackets are not balanced";
+  const inner = (opens ? text.slice(1, -1) : text).trim();
+  if (inner === "") return "refusing superseded-by: it is empty";
+  for (const part of inner.split(",").map((p) => p.trim())) {
+    const m = /^(TRDD-)?([A-Za-z0-9]{8})$/.exec(part);
+    if (!m) return "refusing superseded-by: it is not an id list (8-character ids of letters and digits, each with an optional TRDD- prefix, comma separated, brackets optional)";
+    if (!m[1] && (/^[0-9]+$/.test(m[2]) || /^[0-9]+[Ee][0-9]+$/.test(m[2]))) {
+      return "refusing superseded-by: a bare all-digit id would be read as a number; write it with the TRDD- prefix";
+    }
+  }
+  return null;
 }
 function supersededByFlowList(id) {
   return /^[0-9]+$/.test(id) || /^[0-9]+E[0-9]+$/.test(id) ? `["${id}"]` : `[${id}]`;
@@ -9023,9 +9039,8 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
       const badStamp = updatedValueRefusal(value);
       if (badStamp) return { ok: false, status: 409, error: `refusing the set \u2014 ${badStamp}` };
     }
-    if (field === "superseded-by" && !/^\[?\s*(TRDD-)?[A-Za-z0-9]{8}(\s*,\s*(TRDD-)?[A-Za-z0-9]{8})*\s*\]?$/.test(value)) {
-      return { ok: false, status: 400, error: "refusing superseded-by: it is not an id list (8-character ids of letters and digits, each with an optional TRDD- prefix, comma separated, brackets optional)" };
-    }
+    const supersededRefusal = field === "superseded-by" ? supersededByListRefusal(value) : null;
+    if (supersededRefusal) return { ok: false, status: 400, error: supersededRefusal };
     const before = fs8.readFileSync(trdd.filePath, "utf-8");
     let content = migrateLegacyApprovalTier(before).content;
     content = setFrontmatterField(content, field, value);

@@ -835,6 +835,28 @@ export function parseSupersededById(raw: string): { ok: true; id: string } | { o
 }
 
 /**
+ * The refusal reason for a `set <id> superseded-by <value>` value that is not a list of ids, or null when it is one (TRDD-GJDICB30 gap 3). What the readers
+ * accept: one or several 8-character ids of letters and digits, each with an optional `TRDD-` prefix, comma separated, in balanced brackets or bare.
+ * A bare id that a YAML reader turns into a number (all digits, or digits E digits) is refused unless it carries the prefix, because the card would then
+ * read as a dangling reference (the reason {@link supersededByFlowList} exists). An 8-letter word cannot be told from an id and passes.
+ */
+export function supersededByListRefusal(raw: string): string | null {
+  const text = raw.trim()
+  const opens = text.startsWith('[')
+  if (opens !== text.endsWith(']')) return 'refusing superseded-by: the brackets are not balanced'
+  const inner = (opens ? text.slice(1, -1) : text).trim()
+  if (inner === '') return 'refusing superseded-by: it is empty'
+  for (const part of inner.split(',').map((p) => p.trim())) {
+    const m = /^(TRDD-)?([A-Za-z0-9]{8})$/.exec(part)
+    if (!m) return 'refusing superseded-by: it is not an id list (8-character ids of letters and digits, each with an optional TRDD- prefix, comma separated, brackets optional)'
+    if (!m[1] && (/^[0-9]+$/.test(m[2]) || /^[0-9]+[Ee][0-9]+$/.test(m[2]))) {
+      return 'refusing superseded-by: a bare all-digit id would be read as a number; write it with the TRDD- prefix'
+    }
+  }
+  return null
+}
+
+/**
  * The flow list a write verb writes for one 8-character id: `[ID]`, or `["ID"]` when a YAML reader would turn the BARE
  * id into a number. After {@link parseSupersededById} (upper case, no underscore) that happens for exactly two shapes:
  * all digits (a leading zero reads as an octal-style number, 00123456 as 42798) and digits, `E`, digits (a float,
