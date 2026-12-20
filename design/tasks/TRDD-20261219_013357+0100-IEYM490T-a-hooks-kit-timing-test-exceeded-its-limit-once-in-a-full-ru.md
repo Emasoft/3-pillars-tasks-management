@@ -4,7 +4,7 @@ title: a hooks kit timing test exceeded its limit once in a full run
 column: backburner
 status: tasked
 created: 2026-12-19T01:33:57+0100
-updated: 2026-12-20T12:21:07+0100
+updated: 2026-12-20T12:33:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -43,6 +43,7 @@ The full run of 2026-12-19 on 9281969 failed the quoted-value reader linearity t
 - 2026-12-19 pytest route, test_node_suite[hooks-kit] alone (not the full suite), after 7365b04: FAILED, 606 pass and 7 fail of 613, 275 s. Six of the seven failures are tests that normally take about 100 to 300 ms and stopped at the kit default of 5000 ms (5104 to 5541 ms: the refusal record tests, the failed step test, the relative PATH Node test); the others ran 74 s (size refusal test) and 93 s (a 4 MiB redaction test). uptime read right after: load averages 15.8, 34.6, 38.9 (1, 5, 15 minutes), top processes other sessions' claude and tool processes. This is the strongest evidence yet that machine load, not a slow scan, causes these failures: tests that do almost no work fail by the same 5 s wall limit. It supersedes the earlier remark that load is a weak candidate. Tally on this route: pytest full run 98/1 twice (key blocks; the first also had the missing constant), pytest hooks-kit alone 7 failures, npm run test:hooks 613/0 twice. No change to the gate: a wall limit that fails under load is the meant behaviour of a timing test, and a fix would be to run the suite at low load, which is a release step. Not closable until a full run at low load passes.
 - 2026-12-19 correction of the pytest hooks-kit repeat note above: five of the seven failures stopped at the default 5000 ms limit (5104 to 5541 ms), not six; the other two ran 74 s and 93 s. The load reading was taken once, after the run, not during it. The conclusion that load is the leading cause is unchanged but rests on that single reading.
 - 2026-12-20 full suite run 3 (/tmp/3p-staff/full-run3.txt, load above 150, 1510 s): 98 passed, 1 failed (hooks-kit). Inside it 544 tests passed and 20 failed: 19 with 'timed out after 5000 ms' (5.0 to 5.9 s), 1 with 'timed out after 60000 ms' (102930 ms), plus one test file killed after 600000 ms ('the file did not load'). No assertion failed. This repeats runs 1 and 2: the group fails by clock on a loaded host and passes (613 of 613, twice) when npm run test:hooks runs at lower load. The card stays open: a clean pass at 1-minute load below 8 is still the criterion.
+- 2026-12-20 CORRECTION of the counts in the run 3 note, from a recount of /tmp/3p-staff/full-run3.txt: the 20 failures are 18 'timed out after 5000 ms', 1 'timed out after 60000 ms' (102930 ms) and 1 file killed after 600000 ms. The earlier line said 19 and 1 plus a killed file, which overcounted by one. Still no assertion failed.
 
 ## Approval log
 
