@@ -55,6 +55,7 @@ import { versionLine } from './plugin-version'
 import { makeStdioPipeSafe } from './stdio'
 import { toolCommand } from './self-name'
 import { readSpecSourceLines } from './spec-read'
+import { fencedLineMask } from './fence-mask'
 
 /** Colour, but only for a human. A pipe or a test spawn gets clean bytes. */
 export function palette(useColour: boolean) {
@@ -307,28 +308,7 @@ export function noPrrdHint(missing: string, rule: DesignRootRule | 'flag'): stri
   )
 }
 
-/**
- * true for every line inside a fenced code block, the fence lines included (CommonMark: up to 3 spaces of
- * indent, 3+ backticks or tildes; the closing fence uses the same character, at least as long, and carries
- * nothing else). WHY (TRDD-H4MWHRP0 follow-up): a PRRD that quotes the anatomy in a fence carries
- * `## GOLDEN` headings and `---` lines that are text, and `add` must not treat them as its section's
- * heading or end.
- */
-export function fencedLineMask(lines: readonly string[]): boolean[] {
-  const mask: boolean[] = []
-  let open: { ch: string; len: number } | null = null
-  for (const l of lines) {
-    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l)
-    if (open === null) {
-      if (m && !(m[1][0] === '`' && m[2].includes('`'))) open = { ch: m[1][0], len: m[1].length }
-      mask.push(open !== null)
-      continue
-    }
-    mask.push(true)
-    if (m && m[1][0] === open.ch && m[1].length >= open.len && m[2].trim() === '') open = null
-  }
-  return mask
-}
+export { fencedLineMask }
 
 /**
  * Where a NEW rule line of `tier` goes in a PRRD read as `lines`, and the lines to insert there (TRDD-VPOJB06N). This is the placement

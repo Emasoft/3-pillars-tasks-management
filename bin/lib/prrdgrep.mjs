@@ -6134,6 +6134,27 @@ var init_spec_read = __esm({
   }
 });
 
+// src/lib/pillar/fence-mask.ts
+function fencedLineMask(lines) {
+  const mask = [];
+  let open4 = null;
+  for (const l of lines) {
+    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
+    if (open4 === null) {
+      if (m && !(m[1][0] === "`" && m[2].includes("`"))) open4 = { ch: m[1][0], len: m[1].length };
+      mask.push(open4 !== null);
+      continue;
+    }
+    mask.push(true);
+    if (m && m[1][0] === open4.ch && m[1].length >= open4.len && m[2].trim() === "") open4 = null;
+  }
+  return mask;
+}
+var init_fence_mask = __esm({
+  "src/lib/pillar/fence-mask.ts"() {
+  }
+});
+
 // src/lib/trdd-validation-classifier.ts
 function encodeTrddTierRequest(card, rules, maxBytes) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0 || !card.trim() || !rules.length || rules.some((rule) => !rule.trim())) {
@@ -6744,21 +6765,6 @@ function takeRepeatedFlag(list, name) {
 function noPrrdHint(missing2, rule) {
   const scope = rule === "local-scope" || rule === "local-walk-up" ? "local" : "project";
   return `no PRRD yet (${missing2} does not exist) \u2014 \`${toolCommand("prrdgrep")} init --scope ${scope}\` creates an empty one (the design/ tree and a PRRD.md with no rules; scopes: project, local, user). Until then the project has no project rules.`;
-}
-function fencedLineMask(lines) {
-  const mask = [];
-  let open4 = null;
-  for (const l of lines) {
-    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
-    if (open4 === null) {
-      if (m && !(m[1][0] === "`" && m[2].includes("`"))) open4 = { ch: m[1][0], len: m[1].length };
-      mask.push(open4 !== null);
-      continue;
-    }
-    mask.push(true);
-    if (m && m[1][0] === open4.ch && m[1].length >= open4.len && m[2].trim() === "") open4 = null;
-  }
-  return mask;
 }
 function tierInsertion(lines, tier, newLine) {
   const wanted = tier === "golden" ? /GOLDEN/i : /SILVER/i;
@@ -7787,6 +7793,7 @@ var init_cli = __esm({
     init_stdio();
     init_self_name();
     init_spec_read();
+    init_fence_mask();
     expectBothMessage = (n) => `edit #${n} has both --expect and --expect-blank \u2014 they are rival comparands for one line (--expect-blank would win and skip the --expect compare-and-swap); pass exactly one`;
     UsageError = class extends Error {
     };

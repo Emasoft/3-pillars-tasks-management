@@ -37,6 +37,7 @@ import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
 import { NoFrontmatterError, headerBodyStart, headerWriteRefusal, type HeaderAllow } from './pillar/trdd-header-guard'
 import { archiveWorktreeOnly } from './trdd-archive-worktree'
 import { toolCommand } from './pillar/self-name'
+import { fencedLineMask } from './pillar/fence-mask'
 
 /**
  * The ONE local-offset stamp for the TRDD corpus: `%Y-%m-%dT%H:%M:%S±HHMM`.
@@ -638,7 +639,9 @@ export class SectionNotFoundError extends Error {
 function findHeadingLine(lines: string[], heading: string): number {
   // The search starts AFTER the header (TRDD-T4UITTAJ): a `## …` comment inside it is not a section.
   const from = headerBodyStart(lines)
-  const body = lines.slice(from)
+  // TRDD-GJDICB30: a heading spelled inside a fenced code block (an example) is text, not a section.
+  const fenced = fencedLineMask(lines)
+  const body = lines.slice(from).map((l, i) => (fenced[from + i] ? '' : l))
   let at: number
   if (isStateAlias(heading)) {
     const re = new RegExp(STATE_HEADING_SOURCE, 'i')
@@ -707,10 +710,11 @@ export function appendToSection(content: string, marker: string, logLine: string
     return `${content}${sep}\n${canonicalMarker}\n\n${logLine}\n`
   }
 
-  // The section ends at the next `## ` heading, or at EOF.
+  // The section ends at the next `## ` heading outside a fenced code block (TRDD-GJDICB30), or at EOF.
+  const fencedAll = fencedLineMask(lines)
   let end = lines.length
   for (let i = start + 1; i < lines.length; i++) {
-    if (lines[i].startsWith('## ')) {
+    if (!fencedAll[i] && lines[i].startsWith('## ')) {
       end = i
       break
     }

@@ -3818,6 +3818,12 @@ var init_trdd_archive_worktree = __esm({
   }
 });
 
+// src/lib/pillar/fence-mask.ts
+var init_fence_mask = __esm({
+  "src/lib/pillar/fence-mask.ts"() {
+  }
+});
+
 // src/lib/trdd-store.ts
 import path5 from "path";
 function listTrddFiles(designDir, zone) {
@@ -3873,6 +3879,7 @@ var init_trdd_store = __esm({
     init_trdd_header_guard();
     init_trdd_archive_worktree();
     init_self_name();
+    init_fence_mask();
     init_trdd_vocabulary();
     idFromFilename = trddIdFromFilename;
     STATE_HEADING_SOURCE = String.raw`^##[ \t]*⏵?[ \t]*STATE(?![\w-])(?![ \t]+\w)`;
