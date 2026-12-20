@@ -4,7 +4,7 @@ title: HTML realtime kanban page fed by a reporter mod in every running Claude i
 column: backburner
 status: tasked
 created: 2026-12-20T19:56:27+0100
-updated: 2026-12-20T20:49:24+0100
+updated: 2026-12-20T20:50:46+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -52,6 +52,8 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 - Wording of the line above, corrected: all 245 files of design/archived have an access time within the last 600 minutes (a find listed 245 lines); the reader is unknown, the main agent's board and lint runs are only the likely one. Cold probe order amended: the cold read comes after 30 s idle, preceded by a warm control read, with an atime check and the size distribution of the cold files. Change detection from list entries works for writers that move the modification time; a writer that preserves it (cp -p, rsync -t, git restore) is untested.
 - Echo server of the probe agent: still listed at about 20:38 local, gone by 20:41 local (ps -p 61457 -o etime printed only the header). Its script sets a 15 minute exit (echo.mjs, the setTimeout of 15 * 60 * 1000), so the earlier note that the timer did not hold was wrong: the server was probably a restart of run 3 still inside its 15 minutes. Cold-set caveat: node_modules files are a poor proxy for 1 to 4 KB card headers even if cold; the cold number may not answer the polling question.
 - Probe e2 list and hang: one list call after 41 s idle, five each: design/tasks 462 entries median 205 ms (103 to 333), fixture 800 entries median 175 ms (108 to 471). With every fetch raced against 3 s: one tick (73) still took 18.6 s, about 12 s of it outside the fetches, cause not measured; the idle window ran about 103 s, not 3 minutes. The probe's own report at that moment: fired 75, started 73, finished 72, skipped 2, raceTimeouts 0, tick 73 open 9.3 s. A hang is not ruled out.
+- Probe e2 first reads, per the agent, one run at load 55 to 90: 800 files, first 4096 bytes, 50 at a time, cache state unknown: 2576 ms and 2879 ms on two sets; immediate repeats 1253 and 2345 ms; warm control of 20 reads 28 ms.
+- Probe e2 limits: access time is not updated on this volume in a two-file test, so the cold sets came from node_modules folders; batch-size runs (376, 127, 44, 50 ms for batches 10, 25, 50, 100 on 200 files) are one run each and partly cached, not comparable; 247 to 305 of 800 files are 1 to 4 KB.
 
 ## Approval log
 
