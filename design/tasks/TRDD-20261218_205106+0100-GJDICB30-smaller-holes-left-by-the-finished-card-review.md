@@ -4,7 +4,7 @@ title: smaller holes left by the finished-card review
 column: todo
 status: tasked
 created: 2026-12-18T20:51:06+0100
-updated: 2026-12-20T15:15:03+0100
+updated: 2026-12-20T15:19:46+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -47,6 +47,7 @@ From the review of TRDD-XTWFDBEX, reproduced there and below its blocking bar. (
 - 2026-12-20 correction: the note above says prrdgrep help was not searched. It was read afterwards (lines 50-130 of the help, add/set/edit/lint sections) and matches the Stamps line. Probed live on a scratch PRRD: set on a rule with no block writes updated only, lint clean; the 3TNC3ENS card records the same probe (2026-12-04) and a pin test.
 - 2026-12-20 second correction: the first correction said the add, set, edit and lint help sections were read; at that point only lines 50-130 (add, set, promote, demote, list, show, validate) had been read. The whole help (all 150 lines) was read afterwards: the edit section and the lint line say nothing about stamps, so nothing there disagrees with the Stamps line; the help does not state lint's date checks at all. The scratch probe of set on a block-less rule used a hand-written bare rule, S2.1, inserted into a PRRD made by init and add; set bumped prrd-version 0.2 to 0.3 and lint exited 0. It covers that one shape only. The 5 rules-reading test files passed 79 of 79.
 - 2026-12-20 gap (7) probed on the branch build, scratch corpus, one hand-written column-less card (header: trdd-id, title, status tasked, stamps, task-type; body holds an indented 'column: complete' example). Exit codes captured per command: lint 1 (COLUMN-MISSING 'a stray --- line above it, or an example written in the body', plus BODY-STATE-CLAIM 'the body claims complete while column: '), fix --dry-run 0 ('nothing for fix to repair'), set priority 1 exit 2 with 'refusing to set priority: the card is finished (column: complete) — new work needs a new card'. So (7) is reproduced and fails closed, and the set refusal is MISLEADING: the card has no column at all, yet the message says it is finished with column: complete, taken from the body example, and advises move <id> <column>. Not fixed this turn: setTrddField's source of the judged column for a column-less card (finishedWriteRefusal callers: appendTrddSection, checkTrddBox, finishedColumnsIn, perDocumentCheck, setTrddField) was located but not read. Only the indented-code spelling was probed. Next on this card: read that path, decide message-only versus a real column read, add a test.
+- 2026-12-20 gap (7) message fixed: finishedWriteRefusal takes fromBody, frozenRefusal in trdd-store.ts passes it when the judged column differs from the header's, three callers (set, append, check-box) switched. Behaviour unchanged (still refused, fail closed). Test 'gap 7' in frozen-card-writes 76/76; red shown with the flag forced false (1 failure), green after undo and rebuild; check:bundles, typecheck exit 0. Only the set verb and one indented-code spelling were run live; append and check-box rest on sharing the helper. Open on this card: gaps 4, 5, 6 (kept by decision), 9, 8 for finished cards.
 
 ## Approval log
 
