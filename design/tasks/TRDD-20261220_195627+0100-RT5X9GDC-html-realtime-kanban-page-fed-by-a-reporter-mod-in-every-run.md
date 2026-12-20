@@ -4,7 +4,7 @@ title: HTML realtime kanban page fed by a reporter mod in every running Claude i
 column: backburner
 status: tasked
 created: 2026-12-20T19:56:27+0100
-updated: 2026-12-20T20:41:18+0100
+updated: 2026-12-20T20:49:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -51,6 +51,7 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 - Owner decision 2026-12-20: time a cold parallel read first, before any polling code. The first cold set (design/archived) was not cold: its files were accessed within 10 hours, reader unknown (the main agent's board and lint runs are the likely one). The agent is asked, by a message queued and not confirmed delivered, to take files not accessed for over 10 hours under node_modules, with a self-enforced 25-minute cap. Cold cannot be guaranteed without a cache purge; the result will be labelled first read by the probe, cache state unknown.
 - Wording of the line above, corrected: all 245 files of design/archived have an access time within the last 600 minutes (a find listed 245 lines); the reader is unknown, the main agent's board and lint runs are only the likely one. Cold probe order amended: the cold read comes after 30 s idle, preceded by a warm control read, with an atime check and the size distribution of the cold files. Change detection from list entries works for writers that move the modification time; a writer that preserves it (cp -p, rsync -t, git restore) is untested.
 - Echo server of the probe agent: still listed at about 20:38 local, gone by 20:41 local (ps -p 61457 -o etime printed only the header). Its script sets a 15 minute exit (echo.mjs, the setTimeout of 15 * 60 * 1000), so the earlier note that the timer did not hold was wrong: the server was probably a restart of run 3 still inside its 15 minutes. Cold-set caveat: node_modules files are a poor proxy for 1 to 4 KB card headers even if cold; the cold number may not answer the polling question.
+- Probe e2 list and hang: one list call after 41 s idle, five each: design/tasks 462 entries median 205 ms (103 to 333), fixture 800 entries median 175 ms (108 to 471). With every fetch raced against 3 s: one tick (73) still took 18.6 s, about 12 s of it outside the fetches, cause not measured; the idle window ran about 103 s, not 3 minutes. The probe's own report at that moment: fired 75, started 73, finished 72, skipped 2, raceTimeouts 0, tick 73 open 9.3 s. A hang is not ruled out.
 
 ## Approval log
 
