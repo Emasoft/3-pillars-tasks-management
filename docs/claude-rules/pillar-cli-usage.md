@@ -17,6 +17,21 @@ Run `--version` on the tool you invoke to check which version is on your PATH.
 - To read a whole spec the same way, run `specgrep show --path <file>`.
 - The path is relative to the current directory, or absolute.
 
+## Which trddgrep, prrdgrep and specgrep copy to run
+
+Two copies can be installed: the ai-maestro launcher copy and this plugin's copy (0.2.4 release).
+Whichever is first on PATH answers. Measured 2026-12-06 to 2026-12-11:
+
+- On the launcher copy, the board ignores `--porcelain`, `--version` is rejected, `edit` leaves
+  `updated:` stale, `prrdgrep show --path` and `prrdgrep add` are unknown, and `trddgrep new`
+  refuses without `--author`.
+- The plugin copy bumps `updated:`, supports `--porcelain` and `show --path`, and uses a default
+  when `--author` is omitted.
+
+A consumer that needs these must run the plugin copy by absolute path (`bin/trddgrep`,
+`bin/prrdgrep` or `bin/specgrep` in the plugin folder), because a bare name on PATH may reach
+the launcher. A plugin release alone does not change what the bare name runs.
+
 ## Change records
 
 Use `trddgrep`, `prrdgrep`, or `specgrep` for writes to its own records. Do not bypass
