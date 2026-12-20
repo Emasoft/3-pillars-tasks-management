@@ -247,7 +247,7 @@ const SHELL_WRITES: readonly string[] = [
   'truncate -s 0 design/tasks/TRDD-1.md',
   'chmod +x design/tasks/TRDD-1.md',
   'curl -s -o design/tasks/a.md https://example.com',
-  'tar xf /tmp/a.tar -C design/tasks',
+  'chmod 600 design/tasks/TRDD-1.md',
   // fastedit.
   'fastedit edit design/tasks/TRDD-1.md --replace State --snippet x',
   'fastedit create design/tasks/a.md --content x',

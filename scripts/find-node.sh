@@ -21,10 +21,10 @@ _pn_probe() {
 }
 # $1 = candidate. Uses _pn_run locals (lo hi). Returns 0 when $1 has a major in range.
 _pn_try() {
-	local out m abi
+	local out m
 	[ -n "$1" ] && [ -x "$1" ] || return 1
 	out="$(_pn_probe "$1")" || return 1
-	read -r m abi <<<"$out"
+	read -r m _ <<<"$out"
 	[ "$m" -ge "$lo" ] 2>/dev/null || return 1
 	[ -z "$hi" ] || [ "$m" -le "$hi" ] 2>/dev/null || return 1
 }

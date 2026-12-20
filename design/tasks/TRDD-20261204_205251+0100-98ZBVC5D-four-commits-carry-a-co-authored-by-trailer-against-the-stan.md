@@ -4,7 +4,7 @@ title: Four commits carry a Co-Authored-By trailer against the standing no-attri
 column: todo
 status: tasked
 created: 2026-12-04T20:52:51+0100
-updated: 2026-12-13T02:35:22+0100
+updated: 2026-12-20T16:31:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -47,3 +47,4 @@ Measured 2026-12-04: `git log --format=%B 9869f87..HEAD | grep -c '^Co-Authored-
 Trailer inventory as measured with `git log --format='%h %(trailers:key=Co-Authored-By,valueonly=true)' 9869f87..HEAD`: 45c67bb, 5117b0a, 5799cf4 and 106427b each report one value, 'Claude Opus 5 <noreply@anthropic.com>'; 8b96470 and the four design-only commits before it report none. That formatter counts real trailer blocks, where a bare `grep -c '^Co-Authored-By:'` counts any prose line starting with those words — the defect behind both false greens.
 2026-12-04T22:20:00+0100 — Two defects in my own method this round, both real, recorded here because 98ZBVC5D owns violations of truthful records. (1) MASKED EXIT: the append that added P0F9IGRW's publish/deploy note was written as 'trddgrep append ... >/dev/null 2>&1', and the 'exit=0' I reported came from the echo that followed in the same command list, not from trddgrep. So an append's success was never the thing measured. The note did land (P0F9IGRW line 117), but that was luck, not evidence; the harness then reported it absent because its grep pattern was the literal 'publish is a LIFECYCLE column' while the line reads "'publish' is a LIFECYCLE column" — the apostrophe breaks the match. From here an append's own status is captured in a variable and printed, never swallowed. (2) SCRIPTED REWRITE: the repair of line 46 of this card used a python3 heredoc to rewrite the line in place, which the session's tool contract forbids for project files and which the scripted-rewrite re-read gate requires to be disclosed and re-read. The outcome was re-read (fragment absent, sentence complete) but the method was wrong.
 2026-12-13 remedy (a) chosen: the four trailers go in the single pre-publish rewrite recorded on TRDD-KBT7IQCT. Owner authority, verbatim from the go-on-yourself order: if the git history needs to be rewritten, rewrite it.
+- 2026-12-20 this note also adds the final newline the file lacked (markdownlint MD047 under the strict validator); nothing else on the card changed.
