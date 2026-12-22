@@ -4,23 +4,24 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 
-export const configDir = (env = process.env) => env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
+/** Claude Code's configuration folder, as the mod finds it (hooks/mod-manager/files.ts). */
+export const configDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
 
-export function runFilePath(env = process.env) {
-  return path.join(configDir(env), '3-pillars', 'kanban-live', 'run.json')
+export function runFilePath() {
+  return path.join(configDir(), '3-pillars', 'kanban-live', 'run.json')
 }
 
-export function ensureRunDir(env = process.env) {
-  const dir = path.dirname(runFilePath(env))
+export function ensureRunDir() {
+  const dir = path.dirname(runFilePath())
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
   // The umask or an older folder could leave it wider than asked.
   fs.chmodSync(dir, 0o700)
   return dir
 }
 
-export function readRunFile(env = process.env) {
+export function readRunFile() {
   try {
-    const run = JSON.parse(fs.readFileSync(runFilePath(env), 'utf8'))
+    const run = JSON.parse(fs.readFileSync(runFilePath(), 'utf8'))
     const ok = run?.v === 1 && Number.isInteger(run.port) && run.port > 0 && run.port < 65536 &&
       typeof run.token === 'string' && Number.isInteger(run.pid)
     return ok ? run : null
@@ -29,9 +30,9 @@ export function readRunFile(env = process.env) {
   }
 }
 
-export function writeRunFile(run, env = process.env) {
-  ensureRunDir(env)
-  const file = runFilePath(env)
+export function writeRunFile(run) {
+  ensureRunDir()
+  const file = runFilePath()
   const temp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
   try {
     fs.writeFileSync(temp, JSON.stringify(run), { flag: 'wx', mode: 0o600 })
@@ -43,6 +44,6 @@ export function writeRunFile(run, env = process.env) {
 }
 
 // A newer helper may have replaced the file: only its owner may remove it.
-export function removeRunFile(pid, env = process.env) {
-  if (readRunFile(env)?.pid === pid) fs.rmSync(runFilePath(env), { force: true })
+export function removeRunFile(pid) {
+  if (readRunFile()?.pid === pid) fs.rmSync(runFilePath(), { force: true })
 }

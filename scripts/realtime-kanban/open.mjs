@@ -10,6 +10,7 @@ import { runFilePath, ensureRunDir, readRunFile } from './run-file.mjs'
 const SERVER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'server.mjs')
 // --detach is the keep marker of the node-close hook; the process that must be kept is the helper, so it gets it too.
 const KEEP = process.argv.includes('--detach') ? ['--detach'] : []
+const NO_BROWSER = process.argv.includes('--no-browser')
 const ms = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback)
 const WAIT_MS = ms('THREEP_KANBAN_WAIT_MS', 4000)
 const SETTLE_MS = 1000
@@ -174,7 +175,7 @@ async function main() {
     return 1
   }
   const url = `http://127.0.0.1:${run.port}/?n=${reply.nonce}`
-  const opened = process.argv.includes('--no-browser') || (await openBrowser(url))
+  const opened = NO_BROWSER || (await openBrowser(url))
   const instances = await waitForInstances(run)
   console.log(`Realtime kanban: ${url}`)
   if (!opened) console.log('Could not open a browser: open the URL above yourself.')
