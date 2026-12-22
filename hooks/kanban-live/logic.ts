@@ -8,7 +8,7 @@ export const MOD = 'kanban-live'
 export const REPORT_SWITCH = 'kanban-live.report'
 export const SWITCH_DEF: SwitchDef = { id: REPORT_SWITCH, mod: MOD, label: "Report this session's TRDD cards to the realtime kanban page", defaultOn: true }
 
-/** How often a session looks at its design folders and reports; the helper drops an instance silent for 30 s. */
+/** How often a session looks at its design folders and reports; the helper drops an instance silent for 120 s. */
 export const TICK_MS = 2_000
 /** A tick running longer no longer holds the next ones back: probe e2 measured one tick at 18.6 s, cause unknown. */
 export const STUCK_MS = 60_000
@@ -244,7 +244,7 @@ export function reportParts(input: ReportInput): ReportBody[] {
   return parts.map((part, at) => ({ v: 1, instance, project, seq, full, part: at + 1, parts: parts.length, cards: part.cards, gone: part.gone, bye }))
 }
 
-/** The last report of an instance: the session ends, and the helper drops it at once instead of after 30 s. */
+/** The last report of an instance: the session ends, and the helper drops it at once instead of after its 120 s timeout. */
 export function byeBody(instance: string, project: Project, seq: number): ReportBody {
   return { v: 1, instance, project, seq, full: false, part: 1, parts: 1, cards: [], gone: [], bye: true }
 }

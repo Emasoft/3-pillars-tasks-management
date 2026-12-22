@@ -68,10 +68,13 @@ type Posted = { ok: true; commands: Command[] } | { ok: false; why: string }
 let timer: Timer | undefined
 // Bumped by every tick, start and stop: a tick that finds it moved on commits nothing (it was stuck, or stopped).
 let generation = 0
-let running: { gen: number; since: number } | undefined
+// The tick under way; since is when it first read the clock, or when another tick first saw it running.
+type Claim = { gen: number; since: number | undefined }
+let running: Claim | undefined
 let config: string | undefined
 let place: Place | undefined
-// Per design folder, what each card file stood at when it was read and the card it held.
+// Per design folder, what each card file stood at when it was read and the card it held. Each read lands here when it
+// is done (keepRead); a scan that finishes replaces it with the view of its own listing.
 const seen = new Map<string, Map<string, FileSeen>>()
 // The cards of the last tick: a file caught mid-write under a new name keeps its card by the id in the name.
 let known: ReadonlyMap<string, Card> = new Map()
@@ -131,21 +134,36 @@ function forget(): void {
 }
 
 async function tick($: EngineInterface): Promise<void> {
-  let gen = 0
+  const held = running
+  if (held !== undefined) {
+    let now: number
+    try {
+      now = await $.clock.now()
+    } catch {
+      return
+    }
+    // Another tick took over while this one read the clock.
+    if (running !== held) return
+    // The running tick has not read the clock yet: it is timed from here.
+    if (held.since === undefined) {
+      held.since = now
+      return
+    }
+    if (now - held.since < STUCK_MS) return
+    logEvent($, MOD, `${MOD}: a tick has run for more than ${STUCK_MS / 1000} s; the next one starts without waiting for it`, { to: 'debug' })
+  }
+  // Claimed before the first await: under load one $ call can outlast a period, and two ticks must never run at once.
+  generation += 1
+  const claim: Claim = { gen: generation, since: undefined }
+  running = claim
   try {
     const now = await $.clock.now()
-    if (running !== undefined) {
-      if (now - running.since < STUCK_MS) return
-      logEvent($, MOD, `${MOD}: a tick has run for more than ${STUCK_MS / 1000} s; the next one starts without waiting for it`, { to: 'debug' })
-    }
-    generation += 1
-    gen = generation
-    running = { gen, since: now }
-    await report($, gen)
+    claim.since ??= now
+    await report($, claim.gen)
   } catch (error) {
-    if (gen !== 0 && gen === generation) fail($, `a tick failed: ${messageOf(error)}`)
+    if (claim.gen === generation) fail($, `a tick failed: ${messageOf(error)}`)
   } finally {
-    if (gen !== 0 && running?.gen === gen) running = undefined
+    if (running === claim) running = undefined
   }
 }
 
@@ -271,9 +289,19 @@ async function scan($: EngineInterface, folders: readonly Folder[], gen: number)
     for (const entry of delta.read) jobs.push({ folder, entry, old: prev.get(entry.name), into })
     next.set(folder.path, into)
   })
-  await inPool(jobs, READS_AT_ONCE, async (job) => {
-    job.into.set(job.entry.name, await readSeen($, job.folder, job.entry, job.old))
-  })
+  // Each read is kept as soon as it is done, not at the end of the scan: a first scan of some 700 cards on a host at load
+  // 230 can outlast STUCK_MS, and the tick that takes over then reads only what is still missing. A superseded tick
+  // starts no more reads and never reports (the generation checks below and in report).
+  await inPool(
+    jobs,
+    READS_AT_ONCE,
+    async (job) => {
+      const file = await readSeen($, job.folder, job.entry, job.old)
+      job.into.set(job.entry.name, file)
+      keepRead(job.folder.path, job.entry.name, file)
+    },
+    () => gen !== generation,
+  )
   if (gen !== generation) return new Map()
   seen.clear()
   for (const [path, files] of next) seen.set(path, files)
@@ -293,16 +321,24 @@ async function listOf($: EngineInterface, path: string): Promise<ListedEntry[] |
   }
 }
 
-async function inPool<T>(jobs: readonly T[], width: number, run: (job: T) => Promise<void>): Promise<void> {
+/** Runs the jobs, `width` at a time; once `stop` holds, no job is started, and those under way finish. */
+async function inPool<T>(jobs: readonly T[], width: number, run: (job: T) => Promise<void>, stop: () => boolean): Promise<void> {
   let next = 0
   const worker = async (): Promise<void> => {
-    while (next < jobs.length) {
+    while (next < jobs.length && !stop()) {
       const job = jobs[next] as T
       next += 1
       await run(job)
     }
   }
   await Promise.all(Array.from({ length: Math.min(width, jobs.length) }, worker))
+}
+
+/** A finished read, kept at once in the files seen, so a tick that takes over does not read the file again. */
+function keepRead(dir: string, name: string, file: FileSeen): void {
+  const files = seen.get(dir) ?? new Map<string, FileSeen>()
+  files.set(name, file)
+  seen.set(dir, files)
 }
 
 async function headerAt($: EngineInterface, path: string, size: number): Promise<Header | undefined> {
