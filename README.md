@@ -56,7 +56,18 @@ If `command -v prrdgrep` selects a different installation, use the full path to 
 3-pillars shim in the plugin data folder's `bin/`. If that shim is unavailable, use
 `bin/prrdgrep` from the 3-pillars plugin directory for rule lookups. The 3-pillars
 CLI accepts `show 36` for the current version of rule 36; an older launcher may not.
+
+## Realtime kanban page
+
+`/3-pillars-tasks-management:show-realtime-kanban` opens one HTML page in the browser with the cards of every running Claude Code session that has this plugin, in all the projects they work on. When a card changes column, it glides to its new place on the page about two seconds later.
+
+- Watch only: nothing on the page can be clicked or changed.
+- No size limit: the browser's own scrollbars reach every column and every card.
+- Only running sessions report. When the last session of a project closes, its cards leave the page.
+- Everything stays on this machine. The page and the reports go through a small helper on `127.0.0.1`, which only the skill starts and which stops 10 minutes after the last page is closed.
+
 ## Mods
+
 
 - `switches`: the `/pillars-switches` pane and a tool to turn each mod function on or off.
 - `debug-log`: masks the mods' error lines and, when its switch is on, writes them to a file in the plugin data folder.
@@ -65,6 +76,7 @@ CLI accepts `show 36` for the current version of rule 36; an older launcher may 
 - `handoffs`: saves a handoff file in `design/handoffs/` before each compaction of the main session.
 - `permission-mode`: a `set_mode` tool that switches the permission mode, limited to the modes in the plugin option `allowedModes` (default: all but `bypassPermissions`).
 - `plugin-setup`: what a session start installs, below.
+- `kanban-live`: reports the cards of this session's project, and its LOCAL cards, to the realtime kanban page. It sends nothing while no page helper is running. Its switch in `/pillars-switches` turns it off.
 - `design-guard`: refuses a subagent (a fork too) that writes in a design folder, or in the files that would switch the guard off. Only the main agent writes there, and an agent a mod starts while no subagent runs; a subagent saves in `design_dev/` and reports the path. On by default; a subagent cannot switch it off. It reads the text of a command and does not run it, so it is a guard and not a sandbox (`hooks/design-guard/logic.ts` lists what gets past it).
 
 `kanban-assign` and `requirements-converter` are in the source tree but are not listed in `hooks/index.ts`.
