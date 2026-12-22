@@ -4,7 +4,7 @@ title: HTML realtime kanban page fed by a reporter mod in every running Claude i
 column: dev
 status: tasked
 created: 2026-12-20T19:56:27+0100
-updated: 2026-12-22T17:07:53+0100
+updated: 2026-12-22T17:33:27+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -59,6 +59,8 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 - 2026-12-22 probe d part 2 MET: node d.mjs --detach, run in a foreground Bash call, left its child alive with parent pid 1 after the call returned; node-close said it was left running on purpose and kept it. Not measured: whether it survives the exit of the session that started it (checked in the live check).
 - 2026-12-22 probe i MET for the stub shapes: the pinned strict validator reported 0 CRITICAL and nothing on server.mjs or open.mjs. Its exit 2 comes from the bare stub folder (no .gitignore, README, LICENSE, workflow). The real files are scanned again in the gates step.
 - 2026-12-22 correction: the gate line for probe d is met only for the call that starts the helper. Survival after the starting session exits is open and belongs to the live check.
+- 2026-12-22 LIVE CHECK of the first design FAILED. Two real sessions with the final mod (this project with 719 cards, a scratch project with 3) and the real helper: after 9 minutes neither had reported. Host load 185 to 261 on 14 cores, 127 processes ready to run. The builder's own live probe needed 6 minutes to report 709 cards and showed a column edit 67 s later. Cause: every file the mod lists or reads is one call from the plugin worker to Claude Code, and at this load each call can take seconds; a first scan is over 700 calls, a later tick about 15.
+- 2026-12-22 the same work in a plain Node process, same machine, same minute (load 261): first read of 719 headers 605 ms, a scan with nothing changed 10 to 103 ms (11 to 13 ms of CPU), fs.watch saw an atomic replace after 3 to 14 ms (12 of 12).
 
 ## Wire contract
 
@@ -72,6 +74,9 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 - Decision, the helper exits after 10 minutes with no page open, whatever instances report. The plan's rule (no instance and no page) would keep it alive as long as any Claude session runs. With no run file the mod only looks for that file.
 - Decision, LOCAL cards are read from both <project>/.claude/local/design and <config dir>/projects/<slug>/design, because the plugin recognises both (src/lib/pillar/kinds.ts).
 - 2026-12-22, changes after building, all accepted by the main agent. (1) The instance timeout is 120 s, which replaces the 30 s above: the mod's builder measured ticks of 20 to 40 s at a host load near 230, so 30 s would take live projects off the page and put them back. A session that ends says bye and leaves at once, so the limit only matters for a killed one. (2) The helper answers 429 to a 65th instance and a 17th page, and 400 to an instance or project key over 200 characters (cutting could merge two ids). (3) POST /nonce restarts the idle timer, so the helper cannot exit while a page opens. (4) The keep marker --detach is passed to the helper process too.
+- 2026-12-22 REVISION 2 (main agent decision on the two measurements above, under the owner's full-autonomy order; it replaces the POST /report body, the reply commands, the card identity by owner and the LOCAL line above). The mod still decides what the page shows, because only a running session reports; the helper reads and watches the card folders itself. The owner can reverse this: the first design is in git up to commit b188701.
+- Revision 2, report: POST /report, same headers, body {v:1, instance, root, projectDir, configDir, bye}. root is the session root as $.session.root() gives it, projectDir is CLAUDE_PROJECT_DIR or empty, configDir the Claude config dir. All are strings of at most 4096 characters, instance at most 200. Reply 200 {v:1}. A report every 3 s is the heartbeat; bye true ends the instance. The three paths go to 127.0.0.1 only, with the token, and never to the page.
+- Revision 2, helper: it finds the project root (the real path of root, or its nearest ancestor with design/tasks below the home folder), reads design/{tasks,proposals,archived} as scope project and the two LOCAL roots as scope local, watches the folders with fs.watch and scans them again every 5 s as a safety net. One project is read once, however many sessions run in it. A project leaves the page with its last instance. When a page connects, every project is scanned again at once: this is the owner's full report on request. The events to the page are unchanged.
 
 ## Approval log
 
