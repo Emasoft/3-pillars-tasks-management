@@ -41,7 +41,6 @@ html { background: var(--ground); overflow-anchor: none; }
 body {
   width: max-content;
   min-width: 100%;
-  min-height: 100vh;
   color: var(--ink);
   font: 14px/20px var(--sans);
   -webkit-font-smoothing: antialiased;
@@ -74,14 +73,16 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
 .is-live .dot { background: var(--live); }
 .is-lost .dot { background: var(--lost); }
 .is-lost .status { color: var(--lost); font-weight: 600; }
-.is-lost .mast { width: 19em; }
+.is-lost .mast { width: 17em; }
+.command { white-space: nowrap; }
 
-.projects { display: flex; flex-wrap: wrap; gap: 4px 28px; padding-top: 3px; font-size: 13px; line-height: 18px; }
-.project strong { display: block; color: var(--accent); font-weight: 650; overflow-wrap: anywhere; }
+.projects { display: flex; flex-wrap: wrap; gap: 1px 28px; padding-top: 3px; font-size: 13px; line-height: 18px; }
+.project strong { margin-right: 8px; color: var(--accent); font-weight: 650; overflow-wrap: anywhere; }
 .project span, .projects .none { color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.moves { padding-top: 3px; font-size: 13px; line-height: 18px; }
-.moves li { display: grid; grid-template-columns: 78px max-content minmax(0, 1fr); gap: 0 12px; align-items: baseline; color: var(--muted); }
+/* Room for three lines from the start, so the first moves do not push the board down. */
+.moves { min-height: 57px; padding-top: 3px; font-size: 13px; line-height: 18px; }
+.moves li { display: grid; grid-template-columns: 62px max-content minmax(0, 1fr); gap: 0 12px; align-items: baseline; color: var(--muted); }
 .moves .none { display: block; }
 .moves .id { color: var(--accent); }
 .moves .path { color: var(--ink); font-weight: 600; }
@@ -152,7 +153,7 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
   padding: 9px 12px 10px;
   border: 1px solid color-mix(in oklab, var(--card), var(--accent) 24%);
   border-radius: 7px;
-  background: color-mix(in oklab, var(--card), var(--accent) 6%);
+  background: color-mix(in oklab, var(--card), var(--accent) 9%);
 }
 .card.lit { z-index: 1; }
 .card.flying { z-index: 3; }
@@ -193,12 +194,12 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
 /* A narrow or low window keeps its room for the cards. */
 @media (width < 1100px) {
   .top { grid-template-columns: auto minmax(0, 1fr); }
-  .moves { grid-column: 1 / -1; }
+  .moves { grid-column: 1 / -1; min-height: 21px; }
   .moves li + li { display: none; }
 }
 @media (width < 640px) {
   .top { grid-template-columns: minmax(0, 1fr); }
-  .moves li { grid-template-columns: 78px minmax(0, 1fr); }
+  .moves li { grid-template-columns: 62px minmax(0, 1fr); }
   .moves .what { grid-column: 1 / -1; }
 }
 @media (height < 480px) {
