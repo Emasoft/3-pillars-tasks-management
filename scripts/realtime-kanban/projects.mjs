@@ -1,4 +1,4 @@
-// The cards of one project, read and watched by the helper (TRDD-RT5X9GDC, "Wire contract", revision 2). The mod of each
+// The cards of one project, read and watched by the helper (TRDD-RT5X9GDC, "Wire contract", revision 2, and TRDD-S8IIACTB). The mod of each
 // session does not read them: through its host every file read is a call that can take seconds on a loaded
 // machine, while here a scan of 700 cards takes a fraction of one.
 import fs from 'node:fs'
@@ -13,10 +13,12 @@ const MORE_BYTES = 262144
 const READS_AT_ONCE = 64
 const MAX_CARDS = 20000
 const MAX_TEXT = 200
+const MAX_BLOCKERS = 50
+const MAX_VIEW_BYTES = 2 * 1024 * 1024
 // One write is a few events: a temp file, a rename, often a second folder.
 const SETTLE_MS = 40
 const RECHECK_MS = 150
-const CARD_NAME = /^TRDD-(\d{8}_\d{6})[+-]\d{4}-([A-Za-z0-9]{8})-/
+const CARD_NAME = /^TRDD-\d{8}_\d{6}[+-]\d{4}-([A-Za-z0-9]{8})-/
 
 const isGone = (error) => error.code === 'ENOENT' || error.code === 'ENOTDIR'
 const realOf = (dir) => fsp.realpath(dir).catch(() => null)
@@ -43,19 +45,60 @@ function scalarOf(raw) {
   return plain === '~' || plain === 'null' ? '' : plain
 }
 
-/** The fields of the first fence, or 'open' when its closing line is not in the text, or null when there is no header. */
-export function headerOf(text) {
+/** The lines of the first fence and where the text goes on, 'open' when it has no closing line, null when there is none. */
+function fenceOf(text) {
   const lines = text.replace(/^\ufeff/, '').split(/\r?\n/)
   if (lines[0].trimEnd() !== '---') return null
   const end = lines.findIndex((line, at) => at > 0 && line.trimEnd() === '---')
-  if (end === -1) return 'open'
-  const fields = {}
-  for (const line of lines.slice(1, end)) {
-    const found = /^(trdd-id|title|column|task-type):(?:\s(.*))?$/.exec(line)
-    // The first value of a key wins, as on the board.
-    if (found && !Object.hasOwn(fields, found[1])) fields[found[1]] = textOf(scalarOf(found[2] ?? ''))
+  return end === -1 ? 'open' : { lines: lines.slice(1, end), rest: lines.slice(end + 1) }
+}
+
+/** The top-level fields of a header as [name, text as written]; the lines of a block list or a folded text are joined. */
+function fieldsOf(lines) {
+  const fields = []
+  for (const line of lines) {
+    const found = /^([A-Za-z0-9_-]+):(?:\s+(.*))?$/.exec(line)
+    if (found) fields.push([found[1], (found[2] ?? '').trim()])
+    else if (fields.length && line.trim() && !line.startsWith('#')) {
+      const last = fields.at(-1)
+      const item = /^\s*-\s+(.*)$/.exec(line)
+      last[1] = item ? `${last[1]}${last[1] ? ', ' : ''}${scalarOf(item[1])}` : `${last[1]} ${line.trim()}`.trim()
+    }
   }
   return fields
+}
+
+const LISTED = new Set(['trdd-id', 'title', 'column', 'task-type', 'created', 'updated', 'blocked-by'])
+
+/** The fields the board shows, or 'open' or null as fenceOf says. The first value of a key wins, as on the board. */
+export function headerOf(text) {
+  const fence = fenceOf(text)
+  if (fence === null || fence === 'open') return fence
+  const fields = {}
+  for (const [name, value] of fieldsOf(fence.lines)) {
+    if (LISTED.has(name) && !Object.hasOwn(fields, name)) fields[name] = name === 'blocked-by' ? value : textOf(scalarOf(value))
+  }
+  return fields
+}
+
+/** The refs of blocked-by: the id of a card, or the text as written for an issue, a decision or another project's card. */
+export function blockersOf(value) {
+  const inner = scalarOf(value ?? '').replace(/^\[|\]$/g, '')
+  // A decision is free text and may hold commas of its own: only a comma before the next ref parts two of them.
+  const refs = inner.split(/,(?=\s*["']?(?:(?:TRDD-|#)?[A-Za-z0-9]{8}["']?\s*(?:,|$)|gh:|decision:|[a-z0-9-]+:TRDD-))/)
+  return refs.map((ref) => {
+    const text = textOf(scalarOf(ref)).trim()
+    return /^(?:TRDD-|#)?([A-Za-z0-9]{8})$/i.exec(text)?.[1].toUpperCase() ?? text
+  }).filter(Boolean).slice(0, MAX_BLOCKERS)
+}
+
+/** A header date in ms; `+0100` gets its colon, which not every parser wants to do without. 0 when it is no date. */
+const dateOf = (value) => Date.parse((value ?? '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2')) || 0
+
+/** The date in a card's file name, YYYYMMDD_HHMMSS and an offset. */
+function dateOfName(name) {
+  const m = /^TRDD-(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)([+-]\d{4})-/.exec(name)
+  return m ? dateOf(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${m[7]}`) : 0
 }
 
 async function readHeader(file, size) {
@@ -72,15 +115,16 @@ async function readHeader(file, size) {
   }
 }
 
-function cardOf(project, scope, name, header) {
-  const named = CARD_NAME.exec(name)
-  const id = [header['trdd-id'], named?.[2]].map((v) => (v ?? '').toUpperCase()).find((v) => /^[A-Z0-9]{8}$/.test(v))
+function cardOf(project, scope, name, header, mtimeMs) {
+  const id = [header['trdd-id'], CARD_NAME.exec(name)?.[1]].map((v) => (v ?? '').toUpperCase()).find((v) => /^[A-Z0-9]{8}$/.test(v))
   if (!id || !header['trdd-id']) return null
   // A LOCAL card kept inside the project's own design folder is known by its name.
   const at = /_localscope\.md$/i.test(name) ? 'local' : scope
   return {
     k: `${project.key}/${at}/${id}`, id, scope: at,
-    column: header.column ?? '', title: header.title ?? '', taskType: header['task-type'] ?? '', created: named?.[1] ?? '', project,
+    column: header.column ?? '', title: header.title ?? '', taskType: header['task-type'] ?? '',
+    created: dateOf(header.created) || dateOfName(name), updated: dateOf(header.updated), changed: Math.round(mtimeMs),
+    blockers: blockersOf(header['blocked-by']), project,
   }
 }
 
@@ -92,6 +136,17 @@ function upward(dir) {
   while (path.dirname(dir) !== dir) found.push((dir = path.dirname(dir)))
   return found
 }
+
+/** The two roots of cards that belong to no project: the plugin's own user root and the janitor's. */
+const globalBases = () => [
+  process.env.PILLARS_USER_DESIGN_DIR || path.join(os.homedir(), '.claude', '3-pillars', 'design'),
+  path.join(os.homedir(), '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins', 'design'),
+]
+
+const foldersOf = (bases) => bases.flatMap(([scope, base]) => ZONES.map((zone) => ({ scope, dir: path.join(base, zone) })))
+
+/** The global cards as a project of their own. */
+export const globalProject = () => ({ project: { key: 'global', name: 'Global' }, folders: foldersOf(globalBases().map((base) => ['global', base])) })
 
 /**
  * The project a session runs in: the real path of its root, or the nearest folder above it, below the home folder, that
@@ -111,6 +166,8 @@ export async function locate({ root, projectDir, configDir }) {
       }
     }
   }
+  // A session of the tool that owns a global root works on the global cards.
+  if (globalBases().includes(path.join(found, 'design'))) return globalProject()
   // The LOCAL folder is named after the path as typed, not the real one (src/lib/pillar/state-dir.ts): of the two
   // spellings the session has, the one that is this project.
   let typed = found
@@ -128,7 +185,25 @@ export async function locate({ root, projectDir, configDir }) {
   if (!(await Promise.all(bases.map(([, base]) => isFolder(base)))).includes(true)) return null
   return {
     project: { key: createHash('sha256').update(found).digest('hex'), name: textOf(path.basename(found) || found) },
-    folders: bases.flatMap(([scope, base]) => ZONES.map((zone) => ({ scope, dir: path.join(base, zone) }))),
+    folders: foldersOf(bases),
+  }
+}
+
+/** A card's whole file for the viewer, or null when it is gone. */
+async function readCard(file) {
+  let handle
+  try {
+    handle = await fsp.open(file)
+    const { size } = await handle.stat()
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(Math.min(size, MAX_VIEW_BYTES)), 0, Math.min(size, MAX_VIEW_BYTES), 0)
+    const fence = fenceOf(buffer.toString('utf8', 0, bytesRead))
+    if (fence === null || fence === 'open') return null
+    const meta = fieldsOf(fence.lines).map(([name, value]) => [name, scalarOf(value)])
+    return { file: `${path.basename(path.dirname(file))}/${path.basename(file)}`, meta, body: fence.rest.join('\n'), ...(size > MAX_VIEW_BYTES ? { cut: true } : {}) }
+  } catch {
+    return null
+  } finally {
+    await handle?.close()
   }
 }
 
@@ -144,6 +219,7 @@ async function inPool(jobs, run) {
 export function watchProject({ project, folders }, pollMs, changed) {
   let files = new Map() // path -> {stamp, mtimeMs, card}
   const cards = new Map() // k -> card, as last told
+  const places = new Map() // k -> its file
   const missing = new Set()
   const watchers = new Map()
   let timer = null
@@ -210,7 +286,7 @@ export function watchProject({ project, folders }, pollMs, changed) {
         const stamp = `${stat.mtimeMs}:${stat.size}:${stat.ino}`
         if (held?.stamp === stamp) return next.set(file, held)
         const header = await readHeader(file, stat.size)
-        const card = header && header !== 'open' ? cardOf(project, scope, name, header) : null
+        const card = header && header !== 'open' ? cardOf(project, scope, name, header, stat.mtimeMs) : null
         // Caught half-written: the last known card stays, and with no stamp the file is read again at the next scan.
         next.set(file, card || !held?.card ? { stamp, mtimeMs: stat.mtimeMs, card } : { ...held, stamp: '' })
       } catch (error) {
@@ -230,17 +306,19 @@ export function watchProject({ project, folders }, pollMs, changed) {
     }
     const upsert = []
     const remove = []
-    for (const [k, { card }] of best) {
+    for (const [k, { card, file }] of best) {
       missing.delete(k)
       const old = cards.get(k)
       if (!old && cards.size >= MAX_CARDS) continue
       if (!old || JSON.stringify(old) !== JSON.stringify(card)) upsert.push(card)
       cards.set(k, card)
+      places.set(k, file)
     }
     for (const k of cards.keys()) {
       if (best.has(k)) continue
       if (missing.delete(k)) {
         cards.delete(k)
+        places.delete(k)
         remove.push(k)
       } else {
         // It may be on its way from one folder to another: gone only when a second look misses it too.
@@ -257,6 +335,7 @@ export function watchProject({ project, folders }, pollMs, changed) {
     project,
     cards,
     refresh: () => request(0),
+    read: async (k) => (places.has(k) ? readCard(places.get(k)) : null),
     stop() {
       stopped = true
       clearInterval(poll)

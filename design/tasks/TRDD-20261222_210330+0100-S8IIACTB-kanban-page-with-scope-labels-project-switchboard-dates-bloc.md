@@ -4,7 +4,7 @@ title: kanban page with scope labels, project switchboard, dates, blockers and a
 column: dev
 status: tasked
 created: 2026-12-22T21:03:30+0100
-updated: 2026-12-22T21:04:38+0100
+updated: 2026-12-22T21:05:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -27,12 +27,12 @@ Follows TRDD-RT5X9GDC, which built the page. The owner asked for the changes bel
 
 - 2026-12-22, verbatim: "great job on the kanban page. just few changes:"
 - "make the 3 labels to distinguish LOCAL SCOPE, PROJECT SCOPE and GLOBAL SCOPE (call it global scope instead of USER SCOPE, because otherwise it can be easily misunderstood) visible on each TRDD card."
-- "make the project names on top cliccable. when clicked they will show a thin (1 pt) rectangular border around with curved corners, of the same color of the name, and switchable on and off when clicking. this will be a switchboard to filter what projects are shown in the kanban below, and what are not shown. only the selected ones (marked by the border) will be shown. an \"all\" entry must be added to the list of project names, but when this is clicked, all projects are shown. deselecting one or more projects will automatically deselect the \"all\" entry."
+- "make the project names on top cliccable. when clicked they will show a thin (1 pt) rectangular border around with curved corners, of the same color of the name, and switchable on and off when clicking. this will be a switchboard to filter what projects are shown in the kanban below, and what are not shown. only the selected ones (marked by the border) will be shown. an "all" entry must be added to the list of project names, but when this is clicked, all projects are shown. deselecting one or more projects will automatically deselect the "all" entry."
 - "recently updated or moved cards must continue to slightly glow/pulsate for a while."
 - "each card must show the date of creation somewhere, and the date of last update/modified/promoted."
 - "the blocked column must have a red color background, to indicate urgency. cards blocked must display the id of the blocker (only the first blocker in order of TRDD creation time, in case there are more blockers)"
 - "moving the pointer of the mouse over a blocked card will color in red all the blockers TRDD cards blocking that specific card (among the visible ones, if the projects filtering is active)"
-- "clicking on a card \"view\" icon button (an eye symbol, but not an emojii) will open a popup modal frame at the center of the kanban with the same style of the cards, but with all the metadata in the top part and the body in formatted and colored markdown rendering below, with a vertical scrollbar, so I can read the full content of the TRDD card. If the card is updated while it is open in the popup viewer, the text is updated with a nice animation transition showing the text changed with a slightly pulsating glow, persisting for a while exactly like the cards."
+- "clicking on a card "view" icon button (an eye symbol, but not an emojii) will open a popup modal frame at the center of the kanban with the same style of the cards, but with all the metadata in the top part and the body in formatted and colored markdown rendering below, with a vertical scrollbar, so I can read the full content of the TRDD card. If the card is updated while it is open in the popup viewer, the text is updated with a nice animation transition showing the text changed with a slightly pulsating glow, persisting for a while exactly like the cards."
 - "all text must be selectable and copyable."
 
 ## Wire contract

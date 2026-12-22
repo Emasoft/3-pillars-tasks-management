@@ -6,7 +6,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { locate, watchProject } from './projects.mjs'
+import { globalProject, locate, watchProject } from './projects.mjs'
 import { configDir, writeRunFile, removeRunFile } from './run-file.mjs'
 import { listSessions } from './sessions.mjs'
 
@@ -46,6 +46,8 @@ const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/app.css': ['app.css', 'text/css; charset=utf-8'],
+  '/markdown.js': ['markdown.js', 'text/javascript; charset=utf-8'],
+  '/viewer.js': ['viewer.js', 'text/javascript; charset=utf-8'],
 }
 const TOKEN_ROUTES = new Set(['GET /health', 'POST /nonce', 'POST /report'])
 const HEADERS = {
@@ -62,6 +64,7 @@ const instances = new Map() // id -> {id, seen: last report or 0, listed, place,
 const ended = new Map() // id -> when it said bye; kept while it is in the list: it is closing, or switched the page off
 const projects = new Map() // key -> the watch of projects.mjs
 const pages = new Set()
+const GLOBAL = globalProject()
 let shownInstances = '[]'
 let idle = null
 let port = 0
@@ -105,7 +108,8 @@ function tellInstances() {
 
 // A project leaves the page with its last session.
 function prune() {
-  const used = new Set([...instances.values()].map((i) => i.key))
+  // The global cards belong to no session: they stay while the helper runs.
+  const used = new Set([GLOBAL.project.key, ...[...instances.values()].map((i) => i.key)])
   for (const [key, watch] of projects) {
     if (used.has(key)) continue
     watch.stop()
@@ -238,6 +242,15 @@ function openPage(req, res) {
   })
 }
 
+// Only a card on the board can be read, by its key: no path comes from the page.
+async function sendCard(res, k) {
+  const watch = [...projects.values()].find((p) => p.cards.has(k))
+  const read = await watch?.read(k)
+  const card = watch?.cards.get(k)
+  if (!read || !card) return send(res, 404, 'No such card.\n')
+  sendJson(res, { v: 1, card, ...read })
+}
+
 function handle(req, res) {
   const host = req.headers.host
   if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return send(res, 403, 'Refused: wrong Host.\n')
@@ -267,7 +280,7 @@ function handle(req, res) {
     })
   }
 
-  if (req.method !== 'GET' || !(route === '/events' || Object.hasOwn(FILES, route))) return send(res, 404, 'Unknown route.\n')
+  if (req.method !== 'GET' || !(route === '/events' || route === '/card' || Object.hasOwn(FILES, route))) return send(res, 404, 'Unknown route.\n')
   const cookieName = `kanban_${port}`
   const nonce = route === '/' && at !== -1 ? new URLSearchParams(req.url.slice(at + 1)).get('n') : null
   if (nonce !== null) {
@@ -279,6 +292,7 @@ function handle(req, res) {
   const cookie = (req.headers.cookie ?? '').split(';').map((c) => c.trim()).find((c) => c.startsWith(`${cookieName}=`))
   if (!same(cookie?.slice(cookieName.length + 1), session)) return send(res, 403, NO_COOKIE)
   if (route === '/events') return openPage(req, res)
+  if (route === '/card') return sendCard(res, new URLSearchParams(at === -1 ? '' : req.url.slice(at + 1)).get('k') ?? '')
   const [file, type] = FILES[route]
   fs.readFile(path.join(WEB_DIR, file), (error, data) => {
     if (error) return send(res, 404, 'Page file missing.\n')
@@ -297,6 +311,7 @@ server.listen(0, '127.0.0.1', () => {
   port = server.address().port
   writeRunFile({ v: 1, port, token, pid: process.pid, started: new Date().toISOString() })
   armIdle()
+  show(GLOBAL)
   watchSessions()
   setInterval(() => broadcast(': keep-alive\n\n'), KEEPALIVE_MS)
 })

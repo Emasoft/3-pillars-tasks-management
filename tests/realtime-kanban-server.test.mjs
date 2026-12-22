@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { headerOf } from '../scripts/realtime-kanban/projects.mjs'
+import { blockersOf, headerOf } from '../scripts/realtime-kanban/projects.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SERVER = path.join(ROOT, 'scripts', 'realtime-kanban', 'server.mjs')
@@ -62,6 +62,8 @@ async function start(extra = {}) {
   fs.writeFileSync(path.join(web, 'index.html'), '<!doctype html><title>k</title>')
   fs.writeFileSync(path.join(web, 'app.js'), '// js')
   fs.writeFileSync(path.join(web, 'app.css'), '/* css */')
+  fs.writeFileSync(path.join(web, 'markdown.js'), '// md')
+  fs.writeFileSync(path.join(web, 'viewer.js'), '// view')
   // HOME too: the search for a project stops at the home folder.
   const env = { ...process.env, HOME: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'config'), THREEP_KANBAN_WEB_DIR: web, ...extra }
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'ignore', 'inherit'] })
@@ -71,10 +73,10 @@ async function start(extra = {}) {
   const h = { child, file, run, port: run.port, temp }
   h.body = (over = {}) => ({ v: 1, instance: 'one', root: path.join(temp, 'proj'), projectDir: '', configDir: env.CLAUDE_CONFIG_DIR, bye: false, ...over })
   // A card file, replaced in one step as the CLIs do.
-  h.write = (id, column = 'todo', { at = 'proj/design/tasks', title = `card ${id}`, suffix = '' } = {}) => {
+  h.write = (id, column = 'todo', { at = 'proj/design/tasks', title = `card ${id}`, suffix = '', head = [], body = '# body' } = {}) => {
     const file = path.join(temp, at, `TRDD-20261222_120000+0100-${id}-slug${suffix}.md`)
     fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(`${file}.tmp`, `---\ntrdd-id: ${id}\ntitle: ${title}\ncolumn: ${column}\ntask-type: feature\n---\n\n# body\ncolumn: not-this\n`)
+    fs.writeFileSync(`${file}.tmp`, `---\ntrdd-id: ${id}\ntitle: ${title}\ncolumn: ${column}\ntask-type: feature\n${head.map((l) => `${l}\n`).join('')}---\n\n${body}\ncolumn: not-this\n`)
     fs.renameSync(`${file}.tmp`, file)
     return file
   }
@@ -177,7 +179,7 @@ test('refuses a foreign Host or Origin, OPTIONS, unknown routes, missing cookie 
   for (const [method, route] of [['GET', '/nope'], ['GET', '/report'], ['POST', '/'], ['GET', '/web/app.js'], ['GET', '/../server.mjs']]) {
     assert.equal((await h.token(method, route)).status, 404, `${method} ${route}`)
   }
-  for (const route of ['/', '/app.js', '/app.css', '/events']) {
+  for (const route of ['/', '/app.js', '/app.css', '/events', '/card?k=x']) {
     for (const headers of [{}, { cookie: `kanban_${port}=${'0'.repeat(64)}` }, { 'x-kanban-token': h.run.token }]) {
       const res = await call(port, { path: route, headers })
       assert.equal(res.status, 403, route)
@@ -196,7 +198,7 @@ test('serves only the fixed page files, with the security headers, to a cookie h
   const h = await start()
   const cookie = await h.cookie()
   assert.ok(cookie.startsWith(`kanban_${h.port}=`))
-  for (const [route, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/app.css', 'text/css']]) {
+  for (const [route, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/markdown.js', 'text/javascript'], ['/viewer.js', 'text/javascript'], ['/app.css', 'text/css']]) {
     const res = await call(h.port, { path: route, headers: { cookie } })
     assert.equal(res.status, 200, route)
     assert.ok(res.headers['content-type'].startsWith(type), res.headers['content-type'])
@@ -260,8 +262,12 @@ test('a session shows its project; a move, a new card and a deleted one reach th
   const first = await p.next('cards')
   assert.deepEqual(columns(first.upsert), { AAAAAAAA: 'todo', BBBBBBBB: 'dev' })
   const [card] = first.upsert
-  assert.deepEqual({ ...card, k: undefined, project: card.project.name },
-    { k: undefined, id: card.id, scope: 'project', column: card.column, title: `card ${card.id}`, taskType: 'feature', created: '20261222_120000', project: 'proj' })
+  const { changed, k, ...rest } = card
+  assert.ok(k.endsWith(`/project/${card.id}`))
+  assert.ok(Math.abs(Date.now() - changed) < 60000, 'changed is when the file changed')
+  // No created: in the header, so it comes from the file name.
+  assert.deepEqual({ ...rest, project: card.project.name },
+    { id: card.id, scope: 'project', column: card.column, title: `card ${card.id}`, taskType: 'feature', created: Date.parse('2026-12-22T12:00:00+01:00'), updated: 0, blockers: [], project: 'proj' })
   assert.ok(!JSON.stringify(first).includes(h.temp), 'no path may reach the page')
   assert.deepEqual(counts(await p.next('instances')), [['one', 'proj', 2]])
   await h.report()
@@ -274,6 +280,65 @@ test('a session shows its project; a move, a new card and a deleted one reach th
   fs.rmSync(h.write('BBBBBBBB', 'dev'))
   const gone = await p.next('cards')
   assert.deepEqual([gone.upsert, ids(gone.remove)], [[], ['BBBBBBBB']])
+})
+
+test('blockers: ids of cards, other refs as written, flow and block lists, a decision with commas of its own', () => {
+  const cases = [
+    ['[TRDD-KBT7IQCT]', ['KBT7IQCT']],
+    ['[i4y21ved, "FMHX7E2W", "#DOS2IZ6H"]', ['I4Y21VED', 'FMHX7E2W', 'DOS2IZ6H']],
+    ['[gh:Emasoft/some-repo#12, other-project:TRDD-ABCD1234]', ['gh:Emasoft/some-repo#12', 'other-project:TRDD-ABCD1234']],
+    ['[decision:user — one, two and three, I4Y21VED]', ['decision:user — one, two and three', 'I4Y21VED']],
+    ['[]', []], ['', []], ['null', []], [undefined, []],
+  ]
+  for (const [value, expected] of cases) assert.deepEqual(blockersOf(value), expected, String(value))
+  const listed = headerOf('---\nblocked-by:\n  - TRDD-AAAAAAAA\n  - BBBBBBBB\ntitle: x\n---\n')
+  assert.deepEqual([blockersOf(listed['blocked-by']), listed.title], [['AAAAAAAA', 'BBBBBBBB'], 'x'])
+})
+
+test('dates, blockers and a change of the body alone reach the page; the viewer gets every field and the whole text', async () => {
+  const h = await start()
+  const head = ['created: 2026-12-20T19:56:27+0100', 'updated: "2026-12-22T21:03:30+0100"', 'blocked-by: [TRDD-BBBBBBBB, gh:a/b#1]', 'labels:', '  - one', '  - two']
+  const file = h.write('AAAAAAAA', 'blocked', { head, body: '## Text\n\n```\n---\n```' })
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  const [card] = (await p.next('cards')).upsert
+  await p.next('instances')
+  assert.deepEqual([card.created, card.updated, card.blockers], [Date.parse('2026-12-20T18:56:27Z'), Date.parse('2026-12-22T20:03:30Z'), ['BBBBBBBB', 'gh:a/b#1']])
+  const cookie = await h.cookie()
+  const view = async (k) => call(h.port, { path: `/card?k=${encodeURIComponent(k)}`, headers: { cookie } })
+  const got = JSON.parse((await view(card.k)).text)
+  assert.deepEqual(got.card, card)
+  assert.equal(got.file, `tasks/${path.basename(file)}`)
+  assert.deepEqual(got.meta, [['trdd-id', 'AAAAAAAA'], ['title', 'card AAAAAAAA'], ['column', 'blocked'], ['task-type', 'feature'], ['created', '2026-12-20T19:56:27+0100'],
+    ['updated', '2026-12-22T21:03:30+0100'], ['blocked-by', '[TRDD-BBBBBBBB, gh:a/b#1]'], ['labels', 'one, two']])
+  assert.equal(got.body, '\n## Text\n\n```\n---\n```\ncolumn: not-this\n')
+  assert.ok(!JSON.stringify(got).includes(h.temp), 'no path of the machine')
+  // Nothing on the card itself changes, yet an open viewer must learn of it.
+  fs.appendFileSync(file, 'more\n')
+  const [after] = (await p.next('cards')).upsert
+  assert.deepEqual({ ...after, changed: 0 }, { ...card, changed: 0 })
+  assert.ok(after.changed > card.changed)
+  assert.match(JSON.parse((await view(card.k)).text).body, /more\n$/)
+  for (const k of ['', 'nope', '../../etc/passwd', file]) assert.equal((await view(k)).status, 404, k)
+  fs.rmSync(file)
+  await p.next('cards')
+  assert.equal((await view(card.k)).status, 404)
+})
+
+test('global cards are on the page without a session, once, also for a session that runs in their folder', async () => {
+  const h = await start()
+  h.write('AAAAAAAA', 'todo', { at: '.claude/3-pillars/design/tasks' })
+  const data = '.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins'
+  h.write('BBBBBBBB', 'dev', { at: `${data}/design/tasks` })
+  await h.report({ root: path.join(h.temp, data) })
+  await until(async () => (await h.health()).instances[0]?.cards === 2, 'both cards')
+  assert.equal((await h.health()).instances[0].project.name, 'Global')
+  await h.report({ bye: true })
+  const hello = await (await h.page()).next('hello')
+  assert.deepEqual(hello.instances, [])
+  assert.deepEqual(hello.cards.map((c) => [c.id, c.scope, c.project.name]).sort(), [['AAAAAAAA', 'global', 'Global'], ['BBBBBBBB', 'global', 'Global']])
 })
 
 test('a card that changes folder moves, and never leaves the page', async () => {
