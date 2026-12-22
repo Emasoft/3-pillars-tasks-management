@@ -31,7 +31,7 @@ import { isFenceRefusal, titleSurvivesHeader } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn } from './pillar/trdd-candidate'
-import { acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
+import { OBSOLETE_BOX_FORM, acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
 import { NoFrontmatterError, headerBodyStart, headerWriteRefusal, type HeaderAllow } from './pillar/trdd-header-guard'
@@ -1801,7 +1801,7 @@ async function completionGateRefusal(designDir: string, trdd: ParsedTrdd, column
     return `${trdd.id} has NO acceptance checklist, so moving it to '${column}' would record a completion that proves nothing: nothing states what the card promised or whether it delivered. Add the actual promises with ${toolCommand('trddgrep')} append and --create, or use a guarded ${toolCommand('trddgrep')} edit if an example heading could match. Then retry the move`
   }
   if (boxes.open > 0) {
-    return `${trdd.id} has ${boxes.open} of ${boxes.total} acceptance box(es) still unchecked — moving it to '${column}' would be a false completion. Either the work is not done, or an obsolete box must be struck through with its reason (never silently ticked)`
+    return `${trdd.id} has ${boxes.open} of ${boxes.total} acceptance box(es) still unchecked — moving it to '${column}' would be a false completion. Either the work is not done, or the box is obsolete: write it as ${OBSOLETE_BOX_FORM} (never silently ticked)`
   }
   return null
 }

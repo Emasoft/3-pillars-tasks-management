@@ -4134,6 +4134,7 @@ var init_trdd_vocabulary = __esm({
 // src/lib/trdd-body.ts
 var trdd_body_exports = {};
 __export(trdd_body_exports, {
+  OBSOLETE_BOX_FORM: () => OBSOLETE_BOX_FORM,
   acceptanceBoxes: () => acceptanceBoxes,
   bodyStartIndex: () => bodyStartIndex,
   bodyStateClaimLines: () => bodyStateClaimLines,
@@ -4230,8 +4231,10 @@ function countAcceptanceBoxes(body) {
   const boxes = acceptanceBoxes(body.split("\n"));
   return { total: boxes.length, open: boxes.filter((b) => b.mark === " ").length };
 }
+var OBSOLETE_BOX_FORM;
 var init_trdd_body = __esm({
   "src/lib/trdd-body.ts"() {
+    OBSOLETE_BOX_FORM = "`- [~] ~~<text>~~ <reason>`";
   }
 });
 
@@ -7398,7 +7401,7 @@ function lintCorpus(designDir2) {
             severity: archived2 ? "warn" : "error",
             id: c.id,
             filePath: c.filePath,
-            message: archived2 ? `is '${c.column}' with ${c.boxes.open} of ${c.boxes.total} acceptance box(es) still unchecked${history}${boundaryNote}` : `is '${c.column}' with ${c.boxes.open} of ${c.boxes.total} acceptance box(es) still unchecked \u2014 a false completion. Either the work is not done (move it back to '${back}') or the box is obsolete and must be struck through with its reason, never silently ticked${boundaryNote}`,
+            message: archived2 ? `is '${c.column}' with ${c.boxes.open} of ${c.boxes.total} acceptance box(es) still unchecked${history}${boundaryNote}` : `is '${c.column}' with ${c.boxes.open} of ${c.boxes.total} acceptance box(es) still unchecked \u2014 a false completion. Either the work is not done (move it back to '${back}') or the box is obsolete: write it as ${OBSOLETE_BOX_FORM}, never silently ticked${boundaryNote}`,
             autofixable: false
           });
         }
@@ -8988,7 +8991,7 @@ async function completionGateRefusal(designDir2, trdd, column) {
     return `${trdd.id} has NO acceptance checklist, so moving it to '${column}' would record a completion that proves nothing: nothing states what the card promised or whether it delivered. Add the actual promises with ${toolCommand("trddgrep")} append and --create, or use a guarded ${toolCommand("trddgrep")} edit if an example heading could match. Then retry the move`;
   }
   if (boxes.open > 0) {
-    return `${trdd.id} has ${boxes.open} of ${boxes.total} acceptance box(es) still unchecked \u2014 moving it to '${column}' would be a false completion. Either the work is not done, or an obsolete box must be struck through with its reason (never silently ticked)`;
+    return `${trdd.id} has ${boxes.open} of ${boxes.total} acceptance box(es) still unchecked \u2014 moving it to '${column}' would be a false completion. Either the work is not done, or the box is obsolete: write it as ${OBSOLETE_BOX_FORM} (never silently ticked)`;
   }
   return null;
 }
@@ -15147,6 +15150,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  Both address what you MEAN \u2014 a section, a box ordinal \u2014 instead of a line number.")}
   ${C.d("  check-box counts exactly what the terminal gate counts, fenced code excluded, and")}
   ${C.d("  refuses a tick that changes nothing rather than reporting a no-op as success.")}
+  ${C.d("  An obsolete box is not ticked: edit its line to `- [~] ~~<text>~~ <reason>`. The gate counts it as closed.")}
 
   ${C.c(`${run} move <id> <column>`)}   the column edit AND the zone git-mv, as ONE operation
   ${C.d("  --approver W --reason TEXT --superseded-by ID --clear-blocker")}

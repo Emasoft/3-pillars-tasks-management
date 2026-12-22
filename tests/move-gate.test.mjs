@@ -247,6 +247,25 @@ test('no PRRD project-id: an invented main-agent@ approver is refused, the corpu
   assert.equal(column(PARENT), 'complete')
 })
 
+test('an obsolete box closes in the form that the refusal and the help show', () => {
+  const form = '- [~] ~~<text>~~ <reason>'
+  card(PARENT, { boxes: ['x', ' '] })
+  const line = fs.readFileSync(fileOf(PARENT), 'utf8').split('\n').indexOf('- [ ] item 2') + 1
+  refused(['move', PARENT, 'complete', '--approver', 'user'], ['1 of 2 acceptance box(es)', form], 'the refusal shows the form')
+  assert.ok(cli(['help']).stdout.includes(form), 'the help shows the form')
+  // Struck text behind an open mark is still an open box: the mark decides, not the text.
+  moved(cli(['edit', PARENT, '--at-line', String(line), '--expect', '- [ ] item 2', '--replace', '- [ ] ~~item 2~~ moved to another card']), 'strike the text only')
+  refused(['move', PARENT, 'complete', '--approver', 'user'], ['1 of 2 acceptance box(es)'], 'an open mark stays open')
+  moved(cli(['edit', PARENT, '--at-line', String(line), '--expect', '- [ ] ~~item 2~~ moved to another card', '--replace', '- [~] ~~item 2~~ moved to another card']), 'mark the box')
+  moved(cli(['move', PARENT, 'complete', '--approver', 'user']), 'the move passes')
+  assert.equal(column(PARENT), 'complete')
+})
+
+test('lint shows the form for an obsolete box too', () => {
+  card(PARENT, { column: 'complete', via: 'publish', boxes: ['x', ' '] })
+  assert.ok(cli(['lint', '--rule', 'TERMINAL-WITH-OPEN-BOX']).stdout.includes('- [~] ~~<text>~~ <reason>'))
+})
+
 test('the help text of move says which moves need --approver and what a main session passes', () => {
   const r = cli(['help'])
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)

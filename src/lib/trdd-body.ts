@@ -196,6 +196,9 @@ export function bodyWithAcceptanceChecklist(body: string | undefined, input: str
   }
   return result
 }
+/** The form of a box that is obsolete, for every message that asks for one: the mark `~` closes it, the struck text alone does not. */
+export const OBSOLETE_BOX_FORM = '`- [~] ~~<text>~~ <reason>`'
+
 /** The gate's view: how many boxes, and how many still open. */
 export function countAcceptanceBoxes(body: string): { total: number; open: number } {
   const boxes = acceptanceBoxes(body.split('\n'))

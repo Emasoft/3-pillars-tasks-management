@@ -2555,6 +2555,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  Both address what you MEAN — a section, a box ordinal — instead of a line number.')}
   ${C.d('  check-box counts exactly what the terminal gate counts, fenced code excluded, and')}
   ${C.d('  refuses a tick that changes nothing rather than reporting a no-op as success.')}
+  ${C.d('  An obsolete box is not ticked: edit its line to `- [~] ~~<text>~~ <reason>`. The gate counts it as closed.')}
 
   ${C.c(`${run} move <id> <column>`)}   the column edit AND the zone git-mv, as ONE operation
   ${C.d('  --approver W --reason TEXT --superseded-by ID --clear-blocker')}
