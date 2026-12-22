@@ -4,7 +4,7 @@ title: kanban page with scope labels, project switchboard, dates, blockers and a
 column: testing
 status: tasked
 created: 2026-12-22T21:03:30+0100
-updated: 2026-12-22T22:54:00+0100
+updated: 2026-12-22T23:10:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -36,6 +36,7 @@ Follows TRDD-RT5X9GDC, which built the page. The owner asked for the changes bel
 - "all text must be selectable and copyable."
 - 2026-12-22, later, verbatim: "good, but one correction: - clicking on a blocked card will select it and will show all the blockers cards in red, until it is clicked again to deselect it. multiple cards can be selected, so the cards becoming red because they are blockers will be the union set of all the blockers of the selected blocker cards. all cards can be selected, but except for the blocked cards, the selection will have no effect (for now). Also give the cards a top border of 4pt with the same color of the project name. I also noticed that sometimes a blocker is a whole project. in this case, all cards of that project should become red. Also make the red of the blocker column a slightly less saturated red. And add tooltips to explain each element on mouseover."
 - Read as: the click replaces the coloring under the pointer. A whole project is a blocker written as an issue of its repository (gh:owner/repo#n), the repository, or the project name; the repository is read from the Git remote of the project, because folder and repository names differ.
+- 2026-12-22, later, verbatim: "make so that clicking on All will show all projects, but clicking on All when all projects are already selected will deselect all projects instead, leaving the kanban empty. so the user can slowly add only the projects he is interested in." The page did this already; clicked through on the running page: 5,745 cards, All gives 0, one project 65, two 239, All 5,745, All again 0.
 
 ## Wire contract
 
