@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { blockersOf, headerOf } from '../scripts/realtime-kanban/projects.mjs'
+import { blockersOf, headerOf, locate } from '../scripts/realtime-kanban/projects.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SERVER = path.join(ROOT, 'scripts', 'realtime-kanban', 'server.mjs')
@@ -288,12 +288,36 @@ test('a session shows its project; a move, a new card and a deleted one reach th
   assert.deepEqual([gone.upsert, ids(gone.remove)], [[], ['BBBBBBBB']])
 })
 
+test('a project carries its repository from the Git remote, in a worktree too, and never a password of its address', async () => {
+  const h = await start()
+  const config = (dir, url) => {
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'config'), `[core]\n\tbare = false\n[remote "fork"]\n\turl = https://example.org/other/fork\n[remote "origin"]\n\turl = ${url}\n\tfetch = x\n`)
+  }
+  const repo = async (root) => (await locate({ root, projectDir: '', configDir: h.temp })).project.repo
+  const proj = path.join(h.temp, 'proj')
+  h.write('AAAAAAAA')
+  assert.equal(await repo(proj), '', 'no repository')
+  for (const url of ['https://github.com/Owner/Some-Repo.git', 'git@github.com:Owner/Some-Repo.git', 'ssh://git@github.com/owner/some-repo/']) {
+    config(path.join(proj, '.git'), url)
+    assert.equal(await repo(proj), 'owner/some-repo', url)
+  }
+  const tree = path.join(h.temp, 'tree')
+  fs.mkdirSync(path.join(tree, 'design', 'tasks'), { recursive: true })
+  const own = path.join(proj, '.git', 'worktrees', 'tree')
+  fs.mkdirSync(own, { recursive: true })
+  fs.writeFileSync(path.join(own, 'commondir'), '../..\n')
+  fs.writeFileSync(path.join(tree, '.git'), `gitdir: ${own}\n`)
+  assert.equal(await repo(tree), 'owner/some-repo')
+})
+
 test('blockers: ids of cards, other refs as written, flow and block lists, a decision with commas of its own', () => {
   const cases = [
     ['[TRDD-KBT7IQCT]', ['KBT7IQCT']],
     ['[i4y21ved, "FMHX7E2W", "#DOS2IZ6H"]', ['I4Y21VED', 'FMHX7E2W', 'DOS2IZ6H']],
     ['[gh:Emasoft/some-repo#12, other-project:TRDD-ABCD1234]', ['gh:Emasoft/some-repo#12', 'other-project:TRDD-ABCD1234']],
     ['[decision:user — one, two and three, I4Y21VED]', ['decision:user — one, two and three', 'I4Y21VED']],
+    ['[Emasoft/one#1, Emasoft/two#2]', ['Emasoft/one#1', 'Emasoft/two#2']],
     ['[]', []], ['', []], ['null', []], [undefined, []],
   ]
   for (const [value, expected] of cases) assert.deepEqual(blockersOf(value), expected, String(value))

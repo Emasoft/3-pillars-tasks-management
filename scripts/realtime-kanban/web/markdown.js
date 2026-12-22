@@ -321,10 +321,14 @@ export function parseMarkdown(text) {
 const KEYWORDS = new Set(('as async await bool boolean break case catch class const continue def default del do done elif else enum esac except export extends extern ' +
   'false fi final finally fn for from func function if impl import in int interface is let local loop match mod mut new nil none None not null or and pass ' +
   'private protected pub public raise return self static str string struct super switch then this throw trait True False true try type undefined use var void where while with yield').split(' '))
-const HASH_COMMENTS = /^(?:py|python|sh|bash|zsh|shell|console|ya?ml|toml|rb|ruby|make|makefile|dockerfile|ini|conf|r)$/
-const TOKENS = (comment) => new RegExp(`(?<c>${comment})|(?<s>"(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*'|\`(?:[^\`\\\\]|\\\\[\\s\\S])*(?:\`|$))|(?<n>\\b\\d[\\w.]*)|(?<w>[A-Za-z_$][\\w$]*)`, 'g')
-const SLASH_TOKENS = TOKENS('\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?(?:\\*\\/|$)')
-const HASH_TOKENS = TOKENS('(?<![^\\s])#[^\\n]*')
+const HASH_COMMENTS = new Set('py python sh bash zsh shell console yaml yml toml rb ruby make makefile dockerfile ini conf r'.split(' '))
+const TEXTS = /(?<s>"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\[\s\S])*(?:`|$))/
+const NUMBERS = /(?<n>\b\d[\w.]*)/
+const NAMES = /(?<w>[A-Za-z_$][\w$]*)/
+// The comment comes first: a quote inside a comment opens no text.
+const tokensAfter = (comment) => new RegExp([comment, TEXTS, NUMBERS, NAMES].map((part) => part.source).join('|'), 'g')
+const SLASH_TOKENS = tokensAfter(/(?<c>\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))/)
+const HASH_TOKENS = tokensAfter(/(?<c>(?<![^\s])#[^\n]*)/)
 const DIFF_LINES = { '+': 'add', '-': 'cut', '@': 'key' }
 
 /** Pieces of { kind, text }; kind is '', 'note', 'text', 'num', 'key', 'add' or 'cut'. */
@@ -337,7 +341,7 @@ export function colourCode(text, lang) {
     if (kind === '' && out.at(-1)?.kind === '') out.at(-1).text += piece
     else out.push({ kind, text: piece })
   }
-  for (const m of text.matchAll(HASH_COMMENTS.test(lang) ? HASH_TOKENS : SLASH_TOKENS)) {
+  for (const m of text.matchAll(HASH_COMMENTS.has(lang) ? HASH_TOKENS : SLASH_TOKENS)) {
     const { c, s, n } = m.groups
     const kind = c !== undefined ? 'note' : s !== undefined ? 'text' : n !== undefined ? 'num' : KEYWORDS.has(m[0]) ? 'key' : ''
     if (m.index > from) push('', text.slice(from, m.index))

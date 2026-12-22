@@ -60,11 +60,32 @@ export function toggleAll(switches) {
 
 const DONE = new Set(['complete', 'completed', 'published', 'live', 'live_auditing', 'superseded', 'cancelled'])
 
+/** Whether a project goes by a name: that of its folder, or that of its repository. */
+const isNamed = ({ name, repo }, wanted) => name.toLowerCase() === wanted.toLowerCase() || repo?.split('/')[1] === wanted.toLowerCase()
+
 /** The cards a blocked-by entry means: those of the same project, else those of any other. `find(id)` lists the cards with an id. */
 export function blockerCards(card, ref, find) {
+  // A card of another project may be written project:TRDD-id, or gh:project/ID#0.
+  const far = /^([\w.-]+):TRDD-([A-Z0-9]{8})$/i.exec(ref) ?? /^(?:gh:)?([\w.-]+)\/([A-Z0-9]{8})(?:#\d+)?$/.exec(ref)
+  if (far) return find(far[2].toUpperCase()).filter((c) => isNamed(c.project, far[1]))
   const found = find(ref)
   const own = found.filter((c) => c.project.key === card.project.key)
   return own.length ? own : found
+}
+
+/**
+ * The keys of the projects a blocked-by entry means as a whole: an issue (gh:owner/repo#12 or gh:repo#12), a repository,
+ * or a name.
+ * The repository is asked first: a folder is often not named after it.
+ */
+export function blockerProjects(ref, projects) {
+  const [, repo, name] = /^(?:gh:|project:)?(?:([\w.-]+\/[\w.-]+)|([\w.-]+))(?:#\d+)?$/i.exec(ref.split(/\s/)[0]) ?? []
+  if (!repo && !name) return []
+  const known = [...projects]
+  const keys = (test) => known.filter(test).map((p) => p.key)
+  const same = keys((p) => repo && p.repo === repo.toLowerCase())
+  // With an owner given, a project whose repository is known and is another one is not meant.
+  return same.length ? same : keys((p) => isNamed(p, name ?? repo.split('/')[1]) && !(repo && p.repo))
 }
 
 /** The one blocker a card names: the oldest that is still open, else the first of the list as written. */

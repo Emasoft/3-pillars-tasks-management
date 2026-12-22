@@ -8,10 +8,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as logic from '../scripts/realtime-kanban/web/logic.js'
+import { COLUMN_TIPS, tipFor } from '../scripts/realtime-kanban/web/tips.js'
 import { colourCode, createRenderer, parseInline, parseMarkdown, plainText } from '../scripts/realtime-kanban/web/markdown.js'
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'realtime-kanban', 'web')
-const SCRIPTS = ['app.js', 'glow.js', 'logic.js', 'markdown.js', 'viewer.js']
+const SCRIPTS = ['app.js', 'glow.js', 'logic.js', 'markdown.js', 'tips.js', 'viewer.js']
 const read = (name) => fs.readFileSync(path.join(WEB, name), 'utf8')
 const html = read('index.html')
 const css = read('app.css')
@@ -29,8 +30,8 @@ test('the only controls are the switches, the eye and the close button', () => {
   assert.ok(tags.includes('header') && tags.includes('section'), 'the tag scan found neither the markup nor the script tags')
   assert.deepEqual(tags.filter((t) => t.startsWith('button')).sort(), ['button.close', 'button.eye'])
   for (const tag of ['a', 'input', 'select', 'textarea', 'form', 'details', 'iframe']) assert.ok(!tags.includes(tag), `<${tag}> is not expected`)
-  assert.doesNotMatch(html + js, /contenteditable|draggable|accesskey|popover/i)
-  // A tooltip cannot be read by touch or copied.
+  assert.doesNotMatch(html + js, /contenteditable|draggable|accesskey/i)
+  // The page has one tooltip of its own (tips.js); a second one from the browser would cover it.
   assert.doesNotMatch(html, /\stitle\s*=/i)
   assert.doesNotMatch(js, /\bel\.title\s*=|setAttribute\(\s*'title'/)
 })
@@ -148,6 +149,46 @@ test('the blocker named is the oldest open one, of the same project first', () =
   for (const column of ['complete', 'completed', 'published', 'live', 'live_auditing', 'superseded', 'cancelled']) {
     assert.equal(logic.firstBlocker({ project: P, blockers: ['X', 'NEW'] }, finder([{ id: 'X', project: P, column, created: 1 }, cards[0]])), 'NEW', column)
   }
+})
+
+test('a blocker may be a card of another project, or a whole project by its repository or name', () => {
+  const projects = [
+    { key: 'v', name: 'CLAUDE-PLUGIN-VALIDATION', repo: 'emasoft/claude-plugins-validation' },
+    { key: 'f', name: 'fastedit', repo: 'emasoft/fastedit' },
+    { key: 'n', name: 'plain', repo: '' },
+  ]
+  const keys = (ref) => logic.blockerProjects(ref, projects.values()).join() // as the page asks: an iterator, good for one walk
+  assert.equal(keys('gh:Emasoft/claude-plugins-validation#267'), 'v')
+  assert.equal(keys('Emasoft/claude-plugins-validation#267 waits'), 'v')
+  assert.equal(keys('Emasoft/fastedit'), 'f')
+  assert.equal(keys('gh:someone/fastedit#1'), '', 'the repository of another owner is another project')
+  assert.equal(keys('gh:someone/plain#1'), 'n', 'without a known repository the name decides')
+  assert.equal(keys('FASTEDIT'), 'f')
+  assert.equal(keys('gh:fastedit#19'), 'f')
+  assert.equal(keys('gh:claude-plugins-validation#3'), 'v', 'the name of the repository, without its owner')
+  assert.equal(keys('project:claude-plugin-validation'), 'v')
+  for (const ref of ['decision:user', 'decision: user', 'NOWHERE1', '', 'gh:', 'a/b/c']) assert.equal(keys(ref), '', ref)
+  const cards = [{ id: 'ABCD1234', project: projects[0] }, { id: 'ABCD1234', project: projects[1] }]
+  assert.deepEqual(logic.blockerCards({ project: projects[2] }, 'fastedit:TRDD-ABCD1234', finder(cards)), [cards[1]])
+  assert.deepEqual(logic.blockerCards({ project: projects[2] }, 'gh:claude-plugins-validation/ABCD1234#0', finder(cards)), [cards[0]])
+  assert.deepEqual(logic.blockerCards({ project: projects[2] }, 'Emasoft/fastedit#1', finder(cards)), [])
+})
+
+// ---- tooltips ----
+
+test('each column of the board has an explanation, and nothing else does', () => {
+  const server = fs.readFileSync(path.join(WEB, '..', 'server.mjs'), 'utf8')
+  const columns = [.../COLUMNS = \[([^\]]*)\]/.exec(server)[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
+  assert.equal(columns.length, 27)
+  assert.deepEqual(Object.keys(COLUMN_TIPS).sort(), columns.sort())
+})
+
+test('the innermost element that explains itself speaks', () => {
+  const el = (own, parentElement) => ({ parentElement, matches: (selector) => selector === own })
+  const card = el('.card', null)
+  assert.equal(tipFor(el('.eye', card)).text, 'Opens the whole card to read.')
+  assert.equal(tipFor(el('p', card)).el, card)
+  assert.equal(tipFor(el('main', null)), null)
 })
 
 // ---- glow ----

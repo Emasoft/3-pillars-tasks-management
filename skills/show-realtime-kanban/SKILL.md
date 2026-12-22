@@ -11,7 +11,7 @@ disable-model-invocation: true
 
 Opens one HTML page with the board of every Claude Code session that is running on this machine. A small helper on `127.0.0.1` finds the running sessions, watches the TRDD folders of their projects (each project's `design/` and its LOCAL cards) and feeds the page, so a card glides to its new column as soon as its file changes. A session that closes takes its project off the page, unless another session still runs there.
 
-The page never changes a card. Its only controls are the project names on top, which show or hide a project ("All" shows every one), and the eye button of a card, which opens its full text. Cards of the global scope are shown under the name Global, whichever sessions run. The board has no size limit; the browser's own scrollbars reach every column and every card.
+The page never changes a card. Its only controls are the project names on top, which show or hide a project ("All" shows every one), the eye button of a card, which opens its full text, and the card itself: a click selects it, and the blockers of the selected blocked cards turn red. Cards of the global scope are shown under the name Global, whichever sessions run. The board has no size limit; the browser's own scrollbars reach every column and every card.
 
 ## Prerequisites
 
@@ -39,6 +39,7 @@ The address of the page, the number of running sessions with a board, and their 
 - Exit 1: show the printed lines to the user, then run the skill once more; a helper that was just stopping may have been in the way.
 - A session is missing on the page: its project has no `design/` folder, or its switch is off (`/pillars-switches`, mod `kanban-live`).
 - A project's cards are missing but its name is on top without a border: it is hidden. Click the name, or "All".
+- A selected blocked card turns nothing red: its blocker is a decision, or a card or project with no running session.
 - The page says that it is offline: the helper stopped. Run the skill again; it opens a new page.
 
 ## Examples

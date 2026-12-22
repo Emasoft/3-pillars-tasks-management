@@ -1,7 +1,8 @@
 /* global document, window, EventSource, ResizeObserver, requestAnimationFrame */
 
-import { admit, allOn, blockerCards, createColours, createSwitches, firstBlocker, isOn, noneOn, RECENT_MS, toggleAll, toggleProject } from './logic.js'
+import { admit, allOn, blockerCards, blockerProjects, createColours, createSwitches, firstBlocker, isOn, noneOn, RECENT_MS, toggleAll, toggleProject } from './logic.js'
 import { createGlow } from './glow.js'
+import { createTips } from './tips.js'
 import { createViewer } from './viewer.js'
 
 const GLIDE_MS = 700
@@ -52,8 +53,8 @@ let scheduled = false
 let moveRank = 0
 /** Newest first: { card, from, to, el }; more than are shown, so a filter still finds some. */
 let moves = []
-/** The blocked card under the pointer, and the elements coloured for it. */
-let pointed = null
+/** The cards selected by a click, and the elements coloured as their blockers. */
+const picked = new Set()
 let alarmed = new Set()
 
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -102,6 +103,7 @@ function buildLane(column) {
   const name = none ? 'No column' : readable(column)
   const el = make('section', none || SIDINGS.has(column) ? 'lane siding' : 'lane')
   if (column === BLOCKED) el.classList.add('alarm')
+  if (!none) el.dataset.column = column
   el.setAttribute('aria-label', name)
   const head = make('div', 'lane-head')
   const count = make('span', 'count', '0')
@@ -139,11 +141,16 @@ function buildEye() {
 const pattern = (() => {
   const el = make('li', 'card')
   const first = make('div', 'line first')
-  first.append(make('span', 'id'), buildEye())
+  // Not a <button>: the text of one cannot be selected everywhere.
+  const id = make('span', 'id')
+  id.setAttribute('role', 'button')
+  id.setAttribute('aria-pressed', 'false')
+  id.tabIndex = 0
+  first.append(id, buildEye())
   const kind = make('div', 'line')
   kind.append(make('span', 'scope'), make('span', 'type'))
   const dates = make('div', 'dates')
-  dates.append(make('span', '', 'Created '), make('time'), make('span', '', 'Updated '), make('time'))
+  dates.append(make('span', 'created', 'Created '), make('time', 'created'), make('span', 'updated', 'Updated '), make('time', 'updated'))
   el.append(first, kind, make('p', 'title'), make('p', 'name'), dates)
   return el
 })()
@@ -236,7 +243,7 @@ function settle(lane, arriving) {
 
 function sameCard(a, b) {
   return a.changed === b.changed && a.updated === b.updated && String(a.blockers) === String(b.blockers) && a.column === b.column && a.title === b.title && a.taskType === b.taskType && a.created === b.created &&
-    a.id === b.id && a.scope === b.scope && a.project.key === b.project.key && a.project.name === b.project.name
+    a.id === b.id && a.scope === b.scope && a.project.key === b.project.key && a.project.name === b.project.name && a.project.repo === b.project.repo
 }
 
 function tickCounts(animated) {
@@ -256,6 +263,19 @@ function tickCounts(animated) {
 
 // ---- header ----
 
+/** Dragging over a text selects it, to copy it: that is not a click. */
+function selecting(el) {
+  const selection = window.getSelection()
+  return !selection.isCollapsed && selection.containsNode(el, true)
+}
+
+/** Whether a key pushes the control it is pressed on, as on a button; the page then does not scroll. */
+function pressed(event) {
+  if (event.key !== 'Enter' && event.key !== ' ') return false
+  event.preventDefault()
+  return !event.repeat
+}
+
 function buildEntry(key) {
   const el = make('li')
   const toggle = make('span', key === null ? 'project all' : 'project')
@@ -271,15 +291,10 @@ function buildEntry(key) {
     refilter()
   }
   toggle.addEventListener('click', () => {
-    // Dragging over the name selects it, to copy it: that is not a click.
-    const selection = window.getSelection()
-    if (!selection.isCollapsed && selection.containsNode(toggle, true)) return
-    flip()
+    if (!selecting(toggle)) flip()
   })
   toggle.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' && event.key !== ' ') return
-    event.preventDefault()
-    if (!event.repeat) flip()
+    if (pressed(event)) flip()
   })
   return { el, toggle, name, count }
 }
@@ -499,6 +514,7 @@ function plan() {
     if (!card) {
       if (!view) continue
       views.delete(k)
+      picked.delete(k)
       halos.remove(view)
       if (view.shown) {
         work.leaving.push({ view })
@@ -596,7 +612,8 @@ function flush() {
   renderMoves()
   if (work.lanes.size) move(work)
   halos.refresh()
-  if (pointed) alarm(pointed)
+  if (picked.size || alarmed.size) alarm()
+  tips.check()
   if (viewer.key()) viewer.sync(model.get(viewer.key()))
 }
 
@@ -653,7 +670,7 @@ function firstPaint(data) {
   model.clear()
   byCardId.clear()
   dirty.clear()
-  pointed = null
+  picked.clear()
   buildLanes(data.columns)
   for (const card of data.cards) keep(card)
   const groups = listProjects()
@@ -709,28 +726,61 @@ const halos = (() => {
 
 const viewer = createViewer({ dialog: byId('viewer'), calm, make, dress: paint, readable, when })
 
-/** Colours the blockers of a card that are on the board, or none. */
-function alarm(view) {
-  pointed = view?.shown && view.lane === BLOCKED ? view : null
+// ---- selection ----
+
+const tips = createTips(make)
+
+/** Colours the blockers of all selected cards of the Blocked column, among the cards shown. */
+function alarm() {
   const next = new Set()
-  for (const ref of pointed?.card.blockers ?? []) {
-    for (const card of blockerCards(pointed.card, ref, findCards)) {
-      const blocker = views.get(card.k)
-      if (blocker?.shown) next.add(blocker.el)
+  const add = (card) => {
+    const view = views.get(card.k)
+    if (view?.shown) next.add(view.el)
+  }
+  const projects = new Map([...model.values()].map(({ project }) => [project.key, project]))
+  const whole = new Set()
+  for (const k of picked) {
+    const view = views.get(k)
+    if (!view.shown || view.lane !== BLOCKED) continue
+    for (const ref of view.card.blockers) {
+      const cards = blockerCards(view.card, ref, findCards)
+      cards.forEach(add)
+      if (!cards.length) for (const key of blockerProjects(ref, projects.values())) whole.add(key)
     }
   }
+  if (whole.size) for (const card of model.values()) if (whole.has(card.project.key)) add(card)
   for (const el of alarmed) if (!next.has(el)) el.classList.remove('blocking')
   for (const el of next) el.classList.add('blocking')
   alarmed = next
 }
 
-board.addEventListener('pointerover', (event) => {
-  const view = viewOf.get(event.target.closest('.card')) ?? null
-  if (view !== pointed) alarm(view)
-})
-board.addEventListener('pointerleave', () => alarm(null))
+function pick(view, on) {
+  if (on) picked.add(view.card.k)
+  else picked.delete(view.card.k)
+  view.el.classList.toggle('picked', on)
+  view.parts.id.setAttribute('aria-pressed', String(on))
+}
+
+function flipCard(view) {
+  pick(view, !picked.has(view.card.k))
+  alarm()
+}
+
 board.addEventListener('click', (event) => {
-  if (event.target.closest('.eye')) viewer.open(viewOf.get(event.target.closest('.card')).card)
+  const el = event.target.closest('.card')
+  if (!el) return
+  const view = viewOf.get(el)
+  if (event.target.closest('.eye')) viewer.open(view.card)
+  else if (!selecting(el)) flipCard(view)
+})
+board.addEventListener('keydown', (event) => {
+  if (event.target.matches('.card .id') && pressed(event)) flipCard(viewOf.get(event.target.closest('.card')))
+})
+document.addEventListener('keydown', (event) => {
+  // The first Escape closes the open card.
+  if (event.key !== 'Escape' || viewer.key() || !picked.size) return
+  for (const k of [...picked]) pick(views.get(k), false)
+  alarm()
 })
 
 // ---- wire ----

@@ -64,9 +64,10 @@ CLI accepts `show 36` for the current version of rule 36; an older launcher may 
 - The page never changes a card. Its controls only choose what you see.
 - The project names on top are switches: a name with a border is shown, a name without one is hidden. "All" shows every project; when every project is shown, it hides them all.
 - Each card carries a LOCAL SCOPE, PROJECT SCOPE or GLOBAL SCOPE label and the dates of its creation and last update. A card that just changed keeps a soft glow for three minutes.
-- The Blocked column is red. A blocked card names its oldest blocker that is still open, and pointing at it turns its blockers red, among the cards shown.
+- The Blocked column is red. A blocked card names its oldest blocker that is still open. Click cards to select them: the blockers of every selected blocked card turn red, among the cards shown, until you click again. Escape deselects all.
+- A blocker can be a whole project: an issue of its repository (`gh:owner/repo#12`), the repository, or the project name. All cards of that project then turn red.
 - The eye button opens the whole card: all its header fields, then the formatted text. If the file changes while it is open, the new words glow.
-- All text can be selected and copied.
+- All text can be selected and copied, and a tooltip explains each element.
 - No size limit: the browser's own scrollbars reach every column and every card.
 - Only running sessions count. When the last session of a project closes, its cards leave the page. A project without a `design/` folder is not shown. The global cards belong to no session and are always there, under the name Global.
 - Everything stays on this machine. A small helper on `127.0.0.1` watches the card folders and feeds the page. Only the skill starts it, and it stops 10 minutes after the last page is closed.

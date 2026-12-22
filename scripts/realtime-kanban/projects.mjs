@@ -85,7 +85,7 @@ export function headerOf(text) {
 export function blockersOf(value) {
   const inner = scalarOf(value ?? '').replace(/^\[|\]$/g, '')
   // A decision is free text and may hold commas of its own: only a comma before the next ref parts two of them.
-  const refs = inner.split(/,(?=\s*["']?(?:(?:TRDD-|#)?[A-Za-z0-9]{8}["']?\s*(?:,|$)|gh:|decision:|[a-z0-9-]+:TRDD-))/)
+  const refs = inner.split(/,(?=\s*["']?(?:(?:TRDD-|#)?[A-Za-z0-9]{8}["']?\s*(?:,|$)|gh:|[\w.-]+\/[\w.-]+#\d|decision:|[a-z0-9-]+:TRDD-))/)
   return refs.map((ref) => {
     const text = textOf(scalarOf(ref)).trim()
     return /^(?:TRDD-|#)?([A-Za-z0-9]{8})$/i.exec(text)?.[1].toUpperCase() ?? text
@@ -137,6 +137,22 @@ function upward(dir) {
   return found
 }
 
+/** owner/repo in lower case, from the Git remote named origin; '' without one. Read from the files: git itself is a process per project. */
+async function repoOf(dir) {
+  const text = (file) => fsp.readFile(file, 'utf8').catch(() => '')
+  let git = path.join(dir, '.git')
+  // In a worktree .git is a file that names its folder, and that folder names the shared one.
+  const link = /^gitdir:\s*(.+)$/m.exec(await text(git))
+  if (link) {
+    git = path.resolve(dir, link[1].trim())
+    git = path.resolve(git, (await text(path.join(git, 'commondir'))).trim())
+  }
+  const origin = /^\s*\[remote "origin"\]([^[]*)/m.exec(await text(path.join(git, 'config')))?.[1] ?? ''
+  const url = /^\s*url\s*=\s*(\S+)\s*$/m.exec(origin)?.[1] ?? ''
+  // The last two names only: what comes before them may hold a password.
+  return /[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(url)?.[1].toLowerCase() ?? ''
+}
+
 /** The two roots of cards that belong to no project: the plugin's own user root and the janitor's. */
 const globalBases = () => [
   process.env.PILLARS_USER_DESIGN_DIR || path.join(os.homedir(), '.claude', '3-pillars', 'design'),
@@ -146,7 +162,7 @@ const globalBases = () => [
 const foldersOf = (bases) => bases.flatMap(([scope, base]) => ZONES.map((zone) => ({ scope, dir: path.join(base, zone) })))
 
 /** The global cards as a project of their own. */
-export const globalProject = () => ({ project: { key: 'global', name: 'Global' }, folders: foldersOf(globalBases().map((base) => ['global', base])) })
+export const globalProject = () => ({ project: { key: 'global', name: 'Global', repo: '' }, folders: foldersOf(globalBases().map((base) => ['global', base])) })
 
 /**
  * The project a session runs in: the real path of its root, or the nearest folder above it, below the home folder, that
@@ -184,7 +200,7 @@ export async function locate({ root, projectDir, configDir }) {
   ]
   if (!(await Promise.all(bases.map(([, base]) => isFolder(base)))).includes(true)) return null
   return {
-    project: { key: createHash('sha256').update(found).digest('hex'), name: textOf(path.basename(found) || found) },
+    project: { key: createHash('sha256').update(found).digest('hex'), name: textOf(path.basename(found) || found), repo: await repoOf(found) },
     folders: foldersOf(bases),
   }
 }
