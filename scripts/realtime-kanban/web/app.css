@@ -130,7 +130,8 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
 .is-lost .board { opacity: 0.62; }
 
 /* Lanes stretch to the tallest one: a sticky heading leaves with its lane, and all of them must stay. */
-.lane { min-width: 0; }
+/* A layer per lane, for Chrome: it walks everything in the layer that changed, and without this that is the whole board. */
+.lane { position: relative; min-width: 0; }
 .lane[hidden] { display: none; }
 
 .lane-head {
@@ -186,8 +187,9 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
 }
 .project.all { --accent: var(--ink); }
 
+/* A card at rest is a plain box. Positioned parts make a layer each, and Safari walks all of them at every change: with
+   thousands of cards that was most of its work (81% of a core, then 11%). So only a card that moves, glows or is selected has any. */
 .card {
-  position: relative;
   margin-bottom: 8px;
   padding: 9px 12px 10px;
   border: 1px solid color-mix(in oklab, var(--card), var(--accent) 24%);
@@ -197,15 +199,15 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
   color: var(--ink);
   cursor: pointer;
 }
-.card.picked { outline: 3px solid var(--pick); outline-offset: 1px; z-index: 1; }
+.card.warm, .card.lit, .card.flying, .card.picked { position: relative; z-index: 1; }
+.card.picked { outline: 3px solid var(--pick); outline-offset: 1px; }
 .halo { position: absolute; inset: -4pt -1px -1px; border-radius: 7px; box-shadow: 0 0 0 1.5px var(--accent), 0 0 16px 2px var(--accent); opacity: 0; pointer-events: none; }
-.card:has(> .halo), .card.lit { z-index: 1; }
 .card.flying { z-index: 3; }
 
 /* Shadow and glow are painted once and only faded, so the compositor does the work. */
-.card::before, .card::after { content: ""; position: absolute; inset: -4pt -1px -1px; border-radius: 7px; opacity: 0; pointer-events: none; }
-.card::before { box-shadow: 0 18px 36px -6px var(--lift), 0 4px 10px var(--lift); }
-.card::after { box-shadow: 0 0 0 2px var(--accent), 0 0 22px 3px var(--accent); }
+.card.flying::before, .card.lit::after { content: ""; position: absolute; inset: -4pt -1px -1px; border-radius: 7px; opacity: 0; pointer-events: none; }
+.card.flying::before { box-shadow: 0 18px 36px -6px var(--lift), 0 4px 10px var(--lift); }
+.card.lit::after { box-shadow: 0 0 0 2px var(--accent), 0 0 22px 3px var(--accent); }
 
 .line {
   display: flex;
@@ -220,14 +222,15 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
 .card .id { color: var(--ink); }
 .title { margin: 5px 0; font-size: 14px; line-height: 19px; overflow-wrap: anywhere; }
 .name { color: var(--accent); font-size: 12px; line-height: 18px; font-weight: 600; overflow-wrap: anywhere; }
-.first { padding-right: 24px; margin-bottom: 2px; }
+.first { flex-wrap: nowrap; margin-bottom: 2px; }
 
 .eye {
-  position: absolute;
-  top: 4px;
-  right: 6px;
+  flex: none;
+  align-self: start;
   width: 28px;
   height: 28px;
+  /* Larger than its line, to be easy to hit, without making the line taller. */
+  margin: -5px -6px -5px 0;
   padding: 5px;
   border: 0;
   border-radius: 6px;

@@ -1,10 +1,10 @@
 ---
 trdd-id: S8IIACTB
 title: kanban page with scope labels, project switchboard, dates, blockers and a card viewer
-column: dev
+column: testing
 status: tasked
 created: 2026-12-22T21:03:30+0100
-updated: 2026-12-22T23:25:57+0100
+updated: 2026-12-23T00:46:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -55,8 +55,9 @@ Follows TRDD-RT5X9GDC, which built the page. The owner asked for the changes bel
 - [x] clicking cards selects them, and the blockers of all selected blocked cards are red, a whole project included, until they are clicked again
 - [x] cards have a 4pt top border in the color of their project, the Blocked column is less saturated, and each element of the page explains itself in a tooltip
 - Evidence for the corrections, 2026-12-22, headless Brave on the real board of 5,740 cards, light and dark, no page error: one selected card turned 1 blocker red; a second one, blocked by a repository issue, added the 1,292 cards of that project; deselecting and Escape cleared them; a plain card selects with no effect; Space works; dragging over a text selects it and is no click. 20 kinds of element showed a tooltip inside the window. The 4pt border has the color of the name (5 CSS px as drawn). Of the 9 blockers that name a repository, 3 resolve and 6 name ai-maestro, which had no running session. A bug found on the way: a project was not found by its name, because an iterator was walked twice; a test covers it.
-- [ ] the CPU use of the page is measured in the engine of Safari, at rest and under changes, before and after, and is clearly lower; one update is finished before the next starts, with a pause chosen from the measurements
-- [ ] CLAUDE.md says how the kanban page and its skill work
+- [x] the CPU use of the page is measured in the engine of Safari, at rest and under changes, before and after, and is clearly lower; one update is finished before the next starts, with a pause chosen from the measurements
+- [x] CLAUDE.md says how the kanban page and its skill work
+- Evidence for the CPU use, 2026-12-23, about 5,750 cards, 5 edits a second of demo cards, old page against new, 20 s samples on a machine at load 100 to 250: the page process in the WebKit test build of Playwright 71 to 83% before, 10 to 13% after; in Brave 38 to 43% before, 28 to 29% after; the helper 3 to 4% before, about 1% after. At rest the WebKit page used 0 to 4% in both. The owner uses Safari; the real Safari was not measured under changes, because its tab was in the background. Cause: four layers on each card, which WebKit walks at every change; the pause alone gave 81 to 59%. Pause: 0 s gave 14 to 15%, 0.3 s after landing 9 to 12%, 1.3 s 5 to 7%; 0.3 s was kept, as asked, because 1.3 s makes the page feel late for a small gain. A glide lands on its place in 0.67 s with no jump in both engines.
 
 ## Approval log
 
@@ -66,3 +67,4 @@ Follows TRDD-RT5X9GDC, which built the page. The owner asked for the changes bel
 - 2026-12-22T22:33:23+0100 — column → dev. corrections of the owner, before the release.
 - 2026-12-22T22:54:00+0100 — column → testing. corrections work on the real board; waits for the release.
 - 2026-12-22T23:25:57+0100 — column → dev. CPU use and CLAUDE.md, asked by the owner.
+- 2026-12-23T00:46:42+0100 — column → testing. CPU use cut and CLAUDE.md written; waits for the release.

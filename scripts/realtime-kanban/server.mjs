@@ -34,7 +34,7 @@ const IDLE_MS = ms('THREEP_KANBAN_IDLE_MS', 10 * 60 * 1000)
 const TIMEOUT_MS = ms('THREEP_KANBAN_INSTANCE_TIMEOUT_MS', 300000)
 const SESSIONS_MS = ms('THREEP_KANBAN_SESSIONS_MS', 2000)
 // The folders are watched; this scan is the safety net for what a watcher misses.
-const POLL_MS = ms('THREEP_KANBAN_POLL_MS', 5000)
+const POLL_MS = ms('THREEP_KANBAN_POLL_MS', 20000)
 const KEEPALIVE_MS = ms('THREEP_KANBAN_KEEPALIVE_MS', 15000)
 // A report sent just before the bye can arrive after it, seconds later on a loaded machine.
 const LATE_MS = ms('THREEP_KANBAN_LATE_MS', 15000)

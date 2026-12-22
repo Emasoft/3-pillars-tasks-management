@@ -71,7 +71,7 @@ test('the open card has the only inner scrollbar, and nothing is cut', () => {
 test('all text can be selected, and no layer above it catches the pointer', () => {
   const rules = [...css.matchAll(/([^{}]+)\{[^}]*user-select:\s*none/g)].map((m) => m[1].trim().split('\n').at(-1))
   assert.deepEqual(rules, ['.gone'])
-  assert.match(css, /\.card::before, \.card::after \{[^}]*pointer-events: none/)
+  assert.match(css, /\.card\.flying::before, \.card\.lit::after \{[^}]*pointer-events: none/)
   assert.match(css, /\.halo \{[^}]*pointer-events: none/)
 })
 

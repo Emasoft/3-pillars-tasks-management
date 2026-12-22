@@ -15,8 +15,9 @@ const MAX_CARDS = 20000
 const MAX_TEXT = 200
 const MAX_BLOCKERS = 50
 const MAX_VIEW_BYTES = 2 * 1024 * 1024
-// One write is a few events: a temp file, a rename, often a second folder.
-const SETTLE_MS = 40
+// One write is a few events: a temp file, a rename, often a second folder. Each scan looks at every file of the project,
+// so changes that come close together share one.
+const SETTLE_MS = 300
 const RECHECK_MS = 150
 const CARD_NAME = /^TRDD-\d{8}_\d{6}[+-]\d{4}-([A-Za-z0-9]{8})-/
 

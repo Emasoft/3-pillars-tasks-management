@@ -8,6 +8,8 @@ import { createViewer } from './viewer.js'
 const GLIDE_MS = 700
 const SLIDE_MS = 420
 const GLOW_MS = 1500
+// Between two updates of the board, once the cards of the first have landed. What comes meanwhile is shown as one.
+const PAUSE_MS = 300
 // A card pushed again near its landing still needs a visible stretch to travel.
 const RETARGET_MIN_MS = 260
 const MAX_ANIMATED = 60
@@ -49,7 +51,9 @@ const entries = new Map()
 let instances = []
 let shownColumns = null
 let everReported = false
-let scheduled = false
+/** The timer of the next update while the board rests, or true once its frame is asked for. */
+let scheduled = null
+let restUntil = 0
 let moveRank = 0
 /** Newest first: { card, from, to, el }; more than are shown, so a filter still finds some. */
 let moves = []
@@ -393,7 +397,11 @@ function blip() {
 // ---- motion ----
 
 // offsetLeft and offsetTop ignore transforms: they say where the card lives, not where it is seen.
-const home = (el) => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight })
+// They count from the lane, which is positioned.
+function home(el) {
+  const lane = el.offsetParent
+  return { x: lane.offsetLeft + el.offsetLeft, y: lane.offsetTop + el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }
+}
 
 function seen(el, at) {
   if (!travelling.has(el)) return { ...at, scale: 1, opacity: 1 }
@@ -446,12 +454,13 @@ function travel(el, anims, duration, flying) {
 function glow(el, delay) {
   glows.get(el)?.cancel()
   const duration = delay + GLOW_MS
+  // First: the class makes the pseudo-element that is animated.
+  el.classList.add('lit')
   const anim = el.animate(
     [{ opacity: 0 }, { opacity: 0.85, offset: Math.max(delay, 120) / duration, easing: 'ease-in' }, { opacity: 0 }],
     { duration, pseudoElement: '::after' },
   )
   glows.set(el, anim)
-  el.classList.add('lit')
   anim.onfinish = () => {
     if (glows.get(el) === anim) el.classList.remove('lit')
   }
@@ -460,6 +469,7 @@ function glow(el, delay) {
 function glide(el, from, to) {
   const airborne = travelling.get(el)?.flying === true
   halt(el)
+  el.classList.add('flying')
   const path = el.animate([offsetFrom(from, to), AT_HOME], { duration: GLIDE_MS, easing: airborne ? SETTLE : SOFT })
   // Added on top of the path, so the lift does not bend it.
   const lift = el.animate(
@@ -479,6 +489,7 @@ function slide(el, from, to) {
   const flying = trip?.flying === true
   const duration = flying ? Math.max(trip.until - performance.now(), RETARGET_MIN_MS) : SLIDE_MS
   halt(el)
+  el.classList.toggle('flying', flying)
   const anims = [el.animate([offsetFrom(from, to), AT_HOME], { duration, easing: SETTLE })]
   if (flying) anims.push(el.animate({ opacity: [1, 0] }, { duration, pseudoElement: '::before' }))
   travel(el, anims, duration, flying)
@@ -500,10 +511,17 @@ function vanish(source, from) {
 
 // ---- one patch per frame ----
 
-function schedule() {
-  if (scheduled) return
-  scheduled = true
-  requestAnimationFrame(flush)
+/** Asks for an update: at once after a quiet time or for the reader's own click, else when the pause is over. */
+function schedule(now = false) {
+  if (scheduled === true || (scheduled && !now)) return
+  clearTimeout(scheduled)
+  const frame = () => {
+    scheduled = true
+    requestAnimationFrame(flush)
+  }
+  const wait = restUntil - performance.now()
+  if (now || wait <= 0) frame()
+  else scheduled = setTimeout(frame, wait)
 }
 
 function plan() {
@@ -600,7 +618,7 @@ function refreshBlocked() {
 }
 
 function flush() {
-  scheduled = false
+  scheduled = null
   if (!shownColumns) return
   const groups = listProjects()
   assignColours(groups.keys())
@@ -610,7 +628,11 @@ function flush() {
   renderProjects(groups)
   // Before any card is measured: a line that wraps can move the board.
   renderMoves()
-  if (work.lanes.size) move(work)
+  if (work.lanes.size) {
+    move(work)
+    blip()
+    restUntil = performance.now() + (travelling.size ? GLIDE_MS : 0) + PAUSE_MS
+  }
   halos.refresh()
   if (picked.size || alarmed.size) alarm()
   tips.check()
@@ -660,7 +682,7 @@ function move(work) {
 function refilter() {
   for (const [k, view] of views) if (view.shown !== isOn(switches, view.card.project.key)) dirty.add(k)
   renderMoves()
-  schedule()
+  schedule(true)
 }
 
 function firstPaint(data) {
@@ -695,12 +717,16 @@ function firstPaint(data) {
 // ---- the glow of recent changes ----
 
 const halos = (() => {
-  const slow = createGlow({ calm, frame: (level) => ({ opacity: level.toFixed(3) }), onEnd: (el) => el.remove() })
+  const slow = createGlow({ calm, frame: (level) => ({ opacity: level.toFixed(3) }), onEnd: (el) => {
+    el.parentElement?.classList.remove('warm')
+    el.remove()
+  } })
   const remove = (view) => {
     const { halo } = view.parts
     if (!halo) return
     slow.remove(halo)
     halo.remove()
+    view.el.classList.remove('warm')
     view.parts.halo = null
   }
   const refresh = () => {
@@ -714,6 +740,7 @@ const halos = (() => {
       if (!view.parts.halo) {
         view.parts.halo = make('span', 'halo')
         view.el.append(view.parts.halo)
+        view.el.classList.add('warm')
       }
       slow.add(view.parts.halo, at)
     }
@@ -823,7 +850,6 @@ function listen(name, handle) {
   source.addEventListener(name, (event) => {
     handle(JSON.parse(event.data))
     setStatus(true)
-    blip()
   })
 }
 
