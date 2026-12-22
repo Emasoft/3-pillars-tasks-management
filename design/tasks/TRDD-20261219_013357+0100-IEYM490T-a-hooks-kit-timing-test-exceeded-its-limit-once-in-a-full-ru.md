@@ -4,7 +4,7 @@ title: a hooks kit timing test exceeded its limit once in a full run
 column: backburner
 status: tasked
 created: 2026-12-19T01:33:57+0100
-updated: 2026-12-20T12:33:30+0100
+updated: 2026-12-22T20:59:23+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -44,6 +44,7 @@ The full run of 2026-12-19 on 9281969 failed the quoted-value reader linearity t
 - 2026-12-19 correction of the pytest hooks-kit repeat note above: five of the seven failures stopped at the default 5000 ms limit (5104 to 5541 ms), not six; the other two ran 74 s and 93 s. The load reading was taken once, after the run, not during it. The conclusion that load is the leading cause is unchanged but rests on that single reading.
 - 2026-12-20 full suite run 3 (/tmp/3p-staff/full-run3.txt, load above 150, 1510 s): 98 passed, 1 failed (hooks-kit). Inside it 544 tests passed and 20 failed: 19 with 'timed out after 5000 ms' (5.0 to 5.9 s), 1 with 'timed out after 60000 ms' (102930 ms), plus one test file killed after 600000 ms ('the file did not load'). No assertion failed. This repeats runs 1 and 2: the group fails by clock on a loaded host and passes (613 of 613, twice) when npm run test:hooks runs at lower load. The card stays open: a clean pass at 1-minute load below 8 is still the criterion.
 - 2026-12-20 CORRECTION of the counts in the run 3 note, from a recount of /tmp/3p-staff/full-run3.txt: the 20 failures are 18 'timed out after 5000 ms', 1 'timed out after 60000 ms' (102930 ms) and 1 file killed after 600000 ms. The earlier line said 19 and 1 plus a killed file, which overcounted by one. Still no assertion failed.
+- 2026-12-22 main agent: cause named and the measurement fixed. A run on this host shares its cores (load average 170 to 277 on 14 cores), so single timings swing several times over; no failure on record was an assertion on a result. (1) The growth check goes on timing the same two inputs while the ratio is over the limit, until six rounds bring no shorter time: noise leaves the fastest times, a quadratic scan stays (planted one read 17.0 and 17.4, theory 16; a control test holds that). GROWTH_LIMIT is unchanged. (2) The 60 s limit on all timings of a shape became 4 s on its fastest run at 4n, the same limit on a quiet machine. (3) One test for each input shape, in two files, because the kit stops a file after 600 s and one file took 571 s; the slowest takes 29 s of its unchanged 140 s. (4) The size-refusal test went from 30 s to 140 s: it checks a 4 MiB limit, not speed. (5) scripts/test-hooks.mjs runs files again, alone, when every failure of a run is a timeout; an assertion is never run again. Measured with 1 to 4 at load 168 to 216, three runs of all mods: 674, 673 and 674 of 674, the one failure a 5 s timeout of a trivial test.
 
 ## Approval log
 
