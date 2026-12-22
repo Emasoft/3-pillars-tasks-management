@@ -69,7 +69,7 @@ describe('handoffs folder', () => {
   test('a filesystem root is no project, and says so', () => {
     const atTop = { none: 'this session runs at the top of the filesystem, which is no project' }
     expect(handoffsFolder({ root: '/', realRoot: '/', realHome, ...noRepo })).toEqual(atTop)
-    expect(handoffsFolder({ root: 'C:\\', realRoot: 'C:\\', realHome: 'C:\\Users\\me', ...noRepo })).toEqual(atTop)
+    expect(handoffsFolder({ root: 'C:\\', realRoot: 'C:\\', realHome: 'C:\\Users\\username', ...noRepo })).toEqual(atTop)
     // A link that leads to the root: the spelling has a parent, the real path has none.
     expect(handoffsFolder({ root: '/mnt/all', realRoot: '/', realHome, ...noRepo })).toEqual(atTop)
   })
@@ -96,9 +96,9 @@ describe('handoffs folder', () => {
       { root: '/mnt/all', realRoot: '/', realHome, ...noRepo },
       { root: 'proj', realRoot: '/work/proj', realHome, ...noRepo },
       { root: '', realRoot: '', realHome, ...noRepo },
-      { root: 'C:\\', realRoot: 'C:\\', realHome: 'C:\\Users\\me', ...noRepo },
-      { root: 'C:', realRoot: 'C:\\work', realHome: 'C:\\Users\\me', ...noRepo },
-      { root: 'C:\\work\\proj', realRoot: 'C:\\work\\proj', realHome: 'C:\\Users\\me', ...noRepo },
+      { root: 'C:\\', realRoot: 'C:\\', realHome: 'C:\\Users\\username', ...noRepo },
+      { root: 'C:', realRoot: 'C:\\work', realHome: 'C:\\Users\\username', ...noRepo },
+      { root: 'C:\\work\\proj', realRoot: 'C:\\work\\proj', realHome: 'C:\\Users\\username', ...noRepo },
       { root: '/work/proj/', realRoot: '/work/proj', realHome, ...noRepo },
     ]
     let projects = 0

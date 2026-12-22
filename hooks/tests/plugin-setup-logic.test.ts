@@ -707,8 +707,8 @@ describe('the machine (increment 5b)', () => {
     expect(nvmRoot('darwin', { nvmDir: '/opt/nvm', nvmHome: undefined, home: '/h' })).toBe('/opt/nvm/versions/node')
     expect(nvmRoot('linux', { nvmDir: undefined, nvmHome: undefined, home: '/h' })).toBe('/h/.nvm/versions/node')
     expect(nvmRoot('linux', { nvmDir: '', nvmHome: undefined, home: null })).toBe(null)
-    expect(nvmRoot('win32', { nvmDir: '/x', nvmHome: 'C:\\nvm', home: 'C:\\Users\\u' })).toBe('C:\\nvm')
-    expect(nvmRoot('win32', { nvmDir: '/x', nvmHome: undefined, home: 'C:\\Users\\u' })).toBe(null)
+    expect(nvmRoot('win32', { nvmDir: '/x', nvmHome: 'C:\\nvm', home: 'C:\\Users\\username' })).toBe('C:\\nvm')
+    expect(nvmRoot('win32', { nvmDir: '/x', nvmHome: undefined, home: 'C:\\Users\\username' })).toBe(null)
     expect(nvmNewestFirst(['v20.5.1', 'v22.10.0', 'v22.9.3', 'system', 'v26.1.0', 'v20.20.2'])).toEqual(['v26.1.0', 'v22.10.0', 'v22.9.3', 'v20.20.2', 'v20.5.1'])
   })
 

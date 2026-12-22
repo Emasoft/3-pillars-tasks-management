@@ -839,7 +839,7 @@ describe('drafts folder', () => {
     expect(draftsFolder({ root: '', realRoot: '', realHome, ...noRepo })).toEqual({ refuse: noFolder })
   })
   test('a drive root is no project', () => {
-    const drive = { realHome: 'C:\\Users\\me', ...noRepo }
+    const drive = { realHome: 'C:\\Users\\username', ...noRepo }
     expect(draftsFolder({ root: 'C:\\', realRoot: 'C:\\', ...drive })).toEqual({ refuse: atTop })
     expect(draftsFolder({ root: 'D:/', realRoot: 'D:/', ...drive })).toEqual({ refuse: atTop })
     // A drive name alone is the current folder of that drive: its real path has a parent, its
@@ -868,7 +868,7 @@ describe('drafts folder', () => {
   test('a trailing separator on the base adds no second one, and the base stays as given', () => {
     expect(draftsFolder({ root: '/work/proj/', realRoot: '/work/proj', realHome, ...noRepo }))
       .toEqual({ base: '/work/proj/', realBase: '/work/proj', dir: '/work/proj/design/requirements-drafts' })
-    expect(draftsFolder({ root: 'C:\\work\\proj\\', realRoot: 'C:\\work\\proj', realHome: 'C:\\Users\\me', ...noRepo }))
+    expect(draftsFolder({ root: 'C:\\work\\proj\\', realRoot: 'C:\\work\\proj', realHome: 'C:\\Users\\username', ...noRepo }))
       .toEqual({ base: 'C:\\work\\proj\\', realBase: 'C:\\work\\proj', dir: 'C:\\work\\proj\\design/requirements-drafts' })
   })
   test('the base is the repository root as given, not its real path', () => {

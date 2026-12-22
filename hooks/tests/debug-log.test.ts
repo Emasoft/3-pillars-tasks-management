@@ -31,9 +31,9 @@ const DIRTY = [
   `refused for ${EMAIL}:`,
   `token ${GITHUB}, key ${AWS}, session ${JWT}, ${ANTHROPIC},`,
   `Authorization: Bearer ${BEARER}, password=${PASSWORD} API_KEY=${API_KEY}`,
-  `in ${HOME}/.config/app and /Users/alice/notes and C:\\Users\\carol\\x`,
+  `in ${HOME}/.config/app and /Users/alice/notes and C:\\Users\\username\\x`,
 ].join(' ')
-const SECRETS = [EMAIL, GITHUB, AWS, JWT, ANTHROPIC, BEARER, PASSWORD, API_KEY, HOME, 'alice', 'carol']
+const SECRETS = [EMAIL, GITHUB, AWS, JWT, ANTHROPIC, BEARER, PASSWORD, API_KEY, HOME, 'alice', 'username']
 
 function expectClean(text: string): void {
   for (const secret of SECRETS) expect(text).not.toContain(secret)
@@ -146,7 +146,7 @@ describe('the data folder, the file and its cap', () => {
     const table: Array<[string, string]> = [
       [`/Users/alice/.claude/plugins/cache/emasoft-plugins/${PLUGIN}/0.7.0`, `${PLUGIN}-emasoft-plugins`],
       [`/Users/alice/.claude/plugins/cache/emasoft-plugins/${PLUGIN}/0.7.0/`, `${PLUGIN}-emasoft-plugins`],
-      [`C:\\Users\\a\\.claude\\plugins\\cache\\emasoft-plugins\\${PLUGIN}\\0.7.0`, `${PLUGIN}-emasoft-plugins`],
+      [`C:\\Users\\username\\.claude\\plugins\\cache\\emasoft-plugins\\${PLUGIN}\\0.7.0`, `${PLUGIN}-emasoft-plugins`],
       [`/srv/config/plugins/cache/my.market/${PLUGIN}/1.0.0`, `${PLUGIN}-my-market`],
       [`/work/${PLUGIN}`, `${PLUGIN}-inline`],
       ['/Users/alice/.claude/plugins/cache/emasoft-plugins/other-plugin/0.7.0', `${PLUGIN}-inline`],
