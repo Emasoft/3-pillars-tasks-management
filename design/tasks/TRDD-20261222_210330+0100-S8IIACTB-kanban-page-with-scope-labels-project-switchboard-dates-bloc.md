@@ -1,0 +1,53 @@
+---
+trdd-id: S8IIACTB
+title: kanban page with scope labels, project switchboard, dates, blockers and a card viewer
+column: dev
+status: tasked
+created: 2026-12-22T21:03:30+0100
+updated: 2026-12-22T21:04:38+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: feature
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-22T21:03:30+0100
+---
+
+# kanban page with scope labels, project switchboard, dates, blockers and a card viewer
+
+Follows TRDD-RT5X9GDC, which built the page. The owner asked for the changes below on 2026-12-22, after seeing it.
+
+## Owner
+
+- 2026-12-22, verbatim: "great job on the kanban page. just few changes:"
+- "make the 3 labels to distinguish LOCAL SCOPE, PROJECT SCOPE and GLOBAL SCOPE (call it global scope instead of USER SCOPE, because otherwise it can be easily misunderstood) visible on each TRDD card."
+- "make the project names on top cliccable. when clicked they will show a thin (1 pt) rectangular border around with curved corners, of the same color of the name, and switchable on and off when clicking. this will be a switchboard to filter what projects are shown in the kanban below, and what are not shown. only the selected ones (marked by the border) will be shown. an \"all\" entry must be added to the list of project names, but when this is clicked, all projects are shown. deselecting one or more projects will automatically deselect the \"all\" entry."
+- "recently updated or moved cards must continue to slightly glow/pulsate for a while."
+- "each card must show the date of creation somewhere, and the date of last update/modified/promoted."
+- "the blocked column must have a red color background, to indicate urgency. cards blocked must display the id of the blocker (only the first blocker in order of TRDD creation time, in case there are more blockers)"
+- "moving the pointer of the mouse over a blocked card will color in red all the blockers TRDD cards blocking that specific card (among the visible ones, if the projects filtering is active)"
+- "clicking on a card \"view\" icon button (an eye symbol, but not an emojii) will open a popup modal frame at the center of the kanban with the same style of the cards, but with all the metadata in the top part and the body in formatted and colored markdown rendering below, with a vertical scrollbar, so I can read the full content of the TRDD card. If the card is updated while it is open in the popup viewer, the text is updated with a nice animation transition showing the text changed with a slightly pulsating glow, persisting for a while exactly like the cards."
+- "all text must be selectable and copyable."
+
+## Wire contract
+
+- Changes the page events of TRDD-RT5X9GDC. A card is {k, id, scope, column, title, taskType, created, updated, changed, blockers, project:{key, name}}. scope is project, local or global. created and updated are the header dates in ms since 1970, 0 when missing (created then comes from the file name). changed is the time the file last changed, in ms. blockers is the list of blocked-by: an 8-character upper-case id for a card, else the text as written (gh:owner/repo#12, decision:user), at most 50 of 200 characters.
+- The global cards are one project named Global, read from the plugin's user root (PILLARS_USER_DESIGN_DIR or ~/.claude/3-pillars/design) and the janitor's design folder. It has no session, so it is in the cards and not in instances; it is there while the helper runs.
+- GET /card?k=<k, encoded>, with the page cookie: 200 {v:1, card, file, meta:[[name, value]], body}. file is folder and name, such as tasks/TRDD-....md; meta is every header field in file order, the value as text; body is the Markdown below the header; a file over 2 MiB is cut there and cut:true is set. 404 when the card is gone. A changed file raises a cards event with a new changed, also when no other field moved, so an open viewer knows when to ask again.
+- The page stays read only towards the cards: no request of it changes anything.
+
+## Acceptance
+
+- [ ] each request of the owner above works on the real board in a browser, light and dark, with a screenshot of each
+- [ ] text of cards, header and viewer can be selected and copied, also while a card glows
+
+## Approval log
+
+- 2026-12-22T21:03:30+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-22T21:04:38+0100 — column → dev. owner request, built now, before the release.
