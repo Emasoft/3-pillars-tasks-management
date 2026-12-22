@@ -26,7 +26,9 @@ const BACKLOG = 4 * 1024 * 1024
 
 const ms = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback)
 const IDLE_MS = ms('THREEP_KANBAN_IDLE_MS', 10 * 60 * 1000)
-const TIMEOUT_MS = ms('THREEP_KANBAN_INSTANCE_TIMEOUT_MS', 30000)
+// A closing session says bye, so this is only for a killed one. It is long because a reporter's tick took 20 to 40 s on
+// a host at load 230, and a shorter limit would take live projects off the page and put them back.
+const TIMEOUT_MS = ms('THREEP_KANBAN_INSTANCE_TIMEOUT_MS', 120000)
 const KEEPALIVE_MS = ms('THREEP_KANBAN_KEEPALIVE_MS', 15000)
 const NONCE_MS = ms('THREEP_KANBAN_NONCE_MS', 60000)
 // The override exists for tests, which run before or without the real page files.

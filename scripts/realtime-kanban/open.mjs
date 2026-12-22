@@ -12,7 +12,8 @@ const KEEP = process.argv.includes('--detach') ? ['--detach'] : []
 const ms = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback)
 const WAIT_MS = ms('THREEP_KANBAN_WAIT_MS', 4000)
 const SETTLE_MS = 1000
-const START_MS = ms('THREEP_KANBAN_START_MS', 5000)
+// Long, because a loaded machine takes seconds just to start Node; the deadline below bounds it too.
+const START_MS = ms('THREEP_KANBAN_START_MS', 7000)
 const STALE_LOCK_MS = 15000
 // The whole run stays under 10 s: the single waits below would add up to more. Node's own start-up counts against it.
 const deadline = Date.now() + ms('THREEP_KANBAN_DEADLINE_MS', 9000) - process.uptime() * 1000
@@ -70,6 +71,15 @@ const isStale = (file) => {
   }
 }
 
+// Another launcher may have removed the claim first: that is the wanted end, not a failure.
+function dropClaim(claim) {
+  try {
+    fs.rmdirSync(claim)
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+}
+
 // Only the launcher holding the claim folder may clear a stale lock, and it looks again first: else two launchers
 // could each see the old lock and the second clear the fresh one the first had just made.
 function breakStaleLock(lock) {
@@ -79,13 +89,13 @@ function breakStaleLock(lock) {
     fs.mkdirSync(claim)
   } catch {
     // Left by a launcher that died while holding it.
-    if (isStale(claim)) fs.rmdirSync(claim)
+    if (isStale(claim)) dropClaim(claim)
     return
   }
   try {
     if (isStale(lock)) fs.rmSync(lock, { force: true })
   } finally {
-    fs.rmdirSync(claim)
+    dropClaim(claim)
   }
 }
 
