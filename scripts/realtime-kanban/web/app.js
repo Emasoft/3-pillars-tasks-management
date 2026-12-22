@@ -196,7 +196,7 @@ function fillCard(view, card) {
   setText(parts.name, card.project.name)
   if (old?.scope !== card.scope) {
     setText(parts.scope, `${card.scope} scope`)
-    parts.scope.className = `scope ${card.scope}`
+    parts.scope.className = `scope scope-${card.scope}`
   }
   if (old?.created !== card.created) setTime(parts.created, card.created)
   setTime(parts.updated, card.updated || card.changed)

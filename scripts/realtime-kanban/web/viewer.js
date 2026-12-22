@@ -299,7 +299,7 @@ export function createViewer({ dialog, calm, make, dress, readable, when }) {
     if (id.textContent !== card.id) id.textContent = card.id
     if (name.textContent !== card.project.name) name.textContent = card.project.name
     scope.textContent = `${card.scope} scope`
-    scope.className = `scope ${card.scope}`
+    scope.className = `scope scope-${card.scope}`
   }
 
   function open(card) {

@@ -38,7 +38,7 @@
     --lost: oklch(0.72 0.17 27);
     --l0: 0.84;
     --c0: 0.105;
-    --l1: 0.715;
+    --l1: 0.735;
     --c1: 0.15;
     --alarm: oklch(0.36 0.125 25);
     --alert: oklch(0.55 0.2 27);
@@ -246,8 +246,8 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
   text-transform: uppercase;
   white-space: nowrap;
 }
-.scope.local { border-style: dashed; }
-.scope.global { border-color: var(--ink); background: var(--ink); color: var(--card); }
+.scope-local { border-style: dashed; }
+.scope-global { border-color: var(--ink); background: var(--ink); color: var(--card); }
 
 .dates { display: grid; grid-template-columns: max-content 1fr; gap: 0 8px; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; }
 
