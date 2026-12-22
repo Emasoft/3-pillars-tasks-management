@@ -62,8 +62,7 @@ async function start(extra = {}) {
   fs.writeFileSync(path.join(web, 'index.html'), '<!doctype html><title>k</title>')
   fs.writeFileSync(path.join(web, 'app.js'), '// js')
   fs.writeFileSync(path.join(web, 'app.css'), '/* css */')
-  fs.writeFileSync(path.join(web, 'markdown.js'), '// md')
-  fs.writeFileSync(path.join(web, 'viewer.js'), '// view')
+  for (const name of ['glow', 'logic', 'markdown', 'viewer']) fs.writeFileSync(path.join(web, `${name}.js`), '// js')
   // HOME too: the search for a project stops at the home folder.
   const env = { ...process.env, HOME: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'config'), THREEP_KANBAN_WEB_DIR: web, ...extra }
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'ignore', 'inherit'] })
@@ -198,7 +197,8 @@ test('serves only the fixed page files, with the security headers, to a cookie h
   const h = await start()
   const cookie = await h.cookie()
   assert.ok(cookie.startsWith(`kanban_${h.port}=`))
-  for (const [route, type] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/markdown.js', 'text/javascript'], ['/viewer.js', 'text/javascript'], ['/app.css', 'text/css']]) {
+  for (const [route, type] of [['/', 'text/html'], ['/app.css', 'text/css'],
+    ...['app', 'glow', 'logic', 'markdown', 'viewer'].map((name) => [`/${name}.js`, 'text/javascript'])]) {
     const res = await call(h.port, { path: route, headers: { cookie } })
     assert.equal(res.status, 200, route)
     assert.ok(res.headers['content-type'].startsWith(type), res.headers['content-type'])
@@ -206,6 +206,12 @@ test('serves only the fixed page files, with the security headers, to a cookie h
     assert.equal(res.headers['cache-control'], 'no-store')
     assert.equal(res.headers['content-security-policy'], CSP)
   }
+})
+
+test('every script the page loads is served', () => {
+  const web = path.join(ROOT, 'scripts', 'realtime-kanban', 'web')
+  const served = [...fs.readFileSync(SERVER, 'utf8').matchAll(/\['app', [^\]]*\]/g)][0][0].match(/[a-z]+/g).map((name) => `${name}.js`)
+  assert.deepEqual(fs.readdirSync(web).filter((name) => name.endsWith('.js')).sort(), served.sort())
 })
 
 test('a nonce works once and its cookie is HttpOnly and SameSite=Strict', async () => {

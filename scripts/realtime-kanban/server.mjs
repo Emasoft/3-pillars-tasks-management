@@ -42,12 +42,12 @@ const NONCE_MS = ms('THREEP_KANBAN_NONCE_MS', 60000)
 // The override exists for tests, which run before or without the real page files.
 const WEB_DIR = process.env.THREEP_KANBAN_WEB_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'web')
 
+const SCRIPT = 'text/javascript; charset=utf-8'
+// A fixed list: a route never becomes a file name.
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
-  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/app.css': ['app.css', 'text/css; charset=utf-8'],
-  '/markdown.js': ['markdown.js', 'text/javascript; charset=utf-8'],
-  '/viewer.js': ['viewer.js', 'text/javascript; charset=utf-8'],
+  ...Object.fromEntries(['app', 'glow', 'logic', 'markdown', 'viewer'].map((name) => [`/${name}.js`, [`${name}.js`, SCRIPT]])),
 }
 const TOKEN_ROUTES = new Set(['GET /health', 'POST /nonce', 'POST /report'])
 const HEADERS = {

@@ -1,10 +1,10 @@
 ---
 trdd-id: KU91EW63
 title: A move without a reason leaves no Approval log line and a card can skip columns
-column: blocked
+column: design
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-12-13T03:41:37+0100
+updated: 2026-12-22T21:21:55+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -15,8 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T08:49:44+0100
-blocked-by: [I4Y21VED, FMHX7E2W, DOS2IZ6H]
-pre-block-column: design
+blocked-by: []
 blocker-probe: grep -q '^column:.complete' design/archived/*-I4Y21VED-*.md && grep -q '^column:.complete' design/archived/*-FMHX7E2W-*.md && grep -q '^column:.complete' design/archived/*-DOS2IZ6H-*.md
 blocker-holds-if: exit-nonzero
 ---
@@ -63,3 +62,4 @@ Check what this plugin's `trddgrep move` does in both cases, compare it with the
 - 2026-12-11T14:21:20+0100 — column → design. Approved under the mandate; design of the legal-transition table starts.
 - 2026-12-11T14:42:29+0100 — column → blocked. blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY).
 - 2026-12-11T14:42:30+0100 — column → blocked. Waits for the transition table of TRDD-I4Y21VED (G82, G83).
+- 2026-12-22T21:21:55+0100 — column → design. its three blockers are complete; next after this release, because refusing skipped columns changes every project that uses move. Cleared blocked-by (all blockers terminal).
