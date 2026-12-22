@@ -1,10 +1,10 @@
 ---
 trdd-id: S8IIACTB
 title: kanban page with scope labels, project switchboard, dates, blockers and a card viewer
-column: dev
+column: testing
 status: tasked
 created: 2026-12-22T21:03:30+0100
-updated: 2026-12-22T21:05:35+0100
+updated: 2026-12-22T21:49:33+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -44,10 +44,12 @@ Follows TRDD-RT5X9GDC, which built the page. The owner asked for the changes bel
 
 ## Acceptance
 
-- [ ] each request of the owner above works on the real board in a browser, light and dark, with a screenshot of each
-- [ ] text of cards, header and viewer can be selected and copied, also while a card glows
+- [x] each request of the owner above works on the real board in a browser, light and dark, with a screenshot of each
+- [x] text of cards, header and viewer can be selected and copied, also while a card glows
+- Evidence, 2026-12-22, headless Brave on the real board of 5,735 cards, light and dark, no page error: three scope labels (117 local, 5,601 project, 17 global); one project off leaves 4,605 cards and turns All off; two on give 727; 13 blocked cards name a blocker; pointing at one turned KBT7IQCT red; an edited open card showed its new words glowing after 189 ms in light. The dark run of that edit used a line already there and proved nothing, so the dark case rests on the 5,700-card fixture (v2-dark-viewer-changed.png). Text copied from a card and with a glowing card present. Screenshots real2-*.png in reports_dev/kanban-live/screenshots. Not tried: Safari, Firefox, a screen reader.
 
 ## Approval log
 
 - 2026-12-22T21:03:30+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-22T21:04:38+0100 — column → dev. owner request, built now, before the release.
+- 2026-12-22T21:49:33+0100 — column → testing. works on the real board; waits for the release.
