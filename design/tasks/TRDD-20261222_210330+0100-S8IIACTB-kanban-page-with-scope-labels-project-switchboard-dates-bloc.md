@@ -1,10 +1,10 @@
 ---
 trdd-id: S8IIACTB
 title: kanban page with scope labels, project switchboard, dates, blockers and a card viewer
-column: testing
+column: dev
 status: tasked
 created: 2026-12-22T21:03:30+0100
-updated: 2026-12-22T23:10:28+0100
+updated: 2026-12-22T23:25:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -37,6 +37,8 @@ Follows TRDD-RT5X9GDC, which built the page. The owner asked for the changes bel
 - 2026-12-22, later, verbatim: "good, but one correction: - clicking on a blocked card will select it and will show all the blockers cards in red, until it is clicked again to deselect it. multiple cards can be selected, so the cards becoming red because they are blockers will be the union set of all the blockers of the selected blocker cards. all cards can be selected, but except for the blocked cards, the selection will have no effect (for now). Also give the cards a top border of 4pt with the same color of the project name. I also noticed that sometimes a blocker is a whole project. in this case, all cards of that project should become red. Also make the red of the blocker column a slightly less saturated red. And add tooltips to explain each element on mouseover."
 - Read as: the click replaces the coloring under the pointer. A whole project is a blocker written as an issue of its repository (gh:owner/repo#n), the repository, or the project name; the repository is read from the Git remote of the project, because folder and repository names differ.
 - 2026-12-22, later, verbatim: "make so that clicking on All will show all projects, but clicking on All when all projects are already selected will deselect all projects instead, leaving the kanban empty. so the user can slowly add only the projects he is interested in." The page did this already; clicked through on the running page: 5,745 cards, All gives 0, one project 65, two 239, All 5,745, All again 0.
+- 2026-12-22, later, verbatim: "also make the frequency of update lower, because the kanban page is consuming too much cpu time. make the updates atomic and add a 0.3 seconds pause between them (but evaluate the value yourself)."
+- 2026-12-22, later, verbatim: "do not forget to update the CLAUDE.md with the working of the kanban page skill." (typed: "don't forget")
 
 ## Wire contract
 
@@ -53,6 +55,8 @@ Follows TRDD-RT5X9GDC, which built the page. The owner asked for the changes bel
 - [x] clicking cards selects them, and the blockers of all selected blocked cards are red, a whole project included, until they are clicked again
 - [x] cards have a 4pt top border in the color of their project, the Blocked column is less saturated, and each element of the page explains itself in a tooltip
 - Evidence for the corrections, 2026-12-22, headless Brave on the real board of 5,740 cards, light and dark, no page error: one selected card turned 1 blocker red; a second one, blocked by a repository issue, added the 1,292 cards of that project; deselecting and Escape cleared them; a plain card selects with no effect; Space works; dragging over a text selects it and is no click. 20 kinds of element showed a tooltip inside the window. The 4pt border has the color of the name (5 CSS px as drawn). Of the 9 blockers that name a repository, 3 resolve and 6 name ai-maestro, which had no running session. A bug found on the way: a project was not found by its name, because an iterator was walked twice; a test covers it.
+- [ ] the CPU use of the page is measured in the engine of Safari, at rest and under changes, before and after, and is clearly lower; one update is finished before the next starts, with a pause chosen from the measurements
+- [ ] CLAUDE.md says how the kanban page and its skill work
 
 ## Approval log
 
@@ -61,3 +65,4 @@ Follows TRDD-RT5X9GDC, which built the page. The owner asked for the changes bel
 - 2026-12-22T21:49:33+0100 — column → testing. works on the real board; waits for the release.
 - 2026-12-22T22:33:23+0100 — column → dev. corrections of the owner, before the release.
 - 2026-12-22T22:54:00+0100 — column → testing. corrections work on the real board; waits for the release.
+- 2026-12-22T23:25:57+0100 — column → dev. CPU use and CLAUDE.md, asked by the owner.
