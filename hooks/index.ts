@@ -105,7 +105,7 @@ export const register: Register = (on, options) => {
   // later that acts at the end joins this hook, in a try of its own. The whole end chain shares one short bound (types,
   // SessionEndInput), so each step here is held short and the session always ends with next(e).
   on('session.end', async ($, e, next) => {
-    // kanban-live (TRDD-RT5X9GDC): a bye to the kanban helper, at most 150 ms, so the exit never waits on it.
+    // kanban-live (TRDD-RT5X9GDC): a bye to the kanban helper, at most 1 s and half of the bound left, reading nothing.
     try {
       await endKanbanLive($, e.sessionId, e.reason, next.budget.remainingMs)
     } catch (error) {

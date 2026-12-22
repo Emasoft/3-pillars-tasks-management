@@ -1,11 +1,11 @@
-// Kit tests of the kanban-live wiring (hooks/kanban-live/register.ts, TRDD-RT5X9GDC) through the plugin as it loads: the
-// timer the session.start hook sets, the tick that lists the design folders and posts to the helper, and the bye of the
-// session.end hook. The pure rules are tested in kanban-live-logic.test.ts. Every expected text, path and key is
-// written out, never built from a constant of the module, so a changed rule or limit turns these red.
+// Kit tests of the kanban-live wiring (hooks/kanban-live/register.ts, TRDD-RT5X9GDC, Wire contract revision 2) through
+// the plugin as it loads: the timer the session.start hook sets, the tick that reports this session to the helper, and
+// the bye of the session.end hook. The helper reads the card folders itself; the mod only says that its session runs.
+// The pure rules are tested in kanban-live-logic.test.ts. Every expected text, path and limit is written out, never
+// built from a constant of the module, so a changed rule or limit turns these red.
 //
-// The world answers every $ call the plugin's mods make at a start, as ./switch-world.ts does, with a small file system
-// of design folders and a helper beneath them. It is a world of its own: the kit refuses a second plain hook on one
-// event, so the switch world's file answers cannot be wrapped.
+// The world answers every $ call the plugin's mods make at a start, as ./switch-world.ts does, and the helper beneath
+// them. It is a world of its own: the kit refuses a second plain hook on one event, so the switch world cannot be wrapped.
 import { describe, expect, mock, test, type MockClock } from 'claude-code/testing'
 
 import { envelopeOf } from '../switches/logic'
@@ -13,16 +13,13 @@ import { engineAnswers } from './engine-answers'
 import { HOME, PLUGIN, start } from './switch-world'
 
 const RUN = `${HOME}/.claude/3-pillars/kanban-live/run.json`
-const TASKS = '/work/design/tasks'
-const ARCHIVED = '/work/design/archived'
-const LOCAL_TASKS = '/work/.claude/local/design/tasks'
-const SLUG_TASKS = `${HOME}/.claude/projects/-work/design/tasks`
-// SHA-256 of "/work" (shasum -a 256), the project key of every report below.
-const KEY = '0c9a453fad615c83c57d57c2b2be05fa938f0791d7624db43827a033227bf78b'
 const SWITCH_KEY = 'switch.kanban-live.report'
 const RUN_TEXT = JSON.stringify({ v: 1, port: 4100, token: 'tok-1', pid: 99, started: 1 })
+const URL = 'http://127.0.0.1:4100/report'
+const HEADERS = { 'content-type': 'application/json', 'x-kanban-token': 'tok-1' }
+const FAILED = 'kanban-live: no report reached the kanban helper (3-pillars-tasks-management: $.http.fetch: connect ECONNREFUSED 127.0.0.1:4100); this session tries again every 3 s and says so again only after a report gets through'
+const STUCK = 'kanban-live: a tick has run for more than 60 s; the next one starts without waiting for it'
 
-type File = { text: string; mtimeMs: number }
 type Post = { url: string; headers: Record<string, string>; timeoutMs: number; body: any }
 type Answer = { status: number; text: string }
 type Reply = Answer | 'refuse' | 'hang'
@@ -31,25 +28,21 @@ type LiveWorld = {
   store: Map<string, unknown>
   logs: string[]
   logSinks: string[]
-  /** Files the plugin wrote, such as a debug log. */
   files: Map<string, string>
+  env: Record<string, string | undefined>
+  envReads: string[]
   session: string
   root: string
-  dirs: Map<string, Map<string, File>>
   runText: string | undefined
-  reads: string[]
-  lists: string[]
+  /** Every $ call of a tick, in the order made: run (the run file read), root, id, switch (its store read). */
+  calls: string[]
   posts: Post[]
   reply: () => Reply
-  unreadable: Set<string>
-  listHang: boolean
-  listRefused: Set<string>
-  /** How long, on the clock, a read of a card file waits before it answers; 0 answers at once. */
-  readWait: (path: string) => number
-  mtime: number
+  /** How long, on the clock, the next answer of each kind waits; taken once. */
+  waits: Map<string, number>
 }
 
-const OK: Answer = { status: 200, text: JSON.stringify({ v: 1, commands: [] }) }
+const OK: Answer = { status: 200, text: JSON.stringify({ v: 1 }) }
 
 function liveWorld(on: any): LiveWorld {
   const w: LiveWorld = {
@@ -58,37 +51,55 @@ function liveWorld(on: any): LiveWorld {
     logs: [],
     logSinks: [],
     files: new Map(),
+    env: { HOME, CLAUDE_PROJECT_DIR: '/work-typed' },
+    envReads: [],
     session: 'sess-1',
     root: '/work',
-    dirs: new Map(),
     runText: RUN_TEXT,
-    reads: [],
-    lists: [],
+    calls: [],
     posts: [],
     reply: () => OK,
-    unreadable: new Set(),
-    listHang: false,
-    listRefused: new Set(),
-    readWait: () => 0,
-    mtime: 1_000,
+    waits: new Map(),
   }
-  const fileAt = (path: string): File | undefined => {
-    const cut = path.lastIndexOf('/')
-    return w.dirs.get(path.slice(0, cut))?.get(path.slice(cut + 1))
+  const wait = async (kind: string): Promise<void> => {
+    w.calls.push(kind)
+    const ms = w.waits.get(kind) ?? 0
+    w.waits.delete(kind)
+    if (ms > 0) await w.clock.sleep(ms)
   }
   const answer = (name: string, value: (e: any) => unknown) => on(name, ($: any, e: any) => ({ value: value(e) }))
-  answer('store.get', (e) => w.store.get(e.key))
+  on('store.get', async ($: any, e: any) => {
+    if (e.key === SWITCH_KEY) await wait('switch')
+    return { value: w.store.get(e.key) }
+  })
   answer('store.set', (e) => void w.store.set(e.key, e.value))
   answer('store.delete', (e) => void w.store.delete(e.key))
   answer('tool.register', (e) => ({ tool: `mcp__${PLUGIN}__${e.name}` }))
   answer('command.register', (e) => ({ command: e.name }))
-  answer('session.id', () => w.session)
-  answer('session.root', () => w.root)
+  on('session.id', async () => {
+    await wait('id')
+    return { value: w.session }
+  })
+  on('session.root', async () => {
+    await wait('root')
+    return { value: w.root }
+  })
   answer('session.repo', () => null)
-  answer('env.get', (e) => (e.name === 'HOME' ? HOME : undefined))
-  // Every path is its own real path here.
+  answer('env.get', (e) => {
+    w.envReads.push(e.name)
+    return w.env[e.name]
+  })
   answer('fs.stat', (e) => ({ kind: 'dir', size: 0, mtimeMs: 0, isLink: false, ...(e.resolve ? { realPath: e.path } : {}) }))
   answer('fs.write', (e) => void w.files.set(e.path, e.text))
+  answer('fs.exists', (e) => (e.path === RUN && w.runText !== undefined) || w.files.has(e.path))
+  on('fs.list', ($: any, e: any) => ({ deny: `ENOENT: no such file or directory, scandir '${e.path}'` }))
+  on('fs.read', async ($: any, e: any) => {
+    if (e.path === RUN) {
+      await wait('run')
+      return w.runText === undefined ? { deny: `ENOENT: no such file or directory, open '${RUN}'` } : { value: w.runText }
+    }
+    return w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: `ENOENT: no such file or directory, open '${e.path}'` }
+  })
   answer('ui.toast', () => undefined)
   answer('ui.log', (e) => {
     w.logs.push(e.text)
@@ -97,25 +108,6 @@ function liveWorld(on: any): LiveWorld {
   answer('ui.open', () => ({ isPlaced: true }))
   answer('ui.close', () => undefined)
   answer('ui.panes', () => [])
-  on('fs.list', async ($: any, e: any) => {
-    w.lists.push(e.path)
-    if (w.listHang) await w.clock.sleep(1_000_000_000)
-    if (w.listRefused.has(e.path)) return { deny: `EACCES: permission denied, scandir '${e.path}'` }
-    const dir = w.dirs.get(e.path)
-    if (dir === undefined) return { deny: `ENOENT: no such file or directory, scandir '${e.path}'` }
-    return { value: [...dir].map(([name, file]) => ({ name, kind: 'file', size: file.text.length, mtimeMs: file.mtimeMs, isLink: false })) }
-  })
-  on('fs.read', async ($: any, e: any) => {
-    if (e.path === RUN) return w.runText === undefined ? { deny: `ENOENT: no such file or directory, open '${RUN}'` } : { value: w.runText }
-    const file = fileAt(e.path)
-    if (file === undefined) return w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: `ENOENT: no such file or directory, open '${e.path}'` }
-    w.reads.push(e.path)
-    const wait = w.readWait(e.path)
-    if (wait > 0) await w.clock.sleep(wait)
-    if (w.unreadable.has(e.path)) return { deny: `EBUSY: resource busy, open '${e.path}'` }
-    return { value: e.length === undefined ? file.text : file.text.slice(0, e.length) }
-  })
-  answer('fs.exists', (e) => (e.path === RUN && w.runText !== undefined) || fileAt(e.path) !== undefined || [...w.dirs.keys()].some((dir) => dir === e.path || dir.startsWith(`${e.path}/`)) || w.files.has(e.path))
   on('http.fetch', async ($: any, e: any) => {
     w.posts.push({ url: e.url, headers: e.init.headers, timeoutMs: e.init.timeoutMs, body: JSON.parse(e.init.body) })
     const reply = w.reply()
@@ -129,347 +121,293 @@ function liveWorld(on: any): LiveWorld {
   return w
 }
 
-const nameOf = (id: string): string => `TRDD-20261220_195627+0100-${id}-card.md`
-const textOf = (id: string, column: string, more = ''): string => `---\ntrdd-id: ${id}\ntitle: Card ${id}\ncolumn: ${column}\n${more}task-type: feature\n---\n\n# Card ${id}\n`
-const card = (id: string, column: string, scope = 'project') => ({ id, scope, column, title: `Card ${id}`, taskType: 'feature', created: '20261220_195627' })
-
-/** Writes a card file, its time one step after every earlier write, as a real writer moves it. */
-function put(w: LiveWorld, dir: string, id: string, column: string, more = ''): void {
-  w.mtime += 1
-  const files = w.dirs.get(dir) ?? new Map<string, File>()
-  files.set(nameOf(id), { text: textOf(id, column, more), mtimeMs: w.mtime })
-  w.dirs.set(dir, files)
-}
-
-function drop(w: LiveWorld, dir: string, id: string): void {
-  w.dirs.get(dir)?.delete(nameOf(id))
-}
-
+const report = (instance: string, bye = false) => ({ v: 1, instance, root: '/work', projectDir: '/work-typed', configDir: `${HOME}/.claude`, bye })
 const tick = async (w: LiveWorld): Promise<void> => {
-  await w.clock.advance(2_000)
+  await w.clock.advance(3_000)
   await w.clock.settle()
 }
-const last = (w: LiveWorld) => w.posts[w.posts.length - 1]?.body
-const byId = (cards: any[]) => [...cards].sort((a, b) => (a.id < b.id ? -1 : 1))
+const last = (w: LiveWorld) => w.posts[w.posts.length - 1]
+const bodies = (w: LiveWorld) => w.posts.map((post) => post.body)
 const ours = (w: LiveWorld) => w.logs.filter((text) => text.startsWith('kanban-live'))
+const count = (w: LiveWorld, kind: string) => w.calls.filter((call) => call === kind).length
+const end = ($: any, reason: string, sessionId = 'sess-1') => $.session.end({ reason, sessionId, resume: { id: sessionId } } as any)
+
+/**
+ * A switch flipped in the store is read through its signed envelope, and checking that hashes with crypto.subtle, which
+ * is no $ call: at a host load of 190 settle() returned before the tick had read it (two runs of three). So a test waits
+ * for what a tick sends, as debug-log.test.ts does: each look lets the event loop run, and every 200th moves the clock
+ * to the next tick, for a tick that found the slow one still running and passed; running out of looks fails the test,
+ * naming what it waited for.
+ */
+async function until(w: LiveWorld, what: string, holds: () => boolean): Promise<void> {
+  for (let look = 0; look < 2000; look++) {
+    if (holds()) return
+    await w.clock.advance(look % 200 === 199 ? 3_000 : 0)
+  }
+  throw new Error(`timed out waiting until ${what}`)
+}
 
 describe('kanban-live, the tick', () => {
-  test('with no run file a tick lists no design folder and sends nothing', async ($, on) => {
+  test('every 3 s one report: the instance, the session root, CLAUDE_PROJECT_DIR and the config folder', async ($, on) => {
+    const w = liveWorld(on)
+    await start($)
+    await w.clock.advance(2_999)
+    await w.clock.settle()
+    expect(w.posts).toEqual([])
+    await w.clock.advance(1)
+    await w.clock.settle()
+    expect(w.posts).toEqual([{ url: URL, headers: HEADERS, timeoutMs: 3000, body: report('sess-1') }])
+    await tick(w)
+    expect(bodies(w)).toEqual([report('sess-1'), report('sess-1')])
+    expect(ours(w)).toEqual([])
+  })
+
+  test('the config folder and CLAUDE_PROJECT_DIR are read once; the root and the id at every tick', async ($, on) => {
+    const w = liveWorld(on)
+    delete w.env.CLAUDE_PROJECT_DIR
+    await start($)
+    const before = w.envReads.length
+    // The switches start reads every switch once; only the ticks' calls are counted.
+    w.calls.splice(0)
+    await tick(w)
+    await tick(w)
+    await tick(w)
+    expect(w.envReads.slice(before).filter((name) => name === 'CLAUDE_PROJECT_DIR')).toEqual(['CLAUDE_PROJECT_DIR'])
+    expect(w.envReads.slice(before).filter((name) => name === 'CLAUDE_CONFIG_DIR')).toEqual(['CLAUDE_CONFIG_DIR'])
+    expect([count(w, 'root'), count(w, 'id'), count(w, 'run'), count(w, 'switch')]).toEqual([3, 3, 3, 3])
+    w.root = '/elsewhere'
+    await tick(w)
+    expect(last(w)?.body).toEqual({ v: 1, instance: 'sess-1', root: '/elsewhere', projectDir: '', configDir: `${HOME}/.claude`, bye: false })
+  })
+
+  test('the switch, the run file, the root and the id are asked in one round', async ($, on) => {
+    const w = liveWorld(on)
+    await start($)
+    w.waits.set('switch', 1_000)
+    await tick(w)
+    // The switch read is still waiting: the other three were asked beside it, not after it.
+    expect([...new Set(w.calls)].sort()).toEqual(['id', 'root', 'run', 'switch'])
+    expect(w.posts).toEqual([])
+    await w.clock.advance(1_000)
+    await w.clock.settle()
+    expect(bodies(w)).toEqual([report('sess-1')])
+  })
+
+  test('with no run file nothing is sent and nothing is logged', async ($, on) => {
     const w = liveWorld(on)
     w.runText = undefined
-    put(w, TASKS, 'AAAAAAA1', 'dev')
     await start($)
     await tick(w)
     await tick(w)
-    expect(w.lists).toEqual([])
+    expect(w.posts).toEqual([])
+    expect(ours(w)).toEqual([])
+    w.runText = RUN_TEXT
+    await tick(w)
+    expect(bodies(w)).toEqual([report('sess-1')])
+  })
+
+  test('switched off: one bye, then nothing is sent; on again the reports go on, and off again one more bye', async ($, on) => {
+    const w = liveWorld(on)
+    await start($)
+    await tick(w)
+    w.store.set(SWITCH_KEY, await envelopeOf(SWITCH_KEY, false, 20_000))
+    await tick(w)
+    await until(w, 'the bye was sent', () => w.posts.length === 2)
+    await tick(w)
+    await tick(w)
+    expect(bodies(w)).toEqual([report('sess-1'), report('sess-1', true)])
+    w.store.set(SWITCH_KEY, await envelopeOf(SWITCH_KEY, true, 30_000))
+    await tick(w)
+    await until(w, 'the report was sent', () => w.posts.length === 3)
+    expect(bodies(w)).toEqual([report('sess-1'), report('sess-1', true), report('sess-1')])
+    w.store.set(SWITCH_KEY, await envelopeOf(SWITCH_KEY, false, 40_000))
+    await tick(w)
+    await until(w, 'the second bye was sent', () => w.posts.length === 4)
+    await tick(w)
+    await tick(w)
+    expect(bodies(w).slice(3)).toEqual([report('sess-1', true)])
+  })
+
+  test('a failed bye is tried again at the next tick and logged once; answered 200, it is not sent again', async ($, on) => {
+    const w = liveWorld(on)
+    await start($)
+    await tick(w)
+    w.reply = () => 'refuse'
+    w.store.set(SWITCH_KEY, await envelopeOf(SWITCH_KEY, false, 20_000))
+    await tick(w)
+    await until(w, 'the bye was sent', () => w.posts.length === 2)
+    await tick(w)
+    await until(w, 'the bye was tried again', () => w.posts.length === 3)
+    expect(bodies(w)).toEqual([report('sess-1'), report('sess-1', true), report('sess-1', true)])
+    expect(ours(w)).toEqual([FAILED])
+    w.reply = () => OK
+    await tick(w)
+    await until(w, 'the bye was answered', () => w.posts.length === 4)
+    await tick(w)
+    await tick(w)
+    expect(bodies(w).slice(3)).toEqual([report('sess-1', true)])
+    expect(ours(w)).toEqual([FAILED])
+  })
+
+  test('switched off from the start: exactly one bye to the helper, and one more to each new helper', async ($, on) => {
+    const w = liveWorld(on)
+    w.store.set(SWITCH_KEY, await envelopeOf(SWITCH_KEY, false, 5_000))
+    await start($)
+    await tick(w)
+    await until(w, 'the bye was sent', () => w.posts.length === 1)
+    await tick(w)
+    await tick(w)
+    expect(w.posts).toEqual([{ url: URL, headers: HEADERS, timeoutMs: 3000, body: report('sess-1', true) }])
+    // The helper started again on the same port: a new token is a new helper.
+    w.runText = JSON.stringify({ v: 1, port: 4100, token: 'tok-2', pid: 98, started: 2 }) // ubs:ignore -- a made-up token, the run file of a second helper in the test world
+    await tick(w)
+    await until(w, 'the bye to the second helper was sent', () => w.posts.length === 2)
+    await tick(w)
+    // Another port is a new helper too.
+    w.runText = JSON.stringify({ v: 1, port: 4200, token: 'tok-2', pid: 97, started: 3 }) // ubs:ignore -- a made-up token, the run file of a third helper in the test world
+    await tick(w)
+    await until(w, 'the bye to the third helper was sent', () => w.posts.length === 3)
+    await tick(w)
+    await tick(w)
+    const second = { ...HEADERS, 'x-kanban-token': 'tok-2' } // ubs:ignore -- the made-up token of the helpers above
+    expect(w.posts.slice(1)).toEqual([
+      { url: URL, headers: second, timeoutMs: 3000, body: report('sess-1', true) },
+      { url: 'http://127.0.0.1:4200/report', headers: second, timeoutMs: 3000, body: report('sess-1', true) },
+    ])
+    expect(ours(w)).toEqual([])
+  })
+
+  test('switched off with no helper running, nothing is sent', async ($, on) => {
+    const w = liveWorld(on)
+    w.runText = undefined
+    w.store.set(SWITCH_KEY, await envelopeOf(SWITCH_KEY, false, 5_000))
+    await start($)
+    await tick(w)
+    await tick(w)
     expect(w.posts).toEqual([])
     expect(ours(w)).toEqual([])
   })
 
-  test('the first report is full: every card of both scopes, the token, the project key, and no path', async ($, on) => {
+  test('switched off, a /clear sends one bye for the new id', async ($, on) => {
     const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
-    put(w, TASKS, 'AAAAAAA2', 'todo')
-    put(w, ARCHIVED, 'AAAAAAA3', 'complete')
-    put(w, LOCAL_TASKS, 'BBBBBBB1', 'backburner')
-    put(w, SLUG_TASKS, 'BBBBBBB2', 'plan')
-    w.dirs.get(TASKS)?.set('README.md', { text: '# not a card\n', mtimeMs: 5 })
+    w.store.set(SWITCH_KEY, await envelopeOf(SWITCH_KEY, false, 5_000))
     await start($)
     await tick(w)
-    expect(w.posts).toHaveLength(1)
-    const post = w.posts[0] as Post
-    expect(post.url).toBe('http://127.0.0.1:4100/report')
-    expect(post.headers).toEqual({ 'content-type': 'application/json', 'x-kanban-token': 'tok-1' })
-    expect(post.timeoutMs).toBe(3000)
-    const { cards, seq, ...rest } = post.body
-    expect(rest).toEqual({ v: 1, instance: 'sess-1', project: { key: KEY, name: 'work' }, full: true, part: 1, parts: 1, gone: [], bye: false })
-    expect(typeof seq).toBe('number')
-    expect(byId(cards)).toEqual([card('AAAAAAA1', 'dev'), card('AAAAAAA2', 'todo'), card('AAAAAAA3', 'complete'), card('BBBBBBB1', 'backburner', 'local'), card('BBBBBBB2', 'plan', 'local')])
-    expect(JSON.stringify(post.body).includes('/work')).toBe(false)
+    await until(w, 'the bye was sent', () => w.posts.length === 1)
+    await end($, 'clear')
+    w.session = 'sess-2'
+    await tick(w)
+    await until(w, 'the bye of the new id was sent', () => w.posts.length === 2)
+    await tick(w)
+    expect(bodies(w)).toEqual([report('sess-1', true), report('sess-2', true)])
   })
 
-  test('an unchanged folder is listed but not read again, and the heartbeat is an empty delta', async ($, on) => {
+  test('after /clear the old instance says bye first, then the new one reports', async ($, on) => {
     const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
     await start($)
     await tick(w)
-    const reads = w.reads.length
+    w.session = 'sess-2'
     await tick(w)
-    expect(w.reads).toHaveLength(reads)
-    const { seq, ...rest } = last(w)
-    expect(seq > (w.posts[0] as Post).body.seq).toBe(true)
-    expect(rest).toEqual({ v: 1, instance: 'sess-1', project: { key: KEY, name: 'work' }, full: false, part: 1, parts: 1, cards: [], gone: [], bye: false })
-  })
-
-  test('a changed column and a move to archived are changed cards; only a card no file holds is gone', async ($, on) => {
-    const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
-    put(w, TASKS, 'AAAAAAA2', 'testing')
-    put(w, TASKS, 'AAAAAAA3', 'todo')
-    put(w, TASKS, 'AAAAAAA4', 'complete')
-    await start($)
+    expect(bodies(w)).toEqual([report('sess-1'), report('sess-1', true), report('sess-2')])
     await tick(w)
-    put(w, TASKS, 'AAAAAAA1', 'testing')
-    drop(w, TASKS, 'AAAAAAA2')
-    put(w, ARCHIVED, 'AAAAAAA2', 'complete')
-    drop(w, TASKS, 'AAAAAAA3')
-    // Archived as itself: the column stays, so nothing about the card changed.
-    drop(w, TASKS, 'AAAAAAA4')
-    put(w, ARCHIVED, 'AAAAAAA4', 'complete')
-    await tick(w)
-    expect(last(w).full).toBe(false)
-    expect(byId(last(w).cards)).toEqual([card('AAAAAAA1', 'testing'), card('AAAAAAA2', 'complete')])
-    expect(last(w).gone).toEqual([{ id: 'AAAAAAA3', scope: 'project' }])
-  })
-
-  test('a snapshot command makes the next report full, from the cards in memory', async ($, on) => {
-    const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
-    put(w, TASKS, 'AAAAAAA2', 'todo')
-    await start($)
-    w.reply = () => ({ status: 200, text: JSON.stringify({ v: 1, commands: [{ cmd: 'snapshot' }] }) })
-    await tick(w)
-    w.reply = () => OK
-    const reads = w.reads.length
-    await tick(w)
-    expect(last(w).full).toBe(true)
-    expect(byId(last(w).cards)).toEqual([card('AAAAAAA1', 'dev'), card('AAAAAAA2', 'todo')])
-    expect(w.reads).toHaveLength(reads)
-    await tick(w)
-    expect(last(w).full).toBe(false)
-  })
-
-  // 650 cards are 650 reads through the kit: at a host load near 250 the test took over the 5 s default once.
-  test('more than 300 cards go in numbered parts of one report', { timeoutMs: 60_000 }, async ($, on) => {
-    const w = liveWorld(on)
-    for (let at = 0; at < 650; at++) put(w, TASKS, `C${String(at).padStart(7, '0')}`, 'dev')
-    await start($)
-    await tick(w)
-    expect(w.posts.map((post) => [post.body.part, post.body.parts, post.body.full, post.body.cards.length])).toEqual([[1, 3, true, 300], [2, 3, true, 300], [3, 3, true, 50]])
-    expect(new Set(w.posts.map((post) => post.body.seq)).size).toBe(1)
-  })
-
-  test('a session root with no design folder reports the nearest ancestor that has design/tasks', async ($, on) => {
-    const w = liveWorld(on)
-    w.root = '/work/sub'
-    put(w, TASKS, 'AAAAAAA1', 'dev')
-    await start($)
-    await tick(w)
-    expect(last(w).project).toEqual({ key: KEY, name: 'work' })
-    expect(last(w).cards).toEqual([card('AAAAAAA1', 'dev')])
-  })
-
-  test('a header whose closing fence is past 4 KB is read further', async ($, on) => {
-    const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev', `notes: ${'n'.repeat(5000)}\n`)
-    await start($)
-    await tick(w)
-    expect(last(w).cards).toEqual([card('AAAAAAA1', 'dev')])
-    expect(w.reads.filter((path) => path === `${TASKS}/${nameOf('AAAAAAA1')}`)).toHaveLength(2)
+    expect(bodies(w).slice(3)).toEqual([report('sess-2')])
   })
 })
 
 describe('kanban-live, failures', () => {
-  test('an unreachable helper is logged once, gets a full report when it answers, and a later failure logs again', async ($, on) => {
+  test('an unreachable helper is logged once to the debug log, and again only after a report got through', async ($, on) => {
     const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
     w.reply = () => 'refuse'
     await start($)
     await tick(w)
     await tick(w)
     await tick(w)
     expect(w.posts).toHaveLength(3)
-    // The kit names the plugin and the call before the reason, as the engine does.
-    const line = 'kanban-live: no report reached the kanban helper (3-pillars-tasks-management: $.http.fetch: connect ECONNREFUSED 127.0.0.1:4100); this session tries again every 2 s and says so again only after a report gets through'
-    expect(ours(w)).toEqual([line])
-    expect(w.logSinks[w.logs.indexOf(line)]).toBe('debug')
+    expect(ours(w)).toEqual([FAILED])
+    expect(w.logSinks[w.logs.indexOf(FAILED)]).toBe('debug')
     w.reply = () => OK
     await tick(w)
-    expect(last(w).full).toBe(true)
-    await tick(w)
-    expect(last(w).full).toBe(false)
     w.reply = () => 'refuse'
     await tick(w)
-    expect(ours(w)).toEqual([line, line])
+    expect(ours(w)).toEqual([FAILED, FAILED])
   })
 
-  test('a report the helper did not take is sent again, in full', async ($, on) => {
+  test('a status other than 200 is a failure', async ($, on) => {
     const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
-    put(w, TASKS, 'AAAAAAA2', 'dev')
+    w.reply = () => ({ status: 401, text: 'Wrong token.\n' })
     await start($)
     await tick(w)
-    put(w, TASKS, 'AAAAAAA1', 'testing')
-    w.reply = () => ({ status: 500, text: 'oops' })
-    await tick(w)
-    expect(last(w).cards).toEqual([card('AAAAAAA1', 'testing')])
-    w.reply = () => OK
-    await tick(w)
-    expect(last(w).full).toBe(true)
-    expect(byId(last(w).cards)).toEqual([card('AAAAAAA1', 'testing'), card('AAAAAAA2', 'dev')])
+    expect(ours(w)).toEqual(['kanban-live: no report reached the kanban helper (status 401); this session tries again every 3 s and says so again only after a report gets through'])
   })
 
-  test('a fetch with no answer is given up after 3 s and the next tick runs', async ($, on) => {
+  test('a report with no answer is given up after 3 s, and the reports go on', async ($, on) => {
     const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
     w.reply = () => 'hang'
     await start($)
     await tick(w)
     await w.clock.advance(3_000)
     await w.clock.settle()
-    expect(ours(w)).toEqual(['kanban-live: no report reached the kanban helper (no answer within 3000 ms); this session tries again every 2 s and says so again only after a report gets through'])
+    expect(ours(w)).toEqual(['kanban-live: no report reached the kanban helper (no answer within 3000 ms); this session tries again every 3 s and says so again only after a report gets through'])
     w.reply = () => OK
-    await tick(w)
-    expect(last(w).full).toBe(true)
-  })
-
-  test('a card caught mid-write keeps its last card and is read again at the next tick', async ($, on) => {
-    const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
-    await start($)
-    await tick(w)
-    const path = `${TASKS}/${nameOf('AAAAAAA1')}`
-    put(w, TASKS, 'AAAAAAA1', 'testing')
-    w.unreadable.add(path)
-    await tick(w)
-    expect(last(w).cards).toEqual([])
-    expect(last(w).gone).toEqual([])
-    const tries = w.reads.filter((read) => read === path).length
-    w.unreadable.delete(path)
-    await tick(w)
-    expect(w.reads.filter((read) => read === path).length).toBe(tries + 1)
-    expect(last(w).cards).toEqual([card('AAAAAAA1', 'testing')])
-  })
-
-  test('a card file with no header, at the same time and size twice, is no card any more', async ($, on) => {
-    const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
-    await start($)
-    await tick(w)
-    const files = w.dirs.get(TASKS) as Map<string, File>
-    files.set(nameOf('AAAAAAA1'), { text: 'half', mtimeMs: 9_999 })
-    await tick(w)
-    expect(last(w).gone).toEqual([])
-    await tick(w)
-    expect(last(w).gone).toEqual([{ id: 'AAAAAAA1', scope: 'project' }])
-  })
-
-  test('a folder that cannot be listed keeps its cards; a missing one is empty', async ($, on) => {
-    const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
-    await start($)
-    await tick(w)
-    w.listRefused.add(TASKS)
-    await tick(w)
-    expect(last(w).gone).toEqual([])
-    w.listRefused.delete(TASKS)
-    w.dirs.delete(TASKS)
-    await tick(w)
-    expect(last(w).gone).toEqual([{ id: 'AAAAAAA1', scope: 'project' }])
-  })
-
-  test('switched off: nothing is read or sent; on again: a full report', async ($, on) => {
-    const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
-    await start($)
-    await tick(w)
-    w.store.set(SWITCH_KEY, await envelopeOf(SWITCH_KEY, false, 20_000))
-    const lists = w.lists.length
     const posts = w.posts.length
     await tick(w)
     await tick(w)
-    expect(w.lists).toHaveLength(lists)
-    expect(w.posts).toHaveLength(posts)
-    w.store.set(SWITCH_KEY, await envelopeOf(SWITCH_KEY, true, 30_000))
-    await tick(w)
-    expect(last(w).full).toBe(true)
-    expect(last(w).cards).toEqual([card('AAAAAAA1', 'dev')])
+    expect(w.posts.length > posts).toBe(true)
   })
 
-  test('a tick still running holds the next ones back, but not past 60 s', async ($, on) => {
+  test('ticks never overlap; one stuck for 60 s is passed over, and when it ends at last it sends nothing', async ($, on) => {
     const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
-    w.listHang = true
     await start($)
+    // The first tick's root read answers 70 s late.
+    w.waits.set('root', 70_000)
     await tick(w)
-    expect(w.lists).toHaveLength(9)
-    await w.clock.advance(58_000)
+    await w.clock.advance(57_000)
     await w.clock.settle()
-    expect(w.lists).toHaveLength(9)
-    expect(w.posts).toEqual([])
-    w.listHang = false
+    expect([count(w, 'root'), w.posts.length]).toEqual([1, 0])
+    // 60 s after it started, the next tick takes over and reports.
     await tick(w)
-    expect(w.lists).toHaveLength(18)
-    expect(last(w).cards).toEqual([card('AAAAAAA1', 'dev')])
-    expect(ours(w)).toEqual(['kanban-live: a tick has run for more than 60 s; the next one starts without waiting for it'])
-  })
-
-  test('a first scan superseded half way keeps its reads: the next tick reads only the rest and reports in full', async ($, on) => {
-    const w = liveWorld(on)
-    const ids = Array.from({ length: 150 }, (_, at) => `C${String(at).padStart(7, '0')}`)
-    for (const id of ids) put(w, TASKS, id, 'dev')
-    const pathOf = (id: string): string => `${TASKS}/${nameOf(id)}`
-    const late = ids.slice(50, 100).map(pathOf)
-    // 50 reads at a time: the first 50 answer at once, the next 50 answer 70 s late and hold every reader, so the first
-    // tick runs past 60 s with the last 50 not started.
-    w.readWait = (path) => (late.includes(path) ? 70_000 : 0)
-    await start($)
-    await tick(w)
-    await w.clock.advance(58_000)
+    expect([count(w, 'root'), w.posts.length]).toEqual([2, 1])
+    expect(ours(w)).toEqual([STUCK])
+    // The stuck tick ends at 70 s; every tick since sent its report, and the stuck one none.
+    await w.clock.advance(15_000)
     await w.clock.settle()
-    expect(w.posts).toEqual([])
-    w.readWait = () => 0
-    const before = w.reads.length
-    await tick(w)
-    expect(w.reads.slice(before).sort()).toEqual(ids.slice(50).map(pathOf).sort())
-    expect(w.posts.map((post) => [post.body.full, post.body.cards.length])).toEqual([[true, 150]])
-    // The superseded tick's late reads answer at 82 s: it starts none of its other reads and reports nothing.
-    await w.clock.advance(12_000)
-    await w.clock.settle()
-    expect(w.posts.filter((post) => post.body.full)).toHaveLength(1)
-    expect(w.reads.length).toBe(before + 100)
+    expect(w.posts.length).toBe(count(w, 'root') - 1)
+    expect(bodies(w).every((body) => body.bye === false)).toBe(true)
   })
 })
 
 describe('kanban-live, the end of a session', () => {
-  test('after /clear the old instance says bye and the new one reports in full', async ($, on) => {
+  test('the session end sends one bye, waits for it at most 1 s, and stops the timer', async ($, on) => {
     const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
     await start($)
     await tick(w)
-    w.session = 'sess-2'
-    const before = w.posts.length
-    await tick(w)
-    const sent = w.posts.slice(before).map((post) => [post.body.instance, post.body.bye, post.body.full, post.body.cards.length])
-    expect(sent).toEqual([['sess-1', true, false, 0], ['sess-2', false, true, 1]])
-  })
-
-  test('the session end sends one bye and stops the timer', async ($, on) => {
-    const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
-    await start($)
-    await tick(w)
-    await $.session.end({ reason: 'prompt_input_exit', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
-    const { seq, ...rest } = last(w)
-    expect(typeof seq).toBe('number')
-    expect(rest).toEqual({ v: 1, instance: 'sess-1', project: { key: KEY, name: 'work' }, full: false, part: 1, parts: 1, cards: [], gone: [], bye: true })
+    w.reply = () => 'hang'
+    let ended = false
+    void end($, 'prompt_input_exit').then(() => (ended = true))
+    await w.clock.settle()
+    expect(last(w)).toEqual({ url: URL, headers: HEADERS, timeoutMs: 1000, body: report('sess-1', true) })
+    await w.clock.advance(999)
+    await w.clock.settle()
+    expect(ended).toBe(false)
+    await w.clock.advance(1)
+    await w.clock.settle()
+    expect(ended).toBe(true)
+    // No root, run file or id is read for the bye, and no tick runs after it.
+    const calls = w.calls.length
     const posts = w.posts.length
     await tick(w)
     await tick(w)
-    expect(w.posts).toHaveLength(posts)
+    expect([w.calls.length, w.posts.length]).toEqual([calls, posts])
   })
 
-  test('a /clear end says bye once and the timer goes on under the new id', async ($, on) => {
+  test('a /clear end says bye once, and the timer goes on under the new id with no second bye', async ($, on) => {
     const w = liveWorld(on)
-    put(w, TASKS, 'AAAAAAA1', 'dev')
     await start($)
     await tick(w)
-    await $.session.end({ reason: 'clear', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
+    await end($, 'clear')
     w.session = 'sess-2'
-    const before = w.posts.length
     await tick(w)
-    expect(w.posts[before - 1]?.body.bye).toBe(true)
-    expect(w.posts.slice(before).map((post) => [post.body.instance, post.body.bye, post.body.full])).toEqual([['sess-2', false, true]])
+    expect(bodies(w)).toEqual([report('sess-1'), report('sess-1', true), report('sess-2')])
   })
 
   test('a session that reported nothing sends no bye', async ($, on) => {
@@ -477,7 +415,7 @@ describe('kanban-live, the end of a session', () => {
     w.runText = undefined
     await start($)
     await tick(w)
-    await $.session.end({ reason: 'prompt_input_exit', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
+    await end($, 'prompt_input_exit')
     expect(w.posts).toEqual([])
   })
 })
