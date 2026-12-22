@@ -1,12 +1,14 @@
-// Helper of the realtime kanban page (TRDD-RT5X9GDC, "Wire contract", revision 2): loopback only, built-ins only. Each
-// running session reports where it runs; the helper reads and watches the cards of those projects (projects.mjs).
+// Helper of the realtime kanban page (TRDD-RT5X9GDC, "Wire contract", revision 3): loopback only, built-ins only. It
+// finds the running sessions (sessions.mjs, and the reports of the mod kanban-live) and reads and watches the cards of
+// their projects (projects.mjs).
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { locate, watchProject } from './projects.mjs'
-import { writeRunFile, removeRunFile } from './run-file.mjs'
+import { configDir, writeRunFile, removeRunFile } from './run-file.mjs'
+import { listSessions } from './sessions.mjs'
 
 // Board order. A test holds this against DEFAULT_STATUSES and BRACKET_COLUMNS in src/.
 const COLUMNS = [
@@ -27,12 +29,15 @@ const BACKLOG = 4 * 1024 * 1024
 
 const ms = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback)
 const IDLE_MS = ms('THREEP_KANBAN_IDLE_MS', 10 * 60 * 1000)
-// A closing session says bye, so this is only for a killed one. It is long because a session's own timer was seen to run
-// 20 to 40 s late on a host at load 230: a shorter limit would take live projects off the page and put them back.
-const TIMEOUT_MS = ms('THREEP_KANBAN_INSTANCE_TIMEOUT_MS', 120000)
+// Only for a session known from its reports alone; one in the list leaves with its process. Long, because the reports of
+// a live session were seen more than two minutes apart on a host at load 900.
+const TIMEOUT_MS = ms('THREEP_KANBAN_INSTANCE_TIMEOUT_MS', 300000)
+const SESSIONS_MS = ms('THREEP_KANBAN_SESSIONS_MS', 2000)
 // The folders are watched; this scan is the safety net for what a watcher misses.
 const POLL_MS = ms('THREEP_KANBAN_POLL_MS', 5000)
 const KEEPALIVE_MS = ms('THREEP_KANBAN_KEEPALIVE_MS', 15000)
+// A report sent just before the bye can arrive after it, seconds later on a loaded machine.
+const LATE_MS = ms('THREEP_KANBAN_LATE_MS', 15000)
 const NONCE_MS = ms('THREEP_KANBAN_NONCE_MS', 60000)
 // The override exists for tests, which run before or without the real page files.
 const WEB_DIR = process.env.THREEP_KANBAN_WEB_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'web')
@@ -53,7 +58,8 @@ const NO_COOKIE = 'No access to this page: run /show-realtime-kanban to open it.
 const token = randomBytes(32).toString('hex')
 const session = randomBytes(32).toString('hex')
 const nonces = new Map() // nonce -> expiry
-const instances = new Map() // id -> {id, seen, place, project key or null while it is looked up}
+const instances = new Map() // id -> {id, seen: last report or 0, listed, place, key: project key, null while looked up}
+const ended = new Map() // id -> when it said bye; kept while it is in the list: it is closing, or switched the page off
 const projects = new Map() // key -> the watch of projects.mjs
 const pages = new Set()
 let shownInstances = '[]'
@@ -134,23 +140,20 @@ function parseReport(text) {
   return ok ? r : null
 }
 
-/** False when the instance table is full. */
-function apply(report) {
-  const { instance: id, bye } = report
-  if (bye) {
-    if (instances.delete(id)) prune()
-    return true
-  }
-  const place = JSON.stringify([report.root, report.projectDir, report.configDir])
+/** Puts a session on the page; false when the table is full. */
+function join(id, where, source) {
   const known = instances.get(id)
-  if (known) known.seen = Date.now()
-  // A root that did not exist is looked up again at each report: it may be a moment too early.
-  if (known?.place === place && known.key !== undefined) return true
   if (!known && instances.size >= MAX_INSTANCES) return false
+  if (known) Object.assign(known, source)
+  // A listed session is placed by the list alone: the two sources may spell or see its folder differently.
+  if (known?.listed && !source.listed) return true
+  const place = JSON.stringify(where)
+  // No project found is looked up again each time: its design folder may be made later.
+  if (known?.place === place && known.key !== undefined) return true
   // Moved to another project: the old one stays on the page until the new one is found.
-  const instance = { id, seen: Date.now(), place, key: known?.key ?? null }
+  const instance = { id, seen: 0, listed: false, ...known, ...source, place, key: known?.key ?? null }
   instances.set(id, instance)
-  locate(report).catch(() => null).then((found) => {
+  locate(where).catch(() => null).then((found) => {
     // A bye or a later report came first.
     if (instances.get(id) !== instance) return
     instance.key = found?.project.key
@@ -158,6 +161,36 @@ function apply(report) {
     prune()
   })
   return true
+}
+
+function apply({ instance: id, bye, root, projectDir, configDir: config }) {
+  if (!bye) {
+    if (Date.now() - ended.get(id) < LATE_MS) return true
+    ended.delete(id)
+    return join(id, { root, projectDir, configDir: config }, { seen: Date.now() })
+  }
+  ended.set(id, Date.now())
+  if (instances.delete(id)) prune()
+  return true
+}
+
+async function syncSessions() {
+  const listed = await listSessions(configDir())
+  const ids = new Set(listed?.map((s) => s.id))
+  for (const { id, root } of listed ?? []) if (!ended.has(id)) join(id, { root, projectDir: '', configDir: configDir() }, { listed: true })
+  if (listed) for (const [id, at] of ended) if (!ids.has(id) && Date.now() - at >= LATE_MS) ended.delete(id)
+  const limit = Date.now() - TIMEOUT_MS
+  let left = false
+  for (const [id, instance] of instances) {
+    // Out of a readable list means that the process ended, whatever it reported just before.
+    if (instance.listed ? listed && !ids.has(id) : instance.seen < limit) left = instances.delete(id) || left
+  }
+  if (left) prune()
+}
+
+// One look after the other: a slow one must not run into the next.
+function watchSessions() {
+  syncSessions().catch((error) => console.error(`kanban: reading the sessions failed: ${error.message}`)).finally(() => setTimeout(watchSessions, SESSIONS_MS))
 }
 
 // ---- http ----
@@ -264,11 +297,6 @@ server.listen(0, '127.0.0.1', () => {
   port = server.address().port
   writeRunFile({ v: 1, port, token, pid: process.pid, started: new Date().toISOString() })
   armIdle()
-  setInterval(() => {
-    const limit = Date.now() - TIMEOUT_MS
-    let left = false
-    for (const [id, instance] of instances) if (instance.seen < limit) left = instances.delete(id) || left
-    if (left) prune()
-  }, Math.min(1000, TIMEOUT_MS / 4))
+  watchSessions()
   setInterval(() => broadcast(': keep-alive\n\n'), KEEPALIVE_MS)
 })

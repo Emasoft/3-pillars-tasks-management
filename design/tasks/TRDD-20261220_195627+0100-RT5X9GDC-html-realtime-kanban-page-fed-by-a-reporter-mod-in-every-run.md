@@ -4,7 +4,7 @@ title: HTML realtime kanban page fed by a reporter mod in every running Claude i
 column: dev
 status: tasked
 created: 2026-12-20T19:56:27+0100
-updated: 2026-12-22T17:33:27+0100
+updated: 2026-12-22T18:50:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -61,6 +61,8 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 - 2026-12-22 correction: the gate line for probe d is met only for the call that starts the helper. Survival after the starting session exits is open and belongs to the live check.
 - 2026-12-22 LIVE CHECK of the first design FAILED. Two real sessions with the final mod (this project with 719 cards, a scratch project with 3) and the real helper: after 9 minutes neither had reported. Host load 185 to 261 on 14 cores, 127 processes ready to run. The builder's own live probe needed 6 minutes to report 709 cards and showed a column edit 67 s later. Cause: every file the mod lists or reads is one call from the plugin worker to Claude Code, and at this load each call can take seconds; a first scan is over 700 calls, a later tick about 15.
 - 2026-12-22 the same work in a plain Node process, same machine, same minute (load 261): first read of 719 headers 605 ms, a scan with nothing changed 10 to 103 ms (11 to 13 ms of CPU), fs.watch saw an atomic replace after 3 to 14 ms (12 of 12).
+- 2026-12-22 LIVE CHECK of revision 3 PASSED on the real board, host load 184 to 462. 24 running sessions, 17 projects, 5688 cards, all in the first event to a page. trddgrep move, a cancel and a new card reached the page 64 ms, 5 ms before and 64 ms after the command returned. In headless Brave with 5691 cards: first cards after 0.35 to 1.97 s with one freeze of 1.0 to 1.6 s; a real move began to glide 21 and 29 ms after the command and took 0.62 and 0.68 s; no page error. A closed session blinked back once for 10 s (a late report), fixed after this run and held by a test. Helper: about 3 percent of one core, 157 MB. Screenshots real-*.png in reports_dev/kanban-live/screenshots.
+- 2026-12-22 probe d part 2 CLOSED: /3-pillars-tasks-management:show-realtime-kanban typed into a real session ran the pre-approved command, the browser opened the page (24 sessions). That session was then ended; 90 s later the helper (pid 43981, parent 1) and the page were still up. The session itself took minutes to let the command run: other plugins' hooks on a host at load 165 to 227, not this plugin.
 
 ## Wire contract
 
@@ -77,6 +79,9 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 - 2026-12-22 REVISION 2 (main agent decision on the two measurements above, under the owner's full-autonomy order; it replaces the POST /report body, the reply commands, the card identity by owner and the LOCAL line above). The mod still decides what the page shows, because only a running session reports; the helper reads and watches the card folders itself. The owner can reverse this: the first design is in git up to commit b188701.
 - Revision 2, report: POST /report, same headers, body {v:1, instance, root, projectDir, configDir, bye}. root is the session root as $.session.root() gives it, projectDir is CLAUDE_PROJECT_DIR or empty, configDir the Claude config dir. All are strings of at most 4096 characters, instance at most 200. Reply 200 {v:1}. A report every 3 s is the heartbeat; bye true ends the instance. The three paths go to 127.0.0.1 only, with the token, and never to the page.
 - Revision 2, helper: it finds the project root (the real path of root, or its nearest ancestor with design/tasks below the home folder), reads design/{tasks,proposals,archived} as scope project and the two LOCAL roots as scope local, watches the folders with fs.watch and scans them again every 5 s as a safety net. One project is read once, however many sessions run in it. A project leaves the page with its last instance. When a page connects, every project is scanned again at once: this is the owner's full report on request. The events to the page are unchanged.
+- 2026-12-22 REVISION 3 (main agent decision on the live test). The helper finds the running sessions itself in <config dir>/sessions/<pid>.json, the list Claude Code keeps, every 2 s: a session is shown while its process is alive. The mod's report stays as the second source, because it carries the off switch and because that list is not a documented interface. Seen in the test: Claude Code had shut down every mod of one session (another plugin overran its time twice, all plugins share one worker), so that session could never report; and two reports of a live session came 133 s apart, so the 120 s limit made its project blink. The limit is 300 s now and holds only for a session that is not in the list.
+- Revision 3, bye: it takes a listed session off the page until it reports again; a report that arrives within 15 s after the bye is late and ignored. A session whose project has no design folder is not shown.
+- Revision 3, helper process: it starts without CLAUDE_PID and CLAUDE_CODE_SESSION_ID and in the home folder, because it serves all sessions; with them the node-close hook ended it once as the leftover of a command that ran beside it. The launcher may take 25 s, not 10: a start was measured at 10 s on this host.
 
 ## Approval log
 

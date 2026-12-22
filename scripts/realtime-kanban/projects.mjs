@@ -1,5 +1,5 @@
 // The cards of one project, read and watched by the helper (TRDD-RT5X9GDC, "Wire contract", revision 2). The mod of each
-// session only says where its session runs: through its host every file read is a call that can take seconds on a loaded
+// session does not read them: through its host every file read is a call that can take seconds on a loaded
 // machine, while here a scan of 700 cards takes a fraction of one.
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -95,7 +95,7 @@ function upward(dir) {
 
 /**
  * The project a session runs in: the real path of its root, or the nearest folder above it, below the home folder, that
- * has design/tasks. Null when the root does not exist.
+ * has design/tasks. Null when the root does not exist or no design folder is there: most sessions have no cards.
  */
 export async function locate({ root, projectDir, configDir }) {
   const real = await realOf(root)
@@ -120,14 +120,15 @@ export async function locate({ root, projectDir, configDir }) {
       break
     }
   }
-  const under = (scope, base) => ZONES.map((zone) => ({ scope, dir: path.join(base, zone) }))
+  const bases = [
+    ['project', path.join(found, 'design')],
+    ['local', path.join(found, '.claude', 'local', 'design')],
+    ['local', path.join(configDir, 'projects', typed.replace(/[^A-Za-z0-9]/g, '-'), 'design')],
+  ]
+  if (!(await Promise.all(bases.map(([, base]) => isFolder(base)))).includes(true)) return null
   return {
     project: { key: createHash('sha256').update(found).digest('hex'), name: textOf(path.basename(found) || found) },
-    folders: [
-      ...under('project', path.join(found, 'design')),
-      ...under('local', path.join(found, '.claude', 'local', 'design')),
-      ...under('local', path.join(configDir, 'projects', typed.replace(/[^A-Za-z0-9]/g, '-'), 'design')),
-    ],
+    folders: bases.flatMap(([scope, base]) => ZONES.map((zone) => ({ scope, dir: path.join(base, zone) }))),
   }
 }
 

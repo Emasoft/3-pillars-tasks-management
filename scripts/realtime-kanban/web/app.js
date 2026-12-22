@@ -220,7 +220,7 @@ function renderProjects() {
   const sorted = [...groups.values()].sort((a, b) => a.project.name.localeCompare(b.project.name) || (a.project.key < b.project.key ? -1 : 1))
   list.replaceChildren(...sorted.map(({ project, sessions, cards }) => {
     const item = make('li', 'project')
-    item.append(make('strong', '', project.name), make('span', '', `${plural(sessions, 'session')}, ${plural(cards, 'card')}`))
+    item.append(make('strong', '', project.name), make('span', '', `${sessions > 1 ? `${sessions} sessions, ` : ''}${plural(cards, 'card')}`))
     paint(item, project)
     return item
   }))

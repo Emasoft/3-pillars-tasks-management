@@ -1,6 +1,7 @@
 // Starts or reuses the kanban helper, then opens the page (TRDD-RT5X9GDC). Unknown arguments are ignored.
 import fs from 'node:fs'
 import http from 'node:http'
+import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -12,12 +13,14 @@ const KEEP = process.argv.includes('--detach') ? ['--detach'] : []
 const ms = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback)
 const WAIT_MS = ms('THREEP_KANBAN_WAIT_MS', 4000)
 const SETTLE_MS = 1000
-// Long, because a loaded machine takes seconds just to start Node; the deadline below bounds it too.
-const START_MS = ms('THREEP_KANBAN_START_MS', 7000)
-const STALE_LOCK_MS = 15000
-// The whole run stays under 10 s: the single waits below would add up to more. Node's own start-up counts against it.
-const deadline = Date.now() + ms('THREEP_KANBAN_DEADLINE_MS', 9000) - process.uptime() * 1000
-const left = () => Math.max(1, deadline - Date.now())
+// Long, because a loaded machine was seen to take over 7 s just to start the helper; elsewhere it takes well under one.
+const START_MS = ms('THREEP_KANBAN_START_MS', 20000)
+// Longer than any launcher lives, so a slow one never loses its lock.
+const STALE_LOCK_MS = 40000
+// The whole run ends within this, whatever the single waits below add up to. Node's own start-up counts against it.
+const deadline = Date.now() + ms('THREEP_KANBAN_DEADLINE_MS', 25000) - process.uptime() * 1000
+// Whole milliseconds: uptime has a fraction, and AbortSignal.timeout refuses one.
+const left = () => Math.max(1, Math.floor(deadline - Date.now()))
 const sleep = (time) => new Promise((done) => setTimeout(done, time))
 
 function request(run, method, route) {
@@ -49,7 +52,12 @@ async function liveHelper() {
 }
 
 async function startHelper() {
-  const child = spawn(process.execPath, [SERVER, ...KEEP], { detached: true, stdio: 'ignore', windowsHide: true })
+  // The helper serves every session, so it must not carry the marks of the one that starts it: process cleaners end or
+  // report what a session left behind by them. The home folder, so that no project or worktree is held open either.
+  const env = { ...process.env }
+  delete env.CLAUDE_PID
+  delete env.CLAUDE_CODE_SESSION_ID
+  const child = spawn(process.execPath, [SERVER, ...KEEP], { detached: true, stdio: 'ignore', windowsHide: true, env, cwd: os.homedir() })
   let failed = false
   child.on('error', () => { failed = true })
   child.on('exit', () => { failed = true })
@@ -170,9 +178,13 @@ async function main() {
   const instances = await waitForInstances(run)
   console.log(`Realtime kanban: ${url}`)
   if (!opened) console.log('Could not open a browser: open the URL above yourself.')
-  // Project names come from other processes: no control characters on the terminal.
+  if (!instances.length) {
+    console.log('No session has reported yet: the page fills by itself as they do.')
+    return 0
+  }
+  // Project names come from the disk: no control characters on the terminal.
   const names = [...new Set(instances.map((i) => i.project.name.replace(/\p{Cc}/gu, '')))]
-  console.log(`${instances.length} instance${instances.length === 1 ? '' : 's'} reporting${names.length ? `: ${names.join(', ')}` : ''}`)
+  console.log(`${instances.length} session${instances.length === 1 ? '' : 's'} reporting: ${names.join(', ')}`)
   return 0
 }
 

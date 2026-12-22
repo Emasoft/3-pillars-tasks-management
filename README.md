@@ -59,15 +59,14 @@ CLI accepts `show 36` for the current version of rule 36; an older launcher may 
 
 ## Realtime kanban page
 
-`/3-pillars-tasks-management:show-realtime-kanban` opens one HTML page in the browser with the cards of every running Claude Code session that has this plugin, in all the projects they work on. When a card changes column, it glides to its new place on the page about two seconds later.
+`/3-pillars-tasks-management:show-realtime-kanban` opens one HTML page in the browser with the cards of every running Claude Code session on this machine, in all the projects they work on. When a card changes column, it glides to its new place on the page at once.
 
 - Watch only: nothing on the page can be clicked or changed.
 - No size limit: the browser's own scrollbars reach every column and every card.
-- Only running sessions report. When the last session of a project closes, its cards leave the page.
-- Everything stays on this machine. The page and the reports go through a small helper on `127.0.0.1`, which only the skill starts and which stops 10 minutes after the last page is closed.
+- Only running sessions count. When the last session of a project closes, its cards leave the page. A project without a `design/` folder is not shown.
+- Everything stays on this machine. A small helper on `127.0.0.1` watches the card folders and feeds the page. Only the skill starts it, and it stops 10 minutes after the last page is closed.
 
 ## Mods
-
 
 - `switches`: the `/pillars-switches` pane and a tool to turn each mod function on or off.
 - `debug-log`: masks the mods' error lines and, when its switch is on, writes them to a file in the plugin data folder.
@@ -76,7 +75,7 @@ CLI accepts `show 36` for the current version of rule 36; an older launcher may 
 - `handoffs`: saves a handoff file in `design/handoffs/` before each compaction of the main session.
 - `permission-mode`: a `set_mode` tool that switches the permission mode, limited to the modes in the plugin option `allowedModes` (default: all but `bypassPermissions`).
 - `plugin-setup`: what a session start installs, below.
-- `kanban-live`: reports the cards of this session's project, and its LOCAL cards, to the realtime kanban page. It sends nothing while no page helper is running. Its switch in `/pillars-switches` turns it off.
+- `kanban-live`: tells the helper of the realtime kanban page that this session runs, and in which folder. It sends nothing while no helper is running. Switched off in `/pillars-switches`, it takes the session off the page.
 - `design-guard`: refuses a subagent (a fork too) that writes in a design folder, or in the files that would switch the guard off. Only the main agent writes there, and an agent a mod starts while no subagent runs; a subagent saves in `design_dev/` and reports the path. On by default; a subagent cannot switch it off. It reads the text of a command and does not run it, so it is a guard and not a sandbox (`hooks/design-guard/logic.ts` lists what gets past it).
 
 `kanban-assign` and `requirements-converter` are in the source tree but are not listed in `hooks/index.ts`.

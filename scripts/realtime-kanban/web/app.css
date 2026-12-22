@@ -56,7 +56,7 @@ ul, ol { list-style: none; }
   left: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.5fr);
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 4px 40px;
   align-items: start;
   width: 100vw;
@@ -76,7 +76,8 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
 .is-lost .mast { width: 17em; }
 .command { white-space: nowrap; }
 
-.projects { display: flex; flex-wrap: wrap; gap: 1px 28px; padding-top: 3px; font-size: 13px; line-height: 18px; }
+/* A row of its own: a machine can run sessions in twenty projects at once. */
+.projects { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 1px 28px; padding-top: 3px; font-size: 13px; line-height: 18px; }
 .project strong { margin-right: 8px; color: var(--accent); font-weight: 650; overflow-wrap: anywhere; }
 .project span, .projects .none { color: var(--muted); font-variant-numeric: tabular-nums; }
 
@@ -193,8 +194,7 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
 
 /* A narrow or low window keeps its room for the cards. */
 @media (width < 1100px) {
-  .top { grid-template-columns: auto minmax(0, 1fr); }
-  .moves { grid-column: 1 / -1; min-height: 21px; }
+  .moves { min-height: 21px; }
   .moves li + li { display: none; }
 }
 @media (width < 640px) {

@@ -4,9 +4,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 
+export const configDir = (env = process.env) => env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
+
 export function runFilePath(env = process.env) {
-  const config = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
-  return path.join(config, '3-pillars', 'kanban-live', 'run.json')
+  return path.join(configDir(env), '3-pillars', 'kanban-live', 'run.json')
 }
 
 export function ensureRunDir(env = process.env) {

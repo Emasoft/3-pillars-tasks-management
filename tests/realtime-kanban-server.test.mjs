@@ -346,20 +346,69 @@ test('a session that changes project shows the new one, and a half-written card 
   assert.deepEqual(columns(events[2].upsert), { BBBBBBBB: 'todo' })
 })
 
-test('a folder made after the session started is found, and a root that does not exist shows nothing until it does', async () => {
-  const h = await start({ THREEP_KANBAN_POLL_MS: '200' })
+test('a session whose folder has no design folder is not shown until it has one', async () => {
+  const h = await start()
+  await h.report()
+  fs.mkdirSync(path.join(h.temp, 'proj'))
   await h.report()
   await sleep(300)
   assert.deepEqual((await h.health()).instances, [])
-  fs.mkdirSync(path.join(h.temp, 'proj'))
-  await h.report()
-  await until(async () => (await h.health()).instances.length === 1, 'the project')
   h.write('AAAAAAAA')
-  await until(async () => (await h.health()).instances[0].cards === 1, 'the card')
+  await h.report()
+  await until(async () => (await h.health()).instances[0]?.cards === 1, 'the card')
+})
+
+/** A running session as Claude Code lists it: a real process, and its file in <config dir>/sessions. */
+function session(h, id, folder) {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+  children.push(child)
+  const dir = path.join(h.temp, 'config', 'sessions')
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, `${child.pid}.json`)
+  fs.writeFileSync(file, JSON.stringify({ pid: child.pid, sessionId: id, cwd: path.join(h.temp, folder), status: 'idle' }))
+  return { child, file }
+}
+
+test('a listed session needs no report, and leaves when its process ends although its file stays', async () => {
+  const h = await start({ THREEP_KANBAN_SESSIONS_MS: '100' })
+  h.write('AAAAAAAA')
+  h.write('BBBBBBBB', 'dev', { at: 'other/design/tasks' })
+  const one = session(h, 'one', 'proj')
+  session(h, 'two', 'other')
+  // Files that are no session: another program's, a broken one, a secret, a dead process.
+  const dir = path.dirname(one.file)
+  fs.writeFileSync(path.join(dir, '1.json'), '{"pid":')
+  fs.writeFileSync(path.join(dir, '2.json'), JSON.stringify({ pid: -1, sessionId: 'x', cwd: '/' }))
+  fs.writeFileSync(path.join(dir, '3.json'), JSON.stringify({ pid: 99999999, sessionId: 'dead', cwd: path.join(h.temp, 'proj') }))
+  fs.writeFileSync(path.join(dir, `${one.child.pid}.abc.key`), 'secret')
+  const shown = async () => (await h.health()).instances.map((i) => [i.id, i.cards]).sort()
+  await until(async () => (await shown()).map((i) => i[1]).join() === '1,1', 'both sessions')
+  assert.deepEqual(await shown(), [['one', 1], ['two', 1]])
+  // The report of a listed session adds nothing and cannot keep it after its end.
+  await h.report()
+  assert.deepEqual(await shown(), [['one', 1], ['two', 1]])
+  one.child.kill('SIGKILL')
+  await until(async () => (await shown()).length === 1, 'the end of the first')
+  assert.deepEqual(await shown(), [['two', 1]])
+})
+
+test('a listed session that says bye stays off the page, a late report included, until it reports again', async () => {
+  const h = await start({ THREEP_KANBAN_SESSIONS_MS: '100', THREEP_KANBAN_LATE_MS: '3000' })
+  h.write('AAAAAAAA')
+  session(h, 'one', 'proj')
+  await until(async () => (await h.health()).instances.length === 1, 'the session')
+  await h.report({ bye: true })
+  await h.report()
+  await sleep(500)
+  assert.deepEqual((await h.health()).instances, [])
+  await sleep(3000)
+  assert.deepEqual((await h.health()).instances, [])
+  await h.report()
+  await until(async () => (await h.health()).instances.length === 1, 'the session again')
 })
 
 test('a silent instance is dropped with its cards after the timeout, and keep-alive comments flow', async () => {
-  const h = await start({ THREEP_KANBAN_INSTANCE_TIMEOUT_MS: '2500', THREEP_KANBAN_KEEPALIVE_MS: '100' })
+  const h = await start({ THREEP_KANBAN_INSTANCE_TIMEOUT_MS: '2500', THREEP_KANBAN_SESSIONS_MS: '100', THREEP_KANBAN_KEEPALIVE_MS: '100' })
   h.write('AAAAAAAA')
   const p = await h.page()
   await p.next('hello')
@@ -384,7 +433,7 @@ test('limits: the 65th instance and the 17th page are refused', async () => {
 })
 
 test('a page that stops reading is closed once its socket backs up', async () => {
-  const h = await start()
+  const h = await start({ THREEP_KANBAN_LATE_MS: '1' })
   const cookie = await h.cookie()
   const socket = net.connect(h.port, '127.0.0.1')
   sockets.push(socket)
