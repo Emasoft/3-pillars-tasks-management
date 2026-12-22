@@ -24,7 +24,8 @@ const RUN_TEXT = JSON.stringify({ v: 1, port: 4100, token: 'tok-1', pid: 99, sta
 
 type File = { text: string; mtimeMs: number }
 type Post = { url: string; headers: Record<string, string>; timeoutMs: number; body: any }
-type Reply = { status: number; text: string } | 'refuse' | 'hang'
+type Answer = { status: number; text: string }
+type Reply = Answer | 'refuse' | 'hang'
 type LiveWorld = {
   clock: MockClock
   store: Map<string, unknown>
@@ -46,7 +47,7 @@ type LiveWorld = {
   mtime: number
 }
 
-const OK: Reply = { status: 200, text: JSON.stringify({ v: 1, commands: [] }) }
+const OK: Answer = { status: 200, text: JSON.stringify({ v: 1, commands: [] }) }
 
 function liveWorld(on: any): LiveWorld {
   const w: LiveWorld = {
@@ -233,7 +234,8 @@ describe('kanban-live, the tick', () => {
     expect(last(w).full).toBe(false)
   })
 
-  test('more than 300 cards go in numbered parts of one report', async ($, on) => {
+  // 650 cards are 650 reads through the kit: at a host load near 250 the test took over the 5 s default once.
+  test('more than 300 cards go in numbered parts of one report', { timeoutMs: 60_000 }, async ($, on) => {
     const w = liveWorld(on)
     for (let at = 0; at < 650; at++) put(w, TASKS, `C${String(at).padStart(7, '0')}`, 'dev')
     await start($)
@@ -397,6 +399,30 @@ describe('kanban-live, failures', () => {
     expect(ours(w)).toEqual(['kanban-live: a tick has run for more than 60 s; the next one starts without waiting for it'])
   })
 })
+
+  test('a first scan superseded half way keeps its reads: the next tick reads only the rest and reports in full', async ($, on) => {
+    const w = liveWorld(on)
+    const ids = Array.from({ length: 100 }, (_, at) => `C${String(at).padStart(7, '0')}`)
+    for (const id of ids) put(w, TASKS, id, 'dev')
+    const late = ids.slice(50).map((id) => `${TASKS}/${nameOf(id)}`)
+    // 50 reads at a time: the first 50 answer at once, the other 50 answer 70 s late, so the first tick runs past 60 s.
+    w.readWait = (path) => (late.includes(path) ? 70_000 : 0)
+    await start($)
+    await tick(w)
+    await w.clock.advance(58_000)
+    await w.clock.settle()
+    expect(w.posts).toEqual([])
+    w.readWait = () => 0
+    const before = w.reads.length
+    await tick(w)
+    expect(w.reads.slice(before).sort()).toEqual([...late].sort())
+    expect(w.posts.map((post) => [post.body.full, post.body.cards.length])).toEqual([[true, 100]])
+    // The superseded tick's late reads answer at 82 s: it starts no more and reports nothing.
+    await w.clock.advance(12_000)
+    await w.clock.settle()
+    expect(w.posts.filter((post) => post.body.full)).toHaveLength(1)
+    expect(w.reads.length).toBe(before + 50)
+  })
 
 describe('kanban-live, the end of a session', () => {
   test('after /clear the old instance says bye and the new one reports in full', async ($, on) => {
