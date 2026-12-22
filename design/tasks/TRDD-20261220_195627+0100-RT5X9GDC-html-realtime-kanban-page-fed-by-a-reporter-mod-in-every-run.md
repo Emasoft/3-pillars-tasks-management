@@ -1,10 +1,10 @@
 ---
 trdd-id: RT5X9GDC
 title: HTML realtime kanban page fed by a reporter mod in every running Claude instance
-column: backburner
+column: dev
 status: tasked
 created: 2026-12-20T19:56:27+0100
-updated: 2026-12-20T20:51:54+0100
+updated: 2026-12-22T15:26:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -29,6 +29,7 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 - 2026-12-20, verbatim: i'm focusing on the single page html version of the kanban now. those previous ideas were about the mod version of the kanban (that is constrained due to limited screen space in the terminal or in claude desktop).
 - 2026-12-20, verbatim: the html kanban page sgould have no horizontal or vertical size limits. scrollbars will let the user scroll across all hundreds and hundreds of TRDDs on all columns.
 - 2026-12-20, verbatim: note that the html kanban is limited in something else: it is read only. the user canno interact with it. i can only watch as in realtime the TRDDs cards moves from one column to another. put some nice animation there.
+- 2026-12-22, verbatim: "retry and finishe the kanban page skill", sent after switching the jev-auto-allow classifier route off.
 
 ## Acceptance
 
@@ -55,7 +56,22 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 - Probe e2 list and hang: one list call after 41 s idle, five each: design/tasks 462 entries median 205 ms (103 to 333), fixture 800 entries median 175 ms (108 to 471). With every fetch raced against 3 s: one tick (73) still took 18.6 s, about 12 s of it outside the fetches, cause not measured; the idle window ran about 103 s, not 3 minutes. The probe's own report at that moment: fired 75, started 73, finished 72, skipped 2, raceTimeouts 0, tick 73 open 9.3 s. A hang is not ruled out.
 - Probe e2 first reads, per the agent, one run at load 55 to 90: 800 files, first 4096 bytes, 50 at a time, cache state unknown: 2576 ms and 2879 ms on two sets; immediate repeats 1253 and 2345 ms; warm control of 20 reads 28 ms.
 - Probe e2 limits: access time is not updated on this volume in a two-file test, so the cold sets came from node_modules folders; batch-size runs (376, 127, 44, 50 ms for batches 10, 25, 50, 100 on 200 files) are one run each and partly cached, not comparable; 247 to 305 of 800 files are 1 to 4 KB.
+- 2026-12-22 probe d part 2 MET: node d.mjs --detach, run in a foreground Bash call, left its child alive with parent pid 1 after the call returned; node-close said it was left running on purpose and kept it. Not measured: whether it survives the exit of the session that started it (checked in the live check).
+- 2026-12-22 probe i MET for the stub shapes: the pinned strict validator reported 0 CRITICAL and nothing on server.mjs or open.mjs. Its exit 2 comes from the bare stub folder (no .gitignore, README, LICENSE, workflow). The real files are scanned again in the gates step.
+
+## Wire contract
+
+- Run file: <config dir>/3-pillars/kanban-live/run.json, mode 0600, folder 0700, JSON {v:1, port, token, pid, started}. Config dir is CLAUDE_CONFIG_DIR when set and not empty, else ~/.claude. The helper writes it by temp file and rename and removes it on exit only while it still holds its own pid. Everyone uses the literal address 127.0.0.1.
+- Mod to helper: POST /report, headers content-type application/json and x-kanban-token. Body {v:1, instance, project:{key,name}, seq, full, part, parts, cards:[{id, scope, column, title, taskType, created}], gone:[{id, scope}], bye}. scope is project or local. key is a hash of the real project path and name its last folder, so no path is sent. created is the YYYYMMDD_HHMMSS of the file name or empty. At most 300 cards per part, parts count from 1, body at most 1 MiB. An empty delta is the heartbeat. bye true means the session ends.
+- Helper reply: 200 {v:1, commands:[]} or commands:[{cmd:"snapshot"}]. The snapshot command is the remote hook of the owner's request: it is queued for every live instance when a page connects, and also sent to an instance the helper does not know that reports a delta. The mod answers with a full report. A wrong token is 401.
+- Card identity in the helper: project.key, scope and id. A card is owned by the instances that report it. gone is applied before cards. A full report replaces that instance's set once its last part arrived. A card with no owner leaves the page. The newest report of a card wins. Reports that change nothing send nothing to the page.
+- Helper to page: GET /events, server-sent events. hello {v:1, columns:[27 names], instances:[{id, project, cards}], cards:[{k, id, scope, column, title, taskType, created, project}]}; cards {upsert:[card], remove:[k]}; instances {instances}. A comment line every 15 s keeps it open.
+- Page access: open.mjs asks POST /nonce with the token, opens /?n=<nonce>, the helper spends the nonce, sets an HttpOnly SameSite=Strict cookie named with the port, and redirects to /. Every page route needs the cookie.
+- Decision, instance timeout 30 s, not the 6 s of the plan: one tick was measured at 18.6 s, and a shorter limit would make whole projects flicker. A session that closes says bye, so it leaves at once.
+- Decision, the helper exits after 10 minutes with no page open, whatever instances report. The plan's rule (no instance and no page) would keep it alive as long as any Claude session runs. With no run file the mod only looks for that file.
+- Decision, LOCAL cards are read from both <project>/.claude/local/design and <config dir>/projects/<slug>/design, because the plugin recognises both (src/lib/pillar/kinds.ts).
 
 ## Approval log
 
 - 2026-12-20T19:56:27+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-22T15:26:34+0100 — column → dev. gate probes d and i met, the build starts.
