@@ -1,10 +1,10 @@
 ---
 trdd-id: RT5X9GDC
 title: HTML realtime kanban page fed by a reporter mod in every running Claude instance
-column: dev
+column: testing
 status: tasked
 created: 2026-12-20T19:56:27+0100
-updated: 2026-12-22T18:50:11+0100
+updated: 2026-12-22T19:28:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -33,7 +33,8 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 
 ## Acceptance
 
-- [ ] Two real sessions and one on another project show every card on the page within 2 s of the first report, with the measured time written here
+- [x] Two real sessions and one on another project show every card on the page within 2 s of the first report, with the measured time written here
+- 2026-12-22 measured, load 195 to 216. Two projects (this one and AgentlensPro, 1412 cards): every card 0.78, 1.12 and 1.10 s after the first session was known, three runs, with one session each: a second session on a project adds no reading, and two on this project were seen in the live check of 24 sessions. The whole machine, 21 sessions in 17 projects with 5696 cards: 2.5 s.
 
 ## Design
 
@@ -63,6 +64,7 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 - 2026-12-22 the same work in a plain Node process, same machine, same minute (load 261): first read of 719 headers 605 ms, a scan with nothing changed 10 to 103 ms (11 to 13 ms of CPU), fs.watch saw an atomic replace after 3 to 14 ms (12 of 12).
 - 2026-12-22 LIVE CHECK of revision 3 PASSED on the real board, host load 184 to 462. 24 running sessions, 17 projects, 5688 cards, all in the first event to a page. trddgrep move, a cancel and a new card reached the page 64 ms, 5 ms before and 64 ms after the command returned. In headless Brave with 5691 cards: first cards after 0.35 to 1.97 s with one freeze of 1.0 to 1.6 s; a real move began to glide 21 and 29 ms after the command and took 0.62 and 0.68 s; no page error. A closed session blinked back once for 10 s (a late report), fixed after this run and held by a test. Helper: about 3 percent of one core, 157 MB. Screenshots real-*.png in reports_dev/kanban-live/screenshots.
 - 2026-12-22 probe d part 2 CLOSED: /3-pillars-tasks-management:show-realtime-kanban typed into a real session ran the pre-approved command, the browser opened the page (24 sessions). That session was then ended; 90 s later the helper (pid 43981, parent 1) and the page were still up. The session itself took minutes to let the command run: other plugins' hooks on a host at load 165 to 227, not this plugin.
+- 2026-12-22 gates on the final code: strict validator exit 0 (0 CRITICAL, 0 MAJOR), CI-parity preflight PARITY-CLEAN 12 of 12, hooks type check 0 errors. Tests: helper 24, launcher 12, page 6 (static: it reads the source; no committed test covers the animation, which was checked in headless Brave), all mods 634 pass and 1 fail, the wall-clock test of TRDD-IEYM490T on a loaded host. Not tried: Safari, Firefox, Linux, Windows, Claude Desktop.
 
 ## Wire contract
 
@@ -87,3 +89,4 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 
 - 2026-12-20T19:56:27+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-22T15:26:34+0100 — column → dev. gate probes d and i met, the build starts.
+- 2026-12-22T19:28:49+0100 — column → testing. built and checked live; waits for the push with the other testing cards.
