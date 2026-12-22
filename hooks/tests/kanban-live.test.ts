@@ -44,6 +44,8 @@ type LiveWorld = {
   unreadable: Set<string>
   listHang: boolean
   listRefused: Set<string>
+  /** How long, on the clock, a read of a card file waits before it answers; 0 answers at once. */
+  readWait: (path: string) => number
   mtime: number
 }
 
@@ -67,6 +69,7 @@ function liveWorld(on: any): LiveWorld {
     unreadable: new Set(),
     listHang: false,
     listRefused: new Set(),
+    readWait: () => 0,
     mtime: 1_000,
   }
   const fileAt = (path: string): File | undefined => {
@@ -102,11 +105,13 @@ function liveWorld(on: any): LiveWorld {
     if (dir === undefined) return { deny: `ENOENT: no such file or directory, scandir '${e.path}'` }
     return { value: [...dir].map(([name, file]) => ({ name, kind: 'file', size: file.text.length, mtimeMs: file.mtimeMs, isLink: false })) }
   })
-  on('fs.read', ($: any, e: any) => {
+  on('fs.read', async ($: any, e: any) => {
     if (e.path === RUN) return w.runText === undefined ? { deny: `ENOENT: no such file or directory, open '${RUN}'` } : { value: w.runText }
     const file = fileAt(e.path)
     if (file === undefined) return w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: `ENOENT: no such file or directory, open '${e.path}'` }
     w.reads.push(e.path)
+    const wait = w.readWait(e.path)
+    if (wait > 0) await w.clock.sleep(wait)
     if (w.unreadable.has(e.path)) return { deny: `EBUSY: resource busy, open '${e.path}'` }
     return { value: e.length === undefined ? file.text : file.text.slice(0, e.length) }
   })
@@ -398,14 +403,15 @@ describe('kanban-live, failures', () => {
     expect(last(w).cards).toEqual([card('AAAAAAA1', 'dev')])
     expect(ours(w)).toEqual(['kanban-live: a tick has run for more than 60 s; the next one starts without waiting for it'])
   })
-})
 
   test('a first scan superseded half way keeps its reads: the next tick reads only the rest and reports in full', async ($, on) => {
     const w = liveWorld(on)
-    const ids = Array.from({ length: 100 }, (_, at) => `C${String(at).padStart(7, '0')}`)
+    const ids = Array.from({ length: 150 }, (_, at) => `C${String(at).padStart(7, '0')}`)
     for (const id of ids) put(w, TASKS, id, 'dev')
-    const late = ids.slice(50).map((id) => `${TASKS}/${nameOf(id)}`)
-    // 50 reads at a time: the first 50 answer at once, the other 50 answer 70 s late, so the first tick runs past 60 s.
+    const pathOf = (id: string): string => `${TASKS}/${nameOf(id)}`
+    const late = ids.slice(50, 100).map(pathOf)
+    // 50 reads at a time: the first 50 answer at once, the next 50 answer 70 s late and hold every reader, so the first
+    // tick runs past 60 s with the last 50 not started.
     w.readWait = (path) => (late.includes(path) ? 70_000 : 0)
     await start($)
     await tick(w)
@@ -415,14 +421,15 @@ describe('kanban-live, failures', () => {
     w.readWait = () => 0
     const before = w.reads.length
     await tick(w)
-    expect(w.reads.slice(before).sort()).toEqual([...late].sort())
-    expect(w.posts.map((post) => [post.body.full, post.body.cards.length])).toEqual([[true, 100]])
-    // The superseded tick's late reads answer at 82 s: it starts no more and reports nothing.
+    expect(w.reads.slice(before).sort()).toEqual(ids.slice(50).map(pathOf).sort())
+    expect(w.posts.map((post) => [post.body.full, post.body.cards.length])).toEqual([[true, 150]])
+    // The superseded tick's late reads answer at 82 s: it starts none of its other reads and reports nothing.
     await w.clock.advance(12_000)
     await w.clock.settle()
     expect(w.posts.filter((post) => post.body.full)).toHaveLength(1)
-    expect(w.reads.length).toBe(before + 50)
+    expect(w.reads.length).toBe(before + 100)
   })
+})
 
 describe('kanban-live, the end of a session', () => {
   test('after /clear the old instance says bye and the new one reports in full', async ($, on) => {
