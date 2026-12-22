@@ -1,5 +1,9 @@
 /* global document, window, EventSource, ResizeObserver, requestAnimationFrame */
 
+import { admit, allOn, blockerCards, createColours, createSwitches, firstBlocker, isOn, noneOn, RECENT_MS, toggleAll, toggleProject } from './logic.js'
+import { createGlow } from './glow.js'
+import { createViewer } from './viewer.js'
+
 const GLIDE_MS = 700
 const SLIDE_MS = 420
 const GLOW_MS = 1500
@@ -8,13 +12,14 @@ const RETARGET_MIN_MS = 260
 const MAX_ANIMATED = 60
 const NEAR_PX = 240
 const LAST_MOVES = 3
+const KEPT_MOVES = 300
+const BLOCKED = 'blocked'
 const NO_COLUMN = Symbol('no column')
 // Not steps of the pipeline: they stand off the drawn line.
 const SIDINGS = new Set(['blocked', 'failed', 'superseded', 'refused', 'completed', 'cancelled'])
 const SOFT = 'cubic-bezier(0.45, 0.05, 0.2, 1)'
 // Leaves at speed: a card caught in mid-air must not seem to stop first.
 const SETTLE = 'cubic-bezier(0.2, 0.7, 0.2, 1)'
-const HUES = [250, 55, 155, 320, 200, 95, 285, 20, 130, 345, 225, 178]
 
 const byId = (id) => document.getElementById(id)
 const root = document.documentElement
@@ -25,21 +30,34 @@ const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
 
 /** What the helper last said: k -> card. The page is patched towards it once per frame. */
 const model = new Map()
-/** What is on the page: k -> { el, parts, lane, card, rank }. */
+/** Every card of the model with its element: k -> { el, parts, lane, card, rank, movedAt, shown }. `shown` is false for a filtered one. */
 const views = new Map()
 const viewOf = new WeakMap()
+/** Card id -> the cards of the model with that id: projects and scopes may share one. */
+const byCardId = new Map()
 const lanes = new Map()
 const dirty = new Set()
 /** Cards now travelling: el -> { anims, until, flying }. */
 const travelling = new Map()
 const glows = new WeakMap()
-const hues = new Map()
+const colourOf = createColours()
+const switches = createSwitches()
+/** The entries of the switchboard: project key -> { el, toggle, name, count }. */
+const entries = new Map()
 
 let instances = []
 let shownColumns = null
 let everReported = false
 let scheduled = false
 let moveRank = 0
+/** Newest first: { card, from, to, el }; more than are shown, so a filter still finds some. */
+let moves = []
+/** The blocked card under the pointer, and the elements coloured for it. */
+let pointed = null
+let alarmed = new Set()
+
+const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const when = (ms) => (ms ? DATE.format(ms) : 'unknown')
 
 function make(tag, className, text) {
   const el = document.createElement(tag)
@@ -66,32 +84,16 @@ const laneKey = (column) => (lanes.has(column) ? column : NO_COLUMN)
 
 // ---- colours ----
 
-function hueOf(project) {
-  const known = hues.get(project)
-  if (known !== undefined) return known
-  let hash = 0
-  for (const ch of project) hash = (hash * 31 + ch.codePointAt(0)) >>> 0
-  const taken = new Set(hues.values())
-  let hue = hash % 360
-  for (let i = 0; i < HUES.length; i++) {
-    const candidate = HUES[(hash + i) % HUES.length]
-    if (!taken.has(candidate)) {
-      hue = candidate
-      break
-    }
-  }
-  hues.set(project, hue)
-  return hue
-}
-
 // Sorted, so the same set of projects gets the same colours on every load.
-function assignHues() {
-  const all = new Set(instances.map((i) => i.project.key))
-  for (const card of model.values()) all.add(card.project.key)
-  for (const project of [...all].sort()) hueOf(project)
+function assignColours(keys) {
+  for (const key of [...keys].sort()) colourOf(key)
 }
 
-const paint = (el, project) => el.style.setProperty('--hue', String(hueOf(project.key)))
+function paint(el, project) {
+  const { hue, tone } = colourOf(project.key)
+  el.style.setProperty('--hue', String(hue))
+  el.style.setProperty('--tone', String(tone))
+}
 
 // ---- lanes and cards ----
 
@@ -99,6 +101,7 @@ function buildLane(column) {
   const none = column === NO_COLUMN
   const name = none ? 'No column' : readable(column)
   const el = make('section', none || SIDINGS.has(column) ? 'lane siding' : 'lane')
+  if (column === BLOCKED) el.classList.add('alarm')
   el.setAttribute('aria-label', name)
   const head = make('div', 'lane-head')
   const count = make('span', 'count', '0')
@@ -118,40 +121,93 @@ function buildLanes(columns) {
   if (last !== undefined) lanes.get(last).el.classList.add('terminus')
 }
 
-function buildCard() {
+function buildEye() {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  const line = document.createElementNS(ns, 'path')
+  line.setAttribute('d', 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z')
+  svg.append(line)
+  const eye = make('button', 'eye')
+  eye.type = 'button'
+  eye.append(svg)
+  return eye
+}
+
+// Built once and cloned: thousands of cards are made in one go.
+const pattern = (() => {
   const el = make('li', 'card')
-  const parts = {
-    id: make('span', 'id'),
-    type: make('span', 'type'),
-    title: make('p', 'title'),
-    name: make('span', 'name'),
-    local: make('span', 'local', 'LOCAL'),
-    raw: make('span', 'raw'),
-  }
-  const first = make('div', 'line')
-  first.append(parts.id, parts.type)
-  const last = make('div', 'line')
-  last.append(parts.name, parts.local, parts.raw)
-  el.append(first, parts.title, last)
-  return { el, parts, lane: null, card: null, rank: 0 }
+  const first = make('div', 'line first')
+  first.append(make('span', 'id'), buildEye())
+  const kind = make('div', 'line')
+  kind.append(make('span', 'scope'), make('span', 'type'))
+  const dates = make('div', 'dates')
+  dates.append(make('span', '', 'Created '), make('time'), make('span', '', 'Updated '), make('time'))
+  el.append(first, kind, make('p', 'title'), make('p', 'name'), dates)
+  return el
+})()
+
+function buildCard() {
+  const el = pattern.cloneNode(true)
+  const [first, kind, title, name, dates] = el.children
+  const [id, eye] = first.children
+  const [scope, type] = kind.children
+  const parts = { id, type, eye, title, name, scope, created: dates.children[1], updated: dates.children[3], extra: null, halo: null }
+  return { el, parts, lane: null, card: null, rank: 0, movedAt: 0, shown: false }
+}
+
+const findCards = (id) => [...(byCardId.get(id) ?? [])]
+
+// Lines few cards need: the blocker, or a column the board does not know.
+function extraText(card) {
+  const lane = laneKey(card.column)
+  if (lane === NO_COLUMN && card.column) return ['raw', 'Column ', card.column]
+  const blocker = lane === BLOCKED ? firstBlocker(card, findCards) : ''
+  return blocker ? ['blocker', 'Blocked by ', blocker] : null
+}
+
+function fillExtra(view, card) {
+  const { parts } = view
+  const extra = extraText(card)
+  const text = extra ? extra[1] + extra[2] : ''
+  if ((parts.extra?.textContent ?? '') === text) return
+  parts.extra?.remove()
+  parts.extra = null
+  if (!extra) return
+  parts.extra = make('p', extra[0], extra[1])
+  parts.extra.append(make('span', 'id', extra[2]))
+  parts.name.before(parts.extra)
+}
+
+function setTime(el, ms) {
+  setText(el, when(ms))
+  if (ms) el.dateTime = new Date(ms).toISOString()
 }
 
 function fillCard(view, card) {
-  const { parts, el } = view
-  setText(parts.id, card.id)
+  const { parts, el, card: old } = view
+  if (!old || old.id !== card.id) {
+    setText(parts.id, card.id)
+    parts.eye.setAttribute('aria-label', `View ${card.id}`)
+  }
   setText(parts.type, card.taskType || '')
   setText(parts.title, card.title || 'Untitled')
   setText(parts.name, card.project.name)
-  parts.local.hidden = card.scope !== 'local'
-  const unknown = Boolean(card.column) && laneKey(card.column) === NO_COLUMN
-  parts.raw.hidden = !unknown
-  setText(parts.raw, unknown ? `column: ${card.column}` : '')
-  if (view.card?.project.key !== card.project.key) paint(el, card.project)
+  if (old?.scope !== card.scope) {
+    setText(parts.scope, `${card.scope} scope`)
+    parts.scope.className = `scope ${card.scope}`
+  }
+  if (old?.created !== card.created) setTime(parts.created, card.created)
+  setTime(parts.updated, card.updated || card.changed)
+  fillExtra(view, card)
+  if (old?.project.key !== card.project.key) paint(el, card.project)
   view.card = card
 }
 
 function addView(card) {
   const view = buildCard()
+  view.lane = laneKey(card.column)
   fillCard(view, card)
   views.set(card.k, view)
   viewOf.set(view.el, view)
@@ -161,29 +217,31 @@ function addView(card) {
 // Moved cards first, the latest on top; then the newest, then by id.
 function compare(a, b) {
   if (a.rank !== b.rank) return b.rank - a.rank
-  const ca = a.card.created || ''
-  const cb = b.card.created || ''
-  if (ca !== cb) return ca < cb ? 1 : -1
+  const older = (b.card.created || 0) - (a.card.created || 0)
+  if (older) return older
   if (a.card.id !== b.card.id) return a.card.id < b.card.id ? -1 : 1
   return a.card.k < b.card.k ? -1 : 1
 }
 
-function place(view, lane) {
+/** Puts the arriving cards of a lane in their places: one sort and one walk, however many they are. */
+function settle(lane, arriving) {
   const { list } = lanes.get(lane)
-  let next = list.firstElementChild
-  while (next && compare(viewOf.get(next), view) < 0) next = next.nextElementSibling
-  list.insertBefore(view.el, next)
-  view.lane = lane
+  const all = [...list.children].map((el) => viewOf.get(el)).concat(arriving).sort(compare)
+  let at = list.firstElementChild
+  for (const { el } of all) {
+    if (el === at) at = at.nextElementSibling
+    else list.insertBefore(el, at)
+  }
 }
 
 function sameCard(a, b) {
-  return a.column === b.column && a.title === b.title && a.taskType === b.taskType && a.created === b.created &&
+  return a.changed === b.changed && a.updated === b.updated && String(a.blockers) === String(b.blockers) && a.column === b.column && a.title === b.title && a.taskType === b.taskType && a.created === b.created &&
     a.id === b.id && a.scope === b.scope && a.project.key === b.project.key && a.project.name === b.project.name
 }
 
 function tickCounts(animated) {
   const sizes = new Map()
-  for (const view of views.values()) sizes.set(view.lane, (sizes.get(view.lane) ?? 0) + 1)
+  for (const view of views.values()) if (view.shown) sizes.set(view.lane, (sizes.get(view.lane) ?? 0) + 1)
   for (const [column, lane] of lanes) {
     const size = sizes.get(column) ?? 0
     lane.el.classList.toggle('empty', size === 0)
@@ -198,32 +256,80 @@ function tickCounts(animated) {
 
 // ---- header ----
 
-function renderProjects() {
-  const list = byId('projects')
-  if (instances.length === 0) {
-    const text = everReported ? 'No Claude session is running now.' : 'No running Claude session has reported yet.'
-    if (list.textContent !== text) list.replaceChildren(make('li', 'none', text))
-    return
+function buildEntry(key) {
+  const el = make('li')
+  const toggle = make('span', key === null ? 'project all' : 'project')
+  toggle.setAttribute('role', 'switch')
+  toggle.tabIndex = 0
+  const name = make('strong')
+  const count = make('span')
+  toggle.append(name, ' ', count)
+  el.append(toggle)
+  const flip = () => {
+    if (key === null) toggleAll(switches)
+    else toggleProject(switches, key)
+    refilter()
   }
-  everReported = true
+  toggle.addEventListener('click', () => {
+    // Dragging over the name selects it, to copy it: that is not a click.
+    const selection = window.getSelection()
+    if (!selection.isCollapsed && selection.containsNode(toggle, true)) return
+    flip()
+  })
+  toggle.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    if (!event.repeat) flip()
+  })
+  return { el, toggle, name, count }
+}
+
+/** The projects of the sessions and of the cards: the global cards have no session. */
+function listProjects() {
   const groups = new Map()
-  for (const { project } of instances) {
-    const group = groups.get(project.key) ?? { project, sessions: 0, cards: 0 }
-    group.sessions++
-    groups.set(project.key, group)
+  const group = (project) => {
+    if (!groups.has(project.key)) groups.set(project.key, { project, sessions: 0, cards: 0 })
+    return groups.get(project.key)
   }
+  for (const { project } of instances) group(project).sessions++
   // Counted on the board: two sessions of one project report the same cards.
-  for (const card of model.values()) {
-    const group = groups.get(card.project.key)
-    if (group) group.cards++
-  }
+  for (const card of model.values()) group(card.project).cards++
+  return groups
+}
+
+// Patched entry by entry: a rebuilt list would drop the focus and a selection at each event.
+function renderProjects(groups) {
+  const list = byId('projects')
+  if (instances.length) everReported = true
+  const text = everReported ? 'No Claude session is running now.' : 'No running Claude session has reported yet.'
+  const none = byId('no-session')
+  none.hidden = instances.length > 0
+  setText(none, text)
+
   const sorted = [...groups.values()].sort((a, b) => a.project.name.localeCompare(b.project.name) || (a.project.key < b.project.key ? -1 : 1))
-  list.replaceChildren(...sorted.map(({ project, sessions, cards }) => {
-    const item = make('li', 'project')
-    item.append(make('strong', '', project.name), make('span', '', `${sessions > 1 ? `${sessions} sessions, ` : ''}${plural(cards, 'card')}`))
-    paint(item, project)
-    return item
-  }))
+  const rows = sorted.map(({ project, sessions, cards }) => ({ key: project.key, project, on: isOn(switches, project.key), count: `${sessions > 1 ? `${sessions} sessions, ` : ''}${plural(cards, 'card')}` }))
+  if (rows.length) rows.unshift({ key: null, project: { name: 'All' }, on: allOn(switches), count: plural(model.size, 'card') })
+  const keys = new Set(rows.map((row) => row.key))
+  for (const [key, { el }] of entries) {
+    if (keys.has(key)) continue
+    el.remove()
+    entries.delete(key)
+  }
+  let at = list.firstElementChild
+  for (const { key, project, on, count } of rows) {
+    let entry = entries.get(key)
+    if (!entry) {
+      entry = buildEntry(key)
+      if (key !== null) paint(entry.toggle, project)
+      entries.set(key, entry)
+    }
+    setText(entry.name, project.name)
+    setText(entry.count, count)
+    if (entry.toggle.getAttribute('aria-checked') !== String(on)) entry.toggle.setAttribute('aria-checked', String(on))
+    if (entry.el === at) at = at.nextElementSibling
+    else list.insertBefore(entry.el, at)
+  }
+  byId('nothing').hidden = !noneOn(switches)
 }
 
 function moveItem({ card, from, to }) {
@@ -233,15 +339,23 @@ function moveItem({ card, from, to }) {
   return item
 }
 
-function renderMoves(fresh) {
-  if (fresh.length === 0) {
-    if (!movesList.firstChild) movesList.append(make('li', 'none', 'No card has moved since this page opened.'))
+function renderMoves() {
+  const wanted = moves.filter(({ card }) => isOn(switches, card.project.key)).slice(0, LAST_MOVES)
+  const kept = new Set(wanted.map((move) => move.el).filter(Boolean))
+  if (!wanted.length) {
+    const text = moves.length ? 'No card of the selected projects has moved since this page opened.' : 'No card has moved since this page opened.'
+    if (movesList.textContent !== text) movesList.replaceChildren(make('li', 'none', text))
     return
   }
-  movesList.querySelector('.none')?.remove()
+  if (kept.size === wanted.length && movesList.children.length === kept.size) return
+  for (const el of [...movesList.children]) if (!kept.has(el)) el.remove()
   // Only new lines are inserted: the live region then reads those alone.
-  movesList.prepend(...fresh.map(moveItem))
-  while (movesList.children.length > LAST_MOVES) movesList.lastElementChild.remove()
+  let at = movesList.firstElementChild
+  for (const move of wanted) {
+    move.el ??= moveItem(move)
+    if (move.el === at) at = at.nextElementSibling
+    else movesList.insertBefore(move.el, at)
+  }
   // Never shrinks back: a header that changes height would shake the whole board.
   movesList.style.minHeight = `${movesList.offsetHeight}px`
 }
@@ -360,7 +474,9 @@ function appear(el) {
   travel(el, [anim], SLIDE_MS, false)
 }
 
-function vanish(el, from) {
+// The copy fades, so the element is free to come back when its project is switched on again.
+function vanish(source, from) {
+  const el = source.cloneNode(true)
   Object.assign(el.style, { left: `${from.x}px`, top: `${from.y}px`, width: `${from.w}px` })
   ghosts.append(el)
   const fade = el.animate({ transform: [`scale(${from.scale})`, 'scale(0.94)'], opacity: [from.opacity, 0] }, { duration: 360, easing: 'ease-out', fill: 'forwards' })
@@ -376,23 +492,50 @@ function schedule() {
 }
 
 function plan() {
-  const work = { moved: [], added: [], removed: [], changed: [], lanes: new Set() }
+  const work = { moved: [], arriving: [], fresh: new Set(), leaving: [], changed: [], lanes: new Set() }
   for (const k of dirty) {
     const card = model.get(k)
-    const view = views.get(k)
-    if (view) work.lanes.add(view.lane)
+    let view = views.get(k)
     if (!card) {
-      if (view) work.removed.push(view)
+      if (!view) continue
+      views.delete(k)
+      halos.remove(view)
+      if (view.shown) {
+        work.leaving.push({ view })
+        work.lanes.add(view.lane)
+      }
       continue
     }
+    const isNew = !view
+    if (isNew) view = addView(card)
     const lane = laneKey(card.column)
-    work.lanes.add(lane)
-    if (!view) work.added.push(card)
-    else if (view.lane === lane) work.changed.push({ view, card })
-    else work.moved.push({ view, card, lane })
+    const from = view.lane
+    if (from !== lane) {
+      moves.unshift({ card, from: lanes.get(from).name, to: lanes.get(lane).name, el: null })
+      view.rank = ++moveRank
+      view.movedAt = Date.now()
+    }
+    const step = { view, card, lane }
+    const wanted = isOn(switches, card.project.key)
+    if (view.shown) work.lanes.add(from)
+    if (wanted) work.lanes.add(lane)
+    if (isNew && wanted) work.fresh.add(view.el)
+    if (!wanted && !view.shown) take(step)
+    else if (!wanted) work.leaving.push(step)
+    else if (!view.shown) work.arriving.push(step)
+    else if (from !== lane) work.moved.push(step)
+    else work.changed.push(step)
   }
+  moves.length = Math.min(moves.length, KEPT_MOVES)
   dirty.clear()
   return work
+}
+
+/** Gives the view its new card, wherever it is. */
+function take({ view, card, lane }) {
+  if (!card) return
+  view.lane = lane
+  fillCard(view, card)
 }
 
 function measure(work) {
@@ -406,54 +549,73 @@ function measure(work) {
   return before
 }
 
-/** Brings the page to the model; returns the cards that moved and those that are new. */
 function patch(work) {
-  const moved = new Set()
-  const added = []
-  for (const view of work.removed) {
-    halt(view.el)
-    views.delete(view.card.k)
-    view.el.remove()
+  const focused = document.activeElement
+  const arriving = new Map()
+  for (const step of work.leaving) {
+    halt(step.view.el)
+    step.view.el.remove()
+    step.view.shown = false
+    take(step)
   }
-  for (const { view, card } of work.changed) fillCard(view, card)
-  for (const { view, card, lane } of work.moved) {
-    view.rank = ++moveRank
-    fillCard(view, card)
-    place(view, lane)
-    moved.add(view.el)
+  for (const step of work.changed) {
+    if (step.view.card.created !== step.card.created) arriving.set(step.lane, arriving.get(step.lane) ?? [])
+    take(step)
   }
-  for (const card of work.added) {
-    const view = addView(card)
-    place(view, laneKey(card.column))
-    added.push(view.el)
+  for (const step of [...work.moved, ...work.arriving]) {
+    // Out of its old lane first: that lane may be settled before the new one.
+    if (step.view.shown) step.view.el.remove()
+    step.view.shown = true
+    take(step)
+    if (!arriving.has(step.lane)) arriving.set(step.lane, [])
+    arriving.get(step.lane).push(step.view)
   }
-  return { moved, added }
+  for (const [lane, list] of arriving) settle(lane, list)
+  if (focused !== document.activeElement && focused?.isConnected) focused.focus({ preventScroll: true })
+}
+
+// A blocker that is done, or new, changes the line of the cards it blocks.
+function refreshBlocked() {
+  for (const [k, view] of views) {
+    if (view.lane !== BLOCKED || dirty.has(k) || !model.has(k)) continue
+    const text = extraText(model.get(k))
+    if ((view.parts.extra?.textContent ?? '') !== (text ? text[1] + text[2] : '')) dirty.add(k)
+  }
 }
 
 function flush() {
   scheduled = false
-  assignHues()
+  if (!shownColumns) return
+  const groups = listProjects()
+  assignColours(groups.keys())
+  admit(switches, groups.keys())
+  refreshBlocked()
   const work = plan()
-  renderProjects()
+  renderProjects(groups)
   // Before any card is measured: a line that wraps can move the board.
-  renderMoves(work.moved.slice(-LAST_MOVES).reverse()
-    .map(({ view, card, lane }) => ({ card, from: lanes.get(view.lane).name, to: lanes.get(lane).name })))
-  if (work.lanes.size === 0) return
+  renderMoves()
+  if (work.lanes.size) move(work)
+  halos.refresh()
+  if (pointed) alarm(pointed)
+  if (viewer.key()) viewer.sync(model.get(viewer.key()))
+}
 
-  const crowd = work.moved.length + work.added.length + work.removed.length > MAX_ANIMATED
+function move(work) {
+  const crowd = work.moved.length + work.arriving.length + work.leaving.length > MAX_ANIMATED
+  const moved = new Set(work.moved.map(({ view }) => view.el))
   if (crowd || calm.matches) {
     // A trip begun before the crowd came would end in the wrong place.
     haltAll()
-    const { moved, added } = patch(work)
+    patch(work)
     tickCounts(false)
     const near = nearViewport()
-    const lit = [...moved, ...added].filter((el) => near(home(el)))
+    const lit = [...moved, ...work.fresh].filter((el) => near(home(el)))
     for (const el of lit) glow(el, 0)
     return
   }
 
   const before = measure(work)
-  const { moved } = patch(work)
+  patch(work)
   tickCounts(true)
   const after = new Map()
   for (const lane of work.lanes) {
@@ -471,32 +633,105 @@ function flush() {
       else slide(el, old.seen, to)
     }
   }
-  for (const { el } of work.removed) {
-    const from = before.get(el).seen
-    if (near(from)) vanish(el, from)
+  for (const { view } of work.leaving) {
+    const from = before.get(view.el).seen
+    if (near(from)) vanish(view.el, from)
   }
+}
+
+/** After a switch was turned: only the cards whose project changed side are looked at. */
+function refilter() {
+  for (const [k, view] of views) if (view.shown !== isOn(switches, view.card.project.key)) dirty.add(k)
+  renderMoves()
+  schedule()
 }
 
 function firstPaint(data) {
   haltAll()
+  halos.clear()
   views.clear()
   model.clear()
+  byCardId.clear()
   dirty.clear()
-  for (const card of data.cards) model.set(card.k, card)
-  assignHues()
+  pointed = null
   buildLanes(data.columns)
+  for (const card of data.cards) keep(card)
+  const groups = listProjects()
+  assignColours(groups.keys())
+  admit(switches, groups.keys())
   const byLane = new Map()
   for (const card of model.values()) {
     const view = addView(card)
-    view.lane = laneKey(card.column)
+    if (!isOn(switches, card.project.key)) continue
+    view.shown = true
     if (!byLane.has(view.lane)) byLane.set(view.lane, [])
     byLane.get(view.lane).push(view)
   }
   for (const [lane, list] of byLane) lanes.get(lane).list.append(...list.sort(compare).map((view) => view.el))
   tickCounts(false)
-  renderProjects()
-  renderMoves([])
+  renderProjects(groups)
+  renderMoves()
+  halos.refresh()
+  if (viewer.key()) viewer.sync(model.get(viewer.key()))
 }
+
+// ---- the glow of recent changes ----
+
+const halos = (() => {
+  const slow = createGlow({ calm, frame: (level) => ({ opacity: level.toFixed(3) }), onEnd: (el) => el.remove() })
+  const remove = (view) => {
+    const { halo } = view.parts
+    if (!halo) return
+    slow.remove(halo)
+    halo.remove()
+    view.parts.halo = null
+  }
+  const refresh = () => {
+    const now = Date.now()
+    for (const view of views.values()) {
+      const at = Math.max(view.card.changed || 0, view.movedAt)
+      if (!view.shown || now - at >= RECENT_MS) {
+        remove(view)
+        continue
+      }
+      if (!view.parts.halo) {
+        view.parts.halo = make('span', 'halo')
+        view.el.append(view.parts.halo)
+      }
+      slow.add(view.parts.halo, at)
+    }
+    slow.refresh()
+  }
+  return { remove, refresh, clear: slow.clear }
+})()
+
+// ---- the reader ----
+
+const viewer = createViewer({ dialog: byId('viewer'), calm, make, dress: paint, readable, when })
+
+/** Colours the blockers of a card that are on the board, or none. */
+function alarm(view) {
+  pointed = view?.shown && view.lane === BLOCKED ? view : null
+  const next = new Set()
+  for (const ref of pointed?.card.blockers ?? []) {
+    for (const card of blockerCards(pointed.card, ref, findCards)) {
+      const blocker = views.get(card.k)
+      if (blocker?.shown) next.add(blocker.el)
+    }
+  }
+  for (const el of alarmed) if (!next.has(el)) el.classList.remove('blocking')
+  for (const el of next) el.classList.add('blocking')
+  alarmed = next
+}
+
+board.addEventListener('pointerover', (event) => {
+  const view = viewOf.get(event.target.closest('.card')) ?? null
+  if (view !== pointed) alarm(view)
+})
+board.addEventListener('pointerleave', () => alarm(null))
+board.addEventListener('click', (event) => {
+  if (event.target.closest('.eye')) viewer.open(viewOf.get(event.target.closest('.card')).card)
+})
 
 // ---- wire ----
 
@@ -506,15 +741,30 @@ function touch(k) {
   dirty.add(k)
 }
 
+function keep(card) {
+  forget(card.k)
+  model.set(card.k, card)
+  if (!byCardId.has(card.id)) byCardId.set(card.id, new Set())
+  byCardId.get(card.id).add(card)
+}
+
+function forget(k) {
+  const card = model.get(k)
+  if (!card) return false
+  byCardId.get(card.id).delete(card)
+  if (!byCardId.get(card.id).size) byCardId.delete(card.id)
+  return model.delete(k)
+}
+
 function upsertCard(card) {
   const old = model.get(card.k)
   if (old && sameCard(old, card)) return
-  model.set(card.k, card)
+  keep(card)
   touch(card.k)
 }
 
 function dropCard(k) {
-  if (model.delete(k)) touch(k)
+  if (forget(k)) touch(k)
 }
 
 const source = new EventSource('/events')
