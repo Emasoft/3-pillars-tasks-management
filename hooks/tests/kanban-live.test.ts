@@ -3,12 +3,14 @@
 // session.end hook. The pure rules are tested in kanban-live-logic.test.ts. Every expected text, path and key is
 // written out, never built from a constant of the module, so a changed rule or limit turns these red.
 //
-// The world is the switch world (./switch-world.ts) with a small file system and a helper in front of it: hooks a test
-// registers first answer first, as ./masters.ts relies on.
-import { describe, expect, test } from 'claude-code/testing'
+// The world answers every $ call the plugin's mods make at a start, as ./switch-world.ts does, with a small file system
+// of design folders and a helper beneath them. It is a world of its own: the kit refuses a second plain hook on one
+// event, so the switch world's file answers cannot be wrapped.
+import { describe, expect, mock, test, type MockClock } from 'claude-code/testing'
 
 import { envelopeOf } from '../switches/logic'
-import { HOME, start, world, type World } from './switch-world'
+import { engineAnswers } from './engine-answers'
+import { HOME, PLUGIN, start } from './switch-world'
 
 const RUN = `${HOME}/.claude/3-pillars/kanban-live/run.json`
 const TASKS = '/work/design/tasks'
@@ -23,10 +25,17 @@ const RUN_TEXT = JSON.stringify({ v: 1, port: 4100, token: 'tok-1', pid: 99, sta
 type File = { text: string; mtimeMs: number }
 type Post = { url: string; headers: Record<string, string>; timeoutMs: number; body: any }
 type Reply = { status: number; text: string } | 'refuse' | 'hang'
-type LiveWorld = World & {
+type LiveWorld = {
+  clock: MockClock
+  store: Map<string, unknown>
+  logs: string[]
+  logSinks: string[]
+  /** Files the plugin wrote, such as a debug log. */
+  files: Map<string, string>
+  session: string
+  root: string
   dirs: Map<string, Map<string, File>>
   runText: string | undefined
-  root: string
   reads: string[]
   lists: string[]
   posts: Post[]
@@ -40,55 +49,77 @@ type LiveWorld = World & {
 const OK: Reply = { status: 200, text: JSON.stringify({ v: 1, commands: [] }) }
 
 function liveWorld(on: any): LiveWorld {
-  const lw = {
-    dirs: new Map<string, Map<string, File>>(),
-    runText: RUN_TEXT as string | undefined,
+  const w: LiveWorld = {
+    clock: mock.clock(on, { now: 10_000 }),
+    store: new Map(),
+    logs: [],
+    logSinks: [],
+    files: new Map(),
+    session: 'sess-1',
     root: '/work',
-    reads: [] as string[],
-    lists: [] as string[],
-    posts: [] as Post[],
-    reply: (): Reply => OK,
-    unreadable: new Set<string>(),
+    dirs: new Map(),
+    runText: RUN_TEXT,
+    reads: [],
+    lists: [],
+    posts: [],
+    reply: () => OK,
+    unreadable: new Set(),
     listHang: false,
-    listRefused: new Set<string>(),
+    listRefused: new Set(),
     mtime: 1_000,
   }
-  // Assigned once below, after the hooks that read it are registered.
-  let w: LiveWorld
   const fileAt = (path: string): File | undefined => {
     const cut = path.lastIndexOf('/')
-    return lw.dirs.get(path.slice(0, cut))?.get(path.slice(cut + 1))
+    return w.dirs.get(path.slice(0, cut))?.get(path.slice(cut + 1))
   }
-  on('session.root', () => ({ value: lw.root }))
+  const answer = (name: string, value: (e: any) => unknown) => on(name, ($: any, e: any) => ({ value: value(e) }))
+  answer('store.get', (e) => w.store.get(e.key))
+  answer('store.set', (e) => void w.store.set(e.key, e.value))
+  answer('store.delete', (e) => void w.store.delete(e.key))
+  answer('tool.register', (e) => ({ tool: `mcp__${PLUGIN}__${e.name}` }))
+  answer('command.register', (e) => ({ command: e.name }))
+  answer('session.id', () => w.session)
+  answer('session.root', () => w.root)
+  answer('session.repo', () => null)
+  answer('env.get', (e) => (e.name === 'HOME' ? HOME : undefined))
+  // Every path is its own real path here.
+  answer('fs.stat', (e) => ({ kind: 'dir', size: 0, mtimeMs: 0, isLink: false, ...(e.resolve ? { realPath: e.path } : {}) }))
+  answer('fs.write', (e) => void w.files.set(e.path, e.text))
+  answer('ui.toast', () => undefined)
+  answer('ui.log', (e) => {
+    w.logs.push(e.text)
+    w.logSinks.push(String(e.to))
+  })
+  answer('ui.open', () => ({ isPlaced: true }))
+  answer('ui.close', () => undefined)
+  answer('ui.panes', () => [])
   on('fs.list', async ($: any, e: any) => {
-    lw.lists.push(e.path)
-    if (lw.listHang) await w.clock.sleep(1_000_000_000)
-    if (lw.listRefused.has(e.path)) return { deny: `EACCES: permission denied, scandir '${e.path}'` }
-    const dir = lw.dirs.get(e.path)
+    w.lists.push(e.path)
+    if (w.listHang) await w.clock.sleep(1_000_000_000)
+    if (w.listRefused.has(e.path)) return { deny: `EACCES: permission denied, scandir '${e.path}'` }
+    const dir = w.dirs.get(e.path)
     if (dir === undefined) return { deny: `ENOENT: no such file or directory, scandir '${e.path}'` }
     return { value: [...dir].map(([name, file]) => ({ name, kind: 'file', size: file.text.length, mtimeMs: file.mtimeMs, isLink: false })) }
   })
   on('fs.read', ($: any, e: any) => {
-    if (e.path === RUN) return lw.runText === undefined ? { deny: `ENOENT: no such file or directory, open '${RUN}'` } : { value: lw.runText }
+    if (e.path === RUN) return w.runText === undefined ? { deny: `ENOENT: no such file or directory, open '${RUN}'` } : { value: w.runText }
     const file = fileAt(e.path)
-    if (file === undefined) return { value: w.files.get(e.path) }
-    lw.reads.push(e.path)
-    if (lw.unreadable.has(e.path)) return { deny: `EBUSY: resource busy, open '${e.path}'` }
+    if (file === undefined) return w.files.has(e.path) ? { value: w.files.get(e.path) } : { deny: `ENOENT: no such file or directory, open '${e.path}'` }
+    w.reads.push(e.path)
+    if (w.unreadable.has(e.path)) return { deny: `EBUSY: resource busy, open '${e.path}'` }
     return { value: e.length === undefined ? file.text : file.text.slice(0, e.length) }
   })
-  on('fs.exists', ($: any, e: any) => ({
-    value: (e.path === RUN && lw.runText !== undefined) || fileAt(e.path) !== undefined || [...lw.dirs.keys()].some((dir) => dir === e.path || dir.startsWith(`${e.path}/`)) || w.files.has(e.path),
-  }))
+  answer('fs.exists', (e) => (e.path === RUN && w.runText !== undefined) || fileAt(e.path) !== undefined || [...w.dirs.keys()].some((dir) => dir === e.path || dir.startsWith(`${e.path}/`)) || w.files.has(e.path))
   on('http.fetch', async ($: any, e: any) => {
-    lw.posts.push({ url: e.url, headers: e.init.headers, timeoutMs: e.init.timeoutMs, body: JSON.parse(e.init.body) })
-    const reply = lw.reply()
+    w.posts.push({ url: e.url, headers: e.init.headers, timeoutMs: e.init.timeoutMs, body: JSON.parse(e.init.body) })
+    const reply = w.reply()
     if (reply === 'refuse') return { deny: 'connect ECONNREFUSED 127.0.0.1:4100' }
     if (reply === 'hang') await w.clock.sleep(1_000_000_000)
-    const answer = reply === 'hang' ? OK : reply
-    return { value: { status: answer.status, ok: answer.status === 200, headers: {}, text: answer.text } }
+    const answered = reply === 'hang' ? OK : reply
+    return { value: { status: answered.status, ok: answered.status === 200, headers: {}, text: answered.text } }
   })
   on('session.end', ($: any, e: any) => ({ sessionId: e.sessionId }))
-  w = Object.assign(world(on), lw)
+  engineAnswers(on)
   return w
 }
 
@@ -114,7 +145,7 @@ const tick = async (w: LiveWorld): Promise<void> => {
 }
 const last = (w: LiveWorld) => w.posts[w.posts.length - 1]?.body
 const byId = (cards: any[]) => [...cards].sort((a, b) => (a.id < b.id ? -1 : 1))
-const ours = (w: World) => w.logs.filter((text) => text.startsWith('kanban-live'))
+const ours = (w: LiveWorld) => w.logs.filter((text) => text.startsWith('kanban-live'))
 
 describe('kanban-live, the tick', () => {
   test('with no run file a tick lists no design folder and sends nothing', async ($, on) => {
@@ -241,7 +272,8 @@ describe('kanban-live, failures', () => {
     await tick(w)
     await tick(w)
     expect(w.posts).toHaveLength(3)
-    const line = 'kanban-live: no report reached the kanban helper (connect ECONNREFUSED 127.0.0.1:4100); this session tries again every 2 s and says so again only after a report gets through'
+    // The kit names the plugin and the call before the reason, as the engine does.
+    const line = 'kanban-live: no report reached the kanban helper (3-pillars-tasks-management: $.http.fetch: connect ECONNREFUSED 127.0.0.1:4100); this session tries again every 2 s and says so again only after a report gets through'
     expect(ours(w)).toEqual([line])
     expect(w.logSinks[w.logs.indexOf(line)]).toBe('debug')
     w.reply = () => OK

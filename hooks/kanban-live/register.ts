@@ -153,17 +153,18 @@ async function report($: EngineInterface, gen: number): Promise<void> {
   // Off: nothing is read and nothing is sent, and what was reported is forgotten, so an on sends everything again.
   if (!(await isOn($, REPORT_SWITCH))) return forget()
   config ??= await configFolder($)
-  const run = parseRunFile(await $.fs.read(runFilePath(config)).catch(() => undefined))
+  // One round for the three reads: every $ call is a hop to the host, and the live probe at a host load near 230 saw
+  // ticks of 20 to 40 s. The session root moves with /cd or a worktree move (types, session.root), so it is read at every
+  // tick; the session id changes after /clear with no new session.start, so it is too.
+  const [text, typed, id] = await Promise.all([$.fs.read(runFilePath(config)).catch(() => undefined), $.session.root(), $.session.id()])
+  const run = parseRunFile(text)
   // No helper runs: idle and quiet. One that starts later gets a full report.
   if (run === undefined) return forget()
-  // The session root moves with /cd or a worktree move (types, session.root), so it is read at every tick.
-  const typed = await $.session.root()
   if (place?.typed !== typed) place = await placeOf($, config, typed)
   const here = place
   const cards = await scan($, here.folders, gen)
   if (gen !== generation) return
   known = cards
-  const id = await $.session.id()
   const same = helper?.port === run.port && helper.token === run.token
   // After /clear the session id changes and no session.start fires: the old instance says bye before the new reports.
   if (same && instance !== undefined && instance !== id && reportedProject !== undefined) {
