@@ -241,7 +241,7 @@ export function createViewer({ dialog, calm, make, dress, readable, when }) {
         t: 'div',
         name: field,
         src: `${field} ${value}`,
-        kids: [{ t: 'dt', src: field, inline: [shownName] }, { t: 'dd', src: value, inline: [text || 'none'] }],
+        kids: [{ t: 'dt', src: field, inline: [shownName] }, { t: 'dd', name: field, src: value, inline: [text || 'none'] }],
       }
     })
   }
@@ -249,7 +249,7 @@ export function createViewer({ dialog, calm, make, dress, readable, when }) {
   function show(data) {
     const now = Date.now()
     const first = !shown.body
-    const heading = { t: 'span', src: data.card.title, inline: [data.card.title || 'Untitled'] }
+    const heading = { t: 'span', name: 'title', src: data.card.title, inline: [data.card.title || 'Untitled'] }
     const parts = [[title, 'title', [heading]], [facts, 'facts', factTree(data)], [body, 'body', parseMarkdown(data.body)]]
     if (first) {
       for (const [parent, part, tree] of parts) {
