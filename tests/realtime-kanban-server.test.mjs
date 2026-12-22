@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { headerOf } from '../scripts/realtime-kanban/projects.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SERVER = path.join(ROOT, 'scripts', 'realtime-kanban', 'server.mjs')
@@ -54,19 +55,29 @@ function call(port, { method = 'GET', path: route = '/', headers = {}, body } = 
 }
 
 async function start(extra = {}) {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), '3p-kanban-server-'))
+  const temp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), '3p-kanban-server-'))
   temps.push(temp)
   const web = path.join(temp, 'web')
   fs.mkdirSync(web)
   fs.writeFileSync(path.join(web, 'index.html'), '<!doctype html><title>k</title>')
   fs.writeFileSync(path.join(web, 'app.js'), '// js')
   fs.writeFileSync(path.join(web, 'app.css'), '/* css */')
-  const env = { ...process.env, CLAUDE_CONFIG_DIR: path.join(temp, 'config'), THREEP_KANBAN_WEB_DIR: web, ...extra }
+  // HOME too: the search for a project stops at the home folder.
+  const env = { ...process.env, HOME: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'config'), THREEP_KANBAN_WEB_DIR: web, ...extra }
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'ignore', 'inherit'] })
   children.push(child)
   const file = path.join(env.CLAUDE_CONFIG_DIR, '3-pillars', 'kanban-live', 'run.json')
   const run = await until(() => fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')), 'the run file')
-  const h = { child, file, run, port: run.port }
+  const h = { child, file, run, port: run.port, temp }
+  h.body = (over = {}) => ({ v: 1, instance: 'one', root: path.join(temp, 'proj'), projectDir: '', configDir: env.CLAUDE_CONFIG_DIR, bye: false, ...over })
+  // A card file, replaced in one step as the CLIs do.
+  h.write = (id, column = 'todo', { at = 'proj/design/tasks', title = `card ${id}`, suffix = '' } = {}) => {
+    const file = path.join(temp, at, `TRDD-20261222_120000+0100-${id}-slug${suffix}.md`)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(`${file}.tmp`, `---\ntrdd-id: ${id}\ntitle: ${title}\ncolumn: ${column}\ntask-type: feature\n---\n\n# body\ncolumn: not-this\n`)
+    fs.renameSync(`${file}.tmp`, file)
+    return file
+  }
   h.token = (method, route, body) => call(run.port, { method, path: route, headers: { 'x-kanban-token': run.token, 'content-type': 'application/json' }, body })
   h.nonce = async () => JSON.parse((await h.token('POST', '/nonce')).text).nonce
   h.cookie = async () => {
@@ -75,22 +86,14 @@ async function start(extra = {}) {
     return res.headers['set-cookie'][0].split(';')[0]
   }
   h.report = async (over = {}) => {
-    const res = await h.token('POST', '/report', JSON.stringify(body(over)))
+    const res = await h.token('POST', '/report', JSON.stringify(h.body(over)))
     assert.equal(res.status, 200, res.text)
-    return JSON.parse(res.text).commands
+    assert.deepEqual(JSON.parse(res.text), { v: 1 })
   }
   h.health = async () => JSON.parse((await h.token('GET', '/health')).text)
   h.page = async () => page(run.port, await h.cookie())
   return h
 }
-
-let seq = 0
-const body = (over = {}) => ({
-  v: 1, instance: 'one', project: { key: 'k1', name: 'proj' }, seq: ++seq, full: false, part: 1, parts: 1, cards: [], gone: [], bye: false, ...over,
-})
-const card = (id, column = 'todo', over = {}) => ({ id, scope: 'project', column, title: `card ${id}`, taskType: 'feature', created: '20261222_120000', ...over })
-const gone = (id) => ({ id, scope: 'project' })
-const key = (id) => `k1/project/${id}`
 
 async function page(port, cookie) {
   const events = []
@@ -126,7 +129,10 @@ async function page(port, cookie) {
     },
   }
 }
-const columns = (data) => Object.fromEntries(data.upsert.map((c) => [c.id, c.column]))
+const columns = (cards) => Object.fromEntries(cards.map((c) => [c.id, c.column]))
+const ids = (keys) => keys.map((k) => k.split('/').at(-1)).sort()
+const counts = (data) => data.instances.map((i) => [i.id, i.project.name, i.cards])
+
 
 test('run file has mode 0600 in a 0700 folder and holds the contract fields', async () => {
   const h = await start()
@@ -219,12 +225,9 @@ test('an expired nonce is refused', async () => {
 
 test('refuses wrong JSON with 400 and a body over 1 MiB without reading it all', async () => {
   const h = await start()
-  const bad = [
-    'not json', '[]', 'null', JSON.stringify(body({ v: 2 })), JSON.stringify(body({ instance: '' })), JSON.stringify(body({ instance: 'x'.repeat(201) })),
-    JSON.stringify(body({ project: null })), JSON.stringify(body({ seq: 'a' })), JSON.stringify(body({ full: 'yes' })), JSON.stringify(body({ part: 2 })),
-    JSON.stringify(body({ part: 0 })), JSON.stringify(body({ cards: {} })), JSON.stringify(body({ gone: null })), JSON.stringify(body({ bye: 1 })),
-    JSON.stringify(body({ cards: Array.from({ length: 301 }, () => card('AAAAAAAA')) })),
-  ]
+  const wrong = [{ v: 2 }, { instance: '' }, { instance: 'x'.repeat(201) }, { instance: 7 }, { root: 'relative/path' }, { root: null }, { root: '/a\0b' },
+    { root: `/${'x'.repeat(4096)}` }, { projectDir: 1 }, { configDir: '' }, { bye: 1 }]
+  const bad = ['not json', '[]', 'null', '7', ...wrong.map((over) => JSON.stringify(h.body(over)))]
   for (const text of bad) assert.equal((await h.token('POST', '/report', text)).status, 400, text.slice(0, 120))
   // The helper may answer 413 or cut the connection while the client is still writing.
   const big = await h.token('POST', '/report', 'x'.repeat(2 * 1024 * 1024)).then((r) => r.status, (e) => e.code)
@@ -232,103 +235,149 @@ test('refuses wrong JSON with 400 and a body over 1 MiB without reading it all',
   assert.equal((await h.health()).instances.length, 0)
 })
 
-test('one bad card is dropped, not the report, and long strings are capped at 200', async () => {
-  const h = await start()
-  const p = await h.page()
-  await p.next('hello')
-  await h.report({
-    cards: [
-      card('AAAAAAAA', '', { title: 't'.repeat(500) }), card('bad-id'), card('BBBBBBBB', 'todo', { scope: 'user' }), null,
-      card('CCCCCCCC', 'todo', { title: 7 }), card('DDDDDDDD', 'not_a_column', { title: '\u{1F600}'.repeat(300) }),
-    ],
-  })
-  const data = await p.next('cards')
-  assert.deepEqual(columns(data), { AAAAAAAA: '', DDDDDDDD: 'not_a_column' })
-  assert.equal(data.upsert[0].title.length, 200)
-  assert.equal(data.upsert[1].title, '\u{1F600}'.repeat(200))
-  assert.deepEqual(data.upsert[0].project, { key: 'k1', name: 'proj' })
-  assert.equal(data.upsert[0].k, key('AAAAAAAA'))
+test('the header: first fence only, first value of a key, quoted titles, capped text', () => {
+  const read = (...lines) => headerOf(['---', ...lines, '---', 'column: body', '---'].join('\n'))
+  assert.deepEqual(read('trdd-id: AAAAAAAA', 'column: dev', 'column: todo', 'title: "a: \\"b\\""', "task-type: 'it''s'"),
+    { 'trdd-id': 'AAAAAAAA', column: 'dev', title: 'a: "b"', 'task-type': "it's" })
+  assert.deepEqual(read('title: plain # comment', 'column: null'), { title: 'plain', column: '' })
+  assert.equal(read(`title: ${'\u{1F600}'.repeat(300)}`).title, '\u{1F600}'.repeat(200))
+  assert.equal(read('title: a\u001bb').title, 'a b')
+  assert.equal(headerOf('\ufeff---\r\ncolumn: dev\r\n---\r\n').column, 'dev')
+  assert.equal(headerOf('---\ncolumn: dev\n'), 'open')
+  assert.equal(headerOf('# no header\n---\ncolumn: dev\n---\n'), null)
 })
 
-test('two instances share one project: a card stays until its last owner leaves; a move and gone reach the page', async () => {
+test('a session shows its project; a move, a new card and a deleted one reach the page, and an unchanged beat sends nothing', async () => {
+  // No regular scan: what arrives here was seen by the folder watch.
+  const h = await start({ THREEP_KANBAN_POLL_MS: '600000' })
+  h.write('AAAAAAAA')
+  h.write('BBBBBBBB', 'dev')
+  fs.writeFileSync(path.join(h.temp, 'proj/design/tasks/notes.md'), 'no header')
+  const p = await h.page()
+  assert.deepEqual((await p.next('hello')).cards, [])
+  await h.report()
+  assert.deepEqual(counts(await p.next('instances')), [['one', 'proj', 0]])
+  const first = await p.next('cards')
+  assert.deepEqual(columns(first.upsert), { AAAAAAAA: 'todo', BBBBBBBB: 'dev' })
+  const [card] = first.upsert
+  assert.deepEqual({ ...card, k: undefined, project: card.project.name },
+    { k: undefined, id: card.id, scope: 'project', column: card.column, title: `card ${card.id}`, taskType: 'feature', created: '20261222_120000', project: 'proj' })
+  assert.ok(!JSON.stringify(first).includes(h.temp), 'no path may reach the page')
+  assert.deepEqual(counts(await p.next('instances')), [['one', 'proj', 2]])
+  await h.report()
+  h.write('AAAAAAAA', 'dev')
+  const moved = await p.next('cards')
+  assert.deepEqual([columns(moved.upsert), moved.remove], [{ AAAAAAAA: 'dev' }, []])
+  h.write('CCCCCCCC', 'plan')
+  assert.deepEqual(columns((await p.next('cards')).upsert), { CCCCCCCC: 'plan' })
+  assert.deepEqual(counts(await p.next('instances')), [['one', 'proj', 3]])
+  fs.rmSync(h.write('BBBBBBBB', 'dev'))
+  const gone = await p.next('cards')
+  assert.deepEqual([gone.upsert, ids(gone.remove)], [[], ['BBBBBBBB']])
+})
+
+test('a card that changes folder moves, and never leaves the page', async () => {
   const h = await start()
+  const from = h.write('AAAAAAAA', 'dev')
   const p = await h.page()
   await p.next('hello')
-  await h.report({ instance: 'one', cards: [card('AAAAAAAA'), card('BBBBBBBB')] })
-  assert.deepEqual(columns(await p.next('cards')), { AAAAAAAA: 'todo', BBBBBBBB: 'todo' })
-  assert.deepEqual((await p.next('instances')).instances, [{ id: 'one', project: { key: 'k1', name: 'proj' }, cards: 2 }])
-  await h.report({ instance: 'two', cards: [card('AAAAAAAA')] })
-  assert.deepEqual((await p.next('instances')).instances.map((i) => [i.id, i.cards]), [['one', 2], ['two', 1]])
-  // Unchanged reports and heartbeats send nothing: the next event is the move.
-  await h.report({ instance: 'one', cards: [card('AAAAAAAA')] })
-  await h.report({ instance: 'two' })
-  await h.report({ instance: 'two', cards: [card('AAAAAAAA', 'dev')] })
-  assert.deepEqual(columns(await p.next('cards')), { AAAAAAAA: 'dev' })
-  // gone is applied before cards, so a card in both lists stays.
-  await h.report({ instance: 'one', gone: [gone('BBBBBBBB')], cards: [card('BBBBBBBB')] })
-  await h.report({ instance: 'one', gone: [gone('BBBBBBBB'), gone('AAAAAAAA'), { id: 'x', scope: 'no' }] })
-  assert.deepEqual(await p.next('cards'), { upsert: [], remove: [key('BBBBBBBB')] })
-  assert.deepEqual((await p.next('instances')).instances.map((i) => [i.id, i.cards]), [['one', 0], ['two', 1]])
-  await h.report({ instance: 'one', bye: true })
-  assert.deepEqual((await p.next('instances')).instances.map((i) => i.id), ['two'])
+  await h.report()
+  await p.next('instances')
+  await p.next('cards')
+  await p.next('instances')
+  // Longer than a scan apart: a slow move must not blink either.
+  fs.rmSync(from)
+  await sleep(60)
+  h.write('AAAAAAAA', 'complete', { at: 'proj/design/archived' })
+  const moved = await p.next('cards')
+  assert.deepEqual([columns(moved.upsert), moved.remove], [{ AAAAAAAA: 'complete' }, []])
+})
+
+test('two sessions share one project, read once; it leaves the page with the last of them', async () => {
+  const h = await start()
+  h.write('AAAAAAAA')
+  fs.mkdirSync(path.join(h.temp, 'proj', 'src', 'deep'), { recursive: true })
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  await p.next('cards')
+  await p.next('instances')
+  // Started in a folder below: the project is found upwards.
+  await h.report({ instance: 'two', root: path.join(h.temp, 'proj', 'src', 'deep') })
+  assert.deepEqual(counts(await p.next('instances')), [['one', 'proj', 1], ['two', 'proj', 1]])
+  await h.report({ bye: true })
+  assert.deepEqual(counts(await p.next('instances')), [['two', 'proj', 1]])
   await h.report({ instance: 'two', bye: true })
-  assert.deepEqual(await p.next('cards'), { upsert: [], remove: [key('AAAAAAAA')] })
+  assert.deepEqual(ids((await p.next('cards')).remove), ['AAAAAAAA'])
   assert.deepEqual(await p.next('instances'), { instances: [] })
 })
 
-test('a multi-part full report replaces the set only once every part arrived, in any order', async () => {
+test('LOCAL cards are read from both LOCAL folders and by their name, under the path as typed', async () => {
   const h = await start()
-  await h.report({ full: true, cards: [card('OLD00000'), card('KEEP0000')] })
-  const p = await h.page()
-  assert.equal((await p.next('hello')).cards.length, 2)
-  // Never completed: the next full report with another seq discards it.
-  await h.report({ full: true, seq: 500, part: 1, parts: 2, cards: [card('LOST0000')] })
-  await h.report({ full: true, seq: 501, part: 2, parts: 2, cards: [card('NEW00002', 'plan')] })
-  // A delta between two parts survives the replacement.
-  await h.report({ seq: 502, cards: [card('KEEP0000', 'dev'), card('MID00000')] })
-  const delta = await p.next('cards')
-  assert.deepEqual(columns(delta), { KEEP0000: 'dev', MID00000: 'todo' })
-  await p.next('instances')
-  await h.report({ full: true, seq: 501, part: 1, parts: 2, cards: [card('KEEP0000'), card('NEW00001')] })
-  const data = await p.next('cards')
-  assert.deepEqual(columns(data), { NEW00001: 'todo', NEW00002: 'plan' })
-  assert.deepEqual(data.remove, [key('OLD00000')])
-  assert.deepEqual((await p.next('instances')).instances.map((i) => i.cards), [4])
+  h.write('AAAAAAAA')
+  h.write('BBBBBBBB', 'todo', { suffix: '_localscope' })
+  h.write('CCCCCCCC', 'todo', { at: 'proj/.claude/local/design/tasks' })
+  const link = path.join(h.temp, 'link')
+  fs.symlinkSync(path.join(h.temp, 'proj'), link)
+  h.write('DDDDDDDD', 'todo', { at: `config/projects/${link.replace(/[^A-Za-z0-9]/g, '-')}/design/tasks` })
+  await h.report({ root: path.join(h.temp, 'proj'), projectDir: link })
+  await until(async () => (await h.health()).instances[0]?.cards === 4, 'the four cards')
   const hello = await (await h.page()).next('hello')
-  assert.deepEqual(hello.cards.map((c) => c.id).sort(), ['KEEP0000', 'MID00000', 'NEW00001', 'NEW00002'])
-  assert.equal(hello.cards.find((c) => c.id === 'KEEP0000').column, 'dev')
+  assert.deepEqual(Object.fromEntries(hello.cards.map((c) => [c.id, c.scope]).sort()), { AAAAAAAA: 'project', BBBBBBBB: 'local', CCCCCCCC: 'local', DDDDDDDD: 'local' })
 })
 
-test('snapshot is commanded for every live instance on page connect, and for an unknown instance that sends a delta', async () => {
+test('a session that changes project shows the new one, and a half-written card keeps its last state', async () => {
   const h = await start()
-  const snapshot = [{ cmd: 'snapshot' }]
-  assert.deepEqual(await h.report({ instance: 'one' }), snapshot)
-  assert.deepEqual(await h.report({ instance: 'one' }), [])
-  assert.deepEqual(await h.report({ instance: 'two', full: true }), [])
-  assert.deepEqual(await h.report({ instance: 'stranger', bye: true }), [])
-  await (await h.page()).next('hello')
-  assert.deepEqual(await h.report({ instance: 'one' }), snapshot)
-  assert.deepEqual(await h.report({ instance: 'one' }), [])
-  assert.deepEqual(await h.report({ instance: 'two' }), snapshot)
+  const file = h.write('AAAAAAAA', 'dev')
+  h.write('BBBBBBBB', 'todo', { at: 'other/design/tasks' })
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  await p.next('cards')
+  await p.next('instances')
+  fs.writeFileSync(file, '---\ntrdd-id: AAAA')
+  await sleep(400)
+  await h.report({ root: path.join(h.temp, 'other') })
+  const events = [await p.next('cards'), await p.next('instances'), await p.next('cards')]
+  assert.deepEqual([ids(events[0].remove), events[0].upsert], [['AAAAAAAA'], []])
+  assert.deepEqual(events[1].instances.map((i) => i.project.name), ['other'])
+  assert.deepEqual(columns(events[2].upsert), { BBBBBBBB: 'todo' })
+})
+
+test('a folder made after the session started is found, and a root that does not exist shows nothing until it does', async () => {
+  const h = await start({ THREEP_KANBAN_POLL_MS: '200' })
+  await h.report()
+  await sleep(300)
+  assert.deepEqual((await h.health()).instances, [])
+  fs.mkdirSync(path.join(h.temp, 'proj'))
+  await h.report()
+  await until(async () => (await h.health()).instances.length === 1, 'the project')
+  h.write('AAAAAAAA')
+  await until(async () => (await h.health()).instances[0].cards === 1, 'the card')
 })
 
 test('a silent instance is dropped with its cards after the timeout, and keep-alive comments flow', async () => {
-  const h = await start({ THREEP_KANBAN_INSTANCE_TIMEOUT_MS: '600', THREEP_KANBAN_KEEPALIVE_MS: '100' })
+  const h = await start({ THREEP_KANBAN_INSTANCE_TIMEOUT_MS: '2500', THREEP_KANBAN_KEEPALIVE_MS: '100' })
+  h.write('AAAAAAAA')
   const p = await h.page()
   await p.next('hello')
-  await h.report({ cards: [card('AAAAAAAA')] })
+  await h.report()
+  await p.next('instances')
   await p.next('cards')
   await p.next('instances')
-  assert.deepEqual(await p.next('cards'), { upsert: [], remove: [key('AAAAAAAA')] })
+  assert.deepEqual(ids((await p.next('cards')).remove), ['AAAAAAAA'])
   assert.deepEqual(await p.next('instances'), { instances: [] })
   await until(() => /^:/m.test(p.raw()), 'a comment line')
 })
 
 test('limits: the 65th instance and the 17th page are refused', async () => {
   const h = await start()
+  h.write('AAAAAAAA')
   for (let i = 0; i < 64; i++) await h.report({ instance: `i${i}` })
-  assert.equal((await h.token('POST', '/report', JSON.stringify(body({ instance: 'over' })))).status, 429)
-  assert.equal((await h.health()).instances.length, 64)
+  assert.equal((await h.token('POST', '/report', JSON.stringify(h.body({ instance: 'over' })))).status, 429)
+  await until(async () => (await h.health()).instances.length === 64, 'all 64')
   const cookie = await h.cookie()
   for (let i = 0; i < 16; i++) await (await page(h.port, cookie)).next('hello')
   assert.equal((await call(h.port, { path: '/events', headers: { cookie } })).status, 429)
@@ -344,10 +393,12 @@ test('a page that stops reading is closed once its socket backs up', async () =>
   socket.pause()
   socket.write(`GET /events HTTP/1.1\r\nHost: 127.0.0.1:${h.port}\r\nCookie: ${cookie}\r\n\r\n`)
   await until(async () => (await h.health()).pages === 1, 'the page')
-  const title = 't'.repeat(200)
+  // Two projects of many cards, shown and taken off in turn: every round is a large event the page never reads.
+  for (let i = 0; i < 1500; i++) h.write(`C${String(i).padStart(7, '0')}`, 'todo', { title: 't'.repeat(200) })
   for (let round = 0; round < 400 && (await h.health()).pages === 1; round++) {
-    const column = round % 2 ? 'dev' : 'todo'
-    await h.report({ cards: Array.from({ length: 300 }, (_, i) => card(`C${String(i).padStart(7, '0')}`, column, { title })) })
+    await h.report()
+    await until(async () => (await h.health()).instances[0]?.cards === 1500, 'the cards')
+    await h.report({ bye: true })
   }
   assert.equal((await h.health()).pages, 0)
 })
@@ -367,7 +418,7 @@ test('exits after the idle time with no page, and not while a page is open', asy
   assert.ok(!fs.existsSync(h.file))
 })
 
-for (const signal of ['SIGTERM', 'SIGINT']) {
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
   test(`${signal} removes the run file`, { skip: process.platform === 'win32' }, async () => {
     const h = await start()
     h.child.kill(signal)

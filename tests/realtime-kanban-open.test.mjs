@@ -146,12 +146,15 @@ test('a normal start returns in under 10 s on the default budgets', async () => 
 test('reports the number of instances and their project names, without control characters', async () => {
   assert.equal((await launch()).status, 0)
   const { port, token } = readRun()
-  const report = (instance, name) => get(port, '/report', { 'x-kanban-token': token }, 'POST',
-    JSON.stringify({ v: 1, instance, project: { key: name, name }, seq: 1, full: true, part: 1, parts: 1, cards: [], gone: [], bye: false }))
+  const report = (instance, name) => {
+    const root = path.join(temp, name)
+    fs.mkdirSync(path.join(root, 'design', 'tasks'), { recursive: true })
+    return get(port, '/report', { 'x-kanban-token': token }, 'POST', JSON.stringify({ v: 1, instance, root, projectDir: '', configDir: env.CLAUDE_CONFIG_DIR, bye: false }))
+  }
   assert.equal((await report('one', 'alpha')).status, 200)
   assert.equal((await report('two', 'be\u001bta')).status, 200)
   const result = await launch()
-  assert.match(result.stdout, /2 instances reporting: alpha, beta$/m)
+  assert.match(result.stdout, /2 instances reporting: alpha, be ta$/m)
 })
 
 test('exits 1 when the helper cannot start', async () => {

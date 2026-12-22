@@ -1,9 +1,11 @@
-// Helper of the realtime kanban page (TRDD-RT5X9GDC, "Wire contract"): loopback only, built-ins only, all state in memory.
+// Helper of the realtime kanban page (TRDD-RT5X9GDC, "Wire contract", revision 2): loopback only, built-ins only. Each
+// running session reports where it runs; the helper reads and watches the cards of those projects (projects.mjs).
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { locate, watchProject } from './projects.mjs'
 import { writeRunFile, removeRunFile } from './run-file.mjs'
 
 // Board order. A test holds this against DEFAULT_STATUSES and BRACKET_COLUMNS in src/.
@@ -16,19 +18,20 @@ const COLUMNS = [
 ]
 
 const MAX_BODY = 1024 * 1024
-const MAX_TEXT = 200
-const MAX_PART_CARDS = 300
+const MAX_ID = 200
+const MAX_PATH = 4096
 const MAX_INSTANCES = 64
-const MAX_CARDS = 20000
 const MAX_PAGES = 16
 const MAX_NONCES = 100
 const BACKLOG = 4 * 1024 * 1024
 
 const ms = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback)
 const IDLE_MS = ms('THREEP_KANBAN_IDLE_MS', 10 * 60 * 1000)
-// A closing session says bye, so this is only for a killed one. It is long because a reporter's tick took 20 to 40 s on
-// a host at load 230, and a shorter limit would take live projects off the page and put them back.
+// A closing session says bye, so this is only for a killed one. It is long because a session's own timer was seen to run
+// 20 to 40 s late on a host at load 230: a shorter limit would take live projects off the page and put them back.
 const TIMEOUT_MS = ms('THREEP_KANBAN_INSTANCE_TIMEOUT_MS', 120000)
+// The folders are watched; this scan is the safety net for what a watcher misses.
+const POLL_MS = ms('THREEP_KANBAN_POLL_MS', 5000)
 const KEEPALIVE_MS = ms('THREEP_KANBAN_KEEPALIVE_MS', 15000)
 const NONCE_MS = ms('THREEP_KANBAN_NONCE_MS', 60000)
 // The override exists for tests, which run before or without the real page files.
@@ -50,9 +53,8 @@ const NO_COOKIE = 'No access to this page: run /show-realtime-kanban to open it.
 const token = randomBytes(32).toString('hex')
 const session = randomBytes(32).toString('hex')
 const nonces = new Map() // nonce -> expiry
-const instances = new Map() // id -> {id, project, cards: Set, seen, snapshot, buffer}
-const cards = new Map() // k -> {card, owners: Set}
-const touched = new Map() // k -> the card as JSON before this change, or null
+const instances = new Map() // id -> {id, seen, place, project key or null while it is looked up}
+const projects = new Map() // key -> the watch of projects.mjs
 const pages = new Set()
 let shownInstances = '[]'
 let idle = null
@@ -71,34 +73,8 @@ function armIdle() {
 
 // ---- state ----
 
-const instanceList = () => [...instances.values()].map((i) => ({ id: i.id, project: i.project, cards: i.cards.size }))
-
-function touch(k) {
-  if (!touched.has(k)) touched.set(k, cards.has(k) ? JSON.stringify(cards.get(k).card) : null)
-}
-
-function own(instance, card) {
-  if (!instance.cards.has(card.k) && instance.cards.size >= MAX_CARDS) return
-  touch(card.k)
-  let entry = cards.get(card.k)
-  if (!entry) cards.set(card.k, (entry = { card, owners: new Set() }))
-  entry.card = card // the newest report wins
-  entry.owners.add(instance.id)
-  instance.cards.add(card.k)
-}
-
-function disown(instance, k) {
-  if (!instance.cards.delete(k)) return
-  touch(k)
-  const entry = cards.get(k)
-  entry.owners.delete(instance.id)
-  if (!entry.owners.size) cards.delete(k)
-}
-
-function drop(instance) {
-  for (const k of [...instance.cards]) disown(instance, k)
-  instances.delete(instance.id)
-}
+const shown = () => [...instances.values()].filter((i) => projects.has(i.key))
+const instanceList = () => shown().map((i) => ({ id: i.id, project: projects.get(i.key).project, cards: projects.get(i.key).cards.size }))
 
 function broadcast(text) {
   for (const res of pages) {
@@ -113,47 +89,38 @@ function broadcast(text) {
 
 const sse = (event, data) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
 
-// One event per change set, and none for a report that changed nothing.
-function flush() {
-  const upsert = []
-  const remove = []
-  for (const [k, before] of touched) {
-    const entry = cards.get(k)
-    if (!entry) {
-      if (before !== null) remove.push(k)
-    } else if (JSON.stringify(entry.card) !== before) upsert.push(entry.card)
-  }
-  touched.clear()
-  if (upsert.length || remove.length) broadcast(sse('cards', { upsert, remove }))
+function tellInstances() {
   const list = instanceList()
   const text = JSON.stringify(list)
-  if (text !== shownInstances) {
-    shownInstances = text
-    broadcast(sse('instances', { instances: list }))
+  if (text === shownInstances) return
+  shownInstances = text
+  broadcast(sse('instances', { instances: list }))
+}
+
+// A project leaves the page with its last session.
+function prune() {
+  const used = new Set([...instances.values()].map((i) => i.key))
+  for (const [key, watch] of projects) {
+    if (used.has(key)) continue
+    watch.stop()
+    projects.delete(key)
+    if (watch.cards.size) broadcast(sse('cards', { upsert: [], remove: [...watch.cards.keys()] }))
   }
+  tellInstances()
+}
+
+function show(found) {
+  const { key } = found.project
+  if (projects.has(key)) return
+  projects.set(key, watchProject(found, POLL_MS, (change) => {
+    broadcast(sse('cards', change))
+    tellInstances()
+  }))
 }
 
 // ---- reports ----
 
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
-// Identity strings are refused, not cut: two long ids must never merge.
-const isIdentity = (v) => typeof v === 'string' && v !== '' && v.length <= MAX_TEXT
-const isRef = (v) => isObject(v) && typeof v.id === 'string' && /^[A-Z0-9]{8}$/.test(v.id) && (v.scope === 'project' || v.scope === 'local')
-const keyOf = (project, ref) => `${project.key}/${ref.scope}/${ref.id}`
-// By code points, as the reporter caps: a cut by UTF-16 units could split a character in two.
-const capped = (v) => (v.length <= MAX_TEXT ? v : Array.from(v).slice(0, MAX_TEXT).join(''))
-
-function cleanCard(project, raw) {
-  if (!isRef(raw)) return null
-  const card = { k: keyOf(project, raw), id: raw.id, scope: raw.scope }
-  for (const name of ['column', 'title', 'taskType', 'created']) {
-    const value = raw[name] ?? ''
-    if (typeof value !== 'string') return null
-    card[name] = capped(value)
-  }
-  card.project = project
-  return card
-}
+const isText = (v, max) => typeof v === 'string' && v.length <= max
 
 function parseReport(text) {
   let r
@@ -162,79 +129,35 @@ function parseReport(text) {
   } catch {
     return null
   }
-  if (!isObject(r) || r.v !== 1 || !isIdentity(r.instance)) return null
-  if (!isObject(r.project) || !isIdentity(r.project.key) || typeof r.project.name !== 'string') return null
-  if (!Number.isSafeInteger(r.seq) || typeof r.full !== 'boolean' || typeof r.bye !== 'boolean') return null
-  if (!Number.isInteger(r.part) || !Number.isInteger(r.parts) || r.part < 1 || r.part > r.parts || r.parts > MAX_CARDS) return null
-  if (!Array.isArray(r.cards) || r.cards.length > MAX_PART_CARDS || !Array.isArray(r.gone)) return null
-  const project = { key: r.project.key, name: capped(r.project.name) }
-  return {
-    ...r,
-    project,
-    cards: r.cards.map((c) => cleanCard(project, c)).filter(Boolean),
-    gone: r.gone.filter(isRef).map((g) => keyOf(project, g)),
-  }
+  const ok = r !== null && typeof r === 'object' && r.v === 1 && isText(r.instance, MAX_ID) && r.instance !== '' && typeof r.bye === 'boolean' &&
+    isText(r.projectDir, MAX_PATH) && [r.root, r.configDir].every((v) => isText(v, MAX_PATH) && path.isAbsolute(v) && !v.includes('\0'))
+  return ok ? r : null
 }
 
-function applyDelta(instance, delta) {
-  for (const k of delta.gone) disown(instance, k)
-  for (const card of delta.cards) own(instance, card)
-}
-
-// Parts are grouped by seq only; arrival order, not seq, decides what is newest, so a restarted counter cannot freeze an instance.
-function applyFull(instance, report) {
-  let buffer = instance.buffer
-  if (!buffer || buffer.seq !== report.seq || buffer.total !== report.parts) {
-    buffer = instance.buffer = { seq: report.seq, total: report.parts, parts: new Map(), size: 0, later: [], laterSize: 0 }
-  }
-  buffer.size -= buffer.parts.get(report.part)?.length ?? 0
-  const part = report.cards.slice(0, MAX_CARDS - buffer.size)
-  buffer.parts.set(report.part, part)
-  buffer.size += part.length
-  if (buffer.parts.size < buffer.total) return
-  instance.buffer = null
-  const next = new Map()
-  for (let n = 1; n <= buffer.total; n++) for (const card of buffer.parts.get(n)) next.set(card.k, card)
-  for (const k of [...instance.cards]) if (!next.has(k)) disown(instance, k)
-  for (const card of next.values()) own(instance, card)
-  // Deltas that arrived between the parts are newer than the parts.
-  for (const delta of buffer.later) applyDelta(instance, delta)
-}
-
-// Returns the commands for the reply, or null when the instance table is full.
+/** False when the instance table is full. */
 function apply(report) {
-  let instance = instances.get(report.instance)
-  // Same id in another project: the old cards are not its cards any more.
-  if (instance && instance.project.key !== report.project.key) {
-    drop(instance)
-    instance = undefined
+  const { instance: id, bye } = report
+  if (bye) {
+    if (instances.delete(id)) prune()
+    return true
   }
-  if (report.bye) {
-    if (instance) drop(instance)
-    flush()
-    return []
-  }
-  if (!instance) {
-    if (instances.size >= MAX_INSTANCES) return null
-    instance = { id: report.instance, cards: new Set(), snapshot: !report.full, buffer: null }
-    instances.set(instance.id, instance)
-  }
-  instance.project = report.project
-  instance.seen = Date.now()
-  if (report.full) applyFull(instance, report)
-  else {
-    applyDelta(instance, report)
-    const buffer = instance.buffer
-    if (buffer) {
-      buffer.later.push({ gone: report.gone, cards: report.cards })
-      buffer.laterSize += report.gone.length + report.cards.length + 1
-      if (buffer.laterSize > MAX_CARDS) instance.buffer = null
-    }
-  }
-  flush()
-  const commands = instance.snapshot ? [{ cmd: 'snapshot' }] : []
-  instance.snapshot = false
-  return commands
+  const place = JSON.stringify([report.root, report.projectDir, report.configDir])
+  const known = instances.get(id)
+  if (known) known.seen = Date.now()
+  // A root that did not exist is looked up again at each report: it may be a moment too early.
+  if (known?.place === place && known.key !== undefined) return true
+  if (!known && instances.size >= MAX_INSTANCES) return false
+  // Moved to another project: the old one stays on the page until the new one is found.
+  const instance = { id, seen: Date.now(), place, key: known?.key ?? null }
+  instances.set(id, instance)
+  locate(report).catch(() => null).then((found) => {
+    // A bye or a later report came first.
+    if (instances.get(id) !== instance) return
+    instance.key = found?.project.key
+    if (found) show(found)
+    prune()
+  })
+  return true
 }
 
 // ---- http ----
@@ -269,13 +192,14 @@ function readBody(req, res, done) {
 function openPage(req, res) {
   if (pages.size >= MAX_PAGES) return send(res, 429, 'Too many open kanban pages: close one and reload.\n')
   res.writeHead(200, { ...HEADERS, 'content-type': 'text/event-stream; charset=utf-8' })
-  const hello = sse('hello', { v: 1, columns: COLUMNS, instances: instanceList(), cards: [...cards.values()].map((e) => e.card) })
+  const hello = sse('hello', { v: 1, columns: COLUMNS, instances: instanceList(), cards: [...projects.values()].flatMap((p) => [...p.cards.values()]) })
   // The hello itself may be large and still draining when the first change comes.
   res.backlog = Buffer.byteLength(hello) + BACKLOG
   res.write(hello)
   pages.add(res)
   armIdle()
-  for (const instance of instances.values()) instance.snapshot = true
+  // The page asked for the full state: nothing a watcher missed may stay stale.
+  for (const project of projects.values()) project.refresh()
   res.on('close', () => {
     if (pages.delete(res)) armIdle()
   })
@@ -305,9 +229,8 @@ function handle(req, res) {
     return readBody(req, res, (text) => {
       const report = parseReport(text)
       if (!report) return send(res, 400, 'Not a kanban report.\n')
-      const commands = apply(report)
-      if (!commands) return send(res, 429, 'Too many instances.\n')
-      sendJson(res, { v: 1, commands })
+      if (!apply(report)) return send(res, 429, 'Too many instances.\n')
+      sendJson(res, { v: 1 })
     })
   }
 
@@ -334,8 +257,8 @@ const server = http.createServer(handle)
 process.on('exit', () => {
   if (port) removeRunFile(process.pid)
 })
-process.on('SIGTERM', () => process.exit(0))
-process.on('SIGINT', () => process.exit(0))
+// SIGHUP too: a helper run from a terminal gets it when the terminal closes, and it must not leave its run file behind.
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => process.exit(0))
 
 server.listen(0, '127.0.0.1', () => {
   port = server.address().port
@@ -343,8 +266,9 @@ server.listen(0, '127.0.0.1', () => {
   armIdle()
   setInterval(() => {
     const limit = Date.now() - TIMEOUT_MS
-    for (const instance of [...instances.values()]) if (instance.seen < limit) drop(instance)
-    flush()
+    let left = false
+    for (const [id, instance] of instances) if (instance.seen < limit) left = instances.delete(id) || left
+    if (left) prune()
   }, Math.min(1000, TIMEOUT_MS / 4))
   setInterval(() => broadcast(': keep-alive\n\n'), KEEPALIVE_MS)
 })
