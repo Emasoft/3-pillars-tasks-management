@@ -115,8 +115,7 @@ test('TRDD-Z995O7MF: set keeps an open derived TRDD listed, and each way out tha
       const r = cli('set', A, key, value)
       assert.equal(r.status, 2, `${key} ${value}: ${r.out}`)
       assert.match(r.out, new RegExp(`${B} was created for ${A}.*set ${B} parent-trdd '""'.*set ${B} derived false`))
-      if (key === kind) assert.match(r.out, new RegExp(`To move it to ${other}: name it there, take it out here, then run .*set ${B} derived-kind ${other}`))
-      else assert.doesNotMatch(r.out, /To move it/)
+      assert.match(r.out, new RegExp(`To move it from one list to the other: name it in the new one, take it out of the old one, then run .*set ${B} derived-kind <npt or eht>`))
       assert.equal(read(A), before)
     }
     ok('set', A, other, `[${B}]`)

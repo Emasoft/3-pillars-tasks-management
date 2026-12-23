@@ -2115,13 +2115,49 @@ async function namedDependencies(
   return problem ? { ok: false, error: problem } : { ok: true, deps, open: openDependencies(deps, columnLookup(designDir)) }
 }
 
-/** How a derived TRDD leaves the lists of its parent, or moves to `other`. After the last step lint has nothing to report about it. */
-function wayOut(child: ParsedTrdd, other: 'npt' | 'eht' | null): string {
+type Kind = 'npt' | 'eht'
+type FlockLists = Readonly<Record<Kind | 'derived-trdds', readonly string[]>>
+type FlockFault = 'in neither list' | 'not in derived-trdds' | 'in the other list' | 'only in the other list'
+
+/**
+ * What is wrong with the place of one child in the lists of its parent (TRDD-Z995O7MF). `set` compares the lists before and after, and refuses
+ * a fault that is new: so it is the state that is judged, not the step, and no order of steps gets around it.
+ *
+ * - in neither list, or not in derived-trdds: this TRDD could then be completed without it, and nothing said so. Two faults and not one,
+ *   because an older TRDD has no `derived-trdds` yet: with one, taking the child out of `npt` would be nothing new there.
+ *   A finished child is no exception, because it can be reopened. Two kinds of archived ones are, because they never come back: one that was
+ *   not completed, which the completion gate counts as open (TRDD-DHFJ9WSD: "a parent drops a cancelled child from npt or eht"), and one
+ *   without `derived: true`, which lint tells the reader to drop, since nobody can add the flag (issue 48).
+ * - in the other list: a finished or archived child cannot change its `derived-kind`, so lint would report GRAPH-KIND-MISMATCH for good.
+ *   One without `derived-kind` has no such fault.
+ */
+function flockFaults(child: ParsedTrdd, lists: FlockLists): Set<FlockFault> {
+  const faults = new Set<FlockFault>()
+  const inList = (list: Kind | 'derived-trdds'): boolean => lists[list].includes(child.id)
+  const mayLeave = child.zone === 'archived' && (child.frontmatter?.['derived'] !== true || !SHIPPED.has(child.column))
+  if (!mayLeave && !inList('npt') && !inList('eht')) faults.add('in neither list')
+  if (!mayLeave && !inList('derived-trdds')) faults.add('not in derived-trdds')
+  const kind = child.frontmatter?.['derived-kind']
+  if ((kind === 'npt' || kind === 'eht') && frozenRefusal(child, 'to move') !== null && inList(kind === 'npt' ? 'eht' : 'npt')) {
+    faults.add('in the other list')
+    if (!inList(kind)) faults.add('only in the other list')
+  }
+  return faults
+}
+
+/** Why a child may not take its new place, and how it could. After the last step of each way, lint has nothing to report about it. */
+function flockRefusal(child: ParsedTrdd, parent: string, fault: FlockFault): string {
   const run = (rest: string): string => `\`${toolCommand('trddgrep')} ${rest}\``
-  if (child.zone === 'archived') return 'It is archived and was completed, so it holds nothing back, and what it says about its parent never changes'
-  if (frozenRefusal(child, 'to leave')) return `It is finished but can be reopened. To take it out, reopen it first with ${run(`move ${child.id} <column>`)}`
-  const move = other ? `To move it to ${other}: name it there, take it out here, then run ${run(`set ${child.id} derived-kind ${other}`)}. ` : ''
-  return `${move}If it is not for this TRDD any more, first run ${run(`set ${child.id} parent-trdd '""'`)} and ${run(`set ${child.id} derived false`)}`
+  const state = child.zone === 'archived' ? 'archived' : 'finished'
+  if (fault === 'in the other list' || fault === 'only in the other list') {
+    const kind = String(child.frontmatter?.['derived-kind'])
+    return `${child.id} is ${state} and says derived-kind: ${kind}, which cannot be changed there, so it belongs in ${kind} and in no other list`
+  }
+  const stays = `${child.id} was created for ${parent} (parent-trdd), so it stays in npt or eht and in derived-trdds. `
+  if (child.zone === 'archived') return `${stays}It is archived and was completed, so it holds nothing back, and what it says about its parent never changes`
+  if (frozenRefusal(child, 'to leave')) return `${stays}It is finished but can be reopened. To take it out, reopen it first with ${run(`move ${child.id} <column>`)}`
+  return `${stays}To move it from one list to the other: name it in the new one, take it out of the old one, then run ${run(`set ${child.id} derived-kind <npt or eht>`)}. ` +
+    `If it is not for this TRDD any more, first run ${run(`set ${child.id} parent-trdd '""'`)} and ${run(`set ${child.id} derived false`)}`
 }
 
 /**
@@ -2130,18 +2166,8 @@ function wayOut(child: ParsedTrdd, other: 'npt' | 'eht' | null): string {
  * A TRDD is derived from this one when its own `parent-trdd` says so; `npt` may also name one that was not created for this one. A
  * new entry of `derived-trdds` goes into `eht`: it covers a hole that this TRDD opens, which is an effect of it. One that has to be
  * completed before the work starts is set in `npt`.
- *
- * WHY a TRDD that names this one as its parent cannot be left out of both lists (TRDD-Z995O7MF): this one could then be completed without it,
- * and nothing said so. That holds for a finished one too, because it can be reopened. One that is gone or that names another parent may be
- * left out, and so may two kinds of archived ones, which never come back:
- * - one that was never completed: the completion gate counts it as open on purpose, because its work leaves a hole (TRDD-DHFJ9WSD), so this
- *   one would wait for it for good;
- * - one without `derived: true`: nobody can add the flag any more, and lint sends the reader here to clear its finding (issue 48).
- *
- * A finished or archived one also keeps its list: its `derived-kind` names it and is frozen, so in the other list it would be reported as
- * GRAPH-KIND-MISMATCH. tests/header-fields.test.mjs runs every step that a message names here.
  */
-function derivedEdits(designDir: string, trdd: ParsedTrdd, field: 'npt' | 'eht' | 'derived-trdds', value: string): Array<[string, string]> | string {
+function derivedEdits(designDir: string, trdd: ParsedTrdd, field: Kind | 'derived-trdds', value: string): Array<[string, string]> | string {
   const idsOf = (v: unknown): string[] => [...new Set((typeof v === 'string' ? splitFlowList(v) : refValues(v)).map(normalizeBlockerRef))]
   const parentOf = (id: string): string => idsOf(findTrddAcrossRoots(designDir, id)?.frontmatter?.['parent-trdd'])[0] ?? ''
   const fm = trdd.frontmatter ?? {}
@@ -2152,38 +2178,29 @@ function derivedEdits(designDir: string, trdd: ParsedTrdd, field: 'npt' | 'eht' 
     const unknown = wanted.filter((id) => !findTrddAcrossRoots(designDir, id))
     if (unknown.length) return `${field}: ${unknown.join(', ')} names no TRDD of this corpus. Create it first, then name it`
   }
-  const derived = idsOf(fm['derived-trdds'])
-  // A new entry of `derived-trdds` goes into `eht`.
-  const [list, other] = field === 'npt' ? (['npt', 'eht'] as const) : (['eht', 'npt'] as const)
-  const childOf = (id: string): ParsedTrdd | null => {
+  const was = { npt: idsOf(fm['npt']), eht: idsOf(fm['eht']), 'derived-trdds': idsOf(fm['derived-trdds']) }
+  if (field === 'derived-trdds') {
+    const strangers = wanted.filter((id) => parentOf(id) !== trdd.id)
+    if (strangers.length) return `derived-trdds: ${strangers.join(', ')} does not name ${trdd.id} in parent-trdd. Set that first, or name it in depends-on if it was not created for this TRDD`
+  }
+  const leaving = field === 'derived-trdds' ? was[field].filter((id) => !wanted.includes(id)) : []
+  const is = { ...was, [field]: wanted }
+  if (field === 'derived-trdds') is.eht = [...was.eht.filter((id) => !leaving.includes(id)), ...wanted.filter((id) => !was.npt.includes(id) && !was.eht.includes(id))]
+  else {
+    const kept = was['derived-trdds'].filter((id) => is.npt.includes(id) || is.eht.includes(id) || !was[field].includes(id))
+    is['derived-trdds'] = [...new Set([...kept, ...wanted.filter((id) => parentOf(id) === trdd.id)])]
+  }
+  for (const id of new Set([...was.npt, ...was.eht, ...was['derived-trdds'], ...wanted])) {
     const child = findTrddAcrossRoots(designDir, id)
-    if (child === null || parentOf(id) !== trdd.id) return null
-    return child.zone === 'archived' && (child.frontmatter?.['derived'] !== true || !SHIPPED.has(child.column)) ? null : child
+    if (!child || parentOf(id) !== trdd.id) continue
+    const before = flockFaults(child, was)
+    const fault = [...flockFaults(child, is)].find((f) => !before.has(f))
+    if (fault) return `${field}: ${flockRefusal(child, trdd.id, fault)}`
   }
-  const isFixedIn = (child: ParsedTrdd, kind: string): boolean => frozenRefusal(child, 'to move') !== null && child.frontmatter?.['derived-kind'] === kind
-  const inOther = idsOf(fm[other])
-  const added = wanted.filter((id) => !idsOf(fm[list]).includes(id) && (field !== 'derived-trdds' || !inOther.includes(id)))
-  // Looked up without `childOf`: one that may leave may still not go into the other list.
-  const misplaced = added.map((id) => findTrddAcrossRoots(designDir, id)).find((c) => c !== null && parentOf(c.id) === trdd.id && isFixedIn(c, other))
-  if (misplaced) {
-    return `${field}: ${misplaced.id} is ${misplaced.zone === 'archived' ? 'archived' : 'finished'} and says derived-kind: ${other}, which cannot be changed there. It belongs in ${other}, not in ${list}`
-  }
-  const orphan = [...idsOf(fm[field]), ...derived].filter((id) => !wanted.includes(id)).map(childOf)
-    .find((c) => c !== null && (field === 'derived-trdds' || !inOther.includes(c.id) || isFixedIn(c, list)))
-  if (orphan) return `${field}: ${orphan.id} was created for ${trdd.id} (parent-trdd), so it stays in npt or eht and in derived-trdds. ${wayOut(orphan, field === 'derived-trdds' ? null : other)}`
-  if (field !== 'derived-trdds') {
-    const kept = derived.filter((id) => [...wanted, ...inOther].includes(id) || !idsOf(fm[field]).includes(id))
-    const children = wanted.filter((id) => parentOf(id) === trdd.id)
-    return kept.length + children.length + derived.length === 0 ? [] : [['derived-trdds', idList([...kept, ...children])]]
-  }
-  const strangers = wanted.filter((id) => parentOf(id) !== trdd.id)
-  if (strangers.length) return `derived-trdds: ${strangers.join(', ')} does not name ${trdd.id} in parent-trdd. Set that first, or name it in depends-on if it was not created for this TRDD`
-  const npt = idsOf(fm['npt'])
-  const leaving = derived.filter((id) => !wanted.includes(id))
-  const stillFirst = leaving.filter((id) => npt.includes(id))
+  const stillFirst = leaving.filter((id) => was.npt.includes(id))
   if (stillFirst.length) return `derived-trdds: ${stillFirst.join(', ')} is in npt too. Take it out of npt first`
-  const eht = [...idsOf(fm['eht']).filter((id) => !leaving.includes(id)), ...wanted.filter((id) => !npt.includes(id))]
-  return [['derived-trdds', idList(wanted)], ['eht', idList(eht)]]
+  if (field === 'derived-trdds') return [['derived-trdds', idList(wanted)], ['eht', idList(is.eht)]]
+  return is['derived-trdds'].length + was['derived-trdds'].length === 0 ? [] : [['derived-trdds', idList(is['derived-trdds'])]]
 }
 
 /**

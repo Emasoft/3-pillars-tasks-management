@@ -4,7 +4,7 @@ title: set npt says when it drops a TRDD that is derived from this one
 column: backburner
 status: tasked
 created: 2026-12-23T13:27:00+0100
-updated: 2026-12-23T18:40:15+0100
+updated: 2026-12-23T19:12:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -38,6 +38,8 @@ Finding R12 of the second security round of 2026-12-23. After `new --parent P --
 - 2026-12-23: the exception departs from 3P-FLD-607, which wants every derived TRDD listed. It is as narrow as issue 48 allows: nobody can add the flag to an archived TRDD, and without the exception lint would report it for good. Two wider forms were tried and withdrawn on the same day: every finished one (it can be reopened and forgotten) and every archived one (one that carries its flag would then be reported as GRAPH-UNCLAIMED for good).
 - 2026-12-23: this replaces the line above. The exception for one without its flag was too narrow: with it, a parent could neither complete nor drop a derived TRDD that was cancelled or given up and archived, so it was stuck for good. Seen by running each case on scratch TRDDs, committed in 3cd29207 and never released. The advice in the messages was incomplete too: to take one out, its derived field has to be set to false, and to move one, its derived-kind has to be changed; a finished or archived one is not moved at all. Each named step is now run by a test, with lint after the last one. What lint still reports after a parent dropped an archived one is TRDD-QLJWGO0V.
 - 2026-12-23: why an archived one that was never completed may leave, although 3P-FLD-607 wants every derived TRDD listed: the completion gate counts a cancelled child as open on purpose (TRDD-DHFJ9WSD, its work leaves a hole), so its parent would wait for good. Only in npt does lint advise the drop. The other way out for one without its flag would be to change the lint rule DERIVED-FLAG-MISSING for archived TRDDs; it is not taken here, because the way of issue 48 exists since 0.2.4 and lint names it. One that may leave still may not go into the other list; 81eacd2b missed that case.
+- 2026-12-23: the rule is now a comparison of states: set refuses a fault in the lists that was not there before, whatever the step. Five versions that judged single steps each left a case open. tests/derived-lists.test.mjs tries 28 kinds of child in 8 places with 6 ways to set a list (1344 cases) and judges each with lint; it finds a fault in each of those five versions (2d6812cd, e337a26d, 3cd29207, 81eacd2b, 2392194b) and none in this one.
+- 2026-12-23: this corrects two reasons above. The words of TRDD-DHFJ9WSD are: a parent drops a cancelled child from npt or eht, with a dated reason, before it can complete. And the lint advice to drop an archived one without its flag is from 2026-12-13 (9b7bdaec), not from 0.2.4. The other way would be a lint rule that does not report such a TRDD, with no departure from 3P-FLD-607; the USER may choose it.
 
 ## Approval log
 
