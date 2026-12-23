@@ -31,7 +31,7 @@ new TRDDs use v2.
   `blocked` included, is the canonical state machine.
 - **NPT and EHT relationships** — every TRDD can spawn Necessary
   Prerequisite Task children (`npt:`) and Effects Handling Task children
-  (`eht:`), in addition to traditional `blocked-by:`.
+  (`eht:`). What a TRDD depends on is in `depends-on:`; `blocked-by:` is computed from it.
 - **8-char id reference syntax** — `TRDD-K3QX9P2W` or `#K3QX9P2W` is
   the canonical short form (UPPERCASE base36, no UUID).
 - **Full delivery / verification / impact metadata** — `release-via:`,
@@ -119,6 +119,7 @@ Every TRDD frontmatter is **grep-first**. The invariants:
 trdd-id: K3QX9P2W                        # canonical id — 8-char UPPERCASE base36 (no separate UUID)
 title: <single line, ≤80 chars, no colons>
 column: backburner                       # kanban state (see "Column enum" below)
+status: tasked                           # proposed | tasked | archived — the folder it lies in, never how far the task is
 review-after: null                       # YYYY-MM-DD — opt-in, never inferred; snoozes
                                           # drift checks until this date (see "review-after:" below)
 created: 2026-06-02T11:53:00+0200        # ISO 8601 + local TZ
@@ -138,7 +139,16 @@ assignee: main-session                   # who executes (standalone: always this
 priority: 3                              # 0 = highest, 9 = lowest
 severity: LOW                            # CRITICAL | HIGH | MEDIUM | LOW | NIT
 effort: M                                # S | M | L | XL — rough size estimate
-labels: [auth, refactor]                 # free-form tags
+labels: [auth, refactor]                 # words that group TRDDs; no decision depends on one
+key-phrases: [frontend-testing]          # the phrases by which this TRDD is found, each searched as a whole
+
+# ─────────── APPROVAL (the tool writes these; `approved` changes only with an approval or a refusal)
+min-approval-requirement: none           # none | orchestrator | chief-of-staff | manager | user | maestro
+approved: true                           # true | false | rejected
+approval-judge: user                     # who approved or refused
+approval-datetime: 2026-06-02T11:53:00+0200
+mandate: true                            # the writer had the authority to start without asking
+mandated-by: user                        # the authority behind the mandate
 
 # ─────────── 3. CLASSIFICATION
 task-type: bugfix                        # feature | bugfix | refactor | docs | infra | security | artifact | spike | audit
@@ -146,18 +156,28 @@ artifact-kinds: []                       # only when task-type=artifact; e.g. [i
 
 # ─────────── 4. RELATIONSHIPS (flow-style — grep `^npt:` returns one line per TRDD with full list)
 parent-trdd: null                        # the TRDD that spawned this one
-npt: [TRDD-K3QX9P2W, TRDD-M7BZ4X1Q]      # Necessary Prerequisite Tasks
-eht: [TRDD-71a2239a]                     # Effects Handling Tasks
-blocked-by: [TRDD-K3QX9P2W]              # runtime blockers (subset of npt while in-flight)
-unblock-when: []                         # machine-checkable predicates under which a card is released
-                                          # from `blocked` (see "unblock-when:" below)
+derived: true                            # this one is in npt or eht of its parent; its own npt and eht are empty
+derived-kind: eht                        # npt | eht — the list of the parent that holds it
+derived-trdds: [TRDD-71A2239A]           # TRDDs created to cover the holes that this one would open
+npt: [TRDD-K3QX9P2W]                     # Necessary Prerequisite Tasks
+eht: [TRDD-71A2239A]                     # Effects Handling Tasks
+depends-on: [TRDD-K3QX9P2W, my-lib:TRDD-M7BZ4X1Q, my-tool]  # everything this one depends on, completed or not
+blocked-by: [my-lib:TRDD-M7BZ4X1Q, my-tool]  # COMPUTED: the entries of depends-on that are not completed yet
+unblock-when: []                         # in the schema, without effect in this plugin (see below)
 supersedes: []                           # TRDDs this one replaces
 superseded-by: []                        # populated when column=superseded
-pre-block-column: null                   # column to restore to when blockers clear
+pre-block-column: null                   # written by the tool: the column to return to when blocked-by is empty
+pre-fail-column: null                    # written by the tool: the column the TRDD had before `failed`
 relevant-rules: [3, 27, 64.134]          # prefix class (janitor#144): bare = PRRD rule number
                                           # (latest version; n.v = pinned); rule:<slug> = a
                                           # shipped ~/.claude/rules/<slug>.md — see PRRD
                                           # prrd-design-rules.md "Cross-reference with TRDDs"
+
+# ─────────── DESIGN
+design-included: false                   # true when the text holds a design after the line <!-- @trdd:design-body -->
+design-approved: false                   # true when that design passed its review
+first-design-draft: null                 # when the design was first written
+last-design-revision: null               # written by the tool when a review sends the design back
 
 # ─────────── 5. DELIVERY
 release-via: publish                     # publish | deploy | none
@@ -227,38 +247,60 @@ Two properties are deliberate and MUST survive any reimplementation:
 
 The match is **line-anchored at column 0** (`^review-after:\s*YYYY-MM-DD\s*$`), so a body
 paragraph that merely *discusses* the field (e.g. quoting it in prose) is not mistaken for a
-real park. No checker that snoozes drift reports on this field ships with this plugin; trddgrep
-reads a FUTURE `review-after:` only as one park form (it lets a TRDD enter `blocked` with an empty
-`blocked-by:`, and its doctor counts the TRDD as parked).
+real park. No checker that snoozes drift reports on this field ships with this plugin. It blocks
+nothing: a date never moves a TRDD into `blocked`.
 
-### `unblock-when:` — machine-checkable wait conditions (RTRS704K, janitor#288)
+### `depends-on:` and `blocked-by:` — what a TRDD depends on
 
-`blocked-by:` alone let a card name a DESCRIPTIVE token nothing could evaluate
-(`owner-decision-x`, `awaiting-live-429-observation`) — legal, and invisible to every drain
-mechanism. `unblock-when: [<pred>, ...]` fixes that: it names the conditions under which,
-once ALL predicates hold, a card is restored from `column: blocked` to `pre-block-column:`
-(or `backburner` when unset). `blocked-by:` narrows to **TRDD/issue references only** going forward — a
-descriptive token migrates to `unblock-when: [decision:<who>]` on next touch, replacing the
-earlier accommodation of a non-TRDD-shaped `blocked-by:` value for NEW cards; existing
-non-TRDD-shaped blockers stay legible until migrated.
+USER, 2026-12-23: "depends-on is the true list of dependencies. blocked-by is a subset of the
+depends-on list, specifically those that are not completed yet. all id in the blocked-by must be
+present in depends-on, but the opposite is not true."
 
-Predicate kinds: `trdd:<id> terminal` (another TRDD reached `TERMINAL_COLUMNS`) ·
-`issue:<owner/repo#N> closed` (evaluated from an open-issue snapshot,
-**never** a live call; a repo other than this project's own is `decision:`-shaped until a
-cross-repo snapshot exists) · `file:<repo-relative path> exists` · `log:<repo-relative path>
-matches <regex>` · `date:>=YYYY-MM-DD` · `decision:<who>` — the **only** human-only kind,
-surfaced by the attention cue, and it never auto-clears. `file:`/`log:` paths MUST be
-repo-relative (a PROJECT card is pushed — an absolute or `..`-climbing path leaks local
-layout). A malformed predicate fails OPEN toward **staying blocked** — the inverse of
-`review-after:`'s stance, because here a typo must never accidentally unblock. No checker that
-evaluates these predicates or restores the TRDD automatically ships with this plugin; trddgrep
-reads only the `trdd:` predicates, and only as TRDD references for its reference-consistency repair.
+The task itself decides what it depends on, as the text of the TRDD describes it; the field only
+records it, so that it is remembered. Evaluate the task, and name every TRDD that has to be
+completed first. Evaluate it again, in the same turn, whenever the text changes: in the design,
+the development, a test or a review. When a test fails and another part of the project turns out
+to be needed first, create the TRDD for that part and name it.
 
-The list itself is split on `,` — **no comma may appear inside a single
-predicate.** A `log:` regex written as `foo{2,3}` or `a,b` silently becomes two malformed
-tokens (fails safe: stays blocked, never unblocks on the typo — but not what the author meant).
-Write comma-free forms (`\{2,3\}` has no bare comma to split on either — escape doesn't help;
-avoid the quantifier shape, or use a character class `[,]`/`a[,]b` instead of a literal comma).
+An entry has one of three forms: `TRDD-<id>`; `<project-id>:TRDD-<id>` for a TRDD that another
+project owns; `<project-id>` for a whole project. Never a command, a search pattern, an issue
+address or `decision:<who>`: something that has no TRDD gets one first, and the address of an issue
+goes in `external-refs:`. An entry stays in the list after it is completed.
+
+Write it with `{{3P_BIN_DIR}}/trddgrep set <id> depends-on "[TRDD-<id>, …]"` or with
+`new --depends-on`. In the same write the tool
+
+- computes `blocked-by:`, which nobody writes by hand;
+- moves the TRDD to `blocked` when one entry is not completed, and records `pre-block-column:`.
+
+When a TRDD is completed (`complete`, `completed`, `published` or `live`), the tool updates every
+TRDD of the same corpus that depends on it, and returns those with nothing left open to their
+former column. A cancelled or superseded TRDD is not completed: name what takes its place, or take
+the entry out. A whole project has no completed state, so its entry blocks until you take it out.
+While `blocked`, a TRDD can still be cancelled, superseded or marked as failed.
+
+Lint reports a `blocked-by:` or a column that does not follow from `depends-on:`
+(`BLOCKED-BY-STALE`), and a `blocked-by:` written by hand before the field existed
+(`BLOCKED-BY-BY-HAND`). `fix <id>` corrects both, except an entry that names no TRDD.
+
+### `key-phrases:` — how a TRDD is found
+
+USER, 2026-12-23: "it would be more correct call them 'key-phrases', since they are rarely composed
+by one single word. Even similar key-phrases are mutually exclusive".
+
+Each names one precise subject in lower-case words joined by hyphens: `frontend-development`,
+`backend-testing`, `database-management`, `incident-response-testing`, `backend-security-audit`.
+`{{3P_BIN_DIR}}/trddgrep --key-phrase <phrase>[,<phrase>]` finds the TRDDs that hold exactly that
+phrase, never one that shares a word with it. They serve only the search.
+
+### `unblock-when:` — in the schema, without effect in this plugin
+
+A list of conditions under which a card would leave `blocked`: `trdd:<id> terminal` ·
+`issue:<owner/repo#N> closed` · `file:<repo-relative path> exists` · `log:<repo-relative path>
+matches <regex>` · `date:>=YYYY-MM-DD` · `decision:<who>`. In this plugin only `depends-on:` decides
+when a TRDD is blocked, so do not add the field to a new TRDD. The tools leave it as it is where it
+stands; `fix` reads its `trdd:` conditions as references when it looks for related TRDDs, and
+another plugin may act on it.
 
 ### Minimal TRDD (most fields use defaults)
 
@@ -278,8 +320,10 @@ relevant-rules: [3]
 ```
 
 A trivial TRDD uses 6-10 fields. A complex one uses 25+. Absent fields
-take documented defaults. **Schema is open** — new fields can be added
-without breaking old TRDDs.
+take documented defaults. **The schema is closed** (USER, 2026-12-23: "the resulting
+schema is binding and cannot be modified at all unless I decide to change something"): no agent,
+tool or project adds a field. `trddgrep` refuses a write that would add any other name, and lint
+reports one on an open TRDD as `FIELD-UNKNOWN`. What has no field goes in the text of the TRDD.
 
 ## Column enum (19 lifecycle columns and 3 exceptions)
 
@@ -306,7 +350,7 @@ without breaking old TRDDs.
 | **SHIP (services)** | `deploy` | actively deploying service |
 | | `live` | terminal: real traffic reaches this TRDD's code |
 | **OPERATE** | `live_auditing` | post-deploy monitoring window, or the entry column of an audit TRDD |
-| **EXCEPTIONS** | `blocked` 🔴 | RED: `blocked-by:` is non-empty |
+| **EXCEPTIONS** | `blocked` 🔴 | RED: something in `depends-on:` is not completed yet |
 | | `failed` | the attempt failed; stays on the board and can be retried |
 | | `superseded` | terminal: replaced by split/group children |
 
@@ -335,8 +379,8 @@ audit TRDD (task-type: audit):
 `backburner` and `approval` may also be passed over when `approved: true`.
 
 `blocked` is **orthogonal**: any working column can divert to `blocked`
-when `blocked-by:` becomes non-empty, and the TRDD restores to its
-`pre-block-column:` when blockers clear.
+when something in its `depends-on:` is not completed, and the TRDD returns to its
+`pre-block-column:` when nothing is.
 
 ## Design-column 1→N split / N→1 group semantics
 
@@ -369,8 +413,7 @@ produce MANY outputs (split), or take MANY inputs and produce ONE output
 Both are children spawned BY a TRDD; they differ in WHY:
 
 - **`npt:` — Necessary Prerequisite Tasks** — these must complete
-  BEFORE the parent can proceed past `dev`. They're typically `blocked-by:`
-  references while in-flight.
+  BEFORE the parent enters `dispatch` or `dev`. The tool puts each in `depends-on:` too.
   Example: "Refactor auth module" depends on "Update auth schema first".
 - **`eht:` — Effects Handling Tasks** — these handle the CONSEQUENCES
   of the parent's work. They are **post-conditions**, not preconditions —
@@ -390,12 +433,22 @@ A parent's transition to `complete` is gated on:
 
 **A parent whose flock is still open is not complete — it is `blocked`.** Not
 "complete with follow-ups", not "complete pending EHTs": the kanban column reads
-`blocked`, `blocked-by:` names every open child, and `pre-block-column:` records
-where it was. The parent's own tests going green is not completion; completion is
+`blocked`, `depends-on:` names every open child (add an open EHT there when it is all
+that is left), and `pre-block-column:` records where it was. The parent's own tests going green is not completion; completion is
 the change **plus the holes it opened being closed**. `blocked` is the only honest
 column for "my work is done, my flock is not" — the TRDD is blocked, on itself.
 
 ### Derived TRDDs are MANDATORY, not optional (the platelet rule)
+
+USER, 2026-12-23: the `derived-trdds:` field "will list the TRDDs that were created to bridge or
+cover the holes that would be created by the TRDD implementation. The agent creates a series of TRDDs
+that are needed for the main TRDD to work without breaking the program or leaving vulnerabilities or
+design holes."
+
+Create each with `{{3P_BIN_DIR}}/trddgrep new --title … --task-type … --parent <id> --derived eht`
+(or `npt` when it has to be completed before the work starts). That writes `parent-trdd:`,
+`derived:` and `derived-kind:` in the new TRDD and lists it in `derived-trdds:` and `eht:` or `npt:`
+of its parent, in one step.
 
 **A TRDD is authored together with its derived TRDDs — its NPTs and EHTs.** No
 change exists in isolation; everything affects what is around it. If TRDDs are
@@ -438,11 +491,11 @@ depth 1 the flock is a **finite, enumerated set written on the parent**, so the
 gate is decidable by one file read plus one `column:` check per child. The
 depth rule and the completion gate are one design; neither works alone.
 
-**Sibling ordering is `blocked-by:`, never `npt:`.** The two edges look alike
+**Sibling ordering is `depends-on:`, never `npt:`.** The two edges look alike
 and are not. `npt:`/`eht:` are **derivation** edges — this TRDD spawned that one
-— and they alone establish parenthood. `blocked-by:` is a **runtime** edge —
+— and they alone establish parenthood. `depends-on:` is an **ordering** edge —
 this TRDD cannot proceed until that one resolves — and it establishes nothing.
-When derived TRDD *A* must wait on its sibling *B*, that goes in `A.blocked-by`;
+When derived TRDD *A* must wait on its sibling *B*, that goes in `A.depends-on`;
 `B` stays exactly where it already is, in the parent's `npt:`/`eht:`. Putting
 `B` in `A.npt:` would give `B` two parents and re-introduce the depth this rule
 forbids.
@@ -454,10 +507,10 @@ in the new TRDD's STATE block ("this is an effect of *B*'s fix, commit `<sha>`")
 A finite, decidable flock plus one prose sentence beats an exact tree nobody can
 enumerate.
 
-**So how is a derived TRDD gated by its own effects?** By `blocked-by:`, which is
-the whole reason the runtime edge exists. A derived TRDD *B* that opens a hole
+**So how is a derived TRDD gated by its own effects?** By `depends-on:`, which is
+the whole reason the ordering edge exists. A derived TRDD *B* that opens a hole
 gets a new sibling *C* covering it — registered in the **parent's** `eht:`, since
-`B.eht` must stay empty — and *B* lists `C` in `B.blocked-by`. *B* then cannot
+`B.eht` must stay empty — and *B* lists `C` in `B.depends-on`. *B* then cannot
 reach `complete` while *C* is open, exactly as if *C* were its child. The
 completion gate is unchanged; only the field carrying it moves. Read together:
 the **parent** owns the derivation (who spawned whom), each **member** owns its
@@ -569,8 +622,8 @@ terminal card is frozen: mint a new card that cites it.
 **Relation to the card in work.** An issue caused by the change of the card in work is a
 hole that change opened, so it is a derived card: listed in that card's `eht:`, and the work
 cannot reach `complete` while it is open. When the card in work is itself derived, the issue
-is its sibling: in the parent's `eht:` and in the `blocked-by:` of the card in work (see "A
-derived TRDD has no derived TRDDs"). An issue that stops the work goes in `blocked-by:`. An
+is its sibling: in the parent's `eht:` and in the `depends-on:` of the card in work (see "A
+derived TRDD has no derived TRDDs"). An issue that stops the work goes in `depends-on:`. An
 issue only met along the way stands alone.
 
 **Column and scope.** The card enters like every card: `backburner`, with the scope routing
@@ -701,8 +754,8 @@ Side effects of the transitions:
 | `publish → published` | `published-version:`, `published-at:` set |
 | `deploy → live` | `live-since:` set |
 | `live → live_auditing` (soak) | optional; only when `soak-duration:` set |
-| `<any working> → blocked` | `blocked-by:` becomes non-empty; `pre-block-column:` set |
-| `blocked → <pre-block-column>` | `blocked-by:` empties; restore previous column |
+| `<any working> → blocked` | something in `depends-on:` is not completed; the tool sets `blocked-by:` and `pre-block-column:` |
+| `blocked → <pre-block-column>` | everything in `depends-on:` is completed; the tool returns it |
 | `<any> → failed` | after `attempts >= threshold` or USER decision |
 | `<any> → superseded` | `superseded-by:` populated (during a design split) |
 
@@ -952,8 +1005,8 @@ grep -lE "^relevant-rules:.*\\b64\\b" design/tasks/*.md
 # All TRDDs that cite PRRD rule 64 in body (any version)
 grep -rlE "PRRD [GS]64(\\.|\\b)" design/tasks/
 
-# All TRDDs blocked by a specific TRDD prefix
-grep -l "^blocked-by:.*TRDD-K3QX9P2W" design/tasks/*.md
+# All TRDDs that depend on a specific TRDD (blocked-by: instead of depends-on: = those it still blocks)
+grep -l "^depends-on:.*TRDD-K3QX9P2W" design/tasks/*.md
 
 # All TRDDs that landed commit abc1234
 grep -l "^implementation-commits:.*abc1234" design/tasks/*.md
@@ -1101,7 +1154,7 @@ Three lint codes judge each card by its own scope:
 
 - `LOCAL-SUFFIX-MISSING` — a card in a LOCAL root whose name lacks `_localscope.md` (a project card that declares `scope: local` without it gets SCOPE-CONTRADICTS-PATH). `fix` renames it.
 - `LOCAL-CARD-TRACKED` — a `_localscope.md` card that git tracks (warn). Untrack it by hand with `git rm --cached`; `fix` does not.
-- `PROJECT-CITES-LOCAL` — a PROJECT card citing a `_localscope.md` card in the same corpus (`blocked-by`, `npt`, `eht`, `parent-trdd`, `supersedes`, `superseded-by`). Drop the reference or make the cited card PROJECT; `fix` does not.
+- `PROJECT-CITES-LOCAL` — a PROJECT card citing a `_localscope.md` card in the same corpus (`depends-on`, `blocked-by`, `npt`, `eht`, `parent-trdd`, `supersedes`, `superseded-by`). Drop the reference or make the cited card PROJECT; `fix` does not.
 
 **LOCAL's root moved in-tree, 2026-09 (TRDD-WY198OIP, owner directive ai-maestro#163, janitor issue #303):** it was
 previously `~/.claude/projects/<slug>/design/`, OUTSIDE the repo, which split-brained against

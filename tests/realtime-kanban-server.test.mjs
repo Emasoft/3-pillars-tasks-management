@@ -582,3 +582,10 @@ test('keeps a run file that another pid has taken over', { skip: process.platfor
   await until(() => h.child.exitCode !== null, 'the exit')
   assert.ok(fs.existsSync(h.file))
 })
+
+test('a blocked-by computed from depends-on names TRDDs, TRDDs of other projects and whole projects, each on its own', async () => {
+  const { blockersOf } = await import('../scripts/realtime-kanban/projects.mjs')
+  assert.deepEqual(blockersOf('[TRDD-AAAA0001, my-tool, my-lib:TRDD-BBBB0002, other]'), ['AAAA0001', 'my-tool', 'my-lib:TRDD-BBBB0002', 'other'])
+  assert.deepEqual(blockersOf('[decision: the owner, or the manager, TRDD-AAAA0001]'), ['decision: the owner, or the manager', 'AAAA0001'])
+  assert.deepEqual(blockersOf('[]'), [])
+})

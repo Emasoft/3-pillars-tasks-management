@@ -57,14 +57,16 @@ or **USER-scoped** — see step 1 for the roots and their git status.
 3. **Reference a TRDD as `TRDD-<id8>`** (or `#<id8>` casually). Lookups are
    case-insensitive; the id is always WRITTEN uppercase. Put it in the commit subject of
    every commit that implements it, and in whatever the session uses to track work in flight.
-   **A LOCAL TRDD may cite a PROJECT TRDD** (`parent-trdd`, `blocked-by`, `npt`, `eht`).
+   **A LOCAL TRDD may cite a PROJECT TRDD** (`parent-trdd`, `depends-on`, `npt`, `eht`).
    **A PROJECT TRDD MUST NOT cite a LOCAL one** — a dangling reference for every other
    contributor. Lint reports it as PROJECT-CITES-LOCAL when both are in the same corpus.
 4. **Frontmatter is grep-first.** One field per line. Lists are flow-style `[a, b, c]`.
    Enums are bare kebab-case. Titles contain no colons. Dates are ISO 8601 with the local
    offset (`%Y-%m-%dT%H:%M:%S%z`). No trailing whitespace or comments on data lines.
-5. **Minimal frontmatter** (a trivial TRDD needs only these; the schema is OPEN — add any
-   field from the full reference when it applies):
+5. **Minimal frontmatter** (a trivial TRDD needs only these; add any other field of the
+   schema when it applies). **The schema is CLOSED:** the header holds only the fields that the full
+   reference lists, and only the USER adds, changes or removes one. `trddgrep` refuses any other
+   name and lint reports it (`FIELD-UNKNOWN`). What has no field goes in the text of the TRDD:
 
    ```yaml
    ---
@@ -84,8 +86,7 @@ or **USER-scoped** — see step 1 for the roots and their git status.
    A refused proposal stays in `design/proposals/`, so `column: refused` and `status: proposed`
    agree. `{{3P_BIN_DIR}}/trddgrep move <id> refused` fills in the folder status if absent. This mapping does not
    apply to a spec's `status: normative`. The 22-column vocabulary lives in `universal-kanban.md`;
-   terminal branch follows `release-via: publish|deploy|none`; `blocked` applies whenever
-   `blocked-by:` is non-empty (record `pre-block-column:`, restore when cleared).
+   terminal branch follows `release-via: publish|deploy|none`; `blocked` follows step 18.
 7. **BUMP `updated:` on every edit that CHANGES WHAT THE TRDD ASSERTS** — not just column
    changes. A MECHANICAL repair (format/syntax only, no fact change) must NOT bump it. Why:
    the reference.
@@ -93,8 +94,12 @@ or **USER-scoped** — see step 1 for the roots and their git status.
    backtracking field: how a bug found later is traced to the TRDD that introduced it.
 9. **NPT vs EHT.** `npt:` = Necessary Prerequisite Tasks (finish BEFORE `dev`). `eht:` =
    Effects Handling Tasks (parent **cannot reach `complete`** until every EHT is terminal).
-   **Derived TRDDs are MANDATORY, depth-1**: empty `npt:`/`eht:`, never a `parent-trdd:`. Full
-   semantics: the reference.
+   **Derived TRDDs are MANDATORY, depth-1**: empty `npt:`/`eht:`, never a `parent-trdd:`.
+   `derived-trdds:` lists the TRDDs that were created to bridge or cover the holes that this one
+   would open: create every TRDD that is needed for it to work without breaking the program and
+   without leaving a vulnerability or a hole in the design.
+   `{{3P_BIN_DIR}}/trddgrep new --parent <id> --derived npt|eht …` creates one and lists it in its
+   parent. Full semantics: the reference.
 10. **STATE head block — MANDATORY once a TRDD spans more than one session.** Right after the
     title (append-only growth otherwise surfaces stale facts as current) add:
     `## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — <date>`.
@@ -132,8 +137,8 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     issue as an OPEN TRDD (verified, not guessed from a title): append the evidence there; a
     terminal TRDD is frozen, so mint a new TRDD that cites it. An issue caused by the TRDD in
     work is its derived TRDD (step 9: in its `eht:`; when the TRDD in work is itself derived,
-    in the parent's `eht:` and in its own `blocked-by:`); one that stops the work goes in its
-    `blocked-by:`; any other stands alone. The TRDD enters like every TRDD (`backburner`,
+    in the parent's `eht:` and in its own `depends-on:`); one that stops the work goes in its
+    `depends-on:`; any other stands alone. The TRDD enters like every TRDD (`backburner`,
     scope by step 1). The cases (fixed on the spot, another project's issue): the reference.
     Exception (USER, 2026-12-07): "all the issues that a main agent found must be converted into
     TRDD (unless they are related to the janitor or to the repo maintainance, in which case just
@@ -168,23 +173,36 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     janitor or repository configuration, and a change or decision about the project, or a bug in its
     code, is a TRDD instead (USER, 2026-12-07).
 
+18. **`depends-on:` is the true list of what a TRDD depends on; `blocked-by:` is the part of it
+    that is not completed yet.** The task itself decides what it depends on, as the text describes
+    it; the field only records it. Name each explicitly: `TRDD-<id>`, `<project-id>:TRDD-<id>`, or
+    `<project-id>` for a whole project. Never a command or a search pattern. An issue or a decision
+    of a person that has no TRDD gets one first. Every entry of `blocked-by:` is in `depends-on:`;
+    the opposite is not true. The tool computes `blocked-by:` and nobody writes it. A TRDD stands in
+    `blocked` exactly while something it depends on is not completed, and returns to its former
+    column by itself when nothing is. **Whoever changes the text of a TRDD, in the design, the
+    development, a test or a review, evaluates its dependencies again in the same turn** and
+    corrects them with `{{3P_BIN_DIR}}/trddgrep set <id> depends-on "[TRDD-<id>]"`: a failed test can
+    show that another part of the project is needed first. Details: the reference.
+19. **`key-phrases:` are how a TRDD is found**, such as `[frontend-testing, database-security-audit]`:
+    each names one precise subject in lower-case words joined by hyphens, and is searched as a whole.
+    Similar ones exclude each other: `frontend-testing` is not `backend-testing`. Find by one with
+    `{{3P_BIN_DIR}}/trddgrep --key-phrase <phrase>`.
+
 ## `review-after:` — the expiring, self-releasing park
 
 `review-after: YYYY-MM-DD` parks a TRDD from drift checks until that date — opt-in only
 (`backburner` stays drift-eligible by default). MUST be a snooze, not a mute, and MUST fail
 OPEN on a malformed date. Full grammar + rationale: the reference.
-No checker that snoozes drift reports on this field ships with this plugin; trddgrep reads a
-FUTURE `review-after:` only as one park form (a TRDD may enter `blocked` with an empty `blocked-by:`).
+No checker that snoozes drift reports on this field ships with this plugin. It blocks nothing: a
+date never moves a TRDD into `blocked`.
 
-## `unblock-when:` — machine-checkable wait conditions on a `blocked` TRDD
+## `unblock-when:` — conditions that release a `blocked` TRDD
 
-`unblock-when: [<pred>, ...]` (kinds: `trdd:`, `issue:`, `file:`, `log:`, `date:`, `decision:` —
-the only human-only kind, never auto-clears) states when a `blocked` TRDD is to be restored:
-once ALL predicates hold; malformed MUST fail OPEN (stay blocked). Full grammar + migration:
-the reference. No checker that evaluates these predicates or restores the TRDD automatically
-ships with this plugin. `trddgrep` uses the `trdd:` predicates as TRDD references for
-reference-consistency repair. Lint and validate warn (`UNBLOCK-WHEN-INACTIVE`) on a non-empty
-`unblock-when:` list outside `column: blocked`.
+`unblock-when: [<pred>, ...]` (kinds: `trdd:`, `issue:`, `file:`, `log:`, `date:`, `decision:`) is in
+the schema, and this plugin does not act on it: here only `depends-on:` decides when a TRDD is
+blocked (step 18). Do not add it to a new TRDD. Lint warns (`UNBLOCK-WHEN-INACTIVE`) on a non-empty
+list outside `column: blocked`. Full grammar: the reference.
 
 ## Cross-project scope discriminators
 

@@ -70,7 +70,7 @@ In a standalone project there is exactly ONE schedule and ONE worker:
   (`dev`/`testing`/`ai_review`) at once; a mono-agent board with ten
   parallel `dev` TRDDs is a sign of context-thrash, not throughput.
 - **Exception columns are signals to the USER.** `blocked` TRDDs list
-  their `blocked-by:`; `failed` TRDDs stay on the board (retryable —
+  their `blocked-by:`, the part of `depends-on:` that is not completed yet; `failed` TRDDs stay on the board (retryable —
   never archived automatically or routinely; only an EXPRESS give-up decision by the USER or
   main agent archives one, definitively; `cancelled` is the non-archiving
   way out); `superseded` TRDDs leave the board on the

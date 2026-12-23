@@ -85,8 +85,12 @@ export function headerOf(text) {
 /** The refs of blocked-by: the id of a card, or the text as written for an issue, a decision or another project's card. */
 export function blockersOf(value) {
   const inner = scalarOf(value ?? '').replace(/^\[|\]$/g, '')
-  // A decision is free text and may hold commas of its own: only a comma before the next ref parts two of them.
-  const refs = inner.split(/,(?=\s*["']?(?:(?:TRDD-|#)?[A-Za-z0-9]{8}["']?\s*(?:,|$)|gh:|[\w.-]+\/[\w.-]+#\d|decision:|[a-z0-9-]+:TRDD-))/)
+  // An old `decision:` is free text and may hold commas of its own: there only a comma before the next ref parts two of them. Without
+  // one every comma does, because `depends-on` names whole projects too, and a project name has no form of its own.
+  const parts = inner.includes('decision:')
+    ? /,(?=\s*["']?(?:(?:TRDD-|#)?[A-Za-z0-9]{8}["']?\s*(?:,|$)|gh:|[\w.-]+\/[\w.-]+#\d|decision:|[a-z0-9-]+:TRDD-))/
+    : ','
+  const refs = inner.split(parts)
   return refs.map((ref) => {
     const text = textOf(scalarOf(ref)).trim()
     return /^(?:TRDD-|#)?([A-Za-z0-9]{8})$/i.exec(text)?.[1].toUpperCase() ?? text

@@ -196,3 +196,15 @@ test('the TRDD rule lets only the main agent write in design/, with the narrow e
   ]) assert.ok(text.includes(s), `rules/trdd-design-tasks.md: step 17 lacks "${s}"`)
   for (const rel of ['universal-kanban.md', 'prrd-design-rules.md']) assert.match(read(rel), /`trdd-design-tasks\.md`\s+step\s+17/, `rules/${rel}: does not point at step 17`)
 })
+
+// TRDD-C46VJHN8: the schema block of the reference is what an agent copies, so it holds the fields of the spec and no other
+// (3P-FLD-100). `unblock-when` stands in it although the USER has not decided on it: the tools leave that one alone too.
+test('the schema in the TRDD reference names every field of the tool list and no other', () => {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+  const text = fs.readFileSync(path.join(root, 'rules', 'references', 'trdd-design-tasks-full.md'), 'utf8')
+  const block = text.slice(text.indexOf('### Full schema')).match(/```yaml\n([^]*?)\n```/)[1]
+  const named = [...block.matchAll(/^([a-z][a-z-]*):/gm)].map((m) => m[1]).filter((n) => n !== 'unblock-when')
+  const source = fs.readFileSync(path.join(root, 'src', 'lib', 'trdd-fields.ts'), 'utf8')
+  const list = [...source.match(/TRDD_FIELDS[^=]*= new Set\(\[([^]*?)\]\)/)[1].matchAll(/'([a-z-]+)'/g)].map((m) => m[1])
+  assert.deepEqual(named.sort(), list.sort())
+})
