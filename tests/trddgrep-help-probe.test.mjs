@@ -1,4 +1,4 @@
-// trddgrep help names the blocker-probe fields (TRDD-B0YBI1GC, issue 58): the help text must carry both field names. Runs the BUILT CLI (bin/lib/trddgrep.mjs) over a scratch corpus under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
+// trddgrep help says what a blocker is and names the retired pattern fields as gone (TRDD-8S2Q4MOA, issue 58). Runs the BUILT CLI (bin/lib/trddgrep.mjs) over a scratch corpus under a fake HOME. No Node 22-26 => FAIL loudly, never skip.
 import { test, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -17,7 +17,7 @@ after(() => {
   for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true })
 })
 
-test("help names the blocker-probe and blocker-holds-if fields", () => {
+test("help says that a blocker is named in blocked-by, and asks for no command or pattern", () => {
   assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   const T = fs.mkdtempSync(path.join(os.tmpdir(), "help-probe-"))
   temps.push(T)
@@ -27,6 +27,7 @@ test("help names the blocker-probe and blocker-holds-if fields", () => {
   delete env.FORCE_COLOR
   const r = spawnSync(NODE, [DIST, "--design-dir", DD, "help"], { encoding: "utf8", env, timeout: 60000 })
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(r.stdout.includes("blocker-probe"), "help does not name blocker-probe")
-  assert.ok(r.stdout.includes("blocker-holds-if"), "help does not name blocker-holds-if")
+  assert.match(r.stdout, /blocker-probe, blocker-holds-if and blocker-probe-canary are gone/)
+  assert.match(r.stdout, /depends on being completed, named in blocked-by/)
+  assert.doesNotMatch(r.stdout, /not-match:|BLOCKED-WITHOUT-PROBE|needs a blocker-probe/)
 })

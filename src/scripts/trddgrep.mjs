@@ -2498,8 +2498,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.c(`${run} lint [<id>] [--strict] [--limit N] [--porcelain]`)}  every finding, grouped by rule (errors first)
   ${C.d('  … with an id: only the findings of that card, or naming it (a cross-card rule); an unknown id exits 2;')}
   ${C.d('    corpus-level findings (no card) are not shown, counted on stderr, and never set the exit')}
-  ${C.d('  … BLOCKED-WITHOUT-PROBE: a card parked in blocked needs a blocker-probe: <argv> line and a blocker-holds-if: exit-0|exit-nonzero|match:<re>|not-match:<re> line')}
-  ${C.d('    (a recipe an agent runs, never self-firing; the rule semantics are TRDD-B0YBI1GC)')}
+  ${C.d('  … BLOCKER-FIELD-RETIRED: blocker-probe, blocker-holds-if and blocker-probe-canary are gone. A blocker is something')}
+  ${C.d('    this card depends on being completed, named in blocked-by: a card id, project:TRDD-id or gh:owner/repo#N. Never a pattern')}
   ${C.c(`${run} validate`)}         the WRITE GATE — TAB rows: SEV⇥CODE⇥id⇥path⇥msg
   ${C.d('  … add --strict to either to fail on warnings too (exit 1)')}
   ${C.d('  … --min-severity warn|error and --rule CODE[,CODE…] narrow what is SHOWN; exit')}

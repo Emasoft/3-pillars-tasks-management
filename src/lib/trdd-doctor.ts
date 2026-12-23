@@ -34,7 +34,7 @@ import fs from 'fs'
 import path from 'path'
 import { execFileSync } from 'child_process'
 import { OBSOLETE_BOX_FORM, bodyStartIndex, bodyStateClaimLines, countAcceptanceBoxes } from './trdd-body'
-import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddInSibling, listTrddFiles, parseTrddFile, isoLocal } from './trdd-store'
+import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddInSibling, listTrddFiles, parseTrddFile, isoLocal, removeFrontmatterField } from './trdd-store'
 import {
   toGraphNode,
   type TrddNode,
@@ -67,7 +67,6 @@ import {
   defaultColumnForMissing,
   expectedZone,
   frontmatterDay,
-  parkReason,
   TRDD_STATUSES,
   statusForZone,
   isDefinitiveCard,
@@ -117,7 +116,7 @@ const LINT_RULE_LITERALS = [
   'DESIGN-DRAFT-WITHOUT-INCLUDED', 'DESIGN-REVISION-BEFORE-DRAFT', 'APPROVAL-FIELD-CONFLICT',
   'APPROVAL-TIER-DEPRECATED', 'META-MISSING', 'TITLE-MISSING', 'TITLE-COLON', 'ID-SHAPE', 'ZONE-MISMATCH',
   'TERMINAL-WITHOUT-CHECKLIST', 'TERMINAL-WITH-OPEN-BOX', 'UPDATED-IN-THE-FUTURE', 'BLOCKED-WITHOUT-BLOCKER',
-  'BLOCKED-NO-RESTORE-POINT', 'BLOCKED-WITHOUT-PROBE', 'BLOCKER-PROBE-BAD-PREDICATE', 'BLOCKER-PROBE-NO-CANARY',
+  'BLOCKED-NO-RESTORE-POINT', 'BLOCKER-FIELD-RETIRED',
   'BLOCKER-UNRESOLVED', 'BLOCKER-DECISION-PENDING', 'BLOCKER-RELEASED', 'UNBLOCK-WHEN-INACTIVE', 'ORDER-NPT-VIOLATED',
   'DERIVED-FLAG-MISSING', 'MANDATE-UNKNOWN-AUTHORITY', 'MANDATE-FORGED', 'APPROVAL-INCONSISTENT',
   'APPROVAL-NO-JUDGE', 'APPROVAL-NO-TOKEN', 'APPROVAL-UNAPPROVED-IN-WORK-ZONE', 'DANGLING-REF',
@@ -318,18 +317,12 @@ export { countAcceptanceBoxes }
 export const CHECKLIST_GATE_SINCE = '2026-07-31'
 
 /**
- * The GRANDFATHER BOUNDARY of the parked-card blocker-probe gate (TRDD-CV5KDCB7).
- *
- * A parked card TOUCHED (`updated:`) on/after this day without a runnable probe is an ERROR;
- * an older one is a WARN. Measured on landing day: 23 parked cards, 22 without a probe, none
- * of the 22 touched that day — so day one emits 22 warns and ZERO errors, and the live
- * zero-ERROR census stays meaningful. Touching a parked card is the moment to add its probe
- * (the same migrate-on-next-touch policy `approval-tier` retired under).
+ * Header fields that once held a command and a search pattern to tell whether a block was over (TRDD-8S2Q4MOA). A blocker is
+ * a named card or project that must be completed first, and `blocked-by:` alone says so: USER, 2026-12-23, "No arbitrary
+ * pattern." Nothing reads what is in them; lint reports them and fix removes them.
  */
-export const PROBE_GATE_SINCE = '2026-08-27'
+const RETIRED_BLOCKER_FIELDS = ['blocker-probe', 'blocker-holds-if', 'blocker-probe-canary']
 
-/** `blocker-holds-if:` grammar — deliberately tiny, no expression language (TRDD-CV5KDCB7). */
-export const BLOCKER_HOLDS_IF_RE = /^(exit-0|exit-nonzero|match:\S.*|not-match:\S.*)$/
 /**
  * Does a body state claim AGREE with the card's `column:`?
  *
@@ -1421,89 +1414,16 @@ export function lintCorpus(designDir: string): DoctorReport {
       })
     }
 
-    // ---- a PARKED card must carry a RUNNABLE blocker probe (TRDD-CV5KDCB7) ----
-    //
-    // A blocker recorded as a VALUE ("the refresh tokens are dead") has a silent timestamp
-    // and rots while reading as current — measured 4-in-5 stale across five parked cards in
-    // one sitting, and the parking is exactly what stops anyone re-reading it. Recorded as a
-    // PREDICATE (`blocker-probe:` argv + `blocker-holds-if:`) it is re-answerable by a
-    // machine forever, at zero cost. This is the one step that needs a human, so it is the
-    // one step worth enforcing.
-    //
-    // "Parked" = `column: blocked`, a non-empty `blocked-by:`, a FUTURE `review-after:`, or a
-    // `hub-blocked` / `fleet-ask` label. Two false-fire directions this repo has shipped in
-    // other gates, both pinned by tests: never fire on an UNPARKED card (a rule that reddens
-    // correct work gets routed around), and never accept an EMPTY probe as present (a
-    // condition written only over the bad items is vacuous on an empty set).
-    //
-    // `match:` is TWO-valued where the runner needs THREE: a timeout, a missing script, or an
-    // emitter that drifted all produce no-match, which reads as "the blocker cleared" —
-    // fail-open, silently, forever. So a `match:` probe MUST declare a canary (a string the
-    // HEALTHY output always contains); its absence is verdict "could not run", never
-    // "cleared". `not-match:` on a success sentinel is already fail-closed and needs none.
-    {
-      // LOCAL calendar day — `review-after:` is written local, and `frontmatterDay(new Date())`
-      // would go through toISOString() = the UTC day, making a just-expired park read as parked
-      // for the hours the two days disagree (review fork, 2026-08-27; test U2 pins it).
-      // Built from the getters, NOT `toLocaleDateString('en-CA')`: that is locale DATA standing
-      // in for a format — a small-icu Node falls back to en-US and returns `8/27/2026`, which
-      // silently breaks every comparison here (review fork, 2026-08-27).
-      const now = new Date()
-      const todayDay = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-      // The "other" park forms (future review-after, hub-blocked/fleet-ask label) are decided by
-      // the shared predicate in lib/trdd-vocabulary.ts — the same call lib/trdd-store.ts makes
-      // when it gates entry into `blocked` (TRDD-4P798U6P). The REASON is taken from that call
-      // too, never re-derived here from the fields, so the message below can only name a form
-      // the predicate actually honoured.
-      const otherReason = parkReason(c.fm, todayDay)
-      const parked = !archived && (c.column === 'blocked' || allBlockers.length > 0 || otherReason !== null)
-      if (parked) {
-        const probe = String(c.fm['blocker-probe'] ?? '').trim()
-        const holds = String(c.fm['blocker-holds-if'] ?? '').trim()
-        const canary = String(c.fm['blocker-probe-canary'] ?? '').trim()
-        const day = frontmatterDay(c.fm['updated'])
-        // Unparseable `updated:` fails toward error, as the checklist gate does.
-        const sev: Finding['severity'] = !day || day >= PROBE_GATE_SINCE ? 'error' : 'warn'
-        if (probe === '' || holds === '') {
-          add({
-            rule: 'BLOCKED-WITHOUT-PROBE',
-            severity: sev,
-            id: c.id,
-            filePath: c.filePath,
-            message: `is parked (${c.column === 'blocked' ? 'column blocked' : allBlockers.length ? 'blocked-by non-empty' : otherReason === 'review-after' ? `review-after ${frontmatterDay(c.fm['review-after'])}` : `${otherReason} label`}) with no runnable blocker probe — its blocker is a VALUE with a silent timestamp and will rot while reading as current. Add \`blocker-probe: <argv>\` + \`blocker-holds-if: exit-0|exit-nonzero|match:<re>|not-match:<re>\` (take the needle from the EMITTER's source, never from vocabulary seen elsewhere). NOTE: a probe is an AGENT-RUNNABLE RECIPE, never self-firing — this doctor deliberately never executes it (frontmatter is git-tracked + agent-writable; validate spawning sh -c would be RCE for every linter caller) — so an agent or human must RUN it to reassess the block. Design the recipe so BOTH stdout and exit code fail closed: an echo-tailed recipe exits 0 in every arm, so key the verdict on the STDOUT string only`,
-            autofixable: false,
-          })
-        } else if (!BLOCKER_HOLDS_IF_RE.test(holds)) {
-          add({
-            rule: 'BLOCKER-PROBE-BAD-PREDICATE',
-            severity: 'error',
-            id: c.id,
-            filePath: c.filePath,
-            message: `\`blocker-holds-if: ${holds}\` is not one of exit-0 | exit-nonzero | match:<re> | not-match:<re> — a predicate nothing can evaluate is a value wearing a predicate's field`,
-            autofixable: false,
-          })
-        } else if (holds.startsWith('match:') && canary === '') {
-          add({
-            rule: 'BLOCKER-PROBE-NO-CANARY',
-            severity: sev,
-            id: c.id,
-            filePath: c.filePath,
-            message: `\`blocker-holds-if: match:\` without \`blocker-probe-canary:\` — a timeout, a missing script or a drifted emitter all read as "cleared" (fail-open). Declare \`blocker-probe-canary: match:<a string HEALTHY output always contains>\`, or assert the success sentinel with \`not-match:\``,
-            autofixable: false,
-          })
-        }
-        // NOTE: `blocker-probe` is checked ABOVE for presence and grammar ONLY — this
-        // doctor never EXECUTES it. The field is git-tracked and agent-writable, so
-        // making `validate` run an arbitrary `sh -c` string out of frontmatter would be
-        // arbitrary command execution for every caller that lints this corpus (CI, the
-        // janitor heartbeat, and any cloner of this PUBLIC repo). Release is judged
-        // DECLARATIVELY below instead, off `blocked-by:`, never by spawning anything.
-        // Cards that PASS this gate (a probe present) are under the same regime: their
-        // probe is an agent-runnable RECIPE, never self-firing — nothing anywhere runs
-        // it, so a parked card with a stale probe sits until a reader chooses to run
-        // the recipe (see the Approval log on card 9Z2P2SDA, 2026-09-29, for the
-        // investigation that established this).
-      }
+    const retired = RETIRED_BLOCKER_FIELDS.filter((field) => field in c.fm)
+    if (retired.length > 0 && !isDefinitiveCard(c.column, c.zone)) {
+      add({
+        rule: 'BLOCKER-FIELD-RETIRED',
+        severity: 'warn',
+        id: c.id,
+        filePath: c.filePath,
+        message: `carries ${retired.map((field) => `\`${field}:\``).join(', ')} — retired: a blocker is named in \`blocked-by:\`, never found by a command or a pattern. Nothing reads these fields; auto-fix removes them`,
+        autofixable: true,
+      })
     }
 
     // TRDD-96XGCWCZ: conditions only apply to blocked cards; warn about inert lists without evaluating them.
@@ -2545,6 +2465,15 @@ export function fixCorpus(
           const converted = isoLocal(dt).iso
           text = text.replace(line, `${field}: ${converted}`)
           record('mechanical', `${field}: re-spelled from a UTC-\`Z\` instant to the mandated local offset (${converted}) — same instant`)
+        }
+        // BLOCKER-FIELD-RETIRED (TRDD-8S2Q4MOA). MECHANICAL: nothing reads the fields, so the card asserts the same without them.
+        if (!isDefinitiveCard(col, c.zone)) {
+          for (const field of RETIRED_BLOCKER_FIELDS) {
+            const without = removeFrontmatterField(text, field)
+            if (without === text) continue
+            text = without
+            record('mechanical', `${field}: removed — a blocker is named in blocked-by, never found by a command or a pattern`)
+          }
         }
         // STATUS-MISSING (TRDD-MQE5D28T): add the folder-derived `status:` value. NEVER
         // touch `design/archived/` — IND base step 12 freezes a terminal card's body, and
