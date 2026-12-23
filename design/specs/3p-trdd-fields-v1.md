@@ -20,7 +20,7 @@ that it is required.
 
 ## 1. The schema
 
-`3P-FLD-100` **closed-schema** — A header MUST hold only fields that this spec defines. The tool MUST refuse a write that would add any other field, and lint MUST report one on an open TRDD as an error that names it.
+`3P-FLD-100` **closed-schema** — A header MUST hold only fields that this spec defines. The tool MUST refuse a write that would add any other field, and lint MUST report one on an open TRDD as an error that names it. The fields named in section 11 are left alone until the USER has decided on them: no tool adds, reports or removes them.
 
 `3P-FLD-101` **only-the-user-changes-it** — Only the USER adds, changes or removes a field. An agent that needs one asks the USER. A rule text, an example, a tool or another project cannot define a field.
 
@@ -34,13 +34,13 @@ that it is required.
 
 A TRDD depends on another TRDD when it cannot be completed before the other one is.
 
-`3P-FLD-200` **the-writer-names-them** — Whoever writes a TRDD MUST name in `depends-on` every TRDD that has to be completed before this one can be designed or developed. When a need is found later, during the work, the TRDD that satisfies it is created first, and then its id is added to `depends-on`.
+`3P-FLD-200` **the-task-decides** — What a TRDD depends on is decided by the task itself, as the body of the TRDD describes it. `depends-on` only records it, so that it is remembered. The agent that writes the TRDD evaluates the task and MUST name every TRDD that has to be completed first. Whoever changes the body, in the design, the development, a test or a review, MUST evaluate the task again and correct `depends-on` in the same turn. A dependency can show at any time, for example when a test fails and another part of the project turns out to be needed first: its TRDD is created if there is none, and its id is recorded.
 
 `3P-FLD-201` **depends-on** — The list of what this TRDD depends on, each named explicitly: the id of a TRDD, written `TRDD-<id>`, or `<project-id>:TRDD-<id>` when another project owns it; or the name of a whole project, `<project-id>`. An entry stays in the list after it is completed. The tool MUST refuse any other form, and an id that names no TRDD of the same corpus. Something that has no TRDD yet, such as an issue or a decision of a person, gets one first.
 
 `3P-FLD-202` **blocked-by** — The entries of `depends-on` that are not completed yet. It is a subset of `depends-on` and holds nothing else. The tool computes it from the `column` of each named TRDD on every read and at every write of either TRDD; nobody writes it by hand.
 
-`3P-FLD-203` **blocked-column** — A TRDD whose `blocked-by` is not empty stands in the column `blocked`, and one whose `blocked-by` is empty does not. The tool moves it in, and offers the way back when the last entry is completed.
+`3P-FLD-203` **blocked-column** — A TRDD is moved to the column `blocked` when a TRDD that it depends on is not completed, and leaves it when all are. Nothing else moves a TRDD into `blocked` or out of it.
 
 `3P-FLD-204` **pre-block-column** — The column the TRDD had before `blocked`. The tool writes it on entry and removes it when the TRDD leaves.
 
@@ -224,11 +224,9 @@ A TRDD depends on another TRDD when it cannot be completed before the other one 
 
 ## 11. What the USER has not decided yet
 
-1. `unblock-when` is in the text of the schema: a list of conditions that release a blocked TRDD. This plugin only reads the TRDD ids
-   in it and warns when the TRDD is not blocked. The janitor plugin acts on it: when every condition holds, it moves the TRDD out of
-   `blocked`. Its kinds are `trdd`, `issue`, `file`, `log` (a pattern), `date` and `decision`. It contradicts 3P-FLD-102 and
-   3P-FLD-202. Until the USER decides, it stays as it is and is not defined here.
+1. `unblock-when` is in the text of the schema: a list of conditions that release a blocked TRDD. By 3P-FLD-203 it has no effect in
+   this plugin. The janitor plugin still acts on it and moves a TRDD out of `blocked` when every condition holds.
 2. These parts of section 2 are the reading of the agent, not words of the USER: an id of `npt` is also in `depends-on`; an id of `eht`
    joins it at the end of the work; a cancelled or superseded TRDD is not completed; an entry for a whole project stays until the
-   writer removes it.
+   writer removes it; `review-after` alone no longer lets a TRDD stand in `blocked`.
 3. The fields of 3P-FLD-1003 and 3P-FLD-1004.
