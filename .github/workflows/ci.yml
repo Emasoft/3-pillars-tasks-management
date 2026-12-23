@@ -283,8 +283,8 @@ jobs:
 
       # Node + npm ci (TRDD-P3A58658): tests/test_node_suite.py runs eslint, tsc and
       # `npm test` (this plugin's real suite) through pytest, so every shard needs
-      # Node 22 and the locked node_modules. better-sqlite3 fetches or builds its
-      # native binding during `npm ci`.
+      # Node 22 (22.16 or later: the built-in node:sqlite with FTS5; no native module
+      # is installed) and the locked node_modules.
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

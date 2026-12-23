@@ -114,4 +114,9 @@ case "$status" in
 *) printf "%s\n" "pre-commit: UBS exited $status (environment or usage error), so the staged files were NOT scanned." >&2 ;;
 esac
 rm -f "$report"
+# The secrets shield is a machine-local add-on of the ai-maestro-janitor plugin, not part of this
+# repository: a hardcoded path would break every other clone and leak this machine's user name.
+# Run it when present (overridable), so a fresh clone needs none.
+SHIELD="${THREEP_SHIELD_HOOK:-$HOME/.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins/shield-hook-stub.py}"
+if [ -x "$SHIELD" ]; then "$SHIELD" || exit $?; fi
 exit 0

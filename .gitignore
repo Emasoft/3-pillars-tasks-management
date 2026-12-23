@@ -2,9 +2,9 @@ node_modules/
 .deps/
 reports_dev/
 *_dev/
-# Why an explicit target/ line when there is no crate yet: the Rust build creates it the first time anyone runs
-# cargo, and a binary in the tree would otherwise be staged by name. Ignore it before that can happen.
-native/kanbangrep/target/
+# native_dev/ holds the kanbangrep Rust source, kept out of the tracked tree because a plugin ships only built binaries (the strict
+# validator's ship-binary-only rule); the source stays in git history (before this commit it was native/) and on disk here.
+native_dev/
 .janitor/
 .DS_Store
 /.claude-plugin/types/
@@ -30,3 +30,6 @@ id_ecdsa*
 /.claude/
 # The SQLite index is a rebuildable cache, never the truth (README "Scopes").
 *_index_3ps.db*
+# >>> ai-maestro-janitor: credential ignore rules (TRDD-V4DQJ1NV) >>>
+*.key
+# <<< ai-maestro-janitor: credential ignore rules (TRDD-V4DQJ1NV) <<<
