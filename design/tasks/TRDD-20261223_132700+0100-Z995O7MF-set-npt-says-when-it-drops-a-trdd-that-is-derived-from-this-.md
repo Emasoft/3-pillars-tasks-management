@@ -4,7 +4,7 @@ title: set npt says when it drops a TRDD that is derived from this one
 column: backburner
 status: tasked
 created: 2026-12-23T13:27:00+0100
-updated: 2026-12-23T13:27:00+0100
+updated: 2026-12-23T17:09:19+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,7 +30,7 @@ Finding R12 of the second security round of 2026-12-23. After `new --parent P --
 
 ## Acceptance
 
-- [ ] set refuses to drop a TRDD whose parent-trdd names this one from npt, eht and derived-trdds, and says how to do it on purpose
+- [ ] set refuses to drop an unfinished TRDD whose parent-trdd names this one from npt, eht and derived-trdds, and says how to do it on purpose; a finished one may be dropped, which is the only repair for an archived one without its derived flag (issue 48)
 - [ ] a test that failed before holds it
 
 ## Approval log

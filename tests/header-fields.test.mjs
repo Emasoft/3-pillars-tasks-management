@@ -121,13 +121,14 @@ test('TRDD-Z995O7MF: set never leaves a TRDD that was created for this one out o
     assert.equal(field(A, 'derived-trdds'), '[]')
     ok('set', B, 'parent-trdd', A)
   }
-  for (const [zone, column] of [['tasks', 'complete'], ['archived', 'complete']]) {
-    card(B, [`parent-trdd: ${A}`], zone, column)
-    ok('set', A, 'eht', `[${B}]`)
-    const r = cli('set', A, 'eht', '[]')
-    assert.equal(r.status, 2, r.out)
-    assert.match(r.out, /finished, so it holds nothing back and stays listed/)
-    assert.doesNotMatch(r.out, /parent-trdd '""'/, 'advice that a finished TRDD refuses')
+  // A finished one holds nothing back, and nobody can change its parent-trdd any more: it may leave.
+  for (const [zone, column] of [['tasks', 'complete'], ['archived', 'complete'], ['archived', 'cancelled']]) {
+    for (const [key, value] of [['eht', '[]'], ['derived-trdds', '[]']]) {
+      card(B, [`parent-trdd: ${A}`], zone, column)
+      ok('set', A, 'eht', `[${B}]`)
+      ok('set', A, key, value)
+      assert.deepEqual([field(A, 'eht'), field(A, 'derived-trdds')], ['[]', '[]'], `${zone} ${column} ${key}`)
+    }
   }
 })
 

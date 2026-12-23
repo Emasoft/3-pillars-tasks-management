@@ -294,15 +294,17 @@ test('P: a suffixed scope: project card whose frontmatter has no closing --- is 
   const open = card('project', 'PPPP0001').split('\n').slice(0, -4).join('\n') // cut the closing ---, the blank line, the H1 and the trailing blank: only the YAML remains
   const noClose = put2(proj, 'tasks', 'PPPP0001', 'open_localscope', open)
   put2(proj, 'tasks', 'PPPP0002', 'shut_localscope', card('project', 'PPPP0002'))
-  const v = cli(['--design-dir', proj, 'validate', '--rule', 'SCOPE-CONTRADICTS-PATH'])
+  const v = cli(['--design-dir', proj, 'validate', '--rule', 'SCOPE-CONTRADICTS-PATH,UNPARSEABLE'])
   assert.equal(v.status, 1, v.stdout + v.stderr)
   const rows = v.stdout.split('\n').filter((l) => l.startsWith('ERROR'))
   const rowFor = (id) => rows.find((l) => l.split('\t')[2] === id) ?? ''
   assert.match(rowFor('PPPP0002'), /Auto-fix sets/)
-  assert.match(rowFor('PPPP0001'), /no closing/)
+  // Since TRDD-BIARK6KN R6 a header without a closing --- is not read at all, so the whole TRDD is reported, not one of its fields.
+  assert.match(rowFor('PPPP0001'), /UNPARSEABLE.*no closing/)
   assert.doesNotMatch(rowFor('PPPP0001'), /Auto-fix sets/)
   const before = fs.readFileSync(noClose, 'utf8')
   cli(['--design-dir', proj, 'fix', 'PPPP0001'])
-  assert.match(fs.readFileSync(noClose, 'utf8'), /^scope: project$/m)
+  assert.equal(fs.readFileSync(noClose, 'utf8'), before)
+  assert.match(before, /^scope: project$/m)
   assert.equal(fs.readFileSync(noClose, 'utf8').includes('scope: local'), false, `fix touched the open frontmatter: ${before}`)
 })

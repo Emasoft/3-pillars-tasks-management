@@ -10091,12 +10091,14 @@ function derivedEdits(designDir2, trdd, field, value) {
   const derived = idsOf(fm["derived-trdds"]);
   const other = field === "npt" ? "eht" : "npt";
   const elsewhere = field === "derived-trdds" ? [] : idsOf(fm[other]);
-  const orphan = [...idsOf(fm[field]), ...derived].find((id) => !wanted.includes(id) && !elsewhere.includes(id) && parentOf(id) === trdd.id);
+  const holds = (id) => {
+    const child = findTrddAcrossRoots(designDir2, id);
+    return child !== null && parentOf(id) === trdd.id && frozenRefusal(child, "to leave") === null;
+  };
+  const orphan = [...idsOf(fm[field]), ...derived].find((id) => !wanted.includes(id) && !elsewhere.includes(id) && holds(id));
   if (orphan) {
-    const child = findTrddAcrossRoots(designDir2, orphan);
     const move = field === "derived-trdds" ? "" : ` To move it to ${other}, name it there first.`;
-    const leave = child && frozenRefusal(child, "to leave") ? "It is finished, so it holds nothing back and stays listed" : `If it is not for this TRDD any more, run \`${toolCommand("trddgrep")} set ${orphan} parent-trdd '""'\` first`;
-    return `${field}: ${orphan} was created for ${trdd.id} (parent-trdd), so it stays in npt or eht and in derived-trdds.${move} ${leave}`;
+    return `${field}: ${orphan} was created for ${trdd.id} (parent-trdd) and is not finished, so it stays in npt or eht and in derived-trdds.${move} If it is not for this TRDD any more, run \`${toolCommand("trddgrep")} set ${orphan} parent-trdd '""'\` first`;
   }
   if (field !== "derived-trdds") {
     const kept = derived.filter((id) => [...wanted, ...idsOf(fm[other])].includes(id) || !idsOf(fm[field]).includes(id));
