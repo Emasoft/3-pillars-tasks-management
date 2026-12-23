@@ -4,7 +4,7 @@ title: the shipped rules say that a TRDD is archived from any column, as the USE
 column: backburner
 status: tasked
 created: 2026-12-23T16:23:18+0100
-updated: 2026-12-23T17:30:36+0100
+updated: 2026-12-23T20:08:31+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -52,9 +52,13 @@ What the tool does, run on 2026-12-23, one call at a time: a TRDD in `todo`, `de
 ## Acceptance
 
 - [x] the two passages of the USER stand here complete, and the decision D2 is told apart from them
-- [ ] the passages named above say that any TRDD may be archived and how, and the test of the rule copies passes
+- [x] the passages named above say that any TRDD may be archived and how, and the test of the rule copies passes
 - [ ] the USER has said which column an archived TRDD keeps: the one it had, or cancelled unless it had failed
 - [ ] the clauses 3P-ZON-02, 3P-ZON-05, 3P-ZON-06 and 3P-ZON-12 are reported to the project ai-maestro as behind the ruling
+
+## Notes
+
+- 2026-12-23: the passages are corrected in rules/trdd-design-tasks.md and rules/references/trdd-design-tasks-full.md, for the part that is ruled; the tests of the rule texts pass (41 of 41). Which column an archived TRDD keeps stays open for the USER, and the report to ai-maestro is still to be made.
 
 ## Approval log
 

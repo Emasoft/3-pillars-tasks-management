@@ -114,9 +114,10 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     `design/tasks/` stays open for retry); new work = new TRDD. Only
     `updated:` (and, when superseding, `superseded-by:`) may change. Narrow exceptions: the
     closing edit itself; `## Approval log` (append-only, EXEMPT); every terminal column
-    archives AS ITSELF, no rename on the way in (archive-eligible =
+    archives AS ITSELF, no rename on the way in (archived as a matter of routine:
     `complete|completed|cancelled|superseded|published|live`; absent `release-via:` defaults
-    to `none`); and a FALSELY, MACHINE-VERIFIABLY contradicting body line MAY be removed. Why
+    to `none`; any other TRDD only by a decision to give it up, with `{{3P_BIN_DIR}}/trddgrep archive <id>`,
+    and for good); and a FALSELY, MACHINE-VERIFIABLY contradicting body line MAY be removed. Why
     so narrow + worked example: the reference.
 13. **One atomic task per TRDD.** If you catch yourself writing "and also do X", X is an
     NPT, an EHT, or its own TRDD.
