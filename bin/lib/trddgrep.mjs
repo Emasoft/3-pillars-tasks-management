@@ -10078,6 +10078,13 @@ async function namedDependencies(designDir2, trdd, field, value) {
   const problem = dependencyProblem2(designDir2, trdd.id, deps);
   return problem ? { ok: false, error: problem } : { ok: true, deps, open: openDependencies(deps, columnLookup2(designDir2)) };
 }
+function wayOut(child, other) {
+  const run2 = (rest2) => `\`${toolCommand("trddgrep")} ${rest2}\``;
+  if (child.zone === "archived") return "It is archived and was completed, so it holds nothing back, and what it says about its parent never changes";
+  if (frozenRefusal(child, "to leave")) return `It is finished but can be reopened. To take it out, reopen it first with ${run2(`move ${child.id} <column>`)}`;
+  const move = other ? `To move it to ${other}: name it there, take it out here, then run ${run2(`set ${child.id} derived-kind ${other}`)}. ` : "";
+  return `${move}If it is not for this TRDD any more, first run ${run2(`set ${child.id} parent-trdd '""'`)} and ${run2(`set ${child.id} derived false`)}`;
+}
 function derivedEdits(designDir2, trdd, field, value) {
   const idsOf = (v) => [...new Set((typeof v === "string" ? splitFlowList(v) : refValues(v)).map(normalizeBlockerRef))];
   const parentOf = (id) => idsOf(findTrddAcrossRoots(designDir2, id)?.frontmatter?.["parent-trdd"])[0] ?? "";
@@ -10089,23 +10096,25 @@ function derivedEdits(designDir2, trdd, field, value) {
     if (unknown.length) return `${field}: ${unknown.join(", ")} names no TRDD of this corpus. Create it first, then name it`;
   }
   const derived = idsOf(fm["derived-trdds"]);
-  const other = field === "npt" ? "eht" : "npt";
-  const elsewhere = field === "derived-trdds" ? [] : idsOf(fm[other]);
+  const [list, other] = field === "npt" ? ["npt", "eht"] : ["eht", "npt"];
   const childOf = (id) => {
     const child = findTrddAcrossRoots(designDir2, id);
     if (child === null || parentOf(id) !== trdd.id) return null;
-    return child.zone === "archived" && child.frontmatter?.["derived"] !== true ? null : child;
+    return child.zone === "archived" && (child.frontmatter?.["derived"] !== true || !SHIPPED.has(child.column)) ? null : child;
   };
-  const orphan = [...idsOf(fm[field]), ...derived].filter((id) => !wanted.includes(id) && !elsewhere.includes(id)).map(childOf).find((c) => c !== null);
-  if (orphan) {
-    const move = field === "derived-trdds" ? "" : ` To move it to ${other}, name it there first.`;
-    const leave = frozenRefusal(orphan, "to leave") ? "It is finished, so it holds nothing back" : `If it is not for this TRDD any more, run \`${toolCommand("trddgrep")} set ${orphan.id} parent-trdd '""'\` first`;
-    return `${field}: ${orphan.id} was created for ${trdd.id} (parent-trdd), so it stays in npt or eht and in derived-trdds.${move} ${leave}`;
+  const isFixedIn = (child, kind) => frozenRefusal(child, "to move") !== null && child.frontmatter?.["derived-kind"] === kind;
+  const inOther = idsOf(fm[other]);
+  const added = wanted.filter((id) => !idsOf(fm[list]).includes(id) && (field !== "derived-trdds" || !inOther.includes(id)));
+  const misplaced = added.map(childOf).find((c) => c !== null && isFixedIn(c, other));
+  if (misplaced) {
+    return `${field}: ${misplaced.id} is ${misplaced.zone === "archived" ? "archived" : "finished"} and says derived-kind: ${other}, which cannot be changed there. It belongs in ${other}, not in ${list}`;
   }
+  const orphan = [...idsOf(fm[field]), ...derived].filter((id) => !wanted.includes(id)).map(childOf).find((c) => c !== null && (field === "derived-trdds" || !inOther.includes(c.id) || isFixedIn(c, list)));
+  if (orphan) return `${field}: ${orphan.id} was created for ${trdd.id} (parent-trdd), so it stays in npt or eht and in derived-trdds. ${wayOut(orphan, field === "derived-trdds" ? null : other)}`;
   if (field !== "derived-trdds") {
-    const kept = derived.filter((id) => [...wanted, ...idsOf(fm[other])].includes(id) || !idsOf(fm[field]).includes(id));
-    const added = wanted.filter((id) => parentOf(id) === trdd.id);
-    return kept.length + added.length + derived.length === 0 ? [] : [["derived-trdds", idList([...kept, ...added])]];
+    const kept = derived.filter((id) => [...wanted, ...inOther].includes(id) || !idsOf(fm[field]).includes(id));
+    const children = wanted.filter((id) => parentOf(id) === trdd.id);
+    return kept.length + children.length + derived.length === 0 ? [] : [["derived-trdds", idList([...kept, ...children])]];
   }
   const strangers = wanted.filter((id) => parentOf(id) !== trdd.id);
   if (strangers.length) return `derived-trdds: ${strangers.join(", ")} does not name ${trdd.id} in parent-trdd. Set that first, or name it in depends-on if it was not created for this TRDD`;

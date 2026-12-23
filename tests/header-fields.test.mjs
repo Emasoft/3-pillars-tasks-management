@@ -96,55 +96,90 @@ test('derived-trdds holds the TRDDs that name this one as parent, whichever list
   assert.equal(read(A), before)
 })
 
-test('TRDD-Z995O7MF: set never leaves a TRDD that was created for this one out of both its lists', () => {
+const derivedFindings = () => [...new Set(cli('lint').out.match(/(?:GRAPH|DERIVED)-[A-Z0-9-]+/g) ?? [])].join()
+/** A parent A with one derived TRDD B, listed in `kind`. */
+function family(kind, zone = 'tasks', column = 'todo', flags = ['derived: true', `derived-kind: ${kind}`]) {
+  fs.rmSync(fileOf(B), { force: true })
   card(A)
-  card(B, [`parent-trdd: ${A}`])
-  card(C)
-  for (const kind of ['npt', 'eht']) {
-    const other = kind === 'npt' ? 'eht' : 'npt'
-    ok('set', A, kind, `[${B}]`)
+  card(B, [`parent-trdd: ${A}`, ...flags], zone, column)
+  ok('set', A, kind, `[${B}]`)
+}
+const KINDS = [['npt', 'eht'], ['eht', 'npt']]
+
+test('TRDD-Z995O7MF: set keeps an open derived TRDD listed, and each way out that it names leaves lint nothing to report', () => {
+  for (const [kind, other] of KINDS) {
+    family(kind)
+    card(C)
     const before = read(A)
     for (const [key, value] of [[kind, '[]'], [kind, `[${C}]`], ['derived-trdds', '[]']]) {
       const r = cli('set', A, key, value)
       assert.equal(r.status, 2, `${key} ${value}: ${r.out}`)
-      assert.match(r.out, new RegExp(`${B} was created for ${A}.*set ${B} parent-trdd`))
-      if (key === kind) assert.match(r.out, new RegExp(`To move it to ${other}, name it there first`))
+      assert.match(r.out, new RegExp(`${B} was created for ${A}.*set ${B} parent-trdd '""'.*set ${B} derived false`))
+      if (key === kind) assert.match(r.out, new RegExp(`To move it to ${other}: name it there, take it out here, then run .*set ${B} derived-kind ${other}`))
       else assert.doesNotMatch(r.out, /To move it/)
       assert.equal(read(A), before)
     }
-    // The two ways out that the message gives: the other list, or no parent.
     ok('set', A, other, `[${B}]`)
     ok('set', A, kind, '[]')
     assert.equal(field(A, 'derived-trdds'), `[TRDD-${B}]`)
+    ok('set', B, 'derived-kind', other)
+    assert.equal(derivedFindings(), '', `moved from ${kind} to ${other}`)
     ok('set', B, 'parent-trdd', '""')
+    ok('set', B, 'derived', 'false')
     ok('set', A, other, '[]')
-    assert.equal(field(A, 'derived-trdds'), '[]')
-    ok('set', B, 'parent-trdd', A)
+    assert.deepEqual([field(A, 'derived-trdds'), derivedFindings()], ['[]', ''], `taken out of ${other}`)
   }
-  // A finished one can be reopened, so it stays; so does an archived one that carries its flag. Their parent-trdd is frozen, so the message
-  // does not send the reader there.
-  const flags = ['derived: true', 'derived-kind: eht']
-  for (const [zone, extra] of [['tasks', []], ['tasks', flags], ['archived', flags]]) {
-    fs.rmSync(fileOf(B), { force: true })
-    card(B, [`parent-trdd: ${A}`, ...extra], zone, 'complete')
-    ok('set', A, 'eht', `[${B}]`)
-    if (extra.length) assert.doesNotMatch(cli('lint').out, /GRAPH-|DERIVED-/, zone)
-    for (const key of ['eht', 'derived-trdds']) {
-      const r = cli('set', A, key, '[]')
-      assert.equal(r.status, 2, r.out)
-      assert.match(r.out, /stays in npt or eht and in derived-trdds.*It is finished, so it holds nothing back/)
-      assert.doesNotMatch(r.out, /parent-trdd '""'/)
+})
+
+test('TRDD-Z995O7MF: a finished derived TRDD stays in its list, because it can be reopened; then it can leave', () => {
+  for (const [kind, other] of KINDS) {
+    family(kind, 'tasks', 'complete')
+    const before = read(A)
+    for (const [key, value] of [[kind, '[]'], ['derived-trdds', '[]'], [other, `[${B}]`]]) {
+      const r = cli('set', A, key, value)
+      assert.equal(r.status, 2, `${key} ${value}: ${r.out}`)
+      assert.match(r.out, key === other ? new RegExp(`${B} is finished and says derived-kind: ${kind}`) : new RegExp(`reopen it first with .*move ${B} <column>`))
+      assert.equal(read(A), before)
+    }
+    ok('move', B, 'todo')
+    ok('set', B, 'parent-trdd', '""')
+    ok('set', B, 'derived', 'false')
+    ok('set', A, kind, '[]')
+    assert.deepEqual([field(A, 'derived-trdds'), derivedFindings()], ['[]', ''])
+  }
+})
+
+test('TRDD-Z995O7MF: an archived derived TRDD that was completed stays in its list, unless it lacks the flag that nobody can add any more', () => {
+  for (const [kind, other] of KINDS) {
+    family(kind, 'archived', 'complete')
+    assert.equal(derivedFindings(), '')
+    const before = read(A)
+    for (const [key, value] of [[kind, '[]'], ['derived-trdds', '[]'], [other, `[${B}]`]]) {
+      const r = cli('set', A, key, value)
+      assert.equal(r.status, 2, `${key} ${value}: ${r.out}`)
+      assert.match(r.out, /archived/)
+      assert.doesNotMatch(r.out, /parent-trdd '""'|derived-kind \w+`/, 'advice that an archived TRDD refuses')
+      assert.equal(read(A), before)
+    }
+    for (const column of ['complete', 'cancelled', 'failed', 'testing', 'blocked']) {
+      family(kind, 'archived', column, [])
+      assert.match(derivedFindings(), /DERIVED-FLAG-MISSING/, column)
+      ok('set', A, kind, '[]')
+      assert.deepEqual([field(A, kind), field(A, 'derived-trdds'), derivedFindings()], ['[]', '[]', ''], `${kind} ${column}`)
     }
   }
-  // An archived one without its flag may leave: nobody can add the flag, lint asks for this, and nothing is left to report afterwards.
-  for (const column of ['complete', 'cancelled', 'failed', 'testing', 'blocked']) {
-    for (const key of ['eht', 'derived-trdds']) {
-      card(B, [`parent-trdd: ${A}`], 'archived', column)
-      ok('set', A, 'eht', `[${B}]`)
-      assert.match(cli('lint').out, /DERIVED-FLAG-MISSING/, column)
-      ok('set', A, key, '[]')
-      assert.deepEqual([field(A, 'eht'), field(A, 'derived-trdds')], ['[]', '[]'], `${column} ${key}`)
-      assert.doesNotMatch(cli('lint').out, /GRAPH-|DERIVED-/, column)
+})
+
+test('TRDD-Z995O7MF: a parent is not held for good by a derived TRDD that was archived without being completed', () => {
+  for (const [kind] of KINDS) {
+    for (const column of ['cancelled', 'failed', 'testing', 'blocked']) {
+      family(kind, 'archived', column)
+      assert.equal(cli('move', A, 'complete', '--approver', 'user').status, 2, `${kind} ${column}: it is not completed, so the parent waits`)
+      ok('set', A, kind, '[]')
+      assert.equal(field(A, 'derived-trdds'), '[]')
+      ok('move', A, 'dev')
+      ok('move', A, 'complete', '--approver', 'user')
+      fs.rmSync(fileOf(A, 'archived'))
     }
   }
 })

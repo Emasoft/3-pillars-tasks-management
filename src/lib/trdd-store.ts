@@ -2115,6 +2115,15 @@ async function namedDependencies(
   return problem ? { ok: false, error: problem } : { ok: true, deps, open: openDependencies(deps, columnLookup(designDir)) }
 }
 
+/** How a derived TRDD leaves the lists of its parent, or moves to `other`. After the last step lint has nothing to report about it. */
+function wayOut(child: ParsedTrdd, other: 'npt' | 'eht' | null): string {
+  const run = (rest: string): string => `\`${toolCommand('trddgrep')} ${rest}\``
+  if (child.zone === 'archived') return 'It is archived and was completed, so it holds nothing back, and what it says about its parent never changes'
+  if (frozenRefusal(child, 'to leave')) return `It is finished but can be reopened. To take it out, reopen it first with ${run(`move ${child.id} <column>`)}`
+  const move = other ? `To move it to ${other}: name it there, take it out here, then run ${run(`set ${child.id} derived-kind ${other}`)}. ` : ''
+  return `${move}If it is not for this TRDD any more, first run ${run(`set ${child.id} parent-trdd '""'`)} and ${run(`set ${child.id} derived false`)}`
+}
+
 /**
  * What `derived-trdds` and `eht` become once `npt`, `eht` or `derived-trdds` is set, or why the set is refused (3P-FLD-608).
  *
@@ -2124,8 +2133,12 @@ async function namedDependencies(
  *
  * WHY a TRDD that names this one as its parent cannot be left out of both lists (TRDD-Z995O7MF): this one could then be completed without it,
  * and nothing said so. That holds for a finished one too, because it can be reopened. One that is gone or that names another parent may be
- * left out. So may an archived one without `derived: true`, and only that: nobody can add the flag any more, and lint sends the reader here
- * to clear its finding (issue 48). One with the flag has no such finding, and would get another (GRAPH-UNCLAIMED) that nobody could clear.
+ * left out, and so may two kinds of archived ones, which never come back:
+ * - one that was never completed: this one would wait for it for good, and could not even be completed;
+ * - one without `derived: true`: nobody can add the flag any more, and lint sends the reader here to clear its finding (issue 48).
+ *
+ * A finished or archived one also keeps its list: its `derived-kind` names it and is frozen, so in the other list it would be reported as
+ * GRAPH-KIND-MISMATCH. tests/header-fields.test.mjs runs every step that a message names here.
  */
 function derivedEdits(designDir: string, trdd: ParsedTrdd, field: 'npt' | 'eht' | 'derived-trdds', value: string): Array<[string, string]> | string {
   const idsOf = (v: unknown): string[] => [...new Set((typeof v === 'string' ? splitFlowList(v) : refValues(v)).map(normalizeBlockerRef))]
@@ -2139,25 +2152,27 @@ function derivedEdits(designDir: string, trdd: ParsedTrdd, field: 'npt' | 'eht' 
     if (unknown.length) return `${field}: ${unknown.join(', ')} names no TRDD of this corpus. Create it first, then name it`
   }
   const derived = idsOf(fm['derived-trdds'])
-  const other = field === 'npt' ? 'eht' : 'npt'
-  const elsewhere = field === 'derived-trdds' ? [] : idsOf(fm[other])
+  // A new entry of `derived-trdds` goes into `eht`.
+  const [list, other] = field === 'npt' ? (['npt', 'eht'] as const) : (['eht', 'npt'] as const)
   const childOf = (id: string): ParsedTrdd | null => {
     const child = findTrddAcrossRoots(designDir, id)
     if (child === null || parentOf(id) !== trdd.id) return null
-    return child.zone === 'archived' && child.frontmatter?.['derived'] !== true ? null : child
+    return child.zone === 'archived' && (child.frontmatter?.['derived'] !== true || !SHIPPED.has(child.column)) ? null : child
   }
-  const orphan = [...idsOf(fm[field]), ...derived].filter((id) => !wanted.includes(id) && !elsewhere.includes(id)).map(childOf).find((c) => c !== null)
-  if (orphan) {
-    const move = field === 'derived-trdds' ? '' : ` To move it to ${other}, name it there first.`
-    const leave = frozenRefusal(orphan, 'to leave')
-      ? 'It is finished, so it holds nothing back'
-      : `If it is not for this TRDD any more, run \`${toolCommand('trddgrep')} set ${orphan.id} parent-trdd '""'\` first`
-    return `${field}: ${orphan.id} was created for ${trdd.id} (parent-trdd), so it stays in npt or eht and in derived-trdds.${move} ${leave}`
+  const isFixedIn = (child: ParsedTrdd, kind: string): boolean => frozenRefusal(child, 'to move') !== null && child.frontmatter?.['derived-kind'] === kind
+  const inOther = idsOf(fm[other])
+  const added = wanted.filter((id) => !idsOf(fm[list]).includes(id) && (field !== 'derived-trdds' || !inOther.includes(id)))
+  const misplaced = added.map(childOf).find((c) => c !== null && isFixedIn(c, other))
+  if (misplaced) {
+    return `${field}: ${misplaced.id} is ${misplaced.zone === 'archived' ? 'archived' : 'finished'} and says derived-kind: ${other}, which cannot be changed there. It belongs in ${other}, not in ${list}`
   }
+  const orphan = [...idsOf(fm[field]), ...derived].filter((id) => !wanted.includes(id)).map(childOf)
+    .find((c) => c !== null && (field === 'derived-trdds' || !inOther.includes(c.id) || isFixedIn(c, list)))
+  if (orphan) return `${field}: ${orphan.id} was created for ${trdd.id} (parent-trdd), so it stays in npt or eht and in derived-trdds. ${wayOut(orphan, field === 'derived-trdds' ? null : other)}`
   if (field !== 'derived-trdds') {
-    const kept = derived.filter((id) => [...wanted, ...idsOf(fm[other])].includes(id) || !idsOf(fm[field]).includes(id))
-    const added = wanted.filter((id) => parentOf(id) === trdd.id)
-    return kept.length + added.length + derived.length === 0 ? [] : [['derived-trdds', idList([...kept, ...added])]]
+    const kept = derived.filter((id) => [...wanted, ...inOther].includes(id) || !idsOf(fm[field]).includes(id))
+    const children = wanted.filter((id) => parentOf(id) === trdd.id)
+    return kept.length + children.length + derived.length === 0 ? [] : [['derived-trdds', idList([...kept, ...children])]]
   }
   const strangers = wanted.filter((id) => parentOf(id) !== trdd.id)
   if (strangers.length) return `derived-trdds: ${strangers.join(', ')} does not name ${trdd.id} in parent-trdd. Set that first, or name it in depends-on if it was not created for this TRDD`
