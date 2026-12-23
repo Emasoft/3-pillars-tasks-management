@@ -3695,6 +3695,12 @@ var init_trdd_vocabulary = __esm({
   }
 });
 
+// src/lib/trdd-fields.ts
+var init_trdd_fields = __esm({
+  "src/lib/trdd-fields.ts"() {
+  }
+});
+
 // src/lib/trdd-body.ts
 var init_trdd_body = __esm({
   "src/lib/trdd-body.ts"() {
@@ -3712,6 +3718,7 @@ var WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS;
 var init_trdd_candidate = __esm({
   "src/lib/pillar/trdd-candidate.ts"() {
     init_trdd_vocabulary();
+    init_trdd_fields();
     init_trdd_body();
     init_kinds();
     init_self_name();
@@ -4134,6 +4141,7 @@ var init_trdd_doctor = __esm({
     init_trdd_body();
     init_trdd_store();
     init_trdd_dependencies();
+    init_trdd_fields();
     init_trdd_key_phrases();
     init_trdd_dependency_lookup();
     init_trdd_graph();
@@ -4182,6 +4190,9 @@ var init_trdd_doctor = __esm({
       "BLOCKED-WITHOUT-BLOCKER",
       "BLOCKED-NO-RESTORE-POINT",
       "BLOCKER-FIELD-RETIRED",
+      "FIELD-UNKNOWN",
+      "DERIVED-TRDDS-STALE",
+      "DERIVED-PARENT-MISMATCH",
       "KEY-PHRASE-MALFORMED",
       "BLOCKED-BY-STALE",
       "BLOCKED-BY-BY-HAND",

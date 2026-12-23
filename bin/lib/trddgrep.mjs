@@ -4117,6 +4117,115 @@ var init_trdd_vocabulary = __esm({
   }
 });
 
+// src/lib/trdd-fields.ts
+function unknownFields(names) {
+  return [...names].filter((n) => !TRDD_FIELDS.has(n) && !UNDECIDED_FIELDS.has(n));
+}
+var TRDD_FIELDS, UNDECIDED_FIELDS;
+var init_trdd_fields = __esm({
+  "src/lib/trdd-fields.ts"() {
+    TRDD_FIELDS = /* @__PURE__ */ new Set([
+      // 2. Dependencies
+      "depends-on",
+      "blocked-by",
+      "pre-block-column",
+      "npt",
+      "eht",
+      // 3. Search
+      "key-phrases",
+      "labels",
+      // 4. Identity
+      "trdd-id",
+      "title",
+      "column",
+      "status",
+      "task-type",
+      "artifact-kinds",
+      "created",
+      "updated",
+      "review-after",
+      "scope",
+      "project-id",
+      "host-id",
+      "repo",
+      // 5. People and approval
+      "created-by",
+      "current-owner",
+      "assignee",
+      "min-approval-requirement",
+      "approved",
+      "approval-judge",
+      "approval-datetime",
+      "mandate",
+      "mandated-by",
+      // 6. Lineage and rules
+      "parent-trdd",
+      "derived",
+      "derived-kind",
+      "supersedes",
+      "superseded-by",
+      "pre-fail-column",
+      "relevant-rules",
+      "derived-trdds",
+      // 7. Design
+      "design-included",
+      "design-approved",
+      "first-design-draft",
+      "last-design-revision",
+      // 8. Planning and requirements
+      "priority",
+      "severity",
+      "effort",
+      "test-requirements",
+      "audit-requirements",
+      "review-requirements",
+      "fixtures",
+      "required-credentials",
+      "runtime-targets",
+      "docker-image",
+      "impacts",
+      "migration-direction",
+      // 9. Delivery and evidence
+      "release-via",
+      "delivery",
+      "target-branch",
+      "feature-branch",
+      "merge-strategy",
+      "must-pass-tests-before-merge",
+      "publish-target",
+      "publish-channel",
+      "deploy-target",
+      "soak-duration",
+      "attempts",
+      "test-failures",
+      "last-test-result",
+      "last-test-at",
+      "implementation-commits",
+      "pr-url",
+      "ci-runs",
+      "published-version",
+      "published-at",
+      "live-since",
+      "external-refs",
+      "audit-trigger",
+      "audit-target",
+      "audit-evidence",
+      "audit-conclusion"
+    ]);
+    UNDECIDED_FIELDS = /* @__PURE__ */ new Set([
+      "unblock-when",
+      "verdict-token",
+      "approval-token",
+      "mandate-token",
+      "ticket-severity",
+      "ticket-kind",
+      "ticket-origin",
+      "ticket-dedupe-key",
+      "ticket-evidence"
+    ]);
+  }
+});
+
 // src/lib/trdd-body.ts
 var trdd_body_exports = {};
 __export(trdd_body_exports, {
@@ -4445,6 +4554,9 @@ function validateTrddCandidate(fm, zone) {
   if (fm === null) return ["no frontmatter block \u2014 a TRDD without frontmatter is invisible to every board query"];
   const bad = [];
   const has = (k) => typeof fm[k] === "string" && fm[k] !== "";
+  for (const name of unknownFields(Object.keys(fm))) {
+    bad.push(`${name} ${UNKNOWN_FIELD}: the schema is closed and only the USER changes it (spec 3p-trdd-fields-v1). Write it in the text of the TRDD instead`);
+  }
   const column = fm["column"] ?? "";
   if (!column) {
     bad.push("no `column:` \u2014 the board has no state to place this card in");
@@ -4506,14 +4618,17 @@ function validateTrddCandidate(fm, zone) {
 function introducedViolations(prev, next, zone, opts = {}) {
   const before = new Set(validateTrddCandidate(prev, zone));
   return [
-    ...validateTrddCandidate(next, zone).filter((v) => !before.has(v)),
+    // A header that could not be read before (`prev` null) hides which fields it held already, so its repair is not refused for one of
+    // them; lint names it once the header reads.
+    ...validateTrddCandidate(next, zone).filter((v) => !before.has(v) && !(prev === null && v.includes(UNKNOWN_FIELD))),
     ...protectedFieldViolations(prev, next, opts)
   ];
 }
-var WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, ISO_OFFSET_RE, ID_RE;
+var WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, ISO_OFFSET_RE, ID_RE, UNKNOWN_FIELD;
 var init_trdd_candidate = __esm({
   "src/lib/pillar/trdd-candidate.ts"() {
     init_trdd_vocabulary();
+    init_trdd_fields();
     init_trdd_body();
     init_kinds();
     init_self_name();
@@ -4521,6 +4636,7 @@ var init_trdd_candidate = __esm({
     RECORD_ONLY_FIELDS = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "verdict-token", "approval-token", "mandate-token", "pre-block-column", "pre-fail-column"];
     ISO_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/;
     ID_RE = /^[A-Z0-9]{8}$/;
+    UNKNOWN_FIELD = "is no field of a TRDD";
   }
 });
 
@@ -5072,7 +5188,7 @@ function blockedByWriteRefusal(run2) {
 function dependsOnEditRefusal(run2) {
   return `refusing to edit \`depends-on:\` as text \u2014 \`blocked-by:\` and the column follow from it. Use \`${run2} set <id> depends-on "[TRDD-<id>]"\``;
 }
-var TRDD_RE, OTHER_RE, PROJECT_RE, DEPENDENCY_FORMS, dependencyValue;
+var TRDD_RE, OTHER_RE, PROJECT_RE, DEPENDENCY_FORMS, dependencyValue, idList;
 var init_trdd_dependencies = __esm({
   "src/lib/trdd-dependencies.ts"() {
     init_trdd_vocabulary();
@@ -5081,6 +5197,7 @@ var init_trdd_dependencies = __esm({
     PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
     DEPENDENCY_FORMS = "`TRDD-<id>`, `<project-id>:TRDD-<id>` or `<project-id>`";
     dependencyValue = (deps) => `[${deps.map((d) => d.text).join(", ")}]`;
+    idList = (ids) => `[${[...new Set(ids)].map((id) => `TRDD-${id}`).join(", ")}]`;
   }
 });
 
@@ -6936,7 +7053,8 @@ function toGraphNode(t) {
     derivedKind: typeof fm["derived-kind"] === "string" ? fm["derived-kind"] : null,
     parent: optionalRef(fm["parent-trdd"]),
     npt: refList(fm.npt),
-    eht: refList(fm.eht),
+    // An entry that only `derived-trdds` names still has to be terminal before this TRDD is complete, which is what `eht` means.
+    eht: [.../* @__PURE__ */ new Set([...refList(fm.eht), ...refList(fm["derived-trdds"]).filter((id) => !refList(fm.npt).includes(id))])],
     dependsOn: declaresDependencies(fm) ? localRefList("depends-on", fm["depends-on"]) : null,
     blockedBy: localRefList("blocked-by", fm["blocked-by"]),
     externalBlockers: externalRefList(fm["blocked-by"]),
@@ -7443,6 +7561,10 @@ function lintCorpus(designDir2) {
     if (!crossRoot.has(k)) crossRoot.set(k, findTrddInSibling(designDir2, k));
     return crossRoot.get(k) ?? null;
   };
+  const parentOf = (id) => {
+    const card = refCard(id);
+    return card ? optionalRef(("fm" in card ? card.fm : card.frontmatter)["parent-trdd"]) : null;
+  };
   const otherProjects = columnLookup(designDir2);
   const columnOf = (dep) => {
     if (dep.kind !== "trdd") return otherProjects(dep);
@@ -7821,6 +7943,17 @@ function lintCorpus(designDir2) {
         autofixable: false
       });
     }
+    const unknown = isDefinitiveCard(c.column, c.zone) || c.zone === "archived" ? [] : unknownFields(Object.keys(c.fm)).filter((n) => n !== "approval-tier" && !RETIRED_BLOCKER_FIELDS.includes(n));
+    if (unknown.length > 0) {
+      add({
+        rule: "FIELD-UNKNOWN",
+        severity: "error",
+        id: c.id,
+        filePath: c.filePath,
+        message: `${unknown.map((n) => `\`${n}:\``).join(", ")} ${unknown.length === 1 ? "is no field" : "are no fields"} of a TRDD: the schema is closed and only the USER changes it (spec 3p-trdd-fields-v1). Move what it says into the text`,
+        autofixable: false
+      });
+    }
     const badPhrase = c.zone === "archived" ? null : keyPhraseRefusal(c.fm["key-phrases"]);
     if (badPhrase) {
       add({
@@ -7937,6 +8070,30 @@ function lintCorpus(designDir2) {
         id: c.id,
         filePath: c.filePath,
         message: "blocked without a usable `pre-block-column:` \u2014 when the blocker clears there is no record of where to put it back, so it will land in the wrong column or be forgotten",
+        autofixable: false
+      });
+    }
+    const derivedLists = derivedListEdits(c, parentOf);
+    if (derivedLists) {
+      add({
+        rule: "DERIVED-TRDDS-STALE",
+        related: [...new Set(["derived-trdds", "npt", "eht"].flatMap((f) => listedIds(c, f)))],
+        severity: "warn",
+        id: c.id,
+        filePath: c.filePath,
+        message: `\`derived-trdds:\` does not agree with \`npt:\` and \`eht:\`; auto-fix writes ${derivedLists.map(([k, v]) => `${k} ${v}`).join(", ")}`,
+        autofixable: true
+      });
+    }
+    const strangers = archived || isDefinitiveCard(c.column, c.zone) ? [] : listedIds(c, "derived-trdds").filter((id) => parentOf(id) !== c.id);
+    if (strangers.length > 0) {
+      add({
+        rule: "DERIVED-PARENT-MISMATCH",
+        related: strangers,
+        severity: "error",
+        id: c.id,
+        filePath: c.filePath,
+        message: `\`derived-trdds:\` names ${strangers.map((id) => `TRDD-${id}`).join(", ")}, which ${strangers.length === 1 ? "does" : "do"} not name this one in \`parent-trdd:\``,
         autofixable: false
       });
     }
@@ -8287,6 +8444,16 @@ function unblockWhenTrddRefs(v) {
   }
   return out.filter(Boolean);
 }
+function derivedListEdits(c, parentOf) {
+  if (c.zone === "archived" || isDefinitiveCard(c.column, c.zone)) return null;
+  const [derived, npt, eht] = ["derived-trdds", "npt", "eht"].map((f) => listedIds(c, f));
+  const missing2 = [...npt, ...eht].filter((id) => !derived.includes(id) && parentOf(id) === c.id);
+  const homeless = derived.filter((id) => !npt.includes(id) && !eht.includes(id));
+  const edits = [];
+  if (missing2.length > 0) edits.push(["derived-trdds", idList([...derived, ...missing2])]);
+  if (homeless.length > 0) edits.push(["eht", idList([...eht, ...homeless])]);
+  return edits.length > 0 ? edits : null;
+}
 function dependencyDefect(c, columnOf) {
   if (c.zone === "archived" || isDefinitiveCard(c.column, c.zone)) return null;
   const exists = (id) => columnOf({ kind: "trdd", id, text: `TRDD-${id}` }) !== null;
@@ -8382,6 +8549,8 @@ function fixCorpus(designDir2, opts = {}) {
   const results = [];
   const corpusScope = scopeOfDesignDir(designDir2);
   const columnOf = columnLookup(designDir2);
+  const parents = new Map(cards2.map((c) => [c.id, optionalRef(c.fm["parent-trdd"])]));
+  const parentOf = (id) => parents.get(id) ?? null;
   const claimedBy = /* @__PURE__ */ new Map();
   for (const c of cards2) {
     for (const kind of ["npt", "eht"]) {
@@ -8517,6 +8686,11 @@ column: ${fallbackColumn}`);
             record2("mechanical", `${field}: removed \u2014 a blocker is named in blocked-by, never found by a command or a pattern`);
           }
         }
+        const derivedLists = isTarget ? derivedListEdits({ ...c, column: col }, parentOf) : null;
+        if (derivedLists) {
+          for (const [key, value] of derivedLists) text = setFrontmatterField(text, key, value);
+          record2("semantic", derivedLists.map(([k, v]) => `${k} ${v}`).join(", "));
+        }
         const dependency = isTarget ? dependencyDefect({ ...c, column: col }, columnOf) : null;
         if (dependency?.edits) {
           for (const [key, value] of dependency.edits) text = value === null ? removeFrontmatterField(text, key) : setFrontmatterField(text, key, value);
@@ -8638,12 +8812,13 @@ updated: ${stamp}`);
   }
   return results;
 }
-var TERMINAL_DONE2, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, RETIRED_BLOCKER_FIELDS, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, NOT_AGENT_READY_COLUMNS, CARD_REFERENCE_FIELDS, byText, REFERENCE_CONSISTENCY_RULES;
+var TERMINAL_DONE2, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, RETIRED_BLOCKER_FIELDS, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, NOT_AGENT_READY_COLUMNS, CARD_REFERENCE_FIELDS, listedIds, byText, REFERENCE_CONSISTENCY_RULES;
 var init_trdd_doctor = __esm({
   "src/lib/trdd-doctor.ts"() {
     init_trdd_body();
     init_trdd_store();
     init_trdd_dependencies();
+    init_trdd_fields();
     init_trdd_key_phrases();
     init_trdd_dependency_lookup();
     init_trdd_graph();
@@ -8693,6 +8868,9 @@ var init_trdd_doctor = __esm({
       "BLOCKED-WITHOUT-BLOCKER",
       "BLOCKED-NO-RESTORE-POINT",
       "BLOCKER-FIELD-RETIRED",
+      "FIELD-UNKNOWN",
+      "DERIVED-TRDDS-STALE",
+      "DERIVED-PARENT-MISMATCH",
       "KEY-PHRASE-MALFORMED",
       "BLOCKED-BY-STALE",
       "BLOCKED-BY-BY-HAND",
@@ -8731,7 +8909,8 @@ var init_trdd_doctor = __esm({
       test: (text) => STATE_DONE_UPPER.test(text) || STATE_DONE_ANYCASE.test(text)
     };
     NOT_AGENT_READY_COLUMNS = ["backburner", "design_human_review", "human_review"];
-    CARD_REFERENCE_FIELDS = ["depends-on", "blocked-by", "npt", "eht", "parent-trdd", "supersedes", "superseded-by"];
+    CARD_REFERENCE_FIELDS = ["depends-on", "blocked-by", "npt", "eht", "derived-trdds", "parent-trdd", "supersedes", "superseded-by"];
+    listedIds = (c, field) => refList(c.fm[field]).filter((id) => /^[A-Z0-9]{8}$/.test(id));
     byText = (a, b) => a.text < b.text ? -1 : 1;
     REFERENCE_CONSISTENCY_RULES = /* @__PURE__ */ new Set([
       // derived/parent back-link (npt:/eht: <-> derived:/derived-kind:/parent-trdd:)
@@ -9693,6 +9872,31 @@ async function namedDependencies(designDir2, trdd, field, value) {
   const problem = dependencyProblem2(designDir2, trdd.id, deps);
   return problem ? { ok: false, error: problem } : { ok: true, deps, open: openDependencies(deps, columnLookup2(designDir2)) };
 }
+function derivedEdits(designDir2, trdd, field, value) {
+  const idsOf = (v) => [...new Set((typeof v === "string" ? splitFlowList(v) : refValues(v)).map(normalizeBlockerRef))];
+  const parentOf = (id) => idsOf(findTrddAcrossRoots(designDir2, id)?.frontmatter?.["parent-trdd"])[0] ?? "";
+  const fm = trdd.frontmatter ?? {};
+  const wanted = idsOf(value);
+  if (field !== "npt") {
+    if (wanted.includes(trdd.id)) return `${field}: a TRDD cannot be derived from itself`;
+    const unknown = wanted.filter((id) => !findTrddAcrossRoots(designDir2, id));
+    if (unknown.length) return `${field}: ${unknown.join(", ")} names no TRDD of this corpus. Create it first, then name it`;
+  }
+  const derived = idsOf(fm["derived-trdds"]);
+  if (field !== "derived-trdds") {
+    const kept = derived.filter((id) => wanted.includes(id) || !idsOf(fm[field]).includes(id));
+    const added = wanted.filter((id) => parentOf(id) === trdd.id);
+    return kept.length + added.length + derived.length === 0 ? [] : [["derived-trdds", idList([...kept, ...added])]];
+  }
+  const strangers = wanted.filter((id) => parentOf(id) !== trdd.id);
+  if (strangers.length) return `derived-trdds: ${strangers.join(", ")} does not name ${trdd.id} in parent-trdd. Set that first, or name it in depends-on if it was not created for this TRDD`;
+  const npt = idsOf(fm["npt"]);
+  const leaving = derived.filter((id) => !wanted.includes(id));
+  const stillFirst = leaving.filter((id) => npt.includes(id));
+  if (stillFirst.length) return `derived-trdds: ${stillFirst.join(", ")} is in npt too. Take it out of npt first`;
+  const eht = [...idsOf(fm["eht"]).filter((id) => !leaving.includes(id)), ...wanted.filter((id) => !npt.includes(id))];
+  return [["derived-trdds", idList(wanted)], ["eht", idList(eht)]];
+}
 function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso }) {
   return withTrddLock(designDir2, id, async () => {
     const trdd = findTrdd(designDir2, id);
@@ -9732,9 +9936,12 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
     }
     const named2 = field === "depends-on" || field === "npt" ? await namedDependencies(designDir2, trdd, field, value) : null;
     if (named2 && !named2.ok) return { ok: false, status: 409, error: `refusing the set \u2014 ${named2.error}; nothing was changed` };
+    const derived = field === "npt" || field === "eht" || field === "derived-trdds" ? derivedEdits(designDir2, trdd, field, value) : null;
+    if (typeof derived === "string") return { ok: false, status: 409, error: `refusing the set \u2014 ${derived}; nothing was changed` };
     const before = fs13.readFileSync(trdd.filePath, "utf-8");
     let content = migrateLegacyApprovalTier(before).content;
     content = setFrontmatterField(content, field, value);
+    if (derived) content = withFields(content, derived);
     if (opts.bump !== false && field !== "updated") content = setFrontmatterField(content, "updated", opts.iso);
     const violations = introducedViolations(
       candidateFrontmatter(before.split("\n")),
@@ -11987,6 +12194,7 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
   });
   console.log(C2.g(`edited ${path22.relative(root, result.path) || path22.basename(result.path)}`));
   console.log(result.diff);
+  opts.afterWrite?.();
   return process.exit(0);
 }
 async function runPillarTierFlip(kind, root, verb, number, C2, tool, opts) {
@@ -13788,7 +13996,7 @@ import process2 from "process";
 import os8 from "os";
 var { makeStdioPipeSafe: makeStdioPipeSafe2 } = await Promise.resolve().then(() => (init_stdio(), stdio_exports));
 makeStdioPipeSafe2("trddgrep");
-var { TRDD_ZONES: TRDD_ZONES2, parseTrddFile: parseTrddFile2, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+var { TRDD_ZONES: TRDD_ZONES2, parseTrddFile: parseTrddFile2, findTrddAcrossRoots: findTrddAcrossRoots2, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
 var { parseFrontmatterUntyped: parseFrontmatterUntyped2 } = await Promise.resolve().then(() => (init_gray_matter_nocache(), gray_matter_nocache_exports));
 var { normalizeTrddRef: normalizeTrddRef2, comparePriority: comparePriority2, classifyBlockerRef: classifyBlockerRef2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
 var { readyQueueFrom: readyQueueFrom2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
@@ -13976,7 +14184,7 @@ var STRICT_PARSE_VERBS = /* @__PURE__ */ new Set(["edit", "new", "move", "set", 
 var FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--dry-run]`;
 var MUTATING_VERB_USAGE = /* @__PURE__ */ new Map([
   ["edit", `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
-  ["new", `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
+  ["new", `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
   ["move", `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]`],
   ["set", `${run} set <id> <field> <value> [--no-bump]`],
   ["append", `${run} append <id> "## Approval log" "<text>" [--create] [--no-bump]`],
@@ -14391,6 +14599,16 @@ function printDependencyMoves(res) {
     const what = d.moved ? `column ${d.moved.from} -> ${d.moved.to}` : "blocked-by updated";
     console.log(`${d.id} depends on ${res.id}: ${what}  ${C.d(path26.relative(process2.cwd(), d.filePath))}`);
   }
+}
+function textOf(id) {
+  const t = findTrddAcrossRoots2(designDir, id);
+  return t && !t.parseError ? t.body : void 0;
+}
+function askForDependencies(id) {
+  const t = findTrddAcrossRoots2(designDir, id);
+  if (!t) return;
+  const now = [t.frontmatter?.["depends-on"] ?? []].flat().join(", ");
+  console.log(C.d(`  The text of ${t.id} changed. Does it still depend on the same TRDDs? depends-on: [${now}]. Correct it with \`${run} set ${t.id} depends-on "[TRDD-<id>]"\``));
 }
 function printHits(hits, question) {
   const searchLimit = limitVal === void 0 ? 25 : limit;
@@ -15012,8 +15230,14 @@ no index for this corpus yet \u2014 built on the first index-backed query
     }
     const [editId] = ev.positionals;
     const { updatedBumpEdits: updatedBumpEdits2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+    const textBefore = textOf(editId);
     const deriveEdits = ev.switches.has("--no-bump") ? void 0 : updatedBumpEdits2(isoLocal2().iso);
-    await runPillarEdit2(TRDD_KIND2, designDir, editId, edits, palette3(false), "trddgrep", { deriveEdits });
+    await runPillarEdit2(TRDD_KIND2, designDir, editId, edits, palette3(false), "trddgrep", {
+      deriveEdits,
+      afterWrite: () => {
+        if (textBefore !== void 0 && textOf(editId) !== textBefore) askForDependencies(editId);
+      }
+    });
     break;
   }
   // ---- CREATE. The verb that lets every card be written by this tool, never by hand (TRDD-I8UC56GZ).
@@ -15050,6 +15274,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const npt = take("--npt");
       const dependsOn = take("--depends-on");
       const phrases = take("--key-phrases");
+      const derivedKind = take("--derived");
       const eht = take("--eht");
       const body = take("--body");
       const acceptance = take("--acceptance");
@@ -15121,6 +15346,10 @@ no index for this corpus yet \u2014 built on the first index-backed query
           author: who.identity,
           ...assignee ? { assignee } : {},
           ...parent ? { parent } : {},
+          ...derivedKind ? { derivedKind: (
+            /** @type {'npt' | 'eht'} */
+            derivedKind
+          ) } : {},
           npt: splitIds(npt),
           dependsOn: splitIds(dependsOn),
           keyPhrases: splitIds(phrases),
@@ -15159,6 +15388,30 @@ no index for this corpus yet \u2014 built on the first index-backed query
         console.error(`trddgrep: refusing to leave an invalid TRDD \u2014 created and REMOVED ${result.file}:`);
         for (const v of violations) console.error(`  \u2022 ${v}`);
         process2.exit(2);
+      }
+      if (derivedKind) {
+        const { setTrddField: setTrddField2, findTrdd: findTrdd2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+        const field = derivedKind === "npt" ? "npt" : "derived-trdds";
+        const listed = [findTrdd2(
+          designDir,
+          /** @type {string} */
+          parent
+        )?.frontmatter?.[field] ?? []].flat();
+        const res = await setTrddField2(
+          designDir,
+          /** @type {string} */
+          parent,
+          field,
+          `[${[...listed, `TRDD-${result.id}`].join(", ")}]`,
+          { iso: isoLocal2().iso }
+        );
+        if (!res.ok) {
+          fs22.unlinkSync(result.file);
+          console.error(`trddgrep: refusing to create \u2014 its parent could not list it: ${res.error}`);
+          process2.exit(2);
+        }
+        console.log(`${res.id} lists it in derived-trdds and ${derivedKind}`);
+        printDependencyMoves(res);
       }
       console.log(C.g(`created ${C.b(result.id)}  ${path26.relative(process2.cwd(), result.file)}`));
       console.log(C.d(`  zone=${result.zone}  column=${result.column}`));
@@ -15244,6 +15497,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const marker = heading.startsWith("## ") ? heading : `## ${heading}`;
       console.log(C.g(`${C.b(res.id)}  ${res.created ? "created" : "appended to existing"} ${marker}`));
       console.log(C.d(`  ${path26.relative(process2.cwd(), res.filePath)}`));
+      if (!/^##\s+approval log/i.test(marker)) askForDependencies(res.id);
       process2.exit(0);
     }
     break;
@@ -15589,7 +15843,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
 
   ${C.c(`${run} new --title T --task-type X`)}   mint a card with EVERY mandatory field
   ${C.d("  --author W --assignee W --column C --min-approval ROLE --authority ROLE")}
-  ${C.d("  --parent ID --key-phrases P,Q --depends-on TRDD-A,PROJECT --npt A,B --eht A,B --body TEXT --local")}
+  ${C.d("  --parent ID --derived npt|eht --key-phrases P,Q --depends-on TRDD-A,PROJECT --npt A,B --eht A,B --body TEXT --local")}
   ${C.d("  A --column past proposal, planned, backburner (live_auditing for an audit card) needs --allow-skip and --reason TEXT.")}
   ${C.d("  --acceptance CHECKLIST adds unchecked Markdown items, one per line, under ## Acceptance.")}
   ${C.d("  --local mints a LOCAL-scope card: scope local, no project-id, name ending in _localscope.md, and the git")}
