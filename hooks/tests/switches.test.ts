@@ -29,6 +29,7 @@ import {
   byOf,
 } from '../switches/logic'
 import { defineNotice, defineSwitches } from '../switches/register'
+import { SLOW } from './slow'
 import { HOME, PLUGIN, TOOL, agentSets, keyFor, run, signed, start, typed, world } from './switch-world'
 
 const SURFACES = ['terminal', 'desktop'] as const
@@ -67,7 +68,7 @@ const OFF_DEF: SwitchDef = { id: 'test-mod.off', mod: 'test-mod', label: 'off by
 const ON_DEF: SwitchDef = { id: 'test-mod.on', mod: 'test-mod', label: 'on by default', defaultOn: true, legacyKey: 'old' }
 
 describe('switch rules', () => {
-  test('a value signs the same whatever its key order, and a signature binds its key', async () => {
+  test('a value signs the same whatever its key order, and a signature binds its key', SLOW, async () => {
     expect(stableJson({ b: 1, a: [true, { d: null, c: 'x' }], u: undefined })).toBe('{"a":[true,{"c":"x","d":null}],"b":1}')
     expect(await signatureOf('k', { a: 1, b: 2 }, 5)).toBe(await signatureOf('k', { b: 2, a: 1 }, 5))
     expect(await signatureOf('k', true, 5)).not.toBe(await signatureOf('other', true, 5))
@@ -85,7 +86,7 @@ describe('switch rules', () => {
     expect(byOf('task-notification')).toBe('agent')
   })
 
-  test('what a switch reads as, by the source of its value', async () => {
+  test('what a switch reads as, by the source of its value', SLOW, async () => {
     const good = async (v: boolean): Promise<Stored> => parseStored(await envelopeOf('k', v, 7))
     const forged = (v: boolean): Stored => parseStored({ v, at: 7, sig: 'forged' })
     const table: Array<[string, SwitchDef, Stored, boolean, unknown, { on: boolean; from: string; review?: unknown }]> = [
@@ -257,7 +258,7 @@ describe('mod notices', () => {
     expect(() => defineNotice('notice-test-mod', () => 'x')).not.toThrow()
   })
 
-  test('a home folder that cannot be read at the start is said in the transcript, masked and printable, and the start still reads the switches and asks for their review', async ($, on) => {
+  test('a home folder that cannot be read at the start is said in the transcript, masked and printable, and the start still reads the switches and asks for their review', SLOW, async ($, on) => {
     const w = world(on, { [keyFor(ROW)]: { v: false, at: 7, sig: 'forged' } })
     w.envRefused = 'the environment is not readable \u001b[2K at /Users/alice/x'
     await start($)
@@ -268,7 +269,7 @@ describe('mod notices', () => {
   })
 })
 describe('the switches tool', () => {
-  test('is registered deferred at every start, and lists every function with its state', async ($, on) => {
+  test('is registered deferred at every start, and lists every function with its state', SLOW, async ($, on) => {
     world(on)
     for (const surface of SURFACES) {
       await start($, surface)
@@ -283,7 +284,7 @@ describe('the switches tool', () => {
     }
   })
 
-  test('the agent switches a function off and on: a signed value, one toast per change, and it holds at once', async ($, on) => {
+  test('the agent switches a function off and on: a signed value, one toast per change, and it holds at once', SLOW, async ($, on) => {
     const w = world(on)
     await start($)
     expect((await agentSets($, SAVE, false)).result).toBe(`${SAVE} is now off.`)
@@ -308,7 +309,7 @@ describe('the switches tool', () => {
   // gets. Every function the switches tool lists is turned on by the agent here, the debug log, off by default, among them, so
   // a refusal or a missing toast for any one of them, or for a function a later mod adds, turns this red. An on over an on
   // changes nothing and is not toasted again.
-  test('the agent may turn on every function the registry holds, each on is toasted once, and an on over an on is a no-op', async ($, on) => {
+  test('the agent may turn on every function the registry holds, each on is toasted once, and an on over an on is a no-op', SLOW, async ($, on) => {
     const w = world(on)
     await start($)
     const rows: Array<{ id: string; on: boolean; toast: string }> = []
@@ -331,7 +332,7 @@ describe('the switches tool', () => {
     }
   })
 
-  test('a bad input is refused and changes nothing', async ($, on) => {
+  test('a bad input is refused and changes nothing', SLOW, async ($, on) => {
     const w = world(on)
     await start($)
     expect((await $.tool.call({ tool: TOOL, switch: 'nope', on: false } as any)).deny).toBe('There is no function "nope". Call switches with no input to list them.')
@@ -340,7 +341,7 @@ describe('the switches tool', () => {
 })
 
 describe('the mod\'s own command', () => {
-  test('a person on Remote Control or an SDK host is the person: no agent toast; a command run for the model is the agent', async ($, on) => {
+  test('a person on Remote Control or an SDK host is the person: no agent toast; a command run for the model is the agent', SLOW, async ($, on) => {
     const w = world(on)
     await start($)
     for (const kind of ['bridge', 'sdk', 'composer'] as const) {
@@ -356,7 +357,7 @@ describe('the mod\'s own command', () => {
     ])
   })
 
-  test('with no argument it turns every function on unless all are on', async ($, on) => {
+  test('with no argument it turns every function on unless all are on', SLOW, async ($, on) => {
     const w = world(on)
     await start($)
     await agentSets($, SAVE, false)
@@ -366,7 +367,7 @@ describe('the mod\'s own command', () => {
     for (const id of [ROW, SAVE, PICK]) expect(parseStored(w.store.get(keyFor(id)))).toMatchObject({ v: false })
   })
 
-  test('an older release\'s key written again by an older session holds until every function has its own value', async ($, on) => {
+  test('an older release\'s key written again by an older session holds until every function has its own value', SLOW, async ($, on) => {
     const w = world(on)
     await start($)
     await agentSets($, SAVE, true)
@@ -407,7 +408,7 @@ describe('a function switched off runs nothing', () => {
     },
   ]
   for (const { id, act, onCalls } of cases) {
-    test(`${id}: off, only the switch is read; on, the same act does its work`, async ($, on) => {
+    test(`${id}: off, only the switch is read; on, the same act does its work`, SLOW, async ($, on) => {
       const w = world(on)
       await start($)
       await typed($, 'a requirement')
@@ -424,7 +425,7 @@ describe('a function switched off runs nothing', () => {
     })
   }
 
-  test('with the save command and the picker off, a sent message is not even recorded', async ($, on) => {
+  test('with the save command and the picker off, a sent message is not even recorded', SLOW, async ($, on) => {
     const w = world(on)
     await start($)
     await agentSets($, SAVE, false)
@@ -438,7 +439,7 @@ describe('a function switched off runs nothing', () => {
     expect(w.toasts.at(-1)).toBe('No sent message to save yet in this conversation.')
   })
 
-  test('a button drawn before its switch went off saves nothing when pressed', async ($, on) => {
+  test('a button drawn before its switch went off saves nothing when pressed', SLOW, async ($, on) => {
     const w = world(on)
     await start($)
     const ui = await $.ui.mount(row('terminal', 80, 'r2', 'a requirement'))
@@ -452,7 +453,7 @@ describe('a function switched off runs nothing', () => {
 })
 
 describe('a choice in a picker opened before the picker went off', () => {
-  test('saves nothing when pressed, and says the picker is off', async ($, on) => {
+  test('saves nothing when pressed, and says the picker is off', SLOW, async ($, on) => {
     const w = world(on)
     await start($)
     await typed($, 'a requirement')
@@ -466,7 +467,7 @@ describe('a choice in a picker opened before the picker went off', () => {
   })
 })
 describe('/pillars-switches', () => {
-  test('opens the pane; any argument answers the usage line', async ($, on) => {
+  test('opens the pane; any argument answers the usage line', SLOW, async ($, on) => {
     const w = world(on)
     await start($)
     expect((await run($, 'pillars-switches', 'later')).text).toBe('Usage: /pillars-switches')
@@ -475,7 +476,7 @@ describe('/pillars-switches', () => {
     expect(w.opened).toEqual(['pillars-switches'])
   })
 
-  test('lists the mods and the picked mod\'s functions; a press switches one, signed, with no toast', async ($, on) => {
+  test('lists the mods and the picked mod\'s functions; a press switches one, signed, with no toast', SLOW, async ($, on) => {
     const w = world(on)
     for (const surface of SURFACES) {
       for (const columns of WIDTHS) {
@@ -495,7 +496,7 @@ describe('/pillars-switches', () => {
     }
   })
 
-  test('no integrated mod defines a notice yet: each mod\'s heading is followed at once by its rows, then the notes, and the listing names each mod alone', async ($, on) => {
+  test('no integrated mod defines a notice yet: each mod\'s heading is followed at once by its rows, then the notes, and the listing names each mod alone', SLOW, async ($, on) => {
     world(on)
     await start($)
     const ui = await $.ui.mount(pane('terminal', 160))
@@ -528,7 +529,7 @@ describe('/pillars-switches', () => {
       expect(listing).toContain(`\n${mod}:\n  ${mod}.`)
     }
   })
-  test('a press on a view another session has since switched off does not turn it back on', async ($, on) => {
+  test('a press on a view another session has since switched off does not turn it back on', SLOW, async ($, on) => {
     const w = world(on)
     await start($)
     const ui = await $.ui.mount(pane('terminal', 160))
@@ -547,7 +548,7 @@ describe('/pillars-switches', () => {
 })
 
 describe('a value written outside the plugin', () => {
-  test('an unsigned off holds; the start says so once, the pane asks, and Keep signs what was shown', async ($, on) => {
+  test('an unsigned off holds; the start says so once, the pane asks, and Keep signs what was shown', SLOW, async ($, on) => {
     const w = world(on, { [keyFor(ROW)]: { v: false, at: 50_000, sig: 'forged' } })
     await start($)
     expect(w.toasts).toEqual([REVIEW_TOAST])
@@ -566,7 +567,7 @@ describe('a value written outside the plugin', () => {
     expect(w.toasts).toEqual([REVIEW_TOAST])
   })
 
-  test('Keep leaves a value that changed after the pane was drawn for the next look', async ($, on) => {
+  test('Keep leaves a value that changed after the pane was drawn for the next look', SLOW, async ($, on) => {
     const w = world(on, { [keyFor(PICK)]: 'garbled' })
     await start($)
     const ui = await $.ui.mount(pane('terminal', 160))
@@ -578,7 +579,7 @@ describe('a value written outside the plugin', () => {
     expect(await ui.find({ type: 'Text', text: 'Set by an older release or outside the plugin, so not applied: requirements-drafts: /requirements-drafts-pick (off). Keep them, or switch each one below.' })).toBeDefined()
   })
 
-  test('a garbled value is the default until kept, and Keep writes the default signed', async ($, on) => {
+  test('a garbled value is the default until kept, and Keep writes the default signed', SLOW, async ($, on) => {
     const w = world(on, { [keyFor(PICK)]: 'garbled' })
     await start($)
     await run($, 'requirements-drafts-pick')

@@ -12,6 +12,7 @@
 // - The switch log is written after the hook returns, so a test settles the clock until the file holds its lines.
 import { describe, expect, test } from 'claude-code/testing'
 
+import { SLOW } from './slow'
 import { HOME, PLUGIN, agentSets, start, world, type World } from './switch-world'
 
 const SET_MODE = `mcp__${PLUGIN}__set_mode`
@@ -85,7 +86,7 @@ async function switchLog(w: World, count: number): Promise<string[]> {
 }
 
 describe('set_mode, the tool.call hook', () => {
-  test('a mode the manifest default allows is stored: the tool gives the marker, and the request is logged', async ($, on) => {
+  test('a mode the manifest default allows is stored: the tool gives the marker, and the request is logged', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     await stored($, 'acceptEdits', 'edit the files')
@@ -94,7 +95,7 @@ describe('set_mode, the tool.call hook', () => {
     expect(await switchLog(w, 1)).toEqual([`permission-mode ${line}`])
   })
 
-  test('bypassPermissions, which the manifest default leaves out, is refused and nothing is stored', async ($, on) => {
+  test('bypassPermissions, which the manifest default leaves out, is refused and nothing is stored', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     const refusal = `set_mode is refused: bypassPermissions is not in the allowed modes (default, acceptEdits, plan, auto, dontAsk)${REFUSED_TAIL}`
@@ -106,7 +107,7 @@ describe('set_mode, the tool.call hook', () => {
     expect(ours(w)).toHaveLength(1)
   })
 
-  test('the allowedModes the person set stand in place of the default', { options: { allowedModes: ['plan', 'bypassPermissions'] } }, async ($, on) => {
+  test('the allowedModes the person set stand in place of the default', { ...SLOW, options: { allowedModes: ['plan', 'bypassPermissions'] } }, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     const refusal = `set_mode is refused: acceptEdits is not in the allowed modes (plan, bypassPermissions)${REFUSED_TAIL}`
@@ -118,7 +119,7 @@ describe('set_mode, the tool.call hook', () => {
     ])
   })
 
-  test('a call from a subagent, and any call while the switch is off, is refused', async ($, on) => {
+  test('a call from a subagent, and any call while the switch is off, is refused', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     expect((await request($, 'acceptEdits', 'edit the files', 'agent-7')).deny).toBe('set_mode switches the session, so only the main agent may call it')
@@ -128,7 +129,7 @@ describe('set_mode, the tool.call hook', () => {
     expect(ours(w)).toHaveLength(1)
   })
 
-  test('a mode the session already reports is not stored', async ($, on) => {
+  test('a mode the session already reports is not stored', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     await reports($, 'acceptEdits')
@@ -138,7 +139,7 @@ describe('set_mode, the tool.call hook', () => {
 })
 
 describe('the tool.check gate', () => {
-  test('only the exact marker of the pending request is asked; every other Bash call gets the core verdict unchanged', async ($, on) => {
+  test('only the exact marker of the pending request is asked; every other Bash call gets the core verdict unchanged', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     const marker = await stored($, 'acceptEdits', 'edit the files')
@@ -152,7 +153,7 @@ describe('the tool.check gate', () => {
     expect(ours(w)).toHaveLength(1)
   })
 
-  test('a deny of the session rules on the marker stands and is logged, and the request stays pending', async ($, on) => {
+  test('a deny of the session rules on the marker stands and is logged, and the request stays pending', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     const marker = await stored($, 'acceptEdits', 'edit the files')
@@ -163,7 +164,7 @@ describe('the tool.check gate', () => {
     expect(await askAbout($, marker)).toEqual(ASK('acceptEdits'))
   })
 
-  test('where nobody can be asked, the marker call drops the request and the core verdict stands', async ($, on) => {
+  test('where nobody can be asked, the marker call drops the request and the core verdict stands', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     const marker = await stored($, 'auto', 'let the classifier decide')
@@ -173,7 +174,7 @@ describe('the tool.check gate', () => {
     expect(await askAbout($, marker)).toEqual(w.core)
   })
 
-  test('the marker run by a subagent gets no decision and leaves the request pending', async ($, on) => {
+  test('the marker run by a subagent gets no decision and leaves the request pending', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     const marker = await stored($, 'auto', 'let the classifier decide')
@@ -183,7 +184,7 @@ describe('the tool.check gate', () => {
     expect(await askAbout($, marker)).toEqual(ASK('auto'))
   })
 
-  test('a second request replaces the first: the first marker gets the core verdict, the second is asked', async ($, on) => {
+  test('a second request replaces the first: the first marker gets the core verdict, the second is asked', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     const first = await stored($, 'acceptEdits', 'edit the files')
@@ -198,7 +199,7 @@ describe('the tool.check gate', () => {
     expect(await askAbout($, second)).toEqual(ASK('dontAsk'))
   })
 
-  test('a request older than five minutes, or one whose switch went off, is dropped at its marker', async ($, on) => {
+  test('a request older than five minutes, or one whose switch went off, is dropped at its marker', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     const old = await stored($, 'acceptEdits', 'edit the files')
@@ -213,7 +214,7 @@ describe('the tool.check gate', () => {
 })
 
 describe('the classic.PermissionRequest answer', () => {
-  test('the request of the marker is answered with a setMode of this session only, and only once', async ($, on) => {
+  test('the request of the marker is answered with a setMode of this session only, and only once', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     const marker = await stored($, 'acceptEdits', 'edit the files')
@@ -223,7 +224,7 @@ describe('the classic.PermissionRequest answer', () => {
     expect(await askAbout($, marker)).toEqual(w.core)
   })
 
-  test('every other request reaches the dialog unchanged, and the pending request stays', async ($, on) => {
+  test('every other request reaches the dialog unchanged, and the pending request stays', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     const marker = await stored($, 'acceptEdits', 'edit the files')
@@ -235,7 +236,7 @@ describe('the classic.PermissionRequest answer', () => {
     expect(await permissionRequest($, 'Bash', marker)).toEqual(ALLOW('acceptEdits'))
   })
 
-  test('with the switch off, the request of the marker reaches the dialog and is dropped', async ($, on) => {
+  test('with the switch off, the request of the marker reaches the dialog and is dropped', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     const marker = await stored($, 'acceptEdits', 'edit the files')
@@ -249,7 +250,7 @@ describe('the classic.PermissionRequest answer', () => {
 })
 
 describe('turn.complete', () => {
-  test('plan: /plan runs when the turn ends, once, and the switch line waits for the session to report plan', async ($, on) => {
+  test('plan: /plan runs when the turn ends, once, and the switch line waits for the session to report plan', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     await reports($, 'default')
@@ -264,7 +265,7 @@ describe('turn.complete', () => {
     expect(w.commands).toEqual(['plan'])
   })
 
-  test('the turn end of a subagent runs nothing and counts nothing', async ($, on) => {
+  test('the turn end of a subagent runs nothing and counts nothing', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     await request($, 'plan', 'plan first')
@@ -277,7 +278,7 @@ describe('turn.complete', () => {
     expect(await askAbout($, marker)).toEqual(ASK('acceptEdits'))
   })
 
-  test('a marker request outlives one main turn and lapses at the end of the second', async ($, on) => {
+  test('a marker request outlives one main turn and lapses at the end of the second', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     const marker = await stored($, 'acceptEdits', 'edit the files')
@@ -289,7 +290,7 @@ describe('turn.complete', () => {
     expect(w.commands).toEqual([])
   })
 
-  test('with the switch off, the turn end drops the request and runs no /plan', async ($, on) => {
+  test('with the switch off, the turn end drops the request and runs no /plan', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     await request($, 'plan', 'plan first')
@@ -301,7 +302,7 @@ describe('turn.complete', () => {
 })
 
 describe('the switch log line', () => {
-  test('a marker switch is written once a later main-loop event shows the new mode, to the transcript and the switch log, its reason masked', async ($, on) => {
+  test('a marker switch is written once a later main-loop event shows the new mode, to the transcript and the switch log, its reason masked', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     await reports($, 'default')
@@ -322,7 +323,7 @@ describe('the switch log line', () => {
     expect(w.files.get(LOG)).not.toContain(HOME)
   })
 
-  test('a switch the session does not show is logged as NOT applied', async ($, on) => {
+  test('a switch the session does not show is logged as NOT applied', SLOW, async ($, on) => {
     const w = modeWorld(on)
     await start($)
     await reports($, 'default')

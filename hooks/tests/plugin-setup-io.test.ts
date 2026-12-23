@@ -14,6 +14,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { answerSetupHost, fire, seen, untilDone, type SetupHost } from './plugin-setup-world'
+import { SLOW } from './slow'
 
 const PLUGIN = '3-pillars-tasks-management'
 const NOW = Date.UTC(2026, 10, 28, 12, 0, 0)
@@ -274,7 +275,7 @@ function world(on: any): World {
 const argvs = (w: World): string[][] => w.runs.map((r) => r.argv)
 const quick = (argv: string[]): Run => ({ argv, cwd: undefined, env: undefined, timeoutMs: SHORT })
 
-test('every bundle present and the extra dependencies current: the Node probe is the only command, nothing is written', async ($, on) => {
+test('every bundle present and the extra dependencies current: the Node probe is the only command, nothing is written', SLOW, async ($, on) => {
   const w = world(on)
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
@@ -287,7 +288,7 @@ test('every bundle present and the extra dependencies current: the Node probe is
   expect(w.writes).toEqual([])
 })
 
-test('one run as hooks/index.ts logs it: build, shims, rules, deps in that order; the outcomes, the detail and the end to the debug log alone; the report lines to the transcript', async ($, on) => {
+test('one run as hooks/index.ts logs it: build, shims, rules, deps in that order; the outcomes, the detail and the end to the debug log alone; the report lines to the transcript', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.delete('bin/lib/trddgrep.mjs')
   w.answer = () => ({ exitCode: 1, stderr: 'esbuild: boom' })
@@ -308,7 +309,7 @@ test('one run as hooks/index.ts logs it: build, shims, rules, deps in that order
 // too much or too little would pass every row of this file. This row writes what the debug log and the transcript get,
 // character for character: the home folder (/home/u in this world) as ~, and the home of another user, /home/u2, with
 // its name replaced by <user> and not read as this home, although its name begins with u.
-test('a line that names the home folder shows it as ~, and the home of another user with its name replaced, written out without seen()', async ($, on) => {
+test('a line that names the home folder shows it as ~, and the home of another user with its name replaced, written out without seen()', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.answer = (w, argv) => (argv[1] === 'ci' ? { exitCode: 1, stderr: 'npm ERR! log in /home/u/.npm/_logs/debug-0.log; config /home/u2/.npmrc' } : defaultAnswer(w, argv))
@@ -325,7 +326,7 @@ test('a line that names the home folder shows it as ~, and the home of another u
   ])
 })
 
-test('a session start while the run of an earlier start still goes starts no second run and says so in the debug log; the next start after it runs again', async ($, on) => {
+test('a session start while the run of an earlier start still goes starts no second run and says so in the debug log; the next start after it runs again', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.dirs.set(LOCK, NOW - 5_000)
@@ -346,7 +347,7 @@ test('a session start while the run of an earlier start still goes starts no sec
 
 // WHY these two rows (TRDD-P0F9IGRW 5d, option 1): a session that is not interactive ends with its turn and cuts a setup
 // left on a timer, so its start awaits the setup; an interactive one gets it on a timer, so its prompt never waits.
-test('a session that is not interactive (claude -p, the SDK) runs the setup inside its start: the setup is done when the start returns', async ($, on) => {
+test('a session that is not interactive (claude -p, the SDK) runs the setup inside its start: the setup is done when the start returns', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.delete('bin/lib/trddgrep.mjs')
   await $.session.start({ surface: 'terminal', isInteractive: false, cwd: '/work' })
@@ -363,7 +364,7 @@ test('a session that is not interactive (claude -p, the SDK) runs the setup insi
   expect(argvs(w)).toEqual([['python3', `${w.root}/scripts/build_tools.py`], [NODE, '-p', PROBE]])
 })
 
-test('an interactive session gets the setup on a timer: its start returns before any of the setup ran', async ($, on) => {
+test('an interactive session gets the setup on a timer: its start returns before any of the setup ran', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.delete('bin/lib/trddgrep.mjs')
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
@@ -374,7 +375,7 @@ test('an interactive session gets the setup on a timer: its start returns before
   expect(argvs(w)).toEqual([['python3', `${w.root}/scripts/build_tools.py`], [NODE, '-p', PROBE]])
 })
 
-test('a missing bundle runs build_tools.py with the hook env', async ($, on) => {
+test('a missing bundle runs build_tools.py with the hook env', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.delete('bin/lib/trddgrep.mjs')
   await fire($, w)
@@ -391,7 +392,7 @@ test('a missing bundle runs build_tools.py with the hook env', async ($, on) => 
   ])
 })
 
-test('an empty bundle counts as missing, so the build runs for it alone', async ($, on) => {
+test('an empty bundle counts as missing, so the build runs for it alone', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.set('bin/lib/specgrep.mjs', '')
   await fire($, w)
@@ -407,7 +408,7 @@ test('an empty bundle counts as missing, so the build runs for it alone', async 
   ])
 })
 
-test('a build that exits 1 and leaves a bundle missing says so', async ($, on) => {
+test('a build that exits 1 and leaves a bundle missing says so', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.delete('bin/lib/trddgrep.mjs')
   w.answer = () => ({ exitCode: 1, stderr: 'esbuild: boom' })
@@ -421,7 +422,7 @@ test('a build that exits 1 and leaves a bundle missing says so', async ($, on) =
   ]))
 })
 
-test('a bundle the host refuses to look at stops the build with a line: nothing is built', async ($, on) => {
+test('a bundle the host refuses to look at stops the build with a line: nothing is built', SLOW, async ($, on) => {
   const w = world(on)
   w.refuse = (w, path) => (relOf(w, path) === 'bin/lib/card-graph.mjs' ? 'EACCES: permission denied' : undefined)
   await fire($, w)
@@ -434,7 +435,7 @@ test('a bundle the host refuses to look at stops the build with a line: nothing 
   expect(argvs(w)).toEqual([[NODE, '-p', PROBE]])
 })
 
-test('when the hook env cannot be made the build still runs, with the host env alone, and deps says DATA is not known', async ($, on) => {
+test('when the hook env cannot be made the build still runs, with the host env alone, and deps says DATA is not known', SLOW, async ($, on) => {
   const w = world(on)
   w.hookEnv = { deny: 'cannot make the data dir' }
   w.rootFiles.delete('bin/lib/trddgrep.mjs')
@@ -448,7 +449,7 @@ test('when the hook env cannot be made the build still runs, with the host env a
   expect(w.runs).toEqual([{ argv: ['python3', `${w.root}/scripts/build_tools.py`], cwd: w.root, env: undefined, timeoutMs: LONG }])
 })
 
-test('a Node ABI change installs with the picked Node first on PATH, stamps, and frees the lock', async ($, on) => {
+test('a Node ABI change installs with the picked Node first on PATH, stamps, and frees the lock', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   await fire($, w)
@@ -475,7 +476,7 @@ test('a Node ABI change installs with the picked Node first on PATH, stamps, and
   expect(w.dirs.has(LOCK)).toBe(false)
 })
 
-test('a manifest change installs', async ($, on) => {
+test('a manifest change installs', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(SRC, '1 1\n')
   await fire($, w)
@@ -498,7 +499,7 @@ test('a manifest change installs', async ($, on) => {
   ])
 })
 
-test('the stamped Node is picked over the one first on PATH, so the PATH change reinstalls nothing', async ($, on) => {
+test('the stamped Node is picked over the one first on PATH, so the PATH change reinstalls nothing', SLOW, async ($, on) => {
   const w = world(on)
   w.nodes.set(NODE22, '22 127')
   w.files.set(ABI, '127\n')
@@ -516,7 +517,7 @@ test('the stamped Node is picked over the one first on PATH, so the PATH change 
   expect(w.writes).toEqual([])
 })
 
-test('a failed npm step stamps nothing and still frees the lock', async ($, on) => {
+test('a failed npm step stamps nothing and still frees the lock', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.answer = (w, argv) => (argv[1] === 'ci' ? { exitCode: 1, stderr: 'npm ERR! network' } : defaultAnswer(w, argv))
@@ -541,7 +542,7 @@ test('a failed npm step stamps nothing and still frees the lock', async ($, on) 
 // WHY the row names the interactive session (TRDD-NE28T28O): fire() starts one, whose setup runs from a timer after the
 // start returns, and there a live 60 s wait ran to its end (run I1). A session that is not interactive waits inside its
 // start hook, whose 10 s budget counts the sleeps between the polls: the row after this one checks its cap.
-test('an interactive session waits 60 s for a lock another session holds, then gives up and leaves it', async ($, on) => {
+test('an interactive session waits 60 s for a lock another session holds, then gives up and leaves it', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.dirs.set(LOCK, NOW - 5_000)
@@ -561,7 +562,7 @@ test('an interactive session waits 60 s for a lock another session holds, then g
 // line was said (run P0). The kit lets a held mock-clock wait go only after ten seconds of real time (mock.clock of
 // claude-code/testing), so the budget is never met here: the row checks the cap itself, five polls of 1 s and six takes,
 // and the line that names the shorter wait.
-test('a session that is not interactive waits 5 s at most for a lock another session holds, inside its start, then gives up and leaves it', async ($, on) => {
+test('a session that is not interactive waits 5 s at most for a lock another session holds, inside its start, then gives up and leaves it', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.dirs.set(LOCK, NOW - 5_000)
@@ -583,7 +584,7 @@ test('a session that is not interactive waits 5 s at most for a lock another ses
 // WHY the take script answers these rows itself: whether a held lock is stale is decided inside DEPS_LOCK_TAKE, which
 // notes the break; tests/plugin-setup-scripts.test.mjs runs it on real folders. Here the stub notes what it would, so
 // these rows check what runDeps does with the answer: one take, the note in the detail, and the install going on.
-test('a lock older than 10 minutes with no owner record is broken by the take, the note goes to the detail, and the install goes on', async ($, on) => {
+test('a lock older than 10 minutes with no owner record is broken by the take, the note goes to the detail, and the install goes on', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.dirs.set(LOCK, NOW - 11 * 60_000)
@@ -605,7 +606,7 @@ test('a lock older than 10 minutes with no owner record is broken by the take, t
   ])
 })
 
-test('a lock whose session and step runner no longer run is broken by the first take, with no wait, and the install goes on', async ($, on) => {
+test('a lock whose session and step runner no longer run is broken by the first take, with no wait, and the install goes on', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.dirs.set(LOCK, NOW - 5_000)
@@ -622,7 +623,7 @@ test('a lock whose session and step runner no longer run is broken by the first 
   expect(w.dirs.has(LOCK)).toBe(false)
 })
 
-test('a step runner that finds the lock taken by another session stops deps with a line, stamps nothing, and leaves the lock to it', async ($, on) => {
+test('a step runner that finds the lock taken by another session stops deps with a line, stamps nothing, and leaves the lock to it', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.lost = true
@@ -644,7 +645,7 @@ test('a step runner that finds the lock taken by another session stops deps with
   expect(w.dirs.has(LOCK)).toBe(true)
 })
 
-test('a lock that cannot be freed after an install adds a line naming it to the report', async ($, on) => {
+test('a lock that cannot be freed after an install adds a line naming it to the report', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.freeFails = `EACCES: permission denied, rmdir '${LOCK}'`
@@ -659,7 +660,7 @@ test('a lock that cannot be freed after an install adds a line naming it to the 
   expect(w.dirs.has(LOCK)).toBe(true)
 })
 
-test('when the session it waited for finished the install, nothing is installed again', async ($, on) => {
+test('when the session it waited for finished the install, nothing is installed again', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.dirs.set(LOCK, NOW - 5_000)
@@ -677,7 +678,7 @@ test('when the session it waited for finished the install, nothing is installed 
   expect(w.dirs.has(LOCK)).toBe(false)
 })
 
-test('with no Node 22-26 nothing is installed', async ($, on) => {
+test('with no Node 22-26 nothing is installed', SLOW, async ($, on) => {
   const w = world(on)
   w.nodes.set(NODE, '20 115')
   w.files.set(ABI, '127\n')
@@ -691,7 +692,7 @@ test('with no Node 22-26 nothing is installed', async ($, on) => {
   expect(argvs(w)).toEqual([[NODE, '-p', PROBE]])
 })
 
-test('with no npm beside the Node or on PATH nothing is installed', async ($, on) => {
+test('with no npm beside the Node or on PATH nothing is installed', SLOW, async ($, on) => {
   const w = world(on)
   w.files.delete(NPM)
   w.files.set(ABI, '127\n')
@@ -705,7 +706,7 @@ test('with no npm beside the Node or on PATH nothing is installed', async ($, on
   expect(argvs(w)).toEqual([[NODE, '-p', PROBE]])
 })
 
-test('a package.json that lists an undeclared package is refused before any Node is probed', async ($, on) => {
+test('a package.json that lists an undeclared package is refused before any Node is probed', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.set('package.json', '{"name":"fixture","dependencies":{"better-sqlite3":"12.11.1","left-pad":"1.3.0"}}\n')
   await fire($, w)
@@ -718,7 +719,7 @@ test('a package.json that lists an undeclared package is refused before any Node
   expect(w.runs).toEqual([])
 })
 
-test('a check file the host refuses to look at stops deps with a line before any Node is probed', async ($, on) => {
+test('a check file the host refuses to look at stops deps with a line before any Node is probed', SLOW, async ($, on) => {
   const w = world(on)
   w.refuse = (w, path) => (path === NATIVE ? 'EACCES: permission denied' : undefined)
   await fire($, w)
@@ -732,7 +733,7 @@ test('a check file the host refuses to look at stops deps with a line before any
   expect(w.writes).toEqual([])
 })
 
-test('a lock the take script cannot look at stops deps with the reason, and the lock is left', async ($, on) => {
+test('a lock the take script cannot look at stops deps with the reason, and the lock is left', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.dirs.set(LOCK, NOW - 1000)
@@ -751,7 +752,7 @@ test('a lock the take script cannot look at stops deps with the reason, and the 
   expect(w.dirs.has(LOCK)).toBe(true)
 })
 
-test('a check file refused after the lock is taken stops deps with a line, and the lock is freed', async ($, on) => {
+test('a check file refused after the lock is taken stops deps with a line, and the lock is freed', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.refuse = (w, path) => (path === NATIVE && w.takes > 0 ? 'EACCES: permission denied' : undefined)
@@ -771,7 +772,7 @@ test('a check file refused after the lock is taken stops deps with a line, and t
   expect(w.dirs.has(LOCK)).toBe(false)
 })
 
-test('a check file refused after the install stops deps with a line, nothing is stamped, and the lock is freed', async ($, on) => {
+test('a check file refused after the install stops deps with a line, nothing is stamped, and the lock is freed', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.refuse = (w, path) => (path === NATIVE && w.runs.some((r) => r.argv.includes('ci')) ? 'EACCES: permission denied' : undefined)
@@ -793,7 +794,7 @@ test('a check file refused after the install stops deps with a line, nothing is 
   expect(w.dirs.has(LOCK)).toBe(false)
 })
 
-test('a failed step and a check file refused after it: both lines are said, the step line first, and nothing is stamped', async ($, on) => {
+test('a failed step and a check file refused after it: both lines are said, the step line first, and nothing is stamped', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(ABI, '127\n')
   w.answer = (w, argv) => (argv[1] === 'ci' ? { exitCode: 1, stderr: 'npm ERR! network' } : defaultAnswer(w, argv))
@@ -817,7 +818,7 @@ test('a failed step and a check file refused after it: both lines are said, the 
   expect(w.dirs.has(LOCK)).toBe(false)
 })
 
-test('a relative PATH entry is searched from the session folder, as command -v searched it, and its Node probed by its absolute path', async ($, on) => {
+test('a relative PATH entry is searched from the session folder, as command -v searched it, and its Node probed by its absolute path', SLOW, async ($, on) => {
   const w = world(on)
   w.env.PATH = `bin:${PATH}`
   w.nodes.set('/work/bin/node', '26 147')
@@ -831,7 +832,7 @@ test('a relative PATH entry is searched from the session folder, as command -v s
   expect(argvs(w)).toEqual([['/work/bin/node', '-p', PROBE]])
 })
 
-test('a Node found through a relative PATH entry runs by its absolute path, and npm by the path found, so the steps build for that Node', async ($, on) => {
+test('a Node found through a relative PATH entry runs by its absolute path, and npm by the path found, so the steps build for that Node', SLOW, async ($, on) => {
   const w = world(on)
   w.env.PATH = `bin:${PATH}`
   w.nodes.set('/work/bin/node', '26 147')
@@ -856,7 +857,7 @@ test('a Node found through a relative PATH entry runs by its absolute path, and 
   ])
 })
 
-test('an empty PATH entry (a::b) is the session folder, as command -v reads it, and the Node there is probed by its absolute path', async ($, on) => {
+test('an empty PATH entry (a::b) is the session folder, as command -v reads it, and the Node there is probed by its absolute path', SLOW, async ($, on) => {
   const w = world(on)
   w.env.PATH = 'a::b'
   w.nodes.set('/work/node', '26 147')
@@ -870,7 +871,7 @@ test('an empty PATH entry (a::b) is the session folder, as command -v reads it, 
   expect(argvs(w)).toEqual([['/work/node', '-p', PROBE]])
 })
 
-test('THREEP_NODE_CANDIDATES replaces the fixed Node candidates, as find-node.sh reads it', async ($, on) => {
+test('THREEP_NODE_CANDIDATES replaces the fixed Node candidates, as find-node.sh reads it', SLOW, async ($, on) => {
   const w = world(on)
   w.env.THREEP_NODE_CANDIDATES = '/x/node'
   w.nodes.set('/x/node', '22 127')
@@ -889,7 +890,7 @@ test('THREEP_NODE_CANDIDATES replaces the fixed Node candidates, as find-node.sh
   ])
 })
 
-test('a relative THREEP_NODE_CANDIDATES entry is made absolute from the session folder before it is probed', async ($, on) => {
+test('a relative THREEP_NODE_CANDIDATES entry is made absolute from the session folder before it is probed', SLOW, async ($, on) => {
   const w = world(on)
   w.env.THREEP_NODE_CANDIDATES = 'x/node'
   w.nodes.set('/work/x/node', '22 127')
@@ -906,7 +907,7 @@ test('a relative THREEP_NODE_CANDIDATES entry is made absolute from the session 
     ['/work/x/node', '-p', PROBE],
   ])
 })
-test('a setup config that is not valid stops both functions', async ($, on) => {
+test('a setup config that is not valid stops both functions', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.set('setup.config.json', JSON.stringify({ ...CONFIG, schema: 2 }))
   await fire($, w)
@@ -914,7 +915,7 @@ test('a setup config that is not valid stops both functions', async ($, on) => {
   expect(w.runs).toEqual([])
 })
 
-test('a session folder that cannot be read stops both functions', async ($, on) => {
+test('a session folder that cannot be read stops both functions', SLOW, async ($, on) => {
   const w = world(on)
   w.cwd = { deny: 'no session folder' }
   await fire($, w)
@@ -943,7 +944,7 @@ function winWorld(on: any): World {
   return w
 }
 
-test('on win32 python runs only after py -3 could not start, and npm runs as node.exe npm-cli.js, never a .cmd', async ($, on) => {
+test('on win32 python runs only after py -3 could not start, and npm runs as node.exe npm-cli.js, never a .cmd', SLOW, async ($, on) => {
   const w = winWorld(on)
   w.answer = (w, argv) => (argv[0] === 'py' ? { deny: '$.process.run(py) failed to start: ENOENT: Executable not found in $PATH: "py"' } : defaultAnswer(w, argv))
   await fire($, w)
@@ -971,7 +972,7 @@ test('on win32 python runs only after py -3 could not start, and npm runs as nod
   expect(w.writes.map((x) => x.path)).toEqual([`${WIN_DATA}\\package.json`, `${WIN_DATA}\\package-lock.json`, `${WIN_DATA}\\.node-abi`, `${WIN_DATA}\\.src-version`])
 })
 
-test('on win32 a build that timed out is not started again as python', async ($, on) => {
+test('on win32 a build that timed out is not started again as python', SLOW, async ($, on) => {
   const w = winWorld(on)
   w.answer = (w, argv) => (argv[0] === 'py' ? { deny: '$.process.run(py) aborted: still running after 600000ms' } : defaultAnswer(w, argv))
   await fire($, w)

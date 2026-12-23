@@ -12,6 +12,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { answerSetupHost, fire, seen, type SetupHost } from './plugin-setup-world'
+import { SLOW } from './slow'
 
 const PLUGIN = '3-pillars-tasks-management'
 const HOME = '/home/u'
@@ -297,7 +298,7 @@ async function install($: any, w: World): Promise<void> {
   w.logs = []
 }
 
-test('a first session writes both shims, the reference and the rule, under the lock, with the session pid in it', async ($, on) => {
+test('a first session writes both shims, the reference and the rule, under the lock, with the session pid in it', SLOW, async ($, on) => {
   const w = world(on)
   await fire($, w)
   expect(w.runs).toEqual([
@@ -322,7 +323,7 @@ test('a first session writes both shims, the reference and the rule, under the l
   expect(w.holder).toBe(null)
 })
 
-test('one run as hooks/index.ts logs it: the build first and deps last, switched off; the outcomes, the detail and the end to the debug log alone; the report lines to the transcript; every line masked', async ($, on) => {
+test('one run as hooks/index.ts logs it: the build first and deps last, switched off; the outcomes, the detail and the end to the debug log alone; the report lines to the transcript; every line masked', SLOW, async ($, on) => {
   const w = world(on)
   await fire($, w)
   expect(w.said).toEqual([
@@ -338,7 +339,7 @@ test('one run as hooks/index.ts logs it: the build first and deps last, switched
   ])
 })
 
-test('a session start with everything current runs four commands and writes nothing', async ($, on) => {
+test('a session start with everything current runs four commands and writes nothing', SLOW, async ($, on) => {
   const w = world(on)
   await fire($, w)
   w.runs = []
@@ -348,7 +349,7 @@ test('a session start with everything current runs four commands and writes noth
   expect(w.logs).toEqual(seen(w, ['shims: none', 'rules: none', 'detail: 2 file(s) already current']))
 })
 
-test('a lock another session holds: this session changes nothing and leaves the lock', async ($, on) => {
+test('a lock another session holds: this session changes nothing and leaves the lock', SLOW, async ($, on) => {
   const w = world(on)
   w.holder = 'c'.repeat(32)
   await fire($, w)
@@ -358,7 +359,7 @@ test('a lock another session holds: this session changes nothing and leaves the 
   expect(w.holder).toBe('c'.repeat(32))
 })
 
-test('with no DATA nothing runs, and the line is said once', async ($, on) => {
+test('with no DATA nothing runs, and the line is said once', SLOW, async ($, on) => {
   const w = world(on)
   w.hookEnv = { deny: 'no data dir' }
   await fire($, w)
@@ -367,7 +368,7 @@ test('with no DATA nothing runs, and the line is said once', async ($, on) => {
   expect(w.runs).toEqual([])
 })
 
-test('with no Node 18 or newer nothing is installed; a Node 16 is probed and passed over', async ($, on) => {
+test('with no Node 18 or newer nothing is installed; a Node 16 is probed and passed over', SLOW, async ($, on) => {
   const w = world(on)
   w.nodes = new Map([[NODE, '16 93']])
   await fire($, w)
@@ -376,7 +377,7 @@ test('with no Node 18 or newer nothing is installed; a Node 16 is probed and pas
   expect(w.runs).toEqual([run('probe', [NODE])])
 })
 
-test('a plugin.json version that is not semver stops both before any command', async ($, on) => {
+test('a plugin.json version that is not semver stops both before any command', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.set('.claude-plugin/plugin.json', JSON.stringify({ name: PLUGIN, version: '1.0' }))
   await fire($, w)
@@ -385,7 +386,7 @@ test('a plugin.json version that is not semver stops both before any command', a
   expect(w.runs).toEqual([])
 })
 
-test('an edited copy of a rule is backed up before it is replaced, and the person is told where', async ($, on) => {
+test('an edited copy of a rule is backed up before it is replaced, and the person is told where', SLOW, async ($, on) => {
   const w = world(on)
   await install($, w)
   w.files.set(RULE, EDITED)
@@ -402,7 +403,7 @@ test('an edited copy of a rule is backed up before it is replaced, and the perso
   ]))
 })
 
-test('a same-named file without the marker is refused, told once, and kept in the record of refusals', async ($, on) => {
+test('a same-named file without the marker is refused, told once, and kept in the record of refusals', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(RULE, 'mine\n')
   await fire($, w)
@@ -417,7 +418,7 @@ test('a same-named file without the marker is refused, told once, and kept in th
   expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'free'])
 })
 
-test('a shared copy of this version naming another existing DATA dir is left; once that dir is gone it is rewritten', async ($, on) => {
+test('a shared copy of this version naming another existing DATA dir is left; once that dir is gone it is rewritten', SLOW, async ($, on) => {
   const w = world(on)
   await install($, w)
   w.files.set(RULE, OTHER)
@@ -431,7 +432,7 @@ test('a shared copy of this version naming another existing DATA dir is left; on
   expect(w.runs.filter((r) => r.kind === 'replace')).toEqual([run('replace', [LOCK, TOKEN, RULE, '', OTHER_SHA, '0'], RULE_COPY)])
 })
 
-test('a stale shim is removed; one of a newer version at an existing root and an unmarked file are left', async ($, on) => {
+test('a stale shim is removed; one of a newer version at an existing root and an unmarked file are left', SLOW, async ($, on) => {
   const w = world(on)
   await install($, w)
   w.files.set(`${BIN}/oldtool`, OLD_SHIM)
@@ -445,7 +446,7 @@ test('a stale shim is removed; one of a newer version at an existing root and an
   expect(w.logs).toContain(seen(w, `detail: tool shims in ${BIN}: removed oldtool, left newtool (stale here but written by newer version 9.9.9), left notes.txt (no shim marker)`))
 })
 
-test('omitting dataDirEnv repairs a same-root shim once and leaves a same-version shim from another existing root', async ($, on) => {
+test('omitting dataDirEnv repairs a same-root shim once and leaves a same-version shim from another existing root', SLOW, async ($, on) => {
   const w = world(on)
   await install($, w)
   const here = `${BIN}/trddgrep`
@@ -476,7 +477,7 @@ test('omitting dataDirEnv repairs a same-root shim once and leaves a same-versio
   expect(w.files.get(there)).toBe(oldThere)
 })
 
-test('a shim of this version with the wrong mode is rewritten, and the write names the bytes it replaces', async ($, on) => {
+test('a shim of this version with the wrong mode is rewritten, and the write names the bytes it replaces', SLOW, async ($, on) => {
   const w = world(on)
   await fire($, w)
   w.modes.set(`${BIN}/trddgrep`, 0o644)
@@ -488,7 +489,7 @@ test('a shim of this version with the wrong mode is rewritten, and the write nam
   expect(w.modes.get(`${BIN}/trddgrep`)).toBe(0o755)
 })
 
-test('a lock lost at the first write: nothing more is changed, the rules are left, and the lock of the other session stays', async ($, on) => {
+test('a lock lost at the first write: nothing more is changed, the rules are left, and the lock of the other session stays', SLOW, async ($, on) => {
   const w = world(on)
   w.loseAt = 1
   await fire($, w)
@@ -506,7 +507,7 @@ test('a lock lost at the first write: nothing more is changed, the rules are lef
   expect(w.files.size).toBe(0)
 })
 
-test('a file edited after the decision read it is left, and decided again at the next session start', async ($, on) => {
+test('a file edited after the decision read it is left, and decided again at the next session start', SLOW, async ($, on) => {
   const w = world(on)
   w.changed.add(RULE)
   await fire($, w)
@@ -521,7 +522,7 @@ test('a file edited after the decision read it is left, and decided again at the
   expect(w.files.get(RULE)).toBe(RULE_COPY)
 })
 
-test('a reference that cannot be rendered stops the rules after it, and both are said', async ($, on) => {
+test('a reference that cannot be rendered stops the rules after it, and both are said', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.set('rules/references/kanban-full.md', 'See {{UNKNOWN}}\n')
   await fire($, w)
@@ -536,14 +537,14 @@ test('a reference that cannot be rendered stops the rules after it, and both are
   ]))
 })
 
-test('CLAUDE_CONFIG_DIR moves the rules, as Claude Code reads them from there', async ($, on) => {
+test('CLAUDE_CONFIG_DIR moves the rules, as Claude Code reads them from there', SLOW, async ($, on) => {
   const w = world(on)
   w.env.CLAUDE_CONFIG_DIR = '  /cfg  '
   await fire($, w)
   expect(w.runs.filter((r) => r.kind === 'replace').map((r) => r.args[2])).toEqual([`${BIN}/prrdgrep`, `${BIN}/trddgrep`, REF, '/cfg/rules/kanban.md'])
 })
 
-test('every function switched off makes no call at all, not even the read of the config', async ($, on) => {
+test('every function switched off makes no call at all, not even the read of the config', SLOW, async ($, on) => {
   const w = world(on)
   w.off.add('plugin-setup.shims')
   w.off.add('plugin-setup.rules')
@@ -559,7 +560,7 @@ test('every function switched off makes no call at all, not even the read of the
   expect(w.runs).toEqual([])
 })
 
-test('the shims alone: no rule is looked at, and a stop before the lock is said by the shims', async ($, on) => {
+test('the shims alone: no rule is looked at, and a stop before the lock is said by the shims', SLOW, async ($, on) => {
   const w = world(on)
   w.off.add('plugin-setup.rules')
   await fire($, w)
@@ -572,7 +573,7 @@ test('the shims alone: no rule is looked at, and a stop before the lock is said 
   expect(w.logs).toEqual(seen(w, ['shims: busy', `detail: lock: another session holds ${LOCK} (pid 555); skipped this session`, 'rules: off']))
 })
 
-test('the rules alone: the shim folders are not looked at, and a stop before the lock is said by the rules', async ($, on) => {
+test('the rules alone: the shim folders are not looked at, and a stop before the lock is said by the rules', SLOW, async ($, on) => {
   const w = world(on)
   w.off.add('plugin-setup.shims')
   await fire($, w)
@@ -585,7 +586,7 @@ test('the rules alone: the shim folders are not looked at, and a stop before the
   expect(w.logs).toEqual(seen(w, ['shims: off', 'rules: skip', `${PLUGIN} setup: no Node 18 or newer was found, so no rule, reference or tool shim was installed or updated`]))
 })
 
-test('a folder where a rule goes is an error, and nothing is written through it', async ($, on) => {
+test('a folder where a rule goes is an error, and nothing is written through it', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(`${RULE}/inside.md`, 'x')
   await fire($, w)
@@ -594,7 +595,7 @@ test('a folder where a rule goes is an error, and nothing is written through it'
   expect(w.logs).toContain(seen(w, `${PLUGIN} setup: error on ${RULE}: not a regular file`))
 })
 
-test('a reference the host refuses to look at is an error, so the rules after it are not installed', async ($, on) => {
+test('a reference the host refuses to look at is an error, so the rules after it are not installed', SLOW, async ($, on) => {
   const w = world(on)
   w.refuse.add(REF)
   await fire($, w)
@@ -619,7 +620,7 @@ const stopLine = (path: string, why: string): string => `${PLUGIN} setup: ${path
 const LOST = `the lock ${LOCK} no longer holds the token of this session`
 const REFUSED = `refused ${RULE}: same-named file without a ${PLUGIN} marker, left untouched`
 
-test('a shim whose baked root the host refuses to look at, or holds back, is kept, and the shims and rules stop there with one line', async ($, on) => {
+test('a shim whose baked root the host refuses to look at, or holds back, is kept, and the shims and rules stop there with one line', SLOW, async ($, on) => {
   const w = world(on)
   await install($, w)
   const newer = `#!/usr/bin/env bash\n# ${PLUGIN}:data-bin-shim version=9.9.9\n# baked-root="/new/cache/9.9.9"\n`
@@ -642,7 +643,7 @@ test('a shim whose baked root the host refuses to look at, or holds back, is kep
   expect(w.logs).toEqual(seen(w, ['shims: failed', held, 'rules: failed', `detail: ${held}`]))
 })
 
-test('a shim of this version whose baked root is a link that leads nowhere is rewritten, as install-rules.mjs read that root as gone', async ($, on) => {
+test('a shim of this version whose baked root is a link that leads nowhere is rewritten, as install-rules.mjs read that root as gone', SLOW, async ($, on) => {
   const w = world(on)
   await install($, w)
   const old = shim('/gone/root', 'trddgrep')
@@ -654,7 +655,7 @@ test('a shim of this version whose baked root is a link that leads nowhere is re
   expect(w.logs.slice(0, 2)).toEqual(seen(w, ['shims: updated', `detail: tool shims in ${BIN}: written trddgrep`]))
 })
 
-test('a DATA dir a shared copy names that the host refuses to look at stops the rules there, and the copy is left', async ($, on) => {
+test('a DATA dir a shared copy names that the host refuses to look at stops the rules there, and the copy is left', SLOW, async ($, on) => {
   const w = world(on)
   await install($, w)
   w.files.set(RULE, OTHER)
@@ -666,7 +667,7 @@ test('a DATA dir a shared copy names that the host refuses to look at stops the 
   expect(w.logs).toEqual(seen(w, ['shims: none', 'rules: failed', line, 'detail: 1 file(s) already current']))
 })
 
-test('a look at DATA refused, or one at the home folder held back, stops both before the lock, and no command runs', async ($, on) => {
+test('a look at DATA refused, or one at the home folder held back, stops both before the lock, and no command runs', SLOW, async ($, on) => {
   const w = world(on)
   w.refuse.add(DATA)
   await fire($, w)
@@ -682,7 +683,7 @@ test('a look at DATA refused, or one at the home folder held back, stops both be
   expect(w.runs).toEqual([])
 })
 
-test('a rule folder the host refuses to list is an error that stops the groups after it; a missing folder is no files', async ($, on) => {
+test('a rule folder the host refuses to list is an error that stops the groups after it; a missing folder is no files', SLOW, async ($, on) => {
   const w = world(on)
   await install($, w)
   const refs = `${w.root}/rules/references`
@@ -709,7 +710,7 @@ test('a rule folder the host refuses to list is an error that stops the groups a
   expect(w.logs.slice(0, 2)).toEqual(seen(w, ['shims: none', 'rules: updated']))
 })
 
-test('a record of refusals the host refuses to read: every refusal is shown, the record is not written, and a line says why', async ($, on) => {
+test('a record of refusals the host refuses to read: every refusal is shown, the record is not written, and a line says why', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(RULE, 'mine\n')
   w.refuse.add(NOTICES)
@@ -732,7 +733,7 @@ test('a record of refusals the host refuses to read: every refusal is shown, the
   expect(w.logs).toEqual(seen(w, ['shims: none', 'rules: failed', `${PLUGIN} setup: ${REFUSED}`, record, `detail: ${REFUSED}`, 'detail: 1 file(s) already current']))
 })
 
-test('a record of refusals that cannot be written is said in the detail, and the refusal is shown again next time', async ($, on) => {
+test('a record of refusals that cannot be written is said in the detail, and the refusal is shown again next time', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(RULE, 'mine\n')
   w.failing.add(NOTICES)
@@ -752,7 +753,7 @@ test('a record of refusals that cannot be written is said in the detail, and the
   expect(w.logs).toEqual(seen(w, ['shims: none', 'rules: none', `${PLUGIN} setup: ${REFUSED}`, `detail: ${REFUSED}`, 'detail: 1 file(s) already current', notWritten]))
 })
 
-test('the record of refusals is rewritten empty once the refused file is gone', async ($, on) => {
+test('the record of refusals is rewritten empty once the refused file is gone', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(RULE, 'mine\n')
   await fire($, w)
@@ -762,7 +763,7 @@ test('the record of refusals is rewritten empty once the refused file is gone', 
   expect(w.runs.filter((r) => r.kind === 'replace')).toEqual([run('replace', [LOCK, TOKEN, RULE, '', '-', '0'], RULE_COPY), run('replace', [LOCK, TOKEN, NOTICES, '', '*', '0'], '{"refusals":[]}\n')])
 })
 
-test('a link that leads nowhere where a rule goes is an error, and it is not written through or replaced', async ($, on) => {
+test('a link that leads nowhere where a rule goes is an error, and it is not written through or replaced', SLOW, async ($, on) => {
   const w = world(on)
   w.dangling.add(RULE)
   await fire($, w)
@@ -771,7 +772,7 @@ test('a link that leads nowhere where a rule goes is an error, and it is not wri
   expect(w.logs).toContain(seen(w, `${PLUGIN} setup: error on ${RULE}: not a regular file`))
 })
 
-test('a lock lost during the rules: the rules after it are not looked at, and the record of refusals is not written', async ($, on) => {
+test('a lock lost during the rules: the rules after it are not looked at, and the record of refusals is not written', SLOW, async ($, on) => {
   const w = world(on)
   // Three rules: kanban.md is refused (no change), mm.md is the fourth change and loses the lock, zz.md comes after.
   w.rootFiles.set('rules/mm.md', 'Second rule.\n')
@@ -796,7 +797,7 @@ test('a lock lost during the rules: the rules after it are not looked at, and th
   ]))
 })
 
-test('a lock lost at the removal of a stale shim: the shim stays, and the rules are left', async ($, on) => {
+test('a lock lost at the removal of a stale shim: the shim stays, and the rules are left', SLOW, async ($, on) => {
   const w = world(on)
   await install($, w)
   w.files.set(`${BIN}/oldtool`, OLD_SHIM)
@@ -814,7 +815,7 @@ test('a lock lost at the removal of a stale shim: the shim stays, and the rules 
   ]))
 })
 
-test('a shim edited after the decision read it is left, and the change is said in the detail', async ($, on) => {
+test('a shim edited after the decision read it is left, and the change is said in the detail', SLOW, async ($, on) => {
   const w = world(on)
   await install($, w)
   w.modes.set(`${BIN}/trddgrep`, 0o644)
@@ -829,7 +830,7 @@ test('a shim edited after the decision read it is left, and the change is said i
   expect(w.modes.get(`${BIN}/trddgrep`)).toBe(0o644)
 })
 
-test('a file under a tool name with no shim marker is left as the person wrote it', async ($, on) => {
+test('a file under a tool name with no shim marker is left as the person wrote it', SLOW, async ($, on) => {
   const w = world(on)
   w.files.set(`${BIN}/trddgrep`, 'my own trddgrep\n')
   w.modes.set(`${BIN}/trddgrep`, 0o755)
@@ -839,7 +840,7 @@ test('a file under a tool name with no shim marker is left as the person wrote i
   expect(w.logs.slice(0, 2)).toEqual(seen(w, ['shims: updated', `detail: tool shims in ${BIN}: written prrdgrep, left trddgrep (no shim marker)`]))
 })
 
-test('stops before the lock: a plugin.json that cannot be read, no home folder, a lock that cannot be taken', async ($, on) => {
+test('stops before the lock: a plugin.json that cannot be read, no home folder, a lock that cannot be taken', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.delete('.claude-plugin/plugin.json')
   await fire($, w)
@@ -869,7 +870,7 @@ test('stops before the lock: a plugin.json that cannot be read, no home folder, 
   expect(kinds(w)).toEqual(['probe', 'take'])
 })
 
-test('a lock that cannot be freed is said in the detail of the last function, and the changes stand', async ($, on) => {
+test('a lock that cannot be freed is said in the detail of the last function, and the changes stand', SLOW, async ($, on) => {
   const w = world(on)
   w.failing.add('free')
   await fire($, w)

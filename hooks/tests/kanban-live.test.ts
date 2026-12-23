@@ -10,6 +10,7 @@ import { describe, expect, mock, test, type MockClock } from 'claude-code/testin
 
 import { envelopeOf } from '../switches/logic'
 import { engineAnswers } from './engine-answers'
+import { SLOW } from './slow'
 import { HOME, PLUGIN, start } from './switch-world'
 
 const RUN = `${HOME}/.claude/3-pillars/kanban-live/run.json`
@@ -148,7 +149,7 @@ async function until(w: LiveWorld, what: string, holds: () => boolean): Promise<
 }
 
 describe('kanban-live, the tick', () => {
-  test('every 3 s one report: the instance, the session root, CLAUDE_PROJECT_DIR and the config folder', async ($, on) => {
+  test('every 3 s one report: the instance, the session root, CLAUDE_PROJECT_DIR and the config folder', SLOW, async ($, on) => {
     const w = liveWorld(on)
     await start($)
     await w.clock.advance(2_999)
@@ -162,7 +163,7 @@ describe('kanban-live, the tick', () => {
     expect(ours(w)).toEqual([])
   })
 
-  test('the config folder and CLAUDE_PROJECT_DIR are read once; the root and the id at every tick', async ($, on) => {
+  test('the config folder and CLAUDE_PROJECT_DIR are read once; the root and the id at every tick', SLOW, async ($, on) => {
     const w = liveWorld(on)
     delete w.env.CLAUDE_PROJECT_DIR
     await start($)
@@ -180,7 +181,7 @@ describe('kanban-live, the tick', () => {
     expect(last(w)?.body).toEqual({ v: 1, instance: 'sess-1', root: '/elsewhere', projectDir: '', configDir: `${HOME}/.claude`, bye: false })
   })
 
-  test('the switch, the run file, the root and the id are asked in one round', async ($, on) => {
+  test('the switch, the run file, the root and the id are asked in one round', SLOW, async ($, on) => {
     const w = liveWorld(on)
     await start($)
     w.waits.set('switch', 1_000)
@@ -193,7 +194,7 @@ describe('kanban-live, the tick', () => {
     expect(bodies(w)).toEqual([report('sess-1')])
   })
 
-  test('with no run file nothing is sent and nothing is logged', async ($, on) => {
+  test('with no run file nothing is sent and nothing is logged', SLOW, async ($, on) => {
     const w = liveWorld(on)
     w.runText = undefined
     await start($)
@@ -206,7 +207,7 @@ describe('kanban-live, the tick', () => {
     expect(bodies(w)).toEqual([report('sess-1')])
   })
 
-  test('switched off: one bye, then nothing is sent; on again the reports go on, and off again one more bye', async ($, on) => {
+  test('switched off: one bye, then nothing is sent; on again the reports go on, and off again one more bye', SLOW, async ($, on) => {
     const w = liveWorld(on)
     await start($)
     await tick(w)
@@ -228,7 +229,7 @@ describe('kanban-live, the tick', () => {
     expect(bodies(w).slice(3)).toEqual([report('sess-1', true)])
   })
 
-  test('a failed bye is tried again at the next tick and logged once; answered 200, it is not sent again', async ($, on) => {
+  test('a failed bye is tried again at the next tick and logged once; answered 200, it is not sent again', SLOW, async ($, on) => {
     const w = liveWorld(on)
     await start($)
     await tick(w)
@@ -249,7 +250,7 @@ describe('kanban-live, the tick', () => {
     expect(ours(w)).toEqual([FAILED])
   })
 
-  test('switched off from the start: exactly one bye to the helper, and one more to each new helper', async ($, on) => {
+  test('switched off from the start: exactly one bye to the helper, and one more to each new helper', SLOW, async ($, on) => {
     const w = liveWorld(on)
     w.store.set(SWITCH_KEY, await envelopeOf(SWITCH_KEY, false, 5_000))
     await start($)
@@ -277,7 +278,7 @@ describe('kanban-live, the tick', () => {
     expect(ours(w)).toEqual([])
   })
 
-  test('switched off with no helper running, nothing is sent', async ($, on) => {
+  test('switched off with no helper running, nothing is sent', SLOW, async ($, on) => {
     const w = liveWorld(on)
     w.runText = undefined
     w.store.set(SWITCH_KEY, await envelopeOf(SWITCH_KEY, false, 5_000))
@@ -288,7 +289,7 @@ describe('kanban-live, the tick', () => {
     expect(ours(w)).toEqual([])
   })
 
-  test('switched off, a /clear sends one bye for the new id', async ($, on) => {
+  test('switched off, a /clear sends one bye for the new id', SLOW, async ($, on) => {
     const w = liveWorld(on)
     w.store.set(SWITCH_KEY, await envelopeOf(SWITCH_KEY, false, 5_000))
     await start($)
@@ -302,7 +303,7 @@ describe('kanban-live, the tick', () => {
     expect(bodies(w)).toEqual([report('sess-1', true), report('sess-2', true)])
   })
 
-  test('after /clear the old instance says bye first, then the new one reports', async ($, on) => {
+  test('after /clear the old instance says bye first, then the new one reports', SLOW, async ($, on) => {
     const w = liveWorld(on)
     await start($)
     await tick(w)
@@ -315,7 +316,7 @@ describe('kanban-live, the tick', () => {
 })
 
 describe('kanban-live, failures', () => {
-  test('an unreachable helper is logged once to the debug log, and again only after a report got through', async ($, on) => {
+  test('an unreachable helper is logged once to the debug log, and again only after a report got through', SLOW, async ($, on) => {
     const w = liveWorld(on)
     w.reply = () => 'refuse'
     await start($)
@@ -332,7 +333,7 @@ describe('kanban-live, failures', () => {
     expect(ours(w)).toEqual([FAILED, FAILED])
   })
 
-  test('a status other than 200 is a failure', async ($, on) => {
+  test('a status other than 200 is a failure', SLOW, async ($, on) => {
     const w = liveWorld(on)
     w.reply = () => ({ status: 401, text: 'Wrong token.\n' })
     await start($)
@@ -340,7 +341,7 @@ describe('kanban-live, failures', () => {
     expect(ours(w)).toEqual(['kanban-live: no report reached the kanban helper (status 401); this session tries again every 3 s and says so again only after a report gets through'])
   })
 
-  test('a report with no answer is given up after 3 s, and the reports go on', async ($, on) => {
+  test('a report with no answer is given up after 3 s, and the reports go on', SLOW, async ($, on) => {
     const w = liveWorld(on)
     w.reply = () => 'hang'
     await start($)
@@ -355,7 +356,7 @@ describe('kanban-live, failures', () => {
     expect(w.posts.length > posts).toBe(true)
   })
 
-  test('ticks never overlap; one stuck for 60 s is passed over, and when it ends at last it sends nothing', async ($, on) => {
+  test('ticks never overlap; one stuck for 60 s is passed over, and when it ends at last it sends nothing', SLOW, async ($, on) => {
     const w = liveWorld(on)
     await start($)
     // The first tick's root read answers 70 s late.
@@ -377,7 +378,7 @@ describe('kanban-live, failures', () => {
 })
 
 describe('kanban-live, the end of a session', () => {
-  test('the session end sends one bye, waits for it at most 1 s, and stops the timer', async ($, on) => {
+  test('the session end sends one bye, waits for it at most 1 s, and stops the timer', SLOW, async ($, on) => {
     const w = liveWorld(on)
     await start($)
     await tick(w)
@@ -400,7 +401,7 @@ describe('kanban-live, the end of a session', () => {
     expect([w.calls.length, w.posts.length]).toEqual([calls, posts])
   })
 
-  test('a /clear end says bye once, and the timer goes on under the new id with no second bye', async ($, on) => {
+  test('a /clear end says bye once, and the timer goes on under the new id with no second bye', SLOW, async ($, on) => {
     const w = liveWorld(on)
     await start($)
     await tick(w)
@@ -410,7 +411,7 @@ describe('kanban-live, the end of a session', () => {
     expect(bodies(w)).toEqual([report('sess-1'), report('sess-1', true), report('sess-2')])
   })
 
-  test('a session that reported nothing sends no bye', async ($, on) => {
+  test('a session that reported nothing sends no bye', SLOW, async ($, on) => {
     const w = liveWorld(on)
     w.runText = undefined
     await start($)

@@ -13,6 +13,7 @@ import { describe, expect, mock, test, type MockClock } from 'claude-code/testin
 
 import { engineAnswers } from './engine-answers'
 import { seedMasters } from './masters'
+import { SLOW } from './slow'
 import { HOME, PLUGIN, keyFor, signed, start } from './switch-world'
 
 const ROOT = '/work/proj'
@@ -26,7 +27,6 @@ const END = '<!-- handoff:end -->'
 // 2026-11-18T10:40:38Z. The file name and `created` hold this moment in the machine's own zone, so both are matched
 // by their shape and never by a literal local time.
 const AT = Date.UTC(2026, 10, 18, 10, 40, 38)
-const SLOW = { timeoutMs: 60_000 }
 
 const GITHUB = ['ghp', '_', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('')
 
