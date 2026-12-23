@@ -8798,19 +8798,21 @@ function blockedByRefs(v) {
   if (typeof v === "string" && v.trim() && v.trim().toLowerCase() !== "null") return [normalizeBlockerRef(v)];
   return [];
 }
-async function autoBlockerProbe(blockedBy) {
+async function autoBlockerProbe(cardId, blockedBy) {
   const raws = (Array.isArray(blockedBy) ? blockedBy : [blockedBy]).map((x) => String(x ?? "").trim()).filter((s) => s && s.toLowerCase() !== "null");
-  if (raws.length !== 1) return null;
+  if (raws.length === 0) return null;
   const { classifyBlockerRef: classifyBlockerRef3 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
-  if (classifyBlockerRef3(raws[0]) !== "local") return null;
-  const id = normalizeBlockerRef(raws[0]);
-  return /^[A-Z0-9]{8}$/.test(id) ? { probe: `trddgrep show ${id} --porcelain`, holdsIf: AUTO_PROBE_HOLDS_IF } : null;
+  const ids = raws.map(normalizeBlockerRef);
+  if (raws.some((raw) => classifyBlockerRef3(raw) !== "local") || ids.some((id) => !/^[A-Z0-9]{8}$/.test(id))) return null;
+  return ids.length === 1 ? { probe: `trddgrep show ${ids[0]} --porcelain`, holdsIf: AUTO_PROBE_HOLDS_IF } : { probe: `trddgrep lint ${cardId} --rule BLOCKER-RELEASED --porcelain`, holdsIf: AUTO_PROBE_ALL_HOLDS_IF };
 }
 function hasOwnProbe(fm) {
   return Boolean(String(fm["blocker-probe"] ?? "").trim() || String(fm["blocker-holds-if"] ?? "").trim());
 }
 function isAutoProbe(fm) {
-  return AUTO_PROBE_RE.test(String(fm["blocker-probe"] ?? "").trim()) && String(fm["blocker-holds-if"] ?? "").trim() === AUTO_PROBE_HOLDS_IF;
+  const probe = String(fm["blocker-probe"] ?? "").trim();
+  const holdsIf = String(fm["blocker-holds-if"] ?? "").trim();
+  return AUTO_PROBE_RE.test(probe) && holdsIf === AUTO_PROBE_HOLDS_IF || AUTO_PROBE_ALL_RE.test(probe) && holdsIf === AUTO_PROBE_ALL_HOLDS_IF;
 }
 function advanceColumn(designDir2, id, column, opts) {
   return withTrddLock(designDir2, id, async () => {
@@ -8918,7 +8920,7 @@ function advanceColumn(designDir2, id, column, opts) {
     }
     if (setPreFailColumn) content = setFrontmatterField(content, "pre-fail-column", setPreFailColumn);
     if (setPreBlockColumn && !hasOwnProbe(trdd.frontmatter ?? {})) {
-      const auto = await autoBlockerProbe(trdd.frontmatter?.["blocked-by"]);
+      const auto = await autoBlockerProbe(trdd.id, trdd.frontmatter?.["blocked-by"]);
       if (auto) {
         content = setFrontmatterField(content, "blocker-probe", auto.probe);
         content = setFrontmatterField(content, "blocker-holds-if", auto.holdsIf);
@@ -9095,7 +9097,7 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
     content = setFrontmatterField(content, field, value);
     if (field === "blocked-by" && trdd.column === "blocked" && (!hasOwnProbe(trdd.frontmatter ?? {}) || isAutoProbe(trdd.frontmatter ?? {}))) {
       const items = value.trim().replace(/^\[|\]$/g, "").split(",").map((s) => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
-      const auto = await autoBlockerProbe(items);
+      const auto = await autoBlockerProbe(trdd.id, items);
       if (auto) {
         content = setFrontmatterField(content, "blocker-probe", auto.probe);
         content = setFrontmatterField(content, "blocker-holds-if", auto.holdsIf);
@@ -9359,7 +9361,7 @@ function archiveTrdd(designDir2, id, opts) {
     return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath, tracked };
   });
 }
-var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS, AUTO_PROBE_HOLDS_IF, AUTO_PROBE_RE, HOME_PATH, NOT_A_PERSON, namesAccount;
+var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS, AUTO_PROBE_HOLDS_IF, AUTO_PROBE_RE, AUTO_PROBE_ALL_HOLDS_IF, AUTO_PROBE_ALL_RE, HOME_PATH, NOT_A_PERSON, namesAccount;
 var init_trdd_store = __esm({
   "src/lib/trdd-store.ts"() {
     init_kinds();
@@ -9388,6 +9390,8 @@ var init_trdd_store = __esm({
     PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded"]);
     AUTO_PROBE_HOLDS_IF = "not-match:\\t(complete|completed|cancelled|superseded|published|live)\\t";
     AUTO_PROBE_RE = /^trddgrep show [A-Z0-9]{8} --porcelain$/;
+    AUTO_PROBE_ALL_HOLDS_IF = "not-match:ERROR\\tBLOCKER-RELEASED\\t";
+    AUTO_PROBE_ALL_RE = /^trddgrep lint [A-Z0-9]{8} --rule BLOCKER-RELEASED --porcelain$/;
     HOME_PATH = /\/(?:Users|home)\/([^\\/\s<>"'`$*()[\]{}|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]{}|%]+)/g;
     NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker \u2026 u tester someone default public shared`.split(` `));
     namesAccount = (text) => [...text.matchAll(HOME_PATH)].some((m) => {

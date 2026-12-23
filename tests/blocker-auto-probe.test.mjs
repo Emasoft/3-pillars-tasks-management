@@ -1,5 +1,6 @@
 // TRDD-B0YBI1GC (option A): a verb that parks a card on EXACTLY ONE local card ref also writes the two probe header fields the doctor demands
-// (blocker-probe, blocker-holds-if), and the clear path removes them. Several refs, gh: refs and cards that already carry their own probe keep
+// (blocker-probe, blocker-holds-if), and the clear path removes them. On SEVERAL local refs it writes a probe that asks
+// lint whether all of them are done. A list with a gh:, decision: or cross-project ref, and cards that already carry their own probe keep
 // today's behaviour. Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a fake HOME and a scratch corpus. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -19,6 +20,8 @@ const DEP2 = 'EEEE0003'
 // The exact fields the verbs must write. The tab is the escape `\t` (two characters), never a TAB: the doctor refuses a space right after `not-match:`.
 const PROBE = (id) => `trddgrep show ${id} --porcelain`
 const HOLDS_IF = 'not-match:\\t(complete|completed|cancelled|superseded|published|live)\\t'
+const PROBE_ALL = (id) => `trddgrep lint ${id} --rule BLOCKER-RELEASED --porcelain`
+const HOLDS_ALL = 'not-match:ERROR\\tBLOCKER-RELEASED\\t'
 const PROBE_RULES = 'BLOCKED-WITHOUT-PROBE,BLOCKER-PROBE-BAD-PREDICATE,BLOCKER-PROBE-NO-CANARY'
 let T, DD
 
@@ -89,11 +92,10 @@ test('the holds-if pattern reads only the tab-delimited column: an open blocker 
   assert.ok(re.test(done.stdout), `a COMPLETE blocker row does not match the done pattern: ${JSON.stringify(done.stdout)}`)
 })
 
-test('negative control: a card parked on TWO refs carries no probe pair, and the doctor flags it (also proves the comma-list --rule is accepted)', () => {
+test('negative control: a card parked on a card AND an issue carries no probe pair, and the doctor flags it (also proves the comma-list --rule is accepted)', () => {
   card(DEP, { column: 'dev' })
-  card(DEP2, { column: 'dev' })
   card(CARD, { column: 'todo' })
-  assert.equal(cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}, TRDD-${DEP2}]`]).status, 0)
+  assert.equal(cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}, gh:Emasoft/some-repo#12]`]).status, 0)
   assert.equal(field(CARD, 'blocker-probe'), undefined)
   const out = probeLint()
   assert.ok(out.includes(CARD) && out.includes('BLOCKED-WITHOUT-PROBE'), `the doctor did not flag the probe-less park: ${out}`)
@@ -113,15 +115,45 @@ test('archiving a parked card with --clear-blocker removes the auto probe pair f
   assert.doesNotMatch(text, /^blocker-probe:/m)
   assert.doesNotMatch(text, /^blocker-holds-if:/m)
 })
-test('two card refs: parked as today, no probe fields written', () => {
+test('two card refs: the probe asks about the parked card itself, the doctor accepts it, and clearing removes it', () => {
   card(DEP, { column: 'dev' })
   card(DEP2, { column: 'dev' })
   card(CARD, { column: 'todo' })
   const r = cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}, TRDD-${DEP2}]`])
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.equal(field(CARD, 'column'), 'blocked')
+  assert.equal(field(CARD, 'blocker-probe'), PROBE_ALL(CARD))
+  assert.equal(field(CARD, 'blocker-holds-if'), HOLDS_ALL)
+  const out = probeLint()
+  assert.ok(!out.includes(CARD), `the doctor still flags the card: ${out}`)
+  assert.equal(cli(['move', CARD, 'todo', '--clear-blocker']).status, 0)
   assert.equal(field(CARD, 'blocker-probe'), undefined)
   assert.equal(field(CARD, 'blocker-holds-if'), undefined)
+})
+
+test('the probe for several refs, run as written, holds until every blocker is done, and holds when it cannot tell', () => {
+  card(DEP, { column: 'dev' })
+  card(DEP2, { column: 'dev' })
+  card(CARD, { column: 'todo' })
+  assert.equal(cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}, TRDD-${DEP2}]`]).status, 0)
+  const argv = field(CARD, 'blocker-probe').split(' ')
+  assert.equal(argv.shift(), 'trddgrep')
+  const re = new RegExp(field(CARD, 'blocker-holds-if').replace(/^not-match:/, ''))
+  const holds = () => !re.test(cli(argv).stdout)
+  assert.ok(holds(), 'both open')
+  const put = (id, column) => fs.writeFileSync(fileOf(id), fs.readFileSync(fileOf(id), 'utf8').replace(/^column: .*$/m, `column: ${column}`))
+  put(DEP, 'complete')
+  assert.ok(holds(), 'one of two done')
+  for (const column of ['failed', 'blocked', 'cancelled', 'superseded']) {
+    put(DEP2, column)
+    assert.ok(holds(), `the second ${column}`)
+  }
+  put(DEP2, 'published')
+  assert.ok(!holds(), 'all done: the block is over')
+  fs.rmSync(fileOf(DEP2))
+  assert.ok(holds(), 'a blocker that is gone is not a finished one')
+  fs.rmSync(fileOf(CARD))
+  assert.ok(!re.test(cli(argv).stdout), 'a failed probe prints nothing that releases')
 })
 
 test('a gh: ref: parked as today, no probe fields written', () => {
@@ -156,7 +188,7 @@ test('a card that already carries its own probe fields keeps them on park and on
   assert.equal(field(CARD, 'blocker-holds-if'), 'exit-0')
 })
 
-test('set blocked-by on an already blocked card keeps the auto probe on the NEW blocker, and drops it for several refs', () => {
+test('set blocked-by on an already blocked card keeps the auto probe on the NEW blocker, changes it for several refs, and drops it for an issue', () => {
   card(DEP, { column: 'dev' })
   card(DEP2, { column: 'dev' })
   card(CARD, { column: 'todo' })
@@ -164,6 +196,9 @@ test('set blocked-by on an already blocked card keeps the auto probe on the NEW 
   assert.equal(cli(['set', CARD, 'blocked-by', `[TRDD-${DEP2}]`]).status, 0)
   assert.equal(field(CARD, 'blocker-probe'), PROBE(DEP2))
   assert.equal(cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}, TRDD-${DEP2}]`]).status, 0)
+  assert.equal(field(CARD, 'blocker-probe'), PROBE_ALL(CARD))
+  assert.equal(field(CARD, 'blocker-holds-if'), HOLDS_ALL)
+  assert.equal(cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}, gh:Emasoft/some-repo#12]`]).status, 0)
   assert.equal(field(CARD, 'blocker-probe'), undefined)
   assert.equal(field(CARD, 'blocker-holds-if'), undefined)
 })
