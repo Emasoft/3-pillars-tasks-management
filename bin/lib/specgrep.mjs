@@ -5347,6 +5347,19 @@ var init_store = __esm({
   }
 });
 
+// src/lib/trdd-dependencies.ts
+function blockedByWriteRefusal(run) {
+  return `refusing to write \`blocked-by:\` by hand \u2014 it is the part of \`depends-on:\` that is not completed yet, and the tool computes it. Name what this TRDD depends on with \`${run} set <id> depends-on "[TRDD-<id>]"\``;
+}
+function dependsOnEditRefusal(run) {
+  return `refusing to edit \`depends-on:\` as text \u2014 \`blocked-by:\` and the column follow from it. Use \`${run} set <id> depends-on "[TRDD-<id>]"\``;
+}
+var init_trdd_dependencies = __esm({
+  "src/lib/trdd-dependencies.ts"() {
+    init_trdd_vocabulary();
+  }
+});
+
 // src/lib/trdd-edit-guard.ts
 function isIsoDate(raw) {
   if (!raw.trim()) return false;
@@ -5852,6 +5865,12 @@ function perDocumentCheck(kind, opts) {
     const judgedColumn = broken ? finishedValues[0] ?? "" : judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? "");
     const finished = finishedWriteRefusal(judgedColumn, zone, "the edit");
     if (!(finished && broken) && columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
+    if (!broken) {
+      const run = toolCommand("trddgrep");
+      const [was, is] = [candidateFrontmatter(prevLines), candidateFrontmatter(nextLines)];
+      if ((was?.["depends-on"] ?? "") !== (is?.["depends-on"] ?? "")) throw new GuardedEditError(dependsOnEditRefusal(run));
+      if ((was?.["blocked-by"] ?? "") !== (is?.["blocked-by"] ?? "")) throw new GuardedEditError(blockedByWriteRefusal(run));
+    }
     if (finished) {
       const isClosing = (l, i) => i > 0 && l.startsWith("---");
       const headerEnd = prevLines.findIndex(isClosing);
@@ -6038,6 +6057,8 @@ var init_edit_guard = __esm({
     init_store();
     init_trdd_vocabulary();
     init_kinds();
+    init_trdd_dependencies();
+    init_self_name();
     init_trdd_candidate();
     init_gray_matter_nocache();
     init_trdd_edit_guard();
