@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-22T20:59:25+0100
+updated: 2026-12-23T01:01:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -23,7 +23,7 @@ approval-datetime: 2026-12-13T01:31:05+0100
 
 ## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — 2026-12-19
 
-- NEXT: finish the unblocked work (IXT7OFHN first), audit the unpublished commits, rewrite in a fresh clone (blocked, see below), full run on the final tree, push.
+- NEXT (2026-12-23; replaces the four bullets below, which are history): the gates pass on the final tree. Build branch release/next from origin/main with one commit per area (decision B of 2026-12-22), check that its tree equals this branch, put local main on it, run scripts/publish.py --minor from main, install, verify on the installed version, then answer and close the issues and complete the testing cards.
 - No squash. Cost: the intermediate hook commits become permanent public history. 12 of the 35 change src without a bin change, and 1a4df5c does not build alone. Which others fail to build was not tested. Tell the user before the push.
 - The rewrite must keep the commit count, so run git filter-repo with empty commits kept (--prune-empty never).
 - The auto-commit hook line in a commit body is a tool marker, not an attribution trailer (main agent ruling). Only the four Co-Authored-By trailers are removed.
