@@ -2134,7 +2134,8 @@ function wayOut(child: ParsedTrdd, other: 'npt' | 'eht' | null): string {
  * WHY a TRDD that names this one as its parent cannot be left out of both lists (TRDD-Z995O7MF): this one could then be completed without it,
  * and nothing said so. That holds for a finished one too, because it can be reopened. One that is gone or that names another parent may be
  * left out, and so may two kinds of archived ones, which never come back:
- * - one that was never completed: this one would wait for it for good, and could not even be completed;
+ * - one that was never completed: the completion gate counts it as open on purpose, because its work leaves a hole (TRDD-DHFJ9WSD), so this
+ *   one would wait for it for good;
  * - one without `derived: true`: nobody can add the flag any more, and lint sends the reader here to clear its finding (issue 48).
  *
  * A finished or archived one also keeps its list: its `derived-kind` names it and is frozen, so in the other list it would be reported as
@@ -2162,7 +2163,8 @@ function derivedEdits(designDir: string, trdd: ParsedTrdd, field: 'npt' | 'eht' 
   const isFixedIn = (child: ParsedTrdd, kind: string): boolean => frozenRefusal(child, 'to move') !== null && child.frontmatter?.['derived-kind'] === kind
   const inOther = idsOf(fm[other])
   const added = wanted.filter((id) => !idsOf(fm[list]).includes(id) && (field !== 'derived-trdds' || !inOther.includes(id)))
-  const misplaced = added.map(childOf).find((c) => c !== null && isFixedIn(c, other))
+  // Looked up without `childOf`: one that may leave may still not go into the other list.
+  const misplaced = added.map((id) => findTrddAcrossRoots(designDir, id)).find((c) => c !== null && parentOf(c.id) === trdd.id && isFixedIn(c, other))
   if (misplaced) {
     return `${field}: ${misplaced.id} is ${misplaced.zone === 'archived' ? 'archived' : 'finished'} and says derived-kind: ${other}, which cannot be changed there. It belongs in ${other}, not in ${list}`
   }

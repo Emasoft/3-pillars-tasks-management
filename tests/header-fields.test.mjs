@@ -163,7 +163,9 @@ test('TRDD-Z995O7MF: an archived derived TRDD that was completed stays in its li
     }
     for (const column of ['complete', 'cancelled', 'failed', 'testing', 'blocked']) {
       family(kind, 'archived', column, [])
-      assert.match(derivedFindings(), /DERIVED-FLAG-MISSING/, column)
+      // In `npt` lint also says that a parent waits for one that will never be completed.
+      const waits = kind === 'npt' && column !== 'complete' ? ',GRAPH-BLOCKED-BY-DEFINITIVE' : ''
+      assert.equal(derivedFindings(), `DERIVED-FLAG-MISSING${waits}`, `${kind} ${column}`)
       ok('set', A, kind, '[]')
       assert.deepEqual([field(A, kind), field(A, 'derived-trdds'), derivedFindings()], ['[]', '[]', ''], `${kind} ${column}`)
     }
@@ -171,10 +173,18 @@ test('TRDD-Z995O7MF: an archived derived TRDD that was completed stays in its li
 })
 
 test('TRDD-Z995O7MF: a parent is not held for good by a derived TRDD that was archived without being completed', () => {
-  for (const [kind] of KINDS) {
-    for (const column of ['cancelled', 'failed', 'testing', 'blocked']) {
+  for (const [kind, other] of KINDS) {
+    for (const column of ['cancelled', 'failed', 'testing', 'blocked', 'superseded']) {
       family(kind, 'archived', column)
-      assert.equal(cli('move', A, 'complete', '--approver', 'user').status, 2, `${kind} ${column}: it is not completed, so the parent waits`)
+      // It may leave, but not go into the other list: its derived-kind is frozen.
+      const before = read(A)
+      const moved = cli('set', A, other, `[${B}]`)
+      assert.equal(moved.status, 2, `${kind} ${column}: ${moved.out}`)
+      assert.match(moved.out, new RegExp(`${B} is archived and says derived-kind: ${kind}`))
+      assert.equal(read(A), before)
+      // A superseded one in `eht` is replaced by its successor, so the gate does not wait for it.
+      const waits = !(kind === 'eht' && column === 'superseded')
+      if (waits) assert.equal(cli('move', A, 'complete', '--approver', 'user').status, 2, `${kind} ${column}: it is not completed, so the parent waits`)
       ok('set', A, kind, '[]')
       assert.equal(field(A, 'derived-trdds'), '[]')
       ok('move', A, 'dev')

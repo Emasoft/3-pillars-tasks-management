@@ -10105,7 +10105,7 @@ function derivedEdits(designDir2, trdd, field, value) {
   const isFixedIn = (child, kind) => frozenRefusal(child, "to move") !== null && child.frontmatter?.["derived-kind"] === kind;
   const inOther = idsOf(fm[other]);
   const added = wanted.filter((id) => !idsOf(fm[list]).includes(id) && (field !== "derived-trdds" || !inOther.includes(id)));
-  const misplaced = added.map(childOf).find((c) => c !== null && isFixedIn(c, other));
+  const misplaced = added.map((id) => findTrddAcrossRoots(designDir2, id)).find((c) => c !== null && parentOf(c.id) === trdd.id && isFixedIn(c, other));
   if (misplaced) {
     return `${field}: ${misplaced.id} is ${misplaced.zone === "archived" ? "archived" : "finished"} and says derived-kind: ${other}, which cannot be changed there. It belongs in ${other}, not in ${list}`;
   }
