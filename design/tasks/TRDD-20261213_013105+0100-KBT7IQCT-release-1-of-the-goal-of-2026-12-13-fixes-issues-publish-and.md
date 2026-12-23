@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-23T01:27:38+0100
+updated: 2026-12-23T01:43:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -89,6 +89,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 - 2026-12-20 option B run in the scratch clone /tmp/3p-staff/rw2 (not in the real repo): commit-tree on its HEAD tree, then 'git branch squash-test <hash>': the guard allowed both; the new branch's tree equals HEAD's tree (26221d03dcb516c42524527c01545d56369968ea both) and git diff --stat between them printed nothing. A push of such a branch was NOT tried and not to be tried without the owner. In the clone the squash branch holds 790 commits because the clone's origin/main is not the remote main, so its count says nothing about the real repo. The four test files that match branch hashes hold real citations in comments: b0afad3 (lint-card-id.test.mjs lines 307 and 394) and cea3860 (prrd-add-edit, atomic-write-async-contract, edit-expect-flags tests). Repair after A or B would reword those comments (source-adjacent, needs its own card); after C nothing dangles. The end of soleClaimArchiveRefusal (1866 to 1900) was read whole this turn and, like the rest of the seven helpers' saved windows, has no approver logic; headerRefusal delegates to headerWriteRefusal, which this card did not open. The real repo probe object 2a909b4 has no ref (for-each-ref --contains: 0 lines, again). Load at 17:20: 72.69.
 - 2026-12-22 main agent, release decision under the owner's words "decide yourself." (sent in answer to the A, B or C question): B, in a few commits by area on a new branch from origin/main; no history is rewritten and this branch stays local with every why. Facts: four commits (5b5c6d66 67c391c9 aa362c40 7a9917c4) hold this machine's account name in a diff and aa362c40 in its message, so A (which rewrites only the trailers) and C would publish it for good; the final tree holds no account name (git grep on HEAD, 0 files) and no attribution line. Cost: commit ids cited on cards are not on GitHub; they resolve in this repository only.
 - 2026-12-23 main agent: the first dry run of the publish, from a linked worktree whose node_modules was a link to the main folder, failed in stage 4: check-bundles found bin/lib stale. Cause: the build writes package paths into the bundles, and through the link they are longer. The same source passes in the main folder and in a fresh clone with its own packages. The release now runs from a plain clone, /tmp/3p-staff/release-clone, with main at 908236ce, the same tree as this branch at e33bff92. Never publish from a tree whose node_modules is a link.
+- 2026-12-23 main agent: the first real publish run, from a clone in /tmp, stopped in stage 4: 1540 tests passed and 16 failed, all in the registry tests. The plugin never registers a corpus under the temp folder, so a checkout there cannot pass them. Nothing was pushed. The clone moves to release_dev/ in the project folder. TRDD-B0YBI1GC and UALRVLPL go into the release.
 
 ## Approval log
 
