@@ -12,7 +12,7 @@
  * reader with its own join key would return confidently different answers, which is
  * strictly worse than having no index at all.
  */
-import type Database from 'better-sqlite3'
+import type { SqliteDb } from './sqlite-loader'
 import { normalizeTrddRef, localRefList, optionalRef, normalizePriority } from '../trdd-graph'
 import type { PillarKind } from './kinds'
 import { listDocuments, readDocument, recordsOf } from './store'
@@ -97,7 +97,7 @@ function edgesFor(recordId: string, fm: Record<string, unknown>): PendingRow['ed
  * whole subsystem is built to avoid, and `busy` is contention, never damage — see
  * NEVER_HEALED in `index-db.ts` for what used to happen instead.
  */
-export function syncIndex(db: Database.Database, root: string, kind: PillarKind): SyncStats {
+export function syncIndex(db: SqliteDb, root: string, kind: PillarKind): SyncStats {
   const run = db.transaction((): SyncStats => syncWithin(db, root, kind))
   try {
     return run.immediate()
@@ -113,7 +113,7 @@ export function syncIndex(db: Database.Database, root: string, kind: PillarKind)
   }
 }
 
-function syncWithin(db: Database.Database, root: string, kind: PillarKind): SyncStats {
+function syncWithin(db: SqliteDb, root: string, kind: PillarKind): SyncStats {
   const files = kind.zones.flatMap((zone) =>
     listDocuments(root, kind, zone).map((path) => ({ path, zone })),
   )
@@ -266,7 +266,7 @@ export interface DanglingRef {
  * the store's public API it is O(N) per reference and therefore O(N² × refs); here it
  * is a join over two indexed columns.
  */
-export function danglingRefs(db: Database.Database, kindName: string): DanglingRef[] {
+export function danglingRefs(db: SqliteDb, kindName: string): DanglingRef[] {
   return db
     .prepare(
       `SELECT e.src_id AS srcId, e.field AS field, e.dst_id AS dstId, e.path AS path

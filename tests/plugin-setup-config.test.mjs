@@ -47,12 +47,17 @@ test("the build is scripts/build_tools.py with no argument", () => {
   assert.ok(fs.statSync(path.join(ROOT, CONFIG.build.script)).isFile())
 })
 
-test("the extra dependencies are exactly the dependencies of package.json, in its range of Node majors", () => {
-  assert.deepEqual(CONFIG.deps.manifests, ["package.json", "package-lock.json"])
-  for (const m of CONFIG.deps.manifests) assert.ok(fs.statSync(path.join(ROOT, m)).isFile(), m)
-  assert.deepEqual(CONFIG.deps.packages.map((p) => p.name), Object.keys(JSON.parse(read("package.json")).dependencies).sort())
-  const sh = read("scripts/find-node.sh")
-  assert.deepEqual(CONFIG.deps.node, { min: Number(/^NATIVE_MIN=(\d+)$/m.exec(sh)[1]), max: Number(/^NATIVE_MAX=(\d+)$/m.exec(sh)[1]) })
+// WHY deps null (TRDD-XIVKGKWM): the index uses the built-in node:sqlite, so the plugin installs no package into its DATA dir.
+// With deps null the mod decides "none" before it reads package.json (hooks/plugin-setup/register.ts runDeps), so a runtime
+// dependency added back to package.json would never be installed; this test reads the manifest with the mod's own reader to
+// catch that. The reverse, a package the config declares and package.json does not list, makes depsDecision refuse on every
+// session (hooks/plugin-setup/logic.ts). Kept from the retired stamps test (TRDD-P0F9IGRW 5d): an older copy of the plugin on
+// the same DATA dir may still run scripts/ensure-deps.sh at its own session start, which installs better-sqlite3 there under
+// the stamps .node-abi and .src-version and the lock dir .install.lock (stale after 10 minutes, waited for 60 seconds; git show
+// b22ef11:scripts/ensure-deps.sh). The one-time cleanup of increment 3 must allow for that copy.
+test("the plugin declares no extra dependencies, and package.json lists none for the mod to install", () => {
+  assert.equal(CONFIG.deps, null)
+  assert.deepEqual(L.manifestDepNames(read("package.json")), [])
 })
 
 // WHY (TRDD-P0F9IGRW 5d): the plugin-setup mod, which hooks/index.ts starts, replaced the SessionStart command hooks
@@ -64,49 +69,12 @@ test("hooks.json lists the one hooks module and no SessionStart command hook", (
   assert.equal(hooks.hooks?.SessionStart, undefined)
 })
 
-// WHY written out (TRDD-P0F9IGRW 5d): scripts/ensure-deps.sh, which the deps function replaces, no longer runs at this
-// plugin's session start, but an older copy of the plugin on the same DATA dir still runs it at its own. The two must keep
-// one ABI stamp, one manifest stamp and one install lock with the same staleness and wait, and run the same steps, or
-// each would reinstall what the other installed, or both would install at once. These are the values the script used
-// (git show b22ef11:scripts/ensure-deps.sh: the stamps, `find "$LOCK" -mmin +10`, `[ "$waited" -lt 60 ]`, and the two
-// npm commands).
-test("the stamps, the lock and the steps are the ones the retired scripts/ensure-deps.sh used, and the module check and the ABI stamp the ones bin/<tool>.mjs reads", () => {
-  // WHY the launchers and not a literal (TRDD-WSHCK9GS): the stamp name is read by the three bash launchers (`$DATA/<stamp>`) and the
-  // three node entries (path.join(data, "<stamp>")); a literal here would pass while a launcher kept the old name.
-  const stamp = CONFIG.deps.abiStamp
-  for (const tool of ["trddgrep", "prrdgrep", "specgrep"]) {
-    assert.ok(read(`bin/${tool}`).includes(`"$DATA/${stamp}"`), `bin/${tool} reads $DATA/${stamp}`)
-    assert.ok(read(`bin/${tool}.mjs`).includes(`path.join(data, "${stamp}")`), `bin/${tool}.mjs reads ${stamp} from the data dir`)
-  }
-  assert.equal(CONFIG.deps.lockStamp, ".src-version")
-  assert.deepEqual(CONFIG.deps.lock, { dir: ".install.lock", staleMs: 10 * 60 * 1000, waitMs: 60 * 1000 })
-  assert.deepEqual(CONFIG.deps.steps, [
-    { argv: ["npm", "ci", "--omit=dev", "--silent"], cwd: "." },
-    { argv: ["npm", "run", "install", "--silent"], cwd: "node_modules/better-sqlite3" },
-  ])
-  assert.equal(ENTRY.nativeBinary("/d"), `/d/${CONFIG.deps.packages[0].check}`)
-  const stampDir = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || "/tmp"), "3p-setup-stamp-"))
-  try {
-    fs.writeFileSync(path.join(stampDir, CONFIG.deps.abiStamp), "147\n")
-    assert.equal(ENTRY.readStamp(stampDir), L.stampValue("147\n"), "the launcher entry reads the ABI stamp the mod writes")
-  } finally {
-    fs.rmSync(stampDir, { recursive: true, force: true })
-  }
-})
-
-test("manifestStamp of the shipped manifests is what `cat package.json package-lock.json | cksum` prints", { skip: !posix && "needs a POSIX cksum" }, () => {
-  const files = CONFIG.deps.manifests.map((m) => path.join(ROOT, m))
-  const r = spawnSync("/bin/sh", ["-c", 'cat "$1" "$2" | cksum', "sh", ...files], { encoding: "utf8", timeout: 20000 })
-  assert.equal(r.status, 0, r.stderr)
-  assert.equal(L.manifestStamp(files.map((f) => new Uint8Array(fs.readFileSync(f)))), r.stdout.trim())
-})
-
 test("a shim the mod writes is read by install-rules.mjs (and so the uninstaller), and one install-rules.mjs wrote is read by the mod", () => {
   const ours = L.shimText(CONFIG, "darwin", { root: "/r o's", name: "trddgrep", version: "0.1.0", data: "/h/d" })
-  const theirs = IR.shimText("/r o's", "trddgrep", "0.1.0", "/h/d")
+  const theirs = IR.shimText("/r o's", "trddgrep", "0.1.0")
   assert.deepEqual(IR.parseShim(Buffer.from(ours)), { version: "0.1.0", root: "/r o's" })
   assert.deepEqual(L.parseShim(CONFIG, new Uint8Array(Buffer.from(theirs))), { version: "0.1.0", root: "/r o's" })
-  // Only the comment that names the writer differs: the launcher path, the exported DATA dir and the guard are the same.
+  // Only the comment that names the writer differs: the launcher path, guard and exec are identical.
   const a = ours.split("\n")
   const b = theirs.split("\n")
   assert.equal(a.length, b.length)
@@ -145,7 +113,7 @@ test("semver is read and ordered as install-rules.mjs reads and orders it", () =
   for (const a of ok) for (const b of ok) assert.equal(L.cmpSemver(a, b), IR.cmpSemver(a, b), `${a} ${b}`)
 })
 
-test("the shims are for the executables of bin/, the three launchers, and pass the DATA dir in the variable the launcher reads", { skip: !posix && "needs POSIX file modes" }, () => {
+test("the shipped config selects the three executable launchers and opts out of any shim DATA export", { skip: !posix && "needs POSIX file modes" }, () => {
   const bin = path.join(ROOT, CONFIG.shims.from)
   const entries = fs.readdirSync(bin).map((name) => {
     const st = fs.statSync(path.join(bin, name))
@@ -153,17 +121,24 @@ test("the shims are for the executables of bin/, the three launchers, and pass t
   })
   assert.deepEqual(L.shimTools(entries), ["prrdgrep", "specgrep", "trddgrep"])
   assert.equal(CONFIG.shims.dir, "bin")
-  assert.ok(read("bin/trddgrep").includes(`for cand in "\${${CONFIG.shims.dataDirEnv}:-}" "$inherited"; do`), "bin/trddgrep reads the variable")
-  assert.ok(read("bin/trddgrep.mjs").includes(`for (const cand of [env.${CONFIG.shims.dataDirEnv} || "", inherited]) {`), "bin/trddgrep.mjs reads the variable")
+  assert.equal(CONFIG.shims.dataDirEnv, undefined)
 })
 
-test("the Node probe, the fixed candidates, the fnm question and the Node range are the ones of bin/trddgrep.mjs and scripts/find-node.sh", () => {
+test("the Node probe, the fixed candidates, the fnm question and the Node range are the ones of bin/trddgrep.mjs and scripts/find-node.sh, and the range that of package.json engines.node", () => {
   assert.equal(L.NODE_PROBE, ENTRY.PROBE)
   assert.deepEqual(L.POSIX_NODE_CANDIDATES, ENTRY.POSIX_CANDIDATES)
   assert.ok(read("scripts/find-node.sh").includes(`list="\${THREEP_NODE_CANDIDATES-${L.POSIX_NODE_CANDIDATES.join(":")}}"`), "the fixed list of find-node.sh")
   assert.deepEqual(L.fnmArgs(26), ["exec", "--using=26", "node", "-p", "process.execPath"])
   assert.ok(read("bin/trddgrep.mjs").includes('spawnSync(fnm, ["exec", `--using=${major}`, "node", "-p", "process.execPath"]'), "the fnm question of bin/trddgrep.mjs")
-  assert.deepEqual([ENTRY.NATIVE_MIN, ENTRY.NATIVE_MAX], [CONFIG.deps.node.min, CONFIG.deps.node.max])
+  // WHY three sources (TRDD-XIVKGKWM): with setup.config.json deps null, the setup config holds no Node range. scripts/find-node.sh,
+  // bin/trddgrep.mjs and package.json engines.node each hold one (scripts/build_tools.py engine_range reads engines.node, in the
+  // form matched here), and a range changed in one but not the others would let one entry run a Node another refuses.
+  const sh = read("scripts/find-node.sh")
+  const findNode = [Number(/^NATIVE_MIN=(\d+)$/m.exec(sh)[1]), Number(/^NATIVE_MAX=(\d+)$/m.exec(sh)[1])]
+  const engines = /^>=(\d+)(?:\.\d+){0,2}\s+<(\d+)(?:\.0){0,2}$/.exec(JSON.parse(read("package.json")).engines.node.trim())
+  assert.ok(engines, "engines.node has the form >=A[.x[.y]] <B[.0[.0]] that scripts/build_tools.py engine_range reads")
+  assert.deepEqual([ENTRY.NATIVE_MIN, ENTRY.NATIVE_MAX], findNode)
+  assert.deepEqual([Number(engines[1]), Number(engines[2]) - 1], findNode)
   const r = spawnSync(process.execPath, ["-p", L.NODE_PROBE], { encoding: "utf8", timeout: 20000 })
   assert.equal(r.status, 0, r.stderr)
   assert.deepEqual(L.parseProbe(process.execPath, r.stdout), { path: process.execPath, major: Number(process.versions.node.split(".")[0]), abi: process.versions.modules })

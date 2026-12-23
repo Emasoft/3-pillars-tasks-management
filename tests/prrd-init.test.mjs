@@ -74,7 +74,8 @@ test('no corpus: list and lint exit 2 with the init hint and "no project rules" 
   for (const verb of ['list', 'lint']) {
     const r = prrd([verb])
     assert.equal(r.status, 2, out(r))
-    assert.ok(r.stderr.includes('`prrdgrep init --scope project` creates an empty one'), r.stderr)
+    // TRDD-L75NW63W: the hint names the launcher that is actually running, not the bare name PATH may resolve.
+    assert.ok(r.stderr.includes('`' + BIN.prrdgrep + ' init --scope project` creates an empty one'), r.stderr)
     assert.match(r.stderr, /Until then the project has no project rules/)
     assert.doesNotMatch(r.stderr, /wrong working directory/)
   }
@@ -85,7 +86,7 @@ test('no corpus inside .claude/local: the hint names --scope local', () => {
   fs.mkdirSync(local, { recursive: true })
   const r = prrd(['list'], { cwd: local })
   assert.equal(r.status, 2, out(r))
-  assert.ok(r.stderr.includes('`prrdgrep init --scope local`'), r.stderr)
+  assert.ok(r.stderr.includes('`' + BIN.prrdgrep + ' init --scope local`'), r.stderr)
 })
 
 test('requirements/ without PRRD.md: lint and add exit 2 with the init hint', () => {
@@ -93,14 +94,14 @@ test('requirements/ without PRRD.md: lint and add exit 2 with the init hint', ()
   for (const args of [['lint'], ['add', 'silver', 'x']]) {
     const r = prrd(args)
     assert.equal(r.status, 2, out(r))
-    assert.ok(r.stderr.includes('prrdgrep init --scope project'), `${args[0]}: ${r.stderr}`)
+    assert.ok(r.stderr.includes(BIN.prrdgrep + ' init --scope project'), `${args[0]}: ${r.stderr}`)
   }
 })
 
 test('help lists init and states the tool as the supported way to read and write, citing no other project rule; specgrep help does not list init', () => {
   const r = prrd(['help'])
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(r.stdout.includes('prrdgrep init [--scope project|local|user]'), r.stdout)
+  assert.ok(r.stdout.includes(BIN.prrdgrep + ' init [--scope project|local|user]'), r.stdout)
   assert.ok(r.stdout.includes('This tool is the supported way to read and write these files.'), r.stdout)
   const s = run('specgrep', ['help'])
   assert.equal(s.status, 0, s.stderr)
@@ -616,7 +617,7 @@ test('initPrrdScope with an explicit home that userDesignRoot resolved to its DD
   fs.writeFileSync(entry, `export { initPrrdScope } from ${lib('prrd-init.ts')}\nexport { userDesignRoot } from ${lib('user-design-root.ts')}\n`)
   buildSync({
     entryPoints: [entry], outfile: bundle, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { initPrrdScope, userDesignRoot } = await import(pathToFileURL(bundle).href)
@@ -854,7 +855,7 @@ test('insertLines accepts one trailing \\r on an inserted line and still refuses
   fs.writeFileSync(entry, `export { insertLines } from ${JSON.stringify(path.join(ROOT, 'src', 'lib', 'pillar', 'edit.ts'))}\n`)
   buildSync({
     entryPoints: [entry], outfile: bundle, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { insertLines } = await import(pathToFileURL(bundle).href)

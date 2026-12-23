@@ -3,7 +3,7 @@
 // janitor, and any agent without the tools on PATH, calls the FROZEN path <DATA>/bin/trddgrep; a shim that points at a
 // deleted cache dir, is downgraded by an older session, or swallows the exit status breaks every caller silently. Real
 // files in temp HOME, DATA and plugin-root dirs only; every child has a timeout.
-import { test } from "node:test"
+import { test, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import os from "node:os"
@@ -19,13 +19,12 @@ const UNINSTALLER = path.join(REPO, "scripts", "uninstall-rules.mjs")
 const RULES = ["prrd-design-rules.md", "trdd-design-tasks.md", "universal-kanban.md"]
 const REFS = ["prrd-design-rules-full.md", "trdd-design-tasks-full.md", "universal-kanban-3p300-columns.md"]
 const MARKER = "# 3-pillars-tasks-management:data-bin-shim"
-const tmp = (l) => fs.mkdtempSync(path.join(os.tmpdir(), `3p-shim-${l}-`))
-// Prints the THREEP_DATA_DIR and the CLAUDE_PLUGIN_DATA it received (the second must be the caller's own value, untouched by the
-// shim), then each argument on its own line, and exits 7, so the DATA dir handed to the launcher, argument splitting and
-// the exit status are all observable.
-const STUB = "#!/usr/bin/env bash\nprintf 'data=%s\\ninherited=%s\\n' \"${THREEP_DATA_DIR:-}\" \"${CLAUDE_PLUGIN_DATA:-}\"\nfor a in \"$@\"; do printf '[%s]\\n' \"$a\"; done\nexit 7\n"
-
-// A plugin root whose path carries a space and an apostrophe (the quoting of the baked root is what is tested).
+// WHY (issue 52): remove every folder this file made, also when a test fails; they used to pile up in the temp folder.
+const madeDirs = []
+const tmp = (l) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), `3p-shim-${l}-`)); madeDirs.push(dir); return dir }
+after(() => { for (const dir of madeDirs) fs.rmSync(dir, { recursive: true, force: true }) })
+// Prints the inherited CLAUDE_PLUGIN_DATA it received (the shim leaves it untouched), then each argument on its own line and exits 7.
+const STUB = ["#!/usr/bin/env bash", "printf 'inherited=%s\\n' \"${CLAUDE_PLUGIN_DATA:-}\"", "for a in \"$@\"; do printf '[%s]\\n' \"$a\"; done", "exit 7", ""].join("\n")
 function mkRoot({ version = "0.1.0", tools = ["trddgrep", "prrdgrep"] } = {}) {
   const root = tmp("root sp'ace")
   fs.mkdirSync(path.join(root, "rules", "references"), { recursive: true })
@@ -82,7 +81,7 @@ test("the shim execs the launcher: arguments with spaces and quotes arrive intac
   install(s)
   const r = runShim(shimOf(s.data), ["a b", "it's", "$HOME", ""])
   assert.equal(r.status, 7, r.stderr)
-  assert.equal(r.stdout, `data=${fs.realpathSync(s.data)}\ninherited=\n[a b]\n[it's]\n[$HOME]\n[]\n`)
+  assert.equal(r.stdout, "inherited=" + String.fromCharCode(10) + "[a b]" + String.fromCharCode(10) + "[it's]" + String.fromCharCode(10) + "[$HOME]" + String.fromCharCode(10) + "[]" + String.fromCharCode(10))
 })
 
 test("a missing or non-executable launcher makes the shim exit 2 with the refresh message, no fallback", () => {
@@ -193,17 +192,16 @@ test("the uninstaller removes marked shims only; an unmarked file in <DATA>/bin 
   assert.match(r.stdout, /removed .*bin\/trddgrep/)
 })
 
-test("the shim exports its own DATA dir as THREEP_DATA_DIR and leaves an inherited CLAUDE_PLUGIN_DATA of another plugin untouched (TRDD-VA8SPL2P)", () => {
+test("the shim preserves inherited CLAUDE_PLUGIN_DATA and passes argv unchanged", () => {
   const s = setup()
   install(s)
-  const r = spawnSync(shimOf(s.data), [], { encoding: "utf8", timeout: 20000, env: { PATH: process.env.PATH, CLAUDE_PLUGIN_DATA: "/some/other-plugin-data", THREEP_DATA_DIR: "/some/stale-data" } })
+  const r = spawnSync(shimOf(s.data), ["arg with spaces"], { encoding: "utf8", timeout: 20000, env: { PATH: process.env.PATH, CLAUDE_PLUGIN_DATA: "/some/other-plugin-data", STALE_SHIM_DATA: "/some/stale-data" } })
+  assert.deepEqual(r.stdout.split("\n"), ["inherited=/some/other-plugin-data", "[arg with spaces]", ""])
   assert.equal(r.status, 7, r.stderr)
-  const lines = r.stdout.split("\n")
-  assert.equal(lines[0], `data=${fs.realpathSync(s.data)}`, "an inherited THREEP_DATA_DIR must be replaced by the shim's own dir")
-  assert.equal(lines[1], "inherited=/some/other-plugin-data", "the shim must not write CLAUDE_PLUGIN_DATA")
+  assert.equal(fs.readFileSync(shimOf(s.data), "utf8").includes("STALE_SHIM_DATA"), false)
 })
 
-test("a session with AID_AUTH set (an ai-maestro harness session) gets the shims written like any other session", () => {
+test("a session with AID_AUTH set gets shims like any other session", () => {
   const s = setup()
   const o = install({ ...s, extra: { AID_AUTH: "tok" } })
   assert.ok(fs.readFileSync(shimOf(s.data), "utf8").includes(MARKER), "no shim in a harness session")
@@ -211,6 +209,42 @@ test("a session with AID_AUTH set (an ai-maestro harness session) gets the shims
   assert.match(o.hookSpecificOutput.additionalContext, /tool shims in .*: written prrdgrep, trddgrep/)
 })
 
+test("a marked same-root/version legacy shim drops stale export, second run unchanged", () => {
+  const s = setup()
+  install(s)
+  const file = shimOf(s.data)
+  const current = fs.readFileSync(file, "utf8")
+  const retiredVariable = ["THREEP", "DATA", "DIR"].join("_")
+  const legacy = current.replace("exec ", `export ${retiredVariable}=/old${String.fromCharCode(10)}exec `)
+  assert.equal(legacy.includes(`export ${retiredVariable}=/old`), true)
+  fs.writeFileSync(file, legacy, { mode: 0o755 })
+  const first = install(s)
+  const repaired = fs.readFileSync(file, "utf8")
+  assert.equal(first.hookSpecificOutput.additionalContext.includes("written trddgrep"), true)
+  assert.equal(repaired.includes(`export ${retiredVariable}=`), false)
+  const before = stamp(file)
+  const second = install(s)
+  assert.equal(stamp(file), before)
+  assert.equal(second.hookSpecificOutput.additionalContext?.includes("written trddgrep"), false)
+})
+
+test("a marked shim for another existing root is preserved", () => {
+  const s = setup()
+  const other = mkRoot()
+  install({ ...s, root: other })
+  const existingShimPath = shimOf(s.data)
+  const current = fs.readFileSync(existingShimPath, "utf8")
+  const retiredVariable = ["THREEP", "DATA", "DIR"].join("_")
+  const legacy = current.replace("exec ", `export ${retiredVariable}=/old${String.fromCharCode(10)}exec `)
+  assert.equal(legacy.includes(`export ${retiredVariable}=/old`), true)
+  fs.writeFileSync(existingShimPath, legacy, { mode: 0o755 })
+  const before = fs.readFileSync(existingShimPath)
+  const beforeStamp = stamp(existingShimPath)
+  const o = install(s)
+  assert.equal(fs.readFileSync(existingShimPath).equals(before), true)
+  assert.equal(o.hookSpecificOutput.additionalContext.includes("left trddgrep (version 0.1.0 at another existing root)"), true)
+  assert.equal(stamp(existingShimPath), beforeStamp)
+})
 test("a crashed write's <tool>.tmp-* carrying the marker is cleaned on the next run", () => {
   const s = setup()
   install(s)

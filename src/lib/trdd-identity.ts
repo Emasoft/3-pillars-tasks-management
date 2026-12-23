@@ -20,18 +20,30 @@ export type CliIdentityResult =
   | { ok: false; error: string }
 
 /**
- * A `main-agent@X` identity must name THIS corpus's project when the corpus declares one
- * (its PRRD `project-id:`): the shape alone let a card in project `probe` be signed
- * `main-agent@Other`, and identity fields are write-once — a wrong name is permanent.
- * Returns the refusal text, or null when there is nothing to refuse.
+ * A `main-agent@X` identity must name THIS corpus's project: the shape alone let a card in
+ * project `probe` be signed `main-agent@Other`, and identity fields are write-once — a wrong
+ * name is permanent. Returns the refusal text, or null when there is nothing to refuse.
  *
- * With NO PRRD project-id any well-formed `main-agent@X` is accepted: the interim rule
- * for PRRD-less projects is an open point — do not tighten it here unilaterally.
+ * WHICH name is the project depends on what the corpus declares:
+ *   - a PRRD `project-id:` when it has one (the message names it);
+ *   - otherwise the corpus FOLDER name, normalized the same way `prrdgrep init` normalizes it
+ *     (`corpusName`, from lib/pillar/prrd-init.ts). A corpus with no PRRD used to accept any
+ *     well-formed `main-agent@X`, so an invented project name was written permanently
+ *     (MBRMTQP5, GitHub issue #42).
+ * A corpus whose folder name normalizes to nothing has no name to check against, so any
+ * well-formed `main-agent@X` is still accepted there: no comparison can decide it.
  */
-export function mainAgentProjectMismatch(value: string, projectId: string | null): string | null {
+export function mainAgentProjectMismatch(value: string, projectId: string | null, corpusName?: string | null): string | null {
   const id = parseTrddIdentity(value)
-  if (!id || id.kind !== 'main-agent' || !projectId || id.projectId === projectId) return null
-  return `\`${value}\` names project "${id.projectId}", but this corpus's PRRD project-id is "${projectId}" — use \`main-agent@${projectId}\``
+  if (!id || id.kind !== 'main-agent') return null
+  if (projectId) {
+    if (id.projectId === projectId) return null
+    return `\`${value}\` names project "${id.projectId}", but this corpus's PRRD project-id is "${projectId}" — use \`main-agent@${projectId}\``
+  }
+  if (corpusName && id.projectId !== corpusName) {
+    return `\`${value}\` names project "${id.projectId}", but this corpus is "${corpusName}" (no PRRD project-id) — use \`main-agent@${corpusName}\``
+  }
+  return null
 }
 
 export function resolveCliIdentity(opts: {
@@ -41,6 +53,12 @@ export function resolveCliIdentity(opts: {
   flag: string
   /** The corpus's project-id (from its PRRD), or null when it has none. */
   projectId: string | null
+  /**
+   * The corpus folder name, normalized (lib/pillar/prrd-init.ts `corpusProjectName`), or null.
+   * Used only when `projectId` is null: the no-PRRD rule checks `main-agent@X` against it and
+   * derives the default identity from it. Both null still refuses.
+   */
+  fallbackProjectId?: string | null
 }): CliIdentityResult {
   if (opts.explicit !== undefined) {
     const parsed = parseTrddIdentity(opts.explicit)
@@ -50,15 +68,16 @@ export function resolveCliIdentity(opts: {
         error: `${opts.flag} ${JSON.stringify(opts.explicit)} is not an identity — use ${TRDD_IDENTITY_FORMS}`,
       }
     }
-    const mismatch = mainAgentProjectMismatch(opts.explicit, opts.projectId)
+    const mismatch = mainAgentProjectMismatch(opts.explicit, opts.projectId, opts.fallbackProjectId)
     if (mismatch) return { ok: false, error: `${opts.flag} ${mismatch}` }
     return { ok: true, identity: formatTrddIdentity(parsed), source: 'flag' }
   }
-  if (!opts.projectId) {
+  const derived = opts.projectId ?? opts.fallbackProjectId
+  if (!derived) {
     return {
       ok: false,
       error: `no ${opts.flag} given and this corpus has no project-id in its PRRD to derive \`main-agent@<project-id>\` from — pass ${opts.flag} (${TRDD_IDENTITY_FORMS})`,
     }
   }
-  return { ok: true, identity: `main-agent@${opts.projectId}`, source: 'default' }
+  return { ok: true, identity: `main-agent@${derived}`, source: 'default' }
 }

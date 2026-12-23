@@ -5,23 +5,19 @@
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=22.0.0 <27.0.0"
+    "node": ">=22.16.0 <27.0.0"
   },
   "scripts": {
     "build": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/build.mjs'",
     "check:bundles": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/check-bundles.mjs'",
-    "test": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/check-bundles.mjs && scripts/ensure-dev-binding.sh \"$N\" && \"$N\" scripts/build.mjs && \"$N\" --test tests/*.test.mjs'",
+    "test": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/check-bundles.mjs && \"$N\" scripts/build.mjs && \"$N\" --test tests/*.test.mjs'",
     "typecheck:hooks": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/typecheck-hooks.mjs \"$@\"' _",
     "typecheck": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/typecheck.mjs'",
     "lint": "eslint . --quiet",
     "test:hooks": "node scripts/test-hooks.mjs"
   },
-  "dependencies": {
-    "better-sqlite3": "12.11.1"
-  },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@types/better-sqlite3": "9.6.0",
     "@types/node": "22.20.5",
     "esbuild": "0.27.2",
     "eslint": "10.15.0",

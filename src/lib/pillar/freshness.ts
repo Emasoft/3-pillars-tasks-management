@@ -246,6 +246,3 @@ export function diffIdentities(
   return { added, changed, removed }
 }
 
-export function isFresh(d: FreshnessDelta): boolean {
-  return d.added.length === 0 && d.changed.length === 0 && d.removed.length === 0
-}

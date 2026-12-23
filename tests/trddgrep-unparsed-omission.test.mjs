@@ -49,7 +49,7 @@ function assertOmitted(r, what, ids = Object.keys(BROKEN)) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, "no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped")
+  assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "trddgrep-unparsed-")))
   DD = path.join(T, "proj", "design")
   for (const z of ["proposals", "tasks", "archived"]) fs.mkdirSync(path.join(DD, z), { recursive: true })
@@ -128,7 +128,7 @@ for (const [mode, extra] of [["with the index", []], ["--no-index", ["--no-index
   test(`control: with no broken card every verb exits as before, nothing on stderr; lint keeps exit 1 (${mode})`, () => {
     const lint = run(["lint", ...extra])
     assert.equal(lint.status, 1, lint.stdout + lint.stderr)
-    // lint colours its output whatever NO_COLOR says, so the codes are stripped before matching.
+    // A defensive strip of colour codes; trddgrep prints no colour to a pipe since TRDD-YTMZIMXM.
     // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
     assert.match(lint.stdout.replace(/\x1b\[[0-9;]*m/g, ""), /UNPARSEABLE ×3/)
     for (const id of Object.keys(BROKEN)) fs.rmSync(fileOf(id))

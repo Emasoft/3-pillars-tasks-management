@@ -109,6 +109,12 @@ test('the every-issue rule is step 16 of the TRDD rule with the USER sentence, t
   const trdd = read('trdd-design-tasks.md')
   assert.match(trdd, /^16\. \*\*Every issue met while working becomes a TRDD, in the turn it is met\.\*\*/m, 'rules/trdd-design-tasks.md: step 16 heading missing')
   assert.ok(trdd.includes(SENTENCE), 'rules/trdd-design-tasks.md: the USER sentence is missing')
+  // USER, 2026-12-07: janitor and repo-maintenance issues may go to a janitor ticket instead of a TRDD; held here so an edit cannot
+  // drop it. Checked INSIDE step 16 (from its heading to step 17's), so the sentence cannot move to another step unnoticed.
+  const step16At = trdd.search(/^16\. /m)
+  const step17At = trdd.search(/^17\. /m)
+  assert.ok(step16At >= 0 && step17At > step16At, 'rules/trdd-design-tasks.md: steps 16 and 17 missing or out of order')
+  assert.ok(trdd.slice(step16At, step17At).replace(/\s+/g, ' ').includes('unless they are related to the janitor or to the repo maintainance, in which case just opening a janitor tiket would be enough'), 'rules/trdd-design-tasks.md: step 16 lacks the janitor-ticket exception')
   const notApplyAt = trdd.indexOf('## Does NOT apply to')
   assert.ok(notApplyAt >= 0, 'rules/trdd-design-tasks.md: the section "Does NOT apply to" is missing')
   assert.ok(trdd.slice(notApplyAt).includes('An ISSUE is never one'), 'rules/trdd-design-tasks.md: "Does NOT apply to" does not exclude issues ("An ISSUE is never one")')
@@ -119,8 +125,10 @@ test('the every-issue rule is step 16 of the TRDD rule with the USER sentence, t
   const discipline = kanban.slice(from, to)
   assert.ok(discipline.includes('**Every issue is a TRDD.**'), 'rules/universal-kanban.md: the "Every issue is a TRDD" bullet is missing under TRDD discipline')
   assert.ok(discipline.includes('`trdd-design-tasks.md` step 16'), 'rules/universal-kanban.md: the bullet does not point at step 16 of trdd-design-tasks.md')
+  assert.ok(discipline.replace(/\s+/g, ' ').includes('may go to a janitor ticket instead'), 'rules/universal-kanban.md: the bullet does not state the janitor-ticket exception of step 16')
   const reference = read('references/trdd-design-tasks-full.md')
   assert.ok(reference.split('\n').includes('## Every issue met while working becomes a TRDD'), 'rules/references/trdd-design-tasks-full.md: the section heading is missing')
+  assert.ok(reference.includes('**Janitor and repo maintenance.**'), 'rules/references/trdd-design-tasks-full.md: the janitor-ticket exception paragraph is missing')
   // The reference wraps the quote across two lines, so compare with whitespace collapsed.
   assert.ok(reference.replace(/\s+/g, ' ').includes(SENTENCE), 'rules/references/trdd-design-tasks-full.md: the USER sentence is missing')
 })
@@ -160,4 +168,31 @@ test('the TRDD rule and its reference name handoffs/ as the home of handoffs and
   for (const [rel, text] of [['trdd-design-tasks.md', trdd], ['references/trdd-design-tasks-full.md', reference]]) {
     assert.ok(!/handoff[^.\n]*docs_dev/i.test(text), `rules/${rel}: sends session handoffs to docs_dev/ again`)
   }
+})
+
+// TRDD-SIADVR8L: USER, 2026-12-07, only the main agent writes in design/. WHY the exception is checked too: the USER first allowed any
+// automation and then narrowed it, so a later edit that drops a half of the condition would let a subagent in through an automation.
+test('the TRDD rule lets only the main agent write in design/, with the narrow exception, and the other two rules point at it', () => {
+  const step = read('trdd-design-tasks.md').match(/^17\. [\s\S]*?(?=^(?:18\. |## ))/m)
+  assert.ok(step, 'rules/trdd-design-tasks.md: step 17 is missing')
+  const text = step[0].replace(/\s+/g, ' ')
+  for (const s of [
+    '**Only the main agent writes in a `design/` folder, whatever its model.**',
+    'no subagent must write in the design folder. ever.',
+    'invoked by the main agent',
+    'with a registered guarantoor server, invoked by an entitled agent like MANAGER or CHIEF-OF-STAFF or ORCHESTRATOR',
+    'never activated intentionally by subagents.',
+    'A subagent that the main agent starts is not automation, and neither is a janitor agent invoked from a skill or a command: the main agent makes those changes itself.',
+    'Background agents that a mod spawns, and janitor background agents that a mod or a cron fire spawns to run a chore or maintenance, count as automation and may write in `design/`',
+    'Every issue a 3-pillars linter finds is fixed by the main agent itself or, where the ai-maestro-janitor plugin is installed, becomes a janitor ticket that the main agent opens',
+    'a change or decision about the project, or a bug in its code, is a TRDD instead',
+    'A subagent can still save the proposal files or mockups into the design_dev folder, and notify the main agent of the path.',
+    'The main agent reads and evaluates those files, decides whether they are correct and follow its instructions',
+    'the only one that can move those files into the design folder',
+    'an entitled external agent that got the path of a file in `design_dev/` examines it and decides whether to have a mod move it.',
+    'The mods that save requirement drafts and handoffs may write in `design/`',
+    'a subagent must never be the one invoking explicitly the mods',
+    '`design/` is git-tracked; `design_dev/`, like every `*_dev/` folder, is gitignored and never pushed.',
+  ]) assert.ok(text.includes(s), `rules/trdd-design-tasks.md: step 17 lacks "${s}"`)
+  for (const rel of ['universal-kanban.md', 'prrd-design-rules.md']) assert.match(read(rel), /`trdd-design-tasks\.md`\s+step\s+17/, `rules/${rel}: does not point at step 17`)
 })

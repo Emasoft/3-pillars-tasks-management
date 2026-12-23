@@ -29,6 +29,7 @@ import { ensurePatternIgnored, LOCAL_SCOPE_FILE_IGNORE_PATTERN, type InitStep } 
 import { gitRoot } from './pillar/freshness'
 import { mainAgentProjectMismatch } from './trdd-identity'
 import { userDesignRoot } from './pillar/user-design-root'
+import { parseFrontmatter } from './gray-matter-nocache'
 
 const ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' // 8-char UPPERCASE base36 — the canonical id
 
@@ -210,7 +211,8 @@ export interface CreateTrddResult {
    * Set ONLY when the card was minted WITHOUT `project-id:` — one line naming the
    * source that was missing. The mint still succeeded; this is a nag, not an error,
    * and the caller is what prints it (the CLI to stderr, the API route by returning
-   * this object). Absent on a card that carries the field.
+   * this object). Absent on a card that carries the field, and absent when the repo has no PRRD at all
+   * (no requirements/PRRD.md): there is no project-id to fill in then.
    */
   warning?: string
 }
@@ -251,7 +253,11 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   const minApproval = opts.minApproval ?? 'none'
   if (!Object.hasOwn(AUTHORITY_RANK, minApproval)) throw new Error(`min-approval-requirement must be one of: ${Object.keys(AUTHORITY_RANK).join(', ')}`)
   // Own-key test: a bare lookup of 'constructor' returns Object's function, not undefined.
-  if (!Object.hasOwn(AUTHORITY_RANK, opts.authorAuthority)) throw new Error(`unknown author authority "${opts.authorAuthority}"`)
+  if (!Object.hasOwn(AUTHORITY_RANK, opts.authorAuthority)) throw new Error(`unknown author authority "${opts.authorAuthority}"; --authority expects a role: ${Object.keys(AUTHORITY_RANK).join(", ")}`)
+  // Check attribution consistency only; a declared author does not authenticate the caller.
+  if (author !== 'user' && (opts.authorAuthority === 'user' || opts.authorAuthority === 'maestro')) {
+    throw new Error('human mandate authority is incompatible with an agent author')
+  }
   const authorRank = AUTHORITY_RANK[opts.authorAuthority]
 
   // THE MANDATE RULE (aimaestro-trdd-approval Part B): authority(author) >= floor ⇒ a
@@ -273,7 +279,13 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
       throw new Error(`column "${column}" belongs in zone "${wantZone}", not "${zone}"`)
     }
   }
-
+  // TRDD-Q1EBDT3A / GitHub #19: the card title is already the single H1 (`# <title>` below),
+  // so a body opening with its own top-level heading would make a SECOND H1 and trip
+  // markdownlint MD025 (single-title). Refuse rather than silently rewrite the caller text.
+  const bodyFirstLine = (opts.body ?? '').split('\n').find((line) => line.trim() !== '')
+  if (bodyFirstLine !== undefined && /^#\s/.test(bodyFirstLine)) {
+    throw new Error(`the body must not start with a top-level "# " heading: the card title is already the single H1 (markdownlint MD025) — start the body at "## " or plain text`)
+  }
   // Mint with a cross-scope collision check; re-roll on a hit. 36^8 makes a loop of
   // more than a couple of iterations a broken RNG, not bad luck — cap it loudly.
   const roots = collisionRoots(designDir)
@@ -298,20 +310,6 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   const nameSuffix = scope === 'local' ? LOCAL_SCOPE_SUFFIX : ''
   const dir = path.join(designDir, zone)
   const file = path.join(dir, `TRDD-${stamp}-${id}-${slugPart}${nameSuffix}.md`)
-  // TRDD-HTWXJ3HD: a suffixed card inside a git work tree must be ignored BEFORE it exists, so there is no moment at which a LOCAL
-  // card is committable. If git still does not ignore it after the append, the mint is refused with NOTHING written: the zone dir
-  // is created only after this check (the git probe runs from the nearest EXISTING ancestor of `dir`), and ensurePatternIgnored
-  // restores the .gitignore it appended to. Outside a repository nothing can commit the card, so there is nothing to ensure.
-  if (nameSuffix !== '') {
-    let existing = dir
-    while (!fs.existsSync(existing)) existing = path.dirname(existing)
-    const root = gitRoot(existing)
-    if (root !== null) {
-      const probe = path.relative(root, path.join(fs.realpathSync(existing), path.relative(existing, dir), path.basename(file)))
-      ensurePatternIgnored(root, LOCAL_SCOPE_FILE_IGNORE_PATTERN, probe, 'git ignore check', [] as InitStep[], [], null)
-    }
-  }
-  fs.mkdirSync(dir, { recursive: true })
 
   const lines = [
     '---',
@@ -416,9 +414,40 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
     if (mandateLine) lines.push(mandateLine, '')
   }
 
+  // THE ROUND TRIP (TRDD-BIARK6KN, TRDD-Z3M0IOWY): the title must be read back as the same string, see titleSurvivesHeader. Judged
+  // before anything is written. The WHOLE minted card is parsed, not the title line alone, so a header that any other value
+  // broke is refused too. `set title` checks the title with titleSurvivesHeader.
+  const minted = lines.join('\n')
+  let mintedTitle: unknown
+  try {
+    mintedTitle = parseFrontmatter(minted, file).data.title
+  } catch {
+    mintedTitle = undefined
+  }
+  if (mintedTitle !== title) {
+    throw new Error('title does not survive the header round trip (YAML reads a leading quote, bracket or @ as syntax, ` #` as a comment, and a number, a date or words such as true and null as another type) — nothing written')
+  }
+
+  // TRDD-2GSI4RTK: the ignore line and the zone dir are written only AFTER the title round trip above passes. Before, a refused
+  // mint (title 123, say) had already appended the line to .gitignore although it reported 'nothing written'.
+  // TRDD-HTWXJ3HD: a suffixed card inside a git work tree must be ignored BEFORE it exists, so there is no moment at which a LOCAL
+  // card is committable. If git still does not ignore it after the append, the mint is refused with NOTHING written: the zone dir
+  // is created only after this check (the git probe runs from the nearest EXISTING ancestor of `dir`), and ensurePatternIgnored
+  // restores the .gitignore it appended to. Outside a repository nothing can commit the card, so there is nothing to ensure.
+  if (nameSuffix !== '') {
+    let existing = dir
+    while (!fs.existsSync(existing)) existing = path.dirname(existing)
+    const root = gitRoot(existing)
+    if (root !== null) {
+      const probe = path.relative(root, path.join(fs.realpathSync(existing), path.relative(existing, dir), path.basename(file)))
+      ensurePatternIgnored(root, LOCAL_SCOPE_FILE_IGNORE_PATTERN, probe, 'git ignore check', [] as InitStep[], [], null)
+    }
+  }
+  fs.mkdirSync(dir, { recursive: true })
   // Atomic: temp + rename, so a crash mid-write cannot leave a half-card the board parses.
   const tmp = `${file}.tmp`
-  fs.writeFileSync(tmp, lines.join('\n'), 'utf8')
+  fs.writeFileSync(tmp, minted, 'utf8')
   fs.renameSync(tmp, file)
-  return { id, file, zone, column, minApproval, mandate: isMandate, ...(projectId && 'why' in projectId ? { warning: projectId.why } : {}) }
+  // A repo with no PRRD at all has no project-id to fill in, so the nag is skipped (trddgrep serves such repos too); a PRRD that exists but lacks the field still warns.
+  return { id, file, zone, column, minApproval, mandate: isMandate, ...(projectId && 'why' in projectId && fs.existsSync(path.join(designDir, 'requirements', 'PRRD.md')) ? { warning: projectId.why } : {}) }
 }

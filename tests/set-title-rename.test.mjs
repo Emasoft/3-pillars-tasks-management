@@ -59,7 +59,7 @@ function assertStagedRename(r) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   // os.tmpdir() is NOT realpath'd on purpose: on macOS it is /var/…, while git reports /private/var/….
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'set-title-rename-'))
   REPO = path.join(T, 'proj')

@@ -22,7 +22,7 @@
  * `depth1`, `unclaimed`, `kindMismatch` and `parentMismatch` are all gated on it,
  * so a TRDD without it is claimed but unguarded. Adding it is migrate-on-touch.
  */
-import { TRDD_ZONES, findTrddInSibling, listTrddFiles, parseTrddFile, type ParsedTrdd, type TrddZone } from './trdd-store'
+import { findTrddInSibling, type ParsedTrdd, type TrddZone } from './trdd-store'
 import { LOCAL_SCOPE_SUFFIX } from './pillar/kinds'
 // V1_STATUS_TO_COLUMN and TERMINAL_DONE moved to lib/trdd-vocabulary.ts (a LEAF module,
 // importing only @/types/task) so lib/trdd-edit-guard.ts can share this grammar without
@@ -121,6 +121,11 @@ export interface TrddViolation {
   kind: ViolationKind
   id: string
   detail: string
+  /**
+   * Ids of the OTHER cards the detail names (TRDD-T2D3IT36). The doctor copies it onto the finding so `lint <id>` keeps a finding filed under
+   * another card that names this one, with no match on the message text. A ref that is not a local card (gh:, decision:, cross-project) is not listed.
+   */
+  related?: string[]
 }
 
 /**
@@ -416,8 +421,8 @@ export function toGraphNode(t: ParsedTrdd): TrddNode | null {
  *
  * A child counts as open only when it RESOLVES (a missing child is the separate
  * `childMissing` finding — which `missingFlockChildren` below reports to lint AND to the
- * move gate, TRDD-GCHCG10O — not an open child), is still open (`isFlockChildOpen`: not
- * archived, not terminal-done), and is not the parent's RECORDED SUCCESSOR
+ * move gate, TRDD-GCHCG10O — not an open child), is still open (`isFlockChildOpen`: its COLUMN is not
+ * terminal-done, whatever its zone, TRDD-DHFJ9WSD), and is not the parent's RECORDED SUCCESSOR
  * (`isRecordedSuccessor`: `superseded-by:` on the parent or `supersedes:` on the child —
  * the work continues there, so it is no hole the parent left).
  */
@@ -428,7 +433,7 @@ export function openFlockChildren(
   return [...parent.npt, ...parent.eht].filter((c) => {
     const k = lookup(c)
     if (!k) return false
-    if (!isFlockChildOpen(k.column, k.zone)) return false
+    if (!isFlockChildOpen(k.column)) return false
     if (isRecordedSuccessor(parent.id, k.id, parent.supersededBy, k.supersedes)) return false
     return true
   })
@@ -451,6 +456,50 @@ export function missingFlockChildren(
   lookup: (id: string) => unknown,
 ): string[] {
   return [...parent.npt, ...parent.eht].filter((c) => !lookup(c) && !V1_DERIVED_SLUG_RE.test(c))
+}
+
+/**
+ * The `npt:` refs of a card that resolve to a card still OPEN (column not terminal-done).
+ *
+ * ONE predicate, two callers (TRDD-JFD6K4RP): lint's ORDER-NPT-VIOLATED in lib/trdd-doctor.ts and
+ * the move gate `nptGateRefusal` in lib/trdd-store.ts, so `move` refuses exactly what lint would
+ * report (owner golden rule 82, 2026-12-07). Like the lint, only a ref that RESOLVES counts: a ref to
+ * no card is the separate childMissing finding, not an open prerequisite. The caller supplies the
+ * lookup, so each keeps its own cross-root resolution (lint: refCard; store: findTrddAcrossRoots).
+ */
+export function openNptRefs(
+  npt: unknown,
+  lookup: (id: string) => { column: string } | null | undefined,
+): string[] {
+  return refList(npt).filter((k) => {
+    const n = lookup(k)
+    return Boolean(n) && isFlockChildOpen(n!.column)
+  })
+}
+
+/**
+ * The LOCAL card refs of a `blocked-by:` value that cannot hold a block: a ref that resolves to NO
+ * card (`unresolved`) or to a card already in a `TERMINAL_DONE` column (`done`).
+ *
+ * ONE predicate for the entering-blocked gate of `advanceColumn` in lib/trdd-store.ts (TRDD-UALRVLPL,
+ * owner golden rule 83). It makes the same per-ref judgement as this module's own `unknownBlocker` and
+ * `danglingBlocker` findings, so `set blocked-by` / `move <id> blocked` refuse exactly the list lint would
+ * flag right after, instead of parking the card and leaving lint to object (lint's archived-card exemption is
+ * not mirrored: a card being moved into blocked is never archived). Only `localRefList` refs are
+ * judged: a `decision:`, `gh:` or cross-project ref has no local card to be done, so it is never returned
+ * and keeps parking the card. The caller supplies the lookup (store: findTrddAcrossRoots).
+ */
+export function closedBlockerRefs(
+  blockedBy: unknown,
+  lookup: (id: string) => { column: string } | null | undefined,
+): { ref: string; reason: 'unresolved' | 'done'; column?: string }[] {
+  const out: { ref: string; reason: 'unresolved' | 'done'; column?: string }[] = []
+  for (const ref of localRefList('blocked-by', blockedBy)) {
+    const n = lookup(ref)
+    if (!n) out.push({ ref, reason: 'unresolved' })
+    else if (TERMINAL_DONE.has(n.column)) out.push({ ref, reason: 'done', column: n.column })
+  }
+  return out
 }
 
 
@@ -489,20 +538,6 @@ export function flockChildLookup(
   }
 }
 
-/** Every frontmatter-bearing TRDD across all four zones. */
-export function loadTrddGraph(designDir: string): TrddNode[] {
-  const nodes: TrddNode[] = []
-  for (const zone of TRDD_ZONES) {
-    for (const file of listTrddFiles(designDir, zone)) {
-      const parsed = parseTrddFile(file, zone)
-      if (!parsed) continue
-      const node = toGraphNode(parsed)
-      if (node) nodes.push(node)
-    }
-  }
-  return nodes
-}
-
 interface Claim {
   parent: string
   kind: 'npt' | 'eht'
@@ -515,6 +550,8 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
   // (cross-root nodes never join byId or `nodes`, so they are never linted or counted).
   const refOf = flockChildLookup(designDir, (c) => byId.get(c))
   const v: TrddViolation[] = []
+  // TRDD-T2D3IT36: the ids a violation names, resolved as the checks resolve them (a stem citation becomes its card id), for `related`.
+  const idsOf = (refs: string[]): string[] => refs.map((r) => refOf(r)?.id ?? r)
 
   // Who names whom as a child.
   const claims = new Map<string, Claim[]>()
@@ -534,24 +571,24 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
     // by SIBLINGS under the same parent. Without this the flock is unbounded and
     // the parent's completion gate recurses forever.
     if (n.derived && (n.npt.length || n.eht.length)) {
-      v.push({ kind: 'depth1', id: n.id, detail: `derived, yet npt=[${n.npt}] eht=[${n.eht}]` })
+      v.push({ kind: 'depth1', id: n.id, detail: `derived, yet npt=[${n.npt}] eht=[${n.eht}]`, related: idsOf([...n.npt, ...n.eht]) })
     }
 
     if (n.parent) {
       const p = refOf(n.parent) // cross-root (TRDD-SEDTR2J8): a LOCAL card may name a PROJECT parent
-      if (!p) v.push({ kind: 'childMissing', id: n.id, detail: `parent-trdd ${n.parent} not found` })
-      else if (p.derived) v.push({ kind: 'parentIsDerived', id: n.id, detail: `parent ${n.parent} is itself derived` })
+      if (!p) v.push({ kind: 'childMissing', id: n.id, detail: `parent-trdd ${n.parent} not found`, related: [n.parent] })
+      else if (p.derived) v.push({ kind: 'parentIsDerived', id: n.id, detail: `parent ${n.parent} is itself derived`, related: [p.id] })
     }
 
     // One parent. A child claimed by two or more is the shared-dependency-drawn-
     // as-a-derivation mistake; a cycle is its degenerate two-node case.
     const cs = claims.get(n.id) ?? []
     if (cs.length > 1) {
-      v.push({ kind: 'twoParents', id: n.id, detail: `claimed by ${cs.map((c) => `${c.parent}:${c.kind}`).join(', ')}` })
+      v.push({ kind: 'twoParents', id: n.id, detail: `claimed by ${cs.map((c) => `${c.parent}:${c.kind}`).join(', ')}`, related: cs.map((c) => c.parent) })
     }
     for (const c of cs) {
       if (n.npt.includes(c.parent) || n.eht.includes(c.parent)) {
-        v.push({ kind: 'cycle', id: n.id, detail: `${n.id} and ${c.parent} each claim the other as a child` })
+        v.push({ kind: 'cycle', id: n.id, detail: `${n.id} and ${c.parent} each claim the other as a child`, related: [c.parent] })
       }
     }
 
@@ -561,10 +598,10 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
       } else if (cs.length === 1) {
         const [c] = cs
         if (n.derivedKind && n.derivedKind !== c.kind) {
-          v.push({ kind: 'kindMismatch', id: n.id, detail: `says ${n.derivedKind}, ${c.parent} lists it under ${c.kind}` })
+          v.push({ kind: 'kindMismatch', id: n.id, detail: `says ${n.derivedKind}, ${c.parent} lists it under ${c.kind}`, related: [c.parent] })
         }
         if (n.parent !== c.parent) {
-          v.push({ kind: 'parentMismatch', id: n.id, detail: `parent-trdd=${n.parent}, but claimed by ${c.parent}` })
+          v.push({ kind: 'parentMismatch', id: n.id, detail: `parent-trdd=${n.parent}, but claimed by ${c.parent}`, related: [...(n.parent ? idsOf([n.parent]) : []), c.parent] })
         }
       }
     }
@@ -581,11 +618,11 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
           // anything else) stays the ERROR a genuinely broken reference deserves.
           v.push(
             !missing.has(c)
-              ? { kind: 'danglingV1Slug', id: n.id, detail: `${kind} names ${c} — a v1-era derived-task slug never minted as its own card` }
-              : { kind: 'childMissing', id: n.id, detail: `${kind} names ${c}, which does not exist` },
+              ? { kind: 'danglingV1Slug', id: n.id, detail: `${kind} names ${c} — a v1-era derived-task slug never minted as its own card`, related: [c] }
+              : { kind: 'childMissing', id: n.id, detail: `${kind} names ${c}, which does not exist`, related: [c] },
           )
         } else if (child.hasDerivedField && !child.derived) {
-          v.push({ kind: 'childDerivedFalse', id: n.id, detail: `${kind} names ${c}, which says derived: false` })
+          v.push({ kind: 'childDerivedFalse', id: n.id, detail: `${kind} names ${c}, which says derived: false`, related: [child.id] })
         }
       }
     }
@@ -623,18 +660,18 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
       // verbs in lib/trdd-store.ts (TRDD-GCHCG10O): `move` refuses the same parent this
       // finding reports, so the two can never disagree about which child is open.
       const open = openFlockChildren(n, refOf) // open-ness crosses roots too (TRDD-PFLTAJEM)
-      if (open.length) v.push({ kind: 'falseComplete', id: n.id, detail: `column=${n.column} with open children: ${open}` })
+      if (open.length) v.push({ kind: 'falseComplete', id: n.id, detail: `column=${n.column} with open children: ${open}`, related: idsOf(open) })
     }
     if (n.blockedBy.length || n.externalBlockers.length || n.decisionBlockers.length) {
       const allBlockers = [...n.blockedBy, ...n.externalBlockers, ...n.decisionBlockers]
       if (!archived && !TERMINAL_DONE.has(n.column) && n.column !== 'blocked') {
-        v.push({ kind: 'blockedNotBlocked', id: n.id, detail: `column=${n.column} with blocked-by=[${allBlockers}]` })
+        v.push({ kind: 'blockedNotBlocked', id: n.id, detail: `column=${n.column} with blocked-by=[${allBlockers}]`, related: idsOf(n.blockedBy) })
       }
       for (const b of n.blockedBy) {
         const bd = refOf(b) // cross-root (TRDD-SEDTR2J8): a LOCAL card may be blocked by a PROJECT card
-        if (!bd) v.push({ kind: 'unknownBlocker', id: n.id, detail: `blocked-by ${b}, which does not exist` })
+        if (!bd) v.push({ kind: 'unknownBlocker', id: n.id, detail: `blocked-by ${b}, which does not exist`, related: [b] })
         else if (!archived && TERMINAL_DONE.has(bd.column)) {
-          v.push({ kind: 'danglingBlocker', id: n.id, detail: `blocked-by ${b}, which is ${bd.column} — stale` })
+          v.push({ kind: 'danglingBlocker', id: n.id, detail: `blocked-by ${b}, which is ${bd.column} — stale`, related: [bd.id] })
         }
       }
       // A non-local blocker is a WARN, never an ERROR: the blocker is real, the graph just
@@ -737,6 +774,7 @@ function findOrderCycles(nodes: TrddNode[]): TrddViolation[] {
             kind: 'orderCycle',
             id: rot[0],
             detail: `wait-for ring (nothing in it can ever start): ${[...rot, rot[0]].join(' → ')}`,
+            related: rot.slice(1),
           })
         }
         continue
@@ -754,24 +792,3 @@ export interface BacklogEntry {
   claimedBy: string
 }
 
-/**
- * Claimed children that have not declared `derived:` yet. NOT a violation — the
- * field postdates most of the corpus, and the policy is migrate-on-touch. Surfaced
- * so the backlog is visible without failing anyone's build.
- */
-export function migrationBacklog(nodes: TrddNode[]): BacklogEntry[] {
-  const byId = new Map(nodes.map((n) => [n.id, n]))
-  const seen = new Set<string>()
-  const out: BacklogEntry[] = []
-  for (const n of nodes) {
-    for (const kind of ['npt', 'eht'] as const) {
-      for (const c of n[kind]) {
-        const child = byId.get(c)
-        if (!child || child.hasDerivedField || seen.has(c)) continue
-        seen.add(c)
-        out.push({ id: c, claimedBy: `${n.id}.${kind}` })
-      }
-    }
-  }
-  return out
-}

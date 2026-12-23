@@ -97,6 +97,19 @@ export function documentLockKeyFor(
   return documentLockKey(corpusRoot, kind.name, documentId)
 }
 
+/**
+ * The mode atomicWrite copies onto its temp, from the object it stats.
+ *
+ * WHY this is its own exported function (TRDD-16CBMUZU): the mode must come from a REGULAR file.
+ * stat() also succeeds on a directory, a FIFO and a device, and a mode read from one of those is
+ * meaningless for the regular file that replace-or-create would install at that path. Kept pure and
+ * separate because the end-to-end outcome is IDENTICAL with and without the rule on this platform
+ * (measured: rename fails EISDIR either way), so a suite over the writers alone cannot tell a fixed
+ * writer from a broken one.
+ */
+export function resolveExistingMode(st: { isFile(): boolean; mode: number }): number {
+  return st.isFile() ? st.mode & 0o7777 : 0o644
+}
 /** One `AT LINE N REPLACE X WITH Y` instruction. `line` is 1-based, as a reader sees it. */
 export interface LineEdit {
   /** 1-based line number from the caller's read. */
@@ -105,6 +118,8 @@ export interface LineEdit {
   expect: string
   /** What to put in its place. */
   replace: string
+  /** TRDD-A9097GP5: caller text edits compare the whole line so no unread prefix or suffix survives. */
+  wholeLine?: boolean
   /**
    * The BLANK comparand (ai-maestro#183): the line at `line` must carry NO CONTENT.
    *
@@ -155,7 +170,7 @@ export class StaleDocumentError extends Error {
      * guard firing. The card that raised this records the misleading message as part of
      * the defect.
      */
-    public readonly comparand: 'text' | 'blank' = 'text',
+    public readonly comparand: 'text' | 'blank' | 'line' = 'text',
   ) {
     super(
       'The content of the TRDD/PRRD/SPEC file changed since your command was enqueued. ' +
@@ -163,7 +178,9 @@ export class StaleDocumentError extends Error {
         `\n  file: ${path}` +
         (comparand === 'blank'
           ? `\n  line ${line} expected to be BLANK`
-          : `\n  line ${line} expected to contain: ${JSON.stringify(expected)}`) +
+          : comparand === 'line'
+            ? `\n  line ${line} expected whole line: ${JSON.stringify(expected)}`
+            : `\n  line ${line} expected to contain: ${JSON.stringify(expected)}`) +
         `\n  line ${line} actually reads:      ${actual === undefined ? '<past end of file>' : JSON.stringify(actual)}`,
     )
     this.name = 'StaleDocumentError'
@@ -199,12 +216,19 @@ export interface ReplaceOpts extends JsonLockOpts {
     prevLines: readonly string[]
     nextLines: readonly string[]
     changedLines: readonly number[]
+  }, doc: {
+    /** The whole document as read inside the lock, and exactly as it would be written (TRDD-BIARK6KN): the aligned views are not the file.
+     *  A second argument, so the context keeps its old shape. */
+    prevText: string
+    nextText: string
   }) => void
 }
 
 export interface ReplaceResult {
   path: string
-  /** The lines actually rewritten, ascending. */
+  /** Whether the atomic write completed, not merely whether a batch named lines. */
+  didWrite: boolean
+  /** Lines covered by the edit, ascending. Use didWrite to tell whether a write completed. */
   linesChanged: number[]
   /** A unified-ish diff of just the changed lines — the directive's "diff changes". */
   diff: string
@@ -297,6 +321,19 @@ export async function replaceAtLines(
           'prepended to whatever that line now holds. Pass the text you actually read.',
       )
     }
+    // An identity edit (--expect X --replace X) would write the very bytes it read back over
+    // them: `after === before` by construction, so `didWrite` is false and the CLI reports a
+    // successful edit that changed nothing (GitHub issue #6, card BBWS28YG). Measured: exit 0,
+    // "edited ...", md5 unchanged. A no-op is a caller bug, not a success to report, and the
+    // -expect-blank case is excluded because there `expect === replace === ''` is the
+    // LEGAL line deletion, already checked above.
+    if (!e.expectBlank && e.expect === e.replace) {
+      throw new Error(
+        `replaceAtLines: the edit at line ${e.line} would change nothing: --expect and --replace ` +
+          'are identical, so the line would be rewritten with its own bytes. The write is refused ' +
+          'rather than reported as a successful edit. Pass the text you want the line to become.',
+      )
+    }
     if (seen.has(e.line)) {
       throw new Error(
         `replaceAtLines: two edits target line ${e.line}. Their combined result would depend on ` +
@@ -314,6 +351,40 @@ export async function replaceAtLines(
       // peer could have replaced between the read and the acquire.
       const original = await readFile(filePath, 'utf-8')
       const { lines, trailingNewline } = splitLines(original)
+
+      const validateComparand = (e: LineEdit): void => {
+        const actual = lines[e.line - 1]
+        const comparand = e.expectBlank ? 'blank' : e.wholeLine ? 'line' : 'text'
+        if (actual === undefined) {
+          throw new StaleDocumentError(filePath, e.line, e.expect, actual, comparand)
+        }
+        if (e.expectBlank) {
+          // THE BLANK PREDICATE (ai-maestro#183): the line must carry NO CONTENT. It is
+          // NOT the empty comparand — `''` is a substring of every string and would
+          // match every line (the CAS defeat the guard above exists for), whereas this
+          // matches only a line with nothing on it, and refuses every line that HAS
+          // content. So the check still has teeth: a line that was blank and now carries
+          // prose is a real change, and it BLOCKS.
+          if (actual.trim() !== '') {
+            throw new StaleDocumentError(filePath, e.line, e.expect, actual, 'blank')
+          }
+          return
+        }
+        if (e.wholeLine) {
+          // Only a CR followed by LF is a delimiter; a bare CR at EOF is content.
+          const crlf = actual.endsWith('\r') && (e.line < lines.length || trailingNewline)
+          if (actual !== e.expect && !(crlf && actual.slice(0, -1) === e.expect)) {
+            throw new StaleDocumentError(filePath, e.line, e.expect, actual, 'line')
+          }
+        } else if (!actual.includes(e.expect)) {
+          throw new StaleDocumentError(filePath, e.line, e.expect, actual, 'text')
+        }
+      }
+
+      const callerWholeLine = (e: LineEdit) => e.wholeLine === true && !e.expectBlank
+      // TRDD-A9097GP5: check caller whole-line expectations first so a missing
+      // timestamp cannot mask a stale comparison during edit derivation.
+      for (const e of edits) if (callerWholeLine(e)) validateComparand(e)
 
       // PASS 0 — derived edits (TRDD-76GAIRQV), computed from THIS read, so a bump can never
       // be built from bytes a peer has since replaced. Each one is an ordinary LineEdit and
@@ -339,28 +410,9 @@ export async function replaceAtLines(
       }
       const batch: readonly LineEdit[] = added.length === 0 ? edits : [...edits, ...added]
 
-      // PASS 1 — validate every edit. Nothing is mutated here.
-      for (const e of batch) {
-        const actual = lines[e.line - 1]
-        if (actual === undefined) {
-          throw new StaleDocumentError(filePath, e.line, e.expect, actual, e.expectBlank ? 'blank' : 'text')
-        }
-        if (e.expectBlank) {
-          // THE BLANK PREDICATE (ai-maestro#183): the line must carry NO CONTENT. It is
-          // NOT the empty comparand — `''` is a substring of every string and would
-          // match every line (the CAS defeat the guard above exists for), whereas this
-          // matches only a line with nothing on it, and refuses every line that HAS
-          // content. So the check still has teeth: a line that was blank and now carries
-          // prose is a real change, and it BLOCKS.
-          if (actual.trim() !== '') {
-            throw new StaleDocumentError(filePath, e.line, e.expect, actual, 'blank')
-          }
-          continue
-        }
-        if (!actual.includes(e.expect)) {
-          throw new StaleDocumentError(filePath, e.line, e.expect, actual, 'text')
-        }
-      }
+      // PASS 1 — validate the remaining edits in batch order without mutating anything.
+      for (const e of edits) if (!callerWholeLine(e)) validateComparand(e)
+      for (const e of added) validateComparand(e)
 
       // PASS 2 — apply. Ordered by line so `diff` reads top-to-bottom regardless of
       // the order the caller listed them.
@@ -436,32 +488,34 @@ export async function replaceAtLines(
         diffParts.push(`@@ line ${e.line} @@\n-${before}\n+${after}`)
       }
 
+      // ZERO lines ⇒ an EMPTY document, not a document holding one empty line. The
+      // trailing newline terminates the LAST line that is there; a document with no
+      // lines has nothing to terminate.
+      // Built BEFORE the veto so the veto judges the exact bytes that would land (TRDD-BIARK6KN).
+      const next =
+        nextLines.length === 0 ? '' : nextLines.join('\n') + (trailingNewline ? '\n' : '')
+
       // PASS 3 — the pre-write veto, on the exact content that would be persisted.
       // AFTER the apply (so it judges results, not intentions) and BEFORE the write
       // (so a refusal leaves the file byte-identical, like every other block here).
       if (opts.preWriteCheck) {
-        opts.preWriteCheck({
-          prevLines,
-          nextLines: alignedNext,
-          changedLines: ordered.map((e) => e.line),
-        })
+        opts.preWriteCheck(
+          { prevLines, nextLines: alignedNext, changedLines: ordered.map((e) => e.line) },
+          { prevText: original, nextText: next },
+        )
       }
-
-      // ZERO lines ⇒ an EMPTY document, not a document holding one empty line. The
-      // trailing newline terminates the LAST line that is there; a document with no
-      // lines has nothing to terminate.
-      const next =
-        nextLines.length === 0 ? '' : nextLines.join('\n') + (trailingNewline ? '\n' : '')
 
       // Byte-identical result ⇒ skip the write. Not an optimisation: a write that
       // changes nothing still bumps mtime, and mtime is what every freshness probe
       // and index-staleness check in lib/pillar/ keys on.
-      if (next !== original) {
+      const didWrite = next !== original
+      if (didWrite) {
         await atomicWrite(filePath, next)
       }
 
       return {
         path: filePath,
+        didWrite,
         linesChanged: ordered.map((e) => e.line),
         diff: diffParts.join('\n'),
       }
@@ -584,11 +638,13 @@ export async function insertLines(
         ...(removeIndex === undefined ? [] : [shifted(removeIndex + 1)]),
         ...inserted.map((_, k) => index + k + 1),
       ].sort((a, b) => a - b)
-      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines: alignedNext, changedLines })
-      await atomicWrite(filePath, nextLines.join('\n') + (endsWithNewline ? '\n' : ''))
+      const nextText = nextLines.join('\n') + (endsWithNewline ? '\n' : '')
+      if (opts.preWriteCheck) opts.preWriteCheck({ prevLines: prevAligned, nextLines: alignedNext, changedLines }, { prevText: original, nextText })
+      await atomicWrite(filePath, nextText)
       const removal = removeIndex === undefined ? '' : `@@ line ${removeIndex + 1} @@\n-${lines[removeIndex]}\n`
       return {
         path: filePath,
+        didWrite: true,
         linesChanged: changedLines,
         diff:
           derived.map((d) => `@@ line ${d.line} @@\n-${lines[d.line - 1]}\n+${edited[d.line - 1]}`).join('\n') +
@@ -626,7 +682,9 @@ export async function atomicWrite(filePath: string, content: string): Promise<vo
   // is absent — the ACCEPTED decision, mirroring the sync twin below.
   let mode = 0o644
   try {
-    mode = (await stat(filePath)).mode & 0o7777
+    // The rule lives in resolveExistingMode so a test can check it: a directory, FIFO or device
+    // passed here would otherwise contribute a mode that means nothing for the file installed.
+    mode = resolveExistingMode(await stat(filePath))
   } catch {
     // Original absent: the new file is created with 0o644 regardless of umask.
   }
@@ -699,7 +757,8 @@ export function atomicWriteSync(filePath: string, content: string): void {
   // longer temp name; acceptable for this store's path shapes.
   let mode = 0o644
   try {
-    mode = fsSync.statSync(filePath).mode & 0o7777
+    // Same rule as the async twin, through the same function (TRDD-16CBMUZU).
+    mode = resolveExistingMode(fsSync.statSync(filePath))
   } catch {
     // Original absent. EXISTENCE semantics kept (the old code created the target too
     // — statSync only fed the chmod); MODE semantics CHANGED to exactly 0o644, umask-blind: the

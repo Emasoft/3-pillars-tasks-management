@@ -19,21 +19,40 @@ const TIMEOUT = 10_000
 
 function withWriter(check) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "atomic-write-async-"))
+  // A folder under /tmp takes group wheel, and chmod drops setgid for a group the user is not in (TRDD-MGRMNDCX).
+  if (process.getgid) fs.chownSync(dir, -1, process.getgid())
   try {
     const out = path.join(dir, "edit.mjs")
     buildSync({
       entryPoints: [path.join(root, "src/lib/pillar/edit.ts")],
       outfile: out, tsconfig: path.join(root, "tsconfig.json"),
       bundle: true, format: "esm", platform: "node", target: "node22",
-      external: ["better-sqlite3"], logLevel: "silent",
+      logLevel: "silent",
       banner: { js: "import{createRequire as __cr}from\"module\";const require=__cr(import.meta.url);" },
     })
-    return import(pathToFileURL(out).href).then(({ atomicWrite }) => check(dir, atomicWrite)).finally(() => fs.rmSync(dir, { recursive: true, force: true }))
+    return import(pathToFileURL(out).href).then((writer) => check(dir, writer.atomicWrite, writer)).finally(() => fs.rmSync(dir, { recursive: true, force: true }))
   } catch (error) {
     fs.rmSync(dir, { recursive: true, force: true })
     throw error
   }
 }
+test("TRDD-Z5EVXV2O: reports an edit write independently of requested lines", { timeout: TIMEOUT }, async () => withWriter(async (dir, _atomicWrite, { replaceAtLines, insertLines }) => {
+  const file = path.join(dir, "document")
+  fs.writeFileSync(file, "old\n")
+  fs.utimesSync(file, 1600000000, 1600000000)
+  const mtime = fs.statSync(file).mtimeMs
+  // cea3860 (TRDD-BBWS28YG): an identity edit is REFUSED, so there is no successful no-write edit left to
+  // report; what stays true is that the refusal leaves the file byte-identical, mtime included.
+  await assert.rejects(replaceAtLines(file, [{ line: 1, expect: "old", replace: "old", wholeLine: true }]), /would change nothing/)
+  assert.equal(fs.readFileSync(file, "utf8"), "old\n")
+  assert.equal(fs.statSync(file).mtimeMs, mtime)
+  const changed = await replaceAtLines(file, [{ line: 1, expect: "old", replace: "new", wholeLine: true }])
+  assert.equal(changed.didWrite, true)
+  assert.equal(fs.readFileSync(file, "utf8"), "new\n")
+  const inserted = await insertLines(file, () => ({ index: 1, lines: ["tail"] }))
+  assert.equal(inserted.didWrite, true)
+  assert.equal(fs.readFileSync(file, "utf8"), "new\ntail\n")
+}))
 
 // Replacement produces a regular file containing exactly the new content.
 test("replaces content with a regular file", { timeout: TIMEOUT }, async () => withWriter(async (dir, atomicWrite) => {
@@ -111,6 +130,33 @@ test("two concurrent writers both succeed without truncation", { timeout: TIMEOU
   const final = fs.readFileSync(file, "utf8")
   assert.ok(payloads.includes(final), `final content is neither writer's full payload: ${final.slice(0, 40)}...`)
   assert.deepEqual(fs.readdirSync(dir).filter(n => n.includes(".tmp")), [])
+}))
+
+// TRDD-16CBMUZU — the mode rule, checked directly.
+//
+// WHY a unit test and not another end-to-end case: a directory-shaped target fails EISDIR from rename
+// whether or not the rule exists, so a suite over atomicWrite alone passes against a writer that still
+// copies a directory's mode onto its temp. The rule is exported precisely so it can be checked here.
+test("TRDD-16CBMUZU: the copied mode comes only from a regular file", { timeout: TIMEOUT }, async () => withWriter(async (dir, _atomicWrite, edit) => {
+  assert.equal(typeof edit.resolveExistingMode, "function", "edit.ts must export resolveExistingMode")
+  // A regular file keeps its exact mode, including the set-uid/set-gid bits the writers deliberately
+  // preserve (TRDD-UJHD36GF: 0o4755 -> 0o755 is what a naive chmod-then-write would produce).
+  assert.equal(edit.resolveExistingMode({ isFile: () => true, mode: 0o100755 }), 0o755)
+  assert.equal(edit.resolveExistingMode({ isFile: () => true, mode: 0o104755 }), 0o4755)
+  assert.equal(edit.resolveExistingMode({ isFile: () => true, mode: 0o100444 }), 0o444)
+  // Anything that is not a regular file contributes the accepted created-target fallback, never its own
+  // mode: a directory's 0o711 means nothing for the file that would replace it.
+  assert.equal(edit.resolveExistingMode({ isFile: () => false, mode: 0o040711 }), 0o644)
+  assert.equal(edit.resolveExistingMode({ isFile: () => false, mode: 0o010600 }), 0o644)
+  // And against real objects, not only stand-ins.
+  const regular = path.join(dir, "regular")
+  fs.writeFileSync(regular, "x")
+  fs.chmodSync(regular, 0o640)
+  assert.equal(edit.resolveExistingMode(fs.statSync(regular)), 0o640)
+  const sub = path.join(dir, "subdir")
+  fs.mkdirSync(sub)
+  fs.chmodSync(sub, 0o711)
+  assert.equal(edit.resolveExistingMode(fs.statSync(sub)), 0o644, "a directory's mode must not be copied")
 }))
 
 // T2 — a directory-shaped target must fail with a platform-tolerant errno and leave no

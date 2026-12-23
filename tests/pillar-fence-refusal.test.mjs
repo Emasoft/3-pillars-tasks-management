@@ -26,7 +26,7 @@ function run(tool, args) {
 const put = (rel, text) => { const f = path.join(DD, ...rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f }
 
 beforeEach(() => {
-  assert.ok(NODE, "no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped")
+  assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   T = fs.mkdtempSync(path.join(os.tmpdir(), "pillar-fence-refusal-"))
   DD = path.join(T, "proj", "design")
   put(["specs", "good.md"], "---\nspec: good\n---\n\n# Good spec\n\n`AB-CD-02` **two** — second clause\n")
@@ -135,7 +135,7 @@ test("fenceGated refuses a language-fenced file on disk even when both line view
   buildSync({
     stdin: { contents: "export { fenceGated } from \"./cli\"\nexport { GuardedEditError } from \"./edit-guard\"\n", resolveDir: path.join(ROOT, "src", "lib", "pillar"), loader: "ts" },
     outfile: out, tsconfig: path.join(ROOT, "tsconfig.json"),
-    bundle: true, format: "esm", platform: "node", target: "node22", external: ["better-sqlite3"], logLevel: "silent",
+    bundle: true, format: "esm", platform: "node", target: "node22", logLevel: "silent",
     banner: { js: "import{createRequire as __cr}from\"module\";const require=__cr(import.meta.url);" },
   })
   const { fenceGated, GuardedEditError } = await import(pathToFileURL(out).href)

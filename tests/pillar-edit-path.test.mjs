@@ -36,7 +36,7 @@ const put = (file, body) => fs.writeFileSync(file, body)
 const lineNo = (text, line) => text.split('\n').indexOf(line) + 1
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'pillar-edit-path-'))
   DD = path.join(T, 'proj', 'design')
   fs.mkdirSync(path.join(DD, 'requirements'), { recursive: true })
@@ -142,18 +142,84 @@ test('prrdgrep edit --path on a GOLDEN rule line is refused without --user and a
   assert.match(read(PRRD_FILE()), /^- \*\*G1\.2\*\* — golden one$/m)
 })
 
-test('--path on show exits 2 naming the verb it applies to, nothing read or written', () => {
+test("specgrep show --path refuses a record ID and prints nothing", () => {
   put(SPEC_FILE(), SPEC)
-  const r = run('specgrep', ['show', '3P-GC-01', '--path', SPEC_FILE()])
+  const r = run("specgrep", ["show", "3P-GC-01", "--path", SPEC_FILE()])
   assert.equal(r.status, 2, r.stdout + r.stderr)
-  assert.match(r.stderr, /--path applies only to `edit` \(got it on `show`\)/)
+  assert.match(r.stderr, /unrecognised argument.*3P-GC-01/)
+  assert.equal(r.stdout, "")
   assert.equal(read(SPEC_FILE()), SPEC)
 })
 
-test('specgrep help names the edit --path form', () => {
-  const r = run('specgrep', ['help'])
+test("specgrep help names both path forms", () => {
+  const r = run("specgrep", ["help"])
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(r.stdout.includes('specgrep edit --path <document> --at-line N --expect X --replace Y'), r.stdout)
+  // TRDD-L75NW63W: every command line names the launcher that is running, not the bare name.
+  assert.ok(r.stdout.includes(BIN.specgrep + " edit --path <document> --at-line N --expect X --replace Y"), r.stdout)
+  assert.ok(r.stdout.includes(BIN.specgrep + " show --path <file>"), r.stdout)
+})
+
+test("specgrep show --path numbers original unindexed lines", () => {
+  const text = "﻿---\r\ntitle: Plain spec\r\n---\r\n\r\nfirst\tline\r\nlast"
+  put(SPEC_FILE(), text)
+  put(path.join(path.dirname(SPEC_FILE()), "sibling.md"), "---js\nnot target\n")
+  const r = run("specgrep", ["show", "--path", SPEC_FILE()])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.equal(r.stdout, "1\t﻿---\n2\ttitle: Plain spec\n3\t---\n4\t\n5\tfirst\tline\n6\tlast\n")
+  assert.equal(read(SPEC_FILE()), text)
+})
+
+test("specgrep show --path refuses an outside document and a symlink", () => {
+  const outside = path.join(T, "outside.md")
+  const alias = path.join(path.dirname(SPEC_FILE()), "alias.md")
+  put(SPEC_FILE(), SPEC)
+  put(outside, "# Outside spec\n")
+  fs.symlinkSync(SPEC_FILE(), alias)
+  for (const [file, diagnostic] of [[outside, /selected corpus/], [alias, /regular, unlinked spec/]]) {
+    const r = run("specgrep", ["show", "--path", file])
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.equal(r.stdout, "")
+    assert.match(r.stderr, diagnostic)
+  }
+  assert.equal(read(SPEC_FILE()), SPEC)
+  assert.equal(read(outside), "# Outside spec\n")
+  assert.ok(fs.lstatSync(alias).isSymbolicLink())
+})
+
+test("prrdgrep show --path numbers the whole PRRD, prose included", () => {
+  const text = `${FM}Intro prose stays in the listing.\n\n${SILVER_H}\n\n- **S2.1** — silver two\n`
+  put(PRRD_FILE(), text)
+  const r = run("prrdgrep", ["show", "--path", PRRD_FILE()])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  const expected = ["---", "prrd-version: 0.1", `updated: ${FM_UPD}`, "project: probe", "---", "", "# Project Requirements & Rules", "", "Intro prose stays in the listing.", "", SILVER_H, "", "- **S2.1** — silver two"]
+  assert.equal(r.stdout, expected.map((line, i) => `${i + 1}\t${line}\n`).join(""))
+  assert.equal(read(PRRD_FILE()), text)
+})
+
+test("prrdgrep show --path refuses --json and prints nothing", () => {
+  put(PRRD_FILE(), PRRD_RULES)
+  const r = run("prrdgrep", ["show", "--path", PRRD_FILE(), "--json"])
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.equal(r.stdout, "")
+  assert.match(r.stderr, /show --path accepts --design-dir and --path only/)
+  assert.equal(read(PRRD_FILE()), PRRD_RULES)
+})
+
+test("prrdgrep help names show --path", () => {
+  put(PRRD_FILE(), PRRD_RULES)
+  const r = run("prrdgrep", ["help"])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /show --path <file>/)
+})
+
+test("prrdgrep show --path refuses a document that is not a PRRD and prints nothing", () => {
+  const notes = path.join(path.dirname(PRRD_FILE()), "notes.md")
+  put(PRRD_FILE(), PRRD_RULES)
+  put(notes, "# Notes\n")
+  const r = run("prrdgrep", ["show", "--path", notes])
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.equal(r.stdout, "")
+  assert.match(r.stderr, /not a PRRD document/)
 })
 
 test('specgrep edit --path refuses a language-fenced document, exit 2, bytes unchanged', () => {
@@ -212,6 +278,34 @@ test('specgrep edit --path through a symlinked file or a symlinked folder names 
   assert.equal(viaFolder.status, 0, viaFolder.stdout + viaFolder.stderr)
   assert.equal(read(SPEC_FILE()), SPEC.replace('holds the bond.', 'holds the bond in escrow.').replace('reports monthly.', 'reports quarterly.'))
   assert.ok(fs.lstatSync(folderLink).isSymbolicLink(), 'the folder link was replaced')
+})
+
+test('specgrep edit --path refuses a listed file symlink to a document outside the corpus without changing either', () => {
+  const outside = path.join(T, 'outside.md')
+  put(outside, SPEC)
+  const link = path.join(DD, 'specs', 'outside-link.md')
+  fs.symlinkSync(outside, link)
+  const r = run('specgrep', ['edit', '--path', link, '--at-line', '3',
+    '--expect', '**3P-GC-01** — the guarantor holds the bond.', '--replace', '**3P-GC-01** — the guarantor holds the bond in escrow.'])
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.ok(r.stderr.includes(link), r.stderr)
+  assert.ok(r.stderr.includes(fs.realpathSync(outside)), r.stderr)
+  assert.ok(fs.lstatSync(link).isSymbolicLink(), 'the file link was replaced')
+  assert.equal(fs.readlinkSync(link), outside)
+  assert.deepEqual(fs.readFileSync(outside), Buffer.from(SPEC))
+})
+
+test('specgrep edit --path through an earlier-sorting relative file alias edits the listed regular document and preserves the alias', () => {
+  put(SPEC_FILE(), SPEC)
+  const link = path.join(DD, 'specs', 'aaa-link.md')
+  const destination = path.basename(SPEC_FILE())
+  fs.symlinkSync(destination, link)
+  const r = run('specgrep', ['edit', '--path', path.relative(process.cwd(), link), '--at-line', '3',
+    '--expect', '**3P-GC-01** — the guarantor holds the bond.', '--replace', '**3P-GC-01** — the guarantor holds the bond in escrow.'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.ok(fs.lstatSync(link).isSymbolicLink(), 'the file link was replaced')
+  assert.equal(fs.readlinkSync(link), destination)
+  assert.equal(read(SPEC_FILE()), SPEC.replace('holds the bond.', 'holds the bond in escrow.'))
 })
 
 test('specgrep walk passes over a dangling symlink beside a valid document: --path to the valid document exits 0 and edits it', () => {

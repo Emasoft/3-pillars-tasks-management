@@ -32,9 +32,20 @@ import type { PillarKind } from './kinds'
 import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isPipelineStateValue } from '../trdd-vocabulary'
 import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
-import { archivedCorrectionVerdict, archivedEditRefusal, candidateFrontmatter, introducedViolations, validateTrddCandidate } from './trdd-candidate'
+import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
+import { parseFrontmatter, titleSurvivesHeader } from '../gray-matter-nocache'
+import { updatedValueRefusal } from '../trdd-edit-guard'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
 import { NumberRecordError, readNumberRecord } from './prrd-number-record'
+import { headerWriteRefusal } from './trdd-header-guard'
+
+/** What `replaceAtLines` and `insertLines` hand the veto: the aligned line views, then the whole document before and after. */
+type EditCtx = {
+  prevLines: readonly string[]
+  nextLines: readonly string[]
+  changedLines: readonly number[]
+}
+type WholeDoc = { prevText: string; nextText: string }
 
 /** A refused pillar edit — the CLIs print it as `BLOCKED <tool>: …` and exit 2. */
 export class GuardedEditError extends Error {
@@ -193,11 +204,7 @@ export interface PillarGuardOpts {
 export function pillarPreWriteCheck(
   kind: PillarKind,
   opts: PillarGuardOpts,
-): (ctx: {
-  prevLines: readonly string[]
-  nextLines: readonly string[]
-  changedLines: readonly number[]
-}) => void {
+): (ctx: EditCtx, doc: WholeDoc) => void {
   if (kind.source.mode === 'per-document') return perDocumentCheck(kind, opts)
   if (kind.source.mode !== 'per-line') return () => {}
   const declIdAt = declIdReader(kind)
@@ -436,6 +443,36 @@ export function pillarPreWriteCheck(
 // the fixer-vs-linter asymmetry (a repair the report never mentioned).
 
 /**
+ * A card's column as set, append and check-box read it (parseTrddFile: the YAML value), so a quoted or commented one is still the
+ * column. On a header that does not parse, the raw value without its trailing comment and surrounding quotes.
+ */
+function judgedColumnOf(text: string, lines: readonly string[], filePath: string): string {
+  try {
+    const column = parseFrontmatter(text, filePath).data['column']
+    return typeof column === 'string' ? column : ''
+  } catch {
+    return bareValue(candidateFrontmatter(lines)?.['column'] ?? '')
+  }
+}
+
+/** Does this document's frontmatter parse? */
+function headerParses(text: string, filePath: string): boolean {
+  try {
+    parseFrontmatter(text, filePath)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** A header that does not open on line 1, is not closed, or does not parse. */
+function isBrokenHeader(text: string, lines: readonly string[], filePath: string): boolean {
+  // A damaged OPENING fence (a blank line or a merge marker above ---) is broken too (issue 62 review, finding 4): judged as not
+  // broken, the card read as having no column and a finished card took any edit. opensHeader strips a byte order mark, as the reader.
+  return !opensHeader(lines[0]) || !lines.some((l, i) => i > 0 && l.startsWith('---')) || !headerParses(text, filePath)
+}
+
+/**
  * The per-document gate: judge the CANDIDATE frontmatter, inside the lock, on the exact
  * bytes that would land. Only TRDD is per-document, so the predicate is TRDD's — shared
  * verbatim with `trddgrep new` and `trddgrep move` (`./trdd-candidate`), because a gate
@@ -449,8 +486,14 @@ export function pillarPreWriteCheck(
 function perDocumentCheck(
   kind: PillarKind,
   opts: PillarGuardOpts,
-): (ctx: { prevLines: readonly string[]; nextLines: readonly string[]; changedLines: readonly number[] }) => void {
+): (ctx: EditCtx, doc: WholeDoc) => void {
   if (kind.name !== 'trdd') return () => {}
+  // THE HEADER GUARD (TRDD-BIARK6KN) is the LAST statement of EVERY closure below, the archived and zone-less ones included, so the
+  // existing checks and their messages come first and it only ever adds a refusal.
+  const guardHeader = (prevText: string, nextText: string): void => {
+    const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ['column', 'created-by', 'created'] }, 'edit')
+    if (why) throw new GuardedEditError(`refusing the edit: ${why}`)
+  }
   // The zone is the file's parent directory. An unrecognised parent is not a fault here
   // — the caller may be editing a corpus laid out some other way — but it does mean the
   // zone⇄column clause has nothing to compare against, so it is skipped rather than
@@ -470,14 +513,85 @@ function perDocumentCheck(
   // It is not wired to any environment variable: a card's immutability is not a
   // tool-level permission.
   if (zone === 'archived') {
-    return ({ prevLines, nextLines, changedLines }) => {
-      const column = candidateFrontmatter(prevLines)?.['column'] ?? ''
+    return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
+      const column = judgedColumnOf(prevText, prevLines, opts.filePath)
       const verdict = archivedCorrectionVerdict(prevLines, nextLines, changedLines, column)
-      if (verdict.ok) return
-      throw new GuardedEditError(archivedEditRefusal(verdict, column))
+      if (!verdict.ok) throw new GuardedEditError(archivedEditRefusal(verdict, column))
+      guardHeader(prevText, nextText)
     }
   }
-  return ({ prevLines, nextLines }) => {
+  return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
+    // WHY (golden rule 82, TRDD-QY8C91GH): `edit` bypassed every move gate — `edit <id> --at-line 4 --expect "column: backburner"
+    // --replace "column: dev"` moved a card with no npt gate, no completion gate and no zone `git mv`, while `set` already refused
+    // `column`. Compared on the frontmatter value before and after, so a body line that merely contains the word column, and an
+    // edit that leaves the value unchanged, are untouched. Thrown before any byte is written (this runs as the pre-write check).
+    // A card whose header already carries TWO `column:` lines does not parse, and an edit is the only route that repairs it
+    // (tests/write-verbs-parse-error.test.mjs), so the one-column rule judges only a header with a single `column:` line. That
+    // header must also END with a single `column:` line: an edit that adds a duplicate with the same value would otherwise
+    // open the exemption for a second edit that rewrites the column (a two-step bypass of `move`).
+    const columnLinesIn = (ls: readonly string[]) => {
+      const end = ls.findIndex((l, i) => i > 0 && l.trim() === '---')
+      return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length
+    }
+    const prevColumn = candidateFrontmatter(prevLines)?.['column']
+    const nextColumn = candidateFrontmatter(nextLines)?.['column']
+    // A broken header (does not parse, or is not closed) cannot be delimited, so a finished column: line anywhere freezes the card.
+    const broken = isBrokenHeader(prevText, prevLines, opts.filePath)
+    const finishedValues = broken ? finishedColumnsIn(prevText, zone) : []
+    // A header that parses but shows no column (a stray --- line above column:) is judged by the finished column: lines too.
+    const judgedColumn = broken ? (finishedValues[0] ?? '') : (judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? ''))
+    const finished = finishedWriteRefusal(judgedColumn, zone, 'the edit')
+    if (!(finished && broken) && columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal())
+    // A FINISHED card not yet archived (issue 62): the same verdict as the archived closure above, so edit has one exception, not two.
+    if (finished) {
+      // The header's updated: stamp is left out of the verdict: edit writes it itself (updatedBumpEdits) and it may move on a finished
+      // card that is not archived. Only a one-line stamp before and after, the new one a local-offset time that is not in the future.
+      // The header ends at the first later line that starts with ---, as the parser ends it.
+      const isClosing = (l: string, i: number) => i > 0 && l.startsWith('---')
+      const headerEnd = prevLines.findIndex(isClosing)
+      const inHeader = (n: number) => n > 1 && n - 1 < headerEnd
+      const stampOf = (l: string | undefined) => /^updated:[ \t]*(\S+)[ \t]*$/.exec((l ?? '').replace(/\r$/, ''))?.[1]
+      const isStamp = (value: string | undefined) => value !== undefined && ISO_OFFSET_RE.test(value) && updatedValueRefusal(value) === null
+      const isStampMove = (n: number) => inHeader(n) && stampOf(prevLines[n - 1]) !== undefined && isStamp(stampOf(nextLines[n - 1]))
+      if (broken) {
+        // THE REPAIR of a header that does not parse or is not closed (a hand edit or a merge conflict), fail-closed: one edit above an
+        // intact closing --- that makes the header parse, keeping the line count, that closing line and a finished column. A # line in
+        // the header refuses it: with the real closing --- lost, a later --- in the body would make body text count as header.
+        // updated: stays a real stamp: a line written as updated: takes a valid one, and one may go only while another stays.
+        const isUpdated = (l: string | undefined) => /^updated:/.test(l ?? '')
+        const stampHolds = (n: number) =>
+          isUpdated(nextLines[n - 1]) ? isStamp(stampOf(nextLines[n - 1])) : !isUpdated(prevLines[n - 1]) || nextLines.slice(1, headerEnd).some(isUpdated)
+        const lineCount = (text: string) => text.split(/\r\n|\r|\n/).length
+        const repaired =
+          repairableHeaderEnd(prevLines) > 0 &&
+          lineCount(nextText) === lineCount(prevText) &&
+          nextText.split('\n').findIndex(isClosing) === headerEnd &&
+          changedLines.every((n) => inHeader(n) && stampHolds(n)) &&
+          // ONE repaired line (issue 62 review, finding 5): a batch of --at-line triples rewrote every header line of a broken finished
+          // card in one edit. Only the updated: stamp may move beside it.
+          changedLines.filter((n) => !isStampMove(n)).length <= 1 &&
+          headerParses(nextText, opts.filePath) &&
+          finishedValues.includes(judgedColumnOf(nextText, nextLines, opts.filePath))
+        if (!repaired) {
+          // A card whose line 1 does not open the header cannot be repaired by a one-line edit (removing the junk line changes the line
+          // count), so its message offers only a hand repair (issue 62 review).
+          throw new GuardedEditError(
+            opensHeader(prevLines[0])
+              ? `refusing the edit: the card is finished (column: ${judgedColumn}) and its header does not parse or is not closed. A single broken header line above an intact closing --- may be repairable with edit (same line count, same closing line, a finished column, a real updated: stamp, no "# " line in the header); otherwise repair the file by hand.`
+              : `refusing the edit: the card is finished (column: ${judgedColumn}) and its line 1 does not open the header (---): repair the file by hand.`,
+          )
+        }
+      } else {
+        const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.'
+        // An entry of nextLines is the whole replacement text of one line, so a newline in it adds lines: judged on the joined text.
+        if (nextLines.join('\n').split('\n').length !== prevLines.length) throw new GuardedEditError(`${finished}. edit on a finished card may not add lines. ${routes}`)
+        const assertions = changedLines.filter((n) => !isStampMove(n))
+        if (assertions.length > 0) {
+          const verdict = archivedCorrectionVerdict(prevLines, nextLines, assertions, judgedColumn)
+          if (!verdict.ok) throw new GuardedEditError(`${finished}. On a finished card edit may only correct a body line that falsely states the card's state: ${verdict.detail}. ${routes}`)
+        }
+      }
+    }
     const violations = zone
       ? introducedViolations(
           candidateFrontmatter(prevLines),
@@ -492,6 +606,64 @@ function perDocumentCheck(
         `refusing the edit — it would introduce ${violations.length} frontmatter violation(s):\n` +
           violations.map((v) => `  • ${v}`).join('\n'),
       )
+    }
+    guardHeader(prevText, nextText)
+    // LAST, so every older refusal keeps its message. TRDD-1ZPAQSJD: the trdd-id is the card's identity. TRDD-18WEQYQ4: a title line
+    // edit writes is read back as the same text. A repair may drop a duplicate line, never add one.
+    const headerLines = (ls: readonly string[], key: string): string[] => {
+      const all = ls.join('\n').split('\n')
+      const end = all.findIndex((l, i) => i > 0 && l.startsWith('---'))
+      return all.slice(1, end < 0 ? all.length : end).filter((l) => l.startsWith(`${key}:`)).map((l) => l.trimEnd())
+    }
+    const added = (key: string): string[] => {
+      const before = headerLines(prevLines, key)
+      const after = headerLines(nextLines, key)
+      const changed = after.filter((l) => !before.includes(l))
+      return after.length > Math.max(before.length, 1) ? after : changed
+    }
+    const prevId = headerLines(prevLines, 'trdd-id')
+    const nextId = headerLines(nextLines, 'trdd-id')
+    if (prevId.length > 0 && (nextId.length === 0 || added('trdd-id').length > 0)) {
+      throw new GuardedEditError('refusing the edit: trdd-id is written once, when the card is created')
+    }
+    // A key spelled another way (`title : x`) escapes the line rules below, so the line itself has to stay.
+    if (headerLines(prevLines, 'title').length > 0 && headerLines(nextLines, 'title').length === 0) {
+      throw new GuardedEditError('refusing the edit: the card must keep a line starting `title:`')
+    }
+    // The parsed type too: a card whose key is already spelled another way has no line for the rules below.
+    const titleOf = (text: string): unknown => {
+      try {
+        return parseFrontmatter(text, opts.filePath).data.title
+      } catch {
+        return undefined
+      }
+    }
+    const nextTitle = titleOf(nextText)
+    const prevTitle = titleOf(prevText)
+    if (prevTitle !== undefined && nextTitle === undefined) {
+      throw new GuardedEditError('refusing the edit: the card must keep its title')
+    }
+    if (nextTitle !== undefined && typeof nextTitle !== 'string' && (typeof prevTitle === 'string' || String(nextTitle) !== String(prevTitle))) {
+      throw new GuardedEditError('refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text')
+    }
+    // The rules below read added `title:` lines only, so a change made through any other line is refused.
+    if (prevTitle !== undefined && String(nextTitle) !== String(prevTitle) && added('title').length === 0) {
+      throw new GuardedEditError('refusing the edit: write a changed title on a line starting `title:`')
+    }
+    for (const line of added('title')) {
+      const raw = line.slice('title:'.length).trim()
+      let read: unknown
+      try {
+        read = parseFrontmatter(`---\n${line}\n---\n`, opts.filePath).data.title
+      } catch {
+        read = undefined
+      }
+      const quoted = raw.startsWith('"') || raw.startsWith("'")
+      // A quoted value is text only when the quotes hold the whole line: `"a" #b"` reads as `a`.
+      const whole = /^"(\\.|[^"\\])*"$/.test(raw) || /^'(''|[^'])*'$/.test(raw)
+      if (quoted ? typeof read !== 'string' || !whole : !titleSurvivesHeader(raw)) {
+        throw new GuardedEditError('refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text')
+      }
     }
   }
 }

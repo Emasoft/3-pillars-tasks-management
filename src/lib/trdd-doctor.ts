@@ -33,7 +33,7 @@
 import fs from 'fs'
 import path from 'path'
 import { execFileSync } from 'child_process'
-import { bodyStartIndex, bodyStateClaimLines, countAcceptanceBoxes } from './trdd-body'
+import { OBSOLETE_BOX_FORM, bodyStartIndex, bodyStateClaimLines, countAcceptanceBoxes } from './trdd-body'
 import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddInSibling, listTrddFiles, parseTrddFile, isoLocal } from './trdd-store'
 import {
   toGraphNode,
@@ -48,6 +48,7 @@ import {
   comparePriority,
   V1_STATUS_TO_COLUMN,
   TERMINAL_DONE as GRAPH_TERMINAL_DONE,
+  openNptRefs,
   VIOLATION_KINDS,
   type ViolationKind,
 } from './trdd-graph'
@@ -72,6 +73,7 @@ import {
   isDefinitiveCard,
   bodyClaimVerdict,
   parseDecisionBlocker,
+  NPT_GATED_COLUMNS,
 } from './trdd-vocabulary'
 export { BRACKET_COLUMNS, VALID_COLUMNS, isPipelineStateValue, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, defaultColumnForMissing }
 
@@ -116,7 +118,7 @@ const LINT_RULE_LITERALS = [
   'APPROVAL-TIER-DEPRECATED', 'META-MISSING', 'TITLE-MISSING', 'TITLE-COLON', 'ID-SHAPE', 'ZONE-MISMATCH',
   'TERMINAL-WITHOUT-CHECKLIST', 'TERMINAL-WITH-OPEN-BOX', 'UPDATED-IN-THE-FUTURE', 'BLOCKED-WITHOUT-BLOCKER',
   'BLOCKED-NO-RESTORE-POINT', 'BLOCKED-WITHOUT-PROBE', 'BLOCKER-PROBE-BAD-PREDICATE', 'BLOCKER-PROBE-NO-CANARY',
-  'BLOCKER-UNRESOLVED', 'BLOCKER-DECISION-PENDING', 'BLOCKER-RELEASED', 'ORDER-NPT-VIOLATED',
+  'BLOCKER-UNRESOLVED', 'BLOCKER-DECISION-PENDING', 'BLOCKER-RELEASED', 'UNBLOCK-WHEN-INACTIVE', 'ORDER-NPT-VIOLATED',
   'DERIVED-FLAG-MISSING', 'MANDATE-UNKNOWN-AUTHORITY', 'MANDATE-FORGED', 'APPROVAL-INCONSISTENT',
   'APPROVAL-NO-JUDGE', 'APPROVAL-NO-TOKEN', 'APPROVAL-UNAPPROVED-IN-WORK-ZONE', 'DANGLING-REF',
   'GRAPH-BLOCKED-BY-DEFINITIVE', 'STALE-COLUMN', 'LOCAL-SUFFIX-MISSING', 'LOCAL-CARD-TRACKED', 'PROJECT-CITES-LOCAL',
@@ -142,6 +144,12 @@ export interface Finding {
   message: string
   /** true when `fixCorpus` can repair it from evidence, with no judgement call. */
   autofixable: boolean
+  /**
+   * Ids of the OTHER cards the message names (TRDD-T2D3IT36), set at every site whose message names a second card. `lint <id>` keeps
+   * a finding filed under another card when this list holds the id, so the match no longer reads the message text. INTERNAL: no
+   * output (validate rows, lint text, --porcelain) prints it.
+   */
+  related?: string[]
 }
 
 export interface DoctorReport {
@@ -149,6 +157,8 @@ export interface DoctorReport {
   scanned: number
   errors: number
   warnings: number
+  /** Ids of every card the corpus walk read, so `lint <id>` resolves the id without a second walk (TRDD-T2D3IT36). */
+  cardIds: string[]
 }
 
 /**
@@ -206,9 +216,12 @@ export function countDesignDividers(body: string): number {
 }
 
 import { SHIPPED } from './trdd-vocabulary'
+import { headerTitle } from './gray-matter-nocache'
+import { finishedColumnsIn, restorableColumn } from './pillar/trdd-candidate'
 import { LOCAL_SCOPE_SUFFIX, isLocalScopeName, scopeOfDesignDir, type CorpusScope } from './pillar/kinds'
 import { IgnoreNotAchievedError, ensureLocalCardIgnored } from './pillar/prrd-init'
 import { atomicWriteSync } from './pillar/edit'
+import { headerWriteRefusal } from './pillar/trdd-header-guard'
 import { corpusIdentity } from './corpus-identity'
 
 /** A grep-first bool field is written `true`/`false` (bare or quoted). Anything else is undefined. */
@@ -544,6 +557,11 @@ export function loadCorpus(designDir: string): { cards: Card[]; unparsed: string
 // would put a corpus walker behind every write. Re-exported so every importer is unchanged.
 export { expectedZone }
 
+/** A card read as having no column whose file still holds a finished column: line: neither lint nor fix may default it. */
+function hidesFinishedColumn(c: Card): boolean {
+  return finishedColumnsIn(fs.readFileSync(c.filePath, 'utf-8'), c.zone).length > 0
+}
+
 export function lintCorpus(designDir: string): DoctorReport {
   const { cards, unparsed, nodes } = loadCorpus(designDir)
   const findings: Finding[] = []
@@ -551,7 +569,7 @@ export function lintCorpus(designDir: string): DoctorReport {
   // at its loop head, so no finding on one may promise a repair. ONE choke point here, so
   // every current and future `autofixable: true` site agrees with the fixer — a linter and
   // its --fix must never diverge on what they will touch.
-  const archivedPaths = new Set(cards.filter((c) => c.zone === 'archived').map((c) => c.filePath))
+  const archivedPaths = new Set(cards.filter((c) => c.zone === 'archived' || (!c.column && hidesFinishedColumn(c))).map((c) => c.filePath))
   const add = (f: Finding) => {
     // THE REGISTRY IS THE LAW (TRDD-HDJBEYKP): `trddgrep --rule` refuses any code not in
     // LINT_RULE_CODES, so a code emitted here without being registered would be a finding no
@@ -635,6 +653,11 @@ export function lintCorpus(designDir: string): DoctorReport {
 
   // Build the derivation index once: who claims whom as an NPT/EHT child.
   const claimedBy = new Map<string, { parent: string; kind: 'npt' | 'eht' }[]>()
+  // A finished card not yet archived is frozen like an archived one, so no undo may ask for an edit to it.
+  const isFrozenClaimer = (id: string): boolean => {
+    const claimer = byId.get(id)?.[0]
+    return claimer !== undefined && isDefinitiveCard(claimer.column, claimer.zone)
+  }
   for (const c of cards) {
     for (const kind of ['npt', 'eht'] as const) {
       for (const child of asList(c.fm[kind])) {
@@ -702,7 +725,9 @@ export function lintCorpus(designDir: string): DoctorReport {
         severity: 'error',
         id: c.id,
         filePath: c.filePath,
-        message: `no \`column:\` — the card cannot be placed on the board, so it appears in NO count and NO column (it is invisible, not broken). Auto-fix sets \`${defaultColumnForMissing(c.fm)}\` per the uncertainty law (3P-TRDD-11: backburner unless approved; design, or design_ai_review when a design body is already present)`,
+        message: hidesFinishedColumn(c)
+          ? 'no `column:` in the header, but a finished `column:` line sits outside the header (a stray --- line above it, or an example written in the body) — repair the file by hand; fix leaves it alone'
+          : `no \`column:\` — the card cannot be placed on the board, so it appears in NO count and NO column (it is invisible, not broken). Auto-fix sets \`${defaultColumnForMissing(c.fm)}\` per the uncertainty law (3P-TRDD-11: backburner unless approved; design, or design_ai_review when a design body is already present)`,
         autofixable: true,
       })
     } else if (!VALID_COLUMNS.includes(c.column)) {
@@ -922,6 +947,7 @@ export function lintCorpus(designDir: string): DoctorReport {
           if (!localIds.has(k)) continue
           add({
             rule: 'PROJECT-CITES-LOCAL',
+            related: [k], // TRDD-T2D3IT36: names the LOCAL card, so `lint <that card>` keeps it
             // An archived citing card is immutable history nobody may edit (G7), so an error would keep the corpus red forever: warn, as the graph rules do.
             severity: c.zone === 'archived' ? 'warn' : 'error',
             id: c.id,
@@ -1282,7 +1308,7 @@ export function lintCorpus(designDir: string): DoctorReport {
         ? ''
         : ' (the 2026-07-31 grandfather boundary could not be evaluated: `updated:` is unparseable — failing open; the boundary reads `updated:` as a proxy for the terminal transition)'
       if (!day || day >= CHECKLIST_GATE_SINCE) {
-        const back = String(c.fm['pre-block-column'] ?? '').trim() || 'dev'
+        const back = restorableColumn(c.fm['pre-block-column']) || 'dev'
         // G8 (TRDD-MQE5D28T D8): on an ARCHIVED card the remedy these messages name — "move it
         // back" — is an un-archive, which D8 forbids, so the finding is unfixable by design. It
         // stays as a forensic detector (a hand-`git mv`'d card, or one archived before the
@@ -1308,7 +1334,7 @@ export function lintCorpus(designDir: string): DoctorReport {
             filePath: c.filePath,
             message: archived
               ? `is '${c.column}' with ${c.boxes.open} of ${c.boxes.total} acceptance box(es) still unchecked${history}${boundaryNote}`
-              : `is '${c.column}' with ${c.boxes.open} of ${c.boxes.total} acceptance box(es) still unchecked — a false completion. Either the work is not done (move it back to '${back}') or the box is obsolete and must be struck through with its reason, never silently ticked${boundaryNote}`,
+              : `is '${c.column}' with ${c.boxes.open} of ${c.boxes.total} acceptance box(es) still unchecked — a false completion. Either the work is not done (move it back to '${back}') or the box is obsolete: write it as ${OBSOLETE_BOX_FORM}, never silently ticked${boundaryNote}`,
             autofixable: false,
           })
         }
@@ -1384,13 +1410,13 @@ export function lintCorpus(designDir: string): DoctorReport {
       })
     }
 
-    if (!archived && c.column === 'blocked' && !fmHas('pre-block-column')) {
+    if (!archived && c.column === 'blocked' && !restorableColumn(c.fm['pre-block-column'])) {
       add({
         rule: 'BLOCKED-NO-RESTORE-POINT',
         severity: 'warn',
         id: c.id,
         filePath: c.filePath,
-        message: 'blocked without `pre-block-column:` — when the blocker clears there is no record of where to put it back, so it will land in the wrong column or be forgotten',
+        message: 'blocked without a usable `pre-block-column:` — when the blocker clears there is no record of where to put it back, so it will land in the wrong column or be forgotten',
         autofixable: false,
       })
     }
@@ -1480,6 +1506,19 @@ export function lintCorpus(designDir: string): DoctorReport {
       }
     }
 
+    // TRDD-96XGCWCZ: conditions only apply to blocked cards; warn about inert lists without evaluating them.
+    const unblockWhen = c.fm['unblock-when']
+    if (c.column !== 'blocked' && Array.isArray(unblockWhen) && unblockWhen.length > 0) {
+      add({
+        rule: 'UNBLOCK-WHEN-INACTIVE',
+        severity: 'warn',
+        id: c.id,
+        filePath: c.filePath,
+        message: 'has a non-empty `unblock-when:` list outside `column: blocked`; these conditions are inactive',
+        autofixable: false,
+      })
+    }
+
     // ---- declarative blocker resolution (TRDD-U1EYWIPT) ----
     //
     // A `column: blocked` card names its blockers in `blocked-by:`. Each id is resolved
@@ -1503,6 +1542,7 @@ export function lintCorpus(designDir: string): DoctorReport {
       if (unresolved.length > 0) {
         add({
           rule: 'BLOCKER-UNRESOLVED',
+          related: unresolved,
           severity: 'warn',
           id: c.id,
           filePath: c.filePath,
@@ -1538,14 +1578,24 @@ export function lintCorpus(designDir: string): DoctorReport {
             message: `\`blocked-by:\` ${parts.join('; and ')}. A decision never auto-clears: the block holds until that decision is made and recorded, whatever the other blockers say`,
             autofixable: false,
           })
-        } else if (resolved.every((r) => SHIPPED.has(r.card.column))) {
-          const restore = String(c.fm['pre-block-column'] ?? '').trim()
+        } else if (
+          // TRDD-1QS56HGG: offline lint cannot prove a non-local blocker cleared.
+          // A release is judged ONLY from at least one LOCAL card blocker: an
+          // external (`gh:`/cross-project) or `decision:` blocker is never proven
+          // cleared offline (its probe is the only judge), so with no local ref
+          // `resolved` is empty and the every() below is vacuously true.
+          blockedBy.length > 0 &&
+          resolved.length === allBlockers.length &&
+          resolved.every((r) => SHIPPED.has(r.card.column))
+        ) {
+          const restore = restorableColumn(c.fm['pre-block-column'])
           add({
             rule: 'BLOCKER-RELEASED',
+            related: resolved.map((r) => r.id),
             severity: 'error',
             id: c.id,
             filePath: c.filePath,
-            message: `\`blocked-by:\` [${resolved.map((r) => `${r.id}:${r.card.column}`).join(', ')}] are ALL terminal-done — nothing is left holding this block. Restore to \`${restore || 'no restore point recorded — pre-block-column: is empty'}\` (this doctor never auto-moves a card; the release is a decision the owner records)`,
+            message: `\`blocked-by:\` [${resolved.map((r) => `${r.id}:${r.card.column}`).join(', ')}] are ALL terminal-done — nothing is left holding this block. Restore to \`${restore || 'no restore point recorded — pre-block-column: names no column to restore'}\` (this doctor never auto-moves a card; the release is a decision the owner records)`,
             autofixable: false,
           })
         }
@@ -1553,23 +1603,23 @@ export function lintCorpus(designDir: string): DoctorReport {
     }
 
     // (3) NPT ordering: a Necessary Prerequisite Task must be finished BEFORE the parent
-    //     proceeds past `dev`. A parent in testing/review/complete with an open NPT has
-    //     built on a foundation that does not exist yet.
-    const PAST_DEV = ['testing', 'ai_review', 'human_review', 'complete', 'publish', 'published', 'deploy', 'live', 'live_auditing']
-    if (PAST_DEV.includes(c.column)) {
-      const openNpt = asList(c.fm['npt'])
-        .map((x) => normalizeTrddRef(x.replace(/^TRDD-/i, '')))
-        .filter((k) => {
-          const n = refCard(k) // cross-root (TRDD-SEDTR2J8): npt is a blocker field, a PROJECT npt counts
-          return n && !TERMINAL_DONE.includes(n.column)
-        })
+    //     is put in development. TRDD-JFD6K4RP (owner golden rule 82, 2026-12-07: a card lists the
+    //     TRDDs that must complete before it can be put in development): the gate used to start at
+    //     `testing`, so a card in dispatch or dev with an open NPT passed lint (and `move` let it in).
+    //     NPT_GATED_COLUMNS (dispatch, dev and every column after) is shared with the write gate in
+    //     advanceColumn, and the open-NPT predicate `openNptRefs` is the same one it calls, so lint
+    //     and `move` cannot disagree.
+    if (NPT_GATED_COLUMNS.includes(c.column)) {
+      // cross-root (TRDD-SEDTR2J8): npt is a blocker field, a PROJECT npt counts
+      const openNpt = openNptRefs(c.fm['npt'], refCard)
       if (openNpt.length > 0) {
         add({
           rule: 'ORDER-NPT-VIOLATED',
+          related: openNpt,
           severity: 'error',
           id: c.id,
           filePath: c.filePath,
-          message: `is '${c.column}' (past dev) while its NPT(s) ${openNpt.join(', ')} are unfinished — an NPT must complete BEFORE the parent proceeds past \`dev\`. This card is being tested/reviewed against a prerequisite that does not exist yet`,
+          message: `is '${c.column}' (dispatch, dev or later) while its NPT(s) ${openNpt.join(', ')} are unfinished — an NPT must complete BEFORE the parent is put in development. This card is being built/tested/reviewed against a prerequisite that does not exist yet`,
           autofixable: false,
         })
       }
@@ -1596,7 +1646,16 @@ export function lintCorpus(designDir: string): DoctorReport {
           severity: 'error',
           id: c.id,
           filePath: c.filePath,
-          message: `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\` — repair the missing half, never delete the half that is there`,
+          // TRDD-T2D3IT36: the message names the parent, so the finding must be reachable from `lint <parent>`.
+          related: [claims[0].parent],
+          // An archived card cannot be repaired (D8), so its message names the undo. A claimer that is still open can simply drop
+          // the claim; an archived or finished claimer cannot be edited, which leaves a second claim (turns the error into a warning).
+          message: c.zone !== 'archived'
+            ? `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\` — repair the missing half, never delete the half that is there`
+            : `is claimed as an ${claims[0].kind.toUpperCase()} by TRDD-${claims[0].parent} but does not declare \`derived: true\`; this card is archived and cannot be edited. ` +
+              (!isFrozenClaimer(claims[0].parent)
+                ? `To clear it, drop TRDD-${c.id} from the ${claims[0].kind} list of TRDD-${claims[0].parent}, keeping the other entries (\`set ${claims[0].parent} ${claims[0].kind} "[<other ids>]"\` replaces the whole list)`
+                : `TRDD-${claims[0].parent} is archived or finished too, and such a card is not to be edited. To clear it, add TRDD-${c.id} to the eht list of an open card, keeping the entries already there (\`set <open-id> eht "[<existing ids>, ${c.id}]"\` replaces the whole list): that records a second claim, so validate will then report GRAPH-TWO-PARENTS on this card; do it only if that is acceptable`),
           autofixable: true,
         })
       }
@@ -1736,6 +1795,7 @@ export function lintCorpus(designDir: string): DoctorReport {
         if (!refCard(k)) { // cross-root (TRDD-SEDTR2J8): the message says "either root", so the lookup must span both
           add({
             rule: 'DANGLING-REF',
+            related: [k],
             severity: 'error',
             id: c.id,
             filePath: c.filePath,
@@ -1758,6 +1818,7 @@ export function lintCorpus(designDir: string): DoctorReport {
         if (dep && dep.zone === 'archived' && !SHIPPED.has(dep.column)) {
           add({
             rule: 'GRAPH-BLOCKED-BY-DEFINITIVE',
+            related: [dep.id],
             severity: 'warn',
             id: c.id,
             filePath: c.filePath,
@@ -1835,6 +1896,8 @@ export function lintCorpus(designDir: string): DoctorReport {
     const onArchived = byId.get(id)?.[0]?.zone === 'archived'
     add({
       rule: graphRuleCode(v.kind),
+      // TRDD-T2D3IT36: the violation lists the other cards its detail names; only set when it names any, so a finding that names none carries no key.
+      ...(v.related ? { related: v.related } : {}),
       severity: GRAPH_WARN_KINDS.has(v.kind) || onArchived ? 'warn' : 'error',
       id,
       filePath: byId.get(id)?.[0]?.filePath ?? '?',
@@ -1844,7 +1907,33 @@ export function lintCorpus(designDir: string): DoctorReport {
   }
 
   const errors = findings.filter((f) => f.severity === 'error').length
-  return { findings, scanned: cards.length, errors, warnings: findings.length - errors }
+  return { findings, scanned: cards.length, errors, warnings: findings.length - errors, cardIds: cards.map((c) => c.id) }
+}
+
+/**
+ * The findings of ONE card out of a whole-corpus lint, plus the corpus-level ones that were left out.
+ *
+ * WHY filter a corpus lint instead of linting one card (TRDD-A7S8L4AD, issue #30): the cross-card rules (duplicate id,
+ * dangling or terminal blocked-by/npt/eht/parent-trdd, a PROJECT card citing a LOCAL one) need the whole corpus to
+ * be decided, so the corpus is linted and the result is narrowed. A finding is kept when it is filed under the card, or
+ * when its `related` list holds the card id.
+ *
+ * WHY `related` and not a match on the message (TRDD-T2D3IT36): the message match needed a list of the rules whose
+ * message names a second card, and a rule left out of that list (DERIVED-FLAG-MISSING was) dropped its finding from
+ * `lint <the other card>` with exit 0 while the corpus held an error about that card. Each emitter now says which cards
+ * it names, so a new rule cannot be forgotten silently: the guard test in tests/lint-card-id.test.mjs fails when a message
+ * names a card that `related` does not hold. `id` is compared as a plain string, never built into a pattern.
+ * `corpusLevel` is every other finding that is filed under no card of the corpus (UNPARSEABLE, LEGACY-REFUSED-FOLDER):
+ * the caller says how many it did not show, so a card-scoped exit code is never mistaken for a corpus verdict.
+ */
+export function findingsOfCard(findings: Finding[], cardIds: ReadonlySet<string>, id: string): { kept: Finding[]; corpusLevel: Finding[] } {
+  const kept: Finding[] = []
+  const corpusLevel: Finding[] = []
+  for (const f of findings) {
+    if (f.id === id || f.related?.includes(id)) kept.push(f)
+    else if (!cardIds.has(f.id)) corpusLevel.push(f)
+  }
+  return { kept, corpusLevel }
 }
 
 /** Edges that impose ORDER: this card cannot proceed until those cards do. */
@@ -1884,7 +1973,23 @@ export interface ReadyInput {
    *  alone cannot say "open": an archived `dev` card is history, never ready work. Optional
    *  only so a feeder that does not pass it yet keeps today's behaviour. */
   zone?: string
+  /** `min-approval-requirement` of the card, trimmed (null when absent). Read ONLY for an `approval` card:
+   *  `user` there means the owner is the approver, so the card is not agent work (TRDD-G16IRDB1). */
+  minApproval?: string | null
 }
+
+/**
+ * Columns `next` never lists, though WORKING_COLUMNS holds them (TRDD-G16IRDB1).
+ *
+ * WHY: WORKING_COLUMNS means OPEN (it also drives zones and doctor checks), so `next` listed parked
+ * and human-owned cards as agent work. `backburner` is not yet approved; `design_human_review` and
+ * `human_review` are the USER's columns in a standalone project (rules/universal-kanban.md). `design` and
+ * `approval` STAY: the main agent expands a design card in place and approves inside its mandate
+ * (rules/references/universal-kanban-3p300-columns.md); only an `approval` card whose
+ * `min-approval-requirement` is `user` is dropped, by the separate test in `readyQueueFrom`.
+ * An agent allowed to review in the owner's place reads these cards with the board view.
+ */
+export const NOT_AGENT_READY_COLUMNS: readonly string[] = ['backburner', 'design_human_review', 'human_review']
 
 /**
  * The READY QUEUE, over cards someone else read — every card whose prerequisites are
@@ -1934,7 +2039,15 @@ export function readyQueueFrom(
   // never DELIVERED, so its dependents stay blocked (A9) — GRAPH-BLOCKED-BY-DEFINITIVE tells
   // them to re-plan.
   return cards
-    .filter((c) => c.zone !== 'archived' && WORKING_COLUMNS.includes(c.column) && c.column !== 'blocked')
+    .filter(
+      (c) =>
+        c.zone !== 'archived' &&
+        WORKING_COLUMNS.includes(c.column) &&
+        c.column !== 'blocked' &&
+        !NOT_AGENT_READY_COLUMNS.includes(c.column) &&
+        // An approval card whose approver is the USER is the owner's to decide; other approval cards stay (main agent approves inside its mandate).
+        !(c.column === 'approval' && c.minApproval === 'user'),
+    )
     .filter((c) => c.orderEdges.every(isDone))
     .map((c) => ({
       id: c.id,
@@ -1950,29 +2063,6 @@ export function readyQueueFrom(
         // a text compare ranked P10 before P2.
         comparePriority(a.priority, b.priority),
     )
-}
-
-/** The READY QUEUE over this file's own corpus walk. Public API, frozen. */
-export function readyQueue(designDir: string): ReadyCard[] {
-  const { cards } = loadCorpus(designDir)
-  // The same PROJECT-sibling resolver trddgrep's `next` passes (TRDD-HQJDM7TH), memoized so a
-  // ref named by many cards costs one disk lookup; null on a PROJECT, USER or slug-dir root.
-  const sibling = new Map<string, ParsedTrdd | null>()
-  const outside = (id: string) => {
-    if (!sibling.has(id)) sibling.set(id, findTrddInSibling(designDir, id))
-    return sibling.get(id) ?? null
-  }
-  return readyQueueFrom(
-    cards.map((c) => ({
-      id: c.id,
-      column: c.column,
-      title: c.title,
-      priority: c.fm['priority'],
-      orderEdges: orderEdges(c),
-      zone: c.zone,
-    })),
-    outside,
-  )
 }
 
 /* ------------------------------------------------------------------ *
@@ -2062,6 +2152,8 @@ export interface FixResult {
    * see the `record` helper in `fixCorpus` for the test and why it matters.
    */
   bumped: boolean
+  /** TRDD-B6C5M2GZ: set when the header guard refused this card's repair (nothing was written); absent on a repaired card. */
+  refused?: string
 }
 
 /**
@@ -2155,7 +2247,14 @@ export function referenceNeighbourhood(cards: readonly Card[], targetId: string)
  */
 export function fixCorpus(
   designDir: string,
-  opts: { dryRun?: boolean; now?: string; selector?: (c: Card) => boolean; neighbourhoodOf?: string } = {},
+  opts: {
+    dryRun?: boolean
+    now?: string
+    selector?: (c: Card) => boolean
+    neighbourhoodOf?: string
+    /** Told of each card the header guard would not let fix write; without it the reason goes to stderr. */
+    onRefused?: (id: string, why: string) => void
+  } = {},
 ): FixResult[] {
   const { cards } = loadCorpus(designDir)
   // `isoLocal()` replaces an inline `toISOString().replace(/\.\d+Z$/, '+0000')`. That
@@ -2209,6 +2308,9 @@ export function fixCorpus(
     // in every repair branch, so a branch added later cannot forget it. The lint's `add`
     // choke point marks every archived finding non-autofixable to match.
     if (c.zone === 'archived') continue
+    // No repair at all on a card whose finished column: line the parser does not see: any branch below (the status: migration
+    // too) would write an open column into the header above it and unfreeze the card (TRDD-XTWFDBEX).
+    if (!c.column && hidesFinishedColumn(c)) continue
     // NARROWING THE WRITE, NOT THE READ. `cards` above is the WHOLE corpus (`loadCorpus`)
     // and `claimedBy` above is built over EVERY card, both unfiltered — the repairs below
     // are partly CROSS-CARD (the `derived:` back-link needs every parent's `npt:`/`eht:`).
@@ -2224,6 +2326,8 @@ export function fixCorpus(
     // TRDD-HTWXJ3HD: the path this card is renamed to by this pass (the _localscope suffix), or null. Set inside the
     // frontmatter branch, acted on where the repaired text is written.
     let renameTo: string | null = null
+    // TRDD-1X5MAUMW: the .gitignore line of a LOCAL rename is appended only after the header guard accepted the card (see below).
+    let pendingIgnore: string | null = null
     /**
      * Record a repair AND its verdict. The kind is a REQUIRED argument precisely so a new
      * branch cannot be added without deciding it — an implicit default is how this bug
@@ -2259,6 +2363,7 @@ export function fixCorpus(
       if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') continue
       throw err
     }
+    const original = text
     const hasFm = /^---\r?\n/.test(text)
 
     // A file with no frontmatter at all: build one from the H1 + git.
@@ -2273,7 +2378,7 @@ export function fixCorpus(
         const fm = [
           '---',
           `trdd-id: ${id}`,
-          `title: ${title.replace(/:/g, ' —')}`,
+          `title: ${headerTitle(title.replace(/:/g, ' —'))}`,
           // A card with NO frontmatter can prove nothing about its own approval, so the
           // helper lands it at `backburner` (3P-TRDD-11). It used to be hard-coded `todo`,
           // which since 3.0.0 would assert both "approved" and "designed" about a file whose
@@ -2490,7 +2595,7 @@ export function fixCorpus(
             // Same two-shapes hazard as `column:` above — an empty `title:` parses to null,
             // so inserting would produce a duplicate key and an unparseable card.
             const hasTitleKey = /^title:/m.test(text)
-            const line = `title: ${title.replace(/:/g, ' —')}`
+            const line = `title: ${headerTitle(title.replace(/:/g, ' —'))}`
             const next = hasTitleKey
               ? text.replace(/^title:.*$/m, line)
               : text.replace(/^(trdd-id:.*)$/m, `$1\n${line}`)
@@ -2606,7 +2711,9 @@ export function fixCorpus(
       // the name, NOTHING is renamed and the finding stays (stderr says so); a git fault (not a refusal) propagates.
       let ignore: ReturnType<typeof ensureLocalCardIgnored> | 'refused' = 'no-git'
       try {
-        ignore = ensureLocalCardIgnored(target, opts.dryRun === true)
+        // Always the CHECK form here: the real append waits until the header guard has accepted this card (TRDD-1X5MAUMW).
+        ignore = ensureLocalCardIgnored(target, true)
+        if (ignore === 'would-append' && opts.dryRun !== true) pendingIgnore = target
       } catch (err) {
         if (!(err instanceof IgnoreNotAchievedError)) throw err
         ignore = 'refused'
@@ -2615,7 +2722,7 @@ export function fixCorpus(
       if (ignore !== 'refused') {
         renameTo = target
         // A dry run only checks `git check-ignore`: the real run can still refuse (a nested negation rule), so it says 'would try'.
-        const ignoreNote = ignore === 'appended' ? ' and the .gitignore line was added' : ignore === 'would-append' ? ' and would try to add the .gitignore line (git does not ignore the new name yet)' : ''
+        const ignoreNote = ignore === 'appended' ? ' and the .gitignore line was added' : ignore === 'would-append' ? (opts.dryRun === true ? ' and would try to add the .gitignore line (git does not ignore the new name yet)' : ' and the .gitignore line is added') : ''
         record('mechanical', `renamed ${path.basename(c.filePath)} → ${path.basename(target)} (a LOCAL card's name ends in ${LOCAL_SCOPE_SUFFIX}.md)${ignoreNote}`)
       }
     }
@@ -2647,7 +2754,31 @@ export function fixCorpus(
       // TRDD-HTWXJ3HD: the content is written at the card's CURRENT path first, then the file is renamed (atomicWriteSync
       // swaps a temp file over the card, so a crash between the two steps leaves a whole card under its old name, never a
       // half-written or doubled one). The destination check is before ANY write, at the `renameTo` assignment above.
+      // THE HEADER GUARD (TRDD-BIARK6KN), card by card: a refused card is skipped with its reason (no write, no rename) and the run goes on.
+      // Judged on a dry run too, so it never promises a repair the real run refuses. fix fills a missing column or created, and re-spells
+      // the two dated record fields to the same second; no other guarded field may differ.
+      const refused = headerWriteRefusal(original, text, c.filePath, { fill: ['column', 'created'], sameInstant: ['created', 'approval-datetime'] }, 'verb')
+      if (refused) {
+        if (opts.onRefused) opts.onRefused(c.id, refused)
+        else {
+          console.error(`fix: ${c.id} not repaired, ${refused}`)
+          // TRDD-B6C5M2GZ: a library caller that passes no onRefused still learns the card was skipped, from the result row.
+          results.push({ filePath: c.filePath, id: c.id, changes: [], bumped: false, refused })
+        }
+        continue
+      }
       if (!opts.dryRun) {
+        // TRDD-1X5MAUMW: the header guard accepted the card, so the ignore line may now be written. If git still would not ignore the new
+        // name, nothing is written or renamed for this card (the finding stays), as the check form above would have done.
+        if (pendingIgnore) {
+          try {
+            ensureLocalCardIgnored(pendingIgnore, false)
+          } catch (err) {
+            if (!(err instanceof IgnoreNotAchievedError)) throw err
+            console.error(`fix: ${path.basename(c.filePath)} not renamed — ${err.message}`)
+            continue
+          }
+        }
         atomicWriteSync(fs.realpathSync(c.filePath), text)
         if (renameTo) fs.renameSync(c.filePath, renameTo)
       }

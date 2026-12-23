@@ -41,7 +41,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import type { CorpusScope, PillarKind } from './kinds'
-import { corpusRootFor, DESIGN_DIRNAME, PRRD_DECLARATION_RE, PRRD_DOCUMENT_NAME, PRRD_META_SOURCE_KEY, PRRD_RULE_DASH, PRRD_TIER_HEADING } from './kinds'
+import { corpusRootFor, DESIGN_DIRNAME, PRRD_DECLARATION_RE, PRRD_DOCUMENT_NAME, PRRD_META_SOURCE_KEY, PRRD_RULE_DASH, PRRD_TIER_HEADING, TRDD_KIND } from './kinds'
 import { findDesignRoot, type DesignRootRule } from './design-root'
 import { userDesignRoot } from './user-design-root'
 import { initPrrdScope, isoLocalNow, PRRD_UPDATED_KEY, PRRD_VERSION_KEY, PrrdNoFrontmatterError, upgradePrrd } from './prrd-init'
@@ -53,6 +53,9 @@ import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-
 import { frontmatterClose, highestDeclaredNumber, HIGHEST_RULE_NUMBER_KEY, NumberRecordError, readNumberRecord, recordRaiseEdits } from './prrd-number-record'
 import { versionLine } from './plugin-version'
 import { makeStdioPipeSafe } from './stdio'
+import { toolCommand } from './self-name'
+import { readSpecSourceLines } from './spec-read'
+import { fencedLineMask } from './fence-mask'
 
 /** Colour, but only for a human. A pipe or a test spawn gets clean bytes. */
 export function palette(useColour: boolean) {
@@ -299,34 +302,13 @@ function takeRepeatedFlag(list: string[], name: string): [string[], string[]] {
 export function noPrrdHint(missing: string, rule: DesignRootRule | 'flag'): string {
   const scope = rule === 'local-scope' || rule === 'local-walk-up' ? 'local' : 'project'
   return (
-    `no PRRD yet (${missing} does not exist) — \`prrdgrep init --scope ${scope}\` creates an empty one ` +
+    `no PRRD yet (${missing} does not exist) — \`${toolCommand('prrdgrep')} init --scope ${scope}\` creates an empty one ` +
     '(the design/ tree and a PRRD.md with no rules; scopes: project, local, user). Until then the project has ' +
     'no project rules.'
   )
 }
 
-/**
- * true for every line inside a fenced code block, the fence lines included (CommonMark: up to 3 spaces of
- * indent, 3+ backticks or tildes; the closing fence uses the same character, at least as long, and carries
- * nothing else). WHY (TRDD-H4MWHRP0 follow-up): a PRRD that quotes the anatomy in a fence carries
- * `## GOLDEN` headings and `---` lines that are text, and `add` must not treat them as its section's
- * heading or end.
- */
-export function fencedLineMask(lines: readonly string[]): boolean[] {
-  const mask: boolean[] = []
-  let open: { ch: string; len: number } | null = null
-  for (const l of lines) {
-    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l)
-    if (open === null) {
-      if (m && !(m[1][0] === '`' && m[2].includes('`'))) open = { ch: m[1][0], len: m[1].length }
-      mask.push(open !== null)
-      continue
-    }
-    mask.push(true)
-    if (m && m[1][0] === open.ch && m[1].length >= open.len && m[2].trim() === '') open = null
-  }
-  return mask
-}
+export { fencedLineMask }
 
 /**
  * Where a NEW rule line of `tier` goes in a PRRD read as `lines`, and the lines to insert there (TRDD-VPOJB06N). This is the placement
@@ -408,6 +390,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
   makeStdioPipeSafe(`${kind.name}grep`)
   const C = palette(Boolean(process.stdout.isTTY) && !process.env.NO_COLOR)
   const tool = `${kind.name}grep`
+  // Messages that tell the reader to RUN a command print this resolved form, never the bare name: PATH may resolve
+  // the bare name to another product's launcher (TRDD-L75NW63W).
+  const run = toolCommand(tool)
   // `--version` ALONE answers before any flag parse or corpus lookup (TRDD-E5TV4T47): it is the frozen line the janitor
   // checks on an explicit path, so it must print exactly that one line, exit 0, even with no design/ anywhere.
   if (argv.length === 1 && argv[0] === '--version') {
@@ -505,6 +490,10 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     const markerAt = optionsEnd(marked)
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)]
     const cmd = positional[0] ?? 'list'
+    const target = positional[1]
+    // Bare structural validation stays zero-arity unless PRRD names a card.
+    const trddSelector = kind.name === "prrd" && cmd === "validate" && target !== undefined &&
+      (/^(?:TRDD-)?[A-Z0-9]{8}$/i.test(target.trim()) || TRDD_KIND.isDocument(path.basename(target))) ? target : undefined
     // WHY (TRDD-CFNN5M55): silently ignoring a consumed write flag on a read verb hid typos such as
     // `prrdgrep show S7 --replace x` (exit 0, nothing written, nothing said). The parser has already
     // swallowed the flags, so refuse here, naming the ones actually present.
@@ -539,18 +528,17 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       if (e instanceof MetaSetError) throw new UsageError(e.message)
       throw e
     }
-    // WHY refused, not ignored (TRDD-4JWNJQEE C2; the CFNN5M55 class of bug above): `--json` was already swallowed by its
-    // switch, so on a verb that does not print records it would be dropped with an exit 0 and a human-format answer. It
-    // exists for PRRD records only (a spec clause has no id/tier/block), and `--porcelain` is the other output format of the
-    // same two verbs, so asking for both has no meaning.
+    // JSON must not be silently ignored: it applies to PRRD rule list/show and explicit card validation, not porcelain.
     if (json) {
       if (kind.name !== 'prrd') throw new UsageError(`--json applies only to prrdgrep (got it on ${tool})`)
-      if (porcelain) throw new UsageError('--json and --porcelain are two output formats of list and show: give one')
-      if (cmd !== 'list' && cmd !== 'show') throw new UsageError(`--json applies only to \`list\` and \`show\` (got it on \`${cmd}\`)`)
+      if (porcelain) throw new UsageError("--json and --porcelain cannot be used together: give one")
+      if (cmd !== "list" && cmd !== "show" && trddSelector === undefined) throw new UsageError(`--json applies only to \`list\`, \`show\`, or \`validate <TRDD>\` (got it on \`${cmd}\`)`)
     }
     // WHY refused, not ignored (TRDD-1GHIKENX; the CFNN5M55 class of bug above): `--path` names the document an `edit` writes, so on any
     // other verb it would be dropped with exit 0 and nothing written.
-    if (pathVal !== undefined && cmd !== 'edit') throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd}\`)`)
+    // The spec and PRRD source views are the only read-only exceptions to the edit path flag.
+    const specSourcePath = (kind.name === "spec" || kind.name === "prrd") && cmd === "show" ? pathVal : undefined
+    if (pathVal !== undefined && cmd !== "edit" && specSourcePath === undefined) throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd}\`)`)
     const arg = positional[1]
     // A FIXED-COUNT verb refuses an extra positional (TRDD-WADR21A3). Measured at 0fff3dc on a fixture
     // PRRD and spec corpus: `show G1.1 extra` and `show G1.1 G2.1` printed G1.1, `lint extra`,
@@ -563,12 +551,12 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // tokens are left to the unknown-option check below, which names them as options. A Map, never
     // `in` on an object: `prrdgrep toString` must stay a search (the TRDD-HDJBEYKP prototype scar).
     const FIXED_ARITY = new Map([['show', 1], ['edit', 1], ['set', 3], ['promote', 1], ['demote', 1], ['list', 0], ['lint', 0], ['validate', 0], ['env', 0], ['init', 0]])
-    const arity = FIXED_ARITY.get(cmd)
+    const arity = specSourcePath !== undefined ? 0 : trddSelector !== undefined ? 1 : FIXED_ARITY.get(cmd)
     if (arity !== undefined) {
       // Positionals in command order, whichever side of the end marker they sit on: a pre-marker `--` token is
       // still an unknown option (refused below), but a POST-marker one is a positional and counts here (TRDD-5XA4KO31).
       const extra = [...positional.slice(1, markerAt).filter((t) => !t.startsWith('--')), ...positional.slice(markerAt)].slice(arity)
-      if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd}\`: ${extra.join(' ')} — see \`${tool} help\``)
+      if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd}\`: ${extra.join(' ')} — see \`${run} help\``)
     }
     // `--scope` names WHICH corpus init creates (TRDD-H4MWHRP0). On any other verb it would be silently
     // ignored — the CFNN5M55 class of bug — so it is refused there; the corpus a read verb uses is chosen
@@ -599,13 +587,13 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       if (kind.name !== 'prrd') {
         return die(
           `${tool} has no \`init\`: a ${kind.label} corpus has no fixed document to create. ` +
-            '`prrdgrep init` creates the whole design/ tree, this corpus folder included.',
+            `\`${toolCommand('prrdgrep')} init\` creates the whole design/ tree, this corpus folder included.`,
           2,
         )
       }
       // Before the end marker only: after it a `--foo` token is a positional (TRDD-5XA4KO31).
       const unknownInit = positional.slice(0, markerAt).find((t) => t.startsWith('--'))
-      if (unknownInit) throw new UsageError(`unknown option ${unknownInit} — see \`${tool} help\``)
+      if (unknownInit) throw new UsageError(`unknown option ${unknownInit} — see \`${run} help\``)
       // WHY one home read here and handed to both userDesignRoot and initPrrdScope (TRDD-H4MWHRP0 review of
       // 60f5500): each reading os.homedir() on its own could compare a root of one home with the DD6 root of another.
       const home = os.homedir()
@@ -662,7 +650,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       }
       console.log(
         C.g(`${tool}: ${scope} PRRD ready at ${res.prrdPath}`) +
-          C.d(` — add a rule with \`${tool} add silver "<text>"${scope === 'project' ? '' : ` --design-dir ${res.scopeDesignDir}`}\``),
+          C.d(` — add a rule with \`${run} add silver "<text>"${scope === 'project' ? '' : ` --design-dir ${res.scopeDesignDir}`}\``),
       )
       return process.exit(0)
     }
@@ -685,7 +673,25 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // the gate's own flag had a typo in it. Before the end marker only: a token after `--` is the
     // search word the caller meant, never a flag (TRDD-5XA4KO31).
     const unknown = positional.slice(0, markerAt).find((t) => t.startsWith('--'))
-    if (unknown) throw new UsageError(`unknown option ${unknown} — see \`${tool} help\``)
+    if (unknown) throw new UsageError(`unknown option ${unknown} — see \`${run} help\``)
+    if (trddSelector !== undefined) {
+      if (porcelain || limitVal !== undefined || userAuthority) {
+        throw new UsageError("validate <TRDD> accepts --design-dir and --json only")
+      }
+      // A missing PRRD is not applicable only after a bound card read.
+      const { validateTrddRequirements } = await import("../trdd-validation-check")
+      const { id, golden, silver, inputError, exitCode } = await validateTrddRequirements(designDir, trddSelector)
+      if (json) {
+        console.log(JSON.stringify({ schema: 1, id, golden, silver, inputError, exitCode }))
+      } else {
+        if (inputError) console.error(`${tool}: validation input unavailable (${inputError})`)
+        for (const [tier, result] of [["golden", golden], ["silver", silver]] as const) {
+          console.log(`${tier}: ${result.outcome} (score=${result.score ?? "none"}, cutoff=${result.cutoff ?? "none"}, reason=${result.reason ?? "none"})`)
+        }
+        if (exitCode === 1) console.error(`${tool}: investigate the flagged tier with ${run}; this result is not approval`)
+      }
+      return process.exit(exitCode)
+    }
 
     // Throws with the kind's own label on an absent or unreadable root. This is what
     // separates "the corpus is empty" from "you are not where you think you are" — a
@@ -707,6 +713,21 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // a tool verb — the rules forbid hand-creating the file, so without this hint the agent had no legal move.
     if (kind.name === 'prrd' && !fs.existsSync(root)) return die(noPrrdHint(root, found.rule), 2)
     assertCorpusRoot(root, kind)
+    if (specSourcePath !== undefined) {
+      if (porcelain || limitVal !== undefined || userAuthority || json) {
+        throw new UsageError("show --path accepts --design-dir and --path only")
+      }
+      // Validate the entire selected document before emitting any source lines.
+      const lines = await readSpecSourceLines(root, specSourcePath, kind)
+      const output = lines.map((line, i) => `${i + 1}\t${line}\n`).join("")
+      await new Promise<void>((resolve, reject) => {
+        process.stdout.write(output, error => {
+          if (error) reject(error)
+          else resolve()
+        })
+      })
+      return process.exit(0)
+    }
 
     switch (cmd) {
       case 'edit':
@@ -754,16 +775,16 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         if (kind.name !== 'prrd') {
           return die(
             `${tool} has no \`add\`: a ${kind.label} id encodes a family the author chooses, so there is ` +
-              `no next id to mint. Append with \`${tool} edit <id> --at-line N --expect <line> --replace <line + the new one>\``,
+              `no next id to mint. Append with \`${run} edit <id> --at-line N --expect <line> --replace <line + the new one>\``,
             2,
           )
         }
         const tier = positional[1]
         const text = positional.slice(2).join(' ').trim()
         if (tier !== 'golden' && tier !== 'silver') {
-          throw new UsageError(`add needs a tier — \`${tool} add golden|silver "<rule text>"\``)
+          throw new UsageError(`add needs a tier — \`${run} add golden|silver "<rule text>"\``)
         }
-        if (!text) throw new UsageError(`add needs the rule text — \`${tool} add ${tier} "<rule text>"\``)
+        if (!text) throw new UsageError(`add needs the rule text — \`${run} add ${tier} "<rule text>"\``)
         if (/[\r\n\u0000-\u001f]/.test(text)) {
           return die('the rule text must be ONE line — the PRRD is a flat bullet list and a newline would split the rule in two', 2)
         }
@@ -774,7 +795,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         // the USER never asked for has forged that provenance.
         if (tier === 'golden' && !userAuthority) {
           return die(
-            `golden rules come from the USER — re-run with \`--user\` if you are the USER, or if the USER asked you to add this rule; a rule you derive on your own is silver: \`${tool} add silver "<rule text>"\`.`,
+            `golden rules come from the USER — re-run with \`--user\` if you are the USER, or if the USER asked you to add this rule; a rule you derive on your own is silver: \`${run} add silver "<rule text>"\`.`,
             2,
           )
         }
@@ -902,7 +923,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         const setKey = positional[2]
         const setValue = positional[3]
         if (!arg || setKey === undefined || setValue === undefined) {
-          throw new UsageError(`set needs an id, a key and a value — \`${tool} set <id> <key> <value> [--no-bump] [--user]\``)
+          throw new UsageError(`set needs an id, a key and a value — \`${run} set <id> <key> <value> [--no-bump] [--user]\``)
         }
         const rec = findRecord(root, kind, arg)
         if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1)
@@ -945,7 +966,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         return await runPillarTierFlip(kind, root, 'demote', arg, C, tool, { userAuthority, porcelain })
 
       case 'show': {
-        if (!arg) throw new UsageError(`show needs an id — try \`${tool} list\``)
+        if (!arg) throw new UsageError(`show needs an id — try \`${run} list\``)
         const rec = findRecord(root, kind, arg)
         if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1)
         // TRDD-7UVVT1Q8: a record of a language-fenced file is refused before anything reaches stdout.
@@ -1042,13 +1063,13 @@ export async function runPillarEdit(
   opts: { userAuthority?: boolean; deriveEdits?: ReplaceOpts['deriveEdits']; iso?: string; path?: string } = {},
 ): Promise<never> {
   if (!id && opts.path === undefined) {
-    throw new UsageError(`edit needs an id or --path — \`${tool} edit <id> --expect X --replace Y\`, or \`${tool} edit --path <document> --at-line N --expect X --replace Y\``)
+    throw new UsageError(`edit needs an id or --path — \`${toolCommand(tool)} edit <id> --expect X --replace Y\`, or \`${toolCommand(tool)} edit --path <document> --at-line N --expect X --replace Y\``)
   }
   if (id && opts.path !== undefined) {
     throw new UsageError('edit takes an id or --path, not both — an id names a record, --path names a document')
   }
   if (rawEdits.length === 0) {
-    throw new UsageError(`edit needs at least one --expect/--replace pair (see \`${tool} help\`)`)
+    throw new UsageError(`edit needs at least one --expect/--replace pair (see \`${toolCommand(tool)} help\`)`)
   }
   // WHY (TRDD-39L1CR6B): parseEditFlags already refuses --expect together with --expect-blank,
   // but runPillarEdit is exported and takes ParsedEdit objects, so a caller that builds them
@@ -1070,7 +1091,7 @@ export async function runPillarEdit(
         if (value !== undefined && /[\r\n]/.test(value)) {
           throw new GuardedEditError(
             `edit #${i + 1}: ${flag} contains a line break — \`edit\` changes ONE line and never creates one. ` +
-              `To create a rule use \`${tool} add golden|silver "<text>"\`.`,
+              `To create a rule use \`${toolCommand(tool)} add golden|silver "<text>"\`.`,
           )
         }
       }
@@ -1143,7 +1164,7 @@ export async function runPillarEdit(
     }
     // `e.expect` is defined here: the guard above refuses an edit with no `--expect`
     // and no `--expect-blank`, and the blank branch returned already.
-    return { line, expect: e.expect as string, replace: e.replace }
+    return { line, expect: e.expect as string, replace: e.replace, ...(kind.name === 'trdd' ? { wholeLine: true } : {}) }
   })
 
   const result = await replaceAtLines(filePath, edits, {
@@ -1199,7 +1220,7 @@ export async function runPillarTierFlip(
         'otherwise ask the USER.',
     )
   }
-  if (!number) throw new UsageError(`${verb} needs a rule number — \`${tool} ${verb} <number>\``)
+  if (!number) throw new UsageError(`${verb} needs a rule number — \`${toolCommand(tool)} ${verb} <number>\``)
   const rec = findRecord(root, kind, number)
   if (!rec) return refuse(`no ${kind.label} rule ${JSON.stringify(number)} under ${root}`)
   if (isFenceRefusal(rec.parseError)) return refuse(String(rec.parseError))
@@ -1224,7 +1245,7 @@ export async function runPillarTierFlip(
       const m = declared === undefined ? null : PRRD_DECLARATION_RE.exec(declared)
       if (!m || `${m[1]}${m[2]}` !== rec.id) {
         throw new GuardedEditError(
-          `${rec.id} is no longer declared on line ${at + 1} — the file changed since it was read; re-run \`${tool} ${verb} ${number}\`. Nothing was changed.`,
+          `${rec.id} is no longer declared on line ${at + 1} — the file changed since it was read; re-run \`${toolCommand(tool)} ${verb} ${number}\`. Nothing was changed.`,
         )
       }
       // The plan moves ONE line. A rule that continues on later lines would be split from them, so it is refused, not moved in part.
@@ -1278,7 +1299,7 @@ type PreWriteCheck = NonNullable<ReplaceOpts['preWriteCheck']>
  * fault throws. A refusal is a GuardedEditError: the CLI prints BLOCKED and exits 2, the file byte-identical.
  */
 export function fenceGated(filePath: string, check: PreWriteCheck): PreWriteCheck {
-  return (ctx) => {
+  return (ctx, doc) => {
     let onDisk = ''
     try {
       onDisk = fs.readFileSync(filePath, 'utf8')
@@ -1292,7 +1313,7 @@ export function fenceGated(filePath: string, check: PreWriteCheck): PreWriteChec
         throw new GuardedEditError((err as Error).message)
       }
     }
-    check(ctx)
+    check(ctx, doc)
   }
 }
 
@@ -1308,18 +1329,25 @@ function documentAtPath(root: string, kind: PillarKind, given: string): string {
   const abs = path.resolve(given)
   if (!fs.existsSync(abs)) throw new UsageError(`--path ${given} does not exist`)
   const real = fs.realpathSync(abs)
+  const rel = path.relative(fs.realpathSync(root), real)
+  const inside = rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
+  let alias: string | undefined
   for (const doc of walkDocuments(root, kind)) {
     // WHY ENOENT is passed over (TRDD-1GHIKENX): a walked document removed between the walk and this read is no longer in the corpus,
     // so it cannot be the file named, and a valid edit of the named file must not fail because a sibling vanished. Any other error still
     // stops the command: it is a failure to read the corpus, not a non-match.
-    let docReal: string
     try {
-      docReal = fs.realpathSync(doc.filePath)
+      if (fs.realpathSync(doc.filePath) !== real) continue
+      // WHY (TRDD-YBWC5FRV): atomic rename onto a file symlink replaces it; writing to the listed regular file preserves the alias.
+      if (inside && fs.lstatSync(doc.filePath).isFile()) return doc.filePath
+      alias ??= doc.filePath
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue
       throw err
     }
-    if (docReal === real) return doc.filePath
+  }
+  if (alias !== undefined) {
+    throw new UsageError(`--path ${given} matches ${alias}, which resolves to ${real}; no regular ${kind.label} document is listed inside the corpus`)
   }
   throw new UsageError(`--path ${given} is not a ${kind.label} document under ${root}`)
 }
@@ -1394,8 +1422,8 @@ export function prrdFileStampEdits(
       return new GuardedEditError((err as Error).message)
     }
     return new GuardedEditError(
-      `${what} — every prrdgrep write raises prrd-version and stamps updated: in the PRRD frontmatter. Run \`prrdgrep init --upgrade\` ` +
-        'to add a missing line; fix a malformed one with `prrdgrep edit <id> --at-line N` (an edit of that line keeps your value). Nothing was changed.',
+      `${what} — every prrdgrep write raises prrd-version and stamps updated: in the PRRD frontmatter. Run \`${toolCommand('prrdgrep')} init --upgrade\` ` +
+        `to add a missing line; fix a malformed one with \`${toolCommand('prrdgrep')} edit <id> --at-line N\` (an edit of that line keeps your value). Nothing was changed.`,
     )
   }
   const stamps: LineEdit[] = []
@@ -1468,7 +1496,7 @@ function prrdRecordEdits(kind: PillarKind, filePath: string, fixedIso?: string):
     if (record === null) {
       throw new GuardedEditError(
         `removing rule ${removedId} from a PRRD without ${HIGHEST_RULE_NUMBER_KEY.slice(0, -1)} would let its number be reused — ` +
-          'run `prrdgrep init --upgrade` first. Nothing was changed.',
+          `run \`${toolCommand('prrdgrep')} init --upgrade\` first. Nothing was changed.`,
       )
     }
     const bodyMax = highestDeclaredNumber(lines, declarationRe, idFromMatch)
@@ -1584,9 +1612,9 @@ function printRecords(
   // In porcelain mode the note goes to STDERR: stdout is the machine contract, and a
   // consumer must still learn the listing was capped.
   if (limit > 0 && recs.length > limit) {
-    const note = `  … +${recs.length - limit} more not shown (${tool} --limit 0)`
+    const note = `  … +${recs.length - limit} more not shown (${toolCommand(tool)} --limit 0)`
     if (porcelain) console.error(note)
-    else console.log(C.y(`  … +${recs.length - limit} more not shown`) + C.d(` (${tool} --limit 0)`))
+    else console.log(C.y(`  … +${recs.length - limit} more not shown`) + C.d(` (${toolCommand(tool)} --limit 0)`))
   }
 }
 
@@ -1628,7 +1656,7 @@ function printRulesJson(recs: PillarRecord[], limit: number, root: string, tool:
     return { id: rec.id, tier, number, version, text, meta, line: rec.line, lines: ruleSpanEnd(view.lines, view.fenced, rec.line - 1) - rec.line + 1, path: where }
   })
   console.log(JSON.stringify({ schema: 1, records }, null, 2))
-  if (limit > 0 && recs.length > limit) console.error(`  … +${recs.length - limit} more not shown (${tool} --limit 0)`)
+  if (limit > 0 && recs.length > limit) console.error(`  … +${recs.length - limit} more not shown (${toolCommand(tool)} --limit 0)`)
 }
 
 function printRecord(rec: PillarRecord, root: string, C: ReturnType<typeof palette>): void {
@@ -1644,6 +1672,9 @@ function printRecord(rec: PillarRecord, root: string, C: ReturnType<typeof palet
 
 function printHelp(kind: PillarKind, C: ReturnType<typeof palette>): void {
   const t = `${kind.name}grep`
+  // Every command line below is something the reader is told to RUN, so it prints the resolved form, not the bare
+  // name PATH may point at another product (TRDD-L75NW63W). Prose that merely NAMES a tool keeps the bare name.
+  const cmd = toolCommand(t)
   // WHY no rule is cited (TRDD-GU5IJEI2, replacing the wording of TRDD-H4MWHRP0 that named a rule of another
   // project): a project that runs these tools may have no PRRD at all, so the help states what the tool is for
   // and nothing else.
@@ -1657,9 +1688,9 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
   verb you need is MISSING, FILE that as a TRDD; do not work around it. The sibling
   tools are trddgrep, prrdgrep and specgrep.
 
-  ${C.c(`${t}`)}                      every ${kind.label} record
-  ${C.c(`${t} show <id>`)}            one record, with where it lives${kind.name === 'prrd' ? ' (a rule number alone, 58, is accepted)' : ''}
-  ${C.c(`${t} <pattern>`)}            ranked search over id and text
+  ${C.c(`${cmd}`)}                      every ${kind.label} record
+  ${C.c(`${cmd} show <id>`)}            one record, with where it lives${kind.name === 'prrd' ? ' (a rule number alone, 58, is accepted)' : ''}
+  ${kind.name === "spec" || kind.name === "prrd" ? `${C.c(`${cmd} show --path <file>`)}   numbered source lines of the whole document, prose included (each line as number TAB text; no record ID needed)\n  ` : ""}${C.c(`${cmd} <pattern>`)}            ranked search over id and text
 
   ${C.c('--porcelain')}           machine-readable: one record per line, TAB-separated
       fields, in this order (additive-only contract): path (absolute) · id ·
@@ -1673,8 +1704,8 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
       tools never edit a language-fenced file, so it can only be fixed BY HAND: turn
       its opening fence into a bare --- holding YAML.
 
-  ${C.c(`${t} edit <id> --expect X --replace Y`)}
-  ${C.c(`${t} edit <id> --at-line N --expect X --replace Y`)}
+  ${C.c(`${cmd} edit <id> --expect X --replace Y`)}
+  ${C.c(`${cmd} edit <id> --at-line N --expect X --replace Y`)}
       AT LINE N, REPLACE X WITH Y — under the document's lock. If X is not at
       line N the document changed since you read it and the edit is BLOCKED.
       Omit --at-line to target the record's own declaration line.
@@ -1687,11 +1718,12 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
       line, leaving the document shorter rather than leaving an empty line behind.
       It takes no value, follows THAT edit's --at-line, and needs --allow-empty-replace
       on the same edit.
-  ${C.c(`${t} edit --path <document> --at-line N --expect X --replace Y`)}
+  ${C.c(`${cmd} edit --path <document> --at-line N --expect X --replace Y`)}
       The same write on a document with no indexed record (bold spec clauses, PRRD prose). --path names
       the document, relative to the cwd or absolute, which this corpus must list; --at-line is required.
+      The target must be a regular document listed inside the corpus; symlink aliases remain unchanged.
 ${kind.name === 'prrd' ? `
-  ${C.c(`${t} init [--scope project|local|user] [--upgrade]`)}
+  ${C.c(`${cmd} init [--scope project|local|user] [--upgrade]`)}
       CREATE an empty PRRD where none exists — run it FIRST in a project with no
       PRRD.md or no design/ folder at all. Creates the scope's design/ tree
       (requirements, specs, proposals, tasks, archived) and requirements/PRRD.md with
@@ -1706,7 +1738,7 @@ ${kind.name === 'prrd' ? `
       --upgrade adds highest-rule-number, prrd-version and updated: to an existing PRRD that lacks them, and raises a record
       below the highest declared number to it; a record line whose
       value is not a non-negative integer is refused with exit 2 and the file is untouched.
-  ${C.c(`${t} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
+  ${C.c(`${cmd} add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]`)}
       CREATE a new rule — the only way to add one (edit changes ONE existing line and
       refuses a --expect/--replace carrying a line break). The next number is one past the
       highest declared number and the highest-rule-number record, so a deleted number is
@@ -1740,23 +1772,23 @@ ${kind.name === 'prrd' ? `
       --porcelain: stdout is exactly ONE line, the row of the new rule as list --porcelain
       prints it (path · id · line · zone, TAB-separated, nothing else); without it add prints
       two human lines. --json is refused on add.
-  ${C.c(`${t} set <id> <key> <value> [--no-bump] [--user]`)}
+  ${C.c(`${cmd} set <id> <key> <value> [--no-bump] [--user]`)}
       Set ONE entry of the rule's metadata block, the {key:value, key:value} at the end of its line
       (created, updated, implemented, converted-to-trdd, need-specs, specs-written, any other
       lowercase kebab-case key). Replaces the value, appends the key, or creates the block. The
       rule text, its id and its version do not change. Unless --no-bump (or the key is updated) it
       also sets updated to the local time now; created is never invented and never changed once
       present. A golden rule needs --user. Same lock, same staleness guard and same gate as edit.
-  ${C.c(`${t} promote <number> [--user] [--porcelain]`)}
-  ${C.c(`${t} demote <number> [--user] [--porcelain]`)}
+  ${C.c(`${cmd} promote <number> [--user] [--porcelain]`)}
+  ${C.c(`${cmd} demote <number> [--user] [--porcelain]`)}
       Move ONE rule to the other tier: promote makes a SILVER rule GOLDEN, demote makes a GOLDEN rule SILVER. The letter
       changes and the line moves to the end of the other tier's section, in one locked write; the number, version, text
       and metadata block do not change. Golden rules come from the USER, so both need --user
       (exit 2 without it, nothing written).
       A bare number names the one rule that carries it. Refused with exit 2 and nothing written: an unknown number, a rule
       already in the target tier, a rule that runs over several lines (only its first line would move).
-  ${C.c(`${t} list --json`)}
-  ${C.c(`${t} show <id> --json`)}
+  ${C.c(`${cmd} list --json`)}
+  ${C.c(`${cmd} show <id> --json`)}
       The rules as data: ONE JSON document on stdout and nothing else there, {"schema": 1, "records": [...]}.
       One record per rule, in file order: id, tier (golden or silver), number, version (integers), text (the
       wording alone: no id, no dash, no metadata block, no trailing spaces), meta (the block's entries by key,
@@ -1767,17 +1799,22 @@ ${kind.name === 'prrd' ? `
       --limit N is given. A rule that spans several lines gives its first line as text; lines says how many it spans:
       from its declaration line to the last non-blank line before the next rule, heading or --- divider, so prose
       after the last rule of a section counts as part of that rule. Refused with
-      exit 2 together with --porcelain and on every other verb.
+      exit 2 together with --porcelain. The card validation form has its own JSON result.
+      ${C.c(`${cmd} validate <TRDD ID or file path> [--json]`)}
+      Report Golden and Silver outcomes separately, with score, cutoff and reason.
+      Nonempty tiers are indeterminate when no classifier is configured.
+      Exit 0 clear or not applicable · 1 flagged · 2 indeterminate or could not run.
+      A result is not approval. Bare validate still checks PRRD structure.
 ` : ''}
 
-  ${C.c(`${t} lint`)}                 grammar + uniqueness over the whole corpus
+  ${C.c(`${cmd} lint`)}                 grammar + uniqueness over the whole corpus
       (alias: validate) — the same predicates the edit gate enforces pre-write.
       0 clean · 1 findings · 2 could not run (an EMPTY corpus is a 2, not a clean).
 
-  ${C.c(`${t} env`)}                  which corpus this is, and why
+  ${C.c(`${cmd} env`)}                  which corpus this is, and why
   ${C.d('  --design-dir <p>       point at another project')}
   ${C.d('  --limit N              cap list/search output (0 = no limit)')}
-  ${C.c(`${t} --version`)}            prints 3-pillars-tasks-management <version>; it must be the only
+  ${C.c(`${cmd} --version`)}            prints 3-pillars-tasks-management <version>; it must be the only
   ${C.d('  argument: next to any other it is an unknown option (exit 2)')}
 
 ${C.d('exit: 0 answered · 1 nothing matched · 2 could not run (a stale edit prints STALE —')}

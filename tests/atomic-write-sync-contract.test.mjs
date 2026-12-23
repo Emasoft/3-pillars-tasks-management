@@ -19,13 +19,15 @@ const TIMEOUT = 10_000
 
 function withWriter(check) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "atomic-write-sync-"))
+  // A folder under /tmp takes group wheel, and chmod drops setgid for a group the user is not in (TRDD-MGRMNDCX).
+  if (process.getgid) fs.chownSync(dir, -1, process.getgid())
   try {
     const out = path.join(dir, "edit.mjs")
     buildSync({
       entryPoints: [path.join(root, "src/lib/pillar/edit.ts")],
       outfile: out, tsconfig: path.join(root, "tsconfig.json"),
       bundle: true, format: "esm", platform: "node", target: "node22",
-      external: ["better-sqlite3"], logLevel: "silent",
+      logLevel: "silent",
       banner: { js: "import{createRequire as __cr}from\"module\";const require=__cr(import.meta.url);" },
     })
     return import(pathToFileURL(out).href).then(({ atomicWriteSync }) => check(dir, atomicWriteSync)).finally(() => fs.rmSync(dir, { recursive: true, force: true }))

@@ -32,6 +32,8 @@ export interface Card {
   labels: string
   parseError?: string
   crossRoot?: string
+  /** `min-approval-requirement`, filled for the walk path and for index-path `approval` cards (TRDD-G16IRDB1). */
+  minApproval?: string | null
 }
 
 /** A PROJECT-sibling card (see `outside` below): a lookup-only leaf, never part of the card list. */
@@ -65,6 +67,10 @@ export function cardFieldsFrom(fm: Record<string, unknown>) {
     // Scored only by the default SEARCH, which is walk-only by design — so this is
     // the one card field the index does not carry (see `lib/pillar/index-open.ts`).
     labels: String(fm.labels ?? ''),
+    // The 4th scalar, read by `next` for an `approval` card only (TRDD-G16IRDB1). The index does not carry it
+    // (adding a column needs a migration for one column's one test), so trddgrep reads it from the file for the
+    // few approval cards on the index path. null = absent or blank.
+    minApproval: String(fm['min-approval-requirement'] ?? '').trim() || null,
   }
 }
 
@@ -183,5 +189,7 @@ export function readyQueueInput(cards: readonly Card[]) {
     // An archived card keeps whatever column it had (TRDD-MQE5D28T D2); without its
     // zone the ranker would list an archived `dev` card as ready work.
     zone: c.zone,
+    // Only an `approval` card reads it (TRDD-G16IRDB1): a user-approver card is the owner's, not agent work.
+    minApproval: c.minApproval ?? null,
   }))
 }

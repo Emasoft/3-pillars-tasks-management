@@ -16,9 +16,10 @@
  * derived-TRDD depth invariant) stays in `lib/trdd-doctor.ts`, which walks it. A gate
  * that had to load the corpus would put an O(N) walk inside the write lock.
  */
-import { VALID_COLUMNS, AUTHORITY_RANK, isPipelineStateValue, expectedZone, TRDD_STATUSES, statusForZone, bodyClaimVerdict, decisionBlockerViolation, blockedWithoutBlockerViolation } from '../trdd-vocabulary'
-import { parseBodyStateClaimLine } from '../trdd-body'
+import { VALID_COLUMNS, AUTHORITY_RANK, isPipelineStateValue, expectedZone, TRDD_STATUSES, statusForZone, bodyClaimVerdict, decisionBlockerViolation, blockedWithoutBlockerViolation, DEFINITIVE_COLUMNS, isDefinitiveCard } from '../trdd-vocabulary'
+import { bodyStateClaimLines, parseBodyStateClaimLine } from '../trdd-body'
 import { TRDD_ZONES, type TrddZone } from './kinds'
+import { toolCommand } from './self-name'
 
 /**
  * The ONE refusal every write verb gives an archived card (TRDD-MQE5D28T D8, owner ruling
@@ -32,6 +33,90 @@ export function archivedWriteRefusal(zone: string | null | undefined, what: stri
   return zone === 'archived'
     ? `refusing ${what}: the card is in design/archived/ — archived cards are immutable, definitive history (TRDD-MQE5D28T D8); nothing may change one, not even \`updated:\` or the Approval log`
     : null
+}
+
+
+/**
+ * The ONE refusal for a verb write to a finished card that is not archived yet (issue 62, TRDD-XTWFDBEX), shared by `set`, `edit`,
+ * `append` and `check-box`; each caller keeps its own exception. WHY: a finished card is frozen after the transition that made it
+ * terminal, and these verbs wrote it anyway. `move` and `fix` do not call this: closing, reopening and mechanical repair stay allowed.
+ * `zone` is null when the file sits in no zone folder: the column alone then decides.
+ */
+export function finishedWriteRefusal(column: string, zone: TrddZone | null, what: string, fromBody = false): string | null {
+  const finished = zone === null ? DEFINITIVE_COLUMNS.has(column) : isDefinitiveCard(column, zone)
+  if (!finished) return null
+  // A card with no column in its header is frozen by a finished `column:` line elsewhere in the file: say so, not "column: X" as if the header held it.
+  const where = fromBody ? `the header has no column, and a finished \`column: ${column}\` line sits elsewhere in the file` : `column: ${column}`
+  return `refusing ${what}: the card is finished (${where}) — new work needs a new card (or reopen this one with \`${toolCommand('trddgrep')} move <id> <column>\`)`
+}
+
+
+/** A raw header value without its trailing # comment and surrounding quotes. */
+export function bareValue(raw: string): string {
+  return raw.replace(/\s+#.*$/, '').trim().replace(/^(["'])(.*)\1$/, '$2')
+}
+
+/** Does this first line open a frontmatter header? The reader strips a byte order mark, so it is stripped here too. Shared by the edit
+ * gate and the set/append/check-box verbs, so they agree on which card has no opening fence (issue 62 review, finding 4). */
+export function opensHeader(firstLine: string | undefined): boolean {
+  return firstLine?.replace(/^\uFEFF/, '').trimEnd() === '---'
+}
+
+/**
+ * The finished values among ALL column: lines of the text. The judge of a card whose header cannot be delimited or parsed: the `edit`
+ * gate, the unparsed-card messages and the set/append/check-box verbs (a card with a damaged opening fence) use it, so they cannot
+ * disagree on which broken card is finished. The whole text is scanned, never a guessed header region: a stray --- above
+ * `column: complete` must not hide the finished column. The price is a fail-closed false freeze of an open broken card whose body
+ * shows `column: complete` in an example; that card is repaired by hand.
+ * WHY THE SPELLINGS (issue 62 review, finding 3): no YAML parser reads a broken header, so every spelling a hand edit or YAML gives a
+ * column key is matched: indented, a quoted key, a space before the colon, the value on the next line (empty or a block indicator), a
+ * leading YAML tag or anchor (`!!str`, `&a`), a trailing # comment and a quote on either end on its own (an unterminated quote must not
+ * hide a finished column). Each of these let a finished card take a body edit.
+ */
+export function finishedColumnsIn(text: string, zone: TrddZone | null): string[] {
+  const lines = text.split(/\r\n|\r|\n/)
+  const columnLine = /^\s*["']?column["']?\s*:(.*)$/
+  const clean = (raw: string) => bareValue(raw.replace(/^\s*([!&]\S*(\s+|$))+/, '')).replace(/^["']|["']$/g, '').trim()
+  const values: string[] = []
+  lines.forEach((l, i) => {
+    const m = columnLine.exec(l)
+    if (!m) return
+    const value = clean(m[1] ?? '')
+    // The value may stand on a later line, after blank or comment lines (review): the next content line is read.
+    const later = lines.slice(i + 1).find((n) => n.trim() !== '' && !n.trim().startsWith('#'))
+    values.push(value === '' || /^[|>][-+0-9]*$/.test(value) ? clean(later ?? '') : value)
+  })
+  return values.filter((v) => finishedWriteRefusal(v, zone, '') !== null)
+}
+
+
+/**
+ * The closing line above which `edit` may repair the broken header of a finished card, or -1: no later line starts with ---, or a
+ * `# ` line stands before it (with the real closing --- lost, a later one in the body would make body text count as header). The
+ * `edit` gate and the repair messages both use it, so a message never offers what the gate is sure to refuse.
+ */
+export function repairableHeaderEnd(lines: readonly string[]): number {
+  const end = lines.findIndex((l, i) => i > 0 && l.startsWith('---'))
+  return end > 0 && !lines.slice(1, end).some((l) => l.startsWith('# ')) ? end : -1
+}
+
+/**
+ * May `edit` repair the broken header of this FINISHED card? No on an archived card, on one whose line 1 does not open the header (removing
+ * the junk line changes the line count), and where no closing line may be repaired above. One test for every refusal message
+ * (TRDD-IGH43G4R). The caller has already found the header broken: a header that parses gets no repair from the edit gate.
+ */
+export function finishedRepairable(text: string, zone: TrddZone | null): boolean {
+  return zone !== 'archived' && opensHeader(text.split(/\r\n|\r|\n/)[0] ?? '') && repairableHeaderEnd(text.split('\n')) > 0
+}
+
+
+/**
+ * The ONE refusal for a write that would change a card's frontmatter `column:` outside `move`, shared by `set` and `edit`.
+ * WHY (golden rule 82, TRDD-QY8C91GH): `set` refused `column` but `edit --at-line N --expect "column: x" --replace "column: dev"`
+ * wrote it, skipping every move gate (npt gate, completion gate, zone `git mv`). One message, so the two verbs cannot drift.
+ */
+export function columnSetRefusal(): string {
+  return `refusing to set \`column:\` directly — a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand('trddgrep')} move <id> <column>\``
 }
 
 
@@ -103,8 +188,10 @@ export function archivedCorrectionVerdict(
   // is what the card SAID, and the correction is judged against what it said, not against
   // what the edit turned it into.
   const idx = lineNo - 1
-  const prevLine = prevLines[idx]
-  const nextLine = nextLines[idx]
+  // A CRLF card keeps a trailing \r on every line, and the claim parser's (\S.*)$ cannot pass it, so a true correction of a CRLF
+  // card was refused (issue 62 review, finding 6): judged without it.
+  const prevLine = prevLines[idx]?.replace(/\r$/, '')
+  const nextLine = nextLines[idx]?.replace(/\r$/, '')
   if (prevLine === undefined || nextLine === undefined) {
     return { ok: false, reason: 'not-a-claim', detail: `line ${lineNo} is not in the document` }
   }
@@ -112,6 +199,15 @@ export function archivedCorrectionVerdict(
     return { ok: false, reason: 'not-a-claim', detail: `line ${lineNo} is unchanged — this is a no-op, not a correction` }
   }
   const claim = parseBodyStateClaimLine(prevLine)
+  // TRDD-GJDICB30 gap 2b: only a line the claim walker itself reports is a claim. A claim-shaped line inside a fenced code block, a
+  // blockquote or the header is an example, not a statement of the card's state, and the correction must not rewrite it.
+  if (claim !== null && !bodyStateClaimLines(prevLines.map((l) => l.replace(/\r$/, ''))).some((c) => c.index === idx)) {
+    return {
+      ok: false,
+      reason: 'not-a-claim',
+      detail: `line ${lineNo} looks like a state claim but sits inside a code fence, a quote or the header, where it is an example and not a statement of the card's state`,
+    }
+  }
   if (claim === null) {
     return {
       ok: false,
@@ -155,6 +251,15 @@ export function archivedCorrectionVerdict(
         ok: false,
         reason: 'not-a-claim',
         detail: `the replacement claims "${nextClaim}", which does not AGREE with \`column: ${column}\` — the exception permits removing the false line or correcting it to the true position, and nothing else`,
+      }
+    }
+    // TRDD-GJDICB30 gap 2a: the corrected claim is the bare position and nothing else. bodyClaimKey reads only the clause before a dash or a
+    // parenthesis, so a replacement such as 'Status: complete — and then any prose' agreed with the column and carried the prose in.
+    if (!/^[A-Za-z][A-Za-z_ -]*$/.test(nextClaim) || /\s[-—–]\s/.test(nextClaim)) {
+      return {
+        ok: false,
+        reason: 'not-a-claim',
+        detail: `the replacement claims ${JSON.stringify(nextClaim.slice(0, 80))}, which carries more than the position — the corrected claim is the bare position (for example \`complete\`) and nothing else`,
       }
     }
   }
@@ -220,15 +325,27 @@ export const WRITE_ONCE_FIELDS = ['created-by', 'created'] as const
  * approval the D4 watchdog then trusts. `verdict-token` and `approval-token` are record-only too: no verb of this plugin
  * writes them (TRDD-CEZSHEZI, TRDD-06G43RK2), and a hand-written id would be forged proof, so the tools refuse it. `mandate-token` is
  * minted by the create route (TRDD-ADYYHLIC) for the same reason.
+ * `pre-block-column` and `pre-fail-column` are record-only too: a rewritten record lets a card skip columns.
  */
-export const RECORD_ONLY_FIELDS = ['approval-judge', 'approval-datetime', 'mandate', 'mandated-by', 'verdict-token', 'approval-token', 'mandate-token'] as const
+export const RECORD_ONLY_FIELDS = ['approval-judge', 'approval-datetime', 'mandate', 'mandated-by', 'verdict-token', 'approval-token', 'mandate-token', 'pre-block-column', 'pre-fail-column'] as const
+
+/** The column a restore record names, or '' when it names none. The exception columns are not lifecycle columns, so a
+ *  record naming one (earlier releases wrote them) is no record (TRDD-FMHX7E2W, TRDD-EVZ9QXF2). One function, so move and lint agree. */
+export function restorableColumn(value: unknown): string {
+  const column = String(value ?? '').trim()
+  return ['blocked', 'failed', 'superseded', 'cancelled'].includes(column) ? '' : column
+}
 
 /**
- * The ONE sentence both write paths (`trddgrep set` via `protectedFieldViolations`, and the API's
- * `editTrdd` via `validateTrddFieldEdits`) give for a record-only field. It lives here, beside the
- * list, so the two gates cannot drift apart again in wording or in which fields they cover (TRDD-2G1AR7BB).
+ * One function words the refusal for a record-only field, and both write paths use it: `trddgrep set`
+ * (via `protectedFieldViolations`) and the API's `editTrdd` (via `validateTrddFieldEdits`). It lives here, beside the
+ * list, so the two gates cannot drift apart again in wording or in which fields they cover (TRDD-2G1AR7BB). The two
+ * column fields name the move verb instead of the create/approve paths.
  */
 export function recordOnlyRefusal(field: string): string {
+  if (field === 'pre-block-column' || field === 'pre-fail-column') {
+    return `${field}: is written only by the move verb, never by a generic field write`
+  }
   return `${field}: is written only by the create/approve code paths, never by a generic field write`
 }
 
@@ -281,10 +398,13 @@ const ID_RE = /^[A-Z0-9]{8}$/
  * whether that is a violation (it is, for a TRDD) or simply out of scope.
  */
 export function candidateFrontmatter(lines: readonly string[]): Record<string, string> | null {
-  if ((lines[0] ?? '').trim() !== '---') return null
+  // A replacement that carries a newline arrives as ONE element but lands as several file lines, so a closing `---` hidden
+  // in such an element was never seen. Split every element first: the gate judges the lines the file will actually hold.
+  const rows = lines.flatMap((l) => l.split('\n'))
+  if ((rows[0] ?? '').trim() !== '---') return null
   const fm: Record<string, string> = {}
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i] ?? ''
+  for (let i = 1; i < rows.length; i++) {
+    const line = rows[i] ?? ''
     if (line.trim() === '---') return fm
     const m = line.match(/^([A-Za-z][A-Za-z0-9_-]*):\s?(.*)$/)
     if (m) fm[m[1]] = m[2].trim()

@@ -16,7 +16,7 @@ const NODE = picked.stdout.trim()
 
 /** Runs the built CLI against the scratch corpus `dd` under the fake home `home`. */
 function cli(home, dd, args) {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '')
   const r = spawnSync(NODE, [DIST, '--design-dir', dd, ...args], { encoding: 'utf8', env: { ...process.env, HOME: home, NO_COLOR: '1' } })
@@ -61,7 +61,7 @@ test('box 1: validateTrddFieldEdits refuses a day that does not exist on the cal
     const out = path.join(t, 'trdd-edit-guard.mjs')
     buildSync({
       entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-edit-guard.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-      bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+      bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
       banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
     })
     const { validateTrddFieldEdits } = await import(pathToFileURL(out).href)

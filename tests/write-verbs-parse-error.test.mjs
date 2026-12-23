@@ -83,7 +83,7 @@ function snapshot() {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'write-verbs-parse-error-'))
   REPO = path.join(T, 'proj')
   fs.mkdirSync(path.join(REPO, 'design', 'tasks'), { recursive: true })
@@ -127,7 +127,12 @@ for (const variant of Object.keys(BROKEN)) {
       const r = cli(args)
       assertRefused(r, before, `${name}/${variant}`)
       // The line text is never echoed (the reported line can be a later healthy one): every variant prints the placeholder form.
-      assert.match(hintLine(r.stderr), /^the parser stopped at line \d+; the broken line is at or before it; to repair it: trddgrep --design-dir '[^']*' edit REPRO001 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/, 'the placeholder form')
+      // TRDD-L75NW63W: the command names the launcher that is running (a path under bin/), never the bare name.
+      const hint = hintLine(r.stderr)
+      const head = 'the parser stopped at line '
+      const mid = '; the broken line is at or before it; to repair it: '
+      const tail = " --design-dir '[^']*' edit REPRO001 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'"
+      assert.match(hint, new RegExp('^' + head + '\\d+' + mid + DIST.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + tail + '$'), 'the placeholder form')
       const N = Number(/the parser stopped at line (\d+)/.exec(hintLine(r.stderr))[1])
       const lower = read().split('\n').indexOf(BROKEN[variant].fixAt) + 1
       const upper = read().split('\n').indexOf('---', 1) + 1
@@ -144,7 +149,7 @@ test('a card with no closing --- is refused by every write verb the same way', (
     const r = cli(['--no-index', ...args]) // --no-index: no index-fallback line can precede the hint, so this test pins the exact line order
     assertRefused(r, before, `${name}/noclose`)
     // A header that never closes has no known end: the hint is the placeholder or the generic form, never a line of the file.
-    assert.match(r.stderr.split('\n')[1], /^(the parser stopped at line \d+; the broken line is at or before it; )?to repair it: trddgrep --design-dir '[^']*' edit REPRO001 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/, `${name}/noclose: hint`)
+    assert.match(r.stderr.split('\n')[1], new RegExp('^(the parser stopped at line \\d+; the broken line is at or before it; )?to repair it: ' + DIST.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + " --design-dir '[^']*' edit REPRO001 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$"), `${name}/noclose: hint`)
     assert.doesNotMatch(r.stderr.split('\n')[1], /zz-before|zz-after|trdd-id|title: repro|# repro card|line one/, `${name}/noclose: no body or header line is echoed`)
   }
 })
@@ -340,7 +345,7 @@ test('the repair hint of a broken card outside any zone dir, under an ancestor n
   const out = path.join(T, 'trdd-store.mjs')
   buildSync({
     entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-store.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { unparsedCardRefusal } = await import(pathToFileURL(out).href)
@@ -364,7 +369,7 @@ test('every library write function refuses an unparsed card with status 409 and 
   const out = path.join(T, 'trdd-store.mjs')
   buildSync({
     entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-store.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const store = await import(pathToFileURL(out).href)
@@ -389,6 +394,46 @@ test('every library write function refuses an unparsed card with status 409 and 
     assert.ok(r.error.startsWith(`could not run — ${verb} refused, nothing written: REPRO001 frontmatter does not parse (`), `${verb}: error prefix, got: ${r.error}`)
     assert.deepEqual(snapshot(), before, `${verb}: a file under design/ changed`)
   }
+})
+// #39: creating the STATE alias must mint the CANONICAL heading (the one findHeadingLine matches), never a bare `## STATE`.
+test('append STATE --create mints the canonical heading right after the title; other markers stay at EOF, before a trailing Approval log', async () => {
+  const { buildSync } = await import('esbuild')
+  const out = path.join(T, 'trdd-store.mjs')
+  buildSync({
+    entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-store.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const store = await import(pathToFileURL(out).href)
+  const designDir = path.join(REPO, 'design')
+  const iso = '2026-11-04T13:00:00+0100'
+  const lines = () => read().split('\n')
+  // #39/#33/#27: the STATE alias must mint the CANONICAL heading, right after the H1 title.
+  put(CARD_REL, card())
+  const created = await store.appendTrddSection(designDir, 'REPRO001', 'STATE', 'a state line', { iso, create: true })
+  assert.equal(created.ok, true, created.error)
+  const ls = lines()
+  const titleAt = ls.indexOf('# repro card')
+  const stateAt = ls.findIndex((l) => /^## .*STATE/.test(l))
+  assert.ok(titleAt > 0 && stateAt > titleAt, `STATE must follow the title (title ${titleAt}, STATE ${stateAt})`)
+  assert.equal(ls.slice(titleAt + 1, stateAt).filter((l) => l.trim() !== '').length, 0, 'STATE must be the first section')
+  assert.match(ls[stateAt], new RegExp(store.STATE_HEADING_SOURCE, 'i'))
+  assert.ok(ls[stateAt].includes('⏵'), ls[stateAt])
+  assert.ok(!ls.includes('## STATE'), 'a bare ## STATE was minted')
+  assert.ok(ls.indexOf('## Notes') > stateAt, 'the existing sections keep their order below STATE')
+  // Control 1: every other marker keeps the old behaviour byte-identical (EOF, card has no Approval log).
+  put(CARD_REL, card())
+  const plain = await store.appendTrddSection(designDir, 'REPRO001', 'Fresh', 'a line', { iso, create: true })
+  assert.equal(plain.ok, true, plain.error)
+  assert.ok(lines().includes('## Fresh'), 'an ordinary marker must still create `## <marker>`')
+  assert.ok(lines().indexOf('## Fresh') > lines().lastIndexOf('line one'), 'an ordinary marker is created at EOF')
+  // Control 2: a card whose LAST section is the Approval log gets the new section just before it.
+  put(CARD_REL, card().replace('## Notes', '## Notes').replace(/\n## Done when\n- \[ \] one\n$/, '\n## Approval log\n\n- one entry\n'))
+  const before = await store.appendTrddSection(designDir, 'REPRO001', 'Fresh', 'a line', { iso, create: true })
+  assert.equal(before.ok, true, before.error)
+  const l2 = lines()
+  assert.ok(l2.indexOf('## Fresh') > 0 && l2.indexOf('## Fresh') < l2.indexOf('## Approval log'), 'the new section goes before the trailing Approval log')
+  assert.ok(l2.lastIndexOf('- one entry') > l2.indexOf('## Fresh'), 'the Approval log stays last, with its entries')
 })
 const childEnv = () => ({ ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') })
 const UPDATED_1 = 'updated: 2026-11-04T12:00:00+0100'
@@ -487,7 +532,8 @@ for (const variant of Object.keys(BROKEN)) {
     cli(['board'])
     const before = snapshot()
     const r = cli(['set', 'REPRO001', 'severity', 'high'])
-    const m = /the parser stopped at line (\d+); the broken line is at or before it; to repair it: trddgrep --design-dir '[^']*' edit REPRO001 --at-line '([^']*)' --expect '([^']*)' --replace '([^']*)'/.exec(r.stderr)
+    // TRDD-L75NW63W: the command names the running launcher, so the prefix is any path, not the bare name.
+    const m = /the parser stopped at line (\d+); the broken line is at or before it; to repair it: \S*trddgrep\S* --design-dir '[^']*' edit REPRO001 --at-line '([^']*)' --expect '([^']*)' --replace '([^']*)'/.exec(r.stderr)
     assert.ok(m, r.stderr)
     const pasted = cli(['edit', 'REPRO001', '--at-line', m[2], '--expect', m[3], '--replace', m[4]])
     assert.notEqual(pasted.status, 0, 'the placeholders pasted as printed must be refused')
@@ -507,7 +553,7 @@ test('s6: move complete on a parent whose child does not parse says so, names th
   const r = cli(['move', 'REPRO001', 'complete', '--approver', 'user'])
   assert.equal(r.status, 2, r.stdout + r.stderr)
   assert.match(r.stderr, /REPRO001 names npt\/eht child OPENKID1 whose frontmatter does not parse — moving it to 'complete'/)
-  assert.match(r.stderr, /^OPENKID1 \(duplicated mapping key[^\n]*\): the parser stopped at line \d+; the broken line is at or before it; to repair it: trddgrep --design-dir '[^']*' edit OPENKID1 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/m)
+  assert.match(r.stderr, /^OPENKID1 \(duplicated mapping key[^\n]*\): the parser stopped at line \d+; the broken line is at or before it; to repair it: \S*trddgrep\S* --design-dir '[^']*' edit OPENKID1 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/m)
   assert.doesNotMatch(r.stderr, /resolve to no card/)
   assert.deepEqual(snapshot(), before, 'nothing written')
 })
@@ -527,8 +573,8 @@ test('s6b: move complete on a parent with two unparsed children and one missing 
   assert.match(lines[0], /REPRO001 names npt\/eht children OPENKID1, OPENKID2 whose frontmatter does not parse, and children that resolve to no card: NOSUCH01 — moving it to 'complete'/)
   const kid1Line = lines.find((l) => l.startsWith('OPENKID1 ('))
   const kid2Line = lines.find((l) => l.startsWith('OPENKID2 ('))
-  assert.match(kid1Line, /^OPENKID1 \(duplicated mapping key[^\n]*\): the parser stopped at line \d+; the broken line is at or before it; to repair it: trddgrep --design-dir '[^']*' edit OPENKID1 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/)
-  assert.match(kid2Line, /^OPENKID2 \(duplicated mapping key[^\n]*\): the parser stopped at line \d+; the broken line is at or before it; to repair it: trddgrep --design-dir '[^']*' edit OPENKID2 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/)
+  assert.match(kid1Line, /^OPENKID1 \(duplicated mapping key[^\n]*\): the parser stopped at line \d+; the broken line is at or before it; to repair it: \S*trddgrep\S* --design-dir '[^']*' edit OPENKID1 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/)
+  assert.match(kid2Line, /^OPENKID2 \(duplicated mapping key[^\n]*\): the parser stopped at line \d+; the broken line is at or before it; to repair it: \S*trddgrep\S* --design-dir '[^']*' edit OPENKID2 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/)
   assert.deepEqual(snapshot(), before, 'nothing written')
 })
 
@@ -541,7 +587,8 @@ test('the printed edit command, with its placeholders filled in and run in a she
   put(CARD_REL, card({ variant: 'dup' }))
   const r = cli(['set', 'REPRO001', 'severity', 'high'])
   const hint = hintLine(r.stderr)
-  const printed = /to repair it: trddgrep (.*) --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/.exec(hint)
+  // TRDD-L75NW63W: the tool name is the running launcher's path; only its arguments are pasted below.
+  const printed = /to repair it: \S*trddgrep\S* (.*) --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$/.exec(hint)
   assert.ok(printed, hint)
   assert.ok(hint.includes(`--design-dir '${path.join(REPO, 'design').replace(/'/g, "'\\''")}' edit REPRO001`), `the root is the card's own corpus root, quoted: ${hint}`)
   const elsewhere = path.join(T, 'elsewhere')
@@ -572,7 +619,7 @@ test('s4: a batch fixCorpus leaves an unparsed card byte-identical and still rep
   const out = path.join(T, 'trdd-doctor.mjs')
   buildSync({
     entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-doctor.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { fixCorpus } = await import(pathToFileURL(out).href)

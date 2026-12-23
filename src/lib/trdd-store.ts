@@ -27,13 +27,17 @@ import path from 'path'
 import { execFileSync } from 'child_process'
 import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
-import { isFenceRefusal } from './gray-matter-nocache'
-import { validateTrddFieldEdits } from './trdd-edit-guard'
-import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, isDefinitiveCard, isParkedByOtherForm, statusForZone } from './trdd-vocabulary'
-import { archivedWriteRefusal, candidateFrontmatter, introducedViolations } from './pillar/trdd-candidate'
-import { acceptanceBoxes, countAcceptanceBoxes } from './trdd-body'
+import { isFenceRefusal, titleSurvivesHeader } from './gray-matter-nocache'
+import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
+import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
+import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn } from './pillar/trdd-candidate'
+import { OBSOLETE_BOX_FORM, acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
+import { NoFrontmatterError, headerBodyStart, headerWriteRefusal, type HeaderAllow } from './pillar/trdd-header-guard'
+import { archiveWorktreeOnly } from './trdd-archive-worktree'
+import { toolCommand } from './pillar/self-name'
+import { fencedLineMask } from './pillar/fence-mask'
 
 /**
  * The ONE local-offset stamp for the TRDD corpus: `%Y-%m-%dT%H:%M:%S±HHMM`.
@@ -117,19 +121,9 @@ export interface SearchOpts {
 
 export type TrddResult =
   // `tracked` (TRDD-HTWXJ3HD): true only when the zone move went through `git mv`, so only then is a rename staged; a LOCAL *_localscope.md card is gitignored and moves by plain rename.
-  | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string }; tracked?: boolean }
+  | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string }; movedToBlocked?: { from: string }; tracked?: boolean; cleanupWarning?: string }
   | { ok: false; error: string; status: number }
 
-// The default corpus is the SERVER's own repo (process.cwd() is the project root
-// when the custom Next.js server runs). Routes may point at another agent's
-// `<workdir>/design` instead.
-export function defaultDesignDir(): string {
-  return corpusRootFor(defaultDesignDirFor(), TRDD_KIND)
-}
-
-import { defaultDesignDirFor } from "./pillar/kinds"
-
-import { corpusRootFor } from "./pillar/kinds"
 
 /**
  * Fail loudly when the corpus ROOT itself is absent or unreadable.
@@ -151,15 +145,6 @@ export function assertDesignDir(designDir: string): void {
 // record's id lives — so it belongs with the other two answers, not here. Aliased
 // so the rest of this module reads unchanged.
 const idFromFilename = trddIdFromFilename
-
-// gray-matter (js-yaml) auto-parses an ISO-8601 frontmatter value into a JS Date.
-// Normalize such a value back to an ISO string for the summary; leave a plain
-// string as-is; anything else → null.
-function toIsoOrNull(v: unknown): string | null {
-  if (v instanceof Date) return v.toISOString()
-  if (typeof v === 'string') return v
-  return null
-}
 
 /**
  * Every TRDD file in one zone, v1 and v2 filename shapes alike.
@@ -246,7 +231,11 @@ export function unparsedCardRefusal(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | '
   // A language fence (`---js`) is refused by `edit` too, on purpose (TRDD-COME41V8: frontmatter never executes code),
   // so pointing at `edit` would be a dead end. The fix is one line, by hand.
   if (isFenceRefusal(trdd.parseError)) return `${head} — ${unparsedRepairHint(trdd)}`
-  const tail = corpusRootOf(trdd.filePath) === null ? 'repair it by hand (see below)' : 'only `trddgrep edit` (guarded line replace) can repair it'
+  const edit = `\`${toolCommand('trddgrep')} edit\` (guarded line replace)`
+  const finished = finishedRepairOf(trdd.filePath)
+  let tail = `only ${edit} can repair it`
+  if (finished === 'maybe') tail = `a single broken header line may be repairable with ${edit}, otherwise repair the file by hand`
+  if (finished === 'by-hand' || corpusRootOf(trdd.filePath) === null) tail = 'repair it by hand (see below)'
   return `${head} — ${tail}\n${unparsedRepairHint(trdd)}`
 }
 
@@ -289,7 +278,7 @@ function corpusRootOf(filePath: string): string | null {
 function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseError'>): string {
   const parseError = trdd.parseError ?? ''
   if (isFenceRefusal(parseError)) {
-    return `\`trddgrep edit\` refuses a language fence as well; replace the first line of ${path.basename(trdd.filePath)} with a bare \`---\` by hand`
+    return `\`${toolCommand('trddgrep')} edit\` refuses a language fence as well; replace the first line of ${path.basename(trdd.filePath)} with a bare \`---\` by hand`
   }
   const root = corpusRootOf(trdd.filePath)
   // The YAML line number is the FILE line number: gray-matter hands js-yaml the text right after the opening `---`,
@@ -302,11 +291,58 @@ function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseErr
     // a zone subfolder exits 1). A card anywhere else cannot be repaired by any edit form, so its hint is a by-hand repair.
     // The CLI never produces such a card; library callers can.
     const what = stopped ? 'the broken line' : 'the frontmatter'
-    return `${stopped}to repair it by hand: ${path.basename(trdd.filePath)} is not directly in a proposals/, tasks/ or archived/ folder of a design corpus, so \`trddgrep edit\` cannot reach it; correct ${what} in that file`
+    return `${stopped}to repair it by hand: ${path.basename(trdd.filePath)} is not directly in a proposals/, tasks/ or archived/ folder of a design corpus, so \`${toolCommand('trddgrep')} edit\` cannot reach it; correct ${what} in that file`
   }
-  const edit = `trddgrep --design-dir ${shellQuote(root)} edit ${trdd.id}`
+  const finished = finishedRepairOf(trdd.filePath)
+  if (finished === 'by-hand') {
+    return `${stopped}to repair it by hand: the card is finished and \`edit\` cannot repair this header (no closing ---, a "# " line before it, or the card is archived); correct the frontmatter in ${path.basename(trdd.filePath)}`
+  }
+  const edit = `${toolCommand('trddgrep')} --design-dir ${shellQuote(root)} edit ${trdd.id}`
   const placeholders = `${edit} --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'`
+  if (finished === 'maybe') {
+    return `${stopped}it may be repairable with edit, otherwise repair the file by hand; the edit form: ${placeholders}`
+  }
   return `${stopped}to repair it: ${placeholders}`
+}
+
+/**
+ * What a message may promise for a broken header on a FINISHED card, where `edit` takes only a narrow repair: 'maybe', or 'by-hand'
+ * where the edit gate is sure to refuse (archived card, or no closing line it may repair above). null = not finished, or unreadable.
+ */
+function finishedRepairOf(filePath: string): 'maybe' | 'by-hand' | null {
+  let text: string
+  try {
+    text = fs.readFileSync(filePath, 'utf8')
+  } catch {
+    return null
+  }
+  const zoneDir = path.basename(path.dirname(path.resolve(filePath)))
+  const zone = (TRDD_ZONES as readonly string[]).includes(zoneDir) ? (zoneDir as TrddZone) : null
+  if (finishedColumnsIn(text, zone).length === 0) return null
+  // The same test as every other refusal message.
+  return finishedRepairable(text, zone) ? 'maybe' : 'by-hand'
+}
+
+/**
+ * The column set, append and check-box judge a card by. A card whose line 1 does not open the header (a blank line or a merge marker
+ * above ---) parses as a card with no column, so these verbs wrote a finished card freely (issue 62 review, finding 4): such a card is
+ * judged by its finished column: lines, as the edit gate judges it. Read inside the caller's lock.
+ */
+function frozenJudgedColumn(trdd: ParsedTrdd): string {
+  let text: string
+  try {
+    text = fs.readFileSync(trdd.filePath, 'utf-8')
+  } catch {
+    return trdd.column
+  }
+  // The same holds for a header that opens but shows no column, as when a stray --- line cuts it above column:.
+  return opensHeader(text.split(/\r\n|\r|\n/)[0]) && trdd.column ? trdd.column : (finishedColumnsIn(text, trdd.zone)[0] ?? trdd.column)
+}
+
+/** The finished-card refusal for a verb write, naming where the finished column came from (the header, or a line elsewhere in a column-less card). */
+function frozenRefusal(trdd: ParsedTrdd, what: string): string | null {
+  const column = frozenJudgedColumn(trdd)
+  return finishedWriteRefusal(column, trdd.zone, what, column !== trdd.column)
 }
 
 /**
@@ -342,64 +378,54 @@ export function findTrddInSibling(designDir: string, id: string): ParsedTrdd | n
   return sibling ? findTrdd(sibling, id) : null
 }
 
-/** Read one TRDD by id (full frontmatter + body). */
-export function readTrdd(designDir: string, id: string): ParsedTrdd | null {
-  return findTrdd(designDir, id)
-}
-
-/** Search the corpus by column, id, free-text keyword (title + body), and/or zone. */
-export function searchTrdds(designDir: string, opts: SearchOpts = {}): TrddSummary[] {
-  const zones = opts.zone ? [opts.zone] : TRDD_ZONES
-  const wantId = opts.id ? opts.id.toUpperCase() : null
-  const kw = opts.keyword ? opts.keyword.toLowerCase() : null
-  const out: TrddSummary[] = []
-
-  // Iterates rather than collecting: only the small SUMMARIES accumulate, never the
-  // bodies. The saving is modest at today's 298 cards — the corpus-sized win belongs
-  // to the linter (EHT BQC8NQSW) — but routing the search through the seam's primary
-  // read means `walkDocuments` is exercised by every one of this module's tests and
-  // by the live corpus, instead of being an API the next phase merely hopes works.
-  for (const zone of zones) {
-    for (const doc of walkDocuments(designDir, TRDD_KIND, [zone])) {
-      const id = idFromFilename(path.basename(doc.filePath))
-      if (!id) continue
-      if (wantId && id !== wantId) continue
-      const fm = doc.frontmatter
-      const column = typeof fm.column === 'string' ? fm.column : ''
-      if (opts.column && column !== opts.column) continue
-      const title = typeof fm.title === 'string' ? fm.title : ''
-      if (kw) {
-        const hay = `${title}\n${doc.body}`.toLowerCase()
-        if (!hay.includes(kw)) continue
-      }
-      out.push({
-        id,
-        zone,
-        column,
-        title,
-        filePath: doc.filePath,
-        updated: toIsoOrNull(fm.updated),
-        priority: fm.priority,
-      })
-    }
-  }
-  return out
-}
-
 // ── line-based frontmatter writers (preserve the grep-first format) ──────────
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-/** Raised by {@link setFrontmatterField} when the content has no usable `---` frontmatter
- *  block, so a caller can report the failure instead of writing an unchanged file. */
-export class NoFrontmatterError extends Error {
-  constructor(reason: string) {
-    super(`cannot set a frontmatter field: ${reason}`)
-    this.name = 'NoFrontmatterError'
+/**
+ * The 400 refusal of the sink checks (TRDD-BIARK6KN), or null when every text is clean. `headerPairs` are values or names that land
+ * in the card header or in a log-line prefix (an approver, a judge, an iso stamp, a field value): judged RAW, never trimmed, and a tab
+ * is refused. `logPairs` are the free log text (a reason, a note, a rationale): judged AFTER trim, because `reasonTail` trims them
+ * before they are written (so a trailing newline alone stays accepted), and a tab is allowed. An undefined text is skipped.
+ *
+ * WHY IT RETURNS A RESULT AND NEVER THROWS: the exported verbs are called by host routes with no try/catch, so a throw is a 500.
+ * WHY IT IS CALLED AT THE TOP OF EACH VERB and never inside `reasonTail`: `promoteTrdd` and `archiveTrdd` have already moved the
+ * card by the time the log line is built, so a refusal raised there leaves the card moved and every retry hits the zone guard.
+ * The message names the field and the kind of character, never the character itself.
+ */
+function refuseUnsafe(
+  headerPairs: Array<[string, string | undefined]>,
+  logPairs: Array<[string, string | undefined]> = [],
+): { ok: false; status: 400; error: string } | null {
+  const judged: Array<[string, string | undefined, boolean]> = [
+    ...headerPairs.map(([label, text]): [string, string | undefined, boolean] => [label, text === undefined ? undefined : String(text), false]),
+    ...logPairs.map(([label, text]): [string, string | undefined, boolean] => [label, text === undefined ? undefined : String(text).trim(), true]),
+  ]
+  for (const [label, text, allowTab] of judged) {
+    if (text === undefined) continue
+    const unsafe = findUnsafeText(text, { allowTab })
+    if (unsafe) return { ok: false, status: 400, error: `refusing ${label}: it holds ${unsafe}; it must be one line of plain text` }
   }
+  return null
 }
+
+/** The 409 of a verb whose own output the header guard (TRDD-BIARK6KN) refuses, or null. `allow` holds what the verb itself writes. */
+function headerRefusal(
+  prevText: string,
+  nextText: string,
+  filePath: string,
+  what: string,
+  allow: HeaderAllow = {},
+): { ok: false; status: 409; error: string } | null {
+  const why = headerWriteRefusal(prevText, nextText, filePath, allow, 'verb')
+  return why ? { ok: false, status: 409, error: `refusing the ${what}: ${why}` } : null
+}
+
+/** Raised by {@link setFrontmatterField} when the content has no usable `---` frontmatter block, so a caller can report the failure
+ *  instead of writing an unchanged file. It lives in the header-guard leaf, which the heading helpers need it from. */
+export { NoFrontmatterError }
 
 /**
  * Set (or insert) a single `field: value` line inside the `---` frontmatter.
@@ -419,6 +445,14 @@ export class NoFrontmatterError extends Error {
  * document does not acquire one stray LF-only line.
  */
 export function setFrontmatterField(content: string, field: string, value: string): string {
+  // THROWING BACKSTOP (TRDD-BIARK6KN): every verb refuses a bad key or value with a 400 before it writes; this stops any other caller (a library user,
+  // a future writer) from landing a quoted key, a second header line or an unreadable character through the one funnel every writer shares.
+  // Every in-repo caller passes a literal key and a one-line value ([], [ID], a column, a status, an iso stamp).
+  if (!FIELD_KEY_GRAMMAR.test(field)) {
+    throw new Error('refusing to set a frontmatter field: the name must be a letter then letters, digits, hyphen or underscore')
+  }
+  const unsafeValue = findUnsafeText(String(value))
+  if (unsafeValue) throw new Error(`refusing to set a frontmatter field: the value holds ${unsafeValue}; it must be one line of plain text`)
   const lines = content.split('\n')
   const isFence = (line: string | undefined): boolean => line !== undefined && line.trimEnd() === '---'
   if (!isFence(lines[0])) {
@@ -490,7 +524,7 @@ export function updatedBumpEdits(iso: string): (ctx: { lines: readonly string[];
     if (bumped.length !== lines.length) {
       throw new Error(
         'cannot bump `updated:`: the card has no `updated:` field, and inserting one would shift the lines you read. ' +
-          'Pass --no-bump, or run `trddgrep set <id> updated <iso>` first.',
+          `Pass --no-bump, or run \`${toolCommand('trddgrep')} set <id> updated <iso>\` first.`,
       )
     }
     const at = bumped.findIndex((l, k) => l !== lines[k])
@@ -593,7 +627,8 @@ function isStateAlias(heading: string): boolean {
 
 /** Every `## ` heading line in `content`, verbatim (for a "no such section" error message). */
 export function existingSectionHeadings(content: string): string[] {
-  return content.split('\n').filter((l) => /^##\s+\S/.test(l.trimEnd())).map((l) => l.trim())
+  const lines = content.split('\n')
+  return lines.slice(headerBodyStart(lines)).filter((l) => /^##\s+\S/.test(l.trimEnd())).map((l) => l.trim())
 }
 
 /** Thrown by `appendToSection` when `opts.create` is `false` and the heading has no match. */
@@ -608,15 +643,32 @@ export class SectionNotFoundError extends Error {
  * Every other heading matches by exact text, case-insensitive — the STATE alias is the one
  * heading a caller may address without typing its dated, marker-carrying full text. */
 function findHeadingLine(lines: string[], heading: string): number {
+  // The search starts AFTER the header (TRDD-T4UITTAJ): a `## …` comment inside it is not a section.
+  const from = headerBodyStart(lines)
+  // TRDD-GJDICB30: a heading spelled inside a fenced code block (an example) is text, not a section.
+  const fenced = fencedLineMask(lines)
+  const body = lines.slice(from).map((l, i) => (fenced[from + i] ? '' : l))
+  let at: number
   if (isStateAlias(heading)) {
     const re = new RegExp(STATE_HEADING_SOURCE, 'i')
-    return lines.findIndex((l) => re.test(l.trimEnd()))
+    at = body.findIndex((l) => re.test(l.trimEnd()))
+  } else {
+    // TRDD-GJDICB30 gap 1: runs of white space inside a heading do not make a different heading, so '## Approval  log' finds the real log
+    // (with --create it used to add a second, look-alike section).
+    const norm = (s: string): string => s.trim().replace(/\s+/g, ' ').toLowerCase()
+    const wanted = norm(heading.startsWith('## ') ? heading : `## ${heading}`)
+    at = body.findIndex((l) => norm(l) === wanted)
   }
-  const wanted = (heading.startsWith('## ') ? heading : `## ${heading}`).trim().toLowerCase()
-  return lines.findIndex((l) => l.trim().toLowerCase() === wanted)
+  return at === -1 ? -1 : from + at
 }
 
 export function appendToSection(content: string, marker: string, logLine: string, opts?: { create?: boolean }): string {
+  // THROWING BACKSTOP (TRDD-BIARK6KN): the verbs refuse these with a 400 before any move or write; this stops a caller that skips them from landing a second log
+  // bullet or a header line. The heading is judged like a header value; the line is log text, so a tab is allowed. No in-repo caller passes a multi-line value.
+  for (const [label, text, allowTab] of [['section heading', marker, false], ['log line', logLine, true]] as const) {
+    const unsafe = findUnsafeText(text, { allowTab })
+    if (unsafe) throw new Error(`refusing to append: the ${label} holds ${unsafe}; it must be one line of plain text`)
+  }
   const create = opts?.create ?? true
   const lines = content.split('\n')
   const start = findHeadingLine(lines, marker)
@@ -632,15 +684,47 @@ export function appendToSection(content: string, marker: string, logLine: string
     if (!create) {
       throw new SectionNotFoundError(marker, existingSectionHeadings(content))
     }
+    // WHY (#39): the STATE alias addresses the canonical STATE block (see findHeadingLine), so
+    // CREATING it must mint that block's real heading. A bare `## STATE` is a DIFFERENT heading
+    // the alias also matches, so the card would end up with a second, non-canonical STATE section.
+    // Every other marker is still created verbatim (an ordinary `## Notes` stays `## Notes`).
+    const state = isStateAlias(marker)
+    const canonicalMarker = state
+      ? `## ⏵ STATE — READ THIS FIRST ON RESUME (authoritative; supersedes the body) — ${isoLocal().iso.slice(0, 10)}`
+      : marker.startsWith('## ') ? marker : `## ${marker}`
+    // WHY (#27, #33): the TRDD rules put the STATE block right after the title (step 10), and
+    // the `## Approval log` is an append-only trailer that must stay last. Appending every new
+    // section at EOF put STATE below the log and below unrelated sections, which a harness
+    // review then flagged as a rule violation. So: STATE goes after the lead (the H1 title and
+    // any paragraph before the first `## ` heading), and any other marker goes at EOF unless
+    // the Approval log is the last section, in which case it goes just before it.
+    // WHY headerBodyStart (TRDD-T4UITTAJ): a header comment can be spelled `## …`; no heading search may see a header line.
+    const from = headerBodyStart(lines)
+    const firstSection = lines.findIndex((l, i) => i >= from && i > 0 && l.startsWith('## '))
+    if (state) {
+      const leadEnd = firstSection === -1 ? lines.length : firstSection
+      let at = leadEnd
+      while (at > Math.max(1, from) && lines[at - 1].trim() === '') at--
+      lines.splice(at, 0, '', canonicalMarker, '', logLine, ...((lines[at] ?? '').startsWith('## ') ? [''] : []))
+      return lines.join('\n')
+    }
     const sep = content.endsWith('\n') ? '' : '\n'
-    const canonicalMarker = marker.startsWith('## ') ? marker : `## ${marker}`
+    const lastSection = lines.reduce((acc, l, i) => (i >= from && l.startsWith('## ') ? i : acc), -1)
+    if (lastSection !== -1 && /^##\s+approval log\s*$/i.test(lines[lastSection].trim())) {
+      // WHY (issue 54): the Approval log heading must keep one blank line above it, so the new entry is not glued to the heading.
+      const above = lines.slice(0, lastSection)
+      if (above.length > 0 && above[above.length - 1].trim() !== '') above.push('')
+      return `${above.join('\n')}\n${canonicalMarker}\n\n${logLine}\n\n${lines.slice(lastSection).join('\n')}`
+    }
     return `${content}${sep}\n${canonicalMarker}\n\n${logLine}\n`
   }
 
-  // The section ends at the next `## ` heading, or at EOF.
+  // The section ends at the next `## ` heading outside a fenced code block (TRDD-GJDICB30), or at EOF.
+  const fencedAll = fencedLineMask(lines)
   let end = lines.length
   for (let i = start + 1; i < lines.length; i++) {
-    if (lines[i].startsWith('## ')) {
+    // A level-1 heading ends the section too (TRDD-GJDICB30 gap 1): text after it is not part of this section. A `###` subheading does not.
+    if (!fencedAll[i] && /^#{1,2} /.test(lines[i])) {
       end = i
       break
     }
@@ -650,7 +734,9 @@ export function appendToSection(content: string, marker: string, logLine: string
   let insertAt = end
   while (insertAt > start + 1 && lines[insertAt - 1].trim() === '') insertAt--
 
-  lines.splice(insertAt, 0, logLine)
+  // Issue 54: with no blank line before the Approval log, the entry would be glued to that heading.
+  const gluedToLog = /^##\s+approval log\s*$/i.test((lines[insertAt] ?? '').trim())
+  lines.splice(insertAt, 0, logLine, ...(gluedToLog ? [''] : []))
   return lines.join('\n')
 }
 
@@ -683,6 +769,14 @@ export function editTrdd(
   // the host app's HTTP route uses, so the refusal is labelled `field edit`: a plain `edit` label would read as refusing the `trddgrep edit` its own hint recommends.
   const unparsed = unparsedCardRefusal(trdd, 'field edit')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  // THE SINK CHECKS (TRDD-BIARK6KN), before the edit guard and before any write: every key must fit the key grammar (no quoted key, no
+  // space before the colon, no merge key) and every value, with iso, must be one line of plain text. Without it setFrontmatterField below would throw (a 500 for the host route).
+  const badKey = Object.keys(fields).find((k) => !FIELD_KEY_GRAMMAR.test(k))
+  if (badKey !== undefined) {
+    return { ok: false, status: 400, error: 'refusing the edit: a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)' }
+  }
+  const unsafe = refuseUnsafe([...Object.entries(fields).map(([k, v]): [string, string] => [k, v]), ['iso', iso]])
+  if (unsafe) return unsafe
 
   // Validate the exact set of fields that will actually land on disk — including
   // `updated`, which this function always writes alongside the caller's edits, so
@@ -697,11 +791,17 @@ export function editTrdd(
   )
   if (!guard.ok) return { ok: false, error: guard.error, status: 400 }
 
-  let content = fs.readFileSync(trdd.filePath, 'utf-8')
+  const before = fs.readFileSync(trdd.filePath, 'utf-8')
+  let content = before
   for (const [k, v] of Object.entries(fields)) {
     content = setFrontmatterField(content, k, v)
   }
   content = setFrontmatterField(content, 'updated', iso)
+  // THE HEADER GUARD (TRDD-BIARK6KN). `column` and `approved` are the two guarded keys the host route sends on purpose (it authenticates
+  // its caller); every other guarded field must come out as it went in.
+  const writes = Object.entries(fields).filter(([k]) => k === 'column' || k === 'approved')
+  const refused = headerRefusal(before, content, trdd.filePath, 'edit', { writes, fill: ['created-by', 'created'] })
+  if (refused) return refused
   atomicWriteSync(trdd.filePath, content)
   return { ok: true, id: trdd.id, column: trdd.column, filePath: trdd.filePath }
   })
@@ -1050,13 +1150,20 @@ export function migrateLegacyApprovalTier(content: string): { content: string; m
   return { content: next, migrated: decoded }
 }
 
-function editAt(filePath: string, edits: Array<[string, string | null]>, logLine: string): void {
-  let content = fs.readFileSync(filePath, 'utf-8')
-  content = migrateLegacyApprovalTier(content).content
+function renderTrddEdit(source: string, edits: Array<[string, string | null]>, logLine: string): string {
+  let content = migrateLegacyApprovalTier(source).content
   // A `null` value removes the field (TRDD-QZCMPB3C): an empty value would leave a trailing space.
   for (const [k, v] of edits) content = v === null ? removeFrontmatterField(content, k) : setFrontmatterField(content, k, v)
-  content = appendApprovalLog(content, logLine)
-  atomicWriteSync(filePath, content)
+  return appendApprovalLog(content, logLine)
+}
+
+function editAt(filePath: string, edits: Array<[string, string | null]>, logLine: string): void {
+  const source = fs.readFileSync(filePath, 'utf-8')
+  const next = renderTrddEdit(source, edits, logLine)
+  // THE THROWING BACKSTOP of the header guard (TRDD-BIARK6KN): every verb that reaches here has already judged and returned a 409.
+  const why = headerWriteRefusal(source, next, filePath, { writes: edits }, 'verb')
+  if (why) throw new Error(`refusing the write: ${why}`)
+  atomicWriteSync(filePath, next)
 }
 
 /**
@@ -1205,10 +1312,13 @@ export function promoteTrdd(
   // Parse-error guard: see unparsedCardRefusal.
   const unparsed = unparsedCardRefusal(trdd, 'move')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  // THE SINK CHECKS (TRDD-BIARK6KN), BEFORE moveZone below: a refusal raised after the move would leave the card in tasks/ with its old column, and every retry would then fail the zone guard.
+  // approver and iso are judged raw; the rationale is log text (after trim, tab allowed).
+  const unsafe = refuseUnsafe([['approver', opts.approver], ['iso', opts.iso]], [['rationale', opts.rationale]])
+  if (unsafe) return unsafe
   if (trdd.zone !== 'proposals') {
     return { ok: false, error: `Only a proposal can be approved; ${trdd.id} is in ${trdd.zone}`, status: 409 }
   }
-  const { toPath: newPath, tracked } = moveZone(designDir, trdd, 'tasks')
   // Record the card's approval requirement by its TITLE, never the retired numeric
   // tier (MANAGER ruling ai-maestro#65-B1/#69; ai-maestro#66 Q9 — the read side
   // lib/trdd-authz.ts already speaks the title ladder; this is the write side).
@@ -1228,16 +1338,15 @@ export function promoteTrdd(
     // a promote is the one transition that actually CHANGES which zone-status applies.
     ['status', statusForZone('tasks')],
   ]
+  const logLine = `- ${opts.iso} — APPROVED by ${opts.approver}${reqStr}.${reasonTail(opts.rationale ?? 'promoted proposal → planned')}`
 
-  editAfterMove(
-    designDir,
-    trdd.filePath,
-    newPath,
-    tracked,
-    fields,
-    `- ${opts.iso} — APPROVED by ${opts.approver}${reqStr}.${reasonTail(opts.rationale ?? 'promoted proposal → planned')}`,
-  )
-  if (tracked) stageMovedFile(designDir, newPath)
+  // THE HEADER GUARD (TRDD-BIARK6KN) judges the rendered card BEFORE the move: a refusal after moveZone would leave the card in tasks/.
+  const source = fs.readFileSync(trdd.filePath, 'utf-8')
+  const refused = headerRefusal(source, renderTrddEdit(source, fields, logLine), trdd.filePath, 'move', { writes: fields })
+  if (refused) return refused
+  const { toPath: newPath, tracked } = moveZone(designDir, trdd, 'tasks')
+
+  editAfterMove(designDir, trdd.filePath, newPath, tracked, fields, logLine)
   return { ok: true, id: trdd.id, from: 'proposals', to: 'tasks', column: 'planned', filePath: newPath, tracked }
   })
 }
@@ -1260,6 +1369,9 @@ export function refuseTrdd(
   // Parse-error guard: see unparsedCardRefusal.
   const unparsed = unparsedCardRefusal(trdd, 'move')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  // THE SINK CHECKS (TRDD-BIARK6KN): before any write; approver and iso judged raw, the reason as log text (after trim, tab allowed).
+  const unsafe = refuseUnsafe([['approver', opts.approver], ['iso', opts.iso]], [['reason', opts.reason]])
+  if (unsafe) return unsafe
   if (trdd.zone !== 'proposals') {
     return { ok: false, error: `Only a proposal can be refused; ${trdd.id} is in ${trdd.zone}`, status: 409 }
   }
@@ -1269,11 +1381,11 @@ export function refuseTrdd(
   // an already-correct status is left alone (setFrontmatterField would happily overwrite a
   // value someone hand-corrected; there is nothing here that needs correcting).
   if (!trdd.frontmatter?.status) fields.push(['status', statusForZone('proposals')])
-  editAt(
-    trdd.filePath,
-    fields,
-    `- ${opts.iso} — REFUSED by ${opts.approver}${reqStr}.${reasonTail(opts.reason ?? 'refused at proposal gate')}`,
-  )
+  const logLine = `- ${opts.iso} — REFUSED by ${opts.approver}${reqStr}.${reasonTail(opts.reason ?? 'refused at proposal gate')}`
+  const source = fs.readFileSync(trdd.filePath, 'utf-8')
+  const refused = headerRefusal(source, renderTrddEdit(source, fields, logLine), trdd.filePath, 'move', { writes: fields })
+  if (refused) return refused
+  editAt(trdd.filePath, fields, logLine)
   return { ok: true, id: trdd.id, from: 'proposals', to: 'proposals', column: 'refused', filePath: trdd.filePath }
   })
 }
@@ -1293,6 +1405,29 @@ function blockedByRefs(v: unknown): string[] {
   if (Array.isArray(v)) return v.map((x) => normalizeBlockerRef(String(x))).filter(Boolean)
   if (typeof v === 'string' && v.trim() && v.trim().toLowerCase() !== 'null') return [normalizeBlockerRef(v)]
   return []
+}
+
+/**
+ * TRDD-B0YBI1GC: the probe pair a park on ONE local card ref carries. `trddgrep show <id> --porcelain` prints one row, path TAB id TAB column TAB zone TAB title;
+ * the block holds while that row does NOT carry a done column between two TABs. The TAB is written as the two characters backslash and t (the doctor refuses a space right after `not-match:`),
+ * and only the tab-delimited column field can match, never a title that says ' live '. The doctor checks the shape of the pair and never runs the probe.
+ */
+const AUTO_PROBE_HOLDS_IF = 'not-match:\\t(complete|completed|cancelled|superseded|published|live)\\t'
+const AUTO_PROBE_RE = /^trddgrep show [A-Z0-9]{8} --porcelain$/
+async function autoBlockerProbe(blockedBy: unknown): Promise<{ probe: string; holdsIf: string } | null> {
+  const raws = (Array.isArray(blockedBy) ? blockedBy : [blockedBy]).map((x) => String(x ?? '').trim()).filter((s) => s && s.toLowerCase() !== 'null')
+  if (raws.length !== 1) return null
+  const { classifyBlockerRef } = await import('./trdd-graph')
+  if (classifyBlockerRef(raws[0]) !== 'local') return null
+  const id = normalizeBlockerRef(raws[0])
+  return /^[A-Z0-9]{8}$/.test(id) ? { probe: `trddgrep show ${id} --porcelain`, holdsIf: AUTO_PROBE_HOLDS_IF } : null
+}
+function hasOwnProbe(fm: Record<string, unknown>): boolean {
+  return Boolean(String(fm['blocker-probe'] ?? '').trim() || String(fm['blocker-holds-if'] ?? '').trim())
+}
+/** True only for the exact pair {@link autoBlockerProbe} writes, so a probe an author wrote is never removed. */
+function isAutoProbe(fm: Record<string, unknown>): boolean {
+  return AUTO_PROBE_RE.test(String(fm['blocker-probe'] ?? '').trim()) && String(fm['blocker-holds-if'] ?? '').trim() === AUTO_PROBE_HOLDS_IF
 }
 
 // This module's private day-part-read and other-park-form helpers MOVED to
@@ -1347,6 +1482,9 @@ export function advanceColumn(
   // Parse-error guard: see unparsedCardRefusal.
   const unparsed = unparsedCardRefusal(trdd, 'move')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  // THE SINK CHECKS (TRDD-BIARK6KN): approver, judge and iso are header or log-prefix text and are judged raw; the note is log text, judged after trim, tab allowed. Before any write.
+  const unsafe = refuseUnsafe([['approver', opts.approver], ['judge', opts.approval?.judge], ['iso', opts.iso]], [['note', opts.note]])
+  if (unsafe) return unsafe
   // A proposals/ card may advance through THIS verb for exactly one transition —
   // re-proposing (column -> 'proposal', e.g. off `refused`) — never any other column.
   // A wider "any column, from proposals/" gate would let a column whose
@@ -1416,12 +1554,32 @@ export function advanceColumn(
   // children is routine and stays legal.
   const completionRefusal = await completionGateRefusal(designDir, trdd, column)
   if (completionRefusal) return { ok: false, status: 409, error: completionRefusal }
+  // THE NPT GATE (TRDD-JFD6K4RP, owner golden rule 82): refused before any byte is written, like the
+  // completion gate above. It covers dispatch, dev and every later column, so `move <id> dev` can no
+  // longer succeed with an open npt and leave only the post-hoc lint to object. See `nptGateRefusal`.
+  const nptRefusal = await nptGateRefusal(designDir, trdd, column)
+  if (nptRefusal) return { ok: false, status: 409, error: nptRefusal }
+  // THE DERIVED-FLAG GATE (issue 48, TRDD-Y033P6CY): refused before any byte is written, like the npt gate
+  // above. It covers the archive-eligible columns only. See `derivedFlagGateRefusal`.
+  const derivedRefusal = await derivedFlagGateRefusal(designDir, trdd, column)
+  if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
+  const pathRefusal = DEFINITIVE_COLUMNS.has(column) ? homePathGateRefusal(trdd, opts.note) : null
+  if (pathRefusal) return { ok: false, status: 409, error: pathRefusal }
   // TRDD-1G8FBSKZ: entering `blocked` must be EARNED — 3P-KAN-06 makes `blocked-by`
   // non-empty <=> `column: blocked`, and the move-in side enforced nothing, so a
   // card could park with `blocked-by: []` and no restore point (measured: committed
   // that way after an empty-variable parse, then flagged BLOCKED-NO-RESTORE-POINT by
   // the doctor). Sibling of the ISGUYYLN block above, which owns the EXIT side of
   // this same invariant on this same function.
+  // TRDD-FMHX7E2W: both restore records name the last LIFECYCLE column held, so blocked and failed hand it to each other.
+  // A record naming an exception column is no record (see restorableColumn).
+  const recorded = (k: string): string => restorableColumn(trdd.frontmatter?.[k])
+  const heldColumn =
+    trdd.column === 'blocked' ? recorded('pre-block-column')
+    : trdd.column === 'failed' ? recorded('pre-fail-column')
+    : restorableColumn(trdd.column)
+  const setPreFailColumn = column === 'failed' && trdd.column !== 'failed' ? heldColumn : ''
+  const dropPreFailColumn = column !== 'failed' && trdd.column === 'failed'
   let setPreBlockColumn = ''
   if (column === 'blocked') {
     const enteringRefs = blockedByRefs(trdd.frontmatter?.['blocked-by'])
@@ -1437,23 +1595,40 @@ export function advanceColumn(
         status: 409,
       }
     }
-    // A card already blocked (re-parking after an edit) keeps its existing restore
-    // point — never overwrite a non-empty `pre-block-column` with the column it is
-    // ALREADY in (`blocked`), which would erase the real place to put it back.
-    if (trdd.column !== 'blocked') {
-      const existing = String(trdd.frontmatter?.['pre-block-column'] ?? '').trim()
-      if (existing === '') {
-        setPreBlockColumn = trdd.column
+    // TRDD-UALRVLPL (owner golden rule 83): a card parks on a blocker that can still hold it. A local ref
+    // that is already done (TERMINAL_DONE) or resolves to no card would be flagged by lint right after
+    // (danglingBlocker / unknownBlocker), so the move is refused HERE, before any byte is written; for
+    // `set blocked-by` the caller restores the card bytes. `decision:`/gh:/cross-project refs are never
+    // judged and still park. Same predicate as the graph (closedBlockerRefs), so lint and move agree.
+    const { closedBlockerRefs } = await import('./trdd-graph')
+    const closed = closedBlockerRefs(trdd.frontmatter?.['blocked-by'], (k) => findTrddAcrossRoots(designDir, k))
+    if (closed.length) {
+      const why = closed.map((c) =>
+        c.reason === 'done'
+          ? `${c.ref} is ${c.column} — a done card cannot hold a block (lint: danglingBlocker)`
+          : `${c.ref} resolves to no card (lint: unknownBlocker)`,
+      )
+      return {
+        ok: false,
+        error: `cannot move into blocked — ${why.join('; ')} (blocked-by is ${JSON.stringify(trdd.frontmatter?.['blocked-by'])}; refs are shown normalized). Drop those refs from blocked-by (keep only open cards, a decision: or a gh: ref), then move`,
+        status: 409,
       }
     }
+    // A card already blocked keeps its restore point. Entering from any other column writes the last lifecycle column held
+    // (TRDD-FMHX7E2W): a park by review-after or a label leaves the old record behind, which would be stale.
+    if (trdd.column !== 'blocked') setPreBlockColumn = heldColumn || 'backburner'
   }
-  let content = fs.readFileSync(trdd.filePath, 'utf-8')
+  const before = fs.readFileSync(trdd.filePath, 'utf-8')
+  let content = before
   // The same on-touch migration `editAt` runs — advanceColumn writes its own frontmatter
   // rather than going through it, and a migration that fires on three of the four
   // transition verbs is the drift this repo keeps finding in pairs of near-identical paths.
   content = migrateLegacyApprovalTier(content).content
   content = setFrontmatterField(content, 'column', column)
   content = setFrontmatterField(content, 'updated', opts.iso)
+  // TRDD-OBBPY6IC (spec 3P-KAN-05): a design review sending the card back is a design revision.
+  const designRejected = column === 'design' && (trdd.column === 'design_ai_review' || trdd.column === 'design_human_review')
+  if (designRejected) content = setFrontmatterField(content, 'last-design-revision', opts.iso)
   // THE APPROVAL RECORD, WHEN A JUDGE WAS NAMED (ai-maestro#181).
   //
   // `opts.approval` is set ONLY by a caller that was given a judge BY NAME — the
@@ -1470,11 +1645,12 @@ export function advanceColumn(
   // judge and leaves the field at `false` manufactures exactly that contradiction — and
   // on a move to a terminal column the archive FREEZES it, so no verb can ever repair
   // it (the defect the card records).
-  for (const [k, v] of approvalRecordEdits(
+  const approvalEdits = approvalRecordEdits(
     opts.approval ? { judge: opts.approval.judge, datetime: opts.iso } : undefined,
     trdd.frontmatter,
     column,
-  )) {
+  )
+  for (const [k, v] of approvalEdits) {
     content = setFrontmatterField(content, k, v)
   }
   // status: tasked (or, on the sole proposals/ transition this verb allows —
@@ -1487,6 +1663,17 @@ export function advanceColumn(
   if (setPreBlockColumn) {
     content = setFrontmatterField(content, 'pre-block-column', setPreBlockColumn)
   }
+  if (setPreFailColumn) content = setFrontmatterField(content, 'pre-fail-column', setPreFailColumn)
+  // TRDD-B0YBI1GC: entering blocked on EXACTLY ONE local card ref writes the probe pair lint demands (BLOCKED-WITHOUT-PROBE); a card with probe
+  // fields of its own keeps them. Several refs, gh:, decision: and cross-project refs get none: one probe cannot say 'all done' for them.
+  if (setPreBlockColumn && !hasOwnProbe(trdd.frontmatter ?? {})) {
+    const auto = await autoBlockerProbe(trdd.frontmatter?.['blocked-by'])
+    if (auto) {
+      content = setFrontmatterField(content, 'blocker-probe', auto.probe)
+      content = setFrontmatterField(content, 'blocker-holds-if', auto.holdsIf)
+    }
+  }
+  if (dropPreFailColumn) content = removeFrontmatterField(content, 'pre-fail-column')
   let clearNote = ''
   if (clearBlockedBy) {
     content = setFrontmatterField(content, 'blocked-by', '[]')
@@ -1495,6 +1682,11 @@ export function advanceColumn(
     // data line. This branch runs only when blocked-by named refs; a card parked by another form
     // (review-after, a label) with an empty blocked-by never reaches it, so its restore point is kept as written.
     content = removeFrontmatterField(content, 'pre-block-column')
+    // TRDD-B0YBI1GC: leaving blocked also drops the probe pair this plugin wrote for the park; a probe the author wrote is kept.
+    if (isAutoProbe(trdd.frontmatter ?? {})) {
+      content = removeFrontmatterField(content, 'blocker-probe')
+      content = removeFrontmatterField(content, 'blocker-holds-if')
+    }
     clearNote = opts.clearBlocker
       ? ' Cleared blocked-by (--clear-blocker override).'
       : ' Cleared blocked-by (all blockers terminal).'
@@ -1510,6 +1702,15 @@ export function advanceColumn(
       `- ${opts.iso} — column → ${column}${who}.${reasonTail(opts.note ?? '')}${clearNote}`,
     )
   }
+  // THE HEADER GUARD (TRDD-BIARK6KN): the pairs listed here are exactly what this verb wrote above, never caller-chosen keys.
+  const writes: Array<[string, string | null]> = [['column', column], ...approvalEdits, ['verdict-token', null]]
+  if (setPreBlockColumn) writes.push(['pre-block-column', setPreBlockColumn])
+  if (designRejected) writes.push(['last-design-revision', opts.iso])
+  if (clearBlockedBy) writes.push(['pre-block-column', null])
+  if (setPreFailColumn) writes.push(['pre-fail-column', setPreFailColumn])
+  if (dropPreFailColumn) writes.push(['pre-fail-column', null])
+  const refused = headerRefusal(before, content, trdd.filePath, 'move', { writes })
+  if (refused) return refused
   atomicWriteSync(trdd.filePath, content)
   return { ok: true, id: trdd.id, column, filePath: trdd.filePath }
   })
@@ -1590,16 +1791,146 @@ async function completionGateRefusal(designDir: string, trdd: ParsedTrdd, column
       return `${trdd.id} names npt/eht children that resolve to no card: ${missing.join(', ')} — moving it to '${column}' would claim a completion over work that cannot be checked. Fix each ref to the card it means, or remove it with its reason recorded on the card, then move it`
     }
   }
-  const boxes = countAcceptanceBoxes(trdd.body ?? '')
+  const body = trdd.body ?? ''
+  const boxes = countAcceptanceBoxes(body)
   if (boxes.total === 0) {
-    return `${trdd.id} has NO acceptance checklist, so moving it to '${column}' would record a completion that proves nothing: nothing states what the card promised or whether it delivered. Write the checklist first, then move it`
+    // TRDD-KG9AJOQ2: an existing section with unusable boxes needs repair, not a second heading.
+    if (hasAcceptanceHeading(body)) {
+      return `${trdd.id} has an Acceptance section but no parseable checkbox. Recover its actual promises, including unmet ones, with a guarded ${toolCommand('trddgrep')} edit, then retry the move`
+    }
+    return `${trdd.id} has NO acceptance checklist, so moving it to '${column}' would record a completion that proves nothing: nothing states what the card promised or whether it delivered. Add the actual promises with ${toolCommand('trddgrep')} append and --create, or use a guarded ${toolCommand('trddgrep')} edit if an example heading could match. Then retry the move`
   }
   if (boxes.open > 0) {
-    return `${trdd.id} has ${boxes.open} of ${boxes.total} acceptance box(es) still unchecked — moving it to '${column}' would be a false completion. Either the work is not done, or an obsolete box must be struck through with its reason (never silently ticked)`
+    return `${trdd.id} has ${boxes.open} of ${boxes.total} acceptance box(es) still unchecked — moving it to '${column}' would be a false completion. Either the work is not done, or the box is obsolete: write it as ${OBSOLETE_BOX_FORM} (never silently ticked)`
   }
   return null
 }
 
+/**
+ * THE NPT GATE ON `move` (TRDD-JFD6K4RP) — a card cannot be put in development, nor go past it,
+ * while a card in its `npt:` is still open. Returns the refusal message, or null.
+ *
+ * WHY: owner golden rule 82 (2026-12-07) — a card lists the TRDDs that must complete before it
+ * can be put in development. Before this, `move <id> dev` (and testing, review) succeeded with an
+ * open npt, and only lint's ORDER-NPT-VIOLATED, which started at `testing`, objected after the fact.
+ * Gated targets are `NPT_GATED_COLUMNS` (dispatch, dev and every column after); planning columns
+ * (todo, plan, ...), `blocked`, `failed` and `superseded` stay legal. The predicate is
+ * `openNptRefs` from lib/trdd-graph.ts, the one lint calls, resolved through `findTrddAcrossRoots`
+ * like every other ref: a ref that resolves to no card is not counted, exactly as in lint. The graph
+ * module imports this one, so it is imported LAZILY, like in `completionGateRefusal`.
+ */
+async function nptGateRefusal(designDir: string, trdd: ParsedTrdd, column: string): Promise<string | null> {
+  if (!NPT_GATED_COLUMNS.includes(column)) return null
+  const { openNptRefs } = await import('./trdd-graph')
+  const open = openNptRefs(trdd.frontmatter?.['npt'], (k) => findTrddAcrossRoots(designDir, k))
+  if (open.length === 0) return null
+  return `${trdd.id} cannot move to '${column}' — its npt card(s) ${open.join(', ')} are not complete yet (an NPT must finish BEFORE the card is put in development, owner golden rule 82). Finish them first, or remove them from this card's npt: field if they are not real prerequisites, then move`
+}
+
+/**
+ * THE DERIVED-FLAG GATE ON ARCHIVE (issue 48, TRDD-Y033P6CY). A card that another card lists in its
+ * `eht:` or `npt:` must declare `derived: true` before it moves into an archive-eligible column. This
+ * mirrors the doctor DERIVED-FLAG-MISSING finding (lintCorpus in trdd-doctor.ts) line for line: that
+ * finding fires only when the flag is absent, exactly one card claims this one, and this card's
+ * `parent-trdd:` names that claimer.
+ *
+ * WHY: an archived card is immutable (TRDD-MQE5D28T D8) and `fixCorpus` skips archived cards, so a
+ * DERIVED-FLAG-MISSING left open on one can never be repaired. Before this gate `move <id> cancelled`
+ * succeeded and left the finding open forever. Refused before any write, like the npt gate. The gated
+ * columns are `DEFINITIVE_COLUMNS`, the archive-eligible set. An ambiguous lineage (two claimers) is not
+ * gated: the doctor reports it under another rule and `fix` does not repair it.
+ *
+ * The corpus comes from the doctor own walker `loadCorpus`, imported lazily because trdd-doctor imports
+ * this module. The claimers are matched the way lintCorpus builds its `claimedBy` index.
+ */
+async function derivedFlagGateRefusal(designDir: string, trdd: ParsedTrdd, column: string): Promise<string | null> {
+  if (!DEFINITIVE_COLUMNS.has(column)) return null
+  if (trdd.frontmatter?.['derived'] === true) return null
+  // WHY: a card with no parent-trdd can never be the claimed child (no claimer id is empty), so skip the corpus walk.
+  if (String(trdd.frontmatter?.['parent-trdd'] ?? '').trim() === '') return null
+  const { loadCorpus } = await import('./trdd-doctor')
+  const { normalizeTrddRef, refList } = await import('./trdd-graph')
+  const id = normalizeTrddRef(trdd.id)
+  const claimers: string[] = []
+  for (const card of loadCorpus(designDir).cards) {
+    for (const kind of ['npt', 'eht'] as const) {
+      for (const child of refList(card.fm[kind])) {
+        if (normalizeTrddRef(child.replace(/^TRDD-/i, '')) === id) claimers.push(card.id)
+      }
+    }
+  }
+  if (claimers.length !== 1) return null
+  if (normalizeTrddRef(String(trdd.frontmatter?.['parent-trdd'] ?? '')) !== claimers[0]) return null
+  return `${trdd.id} cannot move to '${column}' — TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`
+}
+
+/** A home folder path; group 1 or 2 is the account. A placeholder in angle brackets or an env variable does not match. */
+const HOME_PATH = /\/(?:Users|home)\/([^\\/\s<>"'`$*()[\]{}|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]{}|%]+)/g
+/** Names that are no person, as the release check reads them in Markdown: its examples, placeholders and system profiles. */
+const NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker … u tester someone default public shared`.split(` `))
+const namesAccount = (text: string): boolean =>
+  [...text.matchAll(HOME_PATH)].some((m) => {
+    const name = (m[1] ?? m[2]).toLowerCase()
+    // `all` is a person unless it is the first word of the "All Users" profile.
+    if (name === `all` && /^\s+users(?:[\\/]|$)/i.test(text.slice((m.index ?? 0) + m[0].length))) return false
+    return !/^\.+$/.test(name) && !NOT_A_PERSON.has(name.replace(/[.,;:]+$/, ``))
+  })
+
+/**
+ * Refuses to finish or archive a card that holds a machine-bound home path (issue 63, TRDD-QY0E2KQ8), while the body can
+ * still be edited: an archived card takes no write, so a release gate that reports the path could never be satisfied.
+ * A finished card still in tasks/ is judged too: move reopens it, so it can be fixed first.
+ */
+function homePathGateRefusal(trdd: ParsedTrdd, logText: string | undefined): string | null {
+  const refuse = (where: string) =>
+    `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or write the account segment as <name>, in web links and routes too; a real link cannot be kept as written (reopen a finished card with move first; an archived card can no longer be edited)`
+  // The reason lands in the Approval log, so it is judged too.
+  if (namesAccount(logText ?? ``)) return refuse(`the reason`)
+  const at = fs.readFileSync(trdd.filePath, `utf-8`).split(`\n`).findIndex(namesAccount)
+  return at < 0 ? null : refuse(`line ${at + 1}`)
+}
+
+/**
+ * THE SOLE-CLAIM ARCHIVE GUARD (TRDD-7V7UDHSD). Refuses to archive a card whose own eht: or npt: holds the only
+ * claim on an archived child that lacks derived: true, when that child's parent-trdd: names this card. It is the
+ * archive-side twin of derivedFlagGateRefusal: the same lineage, checked one card earlier.
+ *
+ * WHY: while this card is open, removing its claim clears DERIVED-FLAG-MISSING on the archived child. Once this card is
+ * archived the claim is frozen, and the only way left is a second claim from another card, which may record a false parent.
+ * This guard only stops that archive step: claim-after-archive, and dropping one of two claims, still raise the finding.
+ * Claims are counted per list entry, as lintCorpus does, so two entries are not a sole claim.
+ */
+async function soleClaimArchiveRefusal(designDir: string, trdd: ParsedTrdd): Promise<string | null> {
+  const { normalizeTrddRef, refList } = await import('./trdd-graph')
+  const ownChildren = [...refList(trdd.frontmatter?.['eht']), ...refList(trdd.frontmatter?.['npt'])]
+  if (ownChildren.length === 0) return null
+  const { loadCorpus } = await import('./trdd-doctor')
+  const cards = loadCorpus(designDir).cards
+  const id = normalizeTrddRef(trdd.id)
+  const kept: string[] = []
+  for (const ref of ownChildren) {
+    const childId = normalizeTrddRef(ref.replace(/^TRDD-/i, ''))
+    const child = cards.find((c) => c.id === childId)
+    if (!child || child.zone !== 'archived') continue
+    if (child.fm['derived'] === true) continue
+    if (normalizeTrddRef(String(child.fm['parent-trdd'] ?? '')) !== id) continue
+    kept.push(childId)
+  }
+  for (const childId of kept) {
+    let claimers = 0
+    for (const card of cards) {
+      for (const kind of ['npt', 'eht'] as const) {
+        for (const child of refList(card.fm[kind])) {
+          if (normalizeTrddRef(child.replace(/^TRDD-/i, '')) === childId) claimers++
+        }
+      }
+    }
+    if (claimers === 1) {
+      return `${trdd.id} cannot be archived — its eht:/npt: holds the only claim on archived TRDD-${childId}, which lacks derived: true, so once this card is archived that claim can no longer be removed to clear DERIVED-FLAG-MISSING. Remove TRDD-${childId} from this card's eht:/npt: first, then move`
+    }
+  }
+  return null
+}
 
 /**
  * SET one frontmatter field, under the document lock, through the same candidate gate
@@ -1629,7 +1960,7 @@ export function setTrddField(
   value: string,
   opts: { iso: string; bump?: boolean } = { iso: isoLocal().iso },
 ): Promise<TrddResult> {
-  return withTrddLock(designDir, id, () => {
+  return withTrddLock(designDir, id, async () => {
     const trdd = findTrdd(designDir, id)
     if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
     // Parse-error guard: see unparsedCardRefusal.
@@ -1642,22 +1973,59 @@ export function setTrddField(
       return {
         ok: false,
         status: 409,
-        error: 'refusing to set `column:` directly — a column change is half of a transition, and writing it without the zone `git mv` is how a card ends terminal in the OPEN zone. Use `trddgrep move <id> <column>`',
+        error: columnSetRefusal(),
       }
     }
+    // A finished card takes `set` of `superseded-by` and `updated` only (issue 62).
+    const finished = field === 'superseded-by' || field === 'updated' ? null : frozenRefusal(trdd, `to set \`${field}:\``)
+    if (finished) return { ok: false, status: 409, error: finished }
     // A newline in the value would write ARBITRARY frontmatter — `parent: "X\nmandate:
     // true"` forges the exact approval record the zone routing exists to gate. The same
     // guard createTrdd carries, for the same reason, on the other write path.
-    if (/[\r\n\u0000-\u001f]/.test(value) || /[\r\n\u0000-\u001f:\s]/.test(field)) {
-      return { ok: false, status: 400, error: 'field and value must be one line, and a field name carries no colon or whitespace' }
+    // TRDD-BIARK6KN: the value class is the shared one (C0, DEL, C1, U+2028/9, non-characters, lone surrogates), judged RAW and never trimmed:
+    // a value ending in U+2028 passed the identity check (which trims) and was written untrimmed. The name must also fit the key grammar,
+    // which refuses a quoted key, a key with a space before the colon and a merge key.
+    if (!FIELD_KEY_GRAMMAR.test(field)) {
+      return { ok: false, status: 400, error: 'refusing the set: field and value must be one line, and a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)' }
     }
+    const unsafeSet = refuseUnsafe([['value', value], ['iso', opts.iso]])
+    if (unsafeSet) return unsafeSet
+    // `editTrdd`'s rule for `updated:` (no future, no impossible date), with or without --no-bump: the automatic stamp no longer
+    // overwrites a bad value. Judged on the RAW value (issue 62 review, finding 1): a padded, impossible or empty value ("" is what a
+    // failed `$(date)` sends) skipped the future check and reached a gate that trims and skips an empty value, so it was written.
+    if (field === 'updated') {
+      if (!ISO_OFFSET_RE.test(value)) {
+        return { ok: false, status: 409, error: `refusing the set — updated: ${JSON.stringify(value)} is not ISO 8601 with a local offset (YYYY-MM-DDTHH:MM:SS+HHMM)` }
+      }
+      const badStamp = updatedValueRefusal(value)
+      if (badStamp) return { ok: false, status: 409, error: `refusing the set — ${badStamp}` }
+    }
+    // TRDD-GJDICB30 gap 3: `set superseded-by` refuses prose. It keeps accepting what the readers accept (one or several 8-character ids, each
+    // with an optional TRDD- prefix, bare or in brackets; frozen-card-writes pins [TRDD-id]); `move --superseded-by` stays on its narrower one-id
+    // grammar. Before, any prose was written and the corpus then read it as a dangling reference.
+    const supersededRefusal = field === 'superseded-by' ? supersededByListRefusal(value) : null
+    if (supersededRefusal) return { ok: false, status: 400, error: supersededRefusal }
     // ONE read, held as `before`. The first version re-read the file for the gate's
     // "before" side — harmless inside the lock (no other writer) but it made the
     // comparison look like it might be against a different state than the one edited.
     const before = fs.readFileSync(trdd.filePath, 'utf-8')
     let content = migrateLegacyApprovalTier(before).content
     content = setFrontmatterField(content, field, value)
-    if (opts.bump !== false) content = setFrontmatterField(content, 'updated', opts.iso)
+    // TRDD-B0YBI1GC: a card ALREADY blocked does not pass through advanceColumn, so the probe pair this plugin wrote for its old blocker is
+    // re-pointed (one local ref) or dropped (anything else) here. A card with probe fields of its own is never touched.
+    if (field === 'blocked-by' && trdd.column === 'blocked' && (!hasOwnProbe(trdd.frontmatter ?? {}) || isAutoProbe(trdd.frontmatter ?? {}))) {
+      const items = value.trim().replace(/^\[|\]$/g, '').split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean)
+      const auto = await autoBlockerProbe(items)
+      if (auto) {
+        content = setFrontmatterField(content, 'blocker-probe', auto.probe)
+        content = setFrontmatterField(content, 'blocker-holds-if', auto.holdsIf)
+      } else {
+        content = removeFrontmatterField(content, 'blocker-probe')
+        content = removeFrontmatterField(content, 'blocker-holds-if')
+      }
+    }
+    // `set <id> updated <iso>` writes the caller's value: the automatic stamp would overwrite it (TRDD-LE34YA5F).
+    if (opts.bump !== false && field !== 'updated') content = setFrontmatterField(content, 'updated', opts.iso)
 
     // THE SAME GATE, on the same bytes, inside the same lock. A setter that skipped it
     // would be a second write path with a second (absent) predicate — the drift this
@@ -1681,6 +2049,8 @@ export function setTrddField(
     if (violations.length) {
       return { ok: false, status: 409, error: `refusing the set — it would introduce: ${violations.join('; ')}` }
     }
+    const headerRefused = headerRefusal(before, content, trdd.filePath, 'set', { fill: ['created-by', 'created'] })
+    if (headerRefused) return headerRefused
 
 
     // ── THE RENAME (ai-maestro#171) ────────────────────────────────────────────────────
@@ -1732,6 +2102,9 @@ export function setTrddField(
     let renameTracked = false
     let stagedRename: { from: string; to: string } | undefined
     if (field === 'title') {
+      if (!titleSurvivesHeader(value)) {
+        return { ok: false, status: 409, error: `refusing title for ${trdd.id} — YAML would not read it back as the same text (a number, a date, true or null, a leading quote, bracket or @, \` #\`, or a space at either end)` }
+      }
       const target = renamedTrddPath(trdd, value)
       if (!target) {
         return {
@@ -1813,6 +2186,47 @@ export function setTrddField(
       if (renamedTo) undoRenameTrddFile(designDir, trdd.filePath, renamedTo, renameTracked, before)
       throw err
     }
+    // ── blocked-by ⇒ blocked, IN THE SAME CALL (TRDD-8SX41SOY, owner golden rule 83) ────────────────
+    //
+    // WHY. Golden rule 83: a card waiting on others sits in `blocked`. Before this, `set <id> blocked-by
+    // [TRDD-X]` on a `todo` card exited 0 and left `column: todo`; only lint (GRAPH-BLOCKED-NOT-BLOCKED)
+    // objected afterwards, so an agent could leave the board lying about a card it had just parked. The
+    // field write now carries the move: `advanceColumn` owns entering `blocked` (3P-KAN-06 check, and it
+    // records `pre-block-column`), so it is CALLED, not re-implemented here.
+    //
+    // WHY CALLING IT IS SAFE. Both verbs lock on the same id key and `withJsonLock` is reentrant
+    // (see `withTrddLock`), so the nested acquire completes instead of deadlocking on our own lock.
+    //
+    // THE SAME SET OF CARDS LINT FLAGS: not already `blocked`, not archived, not `TERMINAL_DONE`. A
+    // proposals/ card is in that set, and `advanceColumn` refuses to move it (it only re-proposes), so the
+    // set is refused too — a proposal cannot hold a blocker it has no column to show.
+    //
+    // NO HALF STATE. The field is already on disk when the move runs; if the move is refused OR throws,
+    // `before` (the card as this verb found it) is written back, so the card is byte-identical and the
+    // caller gets the move's own message. Clearing (`[]`) and a card already in `blocked` are untouched:
+    // clearing stays `move --clear-blocker`'s job (it owns the pre-block-column restore).
+    if (
+      field === 'blocked-by' &&
+      trdd.column !== 'blocked' &&
+      !TERMINAL_DONE.has(trdd.column ?? '') &&
+      blockedByRefs(findTrdd(designDir, trdd.id)?.frontmatter?.['blocked-by']).length > 0
+    ) {
+      let moved: TrddResult
+      try {
+        moved = await advanceColumn(designDir, trdd.id, 'blocked', {
+          iso: opts.iso,
+          note: 'blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY)',
+        })
+      } catch (err) {
+        atomicWriteSync(trdd.filePath, before)
+        throw err
+      }
+      if (!moved.ok) {
+        atomicWriteSync(trdd.filePath, before)
+        return { ...moved, error: `refusing the set — blocked-by on a card in '${trdd.column}' means moving it to blocked, and that move was refused: ${moved.error}; nothing was changed` }
+      }
+      return { ...moved, movedToBlocked: { from: trdd.column ?? '' } }
+    }
     // TRDD-FVGJ5Q3D: the title rename goes through `git mv`, which STAGES the rename in the
     // caller's index. That staging is kept on purpose — the board rule prescribes `git mv`
     // for card moves, and a plain rename leaves the new path untracked, so a later
@@ -1850,9 +2264,8 @@ export function setTrddField(
  * `append <id> STATE "x"` on a card whose heading is `## ⏵ STATE — READ THIS FIRST ON
  * RESUME` (no exact-text match) minted a duplicate `## STATE` section instead of erroring —
  * observed 4 times in one session. The caller now must pass `--create` to opt back into
- * that. Creating a NEW section on a terminal-column card is refused too (IND base §12
- * freezes the body), except for `## Approval log`, which is append-only and exempt from the
- * freeze.
+ * that. A finished card takes an append under `## Approval log` only (IND base §12 freezes
+ * the body; the Approval log is append-only and exempt from the freeze).
  */
 export function appendTrddSection(
   designDir: string,
@@ -1875,6 +2288,18 @@ export function appendTrddSection(
     if (/[\r\n\u0000-\u001f]/.test(text) || /[\r\n\u0000-\u001f]/.test(heading)) {
       return { ok: false, status: 400, error: 'the heading and the text must each be one line — a newline here could open a second `---` fence and everything after it would read as frontmatter' }
     }
+    // The wider one-line class (TRDD-BIARK6KN): DEL, C1, U+2028/9 and the rest would otherwise reach the throwing backstop in appendToSection and escape this verb as a 500; the tab stays refused here, as above.
+    const unsafeAppend = refuseUnsafe([['text', text], ['heading', heading], ['iso', opts.iso]])
+    if (unsafeAppend) return unsafeAppend
+    // A finished card takes an append under `## Approval log` only (issue 62), into an existing section or a new one. Judged on
+    // `marker`, the heading that would be written, and before the missing-section 400 so it never suggests `--create`.
+    const isApprovalLog = marker.replace(/^##\s*/, '').trim().toLowerCase() === 'approval log'
+    // That exception is for a log line: the text lands raw, so a `#` heading or a setext underline (`---`, `===`) would add a
+    // section, and a code fence or a leading `<` (an HTML comment or block) would hide what follows. A task box would add an open box
+    // that check-box may not tick on a finished card, so the card would claim unfinished work (issue 62 review, finding 7).
+    const addsBlock = /^(#{1,6}(\s|$)|```|~~~|<|[-=]+$|([-*+]|\d+[.)])\s+\[[ xX]\])/.test(text.trim())
+    const finished = isApprovalLog && !addsBlock ? null : frozenRefusal(trdd, isApprovalLog ? 'an Approval log line that is a heading, a setext underline, a code fence, an HTML opener or a task box' : 'the append')
+    if (finished) return { ok: false, status: 409, error: finished }
     let content = fs.readFileSync(trdd.filePath, 'utf-8')
     const willCreate = findHeadingLine(content.split('\n'), heading) === -1
     if (willCreate && !opts.create) {
@@ -1884,23 +2309,11 @@ export function appendTrddSection(
         error: `no section named "${heading}"; existing sections: ${existingSectionHeadings(content).join(', ') || '(none)'} — pass --create to add it`,
       }
     }
-    // The `## Approval log` heading is append-only and explicitly exempt from the
-    // definitive-card freeze (IND base §12) — every other heading is ordinary body
-    // prose, so creating one on a card whose body is otherwise definitive would be
-    // the freeze's exact violation. Uses `isDefinitiveCard` (owner ruling
-    // 2026-09-24), not the narrower flock-done TERMINAL_DONE: a `failed` card in
-    // design/tasks/ is OPEN for retry and becomes definitive only once archived —
-    // see the comment on `DEFINITIVE_COLUMNS`/`isDefinitiveCard` in trdd-vocabulary.ts.
-    const isApprovalLog = heading.replace(/^##\s*/, '').trim().toLowerCase() === 'approval log'
-    if (willCreate && !isApprovalLog && isDefinitiveCard(trdd.column, trdd.zone)) {
-      return {
-        ok: false,
-        status: 409,
-        error: `refusing to create "## ${heading.replace(/^##\s*/, '')}" on a definitive card (column: ${trdd.column} in design/${trdd.zone}/) — only "## Approval log" may be created here`,
-      }
-    }
+    const before = content
     content = appendToSection(content, marker, text, { create: true })
     if (opts.bump !== false) content = setFrontmatterField(content, 'updated', opts.iso)
+    const refused = headerRefusal(before, content, trdd.filePath, 'append')
+    if (refused) return refused
     atomicWriteSync(trdd.filePath, content)
     return { ok: true, id: trdd.id, column: trdd.column ?? '', filePath: trdd.filePath, created: willCreate }
   })
@@ -1935,6 +2348,8 @@ export function checkTrddBox(
     // transition was judged on — history, not a to-do list.
     const archived = archivedWriteRefusal(trdd.zone, 'to change a checkbox')
     if (archived) return { ok: false, status: 409, error: archived }
+    const finished = frozenRefusal(trdd, 'to change a checkbox')
+    if (finished) return { ok: false, status: 409, error: finished }
     const content = fs.readFileSync(trdd.filePath, 'utf-8')
     const lines = content.split('\n')
     const mark = opts.check === false ? ' ' : 'x'
@@ -1952,6 +2367,8 @@ export function checkTrddBox(
     lines[box.index] = `${box.prefix}${mark}${box.suffix}`
     let next = lines.join('\n')
     if (opts.bump !== false) next = setFrontmatterField(next, 'updated', opts.iso)
+    const refused = headerRefusal(content, next, trdd.filePath, 'check-box')
+    if (refused) return refused
     atomicWriteSync(trdd.filePath, next)
     return { ok: true, id: trdd.id, column: trdd.column ?? '', filePath: trdd.filePath }
   })
@@ -1974,6 +2391,7 @@ export function archiveTrdd(
     supersededBy?: string
     iso: string
     clearBlocker?: boolean
+    worktreeOnly?: 'move' | 'archive'
     /**
      * THE APPROVAL RECORD TO WRITE, when a judge was NAMED (ai-maestro#181).
      *
@@ -1992,11 +2410,29 @@ export function archiveTrdd(
   },
 ): Promise<TrddResult> {
   return withTrddLock(designDir, id, async () => {
+  if (opts.worktreeOnly) {
+    // findTrdd returns the first match; a no-stage archive must not select an ambiguous source.
+    const wanted = TRDD_KIND.normalizeId(id)
+    const matches = TRDD_ZONES.flatMap(zone => listTrddFiles(designDir, zone))
+      .filter(file => idFromFilename(path.basename(file)) === wanted)
+    if (matches.length > 1) return { ok: false, status: 409, error: 'ambiguous TRDD id; resolve duplicates before archiving' }
+  }
   const trdd = findTrdd(designDir, id)
   if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
   // Parse-error guard: see unparsedCardRefusal.
   const unparsed = unparsedCardRefusal(trdd, 'archive')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  // THE SINK CHECKS (TRDD-BIARK6KN), before ANY move or write: moveZone runs far below, and a refusal raised after it would leave the card moved.
+  // supersededBy is judged whatever the state is: a state other than superseded drops it silently, and a hostile value must not pass that way.
+  let supersededId: string | undefined
+  if (opts.supersededBy) {
+    const parsed = parseSupersededById(opts.supersededBy)
+    if (!parsed.ok) return { ok: false, status: 400, error: parsed.reason }
+    supersededId = parsed.id
+  }
+  // state is a column name written raw into the header (the CLI limits it to the three finished states, a library caller is not limited), so it gets the same class check before moveZone.
+  const unsafe = refuseUnsafe([['approver', opts.approver], ['judge', opts.approval?.judge], ['iso', opts.iso], ['state', opts.state]], [['reason', opts.reason]])
+  if (unsafe) return unsafe
   // `refused` is a column, not a zone — a refused proposal is OPEN (not terminal) and
   // archives through this same function like any other proposals/ or tasks/ card, once
   // its author decides to (owner ruling 2026-09-24). An ALREADY-archived card is refused
@@ -2024,6 +2460,9 @@ export function archiveTrdd(
   // The column the card will carry in archived/: the requested finished column, or — archive
   // as-is — the one it has now.
   const finalColumn = opts.state ?? trdd.column ?? ''
+  if (opts.worktreeOnly === 'move' && expectedZone(finalColumn, trdd.frontmatter) !== 'archived') {
+    return { ok: false, status: 409, error: '--no-stage applies only to moves into archived/' }
+  }
   let clearBlockedBy = false
   // Only when a finished column is REQUESTED: archiving a blocked card as-is is giving up on it,
   // so open blockers must not refuse it, and its blocked-by/pre-block-column are part of the
@@ -2067,7 +2506,19 @@ const stillOpen = refs.filter((ref) => {
   // (release-via publish, so still in tasks/) still claims completion and must prove it.
   const completionRefusal = await completionGateRefusal(designDir, trdd, finalColumn)
   if (completionRefusal) return { ok: false, status: 409, error: completionRefusal }
-  const { toPath: newPath, tracked } = moveZone(designDir, trdd, 'archived')
+  // THE DERIVED-FLAG GATE ON THE ARCHIVE WRITE (issue 48, TRDD-Y033P6CY). `move <id> cancelled` routes
+  // here through archiveTrdd and never through advanceColumn, so the gate must sit on this primitive too.
+  // See `derivedFlagGateRefusal`.
+  const derivedRefusal = await derivedFlagGateRefusal(designDir, trdd, finalColumn)
+  if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
+  // Every card entering archived/ is judged, whatever column it keeps (a failed card archived as-is too).
+  const archivePathRefusal = homePathGateRefusal(trdd, opts.reason)
+  if (archivePathRefusal) return { ok: false, status: 409, error: archivePathRefusal }
+  // THE SOLE-CLAIM ARCHIVE GUARD (TRDD-7V7UDHSD): refused before any byte is written, like the derived gate above.
+  // See soleClaimArchiveRefusal for the WHY.
+  const soleClaimRefusal = await soleClaimArchiveRefusal(designDir, trdd)
+  if (soleClaimRefusal) return { ok: false, status: 409, error: soleClaimRefusal }
+  // The move into archived/ is made further down, once the header guard has judged what would be written (TRDD-BIARK6KN).
   // status: archived, written in the SAME edit that moves the card — before it becomes
   // archived and (per IND base step 12) frozen for good.
   // `column` is written ONLY when a finished column was requested; as-is keeps it untouched.
@@ -2096,8 +2547,9 @@ const stillOpen = refs.filter((ref) => {
   )) {
     edits.push([k, v])
   }
-  if (opts.state === 'superseded' && opts.supersededBy) {
-    edits.push(['superseded-by', `[${opts.supersededBy}]`])
+  // WHY the normalized id (TRDD-BIARK6KN): what is written is the id parseSupersededById accepted (trimmed, UPPER CASE), never the raw caller text.
+  if (opts.state === 'superseded' && supersededId) {
+    edits.push(['superseded-by', supersededByFlowList(supersededId)])
   }
   let clearNote = ''
   if (clearBlockedBy) {
@@ -2106,22 +2558,29 @@ const stillOpen = refs.filter((ref) => {
     // `pre-block-column: ` with a trailing space, which the TRDD rules forbid on a frontmatter data
     // line. `null` tells editAt to remove the line; removing an absent field is a no-op.
     edits.push(['pre-block-column', null])
+    // TRDD-B0YBI1GC: the probe pair this plugin wrote for the park leaves with the park; a probe the author wrote is kept.
+    if (isAutoProbe(trdd.frontmatter ?? {})) edits.push(['blocker-probe', null], ['blocker-holds-if', null])
     clearNote = opts.clearBlocker
       ? ' Cleared blocked-by (--clear-blocker override).'
       : ' Cleared blocked-by (all blockers terminal).'
   }
-  editAfterMove(
-    designDir,
-    trdd.filePath,
-    newPath,
-    tracked,
-    edits,
-    opts.state
+  const logLine = opts.state
       // WHY (TRDD-CFNN5M55): the old default "archived → <state>" read as a column transition FROM
       // 'archived'; the card's previous column is trdd.column, so name it explicitly; an absent column prints 'none'.
       ? `- ${opts.iso} — ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || 'none'})`)}${clearNote}`
-      : `- ${opts.iso} — ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? 'archived as-is — definitive')}`,
-  )
+      : `- ${opts.iso} — ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? 'archived as-is — definitive')}`
+  // THE HEADER GUARD (TRDD-BIARK6KN) judges the rendered card BEFORE any move, for both routes: a refusal after moveZone would leave the card moved.
+  const source = fs.readFileSync(trdd.filePath, 'utf-8')
+  const refused = headerRefusal(source, renderTrddEdit(source, edits, logLine), trdd.filePath, 'archive', { writes: edits })
+  if (refused) return refused
+  const stagedMove = opts.worktreeOnly ? undefined : moveZone(designDir, trdd, 'archived')
+  if (!stagedMove) {
+    // The opt-in path publishes the rendered card without invoking git mv or git add.
+    const result = await archiveWorktreeOnly(designDir, trdd.filePath, source => renderTrddEdit(source, edits, logLine))
+    return { ok: true, id: trdd.id, from: trdd.zone, to: 'archived', column: finalColumn, ...result, tracked: false }
+  }
+  const { toPath: newPath, tracked } = stagedMove
+  editAfterMove(designDir, trdd.filePath, newPath, tracked, edits, logLine)
   if (tracked) stageMovedFile(designDir, newPath)
   return { ok: true, id: trdd.id, from: trdd.zone, to: 'archived', column: finalColumn, filePath: newPath, tracked }
   })

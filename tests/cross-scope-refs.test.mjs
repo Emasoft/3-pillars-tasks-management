@@ -22,7 +22,7 @@ let T, PDD, LDD
 
 const zones = (dd) => { for (const z of ['tasks', 'archived']) fs.mkdirSync(path.join(dd, z), { recursive: true }) }
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'xscope-'))
   const proj = path.join(T, 'proj')
   PDD = path.join(proj, 'design')
@@ -216,6 +216,19 @@ for (const target of ['dev', 'complete']) {
   })
 }
 
+for (const [name, blockedBy] of [
+  ["lint does not release a GitHub-only blocker", ["gh:owner/repo#123"]],
+  ["lint does not release a GitHub blocker alongside a done card", [BLK, "gh:owner/repo#123"]],
+]) {
+  test(name, () => {
+    if (blockedBy.includes(BLK)) card(PDD, BLK, { column: "complete", zone: "archived" })
+    card(PDD, PARENT, { column: "blocked", blockedBy })
+    const lint = cli(PDD, ["--no-index", "lint", PARENT, "--rule", "BLOCKER-RELEASED"])
+    assert.equal(lint.status, 0, `lint: ${lint.out}`)
+    assert.ok(lint.stdout.includes(`TRDD ${PARENT} — no findings match the filter`), lint.out)
+  })
+}
+
 test('(h) a PROJECT card naming a LOCAL id in parent-trdd and blocked-by: still reported, and move dev refused', () => {
   card(LDD, LCARD, { column: 'complete', zone: 'archived' })
   card(PDD, PARENT, { column: 'blocked', parent: LCARD, blockedBy: [LCARD] })
@@ -284,7 +297,9 @@ test('(m) DANGLING-REF: a LOCAL supersedes: naming a PROJECT card resolves; a PR
 const PCARD = 'PPPP2222'
 const QCARD = 'QQQQ3333'
 const L2 = 'LLLL5555'
-const crossLine = (id, column, dd = PDD) => `PROJECT card ${id}, column ${column}; its own chain: trddgrep --design-dir ${dd} why ${id}`
+// TRDD-L75NW63W: the command names the running launcher, so the bare name is matched as a suffix, not a prefix.
+const BIN = DIST
+const crossLine = (id, column, dd = PDD) => `PROJECT card ${id}, column ${column}; its own chain: ${BIN} --design-dir ${dd} why ${id}`
 /** Run one graph verb through the index path and the walk; both must answer with the same text. */
 function graph(dd, args) {
   const ix = cli(dd, args)
@@ -302,7 +317,7 @@ test('(n) a dev LOCAL card blocked-by an OPEN PROJECT card: next does not list i
   const next = graph(LDD, ['next'])
   assert.deepEqual(readyIds(next), [], `next listed a card: ${next}`)
   assert.ok(next.includes('NOTHING IS READY — every holdup is a card in the PROJECT root'), next)
-  assert.ok(next.includes(`trddgrep --design-dir ${PDD} next`), `next does not name the PROJECT board: ${next}`)
+  assert.ok(next.includes(`${BIN} --design-dir ${PDD} next`), `next does not name the PROJECT board: ${next}`)
   assert.ok(!next.includes('Check for a cycle'), next)
   const why = graph(LDD, ['why', LCARD])
   assert.ok(!why.includes('READY'), `why called it READY: ${why}`)

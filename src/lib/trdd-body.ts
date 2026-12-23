@@ -163,6 +163,42 @@ export function acceptanceBoxes(lines: readonly string[]): AcceptanceBox[] {
   return boxes
 }
 
+/** Recognize an Acceptance heading even when the checklist has no usable boxes. */
+export function hasAcceptanceHeading(body: string): boolean {
+  const lines = body.split('\n')
+  const start = bodyStartIndex(lines)
+  if (start === null) return false
+  // Headings in examples must not turn a missing checklist into an existing section.
+  const fenced = fencedLines(lines, start)
+  return lines.some((line, index) =>
+    index >= start && !fenced[index] && /^ {0,3}##[ \t]+Acceptance(?:[ \t]+#+)?[ \t]*\r?$/i.test(line),
+  )
+}
+export function bodyWithAcceptanceChecklist(body: string | undefined, input: string, designDivider: string): string {
+  const items = input.split(/\r?\n/).filter((line) => line.trim() !== "")
+  if (items.length === 0 || items.some((line) => !/^[-*] \[ \][ \t]+\S[^\r\n]*$/.test(line))) {
+    throw new Error("--acceptance needs unchecked Markdown checklist items, one per line")
+  }
+  const text = body?.trim() ?? ""
+  // The caller supplies body text; a leading --- is not the card frontmatter.
+  if (hasAcceptanceHeading("\n" + text)) {
+    throw new Error("--acceptance cannot be combined with an Acceptance heading in --body")
+  }
+  const lines = text.split("\n")
+  const fenced = fencedLines(lines, 0)
+  // Keep the checklist in task text, before the approval log or design body.
+  const boundary = lines.findIndex((line, i) => !fenced[i] &&
+    (/^## Approval log[ \t]*\r?$/.test(line) || line.trim() === designDivider))
+  const end = boundary === -1 ? lines.length : boundary
+  const result = [...lines.slice(0, end), "", "## Acceptance", "", ...items, "", ...lines.slice(end)].join("\n").trim()
+  if (!hasAcceptanceHeading("\n" + result)) {
+    throw new Error("--acceptance would be hidden inside a fenced block in --body")
+  }
+  return result
+}
+/** The form of a box that is obsolete, for every message that asks for one: the mark `~` closes it, the struck text alone does not. */
+export const OBSOLETE_BOX_FORM = '`- [~] ~~<text>~~ <reason>`'
+
 /** The gate's view: how many boxes, and how many still open. */
 export function countAcceptanceBoxes(body: string): { total: number; open: number } {
   const boxes = acceptanceBoxes(body.split('\n'))

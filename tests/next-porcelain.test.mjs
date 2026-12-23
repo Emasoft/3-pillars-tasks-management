@@ -45,7 +45,7 @@ function cli(args) {
 const lines = (stdout) => stdout.split('\n').filter((l) => l !== '')
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'next-porcelain-'))
   DD = path.join(T, 'proj', 'design')
   fs.mkdirSync(path.join(DD, 'tasks'), { recursive: true })

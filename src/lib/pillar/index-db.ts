@@ -21,8 +21,7 @@
  */
 import fs from 'fs'
 import path from 'path'
-import type Database from 'better-sqlite3'
-import { loadSqlite, SqliteUnavailableError } from './sqlite-loader'
+import { DEFAULT_BUSY_TIMEOUT_MS, loadSqlite, SqliteUnavailableError, type SqliteDb } from './sqlite-loader'
 
 /**
  * A SHIPPED version is IMMUTABLE. Adding a column always takes a NEW number and a
@@ -120,7 +119,7 @@ export type ValidateResult = { ok: true } | { ok: false; faults: IndexFault[] }
 interface Migration {
   to: number
   name: string
-  run: (db: Database.Database) => void
+  run: (db: SqliteDb) => void
 }
 
 /**
@@ -324,7 +323,7 @@ export const REQUIRED_TABLES: readonly TableSpec[] = [
  * shipped once, verified against something other than the thing that shipped.
  */
 export function checkShape(
-  db: Database.Database,
+  db: SqliteDb,
   ver: number,
   tables: readonly TableSpec[] = REQUIRED_TABLES,
 ): IndexFault[] {
@@ -372,7 +371,7 @@ const FTS_COLUMNS: readonly ColumnSpec[] = [
  * ~8 s). Raising this to cover a cold build would trade a fast correct answer for a
  * slow one; that is why it is not raised.
  */
-export const DEFAULT_BUSY_TIMEOUT_MS = 5000
+export { DEFAULT_BUSY_TIMEOUT_MS }
 
 /**
  * Is this SQLite declining to wait any longer, rather than reporting damage?
@@ -391,7 +390,7 @@ export function isBusyError(err: unknown): boolean {
   )
 }
 
-function applyPragmas(db: Database.Database, busyTimeoutMs: number): void {
+function applyPragmas(db: SqliteDb, busyTimeoutMs: number): void {
   // busy_timeout FIRST: without it `journal_mode = WAL` silently fails to take when
   // another process holds the lock, and the DB quietly stays in rollback-journal
   // mode — the setting looks applied and is not.
@@ -407,11 +406,11 @@ function applyPragmas(db: Database.Database, busyTimeoutMs: number): void {
  * nor SCHEMA_DIGEST, at EXACTLY our schema version. A newer version is a `downgrade` and an older one is
  * migrated, so neither is foreign. Reads two pragmas and writes nothing.
  */
-export function foreignBuilderStamp(db: Database.Database): number | null {
+export function foreignBuilderStamp(db: SqliteDb): number | null {
   const stamp = db.pragma('application_id', { simple: true }) as number
   return stamp !== 0 && stamp !== SCHEMA_DIGEST && currentVersion(db) === SCHEMA_VERSION ? stamp : null
 }
-function currentVersion(db: Database.Database): number {
+function currentVersion(db: SqliteDb): number {
   const rows = db.pragma('user_version') as Array<{ user_version: number }>
   return rows[0]?.user_version ?? 0
 }
@@ -425,7 +424,7 @@ function currentVersion(db: Database.Database): number {
  * "damage" on a DB nothing damaged — so the stamp and the shape must land or fail
  * together.
  */
-export function migrate(db: Database.Database): void {
+export function migrate(db: SqliteDb): void {
   const from = currentVersion(db)
   if (from > SCHEMA_VERSION) {
     throw new IndexFaultError({
@@ -478,7 +477,7 @@ export class IndexFaultError extends Error {
 
 // ── validate ─────────────────────────────────────────────────────────────────
 
-function tableColumns(db: Database.Database, table: string): string[] | null {
+function tableColumns(db: SqliteDb, table: string): string[] | null {
   const rows = db.pragma(`table_info(${table})`) as Array<{ name: string }>
   return rows.length ? rows.map((r) => r.name) : null
 }
@@ -513,7 +512,7 @@ export type ValidateDepth = 'structural' | 'full'
  * (create, each migration step, every heal) still runs the full pass.
  */
 export function validateAt(
-  db: Database.Database,
+  db: SqliteDb,
   expectVersion: number,
   depth: ValidateDepth = 'full',
 ): ValidateResult {
@@ -619,28 +618,6 @@ export function validateAt(
   // The stamp needs no check of its own here: `ver > expectVersion` returned at
   // step 1 and `ver < expectVersion` at step 4, so by this line they are equal.
   return faults.length ? { ok: false, faults } : { ok: true }
-}
-
-/**
- * The FULL pass. The strong name stays on the strong check, deliberately — a caller
- * that types `validate` gets everything, and the cheap variant has to be asked for.
- *
- * This is what runs at every STATE TRANSITION: inside each migration step (see
- * `migrate`), and after a heal. It is also the entry point for a scheduled or
- * on-demand verifier — and the expensive half NEEDS such a caller, because a check
- * nobody runs is a check that does not exist.
- */
-export function validate(db: Database.Database): ValidateResult {
-  return validateAt(db, SCHEMA_VERSION, 'full')
-}
-
-/**
- * The CHEAP pass — what a READ path may afford. Metadata-only, so it stays flat as
- * the corpus grows, and it still catches every STRUCTURAL fault: a DB from a newer
- * binary, a missing table or column, a lying migration, rows orphaned from `files`.
- */
-export function validateStructural(db: Database.Database): ValidateResult {
-  return validateAt(db, SCHEMA_VERSION, 'structural')
 }
 
 // ── heal ledger ──────────────────────────────────────────────────────────────
@@ -876,7 +853,7 @@ function nuke(file: string): void {
  * the same reason: their repair is not a rebuild. A `downgrade` DB is newer than this
  * binary; a `busy` DB is healthy and IN USE by another process.
  */
-export function openIndex(file: string, opts: OpenOptions = {}): Database.Database {
+export function openIndex(file: string, opts: OpenOptions = {}): SqliteDb {
   // WHY FIRST and outside every healing catch: a missing package/binary is NOT damage. Loaded inside the
   // heal try it was recorded as 'open failed' and nuked a healthy index (TRDD-65ECACCW). It propagates unchanged.
   loadSqlite()
@@ -895,7 +872,7 @@ export function openIndex(file: string, opts: OpenOptions = {}): Database.Databa
 
   const depth = opts.verify ?? 'structural'
   const busyMs = opts.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS
-  const attempt = (): { db: Database.Database; result: ValidateResult } => {
+  const attempt = (): { db: SqliteDb; result: ValidateResult } => {
     const db = new (loadSqlite())(file)
     try {
       // THE STAMP IS READ BEFORE ANYTHING WRITES. applyPragmas sets journal_mode = WAL, which is
@@ -946,7 +923,7 @@ export function openIndex(file: string, opts: OpenOptions = {}): Database.Databa
     }
   }
 
-  let db: Database.Database
+  let db: SqliteDb
   let result: ValidateResult
   try {
     ;({ db, result } = attempt())
@@ -956,7 +933,7 @@ export function openIndex(file: string, opts: OpenOptions = {}): Database.Databa
     // healthy index survives contention.
     if (err instanceof IndexFaultError && NEVER_HEALED.has(err.fault.code)) throw err
     // WHY (TRDD-65ECACCW): defence in depth. The top-of-function loadSqlite() guards by POSITION; this guards by CLASS,
-    // so a future opener added inside the heal try cannot turn an unavailable better-sqlite3 into a heal record + nuke.
+    // so a future opener added inside the heal try cannot turn an unavailable node:sqlite into a heal record + nuke.
     if (err instanceof SqliteUnavailableError) throw err
     // A BUSY that did NOT come through `migrate` — `journal_mode = WAL` on a file not
     // yet in WAL needs a lock of its own, so two processes creating one index can race

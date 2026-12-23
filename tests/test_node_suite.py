@@ -2,7 +2,7 @@
 
 WHY this file exists: the plugin's product is TypeScript bundled into bin/lib/*.mjs, and its real checks are
 `npm run lint` (eslint), `npm run typecheck` (tsc against tests/typecheck-baseline.txt) and `npm test`
-(scripts/check-bundles.mjs, the better-sqlite3 binding check, the build, then `node --test tests/*.test.mjs`).
+(scripts/check-bundles.mjs, the build, then `node --test tests/*.test.mjs`).
 The CPV canonical pipeline runs only pytest: scripts/publish.py stage 4 and gate G4, and the test jobs of
 .github/workflows/ci.yml and release.yml. Without this file that pipeline would go green having run none of
 the Node suite.

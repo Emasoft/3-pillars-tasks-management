@@ -57,7 +57,7 @@ function pillarCli(tool, args) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'end-of-options-'))
   DD = path.join(T, 'proj', 'design')
   fs.mkdirSync(path.join(DD, 'tasks'), { recursive: true })
@@ -214,6 +214,14 @@ test('--opt=value equals --opt value for valued flags on edit and new (TRDD-5XA4
   const s = pillarCli('specgrep', ['edit', 'AB-CD-01', '--at-line=3', '--expect=`AB-CD-01` **one** — first clause', '--replace=`AB-CD-01` **one** — eq-form clause'])
   assert.equal(s.status, 0, `specgrep edit = form: ${s.stdout}${s.stderr}`)
   assert.ok(fs.readFileSync(path.join(DD, PILLARS.specgrep.rel), 'utf8').includes('eq-form clause'), 'specgrep edit = form did not write')
+})
+
+// TRDD-Q1EBDT3A / GitHub #19: the card title is the single H1, so a body opening with its own
+// top-level heading would make a SECOND H1 (markdownlint MD025) — `new` refuses it, exit 2.
+test('new refuses a body whose first non-blank line is a top-level H1 (TRDD-Q1EBDT3A)', () => {
+  const r = cli(['new', '--title=h1 probe', '--task-type=feature', '--author=user', '--body=# second H1'])
+  assert.equal(r.status, 2, `new --body='# second H1' should exit 2: ${r.stdout}${r.stderr}`)
+  assert.match(r.stderr, /single H1|MD025|top-level/, `the refusal must name the H1 rule: ${r.stderr}`)
 })
 
 // A repeat through either form is "given twice" — the two spellings are ONE flag.

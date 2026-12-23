@@ -78,22 +78,47 @@ export const COMPLETION_CLAIMING_COLUMNS: ReadonlySet<string> = new Set([
   'live',
 ])
 
+/**
+ * The columns a card may NOT enter while one of its `npt:` cards is still open (TRDD-JFD6K4RP).
+ *
+ * WHY: owner golden rule 82 (2026-12-07) — a card lists the TRDDs that must complete before it
+ * can be put in development. `dispatch` and `dev` are therefore gated, and so is every column
+ * after `dev`. ONE list, two callers, so they cannot drift: the write gate in `advanceColumn`
+ * (lib/trdd-store.ts) refuses the move, and lint's ORDER-NPT-VIOLATED (lib/trdd-doctor.ts) reports
+ * a card already sitting in one of them. Before this, the list began at `testing`, so `move <id> dev`
+ * succeeded with an open npt. `completed` and `cancelled` stay out, as in the lint before this change.
+ */
+export const NPT_GATED_COLUMNS: readonly string[] = [
+  'dispatch',
+  'dev',
+  'testing',
+  'ai_review',
+  'human_review',
+  'complete',
+  'publish',
+  'published',
+  'deploy',
+  'live',
+  'live_auditing',
+]
 
 /**
- * Is this CHILD still OPEN, for the flock gate?
+ * Is this CHILD still OPEN, for the flock gate? The column decides, never the zone (TRDD-DHFJ9WSD, choice (b)).
  *
- * OPEN means: not in an archived zone, and not in a terminal-done column. The
- * `TERMINAL_DONE` half is the rule's own list — `complete | published | live |
+ * OPEN means: not in a terminal-done column. That list is the rule's own — `complete | published | live |
  * superseded` — so a SUPERSEDED child counts as DONE, exactly as the rule says
  * (ai-maestro-trdd-approval.md, § "A parent is COMPLETE only when its whole flock is":
  * "every id in (npt: ∪ eht:) sits in a terminal column (complete | published | live |
  * superseded)").
  *
- * The zone half is D2 (TRDD-MQE5D28T): an archived card keeps whatever column it had, so
- * the column alone no longer says "open" — an archived `dev` card is definitive history.
+ * WHY NO ZONE HALF: an archived card keeps the column it had (D2, TRDD-MQE5D28T), and the USER made an archived card
+ * cancelled (quote of 2026-09-24), which is not a closing column. With a zone half, a parent could complete by
+ * cancelling its own children, and lint (ORDER-NPT-VIOLATED, which reads the column) then flagged the archived
+ * parent with a finding no verb can clear. One predicate, so the move gate, GRAPH-FALSE-COMPLETE and
+ * ORDER-NPT-VIOLATED agree.
  */
-export function isFlockChildOpen(column: string, zone: string): boolean {
-  return zone !== 'archived' && !TERMINAL_DONE.has(column)
+export function isFlockChildOpen(column: string): boolean {
+  return !TERMINAL_DONE.has(column)
 }
 
 /**
@@ -757,4 +782,87 @@ export function decisionBlockerViolation(field: string, raw: string): string | n
 export function blockedWithoutBlockerViolation(column: string, blockedByRaw: unknown): string | null {
   if (column !== 'blocked' || splitFlowList(blockedByRaw).length > 0) return null
   return '"blocked-by" would be empty while column is "blocked" — a blocked card must name its blocker. To unblock it, use `trddgrep move <id> <col> --clear-blocker`, which clears blocked-by and moves the card out of blocked in one transition'
+}
+
+/**
+ * THE ONE-LINE CLASS (TRDD-BIARK6KN): the code points no header value, field name, id or log-line text may carry, because a
+ * reader or a line-based writer would take them for a line end, a hidden control or an unreadable character. It is C0
+ * (U+0000-U+001F, so CR, LF and TAB too), DEL, C1 (U+0080-U+009F, so NEL), U+2028, U+2029, the non-characters U+FFFE and
+ * U+FFFF, and lone surrogates (in a `u` regex a surrogate pair is ONE code point, so a surrogate still in the class is a
+ * lone one). Every member is an escape, so this source holds no invisible character. No `g` flag: a global regex keeps
+ * `lastIndex` between `.test` calls and would answer differently on the second value.
+ */
+// eslint-disable-next-line no-control-regex -- the class IS the control characters, on purpose
+export const ONE_LINE_REFUSED = /[\u0000-\u001F\u007F-\u009F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\uD800-\uDFFF]/u
+
+/**
+ * The first character of `value` that is in {@link ONE_LINE_REFUSED}, described in words, or null when the value is clean.
+ * The description never echoes the character, so a refusal message cannot carry the hostile text back into a log or a card.
+ * `allowTab` is for free log text (a reason, a note, a rationale), where a tab is harmless; header values and names refuse it.
+ */
+export function findUnsafeText(value: string, opts: { allowTab?: boolean } = {}): string | null {
+  for (const ch of value) {
+    if (ch === '\t' && opts.allowTab) continue
+    if (!ONE_LINE_REFUSED.test(ch)) continue
+    const cp = ch.codePointAt(0) ?? 0
+    if (cp === 0x0a || cp === 0x0d) return 'a line break'
+    if (cp === 0x2028 || cp === 0x2029) return 'a line separator'
+    if (cp === 0x09) return 'a tab'
+    if (cp >= 0xd800 && cp <= 0xdfff) return 'a lone surrogate'
+    if (cp === 0xfffe || cp === 0xffff) return 'a non-character'
+    return 'a control character'
+  }
+  return null
+}
+
+/** The grammar of a frontmatter field NAME the write verbs accept (TRDD-BIARK6KN): a letter, then letters, digits, `_` or `-`. It refuses a quoted key, a key with a space before the colon and a merge key. */
+export const FIELD_KEY_GRAMMAR = /^[A-Za-z][A-Za-z0-9_-]*$/
+
+/**
+ * The `superseded-by` value a write verb accepts (TRDD-BIARK6KN): ONE id of exactly 8 letters or digits, after a trim,
+ * written UPPER CASE (the TRDD rules write ids upper case). A `TRDD-` prefix, a comma list, brackets, a 7 or 9 character
+ * value, an empty value and any text with a control character are refused, with a reason that never echoes the raw value.
+ * The readers accept more (a prefix, a list); this verb-side grammar is narrower on purpose and the help text says "an id".
+ */
+export function parseSupersededById(raw: string): { ok: true; id: string } | { ok: false; reason: string } {
+  const id = raw.trim()
+  const unsafe = findUnsafeText(id)
+  if (unsafe) return { ok: false, reason: `refusing superseded-by: it holds ${unsafe}; it must be one 8-character id on one line` }
+  if (!/^[A-Za-z0-9]{8}$/.test(id)) {
+    return { ok: false, reason: 'refusing superseded-by: it is not an id (one 8-character id of letters and digits; no TRDD- prefix, no list, no brackets)' }
+  }
+  return { ok: true, id: id.toUpperCase() }
+}
+
+/**
+ * The refusal reason for a `set <id> superseded-by <value>` value that is not a list of ids, or null when it is one (TRDD-GJDICB30 gap 3). What the readers
+ * accept: one or several 8-character ids of letters and digits, each with an optional `TRDD-` prefix, comma separated, in balanced brackets or bare.
+ * A bare id that a YAML reader turns into a number (all digits, or digits E digits) is refused unless it carries the prefix, because the card would then
+ * read as a dangling reference (the reason {@link supersededByFlowList} exists). An 8-letter word cannot be told from an id and passes.
+ */
+export function supersededByListRefusal(raw: string): string | null {
+  const text = raw.trim()
+  const opens = text.startsWith('[')
+  if (opens !== text.endsWith(']')) return 'refusing superseded-by: the brackets are not balanced'
+  const inner = (opens ? text.slice(1, -1) : text).trim()
+  if (inner === '') return 'refusing superseded-by: it is empty'
+  for (const part of inner.split(',').map((p) => p.trim())) {
+    const m = /^(TRDD-)?([A-Za-z0-9]{8})$/.exec(part)
+    if (!m) return 'refusing superseded-by: it is not an id list (8-character ids of letters and digits, each with an optional TRDD- prefix, comma separated, brackets optional)'
+    if (!m[1] && (/^[0-9]+$/.test(m[2]) || /^[0-9]+[Ee][0-9]+$/.test(m[2]))) {
+      return 'refusing superseded-by: a bare all-digit id would be read as a number; write it with the TRDD- prefix'
+    }
+  }
+  return null
+}
+
+/**
+ * The flow list a write verb writes for one 8-character id: `[ID]`, or `["ID"]` when a YAML reader would turn the BARE
+ * id into a number. After {@link parseSupersededById} (upper case, no underscore) that happens for exactly two shapes:
+ * all digits (a leading zero reads as an octal-style number, 00123456 as 42798) and digits, `E`, digits (a float,
+ * 1E345678 as Infinity). `0X...` and `0B...` stay strings in js-yaml 3, which only knows the lower-case prefixes.
+ * A quoted id round-trips to the same string through the readers; a number-typed one would raise DANGLING-REF.
+ */
+export function supersededByFlowList(id: string): string {
+  return /^[0-9]+$/.test(id) || /^[0-9]+E[0-9]+$/.test(id) ? `["${id}"]` : `[${id}]`
 }

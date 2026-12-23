@@ -158,7 +158,7 @@ const shq = (s) => `'${String(s).split("'").join("'\\''")}'`
 // (a space, a $, a quote) is single-quoted, and `'/a b/bin'/prrdgrep` still runs as one word.
 const shArg = (s) => (/^[A-Za-z0-9_./@%+=:,-]+$/.test(s) ? s : shq(s))
 
-export function shimText(root, name, version, dataDir) {
+export function shimText(root, name, version) {
   const launcher = path.join(root, "bin", name)
   return [
     "#!/usr/bin/env bash",
@@ -166,10 +166,6 @@ export function shimText(root, name, version, dataDir) {
     `${BAKED_ROOT}${JSON.stringify(root)}`,
     `# Frozen path to the ${name} launcher of ${PLUGIN}, rewritten by scripts/install-rules.mjs at SessionStart; do not edit.`,
     `launcher=${shq(launcher)}`,
-    // Our own DATA dir for the launcher, in THREEP_DATA_DIR and not CLAUDE_PLUGIN_DATA (TRDD-VA8SPL2P): the harness sets
-    // CLAUDE_PLUGIN_DATA per plugin and a shim must never write it, so an inherited value passes through untouched. The
-    // launcher (bin/*) reads THREEP_DATA_DIR in a dev checkout and derives the dir from its own path in an installed copy.
-    `export THREEP_DATA_DIR=${shq(dataDir)}`,
     // Fail fast instead of guessing another version in the plugin cache: a guess could run a version nobody installed.
     'if [ ! -f "$launcher" ] || [ ! -x "$launcher" ]; then',
     `  printf '%s\\n' "${PLUGIN}: $launcher is missing (the plugin was updated or removed); start a new Claude Code session to refresh this shim" >&2`,
@@ -199,11 +195,11 @@ export function parseShim(buf) {
 // session's version is newer, its baked root is gone, or it is the same version at the same root (a repair); an older
 // session leaves it. A stale marked shim (tool gone from <root>/bin) is removed under the same guard; this also cleans a
 // <tool>.tmp-* left by a crashed write, which is why the marker decides, not the name. Unmarked files are never touched.
-export function installShims(root, dataNorm, version, semver) {
+export function installShims(root, dataRoot, version, semver) {
   const res = []
   const realRoot = fs.realpathSync(root)
   const binSrc = path.join(realRoot, "bin")
-  const binDst = path.join(dataNorm, "bin")
+  const binDst = path.join(dataRoot, "bin")
   let tools = []
   try {
     tools = fs.readdirSync(binSrc).filter((n) => {
@@ -227,7 +223,7 @@ export function installShims(root, dataNorm, version, semver) {
   for (const name of tools) {
     const dest = path.join(binDst, name)
     try {
-      const want = Buffer.from(shimText(realRoot, name, version, dataNorm))
+      const want = Buffer.from(shimText(realRoot, name, version))
       const cur = readDest(dest)
       if (cur) {
         if (!cur.buf) { res.push({ action: "left", file: dest, why: "not a regular file" }); continue }
@@ -260,13 +256,13 @@ export function installShims(root, dataNorm, version, semver) {
 }
 
 // installShims with any throw turned into one error entry, so the shims never stop the rules.
-function runShims(root, dataNorm, version, semver) {
-  try { return installShims(root, dataNorm, version, semver) } catch (e) { return [{ action: "error", file: path.join(dataNorm, "bin"), why: e.message }] }
+function runShims(root, dataRoot, version, semver) {
+  try { return installShims(root, dataRoot, version, semver) } catch (e) { return [{ action: "error", file: path.join(dataRoot, "bin"), why: e.message }] }
 }
 
 // errors: for the USER message on EVERY session (a broken frozen path is worth repeating). ctx: one session line, only
 // when something was written, removed, left or failed; an all-unchanged run says nothing, so a quiet SessionStart stays quiet.
-function shimReport(shims, dataNorm) {
+function shimReport(shims, dataRoot) {
   const errors = shims.filter((r) => r.action === "error").map((r) => `error on shim ${r.file}: ${r.why}`)
   const parts = []
   for (const a of ["written", "removed"]) {
@@ -274,7 +270,7 @@ function shimReport(shims, dataNorm) {
     if (l.length) parts.push(`${a} ${l.map((r) => path.basename(r.file)).join(", ")}`)
   }
   for (const r of shims) if (r.action === "left" || r.action === "error") parts.push(`${r.action} ${path.basename(r.file)} (${r.why})`)
-  return { errors, ctx: parts.length ? `tool shims in ${path.join(dataNorm, "bin")}: ${parts.join(", ")}` : null }
+  return { errors, ctx: parts.length ? `tool shims in ${path.join(dataRoot, "bin")}: ${parts.join(", ")}` : null }
 }
 
 // Decides and performs the install of one file. Returns { action, file, backup?, why? }.

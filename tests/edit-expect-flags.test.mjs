@@ -60,7 +60,7 @@ function settled(tool) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'edit-expect-flags-'))
   DD = path.join(T, 'proj', 'design')
   for (const t of Object.values(TOOLS)) {
@@ -70,6 +70,20 @@ beforeEach(() => {
 })
 // WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
+
+test("trddgrep help describes the one-edit-per-line limit", () => {
+  const result = cli("trddgrep", ["help"])
+  assert.equal(result.status, 0)
+  assert.ok(result.stdout.split("\n").some((line) => line.trim() === "A batch accepts at most one edit per line. Re-read before editing the same line again."), result.stdout)
+})
+
+// TRDD-6H32O484: the help example must pass an empty string, not a space, to opt in to blank-line deletion.
+test('trddgrep help shows the exact blank-line deletion example', () => {
+  const result = cli('trddgrep', ['help'])
+  assert.equal(result.status, 0)
+  // TRDD-JSK5QWMV: the example names the running launcher, so the bare name is pinned as a suffix.
+  assert.ok(result.stdout.split('\n').some((line) => line.trim().endsWith(" edit <id> --at-line N --expect-blank --replace '' --allow-empty-replace")))
+})
 
 for (const tool of Object.keys(TOOLS)) {
   const { id, blank, textLine, text, fresh: freshText, body } = TOOLS[tool]
@@ -148,6 +162,19 @@ for (const tool of Object.keys(TOOLS)) {
     assert.ok(fs.readFileSync(file(tool)).equals(before), 'file changed')
   })
 
+  // GitHub issue #6 (card BBWS28YG): --expect X --replace X would rewrite the line with its own bytes, so the
+  // write used to exit 0 reporting an edit that changed nothing. replaceAtLines refuses it now (a no-op is a
+  // caller bug, not a success), and a refused batch leaves the file byte-identical.
+  test(`${tool} edit: --expect X --replace X is refused as a no-op, file byte-identical`, () => {
+    const before = fs.readFileSync(file(tool))
+    const r = cli(tool, ['edit', id, '--at-line', String(textLine), '--expect', text, '--replace', text])
+    assert.notEqual(r.status, 0, r.stdout + r.stderr)
+    // trddgrep refuses an identical triple in its own verb BEFORE the primitive (TRDD-DVHVCY7Z); prrdgrep and
+    // specgrep reach replaceAtLines' guard, which is the one GitHub issue #6 is about.
+    assert.match(r.stderr, tool === 'trddgrep' ? /refusing a write that changes nothing/ : new RegExp(`the edit at line ${textLine} would change nothing`))
+    assert.ok(fs.readFileSync(file(tool)).equals(before), 'file changed')
+  })
+
   // Measured behaviour, pinned (not changed here): an EMPTY --expect is refused by the CAS-defeat guard in
   // replaceAtLines on a blank line and on a content line alike, exit 2, file untouched, because an empty
   // comparand matches every line. A blank line is targeted with --expect-blank instead.
@@ -157,7 +184,8 @@ for (const tool of Object.keys(TOOLS)) {
       const extra = replace === '' ? ['--allow-empty-replace'] : []
       const r = cli(tool, ['edit', id, '--at-line', String(line), '--expect', '', '--replace', replace, ...extra])
       assert.equal(r.status, 2, r.stdout + r.stderr)
-      assert.match(r.stderr, new RegExp(`the expected text at line ${line} is empty`))
+      // cea3860 (TRDD-BBWS28YG): '' == '' is refused as an identity edit before the empty-comparand guard.
+      assert.match(r.stderr, /identical --expect and --replace|the expected text at line \d+ is empty/)
       assert.ok(fs.readFileSync(file(tool)).equals(before), 'file changed')
     })
   }
@@ -174,7 +202,7 @@ test('runPillarEdit called directly with expect AND expectBlank on one edit thro
   buildSync({
     stdin: { contents: "export { runPillarEdit, UsageError, palette } from './cli'\nexport { SPEC_KIND, corpusRootFor } from './kinds'\n", resolveDir: path.join(ROOT, 'src', 'lib', 'pillar'), loader: 'ts' },
     outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { runPillarEdit, UsageError, palette, SPEC_KIND, corpusRootFor } = await import(pathToFileURL(out).href)
@@ -203,6 +231,62 @@ const TR = TOOLS.trddgrep
 const OLD_UPDATED = 'updated: 2026-10-23T13:00:00+0200'
 const ISO_UPDATED = /^updated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}$/
 const updatedOf = (text) => text.split('\n')[5]
+
+// TRDD-A9097GP5: a partial match would splice unreviewed text and bump updated:.
+for (const [kind, expect] of [['prefix', '# TRDD-AAAA1111'], ['interior', 'AAAA1111']]) {
+  test(`trddgrep edit: a ${kind} --expect is STALE and leaves the card byte-identical`, () => {
+    const before = fs.readFileSync(file('trddgrep'))
+    const r = cli('trddgrep', ['edit', TR.id, '--at-line', String(TR.textLine), '--expect', expect, '--replace', 'X'])
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.match(r.stderr, /^STALE/)
+    assert.ok(r.stderr.includes(`line ${TR.textLine} expected whole line: ${JSON.stringify(expect)}`), r.stderr)
+    assert.deepEqual(fs.readFileSync(file('trddgrep')), before)
+  })
+}
+
+// TRDD-DVHVCY7Z: a no-op triple must not report success or change even the timestamp.
+test('TRDD-DVHVCY7Z: refuses identical edit triples without writing', () => {
+  const target = file('trddgrep')
+  const before = fs.readFileSync(target)
+  const args = ['edit', TR.id, '--at-line', String(TR.textLine), '--expect', TR.text, '--replace']
+  for (const flags of [[], ['--no-bump']]) {
+    const r = cli('trddgrep', [...args, TR.text, ...flags])
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.equal(r.stdout, '')
+    assert.match(r.stderr, /refusing a write that changes nothing.*edit #1/)
+    assert.deepEqual(fs.readFileSync(target), before)
+  }
+  const batch = cli('trddgrep', [...args, TR.fresh, '--at-line', '13', '--expect', 'body line', '--replace', 'body line'])
+  assert.equal(batch.status, 2, batch.stdout + batch.stderr)
+  assert.equal(batch.stdout, '')
+  assert.match(batch.stderr, /refusing a write that changes nothing.*edit #2/)
+  assert.deepEqual(fs.readFileSync(target), before)
+  const changed = cli('trddgrep', [...args, TR.fresh, '--no-bump'])
+  assert.equal(changed.status, 0, changed.stdout + changed.stderr)
+  assert.deepEqual(fs.readFileSync(target), Buffer.from(before.toString('utf8').replace(TR.text, TR.fresh)))
+})
+
+for (const [kind, cr] of [['text', ''], ['raw CR', '\r']]) {
+  test(`trddgrep edit: exact CRLF comparison with ${kind} and literal replacement`, () => {
+    const body = TR.body.replaceAll('\n', '\r\n')
+    fs.writeFileSync(file('trddgrep'), body)
+    const replacement = 'use $& literally'
+    // A raw comparand owns the CR; only an omitted CR is kept by the splice.
+    const r = cli('trddgrep', ['edit', TR.id, '--no-bump', '--at-line', String(TR.textLine),
+      '--expect', TR.text + cr, '--replace', replacement])
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.equal(fs.readFileSync(file('trddgrep'), 'utf8'), body.replace(TR.text + cr, () => replacement))
+  })
+}
+
+test('trddgrep edit: a bare final CR is content, not a CRLF delimiter', () => {
+  const body = TR.body.slice(0, -1) + '\r'
+  fs.writeFileSync(file('trddgrep'), body)
+  const r = cli('trddgrep', ['edit', TR.id, '--at-line', String(TR.textLine + 2), '--expect', 'body line', '--replace', 'X'])
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /^STALE/)
+  assert.equal(fs.readFileSync(file('trddgrep'), 'utf8'), body)
+})
 
 test('trddgrep edit (a): the bump lands in the SAME locked write — shown in the diff, and absent when the batch is refused', () => {
   // A STALE second edit refuses the whole batch: updated: must not move either (a bump written outside the
@@ -246,6 +330,17 @@ test('trddgrep edit: a card with no updated: field is refused unless --no-bump, 
   assert.ok(fs.readFileSync(file('trddgrep')).equals(before), 'file changed')
   const ok = cli('trddgrep', ['edit', TR.id, '--no-bump', '--at-line', String(TR.textLine - 1), '--expect', TR.text, '--replace', TR.fresh])
   assert.equal(ok.status, 0, ok.stdout + ok.stderr)
+})
+
+test("trddgrep edit: a stale partial match wins over a missing timestamp", () => {
+  const card = file("trddgrep")
+  fs.writeFileSync(card, TR.body.replace(OLD_UPDATED + "\n", ""))
+  const before = fs.readFileSync(card)
+  const r = cli("trddgrep", ["edit", TR.id, "--at-line", String(TR.textLine - 1), "--expect", "# TRDD-AAAA1111", "--replace", "X"])
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.deepEqual(fs.readFileSync(card), before)
+  assert.match(r.stderr, /^STALE\b.*$/m)
+  assert.ok(r.stderr.includes("expected whole line:"), r.stderr)
 })
 
 // (c): specgrep edit stays raw. Its document gets an `updated:` frontmatter line here on purpose, so a bump leaking into the shared

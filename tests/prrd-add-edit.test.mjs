@@ -79,7 +79,7 @@ function unstamp(text) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'prrd-add-edit-'))
   DD = path.join(T, 'proj', 'design')
   fs.mkdirSync(path.join(DD, 'requirements'), { recursive: true })
@@ -92,7 +92,7 @@ test('help lists add golden|silver "<text>" [--user] with the golden/--user rule
   put(FIX.silverOnly)
   const r = prrd('help')
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(r.stdout.includes('prrdgrep add golden|silver "<text>" [--user]'), r.stdout)
+  assert.ok(r.stdout.includes(BIN.prrdgrep + ' add golden|silver "<text>" [--user]'), r.stdout)
   assert.match(r.stdout, /GOLDEN rules come from the USER: add golden needs --user/)
   const s = run('specgrep', ['help'])
   assert.equal(s.status, 0, s.stderr)
@@ -406,7 +406,7 @@ test('insertLines applies a derived edit in the same write, hands the guard inde
   fs.writeFileSync(entry, `export { insertLines } from ${JSON.stringify(path.join(ROOT, 'src', 'lib', 'pillar', 'edit.ts'))}\n`)
   buildSync({
     entryPoints: [entry], outfile: bundle, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { insertLines } = await import(pathToFileURL(bundle).href)
@@ -690,7 +690,8 @@ test('a refused write and a no-op write bump nothing: the file stays byte-identi
   assert.equal(stale.status, 2, stale.stdout + stale.stderr)
   assert.equal(read(), doc)
   const same = prrd('edit', 'S1.1', '--expect', 'silver one', '--replace', 'silver one')
-  assert.equal(same.status, 0, same.stdout + same.stderr)
+  // TRDD-BBWS28YG (cea3860): an identity edit is REFUSED, never reported as a successful no-op.
+  assert.equal(same.status, 2, same.stdout + same.stderr)
   assert.equal(read(), doc)
   const setSame = prrd('set', 'S1.1', 'implemented', 'false')
   assert.equal(setSame.status, 0, setSame.stdout + setSame.stderr)

@@ -88,7 +88,6 @@ export function buildOptions({ version, outdir = bundleDir, write = true } = {})
     format: 'esm',
     platform: 'node',
     target: 'node22',
-    external: ['better-sqlite3'],
     plugins: [noEvalEngines, noJsYamlJsTypes],
     define: { __PLUGIN_VERSION__: JSON.stringify(version) },
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },

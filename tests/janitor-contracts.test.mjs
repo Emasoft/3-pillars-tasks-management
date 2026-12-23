@@ -52,13 +52,17 @@ function run(tool, args, cwd = T) {
 const cli = (args) => run("trddgrep", ["--design-dir", DD, ...args])
 
 beforeEach(() => {
-  assert.ok(NODE, "no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped")
+  assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   T = fs.mkdtempSync(path.join(os.tmpdir(), "janitor-contracts-"))
   DD = path.join(T, "proj", "design")
   for (const z of ["proposals", "tasks", "archived"]) fs.mkdirSync(path.join(DD, z), { recursive: true })
 })
 // WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw and mask it.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
+  // The fixture corpus is <T>/proj/design, so the corpus name (what a main-agent@ identity must name when
+  // there is no PRRD project-id) is "design": the approver below names it, and MBRMTQP5 made an invented one
+  // a refusal. Derived from DD exactly as corpusProjectName derives it.
+  const corpus = () => `main-agent@${path.basename(DD)}`
 
 test("--version: trddgrep, prrdgrep and specgrep print exactly the plugin name and version, exit 0, no corpus needed", () => {
   for (const tool of ["trddgrep", "prrdgrep", "specgrep"]) {
@@ -241,7 +245,7 @@ test("author tokens: new --author user and move --approver write these exact fro
     assert.match(text, new RegExp(`^${l}$`, "m"), l)
   }
   assert.match(text, new RegExp(`^- ${ISO} — MANDATE issued by user \\(min-approval-requirement: none\\)\\. Pre-approved: issuer authority >= required approver\\. No approval request was sent\\.$`, "m"))
-  for (const [id, approver] of [["APPR0001", "user"], ["APPR0002", "main-agent@probe-project"]]) {
+  for (const [id, approver] of [["APPR0001", "user"], ["APPR0002", corpus()]]) {
     const f = put("proposals", id, { column: "proposal", status: "proposed" })
     const m = cli(["move", id, "planned", "--approver", approver, "--reason", "probe"])
     assert.equal(m.status, 0, m.stdout + m.stderr)

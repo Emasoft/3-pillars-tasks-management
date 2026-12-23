@@ -3,9 +3,9 @@
  *
  * ## Why this module exists
  *
- * This module was ported from a codebase in which four modules carried a hand-copied
- * `loadJsonSafe`/`saveJsonSafe` pair at four different correctness levels (measured 2026-07-31);
- * the two weakest wrote the user's global Claude Code settings file with a direct, non-atomic
+ * This module was ported from a codebase in which four modules carried hand-copied settings
+ * readers at four different correctness levels (measured 2026-07-31); the two weakest wrote the
+ * user's global Claude Code settings file with a direct, non-atomic
  * `writeFile`; none of those modules is part of this plugin.
  *
  * **The two defects compose into a loop.** A torn write PRODUCES a corrupt settings file; the
@@ -18,9 +18,6 @@
  * ## The contract
  *
  * - `readJson` — STRICT. Says WHY it has no data, so a caller can tell legal absence from a fault.
- * - `loadJsonSafe` — LENIENT, and DERIVED from `readJson` so the two cannot disagree. `{}` for both
- *   failures, which every write path depends on (a missing settings file genuinely means "nothing
- *   enabled", and every first-run path relies on that default).
  * - `updateJson` — ATOMIC (tmp + rename) and GUARDED (never overwrites a target it could not
  *   read).
  *
@@ -43,11 +40,6 @@ import { join, basename, dirname } from 'path'
  */
 export type JsonRead =
   | { ok: true; data: Record<string, unknown> }
-  | { ok: false; reason: 'missing' | 'unreadable'; error?: string }
-
-/** `readJson` for an ARRAY-shaped file — same three-valued shape (see `readJsonArray`). */
-export type JsonArrayRead =
-  | { ok: true; data: unknown[] }
   | { ok: false; reason: 'missing' | 'unreadable'; error?: string }
 
 export async function readJson(path: string): Promise<JsonRead> {
@@ -75,49 +67,6 @@ export async function readJson(path: string): Promise<JsonRead> {
   return { ok: true, data: parsed as Record<string, unknown> }
 }
 
-/**
- * The lenient reader, DERIVED from `readJson` rather than parallel to it — so there is exactly ONE
- * parse in one place and the strict and lenient answers cannot drift apart.
- */
-export async function loadJsonSafe(path: string): Promise<Record<string, unknown>> {
-  const read = await readJson(path)
-  return read.ok ? read.data : {}
-}
-
-
-/**
- * The array-shaped strict reader, DERIVED from `readJson` — same one-parse, one-place contract.
- *
- * WHY IT EXISTS. The agent registry of the codebase this module was ported from was a JSON ARRAY of
- * agents, and `readJson` deliberately refuses arrays (its `data` type is an object, so returning one
- * would be a type LIE — the same ruling `[]`/`null`/`42` get below). Without an array sibling, the only
- * alternative is a caller hand-rolling its own parse — a fifth reader, exactly what this module exists to
- * prevent (card TRDD-CS25TA6W of the codebase this module was ported from) — or a caller that cannot use
- * the strict answer at all.
- *
- * WHY THE AGENT REGISTRY NEEDED IT (card TRDD-DQ6XN2VP of the codebase this module was ported from): an
- * invariant must distinguish "valid" from "contradicted" from "UNKNOWN, do not act". The ported codebase's
- * lenient loader (catch → `[]`) answered an unreadable registry the same as an empty one, so only the
- * strict array read gives the three-valued answer.
- */
-export async function readJsonArray(path: string): Promise<JsonArrayRead> {
-  if (!existsSync(path)) return { ok: false, reason: 'missing' }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(await readFile(path, 'utf-8'))
-  } catch (err) {
-    return { ok: false, reason: 'unreadable', error: err instanceof Error ? err.message : String(err) }
-  }
-  if (!Array.isArray(parsed)) {
-    return {
-      ok: false,
-      reason: 'unreadable',
-      error: `parses as ${parsed === null ? 'null' : typeof parsed}, not a JSON array`,
-    }
-  }
-  return { ok: true, data: parsed }
-}
-
 /** Thrown by `parseOrRefuse` (inside `updateJson`) when the target exists and cannot be read.
  *  Its own class so a caller can tell "I refused to clobber an unreadable file" from any other
  *  write failure. */
@@ -138,8 +87,6 @@ let _atomicWriteCounter = 0
  *  the same process — i.e. on test ORDER — and a run that starts past 40 produces thirteen 2-digit
  *  counters that sort correctly with or without the padding. Measured: the un-pinned version of that
  *  test passed with the padding DELETED. */
-export function _setAtomicWriteCounterForTests(n: number): void { _atomicWriteCounter = n }
-
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 // THE GATE (card TRDD-RYFP030K of the codebase this module was ported from) — one lock + one write path for every settings mutation.
 //
@@ -186,8 +133,6 @@ const inProcessQueue = new Map<string, Promise<unknown>>()
  *  entry per path is an unbounded map for the life of the process, and it is the ONLY observable
  *  tell for the identity bug documented in `withJsonLock`. A test that cannot see this asserts only
  *  behaviour that a leaking implementation satisfies just as well. */
-export function _inProcessQueueSizeForTests(): number { return inProcessQueue.size }
-
 /** Paths whose lock is already held by the CURRENT async call chain.
  *
  *  REENTRANCY IS NOT OPTIONAL: a pipeline that read-modify-writes the same settings file twice
@@ -357,9 +302,9 @@ export class KeyLossRefused extends Error {
 /**
  * THE ONE WAY to modify a settings file. Read-modify-write as a single locked, verified operation.
  *
- * WHY THIS EXISTS AND A SEPARATE READ THEN WRITE IS NOT ENOUGH. `loadJsonSafe(p)` then a separate
- * write of `obj` are TWO calls, so the baseline never travels between them: nothing can
- * tell whether the file changed in the gap, and the second write silently discards the other
+ * WHY THIS EXISTS AND A SEPARATE READ THEN WRITE IS NOT ENOUGH. A `readJson(p)` then a separate
+ * write of `obj` are TWO calls, so the baseline never travels between them: nothing can tell
+ * whether the file changed in the gap, and the second write silently discards the other
  * writer's change. That is a LOST UPDATE, and read-modify-write call sites here can race each other
  * in-process. Here the mutator runs INSIDE the lock, against bytes we just read, and the bytes are
  * re-checked immediately before the commit.

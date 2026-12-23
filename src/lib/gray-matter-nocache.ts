@@ -116,6 +116,20 @@ export function refuseLanguageFence(raw: string, filePath: string): void {
   throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed — ${filePath.replace(UNPRINTABLE, '')}`)
 }
 
+/** True when a `title: <title>` line is read back as that same string. A title such as `123`, `true` or a date is read as
+ *  another type, and a quote, a bracket, `@` or ` #` changes or breaks it (TRDD-BIARK6KN, TRDD-Z3M0IOWY). */
+export function titleSurvivesHeader(title: string): boolean {
+  try {
+    return parseFrontmatter(`---\ntitle: ${title}\n---\n`, 'title').data.title === title
+  } catch {
+    return false
+  }
+}
+/** The text to write after `title: `. `fix` takes the title from the heading and cannot refuse it, so one that would not be read
+ *  back as the same string is quoted (TRDD-18WEQYQ4). */
+export function headerTitle(title: string): string {
+  return titleSurvivesHeader(title) ? title : JSON.stringify(title)
+}
 /** The ONE typed frontmatter parse function. Throws on a language fence and on a non-mapping top level; the caller reports it. */
 export function parseFrontmatter(raw: string, filePath: string): { data: Record<string, unknown>; content: string } {
   refuseLanguageFence(raw, filePath)
@@ -139,7 +153,7 @@ export function parseFrontmatter(raw: string, filePath: string): { data: Record<
  *   - a sequence is an array, a mapping an object, at any depth; comments are dropped;
  *   - the null forms, MEASURED on js-yaml 3.15.2: a bare `key:` (no value at all) is null, the ONE non-string scalar;
  *     `key: ~` is the string "~" and `key: null` the string "null" (FAILSAFE resolves no null tag);
- *   - a `__proto__:` key stays an own key of the result; the prototype is untouched (measured).
+ *   - a `__proto__:` key stays an own key of the result; the prototype is untouched (measured). ubs:ignore — comment text, nothing is assigned
  *
  * WHY js-yaml FAILSAFE_SCHEMA: it resolves only str, seq and map, so nothing is typed into a number, boolean, Date or
  * null. `safeLoad`, NEVER `load`: in js-yaml 3 `load` uses DEFAULT_FULL_SCHEMA, whose `!!js/function` tag is a
@@ -166,4 +180,17 @@ export function parseFrontmatterUntyped(raw: string, filePath: string): Record<s
 const UNTYPED_OPTIONS = {
   // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
   engines: { ...MATTER_OPTIONS.engines, yaml: (block: string) => yaml.safeLoad(block, { schema: yaml.FAILSAFE_SCHEMA }) as object },
+}
+
+/**
+ * Does this text parse as YAML by itself? A syntax question only, for the header guard (TRDD-BIARK6KN): the value is thrown away, so the
+ * FAILSAFE schema, which types nothing and runs nothing, is enough.
+ */
+export function yamlFragmentParses(text: string): boolean {
+  try {
+    yaml.safeLoad(text, { schema: yaml.FAILSAFE_SCHEMA })
+    return true
+  } catch {
+    return false
+  }
 }

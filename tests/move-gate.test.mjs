@@ -21,7 +21,7 @@ const PARENT = 'PPPP1111'
 let T, DD
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'move-gate-'))
   DD = path.join(T, 'proj', 'design')
   for (const z of ['tasks', 'archived']) fs.mkdirSync(path.join(DD, z), { recursive: true })
@@ -105,12 +105,22 @@ for (const via of ['none', 'publish']) {
     refused(['move', PARENT, 'complete', ...ap], ['NO acceptance checklist'], 'no checklist')
   })
 
-  test(`${route}: an archived child and a recorded successor do NOT block the move to complete`, () => {
-    // archived/ keeps the column the card had (D2): an archived `dev` child is history, not open work.
-    child('AAAA0001', { column: 'dev', zone: 'archived' })
+  test(`${route}: an archived child in a closing column and a recorded successor do NOT block the move to complete`, () => {
+    child('AAAA0001', { column: 'complete', zone: 'archived' })
     card(PARENT, { via, eht: ['AAAA0001'] })
-    moved(cli(['move', PARENT, 'complete', ...ap]), 'archived child')
+    moved(cli(['move', PARENT, 'complete', ...ap]), 'archived complete child')
   })
+
+  // TRDD-DHFJ9WSD, choice (b): an archived card keeps its column, and only complete | published | live | superseded close a child.
+  for (const col of ['dev', 'cancelled']) {
+    test(`${route}: an archived ${col} child blocks the move to complete, in eht and in npt`, () => {
+      child('AAAA0001', { column: col, zone: 'archived' })
+      card(PARENT, { via, eht: ['AAAA0001'] })
+      refused(['move', PARENT, 'complete', ...ap], ['AAAA0001'], `archived ${col} eht`)
+      card(PARENT, { via, npt: ['AAAA0001'] })
+      refused(['move', PARENT, 'complete', ...ap], ['AAAA0001'], `archived ${col} npt`)
+    })
+  }
 
   test(`${route}: a successor recorded by superseded-by on the parent, or by supersedes on the child, does not block`, () => {
     child('SSSS0001', { column: 'dev' })
@@ -185,7 +195,12 @@ test('move and lint agree on every flock case: the move refuses exactly where li
   const scenarios = [
     ['open eht child', () => child('XXXX0001', { column: 'dev' }), {}, true],
     ['open npt child', () => child('XXXX0001', { column: 'blocked' }), { npt: ['XXXX0001'], eht: [] }, true],
-    ['archived dev child', () => child('XXXX0001', { column: 'dev', zone: 'archived' }), {}, false],
+    // TRDD-DHFJ9WSD, choice (b): only the rules text columns close a child. An archived card keeps its column, so an archived
+    // dev or cancelled child is still open for the parent; the recorded successor and a terminal child stay closed.
+    ['archived dev child', () => child('XXXX0001', { column: 'dev', zone: 'archived' }), {}, true],
+    ['archived cancelled child', () => child('XXXX0001', { column: 'cancelled', zone: 'archived' }), {}, true],
+    ['archived cancelled npt child', () => child('XXXX0001', { column: 'cancelled', zone: 'archived' }), { npt: ['XXXX0001'], eht: [] }, true],
+    ['archived superseded child', () => child('XXXX0001', { column: 'superseded', zone: 'archived' }), {}, false],
     ['superseded-by successor', () => child('XXXX0001', { column: 'dev' }), { supersededBy: ['XXXX0001'] }, false],
     ['supersedes successor', () => child('XXXX0001', { column: 'dev', supersedes: [PARENT] }), {}, false],
     ['terminal child', () => child('XXXX0001', { column: 'complete', zone: 'archived' }), {}, false],
@@ -214,6 +229,43 @@ test('move and lint agree on every flock case: the move refuses exactly where li
 // TRDD-4EXJC4GZ: the help of `move` says which moves need --approver. A caller met the rule only as a refusal (a move
 // to `dev` passed, a move to `complete` was refused, with the same command shape), because the help named the flag
 // and nothing else. Pinned like the help sentence of `set` (tests/set-title-rename.test.mjs).
+
+// MBRMTQP5 (#42): in a corpus with NO PRRD project-id, a `main-agent@X` identity must name the corpus
+// folder name normalized as prrdgrep init normalizes it, so an invented project name is refused instead of
+// written permanently into an approval log. The corpus is <T>/proj, a git repo, so the accepted name is "proj".
+test('no PRRD project-id: an invented main-agent@ approver is refused, the corpus folder name is accepted', () => {
+  spawnSync('git', ['init', '--quiet', path.join(T, 'proj')])
+  const corpus = path.basename(path.join(T, 'proj'))
+  card(PARENT, { via: 'publish', boxes: ['x'] })
+  const bad = cli(['move', PARENT, 'complete', '--approver', 'main-agent@invented-project'])
+  assert.equal(bad.status, 2, `an invented project name was accepted: ${bad.stdout}${bad.stderr}`)
+  assert.ok(bad.stderr.includes('main-agent@invented-project'), bad.stderr)
+  assert.ok(bad.stderr.includes(`this corpus is "${corpus}"`), bad.stderr)
+  assert.ok(bad.stderr.includes(`use \`main-agent@${corpus}\``), bad.stderr)
+  assert.equal(column(PARENT), 'dev', 'the refused move changed the column')
+  moved(cli(['move', PARENT, 'complete', '--approver', `main-agent@${corpus}`]), 'corpus name accepted')
+  assert.equal(column(PARENT), 'complete')
+})
+
+test('an obsolete box closes in the form that the refusal and the help show', () => {
+  const form = '- [~] ~~<text>~~ <reason>'
+  card(PARENT, { boxes: ['x', ' '] })
+  const line = fs.readFileSync(fileOf(PARENT), 'utf8').split('\n').indexOf('- [ ] item 2') + 1
+  refused(['move', PARENT, 'complete', '--approver', 'user'], ['1 of 2 acceptance box(es)', form], 'the refusal shows the form')
+  assert.ok(cli(['help']).stdout.includes(form), 'the help shows the form')
+  // Struck text behind an open mark is still an open box: the mark decides, not the text.
+  moved(cli(['edit', PARENT, '--at-line', String(line), '--expect', '- [ ] item 2', '--replace', '- [ ] ~~item 2~~ moved to another card']), 'strike the text only')
+  refused(['move', PARENT, 'complete', '--approver', 'user'], ['1 of 2 acceptance box(es)'], 'an open mark stays open')
+  moved(cli(['edit', PARENT, '--at-line', String(line), '--expect', '- [ ] ~~item 2~~ moved to another card', '--replace', '- [~] ~~item 2~~ moved to another card']), 'mark the box')
+  moved(cli(['move', PARENT, 'complete', '--approver', 'user']), 'the move passes')
+  assert.equal(column(PARENT), 'complete')
+})
+
+test('lint shows the form for an obsolete box too', () => {
+  card(PARENT, { column: 'complete', via: 'publish', boxes: ['x', ' '] })
+  assert.ok(cli(['lint', '--rule', 'TERMINAL-WITH-OPEN-BOX']).stdout.includes('- [~] ~~<text>~~ <reason>'))
+})
+
 test('the help text of move says which moves need --approver and what a main session passes', () => {
   const r = cli(['help'])
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
@@ -225,4 +277,80 @@ test('the help text of move says which moves need --approver and what a main ses
   // help that still described an AID_AUTH or registry route (or lost the refusal clause) fails here.
   assert.ok(flat.includes('Without the flag such a move takes the identity main-agent@<project-id>, and is REFUSED when the corpus declares no PRRD project-id.'), r.stdout)
   assert.ok(!/AID_AUTH|agent registry/.test(flat), `the help still names AID_AUTH or an agent registry: ${r.stdout}`)
+})
+
+// TRDD-OBBPY6IC (spec clause 3P-KAN-05): a return from a design review to design bumps last-design-revision.
+test('move from either design review back to design writes last-design-revision, other moves do not', () => {
+  const revision = () => fs.readFileSync(fileOf(PARENT), 'utf8').match(/^last-design-revision: (.*)$/m)?.[1]
+  const updated = () => fs.readFileSync(fileOf(PARENT), 'utf8').match(/^updated: (.*)$/m)[1]
+  for (const from of ['design_ai_review', 'design_human_review']) {
+    card(PARENT, { column: from })
+    moved(cli(['move', PARENT, 'design', '--reason', 'rejected']), `${from} -> design`)
+    assert.equal(revision(), updated(), from)
+  }
+  // A second rejection replaces the earlier stamp.
+  card(PARENT, { column: 'design_ai_review' })
+  fs.writeFileSync(fileOf(PARENT), fs.readFileSync(fileOf(PARENT), 'utf8').replace(/^updated: .*$/m, (l) => `${l}\nlast-design-revision: 2026-11-03T12:00:00+0100`))
+  moved(cli(['move', PARENT, 'design', '--reason', 'rejected again']), 'second rejection')
+  assert.equal(revision(), updated())
+  assert.notEqual(revision(), '2026-11-03T12:00:00+0100')
+  for (const [from, to] of [['todo', 'design'], ['design_ai_review', 'design_human_review']]) {
+    card(PARENT, { column: from })
+    moved(cli(['move', PARENT, to]), `${from} -> ${to}`)
+    assert.equal(revision(), undefined, `${from} -> ${to}`)
+  }
+})
+
+// TRDD-FMHX7E2W: the failed and blocked records name the last lifecycle column the card held.
+test('entering failed records the column left, and blocked and failed carry it over', () => {
+  const field = (k) => fs.readFileSync(fileOf(PARENT), 'utf8').match(new RegExp(`^${k}: (.*)$`, 'm'))?.[1]
+  const park = () => fs.writeFileSync(fileOf(PARENT), fs.readFileSync(fileOf(PARENT), 'utf8').replace('blocked-by: []', 'blocked-by: [decision:probe]'))
+  card(PARENT, { column: 'testing' })
+  moved(cli(['move', PARENT, 'failed', '--reason', 'probe']), 'testing -> failed')
+  assert.equal(field('pre-fail-column'), 'testing')
+  park()
+  moved(cli(['move', PARENT, 'blocked', '--reason', 'probe']), 'failed -> blocked')
+  assert.equal(field('pre-block-column'), 'testing')
+  assert.equal(field('pre-fail-column'), undefined)
+  moved(cli(['move', PARENT, 'failed', '--reason', 'probe', '--clear-blocker']), 'blocked -> failed')
+  assert.equal(field('pre-fail-column'), 'testing')
+  moved(cli(['move', PARENT, 'dev', '--reason', 'probe']), 'failed -> dev')
+  assert.equal(field('pre-fail-column'), undefined)
+})
+
+// TRDD-FMHX7E2W: a park by review-after keeps its record on the way out; the next entry must replace it.
+test('a stale record is replaced, and a column with no record falls back to backburner', () => {
+  const field = (k) => fs.readFileSync(fileOf(PARENT), 'utf8').match(new RegExp(`^${k}: (.*)$`, 'm'))?.[1]
+  const add = (line) => fs.writeFileSync(fileOf(PARENT), fs.readFileSync(fileOf(PARENT), 'utf8').replace(/^blocked-by: .*$/m, (l) => `${l}\n${line}`))
+  const move = (to) => moved(cli(['move', PARENT, to, '--reason', 'probe']), `-> ${to}`)
+  card(PARENT, { column: 'dev' })
+  add('review-after: 2999-01-01')
+  move('blocked')
+  move('testing')
+  move('failed')
+  move('blocked')
+  assert.equal(field('pre-block-column'), 'testing')
+  card(PARENT, { column: 'failed' })
+  add('review-after: 2999-01-01')
+  move('blocked')
+  assert.equal(field('pre-block-column'), 'backburner')
+  card(PARENT, { column: 'superseded' })
+  move('failed')
+  assert.equal(field('pre-fail-column'), undefined)
+})
+
+// TRDD-FMHX7E2W: earlier releases could record an exception column; it must not be handed on as a restore point.
+test('an old record naming an exception column is treated as no record', () => {
+  const field = (k) => fs.readFileSync(fileOf(PARENT), 'utf8').match(new RegExp(`^${k}: (.*)$`, 'm'))?.[1]
+  const add = (lines) => fs.writeFileSync(fileOf(PARENT), fs.readFileSync(fileOf(PARENT), 'utf8').replace(/^blocked-by: .*$/m, lines))
+  for (const old of ['failed', 'blocked', 'superseded', 'cancelled']) {
+    card(PARENT, { column: 'blocked' })
+    add(`blocked-by: [decision:probe]\npre-block-column: ${old}`)
+    moved(cli(['move', PARENT, 'failed', '--reason', 'probe', '--clear-blocker']), `pre-block ${old}`)
+    assert.equal(field('pre-fail-column'), undefined, old)
+    card(PARENT, { column: 'failed' })
+    add(`blocked-by: [decision:probe]\npre-fail-column: ${old}`)
+    moved(cli(['move', PARENT, 'blocked', '--reason', 'probe']), `pre-fail ${old}`)
+    assert.equal(field('pre-block-column'), 'backburner', old)
+  }
 })

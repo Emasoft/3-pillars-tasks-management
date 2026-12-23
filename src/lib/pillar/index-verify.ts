@@ -34,8 +34,7 @@
  */
 import fs from 'fs'
 import path from 'path'
-import type Database from 'better-sqlite3'
-import { loadSqlite, SqliteUnavailableError } from './sqlite-loader'
+import { loadSqlite, SqliteUnavailableError, type SqliteDb } from './sqlite-loader'
 import { INDEX_FILE_SUFFIX } from './state-dir'
 import {
   SCHEMA_VERSION,
@@ -73,7 +72,7 @@ export type IndexVerifyState =
   | 'damaged'
   /** Could not be opened as a SQLite database at all — or not read. NEVER judged as damage. */
   | 'unreadable'
-  /** better-sqlite3 itself could not load: ONE result for the whole sweep (file = the directory). Not a verdict on any index. */
+  /** node:sqlite itself could not load: ONE result for the whole sweep (file = the directory). Not a verdict on any index. */
   | 'unavailable'
 
 export interface IndexVerdict {
@@ -129,7 +128,7 @@ export function verifyIndexFile(file: string, opts: VerifyFileOptions = {}): Ind
   // Outside the try: an unavailable sqlite is not a verdict about THIS file; reporting it as 'unreadable' per
   // file would be the false 'looked and failed'. It propagates as SqliteUnavailableError (CLI exits 2).
   const Sqlite = loadSqlite()
-  let db: Database.Database | null = null
+  let db: SqliteDb | null = null
   try {
     db = new Sqlite(file, { fileMustExist: true })
     db.pragma(`busy_timeout = ${Math.max(0, Math.floor(busyMs))}`)
@@ -279,7 +278,7 @@ function recordDamageIfNew(v: IndexVerdict, now: () => string): boolean {
 }
 
 /**
- * One sweep of every index on this host. Synchronous — `better-sqlite3` is.
+ * One sweep of every index on this host. Synchronous — `node:sqlite`'s DatabaseSync is.
  *
  * Never throws for a per-file fault: one unreadable index must not stop the check on
  * the other N. A failure to LIST the directory does propagate, because that is the
@@ -307,136 +306,4 @@ export function runIndexVerifySweep(opts: SweepOptions): SweepResult {
     if (v.state === 'damaged' && recordDamageIfNew(v, now)) recorded.push(file)
   }
   return { dir, verdicts, recorded }
-}
-
-export interface VerifyWatchdogOptions extends SweepOptions {
-  intervalMs?: number
-  /** How long after start the FIRST sweep runs. Keeps boot off the critical path. */
-  initialDelayMs?: number
-  log?: (msg: string) => void
-}
-
-/**
- * Every 6 hours by default — `AIM_PILLAR_INDEX_VERIFY_INTERVAL_MS` overrides, 0 disables.
- *
- * Not the 5 minutes its sibling watchdogs use, and the difference is the point: those
- * watch a FLEET that changes minute to minute, while this watches for page corruption in
- * a derived file. The cost is real and scales with the corpus (~370 ms per 10 000-card
- * index, ~3.7 s at 10⁵) times every index on the host, so a 5-minute cadence would spend
- * measurable CPU forever to shorten a detection window that nothing acts on faster than
- * a human anyway.
- */
-const DEFAULT_INTERVAL_MS = ((): number => {
-  // NOT `Number(env) || DEFAULT`. `Number('0')` is 0, which is FALSY, so the `||` form sent
-  // the one value the doc line above documents as meaningful — 0, meaning "switch the sweep
-  // off" — straight to the 6-hour default, and the `intervalMs <= 0` disable branch in
-  // `startPillarIndexVerifyWatchdog` was unreachable through the env var it names. An
-  // operator on a host with large corpora who set the variable to 0 kept paying the sweep
-  // forever with no way to tell it had been ignored. Explicit parse, explicit finite check:
-  // only a genuinely absent or non-numeric value falls back to the default.
-  const raw = process.env.AIM_PILLAR_INDEX_VERIFY_INTERVAL_MS
-  if (raw === undefined || raw.trim() === '') return 6 * 60 * 60 * 1000
-  const parsed = Number(raw)
-  if (!Number.isFinite(parsed)) return 6 * 60 * 60 * 1000
-  return parsed
-})()
-
-/**
- * The first sweep is DELAYED, not run at boot.
- *
- * The sweep is synchronous, so running it inline at startup would add N × the full pass
- * to boot — and a server that has just started is the one most likely to have a client
- * waiting. A minute later nobody is waiting, and any server that lives longer than that
- * still gets its check. `AIM_PILLAR_INDEX_VERIFY_DELAY_MS` overrides (tests pass it).
- */
-// Parsed the same explicit way as the INTERVAL above, and for the same reason: `||`
-// swallows a deliberate `0`. A test (or an operator) setting
-// `AIM_PILLAR_INDEX_VERIFY_DELAY_MS=0` to run the first sweep immediately silently got
-// 60 s instead, with nothing to indicate the value had been ignored.
-const DEFAULT_INITIAL_DELAY_MS = (() => {
-  const raw = process.env.AIM_PILLAR_INDEX_VERIFY_DELAY_MS
-  if (raw === undefined || raw.trim() === '') return 60_000
-  const parsed = Number(raw)
-  if (!Number.isFinite(parsed)) return 60_000
-  return parsed
-})()
-
-/**
- * One sweep + one honest report. Never throws.
- *
- * SILENCE IS NOT SUCCESS, so this logs whenever there is anything to say — including
- * `behind` and `unreadable`, which are not damage but are also not nothing. Only an
- * all-`ok` (or empty) sweep is quiet, and `busy` is folded into the counts rather than
- * being reported per file: a skipped file is the expected outcome on a busy host, not a
- * finding.
- */
-export function runIndexVerifyTick(opts: VerifyWatchdogOptions): SweepResult | null {
-  const log = opts.log ?? ((m: string) => console.warn(m))
-  try {
-    const r = runIndexVerifySweep(opts)
-    const by = (s: IndexVerifyState) => r.verdicts.filter((v) => v.state === s)
-    const unavailable = by('unavailable')
-    if (unavailable.length) {
-      log(`[PillarIndexVerify] sweep skipped: ${unavailable[0].detail} (non-fatal)`)
-      return r
-    }
-    const damaged = by('damaged')
-    const behind = by('behind')
-    const downgrade = by('downgrade')
-    const foreign = by('foreign-builder')
-    const unreadable = by('unreadable')
-    const busy = by('busy')
-    if (damaged.length || behind.length || downgrade.length || foreign.length || unreadable.length) {
-      const parts: string[] = []
-      // Damage first, and NAMED: it is the only state with an actionable repair, and the
-      // operator needs the path to run it on.
-      for (const v of damaged) {
-        parts.push(
-          `DAMAGED ${path.basename(v.file)} (${v.faults.map((f) => f.code).join(', ')}) — rebuild with: trddgrep index-verify --repair --design-dir <that corpus>/design`,
-        )
-      }
-      if (behind.length) parts.push(`${behind.length} behind the ladder (migrate on next open — NOT damage)`)
-      if (downgrade.length)
-        parts.push(`${downgrade.length} written by a NEWER binary (upgrade the code; do NOT rebuild)`)
-      if (foreign.length)
-        parts.push(
-          `${foreign.length} built by another binary — take over with trddgrep index-verify --repair --take-over-foreign in that corpus (destructive: stop any other process using each index first): ${foreign.slice(0, 5).map((v) => path.basename(v.file)).join(', ')}${foreign.length > 5 ? `, +${foreign.length - 5} more` : ''}`,
-        )
-      if (unreadable.length)
-        parts.push(`${unreadable.length} unreadable (not judged as damage): ${unreadable.map((v) => path.basename(v.file)).join(', ')}`)
-      const skipped = busy.length ? `; ${busy.length} skipped (in use)` : ''
-      const newly = r.recorded.length ? `; ${r.recorded.length} newly recorded in the heal ledger` : ''
-      log(`[PillarIndexVerify] ${r.verdicts.length} index(es) in ${r.dir}: ${parts.join('; ')}${skipped}${newly}`)
-    }
-    return r
-  } catch (err) {
-    log(`[PillarIndexVerify] sweep failed (non-fatal): ${(err as Error)?.message || err}`)
-    return null
-  }
-}
-
-/**
- * Start the periodic verifier. Returns a stop function, or null when disabled
- * (interval <= 0). Both timers are `unref`'d so neither holds the process open —
- * a corruption check must never be the reason a server will not shut down.
- */
-export function startPillarIndexVerifyWatchdog(
-  opts: VerifyWatchdogOptions,
-): (() => void) | null {
-  const intervalMs = opts.intervalMs ?? DEFAULT_INTERVAL_MS
-  if (!intervalMs || intervalMs <= 0) return null // 0 disables
-  const delayMs = opts.initialDelayMs ?? DEFAULT_INITIAL_DELAY_MS
-  let interval: NodeJS.Timeout | null = null
-  const first = setTimeout(() => {
-    runIndexVerifyTick(opts)
-    interval = setInterval(() => {
-      runIndexVerifyTick(opts)
-    }, intervalMs)
-    interval.unref?.()
-  }, delayMs)
-  first.unref?.()
-  return () => {
-    clearTimeout(first)
-    if (interval) clearInterval(interval)
-  }
 }

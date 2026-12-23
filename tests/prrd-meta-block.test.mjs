@@ -60,7 +60,7 @@ function assertLintClean() {
 const editS2 = (expect, replace, ...flags) => prrd('edit', 'S2.1', '--expect', expect, '--replace', replace, ...flags)
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'prrd-meta-block-'))
   DD = path.join(T, 'proj', 'design')
   fs.mkdirSync(path.join(DD, 'requirements'), { recursive: true })
@@ -543,6 +543,17 @@ test('set of created on a rule with no block lands, and a later set of another k
   assertLintClean()
 })
 
+// TRDD-3TNC3ENS box 2, decided 2026-12-20: a set on a rule with no block writes the change stamp (updated) and never a created,
+// because updated is true at write time and a created stamp would claim a creation that did not happen then (G34.1). Lint stays clean.
+test('set on a rule with no block stamps updated, writes no created, and lint stays clean', () => {
+  put(BASE)
+  setOk('S3.1', 'implemented', 'true')
+  const line = read().split('\n').find((l) => l.includes('**S3.1**'))
+  assert.match(line, /\{implemented:true, updated:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}\}\s*$/)
+  assert.ok(!line.includes('created'), line)
+  assertLintClean()
+})
+
 // TRDD-4JWNJQEE increment C2: `list --json` and `show <id> --json` give the rules as data. Line numbers are those of BASE:
 // G1.1 is on line 10, S2.1 on line 16, S3.1 on line 17. `path` is relative to the corpus root, as `show` prints it.
 const rule = (id, tier, number, version, text, meta, line, lines) => ({ id, tier, number, version, text, meta, line, lines, path: 'PRRD.md' })
@@ -635,9 +646,9 @@ test('list --json --limit 2 prints two records and names what it dropped on stde
 for (const [label, args, message] of [
   ['--json with --porcelain on list', ['list', '--json', '--porcelain'], /--json and --porcelain/],
   ['--json with --porcelain on show', ['show', 'S2.1', '--json', '--porcelain'], /--json and --porcelain/],
-  ['--json on lint', ['lint', '--json'], /--json applies only to `list` and `show` \(got it on `lint`\)/],
-  ['--json on a search', ['silver', '--json'], /--json applies only to `list` and `show` \(got it on `silver`\)/],
-  ['--json on edit', ['edit', 'S2.1', '--expect', 'silver two', '--replace', 'x', '--json'], /--json applies only to `list` and `show` \(got it on `edit`\)/],
+  ['--json on lint', ['lint', '--json'], /--json applies only to `list`, `show`, or `validate <TRDD>` \(got it on `lint`\)/],
+  ['--json on a search', ['silver', '--json'], /--json applies only to `list`, `show`, or `validate <TRDD>` \(got it on `silver`\)/],
+  ['--json on edit', ['edit', 'S2.1', '--expect', 'silver two', '--replace', 'x', '--json'], /--json applies only to `list`, `show`, or `validate <TRDD>` \(got it on `edit`\)/],
 ]) {
   test(`${label} is refused with exit 2 and a line that names it, stdout empty, file byte-identical`, () => {
     put(BASE)
@@ -914,7 +925,7 @@ test('add --porcelain prints exactly one line, the row list --porcelain prints f
 
 test('add --json is refused with exit 2 and a line that names it, file byte-identical', () => {
   put(BASE)
-  addRefused(addSilver('json rule', '--json'), /--json applies only to `list` and `show` \(got it on `add`\)/)
+  addRefused(addSilver('json rule', '--json'), /--json applies only to `list`, `show`, or `validate <TRDD>` \(got it on `add`\)/)
   assert.equal(read(), BASE)
 })
 

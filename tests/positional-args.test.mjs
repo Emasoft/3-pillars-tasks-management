@@ -46,12 +46,13 @@ function refused(args, message, label) {
   const r = cli(args)
   assert.equal(r.status, 2, `${label}: ${r.stdout}${r.stderr}`)
   assert.ok(r.stderr.includes(message), `${label}: ${r.stderr}`)
-  assert.match(r.stderr, / — usage: trddgrep /, label)
+  // TRDD-L75NW63W: the usage line names the launcher that is running, not the bare name.
+  assert.ok(r.stderr.includes(' — usage: ' + DIST + ' '), label)
   assert.deepEqual(IDS.map(read), before, `${label}: a refused command wrote`)
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'positional-args-'))
   DD = path.join(T, 'proj', 'design')
   fs.mkdirSync(path.join(DD, 'tasks'), { recursive: true })
@@ -74,6 +75,23 @@ test('fix: --dry-run before or after the id targets the card; a missing, extra o
   refused(['fix', '--dry-run'], '`fix` is missing <id>', 'missing')
   refused(['fix', 'AAAA1111', 'BBBB2222'], 'unrecognised argument(s) on `fix`: BBBB2222', 'extra')
   refused(['fix', '--path', fileOf('AAAA1111'), 'BBBB2222'], 'unrecognised argument(s) on `fix`: BBBB2222', '--path + id')
+})
+
+test("edit requires a line for each edit before corpus or target checks", () => {
+  const missing = ["edit", "ZZZZ9999", "--expect", "X", "--replace", "Y"]
+  const missingRoot = path.join(T, "missing-design")
+  const absentCorpus = spawnSync(NODE, [DIST, "--design-dir", missingRoot, ...missing], {
+    encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1" },
+  })
+  const before = read("AAAA1111")
+  const missingTarget = cli(missing)
+  const missingSecondLine = cli(["edit", "AAAA1111", "--at-line", "3", "--replace", "title: one", "--replace", "title: two"])
+  for (const [result, editNumber] of [[absentCorpus, 1], [missingTarget, 1], [missingSecondLine, 2]]) {
+    assert.equal(result.status, 2, result.stdout + result.stderr)
+    assert.ok(result.stderr.includes("edit #" + editNumber + " needs --at-line (a TRDD record spans the whole document)"), result.stderr)
+  }
+  assert.equal(fs.existsSync(missingRoot), false)
+  assert.equal(read("AAAA1111"), before)
 })
 
 test('edit: --no-bump and the edit triple may sit before, between or after the id; a missing, extra or unknown token exits 2', () => {
@@ -208,7 +226,17 @@ for (const [verb, controls] of [
       assert.ok(r.status === 0 || r.status === 1, `${verb} ${flags.join(' ')}: ${r.status} ${r.stdout}${r.stderr}`)
       assert.ok(!r.stderr.includes('usage:'), `${verb} ${flags.join(' ')}: ${r.stderr}`)
     }
-    refused([verb, 'extra'], `unrecognised argument(s) on \`${verb}\`: extra`, `${verb} extra`)
+    if (verb === 'lint') {
+      // TRDD-A7S8L4AD: `lint` takes one optional card id, so a lone extra token is an unknown id (exit 2, names it, nothing written); a SECOND token is still the count refusal.
+      const before = IDS.map(read)
+      const r = cli([verb, 'extra'])
+      assert.equal(r.status, 2, `lint extra: ${r.stdout}${r.stderr}`)
+      assert.ok(r.stderr.includes("no TRDD with id 'extra'"), `lint extra: ${r.stderr}`)
+      assert.deepEqual(IDS.map(read), before, 'lint extra: a refused command wrote')
+      refused([verb, IDS[0], 'extra'], `unrecognised argument(s) on \`${verb}\`: extra`, `${verb} ${IDS[0]} extra`)
+    } else {
+      refused([verb, 'extra'], `unrecognised argument(s) on \`${verb}\`: extra`, `${verb} extra`)
+    }
     refused([verb, '--dry-run'], `unrecognised option --dry-run on \`${verb}\``, `${verb} --dry-run`)
   })
 }
@@ -268,7 +296,7 @@ test('search: several words are one phrase — unquoted = quoted, flags never en
   for (const [flag, args] of [['--strict', ['alpha', '--strict', 'beta']], ['--dry-run', ['alpha', 'beta', '--dry-run']], ['--strict', ['--strict', 'alpha']]]) {
     const r = cli(args)
     assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
-    assert.ok(r.stderr.includes(`trddgrep: could not run — unknown option ${flag} — see \`trddgrep help\``), `${args.join(' ')}: ${r.stderr}`)
+    assert.ok(r.stderr.includes(`trddgrep: could not run — unknown option ${flag} — see \`${DIST} help\``), `${args.join(' ')}: ${r.stderr}`)
     assert.ok(!r.stdout.includes('match(es)') && !r.stdout.includes('no TRDD matches'), `${args.join(' ')} still searched: ${r.stdout}`)
   }
   // An invalid regex is a could-not-run with ONE line naming the pattern as the fault — never a stack trace.
@@ -307,7 +335,7 @@ test('TRDD-YTMZIMXM box 44: <verb> --help and <verb> -h on every strict verb pri
       const before = corpusSnapshot()
       const r = cli([verb, flag])
       ok(r, `${verb} ${flag}`)
-      assert.ok(r.stdout.startsWith(`usage: trddgrep ${verb} `), `${verb} ${flag}: ${r.stdout}`)
+      assert.ok(r.stdout.startsWith(`usage: ${DIST} ${verb} `), `${verb} ${flag}: ${r.stdout}`)
       assert.equal(r.stderr, '', `${verb} ${flag}: ${r.stderr}`)
       assert.deepEqual(corpusSnapshot(), before, `${verb} ${flag}: asking for help wrote to the corpus`)
     }
@@ -336,7 +364,7 @@ test('TRDD-YTMZIMXM box 46: help says a -- search word is never searched, names 
   const flat = help.stdout.replace(/\s+/g, ' ')
   assert.ok(flat.includes('a word starting with -- is never searched: a global flag (--porcelain, --limit,'), help.stdout)
   assert.ok(flat.includes('is taken as that flag, and any other is refused as an unknown option (exit 2)'), help.stdout)
-  assert.ok(help.stdout.includes('trddgrep "[-]-no-bump"'), help.stdout)
+  assert.ok(help.stdout.includes('"[-]-no-bump"'), help.stdout)
   // DASH1111's title holds both words, so a run that SEARCHED either one would print it.
   fs.writeFileSync(fileOf('DASH1111'), card('DASH1111').replace('title: positional probe', 'title: uses --no-bump and --strict probe'))
   // Arm 1 — any other -- word is refused (exit 2), never searched: unknown to every verb, or owned by another verb.
@@ -356,6 +384,17 @@ test('TRDD-YTMZIMXM box 46: help says a -- search word is never searched, names 
   assert.ok(r.stdout.includes('DASH1111'), r.stdout)
 })
 
+test('TRDD-YRUHOPQ9: general help gives the supported one-card repair usage', () => {
+  const help = cli(['help'])
+  ok(help, 'help')
+  assert.equal(help.stdout.includes('yarn trdd:fix'), false, 'general help advertises an unavailable batch script')
+  const fixHelp = cli(['fix', '--help'])
+  ok(fixHelp, 'fix --help')
+  const usage = fixHelp.stdout.trim().replace(/^usage: /, '')
+  assert.ok(usage.startsWith(DIST + ' fix <id> '), 'repair usage must name a target')
+  assert.ok(help.stdout.includes(usage), 'general help omits the supported repair syntax')
+})
+
 test('TRDD-YTMZIMXM: fix and index-verify answer <verb> --help / -h with their usage, exit 0 and write nothing', () => {
   // Before: `fix --help` and `index-verify --help` exited 2, `index-verify -h` exited 2, and `fix -h` looked up a card
   // called "-h" and exited 1 — the `archive -h` failure box 44 fixed for the strict verbs.
@@ -364,7 +403,7 @@ test('TRDD-YTMZIMXM: fix and index-verify answer <verb> --help / -h with their u
       const before = corpusSnapshot()
       const r = cli([verb, flag])
       ok(r, `${verb} ${flag}`)
-      assert.ok(r.stdout.startsWith(`usage: trddgrep ${verb} `), `${verb} ${flag}: ${r.stdout}`)
+      assert.ok(r.stdout.startsWith(`usage: ${DIST} ${verb} `), `${verb} ${flag}: ${r.stdout}`)
       assert.equal(r.stderr, '', `${verb} ${flag}: ${r.stderr}`)
       assert.deepEqual(corpusSnapshot(), before, `${verb} ${flag}: asking for help wrote to the corpus`)
     }
@@ -378,9 +417,31 @@ test('TRDD-YTMZIMXM: fix and index-verify answer <verb> --help / -h with their u
 
 test('TRDD-YTMZIMXM: new --help lists --column, which new honours as the starting column', () => {
   assert.ok(cli(['new', '--help']).stdout.includes('[--column C]'), 'new --help omits --column')
-  const r = cli(['new', '--title', 'column probe', '--task-type', 'feature', '--column', 'todo', '--author', 'user'])
-  ok(r, 'new --column todo')
+  const args = ['new', '--title', 'column probe', '--task-type', 'feature', '--column', 'todo', '--author', 'user']
+  // TRDD-TJODVJQR: a column past the entry columns is refused unless the skip is allowed with a reason.
+  for (const extra of [[], ['--allow-skip'], ['--reason', 'why']]) {
+    const refused = cli([...args, ...extra])
+    assert.equal(refused.status, 2, `${extra.join(' ')}: ${refused.stdout}${refused.stderr}`)
+    assert.match(refused.stderr, /refusing to create/)
+  }
+  const stray = cli(['new', '--title', 'column probe', '--task-type', 'feature', '--author', 'user', '--allow-skip'])
+  assert.equal(stray.status, 2, `${stray.stdout}${stray.stderr}`)
+  assert.match(stray.stderr, /apply only with a --column/)
+  const twoLines = cli([...args, '--allow-skip', '--reason', 'one\n## Done when'])
+  assert.equal(twoLines.status, 2, `${twoLines.stdout}${twoLines.stderr}`)
+  assert.match(twoLines.stderr, /must be one line/)
+  const audit = cli(['new', '--title', 'audit probe', '--task-type', 'audit', '--column', 'live_auditing', '--author', 'user'])
+  ok(audit, 'an audit card enters at live_auditing')
+  const proposal = cli([...args, '--min-approval', 'manager', '--allow-skip', '--reason', 'probe'])
+  ok(proposal, 'a proposal keeps column proposal')
+  assert.match(proposal.stdout, /column=proposal/, proposal.stdout)
+  const proposed = /(\S+\.md)/.exec(proposal.stdout)[1]
+  assert.doesNotMatch(fs.readFileSync(path.resolve(proposed), 'utf8'), /skipping the entry columns/)
+  const r = cli([...args, '--allow-skip', '--reason', 'probe of the override'])
+  ok(r, 'new --column todo with the override')
   assert.match(r.stdout, /column=todo/, r.stdout)
+  const file = /(\S+\.md)/.exec(r.stdout)[1]
+  assert.match(fs.readFileSync(path.resolve(file), 'utf8'), /created in column todo by user, skipping the entry columns\. probe of the override\./)
 })
 
 test('TRDD-4A7C2Z8B: fix --path finds the card through a symlinked spelling of its path, on either side', () => {
@@ -474,7 +535,8 @@ test('TRDD-KHR08EBL: new --column blocked exits 2 before writing anything, namin
   const r = cli([...args, '--column', 'blocked'])
   assert.equal(r.status, 2, r.stdout + r.stderr)
   assert.ok(r.stderr.includes('a card cannot be created blocked'), r.stderr)
-  assert.ok(r.stderr.includes('trddgrep set <id> blocked-by "[<blocker-id>]"') && r.stderr.includes('trddgrep move <id> blocked'), r.stderr)
+  // TRDD-L75NW63W: both commands name the launcher that is running.
+  assert.ok(r.stderr.includes(DIST + ' set <id> blocked-by "[<blocker-id>]"') && r.stderr.includes(DIST + ' move <id> blocked'), r.stderr)
   // The discriminator against the post-write gate, which also exits 2 and leaves no file: it writes first.
   assert.ok(!r.stderr.includes('created and REMOVED'), r.stderr)
   assert.deepEqual(snap(), before)
@@ -483,6 +545,39 @@ test('TRDD-KHR08EBL: new --column blocked exits 2 before writing anything, namin
   assert.equal(Object.keys(snap()).filter((n) => !(n in before) && n.endsWith('-born-blocked.md')).length, 1)
 })
 
+test("TRDD-KG9AJOQ2: new saves an unchecked checklist before the task boundary", () => {
+  const example = ["## Task", "Keep this wording.", "", "```markdown", "## Acceptance", "```"].join("\n")
+  const items = "- [ ] Check the result\r\n\r\n* [ ] Review the change"
+  const before = corpusSnapshot()
+  for (const [title, boundary] of [["checklist approval", "## Approval log"], ["checklist design", "<!-- @trdd:design-body -->"]]) {
+    const body = `${example}\n${boundary}\nExisting content.`
+    const r = cli(["--no-index", "new", "--title", title, "--task-type", "feature", "--author", "user", "--body", body, "--acceptance", items])
+    ok(r, title)
+    const suffix = `-${title.replace(" ", "-")}.md`
+    const added = Object.entries(corpusSnapshot()).filter(([file]) => !(file in before) && file.endsWith(suffix))
+    assert.equal(added.length, 1, title)
+    assert.ok(added[0][1].includes(`${example}\n\n## Acceptance\n\n- [ ] Check the result\n* [ ] Review the change\n\n${boundary}`), title)
+    assert.ok(added[0][1].includes("Existing content."), title)
+  }
+})
+
+test("TRDD-KG9AJOQ2: new refuses invalid checklist input without leaving a card", () => {
+  const cards = () => Object.fromEntries(Object.entries(corpusSnapshot()).filter(([file]) => file.endsWith(".md")))
+  const before = cards()
+  const args = ["--no-index", "new", "--title", "invalid checklist", "--task-type", "feature", "--author", "user"]
+  for (const [items, body, message] of [
+    ["- [x] Already checked", "## Task\nExample", "needs unchecked Markdown checklist items"],
+    ["- [ ]   ", "## Task\nExample", "needs unchecked Markdown checklist items"],
+    ["- [] Malformed", "## Task\nExample", "needs unchecked Markdown checklist items"],
+    ["- [ ] Read the result", "## Acceptance\n- [ ] Prior item", "cannot be combined with an Acceptance heading"],
+    ["- [ ] Read the result", "```markdown\n## Acceptance", "would be hidden inside a fenced block"],
+  ]) {
+    const r = cli([...args, "--body", body, "--acceptance", items])
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.ok(r.stderr.includes(message), r.stderr)
+    assert.deepEqual(cards(), before, message)
+  }
+})
 test('TRDD-KHR08EBL: validateTrddFieldEdits refuses emptying blocked-by on a card that stays blocked, naming --clear-blocker', async () => {
   // The edit-guard branch is not on the CLI path (editTrdd has no in-repo caller), so it is bundled with the same
   // esbuild settings as scripts/build.mjs and called directly. No column in the write, so only that branch can refuse.
@@ -490,7 +585,7 @@ test('TRDD-KHR08EBL: validateTrddFieldEdits refuses emptying blocked-by on a car
   const out = path.join(T, 'trdd-edit-guard.mjs')
   buildSync({
     entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-edit-guard.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { validateTrddFieldEdits } = await import(pathToFileURL(out).href)

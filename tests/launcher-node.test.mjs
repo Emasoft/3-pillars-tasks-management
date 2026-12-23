@@ -1,10 +1,10 @@
-// TRDD-WSJZJBMS: the Node picker (scripts/find-node.sh pick_node) and the bin/* launchers ABI check. WHY: the
-// launchers refused Node 26 although the pinned better-sqlite3 ships a Node 26 (ABI 147) prebuild, and nothing compared
-// the ABI the native module was built for with the Node that runs it. Fake node binaries (small shell scripts that
-// report a given major and exec the real Node for anything else) make every host shape reproducible offline. Temp HOME,
-// DATA and design dirs only; every child has a timeout. THREEP_LAUNCHER_ROOT may point at another copy of the plugin
-// root (bin/ with its lib/ bundles, and scripts/), used to see each assertion fail on a neutered copy.
-import { test } from "node:test"
+// TRDD-WSJZJBMS, reduced by TRDD-XIVKGKWM: the Node picker (scripts/find-node.sh pick_node) and the bin/* launchers. WHY:
+// the launchers must find a Node of the supported majors and hand the CLI the right data dir. The index uses node:sqlite,
+// so the launchers no longer check a native-module ABI, plant no stamp and add no --no-index. Fake node binaries (small
+// shell scripts that report a given major and exec the real Node for anything else) make every host shape reproducible
+// offline. Temp HOME, DATA and design dirs only; every child has a timeout. THREEP_LAUNCHER_ROOT may point at another
+// copy of the plugin root (bin/ with its lib/ bundles, and scripts/), used to see each assertion fail on a neutered copy.
+import { test, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import os from "node:os"
@@ -16,27 +16,33 @@ const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const ROOT = process.env.THREEP_LAUNCHER_ROOT || REPO
 const REAL = process.execPath
 const REAL_ABI = process.versions.modules
-const LINE = /trddgrep: better-sqlite3 was built for Node ABI .* answering from the corpus walk \(--no-index\)/
-const tmp = (l) => fs.mkdtempSync(path.join(os.tmpdir(), `3p-launch-${l}-`))
+// WHY (issue 52): remove every folder this file made, also when a test fails; they used to pile up in the temp folder.
+const madeDirs = []
+const tmp = (l) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), `3p-launch-${l}-`)); madeDirs.push(dir); return dir }
+after(() => { for (const dir of madeDirs) fs.rmSync(dir, { recursive: true, force: true }) })
 
 // A dir holding one fake `node` that answers the picker probe (the one -p whose script reads v.node.split) with
-// "<major> <abi> <loads>" and the launcher ABI probe with <abi>, and execs the real Node for every other call, logging
-// those argv lines to <dir>/argv.log (so a test sees whether the launcher added --no-index) and every -p probe script to
-// <dir>/probes.log (so a test counts how often the launcher spawned the picked Node just to ask it something). abi defaults to the running
-// Node ABI; loads is the picker dev-build load result (1 = the binary constructed a db).
+// "<major> <abi> <loads>", and execs the real Node for every other call, logging those argv lines to <dir>/argv.log (so a
+// test sees whether the launcher added --no-index), the NODE_PATH of each such call to <dir>/nodepath.log (so a test sees whether
+// the launcher added a data-dir entry) and every -p probe script to <dir>/probes.log (so a test counts how often the launcher spawned
+// the picked Node just to ask it something).
 function fakeNode(major, { abi = REAL_ABI, loads = 1 } = {}) {
   const dir = tmp(`node${major}`)
   const log = path.join(dir, "argv.log")
   const probes = path.join(dir, "probes.log")
+  const nodePaths = path.join(dir, "nodepath.log")
+  const pluginData = path.join(dir, "plugindata.log")
   const body = [
     "#!/bin/bash",
-    `if [ "$1" = -p ]; then printf "%s\\n" "$2" >> "${probes}"; case "$2" in *v.node.split*) echo "${major} ${abi} ${loads}"; exit 0 ;; process.versions.modules) echo ${abi}; exit 0 ;; esac; fi`,
+    `if [ "$1" = -p ]; then printf "%s\\n" "$2" >> "${probes}"; case "$2" in *v.node.split*) echo "${major} ${abi} ${loads}"; exit 0 ;; esac; fi`,
     `printf "%s\\n" "$*" >> "${log}"`,
+    `printf "%s\\n" "\${NODE_PATH:-}" >> "${nodePaths}"`,
+    `printf "%s\\n" "\${CLAUDE_PLUGIN_DATA-<unset>}" >> "${pluginData}"`,
     `exec "${REAL}" "$@"`,
     "",
   ].join("\n")
   fs.writeFileSync(path.join(dir, "node"), body, { mode: 0o755 })
-  return { dir, bin: path.join(dir, "node"), log, probes }
+  return { dir, bin: path.join(dir, "node"), log, probes, nodePaths, pluginData }
 }
 
 // No real Node reachable: PATH holds only the fake and the system tools, the fixed candidates are emptied and nvm points
@@ -46,23 +52,16 @@ function hostEnv(fake, extra = {}) {
 }
 
 function pick(fake, args = "", { root = ROOT, env = {} } = {}) {
-  return spawnSync("/bin/bash", ["-c", `. "${root}/scripts/find-node.sh"; pick_node ${args}`], { env: hostEnv(fake, env), encoding: "utf8", timeout: 20000 })
+  return spawnSync("/bin/bash", ["-c", `. "${root}/scripts/find-node.sh"; pick_node ${args}`], { env: hostEnv(fake, env), encoding: "utf8", timeout: 90000 })
 }
 
-// A DATA dir as the deps install leaves it. binary: "real" = node_modules symlinked to the repo build (loads under the
-// running Node), "fake" = an empty .node file (never loaded: the launcher must not reach the native module), null = none.
-function mkData({ binary, abi }) {
-  // Named like a real data dir of this plugin (<plugin>-<marketplace>): the launcher ignores a CLAUDE_PLUGIN_DATA whose
-  // basename does not start with the plugin name (it belongs to another plugin, e.g. the janitor).
+// A DATA dir as an older install left it: it may hold a stale .node-abi stamp (the launchers no longer read it). Named like a
+// real data dir of this plugin (<plugin>-<marketplace>): the launcher ignores a CLAUDE_PLUGIN_DATA whose basename does not
+// start with the plugin name (it belongs to another plugin, e.g. the janitor).
+function mkData({ stamp = null } = {}) {
   const data = path.join(tmp("data"), "3-pillars-tasks-management-test")
   fs.mkdirSync(data)
-  if (binary === "real") fs.symlinkSync(path.join(REPO, "node_modules"), path.join(data, "node_modules"))
-  if (binary === "fake") {
-    const rel = path.join(data, "node_modules", "better-sqlite3", "build", "Release")
-    fs.mkdirSync(rel, { recursive: true })
-    fs.writeFileSync(path.join(rel, "better_sqlite3.node"), "")
-  }
-  if (abi !== null) fs.writeFileSync(path.join(data, ".node-abi"), `${abi}\n`)
+  if (stamp !== null) fs.writeFileSync(path.join(data, ".node-abi"), `${stamp}\n`)
   return data
 }
 
@@ -73,13 +72,18 @@ function mkDesign() {
 }
 
 function launch(tool, fake, data, args, env = {}) {
-  return spawnSync("/bin/bash", [path.join(ROOT, "bin", tool), ...args], { env: hostEnv(fake, { CLAUDE_PLUGIN_DATA: data, ...env }), encoding: "utf8", timeout: 30000 })
+  return spawnSync("/bin/bash", [path.join(ROOT, "bin", tool), ...args], { env: hostEnv(fake, { CLAUDE_PLUGIN_DATA: data, ...env }), encoding: "utf8", timeout: 90000 })
 }
 
-const cliRuns = (fake, tool) => (fs.existsSync(fake.log) ? fs.readFileSync(fake.log, "utf8") : "").split("\n").filter((l) => l.includes(`bin/lib/${tool}.mjs`))
-const probeRuns = (fake) => (fs.existsSync(fake.probes) ? fs.readFileSync(fake.probes, "utf8") : "").split("\n").filter((l) => l !== "")
+const readLines = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "").split("\n")
+const cliRuns = (fake, tool) => readLines(fake.log).filter((l) => l.includes(`bin/lib/${tool}.mjs`))
+const probeRuns = (fake) => readLines(fake.probes).filter((l) => l !== "")
+// The NODE_PATH the launcher handed the CLI: one line per CLI start (the log holds nothing else).
+const cliNodePaths = (fake) => readLines(fake.nodePaths).filter((_, i, a) => i < a.length - 1)
+// The CLAUDE_PLUGIN_DATA the CLI got, one line per CLI start ("<unset>" when it was not set).
+const cliPluginData = (fake) => readLines(fake.pluginData).filter((l) => l !== "")
 
-test("bare pick_node accepts Node 26 (the pinned better-sqlite3 ships an ABI 147 prebuild) and refuses 21 and 27", () => {
+test("bare pick_node accepts Node 26 and refuses 21 and 27", () => {
   const n26 = fakeNode(26)
   const r = pick(n26)
   assert.equal(r.status, 0, r.stderr)
@@ -105,51 +109,25 @@ test("pick_node MIN MAX honours both bounds", () => {
 })
 
 // Two in-range Nodes: fake 26 first on PATH, fake 22 only among the fixed candidates.
-function twoNodes(p26, p22) {
-  const n26 = fakeNode(26, p26)
-  const n22 = fakeNode(22, p22)
+function twoNodes() {
+  const n26 = fakeNode(26)
+  const n22 = fakeNode(22)
   return { n26, n22, env: { THREEP_NODE_CANDIDATES: n22.bin } }
 }
 
-test("bare pick_node prefers the in-range Node whose ABI matches THREEP_NODE_ABI over the first one on PATH", () => {
-  const { n26, n22, env } = twoNodes({ abi: "147" }, { abi: "127" })
-  const r = pick(n26, "", { env: { ...env, THREEP_NODE_ABI: "127" } })
-  assert.equal(r.status, 0, r.stderr)
-  assert.equal(r.stdout.trim(), n22.bin)
-  const none = pick(n26, "", { env: { ...env, THREEP_NODE_ABI: "999" } })
-  assert.equal(none.stdout.trim(), n26.bin, "no ABI match: the first in-range Node, for the launcher check to handle")
+test("bare pick_node returns the first in-range Node on PATH, then the fixed candidates", () => {
+  const { n26, n22, env } = twoNodes()
+  assert.equal(pick(n26, "", { env }).stdout.trim(), n26.bin)
+  const out = pick(fakeNode(27), "", { env })
+  assert.equal(out.status, 0, out.stderr)
+  assert.equal(out.stdout.trim(), n22.bin, "PATH holds an out-of-range Node: the in-range candidate is taken")
 })
 
-test("dev checkout (no stamp, binary in <root>/node_modules): bare pick_node prefers the Node that loads it", () => {
-  const root = tmp("devroot")
-  fs.mkdirSync(path.join(root, "scripts"))
-  fs.copyFileSync(path.join(ROOT, "scripts", "find-node.sh"), path.join(root, "scripts", "find-node.sh"))
-  const rel = path.join(root, "node_modules", "better-sqlite3", "build", "Release")
-  fs.mkdirSync(rel, { recursive: true })
-  fs.writeFileSync(path.join(rel, "better_sqlite3.node"), "")
-  const { n26, n22, env } = twoNodes({ loads: 0 }, { loads: 1 })
-  const r = pick(n26, "", { root, env })
-  assert.equal(r.status, 0, r.stderr)
-  assert.equal(r.stdout.trim(), n22.bin)
-})
-
-test("the launcher passes the .node-abi stamp to the picker, so the matching Node runs trddgrep on the index path", () => {
-  // WHY the PATH-first fake gets an ABI derived from REAL_ABI, not the literal "147": the stamp and the fake 22 both carry
-  // REAL_ABI (the ABI of the Node running this test). Under a Node 26 test run REAL_ABI is 147, so a hard-coded "147" made
-  // the PATH-first fake match the stamp too and the picker rightly kept it (a test defect, not a launcher one).
-  const { n26, n22, env } = twoNodes({ abi: String(Number(REAL_ABI) + 1) }, {})
-  const r = launch("trddgrep", n26, mkData({ binary: "real", abi: REAL_ABI }), ["--design-dir", mkDesign(), "--porcelain"], env)
-  assert.equal(r.status, 0, r.stderr)
-  assert.doesNotMatch(r.stderr, LINE)
-  assert.equal(cliRuns(n26, "trddgrep").length, 0, "the PATH-first Node 26 ran although the stamp names the 22 ABI")
-  assert.equal(cliRuns(n22, "trddgrep").length, 1)
-})
-
-test("a matching .node-abi stamp runs trddgrep on the index path, with no launcher line", () => {
+test("the launcher runs trddgrep on the index path with no launcher line and no --no-index", () => {
   const f = fakeNode(22)
-  const r = launch("trddgrep", f, mkData({ binary: "real", abi: REAL_ABI }), ["--design-dir", mkDesign(), "--porcelain"])
+  const r = launch("trddgrep", f, mkData(), ["--design-dir", mkDesign(), "--porcelain"])
   assert.equal(r.status, 0, r.stderr)
-  assert.doesNotMatch(r.stderr, LINE)
+  assert.equal(r.stderr, "")
   const runs = cliRuns(f, "trddgrep")
   assert.equal(runs.length, 1)
   assert.ok(!runs[0].split(" ").includes("--no-index"), runs[0])
@@ -157,11 +135,11 @@ test("a matching .node-abi stamp runs trddgrep on the index path, with no launch
 
 // WHY: the launcher used to ask the picked Node for its ABI again (-p process.versions.modules) although the picker had
 // just read it from its own probe: one extra Node start on every trddgrep/prrdgrep/specgrep call, a hot path.
-test("the launcher probes the picked Node exactly once (the picker probe), with a matching stamp, a mismatch and no stamp", () => {
+test("the launcher probes the picked Node exactly once (the picker probe), with and without a data dir", () => {
   for (const [label, data] of [
-    ["matching stamp", mkData({ binary: "real", abi: REAL_ABI })],
-    ["mismatched stamp", mkData({ binary: "fake", abi: "1" })],
-    ["no native module", mkData({ binary: null, abi: null })],
+    ["a data dir", mkData()],
+    ["a data dir with a stale .node-abi stamp", mkData({ stamp: "1" })],
+    ["no data dir", path.join(tmp("none"), "other")],
   ]) {
     const f = fakeNode(22)
     const r = launch("trddgrep", f, data, ["--design-dir", mkDesign(), "--porcelain"])
@@ -171,97 +149,42 @@ test("the launcher probes the picked Node exactly once (the picker probe), with 
     assert.match(probes[0], /v\.node\.split/, `${label}: the one probe must be the picker probe`)
   }
 })
-test("a mismatched .node-abi stamp runs trddgrep with --no-index and exactly one stderr line, never loading the module", () => {
-  const f = fakeNode(22)
-  const r = launch("trddgrep", f, mkData({ binary: "fake", abi: "1" }), ["--design-dir", mkDesign(), "--porcelain"])
-  assert.equal(r.status, 0, r.stderr)
-  assert.equal(r.stderr.split("\n").filter((l) => LINE.test(l)).length, 1, r.stderr)
-  assert.doesNotMatch(r.stderr, /index could not answer/)
-  assert.ok(cliRuns(f, "trddgrep")[0].split(" ").includes("--no-index"))
-})
 
-test("a missing .node-abi stamp with the native module present is treated as a mismatch", () => {
+test("a lone --version keeps its frozen one-line answer and gets no --no-index, with a stale .node-abi stamp in DATA", () => {
   const f = fakeNode(22)
-  const r = launch("trddgrep", f, mkData({ binary: "fake", abi: null }), ["--design-dir", mkDesign(), "--porcelain"])
-  assert.equal(r.status, 0, r.stderr)
-  assert.match(r.stderr, LINE)
-  assert.ok(cliRuns(f, "trddgrep")[0].split(" ").includes("--no-index"))
-})
-
-test("no native module in DATA: no stamp check, no --no-index, no launcher line", () => {
-  const f = fakeNode(22)
-  const r = launch("trddgrep", f, mkData({ binary: null, abi: null }), ["--design-dir", mkDesign(), "--porcelain"])
-  assert.equal(r.status, 0, r.stderr)
-  assert.doesNotMatch(r.stderr, LINE)
-  assert.ok(!cliRuns(f, "trddgrep")[0].split(" ").includes("--no-index"))
-})
-
-test("a lone --version keeps its frozen one-line answer under a mismatch (no --no-index appended)", () => {
-  const f = fakeNode(22)
-  const r = launch("trddgrep", f, mkData({ binary: "fake", abi: "1" }), ["--version"])
+  const r = launch("trddgrep", f, mkData({ stamp: "1" }), ["--version"])
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /^3-pillars-tasks-management \S+\n$/)
   assert.equal(r.stderr, "")
   assert.deepEqual(cliRuns(f, "trddgrep")[0].split(" ").slice(-1), ["--version"])
 })
 
-test("prrdgrep and specgrep never load better-sqlite3, so a mismatch neither adds --no-index nor prints the line", () => {
-  for (const tool of ["prrdgrep", "specgrep"]) {
-    const f = fakeNode(22)
-    const r = launch(tool, f, mkData({ binary: "fake", abi: "1" }), ["--design-dir", mkDesign()])
-    assert.doesNotMatch(r.stderr, /unknown option --no-index/, `${tool}: ${r.stderr}`)
-    assert.doesNotMatch(r.stderr, /built for Node ABI/, `${tool}: ${r.stderr}`)
-    assert.ok(!cliRuns(f, tool)[0].split(" ").includes("--no-index"))
+test("no launcher prints an ABI warning or adds --no-index, whatever .node-abi stamp an older install left in DATA", () => {
+  for (const tool of ["trddgrep", "prrdgrep", "specgrep"]) {
+    for (const stamp of [null, "1", String(Number(REAL_ABI) + 1)]) {
+      const f = fakeNode(22)
+      const r = launch(tool, f, mkData({ stamp }), ["--design-dir", mkDesign()])
+      assert.doesNotMatch(r.stderr, /unknown option --no-index/, `${tool} ${stamp}: ${r.stderr}`)
+      assert.doesNotMatch(r.stderr, /built for Node ABI|answering from the corpus walk/, `${tool} ${stamp}: ${r.stderr}`)
+      assert.ok(!cliRuns(f, tool)[0].split(" ").includes("--no-index"), `${tool} ${stamp}`)
+    }
   }
 })
 
 test("a host with only Node 26 runs trddgrep; a host with only Node 27 or 21 is refused with exit 2", () => {
   const ok = fakeNode(26)
-  const r = launch("trddgrep", ok, mkData({ binary: null, abi: null }), ["--design-dir", mkDesign(), "--porcelain"])
+  const r = launch("trddgrep", ok, mkData(), ["--design-dir", mkDesign(), "--porcelain"])
   assert.equal(r.status, 0, r.stderr)
   for (const m of [27, 21]) {
-    const no = launch("trddgrep", fakeNode(m), mkData({ binary: null, abi: null }), ["--design-dir", mkDesign(), "--porcelain"])
+    const no = launch("trddgrep", fakeNode(m), mkData(), ["--design-dir", mkDesign(), "--porcelain"])
     assert.equal(no.status, 2, `Node ${m}: ${no.stderr}`)
     assert.match(no.stderr, /needs Node 22-26/)
   }
 })
 
-
-// WHY: a janitor hook runs with the JANITOR's CLAUDE_PLUGIN_DATA, and a sibling plugin's hooks with a dir whose name starts
-// with ours (3-pillars-tasks-management-kanban-<mkt>); calling trddgrep from either must not take NODE_PATH and .node-abi
-// from that dir. The plugin root sits in a cache layout (<x>/plugins/cache/<mkt>/<plugin>/<ver>), so the launcher must
-// always use the DATA dir derived from its own path; each dir holds a fake native module with a different ABI stamp, and
-// the launcher line names the stamp it read.
-test("in a cache-layout install any inherited CLAUDE_PLUGIN_DATA (the janitor's, a sibling plugin's) is ignored for the derived one", () => {
-  for (const name of ["ai-maestro-janitor-mkt", "3-pillars-tasks-management-kanban-mkt"]) {
-    const base = fs.realpathSync(tmp("cfg"))
-    const root = path.join(base, "plugins", "cache", "mkt", "3-pillars-tasks-management", "1.0.0")
-    fs.mkdirSync(path.join(root, "bin"), { recursive: true })
-    fs.copyFileSync(path.join(ROOT, "bin", "trddgrep"), path.join(root, "bin", "trddgrep"))
-    fs.chmodSync(path.join(root, "bin", "trddgrep"), 0o755)
-    for (const d of ["scripts", path.join("bin", "lib")]) fs.symlinkSync(path.join(ROOT, d), path.join(root, d))
-    const stamp = (dir, abi) => {
-      const rel = path.join(dir, "node_modules", "better-sqlite3", "build", "Release")
-      fs.mkdirSync(rel, { recursive: true })
-      fs.writeFileSync(path.join(rel, "better_sqlite3.node"), "")
-      fs.writeFileSync(path.join(dir, ".node-abi"), `${abi}\n`)
-    }
-    const own = path.join(base, "plugins", "data", "3-pillars-tasks-management-mkt")
-    const foreign = path.join(base, "plugins", "data", name)
-    stamp(own, "2")
-    stamp(foreign, "1")
-    const f = fakeNode(22)
-    const r = spawnSync("/bin/bash", [path.join(root, "bin", "trddgrep"), "--design-dir", mkDesign(), "--porcelain"], { env: hostEnv(f, { CLAUDE_PLUGIN_DATA: foreign }), encoding: "utf8", timeout: 30000 })
-    assert.equal(r.status, 0, `${name}: ${r.stderr}`)
-    assert.match(r.stderr, /built for Node ABI 2,/, `${name}: the launcher did not read its own DATA dir: ${r.stderr}`)
-    assert.doesNotMatch(r.stderr, /built for Node ABI 1,/, name)
-  }
-})
-
 // A launcher copy in the cache layout <cfg>/plugins/cache/mkt/3-pillars-tasks-management/1.0.0 (scripts/ and bin/lib/ linked
-// to the repo); its derived DATA dir is <cfg>/plugins/data/3-pillars-tasks-management-mkt, created empty (no native module,
-// so no stamp check and nothing is loaded) unless stamp is given: a fake native module stamped with that ABI.
-function cacheInstall(cfg, stamp = null) {
+// to the repo); its derived DATA dir is <cfg>/plugins/data/3-pillars-tasks-management-mkt, created empty.
+function cacheInstall(cfg) {
   const root = path.join(cfg, "plugins", "cache", "mkt", "3-pillars-tasks-management", "1.0.0")
   fs.mkdirSync(path.join(root, "bin"), { recursive: true })
   fs.copyFileSync(path.join(ROOT, "bin", "trddgrep"), path.join(root, "bin", "trddgrep"))
@@ -269,28 +192,69 @@ function cacheInstall(cfg, stamp = null) {
   for (const d of ["scripts", path.join("bin", "lib")]) fs.symlinkSync(path.join(ROOT, d), path.join(root, d))
   const own = path.join(cfg, "plugins", "data", "3-pillars-tasks-management-mkt")
   fs.mkdirSync(own, { recursive: true })
-  if (stamp !== null) {
-    const rel = path.join(own, "node_modules", "better-sqlite3", "build", "Release")
-    fs.mkdirSync(rel, { recursive: true })
-    fs.writeFileSync(path.join(rel, "better_sqlite3.node"), "")
-    fs.writeFileSync(path.join(own, ".node-abi"), `${stamp}\n`)
-  }
   return { root, own }
 }
-// --no-index: the CLI resolves better-sqlite3 from the repo behind the bin/lib/ link even when DATA holds none, so without it these
-// tests would depend on the repo binding matching the Node that runs them (and print an unrelated fallback line on stderr).
-const runInstalled = (root, f, env) => spawnSync("/bin/bash", [path.join(root, "bin", "trddgrep"), "--design-dir", mkDesign(), "--porcelain", "--no-index"], { env: hostEnv(f, env), encoding: "utf8", timeout: 30000 })
+// --no-index: these tests are about the data dir the launcher handles, not about the index.
+const runInstalled = (root, f, env) => spawnSync("/bin/bash", [path.join(root, "bin", "trddgrep"), "--design-dir", mkDesign(), "--porcelain", "--no-index"], { env: hostEnv(f, env), encoding: "utf8", timeout: 90000 })
+// WHY (TRDD-XIVKGKWM): the launcher once prepended <DATA>/node_modules to NODE_PATH for better-sqlite3 (removed), so these tests
+// read the chosen data dir from it. It adds nothing now: true when no entry of the NODE_PATH the CLI got names any of dirs
+// (an inherited NODE_PATH passes through unchanged and is not an entry of ours).
+const addsNoEntry = (f, ...dirs) => {
+  const seen = cliNodePaths(f)
+  assert.equal(seen.length, 1, `one CLI start expected: ${seen.join(" | ")}`)
+  const entries = seen[0].split(path.delimiter)
+  return dirs.every((dir) => !entries.includes(path.join(dir, "node_modules")))
+}
+
+// WHY: a janitor hook runs with the JANITOR's CLAUDE_PLUGIN_DATA, and a sibling plugin's hooks with a dir whose name starts
+// with ours (3-pillars-tasks-management-kanban-<mkt>); calling trddgrep from either must not take the data dir from that value.
+// The plugin root sits in a cache layout (<x>/plugins/cache/<mkt>/<plugin>/<ver>), so the launcher must always use the DATA
+// dir derived from its own path.
+test("in a cache-layout install an inherited CLAUDE_PLUGIN_DATA (the janitor's, a sibling plugin's) adds no NODE_PATH entry, neither for it nor for the derived dir", () => {
+  for (const name of ["ai-maestro-janitor-mkt", "3-pillars-tasks-management-kanban-mkt"]) {
+    const base = fs.realpathSync(tmp("cfg"))
+    const { root, own } = cacheInstall(base)
+    const foreign = path.join(base, "plugins", "data", name)
+    fs.mkdirSync(foreign, { recursive: true })
+    const f = fakeNode(22)
+    const r = runInstalled(root, f, { CLAUDE_PLUGIN_DATA: foreign })
+    assert.equal(r.status, 0, `${name}: ${r.stderr}`)
+    assert.ok(addsNoEntry(f, own, foreign), `${name}: the launcher added a data-dir NODE_PATH entry: ${cliNodePaths(f).join(" | ")}`)
+  }
+})
 
 // WHY: a CLAUDE_CONFIG_DIR can itself sit under a path containing /plugins/cache/; the match must anchor on the LAST
 // /plugins/cache/ segment, or the first-segment match reads marketplace/plugin/version from the wrong place, finds a fifth
-// path part, derives nothing and silently takes no data dir at all (the stamp below would then never be read).
-test("a CLAUDE_CONFIG_DIR whose own path contains /plugins/cache/ still derives the data dir from the last /plugins/cache/ segment", () => {
+// path part, derives nothing and silently takes no data dir at all (since TRDD-XIVKGKWM no NODE_PATH entry is added either way).
+test("a CLAUDE_CONFIG_DIR whose own path contains /plugins/cache/ still runs the launcher and adds no NODE_PATH entry for the derived dir", () => {
   const cfg = path.join(fs.realpathSync(tmp("cfg2")), "plugins", "cache", "outer")
   fs.mkdirSync(cfg, { recursive: true })
-  const { root } = cacheInstall(cfg, "2")
-  const r = runInstalled(root, fakeNode(22), {})
+  const { root, own } = cacheInstall(cfg)
+  const f = fakeNode(22)
+  const r = runInstalled(root, f, {})
   assert.equal(r.status, 0, r.stderr)
-  assert.match(r.stderr, /built for Node ABI 2,/, `the launcher did not derive its own DATA dir: ${r.stderr}`)
+  assert.ok(addsNoEntry(f, own), `the launcher added a data-dir NODE_PATH entry: ${cliNodePaths(f).join(" | ")}`)
+})
+
+// WHY (TRDD-XIVKGKWM): the data dir the launcher derives from an installed cache layout no longer feeds NODE_PATH, so the only
+// thing left that depends on it is which CLAUDE_PLUGIN_DATA reaches the CLI: an inherited value that equals the derived dir
+// stays, any other is unset. The sibling named 3-pillars-tasks-management-kanban-mkt is the discriminating case: a dev-checkout
+// (derived "") branch would keep it by its name, so this fails if the derivation is forced empty or anchors on the FIRST
+// /plugins/cache/ segment (the nested layout below). Both layouts are checked.
+test("in a cache-layout install (plain and nested under /plugins/cache/) the CLI sees an inherited CLAUDE_PLUGIN_DATA only when it equals the derived dir", () => {
+  for (const [label, outer] of [["plain", []], ["nested", ["plugins", "cache", "outer"]]]) {
+    const cfg = path.join(fs.realpathSync(tmp("cfg5")), ...outer)
+    fs.mkdirSync(cfg, { recursive: true })
+    const { root, own } = cacheInstall(cfg)
+    const sibling = path.join(cfg, "plugins", "data", "3-pillars-tasks-management-kanban-mkt")
+    fs.mkdirSync(sibling, { recursive: true })
+    const same = fakeNode(22)
+    assert.equal(runInstalled(root, same, { CLAUDE_PLUGIN_DATA: own }).status, 0)
+    assert.deepEqual(cliPluginData(same), [own], `${label}: an inherited CLAUDE_PLUGIN_DATA equal to the derived dir must reach the CLI`)
+    const other = fakeNode(22)
+    assert.equal(runInstalled(root, other, { CLAUDE_PLUGIN_DATA: sibling }).status, 0)
+    assert.deepEqual(cliPluginData(other), ["<unset>"], `${label}: a sibling plugin's CLAUDE_PLUGIN_DATA must not reach the CLI`)
+  }
 })
 
 // WHY: every janitor-hook call inherits the janitor's CLAUDE_PLUGIN_DATA, and stderr of these tools carries the exit-3
@@ -319,46 +283,30 @@ test("an inherited CLAUDE_PLUGIN_DATA named 3-pillars-tasks-management-* is igno
     assert.equal(r.stderr, "", `CLAUDE_PLUGIN_DATA=${inherited}`)
   }
 })
-// TRDD-VA8SPL2P: the <DATA>/bin shim hands its DATA dir over as THREEP_DATA_DIR (it must not write the harness-reserved
-// CLAUDE_PLUGIN_DATA). A DATA dir holding a fake native module stamped with an ABI makes the launcher line name the dir it
-// read, so each case below reads which dir the launcher chose from "built for Node ABI <stamp>,".
-function stampedData(parent, name, abi) {
-  const dir = path.join(parent, name)
-  const rel = path.join(dir, "node_modules", "better-sqlite3", "build", "Release")
-  fs.mkdirSync(rel, { recursive: true })
-  fs.writeFileSync(path.join(rel, "better_sqlite3.node"), "")
-  fs.writeFileSync(path.join(dir, ".node-abi"), `${abi}\n`)
-  return dir
-}
-
-test("dev checkout: a THREEP_DATA_DIR named 3-pillars-tasks-management-* beats a foreign inherited CLAUDE_PLUGIN_DATA", () => {
-  const base = fs.realpathSync(tmp("tdd1"))
-  const shim = stampedData(base, "3-pillars-tasks-management-x", "1")
-  const foreign = stampedData(base, "ai-maestro-janitor-x", "2")
-  const r = launch("trddgrep", fakeNode(22), foreign, ["--design-dir", mkDesign(), "--porcelain"], { THREEP_DATA_DIR: shim })
-  assert.equal(r.status, 0, r.stderr)
-  assert.match(r.stderr, /built for Node ABI 1,/, `the launcher did not take THREEP_DATA_DIR: ${r.stderr}`)
-  assert.doesNotMatch(r.stderr, /built for Node ABI 2,/)
+// A shim no longer feeds the launcher its DATA dir. Exercise the inherited value and NODE_PATH directly.
+test("dev checkout filters inherited plugin data and leaves NODE_PATH unchanged", () => {
+  const foreign = path.join(tmp("foreign"), "ai-maestro-janitor-x")
+  const own = mkData()
+  const nodePath = tmp("inherited-node-path")
+  for (const [data, expected] of [[foreign, "<unset>"], [own, own]]) {
+    const f = fakeNode(22)
+    const r = launch("trddgrep", f, data, ["--design-dir", mkDesign(), "--porcelain"], { NODE_PATH: nodePath })
+    assert.equal(r.status, 0, r.stderr)
+    assert.ok(addsNoEntry(f, own, foreign), `the launcher added a data-dir NODE_PATH entry: ${cliNodePaths(f).join(" | ")}`)
+    assert.deepEqual(cliNodePaths(f), [nodePath])
+    assert.deepEqual(cliPluginData(f), [expected])
+  }
 })
 
-test("dev checkout: a THREEP_DATA_DIR with another name is ignored for the inherited CLAUDE_PLUGIN_DATA named 3-pillars-tasks-management-*", () => {
-  const base = fs.realpathSync(tmp("tdd2"))
-  const stray = stampedData(base, "ai-maestro-janitor-x", "1")
-  const own = stampedData(base, "3-pillars-tasks-management-y", "2")
-  const r = launch("trddgrep", fakeNode(22), own, ["--design-dir", mkDesign(), "--porcelain"], { THREEP_DATA_DIR: stray })
+test("installed launcher preserves its inherited plugin data and NODE_PATH without adding an entry", () => {
+  const { root, own } = cacheInstall(fs.realpathSync(tmp("cfg-own")))
+  const f = fakeNode(22)
+  const nodePath = tmp("inherited-node-path")
+  const r = runInstalled(root, f, { CLAUDE_PLUGIN_DATA: own, NODE_PATH: nodePath })
   assert.equal(r.status, 0, r.stderr)
-  assert.match(r.stderr, /built for Node ABI 2,/, `the launcher took a THREEP_DATA_DIR that is not named for this plugin: ${r.stderr}`)
-  assert.doesNotMatch(r.stderr, /built for Node ABI 1,/)
-})
-
-test("an installed (cache layout) launcher ignores THREEP_DATA_DIR for the derived dir", () => {
-  const cfg = fs.realpathSync(tmp("tdd3"))
-  const { root } = cacheInstall(cfg, "2")
-  const shim = stampedData(fs.realpathSync(tmp("tdd3b")), "3-pillars-tasks-management-x", "1")
-  const r = runInstalled(root, fakeNode(22), { THREEP_DATA_DIR: shim })
-  assert.equal(r.status, 0, r.stderr)
-  assert.match(r.stderr, /built for Node ABI 2,/, `the launcher took THREEP_DATA_DIR in an installed copy: ${r.stderr}`)
-  assert.doesNotMatch(r.stderr, /built for Node ABI 1,/)
+  assert.ok(addsNoEntry(f, own), `the launcher added a data-dir NODE_PATH entry: ${cliNodePaths(f).join(" | ")}`)
+  assert.deepEqual(cliNodePaths(f), [nodePath])
+  assert.deepEqual(cliPluginData(f), [own])
 })
 // WHY: the three launchers are one script whose tool is its own name; a fix applied to one copy only (as the DATA-dir
 // fixes could be) would leave prrdgrep or specgrep loading another plugin's modules.

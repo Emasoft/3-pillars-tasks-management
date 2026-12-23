@@ -1,7 +1,7 @@
 // TRDD-X07RDUFF (USER, 2026-11-18: "All handoffs must go there."): design/handoffs/ is the one home of session handoffs.
 // WHY this test: the rule says that in a PROJECT design root the board, a search, lint, validate and show never read a file there as a TRDD; only the real tool can prove it, on the
 // walk path (--no-index) and on the index path, and for a file that is even named and shaped like a TRDD.
-// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a Node 22-26. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -41,6 +41,10 @@ function addHandoffs(designDir) {
     'current-owner: main', 'assignee: main', 'task-type: feature',
     'min-approval-requirement: none', 'created-by: main', '---', '', `# TRDD-${FAKE_ID} fake ${ONLY_IN_HANDOFFS}`, '',
   ].join('\n'))
+  // WHY these two checks: every comparison below compares two corpora that differ only by these files,
+  // so a silent write failure would leave both sides equal and the test green while proving nothing.
+  assert.ok(fs.existsSync(path.join(dir, '20261118_110500+0100-session-handoff.md')), 'addHandoffs wrote the handoff note')
+  assert.ok(fs.existsSync(path.join(dir, `TRDD-20261118_110000+0100-${FAKE_ID}-fake.md`)), 'addHandoffs wrote the TRDD-shaped file')
 }
 function cli(args, designDir) {
   const env = { ...process.env, HOME: T, NO_COLOR: '1', PILLARS_USER_DESIGN_DIR: path.join(T, 'user', 'design') }
@@ -65,7 +69,11 @@ function sameWithAndWithoutHandoffs(extra) {
   addHandoffs(dd)
   const after = snapshot(dd, extra)
   assert.deepEqual(after, before)
+  // WHY the whole fixture content and not just the id: FAKE_ID alone would also be absent if the file
+  // were written with a different id, or not written at all, so it cannot tell a scanned handoffs file
+  // from a missing one. Asserting that no handoff content reached the board closes that gap.
   assert.doesNotMatch(after[0].stdout, new RegExp(FAKE_ID))
+  assert.doesNotMatch(after[0].stdout, new RegExp(ONLY_IN_HANDOFFS))
   // WHY a second pair of corpora: above, the index (when used) was built BEFORE the handoff files existed. Here one corpus has the
   // files from its first read, so the first index build itself is what is compared with a control corpus that has none.
   const norm = (snap, label) => snap.map((s) => ({ ...s, stdout: s.stdout.replaceAll(label, 'CORPUS'), stderr: s.stderr.replaceAll(label, 'CORPUS') }))
@@ -78,7 +86,7 @@ function sameWithAndWithoutHandoffs(extra) {
 }
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'handoffs-folder-'))
 })
 // WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.

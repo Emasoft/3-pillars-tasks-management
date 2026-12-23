@@ -1,7 +1,7 @@
 // C1 (TRDD-G8X0AJ8X) open boxes, plan 0.2.12 C1 row: the DD2 exit-128 and step-(2) cases, the seeded-failure order, the
 // dotfiles ~/.claude, the janitor DATA folder as an ordinary PROJECT corpus, the no-old-location sweep over four verbs, the LOCAL
 // slug against literal expected slugs (DD14), and two characterization snapshots (alias spellings, prrdgrep/specgrep env).
-// Runs the BUILT CLI (bin/lib/*.mjs) under a Node 22-26 (better-sqlite3 ABI). No Node 22-26 => FAIL loudly, never skip.
+// Runs the BUILT CLI (bin/lib/*.mjs) under a Node 22-26. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -58,7 +58,7 @@ function everything(dir, out = []) {
 const gitignoresUnder = (dir) => everything(dir).filter((p) => path.basename(p) === '.gitignore')
 
 beforeEach(() => {
-  assert.ok(NODE, 'no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped')
+  assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')
   T = fs.mkdtempSync(path.join(os.tmpdir(), 'index-gaps-'))
   // The old locations exist, so a surviving ~/.aimaestro or ~/.cache rung would fire.
   fs.mkdirSync(path.join(T, '.aimaestro'))
@@ -310,7 +310,7 @@ test('a CLAUDE_PROJECT_DIR whose realpath fails with ELOOP: index-verify exits 2
   const all = cli(['--design-dir', dd, 'index-verify', '--all'], { env })
   assert.equal(all.status, 0, all.stdout + all.stderr)
   assert.doesNotMatch(all.stderr, /cannot place|ELOOP/, all.stderr)
-  // The CLI colours unconditionally; strip the SGR codes before matching the verdict line.
+  // A defensive strip of SGR codes; trddgrep prints no colour to a pipe since TRDD-YTMZIMXM.
   // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const plain = all.stdout.replace(/\x1b\[[0-9;]*m/g, '')
   assert.match(plain, /^ {2}user_scope_index_3ps\.db: ok$/m, 'the USER corpus is still verified')
@@ -333,7 +333,7 @@ test('localSlugDir with a fake env and no home argument puts the slug folder und
   const out = path.join(T, 'state-dir.mjs')
   buildSync({
     entryPoints: [path.join(ROOT, 'src', 'lib', 'pillar', 'state-dir.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { localSlugDir } = await import(pathToFileURL(out).href)
@@ -350,7 +350,7 @@ test('isInTreeLocal with a fake env and no home argument classifies against env.
   const out = path.join(T, 'index-decision.mjs')
   buildSync({
     entryPoints: [path.join(ROOT, 'src', 'lib', 'pillar', 'index-decision.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', external: ['better-sqlite3'], logLevel: 'silent',
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
     banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
   })
   const { isInTreeLocal } = await import(pathToFileURL(out).href)
@@ -376,8 +376,8 @@ const toTodo = (dir, id, nameSuffix = '') => {
   fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('column: backburner', 'column: todo'))
 }
 test('box 46: an index moved with its slug design folder to another slug folder is resynced (old-path rows evicted), never trusted as is', () => {
-  const Database = createRequire(path.join(ROOT, 'package.json'))('better-sqlite3')
-  const rowPaths = (db) => { const d = new Database(db, { readonly: true }); try { return d.prepare('SELECT path FROM files').all().map((r) => r.path) } finally { d.close() } }
+  const { DatabaseSync: Database } = createRequire(import.meta.url)('node:sqlite')
+  const rowPaths = (db) => { const d = new Database(db, { readOnly: true }); try { return d.prepare('SELECT path FROM files').all().map((r) => r.path) } finally { d.close() } }
   for (const [name, move] of Object.entries(movers46)) {
     const from = path.join(T, '.claude', 'projects', `-old-${name.replace('+', '-')}`, 'design')
     const to = path.join(T, '.claude', 'projects', `-new-${name.replace('+', '-')}`, 'design')
@@ -468,8 +468,8 @@ test('alias characterization: ~/Code-like and /Volumes-like spellings, normal an
   const spellings = [path.join(T, 'home', 'Code', 'proj', 'design'), path.join(vol, 'proj', 'design')]
   const db = path.join(vol, 'proj', 'design', 'project_scope_index_3ps.db')
   const realDb = path.join(fs.realpathSync(vol), 'proj', 'design', 'project_scope_index_3ps.db')
-  const Database = createRequire(path.join(ROOT, 'package.json'))('better-sqlite3')
-  const rowPaths = () => { const d = new Database(db, { readonly: true }); try { return d.prepare('SELECT path FROM files').all().map((r) => r.path) } finally { d.close() } }
+  const { DatabaseSync: Database } = createRequire(import.meta.url)('node:sqlite')
+  const rowPaths = () => { const d = new Database(db, { readOnly: true }); try { return d.prepare('SELECT path FROM files').all().map((r) => r.path) } finally { d.close() } }
   const cardRel = 'tasks/TRDD-20261023_130000+0200-AAAA1111-probe.md'
   let inode
   for (const sp of [...spellings, spellings[0]]) {
@@ -693,7 +693,7 @@ test('the USER build under a fresh fake HOME creates nothing in ~/.claude beyond
 // file paths), so the rename must leave the index answering with the NEW path only and no stale row: this test builds the index
 // first, renames through the CLI, then asks again WITH the index (cli() here never passes --no-index).
 test('fix renaming an unsuffixed card in a slug-dir LOCAL root: the index built before answers after with the new path only, no stale row, clean stderr', () => {
-  const Database = createRequire(path.join(ROOT, 'package.json'))('better-sqlite3')
+  const { DatabaseSync: Database } = createRequire(import.meta.url)('node:sqlite')
   const slug = path.join(T, '.claude', 'projects', '-rename-slug', 'design')
   put(slug, 'REN00001')
   const b0 = cli(['--design-dir', slug, 'board'])
@@ -709,7 +709,7 @@ test('fix renaming an unsuffixed card in a slug-dir LOCAL root: the index built 
     assert.equal(r.stderr, '', args.join(' '))
     if (args[0] !== 'validate') assert.match(r.stdout, /REN00001/, args.join(' '))
   }
-  const d = new Database(db46(slug), { readonly: true })
+  const d = new Database(db46(slug), { readOnly: true })
   try {
     assert.deepEqual(d.prepare('SELECT path FROM files').all().map((r) => r.path), [renamed], 'a row names the old path, or the new one is missing')
   } finally { d.close() }

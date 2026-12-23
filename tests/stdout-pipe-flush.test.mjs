@@ -3,7 +3,7 @@
 // `trddgrep --porcelain | consumer` lost rows (measured: 65536 of 5000000 bytes). lib/pillar/stdio.ts makes stdout and
 // stderr blocking at each entry point, exits 141 on EPIPE and 2 on any other stream error. Each case reads a REAL pipe with a slow start (a blocking
 // writer waits for its reader, so reading only after exit would hang the test: see runPiped), and every spawn has a timeout.
-// Runs the BUILT CLIs under the Node running this file (--no-index: no better-sqlite3, the same on Node 22 and 26).
+// Runs the BUILT CLIs under the Node running this file (--no-index: no SQLite index is opened, the same on Node 22 and 26).
 import { test, before, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"

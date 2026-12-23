@@ -3,7 +3,7 @@
 // marked copies, never lose a USER edit (backup read back byte-identical first) and never touch the D7 files.
 // Temp HOME and DATA dirs only; every child process has a timeout. THREEP_INSTALLER / THREEP_UNINSTALLER /
 // THREEP_UNINSTALL_LAUNCHER may point at other copies (used to see each assertion fail on a neutered copy).
-import { test } from "node:test"
+import { test, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import os from "node:os"
@@ -21,7 +21,10 @@ const UNLAUNCHER = process.env.THREEP_UNINSTALL_LAUNCHER || path.join(REPO, "scr
 const RULES = ["prrd-design-rules.md", "trdd-design-tasks.md", "universal-kanban.md"]
 const REFS = ["prrd-design-rules-full.md", "trdd-design-tasks-full.md", "universal-kanban-3p300-columns.md"]
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex")
-const tmp = (l) => fs.mkdtempSync(path.join(os.tmpdir(), `3p-uninst-${l}-`))
+// WHY (issue 52): remove every folder this file made, also when a test fails; they used to pile up in the temp folder.
+const madeDirs = []
+const tmp = (l) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), `3p-uninst-${l}-`)); madeDirs.push(dir); return dir }
+after(() => { for (const dir of madeDirs) fs.rmSync(dir, { recursive: true, force: true }) })
 const rulesDir = (home) => path.join(home, ".claude", "rules")
 const baks = (dir) => fs.readdirSync(dir).filter((f) => f.includes(".bak"))
 

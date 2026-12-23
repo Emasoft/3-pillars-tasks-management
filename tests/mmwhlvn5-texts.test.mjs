@@ -26,7 +26,7 @@ const BANNED_IN_BUNDLES = ["pm2", "ai-maestro#", "ai-maestro-janitor#", "yarn bu
 let T, DD
 
 beforeEach(() => {
-  assert.ok(NODE, "no Node 22-26 found: better-sqlite3 cannot load, this test must not be skipped")
+  assert.ok(NODE, "no Node 22-26 found: the built CLIs cannot run, this test must not be skipped")
   T = fs.mkdtempSync(path.join(os.tmpdir(), "mmwhlvn5-"))
   DD = path.join(T, "proj", "design")
   fs.mkdirSync(path.join(DD, "tasks"), { recursive: true })
@@ -117,7 +117,9 @@ test("add golden without --user says golden comes from the USER and a derived ru
   const r = cli("prrdgrep.mjs", ["add", "golden", "golden three"])
   assert.equal(r.status, 2, r.out)
   const text = flat(r.out)
-  assert.match(text, /golden rules come from the USER — re-run with `--user` if you are the USER, or if the USER asked you to add this rule; a rule you derive on your own is silver: `prrdgrep add silver "<rule text>"`\./)
+  // TRDD-L75NW63W: the command names the launcher that is running, so the tool name is a path, not the bare name.
+  const self = path.join(DIST, "prrdgrep.mjs")
+  assert.ok(text.includes(`golden rules come from the USER — re-run with \`--user\` if you are the USER, or if the USER asked you to add this rule; a rule you derive on your own is silver: \`${self} add silver "<rule text>"\`.`), text)
   assert.doesNotMatch(text, /MANAGER|files a proposal|asks the USER instead/)
 })
 
