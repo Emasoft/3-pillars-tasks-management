@@ -96,6 +96,7 @@ test('TRDD-YFM05I67: every verb that reads the column of another TRDD waits for 
   const calls = [
     ['set', A, 'depends-on', `[TRDD-${B}]`], ['move', A, 'complete', '--approver', 'user'], ['fix', A],
     ['new', '--title', 'child', '--task-type', 'feature', '--author', 'user', '--parent', A, '--derived', 'npt'],
+    ['set', A, 'eht', `[${B}]`], ['set', A, 'derived-trdds', '[]'], ['set', B, 'parent-trdd', A],
   ]
   for (const args of calls) {
     card(A, { column: 'testing' })
@@ -232,15 +233,34 @@ test('TRDD-BIARK6KN R4: a column without a value is filled like a missing one, w
   }
 })
 
-test('TRDD-BIARK6KN R6: edit closes a header that lost its closing line, and changes no guarded field on the way', () => {
-  card(A, { column: 'human_review', extra: RECORD })
+/** A card whose header lost its closing line; `last` is its last field. */
+function unclosed(extra, last = 'priority: 1') {
+  card(A, { column: 'human_review', extra: [...extra, last, '#gone'] })
   const healthy = seen(A)
-  damage(A, 'priority: 1', 'priority: 1', '#gone')
   fs.writeFileSync(fileOf(A), read(A).replace('#gone\n---\n', ''))
+  return healthy
+}
+
+test('TRDD-BIARK6KN R6: edit closes a header that lost its closing line, and does nothing else', () => {
+  const healthy = unclosed(['depends-on: []'])
   refused(/refus/, ...editArgs(A, 'column: human_review', 'column: todo'))
+  refused(/nothing else/, ...editArgs(A, 'priority: 1', 'priority: 2\n---'))
   refused(/refus/, ...editArgs(A, 'priority: 1', 'priority: 1\n---'), '--at-line', lineOf(A, 'column: human_review'), '--expect', 'column: human_review', '--replace', 'column: todo')
   ok(...editArgs(A, 'priority: 1', 'priority: 1\n---'))
   assert.deepEqual(seen(A), healthy)
+})
+
+test('TRDD-BIARK6KN R6: edit closes no header above a field, below text, or around a record', () => {
+  unclosed(['depends-on: []'])
+  refused(/refus/, ...editArgs(A, 'title: p', 'title: p\n---'))
+  // `# p` and `## Notes` are comments to YAML, so a line of the text would become a field.
+  unclosed([])
+  fs.writeFileSync(fileOf(A), read(A).replace('- x\n', 'effort: M\n'))
+  refused(/first blank line or heading/, ...editArgs(A, 'effort: M', 'effort: M\n---'))
+  for (const record of ['pre-block-column: dev', 'approval-judge: user', '"approval-judge": user', 'mandate: true', 'approved: true', 'approved : true']) {
+    unclosed([record])
+    refused(/refus/, ...editArgs(A, 'priority: 1', 'priority: 1\n---'))
+  }
 })
 
 test('TRDD-RVOOBX7W R7: a list with a row at column 0 is replaced, and its TRDD is released', () => {

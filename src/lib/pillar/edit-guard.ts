@@ -36,7 +36,7 @@ import { blockedByWriteRefusal, dependsOnEditRefusal } from '../trdd-dependencie
 import { unknownFieldRefusal, unknownFields } from '../trdd-fields'
 import { sectionFenceMask } from './fence-mask'
 import { toolCommand } from './self-name'
-import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
+import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, RECORD_ONLY_FIELDS, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
 import { mendHeader, parseFrontmatter, titleSurvivesHeader } from '../gray-matter-nocache'
 import { updatedValueRefusal } from '../trdd-edit-guard'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
@@ -462,9 +462,29 @@ function judgedColumnOf(text: string, lines: readonly string[], filePath: string
 /** The lines of a card from the start of its whole header. One that is never closed ends at the first blank line or heading. */
 function wholeHeader(text: string, filePath: string): string[] {
   const { lines } = mendHeader(text.split('\n'), filePath)
-  if (!opensHeader(lines[0]) || lines.some((l, i) => i > 0 && l.startsWith('---'))) return lines
+  if (!neverCloses(lines)) return lines
   const end = lines.findIndex((l, i) => i > 0 && (l.trim() === '' || /^#{1,6}\s/.test(l)))
   return [...lines.slice(0, end < 0 ? undefined : end), '---']
+}
+
+/** Does the header of this card open and never close? */
+const neverCloses = (lines: readonly string[]): boolean => opensHeader(lines[0]) && !lines.some((l, i) => i > 0 && l.startsWith('---'))
+
+/**
+ * Why an edit may not close a header that has no closing line, or null (R6 of the second review of TRDD-BIARK6KN). Whoever adds the line says
+ * where the header ends, and nothing in the file can confirm it. So the edit adds that line and nothing else, above the first blank line or
+ * heading, where no text of the body can become a field; and a header with a record of an approval is closed by hand, as before
+ * (TRDD-DOS2IZ6H, whose fields `protectedFieldViolations` names).
+ */
+function closingRefusal(prevText: string, nextText: string, filePath: string): string | null {
+  const next = nextText.split('\n')
+  const at = next.findIndex((l, i) => i > 0 && l.startsWith('---'))
+  if (at < 0) return null
+  if ([...next.slice(0, at), ...next.slice(at + 1)].join('\n') !== prevText) return 'an edit that closes the header may add the closing --- on a line of its own, and nothing else'
+  if (next.slice(1, at).some((l) => l.trim() === '' || /^#{1,6}\s/.test(l))) return 'the closing --- belongs above the first blank line or heading, right below the last field'
+  const fields = headerFields(nextText, filePath)
+  const record = [...RECORD_ONLY_FIELDS, 'approved'].find((key) => (fields[key] ?? '') !== '')
+  return record ? `the header holds a record (${record}), so it has to be closed by hand` : null
 }
 
 /** Does this document's frontmatter parse? */
@@ -653,9 +673,10 @@ function perDocumentCheck(
     }
     const foreign = unknownFields(Object.keys(is)).filter((name) => !Object.hasOwn(was, name))
     if (foreign.length) throw new GuardedEditError(`refusing the edit: ${foreign.map(unknownFieldRefusal).join('; ')}`)
+    const closes = neverCloses(prevText.split('\n'))
     const violations = zone
       ? introducedViolations(
-          candidateFrontmatter(prevCard),
+          closes ? null : candidateFrontmatter(prevCard),
           candidateFrontmatter(nextCard),
           zone,
         )
@@ -668,6 +689,8 @@ function perDocumentCheck(
           violations.map((v) => `  • ${v}`).join('\n'),
       )
     }
+    const badClosing = closes ? closingRefusal(prevText, nextText, opts.filePath) : null
+    if (badClosing) throw new GuardedEditError(`refusing the edit: ${badClosing}`)
     guardHeader(prevText, nextText)
     // LAST, so every older refusal keeps its message. TRDD-1ZPAQSJD: the trdd-id is the card's identity. TRDD-18WEQYQ4: a title line
     // edit writes is read back as the same text. A repair may drop a duplicate line, never add one.

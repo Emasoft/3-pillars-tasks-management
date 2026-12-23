@@ -85,13 +85,50 @@ test('derived-trdds holds the TRDDs that name this one as parent, whichever list
   assert.doesNotMatch(cli('lint', A).out, /DERIVED-/)
   ok('set', A, 'eht', `[${B}]`)
   assert.equal(field(A, 'derived-trdds'), `[TRDD-${B}]`)
+  ok('set', B, 'parent-trdd', '""')
   ok('set', A, 'eht', '[]')
   assert.equal(field(A, 'derived-trdds'), '[]')
+  ok('set', B, 'parent-trdd', A)
   ok('set', A, 'derived-trdds', `[TRDD-${B}]`)
   assert.equal(field(A, 'eht'), `[TRDD-${B}]`)
   const before = read(A)
   for (const bad of ['TRDD-ZZZZ0009', `TRDD-${A}`, `TRDD-${C}`, 'some words']) assert.equal(cli('set', A, 'derived-trdds', `[${bad}]`).status, 2, bad)
   assert.equal(read(A), before)
+})
+
+test('TRDD-Z995O7MF: set never leaves a TRDD that was created for this one out of both its lists', () => {
+  card(A)
+  card(B, [`parent-trdd: ${A}`])
+  card(C)
+  for (const kind of ['npt', 'eht']) {
+    const other = kind === 'npt' ? 'eht' : 'npt'
+    ok('set', A, kind, `[${B}]`)
+    const before = read(A)
+    for (const [key, value] of [[kind, '[]'], [kind, `[${C}]`], ['derived-trdds', '[]']]) {
+      const r = cli('set', A, key, value)
+      assert.equal(r.status, 2, `${key} ${value}: ${r.out}`)
+      assert.match(r.out, new RegExp(`${B} was created for ${A}.*set ${B} parent-trdd`))
+      if (key === kind) assert.match(r.out, new RegExp(`To move it to ${other}, name it there first`))
+      else assert.doesNotMatch(r.out, /To move it/)
+      assert.equal(read(A), before)
+    }
+    // The two ways out that the message gives: the other list, or no parent.
+    ok('set', A, other, `[${B}]`)
+    ok('set', A, kind, '[]')
+    assert.equal(field(A, 'derived-trdds'), `[TRDD-${B}]`)
+    ok('set', B, 'parent-trdd', '""')
+    ok('set', A, other, '[]')
+    assert.equal(field(A, 'derived-trdds'), '[]')
+    ok('set', B, 'parent-trdd', A)
+  }
+  for (const [zone, column] of [['tasks', 'complete'], ['archived', 'complete']]) {
+    card(B, [`parent-trdd: ${A}`], zone, column)
+    ok('set', A, 'eht', `[${B}]`)
+    const r = cli('set', A, 'eht', '[]')
+    assert.equal(r.status, 2, r.out)
+    assert.match(r.out, /finished, so it holds nothing back and stays listed/)
+    assert.doesNotMatch(r.out, /parent-trdd '""'/, 'advice that a finished TRDD refuses')
+  }
 })
 
 test('new --parent --derived creates the TRDD and lists it in the parent, or creates nothing', () => {

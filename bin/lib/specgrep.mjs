@@ -6103,9 +6103,19 @@ function judgedColumnOf(text, lines, filePath) {
 }
 function wholeHeader(text, filePath) {
   const { lines } = mendHeader(text.split("\n"), filePath);
-  if (!opensHeader(lines[0]) || lines.some((l, i) => i > 0 && l.startsWith("---"))) return lines;
+  if (!neverCloses(lines)) return lines;
   const end = lines.findIndex((l, i) => i > 0 && (l.trim() === "" || /^#{1,6}\s/.test(l)));
   return [...lines.slice(0, end < 0 ? void 0 : end), "---"];
+}
+function closingRefusal(prevText, nextText, filePath) {
+  const next = nextText.split("\n");
+  const at = next.findIndex((l, i) => i > 0 && l.startsWith("---"));
+  if (at < 0) return null;
+  if ([...next.slice(0, at), ...next.slice(at + 1)].join("\n") !== prevText) return "an edit that closes the header may add the closing --- on a line of its own, and nothing else";
+  if (next.slice(1, at).some((l) => l.trim() === "" || /^#{1,6}\s/.test(l))) return "the closing --- belongs above the first blank line or heading, right below the last field";
+  const fields = headerFields(nextText, filePath);
+  const record2 = [...RECORD_ONLY_FIELDS, "approved"].find((key) => (fields[key] ?? "") !== "");
+  return record2 ? `the header holds a record (${record2}), so it has to be closed by hand` : null;
 }
 function headerParses(text, filePath) {
   try {
@@ -6212,8 +6222,9 @@ function perDocumentCheck(kind, opts) {
     }
     const foreign = unknownFields(Object.keys(is)).filter((name) => !Object.hasOwn(was, name));
     if (foreign.length) throw new GuardedEditError(`refusing the edit: ${foreign.map(unknownFieldRefusal).join("; ")}`);
+    const closes = neverCloses(prevText.split("\n"));
     const violations = zone ? introducedViolations(
-      candidateFrontmatter(prevCard),
+      closes ? null : candidateFrontmatter(prevCard),
       candidateFrontmatter(nextCard),
       zone
     ) : validateTrddCandidate(candidateFrontmatter(nextLines), "tasks").filter(
@@ -6225,6 +6236,8 @@ function perDocumentCheck(kind, opts) {
 ` + violations.map((v) => `  \u2022 ${v}`).join("\n")
       );
     }
+    const badClosing = closes ? closingRefusal(prevText, nextText, opts.filePath) : null;
+    if (badClosing) throw new GuardedEditError(`refusing the edit: ${badClosing}`);
     guardHeader(prevText, nextText);
     const headerLines = (ls, key) => {
       const all = ls.join("\n").split("\n");
@@ -6365,7 +6378,7 @@ function lintPillarCorpus(root, kind) {
   }
   return { documents, records: corpusRecords.length, findings };
 }
-var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE;
+var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE, neverCloses;
 var init_edit_guard = __esm({
   "src/lib/pillar/edit-guard.ts"() {
     init_store();
@@ -6391,6 +6404,7 @@ var init_edit_guard = __esm({
     SPEC_LOOSE_RE = /^`[^`]{1,32}`/;
     PRRD_NEAR_MISS_STATIC_RE = /^\s*-\s+\*\*[^*\n]*\d[^*\n]*\*\*/;
     SPEC_NEAR_MISS_STATIC_RE = /^`[A-Za-z0-9]{1,6}-[^`\n]*\d[^`\n]*`/;
+    neverCloses = (lines) => opensHeader(lines[0]) && !lines.some((l, i) => i > 0 && l.startsWith("---"));
   }
 });
 

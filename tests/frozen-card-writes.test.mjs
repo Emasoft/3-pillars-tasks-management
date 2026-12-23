@@ -698,10 +698,12 @@ test("fix never rewrites the finished column: line a stray --- hides, and lint d
     const id = finishedCard("stray fence fix card")
     fs.writeFileSync(locate(id).file, textOf(id).replace(/^status:.*\n/m, "").replace(/^column: /m, above))
     const lint = cli(["lint", id])
-    assert.match(`${lint.stdout}${lint.stderr}`, /a finished `column:` line sits outside the header/)
+    // Since the second review of TRDD-BIARK6KN the whole header counts, so lint names the stray line itself.
+    assert.match(`${lint.stdout}${lint.stderr}`, /UNPARSEABLE[^]*closed above some of its fields: take away the --- on line \d+/)
+    assert.doesNotMatch(`${lint.stdout}${lint.stderr}`, /auto-fix/)
     const before = bytesOf(id)
     const r = cli(["fix", id])
-    assert.ok(r.status === 0 || r.status === 1, `${r.stdout}${r.stderr}`)
+    assert.equal(r.status, 2, `${r.stdout}${r.stderr}`)
     assert.deepEqual(bytesOf(id), before, "fix wrote a card it must leave alone")
   }
 })

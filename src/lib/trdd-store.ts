@@ -2117,6 +2117,9 @@ async function namedDependencies(
  * A TRDD is derived from this one when its own `parent-trdd` says so; `npt` may also name one that was not created for this one. A
  * new entry of `derived-trdds` goes into `eht`: it covers a hole that this TRDD opens, which is an effect of it. One that has to be
  * completed before the work starts is set in `npt`.
+ *
+ * WHY a TRDD that names this one as its parent cannot be left out of both lists (TRDD-Z995O7MF): this one could then be completed without it,
+ * and nothing said so. A TRDD that is gone, or that names another parent, may be left out.
  */
 function derivedEdits(designDir: string, trdd: ParsedTrdd, field: 'npt' | 'eht' | 'derived-trdds', value: string): Array<[string, string]> | string {
   const idsOf = (v: unknown): string[] => [...new Set((typeof v === 'string' ? splitFlowList(v) : refValues(v)).map(normalizeBlockerRef))]
@@ -2130,8 +2133,19 @@ function derivedEdits(designDir: string, trdd: ParsedTrdd, field: 'npt' | 'eht' 
     if (unknown.length) return `${field}: ${unknown.join(', ')} names no TRDD of this corpus. Create it first, then name it`
   }
   const derived = idsOf(fm['derived-trdds'])
+  const other = field === 'npt' ? 'eht' : 'npt'
+  const elsewhere = field === 'derived-trdds' ? [] : idsOf(fm[other])
+  const orphan = [...idsOf(fm[field]), ...derived].find((id) => !wanted.includes(id) && !elsewhere.includes(id) && parentOf(id) === trdd.id)
+  if (orphan) {
+    const child = findTrddAcrossRoots(designDir, orphan)
+    const move = field === 'derived-trdds' ? '' : ` To move it to ${other}, name it there first.`
+    const leave = child && frozenRefusal(child, 'to leave')
+      ? 'It is finished, so it holds nothing back and stays listed'
+      : `If it is not for this TRDD any more, run \`${toolCommand('trddgrep')} set ${orphan} parent-trdd '""'\` first`
+    return `${field}: ${orphan} was created for ${trdd.id} (parent-trdd), so it stays in npt or eht and in derived-trdds.${move} ${leave}`
+  }
   if (field !== 'derived-trdds') {
-    const kept = derived.filter((id) => wanted.includes(id) || !idsOf(fm[field]).includes(id))
+    const kept = derived.filter((id) => [...wanted, ...idsOf(fm[other])].includes(id) || !idsOf(fm[field]).includes(id))
     const added = wanted.filter((id) => parentOf(id) === trdd.id)
     return kept.length + added.length + derived.length === 0 ? [] : [['derived-trdds', idList([...kept, ...added])]]
   }
@@ -2174,7 +2188,8 @@ export function setTrddField(
   opts: { iso: string; bump?: boolean } = { iso: isoLocal().iso },
 ): Promise<TrddResult> {
   const write = () => setTrddFieldOnly(designDir, id, field, value, opts)
-  return field === 'depends-on' || field === 'npt' ? withDependencyLock(designDir, write) : write()
+  // Each of these is judged by a field of ANOTHER TRDD: its column, or its parent-trdd.
+  return ['depends-on', 'npt', 'eht', 'derived-trdds', 'parent-trdd'].includes(field) ? withDependencyLock(designDir, write) : write()
 }
 
 function setTrddFieldOnly(designDir: string, id: string, field: string, value: string, opts: { iso: string; bump?: boolean }): Promise<TrddResult> {
