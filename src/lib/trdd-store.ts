@@ -77,7 +77,7 @@ export function isoLocal(d: Date = new Date()): { iso: string; stamp: string } {
 
 export { SHIPPED }
 
-import { SHIPPED } from './trdd-vocabulary'
+import { SHIPPED, isArchivedUndelivered } from './trdd-vocabulary'
 
 // Re-exported so this module's PUBLIC API is unchanged by the move to lib/pillar/:
 // every existing caller imports TrddZone / TRDD_ZONES from here, and the proof the
@@ -1722,9 +1722,9 @@ function advanceColumnOnly(
   // longer succeed with an open npt and leave only the post-hoc lint to object. See `nptGateRefusal`.
   const nptRefusal = await nptGateRefusal(designDir, trdd, column)
   if (nptRefusal) return { ok: false, status: 409, error: nptRefusal }
-  // THE DERIVED-FLAG GATE (issue 48, TRDD-Y033P6CY): refused before any byte is written, like the npt gate
-  // above. It covers the archive-eligible columns only. See `derivedFlagGateRefusal`.
-  const derivedRefusal = await derivedFlagGateRefusal(designDir, trdd, column)
+  // THE DERIVED-LINK GATE (issue 48, TRDD-Y033P6CY): refused before any byte is written, like the npt gate
+  // above. Here it covers the finished columns only. See `derivedLinkGateRefusal`.
+  const derivedRefusal = await derivedLinkGateRefusal(designDir, trdd, column)
   if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
   const pathRefusal = DEFINITIVE_COLUMNS.has(column) ? homePathGateRefusal(trdd, opts.note) : null
   if (pathRefusal) return { ok: false, status: 409, error: pathRefusal }
@@ -1979,31 +1979,36 @@ async function nptGateRefusal(designDir: string, trdd: ParsedTrdd, column: strin
 }
 
 /**
- * THE DERIVED-FLAG GATE ON ARCHIVE (issue 48, TRDD-Y033P6CY). A card that another card lists in its
- * `eht:` or `npt:` must declare `derived: true` before it moves into an archive-eligible column. This
- * mirrors the doctor DERIVED-FLAG-MISSING finding (lintCorpus in trdd-doctor.ts) line for line: that
- * finding fires only when the flag is absent, exactly one card claims this one, and this card's
- * `parent-trdd:` names that claimer.
+ * THE DERIVED-LINK GATE (issue 48, TRDD-Y033P6CY; TRDD-LESB9C8R). A finished or archived card takes no write, so what lint says about its link
+ * to its parent has to be put right before: afterwards nobody can. Refused before any write, like the npt gate. Two findings of lint:
  *
- * WHY: an archived card is immutable (TRDD-MQE5D28T D8) and `fixCorpus` skips archived cards, so a
- * DERIVED-FLAG-MISSING left open on one can never be repaired. Before this gate `move <id> cancelled`
- * succeeded and left the finding open forever. Refused before any write, like the npt gate. The gated
- * columns are `DEFINITIVE_COLUMNS`, the archive-eligible set. An ambiguous lineage (two claimers) is not
- * gated: the doctor reports it under another rule and `fix` does not repair it.
+ * - DERIVED-FLAG-MISSING: exactly one card lists this one in its `eht:` or `npt:`, `parent-trdd:` names that card, and `derived: true` is
+ *   absent. `fix` adds it, but skips an archived card. An ambiguous lineage (two claimers) is not gated: the doctor reports it under another
+ *   rule and `fix` does not repair it.
+ * - GRAPH-KIND-MISMATCH: `derived-kind` names the other list than the one that holds this card. `set` on the parent moves a child from one
+ *   list to the other while it is open, and cannot see that the child is finished later with the old value. Judged by lint's own check.
  *
- * The corpus comes from the doctor own walker `loadCorpus`, imported lazily because trdd-doctor imports
- * this module. The claimers are matched the way lintCorpus builds its `claimedBy` index.
+ * `archiving` says that the card goes to archived/ as it is: then every column counts, not only the finished ones, because every archived
+ * card is frozen. The corpus comes from the doctor's own walker `loadCorpus`, imported lazily because trdd-doctor imports this module.
  */
-async function derivedFlagGateRefusal(designDir: string, trdd: ParsedTrdd, column: string): Promise<string | null> {
-  if (!DEFINITIVE_COLUMNS.has(column)) return null
-  if (trdd.frontmatter?.['derived'] === true) return null
+async function derivedLinkGateRefusal(designDir: string, trdd: ParsedTrdd, column: string, archiving = false): Promise<string | null> {
+  if (!archiving && !DEFINITIVE_COLUMNS.has(column)) return null
+  const derived = trdd.frontmatter?.['derived'] === true
   // WHY: a card with no parent-trdd can never be the claimed child (no claimer id is empty), so skip the corpus walk.
-  if (String(trdd.frontmatter?.['parent-trdd'] ?? '').trim() === '') return null
+  if (!derived && String(trdd.frontmatter?.['parent-trdd'] ?? '').trim() === '') return null
   const { loadCorpus } = await import('./trdd-doctor')
-  const { normalizeTrddRef, refList } = await import('./trdd-graph')
+  const { normalizeTrddRef, refList, checkTrddInvariants } = await import('./trdd-graph')
   const id = normalizeTrddRef(trdd.id)
+  const { cards, nodes } = loadCorpus(designDir)
+  const cannot = `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : 'be archived'}`
+  if (derived) {
+    const wrong = checkTrddInvariants(nodes, designDir).find((v) => v.kind === 'kindMismatch' && normalizeTrddRef(v.id) === id)
+    if (!wrong) return null
+    const kind = nodes.find((n) => n.id === wrong.related?.[0])?.npt.map(normalizeTrddRef).includes(id) ? 'npt' : 'eht'
+    return `${cannot} — its derived-kind ${wrong.detail}, and a finished card cannot be changed, so nobody could put that right afterwards. Run \`${toolCommand('trddgrep')} set ${trdd.id} derived-kind ${kind}\` first, then move`
+  }
   const claimers: string[] = []
-  for (const card of loadCorpus(designDir).cards) {
+  for (const card of cards) {
     for (const kind of ['npt', 'eht'] as const) {
       for (const child of refList(card.fm[kind])) {
         if (normalizeTrddRef(child.replace(/^TRDD-/i, '')) === id) claimers.push(card.id)
@@ -2012,7 +2017,7 @@ async function derivedFlagGateRefusal(designDir: string, trdd: ParsedTrdd, colum
   }
   if (claimers.length !== 1) return null
   if (normalizeTrddRef(String(trdd.frontmatter?.['parent-trdd'] ?? '')) !== claimers[0]) return null
-  return `${trdd.id} cannot move to '${column}' — TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`
+  return `${cannot} — TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`
 }
 
 /** A home folder path; group 1 or 2 is the account. A placeholder in angle brackets or an env variable does not match. */
@@ -2044,7 +2049,7 @@ function homePathGateRefusal(trdd: ParsedTrdd, logText: string | undefined): str
 /**
  * THE SOLE-CLAIM ARCHIVE GUARD (TRDD-7V7UDHSD). Refuses to archive a card whose own eht: or npt: holds the only
  * claim on an archived child that lacks derived: true, when that child's parent-trdd: names this card. It is the
- * archive-side twin of derivedFlagGateRefusal: the same lineage, checked one card earlier.
+ * archive-side twin of derivedLinkGateRefusal: the same lineage, checked one card earlier.
  *
  * WHY: while this card is open, removing its claim clears DERIVED-FLAG-MISSING on the archived child. Once this card is
  * archived the claim is frozen, and the only way left is a second claim from another card, which may record a false parent.
@@ -2134,7 +2139,7 @@ type FlockFault = 'in neither list' | 'not in derived-trdds' | 'in the other lis
 function flockFaults(child: ParsedTrdd, lists: FlockLists): Set<FlockFault> {
   const faults = new Set<FlockFault>()
   const inList = (list: Kind | 'derived-trdds'): boolean => lists[list].includes(child.id)
-  const mayLeave = child.zone === 'archived' && (child.frontmatter?.['derived'] !== true || !SHIPPED.has(child.column))
+  const mayLeave = isArchivedUndelivered(child) || (child.zone === 'archived' && child.frontmatter?.['derived'] !== true)
   if (!mayLeave && !inList('npt') && !inList('eht')) faults.add('in neither list')
   if (!mayLeave && !inList('derived-trdds')) faults.add('not in derived-trdds')
   const kind = child.frontmatter?.['derived-kind']
@@ -2772,10 +2777,10 @@ const stillOpen = refs.filter((ref) => {
   // (release-via publish, so still in tasks/) still claims completion and must prove it.
   const completionRefusal = await completionGateRefusal(designDir, trdd, finalColumn)
   if (completionRefusal) return { ok: false, status: 409, error: completionRefusal }
-  // THE DERIVED-FLAG GATE ON THE ARCHIVE WRITE (issue 48, TRDD-Y033P6CY). `move <id> cancelled` routes
+  // THE DERIVED-LINK GATE ON THE ARCHIVE WRITE (issue 48, TRDD-Y033P6CY). `move <id> cancelled` routes
   // here through archiveTrdd and never through advanceColumn, so the gate must sit on this primitive too.
-  // See `derivedFlagGateRefusal`.
-  const derivedRefusal = await derivedFlagGateRefusal(designDir, trdd, finalColumn)
+  // See `derivedLinkGateRefusal`.
+  const derivedRefusal = await derivedLinkGateRefusal(designDir, trdd, finalColumn, true)
   if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
   // Every card entering archived/ is judged, whatever column it keeps (a failed card archived as-is too).
   const archivePathRefusal = homePathGateRefusal(trdd, opts.reason)

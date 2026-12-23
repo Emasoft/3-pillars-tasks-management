@@ -221,7 +221,7 @@ export function countDesignDividers(body: string): number {
   return body.split('\n').filter((l) => l.trim() === '<!-- @trdd:design-body -->').length
 }
 
-import { SHIPPED } from './trdd-vocabulary'
+import { SHIPPED, isArchivedUndelivered } from './trdd-vocabulary'
 import { headerTitle } from './gray-matter-nocache'
 import { finishedColumnsIn, restorableColumn } from './pillar/trdd-candidate'
 import { LOCAL_SCOPE_SUFFIX, isLocalScopeName, scopeOfDesignDir, type CorpusScope } from './pillar/kinds'
@@ -1821,7 +1821,7 @@ export function lintCorpus(designDir: string): DoctorReport {
     if (c.zone !== 'archived') {
       for (const ref of orderEdges(c)) {
         const dep = refCard(ref) // cross-root (TRDD-SEDTR2J8): a PROJECT dependency of a LOCAL card is judged too
-        if (dep && dep.zone === 'archived' && !SHIPPED.has(dep.column)) {
+        if (dep && isArchivedUndelivered(dep)) {
           add({
             rule: 'GRAPH-BLOCKED-BY-DEFINITIVE',
             related: [dep.id],
