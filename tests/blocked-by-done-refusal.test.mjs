@@ -1,6 +1,6 @@
-// TRDD-UALRVLPL (owner golden rule 83): a card parks in blocked only on a blocker that can still hold it. `set blocked-by`
-// and `move <id> blocked` REFUSE a list holding a local ref that is already done (TERMINAL_DONE) or resolves to no card,
-// the same per-ref judgement as lint's danglingBlocker / unknownBlocker, and leave the card byte-identical.
+// TRDD-UALRVLPL (owner golden rule 83), for a header older than `depends-on`: `move <id> blocked` REFUSES a hand-written blocked-by
+// holding a ref that is already done or resolves to no card, the same judgement as lint's danglingBlocker and unknownBlocker, and
+// leaves the card byte-identical. A header with `depends-on` is tested in depends-on.test.mjs.
 // Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a fake HOME and a mktemp corpus. No Node 22-26 => FAIL loudly, never skip.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -51,62 +51,13 @@ function cli(args) {
 const field = (id, name) => (fs.readFileSync(fileOf(id), 'utf8').match(new RegExp(`^${name}: (.*)$`, 'm')) ?? [])[1]
 const read = (id) => fs.readFileSync(fileOf(id), 'utf8')
 
-test('set blocked-by to an archived complete card is refused: exit non-zero, card byte-identical, column unchanged', () => {
+test('lint flags a card parked by hand on a done card, and one parked on an id that matches no card', () => {
   card(DONE, { column: 'complete', zone: 'archived' })
-  card(CARD, { column: 'todo' })
-  const before = read(CARD)
-  const r = cli(['set', CARD, 'blocked-by', `[TRDD-${DONE}]`])
-  assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
-  assert.match(r.stderr, new RegExp(`${DONE} is complete`))
-  assert.equal(read(CARD), before, 'refused set left bytes behind')
-  assert.equal(field(CARD, 'column'), 'todo')
-})
-
-test('set blocked-by to [open, done] is refused (lint flags the done ref per ref): byte-identical', () => {
-  card(OPEN, { column: 'dev' })
-  card(DONE, { column: 'complete', zone: 'archived' })
-  card(CARD, { column: 'todo' })
-  const before = read(CARD)
-  const r = cli(['set', CARD, 'blocked-by', `[TRDD-${OPEN}, TRDD-${DONE}]`])
-  assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
-  assert.match(r.stderr, new RegExp(DONE))
-  assert.equal(read(CARD), before, 'refused set left bytes behind')
-})
-
-test('set blocked-by to an id that matches no card is refused: byte-identical', () => {
-  card(CARD, { column: 'todo' })
-  const before = read(CARD)
-  const r = cli(['set', CARD, 'blocked-by', `[TRDD-${GHOST}]`])
-  assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
-  assert.match(r.stderr, new RegExp(`${GHOST} resolves to no card`))
-  assert.equal(read(CARD), before, 'refused set left bytes behind')
-})
-
-test('set blocked-by to an open card parks it in blocked and lint reports no blocker finding on it', () => {
-  card(OPEN, { column: 'dev' })
-  card(DONE, { column: 'complete', zone: 'archived' })
-  card(CARD, { column: 'todo' })
-  // CONTROL: a card hand-parked on the done card must be flagged by the SAME lint call, else "no finding on CARD" would be vacuous.
-  const CTRL = 'GGGG0005'
-  card(CTRL, { column: 'blocked', blockedBy: `[TRDD-${DONE}]` })
-  const r = cli(['set', CARD, 'blocked-by', `[TRDD-${OPEN}]`])
-  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
-  assert.equal(field(CARD, 'column'), 'blocked')
-  const lint = cli(['lint', '--rule', 'GRAPH-DANGLING-BLOCKER'])
-  const out = lint.stdout + lint.stderr
-  assert.ok(out.includes(CTRL), `control not flagged, the lint check proves nothing: ${out}`)
-  assert.ok(!out.includes(CARD), `lint flags the card: ${out}`)
-  const UNKC = 'HHHH0006' // control for the unknownBlocker half: parked by hand on an id that matches no card
-  card(UNKC, { column: 'blocked', blockedBy: `[TRDD-${GHOST}]` })
-  const unk = cli(['lint', '--rule', 'GRAPH-UNKNOWN-BLOCKER'])
-  assert.ok((unk.stdout + unk.stderr).includes(UNKC), `unknown-blocker control not flagged: ${unk.stdout}${unk.stderr}`)
-  assert.ok(!(unk.stdout + unk.stderr).includes(CARD), `lint flags the card: ${unk.stdout}${unk.stderr}`)
-})
-test('set blocked-by to a decision: ref only still parks the card in blocked', () => {
-  card(CARD, { column: 'todo' })
-  const r = cli(['set', CARD, 'blocked-by', '[decision:owner-picks-the-name]'])
-  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
-  assert.equal(field(CARD, 'column'), 'blocked')
+  card(CARD, { column: 'blocked', blockedBy: `[TRDD-${DONE}]` })
+  card(OPEN, { column: 'blocked', blockedBy: `[TRDD-${GHOST}]` })
+  const of = (rule) => { const r = cli(['lint', '--rule', rule]); return r.stdout + r.stderr }
+  assert.ok(of('GRAPH-DANGLING-BLOCKER').includes(CARD))
+  assert.ok(of('GRAPH-UNKNOWN-BLOCKER').includes(OPEN))
 })
 
 test('move <id> blocked on a card whose blocked-by names only a done card is refused', () => {

@@ -318,20 +318,18 @@ test('entering failed records the column left, and blocked and failed carry it o
   assert.equal(field('pre-fail-column'), undefined)
 })
 
-// TRDD-FMHX7E2W: a park by review-after keeps its record on the way out; the next entry must replace it.
+// TRDD-FMHX7E2W: each entry into blocked writes the column the card left, whatever an older record said.
 test('a stale record is replaced, and a column with no record falls back to backburner', () => {
   const field = (k) => fs.readFileSync(fileOf(PARENT), 'utf8').match(new RegExp(`^${k}: (.*)$`, 'm'))?.[1]
-  const add = (line) => fs.writeFileSync(fileOf(PARENT), fs.readFileSync(fileOf(PARENT), 'utf8').replace(/^blocked-by: .*$/m, (l) => `${l}\n${line}`))
-  const move = (to) => moved(cli(['move', PARENT, to, '--reason', 'probe']), `-> ${to}`)
-  card(PARENT, { column: 'dev' })
-  add('review-after: 2999-01-01')
-  move('blocked')
-  move('testing')
+  const add = (line) => fs.writeFileSync(fileOf(PARENT), fs.readFileSync(fileOf(PARENT), 'utf8').replace(/^blocked-by: .*$/m, line))
+  const move = (to, ...flags) => moved(cli(['move', PARENT, to, '--reason', 'probe', ...flags]), `-> ${to}`)
+  card(PARENT, { column: 'testing' })
+  add('blocked-by: [decision:probe]\npre-block-column: dev')
   move('failed')
   move('blocked')
   assert.equal(field('pre-block-column'), 'testing')
   card(PARENT, { column: 'failed' })
-  add('review-after: 2999-01-01')
+  add('blocked-by: [decision:probe]')
   move('blocked')
   assert.equal(field('pre-block-column'), 'backburner')
   card(PARENT, { column: 'superseded' })

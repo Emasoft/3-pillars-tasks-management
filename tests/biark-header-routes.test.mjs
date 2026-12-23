@@ -278,17 +278,17 @@ test('ATTACK S3.2: append and check-box on a planted card', () => {
 })
 
 // ── move, promote, refuse, archive ───────────────────────────────────────────
-test('ATTACK S4.1 and S4.3: move on a planted card, set blocked-by on a bomb card', () => {
+test('ATTACK S4.1 and S4.3: move on a planted card, set depends-on on a bomb card', () => {
   planted()
   refused(() => cli(['move', ID, 'dev']))
   card({ id: 'BLKR0001' })
   card({ extra: BOMB })
-  refused(() => cli(['set', ID, 'blocked-by', '[BLKR0001]']))
+  refused(() => cli(['set', ID, 'depends-on', '[TRDD-BLKR0001]']))
 })
-test('CONTROL N5: set blocked-by on a todo card ends blocked with its restore point', () => {
+test('CONTROL N5: set depends-on on a todo card ends blocked with its restore point', () => {
   card({ id: 'BLKR0001' })
   const file = card()
-  accepted(cli(['set', ID, 'blocked-by', '[BLKR0001]']))
+  accepted(cli(['set', ID, 'depends-on', '[TRDD-BLKR0001]']))
   assert.equal(typed(text(file)).column, 'blocked')
   assert.equal(typed(text(file))['pre-block-column'], 'todo')
 })

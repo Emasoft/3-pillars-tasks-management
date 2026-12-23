@@ -53,27 +53,18 @@ const field = (id, name) => (fs.readFileSync(fileOf(id), 'utf8').match(new RegEx
 const text = (id) => fs.readFileSync(fileOf(id), 'utf8')
 const codes = (...args) => cli(['lint', ...args, '--porcelain']).stdout.split('\n').filter(Boolean).map((row) => row.split('\t').slice(0, 3).join(' '))
 
-test('a card parked on one card, on several, on an issue or on a decision gets no such field, and lint has no error about it', () => {
+test('a card that depends on one card, on several, or on another project gets no such field, and lint has no error about it', () => {
   card(DEP, { column: 'dev' })
   card(DEP2, { column: 'dev' })
-  for (const refs of [`TRDD-${DEP}`, `TRDD-${DEP}, TRDD-${DEP2}`, 'gh:Emasoft/some-repo#12', 'decision:user']) {
+  for (const refs of [`TRDD-${DEP}`, `TRDD-${DEP}, TRDD-${DEP2}`, 'some-project', 'some-project:TRDD-ZZZZ0009']) {
     card(CARD, { column: 'todo' })
-    const r = cli(['set', CARD, 'blocked-by', `[${refs}]`])
+    const r = cli(['set', CARD, 'depends-on', `[${refs}]`])
     assert.equal(r.status, 0, `${refs}: ${r.stdout}${r.stderr}`)
     assert.equal(field(CARD, 'column'), 'blocked', refs)
     assert.equal(field(CARD, 'pre-block-column'), 'todo', refs)
     assert.doesNotMatch(text(CARD), /^blocker-/m, refs)
     assert.deepEqual(codes(CARD).filter((row) => row.startsWith('ERROR')), [], refs)
   }
-})
-
-test('move into blocked, and a new blocked-by on a blocked card, write none either', () => {
-  card(DEP, { column: 'dev' })
-  card(DEP2, { column: 'dev' })
-  card(CARD, { column: 'todo', blockedBy: `[TRDD-${DEP}]` })
-  assert.equal(cli(['move', CARD, 'blocked']).status, 0)
-  assert.equal(cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}, TRDD-${DEP2}]`]).status, 0)
-  assert.doesNotMatch(text(CARD), /^blocker-/m)
 })
 
 test('a card with an old pattern is held and released by its blocked-by alone', () => {
@@ -88,7 +79,7 @@ test('a card with an old pattern is held and released by its blocked-by alone', 
 
 test('lint warns about the retired fields on an open card, and fix removes them and nothing else', () => {
   card(DEP, { column: 'dev' })
-  card(CARD, { column: 'blocked', blockedBy: `[TRDD-${DEP}]`, extra: ['status: tasked', 'pre-block-column: todo', ...OLD] })
+  card(CARD, { column: 'blocked', blockedBy: `[TRDD-${DEP}]`, extra: [`depends-on: [TRDD-${DEP}]`, 'status: tasked', 'pre-block-column: todo', ...OLD] })
   assert.deepEqual(codes(CARD, '--rule', 'BLOCKER-FIELD-RETIRED'), [`WARN BLOCKER-FIELD-RETIRED ${CARD}`])
   const before = text(CARD)
   assert.equal(cli(['fix', CARD]).status, 0)

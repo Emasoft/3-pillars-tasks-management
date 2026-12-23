@@ -306,7 +306,7 @@ const GRAPH_NAMES_NO_CARD = new Set(['GRAPH-UNCLAIMED', 'GRAPH-EXTERNAL-BLOCKER'
 // The rules whose message quotes free decision text, which CAN name a card (GRAPH-DECISION-BLOCKER, BLOCKER-DECISION-PENDING; a doctor rule, not a GRAPH code).
 // Ruling of b0afad3 (TRDD-T2D3IT36): a card id inside decision text is prose, so these set NO related. Check 3 skips them by rule code, check 4 pins the ruling (TRDD-KVW05GYB).
 // (TRDD-T2D3IT36's note listing GRAPH-DECISION-BLOCKER as naming no card was wrong: its message can name a card.)
-const DECISION_TEXT_RULES = new Set(['GRAPH-DECISION-BLOCKER', 'BLOCKER-DECISION-PENDING'])
+const DECISION_TEXT_RULES = new Set(['GRAPH-DECISION-BLOCKER', 'BLOCKER-DECISION-PENDING', 'BLOCKED-BY-BY-HAND'])
 const DECISION_CARD = 'XT000001'
 const DECISION_NAMED = 'XT000002'
 
