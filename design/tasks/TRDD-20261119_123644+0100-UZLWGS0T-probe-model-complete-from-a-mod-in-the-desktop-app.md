@@ -4,7 +4,7 @@ title: probe $.model.complete from a mod in the Desktop app
 column: todo
 status: tasked
 created: 2026-11-19T12:36:44+0100
-updated: 2026-11-19T12:36:44+0100
+updated: 2026-11-29T15:42:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -33,3 +33,7 @@ The requirements converter (TRDD-WYTB5TM5) runs Haiku through the mods API call 
 ## Approval log
 
 - 2026-11-19T12:36:44+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+- 2026-11-29 (main agent): not started. The probe tool of the mods plugin drives a terminal session, not the Claude Desktop app, so this card needs another way to drive Desktop. A candidate is the computer-use plugin, not tried yet. Until one is chosen, trddgrep next keeps offering this card; it is not blocked by another card.

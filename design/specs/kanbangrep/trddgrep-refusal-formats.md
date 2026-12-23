@@ -136,7 +136,7 @@ Source of truth: `src/scripts/trddgrep.mjs` (T), with the lib modules it calls. 
 | 121 | `<basename>: <state> — <code>: <detail>; <code>: <detail>` (or `<basename>: <state> — <detail>`, or `<basename>: <state>`) | 0 for ok, 1 for behind, downgrade, foreign-builder, damaged; 2 for busy, unreadable, or unknown (rank map at T:1403) | stdout (colour codes) | `index-verify` | src/scripts/trddgrep.mjs:1404-1408 (describe); exit at T:1538 |
 | 122 | `<id> names npt/eht children that resolve to no card: <ids> — moving it to '<column>' would claim a completion over work that cannot be checked. Fix each ref to the card it means, or remove it with its reason recorded on the card, then move it` | 2 | stderr | `move`, `archive` (as row 100) | src/lib/trdd-store.ts:1561-1563 (branch :1561) |
 | 123 | `<id> has NO acceptance checklist, so moving it to '<column>' would record a completion that proves nothing: nothing states what the card promised or whether it delivered. Write the checklist first, then move it` | 2 | stderr | `move`, `archive` (as row 100) | src/lib/trdd-store.ts:1567 |
-| 124 | `<id> has <open> of <total> acceptance box(es) still unchecked — moving it to '<column>' would be a false completion. Either the work is not done, or an obsolete box must be struck through with its reason (never silently ticked)` | 2 | stderr | `move`, `archive` (as row 100) | src/lib/trdd-store.ts:1570 |
+| 124 | `<id> has <open> of <total> acceptance box(es) still unchecked — moving it to '<column>' would be a false completion. Either the work is not done, or the box is obsolete: write it as `- [~] ~~<text>~~ <reason>` (never silently ticked)` | 2 | stderr | `move`, `archive` (as row 100) | src/lib/trdd-store.ts:1570 |
 | 125 | `rule <id> (line <n>) already has this text and <meta key>:<source> — nothing was added` (PRRD `add` path) | not reached by trddgrep (trddgrep never calls runPillarCli; grep empty) | not reached | none | src/lib/pillar/cli.ts:800 |
 | 126 | `edit #<n>: <flag> contains a line break — \`edit\` changes ONE line and never creates one. To create a rule use \`<tool> add golden\|silver "<text>"\`.` (PRRD only) | not reached (inside `if (kind.name === 'prrd')`, cli.ts:1023) | not reached | none | src/lib/pillar/cli.ts:1027 |
 | 127 | `removing rule <id> from a PRRD without <record key> would let its number be reused — run \`prrdgrep init --upgrade\` first. Nothing was changed.` (PRRD only) | not reached (prrdRecordEdits, cli.ts:1190; trddgrep passes its own deriveEdits at T:1582) | not reached | none | src/lib/pillar/cli.ts:1210 |
@@ -175,7 +175,22 @@ Source of truth: `src/scripts/trddgrep.mjs` (T), with the lib modules it calls. 
 | 160 | `frontmatter is not a mapping — <file>` | as row 159 | stderr | any verb that reads a card whose top level is a scalar or a list | src/lib/gray-matter-nocache.ts:128 (typed read, parseFrontmatter), :162 (untyped read, `show --json`; exit not traced) |
 | 161 | `\`trddgrep edit\` refuses a language fence as well; replace the first line of <basename> with a bare \`---\` by hand` (the repair hint that replaces the tail of row 19 for a fence-refused card) | as row 19 (2) | stderr | `fix`, `move`, `archive` (rows 19, 49, 60) and the completion gate (row 101) | src/lib/trdd-store.ts:291 (unparsedRepairHint, chosen when `isFenceRefusal`) |
 | 162 | `  repair with: trddgrep index-verify --repair` (stdout, C.d colour, two leading spaces) | 1 (the exit for a `damaged` state, row 121; the line prints before it) | stdout | `index-verify` without `--repair`, when the state is `damaged` | src/scripts/trddgrep.mjs:1535 |
+| 163 | `refusing to finish or archive <id>: <where> holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or write the account segment as <name>, in web links and routes too; a real link cannot be kept as written (reopen a finished card with move first; an archived card can no longer be edited)` (`<where>` is `line <n>` or `the reason`; `<name>` is literal text; status 409) | 2 | stderr | `move` into a finishing column, `archive` | src/lib/trdd-store.ts (homePathGateRefusal) |
+| 164 | `trddgrep: refusing to create — column <column> skips the entry columns. Create the card without --column and move it, or pass --allow-skip with --reason <why>` | 2 | stderr | `new` | src/scripts/trddgrep.mjs (case new) |
+| 165 | `trddgrep: refusing to create — --reason must be one line` | 2 | stderr | `new` | src/scripts/trddgrep.mjs (case new) |
+| 166 | `trddgrep: refusing to create — --allow-skip and --reason apply only with a --column past the entry columns` | 2 | stderr | `new` | src/scripts/trddgrep.mjs (case new) |
+| 167 | `trddgrep: refusing to create — the override could not be recorded: <error>` (the new card is removed) | 2 | stderr | `new` | src/scripts/trddgrep.mjs (case new) |
+| 168 | `refusing title for <id> — YAML would not read it back as the same text (a number, a date, true or null, a leading quote, bracket or @, \` #\`, or a space at either end)` (409; `new` refuses the same titles with `title does not survive the header round trip ...`, except outer spaces, which `new` trims) | 2 | stderr | `set <id> title` | src/lib/trdd-store.ts |
 
+Rows of the `edit` verb added after release 0.2.4 (printed after `trddgrep: `):
+
+| # | text | exit | stream | verb | source |
+|---|---|---|---|---|---|
+| 169 | `refusing the edit: trdd-id is written once, when the card is created` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
+| 170 | ``refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text`` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
+| 171 | `` refusing the edit: the card must keep a line starting `title:` `` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
+| 172 | `refusing the edit: the card must keep its title` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
+| 173 | `` refusing the edit: write a changed title on a line starting `title:` `` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
 ## Lib text for `res.error` (rows 44, 46, 55, 64)
 
 These strings reach stderr through `trddgrep: ${res.error}`. The exit code is the status rule in each row. Strings copied from the lib:

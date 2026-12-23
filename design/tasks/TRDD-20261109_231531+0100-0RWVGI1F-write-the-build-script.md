@@ -4,7 +4,7 @@ title: Write the build script
 column: todo
 status: tasked
 created: 2026-11-09T23:15:31+0100
-updated: 2026-11-09T23:16:42+0100
+updated: 2026-12-04T04:04:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -24,8 +24,12 @@ Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kan
 Template: T-INFRA (plan rev 3, section 8)
 Order (plan section 10): after K10.
 ## Done when
-- [ ] 4 targets built by the K10 method, CARGO_BUILD_JOBS=4, cross dirs removed after, `du -sh` recorded
+- [ ] the 8 targets of the 2026-12-04 amendment on TRDD-0L8OPJFX built by the per-target method listed there, CARGO_BUILD_JOBS=4, cross dirs removed after, `du -sh` recorded
 
 ## Approval log
 
 - 2026-11-09T23:15:31+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+
+## Notes
+
+2026-12-04 main agent: targets changed by the amendment of 2026-12-04 on TRDD-0L8OPJFX (TRDD-4V5O7D0L, USER rule ship-plugins-with-precompiled-binaries.md): 8 targets incl. glibc, musl and Windows x64/arm64; read it before working this card.

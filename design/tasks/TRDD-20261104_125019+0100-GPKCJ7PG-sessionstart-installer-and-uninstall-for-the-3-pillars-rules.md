@@ -4,7 +4,7 @@ title: SessionStart installer and uninstall for the 3-pillars rules
 column: todo
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-11-10T21:27:16+0100
+updated: 2026-11-29T10:45:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -96,3 +96,4 @@ Rejected, no change: the outside model's suggestion that a missing rules/known-j
 ## Publish-gated boxes
 
 Boxes 72 (user-scope install verification), 73 (README known limitation, TRDD-M6CXTR4L), 75 (D7 takeover behind PRESENT) are publish-gated until TRDD-M6CXTR4L reaches complete or published. Boxes 71 (launcher cache-layout anchoring) and 76 (uninstall with no rules dir test) are workable without publish.
+2026-11-29: R3 and R4 above describe scripts/install-rules.mjs before commit 29a7301 removed the janitor gate and the retake; the setup mod (hooks/plugin-setup) refuses a same-named unmarked file instead. Follow-up: TRDD-8A0PDOEK.

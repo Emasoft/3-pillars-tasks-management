@@ -1,10 +1,10 @@
 ---
 trdd-id: 3ADY4QB5
 title: a terminal card cannot retire a stale npt so ORDER-NPT-VIOLATED never clears
-column: blocked
+column: backburner
 status: tasked
 created: 2026-11-19T12:15:54+0100
-updated: 2026-11-19T13:38:13+0100
+updated: 2026-12-19T10:14:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,8 +17,9 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T12:15:54+0100
-blocked-by: ["decision:user — for an archived card whose npt names live cards, a retire verb (exception to the immutability ruling), a lint warning, or an error; see section Design"]
-pre-block-column: todo
+blocked-by: []
+blocker-probe: grep -c '^- USER ruling:' design/tasks/TRDD-20261119_121554+0100-3ADY4QB5-a-terminal-card-cannot-retire-a-stale-npt-so-order-npt-viola.md
+blocker-holds-if: not-match:^[1-9]
 ---
 
 # a terminal card cannot retire a stale npt so ORDER-NPT-VIOLATED never clears
@@ -38,9 +39,15 @@ Design and build a structured way for a terminal card to retire an npt entry, wi
 
 - 2026-11-19T12:15:54+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T13:38:13+0100 — column → blocked by main-agent@3-pillars-tasks-management. waits for the USER ruling on writes to archived cards; see section Design
+- 2026-12-19T10:14:16+0100 — column → backburner. decided (c): no retire verb; verb routes closed by DHFJ9WSD; reopen if the reported state is reproduced. Cleared blocked-by (--clear-blocker override).
 
 ## Design
 
 - Reproduced on 2026-11-19 (report reports_dev/sonnet-worker/20261119_133512+0100-3ady-repro.md, gitignored). Two verb-only routes give an archived complete parent that ORDER-NPT-VIOLATED flags: an npt child moved to cancelled, or a recorded successor. Both are a mismatch between lint and the completion gate, now TRDD-DHFJ9WSD. The reported state (npt children still in todo, no successor) was not reproduced: with such children `move complete` is refused, so that card came from a path not tested (completed before the gate, a hand edit, another tool, or an npt added after archival).
 - Every write verb refuses an archived card, the Approval log included (archivedWriteRefusal in src/lib/pillar/trdd-candidate.ts, owner ruling of 2026-09-24 that archived cards are immutable). So the first acceptance box cannot be met on an archived card without the USER ruling on it.
 - Question for the USER: for an archived card whose npt still names live cards, choose (a) a retire verb that writes to archived cards, a narrow exception to the immutability ruling; (b) lint reports ORDER-NPT-VIOLATED on an archived parent as a warning, since nothing can repair it; (c) it stays an error. Proposed: (b), because it writes nothing to history and leaves the live children on the board.
+2026-12-18 main agent: record the USER answer to the question above as one line starting exactly "- USER ruling:" or the blocker probe will not see it. An answer about path redaction (TRDD-B96KOJGE) does not answer this card.
+
+## Notes
+
+- 2026-12-19 DECIDED by the main agent under the standing order of 2026-12-13 (decide on verified facts, never relax quality gates): option (c), ORDER-NPT-VIOLATED stays an error and no retire verb is built. Facts: (1) the two verb-only routes reproduced on 2026-11-19 (npt child cancelled, recorded successor) came from the mismatch with the completion gate, closed by TRDD-DHFJ9WSD in b79def7, so they no longer yield an archived parent with an open npt; (2) the reported state (live npt children, no successor) was never reproduced; (3) (b) turns an error into a warning, a relaxation of a quality gate; (a) is an exception to the owner ruling of 2026-09-24 that archived cards are immutable, and the USER alone may grant it. The one case in this corpus (archived P3A58658, npt P0F9IGRW blocked in tasks/) clears when P0F9IGRW reaches a closing column. This is NOT a USER ruling: the line the blocker probe looks for is not written. Acceptance boxes stay unticked (nothing built). Reopen if a route to the reported state is found.

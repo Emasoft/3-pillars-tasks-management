@@ -4,7 +4,7 @@ title: kanbangrep the fourth 3-pillars tool for kanban queries and a live kanban
 column: backburner
 status: tasked
 created: 2026-11-05T03:36:20+0100
-updated: 2026-11-19T22:41:48+0100
+updated: 2026-12-20T16:32:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -52,3 +52,18 @@ Rulings of the main session, reversible, the owner may change them. (1) ORDER: P
 ## Corrections
 
 2026-11-19 main agent: P09 (TRDD-6B56F0OZ) was closed on its done-when box (typecheck exit 0, empty baseline, measured) without its step-3 gate: npm test on Node 22 and 26 was not run, by a80720f or by the closing session. The full suite runs once after the current batch of worker patches is merged, and its result is recorded here. The work predates the card's column moves of 2026-11-19, which only record it.
+
+## Amendment 2026-12-04 (TRDD-4V5O7D0L), targets per the precompiled-binaries rule
+
+- WHY: the USER rule of 2026-12-03 (~/.claude/rules/ship-plugins-with-precompiled-binaries.md) says, verbatim: "Ship every native binary precompiled for every supported OS, CPU and libc (macOS arm64/x64, Linux x64/arm64 glibc and musl, Windows x64/arm64), in the plugin itself. (A plugin user must never need a compiler, build tools or install scripts.)" Plan rev 3 built 4 targets (two darwin slices, two static musl) and no Windows. This amendment supersedes every plan line that says '4 targets' or 'the four targets'.
+- Targets (8): aarch64-apple-darwin and x86_64-apple-darwin (joined by lipo, K87, staged as darwin-universal); x86_64-unknown-linux-gnu and aarch64-unknown-linux-gnu (linux-x64-gnu, linux-arm64-gnu); x86_64-unknown-linux-musl and aarch64-unknown-linux-musl (linux-x64-musl, linux-arm64-musl); x86_64-pc-windows-msvc and aarch64-pc-windows-msvc (windows-x64, windows-arm64, file name kanbangrep.exe). glibc and musl ship separately: the rule lists them separately (main agent default, TRDD-4V5O7D0L; the USER may rule that a static musl binary is enough on glibc hosts).
+- Build method per target (defaults, each verified in K86): darwin slices on a macOS host with rustup targets; musl by the K10 method (rust-lld static link); gnu with a pinned glibc floor (cargo-zigbuild target suffix such as .2.17, or a native runner on an old glibc), floor recorded in K86; Windows msvc on GitHub windows runners (x64 and arm64), or a cross-build (cargo-xwin or lld-link) from macOS; not checked whether this host can link msvc targets, K86 decides. rust-toolchain.toml (TRDD-O1QUN35P) lists all 8 targets.
+- K85 launcher (ATQMW0BY): uname -s MINGW*/MSYS*/CYGWIN* maps to windows-<arch> and execs kanbangrep.exe; on Linux it picks gnu on a glibc host and musl on a musl host (musl detected by the musl loader file in the system lib folder), falling back to the other libc build before exiting 2. Windows without Git Bash has no Bash tool, so no bare name exists there (TRDD-P0F9IGRW item 13a); a mod calls bin/native/windows-<arch>/kanbangrep.exe by absolute path.
+- K89 staging (3JMNITYV): bin/native/<platform>/kanbangrep[.exe] plus .sha256 for the 7 platform names above. K88/K92 size budget: 4 MB per slice and 8 slices (the darwin-universal binary holds two) means up to about 32 MB in the plugin; record the total at staging.
+- K90 (C106YRB9) conflicts with the rule ('A plugin user must never need a compiler'): the build-from-source fallback stops being an install-path step. A missing binary exits 2 with a hint; rebuilding from source becomes a developer-only skill, as TRDD-P0F9IGRW Plan v2 item 4 did for the JS tools.
+- K93 (EQZ3TTJ2): the musl binaries run in alpine; the gnu binaries run in a glibc image (busybox:glibc or debian-slim), each under the section 7 limits.
+
+## Notes
+
+- 2026-12-09 main agent, board count: 145 cards labelled kanbangrep sit in todo (and so in next) while this parent card is in backburner. They are the Rust crate plan, not ready work: a crate of eight targets with benchmarks, fuzzing and a parity suite. I have not moved them: whether the crate goes ahead is the owner's call. Until then they inflate the ready queue (next lists 177). Options for the owner: (1) approve the crate and a worker plan; (2) have the cards moved to backburner with this parent, one decision recorded here.
+- 2026-12-20 the Rust scaffold moved from native/kanbangrep to the gitignored native_dev/kanbangrep (TRDD-YL2G5YCT): the strict validator refuses compile source in a plugin tree and no binary is built yet. The source stays in git history (last tracked at the commit before this note) and on disk; work on kanbangrep resumes in native_dev, and shipping it needs a separate source repository plus a built binary in bin/, which this card must decide before any release.

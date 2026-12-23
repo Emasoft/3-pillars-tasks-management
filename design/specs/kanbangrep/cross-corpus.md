@@ -71,3 +71,4 @@ Each card gets a dated pointer line naming the done-when wording this doc reads 
 - Section 2: K18 TRDD-4W211R4V ("the current project's corpora").
 - Section 3: K60 TRDD-XA6YE7IY ("equal to readyQueueFrom, with last-wins duplicates"), K63 TRDD-MITBU1HN (groups dedupe by id with the copy of section 3), and the trddgrep fix TRDD-I9WKZKLN, now a prerequisite of K60.
 - Sections 3, 4 and 6: K59 TRDD-K2IKSE9G ("on the 22 real cross-corpus ids").
+- Section 5: K06 TRDD-F7EU6NKX ("Cross-reference the decision from the multiscope plan"). Its eht is box 3 above: this doc is the cross-reference, and section 5 maps all six 3P-CPY rules of the multiscope plan, so nothing was left unmapped. Recorded 2026-12-04.

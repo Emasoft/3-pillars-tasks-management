@@ -4,7 +4,7 @@ title: the plugin has no README and an unversioned manifest
 column: todo
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-10T00:29:46+0100
+updated: 2026-12-09T08:30:55+0100
 current-owner: user
 created-by: user
 task-type: docs
@@ -53,10 +53,15 @@ No README.md; .claude-plugin/plugin.json and package.json say 0.1.0 with no rele
 - [x] README: verify the launcher's --no-index fallback and its stderr note, and whether prrdgrep and specgrep need the index at all.
 - [x] README: the sentence that SessionStart does nothing in an ai-maestro harness session is false once shims are written there; restate it (rules skipped, shims written).
 - [x] CHANGELOG: add every byte reaching a pipe and exit 141 (TRDD-8WYTUN2F), the DATA-dir shims, and the launcher ignoring another plugin's CLAUDE_PLUGIN_DATA.
-- [ ] README install steps: if the repository is private, say the marketplace install works only for accounts with access, or change the steps.
+- [x] README install steps: if the repository is private, say the marketplace install works only for accounts with access, or change the steps.
 - [x] README: give the DATA path under CLAUDE_CONFIG_DIR too, and never claim Linux lost rows (the pipe loss was measured on macOS).
 - [x] README and the uninstall docs point to the AGREED TEXT of the presence test and take-back (TRDD-53GAE0MO, Janitor coordination bullet "2026-11-04 16:40 Presence test and take-back") and state: the test (installed_plugins.json then settings.json, giving PRESENT, ABSENT or CANNOT TELL), the take-back (the janitor 3.9.0 takes back marker files of its own names only while ABSENT, always after a .bak-<timestamp> backup), and that both are a PROPOSAL pending the owner, not approved and not agreed 3.9.0 scope
 - README (audit item 14, 2026-11-04): a project-scope or local-scope install, and a --plugin-dir checkout, install no user rules and no references; only the user-scope install does.
 - README (audit item 14, 2026-11-04): to test rule changes from a checkout, install it at user scope.
 - Audit item 7(e) (2026-11-04): diagnostics print absolute paths to stderr, so anything capturing stderr into reports/ must run sanitize-reports.
 - [x] leak gate (review of c512ee2, 2026-11-05): before export, run sanitize-reports over design/ and grep design/ for host facts: /Users/, the home-folder username, PSS, AgentlensPro, orb config, node:24, python:3.12, load averages, corpus counts and installed tool versions. Redact them or move them into a LOCAL note.
+
+## Notes
+
+2026-12-03 - main-agent@3-pillars-tasks-management: README.md exists and both manifests read 0.2.4. The release-step box is met by scripts/publish.py: [11/15] bumps plugin.json (and pyproject or __version__ vars), and the node bump (TRDD-P3A58658) bumps package.json + package-lock.json and rebuilds bin/lib so the baked version cannot disagree; the marketplace registration is checked at [9/15]. The tag and release are publish.py's own [14/15] and [15/15]. Dry run 4 on 67c391c: exit 0, would tag v0.3.0. The box stays open until the real publish runs (needs the USER's word).
+2026-12-09 main agent: the README install-steps box is moot — gh repo view Emasoft/3-pillars-tasks-management reports visibility PUBLIC (isPrivate false), so the install steps need no private-repo sentence. Ticked. The release-step box stays open until the real publish, which needs the USER's word.

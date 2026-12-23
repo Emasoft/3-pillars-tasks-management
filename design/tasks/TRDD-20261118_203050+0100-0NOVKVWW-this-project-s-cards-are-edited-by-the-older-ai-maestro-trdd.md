@@ -4,7 +4,7 @@ title: this project's cards are edited by the older ai-maestro trddgrep on PATH 
 column: backburner
 status: tasked
 created: 2026-11-18T20:30:50+0100
-updated: 2026-11-18T20:50:25+0100
+updated: 2026-11-29T09:03:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -38,3 +38,7 @@ Point this project's own card tooling (`scripts_dev/cards-apply-spec.sh`, `scrip
 USER, verbatim: "i told you a long time ago to migrate all 3-pillars tools into the plugin, so that it will be self-contained. why there are dependencies to external files??? fix!"
 First step done the same day (main session): `scripts_dev/cards-apply-spec.sh` and `scripts_dev/mint-cards.sh` now call the plugin's own `bin/trddgrep` (checked first with a read-only `show`, exit 0); this append is the first write through it. A read-only audit of every outside dependency of the shipped plugin (runtime code, instructions to agents, dev tooling) is running; its fixes follow as their own steps.
 Validate baseline rebuilt under the plugin own `bin/trddgrep` the same day: the same 14 findings (severity, rule, card id) as the baseline taken under the PATH copy, so the two tools agree on this corpus for those keys; the rule sets of the two were not compared.
+
+## Notes
+
+- 2026-11-29: the janitor session confirmed it does not install ~/.local/bin/trddgrep; the ai-maestro installer's install-messaging.sh does (ai-maestro TRDD-217AYEOT). Filed as Emasoft/ai-maestro#191. The same stale launcher is the cause of Emasoft/3-pillars-tasks-management#30, which the plugin build (0.2.4) does not reproduce: it refuses a lint id with exit 2.

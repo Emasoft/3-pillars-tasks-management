@@ -1,0 +1,40 @@
+---
+trdd-id: M3EER0NN
+title: set accepts the current record value plus edge whitespace
+column: backburner
+status: tasked
+created: 2026-12-12T23:53:17+0100
+updated: 2026-12-13T02:26:33+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: security
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-12T23:53:17+0100
+---
+
+# set accepts the current record value plus edge whitespace
+
+The write gate compares the trimmed line view, JS trim strips more whitespace code points than YAML does, so a whitespace-only value or whitespace at the edge of an existing value lands in record-only fields. Sibling of OHGMJD2R, narrower. Fix idea, in header values refuse a value that differs from its trim, or is empty after trim. Source: the security review of commit edd1c9e, report design_dev/BIARK6KN/20261212_234324+0100-phase1-diff-review.md (exploit detail stays there). NOT reproduced by me yet; the reviewer measured it on the built CLI with gray-matter as a stand-in for the plugin reader.
+
+## Acceptance
+
+- [ ] I reproduced it on a scratch card under /tmp before a fix is built
+- [ ] a test fails on HEAD and passes after, and the refusal leaves the design tree unchanged
+
+## Notes
+
+2026-12-13 partly checked by me on a scratch corpus: set of an edge-whitespace value into mandate is refused (guarded field) and into approval-judge is refused (not an identity). Keys outside the guarded list accept such values, as free fields do. Whether the other record-only fields are reachable is not shown; review claim stays unreproduced.
+2026-12-13 read by me: RECORD_ONLY_FIELDS has 9 entries (approval-judge, approval-datetime, mandate, mandated-by, verdict-token, approval-token, mandate-token, pre-block-column, pre-fail-column), not 8. The two keys that accepted edge whitespace in my run are not in that list, so they are free fields and not part of this claim. Still untried: the other 7 listed fields.
+2026-12-13 CORRECTION, supersedes my not-reproduced note: REPRODUCED. On a pre-approved scratch card, set of the CURRENT value plus one trailing no-break space exits 0 for mandate and for approval-judge. My first probe used a different value, which the line comparison always refuses, so it could not show the defect. The line view trims both sides; a comparison on the parsed values keeps the space and refuses.
+2026-12-13 correction of wording above: that a comparison on the parsed values keeps the space and refuses is UNTESTED, a design expectation until a red test turns green.
+
+## Approval log
+
+- 2026-12-12T23:53:17+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

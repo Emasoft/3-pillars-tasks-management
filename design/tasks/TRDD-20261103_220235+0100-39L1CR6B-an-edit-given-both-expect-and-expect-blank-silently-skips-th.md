@@ -1,10 +1,10 @@
 ---
 trdd-id: 39L1CR6B
 title: an edit given both --expect and --expect-blank silently skips the compare-and-swap
-column: human_review
+column: complete
 status: tasked
 created: 2026-11-03T22:02:35+0100
-updated: 2026-11-03T22:39:37+0100
+updated: 2026-12-03T12:02:10+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -34,6 +34,7 @@ pillar/cli.ts:113-126 parseEditFlags sets the blank flag without checking --expe
 - 2026-11-03T22:39:37+0100 — column → testing. 116/116 tests, type-check 27 baseline
 - 2026-11-03T22:39:37+0100 — column → ai_review. reviews of cb6a744 and ee1afd2: keep; findings on TRDD-49Y8BPHD
 - 2026-11-03T22:39:37+0100 — column → human_review. awaiting the USER
+- 2026-12-03T12:02:10+0100 — column → complete by main-agent@3-pillars-tasks-management.
 
 ## Done when
 

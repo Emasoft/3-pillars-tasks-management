@@ -1,10 +1,10 @@
 ---
 trdd-id: YTMZIMXM
 title: minor findings of the 2026-11-03 scan
-column: dev
+column: verify_assumptions
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-11-20T01:41:41+0100
+updated: 2026-12-03T14:09:00+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -15,7 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T21:22:50+0100
-implementation-commits: [f0c1b87, 7fe1b42, d5c78d7, 33b797a, 0763ac1, b52ec0f]
+implementation-commits: [f0c1b87, 7fe1b42, d5c78d7, 33b797a, 0763ac1, b52ec0f, 946520a, f39a09a]
 ---
 
 # minor findings of the 2026-11-03 scan
@@ -56,9 +56,10 @@ f0c1b87 (2026-11-04): strict-verb --help/-h print the verb usage and exit 0 befo
 - [ ] no test ties the usage-map lines or the main help banner to the switches each parser accepts, so any of the three copies can drift (the map's new line had drifted: lead L4 of the f0c1b87 review, measured for 7fe1b42) (lead: no test found that ties them to the parsers; the help tests read (positional-args) compare help with refusal or pin banner wording; prrd-init, set-title-rename and prrd-add-edit not read) (from the 7fe1b42 review)
 - [ ] measure that a bad regex under --porcelain exits 2 with a message on stderr, so it stays distinguishable from a silent porcelain miss (exit 1, no output) (from the f0c1b87 review)
 - [x] fix --path finds a card with broken or missing frontmatter, so the d24bb49 review's lead that it prints "no TRDD at path" is false for all four kinds measured 2026-11-04 on dist/ at 69df99d: strict YAML rejects it (`column: [oops`) or it has no closing fence, where it prints "nothing for `fix` to repair on <id> — run `trddgrep validate`", exit 0 (the "decide whether" box below); an empty file, or no trdd-id (the id is taken from the filename), where --dry-run reports WOULD REPAIR 1 file; an unreadable file is not measured
-- [ ] trddgrep help --design-body is refused (exit 2, "it has no meaning on `help`") instead of printing the help (pre-existing; found by the d24bb49 review, measured 2026-11-04 on dist/ at 69df99d)
-- [ ] trddgrep colours its output unconditionally: its palette C (src/scripts/trddgrep.mjs:57-64) ignores NO_COLOR and a non-TTY stdout, so its output carries ANSI escapes (measured 2026-11-04 on dist/ at 69df99d on fix, lint, board and show, with NO_COLOR=1 and stdout redirected to a file; every other verb printing through C by code reading); src/lib/pillar/cli.ts:258 already gates its palette on isTTY and NO_COLOR
+- [x] trddgrep help --design-body is refused (exit 2, "it has no meaning on `help`") instead of printing the help (pre-existing; found by the d24bb49 review, measured 2026-11-04 on dist/ at 69df99d)
+- [x] trddgrep colours its output unconditionally: its palette C (src/scripts/trddgrep.mjs:57-64) ignores NO_COLOR and a non-TTY stdout, so its output carries ANSI escapes (measured 2026-11-04 on dist/ at 69df99d on fix, lint, board and show, with NO_COLOR=1 and stdout redirected to a file; every other verb printing through C by code reading); src/lib/pillar/cli.ts:258 already gates its palette on isTTY and NO_COLOR
 - [ ] decide whether fix --path should exit non-zero on a card lint flags as an UNPARSEABLE error: today it exits 0 with "nothing for `fix` to repair" (measured 2026-11-04 on dist/ at 69df99d), apparently because the card loader reads such frontmatter leniently while lint parses it strictly (cause by inference; parseTrddFile not read); board lists such a card under "NO COLUMN — INVISIBLE TO THE BOARD", so the lenient load may be deliberate
+- [ ] trddgrep help --json is refused (exit 2, "--json is the show <id> --json output; it has no meaning on help") instead of printing the help, as help --design-body was until f39a09a (found 2026-11-30 by the main agent while fixing box 59)
 
 ## Approval log
 
@@ -68,6 +69,7 @@ f0c1b87 (2026-11-04): strict-verb --help/-h print the verb usage and exit 0 befo
 - 2026-11-19T22:26:46+0100 — column → plan by main-agent@3-pillars-tasks-management. file sets split so parallel workers touch disjoint files
 - 2026-11-19T22:26:46+0100 — column → dispatch by main-agent@3-pillars-tasks-management. brief docs_dev/briefs/common-worker-rules.md plus a per-card prompt
 - 2026-11-19T22:26:46+0100 — column → dev by main-agent@3-pillars-tasks-management. dispatched to fast-worker on haiku at high effort in worktree w-YTMZIMXM (YTMZIMXM split into A and B)
+- 2026-12-03T14:03:24+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. the card's dispatch to worker w-YTMZIMXM has no live work: no worktree exists and nothing has touched it
 
 ## Provenance
 
@@ -81,3 +83,5 @@ f0c1b87 (2026-11-04): strict-verb --help/-h print the verb usage and exit 0 befo
 2026-11-20 (main session, after the harness review of the ticks): the tests that pin the boxes ticked for d5c78d7 and 33b797a are in tests/ytmzimxm-a.test.mjs, whose own box numbers differ from this card: its 'box 1' (line 57, calendar dates) is box 1 here, its 'box 3' (lines 93 and 107, eht rings of three and two cards) is box 12, its 'box 4' (line 123, stem citations) is box 13; box 3 here is pinned by tests/prrd-letter-section.test.mjs:79 (CRLF spec twin). Box 2 (an unused import) has no test; typecheck and the grep of the import (0 hits) are its check. The fail-before count in 0763ac1 (7 fail, 1 control pass) was measured by the worker on an earlier version of tests/ytmzimxm-b.test.mjs; the final 8-test file was not re-measured against the old source.
 2026-11-20 (main session): plan for box 18 (worker YTMZ-C, worktree w-YTMZIMXM-C). The only product caller, trddgrep fix <id> (src/scripts/trddgrep.mjs about line 778, one card), runs fixCorpus inside withTrddLock(designDir, id), the lock the store verbs hold, so a peer move cannot fall between fix's read and its write. The realpath at the write keeps no catch: under the lock a vanished card was removed by a writer that takes no lock. Test: hold the card lock, run fix, the card stays unchanged until the lock is released.
 2026-11-20 main agent: box 18 ticked. b52ec0f runs the fix verb fixCorpus call inside withTrddLock(designDir, target.id), the key the move verbs take; fixCorpus reloads the corpus under the lock, so the read that picks the write path and the write are both locked. The target lookup and the before-lint stay outside and write nothing. tests/ytmzimxm-c.test.mjs fails on the old dist and passes now (main checkout 1/1; ytmzimxm-b 8/8). A writer that takes no lock is still not covered.
+- 2026-11-30 (main agent): the TTY half of tests/trddgrep-no-color.test.mjs (946520a) has run only on macOS; it uses Python pty.spawn, and its Linux behaviour is unverified until the first CI run.
+2026-12-03 (main agent): correction of the move reason of 1db8e3b, which said 'nothing has touched it'. That overstates the evidence: the card carries ticked boxes backed by landed commits (6288664, 7c89f1f) and a recorded dispatch to worker w-YTMZIMXM. The supported claim is only that no worker is live now: no worktree exists and nothing in this session is working the card.

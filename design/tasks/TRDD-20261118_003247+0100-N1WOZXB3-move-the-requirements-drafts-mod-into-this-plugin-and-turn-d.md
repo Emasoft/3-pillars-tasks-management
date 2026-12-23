@@ -4,7 +4,7 @@ title: Move the requirements-drafts mod into this plugin and turn drafts into go
 column: blocked
 status: tasked
 created: 2026-11-18T00:32:47+0100
-updated: 2026-11-19T14:37:17+0100
+updated: 2026-12-04T09:45:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -15,11 +15,11 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T00:32:47+0100
-npt: [SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, B87C07JF, UZLWGS0T, IUD71JTO, PWDVM0ON]
+npt: [SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, B87C07JF, UZLWGS0T, IUD71JTO]
 eht: [DTCZQXNH, DLD9SKY0, LE2XG0CA]
-blocked-by: [SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, B87C07JF, DTCZQXNH, DLD9SKY0, UZLWGS0T, IUD71JTO, LE2XG0CA, PWDVM0ON]
+blocked-by: [4CMN5E0B, WYTB5TM5, B87C07JF, DTCZQXNH, DLD9SKY0, UZLWGS0T, LE2XG0CA]
 pre-block-column: design
-blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); n=0; for id in SODNXZNY 4CMN5E0B 4JWNJQEE WYTB5TM5 B87C07JF DTCZQXNH DLD9SKY0 UZLWGS0T IUD71JTO LE2XG0CA PWDVM0ON; do f=$(find "$root/design" -type f -name "*-$id-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; exit 0; fi; grep -q -E "^column:[[:space:]]*(complete|completed|published|live|superseded)$" "$f" || n=$((n+1)); done; echo OPEN-CHILDREN=$n'
+blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); n=0; for id in 4CMN5E0B 4JWNJQEE WYTB5TM5 B87C07JF DTCZQXNH DLD9SKY0 UZLWGS0T LE2XG0CA; do f=$(find "$root/design" -type f -name "*-$id-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; exit 0; fi; grep -q -E "^column:[[:space:]]*(complete|completed|published|live|superseded)$" "$f" || n=$((n+1)); done; echo OPEN-CHILDREN=$n'
 blocker-holds-if: not-match:^OPEN-CHILDREN=0$
 ---
 
@@ -48,6 +48,7 @@ DECISION 3 ANSWERED by the USER on 2026-11-18, verbatim: "3. yes. drafts must be
 STEP 6 GO-AHEAD GIVEN by the USER on 2026-11-18, verbatim: "4. go ahead, the mods plugin is not developed under any claude instance at the moment. the folder is not in use." Step 6 (TRDD-DTCZQXNH) now waits only for steps 1 and 2. Which branch of that repository receives the removal and a new release of that plugin were not part of the answer; nothing is pushed.
 LLM-EXT DESIGN FOUND 2026-11-18: the USER named the four llm-externalizer cards that hold the design of the classifier commands (quoted under "USER orders (verbatim)"; recorded whole on TRDD-WYTB5TM5). Step 4 no longer waits for the USER; it waits for step 3 only.
 2026-11-19: TRDD-UZLWGS0T (probe $.model.complete from a mod in the Desktop app) joins the npt and the blocker probe; it decides whether the converter of step 4 (TRDD-WYTB5TM5) needs a Desktop fallback.
+2026-11-29 (main agent): the opening line of this block ("Nothing is built yet") is stale. Built so far: SODNXZNY in dev (ported and wired; box 6, the switches and debug log, is being probed), 4CMN5E0B and 4JWNJQEE in human_review (wait for the USER), DTCZQXNH in dev, UZLWGS0T in todo (needs a way to drive the Desktop app), LE2XG0CA in backburner; WYTB5TM5, B87C07JF and DLD9SKY0 stay blocked behind them. IUD71JTO (complete) and PWDVM0ON (cancelled 2026-11-28, not reproduced) left blocked-by and the probe in d7f12a2; trddgrep why N1WOZXB3 lists only open blockers.
 
 ## USER orders (verbatim)
 

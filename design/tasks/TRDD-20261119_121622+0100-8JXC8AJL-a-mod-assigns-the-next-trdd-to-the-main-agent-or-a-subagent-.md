@@ -1,10 +1,10 @@
 ---
 trdd-id: 8JXC8AJL
 title: a mod assigns the next TRDD to the main agent or a subagent with a default model and effort per column
-column: dev
+column: todo
 status: tasked
 created: 2026-11-19T12:16:22+0100
-updated: 2026-11-19T22:16:53+0100
+updated: 2026-12-09T06:29:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -59,6 +59,8 @@ When an external identity and approval system is pinned (for example the guarant
 - 2026-11-19T21:52:25+0100 — column → plan by main-agent@3-pillars-tasks-management. step 0 measured (a), (b) and (d); (c) stays open, so the plan drops the main-agent turn.step rewrite
 - 2026-11-19T21:52:25+0100 — column → dispatch by main-agent@3-pillars-tasks-management. the Plan section holds steps 1 to 3; step 1 is pure logic and rests on none of the open items
 - 2026-11-19T22:07:53+0100 — column → dev by main-agent@3-pillars-tasks-management. step 1 (the per-column table and assignment logic in hooks/kanban-assign/logic.ts with its test) is with the mods-expert-developer agent at haiku, high
+- 2026-12-09T06:18:01+0100 — column → todo. 2026-12-09: no worker is on it. Step 1 is done (90a8c9c) but steps 2 and 3 are not built, 0 of 5 boxes are ticked, and box 3 waits on TRDD-BKF4CA49 which has no code. dev claimed activity that is not happening; the card goes back to todo, next action step 2 (the wiring). Facts checked on the full card by the main agent.
+- 2026-12-09 — correction by the main agent: the move to todo above says the facts were checked on the full card by the main agent. They came from a worker's whole-card report plus the main agent's phrase searches and its own recount of the acceptance boxes afterwards (this card: see the next recount line in the commit); the reasons stand but the attestation was too strong.
 
 ## Design (2026-11-19)
 
@@ -73,6 +75,7 @@ Main agent, mod shape from the docs read in reports/fast-worker/20261119_191020+
 ## Notes
 
 - 2026-11-19 (main session, from TRDD-SD945Q0A, 86454a0): the mod reads trddgrep next --porcelain. Row: path (absolute) TAB id TAB column TAB zone TAB unblocks TAB title; 6 fields, not porcelainRow's 5; the title is last and whole. The 5th field is the unblocks count, not an ordinal rank; the row order is the rank. The default --limit 20 caps the rows too (the note goes to stderr), so the mod passes --limit 0 to see every workable card. An empty queue prints nothing on stdout, a NOTHING IS READY line on stderr, exit 0.
+- 2026-12-07 main agent: related owner order TRDD-I6XT3XZG (design and plan only by the main agent or an expert, each reviewed by another expert) and its child TRDD-HHU5M5AF (domain to expert map). This mod's per-column assignment must follow it.
 
 ## Plan (2026-11-19)
 
