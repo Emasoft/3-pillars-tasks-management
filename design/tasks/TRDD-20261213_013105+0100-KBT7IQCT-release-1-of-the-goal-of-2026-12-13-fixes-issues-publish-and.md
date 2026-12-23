@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-23T22:07:58+0100
+updated: 2026-12-24T00:15:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -17,8 +17,8 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-13T01:31:05+0100
-derived-trdds: [TRDD-EG2D8LRO]
-eht: [TRDD-EG2D8LRO]
+derived-trdds: [TRDD-EG2D8LRO, TRDD-OP62G7QK]
+eht: [TRDD-EG2D8LRO, TRDD-OP62G7QK]
 ---
 
 # release 1 of the goal of 2026-12-13 fixes issues publish and install
