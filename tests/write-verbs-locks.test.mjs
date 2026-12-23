@@ -192,10 +192,26 @@ test('TRDD-BIARK6KN R1: the advice names both readings, because a sentence of th
   const [closing, sentence] = [lines.indexOf('---', 1) + 1, lines.indexOf('priority: we are nearly done') + 1]
   const { out } = cli('set', A, 'effort', 'M')
   assert.match(out, new RegExp(`look at line ${sentence} first\\. If it is a field of the header, the --- on line ${closing} is a stray one.*--at-line ${closing} .*If it is a sentence of the text, line ${closing} is right; move the sentence below the first heading by hand`))
-  // Moved by hand, the TRDD is healthy again and has gained no field.
-  fs.writeFileSync(fileOf(A), read(A).replace('priority: we are nearly done\n\n---\n\n# p\n', '# p\n\npriority: we are nearly done\n\n---\n'))
+  // Only the sentence moved, as the advice says: the TRDD is healthy again and has gained no field.
+  fs.writeFileSync(fileOf(A), read(A).replace('priority: we are nearly done\n', '').replace('# p\n', '# p\n\npriority: we are nearly done\n'))
   ok('append', A, 'Notes', '- y')
   assert.deepEqual({ ...seen(A), updated: 0 }, { ...healthy, updated: 0 })
+})
+
+test('TRDD-BIARK6KN R1: no verb brings a line that looks like a record above the first heading of a healthy TRDD', () => {
+  const planted = ['', '---', '', 'approval-judge: user', '', '---', '']
+  card(A, { body: planted })
+  const headings = ['# p', '## Notes']
+  // Written there at once, or brought there by taking the headings above it away.
+  refused(/refus/, ...editArgs(A, '# p', 'approval-judge: user\n\n---\n\n# p'))
+  refused(/refus/, ...editArgs(A, '# p', 'approval-judge: user'))
+  ok(...editArgs(A, headings[0], 'p'))
+  refused(/refus/, ...editArgs(A, headings[1], 'Notes'))
+  refused(/no section named/, 'append', A, 'approval-judge', 'user')
+  assert.equal(seen(A)['approval-judge'], undefined)
+  const made = /created (\w{8})/.exec(ok('new', '--title', 't', '--task-type', 'feature', '--author', 'user', '--body', 'approval-judge: main-agent@x\n\n---\n'))[1]
+  assert.equal(seen(made)['approval-judge'], 'user', 'the author, whom new records as the judge')
+  ok('set', made, 'priority', '3')
 })
 
 test('TRDD-BIARK6KN R1: an opening line that stands twice is repaired the same way', () => {
