@@ -27,7 +27,7 @@ import path from 'path'
 import { execFileSync } from 'child_process'
 import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
-import { DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, isFenceRefusal, titleSurvivesHeader, yamlFragmentParses } from './gray-matter-nocache'
+import { DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, isFenceRefusal, titleSurvivesHeader, yamlFragmentParses } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, refValues, splitFlowList, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn, TRDD_ID_REFUSAL } from './pillar/trdd-candidate'
@@ -244,7 +244,7 @@ export function unparsedCardRefusal(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | '
   const finished = finishedRepairOf(trdd.filePath)
   let tail = `only ${edit} can repair it`
   if (finished === 'maybe') tail = `a single broken header line may be repairable with ${edit}, otherwise repair the file by hand`
-  if (finished === 'by-hand' || corpusRootOf(trdd.filePath) === null || trdd.parseError.startsWith(LOST_REFUSAL)) tail = 'repair it by hand (see below)'
+  if (finished === 'by-hand' || corpusRootOf(trdd.filePath) === null || [LOST_REFUSAL, UNOPENED_REFUSAL].some((lost) => trdd.parseError?.startsWith(lost))) tail = 'repair it by hand (see below)'
   return `${head} — ${tail}\n${unparsedRepairHint(trdd)}`
 }
 
@@ -299,6 +299,7 @@ function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseErr
     return `look at line ${stray[2]} first. If it is a field of the header, the --- on line ${stray[1]} is a stray one; to repair it, run \`${empty}\`. If it is a sentence of the text, line ${stray[1]} is right; move the sentence below the first heading by hand`
   }
   if (parseError.startsWith(LOST_REFUSAL)) return `to repair it by hand: add a line \`---\` right below the last field of the header in ${path.basename(trdd.filePath)}. Above it no other --- may stand, and no comment with a blank line over it. Between it and the first heading no line may look like a field, such as \`status: ...\``
+  if (parseError.startsWith(UNOPENED_REFUSAL)) return `to repair it by hand: put a line \`---\` right above the first field of the header in ${path.basename(trdd.filePath)}, as line 1, and take away what stands in its place. If the line named is a sentence of the text and this card has no header, move it below the first heading`
   const root = corpusRootOf(trdd.filePath)
   // The YAML line number is the FILE line number: gray-matter hands js-yaml the text right after the opening `---`,
   // which starts with the newline that ends file line 1, so YAML line N is file line N.

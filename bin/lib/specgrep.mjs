@@ -5344,26 +5344,37 @@ function linesAbove(lines, filePath) {
     const id = rows.map((r) => /^["']?trdd-id["']?\s*:\s*["']?([A-Za-z0-9]{8})/.exec(r)?.[1].toLowerCase()).find((x) => x !== void 0);
     if (id !== void 0 && name.includes(`-${id}`)) return true;
     if (text >= 0 && i > text) return false;
-    return id !== void 0 || name.startsWith("trdd-") && (rows.some((r) => CARD_LINE.test(r)) || strayClosing(lines.slice(i)) >= 0);
+    const start = rows.findIndex((r) => TEXT_START.test(r));
+    const fields = start < 0 ? rows : rows.slice(0, start);
+    return id !== void 0 || name.startsWith("trdd-") && (fields.some((r) => CARD_LINE.test(r)) || strayClosing(lines.slice(i)) >= 0);
   });
   return Math.max(at, 0);
+}
+function unopenedAt(lines) {
+  const field = lines.findIndex((l) => CARD_LINE.test(l));
+  const text = lines.findIndex((l) => TEXT_START.test(l));
+  return text < 0 || field < text ? field : -1;
 }
 function mendHeader(document, filePath) {
   const above = linesAbove(document, filePath);
   const lines = document.slice(above);
-  let [stray, lost] = [-1, false];
-  if (/^TRDD-/i.test(path7.basename(filePath)) && isFenceLine(lines[0])) {
+  let stray = -1;
+  let lost = null;
+  const isCard = /^TRDD-/i.test(path7.basename(filePath));
+  const field = isCard && !isFenceLine(lines[0]) ? unopenedAt(lines) : -1;
+  if (field >= 0) return { above: field - 1, stray, lost: "opening", lines: ["---", ...lines.slice(field)] };
+  if (isCard && isFenceLine(lines[0])) {
     for (let at = strayClosing(lines); at > 0; at = strayClosing(lines)) {
       if (stray < 0) stray = above + at;
       lines[at] = "";
     }
     const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
-    lost = close < 0 || lines.slice(0, close).some((l, i) => i > 0 && lines[i - 1].trim() === "" && /^#{1,6}\s/.test(l));
+    if (close < 0 || lines.slice(0, close).some((l, i) => i > 0 && lines[i - 1].trim() === "" && /^#{1,6}\s/.test(l))) lost = "closing";
     const text = lines.findIndex((l, i) => i > close && TEXT_START.test(l));
     if (close > 0 && isFenceLine(lines[close]) && lines.slice(close + 1, text < 0 ? void 0 : text).some((l) => CARD_LINE.test(l))) {
       if (stray < 0) stray = above + close;
       lines[close] = "";
-      lost = true;
+      lost = "closing";
     }
   }
   return { above, stray, lost, lines };
@@ -5378,6 +5389,7 @@ function refuseDamagedHeader(raw, filePath) {
     if (!/^---[ \t\r]*$/m.test(between) && !CARD_LINE_IN.test(between)) return;
   }
   const { above, stray, lost, lines } = mendHeader(raw.split("\n"), filePath);
+  if (lost === "opening") throw new Error(`${UNOPENED_REFUSAL}: line ${above + 2} looks like a field`);
   if (above > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${above + 1}: take away what stands above it`);
   if (lost) throw new Error(LOST_REFUSAL);
   if (stray > 0) {
@@ -5403,7 +5415,7 @@ function yamlFragmentParses(text) {
     return false;
   }
 }
-var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, CARD_LINE_IN, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, CARD_LINE_IN, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
@@ -5430,6 +5442,7 @@ var init_gray_matter_nocache = __esm({
     DISPLACED_REFUSAL = "the header does not start on line 1";
     STRAY_REFUSAL = "the header is closed above some of its fields";
     LOST_REFUSAL = "the header has no closing --- right below its last field";
+    UNOPENED_REFUSAL = "the header has no opening --- right above its first field";
     CARD_LINE_IN = new RegExp(CARD_LINE.source, "m");
     UNTYPED_OPTIONS = {
       // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
@@ -5698,7 +5711,7 @@ function headerOf(document, filePath) {
       for (const text of lines[i].replace(/\r$/, "").split("\r")) rows.push({ text, line: above + i + 1 });
     }
   }
-  return { rows, diverged: above > 0 || stray > 0 || f.open && f.reader !== f.writer, lost };
+  return { rows, diverged: above !== 0 || lost === "opening" || stray > 0 || f.open && f.reader !== f.writer, lost };
 }
 function typed(document, filePath) {
   try {
@@ -6167,7 +6180,7 @@ function perDocumentCheck(kind, opts) {
   };
   const guardHeader = (prevText, nextText) => {
     const [was, is] = [prevText, nextText].map((text) => mendHeader(text.split("\n"), opts.filePath).lost);
-    if (was !== is) throw new GuardedEditError(was ? LOST_BY_HAND : LOSES_CLOSING);
+    if (was !== is) throw new GuardedEditError(was === "opening" ? UNOPENED_BY_HAND : was ? LOST_BY_HAND : is === "opening" ? LOSES_OPENING : LOSES_CLOSING);
     const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ["column", "created-by", "created"] }, "edit");
     if (why) throw new GuardedEditError(`refusing the edit: ${why}`);
     const [prevHeader, nextHeader] = [prevText, nextText].map((text) => {
@@ -6201,7 +6214,7 @@ function perDocumentCheck(kind, opts) {
     const finishedValues = broken ? finishedColumnsIn(prevText, zone) : [];
     const judgedColumn = broken ? finishedValues[0] ?? "" : judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? "");
     const finished = finishedWriteRefusal(judgedColumn, zone, "the edit");
-    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(closes ? LOST_BY_HAND : columnSetRefusal());
+    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(closes ? prevHeader.lost === "opening" ? UNOPENED_BY_HAND : LOST_BY_HAND : columnSetRefusal());
     if (finished) {
       const isClosing = (l, i) => i > 0 && l.startsWith("---");
       const headerEnd = prevLines.findIndex(isClosing);
@@ -6400,7 +6413,7 @@ function lintPillarCorpus(root, kind) {
   }
   return { documents, records: corpusRecords.length, findings };
 }
-var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE, LOST_BY_HAND, LOSES_CLOSING;
+var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE, LOST_BY_HAND, LOSES_CLOSING, UNOPENED_BY_HAND, LOSES_OPENING;
 var init_edit_guard = __esm({
   "src/lib/pillar/edit-guard.ts"() {
     init_store();
@@ -6428,6 +6441,8 @@ var init_edit_guard = __esm({
     SPEC_NEAR_MISS_STATIC_RE = /^`[A-Za-z0-9]{1,6}-[^`\n]*\d[^`\n]*`/;
     LOST_BY_HAND = "refusing the edit: the header of this card lost its closing ---. Only a person can say where it ends, so add that line by hand, right below the last field";
     LOSES_CLOSING = "refusing the edit: it would leave the header without a closing --- right below its last field";
+    UNOPENED_BY_HAND = "refusing the edit: the header of this card has no opening ---. Only a person can say where it starts, so put that line by hand, right above the first field";
+    LOSES_OPENING = "refusing the edit: it would leave the header without its opening ---";
   }
 });
 

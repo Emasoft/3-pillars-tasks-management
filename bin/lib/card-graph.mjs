@@ -3672,26 +3672,37 @@ function linesAbove(lines, filePath) {
     const id = rows.map((r) => /^["']?trdd-id["']?\s*:\s*["']?([A-Za-z0-9]{8})/.exec(r)?.[1].toLowerCase()).find((x) => x !== void 0);
     if (id !== void 0 && name.includes(`-${id}`)) return true;
     if (text >= 0 && i > text) return false;
-    return id !== void 0 || name.startsWith("trdd-") && (rows.some((r) => CARD_LINE.test(r)) || strayClosing(lines.slice(i)) >= 0);
+    const start = rows.findIndex((r) => TEXT_START.test(r));
+    const fields = start < 0 ? rows : rows.slice(0, start);
+    return id !== void 0 || name.startsWith("trdd-") && (fields.some((r) => CARD_LINE.test(r)) || strayClosing(lines.slice(i)) >= 0);
   });
   return Math.max(at, 0);
+}
+function unopenedAt(lines) {
+  const field = lines.findIndex((l) => CARD_LINE.test(l));
+  const text = lines.findIndex((l) => TEXT_START.test(l));
+  return text < 0 || field < text ? field : -1;
 }
 function mendHeader(document, filePath) {
   const above = linesAbove(document, filePath);
   const lines = document.slice(above);
-  let [stray, lost] = [-1, false];
-  if (/^TRDD-/i.test(path4.basename(filePath)) && isFenceLine(lines[0])) {
+  let stray = -1;
+  let lost = null;
+  const isCard = /^TRDD-/i.test(path4.basename(filePath));
+  const field = isCard && !isFenceLine(lines[0]) ? unopenedAt(lines) : -1;
+  if (field >= 0) return { above: field - 1, stray, lost: "opening", lines: ["---", ...lines.slice(field)] };
+  if (isCard && isFenceLine(lines[0])) {
     for (let at = strayClosing(lines); at > 0; at = strayClosing(lines)) {
       if (stray < 0) stray = above + at;
       lines[at] = "";
     }
     const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
-    lost = close < 0 || lines.slice(0, close).some((l, i) => i > 0 && lines[i - 1].trim() === "" && /^#{1,6}\s/.test(l));
+    if (close < 0 || lines.slice(0, close).some((l, i) => i > 0 && lines[i - 1].trim() === "" && /^#{1,6}\s/.test(l))) lost = "closing";
     const text = lines.findIndex((l, i) => i > close && TEXT_START.test(l));
     if (close > 0 && isFenceLine(lines[close]) && lines.slice(close + 1, text < 0 ? void 0 : text).some((l) => CARD_LINE.test(l))) {
       if (stray < 0) stray = above + close;
       lines[close] = "";
-      lost = true;
+      lost = "closing";
     }
   }
   return { above, stray, lost, lines };
@@ -3706,6 +3717,7 @@ function refuseDamagedHeader(raw, filePath) {
     if (!/^---[ \t\r]*$/m.test(between) && !CARD_LINE_IN.test(between)) return;
   }
   const { above, stray, lost, lines } = mendHeader(raw.split("\n"), filePath);
+  if (lost === "opening") throw new Error(`${UNOPENED_REFUSAL}: line ${above + 2} looks like a field`);
   if (above > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${above + 1}: take away what stands above it`);
   if (lost) throw new Error(LOST_REFUSAL);
   if (stray > 0) {
@@ -3723,7 +3735,7 @@ function parseFrontmatter(raw, filePath) {
   }
   return { data: data ?? {}, content: parsed.content ?? "" };
 }
-var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, CARD_LINE_IN, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, CARD_LINE_IN, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
@@ -3750,6 +3762,7 @@ var init_gray_matter_nocache = __esm({
     DISPLACED_REFUSAL = "the header does not start on line 1";
     STRAY_REFUSAL = "the header is closed above some of its fields";
     LOST_REFUSAL = "the header has no closing --- right below its last field";
+    UNOPENED_REFUSAL = "the header has no opening --- right above its first field";
     CARD_LINE_IN = new RegExp(CARD_LINE.source, "m");
     UNTYPED_OPTIONS = {
       // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.

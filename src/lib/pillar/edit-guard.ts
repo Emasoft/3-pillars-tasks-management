@@ -467,6 +467,8 @@ function judgedColumnOf(text: string, lines: readonly string[], filePath: string
  */
 const LOST_BY_HAND = 'refusing the edit: the header of this card lost its closing ---. Only a person can say where it ends, so add that line by hand, right below the last field'
 const LOSES_CLOSING = 'refusing the edit: it would leave the header without a closing --- right below its last field'
+const UNOPENED_BY_HAND = 'refusing the edit: the header of this card has no opening ---. Only a person can say where it starts, so put that line by hand, right above the first field'
+const LOSES_OPENING = 'refusing the edit: it would leave the header without its opening ---'
 
 /** Does this document's frontmatter parse? */
 function headerParses(text: string, filePath: string): boolean {
@@ -524,7 +526,7 @@ function perDocumentCheck(
   // existing checks and their messages come first and it only ever adds a refusal.
   const guardHeader = (prevText: string, nextText: string): void => {
     const [was, is] = [prevText, nextText].map((text) => mendHeader(text.split('\n'), opts.filePath).lost)
-    if (was !== is) throw new GuardedEditError(was ? LOST_BY_HAND : LOSES_CLOSING)
+    if (was !== is) throw new GuardedEditError(was === 'opening' ? UNOPENED_BY_HAND : was ? LOST_BY_HAND : is === 'opening' ? LOSES_OPENING : LOSES_CLOSING)
     const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ['column', 'created-by', 'created'] }, 'edit')
     if (why) throw new GuardedEditError(`refusing the edit: ${why}`)
     // The header apart from the text below it, so that no character can move from the text into a field.
@@ -586,7 +588,7 @@ function perDocumentCheck(
     // A header that parses but shows no column (a stray --- line above column:) is judged by the finished column: lines too.
     const judgedColumn = broken ? (finishedValues[0] ?? '') : (judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? ''))
     const finished = finishedWriteRefusal(judgedColumn, zone, 'the edit')
-    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(closes ? LOST_BY_HAND : columnSetRefusal())
+    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(closes ? (prevHeader.lost === 'opening' ? UNOPENED_BY_HAND : LOST_BY_HAND) : columnSetRefusal())
     // A FINISHED card not yet archived (issue 62): the same verdict as the archived closure above, so edit has one exception, not two.
     if (finished) {
       // The header's updated: stamp is left out of the verdict: edit writes it itself (updatedBumpEdits) and it may move on a finished
