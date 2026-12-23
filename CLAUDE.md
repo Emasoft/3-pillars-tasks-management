@@ -14,7 +14,7 @@ How it works:
 1. The skill runs `scripts/realtime-kanban/open.sh --detach`, which finds a Node and runs `open.mjs`. That reuses the running helper or starts one, and opens the page with an address that works once.
 2. The helper, `server.mjs`, listens on `127.0.0.1` only. Its port and secret are in `<config dir>/3-pillars/kanban-live/run.json`, readable by the user alone. It stops 10 minutes after the last page is closed.
 3. It finds the sessions in `<config dir>/sessions/` (`sessions.mjs`). The mod `hooks/kanban-live` also reports its own session, and takes it off the page when its switch is off. Never read the `.key` files in that folder: they are secrets.
-4. `projects.mjs` reads and watches the card folders of each project (project, LOCAL and Global) and its Git remote. Changes that come within 0.3 s share one scan; a full scan every 20 s catches what a watcher missed.
+4. `projects.mjs` reads and watches the card folders of each project (project, LOCAL and Global) and its Git remote. Whether a header is damaged is judged by trddgrep's own reader (`bin/lib/card-graph.mjs`), never by a rule of the page. Changes that come within 0.3 s share one scan; a full scan every 20 s catches what a watcher missed.
 5. The page gets the cards as events from `/events`, and the full text of one card from `/card`.
 
 The page is in `scripts/realtime-kanban/web/`: `app.js` (board, motion, selection), `logic.js` (rules without a browser), `viewer.js` and `markdown.js` (the open card), `glow.js`, `tips.js` (tooltips) and `app.css`.
