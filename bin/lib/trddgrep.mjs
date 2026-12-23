@@ -7846,20 +7846,13 @@ function lintCorpus(designDir2) {
         }
       }
     } else if (!statusVal && !isDefinitiveCard(c.column, c.zone)) {
-      let fixable;
-      try {
-        fixable = frontmatterEnd(fs12.readFileSync(c.filePath, "utf8")) !== -1;
-      } catch (e) {
-        if (e?.code !== "ENOENT") throw e;
-        fixable = false;
-      }
       add({
         rule: "STATUS-MISSING",
         severity: "warn",
         id: c.id,
         filePath: c.filePath,
-        message: fixable ? `no \`status:\` \u2014 design/${c.zone}/ implies \`status: ${statusForZone(c.zone)}\`. Auto-fix adds it (mechanical \u2014 no \`updated:\` bump)` : `no \`status:\` \u2014 design/${c.zone}/ implies \`status: ${statusForZone(c.zone)}\`. Not auto-fixable: the frontmatter has no closing \`---\`, so add both by hand`,
-        autofixable: fixable
+        message: `no \`status:\` \u2014 design/${c.zone}/ implies \`status: ${statusForZone(c.zone)}\`. Auto-fix adds it (mechanical \u2014 no \`updated:\` bump)`,
+        autofixable: true
       });
     }
     const suffixed = isLocalScopeName(c.filePath);
@@ -7872,9 +7865,8 @@ function lintCorpus(designDir2) {
       let message2 = `\`scope: ${declaredScope}\` contradicts the card's own location, which is a ${cardScope} ${suffixed ? `card (its file name ends in ${LOCAL_SCOPE_SUFFIX}.md)` : "corpus"}. The PATH is authoritative, so either the card moved and the field went stale, or the field was hand-written wrong. Not auto-repaired: rewriting the field and moving the file are both plausible fixes and only a human knows which move was intended.`;
       let autofixable = false;
       if (suffixed && declaredScope === "project") {
-        const closed = frontmatterClosed(c.filePath);
-        autofixable = c.zone !== "archived" && closed;
-        message2 = `\`scope: project\` contradicts the card's file name, which ends in ${LOCAL_SCOPE_SUFFIX}.md and so makes it LOCAL. The name is authoritative.${autofixable ? " Auto-fix sets `scope: local` and drops `project-id:` (mechanical)." : c.zone === "archived" ? " An archived card is immutable, so fix will not touch it." : " The frontmatter has no closing `---`, so fix will not touch it: add the closing line and set `scope: local` by hand."}`;
+        autofixable = c.zone !== "archived";
+        message2 = `\`scope: project\` contradicts the card's file name, which ends in ${LOCAL_SCOPE_SUFFIX}.md and so makes it LOCAL. The name is authoritative.${autofixable ? " Auto-fix sets `scope: local` and drops `project-id:` (mechanical)." : " An archived card is immutable, so fix will not touch it."}`;
       } else if (missingSuffix === "declared-local") {
         autofixable = renamable;
         message2 = trackedByGit ? `\`scope: local\` in a project corpus, but the card has no ${LOCAL_SCOPE_SUFFIX}.md suffix and git TRACKS it: a rename cannot untrack it (it would only stage a delete plus an untracked file). The USER must decide: git rm --cached it and commit, or change the field to project. Not auto-repaired.` : `\`scope: local\` in a project corpus, but the card's name does not end in ${LOCAL_SCOPE_SUFFIX}.md (a LOCAL card's name always does).${renamable ? " Auto-fix renames it, inserting the suffix before .md (id, stamp and slug kept)." : " An archived card is immutable, so fix will not rename it."}`;
@@ -8589,14 +8581,6 @@ function gitTracks(filePath) {
     throw err;
   }
 }
-function frontmatterClosed(filePath) {
-  try {
-    return frontmatterEnd(fs12.readFileSync(filePath, "utf8")) !== -1;
-  } catch (err) {
-    if (err?.code !== "ENOENT") throw err;
-    return false;
-  }
-}
 function missingSuffixShape(c, corpusScope) {
   if (isLocalScopeName(c.filePath)) return null;
   if (corpusScope === "local") return "local-root";
@@ -8777,6 +8761,7 @@ function fixCorpus(designDir2, opts = {}) {
           // which since 3.0.0 would assert both "approved" and "designed" about a file whose
           // fields we are inventing in this very block.
           `column: ${defaultColumnForMissing(c.fm)}`,
+          `status: ${statusForZone(c.zone)}`,
           `created: ${created}`,
           `updated: ${stamp}`,
           "current-owner: main",
@@ -8873,18 +8858,15 @@ column: ${fallbackColumn}`);
           if (dependency.moved) text = appendApprovalLog(text, `- ${stamp} \u2014 column \u2192 ${dependency.moved.to}. Set by fix from depends-on.`);
           record2("semantic", dependency.repair);
         }
-        const fmEnd = frontmatterEnd(text);
-        if (fmEnd !== -1 && !isDefinitiveCard(col, c.zone)) {
-          const fmText = text.slice(0, fmEnd);
-          if (!/^status:/m.test(fmText)) {
-            const line = `status: ${statusForZone(c.zone)}`;
-            const fmNext = /^trdd-id:/m.test(fmText) ? fmText.replace(/^(trdd-id:.*)$/m, `$1
-${line}`) : fmText.replace(/^---\r?\n/, (open4) => `${open4}${line}
+        const header = headerPart(text);
+        if (!isDefinitiveCard(col, c.zone) && !/^status:/m.test(header)) {
+          const line = `status: ${statusForZone(c.zone)}`;
+          const next = /^trdd-id:/m.test(header) ? header.replace(/^(trdd-id:.*)$/m, `$1
+${line}`) : header.replace(/^---\r?\n/, (open4) => `${open4}${line}
 `);
-            if (fmNext !== fmText) {
-              text = fmNext + text.slice(fmEnd);
-              record2("mechanical", `${line} (was missing \u2014 design/${c.zone}/ already implies it)`);
-            }
+          if (next !== header) {
+            text = next + text.slice(header.length);
+            record2("mechanical", `${line} (was missing \u2014 design/${c.zone}/ already implies it)`);
           }
         }
         if (c.fm["trdd-id"] && !/^[A-Z0-9]{8}$/.test(String(c.fm["trdd-id"]))) {
@@ -8916,10 +8898,8 @@ ${line}`);
             );
           }
         }
-        const fmEndScope = frontmatterEnd(text);
-        if (isLocalScopeName(c.filePath) && String(c.fm["scope"] ?? "").trim() === "project" && fmEndScope !== -1) {
-          const fmScope = text.slice(0, fmEndScope).replace(/^scope:.*$/m, "scope: local").replace(/^project-id:.*\r?\n/m, "");
-          text = fmScope + text.slice(fmEndScope);
+        if (isLocalScopeName(c.filePath) && String(c.fm["scope"] ?? "").trim() === "project") {
+          text = inHeader(inHeader(text, /^scope:.*$/m, "scope: local"), /^project-id:.*\r?\n/m, "");
           record2("mechanical", `scope: project \u2192 local, project-id dropped (the file name ends in ${LOCAL_SCOPE_SUFFIX}.md, which makes the card LOCAL)`);
         }
       }

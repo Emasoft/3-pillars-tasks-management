@@ -439,11 +439,7 @@ function dateFieldRepairable(field: string, column: string): boolean {
   return field === 'updated' || !TERMINAL_DONE.includes(column)
 }
 
-/**
- * Where the frontmatter ends: the index of the closing `\n---`, or -1 when there is none.
- * ONE definition for the STATUS-MISSING lint and its fix — the fix fails closed on -1, so
- * the lint must not promise an autofix for that file (TRDD-MQE5D28T step 5, G7).
- */
+/** Where the header ends: the index of the closing `\n---`, or -1 when there is none. */
 function frontmatterEnd(text: string): number {
   return text.indexOf('\n---', 3)
 }
@@ -837,33 +833,15 @@ export function lintCorpus(designDir: string): DoctorReport {
       // is still frozen. `isDefinitiveCard` is the predicate shared with the fixer below — a
       // linter and its --fix must never diverge on what "done" means. (`dateFieldRepairable`
       // still keys on TERMINAL_DONE; unifying the two is step 5 of TRDD-MQE5D28T.)
-      // The fix skips a file whose frontmatter has no closing `---` (fail closed), so the
-      // lint must not promise a repair for it. Same `frontmatterEnd` predicate on both sides;
-      // the file is re-read only for the (rare) cards that reach this finding.
-      // ponytail: one extra read per STATUS-MISSING card; carry a flag on Card if this ever runs hot.
-      // A concurrent `git mv` lifecycle transition may rename the card between loadCorpus and
-      // this re-read — the fixer side treats exactly that race as normal traffic and skips
-      // (:1908-1915), so the lint must degrade the finding to not-autofixable rather than let
-      // the ENOENT abort the whole corpus sweep.
-      let fixable: boolean
-      try {
-        fixable = frontmatterEnd(fs.readFileSync(c.filePath, 'utf8')) !== -1
-      } catch (e) {
-        // ENOENT alone is the concurrent-git-mv race the fixer side treats as
-        // normal traffic. Any OTHER errno (EACCES, EIO) is a real fault the
-        // sweep must not silently pass — degrade only the legal absence.
-        if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') throw e
-        fixable = false
-      }
+      // Always repairable: the reader refuses a header without a closing line (UNPARSEABLE, above), and for a card with no header at all
+      // `fix` builds one, this field included (TRDD-WY9140OP). This rule once said of such a card that both had to be added by hand.
       add({
         rule: 'STATUS-MISSING',
         severity: 'warn',
         id: c.id,
         filePath: c.filePath,
-        message: fixable
-          ? `no \`status:\` — design/${c.zone}/ implies \`status: ${statusForZone(c.zone)}\`. Auto-fix adds it (mechanical — no \`updated:\` bump)`
-          : `no \`status:\` — design/${c.zone}/ implies \`status: ${statusForZone(c.zone)}\`. Not auto-fixable: the frontmatter has no closing \`---\`, so add both by hand`,
-        autofixable: fixable,
+        message: `no \`status:\` — design/${c.zone}/ implies \`status: ${statusForZone(c.zone)}\`. Auto-fix adds it (mechanical — no \`updated:\` bump)`,
+        autofixable: true,
       })
     }
 
@@ -905,10 +883,8 @@ export function lintCorpus(designDir: string): DoctorReport {
       let autofixable = false
       if (suffixed && declaredScope === 'project') {
         // The name says LOCAL, which wins (a USER rule): the field is the stale half, so the repair is mechanical.
-        // fixCorpus skips a card whose frontmatter has no closing `---` (it cannot find where the frontmatter ends), so the lint must not promise it.
-        const closed = frontmatterClosed(c.filePath)
-        autofixable = c.zone !== 'archived' && closed
-        message = `\`scope: project\` contradicts the card's file name, which ends in ${LOCAL_SCOPE_SUFFIX}.md and so makes it LOCAL. The name is authoritative.${autofixable ? ' Auto-fix sets \`scope: local\` and drops \`project-id:\` (mechanical).' : c.zone === 'archived' ? ' An archived card is immutable, so fix will not touch it.' : ' The frontmatter has no closing \`---\`, so fix will not touch it: add the closing line and set \`scope: local\` by hand.'}`
+        autofixable = c.zone !== 'archived'
+        message = `\`scope: project\` contradicts the card's file name, which ends in ${LOCAL_SCOPE_SUFFIX}.md and so makes it LOCAL. The name is authoritative.${autofixable ? ' Auto-fix sets \`scope: local\` and drops \`project-id:\` (mechanical).' : ' An archived card is immutable, so fix will not touch it.'}`
       } else if (missingSuffix === 'declared-local') {
         // `scope: local` in a project corpus: the card was meant to be LOCAL. Adding the suffix makes the name say so (and
         // makes git ignore it: `fix` appends the ignore line first when git does not ignore the new name yet, and refuses the rename if it
@@ -2118,20 +2094,6 @@ function gitTracks(filePath: string): boolean {
 }
 
 /**
- * Is the frontmatter of this card file closed by a `---` line? The same predicate `fixCorpus` uses (`frontmatterEnd`) to decide
- * whether it can edit the frontmatter, so lint and fix agree. A card renamed away between load and this read (the concurrent
- * `git mv` race) counts as not closed; any other read failure propagates.
- */
-function frontmatterClosed(filePath: string): boolean {
-  try {
-    return frontmatterEnd(fs.readFileSync(filePath, 'utf8')) !== -1
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err
-    return false
-  }
-}
-
-/**
  * The one shape `lintCorpus` reports and `fixCorpus` repairs by renaming (TRDD-HTWXJ3HD): a card whose name lacks the
  * _localscope suffix although it is LOCAL, because it lies in a LOCAL root ('local-root', LOCAL-SUFFIX-MISSING) or
  * because a project-corpus card declares `scope: local` ('declared-local', SCOPE-CONTRADICTS-PATH). Lint and fix both
@@ -2508,6 +2470,7 @@ export function fixCorpus(
           // which since 3.0.0 would assert both "approved" and "designed" about a file whose
           // fields we are inventing in this very block.
           `column: ${defaultColumnForMissing(c.fm)}`,
+          `status: ${statusForZone(c.zone)}`,
           `created: ${created}`,
           `updated: ${stamp}`,
           'current-owner: main',
@@ -2703,27 +2666,20 @@ export function fixCorpus(
         // Both the presence check and the insert are confined to the FRONTMATTER: the lint
         // reads the frontmatter `status:` value, so a body line starting `status:` must not
         // suppress a repair the lint reported, and a body line starting `trdd-id:` must never
-        // become the anchor the new line is written under. No closing `---` → FAIL CLOSED
-        // (skip): a repair that cannot find the frontmatter must not guess where it ends.
-        // Measured (step 3d): a file whose unclosed "frontmatter" runs into a body parses with
-        // an error and the `c.parseError` guard above skips it; a file that is ONLY YAML with
-        // no closing `---` parses cleanly and DOES reach here. The lint judges that shape with
-        // the same `frontmatterEnd` and reports it NOT autofixable, so report and fix agree.
-        const fmEnd = frontmatterEnd(text)
-        if (fmEnd !== -1 && !isDefinitiveCard(col, c.zone)) {
-          const fmText = text.slice(0, fmEnd)
-          if (!/^status:/m.test(fmText)) {
-            const line = `status: ${statusForZone(c.zone)}`
-            // Under `trdd-id:` when the frontmatter has one; otherwise straight after the
-            // opening `---` line, so a frontmatter lacking the anchor still gets the repair
-            // the lint promised instead of a silent no-op reported forever.
-            const fmNext = /^trdd-id:/m.test(fmText)
-              ? fmText.replace(/^(trdd-id:.*)$/m, `$1\n${line}`)
-              : fmText.replace(/^---\r?\n/, (open) => `${open}${line}\n`)
-            if (fmNext !== fmText) {
-              text = fmNext + text.slice(fmEnd)
-              record('mechanical', `${line} (was missing — design/${c.zone}/ already implies it)`)
-            }
+        // become the anchor the new line is written under. `headerPart` is empty when the closing line is missing, and then
+        // nothing is written; the reader refuses such a card, so the `c.parseError` guard above has skipped it already.
+        const header = headerPart(text)
+        if (!isDefinitiveCard(col, c.zone) && !/^status:/m.test(header)) {
+          const line = `status: ${statusForZone(c.zone)}`
+          // Under `trdd-id:` when the frontmatter has one; otherwise straight after the
+          // opening `---` line, so a frontmatter lacking the anchor still gets the repair
+          // the lint promised instead of a silent no-op reported forever.
+          const next = /^trdd-id:/m.test(header)
+            ? header.replace(/^(trdd-id:.*)$/m, `$1\n${line}`)
+            : header.replace(/^---\r?\n/, (open) => `${open}${line}\n`)
+          if (next !== header) {
+            text = next + text.slice(header.length)
+            record('mechanical', `${line} (was missing — design/${c.zone}/ already implies it)`)
           }
         }
         // uppercase the id
@@ -2804,13 +2760,8 @@ export function fixCorpus(
         // (2) a card missing the suffix (see `missingSuffixShape`): renamed by inserting _localscope before .md, keeping id,
         //     stamp and slug. A plain rename, and only for a card git does not track: renaming a tracked card would only
         //     stage a delete plus an untracked file, and ignore rules cannot untrack it (the lint says so; USER decides).
-        const fmEndScope = frontmatterEnd(text)
-        if (isLocalScopeName(c.filePath) && String(c.fm['scope'] ?? '').trim() === 'project' && fmEndScope !== -1) {
-          const fmScope = text
-            .slice(0, fmEndScope)
-            .replace(/^scope:.*$/m, 'scope: local')
-            .replace(/^project-id:.*\r?\n/m, '')
-          text = fmScope + text.slice(fmEndScope)
+        if (isLocalScopeName(c.filePath) && String(c.fm['scope'] ?? '').trim() === 'project') {
+          text = inHeader(inHeader(text, /^scope:.*$/m, 'scope: local'), /^project-id:.*\r?\n/m, '')
           record('mechanical', `scope: project → local, project-id dropped (the file name ends in ${LOCAL_SCOPE_SUFFIX}.md, which makes the card LOCAL)`)
         }
         // (2) the rename: see the block after this branch (it must not depend on the card having frontmatter).
