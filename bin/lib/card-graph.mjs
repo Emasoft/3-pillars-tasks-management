@@ -3573,25 +3573,28 @@ function linesAbove(lines, filePath) {
 function mendHeader(document, filePath) {
   const above = linesAbove(document, filePath);
   const lines = document.slice(above);
-  let stray = -1;
+  let [stray, lost] = [-1, false];
   if (/^TRDD-/i.test(path4.basename(filePath)) && isFenceLine(lines[0])) {
     for (let at = strayClosing(lines); at > 0; at = strayClosing(lines)) {
       if (stray < 0) stray = above + at;
       lines[at] = "";
     }
+    const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
+    lost = close < 0 || lines.slice(0, close).some((l, i) => i > 0 && lines[i - 1].trim() === "" && /^#{1,6}\s/.test(l));
   }
-  return { above, stray, lines };
+  return { above, stray, lost, lines };
 }
 function refuseDamagedHeader(raw, filePath) {
   const closed = /^\uFEFF?---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(raw);
-  if (closed) {
+  if (closed && !/\n[ \t\r]*\n#{1,6}\s/.test(closed[0])) {
     const below = raw.slice(closed[0].length);
     const text = below.search(/^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/m);
     if (!/^---[ \t\r]*$/m.test((text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, ""))) return;
   }
-  const { above, stray } = mendHeader(raw.split("\n"), filePath);
+  const { above, stray, lost } = mendHeader(raw.split("\n"), filePath);
   if (above > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${above + 1}: take away what stands above it`);
   if (stray > 0) throw new Error(`${STRAY_REFUSAL}: take away the --- on line ${stray + 1}`);
+  if (lost) throw new Error(`${LOST_REFUSAL}: the text of the card starts before one`);
 }
 function parseFrontmatter(raw, filePath) {
   refuseLanguageFence(raw, filePath);
@@ -3603,7 +3606,7 @@ function parseFrontmatter(raw, filePath) {
   }
   return { data: data ?? {}, content: parsed.content ?? "" };
 }
-var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
@@ -3628,6 +3631,7 @@ var init_gray_matter_nocache = __esm({
     TEXT_START = /^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/;
     DISPLACED_REFUSAL = "the header does not start on line 1";
     STRAY_REFUSAL = "the header is closed above some of its fields";
+    LOST_REFUSAL = "the header has no closing ---";
     UNTYPED_OPTIONS = {
       // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
       engines: { ...MATTER_OPTIONS.engines, yaml: (block) => yaml.safeLoad(block, { schema: yaml.FAILSAFE_SCHEMA }) }

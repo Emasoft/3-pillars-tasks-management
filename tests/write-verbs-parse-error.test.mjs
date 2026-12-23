@@ -149,7 +149,7 @@ test('a card with no closing --- is refused by every write verb the same way', (
     const r = cli(['--no-index', ...args]) // --no-index: no index-fallback line can precede the hint, so this test pins the exact line order
     assertRefused(r, before, `${name}/noclose`)
     // A header that never closes has no known end, so the hint is a repair by hand (edit adds no --- to it, TRDD-BIARK6KN R6), never a line of the file.
-    assert.match(r.stderr.split('\n')[1], /^to repair it by hand: the header has no closing `---`; add that line right below its last field in TRDD-\S+-REPRO001-repro-card\.md$/, `${name}/noclose: hint`)
+    assert.match(r.stderr.split('\n')[1], /^to repair it by hand: add a line `---` right below the last field of the header in TRDD-\S+-REPRO001-repro-card\.md$/, `${name}/noclose: hint`)
     assert.doesNotMatch(r.stderr.split('\n')[1], /zz-before|zz-after|trdd-id|title: repro|# repro card|line one/, `${name}/noclose: no body or header line is echoed`)
   }
 })

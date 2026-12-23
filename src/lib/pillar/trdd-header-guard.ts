@@ -55,11 +55,11 @@ export function headerBodyStart(lines: readonly string[]): number {
 }
 
 type Row = { text: string; line: number }
-type Header = { rows: Row[]; diverged: boolean }
+type Header = { rows: Row[]; diverged: boolean; lost: boolean }
 
 /** The header as the WRITERS delimit it, split on every line break YAML knows (LF, CR LF, bare CR), each row with its file line number. */
 function headerOf(document: string, filePath: string): Header {
-  const { above, stray, lines } = mendHeader(document.split('\n'), filePath)
+  const { above, stray, lost, lines } = mendHeader(document.split('\n'), filePath)
   const f = fences(lines)
   const rows: Row[] = []
   if (f.open) {
@@ -67,7 +67,7 @@ function headerOf(document: string, filePath: string): Header {
       for (const text of lines[i].replace(/\r$/, '').split('\r')) rows.push({ text, line: above + i + 1 })
     }
   }
-  return { rows, diverged: above > 0 || stray > 0 || (f.open && f.reader !== f.writer) }
+  return { rows, diverged: above > 0 || stray > 0 || (f.open && f.reader !== f.writer), lost }
 }
 
 type Typed = Record<string, unknown>
@@ -367,7 +367,7 @@ export function headerWriteRefusal(prevText: string, nextText: string, filePath:
       const zoneDir = path.basename(path.dirname(path.resolve(filePath)))
       const zone = (TRDD_ZONES as readonly string[]).includes(zoneDir) ? (zoneDir as TrddZone) : null
       // `edit` repairs a finished card only while its header does not parse: one that parses under an ambiguous closing line takes no edit.
-      let advice = 'repair it with `edit` first'
+      let advice = prev.lost ? 'repair the file by hand' : 'repair it with `edit` first'
       if (finishedColumnsIn(prevText, zone).length) {
         advice = prevData === null && finishedRepairable(prevText, zone) ? 'it may be repairable with `edit`, otherwise repair the file by hand' : 'repair the file by hand'
       }

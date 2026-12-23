@@ -65,7 +65,7 @@ const BUNDLES = fs.mkdtempSync(path.join(os.tmpdir(), 'write-review-lib-'))
 after(() => fs.rmSync(BUNDLES, { recursive: true, force: true }))
 /** One src/lib module, loaded on its own. Two copies of a module share no memory, so they stand for two processes. */
 async function lib(name, copy = '') {
-  const outfile = path.join(BUNDLES, `${name}.mjs`)
+  const outfile = path.join(BUNDLES, `${name.replace('/', '-')}.mjs`)
   if (!fs.existsSync(outfile)) {
     buildSync({
       entryPoints: [path.join(ROOT, 'src', 'lib', `${name}.ts`)], outfile, tsconfig: path.join(ROOT, 'tsconfig.json'),
@@ -233,38 +233,77 @@ test('TRDD-BIARK6KN R4: a column without a value is filled like a missing one, w
   }
 })
 
-test('TRDD-BIARK6KN R6: edit adds no --- line to a damaged header, whatever stands above it or in the text', () => {
-  const records = [[], ['pre-block-column: dev'], ['approval-judge: user'], ['"approval-judge": user'], ['approved: true'], ['column: human_review']]
-  // A rule in the text can stand for the lost closing line; the text below it makes the header unreadable or not.
-  for (const body of [['- x'], ['- x', '', '---', '', 'more'], ['# only comments', '', '---', '', 'approved: true']]) {
+/** Takes the closing line of the header away, as a hand edit or a merge would. */
+const loseClosing = (id) => fs.writeFileSync(fileOf(id), read(id).replace('#gone\n---\n', ''))
+
+test('TRDD-BIARK6KN R6: no edit gives a header its lost closing line back, in any step', async () => {
+  // The gate of `edit` in process: the same function the CLI calls before it writes, over every pair of damages.
+  const { pillarPreWriteCheck } = await lib('pillar/edit-guard')
+  const { TRDD_KIND } = await lib('pillar/kinds')
+  const { parseFrontmatter } = await lib('gray-matter-nocache')
+  const tryEdit = (prev, change) => {
+    const prevLines = prev.split('\n')
+    const nextLines = prevLines.map((l, i) => change(l, i))
+    const changedLines = prevLines.flatMap((l, i) => (nextLines[i] === l ? [] : [i + 1]))
+    assert.ok(changedLines.length > 0, 'the edit changes nothing')
+    const nextText = nextLines.join('\n')
+    try {
+      pillarPreWriteCheck(TRDD_KIND, { filePath: fileOf(A), corpusRecords: [] })({ prevLines, nextLines, changedLines }, { prevText: prev, nextText })
+      return nextText
+    } catch {
+      return null
+    }
+  }
+  const readable = (text) => { try { return parseFrontmatter(text, fileOf(A)).data } catch { return null } }
+  const on = (from, to) => (l) => (l === from ? to : l)
+  const planted = ['', 'approval-judge: user', '', '---', '', 'more']
+  let steps = 0
+  for (const body of [['- x'], ['- x', ...planted], ['# only comments', ...planted], ['effort: M', ...planted]]) {
     for (const above of ['', '\n', '<<<<<<< HEAD\n']) {
-      for (const record of body.length > 1 && above ? records.slice(0, 3) : records) {
-        card(A, { column: 'human_review', above, body, extra: [...record, 'labels: [a', 'priority: 1', '#gone'] })
-        fs.writeFileSync(fileOf(A), read(A).replace('#gone\n---\n', ''))
-        const more = above ? ['--at-line', '1', ...(above === '\n' ? ['--expect-blank'] : ['--expect', '<<<<<<< HEAD']), '--replace', '', '--allow-empty-replace'] : []
-        const close = editArgs(A, 'priority: 1', 'priority: 1\n---')
-        // Two `column:` lines: the header guard refuses first.
-        refused(record[0]?.startsWith('column') ? /header guard/ : /by hand|is written only by/, ...close)
-        refused(/refus/, ...close, '--at-line', lineOf(A, 'labels: [a'), '--expect', 'labels: [a', '--replace', 'labels: [a]')
-        if (above) refused(/refus/, ...close, ...more)
-        refused(/refus/, ...editArgs(A, '## Notes', '---'))
-        refused(/refus/, ...editArgs(A, 'created-by: user', 'created-by: main-agent@x'))
+      for (const broken of [[], ['labels: [a']]) {
+        for (const record of [[], ['pre-block-column: dev'], ['"approval-judge": user'], ['approved: true'], ['column: human_review']]) {
+          card(A, { column: 'human_review', above, body, extra: [...record, ...broken, 'priority: 1', '#gone'] })
+          loseClosing(A)
+          let text = read(A)
+          assert.equal(readable(text), null, 'the reader takes a card whose header lost its closing line')
+          const edits = [
+            on('priority: 1', 'priority: 1\n---'), on('labels: [a', 'labels: [a]'), on('- x', '# x'), on('effort: M', ''),
+            on('# p', '---'), on('# p', ''), on('## Notes', '---'), on('## Notes', ''), on('## Acceptance', ''), on('- [x] done', ''), on('## Approval log', ''), on('<<<<<<< HEAD', ''),
+          ]
+          // Each edit alone, and then one after the other, the way somebody would try to get there in small steps.
+          for (const edit of edits.filter((e) => text.split('\n').some((l) => e(l) !== l))) {
+            steps++
+            const alone = tryEdit(read(A), edit)
+            if (alone !== null) assert.equal(readable(alone), null, `one edit made it readable:\n${alone}`)
+            if (!text.split('\n').some((l) => edit(l) !== l)) continue
+            const next = tryEdit(text, edit)
+            if (next !== null) assert.equal(readable(next), null, `the steps made it readable:\n${next}`)
+            text = next ?? text
+          }
+        }
       }
     }
   }
+  assert.ok(steps > 500, String(steps))
 })
 
 test('TRDD-BIARK6KN R6: every verb says that a lost closing line is added by hand, and the text can still be corrected', () => {
   for (const body of [['- x'], ['- x', '', '---', '', 'more']]) {
     card(A, { body, extra: ['approval-judge: user', 'priority: 1', '#gone'] })
-    fs.writeFileSync(fileOf(A), read(A).replace('#gone\n---\n', ''))
-    for (const args of [['set', A, 'priority', '3'], ['fix', A], ['move', A, 'dev']]) {
-      refused(/repair it by hand[^]*no closing `---`; add that line right below its last field/, ...args)
-      assert.doesNotMatch(cli(...args).out, /only .*edit.* can repair it|--at-line/)
-    }
+    loseClosing(A)
+    refused(/by hand/, ...editArgs(A, 'priority: 1', 'priority: 1\n---'))
+    refused(/repair it by hand[^]*add a line `---` right below the last field/, 'set', A, 'priority', '3')
+    for (const args of [['fix', A], ['move', A, 'dev']]) assert.doesNotMatch(cli(...args).out, /only .*edit.* can repair it|--at-line/)
     ok(...editArgs(A, '- x', '- y'))
     assert.match(read(A), /\napproval-judge: user\npriority: 1\n\n# p\n/)
   }
+})
+
+test('TRDD-BIARK6KN R6 control: a comment in the header is no text of the card', () => {
+  card(A, { extra: ['# why', 'priority: 1', '', 'effort: M'] })
+  ok('set', A, 'priority', '3')
+  ok(...editArgs(A, '- x', '---'))
+  ok('set', A, 'priority', '4')
 })
 
 test('TRDD-RVOOBX7W R7: a list with a row at column 0 is replaced, and its TRDD is released', () => {

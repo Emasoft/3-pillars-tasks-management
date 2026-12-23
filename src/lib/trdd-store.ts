@@ -27,7 +27,7 @@ import path from 'path'
 import { execFileSync } from 'child_process'
 import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
-import { DISPLACED_REFUSAL, STRAY_REFUSAL, isFenceRefusal, mendHeader, titleSurvivesHeader, yamlFragmentParses } from './gray-matter-nocache'
+import { DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, isFenceRefusal, titleSurvivesHeader, yamlFragmentParses } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, refValues, splitFlowList, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn, TRDD_ID_REFUSAL } from './pillar/trdd-candidate'
@@ -244,7 +244,7 @@ export function unparsedCardRefusal(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | '
   const finished = finishedRepairOf(trdd.filePath)
   let tail = `only ${edit} can repair it`
   if (finished === 'maybe') tail = `a single broken header line may be repairable with ${edit}, otherwise repair the file by hand`
-  if (finished === 'by-hand' || corpusRootOf(trdd.filePath) === null || lostClosing(trdd.filePath)) tail = 'repair it by hand (see below)'
+  if (finished === 'by-hand' || corpusRootOf(trdd.filePath) === null || trdd.parseError.startsWith(LOST_REFUSAL)) tail = 'repair it by hand (see below)'
   return `${head} — ${tail}\n${unparsedRepairHint(trdd)}`
 }
 
@@ -295,7 +295,7 @@ function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseErr
   }
   const stray = parseError.startsWith(STRAY_REFUSAL) && finishedRepairOf(trdd.filePath) === null ? /line (\d+)/.exec(parseError)?.[1] : undefined
   if (stray) return `to repair it, run \`${toolCommand('trddgrep')} edit ${trdd.id} --no-bump --at-line ${stray} --expect '---' --replace '' --allow-empty-replace\``
-  if (lostClosing(trdd.filePath)) return `to repair it by hand: the header has no closing \`---\`; add that line right below its last field in ${path.basename(trdd.filePath)}`
+  if (parseError.startsWith(LOST_REFUSAL)) return `to repair it by hand: add a line \`---\` right below the last field of the header in ${path.basename(trdd.filePath)}`
   const root = corpusRootOf(trdd.filePath)
   // The YAML line number is the FILE line number: gray-matter hands js-yaml the text right after the opening `---`,
   // which starts with the newline that ends file line 1, so YAML line N is file line N.
@@ -319,20 +319,6 @@ function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseErr
     return `${stopped}it may be repairable with edit, otherwise repair the file by hand; the edit form: ${placeholders}`
   }
   return `${stopped}to repair it: ${placeholders}`
-}
-
-/** Does the text of a card start (a blank line, then a heading) before its header is closed? `edit` adds no closing line (TRDD-BIARK6KN R6). */
-function lostClosing(filePath: string): boolean {
-  let text: string
-  try {
-    text = fs.readFileSync(filePath, 'utf8')
-  } catch {
-    return false
-  }
-  const { lines } = mendHeader(text.split('\n'), filePath)
-  const close = lines.findIndex((l, i) => i > 0 && l.startsWith('---'))
-  const header = lines.slice(0, close < 0 ? undefined : close).map((l) => l.trim())
-  return opensHeader(lines[0]) && (close < 0 || header.some((l, i) => l === '' && /^#{1,6}\s/.test(header.slice(i).find((x) => x !== '') ?? '')))
 }
 
 /**

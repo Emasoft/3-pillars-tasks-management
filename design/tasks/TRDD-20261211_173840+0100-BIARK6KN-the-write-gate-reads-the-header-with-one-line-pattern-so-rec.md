@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: testing
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-23T13:27:00+0100
+updated: 2026-12-23T15:09:50+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -84,6 +84,9 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 - 2026-12-23: a second security round on commit 7c81a16d (reports_dev/code-reviewer/20261223_125253+0100-biark6kn-second-round.md) gave 12 findings, R1 to R12. R1 to R4 and R6 to R11 are fixed and each is held by a test in tests/write-verbs-locks.test.mjs that failed on that build. R12 has a TRDD of its own.
 - 2026-12-23: decision on R5: set and edit may still give a TRDD that has no created-by or created one. Old TRDDs lack them and the Git history shows who wrote the value. A value that exists is never changed.
 - 2026-12-23: the reader, the guard and edit find the header of a TRDD with one function (mendHeader). A header that a stray closing line cuts in two, or that stands below other text, is refused by every verb until edit takes the stray line away.
+- 2026-12-23: R6 is not fixed, on purpose, and this corrects the line above. A first change let edit close a header that lost its closing line. Two reviews found ways to bring text or a record of an approval into the header with it, so it was taken out. Such a header is closed by hand, and edit now says so instead of naming column. R1 to R4 and R7 to R11 are fixed.
+- 2026-12-23: the rule for R6 in one sentence, which replaces what the lines above say about it: while the header of a TRDD is damaged, edit adds no line that starts with ---, anywhere in the file. A rule in the text can stand for the closing line that was lost, so a check of where the header ends was not enough (third review of the day).
+- 2026-12-23: the final rule for R6, which replaces the three lines above that describe it. A header lost its closing line when none is left, or when a blank line with a heading right below it stands above the first one. The reader refuses such a TRDD, so every verb does, and an edit may not take it from that state to a readable one, in one step or in several. A person adds the line by hand. Limit: a body in which no heading has a blank line above it is not recognised. No TRDD of the 4656 on the machine of this check has such a header, or any comment line in it.
 
 ## Design
 

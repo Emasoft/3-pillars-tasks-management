@@ -3690,6 +3690,7 @@ var gray_matter_nocache_exports = {};
 __export(gray_matter_nocache_exports, {
   DISPLACED_REFUSAL: () => DISPLACED_REFUSAL,
   FENCE_REFUSAL: () => FENCE_REFUSAL,
+  LOST_REFUSAL: () => LOST_REFUSAL,
   STRAY_REFUSAL: () => STRAY_REFUSAL,
   headerTitle: () => headerTitle,
   isFenceRefusal: () => isFenceRefusal,
@@ -3753,25 +3754,28 @@ function linesAbove(lines, filePath) {
 function mendHeader(document, filePath) {
   const above = linesAbove(document, filePath);
   const lines = document.slice(above);
-  let stray = -1;
+  let [stray, lost] = [-1, false];
   if (/^TRDD-/i.test(path4.basename(filePath)) && isFenceLine(lines[0])) {
     for (let at2 = strayClosing(lines); at2 > 0; at2 = strayClosing(lines)) {
       if (stray < 0) stray = above + at2;
       lines[at2] = "";
     }
+    const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
+    lost = close < 0 || lines.slice(0, close).some((l, i) => i > 0 && lines[i - 1].trim() === "" && /^#{1,6}\s/.test(l));
   }
-  return { above, stray, lines };
+  return { above, stray, lost, lines };
 }
 function refuseDamagedHeader(raw, filePath) {
   const closed = /^\uFEFF?---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(raw);
-  if (closed) {
+  if (closed && !/\n[ \t\r]*\n#{1,6}\s/.test(closed[0])) {
     const below = raw.slice(closed[0].length);
     const text = below.search(/^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/m);
     if (!/^---[ \t\r]*$/m.test((text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, ""))) return;
   }
-  const { above, stray } = mendHeader(raw.split("\n"), filePath);
+  const { above, stray, lost } = mendHeader(raw.split("\n"), filePath);
   if (above > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${above + 1}: take away what stands above it`);
   if (stray > 0) throw new Error(`${STRAY_REFUSAL}: take away the --- on line ${stray + 1}`);
+  if (lost) throw new Error(`${LOST_REFUSAL}: the text of the card starts before one`);
 }
 function parseFrontmatter(raw, filePath) {
   refuseLanguageFence(raw, filePath);
@@ -3799,7 +3803,7 @@ function yamlFragmentParses(text) {
     return false;
   }
 }
-var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
@@ -3824,6 +3828,7 @@ var init_gray_matter_nocache = __esm({
     TEXT_START = /^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/;
     DISPLACED_REFUSAL = "the header does not start on line 1";
     STRAY_REFUSAL = "the header is closed above some of its fields";
+    LOST_REFUSAL = "the header has no closing ---";
     UNTYPED_OPTIONS = {
       // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
       engines: { ...MATTER_OPTIONS.engines, yaml: (block) => yaml.safeLoad(block, { schema: yaml.FAILSAFE_SCHEMA }) }
@@ -5951,7 +5956,7 @@ function headerBodyStart(lines) {
   return 1 + Math.max(f.reader, f.writer);
 }
 function headerOf(document, filePath) {
-  const { above, stray, lines } = mendHeader(document.split("\n"), filePath);
+  const { above, stray, lost, lines } = mendHeader(document.split("\n"), filePath);
   const f = fences(lines);
   const rows = [];
   if (f.open) {
@@ -5959,7 +5964,7 @@ function headerOf(document, filePath) {
       for (const text of lines[i].replace(/\r$/, "").split("\r")) rows.push({ text, line: above + i + 1 });
     }
   }
-  return { rows, diverged: above > 0 || stray > 0 || f.open && f.reader !== f.writer };
+  return { rows, diverged: above > 0 || stray > 0 || f.open && f.reader !== f.writer, lost };
 }
 function typed(document, filePath) {
   try {
@@ -6130,7 +6135,7 @@ function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
     if (mode === "verb") {
       const zoneDir = path7.basename(path7.dirname(path7.resolve(filePath)));
       const zone = TRDD_ZONES.includes(zoneDir) ? zoneDir : null;
-      let advice = "repair it with `edit` first";
+      let advice = prev.lost ? "repair the file by hand" : "repair it with `edit` first";
       if (finishedColumnsIn(prevText, zone).length) {
         advice = prevData === null && finishedRepairable(prevText, zone) ? "it may be repairable with `edit`, otherwise repair the file by hand" : "repair the file by hand";
       }
@@ -9166,7 +9171,7 @@ function unparsedCardRefusal(trdd, verb) {
   const finished = finishedRepairOf(trdd.filePath);
   let tail = `only ${edit} can repair it`;
   if (finished === "maybe") tail = `a single broken header line may be repairable with ${edit}, otherwise repair the file by hand`;
-  if (finished === "by-hand" || corpusRootOf(trdd.filePath) === null || lostClosing(trdd.filePath)) tail = "repair it by hand (see below)";
+  if (finished === "by-hand" || corpusRootOf(trdd.filePath) === null || trdd.parseError.startsWith(LOST_REFUSAL)) tail = "repair it by hand (see below)";
   return `${head} \u2014 ${tail}
 ${unparsedRepairHint(trdd)}`;
 }
@@ -9192,7 +9197,7 @@ function unparsedRepairHint(trdd) {
   }
   const stray = parseError.startsWith(STRAY_REFUSAL) && finishedRepairOf(trdd.filePath) === null ? /line (\d+)/.exec(parseError)?.[1] : void 0;
   if (stray) return `to repair it, run \`${toolCommand("trddgrep")} edit ${trdd.id} --no-bump --at-line ${stray} --expect '---' --replace '' --allow-empty-replace\``;
-  if (lostClosing(trdd.filePath)) return `to repair it by hand: the header has no closing \`---\`; add that line right below its last field in ${path16.basename(trdd.filePath)}`;
+  if (parseError.startsWith(LOST_REFUSAL)) return `to repair it by hand: add a line \`---\` right below the last field of the header in ${path16.basename(trdd.filePath)}`;
   const root = corpusRootOf(trdd.filePath);
   const at2 = Number(/ at line (\d+)/.exec(parseError)?.[1]);
   const stopped = Number.isInteger(at2) && at2 >= 1 ? `the parser stopped at line ${at2}; the broken line is at or before it; ` : "";
@@ -9210,18 +9215,6 @@ function unparsedRepairHint(trdd) {
     return `${stopped}it may be repairable with edit, otherwise repair the file by hand; the edit form: ${placeholders}`;
   }
   return `${stopped}to repair it: ${placeholders}`;
-}
-function lostClosing(filePath) {
-  let text;
-  try {
-    text = fs13.readFileSync(filePath, "utf8");
-  } catch {
-    return false;
-  }
-  const { lines } = mendHeader(text.split("\n"), filePath);
-  const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
-  const header = lines.slice(0, close < 0 ? void 0 : close).map((l) => l.trim());
-  return opensHeader(lines[0]) && (close < 0 || header.some((l, i) => l === "" && /^#{1,6}\s/.test(header.slice(i).find((x) => x !== "") ?? "")));
 }
 function finishedRepairOf(filePath) {
   let text;
@@ -10888,10 +10881,6 @@ function judgedColumnOf(text, lines, filePath) {
     return bareValue(candidateFrontmatter(lines)?.["column"] ?? "");
   }
 }
-function addsFence(prevLines, nextLines, changedLines) {
-  const fencesIn = (line) => (line ?? "").split("\n").filter((l) => l.startsWith("---")).length;
-  return changedLines.some((n) => fencesIn(nextLines[n - 1]) > fencesIn(prevLines[n - 1]));
-}
 function headerParses(text, filePath) {
   try {
     parseFrontmatter(text, filePath);
@@ -10923,7 +10912,7 @@ function perDocumentCheck(kind, opts) {
     const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ["column", "created-by", "created"] }, "edit");
     if (why) throw new GuardedEditError(`refusing the edit: ${why}`);
     const [prevHeader, nextHeader] = [prevText, nextText].map((text) => {
-      const lines = wholeHeader(text, opts.filePath);
+      const { lines } = mendHeader(text.split("\n"), opts.filePath);
       return lines.slice(0, lines.findIndex((l, i) => i > 0 && l.startsWith("---")) + 1).join("\n");
     });
     const unsafe = addsUnsafeText(prevHeader, nextHeader) ?? addsUnsafeText(prevText, nextText);
@@ -10940,7 +10929,9 @@ function perDocumentCheck(kind, opts) {
     };
   }
   return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
-    const [prevCard, nextCard] = [prevText, nextText].map((text) => wholeHeader(text, opts.filePath));
+    const [prevHeader, nextHeader] = [prevText, nextText].map((text) => mendHeader(text.split("\n"), opts.filePath));
+    const [prevCard, nextCard] = [prevHeader.lines, nextHeader.lines];
+    const closes = prevHeader.lost && !nextHeader.lost;
     const columnLinesIn = (ls) => {
       const end = ls.findIndex((l, i) => i > 0 && l.trim() === "---");
       return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length;
@@ -10948,11 +10939,10 @@ function perDocumentCheck(kind, opts) {
     const prevColumn = candidateFrontmatter(prevCard)?.["column"];
     const nextColumn = candidateFrontmatter(nextCard)?.["column"];
     const broken = isBrokenHeader(prevText, prevLines, opts.filePath);
-    const fenced = broken && addsFence(prevLines, nextLines, changedLines);
     const finishedValues = broken ? finishedColumnsIn(prevText, zone) : [];
     const judgedColumn = broken ? finishedValues[0] ?? "" : judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? "");
     const finished = finishedWriteRefusal(judgedColumn, zone, "the edit");
-    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(fenced ? FENCE_BY_HAND : columnSetRefusal());
+    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(closes ? LOST_BY_HAND : columnSetRefusal());
     if (finished) {
       const isClosing = (l, i) => i > 0 && l.startsWith("---");
       const headerEnd = prevLines.findIndex(isClosing);
@@ -11012,7 +11002,7 @@ function perDocumentCheck(kind, opts) {
       );
     }
     guardHeader(prevText, nextText);
-    if (fenced) throw new GuardedEditError(FENCE_BY_HAND);
+    if (closes) throw new GuardedEditError(LOST_BY_HAND);
     const headerLines = (ls, key) => {
       const all = ls.join("\n").split("\n");
       const end = all.findIndex((l, i) => i > 0 && l.startsWith("---"));
@@ -11152,7 +11142,7 @@ function lintPillarCorpus(root, kind) {
   }
   return { documents, records: corpusRecords.length, findings };
 }
-var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE, wholeHeader, FENCE_BY_HAND;
+var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE, LOST_BY_HAND;
 var init_edit_guard = __esm({
   "src/lib/pillar/edit-guard.ts"() {
     init_store();
@@ -11178,8 +11168,7 @@ var init_edit_guard = __esm({
     SPEC_LOOSE_RE = /^`[^`]{1,32}`/;
     PRRD_NEAR_MISS_STATIC_RE = /^\s*-\s+\*\*[^*\n]*\d[^*\n]*\*\*/;
     SPEC_NEAR_MISS_STATIC_RE = /^`[A-Za-z0-9]{1,6}-[^`\n]*\d[^`\n]*`/;
-    wholeHeader = (text, filePath) => mendHeader(text.split("\n"), filePath).lines;
-    FENCE_BY_HAND = "refusing the edit: the header of this card is damaged, and an edit may not add a --- line to such a card. Only a person can say where its header starts and ends, so add that line by hand";
+    LOST_BY_HAND = "refusing the edit: the header of this card lost its closing ---. Only a person can say where it ends, so add that line by hand, right below the last field";
   }
 });
 
