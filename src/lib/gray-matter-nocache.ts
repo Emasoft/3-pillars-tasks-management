@@ -39,7 +39,7 @@
  */
 import path from 'node:path'
 import matter from 'gray-matter'
-import { TRDD_FIELDS, UNDECIDED_FIELDS } from './trdd-fields'
+import { TRDD_FIELDS, UNDECIDED_FIELDS } from './trdd-fields.ts'
 // js-yaml is gray-matter's own YAML parser (the same 3.15.2 in the lock), loaded here ONLY for the untyped read below.
 // If @types/js-yaml ever arrives (a direct or transitive install), the directive below becomes UNUSED, tsc reports it, and the typecheck baseline count moves.
 // @ts-expect-error js-yaml 3.15.2 ships no .d.ts; the two members used are typed on the next line, nothing else is.
