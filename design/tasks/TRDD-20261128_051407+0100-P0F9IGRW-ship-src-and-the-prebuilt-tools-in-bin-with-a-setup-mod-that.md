@@ -4,7 +4,7 @@ title: Ship src and the prebuilt tools in bin with a setup mod that builds only 
 column: blocked
 status: tasked
 created: 2026-11-28T05:14:07+0100
-updated: 2026-12-04T20:54:48+0100
+updated: 2026-12-23T07:14:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -18,8 +18,9 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-28T05:14:07+0100
 implementation-commits: [0f08df3, 9447503, 8e79722, 0b871b8, da82ef7, 435d9d8, 0f1dc6f, 0ed3471, 41240f1, b22ef11, d4add8f]
-blocked-by: [M2W23GB8]
+blocked-by: [TRDD-M2W23GB8]
 pre-block-column: dev
+depends-on: [TRDD-M2W23GB8]
 ---
 
 # Ship src and the prebuilt tools in bin with a setup mod that builds only what is missing

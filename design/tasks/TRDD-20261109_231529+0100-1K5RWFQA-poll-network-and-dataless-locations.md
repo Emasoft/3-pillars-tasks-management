@@ -1,10 +1,10 @@
 ---
 trdd-id: 1K5RWFQA
 title: Poll network and dataless locations
-column: backburner
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:29+0100
-updated: 2026-11-09T23:16:41+0100
+updated: 2026-12-23T07:10:31+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,6 +17,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:15:29+0100
 npt: [JS3DZGZT]
 labels: [kanbangrep, kgrep-e9]
+depends-on: [TRDD-JS3DZGZT]
+blocked-by: [TRDD-JS3DZGZT]
+pre-block-column: backburner
 ---
 
 # Poll network and dataless locations
@@ -29,3 +32,4 @@ Template: T-FEAT (plan rev 3, section 8)
 ## Approval log
 
 - 2026-11-09T23:15:29+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:10:31+0100 — column → blocked. Set by fix from depends-on.

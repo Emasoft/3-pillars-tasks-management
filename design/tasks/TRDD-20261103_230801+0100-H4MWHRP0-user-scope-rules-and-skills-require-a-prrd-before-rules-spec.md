@@ -4,7 +4,7 @@ title: user-scope rules and skills require a PRRD before rules specs or TRDDs bu
 column: blocked
 status: tasked
 created: 2026-11-03T23:08:01+0100
-updated: 2026-12-19T10:18:57+0100
+updated: 2026-12-23T07:16:44+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: user
 task-type: bugfix
@@ -16,8 +16,11 @@ approved: true
 approval-judge: user
 approval-datetime: 2026-11-03T23:08:01+0100
 implementation-commits: [07a2d6f, 2a803bc, 60f5500, 675d67b]
-blocked-by: [decision:user — plan decision D7 on taking over the three hand-written rule files]
+blocked-by: [TRDD-SKMGUBWX]
 pre-block-column: todo
+depends-on: [TRDD-SKMGUBWX]
+npt: [SKMGUBWX]
+derived-trdds: [TRDD-SKMGUBWX]
 ---
 
 # user-scope rules and skills require a PRRD before rules specs or TRDDs but forbid creating one without user requirements

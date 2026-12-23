@@ -1,10 +1,10 @@
 ---
 trdd-id: FCZNALJC
 title: Implement typed board field extraction
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:11+0100
-updated: 2026-11-09T23:16:23+0100
+updated: 2026-12-23T07:12:50+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,6 +18,9 @@ approval-datetime: 2026-11-09T23:15:11+0100
 npt: [RWM7PZ86]
 eht: [GC9D18QT]
 labels: [kanbangrep, kgrep-e3]
+depends-on: [TRDD-RWM7PZ86]
+blocked-by: [TRDD-RWM7PZ86]
+pre-block-column: todo
 ---
 
 # Implement typed board field extraction
@@ -32,3 +35,4 @@ Edge cases (plan section 5 ids): P5
 ## Approval log
 
 - 2026-11-09T23:15:11+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:12:50+0100 — column → blocked. Set by fix from depends-on.

@@ -4,7 +4,7 @@ title: lint flags a card with no npt field and a card that bundles several tasks
 column: blocked
 status: tasked
 created: 2026-12-07T09:35:58+0100
-updated: 2026-12-19T10:20:35+0100
+updated: 2026-12-23T07:16:26+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,10 +17,12 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T09:35:58+0100
-npt: []
+npt: [3EEM53FE]
 relevant-rules: [81, 82, 83, 84]
-blocked-by: [decision:rule-82-reading]
+blocked-by: [TRDD-3EEM53FE]
 pre-block-column: backburner
+depends-on: [TRDD-3EEM53FE]
+derived-trdds: [TRDD-3EEM53FE]
 ---
 
 # lint flags a card with no npt field and a card that bundles several tasks

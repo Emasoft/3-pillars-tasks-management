@@ -1,10 +1,10 @@
 ---
 trdd-id: 89GTCNV7
 title: Port the filename grammar
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:10+0100
-updated: 2026-11-09T23:16:21+0100
+updated: 2026-12-23T07:10:52+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,6 +18,9 @@ approval-datetime: 2026-11-09T23:15:10+0100
 npt: [7U3EW863]
 eht: [FJCZWZ58]
 labels: [kanbangrep, kgrep-e3]
+depends-on: [TRDD-7U3EW863]
+blocked-by: [TRDD-7U3EW863]
+pre-block-column: todo
 ---
 
 # Port the filename grammar
@@ -31,3 +34,4 @@ Edge cases (plan section 5 ids): P9
 ## Approval log
 
 - 2026-11-09T23:15:10+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:10:52+0100 — column → blocked. Set by fix from depends-on.

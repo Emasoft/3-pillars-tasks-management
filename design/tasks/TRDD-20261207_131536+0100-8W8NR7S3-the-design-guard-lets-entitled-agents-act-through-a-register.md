@@ -4,7 +4,7 @@ title: the design guard lets entitled agents act through a registered guarantor
 column: blocked
 status: tasked
 created: 2026-12-07T13:15:36+0100
-updated: 2026-12-19T10:21:19+0100
+updated: 2026-12-23T07:11:05+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -19,8 +19,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T13:15:36+0100
 npt: []
 relevant-rules: [66, 67]
-blocked-by: [BKF4CA49]
+blocked-by: [TRDD-BKF4CA49]
 pre-block-column: backburner
+depends-on: [TRDD-BKF4CA49]
 ---
 
 # the design guard lets entitled agents act through a registered guarantor

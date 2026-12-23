@@ -1,10 +1,10 @@
 ---
 trdd-id: DQJXKO2Y
 title: Read the projects keys of .claude.json
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:14+0100
-updated: 2026-11-09T23:16:26+0100
+updated: 2026-12-23T07:11:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,6 +18,9 @@ approval-datetime: 2026-11-09T23:15:14+0100
 npt: [9H28YGCM]
 eht: [5R4UZYL2]
 labels: [kanbangrep, kgrep-e4]
+depends-on: [TRDD-9H28YGCM]
+blocked-by: [TRDD-9H28YGCM]
+pre-block-column: todo
 ---
 
 # Read the projects keys of .claude.json
@@ -36,3 +39,4 @@ Edge cases (plan section 5 ids): D1, D2, D3, D10, X3
 ## Approval log
 
 - 2026-11-09T23:15:14+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:11:48+0100 — column → blocked. Set by fix from depends-on.

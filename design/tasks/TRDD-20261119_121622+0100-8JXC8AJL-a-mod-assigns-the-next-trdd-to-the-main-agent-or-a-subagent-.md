@@ -4,7 +4,7 @@ title: a mod assigns the next TRDD to the main agent or a subagent with a defaul
 column: todo
 status: tasked
 created: 2026-11-19T12:16:22+0100
-updated: 2026-12-09T06:29:49+0100
+updated: 2026-12-23T07:10:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -19,6 +19,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T12:16:22+0100
 npt: [SD945Q0A]
 implementation-commits: [90a8c9c]
+derived-trdds: [TRDD-SD945Q0A]
+depends-on: [TRDD-SD945Q0A]
+blocked-by: []
 ---
 
 # a mod assigns the next TRDD to the main agent or a subagent with a default model and effort per column

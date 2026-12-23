@@ -4,7 +4,7 @@ title: Build the converter mod that turns requirement drafts into golden PRRD ru
 column: blocked
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-11-19T13:04:55+0100
+updated: 2026-12-23T07:14:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -16,11 +16,12 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T01:05:26+0100
 parent-trdd: N1WOZXB3
-blocked-by: [4CMN5E0B]
+blocked-by: [TRDD-4CMN5E0B]
 pre-block-column: design
 derived: true
 derived-kind: npt
 implementation-commits: [08aa602]
+depends-on: [TRDD-4CMN5E0B]
 ---
 
 # Build the converter mod that turns requirement drafts into golden PRRD rules

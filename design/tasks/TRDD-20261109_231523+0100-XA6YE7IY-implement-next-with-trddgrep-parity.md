@@ -1,10 +1,10 @@
 ---
 trdd-id: XA6YE7IY
 title: Implement next with trddgrep parity
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:23+0100
-updated: 2026-11-19T20:13:10+0100
+updated: 2026-12-23T07:15:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,6 +17,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:15:23+0100
 npt: [X91KWIXM, XBZPKFB6, I9WKZKLN]
 labels: [kanbangrep, kgrep-e7]
+depends-on: [TRDD-X91KWIXM, TRDD-XBZPKFB6, TRDD-I9WKZKLN]
+blocked-by: [TRDD-X91KWIXM, TRDD-XBZPKFB6]
+pre-block-column: todo
 ---
 
 # Implement next with trddgrep parity
@@ -29,6 +32,7 @@ Template: T-FEAT (plan rev 3, section 8)
 ## Approval log
 
 - 2026-11-09T23:15:23+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:15:06+0100 — column → blocked. Set by fix from depends-on.
 
 ## Notes (2026-11-19)
 

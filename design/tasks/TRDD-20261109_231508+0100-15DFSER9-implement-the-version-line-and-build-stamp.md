@@ -1,10 +1,10 @@
 ---
 trdd-id: 15DFSER9
 title: Implement the version line and build stamp
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:08+0100
-updated: 2026-11-09T23:16:19+0100
+updated: 2026-12-23T07:10:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,6 +18,9 @@ approval-datetime: 2026-11-09T23:15:08+0100
 npt: [BDUFT1DZ]
 eht: [D7ANDGOB]
 labels: [kanbangrep, kgrep-e2]
+depends-on: [TRDD-BDUFT1DZ]
+blocked-by: [TRDD-BDUFT1DZ]
+pre-block-column: todo
 ---
 
 # Implement the version line and build stamp
@@ -33,3 +36,4 @@ Template: T-FEAT (plan rev 3, section 8)
 ## Approval log
 
 - 2026-11-09T23:15:08+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:10:25+0100 — column → blocked. Set by fix from depends-on.

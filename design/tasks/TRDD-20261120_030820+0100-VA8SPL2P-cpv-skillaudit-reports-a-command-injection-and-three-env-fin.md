@@ -4,7 +4,7 @@ title: CPV skillaudit reports a command injection and three env findings on this
 column: blocked
 status: tasked
 created: 2026-11-20T03:08:20+0100
-updated: 2026-11-20T06:24:32+0100
+updated: 2026-12-23T07:14:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -18,9 +18,10 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-20T03:08:20+0100
 implementation-commits: [30e7901, 155b7c3]
-blocked-by: [IYUI457P]
+blocked-by: [TRDD-IYUI457P]
 pre-block-column: testing
 unblock-when: []
+depends-on: [TRDD-IYUI457P]
 ---
 
 # CPV skillaudit reports a command injection and three env findings on this plugin

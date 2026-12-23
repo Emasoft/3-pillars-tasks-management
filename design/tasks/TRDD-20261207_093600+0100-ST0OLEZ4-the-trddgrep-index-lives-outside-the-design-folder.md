@@ -4,7 +4,7 @@ title: the trddgrep index lives outside the design folder
 column: blocked
 status: tasked
 created: 2026-12-07T09:36:00+0100
-updated: 2026-12-19T10:20:36+0100
+updated: 2026-12-23T07:16:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,10 +17,12 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T09:36:00+0100
-npt: []
+npt: [6LEYWKDS]
 relevant-rules: [66, 81, 82, 83, 84]
-blocked-by: [decision:index-location]
+blocked-by: [TRDD-6LEYWKDS]
 pre-block-column: backburner
+depends-on: [TRDD-6LEYWKDS]
+derived-trdds: [TRDD-6LEYWKDS]
 ---
 
 # the trddgrep index lives outside the design folder
