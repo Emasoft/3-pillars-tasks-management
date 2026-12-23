@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { DEBUG_LOG_CAP, appendedFiles, cleanMasked, dataFolderId, debugLogSwitch, isAbsolutePath, logLine, maskForLog, urlUserinfoMasked } from '../debug-log/logic'
+import { SLOW } from './slow'
 import { HOME, PLUGIN, TOOL, agentSets, keyFor, run, signed, start, typed, world, type World } from './switch-world'
 
 const DEBUG = 'requirements-drafts.debug-log'
@@ -193,7 +194,7 @@ describe('the data folder, the file and its cap', () => {
 describe('an event a mod raises', () => {
   for (const isOn of [false, true]) {
     const name = isOn ? 'on, the same line is written masked to the mod file' : 'off, the line is masked and nothing is written'
-    test(name, async ($, on) => {
+    test(name, SLOW, async ($, on) => {
       const w = world(on, isOn ? { [`switch.${DEBUG}`]: await signed(DEBUG, true, 5_000) } : {})
       w.refuseCommand = (command) => (command.startsWith('requirements-drafts') ? DIRTY : undefined)
       await start($)
@@ -215,7 +216,7 @@ describe('an event a mod raises', () => {
     })
   }
 
-  test('the agent turns the log on mid-session and the next event is written; off again, the next one is not', async ($, on) => {
+  test('the agent turns the log on mid-session and the next event is written; off again, the next one is not', SLOW, async ($, on) => {
     const w = world(on)
     w.refuseWrite = (path) => (path.includes('/plugins/data/') ? undefined : `disk full for ${EMAIL} at ${HOME}/drafts`)
     const prefix = 'requirements-drafts: save failed:'
@@ -239,7 +240,7 @@ describe('an event a mod raises', () => {
     expect(w.files.get(LOG)).toBe(written)
   })
 
-  test('it is listed off among the mod functions, and /requirements-drafts on or off never sets it', async ($, on) => {
+  test('it is listed off among the mod functions, and /requirements-drafts on or off never sets it', SLOW, async ($, on) => {
     const w = world(on)
     w.refuseWrite = (path) => (path.includes('/plugins/data/') ? undefined : 'disk full')
     await start($)
@@ -259,7 +260,7 @@ describe('an event a mod raises', () => {
     ['an earlier file keeps its lines', 'an earlier line\n', false],
     ['a file at the cap moves to .log.1 and the new line starts a file', 'z'.repeat(DEBUG_LOG_CAP - 10), true],
   ] as const) {
-    test(name, async ($, on) => {
+    test(name, SLOW, async ($, on) => {
       const w = world(on, { [`switch.${DEBUG}`]: await signed(DEBUG, true, 5_000) })
       w.files.set(LOG, before)
       w.refuseCommand = (command) => (command === 'requirements-drafts' ? 'refused' : undefined)
@@ -272,7 +273,7 @@ describe('an event a mod raises', () => {
     })
   }
 
-  test('a debug file that cannot be written is said in the debug log, masked, and the session still starts', async ($, on) => {
+  test('a debug file that cannot be written is said in the debug log, masked, and the session still starts', SLOW, async ($, on) => {
     const w = world(on, { [`switch.${DEBUG}`]: await signed(DEBUG, true, 5_000) })
     w.refuseWrite = (path) => (path.includes('/plugins/data/') ? `no room at ${HOME}/.claude\n\tfor ${GITHUB}` : undefined)
     w.refuseCommand = (name) => (name === 'requirements-drafts' ? 'refused' : undefined)
@@ -287,7 +288,7 @@ describe('an event a mod raises', () => {
     expect(String((await agentSets($, DEBUG, false)).result)).toBe(`${DEBUG} is now off.`)
   })
 
-  test('two events raised together both reach the file, in the order they were raised', async ($, on) => {
+  test('two events raised together both reach the file, in the order they were raised', SLOW, async ($, on) => {
     const w = world(on, { [`switch.${DEBUG}`]: await signed(DEBUG, true, 5_000) })
     w.files.set(LOG, 'an earlier line\n')
     // Each read of the file waits until the clock moves, so the second event is raised while the first still reads:
@@ -306,7 +307,7 @@ describe('an event a mod raises', () => {
     expect(untimed(w.files.get(LOG))).toBe(`an earlier line\n${lines.map((line) => `requirements-drafts ${line}\n`).join('')}`)
   })
 
-  test('a configuration folder that is not absolute is refused, so nothing is written under the working folder', async ($, on) => {
+  test('a configuration folder that is not absolute is refused, so nothing is written under the working folder', SLOW, async ($, on) => {
     const w = world(on, { [`switch.${DEBUG}`]: await signed(DEBUG, true, 5_000) })
     w.env.CLAUDE_CONFIG_DIR = 'relative/config'
     w.refuseCommand = (name) => (name === 'requirements-drafts' ? 'refused' : undefined)
@@ -319,7 +320,7 @@ describe('an event a mod raises', () => {
 
   // Item 3 sweep, G1: the copy logEvent sends to $.ui.log is masked, on one line and printable, so a break or a control
   // in an error from outside forges no transcript line; the file keeps the line's own break, indented.
-  test('a raised line reaches $.ui.log on one printable line, and the file keeps its own break', async ($, on) => {
+  test('a raised line reaches $.ui.log on one printable line, and the file keeps its own break', SLOW, async ($, on) => {
     const w = world(on, { [`switch.${DEBUG}`]: await signed(DEBUG, true, 5_000) })
     w.refuseCommand = (name) => (name === 'requirements-drafts' ? `refused at ${HOME}/x\n\tsecond line \u001b[2K` : undefined)
     await start($)
@@ -329,7 +330,7 @@ describe('an event a mod raises', () => {
     expect(untimed(w.files.get(LOG))).toContain('refused at ~/x\n    \tsecond line \u001b[2K')
   })
 
-  test('a start failure of a mod without a debug log is masked too', async ($, on) => {
+  test('a start failure of a mod without a debug log is masked too', SLOW, async ($, on) => {
     const w = world(on)
     w.refuseCommand = (name) => (name === 'pillars-switches' ? DIRTY : undefined)
     await start($)

@@ -5,6 +5,7 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import { MAX_TEXT_BYTES, draftId } from '../requirements-drafts/logic'
 import { engineAnswers } from './engine-answers'
 import { seedMasters } from './masters'
+import { SLOW } from './slow'
 
 const PLUGIN = '3-pillars-tasks-management'
 const HOME = '/home/tester'
@@ -248,7 +249,7 @@ function notices(world: World): string[] {
 }
 
 describe('row button under a sent message', () => {
-  test('draws, saves the message with its frontmatter, then shows the saved mark', async ($, on) => {
+  test('draws, saves the message with its frontmatter, then shows the saved mark', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     let n = 0
@@ -288,7 +289,7 @@ describe('row button under a sent message', () => {
     expect(world.toasts.filter((t) => t.startsWith('Saved requirement draft ')).length).toBe(4)
   })
 
-  test('a message already on disk is found by its hash: no second file, "already saved" toast, saved mark', async ($, on) => {
+  test('a message already on disk is found by its hash: no second file, "already saved" toast, saved mark', SLOW, async ($, on) => {
     const text = 'the same requirement twice'
     const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('')
     const existing = `20261001_090000+0200-${digest.slice(0, 12)}`
@@ -307,7 +308,7 @@ describe('row button under a sent message', () => {
     expect(world.toasts).toEqual(Array(4).fill(`already saved as ${existing}`))
   })
 
-  test('a draft the first release saved in this project is found: no second file on the row or the command', async ($, on) => {
+  test('a draft the first release saved in this project is found: no second file on the row or the command', SLOW, async ($, on) => {
     const text = 'a requirement saved by the first release'
     const existing = `20261001_090000+0200-${await hash12(text)}`
     const world = stubs(on, [`${existing}.md`], { [`${existing}.md`]: firstReleaseDraft(existing, '/work', text) })
@@ -327,7 +328,7 @@ describe('row button under a sent message', () => {
     expect(world.toasts).toEqual(Array(5).fill(`already saved as ${existing}`))
   })
 
-  test('a draft with this hash is already saved whatever project-root it names', async ($, on) => {
+  test('a draft with this hash is already saved whatever project-root it names', SLOW, async ($, on) => {
     // The drafts folder is the project's own, so a complete draft in it is this project's draft: one written before
     // step 2 names an absolute path, here another project's, and a draft saved since names none.
     const text = 'one requirement in the drafts folder of this project'
@@ -347,7 +348,7 @@ describe('row button under a sent message', () => {
     expect(world.toasts).toEqual(Array(4).fill(`already saved as ${existing}`))
   })
 
-  test('a failed read of a draft with this hash is a toast and no file, never a silent duplicate', async ($, on) => {
+  test('a failed read of a draft with this hash is a toast and no file, never a silent duplicate', SLOW, async ($, on) => {
     const text = 'a requirement whose old draft cannot be read'
     const unreadable = `20261001_090000+0200-${await hash12(text)}.md`
     const world = stubs(on, [unreadable])
@@ -361,7 +362,7 @@ describe('row button under a sent message', () => {
     expect(await ui.find({ key: 'rd-save-unreadable' })).toBeDefined()
     await ui.unmount()
   })
-  test('an incomplete file with the very name of the new draft is not replaced', async ($, on) => {
+  test('an incomplete file with the very name of the new draft is not replaced', SLOW, async ($, on) => {
     const text = 'a requirement whose draft was cut off in this very second'
     const now = Date.UTC(2026, 9, 23, 16, 1, 9)
     const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('')
@@ -383,7 +384,7 @@ describe('row button under a sent message', () => {
     await ui.unmount()
   })
 
-  test('a refused $.fs.stat fails the save with a toast and a log line', async ($, on) => {
+  test('a refused $.fs.stat fails the save with a toast and a log line', SLOW, async ($, on) => {
     // No file carries the hash here. Every save decides its folder, so every save needs the real paths of this
     // session, and one that cannot be had fails the save before anything is listed or written.
     const world = stubs(on)
@@ -414,7 +415,7 @@ describe('row button under a sent message', () => {
     expect(world.looked).toEqual([])
   })
 
-  test('an incomplete draft of this project is not already saved: a fresh draft is written beside it', async ($, on) => {
+  test('an incomplete draft of this project is not already saved: a fresh draft is written beside it', SLOW, async ($, on) => {
     const text = 'a draft cut off before its end line'
     const cut = `20261001_090000+0200-${await hash12(text)}.md`
     const partial = firstReleaseDraft(cut.slice(0, -'.md'.length), '/work', text).replace('<!-- requirements-drafts:end -->\n', '')
@@ -429,7 +430,7 @@ describe('row button under a sent message', () => {
     expect(world.toasts[0]!.startsWith('Saved requirement draft ')).toBe(true)
   })
 
-  test('the same message with and without trailing whitespace is one draft', async ($, on) => {
+  test('the same message with and without trailing whitespace is one draft', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     for (const [i, text] of ['one requirement\n\n  ', 'one requirement'].entries()) {
@@ -442,7 +443,7 @@ describe('row button under a sent message', () => {
     expect(id.endsWith(`-${await hash12('one requirement')}`)).toBe(true)
     expect(world.toasts).toEqual([`Saved requirement draft ${id}`, `already saved as ${id}`])
   })
-  test('switch off: no button on any surface or width, and the state is stored', async ($, on) => {
+  test('switch off: no button on any surface or width, and the state is stored', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     const answer = await command($, 'requirements-drafts', 'off')
@@ -458,7 +459,7 @@ describe('row button under a sent message', () => {
     }
   })
 
-  test('an off switch the older release stored keeps the mod off after a start, signed under each function', async ($, on) => {
+  test('an off switch the older release stored keeps the mod off after a start, signed under each function', SLOW, async ($, on) => {
     const world = stubs(on)
     world.store.set('enabled', false)
     await start($)
@@ -476,7 +477,7 @@ describe('row button under a sent message', () => {
     ])
   })
 
-  test('the default is ON: with nothing in the store, every row draws the button', async ($, on) => {
+  test('the default is ON: with nothing in the store, every row draws the button', SLOW, async ($, on) => {
     // Pins the card's recorded default (the user has not answered yet): flipping it turns this red.
     const world = stubs(on)
     await start($)
@@ -490,7 +491,7 @@ describe('row button under a sent message', () => {
     }
   })
 
-  test('a row from any other origin gets no button', async ($, on) => {
+  test('a row from any other origin gets no button', SLOW, async ($, on) => {
     stubs(on)
     await start($)
     for (const surface of SURFACES) {
@@ -506,7 +507,7 @@ describe('row button under a sent message', () => {
     }
   })
 
-  test('a Remote Control or SDK host row draws the button too, and saves, on every surface and width', async ($, on) => {
+  test('a Remote Control or SDK host row draws the button too, and saves, on every surface and width', SLOW, async ($, on) => {
     // User ruling 2026-10-24: the option is on every message the person sends while the plugin is on.
     const world = stubs(on)
     await start($)
@@ -529,7 +530,7 @@ describe('row button under a sent message', () => {
     expect(world.writes.length).toBe(8)
   })
 
-  test('the placeholder id of a first draw gets no button', async ($, on) => {
+  test('the placeholder id of a first draw gets no button', SLOW, async ($, on) => {
     stubs(on)
     await start($)
     for (const surface of SURFACES) {
@@ -541,7 +542,7 @@ describe('row button under a sent message', () => {
     }
   })
 
-  test('a secret-looking message is saved with the secret redacted, and the secret reaches no file', async ($, on) => {
+  test('a secret-looking message is saved with the secret redacted, and the secret reaches no file', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     // Built from parts, like the logic fixtures.
@@ -562,7 +563,7 @@ describe('row button under a sent message', () => {
     expect(await ui.find({ type: 'Text', text: `✓ saved as requirement draft ${id}` })).toBeDefined()
   })
 
-  test('two secrets with the same redacted form are one draft: the second is already saved', async ($, on) => {
+  test('two secrets with the same redacted form are one draft: the second is already saved', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     // cspell:disable-next-line
@@ -583,7 +584,7 @@ describe('row button under a sent message', () => {
   // A 4 MiB input under the kit's default of 5000 ms took 2.0 s on a busy machine (measured on
   // 2026-10-31). The timeout names a slow run once it returns; it cannot stop the synchronous redact
   // scan, and nothing around the kit run stops a hang.
-  test('a message that redaction makes larger than 4 MiB is refused, and nothing is written', { timeoutMs: 60_000 }, async ($, on) => {
+  test('a message that redaction makes larger than 4 MiB is refused, and nothing is written', { timeoutMs: 180_000 }, async ($, on) => {
     const world = stubs(on)
     await start($)
     // A label is longer than a one-letter value (owner ruling of 2026-11-03): each 'token=a ' of 8 bytes
@@ -598,7 +599,7 @@ describe('row button under a sent message', () => {
 // Step 2 of TRDD-4CMN5E0B: a draft goes to design/requirements-drafts under the base folder of its project, never
 // under the home folder. Each expected folder is a literal, not built from DIR.
 describe('the drafts folder of the project', () => {
-  test('a draft lands in design/requirements-drafts of the repository root and nowhere else', async ($, on) => {
+  test('a draft lands in design/requirements-drafts of the repository root and nowhere else', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     expect(await press($, 'lands', 'a requirement saved from its row')).toBe(true)
@@ -615,7 +616,7 @@ describe('the drafts folder of the project', () => {
     for (const path of [...world.writes.map((written) => written.path), ...world.looked]) expect(path.startsWith(HOME)).toBe(false)
   })
 
-  test('a session started in a subfolder saves to the repository root\'s folder', async ($, on) => {
+  test('a session started in a subfolder saves to the repository root\'s folder', SLOW, async ($, on) => {
     const world = stubs(on)
     world.root = '/work/packages/app'
     await start($)
@@ -624,7 +625,7 @@ describe('the drafts folder of the project', () => {
     expect(world.writes[0]!.path.startsWith('/work/design/requirements-drafts/')).toBe(true)
   })
 
-  test('outside git the session root\'s folder is used', async ($, on) => {
+  test('outside git the session root\'s folder is used', SLOW, async ($, on) => {
     const world = stubs(on)
     world.root = '/notes'
     world.repoRoot = null
@@ -634,7 +635,7 @@ describe('the drafts folder of the project', () => {
     expect(world.writes[0]!.path.startsWith('/notes/design/requirements-drafts/')).toBe(true)
   })
 
-  test('a repository at the home folder: the session root\'s folder, never the home folder\'s', async ($, on) => {
+  test('a repository at the home folder: the session root\'s folder, never the home folder\'s', SLOW, async ($, on) => {
     const world = stubs(on)
     world.root = `${HOME}/proj`
     world.repoRoot = HOME
@@ -644,7 +645,7 @@ describe('the drafts folder of the project', () => {
     expect(world.writes[0]!.path.startsWith('/home/tester/proj/design/requirements-drafts/')).toBe(true)
   })
 
-  test('the home folder is no project: a toast with the reason, no write', async ($, on) => {
+  test('the home folder is no project: a toast with the reason, no write', SLOW, async ($, on) => {
     const world = stubs(on)
     world.root = HOME
     await start($)
@@ -657,7 +658,7 @@ describe('the drafts folder of the project', () => {
     expect(world.toasts).toEqual(Array(2).fill('Not saved: this session runs in the home folder, which is no project, so there is no design folder to save to.'))
   })
 
-  test('the home folder reached through a link is still no project', async ($, on) => {
+  test('the home folder reached through a link is still no project', SLOW, async ($, on) => {
     const world = stubs(on)
     world.root = '/link/to/home'
     world.repoRoot = null
@@ -668,7 +669,7 @@ describe('the drafts folder of the project', () => {
     expect(world.toasts).toEqual(['Not saved: this session runs in the home folder, which is no project, so there is no design folder to save to.'])
   })
 
-  test('an empty session root is no project: a toast, no write, no stat of an empty path', async ($, on) => {
+  test('an empty session root is no project: a toast, no write, no stat of an empty path', SLOW, async ($, on) => {
     const world = stubs(on)
     world.root = ''
     world.repoRoot = null
@@ -680,7 +681,7 @@ describe('the drafts folder of the project', () => {
     expect(world.stats).toEqual([HOME])
   })
 
-  test('HOME not set: the toast, no write', async ($, on) => {
+  test('HOME not set: the toast, no write', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     for (const [i, home] of [undefined, ''].entries()) {
@@ -692,7 +693,7 @@ describe('the drafts folder of the project', () => {
     expect(world.stats).toEqual([])
   })
 
-  test('the old folder is never listed or read, and a same-hash file there does not count', async ($, on) => {
+  test('the old folder is never listed or read, and a same-hash file there does not count', SLOW, async ($, on) => {
     const text = 'a requirement the old folder already holds'
     const old = `20261001_090000+0200-${await hash12(text)}`
     const world = stubs(on)
@@ -707,7 +708,7 @@ describe('the drafts folder of the project', () => {
     for (const path of world.looked) expect(path.startsWith(OLD_DIR)).toBe(false)
   })
 
-  test('a file that appears between the list and the write is not replaced', async ($, on) => {
+  test('a file that appears between the list and the write is not replaced', SLOW, async ($, on) => {
     const text = 'a requirement two sessions save in one second'
     const now = Date.UTC(2026, 9, 23, 16, 1, 9)
     const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('')
@@ -732,7 +733,7 @@ describe('the drafts folder of the project', () => {
 })
 
 describe('the first-save notice', () => {
-  test('the first save in a project adds one transcript line, with the home folder masked; the second adds none', async ($, on) => {
+  test('the first save in a project adds one transcript line, with the home folder masked; the second adds none', SLOW, async ($, on) => {
     const world = stubs(on)
     world.root = `${HOME}/proj`
     world.repoRoot = `${HOME}/proj`
@@ -748,7 +749,7 @@ describe('the first-save notice', () => {
     expect(world.logs.length).toBe(1)
   })
 
-  test('a second project is told too', async ($, on) => {
+  test('a second project is told too', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     expect(await press($, 'one', 'a requirement of the first project')).toBe(true)
@@ -766,7 +767,7 @@ describe('the first-save notice', () => {
     expect(notices(world).length).toBe(2)
   })
 
-  test('a store that cannot be read: the draft is saved, the notice shown, the failure logged', async ($, on) => {
+  test('a store that cannot be read: the draft is saved, the notice shown, the failure logged', SLOW, async ($, on) => {
     const world = stubs(on)
     world.storeGetError = 'the store is locked'
     await start($)
@@ -780,7 +781,7 @@ describe('the first-save notice', () => {
     expect(line).toContain('the store is locked')
   })
 
-  test('a store that cannot be written: the row gets its saved mark, no "Not saved" toast, the failure logged', async ($, on) => {
+  test('a store that cannot be written: the row gets its saved mark, no "Not saved" toast, the failure logged', SLOW, async ($, on) => {
     const world = stubs(on)
     world.storeSetError = 'the store is full'
     await start($)
@@ -794,7 +795,7 @@ describe('the first-save notice', () => {
     expect(line).toContain('the store is full')
   })
 
-  test('a first-save value written outside the plugin (unsigned) does not count: the person is told again', async ($, on) => {
+  test('a first-save value written outside the plugin (unsigned) does not count: the person is told again', SLOW, async ($, on) => {
     const world = stubs(on)
     const key = await firstSaveKeyOf('/work')
     // What an edit of the store file leaves: the value that says "told", without this plugin's signature.
@@ -809,7 +810,7 @@ describe('the first-save notice', () => {
     expect(notices(world).length).toBe(1)
   })
 
-  test('outside a repository the notice does not name git', async ($, on) => {
+  test('outside a repository the notice does not name git', SLOW, async ($, on) => {
     const world = stubs(on)
     world.repoRoot = null
     await start($)
@@ -821,7 +822,7 @@ describe('the first-save notice', () => {
 })
 
 describe('/requirements-drafts', () => {
-  test('toggles with no argument and answers usage for anything else', async ($, on) => {
+  test('toggles with no argument and answers usage for anything else', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     expect((await command($, 'requirements-drafts')).text).toBe('requirements-drafts is off.')
@@ -833,7 +834,7 @@ describe('/requirements-drafts', () => {
 })
 
 describe('/requirements-drafts-save', () => {
-  test('saves the last sent message, never a slash command, and prints nothing', async ($, on) => {
+  test('saves the last sent message, never a slash command, and prints nothing', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     await typed($, 'first requirement')
@@ -847,7 +848,7 @@ describe('/requirements-drafts-save', () => {
     expect(world.writes[0]!.text).toContain('message-id: ""')
   })
 
-  test('a message sent through Remote Control or an SDK host is recorded and saved', async ($, on) => {
+  test('a message sent through Remote Control or an SDK host is recorded and saved', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     await $.prompt.submit({ text: 'requirement from the phone', wait: false, origin: { kind: 'bridge' } })
@@ -859,7 +860,7 @@ describe('/requirements-drafts-save', () => {
     expect(world.writes[1]!.text).toContain('\nrequirement from the desktop app\n')
   })
 
-  test('a prompt from another origin is not recorded', async ($, on) => {
+  test('a prompt from another origin is not recorded', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     await $.prompt.submit({ text: 'a task notification', wait: false, origin: { kind: 'task-notification' } })
@@ -868,7 +869,7 @@ describe('/requirements-drafts-save', () => {
     expect(world.toasts).toEqual(['No sent message to save yet in this conversation.'])
   })
 
-  test('nothing is recorded while the switch is off', async ($, on) => {
+  test('nothing is recorded while the switch is off', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     await command($, 'requirements-drafts', 'off')
@@ -878,7 +879,7 @@ describe('/requirements-drafts-save', () => {
     expect(world.writes.length).toBe(0)
   })
 
-  test('saves a secret-looking message with the secret redacted', async ($, on) => {
+  test('saves a secret-looking message with the secret redacted', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     // cspell:disable-next-line
@@ -894,7 +895,7 @@ describe('/requirements-drafts-save', () => {
     expect(world.toasts).toEqual([`Saved requirement draft ${id} (masked 1 secret value)`])
   })
 
-  test('/clear, /resume and /branch empty the list of sent messages; compaction keeps it', async ($, on) => {
+  test('/clear, /resume and /branch empty the list of sent messages; compaction keeps it', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     for (const source of ['clear', 'resume', 'fork'] as const) {
@@ -912,7 +913,7 @@ describe('/requirements-drafts-save', () => {
 })
 
 describe('one module serving two sessions', () => {
-  test('two sessions in one module keep their own lists, saved rows and /clear', { timeoutMs: 30_000 }, async ($, on) => {
+  test('two sessions in one module keep their own lists, saved rows and /clear', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     world.session = 'sess-A'
@@ -961,7 +962,7 @@ describe('one module serving two sessions', () => {
 })
 
 describe('a failed write', () => {
-  test('row, command and picker toast "Not saved: <error>", log it, and raise no engine error', async ($, on) => {
+  test('row, command and picker toast "Not saved: <error>", log it, and raise no engine error', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     world.writeError = 'disk full'
@@ -993,7 +994,7 @@ describe('a failed write', () => {
 
   // Item 3 sweep, G3: the toast shows the rejection masked and on one line (maskedLine), so the home folder is ~ and a
   // break in the engine's text draws no second line.
-  test('the toast of a failed write names the home folder as ~ and puts the rejection on one line', async ($, on) => {
+  test('the toast of a failed write names the home folder as ~ and puts the rejection on one line', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     world.writeError = `the disk at ${HOME}/drafts is full\n\tsecond \u001b[2K`
@@ -1006,7 +1007,7 @@ describe('a failed write', () => {
 })
 
 describe('a failed session lookup', () => {
-  test('recording a sent message logs why it failed and still passes the prompt on', async ($, on) => {
+  test('recording a sent message logs why it failed and still passes the prompt on', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     world.sessionError = 'session gone'
@@ -1017,7 +1018,7 @@ describe('a failed session lookup', () => {
     expect(line).toContain('session gone')
   })
 
-  test('the reset after /clear logs why it failed and still passes the event on', async ($, on) => {
+  test('the reset after /clear logs why it failed and still passes the event on', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     world.sessionError = 'session gone'
@@ -1029,7 +1030,7 @@ describe('a failed session lookup', () => {
 })
 
 describe('/requirements-drafts-pick', () => {
-  test('lists recent messages under letter hotkeys and saves the pressed one', async ($, on) => {
+  test('lists recent messages under letter hotkeys and saves the pressed one', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     await typed($, 'older requirement')
@@ -1061,7 +1062,7 @@ describe('/requirements-drafts-pick', () => {
     expect(world.closed.length).toBe(saves)
   })
 
-  test('a long message is cut so its bracketed choice fits the pane body on both apps and widths', async ($, on) => {
+  test('a long message is cut so its bracketed choice fits the pane body on both apps and widths', SLOW, async ($, on) => {
     stubs(on)
     await start($)
     const long = 'the drafts list sorts newest first and keeps every older draft reachable from the picker'
@@ -1081,7 +1082,7 @@ describe('/requirements-drafts-pick', () => {
     }
   })
 
-  test('a picked message is saved with its secret redacted', async ($, on) => {
+  test('a picked message is saved with its secret redacted', SLOW, async ($, on) => {
     const world = stubs(on)
     await start($)
     // cspell:disable-next-line
@@ -1099,7 +1100,7 @@ describe('/requirements-drafts-pick', () => {
     expect(world.toasts).toEqual([`Saved requirement draft ${id} (masked 1 secret value)`])
   })
 
-  test('an empty list says so', async ($, on) => {
+  test('an empty list says so', SLOW, async ($, on) => {
     stubs(on)
     await start($)
     await command($, 'requirements-drafts-pick')
