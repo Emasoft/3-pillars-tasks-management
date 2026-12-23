@@ -54,7 +54,7 @@ A TRDD depends on another TRDD when it cannot be completed before the other one 
 
 ## 3. Search
 
-`3P-FLD-300` **keywords** — The words and phrases by which this TRDD is found, such as `[login fails, expired token, 401]`. A phrase holds no comma. The tool searches them and the indexer stores them. They are plain text, never a pattern, and they serve only the search: no state, dependency or decision is read from them.
+`3P-FLD-300` **key-phrases** — The phrases by which this TRDD is found, such as `[frontend-testing, database-security-audit, incident-response-testing]`. A key-phrase names one precise subject in lower-case words joined by hyphens; it is rarely a single word. Similar key-phrases exclude each other: `frontend-testing` is not `backend-testing`. The tool searches them and the indexer stores them, each as a whole: a search for one finds the TRDDs that hold exactly that phrase, never one that shares a word with it. They serve only the search: no state, dependency or decision is read from them.
 
 `3P-FLD-301` **labels** — Words that group TRDDs, such as `[auth, refactor]`. No tool decision depends on a label.
 
@@ -66,7 +66,7 @@ A TRDD depends on another TRDD when it cannot be completed before the other one 
 
 `3P-FLD-402` **column** — Required. The place of the TRDD on the board, one of the 27 column values. It is the only state of the task. Only a move changes it.
 
-`3P-FLD-403` **status** — Required. The life stage: `proposed` in `proposals/`, `tasked` in `tasks/`, `archived` in `archived/`. It never says how far the task is.
+`3P-FLD-403` **status** — The life stage: `proposed` in `proposals/`, `tasked` in `tasks/`, `archived` in `archived/`. It never says how far the task is.
 
 `3P-FLD-404` **task-type** — Required. `feature`, `bugfix`, `refactor`, `docs`, `infra`, `security`, `artifact`, `spike` or `audit`.
 
@@ -88,13 +88,13 @@ A TRDD depends on another TRDD when it cannot be completed before the other one 
 
 ## 5. People and approval
 
-`3P-FLD-500` **created-by** — Required. Who wrote the TRDD. Never changed.
+`3P-FLD-500` **created-by** — Who wrote the TRDD. The tool writes it at creation and lint reports its absence. Never changed.
 
 `3P-FLD-501` **current-owner** — Required. Who may change its text now.
 
-`3P-FLD-502` **assignee** — Who does the work. Required from `dev` on.
+`3P-FLD-502` **assignee** — Required. Who does the work. USER, 2026-07-23: "every TRDD must have assignee, blocked-by (if blocked) AND column fields filled with the value."
 
-`3P-FLD-503` **min-approval-requirement** — Required. The lowest authority that may approve it: `none`, `orchestrator`, `chief-of-staff`, `manager` or `user`.
+`3P-FLD-503` **min-approval-requirement** — The lowest authority that may approve it: `none`, `orchestrator`, `chief-of-staff`, `manager`, `user`, or `maestro`, which ranks with `user`. The tool writes it at creation and lint reports its absence.
 
 `3P-FLD-504` **approved** — `true`, `false` or `rejected`. Only an approval or a refusal changes it.
 
@@ -212,14 +212,23 @@ A TRDD depends on another TRDD when it cannot be completed before the other one 
 
 ## 10. Not fields of a TRDD
 
-`3P-FLD-1000` **probe-fields** — `blocker-probe`, `blocker-holds-if` and `blocker-probe-canary` held commands and patterns. They came in with a TRDD of 2026-08-27 and are not the design of the USER. They are removed (3P-FLD-102, 3P-FLD-202).
+`3P-FLD-1000` **probe-fields** — `blocker-probe`, `blocker-holds-if` and `blocker-probe-canary` held commands and patterns. An agent added them on 2026-08-27 without an order of the USER. They were not key-phrases: nothing searched by them. They are removed (3P-FLD-102, 3P-FLD-202).
 
 `3P-FLD-1001` **old-blocker-forms** — `gh:<owner>/<repo>#<number>` and `decision:<name>` are no entries of `blocked-by` (3P-FLD-201). The address of an issue goes in `external-refs`.
 
 `3P-FLD-1002` **replaced** — `approval-tier` was replaced by `min-approval-requirement`.
 
-## 11. Open question to the USER
+`3P-FLD-1003` **tokens** — `verdict-token`, `approval-token` and `mandate-token` belong to the guarantor contract, which is a draft. The tool refuses them from a hand and writes none.
 
-`unblock-when` is in the text of the schema: a list of conditions on a file, a date, a decision or a pattern in a
-log that release a blocked TRDD. No tool evaluates it. It contradicts 3P-FLD-102 and 3P-FLD-202, but only the USER removes a
-field (3P-FLD-101). Until the USER decides, it is neither defined here nor removed, and it blocks and releases nothing.
+`3P-FLD-1004` **ticket-fields** — `ticket-severity`, `ticket-kind`, `ticket-origin`, `ticket-dedupe-key` and `ticket-evidence` are written by the janitor plugin into the TRDDs that it proposes. The schema of the USER does not have them.
+
+## 11. What the USER has not decided yet
+
+1. `unblock-when` is in the text of the schema: a list of conditions that release a blocked TRDD. This plugin only reads the TRDD ids
+   in it and warns when the TRDD is not blocked. The janitor plugin acts on it: when every condition holds, it moves the TRDD out of
+   `blocked`. Its kinds are `trdd`, `issue`, `file`, `log` (a pattern), `date` and `decision`. It contradicts 3P-FLD-102 and
+   3P-FLD-202. Until the USER decides, it stays as it is and is not defined here.
+2. These parts of section 2 are the reading of the agent, not words of the USER: an id of `npt` is also in `depends-on`; an id of `eht`
+   joins it at the end of the work; a cancelled or superseded TRDD is not completed; an entry for a whole project stays until the
+   writer removes it.
+3. The fields of 3P-FLD-1003 and 3P-FLD-1004.

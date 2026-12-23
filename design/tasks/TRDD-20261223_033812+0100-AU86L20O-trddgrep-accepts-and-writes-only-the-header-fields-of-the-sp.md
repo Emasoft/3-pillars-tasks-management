@@ -4,7 +4,7 @@ title: trddgrep accepts and writes only the header fields of the spec
 column: backburner
 status: tasked
 created: 2026-12-23T03:38:12+0100
-updated: 2026-12-23T03:55:13+0100
+updated: 2026-12-23T04:03:00+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -28,7 +28,7 @@ Implements design/specs/3p-trdd-fields-v1.md, clauses 3P-FLD-100 to 104, 200 to 
 - [ ] a write that adds a field outside the spec is refused and leaves the file byte-identical, and lint reports one on an open TRDD as an error; the list is read from one table that a test holds against the spec
 - [ ] depends-on takes TRDD-id, project-id:TRDD-id and project-id and refuses anything else; blocked-by is computed from it as the entries not completed yet, on every read and write, and cannot be written by hand
 - [ ] a TRDD stands in blocked exactly while its blocked-by is not empty; review-after and labels block nothing
-- [ ] trddgrep searches keywords, new and set write it, and the index stores it
+- [ ] trddgrep finds a TRDD by a whole key-phrase and never by a part of one; new and set write key-phrases in the form of 3P-FLD-300, and the index stores them
 - [ ] fix moves an old hand-written blocked-by into depends-on, removes what is no field, and touches no archived TRDD
 
 ## Approval log
