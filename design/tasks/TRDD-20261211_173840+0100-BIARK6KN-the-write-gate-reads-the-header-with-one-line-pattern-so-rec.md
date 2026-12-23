@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: testing
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-23T15:09:50+0100
+updated: 2026-12-23T16:00:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -87,6 +87,9 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 - 2026-12-23: R6 is not fixed, on purpose, and this corrects the line above. A first change let edit close a header that lost its closing line. Two reviews found ways to bring text or a record of an approval into the header with it, so it was taken out. Such a header is closed by hand, and edit now says so instead of naming column. R1 to R4 and R7 to R11 are fixed.
 - 2026-12-23: the rule for R6 in one sentence, which replaces what the lines above say about it: while the header of a TRDD is damaged, edit adds no line that starts with ---, anywhere in the file. A rule in the text can stand for the closing line that was lost, so a check of where the header ends was not enough (third review of the day).
 - 2026-12-23: the final rule for R6, which replaces the three lines above that describe it. A header lost its closing line when none is left, or when a blank line with a heading right below it stands above the first one. The reader refuses such a TRDD, so every verb does, and an edit may not take it from that state to a readable one, in one step or in several. A person adds the line by hand. Limit: a body in which no heading has a blank line above it is not recognised. No TRDD of the 4656 on the machine of this check has such a header, or any comment line in it.
+- 2026-12-23: this corrects the limits in the line above. A lost closing line is recognised only by a heading that starts at column 0, has a blank line right above it and stands above the first line of three dashes, or by fields of the header below a stray one. A body whose first such heading comes after a rule, or whose headings are indented, is not recognised. The price: a comment in the header with a blank line over it, which YAML allows, makes the TRDD unreadable until the blank line is taken away by hand. No TRDD of the 4657 on the machine of this check has one. The rule holds for trddgrep, prrdgrep and specgrep; the kanban page only shows TRDDs and reads them with its own code.
+- 2026-12-23: the work of the two reviews was committed by a tool, in part without a reason or an id: 7c81a16d, 31f2688e, e40249b3, ce2dc4d7, 50306714.
+- 2026-12-23: this replaces the sentence on fields in the line of the corrected limits. Every field of the spec counts as part of the header, not a short list. The second price: a line between the header and the first heading that looks like a field, such as status and a colon, makes the TRDD unreadable until it is moved by hand. No TRDD of the 4657 has one. The commit 34f3f0b9 of the tool belongs to this work too.
 
 ## Design
 

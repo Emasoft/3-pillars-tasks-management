@@ -4,7 +4,7 @@ title: a TRDD that cannot be updated does not stop the one that was moved, and n
 column: backburner
 status: tasked
 created: 2026-12-23T10:55:03+0100
-updated: 2026-12-23T10:55:03+0100
+updated: 2026-12-23T16:00:38+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,6 +33,10 @@ Found by the security review of TRDD-BIARK6KN on 2026-12-23, run on scratch card
 - [ ] new --derived leaves nothing behind when its parent cannot list it
 - [ ] parallel new --derived lose no child, and dependency writes at the same time leave no circle and no TRDD blocked on a completed one
 - [ ] tests that failed before hold each
+
+## Notes
+
+- 2026-12-23: 1344 parallel calls of 16 verbs on six TRDDs (three runs) left no circle, no lost derived TRDD, no open TRDD that waits for a completed one and no lock behind. A first run reported six cases: an archived TRDD that was blocked when it was archived. That is the ruling of 2026-09-24, not a fault, and the script no longer counts it.
 
 ## Approval log
 
