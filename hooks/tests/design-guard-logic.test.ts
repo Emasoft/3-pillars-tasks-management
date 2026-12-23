@@ -1,0 +1,315 @@
+// Unit tests of the design-guard rules (hooks/design-guard/logic.ts, TRDD-SIADVR8L), no kit stubs and no mocks: every
+// input is a real value of the kind the wiring passes. What a whole call does, refused or passed, is in
+// design-guard.test.ts; here is what each rule answers by itself.
+import { describe, expect, test } from 'claude-code/testing'
+
+import {
+  OPEN,
+  ROOT,
+  absolute,
+  doesNothing,
+  exemptAs,
+  folded,
+  holdsZone,
+  knownFolder,
+  maybeWrites,
+  messagedIds,
+  pillarWrite,
+  placeOf,
+  projectDesignsOf,
+  readCall,
+  readCommand,
+  refusalText,
+  refusedLine,
+  startedAutomation,
+  unglobbed,
+  userRootsOf,
+  within,
+} from '../design-guard/logic'
+
+const FACTS = { cwd: '/work/proj/src', root: '/work/proj', home: '/home/tester' }
+const USER_ROOT = ['/home/tester/.claude/3-pillars/design']
+const entry = (name: string, kind = 'dir') => ({ name, kind })
+/** The paths a command writes, as absolute paths of a session that stands in /work/proj/src. */
+const writesOf = (command: string): string[] => readCommand(command).writes.map((write) => folded(absolute(write.path, FACTS)))
+
+describe('paths', () => {
+  test('absolute: a relative path counts from the folder of the session, ~ from the home folder, ROOT from the project', () => {
+    expect(absolute('a.md', FACTS)).toBe('/work/proj/src/a.md')
+    expect(absolute('/x/a.md', FACTS)).toBe('/x/a.md')
+    expect(absolute('~/a.md', FACTS)).toBe('/home/tester/a.md')
+    expect(absolute('~tester/a.md', FACTS)).toBe('/work/proj/src/~tester/a.md')
+    expect(absolute(`${ROOT}/design`, FACTS)).toBe('/work/proj/design')
+    // Two slashes at the start would be read as a network path.
+    expect(absolute('//x//a.md', FACTS)).toBe('/x/a.md')
+    expect(absolute('C:\\work\\design\\tasks', FACTS)).toBe('C:/work/design/tasks')
+  })
+
+  test('folded: . and .. are taken out, and .. never climbs over the root', () => {
+    expect(folded('/a/./b/../c')).toBe('/a/c')
+    expect(folded('/../../a')).toBe('/a')
+    expect(folded('C:/a/../b')).toBe('C:/b')
+  })
+
+  test('within: whole segments, in any case', () => {
+    expect(within('/a/design/x', '/a/design')).toBe(true)
+    expect(within('/a/DESIGN', '/a/design/')).toBe(true)
+    expect(within('/a/design_dev/x', '/a/design')).toBe(false)
+  })
+
+  test('knownFolder: the folder in front of the first part that cannot be read', () => {
+    expect(knownFolder('/a/b')).toBe('/a/b')
+    expect(knownFolder(`/a/b/${OPEN}/c`)).toBe('/a/b')
+    expect(knownFolder(`/a/b${OPEN}c/d`)).toBe('/a')
+    expect(knownFolder(`${OPEN}/a`)).toBeUndefined()
+  })
+
+  test('unglobbed: a path with no glob is its own spelling', () => {
+    expect(unglobbed('/a/design/tasks')).toEqual({ path: '/a/design/tasks', sure: true })
+  })
+})
+
+describe('placeOf', () => {
+  test('a design folder followed by a zone is a corpus by its spelling, in any case, whether it exists or not', () => {
+    for (const zone of ['tasks', 'proposals', 'archived', 'requirements', 'specs', 'handoffs', 'requirements-drafts']) {
+      expect(placeOf(`/p/design/${zone}/a.md`, [])).toBe('corpus')
+      expect(placeOf(`/p/design/${zone}`, [])).toBe('corpus')
+    }
+    expect(placeOf('/p/DESIGN/Tasks/a.md', [])).toBe('corpus')
+    expect(placeOf('/p/packages/a/design/tasks/a.md', [])).toBe('corpus')
+  })
+
+  test('any other path in a folder named design asks for a look at that folder', () => {
+    expect(placeOf('/p/design/new/a.md', [])).toEqual({ look: ['/p/design'] })
+    expect(placeOf('/p/design', [])).toEqual({ look: ['/p/design'] })
+    expect(placeOf('/p/src/design/a/design/b', [])).toEqual({ look: ['/p/src/design', '/p/src/design/a/design'] })
+  })
+
+  test('a name that only looks like design asks for nothing', () => {
+    for (const path of ['/p/designer/tasks/a.md', '/p/design.md', '/p/my-design/tasks/a.md', '/p/design-system/specs', '/p/redesign/tasks', '/p/design_dev/tasks/a.md']) expect(placeOf(path, [])).toEqual({ look: [] })
+  })
+
+  test('the LOCAL root and the USER root, all of them', () => {
+    expect(placeOf('/p/.claude/local/design/a.md', [])).toBe('corpus')
+    expect(placeOf('/p/.claude/design/a.md', [])).toEqual({ look: ['/p/.claude/design'] })
+    expect(placeOf('/home/tester/.claude/3-pillars/design/a.md', USER_ROOT)).toBe('corpus')
+    expect(placeOf('/home/tester/.claude/3-pillars/other/a.md', USER_ROOT)).toEqual({ look: [] })
+  })
+
+  test('nothing under design_dev counts, and design_dev under design does', () => {
+    expect(placeOf('/p/design_dev/design/tasks/a.md', [])).toEqual({ look: [] })
+    expect(placeOf('/p/Design_Dev/tasks/a.md', [])).toEqual({ look: [] })
+    expect(placeOf('/p/design/design_dev/a.md', [])).toEqual({ look: ['/p/design'] })
+    expect(placeOf('/p/design/tasks/design_dev/a.md', [])).toBe('corpus')
+    // The USER root stays guarded wherever the person puts it.
+    expect(placeOf('/p/design_dev/cards/a.md', ['/p/design_dev/cards'])).toBe('corpus')
+  })
+
+  test("the store of this plugin's switches; the USER root and the project's own design folder are a corpus whatever they hold", () => {
+    expect(placeOf('/home/tester/.claude/plugins/store/3-pillars-tasks-management_inline-0a1b.json', [])).toBe('guard')
+    expect(placeOf('/home/tester/.claude/plugins/store/other_inline-0a1b.json', [])).toEqual({ look: [] })
+    expect(placeOf('/data/cards/brand/logo.svg', ['/data/cards'])).toBe('corpus')
+    expect(placeOf('/work/proj/design/brand/logo.svg', ['/work/proj/design'])).toBe('corpus')
+    expect(placeOf('/work/proj/Design/notes.md', ['/work/proj/design'])).toBe('corpus')
+    // Another folder named design is looked at; design_dev beside the project's own is not inside it.
+    expect(placeOf('/work/proj/src/design/a.css', ['/work/proj/design'])).toEqual({ look: ['/work/proj/src/design'] })
+    expect(placeOf('/work/proj/design_dev/a.md', ['/work/proj/design'])).toEqual({ look: [] })
+  })
+})
+
+describe('holdsZone', () => {
+  test('a zone folder, a link named like one, or a card makes a folder named design a corpus', () => {
+    expect(holdsZone([entry('a.css', 'file'), entry('tasks')])).toBe(true)
+    expect(holdsZone([entry('Specs')])).toBe(true)
+    expect(holdsZone([entry('tasks', 'other')])).toBe(true)
+    expect(holdsZone([entry('TRDD-20261207_040226+0100-SIADVR8L-a.md', 'file')])).toBe(true)
+  })
+
+  test('an ordinary design folder is none: a file named tasks is no zone', () => {
+    expect(holdsZone([])).toBe(false)
+    expect(holdsZone([entry('tasks', 'file'), entry('button.css', 'file'), entry('icons')])).toBe(false)
+  })
+})
+
+test('userRootsOf: the override and the default are both guarded; an empty override is none', () => {
+  expect(userRootsOf(undefined, '/home/tester', '/w')).toEqual(USER_ROOT)
+  expect(userRootsOf('', '/home/tester', '/w')).toEqual(USER_ROOT)
+  expect(userRootsOf('/data/cards', '/home/tester', '/w')).toEqual(['/data/cards', ...USER_ROOT])
+  expect(userRootsOf('cards', undefined, '/w')).toEqual(['/w/cards'])
+})
+
+test('projectDesignsOf: the design folder at the session root and at the repository root, once each; a missing root is none', () => {
+  expect(projectDesignsOf(['/work/proj', '/work/proj'])).toEqual(['/work/proj/design'])
+  expect(projectDesignsOf(['/work/proj/app', '/work/proj'])).toEqual(['/work/proj/app/design', '/work/proj/design'])
+  expect(projectDesignsOf(['/work/proj/', undefined, null, ''])).toEqual(['/work/proj/design'])
+})
+
+describe('pillarWrite', () => {
+  test('names the write verb, wherever the options stand', () => {
+    expect(pillarWrite('trddgrep', ['set', 'A', 'column', 'dev'])).toBe('trddgrep set')
+    expect(pillarWrite('trddgrep', ['--design-dir', '/tmp/d', '--limit', '5', 'set', 'A', 'column', 'dev'])).toBe('trddgrep set')
+    expect(pillarWrite('trddgrep', ['index-verify', '--repair'])).toBe('trddgrep index-verify --repair')
+    expect(pillarWrite('prrdgrep', ['init'])).toBe('prrdgrep init')
+  })
+
+  test('a read verb, a search, a help and a dry run are none', () => {
+    for (const args of [[], ['next'], ['show', 'edit'], ['edit'], ['edit the card'], ['index-verify'], ['fix', 'A', '--dry-run'], ['set', '--help'], ['--column', 'edit']]) expect(pillarWrite('trddgrep', args)).toBeUndefined()
+    // trddgrep's verb, not prrdgrep's.
+    expect(pillarWrite('prrdgrep', ['move', 'it'])).toBeUndefined()
+  })
+
+  test('a verb that cannot be read is refused', () => {
+    expect(pillarWrite('trddgrep', [OPEN, 'A'])).toBe('trddgrep (its verb cannot be read)')
+    expect(pillarWrite('trddgrep', [], true)).toBe('trddgrep (its verb cannot be read)')
+  })
+})
+
+describe('readCommand', () => {
+  test('a read does nothing, so the hook makes no call for it', () => {
+    for (const command of ['', 'ls', 'cat design/tasks/a.md', 'grep -rn x design | head', 'git log -- design', 'trddgrep next', 'ls 2>/dev/null', 'make test 2>&1']) expect(doesNothing(readCommand(command))).toBe(true)
+  })
+
+  test('quotes, escapes and comments are read as the shell reads them', () => {
+    expect(writesOf("echo 'a > b.md'")).toEqual([])
+    expect(writesOf('echo "a > b.md"')).toEqual([])
+    expect(writesOf('echo a \\> b.md')).toEqual([])
+    expect(writesOf('ls # > b.md')).toEqual([])
+    expect(writesOf('echo x > "a b.md"')).toEqual(['/work/proj/src/a b.md'])
+    expect(writesOf('echo x > a\\ b.md')).toEqual(['/work/proj/src/a b.md'])
+    expect(writesOf("echo x > $'a\\tb.md'")).toEqual(['/work/proj/src/a\tb.md'])
+  })
+
+  test('a here-document is text, and the line after it is a command again', () => {
+    expect(writesOf("cat > a.md <<'EOF'\nrm b.md\nEOF\nrm c.md")).toEqual(['/work/proj/src/a.md', '/work/proj/src/c.md'])
+  })
+
+  test('cd holds to the end of its subshell and no longer', () => {
+    expect(writesOf('(cd ../design && touch a.md); touch b.md')).toEqual(['/work/proj/design/a.md', '/work/proj/src/b.md'])
+    expect(writesOf('cd ../design; touch a.md')).toEqual(['/work/proj/design/a.md'])
+  })
+
+  test('a write to a variable the command did not set cannot be read', () => {
+    expect(readCommand('echo x > "$OUT"').unsure).toBe(true)
+    expect(readCommand('OUT=/tmp/a; echo x > "$OUT"').unsure).toBe(false)
+  })
+
+  test('a link made and written through in one command is followed', () => {
+    expect(writesOf('ln -s ../../design l && touch l/a.md')).toContain('/work/design/a.md')
+    expect(writesOf('ln -s /x/design l && touch l/a.md')).toContain('/x/design/a.md')
+    expect(writesOf('ln -s /x/design l && touch lot/a.md')).not.toContain('/x/design/a.md')
+  })
+
+  test('a program named like a property of every object is an unknown program', () => {
+    for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) expect(doesNothing(readCommand(`${name} a b`))).toBe(true)
+  })
+
+  test('a text of any shape is read without an error, and quickly', () => {
+    const odd = ['"', "'", '`', '$(', '$((', '${', '<<', '<<EOF', '>', '>>', '|', '&&', '((', '))', '{', '}', '[[', '\\', '$', '!', '#', ';;', '<(', 'for', 'case', 'function', 'a=(', '\0', String.fromCharCode(0xe000, 0xe001)]
+    for (const text of odd) for (const more of ['', ' x', '\n', ' design/tasks/a.md']) expect(readCommand(`${text}${more}`).by).toBe('shell')
+    const before = Date.now()
+    readCommand('$('.repeat(400))
+    readCommand('{a,b}'.repeat(40))
+    readCommand(`rm ${'a/'.repeat(20_000)}`)
+    readCommand('echo x > a; '.repeat(4_000))
+    expect(Date.now() - before).toBeLessThan(5_000)
+  })
+})
+
+describe('readCall', () => {
+  test("a file tool writes the path it is given, and the engine's own marks of the call are no path", () => {
+    expect(readCall('Write', { tool: 'Write', agentId: 'a1', tool_use_id: 't', file_path: '/p/a.md', content: '/p/design/tasks/b.md' }).writes).toEqual([{ path: '/p/a.md', tree: false, repo: false }])
+    expect(readCall('NotebookEdit', { notebook_path: '/p/a.ipynb' }).writes.map((write) => write.path)).toEqual(['/p/a.ipynb'])
+  })
+
+  test('another tool writes when its name or the key of its path says so', () => {
+    const paths = (tool: string, input: Record<string, unknown>): string[] => readCall(tool, input).writes.map((write) => write.path)
+    expect(paths('mcp__files__write_file', { path: '/p/a' })).toEqual(['/p/a'])
+    expect(paths('mcp__files__createDirectory', { path: 'file:///p/a' })).toEqual(['/p/a'])
+    expect(paths('mcp__files__edit_files', { files: [{ path: '/p/a' }, { path: '/p/b' }] })).toEqual(['/p/a', '/p/b'])
+    expect(paths('mcp__browser__screenshot', { output_dir: '/p/a' })).toEqual(['/p/a'])
+    expect(paths('mcp__files__read_file', { path: '/p/a' })).toEqual([])
+    expect(paths('mcp__files__copy_file', { source: '/p/a', destination: '/p/b' })).toEqual(['/p/b'])
+  })
+})
+
+describe('startedAutomation', () => {
+  const name = (tool: string, input: Record<string, unknown>): string | undefined => startedAutomation(tool, input)?.command
+
+  test('the command given whole, or a slash command at the start of a text, with or without the plugin in front', () => {
+    expect(name('mcp__mods__run', { command: 'requirements-drafts-save' })).toBe('requirements-drafts-save')
+    expect(name('mcp__mods__run', { command: '3-pillars-tasks-management:requirements-drafts-pick' })).toBe('requirements-drafts-pick')
+    expect(name('SendMessage', { message: '/compact keep the plan' })).toBe('compact')
+    expect(name('mcp__self-compact__compact_after_turn', {})).toBe('compact')
+  })
+
+  test('a text that only mentions one starts nothing', () => {
+    expect(name('SendMessage', { message: 'do not run /compact now' })).toBeUndefined()
+    expect(name('Agent', { prompt: 'Read how requirements-drafts-save works' })).toBeUndefined()
+    expect(name('mcp__mods__run', { command: 'compactor' })).toBeUndefined()
+  })
+})
+
+test('maybeWrites, asked when a check failed: a write is refused, a read is not', () => {
+  expect(maybeWrites('Write', {})).toBe(true)
+  expect(maybeWrites('mcp__files__delete_file', {})).toBe(true)
+  for (const command of ['echo x > a', 'touch a', 'sed -i s/a/b/ a', 'git mv a b', 'trddgrep set A b c', 'python3 x.py', 'a'.repeat(20_001)]) expect(maybeWrites('Bash', { command })).toBe(true)
+  for (const command of ['ls', 'cat design/tasks/a.md', 'grep -rn x design 2>/dev/null', 'git log', 'git status 2>&1', 'trddgrep next']) expect(maybeWrites('Bash', { command })).toBe(false)
+  expect(maybeWrites('mcp__files__read_file', {})).toBe(false)
+  expect(maybeWrites('Agent', { prompt: 'x' })).toBe(false)
+})
+
+describe('what is said', () => {
+  test('every refusal says who may write, where to save, and that reading is allowed', () => {
+    for (const breach of [{ why: 'file' }, { why: 'unsure' }, { why: 'unplaced' }, { why: 'session' }, { why: 'guard' }, { why: 'cli', verb: 'trddgrep set' }, { why: 'automation', command: 'compact' }, { why: 'failed', error: 'timeout' }] as const) {
+      const text = refusalText(breach)
+      for (const part of ['only the main agent writes in a design folder', 'design_dev/', 'report its path to the main agent', 'Reading design files is allowed.']) expect(text).toContain(part)
+    }
+  })
+
+  test('the log line names the tool, the subagent and the reason, and nothing of the call', () => {
+    expect(refusedLine('Bash', 'a1', { why: 'cli', verb: 'trddgrep set' })).toBe('design-guard: refused Bash of subagent a1: trddgrep set')
+    expect(refusedLine('mcp__mods__run', 'a1', { why: 'automation', command: 'compact' })).toBe('design-guard: refused mcp__mods__run of subagent a1: it starts /compact')
+    expect(refusedLine('Write', 'a1', { why: 'failed', error: 'timeout' })).toBe('design-guard: refused Write of subagent a1: the check failed: timeout')
+  })
+})
+
+// The owner's rules of 2026-12-07: an agent a mod starts may write in design; never one a subagent set off; a janitor
+// agent the main agent starts is a subagent like any other.
+describe('exemptAs', () => {
+  const general = {}
+  test("a mod's spawn, unless a subagent is at work", () => {
+    for (const tier of ['prepend', 'user', 'append']) expect(exemptAs(general, { tier }, false)).toBe(true)
+    expect(exemptAs(general, { tier: 'user' }, true)).toBe(false)
+    // The engine's own plugins start what the person or the model asks for; the engine is the Agent tool.
+    for (const tier of ['builtin', 'core']) expect(exemptAs(general, { tier }, false)).toBe(false)
+  })
+
+  test("never one started in a subagent's loop, a workflow's, or a wake", () => {
+    for (const more of [{ parentAgentId: 'a1' }, { workflow: { runId: 'wf_1', agentIndex: 1 } }, { resume: { agentId: 'j1' } }]) expect(exemptAs(more, { tier: 'user' }, false)).toBe(false)
+  })
+})
+
+test('placeOf: the file that would switch the guard off; what would unload it waits for the owner (TODO, item 6)', () => {
+  expect(placeOf('/home/tester/.claude/plugins/store/3-pillars-tasks-management_inline-0a1b.json', [])).toBe('guard')
+  expect(placeOf('/home/tester/.claude/plugins/store/3-pillars-tasks-management_emasoft-plugins-9f8e.json', [])).toBe('guard')
+  // Not guarded until the owner rules: this turns red when the TODO of logic.ts is done, as it should.
+  for (const path of [
+    '/home/tester/.claude/plugins/cache/emasoft-plugins/3-pillars-tasks-management/0.2.4/hooks/index.ts',
+    '/home/tester/.claude/plugins/data/3-pillars-tasks-management-emasoft-plugins/bin/trddgrep',
+    '/home/tester/.claude/plugins/installed_plugins.json',
+    '/home/tester/.claude/settings.json',
+    '/work/proj/.claude/settings.local.json',
+  ])
+    expect([path, placeOf(path, [])]).toEqual([path, { look: [] }])
+})
+
+test("messagedIds: a subagent's message takes the exemption from the agent it reaches, by id, name or address", () => {
+  const rows = [{ id: 'm1', name: 'chore' }, { id: 'm2', teammateId: 'scout@team' }, { id: 'm3' }]
+  expect(messagedIds(['m1', 'm2', 'm3'], rows, 'chore')).toEqual(['m1'])
+  expect(messagedIds(['m1', 'm2', 'm3'], rows, 'chore [3fa9c1]')).toEqual(['m1'])
+  expect(messagedIds(['m1', 'm2', 'm3'], rows, 'scout@team')).toEqual(['m2'])
+  expect(messagedIds(['m1', 'm2', 'm3'], rows, 'm3')).toEqual(['m3'])
+  expect(messagedIds(['m1', 'm2', 'm3'], rows, 'main')).toEqual([])
+  // With no list to look in, any of them may be the one meant.
+  expect(messagedIds(['m1', 'm2'], undefined, 'main')).toEqual(['m1', 'm2'])
+})

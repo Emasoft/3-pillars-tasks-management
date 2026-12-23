@@ -72,8 +72,8 @@ export type SetupConfig = {
   deps: DepsConfig | null
   /** Rule groups, installed in this order; an error in one group stops the groups after it. Tokens are {{NAME}} in the shipped text. */
   rules: { groups: RuleGroup[]; tokens: Record<string, TokenValue> }
-  /** Shims for the executables of <from>/ go to DATA/<dir>/; each exports the DATA dir to its launcher in dataDirEnv. */
-  shims: { from: string; dir: string; dataDirEnv: string }
+  /** Shims for <from>/ executables go to DATA/<dir>/; dataDirEnv opts in to exporting the DATA path. */
+  shims: { from: string; dir: string; dataDirEnv?: string }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -242,15 +242,19 @@ export function parseConfig(value: unknown): ParsedConfig {
   const deps = parseDeps(value.deps, errors)
   const rules = parseRules(value.rules, errors)
 
-  let shims = { from: '', dir: '', dataDirEnv: '' }
+  let shims: SetupConfig['shims'] = { from: '', dir: '' }
   if (!isRecord(value.shims)) errors.push('shims must be an object')
   else {
-    keysOnly(value.shims, ['from', 'dir', 'dataDirEnv'], 'shims', errors)
+    const hasDataDirEnv = Object.hasOwn(value.shims, 'dataDirEnv')
+    const dataDirEnv = value.shims.dataDirEnv
+    keysOnly(value.shims, hasDataDirEnv ? ['from', 'dir', 'dataDirEnv'] : ['from', 'dir'], 'shims', errors)
     if (!isRelPath(value.shims.from)) errors.push('shims.from must be a relative path')
     if (!isRelPath(value.shims.dir)) errors.push('shims.dir must be a relative path')
-    if (typeof value.shims.dataDirEnv !== 'string' || !ENV_RE.test(value.shims.dataDirEnv)) errors.push('shims.dataDirEnv must be an environment variable name')
-    if (isRelPath(value.shims.from) && isRelPath(value.shims.dir) && typeof value.shims.dataDirEnv === 'string')
-      shims = { from: value.shims.from, dir: value.shims.dir, dataDirEnv: value.shims.dataDirEnv }
+    if (hasDataDirEnv && (typeof dataDirEnv !== 'string' || !ENV_RE.test(dataDirEnv))) errors.push('shims.dataDirEnv must be an environment variable name')
+    if (isRelPath(value.shims.from) && isRelPath(value.shims.dir) && (!hasDataDirEnv || typeof dataDirEnv === 'string')) {
+      shims = { from: value.shims.from, dir: value.shims.dir }
+      if (hasDataDirEnv && typeof dataDirEnv === 'string') shims.dataDirEnv = dataDirEnv
+    }
   }
 
   // The names this config puts at the top of DATA must differ, or one function would write over another's files. The lock
@@ -908,9 +912,9 @@ const shq = (s: string): string => `'${s.split("'").join("'\\''")}'`
 
 /**
  * DATA/<dir>/<name>: a frozen path to <root>/<from>/<name>. WHY: the launchers sit under the versioned plugin cache dir,
- * which moves on every update, and an agent needs a path that stays. The shim bakes the resolved root, exports the DATA
- * dir in dataDirEnv (never CLAUDE_PLUGIN_DATA, which the harness sets per plugin), and fails at once when the launcher
- * is gone instead of guessing another version.
+ * which moves on every update, and an agent needs a path that stays. The shim bakes the resolved root and fails at once
+ * when the launcher is gone. Export the DATA dir only for launchers that opt in via dataDirEnv (not by default, since
+ * not all launchers need it; never CLAUDE_PLUGIN_DATA, which the harness sets per plugin).
  */
 export function shimText(config: SetupConfig, os: string, input: { root: string; name: string; version: string; data: string }): string {
   const launcher = joinPath(os, joinPath(os, input.root, config.shims.from), input.name)
@@ -920,7 +924,7 @@ export function shimText(config: SetupConfig, os: string, input: { root: string;
     `${BAKED_ROOT}${JSON.stringify(input.root)}`,
     `# Frozen path to the ${input.name} launcher of ${config.plugin}, rewritten by the ${MOD} mod at session start; do not edit.`,
     `launcher=${shq(launcher)}`,
-    `export ${config.shims.dataDirEnv}=${shq(input.data)}`,
+    ...(config.shims.dataDirEnv === undefined ? [] : [`export ${config.shims.dataDirEnv}=${shq(input.data)}`]),
     'if [ ! -f "$launcher" ] || [ ! -x "$launcher" ]; then',
     `  printf '%s\\n' "${config.plugin}: $launcher is missing (the plugin was updated or removed); start a new Claude Code session to refresh this shim" >&2`,
     '  exit 2',

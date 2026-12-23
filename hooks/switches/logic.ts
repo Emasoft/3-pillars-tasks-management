@@ -40,6 +40,10 @@ export type SwitchDef = {
   legacyKey?: string
   /** Turning it on takes effect when the next session starts: a tool joins the list only then (prompt cache). */
   nextSession?: boolean
+  /** Only the person and the main agent may set it: the switches tool refuses a subagent's call (TRDD-SIADVR8L). */
+  mainAgentOnly?: boolean
+  /** The function is a guard, so on is its safe side: an off that this plugin did not sign does not hold (TRDD-SIADVR8L). */
+  guard?: boolean
 }
 
 export const keyOf = (def: SwitchDef): string => def.key ?? `switch.${def.id}`
@@ -131,7 +135,8 @@ export type SwitchState = { on: boolean; at: number | undefined; from: 'stored' 
 export function stateOf(def: SwitchDef, stored: Stored, signed: boolean, legacy: unknown): SwitchState {
   if (stored.kind === 'envelope' && typeof stored.v === 'boolean') {
     if (signed) return { on: stored.v, at: stored.at, from: 'stored' }
-    return { on: stored.v && def.defaultOn, at: stored.at, from: 'outside', review: { value: stored.v, why: 'unsigned' } }
+    // A guard's safe side is on: an off from outside, which a subagent could write into the store file, does not hold.
+    return { on: def.guard === true ? def.defaultOn : stored.v && def.defaultOn, at: stored.at, from: 'outside', review: { value: stored.v, why: 'unsigned' } }
   }
   if (stored.kind !== 'missing') return { on: def.defaultOn, at: undefined, from: 'outside', review: { value: def.defaultOn, why: 'garbled' } }
   if (legacy === true && !def.defaultOn) return { on: false, at: undefined, from: 'outside', review: { value: true, why: 'legacy' } }
@@ -311,6 +316,9 @@ export function setText(def: SwitchDef, on: boolean): string {
   const next = on && def.nextSession === true ? ' Its tool joins the tool list when the next session starts.' : ''
   return `${def.id} is now ${on ? 'on' : 'off'}.${next}`
 }
+
+/** Why a subagent may not set a switch that only the main agent and the person set (SwitchDef.mainAgentOnly). */
+export const mainAgentOnlyText = (def: SwitchDef): string => `Only the person and the main agent may switch ${def.id}, and this call comes from a subagent. Nothing was changed. If it should change, say so in your report.`
 
 export function agentToast(def: SwitchDef, on: boolean): string {
   return `The agent turned ${on ? 'on' : 'off'} ${def.mod}: ${def.label}.`

@@ -69,7 +69,7 @@ const CONFIG = {
     lock: { dir: '.install.lock', staleMs: 600000, waitMs: 60000 },
   },
   rules: { groups: [], tokens: {} },
-  shims: { from: 'bin', dir: 'bin', dataDirEnv: 'THREEP_DATA_DIR' },
+  shims: { from: 'bin', dir: 'bin' },
 }
 
 type Run = { argv: string[]; cwd: string | undefined; env: Record<string, string> | undefined; timeoutMs: number | undefined }
@@ -924,7 +924,7 @@ test('a session folder that cannot be read stops both functions', async ($, on) 
 
 const WIN_NODE = 'C:\\Program Files\\nodejs\\node.exe'
 const WIN_NPM_CLI = 'C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js'
-const WIN_DATA = 'C:\\Users\\u\\.claude\\plugins\\data\\3-pillars-tasks-management-inline'
+const WIN_DATA = 'C:\\Users\\username\\.claude\\plugins\\data\\3-pillars-tasks-management-inline'
 const WIN_PATH = 'C:\\Program Files\\nodejs;C:\\Windows\\system32'
 
 /** A Windows machine with Node 22 from the Node installer and nothing installed yet. */
@@ -933,7 +933,7 @@ function winWorld(on: any): World {
   w.os = 'win32'
   w.cwd = 'C:\\work'
   w.machine = { sysname: 'Windows_NT', machine: 'AMD64' }
-  w.env = { PATH: WIN_PATH, USERPROFILE: 'C:\\Users\\u', ProgramFiles: 'C:\\Program Files' }
+  w.env = { PATH: WIN_PATH, USERPROFILE: 'C:\\Users\\username', ProgramFiles: 'C:\\Program Files' }
   w.hookEnv = { ...HOOK_ENV, CLAUDE_PLUGIN_DATA: WIN_DATA }
   w.nodes = new Map([[WIN_NODE, '22 127']])
   w.files = new Map([[WIN_NPM_CLI, 'npm']])

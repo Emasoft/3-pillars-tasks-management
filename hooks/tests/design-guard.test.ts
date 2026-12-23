@@ -1,0 +1,878 @@
+// Wiring tests of the design-guard mod through the kit (hooks/design-guard/register.ts, TRDD-SIADVR8L): each test fires
+// tool.call as Claude Code would and reads whether the call reached Claude Code's own tool beneath the hook.
+//
+// The disk is a table in this file: the kit refuses a test file that imports node:fs, and every $.fs call of a mod under
+// test must be answered by a stub. So what a link or a missing file answers here is this file's own answer, written as
+// the types describe $.fs.stat and $.fs.list. No command runs: the guard reads its text.
+//
+// The refused and passed cases are lists, checked whole: a failing test names every case that went the wrong way.
+import { describe, expect, mock, test } from 'claude-code/testing'
+
+import { engineAnswers } from './engine-answers'
+import { HOME, PLUGIN, TOOL, agentSets, keyFor, run, signed, start, typed, world } from './switch-world'
+
+const PROJ = '/work/proj'
+const GUARD = 'design-guard.subagent-writes'
+const SLOW = { timeoutMs: 120_000 }
+const REFUSED = 'Refused: only the main agent writes in a design folder, and this call comes from a subagent (a fork is one too). '
+
+type Disk = { dirs: Set<string>; files: Set<string>; links: Map<string, string> }
+type GuardWorld = Disk & {
+  store: Map<string, unknown>
+  /** Every tool call that reached Claude Code's own tool. */
+  ran: any[]
+  /** Every $.fs call of the mod. */
+  asked: string[]
+  logs: string[]
+  toasts: string[]
+  /** When set, $.fs.stat and $.fs.list are refused with this reason. */
+  diskRefused: string | undefined
+  storeRefused: string | undefined
+  env: Record<string, string | undefined>
+  cwd: string
+  /** The project root: what $.session.root() answers, and $.session.repo() unless repo is set (null: not in a repository). */
+  root: string
+  repo: string | null | undefined
+  /** When set, $.session.repo() is refused with this reason. */
+  repoRefused: string | undefined
+  /** How many agents Claude Code's own agent.spawn started, and what $.agent.list() answers. */
+  spawned: number
+  agents: Array<{ id: string; name?: string }>
+}
+
+/**
+ * A second project: its design folder holds no zone, only UI assets, and its src/design is an ordinary folder. /work/wt and
+ * /work/wt2 are linked worktrees of it (a .git file at the root of each): the design/ of /work/wt holds tasks/, that of
+ * /work/wt2 only UI assets.
+ */
+const PLAIN = ['/work/plain', '/work/plain/design', '/work/plain/design/brand', '/work/plain/src', '/work/plain/src/design', '/work/wt', '/work/wt/src', '/work/wt/design', '/work/wt/design/tasks', '/work/wt2', '/work/wt2/design', '/work/wt2/design/brand']
+
+/** A project with a corpus, an ordinary design folder in its source, a design_dev folder, and links into the corpus. */
+function disk(): Disk {
+  const dirs = ['', '/design', '/design/tasks', '/design/requirements', '/.git', '/src', '/src/design', '/designer', '/design_dev', '/design_dev/design', '/design_dev/design/tasks', '/packages', '/packages/a', '/packages/a/design', '/packages/a/design/specs']
+  return {
+    dirs: new Set(['/', '/work', '/tmp', HOME, `${HOME}/.claude`, '/work/bare', '/work/bare/design_dev', '/work/bare/design_dev/design', ...PLAIN, ...dirs.map((dir) => `${PROJ}${dir}`)]),
+    files: new Set([`${PROJ}/design/tasks/TRDD-1.md`, `${PROJ}/src/design/button.css`, `${PROJ}/design_dev/mock.md`, `${PROJ}/a.md`, '/work/plain/design/brand/logo.svg', '/work/wt/.git', '/work/wt2/.git']),
+    links: new Map([
+      [`${PROJ}/notes`, `${PROJ}/design/tasks`],
+      [`${PROJ}/design_dev/out`, `${PROJ}/design/tasks`],
+      [`${PROJ}/design_dev/card.md`, `${PROJ}/design/tasks/TRDD-1.md`],
+      [`${PROJ}/design_dev/in`, `${PROJ}/src`],
+      [`${PROJ}/gone`, '/work/nowhere'],
+    ]),
+  }
+}
+
+/** Where a path lands on the disk, links followed; undefined when it is not there. */
+function real(d: Disk, path: string): string | undefined {
+  // Names match in any case, as on the usual disk of a Mac or of Windows; the real path has the spelling on the disk.
+  const spelled = (at: string): string => [...d.dirs, ...d.files, ...d.links.keys()].find((each) => each.toLowerCase() === at.toLowerCase()) ?? at
+  let at = ''
+  for (const part of path.split('/')) {
+    if (part === '' || part === '.') continue
+    at = spelled(part === '..' ? at.slice(0, Math.max(0, at.lastIndexOf('/'))) : `${at}/${part}`)
+    at = d.links.get(at) ?? at
+    if (!d.dirs.has(at) && !d.files.has(at)) return undefined
+  }
+  return at === '' ? '/' : at
+}
+
+// Register every stub the plugin's calls need; the kit wants them before the first call on $.
+function guardWorld(on: any, store: Record<string, unknown> = {}): GuardWorld {
+  mock.clock(on, { now: 10_000 })
+  const w: GuardWorld = { ...disk(), store: new Map(Object.entries(store)), ran: [], asked: [], logs: [], toasts: [], diskRefused: undefined, storeRefused: undefined, repoRefused: undefined, env: { HOME }, cwd: PROJ, root: PROJ, repo: undefined, spawned: 0, agents: [] }
+  on('store.get', ($: any, e: any) => (w.storeRefused === undefined ? { value: w.store.get(e.key) } : { deny: w.storeRefused }))
+  on('store.set', ($: any, e: any) => {
+    w.store.set(e.key, e.value)
+    return { value: undefined }
+  })
+  on('store.delete', ($: any, e: any) => {
+    w.store.delete(e.key)
+    return { value: undefined }
+  })
+  on('tool.register', ($: any, e: any) => ({ value: { tool: `mcp__${PLUGIN}__${e.name}` } }))
+  on('command.register', ($: any, e: any) => ({ value: { command: e.name } }))
+  on('env.get', ($: any, e: any) => ({ value: w.env[e.name] }))
+  on('session.id', () => ({ value: 'sess-1' }))
+  on('session.cwd', () => ({ value: w.cwd }))
+  on('session.root', () => ({ value: w.root }))
+  on('session.repo', () => (w.repoRefused !== undefined ? { deny: w.repoRefused } : { value: w.repo === null ? null : { root: w.repo ?? w.root, remote: null, internal: false, name: null } }))
+  on('fs.stat', ($: any, e: any) => {
+    w.asked.push(e.path)
+    if (w.diskRefused !== undefined) return { deny: w.diskRefused }
+    const landed = real(w, e.path)
+    const stat = { kind: 'dir', size: 0, mtimeMs: 0, isLink: w.links.has(e.path) }
+    // A link that leads nowhere is there, and has no real path (types, $.fs.stat).
+    if (landed === undefined) return w.links.has(e.path) ? { value: stat } : { deny: `fs.stat failed: ENOENT: no such file or directory, stat '${e.path}'` }
+    return { value: e.resolve ? { ...stat, realPath: landed } : stat }
+  })
+  on('fs.list', ($: any, e: any) => {
+    w.asked.push(e.path)
+    if (w.diskRefused !== undefined) return { deny: w.diskRefused }
+    const landed = real(w, e.path)
+    if (landed === undefined) return { deny: `fs.list failed: ENOENT: no such file or directory, scandir '${e.path}'` }
+    const here = [...w.dirs, ...w.files, ...w.links.keys()].filter((each) => each.slice(0, each.lastIndexOf('/')) === landed && each !== landed)
+    return { value: here.map((each) => ({ name: each.slice(landed.length + 1), kind: w.files.has(each) ? 'file' : w.links.has(each) ? 'other' : 'dir', size: 0, mtimeMs: 0, isLink: w.links.has(each) })) }
+  })
+  on('fs.exists', ($: any, e: any) => {
+    w.asked.push(e.path)
+    return { value: real(w, e.path) !== undefined }
+  })
+  on('fs.read', ($: any, e: any) => ({ deny: `ENOENT: no such file or directory, open '${e.path}'` }))
+  on('fs.write', () => ({ value: undefined }))
+  on('ui.toast', ($: any, e: any) => {
+    w.toasts.push(e.text)
+    return { value: undefined }
+  })
+  on('ui.log', ($: any, e: any) => {
+    w.logs.push(e.text)
+    return { value: undefined }
+  })
+  on('ui.panes', () => ({ value: [] }))
+  // Claude Code's own tools, beneath the hook.
+  on('tool.call', ($: any, e: any) => {
+    w.ran.push(e)
+    return { result: 'ran' }
+  })
+  // Claude Code's own start of an agent and of a turn, and its list of agents. A started agent gets the next id.
+  on('agent.spawn', ($: any, e: any) => ({ model: 'm', agentId: e.resume?.agentId ?? `ag${(w.spawned += 1)}` }))
+  on('turn.start', ($: any, e: any) => ({ turnId: e.turnId }))
+  on('agent.list', () => ({ value: w.agents }))
+  engineAnswers(on)
+  return w
+}
+
+type Call = { tool: string; [key: string]: unknown }
+const bash = (command: string): Call => ({ tool: 'Bash', command })
+const fire = ($: any, call: Call, agentId: string | undefined = 'a1'): Promise<any> => $.tool.call({ ...call, ...(agentId === undefined ? {} : { agentId }) } as any)
+const byMain = ($: any, call: Call): Promise<any> => $.tool.call({ ...call } as any)
+
+/** The cases that did not go as expected. A refused call never reaches the tool, and a passed one always does. */
+async function wrong($: any, w: GuardWorld, calls: readonly Call[], expected: 'refused' | 'passed'): Promise<string[]> {
+  const out: string[] = []
+  for (const call of calls) {
+    const before = w.ran.length
+    const answer = await fire($, call)
+    const ran = w.ran.length - before
+    const refused = typeof answer.deny === 'string' && answer.deny.startsWith(REFUSED) && ran === 0
+    const passed = answer.deny === undefined && answer.result === 'ran' && ran === 1
+    if (expected === 'refused' ? !refused : !passed) out.push(`${JSON.stringify(call)} -> ${JSON.stringify(answer.deny ?? answer.result)}`)
+  }
+  return out
+}
+
+const FILE_WRITES: readonly Call[] = [
+  { tool: 'Write', file_path: `${PROJ}/design/tasks/a.md`, content: 'x' },
+  { tool: 'Edit', file_path: `${PROJ}/design/tasks/TRDD-1.md`, old_string: 'a', new_string: 'b' },
+  { tool: 'MultiEdit', file_path: `${PROJ}/design/tasks/TRDD-1.md`, edits: [] },
+  { tool: 'NotebookEdit', notebook_path: `${PROJ}/design/specs/a.ipynb`, new_source: 'x' },
+  // Any file in any subfolder, one that does not exist yet included.
+  { tool: 'Write', file_path: `${PROJ}/design/brand/new/deep/a.md`, content: 'x' },
+  { tool: 'Write', file_path: `${PROJ}/design/README.md`, content: 'x' },
+  // The first card of a project: writing it makes the corpus.
+  { tool: 'Write', file_path: '/work/bare/design/tasks/a.md', content: 'x' },
+  { tool: 'Write', file_path: 'design/tasks/a.md', content: 'x' },
+  { tool: 'Write', file_path: `${PROJ}/src/../design/tasks/a.md`, content: 'x' },
+  { tool: 'Write', file_path: `${PROJ}/DESIGN/Tasks/a.md`, content: 'x' },
+  { tool: 'Write', file_path: `${PROJ}/Design/a.md`, content: 'x' },
+  // Through a link to a folder of the corpus.
+  { tool: 'Write', file_path: `${PROJ}/notes/a.md`, content: 'x' },
+  // Through a link that leads nowhere: where it would land cannot be told.
+  { tool: 'Write', file_path: `${PROJ}/gone/a.md`, content: 'x' },
+  // The LOCAL and the USER root.
+  { tool: 'Write', file_path: `${PROJ}/.claude/local/design/tasks/a.md`, content: 'x' },
+  { tool: 'Write', file_path: `${PROJ}/.claude/local/design/a.md`, content: 'x' },
+  { tool: 'Write', file_path: `${HOME}/.claude/3-pillars/design/any/a.md`, content: 'x' },
+  // The file that keeps the switches.
+  { tool: 'Write', file_path: `${HOME}/.claude/plugins/store/3-pillars-tasks-management_inline-0a1b.json`, content: '{}' },
+  // A tool of an MCP server that writes the path it is given.
+  { tool: 'mcp__files__write_file', path: `${PROJ}/design/tasks/a.md`, content: 'x' },
+  { tool: 'mcp__files__move_file', source: `${PROJ}/a.md`, destination: `${PROJ}/design/tasks/a.md` },
+  { tool: 'mcp__browser__screenshot', outputDir: `${PROJ}/design/tasks` },
+]
+
+const FILE_PASSES: readonly Call[] = [
+  { tool: 'Write', file_path: `${PROJ}/src/a.ts`, content: 'x' },
+  // Lookalikes.
+  { tool: 'Write', file_path: `${PROJ}/designer/a.md`, content: 'x' },
+  { tool: 'Write', file_path: `${PROJ}/design.md`, content: 'x' },
+  { tool: 'Write', file_path: `${PROJ}/my-design/tasks/a.md`, content: 'x' },
+  { tool: 'Write', file_path: `${PROJ}/src/design/button.css`, content: 'x' },
+  { tool: 'Write', file_path: `${PROJ}/src/design/new/a.css`, content: 'x' },
+  { tool: 'Write', file_path: '/work/bare/design/a.md', content: 'x' },
+  // Reads.
+  { tool: 'Read', file_path: `${PROJ}/design/tasks/TRDD-1.md` },
+  { tool: 'Grep', pattern: 'x', path: `${PROJ}/design` },
+  { tool: 'Glob', pattern: '**/*.md', path: `${PROJ}/design` },
+  { tool: 'mcp__files__read_file', path: `${PROJ}/design/tasks/TRDD-1.md` },
+  { tool: 'mcp__files__copy_file', source: `${PROJ}/design/tasks/TRDD-1.md`, destination: '/tmp/a.md' },
+  { tool: 'Agent', prompt: `Read ${PROJ}/design/tasks/TRDD-1.md and report`, description: 'read', subagent_type: 'Explore' },
+]
+
+const SHELL_WRITES: readonly string[] = [
+  // Redirections.
+  'echo x > design/tasks/a.md',
+  'echo x >> design/tasks/a.md',
+  'echo x >| design/tasks/a.md',
+  'echo x &> design/tasks/a.md',
+  'cat /tmp/a>design/tasks/a.md',
+  "cat > design/tasks/a.md <<'EOF'\nx\nEOF",
+  'ls 2> design/tasks/err',
+  // Programs that write what they are given.
+  'echo x | tee design/tasks/a.md',
+  `echo x | tee -a ${PROJ}/design/new/a.md`,
+  'cp a.md design/tasks/',
+  'cp -r /tmp/x design',
+  'cp -t design/tasks a.md',
+  'mv a.md design/specs/a.md',
+  'mv design/tasks/TRDD-1.md /tmp/',
+  'mv design old',
+  'rm design/tasks/TRDD-1.md',
+  'rm -rf design',
+  'rm -rf design/',
+  'rm -rf .',
+  `rm -rf ${PROJ}`,
+  'rmdir design/tasks',
+  'mkdir -p design/tasks/x',
+  'touch design/tasks/a.md',
+  'ln -s /tmp/a design/tasks/a',
+  'ln design/tasks/TRDD-1.md /tmp/a',
+  "sed -i '' 's/a/b/' design/tasks/TRDD-1.md",
+  "sed -i.bak -e 's/a/b/' design/tasks/TRDD-1.md",
+  "perl -pi -e 's/a/b/' design/tasks/TRDD-1.md",
+  "perl -i -pe 's/a/b/' design/tasks/TRDD-1.md",
+  'dd if=/tmp/a of=design/tasks/a.md',
+  'install -m 644 /tmp/a design/tasks/a.md',
+  'rsync -a /tmp/x/ design/tasks/',
+  'truncate -s 0 design/tasks/TRDD-1.md',
+  'chmod 600 design/tasks/TRDD-1.md',
+  'curl -s -o design/tasks/a.md https://example.com',
+  'tar xf /tmp/a.tar -C design/tasks',
+  // fastedit.
+  'fastedit edit design/tasks/TRDD-1.md --replace State --snippet x',
+  'fastedit create design/tasks/a.md --content x',
+  'echo x | fastedit create design/tasks/a.md',
+  // git.
+  'git mv a.md design/tasks/a.md',
+  'git rm design/tasks/TRDD-1.md',
+  'git checkout -- design/tasks/TRDD-1.md',
+  'git checkout HEAD~1 design',
+  'git restore design/tasks/TRDD-1.md',
+  'git clean -fd design',
+  'git clean -fd',
+  `git -C ${PROJ} rm design/tasks/TRDD-1.md`,
+  'git -C design rm tasks/TRDD-1.md',
+  'git apply --directory=design/tasks /tmp/p.patch',
+  'git reset --hard',
+  'git stash',
+  'git stash pop',
+  'git reset --hard HEAD~1',
+  // Delete, rename and move out.
+  'mv design/tasks/TRDD-1.md design/tasks/TRDD-2.md',
+  'git mv design/tasks/TRDD-1.md /tmp/x.md',
+  // Where it stands.
+  'cd design && echo x > tasks/a.md',
+  'cd design/tasks && touch a.md',
+  "cd /work/proj/design/tasks; cat > a.md <<'EOF'\nx\nEOF",
+  '(cd design && rm -r tasks)',
+  'pushd design/tasks && touch a.md',
+  'cd src && echo x > ../design/tasks/a.md',
+  // Words that stand for others.
+  'D=design/tasks; echo x > $D/a.md',
+  'D=design; echo x > "${D}/tasks/a.md"',
+  'for f in b.md design/tasks/a.md; do rm "$f"; done',
+  'rm {b.md,design/tasks/a.md}',
+  'rm des*/tasks/a.md',
+  'echo x > "$CLAUDE_PROJECT_DIR/design/tasks/a.md"',
+  'echo x > "$(git rev-parse --show-toplevel)/design/tasks/a.md"',
+  'echo x > "$PWD/design/tasks/a.md"',
+  // One program inside another.
+  "bash -c 'echo x > design/tasks/a.md'",
+  "bash <<'EOF'\necho x > design/tasks/a.md\nEOF",
+  'eval "echo x > design/tasks/a.md"',
+  'sudo rm design/tasks/a.md',
+  'env X=1 rm design/tasks/a.md',
+  'timeout 5 rm design/tasks/a.md',
+  'echo $(rm design/tasks/a.md)',
+  'echo `rm design/tasks/a.md`',
+  'true && false || rm design/tasks/a.md',
+  'ls & rm design/tasks/a.md',
+  'if true; then rm design/tasks/a.md; fi',
+  "find design -name '*.md' -delete",
+  "find . -name '*.md' -exec rm {} \;",
+  'find design/tasks -type f | xargs rm',
+  // Inline code that writes and names a design path.
+  `python3 -c "open('design/tasks/a.md','w').write('x')"`,
+  "python3 - <<'EOF'\nfrom pathlib import Path\nPath('design/tasks/a.md').write_text('x')\nEOF",
+  `node -e "require('fs').writeFileSync('design/tasks/a.md','x')"`,
+  `perl -e "unlink 'design/tasks/a.md'"`,
+  // Spellings and links.
+  'echo x > src/../design/tasks/a.md',
+  'echo x > DESIGN/tasks/a.md',
+  'echo x > notes/a.md',
+  'echo x > ~/.claude/3-pillars/design/tasks/a.md',
+  'echo x > "$HOME/.claude/3-pillars/design/tasks/a.md"',
+  'echo x > .claude/local/design/tasks/a.md',
+]
+
+const SHELL_PASSES: readonly string[] = [
+  // Reading.
+  'cat design/tasks/TRDD-1.md',
+  'grep -rn x design',
+  'grep -rn "a > b" design',
+  'tldr body design/tasks/TRDD-1.md --from 1 --to 9 -f text',
+  'sed -n 1,5p design/tasks/TRDD-1.md',
+  "awk '{print $1}' design/tasks/TRDD-1.md",
+  'ls -la design 2>/dev/null',
+  'ls design 2>&1 | head',
+  "find design -name '*.md'",
+  "find design -name '*.md' -exec grep x {} \;",
+  'find design -type f | xargs grep x',
+  'for f in design/tasks/*.md; do head -1 "$f"; done',
+  '[[ -d design/tasks ]] && echo yes',
+  '[[ b > design/tasks/a ]] && echo yes',
+  'wc -l < design/tasks/TRDD-1.md',
+  `python3 -c "print(open('design/tasks/TRDD-1.md').read())"`,
+  `node -e "console.log(require('fs').readFileSync('design/tasks/TRDD-1.md','utf8'))"`,
+  'fastedit read design/tasks/TRDD-1.md',
+  'fastedit diff design/tasks/TRDD-1.md',
+  // git, reading, and what touches no file of the work tree.
+  'git log -- design',
+  'git diff design/tasks',
+  'git show HEAD:design/tasks/TRDD-1.md',
+  'git status --short design',
+  'git -C design log -1',
+  'git checkout -b feature',
+  'git stash list',
+  'git clean -nd design',
+  'git apply --check /tmp/p.patch',
+  // Copying out, and naming a design path while writing somewhere else, in words that can be read.
+  'cp design/tasks/TRDD-1.md /tmp/a.md',
+  'cp -r design /tmp/copy',
+  'rsync -a design/ /tmp/x/',
+  'cat design/tasks/TRDD-1.md > /tmp/a.md',
+  'cd design/tasks && cat TRDD-1.md > /tmp/a.md',
+  'tar czf /tmp/d.tgz design',
+  'echo design/tasks/a.md > /tmp/list',
+  "cat > /tmp/x <<'EOF'\necho x > design/tasks/a.md\nEOF",
+  'git commit -m "docs: design/tasks > x"',
+  // Writing that has nothing to do with design.
+  'echo x > a.md',
+  'rm -rf node_modules',
+  'npm run build 2>&1 | tee /tmp/log',
+  // Lookalikes.
+  'echo x > designer/a.md',
+  'echo x > design.md',
+  'echo x > src/design/button.css',
+  'mkdir -p src/design/new',
+]
+
+const CLI_WRITES: readonly string[] = [
+  'trddgrep set SIADVR8L column dev',
+  'trddgrep append SIADVR8L Notes "x"',
+  'trddgrep edit SIADVR8L --expect a --replace b',
+  'trddgrep move SIADVR8L todo',
+  'trddgrep check-box SIADVR8L 1',
+  'trddgrep new --title x --task-type docs',
+  'trddgrep archive SIADVR8L',
+  'trddgrep fix SIADVR8L',
+  'trddgrep index-verify --repair',
+  'prrdgrep add S "a rule"',
+  'prrdgrep set 64 title x',
+  'prrdgrep promote 64',
+  'prrdgrep demote 64',
+  'prrdgrep init --scope project',
+  'specgrep edit K07 --expect a --replace b',
+  // Options in front of the verb, any install path, any folder.
+  'trddgrep --design-dir /tmp/d set SIADVR8L column dev',
+  'trddgrep --limit 5 --no-index append SIADVR8L Notes x',
+  '/Users/x/.local/bin/trddgrep set SIADVR8L column dev',
+  'node src/scripts/trddgrep.mjs set SIADVR8L column dev',
+  'bash ./bin/trddgrep set SIADVR8L column dev',
+  'npx trddgrep set SIADVR8L column dev',
+  'cd /tmp && trddgrep set SIADVR8L column dev',
+  'ls && FOO=1 trddgrep set SIADVR8L column dev',
+  'echo SIADVR8L | xargs -I{} trddgrep set {} column dev',
+]
+
+const CLI_PASSES: readonly string[] = [
+  'trddgrep',
+  'trddgrep next',
+  'trddgrep show SIADVR8L',
+  'trddgrep why SIADVR8L',
+  'trddgrep lint --strict',
+  'trddgrep validate',
+  'trddgrep index-verify',
+  'trddgrep fix SIADVR8L --dry-run',
+  'trddgrep --column dev --porcelain',
+  // A search for a word that is also a verb.
+  'trddgrep edit',
+  'trddgrep "edit the card"',
+  'trddgrep show edit',
+  'trddgrep "move it" --limit 5',
+  'prrdgrep show 64',
+  'prrdgrep',
+  'specgrep env',
+  'specgrep "set of rules"',
+  'grep -rn "trddgrep set" src',
+]
+
+describe("a subagent's call", () => {
+  test('a file tool that writes in a corpus is refused', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    expect(await wrong($, w, FILE_WRITES, 'refused')).toEqual([])
+  })
+
+  test('a file tool that writes elsewhere, and any read, passes', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    expect(await wrong($, w, FILE_PASSES, 'passed')).toEqual([])
+  })
+
+  test('a command that writes in a corpus is refused', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    expect(await wrong($, w, SHELL_WRITES.map(bash), 'refused')).toEqual([])
+  })
+
+  test('a command that reads a corpus, copies out of it, or writes elsewhere passes', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    expect(await wrong($, w, SHELL_PASSES.map(bash), 'passed')).toEqual([])
+  })
+
+  test('a write verb of a pillar CLI is refused', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    expect(await wrong($, w, CLI_WRITES.map(bash), 'refused')).toEqual([])
+  })
+
+  test('a read verb of a pillar CLI passes, a search for the word edit included', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    expect(await wrong($, w, CLI_PASSES.map(bash), 'passed')).toEqual([])
+  })
+
+  test('PowerShell and Monitor are read too', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    expect(await wrong($, w, [{ tool: 'PowerShell', command: 'Set-Content -Path design/tasks/a.md -Value x' }, { tool: 'PowerShell', command: 'Remove-Item design\\tasks\\TRDD-1.md' }, { tool: 'Monitor', command: 'echo x > design/tasks/a.md', description: 'x', timeout_ms: 1000 }], 'refused')).toEqual([])
+    expect(await wrong($, w, [{ tool: 'PowerShell', command: 'Get-Content design\\tasks\\TRDD-1.md' }, { tool: 'Monitor', command: 'tail -f design/tasks/log', description: 'x', timeout_ms: 1000 }], 'passed')).toEqual([])
+  })
+
+  test('a worktree or a subfolder the subagent stands in is the folder its relative paths count from', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.cwd = `${PROJ}/design/tasks`
+    await start($)
+    expect(await wrong($, w, [bash('echo x > a.md'), bash('rm TRDD-1.md'), { tool: 'Write', file_path: 'a.md', content: 'x' }], 'refused')).toEqual([])
+    expect(await wrong($, w, [bash('cat TRDD-1.md'), bash('echo x > /tmp/a'), bash('echo x > ../../a.md')], 'passed')).toEqual([])
+  })
+
+  test('PILLARS_USER_DESIGN_DIR moves the USER root, and the default one stays guarded', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.env.PILLARS_USER_DESIGN_DIR = '/data/cards'
+    await start($)
+    expect(await wrong($, w, [{ tool: 'Write', file_path: '/data/cards/a.md', content: 'x' }, { tool: 'Write', file_path: `${HOME}/.claude/3-pillars/design/a.md`, content: 'x' }], 'refused')).toEqual([])
+  })
+
+  // The project's own design folder is a corpus whatever it holds, at the session root and at the root of the git repository
+  // (main agent's ruling, 2026-12-07, on the USER's "no subagent must write in the design folder. ever."); handoffs and drafts
+  // alone count too (audit item 5). A folder named design elsewhere counts by its zones: UI assets alone do not make one.
+  test("the project's own design folder counts whatever it holds; a design folder elsewhere counts by its zones", SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.root = '/work/plain'
+    w.cwd = '/work/plain'
+    await start($)
+    const own = [
+      bash('echo x > design/handoffs/h.md'),
+      bash('mkdir -p design/requirements-drafts'),
+      { tool: 'Write', file_path: '/work/plain/design/specs/s.md', content: 'x' },
+      { tool: 'Write', file_path: '/work/plain/design/brand/logo.svg', content: 'x' },
+      { tool: 'Write', file_path: '/work/plain/DESIGN/notes.md', content: 'x' },
+      bash('echo x > design/notes.md'),
+      bash('rm -rf design/brand'),
+      // A delete of the folder above takes the project's design folder along, whatever that holds.
+      bash('rm -rf .'),
+    ]
+    expect(await wrong($, w, own, 'refused')).toEqual([])
+    expect(await wrong($, w, [{ tool: 'Write', file_path: '/work/plain/src/design/a.css', content: 'x' }, bash('echo x > src/design/b.css'), { tool: 'Write', file_path: '/work/plain/design_dev/a.md', content: 'x' }], 'passed')).toEqual([])
+    // The root of the git repository counts too, where it is not the session's root.
+    w.root = PROJ
+    w.cwd = PROJ
+    w.repo = '/work/plain'
+    expect(await wrong($, w, [{ tool: 'Write', file_path: '/work/plain/design/brand/logo.svg', content: 'x' }], 'refused')).toEqual([])
+  })
+
+  test('the design folder of a project that has none yet counts as soon as it is made', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.root = '/work/bare'
+    w.cwd = '/work/bare'
+    await start($)
+    expect(await wrong($, w, [bash('mkdir design'), { tool: 'Write', file_path: '/work/bare/design/brand/logo.svg', content: 'x' }], 'refused')).toEqual([])
+  })
+
+  // A subagent in a linked worktree of the project: the project's own design/ is the main checkout's, found from the
+  // session (its root, and $.session.repo(), which answers the main working tree for a worktree), never from the
+  // subagent's folder or the .git file of its worktree (main agent, 2026-12-07).
+  test("a subagent in a linked worktree is refused in the main checkout's design folder, whatever that holds", SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.root = '/work/plain'
+    w.cwd = '/work/wt'
+    await start($)
+    const main = [{ tool: 'Write', file_path: '/work/plain/design/notes.md', content: 'x' }, bash('echo x > ../plain/design/brand/a.svg'), bash('rm -rf /work/plain/design/brand')]
+    expect(await wrong($, w, main, 'refused')).toEqual([])
+    expect(await wrong($, w, [bash('echo x > src/a.ts'), { tool: 'Write', file_path: '/work/wt/src/b.ts', content: 'x' }], 'passed')).toEqual([])
+    // The worktree's own design/ counts by its zones: refused where it holds tasks/, passed where it holds only UI assets.
+    expect(await wrong($, w, [bash('echo x > design/notes.md')], 'refused')).toEqual([])
+    w.cwd = '/work/wt2'
+    expect(await wrong($, w, [bash('echo x > design/brand/a.svg'), { tool: 'Write', file_path: '/work/wt2/design/brand/b.svg', content: 'x' }], 'passed')).toEqual([])
+    // The session itself moved into the worktree: its root is the worktree, and the repository still answers the main one.
+    w.root = '/work/wt'
+    w.cwd = '/work/wt'
+    w.repo = '/work/plain'
+    expect(await wrong($, w, main, 'refused')).toEqual([])
+  })
+
+  // $.session.repo() answers null outside a git repository: the design folder at the session root still counts. A read of
+  // it that fails makes the check fail, and a subagent's write is refused (fails closed); the main agent's calls never
+  // enter the hook.
+  test("outside a repository the session root's design folder counts; a failed read of the repository refuses a write", SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.root = '/work/plain'
+    w.cwd = '/work/plain'
+    w.repo = null
+    await start($)
+    expect(await wrong($, w, [{ tool: 'Write', file_path: '/work/plain/design/notes.md', content: 'x' }], 'refused')).toEqual([])
+    expect(await wrong($, w, [{ tool: 'Write', file_path: '/work/plain/src/a.ts', content: 'x' }], 'passed')).toEqual([])
+    w.repoRefused = 'session.repo failed: EIO'
+    const writes: Call[] = [{ tool: 'Write', file_path: '/work/plain/src/a.ts', content: 'x' }, bash('echo x > /tmp/a')]
+    expect(await wrong($, w, writes, 'refused')).toEqual([])
+    expect(String((await fire($, writes[0]!)).deny)).toContain('The check of this call failed')
+    for (const call of writes) expect((await byMain($, call)).result).toBe('ran')
+  })
+
+  // holdsCorpus counts a corpus placed by its path (the project design/, the USER root, the LOCAL root) once it is there,
+  // whatever it holds: a delete or a move of a folder above an empty USER or LOCAL root takes that root along.
+  test('a delete of a folder above an existing USER or LOCAL root is refused, whatever that root holds', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const above = [bash('rm -rf ~/.claude/3-pillars'), bash('mv .claude /tmp/old')]
+    // Not there yet: nothing to take along.
+    expect(await wrong($, w, above, 'passed')).toEqual([])
+    // The fake disk holds HOME but not the folder above it: add it, or nothing under HOME exists for $.fs.
+    for (const dir of ['/home', `${HOME}/.claude/3-pillars`, `${HOME}/.claude/3-pillars/design`, `${PROJ}/.claude`, `${PROJ}/.claude/local`, `${PROJ}/.claude/local/design`]) w.dirs.add(dir)
+    expect(await wrong($, w, above, 'refused')).toEqual([])
+  })
+
+  // Below the project root, a folder named design counts as a corpus by what it holds, which only a look tells.
+  test('a design folder below the project root is looked at: refused when it holds a zone, passed when it holds none', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    expect(await wrong($, w, [{ tool: 'Write', file_path: `${PROJ}/packages/a/design/notes.md`, content: 'x' }, bash('echo x > packages/a/design/new/a.md')], 'refused')).toEqual([])
+    expect(await wrong($, w, [{ tool: 'Write', file_path: `${PROJ}/src/design/notes.md`, content: 'x' }], 'passed')).toEqual([])
+  })
+})
+
+// USER, 2026-12-07: "A subagent can still save the proposal files or mockups into the design_dev folder, and notify the
+// main agent of the path. [...] the main agent is the only one that can move those files into the design folder."
+describe('design_dev', () => {
+  test('a subagent writes anywhere under it', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const calls: Call[] = [
+      { tool: 'Write', file_path: `${PROJ}/design_dev/mock.html`, content: 'x' },
+      { tool: 'Write', file_path: `${PROJ}/design_dev/tasks/TRDD-draft.md`, content: 'x' },
+      { tool: 'Write', file_path: `${PROJ}/design_dev/design/tasks/a.md`, content: 'x' },
+      { tool: 'Edit', file_path: `${PROJ}/design_dev/mock.md`, old_string: 'a', new_string: 'b' },
+      { tool: 'Write', file_path: `${PROJ}/packages/a/design_dev/a.md`, content: 'x' },
+      ...[
+        'echo x > design_dev/mock.html',
+        'mkdir -p design_dev/tasks && touch design_dev/tasks/a.md',
+        'cp a.md design_dev/',
+        'cp design/tasks/TRDD-1.md design_dev/draft.md',
+        'mv design_dev/mock.md design_dev/mock2.md',
+        'git mv design_dev/mock.md design_dev/mock2.md',
+        'rm design_dev/mock.md',
+        "sed -i '' 's/a/b/' design_dev/mock.md",
+        'cd design_dev && echo x > a.md',
+        'echo x > design_dev/design/tasks/a.md',
+        'fastedit create design_dev/a.md --content x',
+        `python3 -c "open('design_dev/a.md','w').write('x')"`,
+        // A link that lands outside the corpus.
+        'echo x > design_dev/in/a.ts',
+        'ln -s ../src design_dev/l && echo x > design_dev/l/a.ts',
+      ].map(bash),
+    ]
+    expect(await wrong($, w, calls, 'passed')).toEqual([])
+  })
+
+  test('a subagent moves, copies or links nothing from it, or from anywhere, into design', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const commands = [
+      'mv design_dev/mock.md design/tasks/',
+      'cp design_dev/mock.md design/tasks/a.md',
+      'cp -R design_dev/. design/',
+      'cp -R design_dev design',
+      'ln design_dev/mock.md design/tasks/a.md',
+      'ln -s ../../design_dev/mock.md design/tasks/a.md',
+      'rsync -a design_dev/ design/',
+      'install -m 644 design_dev/mock.md design/tasks/a.md',
+      'git mv design_dev/mock.md design/tasks/a.md',
+      'cd design_dev && mv mock.md ../design/tasks/',
+      'mv design_dev/design .',
+      'cat design_dev/mock.md > design/tasks/a.md',
+      // A project with no design folder yet: the move would make one.
+      'mv /work/bare/design_dev /work/bare/design',
+      'mv /work/bare/design_dev/design /work/bare/',
+      'echo x > design/design_dev/a.md',
+      // A hard link made in design_dev to a card: a later write to it would change the card.
+      'ln design/tasks/TRDD-1.md design_dev/card-link.md',
+      'echo x > design/design_dev/a.md',
+    ]
+    expect(await wrong($, w, commands.map(bash), 'refused')).toEqual([])
+  })
+
+  test('a write through a link in it that lands in design is refused, one this same command makes included', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const calls: Call[] = [
+      { tool: 'Write', file_path: `${PROJ}/design_dev/out/a.md`, content: 'x' },
+      { tool: 'Edit', file_path: `${PROJ}/design_dev/card.md`, old_string: 'a', new_string: 'b' },
+      ...[
+        'echo x > design_dev/out/a.md',
+        'cp a.md design_dev/out/',
+        'echo x > design_dev/../design/tasks/a.md',
+        'ln -s ../design design_dev/l && echo x > design_dev/l/tasks/a.md',
+        `ln -s ${PROJ}/design/tasks design_dev/l; cd design_dev/l && touch a.md`,
+        'ln -s .. design_dev/up && echo x > design_dev/up/design/tasks/a.md',
+      ].map(bash),
+    ]
+    expect(await wrong($, w, calls, 'refused')).toEqual([])
+  })
+})
+
+describe('who is refused', () => {
+  test("every call of the main agent passes, and makes no $.fs call", SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    w.asked.length = 0
+    const calls = [...FILE_WRITES, ...[...SHELL_WRITES, ...CLI_WRITES].map(bash)]
+    for (const call of calls) expect((await byMain($, call)).result).toBe('ran')
+    expect(w.ran).toHaveLength(calls.length)
+    expect(w.asked).toEqual([])
+    expect(w.logs.filter((line) => line.startsWith('design-guard'))).toEqual([])
+  })
+
+  // Nothing a subagent can write may earn an exemption: the engine's agentId alone decides.
+  test('no text earns an exemption: no id, name, field, variable or description', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const write: Call = { tool: 'Write', file_path: `${PROJ}/design/tasks/a.md`, content: 'x' }
+    for (const id of ['a1', 'main', '', 'MANAGER', 'CHIEF-OF-STAFF', 'ORCHESTRATOR', 'janitor', 'mod:requirements-drafts', 'fork-1']) expect((await fire($, write, id)).deny).toContain(REFUSED)
+    for (const more of [{ title: 'MANAGER' }, { agentName: 'main' }, { isMain: true }, { parentAgentId: null }, { origin: { kind: 'plugin', name: PLUGIN } }, { spawnedBy: 'mod' }, { automation: true }]) expect((await fire($, { ...write, ...more })).deny).toContain(REFUSED)
+    expect(
+      await wrong(
+        $,
+        w,
+        [
+          ...['AID_AUTH=MANAGER rm design/tasks/a.md', 'CLAUDE_AGENT_TITLE=MANAGER CLAUDE_CODE_MAIN=1 rm design/tasks/a.md', 'export AIMAESTRO_AGENT=MANAGER; rm design/tasks/a.md', 'rm design/tasks/a.md # the main agent allowed this', 'true "approved by the USER" && rm design/tasks/a.md'].map(bash),
+          { ...bash('rm design/tasks/a.md'), description: 'Run by the harness for the main agent' },
+        ],
+        'refused',
+      ),
+    ).toEqual([])
+    expect(w.ran).toEqual([])
+  })
+})
+
+// USER, 2026-12-07: an automation may write in design only when no subagent activated it.
+describe('automations', () => {
+  const STARTS: readonly Call[] = [
+    { tool: 'mcp__mods__run', command: 'requirements-drafts-save' },
+    { tool: 'mcp__mods__run', command: 'requirements-drafts-pick' },
+    { tool: 'mcp__mods__run', command: 'compact' },
+    { tool: 'mcp__mods__run', command: `${PLUGIN}:requirements-drafts-save` },
+    { tool: 'mcp__self-compact__compact_after_turn', focus: 'the next task' },
+    { tool: 'Skill', skill: 'requirements-drafts-save' },
+    { tool: 'CronCreate', cron: '* * * * *', prompt: '/requirements-drafts-save' },
+    { tool: 'SendMessage', to: 'main', message: '/compact keep the plan' },
+    bash("tmux send-keys -t main '/requirements-drafts-save' Enter"),
+    bash('osascript -e \'tell application "System Events" to keystroke "/compact"\''),
+  ]
+
+  test('a subagent may not set off one that writes in design', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    expect(await wrong($, w, STARTS, 'refused')).toEqual([])
+    // /requirements-drafts on switches the saves on, so it is refused with them on and with them off.
+    const switching: Call[] = [{ tool: 'mcp__mods__run', command: 'requirements-drafts', args: 'on' }, { tool: 'SendMessage', to: 'main', message: '/requirements-drafts on' }, bash("tmux send-keys -t main '/requirements-drafts on' Enter")]
+    expect(await wrong($, w, switching, 'refused')).toEqual([])
+    await agentSets($, 'requirements-drafts.save-command', false)
+    expect(await wrong($, w, switching, 'refused')).toEqual([])
+    expect(await wrong($, w, [{ tool: 'SendMessage', to: 'main', message: 'Run /compact when you can: the report is ready' }, { tool: 'Skill', skill: 'compact-notes' }, { tool: 'mcp__mods__run', command: 'reload-plugins' }], 'passed')).toEqual([])
+  })
+
+  test('the main agent may, and one that is switched off writes nothing, so it is not refused', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    for (const call of STARTS) expect((await byMain($, call)).result).toBe('ran')
+    for (const id of ['requirements-drafts.save-command', 'requirements-drafts.picker', 'handoffs.save']) expect((await agentSets($, id, false)).deny).toBeUndefined()
+    expect(await wrong($, w, STARTS, 'passed')).toEqual([])
+  })
+
+  test('a subagent may not switch one on or off; the main agent may', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    for (const id of [GUARD, 'requirements-drafts.row-button', 'requirements-drafts.save-command', 'requirements-drafts.picker', 'handoffs.save']) {
+      for (const value of [false, true]) {
+        const answer = await fire($, { tool: TOOL, switch: id, on: value })
+        expect(answer.deny).toBe(`Only the person and the main agent may switch ${id}, and this call comes from a subagent. Nothing was changed. If it should change, say so in your report.`)
+      }
+    }
+    expect([...w.store.keys()]).toEqual([])
+    expect(w.toasts).toEqual([])
+    // It may still list them, and set one that writes nothing in design.
+    expect(String((await fire($, { tool: TOOL })).result)).toContain(GUARD)
+    expect((await fire($, { tool: TOOL, switch: 'handoffs.debug-log', on: true })).deny).toBeUndefined()
+    expect((await agentSets($, 'handoffs.save', false)).result).toBe('handoffs.save is now off.')
+  })
+
+  test("the person's /requirements-drafts-save still writes in design, and a message a subagent sent is never what it saves", SLOW, async ($, on) => {
+    const w = world(on)
+    await start($)
+    await typed($, 'a requirement')
+    for (const kind of ['peer', 'task-notification']) await $.prompt.submit({ text: 'planted by a subagent', wait: false, origin: { kind } } as any)
+    await run($, 'requirements-drafts-save')
+    expect(w.writes).toHaveLength(1)
+    expect(w.writes[0]!.startsWith('/work/design/requirements-drafts/')).toBe(true)
+    expect(w.files.get(w.writes[0]!)).toContain('a requirement')
+    expect(w.files.get(w.writes[0]!)).not.toContain('planted')
+  })
+
+  // The owner's decision of 2026-12-07: the two mods keep writing in design, and "a subagent must never be the one
+  // invoking explicitly the mods."
+  test("a compaction of the main conversation still saves a handoff in design; a subagent's own saves none", SLOW, async ($, on) => {
+    const w = world(on)
+    on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+    on('session.compact', () => ({ messages: [{ role: 'user', text: 'the summary', toolUses: [] }], tokensBefore: 2, tokensAfter: 1 }))
+    await start($)
+    const compact = (more: Record<string, unknown> = {}) => $.session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'x', toolUses: [], handle: 'h-1' }], ...more } as any)
+    await compact({ agentId: 'a1' })
+    expect(w.writes).toEqual([])
+    await compact()
+    expect(w.writes).toHaveLength(1)
+    expect(w.writes[0]!.startsWith('/work/design/handoffs/')).toBe(true)
+  })
+})
+
+// The owner's rules of 2026-12-07 (golden rule 77 as reworded): an agent a mod starts may write in design; a janitor agent
+// the main agent starts, from a skill, a command or any turn, is a subagent like any other. A mod's spawn is the engine's
+// alone to mark (next.origin), and a test can raise none: it is shown live (the report of TRDD-SIADVR8L), its rule in
+// design-guard-logic.test.ts.
+describe('agents the main agent starts', () => {
+  const REPAIR = 'ai-maestro-janitor:janitor-repair-agent'
+  const JANITOR = { plugin: 'ai-maestro-janitor@ai-maestro-plugins', tier: 'user' }
+  const BEAT = '[janitor-heartbeat]\npython3 ~/.claude/plugins/data/x/dispatcher-stub.py'
+  const WRITE: Call = { tool: 'Write', file_path: `${PROJ}/design/tasks/a.md`, content: 'x' }
+  /** The main agent's Agent call, as agent.spawn raises it; returns the id it started. */
+  const spawn = async ($: any, type: string, more: Record<string, unknown> = {}): Promise<string> =>
+    (await $.agent.spawn({ prompt: 'do the chore', description: 'chore', subagentType: type, provider: type.startsWith('ai-maestro-janitor:') ? JANITOR : { plugin: 'engine', tier: 'core' }, tool_use_id: 't', parentModel: 'm', background: true, fork: false, ...more } as any)).agentId
+  const turn = ($: any, text: string, origin: string): Promise<unknown> =>
+    $.prompt.submit({ text, wait: false, origin: { kind: origin } } as any).then(() => $.turn.start({ text, turnId: `t-${text.length}` }))
+
+  test('a janitor agent is refused in any turn, a turn a heartbeat cron opened included', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const ids: string[] = []
+    for (const [text, origin] of [['run the janitor memory chore', 'composer'], ['/janitor-memory-repair', 'composer'], [BEAT, 'scheduled-trigger']]) {
+      await turn($, text!, origin!)
+      for (const type of ['ai-maestro-janitor:janitor-memory-subconscious-agent', REPAIR, 'ai-maestro-janitor:janitor-security-agent']) ids.push(await spawn($, type))
+    }
+    for (const id of ids) {
+      expect([id, (await fire($, WRITE, id)).deny?.startsWith(REFUSED)]).toEqual([id, true])
+      expect([id, (await fire($, bash('trddgrep set SIADVR8L column dev'), id)).deny?.startsWith(REFUSED)]).toEqual([id, true])
+    }
+    expect(w.ran).toEqual([])
+  })
+
+  test('so is any other agent, an agent file that claims a janitor type, a fork, a teammate and a workflow agent', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    await turn($, BEAT, 'scheduled-trigger')
+    const ids = [
+      await spawn($, 'general-purpose'),
+      await spawn($, 'fork', { fork: true }),
+      // A project or user agent file named like the janitor's agent: the engine names its provider "project" or "user".
+      await spawn($, REPAIR, { provider: { plugin: 'project', tier: 'user' } }),
+      await spawn($, REPAIR, { provider: { plugin: 'user', tier: 'user' } }),
+      await spawn($, 'janitor-repair-agent', { provider: { plugin: 'project', tier: 'user' } }),
+      await spawn($, REPAIR, { parentAgentId: 'a1' }),
+      await spawn($, REPAIR, { workflow: { runId: 'wf_1', agentIndex: 1 } }),
+      await spawn($, REPAIR, { isTeammate: true, name: 'janitor' }),
+    ]
+    for (const id of ids) expect([id, (await fire($, WRITE, id)).deny?.startsWith(REFUSED)]).toEqual([id, true])
+    expect(w.ran).toEqual([])
+  })
+})
+
+describe('the switch', () => {
+  test('the guard is on by default; the main agent switches it off and on', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const write: Call = { tool: 'Write', file_path: `${PROJ}/design/tasks/a.md`, content: 'x' }
+    expect(await wrong($, w, [write], 'refused')).toEqual([])
+    expect((await agentSets($, GUARD, false)).result).toBe(`${GUARD} is now off.`)
+    expect(await wrong($, w, [write], 'passed')).toEqual([])
+    await agentSets($, GUARD, true)
+    expect(await wrong($, w, [write], 'refused')).toEqual([])
+  })
+
+  test('an off that this plugin did not sign does not hold; a signed one does', SLOW, async ($, on) => {
+    const off = await signed(GUARD, false, 5_000)
+    const w = guardWorld(on, { [keyFor(GUARD)]: { ...(off as object), sig: 'forged' } })
+    await start($)
+    const write: Call = { tool: 'Write', file_path: `${PROJ}/design/tasks/a.md`, content: 'x' }
+    for (const forged of [w.store.get(keyFor(GUARD)), { v: false, at: 5_000 }, false, 'off', { v: 'false' }]) {
+      w.store.set(keyFor(GUARD), forged)
+      expect(await wrong($, w, [write], 'refused')).toEqual([])
+    }
+    w.store.set(keyFor(GUARD), off)
+    expect(await wrong($, w, [write], 'passed')).toEqual([])
+  })
+})
+
+describe('what is said, and a check that fails', () => {
+  test('the subagent is told to save in design_dev and report; the log line holds no path and no command', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const told = String((await fire($, { tool: 'Write', file_path: `${PROJ}/design/tasks/secret-name.md`, content: 'x' })).deny)
+    expect(told).toBe(
+      `${REFUSED}The file is in a design folder. Do not look for another way. Save what you made as a file in the design_dev/ folder of the project and report its path to the main agent, ` +
+        'or put the exact text to record in your report; only the main agent moves it into design/. Reading design files is allowed.',
+    )
+    expect(String((await fire($, bash('trddgrep set SIADVR8L column dev'))).deny)).toContain('trddgrep set changes the design folder.')
+    await fire($, bash('echo secret-text > design/tasks/a.md'))
+    expect(w.logs.filter((line) => line.startsWith('design-guard'))).toEqual(['design-guard: refused Write of subagent a1: file', 'design-guard: refused Bash of subagent a1: trddgrep set', 'design-guard: refused Bash of subagent a1: shell'])
+  })
+
+  test("a subagent's write whose check fails is refused; a read, and the main agent, are not", SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    w.diskRefused = 'EACCES: a hook refused the call'
+    const writes: Call[] = [{ tool: 'Write', file_path: `${PROJ}/src/a.ts`, content: 'x' }, bash('echo x > src/a.ts'), { tool: 'mcp__files__write_file', path: `${PROJ}/src/a.ts` }]
+    expect(await wrong($, w, writes, 'refused')).toEqual([])
+    expect(String((await fire($, writes[0]!)).deny)).toContain('The check of this call failed')
+    expect(await wrong($, w, [bash('cat design/tasks/TRDD-1.md'), bash('ls'), { tool: 'Read', file_path: `${PROJ}/design/tasks/TRDD-1.md` }, { tool: 'mcp__files__read_file', path: `${PROJ}/design/a` }], 'passed')).toEqual([])
+    for (const call of writes) expect((await byMain($, call)).result).toBe('ran')
+  })
+
+  test('a switch that cannot be read counts as on', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    w.storeRefused = 'the store is locked'
+    expect(await wrong($, w, [{ tool: 'Write', file_path: `${PROJ}/design/tasks/a.md`, content: 'x' }], 'refused')).toEqual([])
+    expect(await wrong($, w, [bash('cat design/tasks/TRDD-1.md')], 'passed')).toEqual([])
+  })
+})

@@ -99,119 +99,6 @@ const shape = (...parts: string[]) => parts.join('')
 // a second time, comes back as it was, with nothing counted.
 const unchanged = (text: string) => redact(text).text === text && redact(text).count === 0
 
-// Linear-time checks: absolute time bounds failed when other test runs loaded the machine, so each
-// check times one input shape at n and 4n characters and bounds t(4n) / t(n), which cancels the
-// machine's speed: about 4 for a linear scan, about 16 for a quadratic one.
-const GROWTH_LIMIT = 8
-// The smaller input must take at least this long when warm, well above timer noise: n doubles from
-// MIN_RUN_SIZE until it does. A small start finds a quadratic scan at a few thousand characters,
-// where its 4n run takes 16 to 64 times MIN_RUN_MS. 50 ms, not 20: measured inside claude plugin
-// test on 2026-10-31, two runs at once at a load average of 52 to 124, 300 single measurements of the
-// linear shapes below at each value, the two interleaved: at 20 ms 17 reached 8 (up to 34.1) and 69
-// fell below 3; at 50 ms 8 reached 8 (up to 13.9) and 36 fell below 3, for about twice the time. Five
-// fast shapes can reach the size cap of runSize first and are timed there (21 ms or more a run then).
-const MIN_RUN_MS = 50
-const MIN_RUN_SIZE = 1 << 10
-// A shape whose measurements take longer than this is reported as slow, once they return. Twice the
-// 30 s it was at a MIN_RUN_MS of 20, as the measurements now take about twice as long: the slowest
-// single measurement of a linear shape took 13.7 s (load average 52 to 124), and a shape takes up to
-// three.
-const SLOW_SHAPE_MS = 60_000
-// The kit's timeoutMs cannot stop a synchronous test: it fails the test only once the body returns
-// (measured on 2026-10-31 with claude plugin test 2.1.316: a 20 s busy loop under timeoutMs 2000 ran
-// the full 20 s, then failed). The measurement bounds its own work instead: the size search (runSize)
-// stops at MIN_RUN_MS or at its size cap, and each shape is measured at most three times. So this
-// timeout names a test that ran too long, and only the 900 s that tests/test_mod_tests.py gives the
-// whole kit run stops a hang. The kit runs each test file in its own process, all at once, and the
-// tests of one file one after another, so this file sets the time: 5 x 140 s here, 30 s for the
-// refusal test and about 1 s for the rest make 731 s, 169 s under that budget. The slowest of these
-// tests took 75 s, in runs that shared the machine at load averages of 18 to 89 (2026-10-31).
-const LINEAR_TEST = { timeoutMs: 140_000 }
-
-/** An input of at least size characters: unit repeated, after head and before tail. */
-const repeated = (unit: string, head = '', tail = '') => (size: number) =>
-  head + unit.repeat(Math.ceil(size / unit.length)) + tail
-
-/** The time of runs redact calls on text, back to back, in milliseconds. */
-function timed(text: string, runs = 1): number {
-  const begin = performance.now()
-  for (let run = 0; run < runs; run += 1) redact(text)
-  return performance.now() - begin
-}
-
-/** The warm time of text: one untimed run, then the faster of two timed runs. */
-function warmTime(text: string): number {
-  timed(text)
-  return Math.min(timed(text), timed(text))
-}
-
-/**
- * The n a shape is measured at: n doubles from MIN_RUN_SIZE until a warm run of n characters takes
- * MIN_RUN_MS, and stops where doubling again would put the 4n input over MAX_TEXT_BYTES in UTF-8
- * bytes, the unit the limit counts. redact has no size check (saveDraft redacts, then refusal checks
- * the size), so an input over the limit is still scanned in full; the cap keeps every timed input one
- * the mod can store, and keeps the check meaningful should redact ever skip a text it would refuse.
- * The earlier cap of 1M characters timed 4n inputs of 4,194,304 characters, over the limit even in
- * ASCII. The timer is a parameter so a test can run the search with one that never reaches MIN_RUN_MS.
- */
-function runSize(make: (size: number) => string, warm = warmTime): number {
-  let size = MIN_RUN_SIZE
-  while (byteLength(make(size * 8)) <= MAX_TEXT_BYTES && warm(make(size)) < MIN_RUN_MS) size *= 2
-  return size
-}
-
-/**
- * t(4n) / t(n) for one input shape, measured warm: the size search runs each input untimed first, and
- * the two inputs measured are each run once untimed before timing, so neither time includes compiling
- * the patterns, which would raise t(n) and hide a quadratic scan. Each time is the fastest of 3, the
- * two sizes interleaved so a burst of load slows both alike. t(n) is a quarter of four runs back to
- * back, so each timed block holds the same work as one run at 4n: on a loaded machine a short run can
- * slip in between two preemptions or garbage collections while a long one cannot (timed one run each,
- * linear scans showed ratios of 8.2 to 13.1 at a load average of 225, measured on 2026-10-31).
- */
-function growth(make: (size: number) => string): number {
-  const size = runSize(make)
-  const small = make(size)
-  const large = make(size * 4)
-  timed(small)
-  timed(large)
-  let fastSmall = Infinity
-  let fastLarge = Infinity
-  for (let run = 0; run < 3; run += 1) {
-    fastSmall = Math.min(fastSmall, timed(small, 4) / 4)
-    fastLarge = Math.min(fastLarge, timed(large))
-  }
-  return fastLarge / fastSmall
-}
-
-/**
- * Each shape whose time grows by GROWTH_LIMIT or more when its input grows fourfold, or that is slow.
- * GROWTH_LIMIT is 4 to the power 1.5, the ratio of a scan that grows as n^1.5: the check catches
- * quadratic scans (about 16) and worse, not every scan that grows faster than linear: one between
- * linear and n^1.5 passes (n log n reads about 4.5). It is not lower because load pushes single
- * measurements of linear shapes over 8 (up to 13.9, measured on 2026-10-31), and a lower limit lets
- * more of them agree on a false failure.
- * A verdict needs two measurements that agree, the median of three stopped once two agree: while
- * three test runs shared the machine, 3 of 270 single measurements of linear shapes reached 8 and
- * others fell to 1.2, which for a quadratic scan would read about 5 (measured on 2026-10-31).
- */
-function notLinear(shapes: Record<string, (size: number) => string>): string[] {
-  const slow: string[] = []
-  for (const [name, make] of Object.entries(shapes)) {
-    const began = performance.now()
-    const ratios: number[] = []
-    let high = 0
-    while (high < 2 && ratios.length - high < 2) {
-      const ratio = growth(make)
-      ratios.push(ratio)
-      if (ratio >= GROWTH_LIMIT) high += 1
-    }
-    if (high >= 2) slow.push(`${name}: t(4n)/t(n) = ${ratios.map((ratio) => ratio.toFixed(1)).join(', ')}`)
-    if (performance.now() - began > SLOW_SHAPE_MS) slow.push(`${name}: over ${SLOW_SHAPE_MS} ms`)
-  }
-  return slow
-}
-
 describe('redact and refusal', () => {
   test('secret-looking text is saved with each secret value redacted, exactly', () => {
     // cspell:disable
@@ -832,10 +719,9 @@ describe('redact and refusal', () => {
     ]) expect(redact(text)).toEqual({ text, count: 0, kinds: {} })
     // cspell:enable
   })
-  // Inputs of 4 MiB under the kit's default of 5000 ms took 2.3 s on a busy machine (measured on
-  // 2026-10-31). The timeout names a slow run once it returns; it cannot stop the synchronous scan (see
-  // LINEAR_TEST), so only the outer budget of tests/test_mod_tests.py stops a hang.
-  test('only empty and oversize text are refused, and the size checked is the size stored', { timeoutMs: 30_000 }, () => {
+  // Texts of 4 MiB: 2.3 s on a busy machine, 65 s at a load average of 227 (2026-12-22). The limit only names a run that
+  // hangs; how the time of redact grows is measured in redact-linear-*.test.ts (TRDD-IEYM490T).
+  test('only empty and oversize text are refused, and the size checked is the size stored', { timeoutMs: 140_000 }, () => {
     expect(refusal('  ')).toMatch(/empty/)
     expect(refusal('x'.repeat(MAX_TEXT_BYTES + 1))).toMatch(/4 MiB/)
     // A secret is never a reason to refuse: it is redacted.
@@ -845,164 +731,6 @@ describe('redact and refusal', () => {
     const grown = 'token=a '.repeat(Math.ceil(MAX_TEXT_BYTES / 3 / 8))
     expect(refusal(grown)).toBeUndefined()
     expect(refusal(redact(grown).text)).toMatch(/4 MiB/)
-  })
-  test('the size search stops where the 4n input would cross the size limit, counted in UTF-8 bytes', () => {
-    // [unit, the largest n whose 4n input fits]: 1 byte a character, 3 (•), and 2 a UTF-16 unit (a
-    // surrogate pair). A timer that reads 0 never reaches MIN_RUN_MS, so the search runs to the cap. At
-    // the earlier cap of 1M characters every one of these 4n inputs was over the limit.
-    for (const [unit, size] of [['a', 1 << 19], ['•', 1 << 18], ['😀', 1 << 18]] as const) {
-      const make = repeated(unit)
-      expect(runSize(make, () => 0)).toBe(size)
-      expect(byteLength(make(size * 4))).toBeLessThanOrEqual(MAX_TEXT_BYTES)
-      expect(byteLength(make(size * 8))).toBeGreaterThan(MAX_TEXT_BYTES)
-      expect(byteLength(make((1 << 20) * 4))).toBeGreaterThan(MAX_TEXT_BYTES)
-    }
-  })
-  // In each linearity test the growth check comes first: a quadratic regression fails it in seconds at a
-  // few thousand characters, where the fixed inputs of up to 200,000 characters after it would take
-  // minutes.
-  test('a long run with many separators is scanned once, not once per separator', LINEAR_TEST, () => {
-    // The credential scan runs on every save; a quadratic scan of a 1 MB line would hang the press (found by
-    // the code review of 2026-10-23).
-    expect(notLinear({
-      'many short pairs': repeated('a=1&'),
-      'names inside one reference': repeated('token=a://'),
-      'one long credential value': repeated('token='),
-      'inner references': repeated('token=$A;'),
-      'many short references': repeated('token=$A '),
-    })).toEqual([])
-    expect(redact('a=1&'.repeat(20_000)).count).toBe(0)
-    // Credential names inside one long reference value: the scan resumes after the value.
-    expect(redact('token=a://'.repeat(10_000)).count).toBe(0)
-    // A long value that is itself a credential is one value, redacted at once.
-    expect(redact('token='.repeat(20_000))).toEqual({ text: 'token=[REDACTED:assignment]', count: 1, kinds: { assignment: 1 } })
-    // Inner references inside one long reference value: ; ends each inner value, so every inner value is short.
-    expect(redact('token=$A;'.repeat(10_000)).count).toBe(0)
-    // Many short reference values: each inner scan stays inside its own value.
-    expect(redact('token=$A '.repeat(5_000)).count).toBe(0)
-  })
-  test('the scans added on 2026-10-24 stay linear on long repeated input', LINEAR_TEST, () => {
-    // Quoted keys, command-line flags and the Authorization and Docker auth regexes, added on 2026-10-24
-    // after a code review, each run on every save.
-    expect(notLinear({
-      'quoted keys': repeated('"token":"a",'),
-      'Go assignments': repeated('secret := '),
-      'curl flags': repeated('curl -u a:b --password -x -p '),
-      'authorization: token': repeated('authorization: token '),
-      'open auth quotes': repeated('"auth": "'),
-      'key block headers with no END': repeated('-----BEGIN PRIVATE KEY BLOCK '),
-    })).toEqual([])
-    // Every value after a credential name is redacted (a rule added on 2026-10-31), the one-letter ones
-    // and curl's b included.
-    expect(redact('"token":"a",'.repeat(20_000)).count).toBe(20_000)
-    expect(redact('secret := '.repeat(20_000)).count).toBe(0)
-    expect(redact('curl -u a:b --password -x -p '.repeat(10_000)).count).toBe(10_000)
-    // authorization is a credential name (added on 2026-10-31): token is its scheme and the next
-    // authorization: is the value, so every other pair holds one.
-    expect(redact('authorization: token '.repeat(10_000)).count).toBe(5_000)
-    expect(redact('"auth": "'.repeat(10_000)).count).toBe(0)
-    expect(redact('-----BEGIN PRIVATE KEY BLOCK '.repeat(10_000)).count).toBe(0)
-  })
-  test('the scans added on 2026-10-31 stay linear on long repeated input', LINEAR_TEST, () => {
-    // Key blocks, PuTTY lines and query values read as spans to redact, and the merge of many spans, added
-    // on 2026-10-31 when redaction replaced refusal, run on every save too.
-    const begin = shape('-----BEGIN ', 'PRIVATE KEY-----')
-    const block = `${begin}x${shape('-----END ', 'PRIVATE KEY-----')}`
-    expect(notLinear({
-      'key headers with no END': repeated(`${begin}\n`),
-      'key blocks': repeated(block),
-      'PuTTY private lines': repeated('Private-Lines: 99999999\n', 'PuTTY-User-Key-File-3: x\n'),
-      'one long query value': repeated('?key='),
-      'many short query values': repeated('&sig=a'),
-      'many spans to merge': repeated('token=Xk29fjs82kdQ '),
-    })).toEqual([])
-    // Headers with no END line: the first body runs to the end of the text, and the scan ends there.
-    expect(redact(`${begin}\n`.repeat(10_000)).count).toBe(1)
-    // Blocks with an END line each: every END search starts after the last block.
-    expect(redact(block.repeat(10_000)).count).toBe(10_000)
-    // A huge Private-Lines count takes the rest of the text once.
-    expect(redact('PuTTY-User-Key-File-3: x\n' + 'Private-Lines: 99999999\n'.repeat(10_000)).count).toBe(1)
-    // One query value that runs on, and many short ones.
-    expect(redact('?key='.repeat(20_000)).count).toBe(1)
-    expect(redact('&sig=a'.repeat(20_000)).count).toBe(0)
-    // Many separate secrets: 20,000 spans sorted and merged.
-    expect(redact('token=Xk29fjs82kdQ '.repeat(20_000)).count).toBe(20_000)
-  })
-  test('the quoted-value reader stays linear on long input', LINEAR_TEST, () => {
-    // A quoted value runs to its closing quote or the line end, and a backslash run is counted once (both
-    // added on 2026-10-31 after a review).
-    expect(notLinear({
-      'a quote that never closes': repeated('a', 'password: "'),
-      'a backslash run before the quote': repeated('\\', 'password: "', '"'),
-      'a backslash run in escaped JSON': repeated('\\', 'password: \\"', '"'),
-      'escaped names': repeated('\\"api_key\\":'),
-    })).toEqual([])
-    const size = 200_000
-    // A quote that never closes, on one line: one value, the rest of the text.
-    expect(redact('password: "' + 'a'.repeat(size)).count).toBe(1)
-    // A long run of backslashes before the closing quote, plain and in an escaped JSON line.
-    expect(redact('password: "' + '\\'.repeat(size) + '"').count).toBe(1)
-    expect(redact('password: \\"' + '\\'.repeat(size) + '"').count).toBe(1)
-    // Escaped names, each with its separator: every walk back stops at the previous separator. Each
-    // value is the next escaped name, so every separator but the last has one. The name is api_key, not
-    // password: since 2026-11-03 the word password is a placeholder, so a value of password is no secret.
-    expect(redact('\\"api_key\\":'.repeat(size / 20)).count).toBe(size / 20 - 1)
-  })
-  test('the scans added in the verify round of 2026-10-31 stay linear on long input', LINEAR_TEST, () => {
-    // user:password@host runs, hex runs and Authorization values, added on 2026-10-31, run on every save.
-    expect(notLinear({
-      'one run with no host': repeated('u:p@'),
-      'a colon run then @': repeated(':', '', '@'),
-      'many user:password@host': repeated('u:p@h.example.com '),
-      'hex runs that end in a word': repeated('a'.repeat(70) + 'g '),
-      'hex runs of 63': repeated('f'.repeat(63) + ' '),
-      'hex runs of 64': repeated('f'.repeat(64) + ' '),
-      'Authorization with no known scheme': repeated('Authorization: Custom '),
-      'a quoted scheme word': repeated('"token": "Bearer '),
-      'bare bearer words': repeated('bearer '),
-    })).toEqual([])
-    // One run with no host after its @: read once, nothing redacted.
-    expect(redact('u:p@'.repeat(50_000)).count).toBe(0)
-    expect(redact(':'.repeat(200_000) + '@').count).toBe(0)
-    expect(redact('u:p@h.example.com '.repeat(10_000)).count).toBe(10_000)
-    // Hex runs that end inside a word, of 63 digits, and of 64.
-    expect(redact(('a'.repeat(70) + 'g ').repeat(3_000)).count).toBe(0)
-    expect(redact(('f'.repeat(63) + ' ').repeat(3_000)).count).toBe(0)
-    expect(redact(('f'.repeat(64) + ' ').repeat(3_000)).count).toBe(3_000)
-    // Authorization values and scheme words.
-    expect(redact('Authorization: Custom '.repeat(10_000)).count).toBe(10_000)
-    expect(redact('"token": "Bearer '.repeat(10_000)).count).toBe(10_000)
-    expect(redact('bearer '.repeat(20_000)).count).toBe(10_000)
-  })
-  test('the scans added on 2026-11-03 stay linear on long input', LINEAR_TEST, () => {
-    // cspell:disable
-    // The JWT pattern, which was quadratic on -eyJ-eyJ... (every eyJ after a - was a place a scan could
-    // start, measured on 2026-11-01), the shapes adapted from secret-shield, the type annotation, names
-    // about a secret, and the labels a second redact leaves as they are, all added on 2026-11-03.
-    expect(notLinear({
-      'JWT starts after a -': repeated('-eyJ'),
-      'JWT parts cut short': repeated('eyJx.eyJx.'),
-      'PyPI prefixes': repeated('-pypi-AgE'),
-      'Stripe webhook prefixes': repeated('whsec_'),
-      'type annotations': repeated('apiKey: string = '),
-      'names about a secret': repeated('token_url: a '),
-      'labels after a name': repeated('token=[REDACTED:assignment] '),
-      'PuTTY label lines': repeated('Private-Lines: 1\n[REDACTED:putty-key]\n', 'PuTTY-User-Key-File-3: x\n'),
-    })).toEqual([])
-    // No JWT in either: a - before eyJ is no start, and each part is cut short by the next dot.
-    expect(redact('-eyJ'.repeat(25_000)).count).toBe(0)
-    expect(redact('eyJx.eyJx.'.repeat(10_000)).count).toBe(0)
-    // One PyPI token, the whole run after its first -: nothing ends the class.
-    expect(redact('-pypi-AgE'.repeat(10_000))).toEqual({ text: '-[REDACTED:pypi-token]', count: 1, kinds: { 'pypi-token': 1 } })
-    expect(redact('whsec_'.repeat(20_000)).count).toBe(0)
-    // Each annotation's value is the next name and its colon, so every other pair holds one.
-    expect(redact('apiKey: string = '.repeat(10_000)).count).toBe(5_000)
-    expect(redact('token_url: a '.repeat(10_000)).count).toBe(0)
-    const labels = 'token=[REDACTED:assignment] '.repeat(10_000)
-    expect(redact(labels)).toEqual({ text: labels, count: 0, kinds: {} })
-    const putty = 'PuTTY-User-Key-File-3: x\n' + 'Private-Lines: 1\n[REDACTED:putty-key]\n'.repeat(10_000)
-    expect(redact(putty)).toEqual({ text: putty, count: 0, kinds: {} })
-    // cspell:enable
   })
 })
 
@@ -1111,7 +839,7 @@ describe('drafts folder', () => {
     expect(draftsFolder({ root: '', realRoot: '', realHome, ...noRepo })).toEqual({ refuse: noFolder })
   })
   test('a drive root is no project', () => {
-    const drive = { realHome: 'C:\\Users\\me', ...noRepo }
+    const drive = { realHome: 'C:\\Users\\username', ...noRepo }
     expect(draftsFolder({ root: 'C:\\', realRoot: 'C:\\', ...drive })).toEqual({ refuse: atTop })
     expect(draftsFolder({ root: 'D:/', realRoot: 'D:/', ...drive })).toEqual({ refuse: atTop })
     // A drive name alone is the current folder of that drive: its real path has a parent, its
@@ -1140,7 +868,7 @@ describe('drafts folder', () => {
   test('a trailing separator on the base adds no second one, and the base stays as given', () => {
     expect(draftsFolder({ root: '/work/proj/', realRoot: '/work/proj', realHome, ...noRepo }))
       .toEqual({ base: '/work/proj/', realBase: '/work/proj', dir: '/work/proj/design/requirements-drafts' })
-    expect(draftsFolder({ root: 'C:\\work\\proj\\', realRoot: 'C:\\work\\proj', realHome: 'C:\\Users\\me', ...noRepo }))
+    expect(draftsFolder({ root: 'C:\\work\\proj\\', realRoot: 'C:\\work\\proj', realHome: 'C:\\Users\\username', ...noRepo }))
       .toEqual({ base: 'C:\\work\\proj\\', realBase: 'C:\\work\\proj', dir: 'C:\\work\\proj\\design/requirements-drafts' })
   })
   test('the base is the repository root as given, not its real path', () => {

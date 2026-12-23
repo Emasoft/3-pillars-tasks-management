@@ -1,0 +1,1263 @@
+// design-guard (TRDD-SIADVR8L): a subagent never writes in a design folder. Pure decisions only; ./register.ts asks the
+// file system and wires the hook.
+//
+// THE ORDER (USER, 2026-12-07, verbatim): "no subagent must write in the design folder. ever." and "add a mod that
+// prevents subagents from writing into the design folder." A subagent may save in design_dev/, and only the main agent
+// moves a file from there into design/ (placeOf).
+//
+// WHO IS REFUSED: a tool call the engine marks with an agentId (a subagent, a fork, a workflow's agent, a teammate in this
+// process). Seen live on 2.1.337: tool.call carries it for a subagent and for a fork, never for the main agent. Nothing a
+// subagent can write (a prompt, a name, an environment variable, a command) is read to decide who it is, so no text can
+// earn an exemption.
+//
+// WHO PASSES:
+// - the main agent;
+// - an automation's own write ($.fs, $.process, or a mod's $.tool.call, which runs in the main loop): none of them raises a
+//   tool.call with an agentId. A subagent's call that starts one of this plugin's own is refused (AUTOMATIONS);
+// - an agent a mod started ($.agent.spawn) while no subagent that is not exempt is at work (exemptAs, which says what it
+//   cannot tell). It may write in design and no more: what starts a mod, the switches and a Claude session stay refused
+//   to it. A janitor agent the main agent starts is refused in every turn, a cron turn included (an open gap).
+//
+// A GUARD, NOT A SANDBOX. The shell part reads the text of a command; it does not run it. What gets past it:
+// - a script file (sh x.sh, python x.py, make, npm run) that writes there: only its name is seen;
+// - a path built at run time by a program, or a variable set in a file the command sources;
+// - a patch file given to git apply or patch, and what git merge, pull, rebase or a branch switch changes;
+// - a link a program other than ln makes and writes through in one call, a hard link made before this mod loaded, and
+//   any program this reader does not know;
+// - in a project that itself stands under a folder named design_dev, the folders named design other than the project's own
+//   design/ (placeOf: under design_dev nothing else counts);
+// - the index and .gitignore that the pillar CLIs write by themselves on a read verb (TRDD-3XJNZ7XG);
+// - a tool of another plugin whose hook stands outside this one and answers without passing the call on: it never gets
+//   here. A person can seat this plugin first (prependPlugins in their settings);
+// - another plugin's automation set off by a subagent, and a process of its own that outlives the call;
+// - turning this plugin off in the settings, or editing this file.
+import type { SwitchDef } from '../switches/logic'
+
+export const MOD = 'design-guard'
+export const GUARD_SWITCH = 'design-guard.subagent-writes'
+
+/** On by default. A subagent may not set it, and an off this plugin did not sign does not hold (../switches/logic.ts). */
+export const SWITCH_DEF: SwitchDef = {
+  id: GUARD_SWITCH,
+  mod: MOD,
+  label: 'Refuse a subagent that writes in a design folder',
+  defaultOn: true,
+  mainAgentOnly: true,
+  guard: true,
+}
+
+/**
+ * What a call can start in this plugin that ends in a write in design/: the command, and the switch that must be on for it
+ * to write (none: it is refused whatever is on). requirements-drafts saves a draft (design/requirements-drafts/), and a
+ * compaction of the main conversation saves a handoff (design/handoffs/). Both mods keep writing there; the owner's rule
+ * of 2026-12-07 is that "a subagent must never be the one invoking explicitly the mods." Their other ways in are a
+ * person's press, and a compaction of a subagent's own transcript, which saves nothing (handoffs/logic.ts, wantsHandoff).
+ */
+export type Automation = { command: string; switch: string | undefined }
+export const AUTOMATIONS: readonly Automation[] = [
+  { command: 'requirements-drafts-save', switch: 'requirements-drafts.save-command' },
+  { command: 'requirements-drafts-pick', switch: 'requirements-drafts.picker' },
+  // /requirements-drafts on switches on the three ways to save a draft.
+  { command: 'requirements-drafts', switch: undefined },
+  { command: 'compact', switch: 'handoffs.save' },
+]
+
+// ---- Paths -------------------------------------------------------------------------------------------------------
+
+/** What makes a folder named design a corpus. isCorpusRoot (src/lib/pillar/index-decision.ts) is the CLIs' own test; a
+ * hooks module cannot import it (it reads node's fs), and it does not count requirements/ and specs/. handoffs/ and
+ * requirements-drafts/ are where this plugin's own mods write. */
+export const ZONES: ReadonlySet<string> = new Set(['tasks', 'proposals', 'archived', 'requirements', 'specs', 'handoffs', 'requirements-drafts'])
+const CARD = /^TRDD-.*\.md$/i
+
+// Marks a word can hold, from the private use area: a command's own characters there are dropped before it is read. Made
+// from their code points, so no invisible character sits in the source.
+const mark = (n: number): string => String.fromCharCode(0xe000 + n)
+/** A part of a word that cannot be read: a variable the command does not set, a command's output. */
+export const OPEN = mark(0)
+/** The project root, where a word names it by $CLAUDE_PROJECT_DIR or by git rev-parse --show-toplevel. */
+export const ROOT = mark(1)
+const STAR = mark(2)
+const QUERY = mark(3)
+const CLASS = mark(4)
+const BRACE = mark(5)
+const UNBRACE = mark(6)
+const COMMA = mark(7)
+const SPLIT = mark(8)
+const MARKS = new RegExp(`[${mark(0)}-${mark(15)}]`, 'g')
+const unmarked = (text: string): string => text.replace(MARKS, '')
+
+/** `roots`: the folders that are a corpus whatever they hold (the USER root, the project's own design/), each also as its real path. */
+export type Facts = { cwd: string; root: string; home: string | undefined; roots: readonly string[] }
+
+/** The absolute spelling of a path, `..` and links still in it. A part that cannot be read stays as OPEN. */
+export function absolute(path: string, facts: Pick<Facts, 'cwd' | 'root' | 'home'>): string {
+  let full = /^[A-Za-z]:[\\/]/.test(path) || /^[A-Za-z]:[\\/]/.test(facts.cwd) ? path.replace(/\\/g, '/') : path
+  if (facts.home !== undefined && /^~(?:\/|$)/.test(full)) full = facts.home + full.slice(1)
+  if (full.startsWith(ROOT)) full = facts.root + full.slice(ROOT.length)
+  if (!/^(?:\/|[A-Za-z]:\/)/.test(full) && !full.startsWith(OPEN)) full = `${facts.cwd}/${full}`
+  return full.replace(/\/{2,}/g, '/')
+}
+
+/** The path with `.` and `..` folded as text. */
+export function folded(path: string): string {
+  const drive = /^[A-Za-z]:/.exec(path)?.[0] ?? ''
+  const out: string[] = []
+  for (const part of path.slice(drive.length).split('/')) {
+    if (part === '..') out.pop()
+    else if (part !== '' && part !== '.') out.push(part)
+  }
+  return `${drive}/${out.join('/')}`
+}
+
+export const within = (path: string, folder: string): boolean => {
+  const [inner, outer] = [path.toLowerCase(), folder.toLowerCase().replace(/\/+$/, '')]
+  return inner === outer || inner.startsWith(`${outer}/`)
+}
+
+const GLOBS = new RegExp(`[${STAR}${QUERY}${CLASS}]`)
+/** A glob whose segments that can match "design" read as design, and whether the path is free of globs (its own spelling). */
+export function unglobbed(path: string): { path: string; sure: boolean } {
+  if (!GLOBS.test(path)) return { path, sure: true }
+  const parts = path.split('/').map((part) => {
+    if (!GLOBS.test(part)) return part
+    const pattern = part
+      .replace(/[.*+?^${}()|\\]/g, '\\$&')
+      .replace(new RegExp(`${CLASS}[^\\]]*\\]`, 'g'), '.')
+      .replaceAll(STAR, '.*')
+      .replaceAll(QUERY, '.')
+      .replaceAll(CLASS, '.')
+    return new RegExp(`^${pattern}$`, 'i').test('design') ? 'design' : unmarked(part)
+  })
+  return { path: parts.join('/'), sure: false }
+}
+
+
+/**
+ * Files whose change would switch the guard off: this plugin's $.store, which keeps its switches. Their signature has no
+ * secret, so a subagent that writes the file could sign an off.
+ *
+ * TODO(TRDD-SIADVR8L, item 6 of the audit of 2026-12-07; waits for the owner's ruling, not active): also refuse a
+ * subagent's write to what would unload the guard: the plugin's own files (its folder, $.plugin.root, and its copies under
+ * plugins/cache and plugins/marketplaces), its data folder (plugins/data/3-pillars-tasks-management-*), the settings that
+ * load it (.claude/settings.json, .claude/settings.local.json, managed-settings.json) and plugins/installed_plugins.json.
+ * Until then a subagent that edits them gets past the guard (design-guard.test.ts holds that they pass today).
+ */
+const GUARD_FILES: readonly RegExp[] = [/\/plugins\/store\/3-pillars-tasks-management_[^/]*$/i]
+
+/** What a path's spelling says: in a corpus, a file of the guard, or which folders named design must be looked at. */
+export type Place = 'corpus' | 'guard' | { look: string[] }
+
+/**
+ * A path is in a corpus when a folder named design in it (any case: a case-insensitive disk opens DESIGN too) is followed
+ * by a zone, is the LOCAL root (.claude/local/design), or holds a zone, which only a look can tell; or when it is in one of
+ * `roots`, the folders that are a corpus whatever they hold: the USER root and the project's own design/ (projectDesignsOf).
+ * Any other design folder with no zone in it is an ordinary folder (src/design and its UI assets, say). design/tasks/x
+ * counts although design/ holds nothing yet: writing it would make the corpus. `sure` is false
+ * for a path read from a glob, which proves nothing by its spelling.
+ *
+ * Under a folder named design_dev nothing counts: there a subagent may save proposals and mockups (USER, 2026-12-07: "A
+ * subagent can still save the proposal files or mockups into the design_dev folder, and notify the main agent of the
+ * path."). design/design_dev is not such a folder: the design in front of it counts first.
+ */
+export function placeOf(path: string, roots: readonly string[], sure = true): Place {
+  if (GUARD_FILES.some((file) => file.test(path))) return 'guard'
+  if (roots.some((root) => within(path, root))) return 'corpus'
+  const parts = path.split('/')
+  const names = parts.map((part) => part.toLowerCase())
+  const look: string[] = []
+  for (let i = 0; i < names.length && names[i] !== 'design_dev'; i++) {
+    if (names[i] !== 'design') continue
+    const local = names[i - 1] === 'local' && names[i - 2] === '.claude'
+    if (sure && (local || ZONES.has(names[i + 1] ?? ''))) return 'corpus'
+    look.push(parts.slice(0, i + 1).join('/'))
+  }
+  return { look }
+}
+
+/** Whether a folder named design holds what a corpus holds: a zone (a folder, or a link to one) or a card. */
+export function holdsZone(entries: ReadonlyArray<{ name: string; kind: string }>): boolean {
+  return entries.some((entry) => (entry.kind !== 'file' && ZONES.has(entry.name.toLowerCase())) || (entry.kind === 'file' && CARD.test(entry.name)))
+}
+
+/** The USER root: PILLARS_USER_DESIGN_DIR, else <home>/.claude/3-pillars/design (src/lib/pillar/user-design-root.ts). Both
+ * are guarded: an override set for one command must not open the default one. */
+export function userRootsOf(override: string | undefined, home: string | undefined, cwd: string): string[] {
+  const roots = override === undefined || override === '' ? [] : [folded(absolute(override, { cwd, root: cwd, home }))]
+  return home === undefined || home === '' ? roots : [...roots, folded(`${home}/.claude/3-pillars/design`)]
+}
+
+/**
+ * The project's own design folder, at the session root and at the root of its git repository: a corpus whatever it holds.
+ * Main agent's ruling, 2026-12-07, on the USER's "no subagent must write in the design folder. ever.": that order settles
+ * the project's own design/; a folder named design elsewhere (src/design) counts only when it holds a zone (placeOf).
+ */
+export function projectDesignsOf(tops: ReadonlyArray<string | null | undefined>): string[] {
+  return [...new Set(tops.flatMap((top) => (top === undefined || top === null || top === '' ? [] : [folded(`${top}/design`)])))]
+}
+
+// ---- What a call does --------------------------------------------------------------------------------------------
+
+/** One path a call writes. tree: it and all beneath it go or change (rm -r, mv). repo: the git work tree around it. */
+export type Write = { path: string; tree: boolean; repo: boolean }
+
+/** What a call does, as far as its arguments tell. */
+export type Reading = {
+  by: 'file' | 'shell' | 'tool'
+  writes: Write[]
+  /** A write verb of a pillar CLI, such as `trddgrep set`. */
+  cli: string | undefined
+  /** It writes, and where it writes cannot be read. */
+  unsure: boolean
+  /** It starts a Claude session, which would write as a main agent, with a prompt about design or one that cannot be read. */
+  session: boolean
+  starts: Automation | undefined
+  /** The paths it names, asked about only when `unsure`. */
+  names: Set<string>
+  /** The soft links a command makes: a later part of it may write through one. */
+  links: Array<{ at: string; to: string }>
+}
+
+const reading = (by: Reading['by']): Reading => ({ by, writes: [], cli: undefined, unsure: false, session: false, starts: undefined, names: new Set(['.']), links: [] })
+
+export const doesNothing = (read: Reading): boolean => read.writes.length === 0 && read.cli === undefined && !read.unsure && !read.session && read.starts === undefined
+
+// ---- Reading a shell command: its words --------------------------------------------------------------------------
+
+type Piece = { kind: 'text' | 'var' | 'run' | 'list'; text: string; quoted: boolean }
+type Word = Piece[]
+type Redirect = { op: string; word: Word; body?: string }
+type Step = { kind: 'command'; words: Word[]; redirects: Redirect[]; piped: boolean } | { kind: 'open' } | { kind: 'close' }
+
+/** Where the double quote opened before `at` closes; the end of the text when it never does. */
+function quoteEnd(text: string, from: number): number {
+  for (let at = from; at < text.length; at++) {
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    if (text[at] === '\\') at++
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    else if (text[at] === '"') return at
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    else if (text[at] === '$' && text[at + 1] === '(') at = closing(text, at + 2, '(', ')')
+  }
+  return text.length
+}
+
+/** Where the bracket opened before `from` closes, past quotes and here-documents; the end of the text when it never does. */
+function closing(text: string, from: number, open: string, close: string): number {
+  let depth = 1
+  for (let at = from; at < text.length; at++) {
+    const char = text[at]
+    if (char === '\\') at++
+    else if (char === "'") {
+      const end = text.indexOf("'", at + 1)
+      if (end < 0) return text.length
+      at = end
+    } else if (char === '"') at = quoteEnd(text, at + 1)
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    else if (char === '<' && text[at + 1] === '<') {
+      // A commit message is often written as a here-document inside a command substitution: its body holds any quote and bracket.
+      const doc = /<<(-?)[ \t]*(['"]?)([\w.-]+)\2/y
+      doc.lastIndex = at
+      // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+      const found = text[at + 2] === '<' ? null : doc.exec(text)
+      // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+      if (found === null) at += text[at + 2] === '<' ? 2 : 1
+      else {
+        const body = text.indexOf('\n', doc.lastIndex)
+        const lines = body < 0 ? [] : text.slice(body + 1).split('\n')
+        let end = body < 0 ? doc.lastIndex : body + 1
+        for (const line of lines) {
+          const last = (found[1] === '-' ? line.replace(/^\t+/, '') : line).trimEnd() === found[3]
+          end += line.length + (last ? 0 : 1)
+          if (last) break
+        }
+        at = Math.min(end, text.length) - 1
+      }
+    } else if (char === open) depth++
+    else if (char === close && --depth === 0) return at
+  }
+  return text.length
+}
+
+/** The commands substituted inside a text that is not read word by word (a here-document, a ${...}). */
+function runsIn(text: string): string[] {
+  const runs: string[] = []
+  for (let at = text.indexOf('$('); at >= 0; at = text.indexOf('$(', at)) {
+    const end = closing(text, at + 2, '(', ')')
+    runs.push(text.slice(at + 2, end))
+    at = end
+  }
+  for (const found of text.matchAll(/`([^`]*)`/g)) runs.push(found[1] ?? '')
+  return runs
+}
+
+const ANSI: Readonly<Record<string, string>> = { n: '\n', t: '\t', r: '\r', a: '', b: '', e: '', f: '', v: '' }
+const OPERATOR = /&>>|&>|<<<|<<-|<<|<>|<&|>>[|!]?|>[|!]|>&|<|>/y
+
+/** The simple commands of a shell text, in order, each as its words, with the subshells they stand in. */
+function stepsOf(text: string): Step[] {
+  const steps: Step[] = []
+  // One object, not variables: the closures below change them, and the compiler narrows only what they cannot reach.
+  const now = { words: [] as Word[], redirects: [] as Redirect[], word: undefined as Word | undefined, into: undefined as Redirect | undefined, bodies: [] as Redirect[], piped: false }
+  // Between [[ and ]], < and > compare.
+  // ubs:ignore -- compares shell word text with a glob token; nothing is authenticated.
+  const inTest = (): boolean => now.words.some((word) => word[0]?.text === CLASS + CLASS) && !now.words.some((word) => word[0]?.text === ']]')
+  let at = 0
+  const add = (kind: Piece['kind'], piece: string, quoted: boolean): void => {
+    const word = (now.word ??= [])
+    const last = word[word.length - 1]
+    if (kind === 'text' && last?.kind === 'text' && last.quoted === quoted) last.text += piece
+    else word.push({ kind, text: piece, quoted })
+  }
+  const endWord = (): void => {
+    if (now.word === undefined) return
+    if (now.into === undefined) now.words.push(now.word)
+    else now.into.word = now.word
+    now.into = undefined
+    now.word = undefined
+  }
+  const endCommand = (piped = false): void => {
+    endWord()
+    now.into = undefined
+    if (now.words.length > 0 || now.redirects.length > 0) steps.push({ kind: 'command', words: now.words, redirects: now.redirects, piped: now.piped })
+    now.words = []
+    now.redirects = []
+    now.piped = piped
+  }
+  const dollar = (quoted: boolean): void => {
+    const next = text[at + 1] ?? ''
+    if (text.startsWith('$((', at)) {
+      add('var', '', quoted)
+      at = closing(text, at + 2, '(', ')') + 1
+    } else if (next === '(') {
+      const end = closing(text, at + 2, '(', ')')
+      add('run', text.slice(at + 2, end), quoted)
+      at = end + 1
+    } else if (next === '{') {
+      const end = closing(text, at + 2, '{', '}')
+      const inner = text.slice(at + 2, end)
+      for (const run of runsIn(inner)) add('run', run, quoted)
+      add('var', /^(\w+)(?::?[-=?][^]*)?$/.exec(inner)?.[1] ?? '', quoted)
+      at = end + 1
+    } else if (next === "'" && !quoted) {
+      let end = at + 2
+      let value = ''
+      // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+      for (; end < text.length && text[end] !== "'"; end++) {
+        const coded = /\\(?:x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|([0-7]{1,3})|([^]))/y
+        coded.lastIndex = end
+        // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+        const found = text[end] === '\\' ? coded.exec(text) : null
+        if (found === null) value += text[end]
+        else {
+          const hex = found[1] ?? found[2]
+          value += hex !== undefined ? String.fromCharCode(parseInt(hex, 16)) : found[3] !== undefined ? String.fromCharCode(parseInt(found[3], 8)) : (ANSI[found[4] ?? ''] ?? found[4] ?? '')
+          end = coded.lastIndex - 1
+        }
+      }
+      add('text', unmarked(value), true)
+      at = end + 1
+    } else if (next === '"' && !quoted) at += 1
+    else {
+      const name = /[A-Za-z_]\w*/y
+      name.lastIndex = at + 1
+      const found = name.exec(text)?.[0]
+      if (found !== undefined) add('var', found, quoted)
+      else if (/[0-9@*#?$!-]/.test(next)) add('var', '', quoted)
+      else add('text', '$', quoted)
+      at += found !== undefined ? found.length + 1 : /[0-9@*#?$!-]/.test(next) ? 2 : 1
+    }
+  }
+  const backtick = (quoted: boolean): void => {
+    let end = at + 1
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    while (end < text.length && text[end] !== '`') end += text[end] === '\\' ? 2 : 1
+    add('run', text.slice(at + 1, end).replace(/\\([\\`$])/g, '$1'), quoted)
+    at = end + 1
+  }
+  const bodiesHere = (): void => {
+    for (const doc of now.bodies) {
+      const mark = doc.word.map((piece) => piece.text).join('')
+      const lines: string[] = []
+      while (at < text.length) {
+        const end = text.indexOf('\n', at)
+        const line = text.slice(at, end < 0 ? text.length : end)
+        at = end < 0 ? text.length : end + 1
+        if ((doc.op === '<<-' ? line.replace(/^\t+/, '') : line) === mark) break
+        lines.push(line)
+      }
+      doc.body = lines.join('\n')
+    }
+    now.bodies = []
+  }
+  while (at < text.length) {
+    const char = text[at]!
+    if (char === '\\') {
+      const next = text[at + 1] ?? ''
+      if (next !== '\n') add('text', next, true)
+      at += 2
+    } else if (char === "'") {
+      const end = text.indexOf("'", at + 1)
+      add('text', text.slice(at + 1, end < 0 ? text.length : end), true)
+      at = end < 0 ? text.length : end + 1
+    } else if (char === '"') {
+      add('text', '', true)
+      at += 1
+      // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+      while (at < text.length && text[at] !== '"') {
+        // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+        if (text[at] === '\\') {
+          const next = text[at + 1] ?? ''
+          if (next !== '\n') add('text', '"\\$`'.includes(next) ? next : `\\${next}`, true)
+          at += 2
+        // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+        } else if (text[at] === '$') dollar(true)
+        // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+        else if (text[at] === '`') backtick(true)
+        else add('text', text[at++]!, true)
+      }
+      at += 1
+    } else if (char === '$') dollar(false)
+    else if (char === '`') backtick(false)
+    else if (char === '#' && now.word === undefined) {
+      const end = text.indexOf('\n', at)
+      at = end < 0 ? text.length : end
+    } else if (char === '\n') {
+      endCommand()
+      at += 1
+      bodiesHere()
+    } else if (char === ' ' || char === '\t' || char === '\r') {
+      endWord()
+      at += 1
+    } else if ((char === '<' || char === '>') && inTest()) {
+      add('text', char, false)
+      at += 1
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    } else if (char === '<' || char === '>' || (char === '&' && text[at + 1] === '>')) {
+      // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+      if (char !== '&' && text[at + 1] === '(') {
+        const end = closing(text, at + 2, '(', ')')
+        add('run', text.slice(at + 2, end), false)
+        at = end + 1
+        continue
+      }
+      // A number written against the operator is a descriptor, not a word.
+      if (now.word?.every((piece) => piece.kind === 'text' && !piece.quoted && /^\d+$/.test(piece.text)) === true) now.word = undefined
+      endWord()
+      OPERATOR.lastIndex = at
+      const op = OPERATOR.exec(text)?.[0] ?? char
+      at += op.length
+      if ((op === '>&' || op === '<&') && /[0-9-]/.test(text[at] ?? '')) {
+        while (/[0-9-]/.test(text[at] ?? '')) at += 1
+        continue
+      }
+      now.into = { op, word: [] }
+      now.redirects.push(now.into)
+      if (op === '<<' || op === '<<-') now.bodies.push(now.into)
+    } else if (char === ';' || char === '&' || char === '|') {
+      // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+      const twice = text[at + 1] === char
+      endCommand(char === '|' && !twice)
+      // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+      at += twice || (char === '|' && text[at + 1] === '&') ? 2 : 1
+    } else if (char === '(') {
+      const last = now.word?.[now.word.length - 1]
+      if (last?.kind === 'text' && !last.quoted && last.text.endsWith('=')) {
+        // An array: x=(a b). Its words are named, and what it stands for is not read.
+        const end = closing(text, at + 1, '(', ')')
+        for (const run of runsIn(text.slice(at + 1, end))) add('run', run, false)
+        add('list', text.slice(at + 1, end), false)
+        at = end + 1
+        continue
+      }
+      endCommand()
+      steps.push({ kind: 'open' })
+      at += 1
+    } else if (char === ')') {
+      endCommand()
+      steps.push({ kind: 'close' })
+      at += 1
+    } else {
+      add('text', char === '*' ? STAR : char === '?' ? QUERY : char === '[' ? CLASS : char === '{' ? BRACE : char === '}' ? UNBRACE : char === ',' ? COMMA : char, false)
+      at += 1
+    }
+  }
+  endCommand()
+  return steps
+}
+
+// ---- Reading a shell command: what its words stand for -----------------------------------------------------------
+
+/** Where a command stands: its working folder ('.' is the session's), and the variables the command itself has set. */
+type Scope = { cwd: string; vars: Map<string, readonly string[]> }
+const copyOf = (scope: Scope): Scope => ({ cwd: scope.cwd, vars: new Map(scope.vars) })
+
+/** The most values one word may stand for (a for loop, a brace list); past it, the word cannot be read. */
+const MANY = 64
+const MAX_DEPTH = 12
+
+const unbraced = (value: string): string => value.replaceAll(BRACE, '{').replaceAll(UNBRACE, '}').replaceAll(COMMA, ',')
+const BRACES = new RegExp(`${BRACE}([^${BRACE}${UNBRACE}]*${COMMA}[^${BRACE}${UNBRACE}]*)${UNBRACE}`)
+
+function bracedValues(value: string): string[] {
+  let values = [value]
+  for (;;) {
+    const at = values.findIndex((each) => BRACES.test(each))
+    if (at < 0) return values.map(unbraced)
+    const found = BRACES.exec(values[at]!)!
+    const each = found[1]!.split(COMMA).map((part) => values[at]!.slice(0, found.index) + part + values[at]!.slice(found.index + found[0].length))
+    values = [...values.slice(0, at), ...each, ...values.slice(at + 1)]
+    if (values.length > MANY) return [OPEN]
+  }
+}
+
+function outputOf(command: string, scope: Scope): string {
+  const text = command.trim()
+  if (/^pwd(?:\s+-[LP])?$/.test(text)) return scope.cwd
+  if (/^mktemp\b[^/]*$/.test(text)) return '/tmp/mktemp'
+  if (/^git\s+rev-parse\s+--show-toplevel(?:\s+2>\/dev\/null)?$/.test(text)) return ROOT
+  return OPEN
+}
+
+/** What a word stands for: one value, or several (a for loop's variable, a brace list). An assignment splits no words. */
+function valuesOf(word: Word, scope: Scope, split = true): string[] {
+  let values = ['']
+  for (const piece of word) {
+    let parts: readonly string[]
+    if (piece.kind === 'text') parts = [piece.text]
+    else if (piece.kind === 'run') parts = [outputOf(piece.text, scope)]
+    // ubs:ignore -- compares a shell variable name or a kind tag, not a secret; nothing is authenticated.
+    else parts = (piece.kind === 'var' ? scope.vars.get(piece.text) : undefined) ?? (piece.text === 'PWD' ? [scope.cwd] : [OPEN])
+    if (split && piece.kind !== 'text' && !piece.quoted) parts = parts.map((part) => part.replace(/\s+/g, SPLIT))
+    values = values.length * parts.length > MANY ? [OPEN] : values.flatMap((value) => parts.map((part) => value + part))
+  }
+  const keepsEmpty = !split || word.some((piece) => piece.quoted)
+  return values.flatMap(bracedValues).flatMap((value) => value.split(SPLIT)).filter((value) => keepsEmpty || value !== '')
+}
+
+const joined = (cwd: string, path: string): string => (/^(?:\/|~(?:\/|$)|[A-Za-z]:[\\/])/.test(path) || path.startsWith(OPEN) || path.startsWith(ROOT) ? path : `${cwd}/${path}`)
+
+/** Every spelling in a text that may be a path: what names a design folder in code or in a prompt. */
+function pathsIn(text: string): string[] {
+  const found: string[] = []
+  for (const token of text.split(/[\s'"`()<>|;&,=[\]{}]+/)) {
+    const path = token.replace(/[.:!?]+$/, '')
+    if (path.length > 0 && path.length < 1024 && (/design/i.test(path) || /^(?:~?\/|\.{1,2}\/)/.test(path))) found.push(path)
+  }
+  return found
+}
+
+const HIDDEN = new RegExp(`[$${OPEN}][^]*?/(design(?:/[^]*)?)$`, 'i')
+/** Keeps the paths a text names. One that reaches design/ through a part that cannot be read is also tried at the root. */
+function named(read: Reading, scope: Scope, text: string): void {
+  for (const path of pathsIn(text)) {
+    read.names.add(joined(scope.cwd, path))
+    const hidden = HIDDEN.exec(path)?.[1]
+    if (hidden !== undefined) read.names.add(`${ROOT}/${hidden}`)
+  }
+}
+
+/** The folder in front of the first part that cannot be read; undefined when nothing readable stands in front of it. */
+export function knownFolder(path: string): string | undefined {
+  const at = path.indexOf(OPEN)
+  if (at < 0) return path
+  const slash = path.lastIndexOf('/', at)
+  return slash < 0 || at === 0 ? undefined : path.slice(0, Math.max(slash, 1))
+}
+
+function wrote(read: Reading, scope: Scope, path: string, tree = false, repo = false): void {
+  if (path === '' || path === '-' || /^\/(?:dev|proc)\//.test(path)) return
+  const full = joined(scope.cwd, path)
+  if (knownFolder(full) === undefined) read.unsure = true
+  named(read, scope, full)
+  read.writes.push({ path: full, tree, repo })
+  // Through a link this same command made, which is not on the disk yet when the call is checked.
+  for (const { at, to } of read.links) {
+    const [link, written] = [folded(`/${at}`), folded(`/${full}`)]
+    if (written !== link && within(written, link)) read.writes.push({ path: `${to}${written.slice(link.length)}`, tree, repo })
+  }
+}
+
+// ---- Reading a shell command: what its programs write ------------------------------------------------------------
+
+type From = { stdin: string | undefined; piped: boolean; listed: boolean; depth: number }
+const set = (names: string): ReadonlySet<string> => new Set(names.split(' '))
+/** A Map, never an object looked up by a program's name: a program called constructor would find Object's. */
+const table = <T>(rows: Record<string, T>): ReadonlyMap<string, T> => new Map(Object.entries(rows))
+
+const RESERVED = set('if then elif else while until do ! { } time coproc fi done esac')
+const WRITING_OPS = set('> >> >| >! >>| >>! &> &>> >& <>')
+const SHELLS = set('sh bash zsh dash ksh fish')
+const INTERPRETERS = set('python pypy node nodejs bun deno tsx ts-node ruby perl php lua osascript rscript swift awk gawk mawk nawk')
+/** Writes every path given to it. */
+const ALL = set('rm unlink shred srm rmdir trash trash-put safe-rm mkdir touch mkfifo mktemp truncate chmod chown chgrp chflags sponge ed ex vi vim nvim nano emacs dos2unix unix2dos gzip gunzip bzip2 bunzip2 xz unxz tee black')
+const TREES = set('rm srm trash trash-put safe-rm shred')
+/** Writes the last path given to it. */
+const COPIES = set('cp mv ln install ditto rsync')
+/** Reads; its -o is no output file. */
+const READERS = set('grep egrep fgrep rg ag ack cat bat head tail less more wc diff cmp ls ps pgrep lsof stat file echo printf tldr jgrep jq ssh mount column find test [ [[')
+/** Runs the program named after its own options; the value is which of its options take a word. */
+const WRAPPERS = table({
+  sudo: '-u -g -p -C -h -U', doas: '-u -C', env: '-u -C', command: '', builtin: '', exec: '-a', nohup: '', time: '', nice: '-n', ionice: '-c -n', stdbuf: '-o -e -i',
+  timeout: '-s -k', gtimeout: '-s -k', caffeinate: '-t -w', setsid: '', noglob: '', nocorrect: '', arch: '', xargs: '-I -n -P -L -s -d -E -a -J -R', parallel: '-j -a', npx: '-p --package',
+  bunx: '', uvx: '--from --with', uv: '--with --python -p', npm: '', pnpm: '', yarn: '', poetry: '', pipenv: '', flock: '-w', rtk: '', su: '', watch: '-n', script: '', chronic: '',
+})
+const RUN_EXEC = /^(?:exec|x)$/
+const RUN_EXEC_DLX = /^(?:exec|dlx)$/
+/** The words of a wrapper that come before the program: timeout's duration, flock's file, the run of `uv run`. */
+const WRAPPER_WORDS = table({
+  timeout: /^[\d.]+[smhd]?$/, gtimeout: /^[\d.]+[smhd]?$/, flock: /^/, uv: /^run$/, npm: RUN_EXEC, pnpm: RUN_EXEC_DLX, yarn: RUN_EXEC_DLX, poetry: /^run$/, pipenv: /^run$/,
+})
+/** Types text into a terminal, so a slash command in its arguments would run as a person's. */
+const TYPISTS = set('tmux screen osascript expect kitty wezterm zellij cliclick claude')
+const RSYNC_FLAGS = '-e -f --exclude --include --filter --rsh'
+const TAKES_WORD = table({ touch: '-r -d -t -A', truncate: '-s -r', mkdir: '-m', mktemp: '-p -t', install: '-m -o -g -S', cp: '-S', rsync: RSYNC_FLAGS, emacs: '-f -l' })
+const FASTEDIT_WORDS = '--snippet --insert-after --insert-before --replace-literal --occurrence --lines --after --replace --indent --backend --model-path --api-base --api-model --edits --content --content-file --out --by --rows --level --only -o --file-edits'
+/** A program or script whose own name says it changes files: what it is given counts as written. */
+const WRITE_NAME = /(?:^|[-_.])(?:delete|remove|write|edit|move|rename|replace|fix|format|update|create|append|patch|sync|sanitize)(?:[-_.]|$)/
+/** A call in inline code that writes a file, or runs a command that may. */
+const WRITE_CALL =
+  /\bopen\s*\([^\n]*,\s*(?:mode\s*=\s*)?['"](?:[rbt+]*[wax][rbt+]*|r[bt]*\+[bt]*)['"]|\.open\s*\(\s*['"][rbt+]*[wax][rbt+]*['"]|\bopen\b[^;\n]*['"]\s*\+?>|\bwrite\w*\s*\(|\bappend(?:File|_text|_bytes)\w*\s*\(|\b(?:mkdir|makedirs|rmdir|rmtree|rmSync|rename|truncate|touch|symlink|copyfile|copyFile|copytree|copy2|unlink|chmod)\w*\s*\(|\b(?:unlink|rename)\s+['"$]|\b(?:os|fs|fsp|promises)\.(?:remove|replace|link|rm|cp)\w*\s*\(|shutil\.|createWriteStream|(?:Deno|Bun|File|IO)\.(?:write|delete|rename|remove)|FileUtils|file_put_contents|fopen\s*\([^)]*,\s*['"][rb]*[wax+]|subprocess|os\.system|child_process|execSync|spawnSync|popen|\bsystem\s*[("'$@]|do shell script/
+const AWK_WRITE = /\bprintf?\b[^;}\n]*>|\|\s*"|\bsystem\s*\(/
+
+const programName = (word: string): string => {
+  const base = unmarked(word.slice(Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\')) + 1)).toLowerCase().replace(/\.(?:exe|cmd)$/, '')
+  return /^g(?:cp|mv|rm|ln|sed|tee|touch|mkdir|rmdir|truncate|install|chmod|chown|dd|mktemp|find|xargs|sort|shred|unlink)$/.test(base) ? base.slice(1) : /^(?:python|pypy)[\d.]*$/.test(base) ? base.replace(/[\d.]+$/, '') : base
+}
+
+/** The words of a command that are no option and no option's value. */
+function operands(args: readonly string[], takesWord = ''): string[] {
+  const valued = set(takesWord)
+  const found: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!
+    if (arg === '--') return [...found, ...args.slice(i + 1)]
+    if (valued.has(arg)) i++
+    else if (!arg.startsWith('-') || arg === '-') found.push(arg)
+  }
+  return found
+}
+
+/** The values of these options: `--out x`, `--out=x`. */
+function optionValues(args: readonly string[], names: RegExp): string[] {
+  return args.flatMap((arg, i) => {
+    const eq = arg.startsWith('--') ? arg.indexOf('=') : -1
+    if (!names.test(eq < 0 ? arg : arg.slice(0, eq))) return []
+    const value = eq < 0 ? args[i + 1] : arg.slice(eq + 1)
+    return value === undefined ? [] : [value]
+  })
+}
+
+const flagged = (args: readonly string[], pattern: RegExp): boolean => {
+  const end = args.indexOf('--')
+  return (end < 0 ? args : args.slice(0, end)).some((arg) => pattern.test(arg))
+}
+
+// The CLIs bind their verb to the first positional left once these options and their values are taken out, wherever they
+// stand (src/scripts/trddgrep.mjs, src/lib/pillar/cli.ts).
+const PILLAR_WORDS = '--path --design-dir --limit --column --min-severity --rule --scope --meta --at-line --expect --replace'
+const PILLAR_VERBS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['trddgrep', set('edit new move set append check-box archive fix')],
+  ['prrdgrep', set('edit add set promote demote init')],
+  ['specgrep', set('edit add set promote demote init')],
+])
+const SCRIPT_EXTENSIONS = ['mjs', 'cjs', 'js', 'sh', 'ps1']
+const pillarName = (word: string): string => programName(word).replace(new RegExp(`\\.(?:${SCRIPT_EXTENSIONS.join('|')})$`), '')
+
+/**
+ * The write verb of a pillar CLI call, or undefined for a read. A verb with nothing after it is not one (the CLI only
+ * prints its usage, so `trddgrep edit` searches nothing and changes nothing), but for fix and init, which need no more.
+ * `more`: xargs adds words that are not seen.
+ */
+export function pillarWrite(tool: string, args: readonly string[], more = false): string | undefined {
+  const [verb, ...rest] = operands(args, PILLAR_WORDS)
+  const flags = args.filter((arg) => arg.startsWith('-') && arg !== '--').map((arg) => arg.split('=')[0]!)
+  if (verb === undefined) return more ? `${tool} (its verb cannot be read)` : undefined
+  if (verb.includes(OPEN)) return more || rest.length > 0 ? `${tool} (its verb cannot be read)` : undefined
+  if (tool === 'trddgrep' && verb === 'index-verify') return flags.includes('--repair') || more ? 'trddgrep index-verify --repair' : undefined
+  if (PILLAR_VERBS.get(tool)?.has(verb) !== true) return undefined
+  if (/^(?:--help|-h)$/.test(args[args.indexOf(verb) + 1] ?? '') || (verb === 'fix' && flags.includes('--dry-run'))) return undefined
+  const told = more || rest.length > 0 || flags.some((flag) => flag !== '--design-dir')
+  return told || verb === 'fix' || verb === 'init' ? `${tool} ${verb}` : undefined
+}
+
+function copies(read: Reading, scope: Scope, name: string, args: readonly string[]): void {
+  const into = optionValues(args, /^(?:-t|--target-directory)$/)[0]
+  const paths = operands(args, `-t --target-directory ${TAKES_WORD.get(name) ?? ''}`)
+  if (name === 'install' && flagged(args, /^(?:-d|--directory)$/)) {
+    for (const path of paths) wrote(read, scope, path)
+    return
+  }
+  const lastOf = (path: string): string => path.replace(/\/+$/, '').split('/').pop() ?? ''
+  const soft = name === 'ln' && flagged(args, /^(?:-\w*s|--symbolic)/)
+  if (into === undefined && paths.length < 2) {
+    if (name !== 'ln' || paths[0] === undefined) return
+    wrote(read, scope, lastOf(paths[0]))
+    if (soft) read.links.push({ at: joined(scope.cwd, lastOf(paths[0])), to: joined(scope.cwd, paths[0]) })
+    return
+  }
+  const to = into ?? paths[paths.length - 1]!
+  const sources = into === undefined ? paths.slice(0, -1) : paths
+  if (!/^[\w.@-]+:/.test(to)) {
+    wrote(read, scope, to, name === 'rsync' && flagged(args, /^--delete/))
+    for (const source of sources) {
+      // Into a folder each source lands under its own name: cp -r /other/design . writes ./design.
+      const landings = [to.replace(/\/+$/, ''), `${to}/${lastOf(source)}`]
+      wrote(read, scope, landings[1]!)
+      // design_dev made into design (mv design_dev design) brings its folders along, where no design/ stands yet to look at.
+      if (/(?:^|\/)design_dev(?:\/|$)/i.test(source)) for (const at of landings) if (/(?:^|\/)design$/i.test(at)) wrote(read, scope, `${at}/tasks`)
+      // A soft link's own path counts from the folder the link stands in.
+      if (soft) for (const at of landings) read.links.push({ at: joined(scope.cwd, at), to: joined(`${joined(scope.cwd, at)}/..`, source) })
+    }
+  }
+  // A move empties its source; a hard link gives a file of the corpus a second name a later write would go through.
+  const moved = name === 'mv' || (name === 'rsync' && flagged(args, /^--remove-source-files$/))
+  const linked = (name === 'ln' && !soft) || (name === 'cp' && flagged(args, /^(?:-\w*l|--link$)/))
+  if (moved || linked) for (const source of sources) wrote(read, scope, source, moved)
+}
+
+function git(read: Reading, outer: Scope, args: readonly string[]): void {
+  const scope = copyOf(outer)
+  let i = 0
+  for (; (args[i] ?? '').startsWith('-'); i++) {
+    if (args[i] === '-C') scope.cwd = joined(scope.cwd, args[i + 1] ?? '')
+    if (/^(?:-C|-c|--git-dir|--work-tree|--namespace)$/.test(args[i]!)) i++
+  }
+  const verb = args[i] ?? ''
+  const rest = args.slice(i + 1)
+  const split = rest.indexOf('--')
+  const after = split < 0 ? [] : rest.slice(split + 1)
+  const before = split < 0 ? rest : rest.slice(0, split)
+  const spec = (path: string): string => (path.startsWith(':/') ? `${ROOT}/${path.slice(2)}` : path.replace(/^:\((?:top|[^)]*,top)[^)]*\)/, `${ROOT}/`).replace(/^:\([^)]*\)/, ''))
+  const paths = (takesWord = ''): void => {
+    for (const path of [...operands(before, takesWord), ...after]) if (!/^:[!^]/.test(path)) wrote(read, scope, spec(path), true)
+  }
+  const whole = (): void => wrote(read, scope, '.', true, true)
+  const nothingNamed = after.length === 0 && operands(before).length === 0
+  switch (verb) {
+    case 'mv':
+    case 'rm':
+      return paths()
+    case 'restore':
+      if (flagged(before, /^(?:-S|--staged)$/) && !flagged(before, /^(?:-W|--worktree)$/)) return
+      if (flagged(before, /^--pathspec-from-file/)) read.unsure = true
+      return paths('-s --source')
+    case 'checkout':
+      if (after.length > 0) {
+        for (const path of after) wrote(read, scope, spec(path), true)
+        return
+      }
+      if (flagged(before, /^(?:-b|-B|--orphan)$/)) return
+      if (flagged(before, /^(?:-f|--force)$/)) whole()
+      return paths('-t --track --conflict')
+    case 'switch':
+      return flagged(before, /^(?:-f|--force|--discard-changes)$/) ? whole() : undefined
+    case 'clean':
+      if (flagged(before, /^(?:-\w*n|--dry-run)/) || !flagged(before, /^(?:-\w*f|--force)/)) return
+      return nothingNamed ? wrote(read, scope, '.', true) : paths('-e --exclude')
+    case 'apply':
+    case 'am':
+      if (flagged(before, /^--(?:check|stat|numstat|summary)$/) && !flagged(before, /^--apply$/)) return
+      for (const folder of optionValues(before, /^--directory$/)) wrote(read, scope, folder)
+      read.unsure = true
+      return
+    case 'stash': {
+      const what = operands(before)[0] ?? 'push'
+      if (/^(?:list|show|drop|clear|create|store)$/.test(what)) return
+      if (after.length > 0) for (const path of after) wrote(read, scope, spec(path), true)
+      else whole()
+      return
+    }
+    case 'reset':
+      return flagged(before, /^--(?:hard|merge|keep)$/) ? whole() : undefined
+    case 'checkout-index':
+    case 'read-tree':
+    case 'filter-branch':
+    case 'filter-repo':
+      return whole()
+    case 'clone': {
+      const to = operands(before, '-b --branch --depth -o --origin -c --reference')[1]
+      if (to !== undefined) wrote(read, scope, to)
+    }
+  }
+}
+
+function fastedit(read: Reading, scope: Scope, args: readonly string[]): void {
+  const [verb, ...paths] = operands(args, FASTEDIT_WORDS)
+  if (verb === undefined || /^(?:read|search|diff|doctor|init|pull|mcp-install)$/.test(verb) || flagged(args, /^(?:--dry-run|-h|--help)$/)) return
+  if (verb === 'job' ? /^(?:plan|status|cancel)$/.test(paths[0] ?? '') : false) return
+  if (verb === 'multi-edit' || verb === 'job') read.unsure = true
+  else if (verb === 'duplicate') wrote(read, scope, paths[1] ?? '')
+  else if (verb === 'split' || verb === 'join') for (const path of optionValues(args, /^(?:--out|-o)$/)) wrote(read, scope, path)
+  else if (verb === 'move-to-file') for (const path of paths.slice(1)) wrote(read, scope, path)
+  else wrote(read, scope, paths[0] ?? '', verb === 'rename-all')
+}
+
+const PERL_RUBY = set('perl ruby')
+/** The inline code of an interpreter's call, and the words that are no option and no code. */
+function codeOf(name: string, args: readonly string[]): { code: string[]; files: string[] } {
+  // perl -I and ruby -I take a folder, and -M a module, so a letter that ends one of them is no -e.
+  const given = PERL_RUBY.has(name) ? /^-(?![MImxV])\w*[eE]$/ : /^-\w*[eEcr]$/
+  const code: string[] = []
+  const files: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!
+    if (files.length === 0 && (given.test(arg) || /^(?:-p|-pe|--eval|--print)$/.test(arg))) {
+      if (args[i + 1] !== undefined && !(arg === '-p' && PERL_RUBY.has(name))) code.push(args[++i]!)
+    } else if (files.length === 0 && arg === '-m') i++
+    else if (!arg.startsWith('-') || arg === '-') files.push(arg)
+  }
+  return { code, files }
+}
+
+const DESIGN_WORDS = /\bdesign\b|trddgrep|prrdgrep|specgrep|\bTRDD|\bPRRD/i
+
+function claude(read: Reading, args: readonly string[], from: From): void {
+  if (args.length > 0 && /^(?:plugin|plugins|mcp|config|doctor|update|install|auth|agents|setup-token|project|-v|--version|-h|--help)$/.test(args[0]!)) return
+  const text = args.join(' ')
+  if (DESIGN_WORDS.test(`${text} ${from.stdin ?? ''}`) || text.includes(OPEN) || from.piped || from.listed) read.session = true
+}
+
+/** A script file a program runs: a pillar CLI by any path, or one whose own name says it changes files. */
+function scripted(read: Reading, scope: Scope, script: string, args: readonly string[], from: From): void {
+  const tool = pillarName(script)
+  if (PILLAR_VERBS.has(tool)) read.cli ??= pillarWrite(tool, args.slice(args.indexOf(script) + 1), from.listed)
+  else if (WRITE_NAME.test(programName(script))) for (const path of operands(args)) wrote(read, scope, path)
+}
+
+function interpreted(read: Reading, scope: Scope, name: string, args: readonly string[], from: From): void {
+  const awk = /awk$/.test(name)
+  let { code, files } = awk ? { code: [] as string[], files: operands(args, '-F -v -f -i') } : codeOf(name, args)
+  if (name === 'deno' && files[0] === 'eval') code = files.splice(0, 2).slice(1)
+  if (awk && !flagged(args, /^-f/)) code = files.splice(0, 1)
+  // perl -i, ruby -i, gawk -i inplace: the files are rewritten in place.
+  const inPlace = awk ? optionValues(args, /^-i$/).includes('inplace') : PERL_RUBY.has(name) && flagged(args, /^-(?![MImxVeE])[a-zA-Z0-9]*i/)
+  if (inPlace) for (const file of files) wrote(read, scope, file)
+  const script = files.find((file) => file !== 'run')
+  if (code.length === 0 && script !== undefined && script !== '-') return scripted(read, scope, script, args, from)
+  if (code.length === 0) {
+    if (from.stdin !== undefined) code = [from.stdin]
+    else if (from.piped) read.unsure = true
+  }
+  for (const text of code) {
+    named(read, scope, text)
+    // Printing is no write of a file.
+    const told = text.replace(/\b(?:process|sys)\.(?:stdout|stderr)\.write(?:lines)?/g, '')
+    if (awk ? AWK_WRITE.test(text) : WRITE_CALL.test(told)) read.unsure = true
+  }
+}
+
+function finds(read: Reading, scope: Scope, args: readonly string[], from: From): void {
+  const tests = args.findIndex((arg) => /^(?:-(?![HLPEX]$)|[(!])/.test(arg))
+  const starts = (tests < 0 ? args : args.slice(0, tests)).filter((arg) => !arg.startsWith('-'))
+  if (starts.length === 0) starts.push('.')
+  // Which of the files it finds it changes cannot be read, so a design path anywhere in the command (-path './design/*')
+  // refuses it. Its start folders count as written, and all beneath them when its names can be a card's.
+  const names = optionValues(args, /^-i?name$/).map((name) => name.replaceAll(STAR, '*'))
+  const cards = names.length === 0 || names.some((name) => /(?:\*|\.md)$/i.test(name))
+  const changes = (): void => {
+    read.unsure = true
+    for (const start of starts) wrote(read, scope, start, cards)
+  }
+  for (const path of optionValues(args, /^-(?:fprint|fprint0|fprintf|fls)$/)) wrote(read, scope, path)
+  if (args.includes('-delete')) changes()
+  args.forEach((arg, i) => {
+    if (!/^-(?:exec|execdir|ok|okdir)$/.test(arg)) return
+    const rest = args.slice(i + 1)
+    const end = rest.findIndex((word) => word === ';' || word === '+')
+    const before = read.writes.length
+    for (const start of starts) program(read, scope, (end < 0 ? rest : rest.slice(0, end)).map((word) => word.replaceAll('{}', `${start}/${OPEN}`)), { ...from, piped: false, stdin: undefined })
+    if (read.writes.slice(before).some((write) => write.path.includes(OPEN))) changes()
+  })
+}
+
+/** The program a wrapper runs: what follows its own options, assignments and words. */
+function wrapped(name: string, args: readonly string[]): string[] {
+  const valued = set(WRAPPERS.get(name) ?? '')
+  let own = WRAPPER_WORDS.get(name)
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!
+    if (arg === '--') return args.slice(i + 1)
+    if (valued.has(arg)) i++
+    else if (arg.startsWith('-') || /^[A-Za-z_]\w*=/.test(arg)) continue
+    else if (own === undefined) return args.slice(i)
+    // `npm run x` and `uv sync` run no program named on the line; `yarn jest` does.
+    else if (!own.test(arg)) return name === 'yarn' ? args.slice(i) : []
+    else own = undefined
+  }
+  return []
+}
+
+function program(read: Reading, scope: Scope, args: readonly string[], from: From): void {
+  const first = args[0]
+  if (first === undefined) return
+  const name = programName(first)
+  const rest = args.slice(1)
+  const tool = pillarName(first)
+  // A test ([ or [[) has no name left once the marks are out of it: it writes nothing.
+  if (name === '' && !first.includes(OPEN)) return
+  if (PILLAR_VERBS.has(tool)) {
+    read.cli ??= pillarWrite(tool, rest, from.listed)
+    return
+  }
+  const all = (paths: readonly string[], tree = false): void => {
+    for (const path of paths) wrote(read, scope, path, tree)
+  }
+  const shell = (text: string): void => walk(read, text, copyOf(scope), from.depth + 1)
+  if (TYPISTS.has(name)) read.starts ??= typedAutomation(rest.join(' '))
+  if (name === 'cd' || name === 'pushd' || name === 'chdir') {
+    const to = operands(rest)[0] ?? '~'
+    scope.cwd = to === '-' ? OPEN : joined(scope.cwd, to)
+    named(read, scope, scope.cwd)
+    read.names.add(scope.cwd)
+  } else if (name === 'popd') {
+    scope.cwd = OPEN
+  } else if (/^(?:export|declare|typeset|local|readonly)$/.test(name)) {
+    for (const arg of rest) {
+      const at = arg.indexOf('=')
+      if (at > 0) scope.vars.set(arg.slice(0, at), [arg.slice(at + 1)])
+    }
+  } else if (/^(?:read|mapfile|readarray|getopts)$/.test(name)) {
+    for (const arg of operands(rest)) scope.vars.set(arg, [OPEN])
+  } else if (name === 'eval') {
+    walk(read, rest.join(' '), scope, from.depth + 1)
+  } else if (name === 'trap') {
+    shell(rest[0] ?? '')
+  } else if (SHELLS.has(name)) {
+    const at = rest.findIndex((arg) => /^-[a-z]*c[a-z]*$/.test(arg))
+    const script = operands(rest)[0]
+    if (at >= 0) shell(rest[at + 1] ?? '')
+    else if (script !== undefined) scripted(read, scope, script, rest, from)
+    else if (from.stdin !== undefined) shell(from.stdin)
+    else if (from.piped) read.unsure = true
+  } else if (WRAPPERS.has(name)) {
+    const run = wrapped(name, rest)
+    if (/^(?:su|watch|script|flock|env)$/.test(name)) rest.filter((arg) => /\s/.test(arg)).forEach(shell)
+    const inside = copyOf(scope)
+    if (name === 'env') for (const folder of optionValues(rest, /^-C$/)) inside.cwd = joined(inside.cwd, folder)
+    if (name !== 'xargs' && name !== 'parallel') return program(read, inside, run, from)
+    // What xargs adds at the end, or puts in the place of its mark, cannot be read.
+    const slot = optionValues(rest, /^-[IJ]$/)[0] ?? '{}'
+    const filled = run.map((word) => word.replaceAll(slot, OPEN))
+    program(read, inside, run.length > 0 && !run.some((word) => word.includes(slot)) ? [...filled, OPEN] : filled, { ...from, piped: false, stdin: undefined, listed: true })
+  } else if (name === 'claude') {
+    claude(read, rest, from)
+  } else if (INTERPRETERS.has(name) || first.includes(OPEN)) {
+    interpreted(read, scope, name, rest, from)
+  } else if (name === 'git') {
+    git(read, scope, rest)
+    named(read, scope, from.stdin ?? '')
+  } else if (name === 'fastedit') {
+    fastedit(read, scope, rest)
+  } else if (name === 'find') {
+    finds(read, scope, rest, from)
+  } else if (COPIES.has(name)) {
+    copies(read, scope, name, rest)
+  } else if (ALL.has(name)) {
+    if (/zip2?$|^(?:un)?xz$/.test(name) && flagged(rest, /^(?:-\w*[clt]|--stdout|--list|--test)/)) return
+    all(operands(rest, TAKES_WORD.get(name)), TREES.has(name))
+  } else if (name === 'dd') {
+    all(rest.filter((arg) => arg.startsWith('of=')).map((arg) => arg.slice(3)))
+  } else if (name === 'sed') {
+    if (!flagged(rest, /^(?:-[a-zA-Z]*i|--in-place)/)) return
+    // The first word is the script, unless -e or -f gave it; the empty one is the suffix of BSD's -i ''.
+    const paths = operands(rest, '-e -f -ne -nf -Ee -re --expression --file').filter((path) => path !== '')
+    all(flagged(rest, /^(?:-[nErsuz]*[ef]$|--expression|--file)/) ? paths : paths.slice(1))
+  } else if (name === 'sd') {
+    all(operands(rest).slice(2))
+  } else if (name === 'yq') {
+    if (flagged(rest, /^(?:-\w*i\w*|--in-?place)$/)) all(operands(rest).slice(1))
+  } else if (name === 'patch') {
+    if (flagged(rest, /^--(?:dry-run|check)$/)) return
+    all([...optionValues(rest, /^(?:-d|--directory|-o|--output)$/), ...operands(rest, '-p -d -i -o -F -B -D -r --directory --output --input')])
+    named(read, scope, from.stdin ?? '')
+    read.unsure = true
+  } else if (name === 'tar' || name === 'bsdtar') {
+    const into = optionValues(rest, /^(?:-C|--directory)$/)
+    if (/x/.test(rest[0] ?? '') || flagged(rest, /^--(?:extract|get)$/)) all(into.length > 0 ? into : ['.'])
+    else all(optionValues(rest, /^-?\w*c\w*f$/))
+  } else if (name === 'unzip') {
+    all([optionValues(rest, /^-d$/)[0] ?? '.'])
+  } else if (!READERS.has(name)) {
+    if (name === 'wget') all(optionValues(rest, /^-[OP]$/))
+    all(optionValues(rest, /^(?:-o|--out(?:put)?(?:[-_]?(?:dir|file|path))?|--outfile|--report[-_]?dir)$/))
+    if (flagged(rest, /^--(?:write|fix|in-?place)$/) || WRITE_NAME.test(name)) all(operands(rest))
+  }
+}
+
+/** The literal text of a word with no quote and nothing to expand: how a reserved word is spelled. */
+const plainText = (word: Word | undefined): string | undefined => (word?.length === 1 && word[0]!.kind === 'text' && !word[0]!.quoted ? unbraced(word[0]!.text) : undefined)
+
+function command(read: Reading, step: Extract<Step, { kind: 'command' }>, scope: Scope, depth: number): void {
+  // A substitution runs wherever it stands: in a word, in the name of a file, in a here-document, in an array.
+  const inner = (text: string): void => walk(read, text, copyOf(scope), depth + 1)
+  for (const piece of [...step.words, ...step.redirects.map((redirect) => redirect.word)].flat()) {
+    if (piece.kind === 'run') inner(piece.text)
+    if (piece.kind === 'list') named(read, scope, piece.text)
+  }
+  let stdin: string | undefined
+  for (const { op, word, body } of step.redirects) {
+    if (op === '<<<') stdin = valuesOf(word, scope).join(' ')
+    else if (op === '<<' || op === '<<-') {
+      stdin = body ?? ''
+      if (!word.some((piece) => piece.quoted)) for (const run of runsIn(stdin)) inner(run)
+    } else {
+      for (const path of valuesOf(word, scope)) {
+        if (WRITING_OPS.has(op)) wrote(read, scope, path)
+        else named(read, scope, joined(scope.cwd, path))
+      }
+    }
+  }
+  const words = [...step.words]
+  const assigned: Array<[string, string[]]> = []
+  for (; words.length > 0; words.shift()) {
+    const plain = plainText(words[0])
+    if (plain !== undefined && RESERVED.has(plain)) continue
+    if (plain === 'function') {
+      words.shift()
+      continue
+    }
+    const head = words[0]![0]
+    const setting = head?.kind === 'text' && !head.quoted ? /^([A-Za-z_]\w*)(\+?)=/.exec(head.text) : null
+    if (setting === null || head === undefined) break
+    const values = valuesOf([{ ...head, text: head.text.slice(setting[0].length) }, ...words[0]!.slice(1)], scope, false)
+    for (const value of values) named(read, scope, value)
+    assigned.push([setting[1]!, setting[2] === '+' ? [OPEN] : values])
+  }
+  if (words.length === 0) {
+    for (const [name, values] of assigned) scope.vars.set(name, values)
+    return
+  }
+  const keyword = plainText(words[0])
+  if (keyword === 'case') return
+  if (keyword === 'for' || keyword === 'select') {
+    const values = plainText(words[2]) === 'in' ? words.slice(3).flatMap((word) => valuesOf(word, scope)) : [OPEN]
+    for (const value of values) named(read, scope, value)
+    scope.vars.set(plainText(words[1]) ?? '', values.length === 0 || values.length > MANY ? [OPEN] : values)
+    return
+  }
+  const args = words.flatMap((word) => valuesOf(word, scope))
+  for (const arg of args) named(read, scope, arg)
+  program(read, scope, args, { stdin, piped: step.piped, listed: false, depth })
+}
+
+function walk(read: Reading, text: string, scope: Scope, depth: number): void {
+  if (depth > MAX_DEPTH) {
+    read.unsure = true
+    return
+  }
+  const outer: Scope[] = []
+  let now = scope
+  for (const step of stepsOf(text)) {
+    if (step.kind === 'open') {
+      outer.push(now)
+      now = copyOf(now)
+    } else if (step.kind === 'close') now = outer.pop() ?? now
+    else command(read, step, now, depth)
+  }
+}
+
+/** What a Bash command writes, as far as its text tells. */
+export function readCommand(text: string): Reading {
+  const read = reading('shell')
+  walk(read, unmarked(text), { cwd: '.', vars: new Map([['HOME', ['~']], ['TMPDIR', ['/tmp']], ['CLAUDE_PROJECT_DIR', [ROOT]]]) }, 0)
+  return read
+}
+
+const POWERSHELL_WRITE_HEAD =
+  />|\b(?:Set|Add|Clear)-Content\b|\bOut-File\b|\b(?:New|Remove|Move|Copy|Rename|Set)-Item(?:Property)?\b|\bTee-Object\b|\bExport-\w+\b|\bExpand-Archive\b|\bInvoke-(?:Expression|WebRequest)\b|::(?:Write|Append|Delete|Move|Copy|Create)\w*\(/
+const POWERSHELL_PROGRAMS = ['sc', 'ac', 'clc', 'ni', 'ri', 'mi', 'ci', 'cpi', 'rni', 'iex', 'iwr', 'del', 'erase', 'rd', 'rmdir', 'md', 'mkdir', 'rm', 'mv', 'cp', 'copy', 'move', 'ren', 'tee', 'fastedit', 'git', 'python', 'node']
+const POWERSHELL_WRITE = new RegExp(`${POWERSHELL_WRITE_HEAD.source}|(?:^|[\\s;|&(])(?:${POWERSHELL_PROGRAMS.join('|')})(?=\\s)`, 'i')
+
+/** A PowerShell command is not read word by word: one that writes at all and names a design folder cannot be told apart. */
+export function readPowerShell(text: string): Reading {
+  const slashed = unmarked(text).replace(/\\/g, '/')
+  const read = reading('shell')
+  read.cli = readCommand(slashed).cli
+  read.unsure = POWERSHELL_WRITE.test(text.replace(/\d?>\s*(?:\$null|&\d)/gi, ''))
+  named(read, { cwd: '.', vars: new Map() }, slashed)
+  return read
+}
+
+// ---- Any other tool ----------------------------------------------------------------------------------------------
+
+const FILE_TOOLS: ReadonlySet<string> = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+const wordsOfName = (name: string): string[] => name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/)
+const WRITE_WORDS = set('write edit create delete remove move rename replace insert append update patch save put copy mkdir touch modify overwrite truncate apply export download upload multiedit')
+const SHELL_WORDS = set('shell bash exec execute command terminal run powershell')
+const SOURCE_KEY = /^(?:src|source|from)/i
+const PATH_KEY = /(?:path|file|filename|dir|directory|folder|destination|dest|target|uri)s?$/i
+const OUTPUT_KEY = /^(?:out|output|save|report|reports|dest|destination)[-_]?(?:dir|file|path|folder)?s?$/i
+/** The key of a tool's input that names a command to run, so its bare name is meant as one. */
+const COMMAND_KEY = /^(?:command|cmd|skill|slash_?command)$/i
+
+/** Each text of a tool's input with the key it stands under, three levels deep. */
+function texts(value: unknown, key = '', depth = 0): Array<[string, string]> {
+  if (typeof value === 'string') return [[key, value]]
+  if (typeof value !== 'object' || value === null || depth > 3) return []
+  if (Array.isArray(value)) return value.flatMap((item) => texts(item, key, depth + 1))
+  return Object.entries(value).flatMap(([name, item]) => texts(item, name, depth + 1))
+}
+
+/** A slash command of AUTOMATIONS in text typed into a terminal. */
+function typedAutomation(text: string): Automation | undefined {
+  return AUTOMATIONS.find(({ command: name }) => new RegExp(`(?:^|[\\s'"=])/(?:[\\w-]+:)?${name}(?![\\w-])`).test(text))
+}
+
+/** The automation a tool call would start: the command given to it whole, or a slash command at the start of a text. */
+export function startedAutomation(tool: string, input: Record<string, unknown>): Automation | undefined {
+  // A tool that compacts the conversation, by its name: compact, compact_after_turn. compact_table is none.
+  const own = tool.startsWith('mcp__') ? wordsOfName(tool.slice(tool.lastIndexOf('__') + 2)) : []
+  const compacts = own.includes('compact') && (own.length === 1 || own.some((word) => /^(?:turn|conversation|session|context|chat|now)$/.test(word)))
+  return AUTOMATIONS.find(
+    ({ command: name }) =>
+      (name === 'compact' && compacts) ||
+      texts(input).some(([key, text]) => new RegExp(`^\\s*/(?:[\\w-]+:)?${name}(?:\\s[^]*)?$`).test(text) || (COMMAND_KEY.test(key) && new RegExp(`^\\s*(?:[\\w-]+:)?${name}\\s*$`).test(text))),
+  )
+}
+
+/** The keys of a tool.call event that are no argument of the tool. */
+const RESERVED_KEYS = new Set(['tool', 'tool_use_id', 'agentId'])
+
+/** What a tool call does, as far as its arguments tell. */
+export function readCall(tool: string, call: Record<string, unknown>): Reading {
+  return readInput(tool, Object.fromEntries(Object.entries(call).filter(([key]) => !RESERVED_KEYS.has(key))))
+}
+
+function readInput(tool: string, input: Record<string, unknown>): Reading {
+  if (FILE_TOOLS.has(tool)) {
+    const read = reading('file')
+    for (const key of ['file_path', 'notebook_path', 'path']) {
+      const path = input[key]
+      if (typeof path === 'string' && path !== '') read.writes.push({ path: unmarked(path), tree: false, repo: false })
+    }
+    return read
+  }
+  const text = input.command ?? input.cmd ?? input.script
+  if (tool === 'PowerShell') return readPowerShell(typeof text === 'string' ? text : '')
+  if (tool === 'Bash' || tool === 'Monitor') return readCommand(typeof text === 'string' ? text : '')
+  const words = wordsOfName(tool.startsWith('mcp__') ? tool.slice(tool.lastIndexOf('__') + 2) : tool)
+  // ubs:ignore -- compares the type of a value (typeof), not a secret; nothing is authenticated.
+  const read = typeof text === 'string' && words.some((word) => SHELL_WORDS.has(word)) ? readCommand(text) : reading('tool')
+  read.by = 'tool'
+  read.starts ??= startedAutomation(tool, input)
+  const writes = words.some((word) => WRITE_WORDS.has(word))
+  for (const [key, path] of texts(input)) {
+    if (path === '' || path.length > 4096 || /[\0\n]/.test(path)) continue
+    const from = words.includes('copy') || words.includes('upload') || words.includes('export') ? SOURCE_KEY.test(key) : false
+    if ((writes && PATH_KEY.test(key) && !from) || OUTPUT_KEY.test(key)) read.writes.push({ path: unmarked(path.replace(/^file:\/\//, '')), tree: words.includes('delete') || words.includes('remove') || words.includes('move'), repo: false })
+  }
+  return read
+}
+
+// Asked in the hook's .catch, which has one second: no reader that could be what ran out of time, and a short text only.
+const ANY_SHELL_WRITE_WORDS = ['tee', 'cp', 'mv', 'rm', 'rmdir', 'mkdir', 'touch', 'ln', 'dd', 'install', 'rsync', 'truncate', 'fastedit', 'patch', 'python\\d?', 'node', 'perl', 'ruby', 'eval', 'xargs', 'unlink', 'chmod', 'chown', 'sponge', 'tar', 'unzip', 'gzip', 'gunzip', 'wget', 'tmux', 'osascript']
+const ANY_SHELL_WRITE_REST =
+  /(?:^|[;&|(]\s*)(?:(?:ba|z|da|k)?sh|claude)\s|\bcurl\b.{0,200}\s-\w*[oO]|\bfind\b.{0,200}\s-(?:delete|exec|ok)|\bsed\b.{0,200}\s-\w*i|\bgit\b.{0,200}\b(?:mv|rm|checkout|restore|clean|apply|stash|reset)\b|\b(?:trddgrep|prrdgrep|specgrep)\b.{0,200}(?:\b(?:edit|new|move|set|append|check-box|archive|fix|add|promote|demote|init)\b|--repair)/
+const ANY_SHELL_WRITE = new RegExp(`>(?!\\s*(?:&|\\/dev\\/null))|\\b(?:${ANY_SHELL_WRITE_WORDS.join('|')})\\b|${ANY_SHELL_WRITE_REST.source}`)
+
+/** Whether a call whose check failed is a write, so it is refused: a file tool, a command that may write, a writing tool. */
+export function maybeWrites(tool: string, call: Record<string, unknown>): boolean {
+  if (FILE_TOOLS.has(tool)) return true
+  const text = call.command ?? call.cmd ?? call.script
+  if (typeof text === 'string' && (tool === 'Bash' || tool === 'Monitor' || tool === 'PowerShell')) return text.length > 20_000 || ANY_SHELL_WRITE.test(text) || (tool === 'PowerShell' && POWERSHELL_WRITE.test(text))
+  return wordsOfName(tool).some((word) => WRITE_WORDS.has(word)) || Object.keys(call).some((key) => OUTPUT_KEY.test(key))
+}
+
+// ---- Who is exempt -----------------------------------------------------------------------------------------------
+
+// USER, 2026-12-07: "janitor background agents doing maintainance on the design files are to be considered an exception
+// too, being no different than automated mods (mods too can spawn background agents, and those are to be considered part
+// of the mods automated activity too, and consequently allowed to write in the design folder)." And later the same day:
+// "those janitor agents are not janitor background agents. those are invoed from skills or commands, and must not be
+// allowed to write to the design folder. the main ageny must do the changes by itself. no exceptions! the background
+// agents of the janitor instead can write in the design folder since those are spawned by mods or chron for executing
+// chores and maintainance".
+
+/** The tiers of a plugin someone installed. The engine's own plugins (builtin) start what the person asks for, a /subtask fork say. */
+const MOD_TIERS = set('prepend user append')
+
+/** An agent that is about to start, as agent.spawn gives it. */
+export type Spawn = { parentAgentId?: string | undefined; workflow?: unknown; resume?: unknown }
+
+/**
+ * Whether an agent may write in design: one a mod started. Only what the host sets is read (who raised the spawn, in which
+ * loop), never its prompt, its description, its type or its name.
+ * - The spawn's origin is a plugin a person installed (next.origin, which no plugin can set).
+ * - Not while a subagent that is not exempt is at work (subagentAtWork: its run is under way, or its call runs through
+ *   this guard), since that subagent may be what set the mod off. Seen live on 2.1.337: a spawn a subagent set off and one
+ *   the main agent set off are the same event, field by field, and a mod's tool.call hook seated before this plugin runs
+ *   before this guard sees the call; the run comes first whatever the order. Its cost: an agent a mod starts while such a
+ *   subagent runs, one of the main agent's background workers say, may not write in design either.
+ * - Never one that started in a subagent's loop, an exempt one's included; a workflow's; or one that only wakes (resume).
+ *
+ * NOT EXEMPT: an agent the main agent starts with its Agent tool, of any type, a janitor agent included, in any turn. A
+ * janitor agent started in a turn a cron fire opened is the janitor's background chore, but nothing the engine gives a
+ * hook tells that turn apart for sure: its prompt is stamped scheduled-trigger, which the types document and no live run
+ * here has shown, and a subagent can bring the main agent to schedule one. So it is refused, an open gap. A janitor chore
+ * a mod starts ($.agent.spawn) is a mod's spawn and passes.
+ *
+ * WHAT THIS CANNOT TELL: a mod that a subagent set off and that starts the agent after the subagent's run ended (a timer, a
+ * file the subagent left for it, a message it queued), or that runs where no subagent run is seen (a teammate in a pane of
+ * its own is another session).
+ */
+export function exemptAs(spawn: Spawn, by: { tier: string }, subagentAtWork: boolean): boolean {
+  const { parentAgentId, workflow, resume } = spawn
+  if (parentAgentId !== undefined || workflow !== undefined || resume !== undefined) return false
+  return MOD_TIERS.has(by.tier) && !subagentAtWork
+}
+
+/**
+ * The exempt agents a subagent's SendMessage to `to` reaches: from then on they would write for it, so they lose the
+ * exemption. `to` is an id, a name or a teammate address, `name [ref]` included; with no list to look in, any of them.
+ */
+export function messagedIds(exempt: Iterable<string>, rows: ReadonlyArray<{ id: string; name?: string | undefined; teammateId?: string | undefined }> | undefined, to: string): string[] {
+  const name = to.replace(/ \[[^\]]*\]$/, '')
+  return [...exempt].filter((id) => {
+    if (rows === undefined) return true
+    const row = rows.find((each) => each.id === id)
+    return name === id || (row !== undefined && (name === row.name || name === row.teammateId))
+  })
+}
+
+// ---- What is said ------------------------------------------------------------------------------------------------
+
+/** Why a call is refused. */
+export type Breach =
+  | { why: 'file' | 'shell' | 'tool' | 'unsure' | 'unplaced' | 'session' | 'guard' }
+  | { why: 'cli'; verb: string }
+  | { why: 'automation'; command: string }
+  | { why: 'failed'; error: string }
+
+const ABOUT: Readonly<Record<Exclude<Breach['why'], 'cli' | 'automation' | 'failed'>, string>> = {
+  file: 'The file is in a design folder.',
+  shell: 'This command writes in a design folder.',
+  tool: 'This tool call writes in a design folder.',
+  unsure: 'This command writes and names a design folder, and its text does not say where it writes. If it writes somewhere else, spell that path out, or read in one command and write in another.',
+  unplaced: 'The path it writes goes through a link that leads nowhere, so where it lands cannot be told.',
+  session: 'It starts a Claude session about the design folder, which would write as a main agent.',
+  guard: 'That file holds the switches of this plugin, the design guard among them.',
+}
+
+const aboutOf = (breach: Breach): string =>
+  breach.why === 'cli'
+    ? `${breach.verb} changes the design folder.`
+    : breach.why === 'automation'
+      ? `/${breach.command} sets off, or switches on, a mod that writes in the design folder, and only the person or the main agent may.`
+      : breach.why === 'failed'
+        ? `The check of this call failed (${breach.error}), so the write was not made.`
+        : ABOUT[breach.why]
+
+/** What the subagent reads: why, and what to do instead. */
+export function refusalText(breach: Breach): string {
+  return (
+    `Refused: only the main agent writes in a design folder, and this call comes from a subagent (a fork is one too). ${aboutOf(breach)} ` +
+    'Do not look for another way. Save what you made as a file in the design_dev/ folder of the project and report its path to the main agent, ' +
+    'or put the exact text to record in your report; only the main agent moves it into design/. Reading design files is allowed.'
+  )
+}
+
+/** One line of the mod's log. No path and no command: a debug line never holds a tool's input (../debug-log/logic.ts). */
+export function refusedLine(tool: string, agentId: string, breach: Breach): string {
+  return `design-guard: refused ${tool} of subagent ${agentId}: ${breach.why === 'cli' ? breach.verb : breach.why === 'automation' ? `it starts /${breach.command}` : breach.why === 'failed' ? `the check failed: ${breach.error}` : breach.why}`
+}

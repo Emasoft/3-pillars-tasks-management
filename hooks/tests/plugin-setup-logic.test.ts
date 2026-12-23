@@ -103,7 +103,7 @@ const RAW = {
     ],
     tokens: { '3P_DATA_DIR': 'dataDir', '3P_BIN_DIR': 'binDir' },
   },
-  shims: { from: 'bin', dir: 'bin', dataDirEnv: 'THREEP_DATA_DIR' },
+  shims: { from: 'bin', dir: 'bin' },
 }
 
 /** A copy of RAW with some top-level fields replaced (or removed with undefined). */
@@ -130,7 +130,7 @@ const errorsOf = (raw: unknown): string[] => {
 }
 
 describe('parseConfig', () => {
-  test('the config of this plugin parses into the same values', () => {
+  test('the config parses into the same values when dataDirEnv is omitted', () => {
     expect(parseConfig(RAW)).toEqual({ ok: true, config: RAW })
   })
   test('a value that is no object is refused', () => {
@@ -192,6 +192,13 @@ describe('parseConfig', () => {
       'rules.groups copies two groups into one folder',
       'the config puts two things at DATA/bin',
     ])
+  })
+  test('explicit dataDirEnv values must be valid environment variable names', () => {
+    for (const dataDirEnv of [undefined, null, 3, '', 'not_a_name', 'NOT-A-NAME']) {
+      expect(errorsOf(rawWith({ shims: { ...RAW.shims, dataDirEnv } }))).toEqual([
+        'shims.dataDirEnv must be an environment variable name',
+      ])
+    }
   })
   test('a token with a lower-case name or an unknown value, and a shim variable that is no variable name', () => {
     expect(errorsOf(rawWith({ rules: { groups: [], tokens: { dir: 'dataDir', BIN: 'path' } }, shims: { from: 'bin', dir: 'bin', dataDirEnv: 'threep' } }))).toEqual([
@@ -551,7 +558,6 @@ describe('shims', () => {
     '# baked-root="/r"',
     '# Frozen path to the trddgrep launcher of 3-pillars-tasks-management, rewritten by the plugin-setup mod at session start; do not edit.',
     "launcher='/r/bin/trddgrep'",
-    "export THREEP_DATA_DIR='/h/d'",
     'if [ ! -f "$launcher" ] || [ ! -x "$launcher" ]; then',
     "  printf '%s\\n' \"3-pillars-tasks-management: $launcher is missing (the plugin was updated or removed); start a new Claude Code session to refresh this shim\" >&2",
     '  exit 2',
@@ -559,8 +565,17 @@ describe('shims', () => {
     'exec "$launcher" "$@"',
     '',
   ].join('\n')
-  test('shimText is the frozen launcher path with the version, the baked root and the DATA dir', () => {
+  test('shimText with no dataDirEnv is the frozen launcher path with no DATA export', () => {
     expect(shimText(CONFIG, 'darwin', { root: '/r', name: 'trddgrep', version: '0.1.0', data: '/h/d' })).toBe(TEXT)
+  })
+  test('shimText preserves an explicit DATA export and quotes its path for bash', () => {
+    const shims = { ...RAW.shims, dataDirEnv: 'EXAMPLE_DATA_DIR' }
+    const config = configOf(rawWith({ shims }))
+    const text = shimText(config, 'darwin', { root: '/r', name: 'trddgrep', version: '0.1.0', data: "/h d's" })
+    const lines = TEXT.split('\n')
+    lines.splice(5, 0, "export EXAMPLE_DATA_DIR='/h d'\\''s'")
+    expect(config.shims).toEqual(shims)
+    expect(text).toBe(lines.join('\n'))
   })
   test('shimText quotes a root with a space and a quote for bash, and bakes it as JSON', () => {
     const text = shimText(CONFIG, 'linux', { root: "/r o's", name: 'specgrep', version: '0.1.0', data: '/h/d' })
@@ -692,8 +707,8 @@ describe('the machine (increment 5b)', () => {
     expect(nvmRoot('darwin', { nvmDir: '/opt/nvm', nvmHome: undefined, home: '/h' })).toBe('/opt/nvm/versions/node')
     expect(nvmRoot('linux', { nvmDir: undefined, nvmHome: undefined, home: '/h' })).toBe('/h/.nvm/versions/node')
     expect(nvmRoot('linux', { nvmDir: '', nvmHome: undefined, home: null })).toBe(null)
-    expect(nvmRoot('win32', { nvmDir: '/x', nvmHome: 'C:\\nvm', home: 'C:\\Users\\u' })).toBe('C:\\nvm')
-    expect(nvmRoot('win32', { nvmDir: '/x', nvmHome: undefined, home: 'C:\\Users\\u' })).toBe(null)
+    expect(nvmRoot('win32', { nvmDir: '/x', nvmHome: 'C:\\nvm', home: 'C:\\Users\\username' })).toBe('C:\\nvm')
+    expect(nvmRoot('win32', { nvmDir: '/x', nvmHome: undefined, home: 'C:\\Users\\username' })).toBe(null)
     expect(nvmNewestFirst(['v20.5.1', 'v22.10.0', 'v22.9.3', 'system', 'v26.1.0', 'v20.20.2'])).toEqual(['v26.1.0', 'v22.10.0', 'v22.9.3', 'v20.20.2', 'v20.5.1'])
   })
 
@@ -752,7 +767,7 @@ describe('shims and rules together (increment 5c)', () => {
     const deps = structuredClone(RAW.deps)
     deps.lock.dir = '.rules-install.lock'
     expect(errorsOf(rawWith({ deps }))).toEqual(['the config puts two things at DATA/.rules-install.lock'])
-    expect(errorsOf(rawWith({ shims: { from: 'bin', dir: '.rules-install-notices.json', dataDirEnv: 'THREEP_DATA_DIR' } }))).toEqual(['the config puts two things at DATA/.rules-install-notices.json'])
+    expect(errorsOf(rawWith({ shims: { from: 'bin', dir: '.rules-install-notices.json' } }))).toEqual(['the config puts two things at DATA/.rules-install-notices.json'])
   })
   test('the shims report: each error for the person, one line of what changed for the debug log, nothing when all were current', () => {
     const results: FileResult[] = [

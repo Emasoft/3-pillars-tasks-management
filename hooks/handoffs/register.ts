@@ -68,7 +68,8 @@ const MOD = 'handoffs'
 const SAVE = 'handoffs.save'
 const DEBUG_LOG = 'handoffs.debug-log'
 const SWITCHES: readonly SwitchDef[] = [
-  { id: SAVE, mod: MOD, label: 'Save a handoff before every compaction', defaultOn: true },
+  // mainAgentOnly: a handoff is a write in design/, so a subagent may not switch the save on (TRDD-SIADVR8L).
+  { id: SAVE, mod: MOD, label: 'Save a handoff before every compaction', defaultOn: true, mainAgentOnly: true },
   debugLogSwitch(MOD),
 ]
 

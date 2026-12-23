@@ -52,7 +52,7 @@ const CONFIG = {
     ],
     tokens: { '3P_DATA_DIR': 'dataDir', '3P_BIN_DIR': 'binDir' },
   },
-  shims: { from: 'bin', dir: 'bin', dataDirEnv: 'THREEP_DATA_DIR' },
+  shims: { from: 'bin', dir: 'bin' },
 }
 
 type Run = { kind: string; args: string[]; stdin: string | undefined; timeoutMs: number | undefined }
@@ -273,7 +273,7 @@ function world(on: any): World {
 const kinds = (w: World): string[] => w.runs.map((r) => r.kind)
 const run = (kind: string, args: string[], stdin?: string): Run => ({ kind, args, stdin, timeoutMs: SHORT })
 
-/** The shim the mod writes for a tool, line by line as install-rules.mjs shimText wrote it, but for its fourth line. */
+/** The shim the mod writes when its config does not opt in to a DATA export. */
 function shim(root: string, name: string): string {
   return [
     '#!/usr/bin/env bash',
@@ -281,7 +281,6 @@ function shim(root: string, name: string): string {
     `# baked-root=${JSON.stringify(root)}`,
     `# Frozen path to the ${name} launcher of ${PLUGIN}, rewritten by the plugin-setup mod at session start; do not edit.`,
     `launcher='${root}/bin/${name}'`,
-    `export THREEP_DATA_DIR='${DATA}'`,
     'if [ ! -f "$launcher" ] || [ ! -x "$launcher" ]; then',
     `  printf '%s\\n' "${PLUGIN}: $launcher is missing (the plugin was updated or removed); start a new Claude Code session to refresh this shim" >&2`,
     '  exit 2',
@@ -444,6 +443,37 @@ test('a stale shim is removed; one of a newer version at an existing root and an
   expect(w.files.has(`${BIN}/oldtool`)).toBe(false)
   expect(w.files.has(`${BIN}/newtool`)).toBe(true)
   expect(w.logs).toContain(seen(w, `detail: tool shims in ${BIN}: removed oldtool, left newtool (stale here but written by newer version 9.9.9), left notes.txt (no shim marker)`))
+})
+
+test('omitting dataDirEnv repairs a same-root shim once and leaves a same-version shim from another existing root', async ($, on) => {
+  const w = world(on)
+  await install($, w)
+  const here = `${BIN}/trddgrep`
+  const there = `${BIN}/prrdgrep`
+  const otherRoot = '/another/cache/0.1.0'
+  const oldExport = `export EXAMPLE_DATA_DIR='${DATA}'\n`
+  const oldHere = shim(w.root, 'trddgrep').replace('if [ ! -f', `${oldExport}if [ ! -f`)
+  const oldThere = shim(otherRoot, 'prrdgrep').replace('if [ ! -f', `${oldExport}if [ ! -f`)
+  w.existing.add(otherRoot)
+  w.files.set(here, oldHere)
+  w.files.set(there, oldThere)
+  expect(w.modes.get(here)).toBe(0o755)
+  expect(w.modes.get(there)).toBe(0o755)
+
+  await fire($, w)
+  const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(oldHere)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+  const wanted = shim(w.root, 'trddgrep')
+  expect(w.runs.filter((r) => r.kind === 'replace')).toEqual([run('replace', [LOCK, TOKEN, here, '755', sha, '0'], wanted)])
+  expect(w.files.get(here)).toBe(wanted)
+  expect(w.modes.get(here)).toBe(0o755)
+  expect(w.files.get(there)).toBe(oldThere)
+  expect(w.modes.get(there)).toBe(0o755)
+
+  w.runs = []
+  await fire($, w)
+  expect(kinds(w)).toEqual(['probe', 'take', 'folders', 'free'])
+  expect(w.files.get(here)).toBe(wanted)
+  expect(w.files.get(there)).toBe(oldThere)
 })
 
 test('a shim of this version with the wrong mode is rewritten, and the write names the bytes it replaces', async ($, on) => {

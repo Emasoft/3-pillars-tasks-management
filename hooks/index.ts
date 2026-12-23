@@ -2,16 +2,19 @@
 // session.start hook and starts each mod in its own try/catch, so one failing mod
 // cannot keep the others from starting. The debug-log start runs first, so every line
 // after it is masked with this session's home folder (TRDD-RWD5PW76); the switches
-// start runs next, so every mod after it reads migrated switches (TRDD-5IK59SQ2);
+// start runs next, so every mod after it reads migrated switches (TRDD-5IK59SQ2); kanban-live (TRDD-RT5X9GDC) then only
+// sets its timer;
 // requirements-drafts starts next (port card TRDD-SODNXZNY), and plugin-setup (TRDD-P0F9IGRW) last: on a timer in an
 // interactive session, so the prompt never waits on it, and awaited in one that is not. The handoffs mod
 // (TRDD-0AL0B4Z0) starts nothing: it only registers its session.compact hook and its switches, below.
 import type { Register } from 'claude-code'
 
 import { logEvent, maskedLog, startDebugLog } from './debug-log/register'
+import { registerDesignGuard } from './design-guard/register'
 import { registerHandoffs } from './handoffs/register'
 import { observeSentMessage, registerRequirementsDrafts, sentMessageFailed, startRequirementsDrafts } from './requirements-drafts/register'
 import { registerSwitches, startSwitches } from './switches/register'
+import { endKanbanLive, registerKanbanLive, startKanbanLive } from './kanban-live/register'
 import { registerPermissionMode, startPermissionMode } from './permission-mode/register'
 import { registerPluginSetup, startPluginSetup } from './plugin-setup/start'
 
@@ -29,6 +32,13 @@ export const register: Register = (on, options) => {
       await startSwitches($)
     } catch (error) {
       maskedLog($, `mods-switches: start failed: ${String(error)}`)
+    }
+    // kanban-live (TRDD-RT5X9GDC) only sets its timer here, awaiting nothing: a start that awaited folder listings
+    // stalled in a probe. Its ticks read its switch, so it starts after startSwitches.
+    try {
+      startKanbanLive($)
+    } catch (error) {
+      logEvent($, 'kanban-live', `kanban-live: start failed: ${String(error)}`)
     }
     try {
       await startRequirementsDrafts($)
@@ -61,6 +71,11 @@ export const register: Register = (on, options) => {
   registerPermissionMode(on, options)
   // plugin-setup (TRDD-P0F9IGRW 5d): its four functions and its debug log, as switches; its start is in session.start.
   registerPluginSetup()
+  // design-guard (TRDD-SIADVR8L): refuses a subagent's write in a design folder (tool.call), and notes which agents may
+  // write there as they start (agent.spawn) and which subagent runs are under way (turn.start, turn.complete).
+  registerDesignGuard(on)
+  // kanban-live (TRDD-RT5X9GDC): its switches; its timer starts in session.start and its bye is in session.end, below.
+  registerKanbanLive()
 
   // The observer of a sent message, in this module's one prompt.submit hook: the engine refuses a module with two plain
   // hooks on one event, so a mod added later that observes it joins this hook, in a try of its own. The hook passes the
@@ -83,6 +98,19 @@ export const register: Register = (on, options) => {
     // This hook failed before passing the prompt on (its budget ran out, or an observer's failure line threw): it cannot
     // tell which observer was running without a record the engine does not document, so it names none (D1b delta, H).
     maskedLog($, `prompt.submit observers: the hook failed: ${next.error.message || next.error.kind}; the prompt passed on`)
+    return next(e)
+  })
+
+  // This module's one session.end hook: the engine refuses a module with two plain hooks on one event, so a mod added
+  // later that acts at the end joins this hook, in a try of its own. The whole end chain shares one short bound (types,
+  // SessionEndInput), so each step here is held short and the session always ends with next(e).
+  on('session.end', async ($, e, next) => {
+    // kanban-live (TRDD-RT5X9GDC): a bye to the kanban helper, at most 1 s and half of the bound left, reading nothing.
+    try {
+      await endKanbanLive($, e.sessionId, e.reason, next.budget.remainingMs)
+    } catch (error) {
+      logEvent($, 'kanban-live', `kanban-live: the bye at the session end failed: ${String(error)}`, { to: 'debug' })
+    }
     return next(e)
   })
 }
