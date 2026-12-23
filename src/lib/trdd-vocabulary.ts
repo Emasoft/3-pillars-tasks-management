@@ -204,6 +204,15 @@ export const SHIPPED: ReadonlySet<string> = new Set([
   'complete', 'completed', 'published', 'live',
 ])
 
+/**
+ * Archived without having been completed: it never comes back, and its work was never delivered. So nothing waits for it any more, and a
+ * parent may drop it from its lists. ONE predicate for `set`, which lets the parent drop it, and for lint, which must then not ask who
+ * lists it: it did (GRAPH-UNCLAIMED), on a TRDD that nobody can edit (TRDD-QLJWGO0V).
+ */
+export function isArchivedUndelivered(card: { zone: TrddZone; column: string }): boolean {
+  return card.zone === 'archived' && !SHIPPED.has(card.column)
+}
+
 /** The 22 ratified kanban columns, plus the lifecycle values that bracket them. */
 export const BRACKET_COLUMNS = ['proposal', 'planned', 'refused', 'completed', 'cancelled'] as const
 export const VALID_COLUMNS: readonly string[] = [...DEFAULT_STATUSES, ...BRACKET_COLUMNS]

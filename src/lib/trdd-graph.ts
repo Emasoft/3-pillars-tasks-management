@@ -37,6 +37,7 @@ import {
   TERMINAL_DONE,
   V1_STATUS_TO_COLUMN,
   COMPLETION_CLAIMING_COLUMNS,
+  isArchivedUndelivered,
   isFlockChildOpen,
   isRecordedSuccessor,
   refValues,
@@ -607,7 +608,7 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
 
     if (n.derived) {
       if (cs.length === 0) {
-        v.push({ kind: 'unclaimed', id: n.id, detail: 'declares derived, but no parent lists it' })
+        if (!isArchivedUndelivered(n)) v.push({ kind: 'unclaimed', id: n.id, detail: 'declares derived, but no parent lists it' })
       } else if (cs.length === 1) {
         const [c] = cs
         if (n.derivedKind && n.derivedKind !== c.kind) {

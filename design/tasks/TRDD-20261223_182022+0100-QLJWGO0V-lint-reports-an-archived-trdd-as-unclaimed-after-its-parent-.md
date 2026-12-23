@@ -1,10 +1,10 @@
 ---
 trdd-id: QLJWGO0V
 title: lint reports an archived TRDD as unclaimed after its parent dropped it, and nobody can clear that
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-23T18:20:22+0100
-updated: 2026-12-23T18:20:22+0100
+updated: 2026-12-23T23:22:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,8 +27,12 @@ Run on 2026-12-23. A derived TRDD was archived without being completed. Lint tel
 
 ## Acceptance
 
-- [ ] an archived TRDD that was not completed is not reported as unclaimed; an open one, and an archived one that was completed, still are
-- [ ] a test that failed before holds it
+- [x] an archived TRDD that was not completed is not reported as unclaimed; an open one, and an archived one that was completed, still are
+- [x] a test that failed before holds it
+
+## Evidence
+
+- 2026-12-23: one predicate, `isArchivedUndelivered` in src/lib/trdd-vocabulary.ts, for set, lint and the graph check. tests/derived-lists.test.mjs: after the parent dropped an archived child that was never completed, lint has no finding; without the change it reports GRAPH-UNCLAIMED. A second test holds that an open, a finished and an archived completed one are still reported.
 
 ## Approval log
 

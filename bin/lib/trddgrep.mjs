@@ -4050,6 +4050,7 @@ __export(trdd_vocabulary_exports, {
   findUnsafeText: () => findUnsafeText,
   formatTrddIdentity: () => formatTrddIdentity,
   frontmatterDay: () => frontmatterDay,
+  isArchivedUndelivered: () => isArchivedUndelivered,
   isDecisionBlocker: () => isDecisionBlocker,
   isDefinitiveCard: () => isDefinitiveCard,
   isFlockChildOpen: () => isFlockChildOpen,
@@ -4073,6 +4074,9 @@ function isRecordedSuccessor(parentId, childId, parentSupersededBy, childSuperse
 }
 function isDefinitiveCard(column, zone) {
   return DEFINITIVE_COLUMNS.has(column) || zone === "archived";
+}
+function isArchivedUndelivered(card) {
+  return card.zone === "archived" && !SHIPPED.has(card.column);
 }
 function defaultColumnForMissing(fm) {
   const truthy = (v) => v === true || String(v ?? "").trim().toLowerCase() === "true";
@@ -7304,7 +7308,7 @@ function checkTrddInvariants(nodes, designDir2) {
     }
     if (n.derived) {
       if (cs.length === 0) {
-        v.push({ kind: "unclaimed", id: n.id, detail: "declares derived, but no parent lists it" });
+        if (!isArchivedUndelivered(n)) v.push({ kind: "unclaimed", id: n.id, detail: "declares derived, but no parent lists it" });
       } else if (cs.length === 1) {
         const [c] = cs;
         if (n.derivedKind && n.derivedKind !== c.kind) {
@@ -8467,7 +8471,7 @@ function lintCorpus(designDir2) {
     if (c.zone !== "archived") {
       for (const ref of orderEdges(c)) {
         const dep = refCard(ref);
-        if (dep && dep.zone === "archived" && !SHIPPED.has(dep.column)) {
+        if (dep && isArchivedUndelivered(dep)) {
           add({
             rule: "GRAPH-BLOCKED-BY-DEFINITIVE",
             related: [dep.id],
@@ -9889,7 +9893,7 @@ function advanceColumnOnly(designDir2, id, column, opts) {
     if (completionRefusal) return { ok: false, status: 409, error: completionRefusal };
     const nptRefusal = await nptGateRefusal(designDir2, trdd, column);
     if (nptRefusal) return { ok: false, status: 409, error: nptRefusal };
-    const derivedRefusal = await derivedFlagGateRefusal(designDir2, trdd, column);
+    const derivedRefusal = await derivedLinkGateRefusal(designDir2, trdd, column);
     if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal };
     const pathRefusal = DEFINITIVE_COLUMNS.has(column) ? homePathGateRefusal(trdd, opts.note) : null;
     if (pathRefusal) return { ok: false, status: 409, error: pathRefusal };
@@ -10022,15 +10026,23 @@ async function nptGateRefusal(designDir2, trdd, column) {
   if (open4.length === 0) return null;
   return `${trdd.id} cannot move to '${column}' \u2014 its npt card(s) ${open4.join(", ")} are not complete yet (an NPT must finish BEFORE the card is put in development, owner golden rule 82). Finish them first, or remove them from this card's npt: field if they are not real prerequisites, then move`;
 }
-async function derivedFlagGateRefusal(designDir2, trdd, column) {
-  if (!DEFINITIVE_COLUMNS.has(column)) return null;
-  if (trdd.frontmatter?.["derived"] === true) return null;
-  if (String(trdd.frontmatter?.["parent-trdd"] ?? "").trim() === "") return null;
+async function derivedLinkGateRefusal(designDir2, trdd, column, archiving = false) {
+  if (!archiving && !DEFINITIVE_COLUMNS.has(column)) return null;
+  const derived = trdd.frontmatter?.["derived"] === true;
+  if (!derived && String(trdd.frontmatter?.["parent-trdd"] ?? "").trim() === "") return null;
   const { loadCorpus: loadCorpus2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
-  const { normalizeTrddRef: normalizeTrddRef3, refList: refList2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
+  const { normalizeTrddRef: normalizeTrddRef3, refList: refList2, checkTrddInvariants: checkTrddInvariants2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
   const id = normalizeTrddRef3(trdd.id);
+  const { cards: cards2, nodes } = loadCorpus2(designDir2);
+  const cannot = `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : "be archived"}`;
+  if (derived) {
+    const wrong = checkTrddInvariants2(nodes, designDir2).find((v) => v.kind === "kindMismatch" && normalizeTrddRef3(v.id) === id);
+    if (!wrong) return null;
+    const kind = nodes.find((n) => n.id === wrong.related?.[0])?.npt.map(normalizeTrddRef3).includes(id) ? "npt" : "eht";
+    return `${cannot} \u2014 its derived-kind ${wrong.detail}, and a finished card cannot be changed, so nobody could put that right afterwards. Run \`${toolCommand("trddgrep")} set ${trdd.id} derived-kind ${kind}\` first, then move`;
+  }
   const claimers = [];
-  for (const card of loadCorpus2(designDir2).cards) {
+  for (const card of cards2) {
     for (const kind of ["npt", "eht"]) {
       for (const child of refList2(card.fm[kind])) {
         if (normalizeTrddRef3(child.replace(/^TRDD-/i, "")) === id) claimers.push(card.id);
@@ -10039,7 +10051,7 @@ async function derivedFlagGateRefusal(designDir2, trdd, column) {
   }
   if (claimers.length !== 1) return null;
   if (normalizeTrddRef3(String(trdd.frontmatter?.["parent-trdd"] ?? "")) !== claimers[0]) return null;
-  return `${trdd.id} cannot move to '${column}' \u2014 TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`;
+  return `${cannot} \u2014 TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`;
 }
 function homePathGateRefusal(trdd, logText) {
   const refuse = (where) => `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or write the account segment as <name>, in web links and routes too; a real link cannot be kept as written (reopen a finished card with move first; an archived card can no longer be edited)`;
@@ -10102,7 +10114,7 @@ async function namedDependencies(designDir2, trdd, field, value) {
 function flockFaults(child, lists) {
   const faults = /* @__PURE__ */ new Set();
   const inList = (list) => lists[list].includes(child.id);
-  const mayLeave = child.zone === "archived" && (child.frontmatter?.["derived"] !== true || !SHIPPED.has(child.column));
+  const mayLeave = isArchivedUndelivered(child) || child.zone === "archived" && child.frontmatter?.["derived"] !== true;
   if (!mayLeave && !inList("npt") && !inList("eht")) faults.add("in neither list");
   if (!mayLeave && !inList("derived-trdds")) faults.add("not in derived-trdds");
   const kind = child.frontmatter?.["derived-kind"];
@@ -10434,7 +10446,7 @@ function archiveTrddOnly(designDir2, id, opts) {
     }
     const completionRefusal = await completionGateRefusal(designDir2, trdd, finalColumn);
     if (completionRefusal) return { ok: false, status: 409, error: completionRefusal };
-    const derivedRefusal = await derivedFlagGateRefusal(designDir2, trdd, finalColumn);
+    const derivedRefusal = await derivedLinkGateRefusal(designDir2, trdd, finalColumn, true);
     if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal };
     const archivePathRefusal = homePathGateRefusal(trdd, opts.reason);
     if (archivePathRefusal) return { ok: false, status: 409, error: archivePathRefusal };
