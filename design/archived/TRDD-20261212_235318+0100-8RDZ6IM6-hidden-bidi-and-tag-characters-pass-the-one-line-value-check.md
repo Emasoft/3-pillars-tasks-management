@@ -1,10 +1,10 @@
 ---
 trdd-id: 8RDZ6IM6
 title: hidden, bidi and tag characters pass the one-line value check
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-12T23:53:18+0100
-updated: 2026-12-13T02:26:28+0100
+updated: 2026-12-23T20:31:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -25,13 +25,15 @@ Zero-width, bidi override and tag characters pass both readers unchanged; they r
 
 ## Acceptance
 
-- [ ] I reproduced it on a scratch card under /tmp before a fix is built
-- [ ] a test fails on HEAD and passes after, and the refusal leaves the design tree unchanged
+- [x] I reproduced it on a scratch card under /tmp before a fix is built
+- [x] a test fails on HEAD and passes after, and the refusal leaves the design tree unchanged
 
 ## Notes
 
 2026-12-13 reproduced by me on a scratch corpus: set exits 0 for a free field holding a bidi override plus a zero-width character, and for a title holding a tag character; the title write also renames the file. Hidden and direction-changing characters pass the one-line class. Whether to refuse them is a design choice for phase 2: the card text a human reads can differ from what is stored.
+- 2026-12-23: decided: refused in titles, fields, notes, log lines, the text of new, and any text that edit adds. The zero-width joiner and non-joiner and the two direction marks stay allowed, because emoji and several scripts are written with them. Before the change seven such characters passed set, append and move on the branch; the test failed then and passes now.
 
 ## Approval log
 
 - 2026-12-12T23:53:18+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T20:31:59+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is ticked; the complete run on a5ef728e passed (1641 tests).

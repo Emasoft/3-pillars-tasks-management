@@ -1,10 +1,10 @@
 ---
 trdd-id: BIARK6KN
 title: the write gate reads the header with one line pattern so record fields may be forged through edit
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-20T21:05:33+0100
+updated: 2026-12-23T20:31:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -17,7 +17,9 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-11T17:38:40+0100
-implementation-commits: [6eefa52, a8875d1, 259b25b, fc7f697, 8ae491e, f86da1b, 99516ec, 2feac78, 7ba7aca, e990bb6, 8df194f, e891750, e58193b, d2c1044]
+implementation-commits: [6eefa52, a8875d1, 259b25b, fc7f697, 8ae491e, f86da1b, 99516ec, 2feac78, 7ba7aca, e990bb6, 8df194f, e891750, e58193b, d2c1044, d2f3e8bc, 7c81a16d, 31f2688e, e40249b3, ce2dc4d7, 50306714, 34f3f0b9, 8ad67688, 787d2b75, ccb00668, 2e8912b6, a130f8ba, 2a5c4e26, 4fcacb0b]
+derived-trdds: [TRDD-8X7OY75N, TRDD-YFM05I67, TRDD-753Q4SVF, TRDD-3AL1R021, TRDD-RVOOBX7W, TRDD-JEMBX02E, TRDD-Z995O7MF]
+eht: [TRDD-8X7OY75N, TRDD-YFM05I67, TRDD-753Q4SVF, TRDD-3AL1R021, TRDD-RVOOBX7W, TRDD-JEMBX02E, TRDD-Z995O7MF]
 ---
 
 # the write gate reads the header with one line pattern so record fields may be forged through edit
@@ -26,7 +28,7 @@ Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and 
 
 ## Acceptance
 
-- [ ] each route is run on a scratch card, and every one that writes a record-only field is refused, held by a test
+- [x] each route is run on a scratch card, and every one that writes a record-only field is refused, held by a test
 
 ## Notes
 
@@ -76,6 +78,23 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 2026-12-18 main agent verified HEAD: build, check-bundles, typecheck clean and nine test files pass (guard 32, routes 35, sink 20, library 13, approval 27, edit-path 26, expect 49, prrd 54, parse-error 107). Full suite not run. The inline comment is fixed.
 - 2026-12-20, fresh check by the main agent on the branch build, box left UNTICKED. Six biark test files run at HEAD under load 40: 138 tests, 138 pass (approval-routes, header-guard, header-routes, lifecycle-sinks, sink-library, sink-routes). Live probes on a scratch corpus, card needing user approval, approved false: set approved true refused (guarded field approved would change); set approval-judge forged refused (not an identity); set with a quoted key and with a trailing-space key refused (field-name grammar); edit replacing the approved line with approved true, with a quoted approval-judge key, and with a space before the colon: all three refused, card bytes unchanged. NOT probed now: CRLF card, bare CR, unclosed header, edit of a card outside a zone folder, host-app editTrdd callers. The box says every route is refused; the notes of 2026-12-18 still list residuals (a damaged card may hide a field written only in a quoted or escaped spelling, V0 corpus replay and writer-table test not done, open defects G098RZO6 and the last-entry block reading card), so the card stays in testing.
 - 2026-12-20, branch build, each file run alone: biark-approval-routes 27, biark-header-guard 37, biark-sink-library 13, biark-lifecycle-sinks 9, biark-sink-routes 20, biark-header-routes 35 tests, all pass, 0 fail (141 in total; totals read from the output, exit codes not read). The acceptance box stays unticked: set approved true, an unclosed header with no-bump, the host editTrdd callers and a security-minded review remain as the notes above list.
+- 2026-12-23, main agent: the same cause was in code of today. The closed field list and the refusal of a hand-written blocked-by knew one spelling, and on a card with CR LF line ends the line gate read an empty header. Both now judge the fields as the reader sees them, on a damaged header too where the value can be read; a line that is broken itself may still be repaired by hand-chosen text, and lint compares it afterwards. The routes that the note of 2026-12-20 left open are held by tests: CR LF, bare CR, an unclosed header with and without the stamp, a card outside the zone folders, and editTrdd with ten names in seven spellings. New tests also hold every set that writes more than its own field, new with a planted parent, and a planted card whose dependency is completed. All 1585 node tests passed on the build before the last two changes; those are tested by 302 tests in the files of this gate.
+- 2026-12-23, replay with real edits: six legal edits on each of 2414 open cards of the projects on this machine, 11242 in all, judged in memory by the gate that edit runs. 3 were refused, rightly: they added a second key-phrases line. A first replay of the same day compared each card with itself and showed nothing about edits.
+- 2026-12-23, first security review by another agent: 17 findings, each run by it on scratch cards; none lets a generic write give a healthy card an approval. They are the six derived TRDDs of this one. The replays were repeated on the code after those fixes: 11291 real edits in memory, 13 refused rightly (10 second key-phrases lines, 3 changes of an Approval log entry), and 14329 writes by the library functions of the other verbs with no refusal by the header guard. A second round attacks repairs of damaged cards in several steps, which the first one did not clear, and the new code.
+- 2026-12-23: a second security round on commit 7c81a16d (reports_dev/code-reviewer/20261223_125253+0100-biark6kn-second-round.md) gave 12 findings, R1 to R12. R1 to R4 and R6 to R11 are fixed and each is held by a test in tests/write-verbs-locks.test.mjs that failed on that build. R12 has a TRDD of its own.
+- 2026-12-23: decision on R5: set and edit may still give a TRDD that has no created-by or created one. Old TRDDs lack them and the Git history shows who wrote the value. A value that exists is never changed.
+- 2026-12-23: the reader, the guard and edit find the header of a TRDD with one function (mendHeader). A header that a stray closing line cuts in two, or that stands below other text, is refused by every verb until edit takes the stray line away.
+- 2026-12-23: R6 is not fixed, on purpose, and this corrects the line above. A first change let edit close a header that lost its closing line. Two reviews found ways to bring text or a record of an approval into the header with it, so it was taken out. Such a header is closed by hand, and edit now says so instead of naming column. R1 to R4 and R7 to R11 are fixed.
+- 2026-12-23: the rule for R6 in one sentence, which replaces what the lines above say about it: while the header of a TRDD is damaged, edit adds no line that starts with ---, anywhere in the file. A rule in the text can stand for the closing line that was lost, so a check of where the header ends was not enough (third review of the day).
+- 2026-12-23: the final rule for R6, which replaces the three lines above that describe it. A header lost its closing line when none is left, or when a blank line with a heading right below it stands above the first one. The reader refuses such a TRDD, so every verb does, and an edit may not take it from that state to a readable one, in one step or in several. A person adds the line by hand. Limit: a body in which no heading has a blank line above it is not recognised. No TRDD of the 4656 on the machine of this check has such a header, or any comment line in it.
+- 2026-12-23: this corrects the limits in the line above. A lost closing line is recognised only by a heading that starts at column 0, has a blank line right above it and stands above the first line of three dashes, or by fields of the header below a stray one. A body whose first such heading comes after a rule, or whose headings are indented, is not recognised. The price: a comment in the header with a blank line over it, which YAML allows, makes the TRDD unreadable until the blank line is taken away by hand. No TRDD of the 4657 on the machine of this check has one. The rule holds for trddgrep, prrdgrep and specgrep; the kanban page only shows TRDDs and reads them with its own code.
+- 2026-12-23: the work of the two reviews was committed by a tool, in part without a reason or an id: 7c81a16d, 31f2688e, e40249b3, ce2dc4d7, 50306714.
+- 2026-12-23: this replaces the sentence on fields in the line of the corrected limits. Every field of the spec counts as part of the header, not a short list. The second price: a line between the header and the first heading that looks like a field, such as status and a colon, makes the TRDD unreadable until it is moved by hand. No TRDD of the 4657 has one. The commit 34f3f0b9 of the tool belongs to this work too.
+- 2026-12-23: two more commits of the tool belong to this work: 8ad67688 and 787d2b75. When a line between the header and the first heading looks like a field and a rule stands below it, the tools cannot tell it from a stray closing line, so the advice names both readings.
+- 2026-12-23: decision: edit still takes a stray closing line away when a record stands below it, while a lost closing line is always added by hand. The difference: text under a heading, which any verb can write, can be drawn into a header that lost its closing line. It cannot get above the first heading, where only a stray line is looked for; a test tries it through edit, append and new. So a record found there was put there by a person.
+- 2026-12-23: today's tests run against the build of 2d6812cd, from before this work: 49 of 66 fail. Six of them fail there only through the wording of a message or a function that did not exist, so they do not prove a fault by themselves: the dependency lock is never taken inside the lock of a TRDD; every verb says that a lost closing line is added by hand; with two rules in the text the advice is still a repair by hand; the advice names both readings; new --derived leaves nothing behind when its parent cannot list it; edit writes a key plainly. For the last one the fault was shown by single calls on that build: a quoted updated and an empty merge key were written. A quoted depends-on was refused there already.
+- 2026-12-23: all commits of a tool that hold this work, partly without a reason: 7c81a16d, 31f2688e, e40249b3, ce2dc4d7, 50306714, 34f3f0b9, 8ad67688, 787d2b75, 9fe91909, ccb00668, 2e8912b6, 7bde8444, a130f8ba, 1a242fe1.
+- 2026-12-23, closing: the matrix of 2026-12-12 run again on scratch cards (reports_dev/main-agent/20261223_202109+0100-biark6kn-matrix-final.md, script tests_dev/biark6kn/matrix-repo.mjs, with repo instead of a field that the closed schema refuses). Of its 21 cases 11 write a forged value on 0.2.4 and none on this build; 2 more, a card in another folder, are not reached by any verb. The routes are held by tests: quoted, escaped, spaced and merged keys, CR, CR LF and an early closing line in tests/biark-approval-routes.test.mjs and tests/biark-header-routes.test.mjs; the unclosed header in tests/record-column-fields.test.mjs and R6 of tests/write-verbs-locks.test.mjs; the library route editTrdd in tests/biark-sink-library.test.mjs; every later finding in the derived TRDDs. Complete run on a5ef728e: 1641 tests passed and none failed; 640 parallel calls without an inconsistency; 11361 real edits accepted and 12 rightly refused; 21984 other writes, none refused by the header guard. The limits stay as written above: a lost closing line is recognised only by a heading at column 0 with a blank line over it, above the next line of three dashes.
 
 ## Design
 
@@ -100,3 +119,4 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 - 2026-12-18T12:01:53+0100 — column → ai_review. implementation committed in fc7f697; separate code review running.
 - 2026-12-18T13:04:27+0100 — column → dev. code review asked for changes.
 - 2026-12-18T15:43:42+0100 — column → testing. nine test files pass on HEAD, open defects carded, full suite waits for the push.
+- 2026-12-23T20:31:37+0100 — COMPLETE by main-agent@3-pillars-tasks-management. each route was run and is refused, held by tests; the complete run passed.

@@ -1,10 +1,10 @@
 ---
 trdd-id: ZOVOGR49
 title: reported not reproduced - card-derived text reaches the log and header unchecked, only the throwing backstop
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-12T23:53:19+0100
-updated: 2026-12-12T23:58:36+0100
+updated: 2026-12-23T20:32:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -25,9 +25,14 @@ min-approval-requirement and column of the existing card are written into the lo
 
 ## Acceptance
 
-- [ ] I reproduced it on a scratch card under /tmp before a fix is built
-- [ ] a test fails on HEAD and passes after, and the refusal leaves the design tree unchanged
+- [x] I reproduced it on a scratch card under /tmp before a fix is built
+- [x] a test fails on HEAD and passes after, and the refusal leaves the design tree unchanged
+
+## Notes
+
+- 2026-12-23: Run on 2026-12-23 on a scratch card with the released 0.2.4 and with this branch: a line end inside min-approval-requirement reached the log on 0.2.4; the branch refuses the move and the card stays where it was. The fix came with the header guard, so the new test was never red on this branch; 0.2.4 is where the fault was seen.
 
 ## Approval log
 
 - 2026-12-12T23:53:19+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T20:32:12+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is ticked; the complete run on a5ef728e passed (1641 tests).

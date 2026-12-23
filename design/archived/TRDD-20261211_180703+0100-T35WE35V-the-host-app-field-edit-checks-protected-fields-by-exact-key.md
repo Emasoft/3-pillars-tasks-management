@@ -1,10 +1,10 @@
 ---
 trdd-id: T35WE35V
 title: the host app field edit checks protected fields by exact key name only
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-11T18:07:03+0100
-updated: 2026-12-11T18:07:03+0100
+updated: 2026-12-23T20:32:29+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -25,9 +25,14 @@ Read from source on 2026-12-11, not run. editTrdd and the shared field writer do
 
 ## Acceptance
 
-- [ ] a test runs the editTrdd route and every spelling that would write a protected field is refused
-- [ ] each caller of setFrontmatterField that passes caller text is listed and covered
+- [x] a test runs the editTrdd route and every spelling that would write a protected field is refused
+- [x] each caller of setFrontmatterField that passes caller text is listed and covered
+
+## Notes
+
+- 2026-12-23: a test sends ten field names in seven spellings through editTrdd; all are refused and the card stays as it was. Callers of setFrontmatterField that pass text of a caller, from a search over src: editTrdd (its fields), setTrddField (field and value), editAt (approver, judge, reason, superseded-by, state) and the approval record of advanceColumn. Each verb judges that text at its entry (refuseUnsafe) and its result with the header guard before the write. The other callers write values that the tool makes itself.
 
 ## Approval log
 
 - 2026-12-11T18:07:03+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T20:32:29+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is ticked; the complete run on a5ef728e passed (1641 tests).
