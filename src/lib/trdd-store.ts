@@ -33,6 +33,7 @@ import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_C
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn } from './pillar/trdd-candidate'
 import { OBSOLETE_BOX_FORM, acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { DEPENDENCY_FORMS, blockedByWriteRefusal, declaresDependencies, dependencyEdits, dependencyList, dependencyValue, dependenciesFromBlockedBy, openDependencies, type Dependency } from './trdd-dependencies'
+import { keyPhraseRefusal, keyPhrasesValue } from './trdd-key-phrases'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
 import { NoFrontmatterError, headerBodyStart, headerWriteRefusal, type HeaderAllow } from './pillar/trdd-header-guard'
@@ -2112,6 +2113,11 @@ export function setTrddField(
     // grammar. Before, any prose was written and the corpus then read it as a dangling reference.
     const supersededRefusal = field === 'superseded-by' ? supersededByListRefusal(value) : null
     if (supersededRefusal) return { ok: false, status: 400, error: supersededRefusal }
+    if (field === 'key-phrases') {
+      const bad = keyPhraseRefusal(value)
+      if (bad) return { ok: false, status: 400, error: `refusing the set — ${bad}` }
+      value = keyPhrasesValue(value)
+    }
     const named = field === 'depends-on' || field === 'npt' ? await namedDependencies(designDir, trdd, field, value) : null
     if (named && !named.ok) return { ok: false, status: 409, error: `refusing the set — ${named.error}; nothing was changed` }
     // ONE read, held as `before`. The first version re-read the file for the gate's

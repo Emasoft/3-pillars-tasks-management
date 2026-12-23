@@ -36,6 +36,7 @@ import { execFileSync } from 'child_process'
 import { OBSOLETE_BOX_FORM, bodyStartIndex, bodyStateClaimLines, countAcceptanceBoxes } from './trdd-body'
 import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddInSibling, listTrddFiles, parseTrddFile, appendApprovalLog, isoLocal, removeFrontmatterField, setFrontmatterField } from './trdd-store'
 import { DEPENDENCY_FORMS, declaresDependencies, dependenciesFromBlockedBy, dependencyEdits, dependencyList, dependencyValue, openDependencies, type ColumnOf, type Dependency } from './trdd-dependencies'
+import { keyPhraseRefusal } from './trdd-key-phrases'
 import { columnLookup } from './trdd-dependency-lookup'
 import {
   toGraphNode,
@@ -120,7 +121,7 @@ const LINT_RULE_LITERALS = [
   'APPROVAL-TIER-DEPRECATED', 'META-MISSING', 'TITLE-MISSING', 'TITLE-COLON', 'ID-SHAPE', 'ZONE-MISMATCH',
   'TERMINAL-WITHOUT-CHECKLIST', 'TERMINAL-WITH-OPEN-BOX', 'UPDATED-IN-THE-FUTURE', 'BLOCKED-WITHOUT-BLOCKER',
   'BLOCKED-NO-RESTORE-POINT', 'BLOCKER-FIELD-RETIRED',
-  'BLOCKED-BY-STALE', 'BLOCKED-BY-BY-HAND', 'DEPENDS-ON-INVALID', 'DEPENDS-ON-MISSES-NPT',
+  'KEY-PHRASE-MALFORMED', 'BLOCKED-BY-STALE', 'BLOCKED-BY-BY-HAND', 'DEPENDS-ON-INVALID', 'DEPENDS-ON-MISSES-NPT',
   'BLOCKER-UNRESOLVED', 'BLOCKER-DECISION-PENDING', 'BLOCKER-RELEASED', 'UNBLOCK-WHEN-INACTIVE', 'ORDER-NPT-VIOLATED',
   'DERIVED-FLAG-MISSING', 'MANDATE-UNKNOWN-AUTHORITY', 'MANDATE-FORGED', 'APPROVAL-INCONSISTENT',
   'APPROVAL-NO-JUDGE', 'APPROVAL-NO-TOKEN', 'APPROVAL-UNAPPROVED-IN-WORK-ZONE', 'DANGLING-REF',
@@ -1230,6 +1231,18 @@ export function lintCorpus(designDir: string): DoctorReport {
         id: c.id,
         filePath: c.filePath,
         message: 'title contains a colon — breaks grep-first flow-style frontmatter parsing',
+        autofixable: false,
+      })
+    }
+
+    const badPhrase = c.zone === 'archived' ? null : keyPhraseRefusal(c.fm['key-phrases'])
+    if (badPhrase) {
+      add({
+        rule: 'KEY-PHRASE-MALFORMED',
+        severity: 'warn',
+        id: c.id,
+        filePath: c.filePath,
+        message: `\`key-phrases:\` — ${badPhrase}. The search and the index skip it`,
         autofixable: false,
       })
     }

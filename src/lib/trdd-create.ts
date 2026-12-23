@@ -28,6 +28,7 @@ import { LOCAL_SCOPE_SUFFIX, scopeOfDesignDir, trddSlugFromTitle } from './pilla
 import { ensurePatternIgnored, LOCAL_SCOPE_FILE_IGNORE_PATTERN, type InitStep } from './pillar/prrd-init'
 import { gitRoot } from './pillar/freshness'
 import { mainAgentProjectMismatch } from './trdd-identity'
+import { keyPhraseRefusal, keyPhrasesValue } from './trdd-key-phrases'
 import { readProjectId } from './trdd-project-id'
 import { columnLookup, dependencyProblem } from './trdd-dependency-lookup'
 import { DEPENDENCY_FORMS, dependencyEdits, dependencyList, dependencyValue, openDependencies } from './trdd-dependencies'
@@ -122,6 +123,8 @@ export interface CreateTrddOpts {
   npt?: string[]
   /** What the new TRDD depends on (3P-FLD-201). The `npt` entries are added to it (3P-FLD-207). */
   dependsOn?: string[]
+  /** The phrases by which the TRDD is found (3P-FLD-300). */
+  keyPhrases?: string[]
   /**
    * TRDD-HTWXJ3HD (USER, 2026-11-28): mint a LOCAL-scope card into this (project) corpus — scope local, no project-id, and a
    * file name ending in _localscope.md, which the git ignore rule covers. Accepted on a corpus that is already LOCAL (the
@@ -186,6 +189,9 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
       throw new Error(`derivedKind must be "npt" or "eht" (got "${String(opts.derivedKind).slice(0, 40)}")`)
     }
   }
+
+  const badPhrase = keyPhraseRefusal(opts.keyPhrases)
+  if (badPhrase) throw new Error(badPhrase)
 
   const minApproval = opts.minApproval ?? 'none'
   if (!Object.hasOwn(AUTHORITY_RANK, minApproval)) throw new Error(`min-approval-requirement must be one of: ${Object.keys(AUTHORITY_RANK).join(', ')}`)
@@ -271,6 +277,7 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
     `current-owner: ${author}`,
     `created-by: ${author}`,
     `task-type: ${opts.taskType}`,
+    ...(opts.keyPhrases?.length ? [`key-phrases: ${keyPhrasesValue(opts.keyPhrases)}`] : []),
     `min-approval-requirement: ${minApproval}`,
   ]
   // TRDD-8D9ZYZX9: the scope discriminator, now DERIVED from the corpus the card is

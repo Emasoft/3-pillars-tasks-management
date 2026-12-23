@@ -268,12 +268,17 @@ function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, 
 let pathVal
 ;[pathVal, rest] = takeFlag(rest, '--path')
 
-let designDirVal, limitVal, columnVal, minSeverityVal, ruleVal
+let designDirVal, columnVal, minSeverityVal, ruleVal
+/** @type {string | undefined} */
+let limitVal
 ;[designDirVal, rest] = takeFlag(rest, '--design-dir')
 ;[limitVal, rest] = takeFlag(rest, '--limit')
 ;[columnVal, rest] = takeFlag(rest, '--column')
 ;[minSeverityVal, rest] = takeFlag(rest, '--min-severity')
 ;[ruleVal, rest] = takeFlag(rest, '--rule')
+// `--key-phrase A[,B]`: the TRDDs that hold one of these phrases, whole (3P-FLD-300). A search of its own, without a verb.
+let keyPhraseVal
+;[keyPhraseVal, rest] = takeFlag(rest, '--key-phrase')
 
 // `--porcelain` is VALUELESS, so it must not go through `takeFlag` (which would eat the
 // next token as its value). Machine-readable mode for `show` and the default search:
@@ -368,7 +373,11 @@ const argv = rest
 // (`show -- --foo` names a card, it does not pass a flag), so it is never refused as an unknown option and never
 // read as a switch (TRDD-5XA4KO31).
 const argvOptions = argv.slice(0, optionsEnd(argv))
-const cmd = argv[0] ?? 'board'
+if (keyPhraseVal !== undefined && argv.length > 0) {
+  console.error(`trddgrep: --key-phrase is a search of its own; it takes no verb and no other word (got ${argv.join(' ')})`)
+  process.exit(2)
+}
+const cmd = keyPhraseVal !== undefined ? '--key-phrase' : (argv[0] ?? 'board')
 // No `arg = argv[1]`: each verb reads its positionals through parseVerbArgs (TRDD-WADR21A3).
 
 // No write gate: writes target the caller's own project corpus (`<cwd>/design` or
@@ -437,7 +446,7 @@ const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'che
 const FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--dry-run]`
 const MUTATING_VERB_USAGE = new Map([
   ['edit', `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
-  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
+  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
   ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]`],
   ['set', `${run} set <id> <field> <value> [--no-bump]`],
   ['append', `${run} append <id> "## Approval log" "<text>" [--create] [--no-bump]`],
@@ -1104,7 +1113,7 @@ function printChain(c, depth = 0, path = new Set(), shown = new Set()) {
 // could not be answered from the index. The RANKING did not move: it lives once, in
 // `readyQueueFrom`, and only the feeder changed. That is what makes the walk-vs-index
 // differential meaningful — the two paths run identical code over identical shapes.
-if (['why', 'unblocks', 'roots', 'show', 'board', 'next'].includes(cmd)) await loadGraph()
+if (['why', 'unblocks', 'roots', 'show', 'board', 'next', '--key-phrase'].includes(cmd)) await loadGraph()
 
 /**
  * Say every column change that followed from a dependency, so no TRDD moves in silence (3P-FLD-203).
@@ -1118,7 +1127,51 @@ function printDependencyMoves(res) {
   }
 }
 
+/**
+ * Print the hits of a search, capped by --limit: 25 by default, 0 = unlimited (issue 60). The cap note names what it dropped.
+ * @param {{ c: Card, bodyHits: number }[]} hits
+ * @param {string} question
+ */
+function printHits(hits, question) {
+  const searchLimit = limitVal === undefined ? 25 : limit
+  const shown = searchLimit === 0 ? hits : hits.slice(0, searchLimit)
+  const dropped = hits.length - shown.length
+  if (porcelain) {
+    // Same TAB contract as `show`; the cap note goes to STDERR: stdout is the machine surface, and a consumer must still
+    // learn the listing was capped.
+    for (const h of shown) console.log(porcelainRow(h.c))
+    if (dropped) console.error(`… and ${dropped} more (narrow the pattern)`)
+    return
+  }
+  console.log(C.b(`\n${hits.length} match(es) for ${question}\n`))
+  for (const h of shown) {
+    const z = h.c.zone === 'tasks' ? C.g('open') : C.d(h.c.zone)
+    console.log(`  ${fmt(h.c)} ${C.d(`[${z}${h.bodyHits ? `, ${h.bodyHits} in body` : ''}]`)}`)
+  }
+  if (dropped) console.log(C.d(`\n  … and ${dropped} more`))
+  console.log()
+}
+
 switch (cmd) {
+  case '--key-phrase': {
+    const { keyPhrases, keyPhraseRefusal } = await import('../lib/trdd-key-phrases.ts')
+    const bad = keyPhraseRefusal(keyPhraseVal)
+    const wanted = new Set(keyPhrases(keyPhraseVal))
+    if (bad || wanted.size === 0) {
+      console.error(`trddgrep: could not run — ${bad ?? '--key-phrase needs a key phrase'}`)
+      process.exit(2)
+    }
+    const hits = cards.filter((c) => keep(c) && c.keyPhrases.some((p) => wanted.has(p))).map((c) => ({ c, bodyHits: 0 }))
+    hits.sort((a, b) => Number(b.c.zone === 'tasks') - Number(a.c.zone === 'tasks'))
+    if (hits.length === 0) {
+      if (!porcelain) console.log(C.d(`\nno TRDD has the key phrase ${[...wanted].join(' or ')}\n`))
+      if (omitted.size) exitPartial()
+      process.exit(1)
+    }
+    printHits(hits, `the key phrase ${[...wanted].join(' or ')}`)
+    break
+  }
+
   case 'why': {
     const c = need(parseVerbArgs('why', argv.slice(1), { positionals: ['<id>'], usage: `${run} why <id>` }).positionals[0])
     console.log(`\n${fmt(c)}\n`)
@@ -1880,6 +1933,7 @@ switch (cmd) {
     const parent = take('--parent')
     const npt = take('--npt')
     const dependsOn = take('--depends-on')
+    const phrases = take('--key-phrases')
     const eht = take('--eht')
     const body = take('--body')
     const acceptance = take("--acceptance")
@@ -1979,6 +2033,7 @@ switch (cmd) {
         ...(parent ? { parent } : {}),
         npt: splitIds(npt),
         dependsOn: splitIds(dependsOn),
+        keyPhrases: splitIds(phrases),
         eht: splitIds(eht),
         ...(cardBody ? { body: cardBody } : {}),
         ...(localSwitch[0] ? { local: true } : {}),
@@ -2488,6 +2543,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.c(`${run} unblocks <id>`)}    what finishing this would free
   ${C.c(`${run} roots`)}            every root blocker — the critical path of the board
   ${C.c(`${run} show <id>`)}        the card + its STATE block
+  ${C.c(`${run} --key-phrase P[,Q]`)}   the TRDDs filed under exactly that key phrase, never under one that shares a word
   ${C.c(`${run} <pattern>`)}        ranked search over title, labels, id, body
   ${C.d('  … several words are matched as ONE phrase, in order, joined by a single space')}
   ${C.d(`    (the same join prrdgrep and specgrep use): ${run} a b = ${run} "a b"`)}
@@ -2529,7 +2585,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
 
   ${C.c(`${run} new --title T --task-type X`)}   mint a card with EVERY mandatory field
   ${C.d('  --author W --assignee W --column C --min-approval ROLE --authority ROLE')}
-  ${C.d('  --parent ID --depends-on TRDD-A,PROJECT --npt A,B --eht A,B --body TEXT --local')}
+  ${C.d('  --parent ID --key-phrases P,Q --depends-on TRDD-A,PROJECT --npt A,B --eht A,B --body TEXT --local')}
   ${C.d('  A --column past proposal, planned, backburner (live_auditing for an audit card) needs --allow-skip and --reason TEXT.')}
   ${C.d("  --acceptance CHECKLIST adds unchecked Markdown items, one per line, under ## Acceptance.")}
   ${C.d('  --local mints a LOCAL-scope card: scope local, no project-id, name ending in _localscope.md, and the git')}
@@ -2700,6 +2756,8 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
       if (rx.test(c.id)) score += 10
       if (rx.test(c.title)) score += 5
       if (rx.test(c.labels)) score += 3
+      // An exact key phrase is what the TRDD was filed under, so it outranks every mention (3P-FLD-300).
+      if (c.keyPhrases.includes(pattern)) score += 20
       // rxAll is reused: match() with a /g regex resets lastIndex, so sharing it across cards is safe.
       const bodyHits = (body.match(rxAll) ?? []).length
       score += Math.min(bodyHits, 3)
@@ -2727,25 +2785,7 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
       if (omitted.size) exitPartial()
       process.exit(1)
     }
-    // --limit caps the search rows (issue 60): 25 by default, 0 = unlimited. The cap note names what it dropped.
-    const searchLimit = limitVal === undefined ? 25 : limit
-    const shown = searchLimit === 0 ? hits : hits.slice(0, searchLimit)
-    if (porcelain) {
-      // Same TAB contract as `show`; the cap note goes to STDERR — stdout is the machine
-      // surface, and a consumer must still learn the listing was capped.
-      for (const h of shown) {
-        console.log(porcelainRow(h.c))
-      }
-      if (hits.length > shown.length) console.error(`… and ${hits.length - shown.length} more (narrow the pattern)`)
-      break
-    }
-    console.log(C.b(`\n${hits.length} match(es) for /${pattern}/i\n`))
-    for (const h of shown) {
-      const z = h.c.zone === 'tasks' ? C.g('open') : C.d(h.c.zone)
-      console.log(`  ${fmt(h.c)} ${C.d(`[${z}${h.bodyHits ? `, ${h.bodyHits} in body` : ''}]`)}`)
-    }
-    if (hits.length > shown.length) console.log(C.d(`\n  … and ${hits.length - shown.length} more`))
-    console.log()
+    printHits(hits, `/${pattern}/i`)
   }
 }
 

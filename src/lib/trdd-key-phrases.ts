@@ -19,3 +19,12 @@ export function keyPhrases(value: unknown): string[] {
 }
 
 export const malformedPhrases = (value: unknown): string[] => phraseEntries(value).filter((p) => !PHRASE_RE.test(p))
+
+/** The refusal for entries that are no key phrase, or null. */
+export function keyPhraseRefusal(value: unknown): string | null {
+  const bad = malformedPhrases(value)
+  if (bad.length === 0) return null
+  return `${bad.map((b) => JSON.stringify(b)).join(', ')} is no key phrase: one precise subject in lower-case words joined by hyphens, such as frontend-testing`
+}
+
+export const keyPhrasesValue = (value: unknown): string => `[${keyPhrases(value).join(', ')}]`

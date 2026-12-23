@@ -36,6 +36,7 @@ export interface GraphCard {
   title: string
   priority: string | null
   blockerRefs: string[]
+  keyPhrases: string[]
 }
 
 interface RecordRow {
@@ -100,6 +101,10 @@ export function cardsFromIndex(
     else refsByPath.set(e.path, [e.dst])
   }
 
+  const phrasesByPath = new Map<string, string[]>()
+  const phraseRows = db.prepare(`SELECT path, phrase FROM key_phrases WHERE kind = ? ORDER BY rowid`).all(kindName) as Array<{ path: string; phrase: string }>
+  for (const { path, phrase } of phraseRows) phrasesByPath.set(path, [...(phrasesByPath.get(path) ?? []), phrase])
+
   return rows.map((r) => ({
     id: r.id,
     zone: r.zone,
@@ -115,6 +120,7 @@ export function cardsFromIndex(
     // instead would be a second place where "is this a real blocker?" is decided.
     // Each once, as `orderRefs` gives them to the walk.
     blockerRefs: [...new Set(refsByPath.get(r.path))],
+    keyPhrases: phrasesByPath.get(r.path) ?? [],
   }))
 }
 
