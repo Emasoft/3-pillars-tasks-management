@@ -808,7 +808,7 @@ A TRDD lives in exactly one of three folders, by lifecycle state (there is no `d
 |---|---|---|
 | `design/proposals/` | `proposal` | Authored, awaiting approval. **NOT** authorized to execute. |
 | `design/tasks/` | `planned` (then every downstream `column:`, in the order of the column enum) | Approved/authorized. In the execution pipeline. |
-| `design/archived/` | `complete` (only when `release-via: none`/absent) · `completed` · `cancelled` · `superseded` · `published` · `live` | TRDDs that reached a terminal-DONE state — finished, withdrawn, replaced, or SHIPPED. Kept; never deleted. **`published`/`live` archive AS THEMSELVES** — rewriting `published → completed` on archive would destroy the fact that it shipped, so a `complete` TRDD carrying `release-via: publish`/`deploy` is NOT archived yet; it archives once it reaches `published`/`live`. **`failed` is NOT here** — it stays in `design/tasks/` (retryable). |
+| `design/archived/` | `complete` (only when `release-via: none`/absent) · `completed` · `cancelled` · `superseded` · `published` · `live` | TRDDs that reached a terminal-DONE state — finished, withdrawn, replaced, or SHIPPED. Kept; never deleted. **`published`/`live` archive AS THEMSELVES** — rewriting `published → completed` on archive would destroy the fact that it shipped, so a `complete` TRDD carrying `release-via: publish`/`deploy` is NOT archived yet; it archives once it reaches `published`/`live`. **`failed` is not archived as a matter of routine** — it stays in `design/tasks/` (retryable). A TRDD in ANY column can be archived by a decision to give it up, with `{{3P_BIN_DIR}}/trddgrep archive <id>`; that is definitive (owner rulings 2026-09-24). |
 
 `proposal`, `planned`, `refused`, `cancelled`, `completed`, and
 `superseded` are **overlay values of the v2 `column:` field**. `proposal`
@@ -836,11 +836,14 @@ checkable: the editor's identity must equal `T_new.created-by`.
 `current-owner:` (who holds the write-lock right now) and NOT `assignee:`
 (who executes). Those two change hands; authorship does not.
 
-**`failed` is NOT terminal and is NOT archived.** A failed TRDD stays in
+**`failed` is NOT terminal and is not archived as a matter of routine.** A failed TRDD stays in
 `design/tasks/` with `column: failed`; failure is a *retryable* state —
 fix the cause (often via other TRDDs) and retry. Only an explicit
-decision to give up converts `failed` → `cancelled` (→
-`design/archived/`). There is no "archive as failed".
+decision to give up archives it, with `{{3P_BIN_DIR}}/trddgrep archive <id>`; it stays
+`failed` there, to show that it had failed when it was archived. The same
+command archives a TRDD in any other column (owner rulings 2026-09-24).
+An archived TRDD is definitive: never retried, never moved back; the same
+work done again is a new TRDD.
 
 **An OPEN TRDD is exactly one that lives in `design/tasks/`** —
 including `blocked` and `failed`. Keeping the zones accurate is why
@@ -1170,7 +1173,7 @@ the new root is gitignored.
 
 Relocated from the base rule for the corpus floor cap. 3-pillars spec 2.0.0 amended 3P-ZON-05 on
 2026-08-18 to admit `complete` (alongside `completed|cancelled|superseded|published|live`) to the
-archive-eligible set: the previous complete→completed rename on archival was a dual-write,
+set that is archived as a matter of routine: the previous complete→completed rename on archival was a dual-write,
 measured drifting 232 times fleet-wide. The fix moved the RULE (accept `complete` as terminal
 too), not the cards (no mass rename).
 

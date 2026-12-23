@@ -3886,9 +3886,10 @@ function mendHeader(document, filePath) {
   return { above, stray, lost, lines };
 }
 function refuseDamagedHeader(raw, filePath) {
-  const closed = /^\uFEFF?---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(raw);
+  const bare = raw.replace(/^\uFEFF/, "");
+  const closed = /^---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(bare);
   if (closed && !/\n[^\S\n]*\n#{1,6}\s/.test(closed[0])) {
-    const below = raw.slice(closed[0].length);
+    const below = bare.slice(closed[0].length);
     const text = below.search(/^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/m);
     const between = (text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, "");
     if (!/^---[ \t\r]*$/m.test(between) && !CARD_LINE_IN.test(between)) return;
@@ -8737,7 +8738,7 @@ function fixCorpus(designDir2, opts = {}) {
       throw err;
     }
     const original = text;
-    const hasFm = /^\uFEFF?---\r?\n/.test(text);
+    const hasFm = /^---\r?\n/.test(text.replace(/^\uFEFF/, ""));
     if (!hasFm) {
       if (isTarget) {
         const title = c.h1.replace(/^TRDD-[0-9a-fA-F-]+\s+—\s+/, "").trim();
