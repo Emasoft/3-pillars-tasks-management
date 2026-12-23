@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Realtime kanban</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="top" id="top">
+  <div class="mast">
+    <h1>Realtime kanban</h1>
+    <p class="status"><span class="dot" id="dot"></span><span id="status" role="status">Connecting</span></p>
+  </div>
+  <ol class="moves" id="moves" aria-label="Latest moves" aria-live="polite" aria-relevant="additions"></ol>
+  <p class="none" id="no-session" hidden></p>
+  <ul class="projects" id="projects" aria-label="Projects to show"></ul>
+</header>
+<main class="board" id="board" aria-label="Cards by column"></main>
+<p class="nothing" id="nothing" role="status" hidden>No project is selected, so no card is shown. Click a project name above, or All.</p>
+<dialog class="viewer" id="viewer"></dialog>
+<div class="ghosts" id="ghosts" aria-hidden="true"></div>
+</body>
+</html>

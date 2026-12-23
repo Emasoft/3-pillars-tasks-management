@@ -1,0 +1,384 @@
+:root {
+  color-scheme: light dark;
+  --ground: oklch(0.945 0.01 215);
+  --card: oklch(0.995 0.003 215);
+  --ink: oklch(0.27 0.03 245);
+  --muted: oklch(0.49 0.025 240);
+  --rail: oklch(0.72 0.025 230);
+  --live: oklch(0.6 0.13 165);
+  --lost: oklch(0.55 0.2 27);
+  /* Lightness and chroma of the two tones of project colours. */
+  --l0: 0.48;
+  --c0: 0.13;
+  --l1: 0.37;
+  --c1: 0.1;
+  --alarm: oklch(0.8 0.08 24);
+  --alert: oklch(0.51 0.195 27);
+  /* Fixed here: a red card changes --ink for itself. */
+  --pick: var(--ink);
+  --on-alert: oklch(0.99 0.01 27);
+  --code: oklch(0.55 0.03 240 / 0.12);
+  --syn-key: oklch(0.45 0.16 300);
+  --syn-text: oklch(0.45 0.11 150);
+  --syn-num: oklch(0.47 0.12 60);
+  --lift: oklch(0.3 0.04 245 / 0.34);
+  --lane: 272px;
+  --edge: 20px;
+  --top-h: 92px;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: oklch(0.225 0.022 245);
+    --card: oklch(0.29 0.024 245);
+    --ink: oklch(0.93 0.012 230);
+    --muted: oklch(0.72 0.022 235);
+    --rail: oklch(0.47 0.03 240);
+    --live: oklch(0.8 0.14 165);
+    --lost: oklch(0.72 0.17 27);
+    --l0: 0.84;
+    --c0: 0.105;
+    --l1: 0.735;
+    --c1: 0.15;
+    --alarm: oklch(0.36 0.085 25);
+    --alert: oklch(0.55 0.2 27);
+    --code: oklch(0.8 0.03 240 / 0.12);
+    --syn-key: oklch(0.8 0.12 300);
+    --syn-text: oklch(0.83 0.11 150);
+    --syn-num: oklch(0.83 0.11 70);
+    --lift: oklch(0.08 0.02 245 / 0.7);
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* A browser that re-anchors the scroll while cards make room would fight the glide. */
+html { background: var(--ground); overflow-anchor: none; }
+
+/* As wide as the board, so the header can stay at the left edge for the whole scroll. */
+body {
+  width: max-content;
+  min-width: 100%;
+  color: var(--ink);
+  font: 14px/20px var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+ul, ol { list-style: none; }
+
+/* ---- header ---- */
+
+.top {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 40px;
+  align-items: start;
+  width: 100vw;
+  padding: 14px 32px 12px var(--edge);
+  background: var(--ground);
+}
+
+h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.015em; }
+
+.status { display: flex; align-items: baseline; gap: 8px; color: var(--muted); font-size: 13px; line-height: 18px; }
+
+.dot { position: relative; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--rail); }
+.dot::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: var(--live); opacity: 0; }
+.is-live .dot { background: var(--live); }
+.is-lost .dot { background: var(--lost); }
+.is-lost .status { color: var(--lost); font-weight: 600; }
+.is-lost .mast { width: 17em; }
+.command { white-space: nowrap; }
+
+/* A row of its own: a machine can run sessions in twenty projects at once. */
+.projects { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px 4px; margin-left: -8px; padding-top: 3px; font-size: 13px; line-height: 18px; }
+/* The border is always there, so turning it on moves nothing. */
+.project { display: inline-block; padding: 1px 7px; border: 1pt solid transparent; border-radius: 7px; cursor: pointer; }
+.project[aria-checked="true"] { border-color: var(--accent); }
+.project:hover { background: color-mix(in oklab, var(--ground), var(--accent) 6%); }
+.project strong { margin-right: 4px; color: var(--accent); font-weight: 650; overflow-wrap: anywhere; }
+.project span, .none { color: var(--muted); font-variant-numeric: tabular-nums; }
+.none { grid-column: 1 / -1; font-size: 13px; line-height: 18px; }
+
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Room for three lines from the start, so the first moves do not push the board down. */
+.moves { min-height: 57px; padding-top: 3px; font-size: 13px; line-height: 18px; }
+.moves li { display: grid; grid-template-columns: 62px max-content minmax(0, 1fr); gap: 0 12px; align-items: baseline; color: var(--muted); }
+.moves .none { display: block; }
+.moves .id { color: var(--accent); }
+.moves .path { color: var(--ink); font-weight: 600; }
+.moves .what { overflow-wrap: anywhere; }
+
+.id { font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: 0.01em; }
+
+/* ---- board ---- */
+
+.board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--lane);
+  padding: 0 var(--edge) 64px calc(var(--edge) - 8px);
+  transition: opacity 400ms;
+}
+.is-lost .board { opacity: 0.62; }
+
+/* Lanes stretch to the tallest one: a sticky heading leaves with its lane, and all of them must stay. */
+/* A layer per lane, for Chrome: it walks everything in the layer that changed, and without this that is the whole board. */
+.lane { position: relative; min-width: 0; }
+.lane[hidden] { display: none; }
+
+.lane-head {
+  position: sticky;
+  top: var(--top-h);
+  z-index: 10;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  height: 58px;
+  padding: 10px 12px 0;
+  background: var(--ground);
+}
+.lane-head h2 { font-size: 15px; line-height: 24px; font-weight: 650; letter-spacing: -0.005em; }
+.count { font-size: 24px; line-height: 24px; font-weight: 350; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+/* The pipeline is one line with a stop per column; the ways out of it stand off the line. */
+.lane-head::before { content: ""; position: absolute; left: 0; right: 0; bottom: 11px; height: 2px; background: var(--rail); }
+.lane-head::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  bottom: 6px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--ink);
+}
+.lane:first-child .lane-head::before { left: 12px; }
+.lane.terminus .lane-head::before { right: auto; width: 24px; }
+.siding .lane-head::before { display: none; }
+
+.lane.empty h2 { color: var(--muted); font-weight: 450; }
+.lane.empty .count { color: var(--muted); }
+.lane.empty .lane-head::after { border-color: var(--rail); background: var(--ground); }
+
+.cards { padding: 6px 8px 0; }
+
+/* The one lane that asks for action. */
+.alarm, .alarm .lane-head { background: var(--alarm); }
+.alarm.empty h2, .alarm.empty .count { color: var(--ink); }
+.alarm.empty .lane-head::after { border-color: var(--ink); background: var(--alarm); }
+
+.nothing { position: sticky; left: 0; width: 100vw; padding: 0 var(--edge) 64px; font-size: 16px; line-height: 24px; text-align: center; }
+
+/* ---- card ---- */
+
+.card, .project, .moves li, .viewer {
+  --tone: 0;
+  --accent: oklch(calc(var(--l0) + (var(--l1) - var(--l0)) * var(--tone)) calc(var(--c0) + (var(--c1) - var(--c0)) * var(--tone)) var(--hue, 240));
+}
+.project.all { --accent: var(--ink); }
+
+/* A card at rest is a plain box. Positioned parts make a layer each, and Safari walks all of them at every change: with
+   thousands of cards that was most of its work (81% of a core, then 11%). So only a card that moves, glows or is selected has any. */
+.card {
+  margin-bottom: 8px;
+  padding: 9px 12px 10px;
+  border: 1px solid color-mix(in oklab, var(--card), var(--accent) 24%);
+  border-top: 4pt solid var(--accent);
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--card), var(--accent) 9%);
+  color: var(--ink);
+  cursor: pointer;
+}
+.card.warm, .card.lit, .card.flying, .card.picked { position: relative; z-index: 1; }
+.card.picked { outline: 3px solid var(--pick); outline-offset: 1px; }
+.halo { position: absolute; inset: -4pt -1px -1px; border-radius: 7px; box-shadow: 0 0 0 1.5px var(--accent), 0 0 16px 2px var(--accent); opacity: 0; pointer-events: none; }
+.card.flying { z-index: 3; }
+
+/* Shadow and glow are painted once and only faded, so the compositor does the work. */
+.card.flying::before, .card.lit::after { content: ""; position: absolute; inset: -4pt -1px -1px; border-radius: 7px; opacity: 0; pointer-events: none; }
+.card.flying::before { box-shadow: 0 18px 36px -6px var(--lift), 0 4px 10px var(--lift); }
+.card.lit::after { box-shadow: 0 0 0 2px var(--accent), 0 0 22px 3px var(--accent); }
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 10px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.card .id { color: var(--ink); }
+.title { margin: 5px 0; font-size: 14px; line-height: 19px; overflow-wrap: anywhere; }
+.name { color: var(--accent); font-size: 12px; line-height: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.first { flex-wrap: nowrap; margin-bottom: 2px; }
+
+.eye {
+  flex: none;
+  align-self: start;
+  width: 28px;
+  height: 28px;
+  /* Larger than its line, to be easy to hit, without making the line taller. */
+  margin: -5px -6px -5px 0;
+  padding: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+.eye svg, .close svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.eye:hover, .close:hover { background: color-mix(in oklab, transparent, var(--accent) 20%); }
+
+/* Three weights of one label: dashed for this machine, outlined for the project, solid for everywhere. */
+.scope {
+  padding: 0 5px;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  color: var(--ink);
+  font-size: 10px;
+  line-height: 15px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.scope-local { border-style: dashed; }
+.scope-global { border-color: var(--ink); background: var(--ink); color: var(--card); }
+
+.dates { display: grid; grid-template-columns: max-content 1fr; gap: 0 8px; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; }
+
+.raw, .blocker { margin: 0 0 5px; font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
+.blocker { width: fit-content; padding: 0 7px; border-radius: 4px; background: var(--alert); color: var(--on-alert); font-weight: 600; }
+.card .blocker .id { color: inherit; }
+
+.card.blocking {
+  --accent: var(--on-alert);
+  --ink: var(--on-alert);
+  --muted: var(--on-alert);
+  --card: var(--alert);
+  border-color: var(--on-alert);
+  background: var(--alert);
+}
+
+.ghosts { position: absolute; top: 0; left: 0; }
+.ghosts .card { position: absolute; margin: 0; }
+
+/* ---- tooltip ---- */
+
+/* The box sets the longest line, the text in it is as wide as it needs. */
+.tip { position: fixed; inset: 0 auto auto 0; width: 300px; border: 0; background: none; overflow: visible; pointer-events: none; }
+.tip p { width: fit-content; padding: 6px 10px; border-radius: 6px; background: var(--pick); color: var(--ground); font-size: 13px; line-height: 18px; text-wrap: pretty; box-shadow: 0 4px 14px var(--lift); }
+
+/* ---- viewer ---- */
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  width: min(900px, 100vw - 32px);
+  height: 86vh;
+  margin: auto;
+  /* The browser gives a dialog a scrollbar of its own. */
+  overflow: clip;
+  border: 1px solid color-mix(in oklab, var(--card), var(--accent) 45%);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--card), var(--accent) 5%);
+  color: var(--ink);
+  box-shadow: 0 30px 90px var(--lift), 0 6px 20px var(--lift);
+}
+.viewer[open] { display: flex; flex-direction: column; }
+.viewer::backdrop { background: oklch(0.2 0.03 245 / 0.42); }
+
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px 10px 32px;
+  border-bottom: 1px solid color-mix(in oklab, var(--card), var(--accent) 28%);
+  background: color-mix(in oklab, var(--card), var(--accent) 13%);
+  border-radius: 11px 11px 0 0;
+}
+.viewer-bar .id { font-size: 14px; }
+.viewer-bar .name { margin-right: auto; font-size: 14px; }
+.close { flex: none; width: 34px; height: 34px; padding: 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); cursor: pointer; }
+
+/* The one inner scrollbar of the page, asked for by its owner. Everything in it wraps. */
+.viewer-scroll { flex: 1; min-height: 0; padding: 22px 32px 48px; overflow: hidden auto; overflow-anchor: none; overscroll-behavior: contain; overflow-wrap: anywhere; outline: none; }
+.viewer-title { font-size: 23px; line-height: 30px; font-weight: 650; letter-spacing: -0.015em; text-wrap: pretty; }
+.viewer-note { margin-top: 10px; padding: 8px 12px; border-radius: 6px; background: var(--code); font-weight: 600; }
+.viewer-note[hidden] { display: none; }
+
+.viewer-meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 1px 28px; margin: 18px 0 24px; padding-bottom: 20px; border-bottom: 1px solid color-mix(in oklab, var(--card), var(--accent) 28%); font-size: 13px; line-height: 19px; }
+.viewer-meta div { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 12px; padding: 2px 0; }
+.viewer-meta dt { color: var(--muted); }
+
+.viewer-body { font-size: 15px; line-height: 23px; }
+.viewer-body > * + * { margin-top: 12px; }
+.viewer-body h1, .viewer-body h2, .viewer-body h3, .viewer-body h4, .viewer-body h5, .viewer-body h6 { color: var(--accent); font-weight: 650; letter-spacing: -0.01em; text-wrap: pretty; }
+.viewer-body h1 { font-size: 21px; line-height: 28px; }
+.viewer-body h2 { margin-top: 28px; font-size: 18px; line-height: 25px; }
+.viewer-body h3 { margin-top: 22px; font-size: 16px; line-height: 23px; }
+.viewer-body h4, .viewer-body h5, .viewer-body h6 { margin-top: 18px; font-size: 15px; line-height: 22px; }
+.viewer-body ul, .viewer-body ol { padding-left: 22px; }
+.viewer-body ul { list-style: disc; }
+.viewer-body ol { list-style: decimal; }
+.viewer-body li::marker { color: var(--accent); }
+.viewer-body li + li { margin-top: 5px; }
+.viewer-body li > * + * { margin-top: 5px; }
+.viewer-body .task { position: relative; list-style: none; }
+.box { position: absolute; left: -21px; top: 4px; width: 14px; height: 14px; border: 1.5px solid var(--muted); border-radius: 4px; }
+.box.done { border-color: var(--accent); }
+.box.done::after { content: ""; position: absolute; left: 3.5px; top: 0; width: 4px; height: 8px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(42deg); }
+.viewer-body blockquote { padding: 4px 16px; border-radius: 6px; background: var(--code); color: var(--ink); }
+.viewer-body blockquote > * + * { margin-top: 8px; }
+.viewer-body hr { height: 1px; margin: 22px 0; border: 0; background: color-mix(in oklab, var(--card), var(--accent) 35%); }
+.viewer-body table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 20px; }
+.viewer-body th, .viewer-body td { padding: 5px 10px; border: 1px solid color-mix(in oklab, var(--card), var(--accent) 28%); text-align: left; vertical-align: top; }
+.viewer-body th { background: color-mix(in oklab, var(--card), var(--accent) 13%); font-weight: 650; }
+.viewer-body .center { text-align: center; }
+.viewer-body .right { text-align: right; }
+.viewer-body code, .viewer-body pre { font-family: var(--mono); font-size: 0.87em; }
+.viewer-body code { padding: 1px 5px; border-radius: 4px; background: var(--code); }
+.viewer-body pre { padding: 12px 16px; border-radius: 8px; background: var(--code); line-height: 20px; white-space: pre-wrap; }
+.viewer-body a { color: var(--accent); text-underline-offset: 3px; }
+.viewer-body del { color: var(--muted); }
+.ref { color: var(--accent); font-weight: 600; }
+.code-note { color: var(--muted); font-style: italic; }
+.code-key { color: var(--syn-key); }
+.code-text, .code-add { color: var(--syn-text); }
+.code-num { color: var(--syn-num); }
+.code-cut { color: var(--lost); }
+
+.fresh { border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.gone { user-select: none; }
+
+/* A narrow or low window keeps its room for the cards. */
+@media (width < 1100px) {
+  .moves { min-height: 21px; }
+  .moves li + li { display: none; }
+}
+@media (width < 640px) {
+  .viewer-meta div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .top { grid-template-columns: minmax(0, 1fr); }
+  .moves li { grid-template-columns: 62px minmax(0, 1fr); }
+  .moves .what { grid-column: 1 / -1; }
+}
+@media (height < 480px) {
+  .top { position: static; }
+  .lane-head { top: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board { transition: none; }
+}

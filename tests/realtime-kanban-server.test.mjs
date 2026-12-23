@@ -1,0 +1,581 @@
+// TRDD-RT5X9GDC: the helper of the realtime kanban page, driven as a real process over loopback against the card's wire contract.
+import { test, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import http from 'node:http'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { blockersOf, headerOf, locate } from '../scripts/realtime-kanban/projects.mjs'
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const SERVER = path.join(ROOT, 'scripts', 'realtime-kanban', 'server.mjs')
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const temps = []
+const children = []
+const sockets = []
+
+afterEach(async () => {
+  for (const s of sockets.splice(0)) s.destroy()
+  for (const c of children.splice(0)) {
+    if (c.exitCode === null && c.signalCode === null) {
+      c.kill('SIGKILL')
+      await new Promise((done) => c.once('exit', done))
+    }
+  }
+  for (const t of temps.splice(0)) fs.rmSync(t, { recursive: true, force: true })
+})
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+// Generous: a loaded host can take seconds just to start Node.
+async function until(check, what, ms = 40000) {
+  const end = Date.now() + ms
+  for (;;) {
+    const value = await check()
+    if (value) return value
+    assert.ok(Date.now() < end, `timed out waiting for ${what}`)
+    await sleep(20)
+  }
+}
+
+function call(port, { method = 'GET', path: route = '/', headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: route, headers, agent: false }, (res) => {
+      let text = ''
+      res.setEncoding('utf8')
+      res.on('data', (d) => { text += d })
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }))
+      res.on('error', reject)
+    })
+    req.on('error', reject)
+    req.end(body)
+  })
+}
+
+async function start(extra = {}) {
+  const temp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), '3p-kanban-server-'))
+  temps.push(temp)
+  const web = path.join(temp, 'web')
+  fs.mkdirSync(web)
+  fs.writeFileSync(path.join(web, 'index.html'), '<!doctype html><title>k</title>')
+  fs.writeFileSync(path.join(web, 'app.js'), '// js')
+  fs.writeFileSync(path.join(web, 'app.css'), '/* css */')
+  for (const name of ['glow', 'logic', 'markdown', 'viewer']) fs.writeFileSync(path.join(web, `${name}.js`), '// js')
+  // HOME too: the search for a project stops at the home folder.
+  const env = { ...process.env, HOME: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'config'), THREEP_KANBAN_WEB_DIR: web, ...extra }
+  const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'ignore', 'inherit'] })
+  children.push(child)
+  const file = path.join(env.CLAUDE_CONFIG_DIR, '3-pillars', 'kanban-live', 'run.json')
+  const run = await until(() => fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')), 'the run file')
+  const h = { child, file, run, port: run.port, temp }
+  h.body = (over = {}) => ({ v: 1, instance: 'one', root: path.join(temp, 'proj'), projectDir: '', configDir: env.CLAUDE_CONFIG_DIR, bye: false, ...over })
+  // A card file, replaced in one step as the CLIs do.
+  h.write = (id, column = 'todo', { at = 'proj/design/tasks', title = `card ${id}`, suffix = '', head = [], body = '# body' } = {}) => {
+    const file = path.join(temp, at, `TRDD-20261222_120000+0100-${id}-slug${suffix}.md`)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(`${file}.tmp`, `---\ntrdd-id: ${id}\ntitle: ${title}\ncolumn: ${column}\ntask-type: feature\n${head.map((l) => `${l}\n`).join('')}---\n\n${body}\ncolumn: not-this\n`)
+    fs.renameSync(`${file}.tmp`, file)
+    return file
+  }
+  h.token = (method, route, body) => call(run.port, { method, path: route, headers: { 'x-kanban-token': run.token, 'content-type': 'application/json' }, body })
+  h.nonce = async () => JSON.parse((await h.token('POST', '/nonce')).text).nonce
+  h.cookie = async () => {
+    const res = await call(run.port, { path: `/?n=${await h.nonce()}` })
+    assert.equal(res.status, 302, res.text)
+    return res.headers['set-cookie'][0].split(';')[0]
+  }
+  h.report = async (over = {}) => {
+    const res = await h.token('POST', '/report', JSON.stringify(h.body(over)))
+    assert.equal(res.status, 200, res.text)
+    assert.deepEqual(JSON.parse(res.text), { v: 1 })
+  }
+  h.health = async () => JSON.parse((await h.token('GET', '/health')).text)
+  h.page = async () => page(run.port, await h.cookie())
+  return h
+}
+
+async function page(port, cookie) {
+  const events = []
+  let raw = ''
+  let buffer = ''
+  const res = await new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: '/events', headers: { cookie }, agent: false }, resolve)
+    req.on('error', reject)
+    req.end()
+    sockets.push(req)
+  })
+  res.setEncoding('utf8')
+  res.on('error', () => {})
+  res.on('data', (d) => {
+    raw += d
+    buffer += d
+    for (let at = buffer.indexOf('\n\n'); at !== -1; at = buffer.indexOf('\n\n')) {
+      const block = buffer.slice(0, at)
+      buffer = buffer.slice(at + 2)
+      const event = /^event: (.*)$/m.exec(block)?.[1]
+      if (event) events.push({ event, data: JSON.parse(/^data: (.*)$/m.exec(block)[1]) })
+    }
+  })
+  return {
+    res,
+    raw: () => raw,
+    close: () => res.destroy(),
+    // Consumes events in order, so a test also sees that nothing unexpected was sent in between.
+    next: async (name) => {
+      const found = await until(() => events.shift(), `event ${name}`)
+      assert.equal(found.event, name, JSON.stringify(found.data))
+      return found.data
+    },
+  }
+}
+const columns = (cards) => Object.fromEntries(cards.map((c) => [c.id, c.column]))
+const ids = (keys) => keys.map((k) => k.split('/').at(-1)).sort()
+const counts = (data) => data.instances.map((i) => [i.id, i.project.name, i.cards])
+
+
+test('run file has mode 0600 in a 0700 folder and holds the contract fields', async () => {
+  const h = await start()
+  assert.equal(fs.statSync(h.file).mode & 0o777, 0o600)
+  assert.equal(fs.statSync(path.dirname(h.file)).mode & 0o777, 0o700)
+  assert.equal(h.run.v, 1)
+  assert.equal(h.run.pid, h.child.pid)
+  assert.match(h.run.token, /^[0-9a-f]{64}$/)
+  assert.ok(h.run.started)
+})
+
+test('hello carries the 27 columns in board order, taken from the two source constants', async () => {
+  const list = (file, name) => {
+    const source = fs.readFileSync(path.join(ROOT, 'src', ...file), 'utf8')
+    const found = new RegExp(`export const ${name}[^=]*= \\[([^\\]]*)\\]`).exec(source)
+    assert.ok(found, `${name} not found`)
+    return [...found[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
+  }
+  const board = list(['types', 'task.ts'], 'DEFAULT_STATUSES')
+  const bracket = list(['lib', 'trdd-vocabulary.ts'], 'BRACKET_COLUMNS')
+  const h = await start()
+  const hello = await (await h.page()).next('hello')
+  assert.equal(hello.v, 1)
+  assert.equal(hello.columns.length, 27)
+  assert.deepEqual(hello.columns, ['proposal', 'planned', ...board, 'refused', 'completed', 'cancelled'])
+  assert.deepEqual([...hello.columns].sort(), [...board, ...bracket].sort())
+})
+
+test('refuses a foreign Host or Origin, OPTIONS, unknown routes, missing cookie and bad token', async () => {
+  const h = await start()
+  const { port } = h
+  for (const host of ['evil.example', `127.0.0.1:${port + 1}`, '127.0.0.1']) {
+    assert.equal((await call(port, { path: '/health', headers: { host, 'x-kanban-token': h.run.token } })).status, 403, host)
+  }
+  for (const origin of ['http://evil.example', 'null', `https://127.0.0.1:${port}`]) {
+    assert.equal((await call(port, { path: '/health', headers: { origin, 'x-kanban-token': h.run.token } })).status, 403, origin)
+  }
+  const own = { origin: `http://127.0.0.1:${port}`, 'x-kanban-token': h.run.token }
+  assert.equal((await call(port, { path: '/health', headers: own })).status, 200)
+  assert.equal((await call(port, { path: '/health', headers: { host: `localhost:${port}`, 'x-kanban-token': h.run.token } })).status, 200)
+  assert.equal((await call(port, { method: 'OPTIONS', path: '/report' })).status, 405)
+  for (const [method, route] of [['GET', '/nope'], ['GET', '/report'], ['POST', '/'], ['GET', '/web/app.js'], ['GET', '/../server.mjs']]) {
+    assert.equal((await h.token(method, route)).status, 404, `${method} ${route}`)
+  }
+  for (const route of ['/', '/app.js', '/app.css', '/events', '/card?k=x']) {
+    for (const headers of [{}, { cookie: `kanban_${port}=${'0'.repeat(64)}` }, { 'x-kanban-token': h.run.token }]) {
+      const res = await call(port, { path: route, headers })
+      assert.equal(res.status, 403, route)
+      assert.equal(res.text.trim().split('\n').length, 1)
+      assert.match(res.text, /\/show-realtime-kanban/)
+    }
+  }
+  for (const [method, route] of [['GET', '/health'], ['POST', '/nonce'], ['POST', '/report']]) {
+    for (const headers of [{}, { 'x-kanban-token': 'short' }, { 'x-kanban-token': '0'.repeat(64) }]) {
+      assert.equal((await call(port, { method, path: route, headers })).status, 401, route)
+    }
+  }
+})
+
+test('serves only the fixed page files, with the security headers, to a cookie holder', async () => {
+  const h = await start()
+  const cookie = await h.cookie()
+  assert.ok(cookie.startsWith(`kanban_${h.port}=`))
+  for (const [route, type] of [['/', 'text/html'], ['/app.css', 'text/css'],
+    ...['app', 'glow', 'logic', 'markdown', 'viewer'].map((name) => [`/${name}.js`, 'text/javascript'])]) {
+    const res = await call(h.port, { path: route, headers: { cookie } })
+    assert.equal(res.status, 200, route)
+    assert.ok(res.headers['content-type'].startsWith(type), res.headers['content-type'])
+    assert.equal(res.headers['x-content-type-options'], 'nosniff')
+    assert.equal(res.headers['cache-control'], 'no-store')
+    assert.equal(res.headers['content-security-policy'], CSP)
+  }
+})
+
+test('every script the page loads is served', () => {
+  const web = path.join(ROOT, 'scripts', 'realtime-kanban', 'web')
+  const served = [...fs.readFileSync(SERVER, 'utf8').matchAll(/\['app', [^\]]*\]/g)][0][0].match(/[a-z]+/g).map((name) => `${name}.js`)
+  assert.deepEqual(fs.readdirSync(web).filter((name) => name.endsWith('.js')).sort(), served.sort())
+})
+
+test('a nonce works once and its cookie is HttpOnly and SameSite=Strict', async () => {
+  const h = await start()
+  const nonce = await h.nonce()
+  const first = await call(h.port, { path: `/?n=${nonce}` })
+  assert.equal(first.status, 302)
+  assert.equal(first.headers.location, '/')
+  assert.match(first.headers['set-cookie'][0], /; HttpOnly; SameSite=Strict/)
+  assert.equal((await call(h.port, { path: `/?n=${nonce}` })).status, 403)
+})
+
+test('an expired nonce is refused', async () => {
+  const h = await start({ THREEP_KANBAN_NONCE_MS: '200' })
+  const late = await h.nonce()
+  await sleep(500)
+  assert.equal((await call(h.port, { path: `/?n=${late}` })).status, 403)
+})
+
+test('refuses wrong JSON with 400 and a body over 1 MiB without reading it all', async () => {
+  const h = await start()
+  const wrong = [{ v: 2 }, { instance: '' }, { instance: 'x'.repeat(201) }, { instance: 7 }, { root: 'relative/path' }, { root: null }, { root: '/a\0b' },
+    { root: `/${'x'.repeat(4096)}` }, { projectDir: 1 }, { configDir: '' }, { bye: 1 }]
+  const bad = ['not json', '[]', 'null', '7', ...wrong.map((over) => JSON.stringify(h.body(over)))]
+  for (const text of bad) assert.equal((await h.token('POST', '/report', text)).status, 400, text.slice(0, 120))
+  // The helper may answer 413 or cut the connection while the client is still writing.
+  const big = await h.token('POST', '/report', 'x'.repeat(2 * 1024 * 1024)).then((r) => r.status, (e) => e.code)
+  assert.ok([413, 'ECONNRESET', 'EPIPE'].includes(big), String(big))
+  assert.equal((await h.health()).instances.length, 0)
+})
+
+test('the header: first fence only, first value of a key, quoted titles, capped text', () => {
+  const read = (...lines) => headerOf(['---', ...lines, '---', 'column: body', '---'].join('\n'))
+  assert.deepEqual(read('trdd-id: AAAAAAAA', 'column: dev', 'column: todo', 'title: "a: \\"b\\""', "task-type: 'it''s'"),
+    { 'trdd-id': 'AAAAAAAA', column: 'dev', title: 'a: "b"', 'task-type': "it's" })
+  assert.deepEqual(read('title: plain # comment', 'column: null'), { title: 'plain', column: '' })
+  assert.equal(read(`title: ${'\u{1F600}'.repeat(300)}`).title, '\u{1F600}'.repeat(200))
+  assert.equal(read('title: a\u001bb').title, 'a b')
+  assert.equal(headerOf('\ufeff---\r\ncolumn: dev\r\n---\r\n').column, 'dev')
+  assert.equal(headerOf('---\ncolumn: dev\n'), 'open')
+  assert.equal(headerOf('# no header\n---\ncolumn: dev\n---\n'), null)
+})
+
+test('a session shows its project; a move, a new card and a deleted one reach the page, and an unchanged beat sends nothing', async () => {
+  // No regular scan: what arrives here was seen by the folder watch.
+  const h = await start({ THREEP_KANBAN_POLL_MS: '600000' })
+  h.write('AAAAAAAA')
+  h.write('BBBBBBBB', 'dev')
+  fs.writeFileSync(path.join(h.temp, 'proj/design/tasks/notes.md'), 'no header')
+  const p = await h.page()
+  assert.deepEqual((await p.next('hello')).cards, [])
+  await h.report()
+  assert.deepEqual(counts(await p.next('instances')), [['one', 'proj', 0]])
+  const first = await p.next('cards')
+  assert.deepEqual(columns(first.upsert), { AAAAAAAA: 'todo', BBBBBBBB: 'dev' })
+  const [card] = first.upsert
+  const { changed, k, ...rest } = card
+  assert.ok(k.endsWith(`/project/${card.id}`))
+  assert.ok(Math.abs(Date.now() - changed) < 60000, 'changed is when the file changed')
+  // No created: in the header, so it comes from the file name.
+  assert.deepEqual({ ...rest, project: card.project.name },
+    { id: card.id, scope: 'project', column: card.column, title: `card ${card.id}`, taskType: 'feature', created: Date.parse('2026-12-22T12:00:00+01:00'), updated: 0, blockers: [], project: 'proj' })
+  assert.ok(!JSON.stringify(first).includes(h.temp), 'no path may reach the page')
+  assert.deepEqual(counts(await p.next('instances')), [['one', 'proj', 2]])
+  await h.report()
+  h.write('AAAAAAAA', 'dev')
+  const moved = await p.next('cards')
+  assert.deepEqual([columns(moved.upsert), moved.remove], [{ AAAAAAAA: 'dev' }, []])
+  h.write('CCCCCCCC', 'plan')
+  assert.deepEqual(columns((await p.next('cards')).upsert), { CCCCCCCC: 'plan' })
+  assert.deepEqual(counts(await p.next('instances')), [['one', 'proj', 3]])
+  fs.rmSync(h.write('BBBBBBBB', 'dev'))
+  const gone = await p.next('cards')
+  assert.deepEqual([gone.upsert, ids(gone.remove)], [[], ['BBBBBBBB']])
+})
+
+test('a project carries its repository from the Git remote, in a worktree too, and never a password of its address', async () => {
+  const h = await start()
+  const config = (dir, url) => {
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'config'), `[core]\n\tbare = false\n[remote "fork"]\n\turl = https://example.org/other/fork\n[remote "origin"]\n\turl = ${url}\n\tfetch = x\n`)
+  }
+  const repo = async (root) => (await locate({ root, projectDir: '', configDir: h.temp })).project.repo
+  const proj = path.join(h.temp, 'proj')
+  h.write('AAAAAAAA')
+  assert.equal(await repo(proj), '', 'no repository')
+  for (const url of ['https://user:hidden@github.com/Owner/Some-Repo.git', 'git@github.com:Owner/Some-Repo.git', 'ssh://git@github.com/owner/some-repo/']) {
+    config(path.join(proj, '.git'), url)
+    assert.equal(await repo(proj), 'owner/some-repo', url)
+  }
+  const tree = path.join(h.temp, 'tree')
+  fs.mkdirSync(path.join(tree, 'design', 'tasks'), { recursive: true })
+  const own = path.join(proj, '.git', 'worktrees', 'tree')
+  fs.mkdirSync(own, { recursive: true })
+  fs.writeFileSync(path.join(own, 'commondir'), '../..\n')
+  fs.writeFileSync(path.join(tree, '.git'), `gitdir: ${own}\n`)
+  assert.equal(await repo(tree), 'owner/some-repo')
+})
+
+test('blockers: ids of cards, other refs as written, flow and block lists, a decision with commas of its own', () => {
+  const cases = [
+    ['[TRDD-KBT7IQCT]', ['KBT7IQCT']],
+    ['[i4y21ved, "FMHX7E2W", "#DOS2IZ6H"]', ['I4Y21VED', 'FMHX7E2W', 'DOS2IZ6H']],
+    ['[gh:Emasoft/some-repo#12, other-project:TRDD-ABCD1234]', ['gh:Emasoft/some-repo#12', 'other-project:TRDD-ABCD1234']],
+    ['[decision:user — one, two and three, I4Y21VED]', ['decision:user — one, two and three', 'I4Y21VED']],
+    ['[Emasoft/one#1, Emasoft/two#2]', ['Emasoft/one#1', 'Emasoft/two#2']],
+    ['[]', []], ['', []], ['null', []], [undefined, []],
+  ]
+  for (const [value, expected] of cases) assert.deepEqual(blockersOf(value), expected, String(value))
+  const listed = headerOf('---\nblocked-by:\n  - TRDD-AAAAAAAA\n  - BBBBBBBB\ntitle: x\n---\n')
+  assert.deepEqual([blockersOf(listed['blocked-by']), listed.title], [['AAAAAAAA', 'BBBBBBBB'], 'x'])
+})
+
+test('dates, blockers and a change of the body alone reach the page; the viewer gets every field and the whole text', async () => {
+  const h = await start()
+  const head = ['created: 2026-12-20T19:56:27+0100', 'updated: "2026-12-22T21:03:30+0100"', 'blocked-by: [TRDD-BBBBBBBB, gh:a/b#1]', 'labels:', '  - one', '  - two']
+  const file = h.write('AAAAAAAA', 'blocked', { head, body: '## Text\n\n```\n---\n```' })
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  const [card] = (await p.next('cards')).upsert
+  await p.next('instances')
+  assert.deepEqual([card.created, card.updated, card.blockers], [Date.parse('2026-12-20T18:56:27Z'), Date.parse('2026-12-22T20:03:30Z'), ['BBBBBBBB', 'gh:a/b#1']])
+  const cookie = await h.cookie()
+  const view = async (k) => call(h.port, { path: `/card?k=${encodeURIComponent(k)}`, headers: { cookie } })
+  const got = JSON.parse((await view(card.k)).text)
+  assert.deepEqual(got.card, card)
+  assert.equal(got.file, `tasks/${path.basename(file)}`)
+  assert.deepEqual(got.meta, [['trdd-id', 'AAAAAAAA'], ['title', 'card AAAAAAAA'], ['column', 'blocked'], ['task-type', 'feature'], ['created', '2026-12-20T19:56:27+0100'],
+    ['updated', '2026-12-22T21:03:30+0100'], ['blocked-by', '[TRDD-BBBBBBBB, gh:a/b#1]'], ['labels', 'one, two']])
+  assert.equal(got.body, '\n## Text\n\n```\n---\n```\ncolumn: not-this\n')
+  assert.ok(!JSON.stringify(got).includes(h.temp), 'no path of the machine')
+  // Nothing on the card itself changes, yet an open viewer must learn of it.
+  fs.appendFileSync(file, 'more\n')
+  const [after] = (await p.next('cards')).upsert
+  assert.deepEqual({ ...after, changed: 0 }, { ...card, changed: 0 })
+  assert.ok(after.changed > card.changed)
+  assert.match(JSON.parse((await view(card.k)).text).body, /more\n$/)
+  for (const k of ['', 'nope', '../../etc/passwd', file]) assert.equal((await view(k)).status, 404, k)
+  fs.rmSync(file)
+  await p.next('cards')
+  assert.equal((await view(card.k)).status, 404)
+})
+
+test('global cards are on the page without a session, once, also for a session that runs in their folder', async () => {
+  const h = await start()
+  h.write('AAAAAAAA', 'todo', { at: '.claude/3-pillars/design/tasks' })
+  const data = '.claude/plugins/data/ai-maestro-janitor-ai-maestro-plugins'
+  h.write('BBBBBBBB', 'dev', { at: `${data}/design/tasks` })
+  await h.report({ root: path.join(h.temp, data) })
+  await until(async () => (await h.health()).instances[0]?.cards === 2, 'both cards')
+  assert.equal((await h.health()).instances[0].project.name, 'Global')
+  await h.report({ bye: true })
+  const hello = await (await h.page()).next('hello')
+  assert.deepEqual(hello.instances, [])
+  assert.deepEqual(hello.cards.map((c) => [c.id, c.scope, c.project.name]).sort(), [['AAAAAAAA', 'global', 'Global'], ['BBBBBBBB', 'global', 'Global']])
+})
+
+test('a card that changes folder moves, and never leaves the page', async () => {
+  const h = await start()
+  const from = h.write('AAAAAAAA', 'dev')
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  await p.next('cards')
+  await p.next('instances')
+  // Longer than a scan apart: a slow move must not blink either.
+  fs.rmSync(from)
+  await sleep(60)
+  h.write('AAAAAAAA', 'complete', { at: 'proj/design/archived' })
+  const moved = await p.next('cards')
+  assert.deepEqual([columns(moved.upsert), moved.remove], [{ AAAAAAAA: 'complete' }, []])
+})
+
+test('two sessions share one project, read once; it leaves the page with the last of them', async () => {
+  const h = await start()
+  h.write('AAAAAAAA')
+  fs.mkdirSync(path.join(h.temp, 'proj', 'src', 'deep'), { recursive: true })
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  await p.next('cards')
+  await p.next('instances')
+  // Started in a folder below: the project is found upwards.
+  await h.report({ instance: 'two', root: path.join(h.temp, 'proj', 'src', 'deep') })
+  assert.deepEqual(counts(await p.next('instances')), [['one', 'proj', 1], ['two', 'proj', 1]])
+  await h.report({ bye: true })
+  assert.deepEqual(counts(await p.next('instances')), [['two', 'proj', 1]])
+  await h.report({ instance: 'two', bye: true })
+  assert.deepEqual(ids((await p.next('cards')).remove), ['AAAAAAAA'])
+  assert.deepEqual(await p.next('instances'), { instances: [] })
+})
+
+test('LOCAL cards are read from both LOCAL folders and by their name, under the path as typed', async () => {
+  const h = await start()
+  h.write('AAAAAAAA')
+  h.write('BBBBBBBB', 'todo', { suffix: '_localscope' })
+  h.write('CCCCCCCC', 'todo', { at: 'proj/.claude/local/design/tasks' })
+  const link = path.join(h.temp, 'link')
+  fs.symlinkSync(path.join(h.temp, 'proj'), link)
+  h.write('DDDDDDDD', 'todo', { at: `config/projects/${link.replace(/[^A-Za-z0-9]/g, '-')}/design/tasks` })
+  await h.report({ root: path.join(h.temp, 'proj'), projectDir: link })
+  await until(async () => (await h.health()).instances[0]?.cards === 4, 'the four cards')
+  const hello = await (await h.page()).next('hello')
+  assert.deepEqual(Object.fromEntries(hello.cards.map((c) => [c.id, c.scope]).sort()), { AAAAAAAA: 'project', BBBBBBBB: 'local', CCCCCCCC: 'local', DDDDDDDD: 'local' })
+})
+
+test('a session that changes project shows the new one, and a half-written card keeps its last state', async () => {
+  const h = await start()
+  const file = h.write('AAAAAAAA', 'dev')
+  h.write('BBBBBBBB', 'todo', { at: 'other/design/tasks' })
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  await p.next('cards')
+  await p.next('instances')
+  fs.writeFileSync(file, '---\ntrdd-id: AAAA')
+  await sleep(400)
+  await h.report({ root: path.join(h.temp, 'other') })
+  const events = [await p.next('cards'), await p.next('instances'), await p.next('cards')]
+  assert.deepEqual([ids(events[0].remove), events[0].upsert], [['AAAAAAAA'], []])
+  assert.deepEqual(events[1].instances.map((i) => i.project.name), ['other'])
+  assert.deepEqual(columns(events[2].upsert), { BBBBBBBB: 'todo' })
+})
+
+test('a session whose folder has no design folder is not shown until it has one', async () => {
+  const h = await start()
+  await h.report()
+  fs.mkdirSync(path.join(h.temp, 'proj'))
+  await h.report()
+  await sleep(300)
+  assert.deepEqual((await h.health()).instances, [])
+  h.write('AAAAAAAA')
+  await h.report()
+  await until(async () => (await h.health()).instances[0]?.cards === 1, 'the card')
+})
+
+/** A running session as Claude Code lists it: a real process, and its file in <config dir>/sessions. */
+function session(h, id, folder) {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+  children.push(child)
+  const dir = path.join(h.temp, 'config', 'sessions')
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, `${child.pid}.json`)
+  fs.writeFileSync(file, JSON.stringify({ pid: child.pid, sessionId: id, cwd: path.join(h.temp, folder), status: 'idle' }))
+  return { child, file }
+}
+
+test('a listed session needs no report, and leaves when its process ends although its file stays', async () => {
+  const h = await start({ THREEP_KANBAN_SESSIONS_MS: '100' })
+  h.write('AAAAAAAA')
+  h.write('BBBBBBBB', 'dev', { at: 'other/design/tasks' })
+  const one = session(h, 'one', 'proj')
+  session(h, 'two', 'other')
+  // Files that are no session: another program's, a broken one, a secret, a dead process.
+  const dir = path.dirname(one.file)
+  fs.writeFileSync(path.join(dir, '1.json'), '{"pid":')
+  fs.writeFileSync(path.join(dir, '2.json'), JSON.stringify({ pid: -1, sessionId: 'x', cwd: '/' }))
+  fs.writeFileSync(path.join(dir, '3.json'), JSON.stringify({ pid: 99999999, sessionId: 'dead', cwd: path.join(h.temp, 'proj') }))
+  fs.writeFileSync(path.join(dir, `${one.child.pid}.abc.key`), 'secret')
+  const shown = async () => (await h.health()).instances.map((i) => [i.id, i.cards]).sort()
+  await until(async () => (await shown()).map((i) => i[1]).join() === '1,1', 'both sessions')
+  assert.deepEqual(await shown(), [['one', 1], ['two', 1]])
+  // The report of a listed session adds nothing and cannot keep it after its end.
+  await h.report()
+  assert.deepEqual(await shown(), [['one', 1], ['two', 1]])
+  one.child.kill('SIGKILL')
+  await until(async () => (await shown()).length === 1, 'the end of the first')
+  assert.deepEqual(await shown(), [['two', 1]])
+})
+
+test('a listed session that says bye stays off the page, a late report included, until it reports again', async () => {
+  const h = await start({ THREEP_KANBAN_SESSIONS_MS: '100', THREEP_KANBAN_LATE_MS: '3000' })
+  h.write('AAAAAAAA')
+  session(h, 'one', 'proj')
+  await until(async () => (await h.health()).instances.length === 1, 'the session')
+  await h.report({ bye: true })
+  await h.report()
+  await sleep(500)
+  assert.deepEqual((await h.health()).instances, [])
+  await sleep(3000)
+  assert.deepEqual((await h.health()).instances, [])
+  await h.report()
+  await until(async () => (await h.health()).instances.length === 1, 'the session again')
+})
+
+test('a silent instance is dropped with its cards after the timeout, and keep-alive comments flow', async () => {
+  const h = await start({ THREEP_KANBAN_INSTANCE_TIMEOUT_MS: '2500', THREEP_KANBAN_SESSIONS_MS: '100', THREEP_KANBAN_KEEPALIVE_MS: '100' })
+  h.write('AAAAAAAA')
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  await p.next('cards')
+  await p.next('instances')
+  assert.deepEqual(ids((await p.next('cards')).remove), ['AAAAAAAA'])
+  assert.deepEqual(await p.next('instances'), { instances: [] })
+  await until(() => /^:/m.test(p.raw()), 'a comment line')
+})
+
+test('limits: the 65th instance and the 17th page are refused', async () => {
+  const h = await start()
+  h.write('AAAAAAAA')
+  for (let i = 0; i < 64; i++) await h.report({ instance: `i${i}` })
+  assert.equal((await h.token('POST', '/report', JSON.stringify(h.body({ instance: 'over' })))).status, 429)
+  await until(async () => (await h.health()).instances.length === 64, 'all 64')
+  const cookie = await h.cookie()
+  for (let i = 0; i < 16; i++) await (await page(h.port, cookie)).next('hello')
+  assert.equal((await call(h.port, { path: '/events', headers: { cookie } })).status, 429)
+})
+
+test('a page that stops reading is closed once its socket backs up', async () => {
+  const h = await start({ THREEP_KANBAN_LATE_MS: '1' })
+  const cookie = await h.cookie()
+  const socket = net.connect(h.port, '127.0.0.1')
+  sockets.push(socket)
+  socket.on('error', () => {})
+  await new Promise((done) => socket.once('connect', done))
+  socket.pause()
+  socket.write(`GET /events HTTP/1.1\r\nHost: 127.0.0.1:${h.port}\r\nCookie: ${cookie}\r\n\r\n`)
+  await until(async () => (await h.health()).pages === 1, 'the page')
+  // Two projects of many cards, shown and taken off in turn: every round is a large event the page never reads.
+  for (let i = 0; i < 1500; i++) h.write(`C${String(i).padStart(7, '0')}`, 'todo', { title: 't'.repeat(200) })
+  for (let round = 0; round < 400 && (await h.health()).pages === 1; round++) {
+    await h.report()
+    await until(async () => (await h.health()).instances[0]?.cards === 1500, 'the cards')
+    await h.report({ bye: true })
+  }
+  assert.equal((await h.health()).pages, 0)
+})
+
+test('exits after the idle time with no page, and not while a page is open', async () => {
+  const lonely = await start({ THREEP_KANBAN_IDLE_MS: '3000' })
+  await until(() => lonely.child.exitCode !== null, 'the idle exit')
+  assert.equal(lonely.child.exitCode, 0)
+  assert.ok(!fs.existsSync(lonely.file))
+  const h = await start({ THREEP_KANBAN_IDLE_MS: '6000' })
+  const p = await h.page()
+  await p.next('hello')
+  await sleep(7000)
+  assert.equal(h.child.exitCode, null)
+  p.close()
+  await until(() => h.child.exitCode !== null, 'the exit after the last page closed')
+  assert.ok(!fs.existsSync(h.file))
+})
+
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+  test(`${signal} removes the run file`, { skip: process.platform === 'win32' }, async () => {
+    const h = await start()
+    h.child.kill(signal)
+    await until(() => h.child.exitCode !== null, 'the exit')
+    assert.equal(h.child.exitCode, 0)
+    assert.ok(!fs.existsSync(h.file))
+  })
+}
+
+test('keeps a run file that another pid has taken over', { skip: process.platform === 'win32' }, async () => {
+  const h = await start()
+  fs.writeFileSync(h.file, JSON.stringify({ ...h.run, pid: process.pid }))
+  h.child.kill('SIGTERM')
+  await until(() => h.child.exitCode !== null, 'the exit')
+  assert.ok(fs.existsSync(h.file))
+})
