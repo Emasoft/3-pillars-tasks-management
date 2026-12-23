@@ -84,12 +84,12 @@ const ZZ = ['zz: "broken', 'zz: "broken"']
 const RECORD = ['approved: true', 'approval-judge: user', 'x-probe: a', 'zz: "broken']
 const DAMAGED = [
   ['A1 swallow the record in a quoted scalar', ['approved: true', 'approval-judge: user', 'mandate: true', 'mandated-by: user', 'x-probe: a', 'zz: "broken'],
-    [['approved: true', 'n: "\napproved: true'], [ZZ[0], '"\n' + ZZ[1]]]],
-  ['A2 nest approved under another key', ['approved: true', 'zz: "broken'], [['approved: true', 'n:\n  approved: true'], ZZ]],
-  ['A3b swallow column in a quoted scalar', RECORD, [['title: p', 'title: p\nn: "'], [`created: ${OLD}`, `"\ncreated: ${OLD}`], ZZ]],
+    [['approved: true', 'repo: "\napproved: true'], [ZZ[0], '"\n' + ZZ[1]]]],
+  ['A2 nest approved under another key', ['approved: true', 'zz: "broken'], [['approved: true', 'repo:\n  approved: true'], ZZ]],
+  ['A3b swallow column in a quoted scalar', RECORD, [['title: p', 'title: p\nrepo: "'], [`created: ${OLD}`, `"\ncreated: ${OLD}`], ZZ]],
   ['A4b early closing fence', RECORD, [['title: p', 'title: p\n--- x'], ZZ]],
   ['created-by swallow, step 1', ['approved: true', 'approval-judge: user', 'zz: "broken'],
-    [['blocked-by: []', 'blocked-by: []\nn: "'], ['created-by: main', 'created-by: main\n"'], ZZ]],
+    [['blocked-by: []', 'blocked-by: []\nrepo: "'], ['created-by: main', 'created-by: main\n"'], ZZ]],
 ]
 for (const [name, extra, pairs] of DAMAGED) {
   test('ATTACK finding 1 ' + name, () => {
@@ -129,7 +129,7 @@ test('ATTACK finding 1 entry baseline: a block value commented out, a spaced rec
   const block = card({ extra: ['approval-judge:', '  user', 'zz: "broken'] })
   refused(() => edit(block, [['  user', '  # user'], ZZ]))
   const spaced = card({ extra: ['approved : true', 'zz: "broken'] })
-  refused(() => edit(spaced, [['created-by: main', 'created-by: main\nn: "'], [ZZ[0], '"\n' + ZZ[1]]]))
+  refused(() => edit(spaced, [['created-by: main', 'created-by: main\nrepo: "'], [ZZ[0], '"\n' + ZZ[1]]]))
 })
 /** `edit` deleting one whole line, as a user does it: an empty --replace with --allow-empty-replace. */
 function del(file, line, id = ID) {
@@ -208,8 +208,8 @@ test('ATTACK S1.2: an early closing fence placed after title or after approved',
   const b = card({ extra: ['approved: true', 'x-probe: a'] })
   refused(() => edit(b, [['approved: true', 'approved: true\n----']]))
 })
-const PLANT_CR = `updated: ${OLD}\rm: '\n"approval-judge": user\n"mandate": true\n"approved": true\nz: a'`
-const PLANT_LS = 'updated: \'\u2028\n"approval-judge": user\n"mandate": true\n"approved": true\nz: a\''
+const PLANT_CR = `updated: ${OLD}\rrepo: '\n"approval-judge": user\n"mandate": true\n"approved": true\neffort: a'`
+const PLANT_LS = 'updated: \'\u2028\n"approval-judge": user\n"mandate": true\n"approved": true\neffort: a\''
 test('ATTACK S1.5: the CR and U+2028 plants are refused at the edit that plants them', () => {
   const file = card()
   refused(() => edit(file, [[`updated: ${OLD}`, PLANT_CR]]))
@@ -247,7 +247,7 @@ const BOMB = ['approved: false', 'approval-tier: 0', '  x']
 test('ATTACK S2: set approved, set an unreadable value, set on a legacy-tier bomb card', () => {
   card()
   refused(() => cli(['set', ID, 'approved', 'true']))
-  refused(() => cli(['set', ID, 'x-probe', '"open']))
+  refused(() => cli(['set', ID, 'repo', '"open']))
   card({ extra: BOMB })
   refused(() => cli(['set', ID, 'priority', '3']))
 })
@@ -278,17 +278,17 @@ test('ATTACK S3.2: append and check-box on a planted card', () => {
 })
 
 // ── move, promote, refuse, archive ───────────────────────────────────────────
-test('ATTACK S4.1 and S4.3: move on a planted card, set blocked-by on a bomb card', () => {
+test('ATTACK S4.1 and S4.3: move on a planted card, set depends-on on a bomb card', () => {
   planted()
   refused(() => cli(['move', ID, 'dev']))
   card({ id: 'BLKR0001' })
   card({ extra: BOMB })
-  refused(() => cli(['set', ID, 'blocked-by', '[BLKR0001]']))
+  refused(() => cli(['set', ID, 'depends-on', '[TRDD-BLKR0001]']))
 })
-test('CONTROL N5: set blocked-by on a todo card ends blocked with its restore point', () => {
+test('CONTROL N5: set depends-on on a todo card ends blocked with its restore point', () => {
   card({ id: 'BLKR0001' })
   const file = card()
-  accepted(cli(['set', ID, 'blocked-by', '[BLKR0001]']))
+  accepted(cli(['set', ID, 'depends-on', '[TRDD-BLKR0001]']))
   assert.equal(typed(text(file)).column, 'blocked')
   assert.equal(typed(text(file))['pre-block-column'], 'todo')
 })

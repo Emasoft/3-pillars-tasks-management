@@ -1262,6 +1262,115 @@ var init_prrd_init = __esm({
   }
 });
 
+// src/lib/trdd-fields.ts
+function unknownFields(names) {
+  return [...names].filter((n) => !TRDD_FIELDS.has(n) && !UNDECIDED_FIELDS.has(n));
+}
+var TRDD_FIELDS, UNDECIDED_FIELDS;
+var init_trdd_fields = __esm({
+  "src/lib/trdd-fields.ts"() {
+    TRDD_FIELDS = /* @__PURE__ */ new Set([
+      // 2. Dependencies
+      "depends-on",
+      "blocked-by",
+      "pre-block-column",
+      "npt",
+      "eht",
+      // 3. Search
+      "key-phrases",
+      "labels",
+      // 4. Identity
+      "trdd-id",
+      "title",
+      "column",
+      "status",
+      "task-type",
+      "artifact-kinds",
+      "created",
+      "updated",
+      "review-after",
+      "scope",
+      "project-id",
+      "host-id",
+      "repo",
+      // 5. People and approval
+      "created-by",
+      "current-owner",
+      "assignee",
+      "min-approval-requirement",
+      "approved",
+      "approval-judge",
+      "approval-datetime",
+      "mandate",
+      "mandated-by",
+      // 6. Lineage and rules
+      "parent-trdd",
+      "derived",
+      "derived-kind",
+      "supersedes",
+      "superseded-by",
+      "pre-fail-column",
+      "relevant-rules",
+      "derived-trdds",
+      // 7. Design
+      "design-included",
+      "design-approved",
+      "first-design-draft",
+      "last-design-revision",
+      // 8. Planning and requirements
+      "priority",
+      "severity",
+      "effort",
+      "test-requirements",
+      "audit-requirements",
+      "review-requirements",
+      "fixtures",
+      "required-credentials",
+      "runtime-targets",
+      "docker-image",
+      "impacts",
+      "migration-direction",
+      // 9. Delivery and evidence
+      "release-via",
+      "delivery",
+      "target-branch",
+      "feature-branch",
+      "merge-strategy",
+      "must-pass-tests-before-merge",
+      "publish-target",
+      "publish-channel",
+      "deploy-target",
+      "soak-duration",
+      "attempts",
+      "test-failures",
+      "last-test-result",
+      "last-test-at",
+      "implementation-commits",
+      "pr-url",
+      "ci-runs",
+      "published-version",
+      "published-at",
+      "live-since",
+      "external-refs",
+      "audit-trigger",
+      "audit-target",
+      "audit-evidence",
+      "audit-conclusion"
+    ]);
+    UNDECIDED_FIELDS = /* @__PURE__ */ new Set([
+      "unblock-when",
+      "verdict-token",
+      "approval-token",
+      "mandate-token",
+      "ticket-severity",
+      "ticket-kind",
+      "ticket-origin",
+      "ticket-dedupe-key",
+      "ticket-evidence"
+    ]);
+  }
+});
+
 // src/lib/trdd-body.ts
 function bodyStartIndex(lines) {
   if (lines[0]?.trimEnd() !== "---") return 0;
@@ -1497,6 +1606,9 @@ function validateTrddCandidate(fm, zone) {
   if (fm === null) return ["no frontmatter block \u2014 a TRDD without frontmatter is invisible to every board query"];
   const bad = [];
   const has = (k) => typeof fm[k] === "string" && fm[k] !== "";
+  for (const name of unknownFields(Object.keys(fm))) {
+    bad.push(`${name} ${UNKNOWN_FIELD}: the schema is closed and only the USER changes it (spec 3p-trdd-fields-v1). Write it in the text of the TRDD instead`);
+  }
   const column = fm["column"] ?? "";
   if (!column) {
     bad.push("no `column:` \u2014 the board has no state to place this card in");
@@ -1558,14 +1670,17 @@ function validateTrddCandidate(fm, zone) {
 function introducedViolations(prev, next, zone, opts = {}) {
   const before = new Set(validateTrddCandidate(prev, zone));
   return [
-    ...validateTrddCandidate(next, zone).filter((v) => !before.has(v)),
+    // A header that could not be read before (`prev` null) hides which fields it held already, so its repair is not refused for one of
+    // them; lint names it once the header reads.
+    ...validateTrddCandidate(next, zone).filter((v) => !before.has(v) && !(prev === null && v.includes(UNKNOWN_FIELD))),
     ...protectedFieldViolations(prev, next, opts)
   ];
 }
-var WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, ISO_OFFSET_RE, ID_RE;
+var WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, ISO_OFFSET_RE, ID_RE, UNKNOWN_FIELD;
 var init_trdd_candidate = __esm({
   "src/lib/pillar/trdd-candidate.ts"() {
     init_trdd_vocabulary();
+    init_trdd_fields();
     init_trdd_body();
     init_kinds();
     init_self_name();
@@ -1573,6 +1688,7 @@ var init_trdd_candidate = __esm({
     RECORD_ONLY_FIELDS = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "verdict-token", "approval-token", "mandate-token", "pre-block-column", "pre-fail-column"];
     ISO_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/;
     ID_RE = /^[A-Z0-9]{8}$/;
+    UNKNOWN_FIELD = "is no field of a TRDD";
   }
 });
 
@@ -5347,6 +5463,19 @@ var init_store = __esm({
   }
 });
 
+// src/lib/trdd-dependencies.ts
+function blockedByWriteRefusal(run) {
+  return `refusing to write \`blocked-by:\` by hand \u2014 it is the part of \`depends-on:\` that is not completed yet, and the tool computes it. Name what this TRDD depends on with \`${run} set <id> depends-on "[TRDD-<id>]"\``;
+}
+function dependsOnEditRefusal(run) {
+  return `refusing to edit \`depends-on:\` as text \u2014 \`blocked-by:\` and the column follow from it. Use \`${run} set <id> depends-on "[TRDD-<id>]"\``;
+}
+var init_trdd_dependencies = __esm({
+  "src/lib/trdd-dependencies.ts"() {
+    init_trdd_vocabulary();
+  }
+});
+
 // src/lib/trdd-edit-guard.ts
 function isIsoDate(raw) {
   if (!raw.trim()) return false;
@@ -5852,6 +5981,12 @@ function perDocumentCheck(kind, opts) {
     const judgedColumn = broken ? finishedValues[0] ?? "" : judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? "");
     const finished = finishedWriteRefusal(judgedColumn, zone, "the edit");
     if (!(finished && broken) && columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
+    if (!broken) {
+      const run = toolCommand("trddgrep");
+      const [was, is] = [candidateFrontmatter(prevLines), candidateFrontmatter(nextLines)];
+      if ((was?.["depends-on"] ?? "") !== (is?.["depends-on"] ?? "")) throw new GuardedEditError(dependsOnEditRefusal(run));
+      if ((was?.["blocked-by"] ?? "") !== (is?.["blocked-by"] ?? "")) throw new GuardedEditError(blockedByWriteRefusal(run));
+    }
     if (finished) {
       const isClosing = (l, i) => i > 0 && l.startsWith("---");
       const headerEnd = prevLines.findIndex(isClosing);
@@ -6038,6 +6173,8 @@ var init_edit_guard = __esm({
     init_store();
     init_trdd_vocabulary();
     init_kinds();
+    init_trdd_dependencies();
+    init_self_name();
     init_trdd_candidate();
     init_gray_matter_nocache();
     init_trdd_edit_guard();
@@ -7379,6 +7516,7 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
   });
   console.log(C.g(`edited ${path13.relative(root, result.path) || path13.basename(result.path)}`));
   console.log(result.diff);
+  opts.afterWrite?.();
   return process.exit(0);
 }
 async function runPillarTierFlip(kind, root, verb, number, C, tool, opts) {

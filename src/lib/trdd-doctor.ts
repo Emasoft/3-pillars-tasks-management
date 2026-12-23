@@ -34,7 +34,11 @@ import fs from 'fs'
 import path from 'path'
 import { execFileSync } from 'child_process'
 import { OBSOLETE_BOX_FORM, bodyStartIndex, bodyStateClaimLines, countAcceptanceBoxes } from './trdd-body'
-import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddInSibling, listTrddFiles, parseTrddFile, isoLocal, removeFrontmatterField } from './trdd-store'
+import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddInSibling, listTrddFiles, parseTrddFile, appendApprovalLog, isoLocal, removeFrontmatterField, setFrontmatterField } from './trdd-store'
+import { DEPENDENCY_FORMS, declaresDependencies, dependenciesFromBlockedBy, dependencyEdits, dependencyList, dependencyValue, idList, openDependencies, type ColumnOf, type Dependency } from './trdd-dependencies'
+import { unknownFields } from './trdd-fields'
+import { keyPhraseRefusal } from './trdd-key-phrases'
+import { columnLookup } from './trdd-dependency-lookup'
 import {
   toGraphNode,
   type TrddNode,
@@ -44,7 +48,9 @@ import {
   localRefList,
   externalRefList,
   decisionRefList,
-  BLOCKER_FIELDS,
+  optionalRef,
+  orderRefs,
+  resolveTrddColumn,
   comparePriority,
   V1_STATUS_TO_COLUMN,
   TERMINAL_DONE as GRAPH_TERMINAL_DONE,
@@ -117,6 +123,7 @@ const LINT_RULE_LITERALS = [
   'APPROVAL-TIER-DEPRECATED', 'META-MISSING', 'TITLE-MISSING', 'TITLE-COLON', 'ID-SHAPE', 'ZONE-MISMATCH',
   'TERMINAL-WITHOUT-CHECKLIST', 'TERMINAL-WITH-OPEN-BOX', 'UPDATED-IN-THE-FUTURE', 'BLOCKED-WITHOUT-BLOCKER',
   'BLOCKED-NO-RESTORE-POINT', 'BLOCKER-FIELD-RETIRED',
+  'FIELD-UNKNOWN', 'DERIVED-TRDDS-STALE', 'DERIVED-PARENT-MISMATCH', 'KEY-PHRASE-MALFORMED', 'BLOCKED-BY-STALE', 'BLOCKED-BY-BY-HAND', 'DEPENDS-ON-INVALID', 'DEPENDS-ON-MISSES-NPT',
   'BLOCKER-UNRESOLVED', 'BLOCKER-DECISION-PENDING', 'BLOCKER-RELEASED', 'UNBLOCK-WHEN-INACTIVE', 'ORDER-NPT-VIOLATED',
   'DERIVED-FLAG-MISSING', 'MANDATE-UNKNOWN-AUTHORITY', 'MANDATE-FORGED', 'APPROVAL-INCONSISTENT',
   'APPROVAL-NO-JUDGE', 'APPROVAL-NO-TOKEN', 'APPROVAL-UNAPPROVED-IN-WORK-ZONE', 'DANGLING-REF',
@@ -642,6 +649,16 @@ export function lintCorpus(designDir: string): DoctorReport {
     // re-scan of it here could resolve a ref `byId` calls missing; on a PROJECT root this stays null.
     if (!crossRoot.has(k)) crossRoot.set(k, findTrddInSibling(designDir, k))
     return crossRoot.get(k) ?? null
+  }
+  const parentOf = (id: string): string | null => {
+    const card = refCard(id)
+    return card ? optionalRef(('fm' in card ? card.fm : card.frontmatter)['parent-trdd']) : null
+  }
+  const otherProjects = columnLookup(designDir)
+  const columnOf: ColumnOf = (dep) => {
+    if (dep.kind !== 'trdd') return otherProjects(dep)
+    const card = refCard(dep.id)
+    return card ? ('frontmatter' in card ? resolveTrddColumn(card) : card.column) : null
   }
 
   // Build the derivation index once: who claims whom as an NPT/EHT child.
@@ -1224,6 +1241,33 @@ export function lintCorpus(designDir: string): DoctorReport {
       })
     }
 
+    // `approval-tier` and the retired blocker fields have rules of their own, which say what takes their place.
+    const unknown = isDefinitiveCard(c.column, c.zone) || c.zone === 'archived'
+      ? []
+      : unknownFields(Object.keys(c.fm)).filter((n) => n !== 'approval-tier' && !RETIRED_BLOCKER_FIELDS.includes(n))
+    if (unknown.length > 0) {
+      add({
+        rule: 'FIELD-UNKNOWN',
+        severity: 'error',
+        id: c.id,
+        filePath: c.filePath,
+        message: `${unknown.map((n) => `\`${n}:\``).join(', ')} ${unknown.length === 1 ? 'is no field' : 'are no fields'} of a TRDD: the schema is closed and only the USER changes it (spec 3p-trdd-fields-v1). Move what it says into the text`,
+        autofixable: false,
+      })
+    }
+
+    const badPhrase = c.zone === 'archived' ? null : keyPhraseRefusal(c.fm['key-phrases'])
+    if (badPhrase) {
+      add({
+        rule: 'KEY-PHRASE-MALFORMED',
+        severity: 'warn',
+        id: c.id,
+        filePath: c.filePath,
+        message: `\`key-phrases:\` — ${badPhrase}. The search and the index skip it`,
+        autofixable: false,
+      })
+    }
+
     if (!/^[A-Z0-9]{8}$/.test(c.id)) {
       add({
         rule: 'ID-SHAPE',
@@ -1392,7 +1436,15 @@ export function lintCorpus(designDir: string): DoctorReport {
     // three parking rules below therefore skip archived/.
     const archived = c.zone === 'archived'
 
-    if (!archived && c.column === 'blocked' && allBlockers.length === 0) {
+    // 3P-FLD-201 to 207: a header with `depends-on` is judged by that field alone, one without it by its hand-written `blocked-by`.
+    const declares = declaresDependencies(c.fm)
+    const dependency = dependencyDefect(c, columnOf)
+    if (dependency) {
+      const { rule, severity, message, edits, related } = dependency
+      add({ rule, severity, related, id: c.id, filePath: c.filePath, message, autofixable: edits !== null })
+    }
+
+    if (!archived && !declares && c.column === 'blocked' && allBlockers.length === 0) {
       add({
         rule: 'BLOCKED-WITHOUT-BLOCKER',
         severity: 'error',
@@ -1410,6 +1462,31 @@ export function lintCorpus(designDir: string): DoctorReport {
         id: c.id,
         filePath: c.filePath,
         message: 'blocked without a usable `pre-block-column:` — when the blocker clears there is no record of where to put it back, so it will land in the wrong column or be forgotten',
+        autofixable: false,
+      })
+    }
+
+    const derivedLists = derivedListEdits(c, parentOf)
+    if (derivedLists) {
+      add({
+        rule: 'DERIVED-TRDDS-STALE',
+        related: [...new Set(['derived-trdds', 'npt', 'eht'].flatMap((f) => listedIds(c, f)))],
+        severity: 'warn',
+        id: c.id,
+        filePath: c.filePath,
+        message: `\`derived-trdds:\` does not agree with \`npt:\` and \`eht:\`; auto-fix writes ${derivedLists.map(([k, v]) => `${k} ${v}`).join(', ')}`,
+        autofixable: true,
+      })
+    }
+    const strangers = archived || isDefinitiveCard(c.column, c.zone) ? [] : listedIds(c, 'derived-trdds').filter((id) => parentOf(id) !== c.id)
+    if (strangers.length > 0) {
+      add({
+        rule: 'DERIVED-PARENT-MISMATCH',
+        related: strangers,
+        severity: 'error',
+        id: c.id,
+        filePath: c.filePath,
+        message: `\`derived-trdds:\` names ${strangers.map((id) => `TRDD-${id}`).join(', ')}, which ${strangers.length === 1 ? 'does' : 'do'} not name this one in \`parent-trdd:\``,
         autofixable: false,
       })
     }
@@ -1455,7 +1532,7 @@ export function lintCorpus(designDir: string): DoctorReport {
     // Cards parked only by a future `review-after:` or a `hub-blocked`/`fleet-ask`
     // label carry no `blocked-by:` and are out of scope here — nothing in that shape
     // claims to be waiting on another CARD, so there is nothing to resolve.
-    if (c.column === 'blocked' && allBlockers.length > 0) {
+    if (!declares && c.column === 'blocked' && allBlockers.length > 0) {
       // Cross-root (TRDD-SEDTR2J8): the SAME `refCard` as the release branch below, so a blocker that
       // resolves here can never be missing there.
       const unresolved = blockedBy.filter((b) => !refCard(b))
@@ -1861,7 +1938,7 @@ function orderEdges(c: Card): string[] {
   // Through the graph's OWN per-field helper, so a non-local `blocked-by:` spelling is
   // dropped here exactly as it is by the graph and the index (TRDD-PTFPGSLV) — two feeders
   // of one ranker must drop the same edge for the same reason.
-  return BLOCKER_FIELDS.flatMap((f) => localRefList(f, c.fm[f]))
+  return orderRefs(c.fm)
 }
 
 export interface ReadyCard {
@@ -2081,7 +2158,7 @@ export interface FixResult {
  * (TRDD reference-consistency, Phase 6). `relevant-rules` is deliberately excluded: it
  * points at PRRD rules, not TRDD cards, so it plays no part in this graph.
  */
-const CARD_REFERENCE_FIELDS = ['blocked-by', 'npt', 'eht', 'parent-trdd', 'supersedes', 'superseded-by'] as const
+const CARD_REFERENCE_FIELDS = ['depends-on', 'blocked-by', 'npt', 'eht', 'derived-trdds', 'parent-trdd', 'supersedes', 'superseded-by'] as const
 
 /**
  * `unblock-when: [<pred>, ...]` predicates of kind `trdd:` are also card references (the
@@ -2104,10 +2181,123 @@ function unblockWhenTrddRefs(v: unknown): string[] {
   return out.filter(Boolean)
 }
 
+const listedIds = (c: Pick<Card, 'fm'>, field: string): string[] => refList(c.fm[field]).filter((id) => /^[A-Z0-9]{8}$/.test(id))
+
+/**
+ * The edits that make `derived-trdds` of an open card hold every TRDD of `npt` and `eht` that names it as parent, and `eht` every
+ * derived one that neither list has, or null (3P-FLD-608).
+ */
+function derivedListEdits(c: Pick<Card, 'fm' | 'column' | 'zone' | 'id'>, parentOf: (id: string) => string | null): Array<[string, string]> | null {
+  if (c.zone === 'archived' || isDefinitiveCard(c.column, c.zone)) return null
+  const [derived, npt, eht] = ['derived-trdds', 'npt', 'eht'].map((f) => listedIds(c, f))
+  const missing = [...npt, ...eht].filter((id) => !derived.includes(id) && parentOf(id) === c.id)
+  const homeless = derived.filter((id) => !npt.includes(id) && !eht.includes(id))
+  const edits: Array<[string, string]> = []
+  if (missing.length > 0) edits.push(['derived-trdds', idList([...derived, ...missing])])
+  if (homeless.length > 0) edits.push(['eht', idList([...eht, ...homeless])])
+  return edits.length > 0 ? edits : null
+}
+
+interface DependencyDefect {
+  rule: LintRuleCode
+  severity: Severity
+  message: string
+  /** The header edits that repair it, or null when only the writer can. */
+  edits: ReadonlyArray<readonly [string, string | null]> | null
+  moved: { from: string; to: string } | null
+  repair: string
+  /** The TRDDs that the message can name, for `lint <id>` of one of them. */
+  related: string[] | undefined
+}
+
+/**
+ * What is wrong between `depends-on`, `blocked-by`, `npt` and the column of an open card, or null (3P-FLD-201 to 207). Lint reports
+ * it and fix applies its edits, so the two cannot disagree. One defect at a time: each repair ends in the state all three follow from.
+ */
+function dependencyDefect(c: Pick<Card, 'fm' | 'column' | 'zone' | 'id'>, columnOf: ColumnOf): DependencyDefect | null {
+  if (c.zone === 'archived' || isDefinitiveCard(c.column, c.zone)) return null
+  const exists = (id: string): boolean => columnOf({ kind: 'trdd', id, text: `TRDD-${id}` }) !== null
+  const named = orderRefs(c.fm).filter((id) => id !== c.id)
+  const related = named.length > 0 ? named : undefined
+  // Only the writer can repair it: it takes a TRDD that does not exist yet, or a decision about what is meant.
+  const byWriter = { edits: null, moved: null, repair: '', related }
+  const repairedTo = (deps: Dependency[]) => {
+    const open = openDependencies(deps, columnOf)
+    const { edits, moved } = dependencyEdits({ column: c.column, zone: c.zone, restore: restorableColumn(c.fm['pre-block-column']) }, open)
+    const repair = `depends-on ${dependencyValue(deps)}, blocked-by ${dependencyValue(open)}${moved ? `, column ${moved.from} -> ${moved.to}` : ''}`
+    return { open, moved, repair, related, edits: [['depends-on', dependencyValue(deps)] as const, ...edits] }
+  }
+  const npt = refList(c.fm['npt'])
+    .filter((id) => /^[A-Z0-9]{8}$/.test(id) && exists(id))
+    .map((id): Dependency => ({ kind: 'trdd', id, text: `TRDD-${id}` }))
+  const withNpt = (deps: Dependency[]): Dependency[] => [...deps, ...npt.filter((n) => !deps.some((d) => d.text === n.text))]
+
+  if (!declaresDependencies(c.fm)) {
+    const { deps, stuck } = dependenciesFromBlockedBy(c.fm['blocked-by'], exists)
+    if (stuck.length > 0) {
+      return {
+        rule: 'BLOCKED-BY-BY-HAND',
+        severity: 'warn',
+        message: `\`blocked-by:\` was written by hand and names ${stuck.join(', ')}, which is no TRDD. Create a TRDD for it, then name what this one depends on in \`depends-on:\``,
+        ...byWriter,
+      }
+    }
+    if (deps.length > 0) {
+      return {
+        rule: 'BLOCKED-BY-BY-HAND',
+        severity: 'warn',
+        message: '`blocked-by:` was written by hand, without the `depends-on:` it is computed from; auto-fix moves its entries there',
+        ...repairedTo(withNpt(deps)),
+      }
+    }
+  }
+  const { deps, bad } = dependencyList(c.fm['depends-on'])
+  if (bad.length > 0) {
+    return {
+      rule: 'DEPENDS-ON-INVALID',
+      severity: 'error',
+      message: `\`depends-on:\` holds ${bad.join(', ')} — an entry is ${DEPENDENCY_FORMS}`,
+      ...byWriter,
+    }
+  }
+  const unknown = deps.filter((d) => d.kind === 'trdd' && !exists(d.id))
+  if (unknown.length > 0) {
+    return {
+      rule: 'DEPENDS-ON-INVALID',
+      severity: 'error',
+      message: `\`depends-on:\` names ${unknown.map((d) => d.text).join(', ')}, which is no TRDD of this corpus`,
+      ...byWriter,
+    }
+  }
+  const full = withNpt(deps)
+  if (full.length > deps.length) {
+    return {
+      rule: 'DEPENDS-ON-MISSES-NPT',
+      severity: 'warn',
+      message: `\`npt:\` names ${full.slice(deps.length).map((d) => d.text).join(', ')}, which \`depends-on:\` does not; a prerequisite is a dependency, so auto-fix adds it`,
+      ...repairedTo(full),
+    }
+  }
+  if (!declaresDependencies(c.fm)) return null
+  const now = repairedTo(deps)
+  const stored = dependencyList(c.fm['blocked-by'])
+  const same = stored.bad.length === 0 && dependencyValue([...stored.deps].sort(byText)) === dependencyValue([...now.open].sort(byText))
+  if (same && !now.moved) return null
+  const what = same ? `column is ${c.column}` : `\`blocked-by:\` is ${dependencyValue(stored.deps)}`
+  return {
+    rule: 'BLOCKED-BY-STALE',
+    severity: 'error',
+    message: `${what}, but of \`depends-on:\` ${now.open.length ? `${now.open.map((d) => d.text).join(', ')} ${now.open.length === 1 ? 'is' : 'are'} not completed yet` : 'everything is completed'}; auto-fix writes ${now.repair}`,
+    ...now,
+  }
+}
+
+const byText = (a: Dependency, b: Dependency): number => (a.text < b.text ? -1 : 1)
+
 /** Every card `c` references, over `CARD_REFERENCE_FIELDS` plus `unblock-when: [trdd: …]`. */
 function cardReferences(c: Card): string[] {
   const out: string[] = []
-  for (const field of CARD_REFERENCE_FIELDS) out.push(...refList(c.fm[field]))
+  for (const field of CARD_REFERENCE_FIELDS) out.push(...localRefList(field, c.fm[field]))
   out.push(...unblockWhenTrddRefs(c.fm['unblock-when']))
   return out
 }
@@ -2186,6 +2376,9 @@ export function fixCorpus(
   const results: FixResult[] = []
   // TRDD-HTWXJ3HD: the corpus scope, classified ONCE from the root exactly as lintCorpus does; a card's own scope is this or LOCAL by its name.
   const corpusScope = scopeOfDesignDir(designDir)
+  const columnOf = columnLookup(designDir)
+  const parents = new Map(cards.map((c) => [c.id, optionalRef(c.fm['parent-trdd'])]))
+  const parentOf = (id: string): string | null => parents.get(id) ?? null
 
   // Who claims whom. The parent's own `npt:`/`eht:` is the EVIDENCE that makes the
   // child's `derived:` back-link a derivation rather than a guess.
@@ -2248,6 +2441,8 @@ export function fixCorpus(
     let renameTo: string | null = null
     // TRDD-1X5MAUMW: the .gitignore line of a LOCAL rename is appended only after the header guard accepted the card (see below).
     let pendingIgnore: string | null = null
+    // The column pair that the dependency repair writes on purpose, for the header guard.
+    let dependencyWrites: ReadonlyArray<readonly [string, string | null]> = []
     /**
      * Record a repair AND its verdict. The kind is a REQUIRED argument precisely so a new
      * branch cannot be added without deciding it — an implicit default is how this bug
@@ -2475,6 +2670,19 @@ export function fixCorpus(
             record('mechanical', `${field}: removed — a blocker is named in blocked-by, never found by a command or a pattern`)
           }
         }
+        const derivedLists = isTarget ? derivedListEdits({ ...c, column: col }, parentOf) : null
+        if (derivedLists) {
+          for (const [key, value] of derivedLists) text = setFrontmatterField(text, key, value)
+          record('semantic', derivedLists.map(([k, v]) => `${k} ${v}`).join(', '))
+        }
+        // 3P-FLD-201 to 207. SEMANTIC: the TRDD now says what it depends on, or stands in another column.
+        const dependency = isTarget ? dependencyDefect({ ...c, column: col }, columnOf) : null
+        if (dependency?.edits) {
+          for (const [key, value] of dependency.edits) text = value === null ? removeFrontmatterField(text, key) : setFrontmatterField(text, key, value)
+          dependencyWrites = dependency.edits
+          if (dependency.moved) text = appendApprovalLog(text, `- ${stamp} — column → ${dependency.moved.to}. Set by fix from depends-on.`)
+          record('semantic', dependency.repair)
+        }
         // STATUS-MISSING (TRDD-MQE5D28T): add the folder-derived `status:` value. NEVER
         // touch `design/archived/` — IND base step 12 freezes a terminal card's body, and
         // this repair is the one place a fixer could quietly violate that by inventing a
@@ -2686,7 +2894,7 @@ export function fixCorpus(
       // THE HEADER GUARD (TRDD-BIARK6KN), card by card: a refused card is skipped with its reason (no write, no rename) and the run goes on.
       // Judged on a dry run too, so it never promises a repair the real run refuses. fix fills a missing column or created, and re-spells
       // the two dated record fields to the same second; no other guarded field may differ.
-      const refused = headerWriteRefusal(original, text, c.filePath, { fill: ['column', 'created'], sameInstant: ['created', 'approval-datetime'] }, 'verb')
+      const refused = headerWriteRefusal(original, text, c.filePath, { writes: dependencyWrites, fill: ['column', 'created'], sameInstant: ['created', 'approval-datetime'] }, 'verb')
       if (refused) {
         if (opts.onRefused) opts.onRefused(c.id, refused)
         else {

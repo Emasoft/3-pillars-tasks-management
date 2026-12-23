@@ -26,8 +26,8 @@ const SLOW_RUN_MS = 4_000
 // scan runs at two speeds, six times apart, for seconds at a time, so one lucky run of the small text against none of the
 // large one read as growth. The two runs of a round mostly share their speed. Measured that day at a load average of 100 to
 // 130, 45 series of ten rounds: linear shapes read 2.5 to 6.4 by the median and 1.3 to 12.8 by the fastest, a quadratic
-// scan 11 to 60 by the median. In a simulation on those times no linear shape failed in 80,000 verdicts, against 0.3
-// percent of one shape before, and 99.98 percent of the quadratic ones were reported.
+// scan 11 to 60 by the median. In a simulation on those times, 40,000 verdicts a shape, the linear ones failed in 0 and
+// 0.015 percent, against 0.3 and 0 percent before, and every quadratic one was reported.
 const ROUNDS = 5
 const MAX_ROUNDS = 15
 // The kit's timeoutMs cannot stop a synchronous test: it fails the test only once the body returns

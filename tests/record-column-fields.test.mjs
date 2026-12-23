@@ -76,10 +76,10 @@ test('edit that changes an existing pre-block-column line is refused and the car
   assert.equal(fs.readFileSync(fileOf(CARD), 'utf8'), before)
 })
 
-test('set blocked-by on a todo card still moves it to blocked and writes pre-block-column todo', () => {
+test('set depends-on on a todo card still moves it to blocked and writes pre-block-column todo', () => {
   card(DEP, { column: 'dev' }) // the blocker must resolve to an open card
   card(CARD, { column: 'todo' })
-  const r = cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}]`])
+  const r = cli(['set', CARD, 'depends-on', `[TRDD-${DEP}]`])
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.equal(field(CARD, 'column'), 'blocked')
   assert.equal(field(CARD, 'pre-block-column'), 'todo')

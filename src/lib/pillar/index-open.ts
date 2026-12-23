@@ -36,6 +36,7 @@ export interface GraphCard {
   title: string
   priority: string | null
   blockerRefs: string[]
+  keyPhrases: string[]
 }
 
 interface RecordRow {
@@ -76,7 +77,7 @@ export function cardsFromIndex(
     .all(kindName, ...TRDD_ZONES) as RecordRow[]
 
   // `ORDER BY rowid` is what reproduces the ORDER the refs were written in — first
-  // every `blocked-by` in its frontmatter-array order, then every `npt`. syncIndex
+  // every `depends-on` in its frontmatter-array order, then `blocked-by`, then `npt`. syncIndex
   // evicts and reinserts a file's edges as one contiguous run, so a card's own edges
   // keep their relative insertion order even after an incremental update reassigns
   // rowids; only the order BETWEEN files drifts, and that is not read here.
@@ -100,6 +101,10 @@ export function cardsFromIndex(
     else refsByPath.set(e.path, [e.dst])
   }
 
+  const phrasesByPath = new Map<string, string[]>()
+  const phraseRows = db.prepare(`SELECT path, phrase FROM key_phrases WHERE kind = ? ORDER BY rowid`).all(kindName) as Array<{ path: string; phrase: string }>
+  for (const { path, phrase } of phraseRows) phrasesByPath.set(path, [...(phrasesByPath.get(path) ?? []), phrase])
+
   return rows.map((r) => ({
     id: r.id,
     zone: r.zone,
@@ -113,7 +118,9 @@ export function cardsFromIndex(
     // UNFILTERED, exactly like the walk's. A ref to a card that does not exist is
     // dropped later, by the caller's `byId` membership test — dropping it here
     // instead would be a second place where "is this a real blocker?" is decided.
-    blockerRefs: refsByPath.get(r.path) ?? [],
+    // Each once, as `orderRefs` gives them to the walk.
+    blockerRefs: [...new Set(refsByPath.get(r.path))],
+    keyPhrases: phrasesByPath.get(r.path) ?? [],
   }))
 }
 

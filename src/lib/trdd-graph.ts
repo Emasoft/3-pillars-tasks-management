@@ -56,6 +56,8 @@ export interface TrddNode {
   parent: string | null
   npt: string[]
   eht: string[]
+  /** The TRDDs of this corpus in `depends-on`, or null when the header is older than that field. */
+  dependsOn: string[] | null
   blockedBy: string[]
   /**
    * The RAW non-local `blocked-by:` spellings (`gh:owner/repo#n`, `<project-id>:TRDD-<id8>`)
@@ -216,6 +218,7 @@ function citedStemCard(ref: string, find: (id: string) => TrddNode | null | unde
 export { SHIPPED }
 
 import { SHIPPED } from './trdd-vocabulary'
+import { declaresDependencies, dependencyList } from './trdd-dependencies'
 
 /**
  * The two NON-LOCAL `blocked-by:` spellings (TRDD-PTFPGSLV). Each names a REAL blocker the
@@ -267,6 +270,7 @@ function rawRefValues(v: unknown): string[] {
  * drop the same edge for the same reason, or the walk-vs-index differential compares shapes.
  */
 export function localRefList(field: string, v: unknown): string[] {
+  if (field === 'depends-on') return dependencyList(v).deps.flatMap((d) => (d.kind === 'trdd' ? [d.id] : []))
   if (field !== 'blocked-by') return refList(v)
   return rawRefValues(v)
     .filter((s) => classifyBlockerRef(s) === 'local')
@@ -324,7 +328,14 @@ export function refList(v: unknown): string[] {
  * it is the order the refs appear in, and therefore the order every blocker chain
  * prints in.
  */
-export const BLOCKER_FIELDS = ['blocked-by', 'npt'] as const
+// `depends-on` comes first: it is the list itself, so a reader that drops the completed entries computes `blocked-by` on every read
+// (3P-FLD-202) and a stored one that went stale cannot mislead the board. `blocked-by` stays for headers older than the field.
+export const BLOCKER_FIELDS = ['depends-on', 'blocked-by', 'npt'] as const
+
+/** The TRDDs a header says its TRDD waits for, each once: one named by both `depends-on` and `npt` is ONE thing to wait for. */
+export function orderRefs(fm: Record<string, unknown>): string[] {
+  return [...new Set(BLOCKER_FIELDS.flatMap((f) => localRefList(f, fm[f])))]
+}
 
 /**
  * `priority` as a STRING or null — the one form the walk and the index both produce.
@@ -400,7 +411,9 @@ export function toGraphNode(t: ParsedTrdd): TrddNode | null {
     derivedKind: typeof fm['derived-kind'] === 'string' ? fm['derived-kind'] : null,
     parent: optionalRef(fm['parent-trdd']),
     npt: refList(fm.npt),
-    eht: refList(fm.eht),
+    // An entry that only `derived-trdds` names still has to be terminal before this TRDD is complete, which is what `eht` means.
+    eht: [...new Set([...refList(fm.eht), ...refList(fm['derived-trdds']).filter((id) => !refList(fm.npt).includes(id))])],
+    dependsOn: declaresDependencies(fm) ? localRefList('depends-on', fm['depends-on']) : null,
     blockedBy: localRefList('blocked-by', fm['blocked-by']),
     externalBlockers: externalRefList(fm['blocked-by']),
     decisionBlockers: decisionRefList(fm['blocked-by']),
@@ -662,9 +675,11 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
       const open = openFlockChildren(n, refOf) // open-ness crosses roots too (TRDD-PFLTAJEM)
       if (open.length) v.push({ kind: 'falseComplete', id: n.id, detail: `column=${n.column} with open children: ${open}`, related: idsOf(open) })
     }
-    if (n.blockedBy.length || n.externalBlockers.length || n.decisionBlockers.length) {
+    // A header with `depends-on` is judged by BLOCKED-BY-STALE in the doctor, against the column of each entry.
+    if (n.dependsOn === null && (n.blockedBy.length || n.externalBlockers.length || n.decisionBlockers.length)) {
       const allBlockers = [...n.blockedBy, ...n.externalBlockers, ...n.decisionBlockers]
-      if (!archived && !TERMINAL_DONE.has(n.column) && n.column !== 'blocked') {
+      // A blocked TRDD may be marked as failed (3P-FLD-203) and then still waits for what it waited for.
+      if (!archived && !TERMINAL_DONE.has(n.column) && n.column !== 'blocked' && n.column !== 'failed') {
         v.push({ kind: 'blockedNotBlocked', id: n.id, detail: `column=${n.column} with blocked-by=[${allBlockers}]`, related: idsOf(n.blockedBy) })
       }
       for (const b of n.blockedBy) {
@@ -733,7 +748,7 @@ function findOrderCycles(nodes: TrddNode[]): TrddViolation[] {
     // are terminal), so a ring through an eht edge is a deadlock and must be reported. Each ref resolves through citedStemCard,
     // so a stem citation of an all-hex v2 card joins the ring under that card id. Dedupe: a card may name the same id in several fields.
     const resolve = (x: string): TrddNode | null => byId.get(x) ?? citedStemCard(x, (k) => byId.get(k))
-    return [...new Set([...n.blockedBy, ...n.npt, ...n.eht].map((x) => resolve(x)?.id))].filter((x): x is string => x !== undefined)
+    return [...new Set([...(n.dependsOn ?? n.blockedBy), ...n.npt, ...n.eht].map((x) => resolve(x)?.id))].filter((x): x is string => x !== undefined)
   }
 
   const state = new Map<string, 'open' | 'done'>()

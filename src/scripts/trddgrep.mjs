@@ -51,7 +51,7 @@ import os from 'os'
 // reader that hangs up (`| head -1`) ends the run with exit 141, no stack trace. Why, measured: lib/pillar/stdio.ts (TRDD-8WYTUN2F).
 const { makeStdioPipeSafe } = await import('../lib/pillar/stdio.ts')
 makeStdioPipeSafe('trddgrep')
-const { TRDD_ZONES, parseTrddFile, assertDesignDir, STATE_HEADING_SOURCE } = await import('../lib/trdd-store.ts')
+const { TRDD_ZONES, parseTrddFile, findTrddAcrossRoots, assertDesignDir, STATE_HEADING_SOURCE } = await import('../lib/trdd-store.ts')
 const { parseFrontmatterUntyped } = await import('../lib/gray-matter-nocache.ts')
 const { normalizeTrddRef, comparePriority, classifyBlockerRef } = await import('../lib/trdd-graph.ts')
 const { readyQueueFrom } = await import('../lib/trdd-doctor.ts')
@@ -268,12 +268,17 @@ function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, 
 let pathVal
 ;[pathVal, rest] = takeFlag(rest, '--path')
 
-let designDirVal, limitVal, columnVal, minSeverityVal, ruleVal
+let designDirVal, columnVal, minSeverityVal, ruleVal
+/** @type {string | undefined} */
+let limitVal
 ;[designDirVal, rest] = takeFlag(rest, '--design-dir')
 ;[limitVal, rest] = takeFlag(rest, '--limit')
 ;[columnVal, rest] = takeFlag(rest, '--column')
 ;[minSeverityVal, rest] = takeFlag(rest, '--min-severity')
 ;[ruleVal, rest] = takeFlag(rest, '--rule')
+// `--key-phrase A[,B]`: the TRDDs that hold one of these phrases, whole (3P-FLD-300). A search of its own, without a verb.
+let keyPhraseVal
+;[keyPhraseVal, rest] = takeFlag(rest, '--key-phrase')
 
 // `--porcelain` is VALUELESS, so it must not go through `takeFlag` (which would eat the
 // next token as its value). Machine-readable mode for `show` and the default search:
@@ -368,7 +373,11 @@ const argv = rest
 // (`show -- --foo` names a card, it does not pass a flag), so it is never refused as an unknown option and never
 // read as a switch (TRDD-5XA4KO31).
 const argvOptions = argv.slice(0, optionsEnd(argv))
-const cmd = argv[0] ?? 'board'
+if (keyPhraseVal !== undefined && argv.length > 0) {
+  console.error(`trddgrep: --key-phrase is a search of its own; it takes no verb and no other word (got ${argv.join(' ')})`)
+  process.exit(2)
+}
+const cmd = keyPhraseVal !== undefined ? '--key-phrase' : (argv[0] ?? 'board')
 // No `arg = argv[1]`: each verb reads its positionals through parseVerbArgs (TRDD-WADR21A3).
 
 // No write gate: writes target the caller's own project corpus (`<cwd>/design` or
@@ -437,7 +446,7 @@ const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'che
 const FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--dry-run]`
 const MUTATING_VERB_USAGE = new Map([
   ['edit', `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
-  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
+  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
   ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]`],
   ['set', `${run} set <id> <field> <value> [--no-bump]`],
   ['append', `${run} append <id> "## Approval log" "<text>" [--create] [--no-bump]`],
@@ -1104,20 +1113,103 @@ function printChain(c, depth = 0, path = new Set(), shown = new Set()) {
 // could not be answered from the index. The RANKING did not move: it lives once, in
 // `readyQueueFrom`, and only the feeder changed. That is what makes the walk-vs-index
 // differential meaningful — the two paths run identical code over identical shapes.
-if (['why', 'unblocks', 'roots', 'show', 'board', 'next'].includes(cmd)) await loadGraph()
+if (['why', 'unblocks', 'roots', 'show', 'board', 'next', '--key-phrase'].includes(cmd)) await loadGraph()
+
+/**
+ * Say every column change that followed from a dependency, so no TRDD moves in silence (3P-FLD-203).
+ * @param {Extract<import('../lib/trdd-store.ts').TrddResult, { ok: true }>} res
+ */
+function printDependencyMoves(res) {
+  if (res.dependencyMove) console.log(`${res.id}: column ${res.dependencyMove.from} -> ${res.dependencyMove.to}, as its depends-on says`)
+  for (const d of res.released ?? []) {
+    const what = d.moved ? `column ${d.moved.from} -> ${d.moved.to}` : 'blocked-by updated'
+    console.log(`${d.id} depends on ${res.id}: ${what}  ${C.d(path.relative(process.cwd(), d.filePath))}`)
+  }
+}
+
+/**
+ * The text of a card below its header, or undefined when it cannot be read.
+ * @param {string} id
+ */
+function textOf(id) {
+  const t = findTrddAcrossRoots(designDir, id)
+  return t && !t.parseError ? t.body : undefined
+}
+
+/**
+ * The task decides what a TRDD depends on, so whoever changes its text evaluates that again in the same turn (3P-FLD-200).
+ * @param {string} id
+ */
+function askForDependencies(id) {
+  const t = findTrddAcrossRoots(designDir, id)
+  if (!t) return
+  const now = [t.frontmatter?.['depends-on'] ?? []].flat().join(', ')
+  console.log(C.d(`  The text of ${t.id} changed. Does it still depend on the same TRDDs? depends-on: [${now}]. Correct it with \`${run} set ${t.id} depends-on "[TRDD-<id>]"\``))
+}
+
+/**
+ * Print the hits of a search, capped by --limit: 25 by default, 0 = unlimited (issue 60). The cap note names what it dropped.
+ * @param {{ c: Card, bodyHits: number }[]} hits
+ * @param {string} question
+ */
+function printHits(hits, question) {
+  const searchLimit = limitVal === undefined ? 25 : limit
+  const shown = searchLimit === 0 ? hits : hits.slice(0, searchLimit)
+  const dropped = hits.length - shown.length
+  if (porcelain) {
+    // Same TAB contract as `show`; the cap note goes to STDERR: stdout is the machine surface, and a consumer must still
+    // learn the listing was capped.
+    for (const h of shown) console.log(porcelainRow(h.c))
+    if (dropped) console.error(`… and ${dropped} more (narrow the pattern)`)
+    return
+  }
+  console.log(C.b(`\n${hits.length} match(es) for ${question}\n`))
+  for (const h of shown) {
+    const z = h.c.zone === 'tasks' ? C.g('open') : C.d(h.c.zone)
+    console.log(`  ${fmt(h.c)} ${C.d(`[${z}${h.bodyHits ? `, ${h.bodyHits} in body` : ''}]`)}`)
+  }
+  if (dropped) console.log(C.d(`\n  … and ${dropped} more`))
+  console.log()
+}
 
 switch (cmd) {
+  case '--key-phrase': {
+    const { keyPhrases, keyPhraseRefusal } = await import('../lib/trdd-key-phrases.ts')
+    const bad = keyPhraseRefusal(keyPhraseVal)
+    const wanted = new Set(keyPhrases(keyPhraseVal))
+    if (bad || wanted.size === 0) {
+      console.error(`trddgrep: could not run — ${bad ?? '--key-phrase needs a key phrase'}`)
+      process.exit(2)
+    }
+    const hits = cards.filter((c) => keep(c) && c.keyPhrases.some((p) => wanted.has(p))).map((c) => ({ c, bodyHits: 0 }))
+    hits.sort((a, b) => Number(b.c.zone === 'tasks') - Number(a.c.zone === 'tasks'))
+    if (hits.length === 0) {
+      if (!porcelain) console.log(C.d(`\nno TRDD has the key phrase ${[...wanted].join(' or ')}\n`))
+      if (omitted.size) exitPartial()
+      process.exit(1)
+    }
+    printHits(hits, `the key phrase ${[...wanted].join(' or ')}`)
+    break
+  }
+
   case 'why': {
     const c = need(parseVerbArgs('why', argv.slice(1), { positionals: ['<id>'], usage: `${run} why <id>` }).positionals[0])
     console.log(`\n${fmt(c)}\n`)
     const open = openBlockers(c)
     if (open.length === 0) {
-      // A `blocked` card with zero LOCAL edges is blocked on a non-local ref
-      // (`gh:owner/repo#n` or `<project-id>:TRDD-<id8>` — TRDD-PTFPGSLV): the graph has
-      // no edge to walk, but READY would be a lie. Column is the discriminator because it
-      // is the one fact both the walk and the index carry.
+      // No open TRDD of this corpus holds it, but READY would be a lie while its column says `blocked`. The card itself says what
+      // holds it: another project, an entry that names no TRDD, or nothing any more (TRDD-1V6YKLZ5).
       if (String(c.column) === 'blocked') {
-        console.log(C.y(`  BLOCKED with no locally-resolvable blocker — its blocked-by names an external issue or a cross-project TRDD. Read the card: ${run} show ${c.id}\n`))
+        const { declaresDependencies, dependencyList, dependenciesFromBlockedBy, openDependencies } = await import('../lib/trdd-dependencies.ts')
+        const { columnLookup } = await import('../lib/trdd-dependency-lookup.ts')
+        const fm = parseTrddFile(c.filePath, /** @type {import('../lib/pillar/kinds.ts').TrddZone} */ (c.zone))?.frontmatter ?? {}
+        const { deps, stuck } = declaresDependencies(fm)
+          ? { deps: dependencyList(fm['depends-on']).deps, stuck: /** @type {string[]} */ ([]) }
+          : dependenciesFromBlockedBy(fm['blocked-by'], (id) => findTrddAcrossRoots(designDir, id) !== null)
+        const elsewhere = openDependencies(deps, columnLookup(designDir)).map((d) => d.text)
+        if (stuck.length > 0) console.log(C.y(`  BLOCKED by ${stuck.join(', ')}, which is no TRDD. Create a TRDD for it and name that in depends-on\n`))
+        else if (elsewhere.length > 0) console.log(C.y(`  BLOCKED by ${elsewhere.join(', ')}: another project, whose own board says what holds it there\n`))
+        else console.log(C.y(`  It stands in blocked, but nothing it depends on is open. ${run} fix ${c.id} returns it to its former column\n`))
       } else {
         console.log(C.g('  READY — every prerequisite is satisfied. Nothing is holding it up.\n'))
       }
@@ -1822,12 +1914,16 @@ switch (cmd) {
     }
     const [editId] = ev.positionals
     const { updatedBumpEdits, isoLocal } = await import('../lib/trdd-store.ts')
+    const textBefore = textOf(editId)
     const deriveEdits = ev.switches.has('--no-bump') ? undefined : updatedBumpEdits(isoLocal().iso)
     // designDir IS the TRDD corpus root (TRDD_KIND.corpusSubdir is ''), so the lock key
     // this computes is byte-identical to the one lib/trdd-store.ts's write verbs take —
     // pinned by a test, because two keys for one document is exactly the failure this
     // card exists to prevent.
-    await runPillarEdit(TRDD_KIND, designDir, editId, edits, palette(false), 'trddgrep', { deriveEdits })
+    await runPillarEdit(TRDD_KIND, designDir, editId, edits, palette(false), 'trddgrep', {
+      deriveEdits,
+      afterWrite: () => { if (textBefore !== undefined && textOf(editId) !== textBefore) askForDependencies(editId) },
+    })
     break
   }
 
@@ -1867,6 +1963,9 @@ switch (cmd) {
     const authority = take('--authority')
     const parent = take('--parent')
     const npt = take('--npt')
+    const dependsOn = take('--depends-on')
+    const phrases = take('--key-phrases')
+    const derivedKind = take('--derived')
     const eht = take('--eht')
     const body = take('--body')
     const acceptance = take("--acceptance")
@@ -1898,18 +1997,11 @@ switch (cmd) {
       console.error('trddgrep: `new` needs --task-type (feature|bugfix|refactor|docs|infra|security|artifact|spike|audit)')
       process.exit(2)
     }
-    // A NEW CARD CANNOT BE BORN `blocked` (TRDD-KHR08EBL). `new` takes no --blocked-by, so a
-    // `--column blocked` card always has an empty `blocked-by:` — the BLOCKED-WITHOUT-BLOCKER
-    // state. Before the shared predicate this exited 0 and minted that defect; after it the
-    // post-write gate below caught it only AFTER writing and deleting the file, and named
-    // `move --clear-blocker`, the wrong advice for a card that does not exist yet. Refused
-    // here, before any byte is written, naming the path that does park a card: give it a
-    // blocker with `set`, then `move` it (the move gate, 3P-KAN-06, checks the blocker).
+    // `blocked` is never asked for (3P-FLD-203): `--depends-on` decides it, and --column says where the TRDD returns.
     if (columnVal === 'blocked') {
       console.error(
-        'trddgrep: refusing to create — a card cannot be created blocked: `new` cannot record a blocker, ' +
-          'so the card would be blocked on nothing. Create it in another column, then ' +
-          `\`${run} set <id> blocked-by "[<blocker-id>]" \` and \`${run} move <id> blocked\``,
+        'trddgrep: refusing to create — blocked is not a column to ask for: a TRDD is blocked while something it depends on is ' +
+          'not completed. Name that with --depends-on "TRDD-<id>" and the TRDD is created blocked',
       )
       process.exit(2)
     }
@@ -1971,7 +2063,10 @@ switch (cmd) {
         author: who.identity,
         ...(assignee ? { assignee } : {}),
         ...(parent ? { parent } : {}),
+        ...(derivedKind ? { derivedKind: /** @type {'npt' | 'eht'} */ (derivedKind) } : {}),
         npt: splitIds(npt),
+        dependsOn: splitIds(dependsOn),
+        keyPhrases: splitIds(phrases),
         eht: splitIds(eht),
         ...(cardBody ? { body: cardBody } : {}),
         ...(localSwitch[0] ? { local: true } : {}),
@@ -2013,6 +2108,22 @@ switch (cmd) {
       console.error(`trddgrep: refusing to leave an invalid TRDD — created and REMOVED ${result.file}:`)
       for (const v of violations) console.error(`  • ${v}`)
       process.exit(2)
+    }
+
+    // A derived TRDD that its parent does not list is lost to the parent, which could then be completed without it (3P-FLD-607). The two
+    // are written together: when the parent cannot take it, the new one is not left behind.
+    if (derivedKind) {
+      const { setTrddField, findTrdd, isoLocal } = await import('../lib/trdd-store.ts')
+      const field = derivedKind === 'npt' ? 'npt' : 'derived-trdds'
+      const listed = [findTrdd(designDir, /** @type {string} */ (parent))?.frontmatter?.[field] ?? []].flat()
+      const res = await setTrddField(designDir, /** @type {string} */ (parent), field, `[${[...listed, `TRDD-${result.id}`].join(', ')}]`, { iso: isoLocal().iso })
+      if (!res.ok) {
+        fs.unlinkSync(result.file)
+        console.error(`trddgrep: refusing to create — its parent could not list it: ${res.error}`)
+        process.exit(2)
+      }
+      console.log(`${res.id} lists it in derived-trdds and ${derivedKind}`)
+      printDependencyMoves(res)
     }
 
     console.log(C.g(`created ${C.b(result.id)}  ${path.relative(process.cwd(), result.file)}`))
@@ -2082,8 +2193,7 @@ switch (cmd) {
     // unrelated commit (b07f5e2), so it is printed every time — plain, uncoloured, one
     // greppable line, with paths relative to the git toplevel (computed by the store).
     if (res.stagedRename) console.log(`staged rename: ${res.stagedRename.from} -> ${res.stagedRename.to}`)
-    // TRDD-8SX41SOY (golden rule 83): a blocked-by write moves the card to blocked in the same call; say so, never silently.
-    if (res.movedToBlocked) console.log(`moved to blocked: column ${res.movedToBlocked.from} -> blocked; blocked-by is set, so the card waits in blocked`)
+    printDependencyMoves(res)
     process.exit(0)
   }
   break
@@ -2121,6 +2231,8 @@ switch (cmd) {
     const marker = heading.startsWith('## ') ? heading : `## ${heading}`
     console.log(C.g(`${C.b(res.id)}  ${res.created ? 'created' : 'appended to existing'} ${marker}`))
     console.log(C.d(`  ${path.relative(process.cwd(), res.filePath)}`))
+    // The Approval log records what happened; it does not change the task.
+    if (!/^##\s+approval log/i.test(marker)) askForDependencies(res.id)
     process.exit(0)
   }
   break
@@ -2288,6 +2400,7 @@ switch (cmd) {
     console.log(C.d(`  ${path.relative(process.cwd(), res.filePath)}`))
     // TRDD-HTWXJ3HD: only a `git mv` stages anything; a LOCAL (gitignored) card moved by plain rename has nothing to commit.
     if (moved && res.tracked) console.log(C.y('  the rename is STAGED — commit it with the content in one commit'))
+    printDependencyMoves(res)
     if (res.cleanupWarning) console.error(`trddgrep: ${res.cleanupWarning}`)
     if (noStage) console.log(C.d("  Git index unchanged. Review both paths before staging by name."))
     process.exit(0)
@@ -2481,6 +2594,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.c(`${run} unblocks <id>`)}    what finishing this would free
   ${C.c(`${run} roots`)}            every root blocker — the critical path of the board
   ${C.c(`${run} show <id>`)}        the card + its STATE block
+  ${C.c(`${run} --key-phrase P[,Q]`)}   the TRDDs filed under exactly that key phrase, never under one that shares a word
   ${C.c(`${run} <pattern>`)}        ranked search over title, labels, id, body
   ${C.d('  … several words are matched as ONE phrase, in order, joined by a single space')}
   ${C.d(`    (the same join prrdgrep and specgrep use): ${run} a b = ${run} "a b"`)}
@@ -2499,7 +2613,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  … with an id: only the findings of that card, or naming it (a cross-card rule); an unknown id exits 2;')}
   ${C.d('    corpus-level findings (no card) are not shown, counted on stderr, and never set the exit')}
   ${C.d('  … BLOCKER-FIELD-RETIRED: blocker-probe, blocker-holds-if and blocker-probe-canary are gone. A blocker is something')}
-  ${C.d('    this card depends on being completed, named in blocked-by: a card id, project:TRDD-id or gh:owner/repo#N. Never a pattern')}
+  ${C.d('    this card depends on being completed, named in depends-on: TRDD-id, project:TRDD-id or project. Never a pattern')}
   ${C.c(`${run} validate`)}         the WRITE GATE — TAB rows: SEV⇥CODE⇥id⇥path⇥msg
   ${C.d('  … add --strict to either to fail on warnings too (exit 1)')}
   ${C.d('  … --min-severity warn|error and --rule CODE[,CODE…] narrow what is SHOWN; exit')}
@@ -2522,7 +2636,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
 
   ${C.c(`${run} new --title T --task-type X`)}   mint a card with EVERY mandatory field
   ${C.d('  --author W --assignee W --column C --min-approval ROLE --authority ROLE')}
-  ${C.d('  --parent ID --npt A,B --eht A,B --body TEXT --local')}
+  ${C.d('  --parent ID --derived npt|eht --key-phrases P,Q --depends-on TRDD-A,PROJECT --npt A,B --eht A,B --body TEXT --local')}
   ${C.d('  A --column past proposal, planned, backburner (live_auditing for an audit card) needs --allow-skip and --reason TEXT.')}
   ${C.d("  --acceptance CHECKLIST adds unchecked Markdown items, one per line, under ## Acceptance.")}
   ${C.d('  --local mints a LOCAL-scope card: scope local, no project-id, name ending in _localscope.md, and the git')}
@@ -2693,6 +2807,8 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
       if (rx.test(c.id)) score += 10
       if (rx.test(c.title)) score += 5
       if (rx.test(c.labels)) score += 3
+      // An exact key phrase is what the TRDD was filed under, so it outranks every mention (3P-FLD-300).
+      if (c.keyPhrases.includes(pattern)) score += 20
       // rxAll is reused: match() with a /g regex resets lastIndex, so sharing it across cards is safe.
       const bodyHits = (body.match(rxAll) ?? []).length
       score += Math.min(bodyHits, 3)
@@ -2720,25 +2836,7 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
       if (omitted.size) exitPartial()
       process.exit(1)
     }
-    // --limit caps the search rows (issue 60): 25 by default, 0 = unlimited. The cap note names what it dropped.
-    const searchLimit = limitVal === undefined ? 25 : limit
-    const shown = searchLimit === 0 ? hits : hits.slice(0, searchLimit)
-    if (porcelain) {
-      // Same TAB contract as `show`; the cap note goes to STDERR — stdout is the machine
-      // surface, and a consumer must still learn the listing was capped.
-      for (const h of shown) {
-        console.log(porcelainRow(h.c))
-      }
-      if (hits.length > shown.length) console.error(`… and ${hits.length - shown.length} more (narrow the pattern)`)
-      break
-    }
-    console.log(C.b(`\n${hits.length} match(es) for /${pattern}/i\n`))
-    for (const h of shown) {
-      const z = h.c.zone === 'tasks' ? C.g('open') : C.d(h.c.zone)
-      console.log(`  ${fmt(h.c)} ${C.d(`[${z}${h.bodyHits ? `, ${h.bodyHits} in body` : ''}]`)}`)
-    }
-    if (hits.length > shown.length) console.log(C.d(`\n  … and ${hits.length - shown.length} more`))
-    console.log()
+    printHits(hits, `/${pattern}/i`)
   }
 }
 

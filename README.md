@@ -36,6 +36,8 @@ trddgrep show <id>                        # one card
 trddgrep new --title "Fix login" --task-type bugfix   # needs a project-id in the PRRD (prrdgrep init sets it), else --author <you>
 trddgrep new --local --title "Edit my local config" --task-type infra   # a LOCAL card: *_localscope.md, gitignored
 trddgrep move <id> dev                    # change a card's column
+trddgrep set <id> depends-on "[TRDD-<id>]" # what has to be completed first; blocked-by and the column follow
+trddgrep --key-phrase frontend-testing    # the cards filed under exactly that phrase
 prrdgrep add silver "Run lint before commit"   # CREATE a rule (next number, version .1)
 prrdgrep edit S2.1 --expect "old" --replace "new"   # MODIFY one existing rule (bumps its version)
 trddgrep help                             # also: prrdgrep help, specgrep help
@@ -65,7 +67,7 @@ CLI accepts `show 36` for the current version of rule 36; an older launcher may 
 - The project names on top are switches: a name with a border is shown, a name without one is hidden. "All" shows every project; when every project is shown, it hides them all.
 - Each card carries a LOCAL SCOPE, PROJECT SCOPE or GLOBAL SCOPE label and the dates of its creation and last update. A card that just changed keeps a soft glow for three minutes.
 - The Blocked column is red. A blocked card names its oldest blocker that is still open. Click cards to select them: the blockers of every selected blocked card turn red, among the cards shown, until you click again. Escape deselects all.
-- A blocker can be a whole project: an issue of its repository (`gh:owner/repo#12`), the repository, or the project name. All cards of that project then turn red.
+- A blocker can be a whole project, named in `depends-on` by its project id. All cards of that project then turn red.
 - The eye button opens the whole card: all its header fields, then the formatted text. If the file changes while it is open, the new words glow.
 - All text can be selected and copied, and a tooltip explains each element.
 - No size limit: the browser's own scrollbars reach every column and every card.

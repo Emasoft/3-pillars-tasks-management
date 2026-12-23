@@ -3662,6 +3662,13 @@ function refValues(v) {
   const single = one(v);
   return single === null ? [] : [single];
 }
+function splitFlowList(raw) {
+  if (raw !== null && typeof raw === "object") return refValues(raw);
+  const trimmed = (raw === null || raw === void 0 ? "" : String(raw)).trim();
+  if (!trimmed || trimmed === "[]" || trimmed.toLowerCase() === "null") return [];
+  const inner = trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
+  return inner.split(",").map((s) => unquoteRef(s)).filter(Boolean);
+}
 var TERMINAL_DONE, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, DECISION_BLOCKER_PREFIX;
 var init_trdd_vocabulary = __esm({
   "src/lib/trdd-vocabulary.ts"() {
@@ -3688,6 +3695,12 @@ var init_trdd_vocabulary = __esm({
   }
 });
 
+// src/lib/trdd-fields.ts
+var init_trdd_fields = __esm({
+  "src/lib/trdd-fields.ts"() {
+  }
+});
+
 // src/lib/trdd-body.ts
 var init_trdd_body = __esm({
   "src/lib/trdd-body.ts"() {
@@ -3705,6 +3718,7 @@ var WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS;
 var init_trdd_candidate = __esm({
   "src/lib/pillar/trdd-candidate.ts"() {
     init_trdd_vocabulary();
+    init_trdd_fields();
     init_trdd_body();
     init_kinds();
     init_self_name();
@@ -3782,6 +3796,51 @@ var init_trdd_edit_guard = __esm({
   "src/lib/trdd-edit-guard.ts"() {
     init_trdd_vocabulary();
     init_trdd_candidate();
+  }
+});
+
+// src/lib/trdd-dependencies.ts
+function parseDependency(raw) {
+  const s = raw.trim();
+  const own = TRDD_RE.exec(s);
+  if (own) return { kind: "trdd", id: own[1].toUpperCase(), text: `TRDD-${own[1].toUpperCase()}` };
+  const other = OTHER_RE.exec(s);
+  if (other) return { kind: "other-project", project: other[1], id: other[2].toUpperCase(), text: `${other[1]}:TRDD-${other[2].toUpperCase()}` };
+  if (!PROJECT_RE.test(s) || /^TRDD-/i.test(s) || /^[A-Z0-9]{8}$/.test(s)) return null;
+  return { kind: "project", project: s, text: s };
+}
+function dependencyList(value) {
+  const deps = /* @__PURE__ */ new Map();
+  const bad = [];
+  for (const raw of typeof value === "string" ? splitFlowList(value) : refValues(value)) {
+    const dep = parseDependency(raw);
+    if (dep) deps.set(dep.text, dep);
+    else bad.push(raw);
+  }
+  return { deps: [...deps.values()], bad };
+}
+var TRDD_RE, OTHER_RE, PROJECT_RE;
+var init_trdd_dependencies = __esm({
+  "src/lib/trdd-dependencies.ts"() {
+    init_trdd_vocabulary();
+    TRDD_RE = /^TRDD-([A-Z0-9]{8})$/i;
+    OTHER_RE = /^([A-Za-z0-9][A-Za-z0-9._-]*):TRDD-([A-Z0-9]{8})$/i;
+    PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+  }
+});
+
+// src/lib/trdd-key-phrases.ts
+function phraseEntries(value) {
+  return [...new Set(typeof value === "string" ? splitFlowList(value) : refValues(value))];
+}
+function keyPhrases(value) {
+  return phraseEntries(value).filter((p) => PHRASE_RE.test(p));
+}
+var PHRASE_RE;
+var init_trdd_key_phrases = __esm({
+  "src/lib/trdd-key-phrases.ts"() {
+    init_trdd_vocabulary();
+    PHRASE_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
   }
 });
 
@@ -3874,6 +3933,8 @@ var init_trdd_store = __esm({
     init_trdd_vocabulary();
     init_trdd_candidate();
     init_trdd_body();
+    init_trdd_dependencies();
+    init_trdd_key_phrases();
     init_json_io();
     init_edit();
     init_trdd_header_guard();
@@ -3906,6 +3967,7 @@ function rawRefValues(v) {
   return refValues(v);
 }
 function localRefList(field, v) {
+  if (field === "depends-on") return dependencyList(v).deps.flatMap((d) => d.kind === "trdd" ? [d.id] : []);
   if (field !== "blocked-by") return refList(v);
   return rawRefValues(v).filter((s) => classifyBlockerRef(s) === "local").map(normalizeTrddRef).filter(Boolean);
 }
@@ -3913,6 +3975,9 @@ function refList(v) {
   if (Array.isArray(v)) return v.map(normalizeTrddRef).filter(Boolean);
   if (typeof v === "string" && v.trim() && v.trim() !== "null") return [normalizeTrddRef(v)];
   return [];
+}
+function orderRefs(fm) {
+  return [...new Set(BLOCKER_FIELDS.flatMap((f) => localRefList(f, fm[f])))];
 }
 function normalizePriority(v) {
   return v === void 0 || v === null ? null : String(v);
@@ -3931,6 +3996,7 @@ var init_trdd_graph = __esm({
     init_kinds();
     init_trdd_vocabulary();
     init_trdd_vocabulary();
+    init_trdd_dependencies();
     VIOLATION_KINDS = [
       "depth1",
       "parentIsDerived",
@@ -3956,7 +4022,43 @@ var init_trdd_graph = __esm({
     V1_DERIVED_SLUG_RE = /^[0-9A-F]{8}-(?:NPT|EHT)-/;
     EXTERNAL_ISSUE_RE = /^gh:[^\s#]+#\d+$/i;
     CROSS_PROJECT_RE = /^[a-z0-9][a-z0-9-]*:TRDD-[A-Z0-9]{8}$/i;
-    BLOCKER_FIELDS = ["blocked-by", "npt"];
+    BLOCKER_FIELDS = ["depends-on", "blocked-by", "npt"];
+  }
+});
+
+// src/lib/pillar/state-dir.ts
+var INDEX_FILE_SUFFIX;
+var init_state_dir = __esm({
+  "src/lib/pillar/state-dir.ts"() {
+    init_corpus_identity();
+    init_kinds();
+    INDEX_FILE_SUFFIX = "_index_3ps.db";
+  }
+});
+
+// src/lib/pillar/index-decision.ts
+var PROJECT_IGNORE_LINE;
+var init_index_decision = __esm({
+  "src/lib/pillar/index-decision.ts"() {
+    init_corpus_identity();
+    init_state_dir();
+    init_kinds();
+    PROJECT_IGNORE_LINE = `*${INDEX_FILE_SUFFIX}*`;
+  }
+});
+
+// src/lib/pillar/registry.ts
+import os3 from "os";
+import path6 from "path";
+function registryPath(home = os3.homedir()) {
+  return path6.join(home, ".claude", "3-pillars", "corpora.json");
+}
+var init_registry = __esm({
+  "src/lib/pillar/registry.ts"() {
+    init_corpus_identity();
+    init_json_io();
+    init_index_decision();
+    init_kinds();
   }
 });
 
@@ -3983,6 +4085,25 @@ var init_prrd_init = __esm({
     init_edit();
     init_prrd_number_record();
     LOCAL_SCOPE_FILE_IGNORE_PATTERN = `**/design/**/*${LOCAL_SCOPE_SUFFIX}.md`;
+  }
+});
+
+// src/lib/trdd-project-id.ts
+var init_trdd_project_id = __esm({
+  "src/lib/trdd-project-id.ts"() {
+  }
+});
+
+// src/lib/trdd-dependency-lookup.ts
+var init_trdd_dependency_lookup = __esm({
+  "src/lib/trdd-dependency-lookup.ts"() {
+    init_registry();
+    init_prrd_init();
+    init_trdd_store();
+    init_trdd_graph();
+    init_trdd_project_id();
+    init_trdd_dependencies();
+    init_trdd_vocabulary();
   }
 });
 
@@ -4019,6 +4140,10 @@ var init_trdd_doctor = __esm({
   "src/lib/trdd-doctor.ts"() {
     init_trdd_body();
     init_trdd_store();
+    init_trdd_dependencies();
+    init_trdd_fields();
+    init_trdd_key_phrases();
+    init_trdd_dependency_lookup();
     init_trdd_graph();
     init_trdd_vocabulary();
     init_trdd_vocabulary();
@@ -4065,6 +4190,14 @@ var init_trdd_doctor = __esm({
       "BLOCKED-WITHOUT-BLOCKER",
       "BLOCKED-NO-RESTORE-POINT",
       "BLOCKER-FIELD-RETIRED",
+      "FIELD-UNKNOWN",
+      "DERIVED-TRDDS-STALE",
+      "DERIVED-PARENT-MISMATCH",
+      "KEY-PHRASE-MALFORMED",
+      "BLOCKED-BY-STALE",
+      "BLOCKED-BY-BY-HAND",
+      "DEPENDS-ON-INVALID",
+      "DEPENDS-ON-MISSES-NPT",
       "BLOCKER-UNRESOLVED",
       "BLOCKER-DECISION-PENDING",
       "BLOCKER-RELEASED",
@@ -4096,36 +4229,12 @@ var init_trdd_doctor = __esm({
 // src/lib/pillar/card-graph.ts
 init_trdd_store();
 init_trdd_graph();
+init_trdd_key_phrases();
 init_gray_matter_nocache();
-import path7 from "path";
-
-// src/lib/pillar/registry.ts
-init_corpus_identity();
-init_json_io();
-import os3 from "os";
-import path6 from "path";
-
-// src/lib/pillar/index-decision.ts
-init_corpus_identity();
-
-// src/lib/pillar/state-dir.ts
-init_corpus_identity();
-init_kinds();
-var INDEX_FILE_SUFFIX = "_index_3ps.db";
-
-// src/lib/pillar/index-decision.ts
-init_kinds();
-var PROJECT_IGNORE_LINE = `*${INDEX_FILE_SUFFIX}*`;
-
-// src/lib/pillar/registry.ts
-init_kinds();
-function registryPath(home = os3.homedir()) {
-  return path6.join(home, ".claude", "3-pillars", "corpora.json");
-}
-
-// src/lib/pillar/card-graph.ts
+init_registry();
 init_kinds();
 init_trdd_doctor();
+import path7 from "path";
 function cardFieldsFrom(fm) {
   return {
     // A STRING or null, never a number — the one form the index's TEXT column can
@@ -4140,10 +4249,11 @@ function cardFieldsFrom(fm) {
     // `localRefList` so a non-local `blocked-by:` spelling is dropped here exactly as the
     // graph and the index drop it (TRDD-PTFPGSLV) — the walk-vs-index differential depends
     // on the two feeders sharing one notion of an edge.
-    blockerRefs: BLOCKER_FIELDS.flatMap((f) => localRefList(f, fm[f])),
+    blockerRefs: orderRefs(fm),
     // Scored only by the default SEARCH, which is walk-only by design — so this is
     // the one card field the index does not carry (see `lib/pillar/index-open.ts`).
     labels: String(fm.labels ?? ""),
+    keyPhrases: keyPhrases(fm["key-phrases"]),
     // The 4th scalar, read by `next` for an `approval` card only (TRDD-G16IRDB1). The index does not carry it
     // (adding a column needs a migration for one column's one test), so trddgrep reads it from the file for the
     // few approval cards on the index path. null = absent or blank.
@@ -4187,6 +4297,7 @@ function cardGraph(designDir, byId) {
         title: String(t.title ?? "").trim(),
         priority: normalizePriority(t.frontmatter?.priority),
         blockerRefs: [],
+        keyPhrases: [],
         crossRoot: path7.dirname(path7.dirname(t.filePath))
       } : null);
     }

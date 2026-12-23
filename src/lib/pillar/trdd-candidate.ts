@@ -17,6 +17,7 @@
  * that had to load the corpus would put an O(N) walk inside the write lock.
  */
 import { VALID_COLUMNS, AUTHORITY_RANK, isPipelineStateValue, expectedZone, TRDD_STATUSES, statusForZone, bodyClaimVerdict, decisionBlockerViolation, blockedWithoutBlockerViolation, DEFINITIVE_COLUMNS, isDefinitiveCard } from '../trdd-vocabulary'
+import { unknownFields } from '../trdd-fields'
 import { bodyStateClaimLines, parseBodyStateClaimLine } from '../trdd-body'
 import { TRDD_ZONES, type TrddZone } from './kinds'
 import { toolCommand } from './self-name'
@@ -414,6 +415,8 @@ export function candidateFrontmatter(lines: readonly string[]): Record<string, s
   return null
 }
 
+const UNKNOWN_FIELD = 'is no field of a TRDD'
+
 /**
  * Every violation this card's own frontmatter carries, as human sentences.
  *
@@ -428,6 +431,11 @@ export function validateTrddCandidate(
   if (fm === null) return ['no frontmatter block — a TRDD without frontmatter is invisible to every board query']
   const bad: string[] = []
   const has = (k: string) => typeof fm[k] === 'string' && fm[k] !== ''
+
+  // One sentence per field, so a header that holds one already does not hide a second one that a write adds (3P-FLD-100).
+  for (const name of unknownFields(Object.keys(fm))) {
+    bad.push(`${name} ${UNKNOWN_FIELD}: the schema is closed and only the USER changes it (spec 3p-trdd-fields-v1). Write it in the text of the TRDD instead`)
+  }
 
   const column = fm['column'] ?? ''
   if (!column) {
@@ -533,7 +541,9 @@ export function introducedViolations(
 ): string[] {
   const before = new Set(validateTrddCandidate(prev, zone))
   return [
-    ...validateTrddCandidate(next, zone).filter((v) => !before.has(v)),
+    // A header that could not be read before (`prev` null) hides which fields it held already, so its repair is not refused for one of
+    // them; lint names it once the header reads.
+    ...validateTrddCandidate(next, zone).filter((v) => !before.has(v) && !(prev === null && v.includes(UNKNOWN_FIELD))),
     ...protectedFieldViolations(prev, next, opts),
   ]
 }

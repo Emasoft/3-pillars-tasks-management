@@ -28,6 +28,10 @@ import { LOCAL_SCOPE_SUFFIX, scopeOfDesignDir, trddSlugFromTitle } from './pilla
 import { ensurePatternIgnored, LOCAL_SCOPE_FILE_IGNORE_PATTERN, type InitStep } from './pillar/prrd-init'
 import { gitRoot } from './pillar/freshness'
 import { mainAgentProjectMismatch } from './trdd-identity'
+import { keyPhraseRefusal, keyPhrasesValue } from './trdd-key-phrases'
+import { readProjectId } from './trdd-project-id'
+import { columnLookup, dependencyProblem } from './trdd-dependency-lookup'
+import { DEPENDENCY_FORMS, dependencyEdits, dependencyList, dependencyValue, openDependencies } from './trdd-dependencies'
 import { userDesignRoot } from './pillar/user-design-root'
 import { parseFrontmatter } from './gray-matter-nocache'
 
@@ -82,75 +86,7 @@ export function idTaken(id: string, roots: string[]): boolean {
 // dated field, and importing it from `trdd-create` would have closed an import cycle.
 const isoNow = () => isoLocal()
 
-/**
- * The PROJECT-ID source: the PRRD's own frontmatter. The ai-maestro overlay
- * (rules/aimaestro/aimaestro-trdd-approval.md, "Scope discriminators") makes
- * `project-id:` the field that binds a `scope: project` card to a project board,
- * and nothing on the mint path wrote it — so every card this function minted was
- * unbindable (TRDD-8D9ZYZX9).
- *
- * Returns the id, or a REASON why not. Never throws and never refuses the mint:
- * trddgrep is installed globally and serves repos with no PRRD at all, so a
- * fail-fast here would be a fleet-wide regression.
- *
- * Why the shapes are this strict, rather than `(\S+)`: a loose capture SUCCEEDS
- * SILENTLY with a WRONG value, which is strictly worse than the absence it
- * replaces — a missing field is detectable, a wrong one binds every future card
- * to a board that does not exist. `project-id: "ai maestro"` would yield `"ai`,
- * a list `[a, b]` would yield `[a,`, and `foo:bar` would write a second colon
- * into a grep-first frontmatter line. So an unparseable value is reported as
- * unparseable, which is a more useful message than "absent" anyway.
- */
-export function readProjectId(designDir: string): { id: string } | { why: string } {
-  const prrd = path.join(designDir, 'requirements', 'PRRD.md')
-  let text: string
-  try {
-    text = fs.readFileSync(prrd, 'utf8')
-  } catch {
-    return { why: `no project-id: ${prrd} is unreadable or absent` }
-  }
-  // A UTF-8 BOM is invisible and would make the fence test below fail, minting
-  // every card unbound against a PRRD that plainly carries the field.
-  // Spelled by CODE POINT, never as a literal U+FEFF in this source. The reason that
-  // holds on its own: an invisible character in source is UNREVIEWABLE — a reader
-  // cannot see what this matches. (A whitespace-normalising pass deleting it from
-  // both here and the fixture at once is a further risk, but a HYPOTHETICAL one: no
-  // formatter in this repo has been shown to do it, so it is not the justification.)
-  // The loop handles a doubled BOM (a file prefixed twice by tooling), which a single
-  // strip would half-leave — pinned by the DOUBLED-BOM test, not decorative.
-  const bom = String.fromCharCode(0xfeff)
-  while (text.startsWith(bom)) text = text.slice(bom.length)
-  // The fence must be `---` ALONE on its line. `indexOf('\n---')` also matches a
-  // `----------` table border or an em-dash-led continuation INSIDE frontmatter,
-  // truncating the search window and losing a field that is really there.
-  const open = /^---[ \t]*\r?\n/.exec(text)
-  // NOT a fixed slice(4): the opening fence is 4 chars only for a bare LF `---\n`.
-  // `---\r\n` and `--- \n` are both legal and both shift every later index by one,
-  // which would cut the first frontmatter line in half.
-  if (!open) return { why: `no project-id: ${prrd} has no frontmatter` }
-  const body = text.slice(open[0].length)
-  const close = /^---[ \t]*$/m.exec(body)
-  if (!close) return { why: `no project-id: ${prrd} frontmatter is unterminated` }
-  const fm = body.slice(0, close.index)
-  const all = [...fm.matchAll(/^project-id:[ \t]*(.*)$/gm)]
-  if (all.length === 0) return { why: `no project-id: ${prrd} carries no project-id field` }
-  // DUPLICATE KEY: refuse rather than pick one. A regex takes the FIRST; YAML
-  // parsers disagree with each other (strict YAML 1.2 calls it an error, js-yaml
-  // throws, permissive readers take the LAST), so any choice here binds cards on a
-  // guess about which reader the author had in mind — and both values are
-  // well-formed, so the value guard below cannot catch it. Same principle as the
-  // unparseable branch: when the source is ambiguous, do not capture.
-  if (all.length > 1) {
-    return { why: `no project-id: ${prrd} carries ${all.length} project-id lines — ambiguous, so none is used` }
-  }
-  const raw = all[0][1].replace(/[ \t]+#.*$/, '').trim()
-  // The same guard the frontmatter-injection review put on `author`/`assignee`: a
-  // value with a colon or a control char breaks the grep-first `key: value` line.
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(raw)) {
-    return { why: `no project-id: ${prrd} has project-id but its value is unparseable (${JSON.stringify(raw.slice(0, 40))})` }
-  }
-  return { id: raw }
-}
+export { readProjectId } from './trdd-project-id'
 
 const TASK_TYPES = new Set(['feature', 'bugfix', 'refactor', 'docs', 'infra', 'security', 'artifact', 'spike', 'audit'])
 
@@ -185,6 +121,10 @@ export interface CreateTrddOpts {
    */
   derivedKind?: 'npt' | 'eht'
   npt?: string[]
+  /** What the new TRDD depends on (3P-FLD-201). The `npt` entries are added to it (3P-FLD-207). */
+  dependsOn?: string[]
+  /** The phrases by which the TRDD is found (3P-FLD-300). */
+  keyPhrases?: string[]
   /**
    * TRDD-HTWXJ3HD (USER, 2026-11-28): mint a LOCAL-scope card into this (project) corpus — scope local, no project-id, and a
    * file name ending in _localscope.md, which the git ignore rule covers. Accepted on a corpus that is already LOCAL (the
@@ -250,6 +190,9 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
     }
   }
 
+  const badPhrase = keyPhraseRefusal(opts.keyPhrases)
+  if (badPhrase) throw new Error(badPhrase)
+
   const minApproval = opts.minApproval ?? 'none'
   if (!Object.hasOwn(AUTHORITY_RANK, minApproval)) throw new Error(`min-approval-requirement must be one of: ${Object.keys(AUTHORITY_RANK).join(', ')}`)
   // Own-key test: a bare lookup of 'constructor' returns Object's function, not undefined.
@@ -311,11 +254,20 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   const dir = path.join(designDir, zone)
   const file = path.join(dir, `TRDD-${stamp}-${id}-${slugPart}${nameSuffix}.md`)
 
+  // 3P-FLD-201 to 204: what the new TRDD depends on decides its column. While one of them is open it is born `blocked`, and the
+  // column that was asked for is where it returns.
+  const { deps, bad } = dependencyList([...(opts.dependsOn ?? []), ...(opts.npt ?? []).map((n) => `TRDD-${n}`)])
+  if (bad.length) throw new Error(`depends-on takes ${DEPENDENCY_FORMS} (got ${bad.map((b) => JSON.stringify(b.slice(0, 40))).join(', ')})`)
+  const problem = dependencyProblem(designDir, id, deps)
+  if (problem) throw new Error(problem)
+  const dependency = deps.length ? dependencyEdits({ column, zone, restore: '' }, openDependencies(deps, columnLookup(designDir))) : null
+  const startColumn = dependency?.moved?.to ?? column
+
   const lines = [
     '---',
     `trdd-id: ${id}`,
     `title: ${title}`,
-    `column: ${column}`,
+    `column: ${startColumn}`,
     // status: proposed|tasked — the 3-stage life-stage field (owner ruling, TRDD-MQE5D28T).
     // `createTrdd` only ever mints into 'proposals' or 'tasks' (never 'archived'), so
     // `statusForZone(zone)` is always one of those two values here.
@@ -325,6 +277,7 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
     `current-owner: ${author}`,
     `created-by: ${author}`,
     `task-type: ${opts.taskType}`,
+    ...(opts.keyPhrases?.length ? [`key-phrases: ${keyPhrasesValue(opts.keyPhrases)}`] : []),
     `min-approval-requirement: ${minApproval}`,
   ]
   // TRDD-8D9ZYZX9: the scope discriminator, now DERIVED from the corpus the card is
@@ -388,6 +341,10 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   } else {
     lines.push('approved: false')
   }
+  if (dependency) {
+    lines.push(`depends-on: ${dependencyValue(deps)}`)
+    for (const [key, value] of dependency.edits) if (key !== 'column') lines.push(`${key}: ${value}`)
+  }
   if (opts.parent) lines.push(`parent-trdd: ${opts.parent}`)
   // The other half of the platelet invariant — this card is listed in the PARENT's
   // npt:/eht: — is NOT done here: createTrdd only ever writes the file it mints,
@@ -449,5 +406,5 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   fs.writeFileSync(tmp, minted, 'utf8')
   fs.renameSync(tmp, file)
   // A repo with no PRRD at all has no project-id to fill in, so the nag is skipped (trddgrep serves such repos too); a PRRD that exists but lacks the field still warns.
-  return { id, file, zone, column, minApproval, mandate: isMandate, ...(projectId && 'why' in projectId && fs.existsSync(path.join(designDir, 'requirements', 'PRRD.md')) ? { warning: projectId.why } : {}) }
+  return { id, file, zone, column: startColumn, minApproval, mandate: isMandate, ...(projectId && 'why' in projectId && fs.existsSync(path.join(designDir, 'requirements', 'PRRD.md')) ? { warning: projectId.why } : {}) }
 }

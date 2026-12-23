@@ -11,8 +11,9 @@
  */
 import path from 'path'
 import { TRDD_ZONES, listTrddFiles, parseTrddFile, findTrddInSibling } from '../trdd-store'
-import { SHIPPED, normalizeTrddRef, localRefList, normalizePriority, BLOCKER_FIELDS } from '../trdd-graph'
+import { SHIPPED, normalizeTrddRef, normalizePriority, orderRefs } from '../trdd-graph'
 // Re-exported (TRDD-8ZVBIW66, K94 step 2), so the oracle calls trddgrep's own frontmatter parse, registry path and PROJECT-sibling rule instead of copies that can drift.
+import { keyPhrases } from '../trdd-key-phrases'
 export { parseFrontmatter } from '../gray-matter-nocache'
 export { registryPath } from './registry'
 export { projectDesignDirForLocal } from './kinds'
@@ -30,6 +31,8 @@ export interface Card {
   priority: string | null
   blockerRefs: string[]
   labels: string
+  /** Whole key phrases (3P-FLD-300); read by the search only. */
+  keyPhrases: string[]
   parseError?: string
   crossRoot?: string
   /** `min-approval-requirement`, filled for the walk path and for index-path `approval` cards (TRDD-G16IRDB1). */
@@ -63,10 +66,11 @@ export function cardFieldsFrom(fm: Record<string, unknown>) {
     // `localRefList` so a non-local `blocked-by:` spelling is dropped here exactly as the
     // graph and the index drop it (TRDD-PTFPGSLV) — the walk-vs-index differential depends
     // on the two feeders sharing one notion of an edge.
-    blockerRefs: BLOCKER_FIELDS.flatMap((f) => localRefList(f, fm[f])),
+    blockerRefs: orderRefs(fm),
     // Scored only by the default SEARCH, which is walk-only by design — so this is
     // the one card field the index does not carry (see `lib/pillar/index-open.ts`).
     labels: String(fm.labels ?? ''),
+    keyPhrases: keyPhrases(fm['key-phrases']),
     // The 4th scalar, read by `next` for an `approval` card only (TRDD-G16IRDB1). The index does not carry it
     // (adding a column needs a migration for one column's one test), so trddgrep reads it from the file for the
     // few approval cards on the index path. null = absent or blank.
@@ -150,6 +154,7 @@ export function cardGraph(designDir: string, byId: ReadonlyMap<string, Card>) {
         title: String(t.title ?? '').trim(),
         priority: normalizePriority(t.frontmatter?.priority),
         blockerRefs: [],
+        keyPhrases: [],
         crossRoot: path.dirname(path.dirname(t.filePath)),
       } : null)
     }

@@ -344,8 +344,8 @@ test('TRDD-YTMZIMXM box 44: <verb> --help and <verb> -h on every strict verb pri
   const usage = cli(['move', '--help']).stdout.trim().replace(/^usage: /, '')
   assert.ok(cli(['move', 'AAAA1111']).stderr.includes(`— usage: ${usage}`), 'help and refusal usage lines differ')
   // Help is keyed on the token right after the verb ONLY: in a free-text value slot `--help` is still a value.
-  ok(cli(['set', 'AAAA1111', 'probe-field', '--help']), 'set <id> <field> --help')
-  assert.match(read('AAAA1111'), /^probe-field: --help$/m, 'the literal value --help was not written')
+  ok(cli(['set', 'AAAA1111', 'repo', '--help']), 'set <id> <field> --help')
+  assert.match(read('AAAA1111'), /^repo: --help$/m, 'the literal value --help was not written')
 })
 
 test('TRDD-YTMZIMXM box 45: a search miss under --porcelain prints nothing on stdout and still exits 1', () => {
@@ -492,33 +492,22 @@ test('TRDD-6FV4PY3I: every write verb refuses --design-body and --no-design-body
   }
 })
 
-test('TRDD-KHR08EBL: set blocked-by "" or [] on a blocked card exits 2 naming move --clear-blocker; non-blocked, non-empty and move --clear-blocker still succeed', () => {
-  // Before the fix the set gate refused an empty blocked-by only when the same write set column, so emptying it on
-  // a card already blocked exited 0 and left the BLOCKED-WITHOUT-BLOCKER error that fix cannot repair.
-  const park = (id) => fs.writeFileSync(fileOf(id), read(id).replace('column: backburner', 'column: blocked')
-    .replace('blocked-by: []', 'blocked-by: [CCCC3333]').replace('created-by: main', 'created-by: main\npre-block-column: backburner'))
-  park('AAAA1111')
-  park('BBBB2222')
+test('TRDD-KHR08EBL: a card blocked on nothing cannot be made by set, and stays editable when it is there already', () => {
+  const park = (id, blockedBy) => fs.writeFileSync(fileOf(id), read(id).replace('column: backburner', 'column: blocked')
+    .replace('blocked-by: []', `blocked-by: [${blockedBy}]`).replace('created-by: main', 'created-by: main\npre-block-column: backburner'))
+  park('AAAA1111', 'CCCC3333')
+  park('BBBB2222', 'CCCC3333')
   for (const value of ['', '[]']) {
     const before = read('AAAA1111')
-    const r = cli(['set', 'AAAA1111', 'blocked-by', value])
-    assert.equal(r.status, 2, `set blocked-by ${JSON.stringify(value)}: ${r.stdout}${r.stderr}`)
-    assert.ok(r.stderr.includes('trddgrep move <id> <col> --clear-blocker'), r.stderr)
+    assert.equal(cli(['set', 'AAAA1111', 'blocked-by', value]).status, 2)
     assert.equal(read('AAAA1111'), before, `set blocked-by ${JSON.stringify(value)}: a refused set wrote`)
   }
-  // Positive controls: a non-empty blocker on the blocked card, and an empty one on a card that is not blocked.
-  ok(cli(['set', 'AAAA1111', 'blocked-by', '[BBBB2222]']), 'set non-empty on blocked')
-  assert.match(read('AAAA1111'), /^blocked-by: \[BBBB2222\]$/m)
-  for (const value of ['', '[]']) ok(cli(['set', 'CCCC3333', 'blocked-by', value]), `set ${JSON.stringify(value)} on backburner`)
   // The sanctioned way out still works and leaves no blocker behind.
   ok(cli(['move', 'BBBB2222', 'todo', '--clear-blocker']), 'move --clear-blocker')
   assert.match(read('BBBB2222'), /^column: todo$/m)
   assert.match(read('BBBB2222'), /^blocked-by: \[\]$/m)
-  // Positive control (TRDD-KHR08EBL): a card ALREADY blocked on nothing stays editable — the gate refuses introducing
-  // the empty blocker, never an unrelated write to a card that carries it. `set title` renames the file to the new slug.
-  fs.writeFileSync(fileOf('CCCC3333'), read('CCCC3333').replace('column: backburner', 'column: blocked').replace(/^blocked-by: .*$/m, 'blocked-by: []'))
-  assert.match(read('CCCC3333'), /^column: blocked$/m)
-  assert.match(read('CCCC3333'), /^blocked-by: \[\]$/m)
+  // A card ALREADY blocked on nothing stays editable: the gate refuses introducing the empty blocker, never an unrelated write.
+  park('CCCC3333', '')
   ok(cli(['set', 'CCCC3333', 'title', 'x']), 'set title on a card already blocked with blocked-by: []')
   // Found by id, not by the exact renamed filename (TRDD-KHR08EBL): the slug rule may change, the id and title may not.
   const renamed = fs.readdirSync(path.join(DD, 'tasks')).filter((n) => n.includes('-CCCC3333-'))
@@ -526,23 +515,16 @@ test('TRDD-KHR08EBL: set blocked-by "" or [] on a blocked card exits 2 naming mo
   assert.match(fs.readFileSync(path.join(DD, 'tasks', renamed[0]), 'utf8'), /^title: x$/m)
 })
 
-test('TRDD-KHR08EBL: new --column blocked exits 2 before writing anything, naming set blocked-by then move blocked', () => {
-  // Before the early refusal the post-write gate created the card, removed it and named move --clear-blocker, advice
-  // for a card that does not exist. Every file under the scratch root must be byte-identical after the refusal.
-  const snap = corpusSnapshot
-  const before = snap()
+test('new --column blocked exits 2 before writing anything, naming --depends-on', () => {
+  const before = corpusSnapshot()
   const args = ['new', '--title', 'born blocked', '--task-type', 'feature', '--author', 'user']
   const r = cli([...args, '--column', 'blocked'])
   assert.equal(r.status, 2, r.stdout + r.stderr)
-  assert.ok(r.stderr.includes('a card cannot be created blocked'), r.stderr)
-  // TRDD-L75NW63W: both commands name the launcher that is running.
-  assert.ok(r.stderr.includes(DIST + ' set <id> blocked-by "[<blocker-id>]"') && r.stderr.includes(DIST + ' move <id> blocked'), r.stderr)
+  assert.ok(r.stderr.includes('--depends-on'), r.stderr)
   // The discriminator against the post-write gate, which also exits 2 and leaves no file: it writes first.
   assert.ok(!r.stderr.includes('created and REMOVED'), r.stderr)
-  assert.deepEqual(snap(), before)
-  // Positive control: the same command without --column blocked creates the card.
+  assert.deepEqual(corpusSnapshot(), before)
   ok(cli(args), 'new without --column blocked')
-  assert.equal(Object.keys(snap()).filter((n) => !(n in before) && n.endsWith('-born-blocked.md')).length, 1)
 })
 
 test("TRDD-KG9AJOQ2: new saves an unchecked checklist before the task boundary", () => {

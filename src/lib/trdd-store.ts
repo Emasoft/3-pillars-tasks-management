@@ -29,9 +29,11 @@ import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trd
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
 import { isFenceRefusal, titleSurvivesHeader } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
-import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, isParkedByOtherForm, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
+import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, refValues, splitFlowList, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn } from './pillar/trdd-candidate'
 import { OBSOLETE_BOX_FORM, acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
+import { DEPENDENCY_FORMS, blockedByWriteRefusal, declaresDependencies, dependencyEdits, dependencyList, idList, dependencyValue, dependenciesFromBlockedBy, openDependencies, type Dependency } from './trdd-dependencies'
+import { keyPhraseRefusal, keyPhrasesValue } from './trdd-key-phrases'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
 import { NoFrontmatterError, headerBodyStart, headerWriteRefusal, type HeaderAllow } from './pillar/trdd-header-guard'
@@ -119,9 +121,16 @@ export interface SearchOpts {
   zone?: TrddZone
 }
 
+/** A TRDD whose `blocked-by` changed because a TRDD it depends on did, and the column change that followed, if any. */
+export interface DependentChange {
+  id: string
+  filePath: string
+  moved: { from: string; to: string } | null
+}
+
 export type TrddResult =
   // `tracked` (TRDD-HTWXJ3HD): true only when the zone move went through `git mv`, so only then is a rename staged; a LOCAL *_localscope.md card is gitignored and moves by plain rename.
-  | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string }; movedToBlocked?: { from: string }; tracked?: boolean; cleanupWarning?: string }
+  | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string }; dependencyMove?: { from: string; to: string }; released?: DependentChange[]; tracked?: boolean; cleanupWarning?: string }
   | { ok: false; error: string; status: number }
 
 
@@ -1306,7 +1315,7 @@ export function promoteTrdd(
   id: string,
   opts: { approver: string; rationale?: string; iso: string },
 ): Promise<TrddResult> {
-  return withTrddLock(designDir, id, () => {
+  return withTrddLock(designDir, id, async () => {
   const trdd = findTrdd(designDir, id)
   if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
   // Parse-error guard: see unparsedCardRefusal.
@@ -1327,7 +1336,7 @@ export function promoteTrdd(
   // The APPROVAL RECORD the governance rules define (`approved:` / `approval-judge:`
   // / `approval-datetime:`). No verb of this plugin writes an `approval-token:` (TRDD-CEZSHEZI): the record is
   // prose, and `approval-token` stays a record-only field that no generic write may set.
-  const fields: Array<[string, string]> = [
+  const fields: Array<[string, string | null]> = [
     ['column', 'planned'],
     ['updated', opts.iso],
     ['approved', 'true'],
@@ -1339,6 +1348,15 @@ export function promoteTrdd(
     ['status', statusForZone('tasks')],
   ]
   const logLine = `- ${opts.iso} — APPROVED by ${opts.approver}${reqStr}.${reasonTail(opts.rationale ?? 'promoted proposal → planned')}`
+  // 3P-FLD-203: an approved TRDD whose dependencies are still open stands in blocked, and returns to `planned` from there.
+  const dependencies = await dependencyState(designDir, trdd.frontmatter ?? {})
+  const dependency = dependencies ? dependencyEdits({ column: 'planned', zone: 'tasks', restore: '' }, dependencies.open) : null
+  if (dependency) {
+    for (const [key, value] of dependency.edits) {
+      if (key === 'column') fields[0] = ['column', value]
+      else fields.push([key, value])
+    }
+  }
 
   // THE HEADER GUARD (TRDD-BIARK6KN) judges the rendered card BEFORE the move: a refusal after moveZone would leave the card in tasks/.
   const source = fs.readFileSync(trdd.filePath, 'utf-8')
@@ -1347,7 +1365,7 @@ export function promoteTrdd(
   const { toPath: newPath, tracked } = moveZone(designDir, trdd, 'tasks')
 
   editAfterMove(designDir, trdd.filePath, newPath, tracked, fields, logLine)
-  return { ok: true, id: trdd.id, from: 'proposals', to: 'tasks', column: 'planned', filePath: newPath, tracked }
+  return { ok: true, id: trdd.id, from: 'proposals', to: 'tasks', column: dependency?.moved?.to ?? 'planned', filePath: newPath, tracked, ...(dependency?.moved ? { dependencyMove: dependency.moved } : {}) }
   })
 }
 
@@ -1407,13 +1425,75 @@ function blockedByRefs(v: unknown): string[] {
   return []
 }
 
-// This module's private day-part-read and other-park-form helpers MOVED to
-// lib/trdd-vocabulary.ts's `frontmatterDay` and `isParkedByOtherForm` (TRDD-4P798U6P). They
-// were re-derived here as private copies because this module imports FROM `trdd-doctor.ts`
-// (the other-park-form check mirrored the doctor's own PARKED predicate from TRDD-CV5KDCB7),
-// so importing the doctor's versions back would have closed a store->doctor->store cycle;
-// both now live in the leaf vocabulary module both files already import from, so there is
-// exactly one copy of each.
+/** What a TRDD depends on and which of it is still open, or null for a header older than the `depends-on` field. */
+async function dependencyState(designDir: string, fm: Record<string, unknown>): Promise<{ deps: Dependency[]; open: Dependency[] } | null> {
+  if (!declaresDependencies(fm)) return null
+  const { columnLookup } = await import('./trdd-dependency-lookup')
+  const { deps } = dependencyList(fm['depends-on'])
+  return { deps, open: openDependencies(deps, columnLookup(designDir)) }
+}
+
+const textsOf = (deps: readonly Dependency[]): string => deps.map((d) => d.text).join(', ')
+
+/**
+ * Bring every TRDD that depends on `id` up to date after `id` became completed, or stopped being so (3P-FLD-202: at every write of
+ * either TRDD). Runs after the lock of `id` is released, and takes the lock of each dependent in turn, so two of these cannot wait
+ * for each other. A TRDD in another root or project is not written: its own `lint` reports it and `fix` corrects it.
+ */
+async function refreshDependents(designDir: string, id: string, iso: string): Promise<DependentChange[]> {
+  const names = new RegExp(`^depends-on:.*TRDD-${id}`, 'im')
+  const changes: DependentChange[] = []
+  for (const zone of ['tasks', 'proposals'] as const) {
+    for (const file of listTrddFiles(designDir, zone)) {
+      // A file that moved away between the listing and this read is another writer's; that writer computes it.
+      if (!fs.existsSync(file) || !names.test(fs.readFileSync(file, 'utf-8'))) continue
+      const change = await refreshDependent(designDir, idFromFilename(path.basename(file)) ?? '', iso, `TRDD-${id}`)
+      if (change) changes.push(change)
+    }
+  }
+  return changes
+}
+
+function refreshDependent(designDir: string, id: string, iso: string, because: string): Promise<DependentChange | null> {
+  return withTrddLock(designDir, id, async () => {
+    const trdd = findTrdd(designDir, id)
+    if (!trdd || trdd.parseError || trdd.zone === 'archived') return null
+    const state = await dependencyState(designDir, trdd.frontmatter ?? {})
+    if (!state) return null
+    const { edits, moved } = dependencyEdits(dependencyCard(trdd), state.open)
+    const before = fs.readFileSync(trdd.filePath, 'utf-8')
+    let content = withFields(before, edits)
+    if (content === before) return null
+    content = setFrontmatterField(content, 'updated', iso)
+    if (moved) content = appendApprovalLog(content, `- ${iso} — column → ${moved.to}. ${because} changed; blocked-by is now ${dependencyValue(state.open)}.`)
+    const refused = headerRefusal(before, content, trdd.filePath, 'update of blocked-by', { writes: edits })
+    // The TRDD that was moved is written already, so this one is named instead of failing that move; `lint` reports it from now on.
+    if (refused) {
+      console.error(`trddgrep: ${trdd.id} depends on ${because} and was not updated: ${refused.error}`)
+      return null
+    }
+    atomicWriteSync(trdd.filePath, content)
+    return { id: trdd.id, filePath: trdd.filePath, moved }
+  })
+}
+
+const dependencyCard = (trdd: ParsedTrdd) => ({
+  column: trdd.column,
+  zone: trdd.zone,
+  restore: restorableColumn(trdd.frontmatter?.['pre-block-column']),
+})
+
+function withFields(content: string, edits: ReadonlyArray<readonly [string, string | null]>): string {
+  return edits.reduce((text, [key, value]) => (value === null ? removeFrontmatterField(text, key) : setFrontmatterField(text, key, value)), content)
+}
+
+/** Runs a move and, when it changed whether the TRDD is completed, updates the TRDDs that depend on it. */
+async function withDependents(designDir: string, iso: string, move: () => Promise<TrddResult>, columnBefore: string): Promise<TrddResult> {
+  const res = await move()
+  if (!res.ok || SHIPPED.has(columnBefore) === SHIPPED.has(res.column ?? '')) return res
+  const released = await refreshDependents(designDir, res.id, iso)
+  return released.length ? { ...res, released } : res
+}
 
 /**
  * ADVANCE an in-flight TRDD's column WITHIN ITS CURRENT ZONE (no folder move); bumps
@@ -1452,6 +1532,15 @@ export function advanceColumn(
     approval?: { judge: string }
   },
 ): Promise<TrddResult> {
+  return withDependents(designDir, opts.iso, () => advanceColumnOnly(designDir, id, column, opts), findTrdd(designDir, id)?.column ?? '')
+}
+
+function advanceColumnOnly(
+  designDir: string,
+  id: string,
+  column: string,
+  opts: Parameters<typeof advanceColumn>[3],
+): Promise<TrddResult> {
   // async: the completion gate imports the graph lazily (see `completionGateRefusal`).
   return withTrddLock(designDir, id, async () => {
   const trdd = findTrdd(designDir, id)
@@ -1482,8 +1571,29 @@ export function advanceColumn(
   // the reason — the same way every other advanceColumn caller expects. Refuse by default
   // when a named blocker is still open or unresolvable (moving on would assert the card is
   // workable when it is not); `clearBlocker` is the explicit override.
+  //
+  // A header with `depends-on` is judged by that field instead (3P-FLD-203), whatever column it stands in: while one entry is open
+  // the TRDD belongs in `blocked`, and only `failed` may take it out. `--clear-blocker` takes the open entries out of `depends-on`.
+  const dependencies = trdd.zone === 'tasks' ? await dependencyState(designDir, trdd.frontmatter ?? {}) : null
+  const dependencyWrites: Array<[string, string | null]> = []
+  if (dependencies) {
+    let { open } = dependencies
+    if (column === 'blocked' && open.length === 0) {
+      return { ok: false, status: 409, error: `cannot move ${trdd.id} into blocked — nothing in its depends-on is open. A TRDD is blocked while a TRDD or project it depends on is not completed: name it with \`${toolCommand('trddgrep')} set ${trdd.id} depends-on "[TRDD-<id>]"\`` }
+    }
+    if (column !== 'blocked' && column !== 'failed' && open.length > 0) {
+      if (!opts.clearBlocker) {
+        return { ok: false, status: 409, error: `cannot move ${trdd.id} to '${column}' — it depends on ${textsOf(open)}, not completed yet, so it belongs in blocked. Complete ${open.length === 1 ? 'it' : 'them'} first, or, if this TRDD does not depend on ${open.length === 1 ? 'it' : 'them'}, take ${open.length === 1 ? 'it' : 'them'} out of depends-on (\`--clear-blocker\` takes out all that are open)` }
+      }
+      const cleared = open
+      dependencyWrites.push(['depends-on', dependencyValue(dependencies.deps.filter((d) => !cleared.includes(d)))])
+      open = []
+    }
+    dependencyWrites.push(['blocked-by', dependencyValue(open)])
+    if (column !== 'blocked') dependencyWrites.push(['pre-block-column', null])
+  }
   let clearBlockedBy = false
-  if (trdd.column === 'blocked' && column !== 'blocked') {
+  if (!dependencies && trdd.column === 'blocked' && column !== 'blocked' && column !== 'failed') {
     const refs = blockedByRefs(trdd.frontmatter?.['blocked-by'])
     if (refs.length > 0) {
       if (opts.clearBlocker) {
@@ -1559,16 +1669,11 @@ export function advanceColumn(
   const dropPreFailColumn = column !== 'failed' && trdd.column === 'failed'
   let setPreBlockColumn = ''
   if (column === 'blocked') {
-    const enteringRefs = blockedByRefs(trdd.frontmatter?.['blocked-by'])
-    const now = new Date()
-    const todayDay = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-    if (enteringRefs.length === 0 && !isParkedByOtherForm(trdd.frontmatter ?? {}, todayDay)) {
+    // 3P-FLD-203: nothing but an open dependency moves a TRDD into blocked, no date and no label.
+    if (!dependencies && blockedByRefs(trdd.frontmatter?.['blocked-by']).length === 0) {
       return {
         ok: false,
-        error:
-          '3P-KAN-06: cannot move into blocked — `blocked-by` is empty and no other park form ' +
-          '(a future `review-after:`, or a `hub-blocked`/`fleet-ask` label) is present. ' +
-          'Set `blocked-by` (or one of those) first, then move.',
+        error: `cannot move ${trdd.id} into blocked — it names nothing it depends on. Use \`${toolCommand('trddgrep')} set ${trdd.id} depends-on "[TRDD-<id>]"\`, which moves it`,
         status: 409,
       }
     }
@@ -1578,7 +1683,7 @@ export function advanceColumn(
     // `set blocked-by` the caller restores the card bytes. `decision:`/gh:/cross-project refs are never
     // judged and still park. Same predicate as the graph (closedBlockerRefs), so lint and move agree.
     const { closedBlockerRefs } = await import('./trdd-graph')
-    const closed = closedBlockerRefs(trdd.frontmatter?.['blocked-by'], (k) => findTrddAcrossRoots(designDir, k))
+    const closed = dependencies ? [] : closedBlockerRefs(trdd.frontmatter?.['blocked-by'], (k) => findTrddAcrossRoots(designDir, k))
     if (closed.length) {
       const why = closed.map((c) =>
         c.reason === 'done'
@@ -1643,6 +1748,13 @@ export function advanceColumn(
   if (setPreFailColumn) content = setFrontmatterField(content, 'pre-fail-column', setPreFailColumn)
   if (dropPreFailColumn) content = removeFrontmatterField(content, 'pre-fail-column')
   let clearNote = ''
+  // `failed` takes the restore point over as `pre-fail-column`; a second copy would go stale.
+  const dropPreBlockColumn = trdd.column === 'blocked' && column === 'failed'
+  if (dropPreBlockColumn) content = removeFrontmatterField(content, 'pre-block-column')
+  if (dependencyWrites.length) {
+    content = withFields(content, dependencyWrites)
+    if (dependencyWrites[0][0] === 'depends-on') clearNote = ` Took ${textsOf(dependencies!.open)} out of depends-on (--clear-blocker).`
+  }
   if (clearBlockedBy) {
     content = setFrontmatterField(content, 'blocked-by', '[]')
     // WHY (TRDD-QZCMPB3C): leaving blocked removes the restore point, never writes it empty. An empty
@@ -1669,7 +1781,7 @@ export function advanceColumn(
   const writes: Array<[string, string | null]> = [['column', column], ...approvalEdits, ['verdict-token', null]]
   if (setPreBlockColumn) writes.push(['pre-block-column', setPreBlockColumn])
   if (designRejected) writes.push(['last-design-revision', opts.iso])
-  if (clearBlockedBy) writes.push(['pre-block-column', null])
+  if (clearBlockedBy || dropPreBlockColumn || (dependencies && column !== 'blocked')) writes.push(['pre-block-column', null])
   if (setPreFailColumn) writes.push(['pre-fail-column', setPreFailColumn])
   if (dropPreFailColumn) writes.push(['pre-fail-column', null])
   const refused = headerRefusal(before, content, trdd.filePath, 'move', { writes })
@@ -1896,6 +2008,72 @@ async function soleClaimArchiveRefusal(designDir: string, trdd: ParsedTrdd): Pro
 }
 
 /**
+ * The dependencies a `set` of `depends-on` or `npt` leaves the TRDD with, and which of them are open.
+ *
+ * `depends-on` replaces the list. `npt` adds its entries to it (3P-FLD-207), and an entry that leaves `npt` leaves both; a header older than `depends-on` first gives up its
+ * `blocked-by`, or what it was waiting for would be lost.
+ */
+async function namedDependencies(
+  designDir: string,
+  trdd: ParsedTrdd,
+  field: 'depends-on' | 'npt',
+  value: string,
+): Promise<{ ok: true; deps: Dependency[]; open: Dependency[] } | { ok: false; error: string }> {
+  const { columnLookup, dependencyProblem } = await import('./trdd-dependency-lookup')
+  const fm = trdd.frontmatter ?? {}
+  let texts = splitFlowList(value)
+  if (field === 'npt') {
+    let earlier = dependencyList(fm['depends-on']).deps
+    if (!declaresDependencies(fm)) {
+      const old = dependenciesFromBlockedBy(fm['blocked-by'], (x) => findTrddAcrossRoots(designDir, x) !== null)
+      if (old.stuck.length) return { ok: false, error: `blocked-by names ${old.stuck.join(', ')}, which is no TRDD. Create a TRDD for it, then name it in depends-on` }
+      earlier = old.deps
+    }
+    const prefixed = (refs: string[]): string[] => refs.map((t) => (/^TRDD-/i.test(t) ? t.toUpperCase() : `TRDD-${t.toUpperCase()}`))
+    const were = new Set(prefixed(refValues(fm['npt'])))
+    texts = [...earlier.map((d) => d.text).filter((t) => !were.has(t)), ...prefixed(texts)]
+  }
+  const { deps, bad } = dependencyList(texts)
+  if (bad.length) return { ok: false, error: `depends-on takes ${DEPENDENCY_FORMS}, not ${bad.map((b) => JSON.stringify(b)).join(', ')}. Something that has no TRDD yet, such as an issue or a decision, gets one first` }
+  const problem = dependencyProblem(designDir, trdd.id, deps)
+  return problem ? { ok: false, error: problem } : { ok: true, deps, open: openDependencies(deps, columnLookup(designDir)) }
+}
+
+/**
+ * What `derived-trdds` and `eht` become once `npt`, `eht` or `derived-trdds` is set, or why the set is refused (3P-FLD-608).
+ *
+ * A TRDD is derived from this one when its own `parent-trdd` says so; `npt` may also name one that was not created for this one. A
+ * new entry of `derived-trdds` goes into `eht`: it covers a hole that this TRDD opens, which is an effect of it. One that has to be
+ * completed before the work starts is set in `npt`.
+ */
+function derivedEdits(designDir: string, trdd: ParsedTrdd, field: 'npt' | 'eht' | 'derived-trdds', value: string): Array<[string, string]> | string {
+  const idsOf = (v: unknown): string[] => [...new Set((typeof v === 'string' ? splitFlowList(v) : refValues(v)).map(normalizeBlockerRef))]
+  const parentOf = (id: string): string => idsOf(findTrddAcrossRoots(designDir, id)?.frontmatter?.['parent-trdd'])[0] ?? ''
+  const fm = trdd.frontmatter ?? {}
+  const wanted = idsOf(value)
+  // `npt` is checked with `depends-on`, which holds the same entries.
+  if (field !== 'npt') {
+    if (wanted.includes(trdd.id)) return `${field}: a TRDD cannot be derived from itself`
+    const unknown = wanted.filter((id) => !findTrddAcrossRoots(designDir, id))
+    if (unknown.length) return `${field}: ${unknown.join(', ')} names no TRDD of this corpus. Create it first, then name it`
+  }
+  const derived = idsOf(fm['derived-trdds'])
+  if (field !== 'derived-trdds') {
+    const kept = derived.filter((id) => wanted.includes(id) || !idsOf(fm[field]).includes(id))
+    const added = wanted.filter((id) => parentOf(id) === trdd.id)
+    return kept.length + added.length + derived.length === 0 ? [] : [['derived-trdds', idList([...kept, ...added])]]
+  }
+  const strangers = wanted.filter((id) => parentOf(id) !== trdd.id)
+  if (strangers.length) return `derived-trdds: ${strangers.join(', ')} does not name ${trdd.id} in parent-trdd. Set that first, or name it in depends-on if it was not created for this TRDD`
+  const npt = idsOf(fm['npt'])
+  const leaving = derived.filter((id) => !wanted.includes(id))
+  const stillFirst = leaving.filter((id) => npt.includes(id))
+  if (stillFirst.length) return `derived-trdds: ${stillFirst.join(', ')} is in npt too. Take it out of npt first`
+  const eht = [...idsOf(fm['eht']).filter((id) => !leaving.includes(id)), ...wanted.filter((id) => !npt.includes(id))]
+  return [['derived-trdds', idList(wanted)], ['eht', idList(eht)]]
+}
+
+/**
  * SET one frontmatter field, under the document lock, through the same candidate gate
  * `trddgrep edit` is judged by (TRDD-I8UC56GZ).
  *
@@ -1939,6 +2117,7 @@ export function setTrddField(
         error: columnSetRefusal(),
       }
     }
+    if (field === 'blocked-by') return { ok: false, status: 409, error: blockedByWriteRefusal(toolCommand('trddgrep')) }
     // A finished card takes `set` of `superseded-by` and `updated` only (issue 62).
     const finished = field === 'superseded-by' || field === 'updated' ? null : frozenRefusal(trdd, `to set \`${field}:\``)
     if (finished) return { ok: false, status: 409, error: finished }
@@ -1968,12 +2147,22 @@ export function setTrddField(
     // grammar. Before, any prose was written and the corpus then read it as a dangling reference.
     const supersededRefusal = field === 'superseded-by' ? supersededByListRefusal(value) : null
     if (supersededRefusal) return { ok: false, status: 400, error: supersededRefusal }
+    if (field === 'key-phrases') {
+      const bad = keyPhraseRefusal(value)
+      if (bad) return { ok: false, status: 400, error: `refusing the set — ${bad}` }
+      value = keyPhrasesValue(value)
+    }
+    const named = field === 'depends-on' || field === 'npt' ? await namedDependencies(designDir, trdd, field, value) : null
+    if (named && !named.ok) return { ok: false, status: 409, error: `refusing the set — ${named.error}; nothing was changed` }
+    const derived = field === 'npt' || field === 'eht' || field === 'derived-trdds' ? derivedEdits(designDir, trdd, field, value) : null
+    if (typeof derived === 'string') return { ok: false, status: 409, error: `refusing the set — ${derived}; nothing was changed` }
     // ONE read, held as `before`. The first version re-read the file for the gate's
     // "before" side — harmless inside the lock (no other writer) but it made the
     // comparison look like it might be against a different state than the one edited.
     const before = fs.readFileSync(trdd.filePath, 'utf-8')
     let content = migrateLegacyApprovalTier(before).content
     content = setFrontmatterField(content, field, value)
+    if (derived) content = withFields(content, derived)
     // `set <id> updated <iso>` writes the caller's value: the automatic stamp would overwrite it (TRDD-LE34YA5F).
     if (opts.bump !== false && field !== 'updated') content = setFrontmatterField(content, 'updated', opts.iso)
 
@@ -1999,7 +2188,20 @@ export function setTrddField(
     if (violations.length) {
       return { ok: false, status: 409, error: `refusing the set — it would introduce: ${violations.join('; ')}` }
     }
-    const headerRefused = headerRefusal(before, content, trdd.filePath, 'set', { fill: ['created-by', 'created'] })
+    // 3P-FLD-202 to 204: what the TRDD depends on, what of it is open and the column it stands in are ONE write, so no reader
+    // ever sees a list without the state that follows from it.
+    let dependencyMove: { from: string; to: string } | undefined
+    const dependencyWrites: Array<[string, string | null]> = []
+    if (named) {
+      const { edits, moved } = dependencyEdits(dependencyCard(trdd), named.open)
+      dependencyWrites.push(['depends-on', dependencyValue(named.deps)], ...edits)
+      content = withFields(content, dependencyWrites)
+      if (moved) {
+        dependencyMove = moved
+        content = appendApprovalLog(content, `- ${opts.iso} — column → ${moved.to}. ${field} was set; blocked-by is now ${dependencyValue(named.open)}.`)
+      }
+    }
+    const headerRefused = headerRefusal(before, content, trdd.filePath, 'set', { writes: dependencyWrites, fill: ['created-by', 'created'] })
     if (headerRefused) return headerRefused
 
 
@@ -2136,47 +2338,6 @@ export function setTrddField(
       if (renamedTo) undoRenameTrddFile(designDir, trdd.filePath, renamedTo, renameTracked, before)
       throw err
     }
-    // ── blocked-by ⇒ blocked, IN THE SAME CALL (TRDD-8SX41SOY, owner golden rule 83) ────────────────
-    //
-    // WHY. Golden rule 83: a card waiting on others sits in `blocked`. Before this, `set <id> blocked-by
-    // [TRDD-X]` on a `todo` card exited 0 and left `column: todo`; only lint (GRAPH-BLOCKED-NOT-BLOCKED)
-    // objected afterwards, so an agent could leave the board lying about a card it had just parked. The
-    // field write now carries the move: `advanceColumn` owns entering `blocked` (3P-KAN-06 check, and it
-    // records `pre-block-column`), so it is CALLED, not re-implemented here.
-    //
-    // WHY CALLING IT IS SAFE. Both verbs lock on the same id key and `withJsonLock` is reentrant
-    // (see `withTrddLock`), so the nested acquire completes instead of deadlocking on our own lock.
-    //
-    // THE SAME SET OF CARDS LINT FLAGS: not already `blocked`, not archived, not `TERMINAL_DONE`. A
-    // proposals/ card is in that set, and `advanceColumn` refuses to move it (it only re-proposes), so the
-    // set is refused too — a proposal cannot hold a blocker it has no column to show.
-    //
-    // NO HALF STATE. The field is already on disk when the move runs; if the move is refused OR throws,
-    // `before` (the card as this verb found it) is written back, so the card is byte-identical and the
-    // caller gets the move's own message. Clearing (`[]`) and a card already in `blocked` are untouched:
-    // clearing stays `move --clear-blocker`'s job (it owns the pre-block-column restore).
-    if (
-      field === 'blocked-by' &&
-      trdd.column !== 'blocked' &&
-      !TERMINAL_DONE.has(trdd.column ?? '') &&
-      blockedByRefs(findTrdd(designDir, trdd.id)?.frontmatter?.['blocked-by']).length > 0
-    ) {
-      let moved: TrddResult
-      try {
-        moved = await advanceColumn(designDir, trdd.id, 'blocked', {
-          iso: opts.iso,
-          note: 'blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY)',
-        })
-      } catch (err) {
-        atomicWriteSync(trdd.filePath, before)
-        throw err
-      }
-      if (!moved.ok) {
-        atomicWriteSync(trdd.filePath, before)
-        return { ...moved, error: `refusing the set — blocked-by on a card in '${trdd.column}' means moving it to blocked, and that move was refused: ${moved.error}; nothing was changed` }
-      }
-      return { ...moved, movedToBlocked: { from: trdd.column ?? '' } }
-    }
     // TRDD-FVGJ5Q3D: the title rename goes through `git mv`, which STAGES the rename in the
     // caller's index. That staging is kept on purpose — the board rule prescribes `git mv`
     // for card moves, and a plain rename leaves the new path untracked, so a later
@@ -2186,9 +2347,10 @@ export function setTrddField(
     return {
       ok: true,
       id: trdd.id,
-      column: trdd.column ?? '',
+      column: dependencyMove?.to ?? trdd.column ?? '',
       filePath: renamedTo ?? trdd.filePath,
       ...(stagedRename ? { stagedRename } : {}),
+      ...(dependencyMove ? { dependencyMove } : {}),
     }
   })
 }
@@ -2359,6 +2521,10 @@ export function archiveTrdd(
     approval?: { judge: string }
   },
 ): Promise<TrddResult> {
+  return withDependents(designDir, opts.iso, () => archiveTrddOnly(designDir, id, opts), findTrdd(designDir, id)?.column ?? '')
+}
+
+function archiveTrddOnly(designDir: string, id: string, opts: Parameters<typeof archiveTrdd>[2]): Promise<TrddResult> {
   return withTrddLock(designDir, id, async () => {
   if (opts.worktreeOnly) {
     // findTrdd returns the first match; a no-stage archive must not select an ambiguous source.
@@ -2417,7 +2583,13 @@ export function archiveTrdd(
   // Only when a finished column is REQUESTED: archiving a blocked card as-is is giving up on it,
   // so open blockers must not refuse it, and its blocked-by/pre-block-column are part of the
   // photograph (D2) — never cleared.
-  if (opts.state && trdd.column === 'blocked') {
+  // 3P-FLD-203: a blocked TRDD may be cancelled or superseded, so only a column that claims completion is held by an open dependency.
+  const claimsCompletion = COMPLETION_CLAIMING_COLUMNS.has(finalColumn)
+  const dependencies = claimsCompletion ? await dependencyState(designDir, trdd.frontmatter ?? {}) : null
+  if (dependencies && dependencies.open.length > 0 && !opts.clearBlocker) {
+    return { ok: false, status: 409, error: `cannot move ${trdd.id} to '${finalColumn}' — it depends on ${textsOf(dependencies.open)}, not completed yet. Complete that first, or take it out of depends-on if this TRDD does not depend on it (\`--clear-blocker\` takes out all that are open)` }
+  }
+  if (opts.state && (claimsCompletion || opts.clearBlocker) && !dependencies && trdd.column === 'blocked') {
     const refs = blockedByRefs(trdd.frontmatter?.['blocked-by'])
     if (refs.length > 0) {
       if (opts.clearBlocker) {
@@ -2502,12 +2674,18 @@ const stillOpen = refs.filter((ref) => {
     edits.push(['superseded-by', supersededByFlowList(supersededId)])
   }
   let clearNote = ''
+  if (dependencies) {
+    const { deps, open } = dependencies
+    if (open.length) {
+      edits.push(['depends-on', dependencyValue(deps.filter((d) => !open.includes(d)))])
+      clearNote = ` Took ${textsOf(open)} out of depends-on (--clear-blocker).`
+    }
+    edits.push(['blocked-by', '[]'])
+  }
+  // 3P-FLD-204: the restore point goes when the TRDD leaves blocked. A TRDD archived as it is stays in blocked and keeps it.
+  if (opts.state && trdd.column === 'blocked') edits.push(['pre-block-column', null])
   if (clearBlockedBy) {
     edits.push(['blocked-by', '[]'])
-    // WHY (TRDD-QZCMPB3C): remove the restore point, never write it empty. An empty value leaves
-    // `pre-block-column: ` with a trailing space, which the TRDD rules forbid on a frontmatter data
-    // line. `null` tells editAt to remove the line; removing an absent field is a no-op.
-    edits.push(['pre-block-column', null])
     clearNote = opts.clearBlocker
       ? ' Cleared blocked-by (--clear-blocker override).'
       : ' Cleared blocked-by (all blockers terminal).'

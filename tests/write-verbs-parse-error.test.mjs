@@ -34,13 +34,13 @@ const TAIL = [
 // variant is the placeholder form: the line the parser reports can be the NEXT line (nocolon: the healthy `zz-after`) or the
 // closing fence (quote), so the line text is never echoed.
 const BROKEN = {
-  dup: { lines: ['zz-dup: one', 'zz-dup: two'], fixAt: 'zz-dup: two', fixTo: 'zz-dup2: two' },
+  dup: { lines: ['zz-dup: one', 'zz-dup: two'], fixAt: 'zz-dup: two', fixTo: 'repo: two' },
   quote: { lines: ['zz-broken: "unterminated'], fixAt: 'zz-broken: "unterminated', fixTo: 'zz-broken: "terminated"' },
   colon: { lines: ['zz-colon: a: b'], fixAt: 'zz-colon: a: b', fixTo: 'zz-colon: "a: b"' },
-  nocolon: { lines: ['this line has no colon'], fixAt: 'this line has no colon', fixTo: 'this-line: has a colon' },
+  nocolon: { lines: ['this line has no colon'], fixAt: 'this line has no colon', fixTo: 'repo: has a colon' },
   // a duplicate whose EARLIER value spans several lines (block scalar, folded scalar): measured to be reported at the second key all the same
-  block: { lines: ['zz-dup: |', '  line a', '  line b', 'zz-dup: two'], fixAt: 'zz-dup: two', fixTo: 'zz-dup2: two' },
-  folded: { lines: ['zz-dup: >', '  line a', '', '  line c', 'zz-dup: two'], fixAt: 'zz-dup: two', fixTo: 'zz-dup2: two' },
+  block: { lines: ['zz-dup: |', '  line a', '  line b', 'zz-dup: two'], fixAt: 'zz-dup: two', fixTo: 'repo: two' },
+  folded: { lines: ['zz-dup: >', '  line a', '', '  line c', 'zz-dup: two'], fixAt: 'zz-dup: two', fixTo: 'repo: two' },
   // an INDENTED broken line (the second child of a nested key): the repair keeps its leading spaces
   nested: { lines: ['zz-parent:', '  child: 1', '  child: 2'], fixAt: '  child: 2', fixTo: '  child2: 2' },
 }
@@ -452,7 +452,7 @@ test('a card with a duplicated column: key is refused by set, repaired through t
   assert.equal(root, path.join(REPO, 'design'), 'the hint names the corpus root')
   const lineNo = read().split('\n').indexOf('column: dev') + 1
   assert.ok(lineNo > 0)
-  const elsewhere = spawnSync(NODE, [DIST, '--design-dir', root, 'edit', 'REPRO001', '--at-line', String(lineNo), '--expect', 'column: dev', '--replace', 'zz-column-dup: dev'], {
+  const elsewhere = spawnSync(NODE, [DIST, '--design-dir', root, 'edit', 'REPRO001', '--at-line', String(lineNo), '--expect', 'column: dev', '--replace', 'repo: dev'], {
     cwd: os.tmpdir(), encoding: 'utf8', env: childEnv(),
   })
   assert.equal(elsewhere.status, 0, elsewhere.stdout + elsewhere.stderr)
@@ -480,7 +480,7 @@ test('a duplicated updated: key: editing the first updated: line either repairs 
   assert.equal(emptied.status, 2, emptied.stdout + emptied.stderr)
   assert.match(emptied.stderr, /empty --replace/)
   assert.equal(read(), bytes, 'outcome B: refused, bytes unchanged')
-  const renamed = cli(['edit', 'REPRO001', '--at-line', String(lineNo), '--expect', UPDATED_1, '--replace', 'zz-old-updated: 2026-11-04T12:00:00+0100'])
+  const renamed = cli(['edit', 'REPRO001', '--at-line', String(lineNo), '--expect', UPDATED_1, '--replace', 'repo: 2026-11-04T12:00:00+0100'])
   assert.equal(renamed.status, 0, renamed.stdout + renamed.stderr)
   assert.equal(cli(['show', 'REPRO001']).status, 0, 'outcome A: the card parses')
   assert.equal(countUpdated(), 1, 'outcome A: exactly one updated: line remains')
@@ -596,12 +596,12 @@ test('the printed edit command, with its placeholders filled in and run in a she
   const shq = (s) => `'${s.replace(/'/g, "'\\''")}'`
   const lineNo = read().split('\n').indexOf('zz-dup: two') + 1
   assert.ok(lineNo > 0)
-  const run = spawnSync('bash', ['-c', `${shq(NODE)} ${shq(DIST)} ${printed[1]} --at-line ${lineNo} --expect 'zz-dup: two' --replace 'zz-dup2: two'`], {
+  const run = spawnSync('bash', ['-c', `${shq(NODE)} ${shq(DIST)} ${printed[1]} --at-line ${lineNo} --expect 'zz-dup: two' --replace 'repo: two'`], {
     cwd: elsewhere, encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') },
   })
   assert.equal(run.status, 0, run.stdout + run.stderr)
   assert.equal(cli(['show', 'REPRO001']).status, 0, 'the repaired card parses')
-  assert.match(read(), /^zz-dup2: two$/m)
+  assert.match(read(), /^repo: two$/m)
 })
 
 test('s6 control: a parent whose child does not exist at all still gets the "resolve to no card" refusal', () => {
