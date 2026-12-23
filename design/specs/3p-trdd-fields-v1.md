@@ -40,7 +40,7 @@ A TRDD depends on another TRDD when it cannot be completed before the other one 
 
 `3P-FLD-202` **blocked-by** — The entries of `depends-on` that are not completed yet. It is a subset of `depends-on` and holds nothing else. The tool computes it from the `column` of each named TRDD on every read and at every write of either TRDD; nobody writes it by hand.
 
-`3P-FLD-203` **blocked-column** — A TRDD is moved to the column `blocked` when a TRDD that it depends on is not completed, and leaves it when all are. Nothing else moves a TRDD into `blocked` or out of it.
+`3P-FLD-203` **blocked-column** — A TRDD is moved to the column `blocked` when something it depends on, a TRDD or a whole project, is not yet completed, that is, when its `blocked-by` is not empty. Nothing else moves a TRDD into `blocked`. It returns to its former column when `blocked-by` is empty. A blocked TRDD MAY still be cancelled, superseded or marked as failed.
 
 `3P-FLD-204` **pre-block-column** — The column the TRDD had before `blocked`. The tool writes it on entry and removes it when the TRDD leaves.
 
@@ -226,7 +226,7 @@ A TRDD depends on another TRDD when it cannot be completed before the other one 
 
 1. `unblock-when` is in the text of the schema: a list of conditions that release a blocked TRDD. By 3P-FLD-203 it has no effect in
    this plugin. The janitor plugin still acts on it and moves a TRDD out of `blocked` when every condition holds.
-2. These parts of section 2 are the reading of the agent, not words of the USER: an id of `npt` is also in `depends-on`; an id of `eht`
+2. These parts of section 2 are the reading of the agent, not words of the USER: when a TRDD leaves `blocked`; an id of `npt` is also in `depends-on`; an id of `eht`
    joins it at the end of the work; a cancelled or superseded TRDD is not completed; an entry for a whole project stays until the
    writer removes it; `review-after` alone no longer lets a TRDD stand in `blocked`.
 3. The fields of 3P-FLD-1003 and 3P-FLD-1004.
