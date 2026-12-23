@@ -1,10 +1,10 @@
 ---
 trdd-id: 8SX41SOY
 title: setting blocked-by on an open card moves it to blocked with its pre-block column
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-07T09:35:55+0100
-updated: 2026-12-20T17:37:04+0100
+updated: 2026-12-23T01:35:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -36,6 +36,12 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 - 2026-12-07: each automatic park leaves a BLOCKED-WITHOUT-PROBE lint error (TRDD-B0YBI1GC); this card cannot leave testing until that is settled.
 - 2026-12-20 fresh run of the behaviour, branch build, scratch corpus /tmp/3p-staff/g6 (two cards minted with new, both backburner): set <child> blocked-by [<blocker>] exit 0, printed 'moved to blocked: column backburner -> blocked; blocked-by is set, so the card waits in blocked'; the child's header then read column blocked, blocked-by [<blocker>], pre-block-column backburner; lint of that corpus exit 1 with ONE finding, BLOCKED-WITHOUT-PROBE on the child (error). So the card's promise holds on this build and the side effect noted above is still live: every automatic park raises that error until TRDD-B0YBI1GC (backburner, not started) decides whether a probe can be demanded of a card parked by a card id. The card stays in testing; it has no Acceptance section, so a move to complete would be refused until promises are added. Not covered here: the done-blocker refusal (that is TRDD-UALRVLPL), a card in a column other than backburner.
 - 2026-12-20 correction of the note above: TRDD-B0YBI1GC is no longer backburner and not started; it is in todo with a design note for an automatic probe on a single local card blocker and a verified grammar (no code yet).
+- 2026-12-23 main agent: verified on the current build with scratch cards: from backburner, todo, dev, testing and human_review the card moved to blocked with that column in pre-block-column, and lint of the corpus gave 0 errors. The four test files on blockers pass, 28 of 28. The hold of 2026-12-07 is lifted for one blocker by the probe that TRDD-B0YBI1GC writes. With two or more blockers BLOCKED-WITHOUT-PROBE still fires; that is the rest of TRDD-B0YBI1GC, not of this card.
+
+## Acceptance
+
+- [x] set blocked-by with an open card moves a card from any open column to blocked, in one write, and records that column in pre-block-column; tests hold it
+- [x] a card parked so on one local card has no lint error
 
 ## Approval log
 
@@ -49,3 +55,5 @@ Found by the audit of TRDD-IOD5AQG0 (report kept private in reports_dev/iod-audi
 - 2026-12-07T11:59:46+0100 — column → dispatch. golden rule 83 gap from the IOD5AQG0 audit; plan on the card; go-on-yourself in force.
 - 2026-12-07T11:59:46+0100 — column → dev. golden rule 83 gap from the IOD5AQG0 audit; plan on the card; go-on-yourself in force.
 - 2026-12-07T12:10:05+0100 — column → testing. code committed 555bb13; four single test files green.
+- 2026-12-23T01:35:35+0100 — column → ai_review. run again on the current build from five columns, 28 of 28 tests pass.
+- 2026-12-23T01:35:39+0100 — COMPLETE by main-agent@3-pillars-tasks-management. reviewed the behaviour and its tests; what is left for several blockers is on B0YBI1GC.

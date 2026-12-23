@@ -1,0 +1,43 @@
+---
+trdd-id: 8S2Q4MOA
+title: blockers are named explicitly and no search pattern takes part in them
+column: testing
+status: tasked
+created: 2026-12-23T03:16:15+0100
+updated: 2026-12-23T03:24:34+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-23T03:16:15+0100
+---
+
+# blockers are named explicitly and no search pattern takes part in them
+
+USER, 2026-12-23, verbatim: "i noticed you added a field called blocker_hold_if , followed by a bunch of search patterns. what the hell is that? that is not my design. in my design the blockers are listed explicitly as TRDD ids, or as names of projects. Explicitly. Have you any idea of the consequences of having a blocker defined by a search pattern? anything could become the blocker of the task! it just need to fit the pattern somehow, even by chance! TRDDs must be deterministic! a blocker is a task the TRDD depends on being completed, otherwise it itself cannot be completed! that is what a blocker is! you can translate "blocked by" into "dependent on the completition of" and there will be no difference. The one that is responsible for writing ther TRDD is also responsible to add the TRDDs that are required before the TRDD design or development can be started. Or if it is found out during development that a certain thing is required, then the TRDD of doing that thing is created, and its id is put in the "depends on" field. All deterministically. very specific. No arbitrary pattern."
+
+Facts read on 2026-12-23: the fields blocker-probe (a command), blocker-holds-if (a pattern or an exit code) and blocker-probe-canary came with the ai-maestro code (commit 9998c96a, 2026-10-22) and are in 0.2.4. No code runs the command or uses the pattern: whether a card is blocked comes from blocked-by alone. But lint reports an error when a blocked card lacks them (BLOCKED-WITHOUT-PROBE), so agents wrote them by hand, and TRDD-B0YBI1GC made the verbs write them (89aaccd 2026-12-20, 4aa880e and 8d4e63d 2026-12-23). None of these commits is published.
+
+## Acceptance
+
+- [x] no verb writes blocker-probe or blocker-holds-if, and lint no longer asks for them
+- [x] lint names the two fields and blocker-probe-canary on an open card as retired, to be removed, and never reads a pattern in them
+- [x] help and the shipped rules do not mention them, and say that a blocker is a card or a project that must be completed first
+- [x] a test shows that a card with an old pattern is blocked and released by its blocked-by alone
+
+## Notes
+
+- 2026-12-23 main agent: built. tests/blockers-explicit.test.mjs and the help test were red before (4 of 6) and pass now, 42 of 42 with the other blocker files. trddgrep fix took the fields off the open cards of this project; archived cards keep them as history. Cards of other projects are not touched: lint warns there once the release is installed. Question to the USER, not decided here: blocked-by also accepts an issue (gh:owner/repo#N), a card of another project (project:TRDD-id) and a human decision (decision:name), and the rules describe a list unblock-when with conditions on files, logs and dates.
+
+## Approval log
+
+- 2026-12-23T03:16:15+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T03:24:32+0100 — column → dev. built at once on the order of the USER.
+- 2026-12-23T03:24:34+0100 — column → testing. 42 of 42 tests pass; waits for the full suite of the release.

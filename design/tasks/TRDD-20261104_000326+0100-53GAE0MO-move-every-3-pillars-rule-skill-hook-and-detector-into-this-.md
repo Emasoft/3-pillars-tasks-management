@@ -17,8 +17,6 @@ approval-judge: user
 approval-datetime: 2026-11-04T00:03:26+0100
 blocked-by: []
 pre-block-column: 
-blocker-probe: grep -c '^- D7 DECIDED' design/tasks/TRDD-20261104_000326+0100-53GAE0MO-move-every-3-pillars-rule-skill-hook-and-detector-into-this-.md
-blocker-holds-if: not-match:^[1-9]
 ---
 
 # Move every 3-pillars rule skill hook and detector into this plugin

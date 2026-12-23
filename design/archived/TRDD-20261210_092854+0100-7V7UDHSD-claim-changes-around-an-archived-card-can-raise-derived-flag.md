@@ -1,10 +1,10 @@
 ---
 trdd-id: 7V7UDHSD
 title: claim changes around an archived card can raise DERIVED-FLAG-MISSING and archiving the claimer removes the undo
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-10T09:28:54+0100
-updated: 2026-12-10T18:27:48+0100
+updated: 2026-12-23T02:12:01+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,6 +31,7 @@ Found by a harness review and reproduced 2026-12-10 on a scratch corpus under /t
 - 2026-12-10 main agent, after a harness review: check 2 of the plan above (refuse dropping a claim) is dropped, it would block removing a wrong claim. The last sentence above is wrong too: a pair that is already both archived can be cleared without options b or c, by a second claim from an open card (validate then shows only WARN GRAPH-TWO-PARENTS), at the price of a possibly false lineage record.
 - 2026-12-10 main agent, limit of the chosen check: it protects only a card that still holds the sole claim. In the dropped-claim path the card that dropped its claim may then be archived freely, so with the other parent already archived the only way left is a possibly false claim from a third card. Decided too: the derived-flag call in advanceColumn stays, with a test; it is not removed.
 - 2026-12-10 main agent: built and committed in c7f1eb8 (tests/move-derived-flag-gate.test.mjs, 14 pass; red against the previous bundle on the new archive case, per the worker). A finished parent at complete can still drop the claim and then publish (checked on a scratch corpus). Follow-up, not done: the older message in derivedFlagGateRefusal still says the finding could never be repaired afterwards, which overstates it. Untested: one card listing the same child in both eht and npt.
+- 2026-12-23 main agent: move-derived-flag-gate.test.mjs 20 of 20 on the current build.
 
 ## Acceptance
 
@@ -43,3 +44,5 @@ Found by a harness review and reproduced 2026-12-10 on a scratch corpus under /t
 - 2026-12-10T17:08:57+0100 — column → todo. no owner decision needed, the undo works while the claimer is open and a write-side check can keep it that way.
 - 2026-12-10T17:15:52+0100 — column → dev. worker dispatched for the sole-claimer archive check.
 - 2026-12-10T18:27:48+0100 — column → testing. committed in c7f1eb8, waiting for the owner-approved push.
+- 2026-12-23T02:11:56+0100 — column → ai_review. checked again on the current build, 2026-12-23.
+- 2026-12-23T02:12:01+0100 — COMPLETE by main-agent@3-pillars-tasks-management. the boxes hold on the current build.

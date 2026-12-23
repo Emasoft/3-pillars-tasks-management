@@ -18,8 +18,6 @@ approval-datetime: 2026-11-03T23:08:01+0100
 implementation-commits: [07a2d6f, 2a803bc, 60f5500, 675d67b]
 blocked-by: [decision:user — plan decision D7 on taking over the three hand-written rule files]
 pre-block-column: todo
-blocker-probe: grep -c '^- USER ruling:' design/tasks/TRDD-20261103_230801+0100-H4MWHRP0-user-scope-rules-and-skills-require-a-prrd-before-rules-spec.md
-blocker-holds-if: not-match:^[1-9]
 ---
 
 # user-scope rules and skills require a PRRD before rules specs or TRDDs but forbid creating one without user requirements

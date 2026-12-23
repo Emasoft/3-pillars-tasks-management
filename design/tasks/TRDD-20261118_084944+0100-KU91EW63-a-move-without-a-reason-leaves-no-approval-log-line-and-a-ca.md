@@ -16,8 +16,6 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T08:49:44+0100
 blocked-by: []
-blocker-probe: grep -q '^column:.complete' design/archived/*-I4Y21VED-*.md && grep -q '^column:.complete' design/archived/*-FMHX7E2W-*.md && grep -q '^column:.complete' design/archived/*-DOS2IZ6H-*.md
-blocker-holds-if: exit-nonzero
 ---
 
 # A move without a reason leaves no Approval log line and a card can skip columns

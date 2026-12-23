@@ -20,8 +20,6 @@ blocked-by: []
 pre-block-column: 
 derived: true
 derived-kind: npt
-blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-SODNXZNY-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
-blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|superseded)$
 implementation-commits: [6b65940, 7e14520, 9827711, 54244b8]
 ---
 

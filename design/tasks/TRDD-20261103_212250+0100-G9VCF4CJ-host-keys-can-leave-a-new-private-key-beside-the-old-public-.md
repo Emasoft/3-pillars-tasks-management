@@ -17,8 +17,6 @@ approval-judge: user
 approval-datetime: 2026-11-03T21:22:50+0100
 blocked-by: []
 pre-block-column: backburner
-blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-TJ5EON8O-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
-blocker-holds-if: not-match:^column:\s*(complete|completed|publish|published|deploy|live)$
 ---
 
 # host-keys can leave a new private key beside the old public key

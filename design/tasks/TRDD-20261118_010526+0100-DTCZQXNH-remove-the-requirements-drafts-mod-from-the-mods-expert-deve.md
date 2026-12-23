@@ -17,8 +17,6 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T01:05:26+0100
 parent-trdd: N1WOZXB3
 blocked-by: []
-blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); n=0; for id in SODNXZNY 4CMN5E0B; do f=$(find "$root/design" -type f -name "*-$id-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; exit 0; fi; grep -q -E "^column:[[:space:]]*(complete|completed|published|live|superseded)$" "$f" || n=$((n+1)); done; echo OPEN-BLOCKERS=$n'
-blocker-holds-if: not-match:^OPEN-BLOCKERS=0$
 pre-block-column: 
 derived: true
 derived-kind: eht

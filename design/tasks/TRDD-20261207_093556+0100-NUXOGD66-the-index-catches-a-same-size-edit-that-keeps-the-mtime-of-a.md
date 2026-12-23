@@ -21,8 +21,6 @@ npt: []
 relevant-rules: [81, 82, 83, 84]
 blocked-by: [ST0OLEZ4]
 pre-block-column: backburner
-blocker-probe: grep -cE '^column:[[:space:]]+(complete|completed|published|live|superseded|cancelled)$' design/tasks/TRDD-20261207_093600+0100-ST0OLEZ4-the-trddgrep-index-lives-outside-the-design-folder.md
-blocker-holds-if: not-match:^[1-9]
 ---
 
 # the index catches a same-size edit that keeps the mtime of a dirty card

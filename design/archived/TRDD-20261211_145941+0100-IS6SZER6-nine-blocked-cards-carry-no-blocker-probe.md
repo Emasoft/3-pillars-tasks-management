@@ -1,10 +1,10 @@
 ---
 trdd-id: IS6SZER6
 title: nine blocked cards carry no blocker probe
-column: backburner
-status: tasked
+column: superseded
+status: archived
 created: 2026-12-11T14:59:41+0100
-updated: 2026-12-11T14:59:41+0100
+updated: 2026-12-23T03:24:18+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-11T14:59:41+0100
+superseded-by: [8S2Q4MOA]
 ---
 
 # nine blocked cards carry no blocker probe
@@ -30,3 +31,4 @@ Lint on 2026-12-11 reports BLOCKED-WITHOUT-PROBE on H4MWHRP0, WSJZJBMS, 3ADY4QB5
 ## Approval log
 
 - 2026-12-11T14:59:41+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T03:24:18+0100 — SUPERSEDED by main-agent@3-pillars-tasks-management. the fields it is about are retired by the order of the USER of 2026-12-23.

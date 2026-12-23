@@ -1,10 +1,10 @@
 ---
 trdd-id: B0YBI1GC
 title: lint demands a blocker probe on a card blocked only by a human decision
-column: todo
-status: tasked
+column: superseded
+status: archived
 created: 2026-12-07T14:14:00+0100
-updated: 2026-12-22T17:08:07+0100
+updated: 2026-12-23T03:24:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,8 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T14:14:00+0100
+implementation-commits: [89aaccd, 4aa880e, 8d4e63d]
+superseded-by: [8S2Q4MOA]
 ---
 
 # lint demands a blocker probe on a card blocked only by a human decision
@@ -37,8 +39,12 @@ Found 2026-12-07 by the main agent in trddgrep validate: BLOCKED-WITHOUT-PROBE (
 ## Results
 
 - 2026-12-20: option A built. Commit 89aaccd (code and tests; committer not known, the worker reported it committed nothing) plus a test commit with a negative control and an archive-path test. tests/blocker-auto-probe.test.mjs: 10 pass, 0 fail, read by me. Build, check:bundles and typecheck exit 0. Real porcelain row read: path, id, column, zone, title, so field 3 is the column.
+- 2026-12-23: a park on several local cards writes a probe too, commit 4aa880eb. The probe is trddgrep lint <parked card> --rule BLOCKER-RELEASED --porcelain, and the block holds unless that finding is printed. Run on scratch cards: it spoke only when both blockers were complete or published, and was silent for one open, failed, blocked, cancelled, superseded or missing blocker, for a list with an issue or a decision, and for an unknown card. trddgrep why was rejected: it prints one sentence for done, missing and external. 29 of 29 tests in the four blocker files pass; three were red before the change. OPEN on this card: a park on a decision, an issue or a card of another project still gets no probe and lint still reports an error; the three decision cards of this board carry probes written by hand.
+- 2026-12-23 correction: the hold pattern for several blockers now names the parked card. A bare trddgrep on the PATH may be the ai-maestro copy, which ignores the id of lint and lists every released card; the first pattern held there only because that copy prints no tabs. Seen on this machine; a test with a second released card was red before.
 
 ## Approval log
 
 - 2026-12-07T14:14:00+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-20T17:31:37+0100 — column → todo by main-agent@3-pillars-tasks-management. design step for option A recorded, unverified points listed, code follows.
+- 2026-12-23T01:53:11+0100 — column → dev. two of its parts are built; decisions, issues and cards of other projects are left.
+- 2026-12-23T03:24:14+0100 — SUPERSEDED by main-agent@3-pillars-tasks-management. the fields it is about are retired by the order of the USER of 2026-12-23.
