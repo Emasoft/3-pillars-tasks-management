@@ -4,7 +4,7 @@ title: the shipped rules say that a TRDD is archived from any column, as the USE
 column: backburner
 status: tasked
 created: 2026-12-23T16:23:18+0100
-updated: 2026-12-23T17:02:17+0100
+updated: 2026-12-23T17:30:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -30,7 +30,7 @@ The shipped rule texts say that only a finished TRDD is archived. The USER ruled
 
 Two things are to be kept apart. **From which column:** from any one; both passages say so. **Which column the archived TRDD keeps:** the second passage says that it is automatically cancelled unless it had failed, and also that it can be in any column state and is photographed in the state it had. The agent of that TRDD decided to keep every column (its decision D2, "A reading where only failed is kept is possible"), under the delegation of the USER quoted there. The tool of this plugin does the same.
 
-**The specification says something else.** `3-pillars-spec.md` 4.0.0 of ai-maestro, read in full on 2026-12-23: 3P-ZON-05 lets only complete, completed, cancelled, superseded, published and live into `archived/`; 3P-ZON-06 adds `failed` after an express decision; 3P-ZON-02 and the last paragraph of 3P-ZON-12 say that an archived TRDD stands in one of these columns. No clause covers `todo`, `dev`, `testing` or `blocked`. So the tool follows the first ruling and goes further than the specification.
+**The specification says something else.** `3-pillars-spec.md` 4.0.0 of ai-maestro, its zone clauses 3P-ZON-01 to 07 and 10 to 12 read on 2026-12-23: 3P-ZON-05 lets only complete, completed, cancelled, superseded, published and live into `archived/`; 3P-ZON-06 adds `failed` after an express decision; 3P-ZON-02 and the last paragraph of 3P-ZON-12 say that an archived TRDD stands in one of these columns. No clause covers `todo`, `dev`, `testing` or `blocked`. So the tool follows the first ruling and goes further than the specification.
 
 The passages, from a search for "archiv" over `rules/`, `skills/` and `README.md` on 2026-12-23. To correct: `rules/trdd-design-tasks.md` rule 12 (the list of columns, line 117); in `rules/references/trdd-design-tasks-full.md` the table row of `design/archived/` (811), the paragraph on `failed` that ends with "There is no archive as failed" (839 to 843) and the section on the set of columns (1169 to 1173). No change: `rules/universal-kanban.md` lines 45 and 74 agree with the rulings, and lines 900 to 907 speak about a finished TRDD that has not shipped yet. This correction says only what is ruled: any TRDD may be archived, a finished one as a matter of routine, any other one by a decision to give up, with `trddgrep archive <id>`; archived is definitive. Which column it keeps is left out until the USER has said it.
 

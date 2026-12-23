@@ -2122,9 +2122,10 @@ async function namedDependencies(
  * new entry of `derived-trdds` goes into `eht`: it covers a hole that this TRDD opens, which is an effect of it. One that has to be
  * completed before the work starts is set in `npt`.
  *
- * WHY an unfinished TRDD that names this one as its parent cannot be left out of both lists (TRDD-Z995O7MF): this one could then be completed
- * without it, and nothing said so. One that is gone, that names another parent, or that is finished may be left out: a finished one holds
- * nothing back, and lint sends the reader here when an archived one lacks its `derived` flag, which nobody can add any more (issue 48).
+ * WHY a TRDD that names this one as its parent cannot be left out of both lists (TRDD-Z995O7MF): this one could then be completed without it,
+ * and nothing said so. That holds for a finished one too, because it can be reopened. One that is gone, that names another parent, or that is
+ * archived may be left out: an archived one never comes back, and lint sends the reader here when it lacks its `derived` flag, which nobody
+ * can add any more (issue 48).
  */
 function derivedEdits(designDir: string, trdd: ParsedTrdd, field: 'npt' | 'eht' | 'derived-trdds', value: string): Array<[string, string]> | string {
   const idsOf = (v: unknown): string[] => [...new Set((typeof v === 'string' ? splitFlowList(v) : refValues(v)).map(normalizeBlockerRef))]
@@ -2140,14 +2141,17 @@ function derivedEdits(designDir: string, trdd: ParsedTrdd, field: 'npt' | 'eht' 
   const derived = idsOf(fm['derived-trdds'])
   const other = field === 'npt' ? 'eht' : 'npt'
   const elsewhere = field === 'derived-trdds' ? [] : idsOf(fm[other])
-  const holds = (id: string): boolean => {
+  const childOf = (id: string): ParsedTrdd | null => {
     const child = findTrddAcrossRoots(designDir, id)
-    return child !== null && parentOf(id) === trdd.id && frozenRefusal(child, 'to leave') === null
+    return child !== null && child.zone !== 'archived' && parentOf(id) === trdd.id ? child : null
   }
-  const orphan = [...idsOf(fm[field]), ...derived].find((id) => !wanted.includes(id) && !elsewhere.includes(id) && holds(id))
+  const orphan = [...idsOf(fm[field]), ...derived].filter((id) => !wanted.includes(id) && !elsewhere.includes(id)).map(childOf).find((c) => c !== null)
   if (orphan) {
     const move = field === 'derived-trdds' ? '' : ` To move it to ${other}, name it there first.`
-    return `${field}: ${orphan} was created for ${trdd.id} (parent-trdd) and is not finished, so it stays in npt or eht and in derived-trdds.${move} If it is not for this TRDD any more, run \`${toolCommand('trddgrep')} set ${orphan} parent-trdd '""'\` first`
+    const leave = frozenRefusal(orphan, 'to leave')
+      ? 'It is finished but can still be reopened; it may leave once it is archived'
+      : `If it is not for this TRDD any more, run \`${toolCommand('trddgrep')} set ${orphan.id} parent-trdd '""'\` first`
+    return `${field}: ${orphan.id} was created for ${trdd.id} (parent-trdd), so it stays in npt or eht and in derived-trdds.${move} ${leave}`
   }
   if (field !== 'derived-trdds') {
     const kept = derived.filter((id) => [...wanted, ...idsOf(fm[other])].includes(id) || !idsOf(fm[field]).includes(id))

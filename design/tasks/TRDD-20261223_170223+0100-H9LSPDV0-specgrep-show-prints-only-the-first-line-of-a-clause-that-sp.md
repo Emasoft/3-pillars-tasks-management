@@ -4,7 +4,7 @@ title: specgrep show prints only the first line of a clause that spans several l
 column: backburner
 status: tasked
 created: 2026-12-23T17:02:23+0100
-updated: 2026-12-23T17:02:23+0100
+updated: 2026-12-23T17:30:38+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -23,7 +23,7 @@ approval-datetime: 2026-12-23T17:02:23+0100
 
 ## Problem
 
-Seen on 2026-12-23. `specgrep --design-dir <ai-maestro>/design show 3P-ZON-05` prints one line, which ends in the middle of the sentence: "only `complete | completed | cancelled | superseded". The clause goes on for 25 more lines. The help promises one record. A reader who trusts the output misses most of the rule, and nothing says that text was left out.
+Seen on 2026-12-23. `specgrep --design-dir <ai-maestro>/design show 3P-ZON-05` prints one line, which ends in the middle of the sentence: "only `complete | completed | cancelled | superseded". The clause goes on for 18 more lines (483 to 501 of 3-pillars-spec.md 4.0.0). The help promises one record. A reader who trusts the output misses most of the rule, and nothing says that text was left out.
 
 ## Acceptance
 

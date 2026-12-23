@@ -121,13 +121,23 @@ test('TRDD-Z995O7MF: set never leaves a TRDD that was created for this one out o
     assert.equal(field(A, 'derived-trdds'), '[]')
     ok('set', B, 'parent-trdd', A)
   }
-  // A finished one holds nothing back, and nobody can change its parent-trdd any more: it may leave.
-  for (const [zone, column] of [['tasks', 'complete'], ['archived', 'complete'], ['archived', 'cancelled']]) {
-    for (const [key, value] of [['eht', '[]'], ['derived-trdds', '[]']]) {
-      card(B, [`parent-trdd: ${A}`], zone, column)
+  // A finished one can be reopened, so it stays; its parent-trdd is frozen, so the message does not send the reader there.
+  card(B, [`parent-trdd: ${A}`], 'tasks', 'complete')
+  ok('set', A, 'eht', `[${B}]`)
+  for (const key of ['eht', 'derived-trdds']) {
+    const r = cli('set', A, key, '[]')
+    assert.equal(r.status, 2, r.out)
+    assert.match(r.out, /finished but can still be reopened; it may leave once it is archived/)
+    assert.doesNotMatch(r.out, /parent-trdd '""'/)
+  }
+  fs.rmSync(fileOf(B))
+  // An archived one never comes back, in whatever column it was archived.
+  for (const column of ['complete', 'cancelled', 'failed', 'testing', 'blocked']) {
+    for (const key of ['eht', 'derived-trdds']) {
+      card(B, [`parent-trdd: ${A}`], 'archived', column)
       ok('set', A, 'eht', `[${B}]`)
-      ok('set', A, key, value)
-      assert.deepEqual([field(A, 'eht'), field(A, 'derived-trdds')], ['[]', '[]'], `${zone} ${column} ${key}`)
+      ok('set', A, key, '[]')
+      assert.deepEqual([field(A, 'eht'), field(A, 'derived-trdds')], ['[]', '[]'], `${column} ${key}`)
     }
   }
 })
