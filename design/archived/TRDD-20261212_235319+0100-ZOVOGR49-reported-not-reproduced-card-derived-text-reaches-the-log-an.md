@@ -1,10 +1,10 @@
 ---
 trdd-id: ZOVOGR49
 title: reported not reproduced - card-derived text reaches the log and header unchecked, only the throwing backstop
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-12T23:53:19+0100
-updated: 2026-12-23T09:20:35+0100
+updated: 2026-12-23T20:32:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -35,3 +35,4 @@ min-approval-requirement and column of the existing card are written into the lo
 ## Approval log
 
 - 2026-12-12T23:53:19+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T20:32:12+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is ticked; the complete run on a5ef728e passed (1641 tests).

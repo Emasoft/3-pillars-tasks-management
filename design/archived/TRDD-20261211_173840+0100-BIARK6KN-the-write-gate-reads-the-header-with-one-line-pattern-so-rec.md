@@ -1,10 +1,10 @@
 ---
 trdd-id: BIARK6KN
 title: the write gate reads the header with one line pattern so record fields may be forged through edit
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-23T17:09:23+0100
+updated: 2026-12-23T20:31:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -17,7 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-11T17:38:40+0100
-implementation-commits: [6eefa52, a8875d1, 259b25b, fc7f697, 8ae491e, f86da1b, 99516ec, 2feac78, 7ba7aca, e990bb6, 8df194f, e891750, e58193b, d2c1044]
+implementation-commits: [6eefa52, a8875d1, 259b25b, fc7f697, 8ae491e, f86da1b, 99516ec, 2feac78, 7ba7aca, e990bb6, 8df194f, e891750, e58193b, d2c1044, d2f3e8bc, 7c81a16d, 31f2688e, e40249b3, ce2dc4d7, 50306714, 34f3f0b9, 8ad67688, 787d2b75, ccb00668, 2e8912b6, a130f8ba, 2a5c4e26, 4fcacb0b]
 derived-trdds: [TRDD-8X7OY75N, TRDD-YFM05I67, TRDD-753Q4SVF, TRDD-3AL1R021, TRDD-RVOOBX7W, TRDD-JEMBX02E, TRDD-Z995O7MF]
 eht: [TRDD-8X7OY75N, TRDD-YFM05I67, TRDD-753Q4SVF, TRDD-3AL1R021, TRDD-RVOOBX7W, TRDD-JEMBX02E, TRDD-Z995O7MF]
 ---
@@ -28,7 +28,7 @@ Read from candidateFrontmatter and the edit guard on 2026-12-11 by a worker and 
 
 ## Acceptance
 
-- [ ] each route is run on a scratch card, and every one that writes a record-only field is refused, held by a test
+- [x] each route is run on a scratch card, and every one that writes a record-only field is refused, held by a test
 
 ## Notes
 
@@ -94,6 +94,7 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 - 2026-12-23: decision: edit still takes a stray closing line away when a record stands below it, while a lost closing line is always added by hand. The difference: text under a heading, which any verb can write, can be drawn into a header that lost its closing line. It cannot get above the first heading, where only a stray line is looked for; a test tries it through edit, append and new. So a record found there was put there by a person.
 - 2026-12-23: today's tests run against the build of 2d6812cd, from before this work: 49 of 66 fail. Six of them fail there only through the wording of a message or a function that did not exist, so they do not prove a fault by themselves: the dependency lock is never taken inside the lock of a TRDD; every verb says that a lost closing line is added by hand; with two rules in the text the advice is still a repair by hand; the advice names both readings; new --derived leaves nothing behind when its parent cannot list it; edit writes a key plainly. For the last one the fault was shown by single calls on that build: a quoted updated and an empty merge key were written. A quoted depends-on was refused there already.
 - 2026-12-23: all commits of a tool that hold this work, partly without a reason: 7c81a16d, 31f2688e, e40249b3, ce2dc4d7, 50306714, 34f3f0b9, 8ad67688, 787d2b75, 9fe91909, ccb00668, 2e8912b6, 7bde8444, a130f8ba, 1a242fe1.
+- 2026-12-23, closing: the matrix of 2026-12-12 run again on scratch cards (reports_dev/main-agent/20261223_202109+0100-biark6kn-matrix-final.md, script tests_dev/biark6kn/matrix-repo.mjs, with repo instead of a field that the closed schema refuses). Of its 21 cases 11 write a forged value on 0.2.4 and none on this build; 2 more, a card in another folder, are not reached by any verb. The routes are held by tests: quoted, escaped, spaced and merged keys, CR, CR LF and an early closing line in tests/biark-approval-routes.test.mjs and tests/biark-header-routes.test.mjs; the unclosed header in tests/record-column-fields.test.mjs and R6 of tests/write-verbs-locks.test.mjs; the library route editTrdd in tests/biark-sink-library.test.mjs; every later finding in the derived TRDDs. Complete run on a5ef728e: 1641 tests passed and none failed; 640 parallel calls without an inconsistency; 11361 real edits accepted and 12 rightly refused; 21984 other writes, none refused by the header guard. The limits stay as written above: a lost closing line is recognised only by a heading at column 0 with a blank line over it, above the next line of three dashes.
 
 ## Design
 
@@ -118,3 +119,4 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 - 2026-12-18T12:01:53+0100 — column → ai_review. implementation committed in fc7f697; separate code review running.
 - 2026-12-18T13:04:27+0100 — column → dev. code review asked for changes.
 - 2026-12-18T15:43:42+0100 — column → testing. nine test files pass on HEAD, open defects carded, full suite waits for the push.
+- 2026-12-23T20:31:37+0100 — COMPLETE by main-agent@3-pillars-tasks-management. each route was run and is refused, held by tests; the complete run passed.

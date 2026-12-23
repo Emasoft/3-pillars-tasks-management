@@ -1,10 +1,10 @@
 ---
 trdd-id: 6X6RB4NJ
 title: Add the writer table test for the card header guard
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-12-18T12:01:51+0100
-updated: 2026-12-23T10:42:43+0100
+updated: 2026-12-23T20:33:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -35,3 +35,4 @@ Planned as R-1 in the BIARK6KN design and not written in fc7f697. One table test
 
 - 2026-12-18T12:01:51+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-18T12:04:19+0100 — column → todo. shortcoming found for the active goal, ready to work.
+- 2026-12-23T20:33:22+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is ticked; the complete run on a5ef728e passed (1641 tests).

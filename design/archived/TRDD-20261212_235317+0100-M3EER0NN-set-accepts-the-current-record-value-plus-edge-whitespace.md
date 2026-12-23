@@ -1,10 +1,10 @@
 ---
 trdd-id: M3EER0NN
 title: set accepts the current record value plus edge whitespace
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-12T23:53:17+0100
-updated: 2026-12-23T09:38:27+0100
+updated: 2026-12-23T20:31:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -40,3 +40,4 @@ The write gate compares the trimmed line view, JS trim strips more whitespace co
 ## Approval log
 
 - 2026-12-12T23:53:17+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T20:31:48+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is ticked; the complete run on a5ef728e passed (1641 tests).

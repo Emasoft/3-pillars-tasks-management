@@ -1,10 +1,10 @@
 ---
 trdd-id: NGMTU2CN
 title: Finish the replay of the header guard over the real cards
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-12-18T13:06:46+0100
-updated: 2026-12-23T10:42:39+0100
+updated: 2026-12-23T20:33:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: audit
@@ -34,3 +34,4 @@ Code review of BIARK6KN 2026-12-18, report in reports_dev/code-reviewer. The rep
 ## Approval log
 
 - 2026-12-18T13:06:46+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T20:33:14+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is ticked; the complete run on a5ef728e passed (1641 tests).

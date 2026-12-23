@@ -1,10 +1,10 @@
 ---
 trdd-id: OHGMJD2R
 title: reported, not reproduced - set may accept some Unicode line terminators and DEL in a value, past the gate
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-12T19:19:46+0100
-updated: 2026-12-23T09:21:15+0100
+updated: 2026-12-23T20:32:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -37,3 +37,4 @@ Reported by the design reviewer of TRDD-BIARK6KN, NOT reproduced by me yet. The 
 ## Approval log
 
 - 2026-12-12T19:19:46+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T20:32:37+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is ticked; the complete run on a5ef728e passed (1641 tests).

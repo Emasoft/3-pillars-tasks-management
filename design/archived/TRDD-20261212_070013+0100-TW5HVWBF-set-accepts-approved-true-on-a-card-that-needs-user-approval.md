@@ -1,10 +1,10 @@
 ---
 trdd-id: TW5HVWBF
 title: set accepts approved true on a card that needs user approval
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-12T07:00:13+0100
-updated: 2026-12-23T09:38:30+0100
+updated: 2026-12-23T20:31:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -37,3 +37,4 @@ Run 2026-12-12 on a scratch card (min-approval-requirement user, column proposal
 ## Approval log
 
 - 2026-12-12T07:00:13+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T20:31:43+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is ticked; the complete run on a5ef728e passed (1641 tests).

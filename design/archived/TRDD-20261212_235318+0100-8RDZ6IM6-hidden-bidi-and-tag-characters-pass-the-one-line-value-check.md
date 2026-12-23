@@ -1,10 +1,10 @@
 ---
 trdd-id: 8RDZ6IM6
 title: hidden, bidi and tag characters pass the one-line value check
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-12T23:53:18+0100
-updated: 2026-12-23T09:20:19+0100
+updated: 2026-12-23T20:31:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -36,3 +36,4 @@ Zero-width, bidi override and tag characters pass both readers unchanged; they r
 ## Approval log
 
 - 2026-12-12T23:53:18+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T20:31:59+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is ticked; the complete run on a5ef728e passed (1641 tests).
