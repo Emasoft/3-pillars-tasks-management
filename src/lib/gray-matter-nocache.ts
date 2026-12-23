@@ -209,10 +209,11 @@ export const LOST_REFUSAL = 'the header has no closing --- right below its last 
 const CARD_LINE_IN = new RegExp(CARD_LINE.source, 'm')
 function refuseDamagedHeader(raw: string, filePath: string): void {
   // Nearly every header is on line 1 with one closing line: no need to split the text for those.
-  const closed = /^\uFEFF?---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(raw)
+  const bare = raw.replace(/^\uFEFF/, '')
+  const closed = /^---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(bare)
   // A blank line with a heading right below it, inside the header, is where the text of the card starts.
   if (closed && !/\n[^\S\n]*\n#{1,6}\s/.test(closed[0])) {
-    const below = raw.slice(closed[0].length)
+    const below = bare.slice(closed[0].length)
     const text = below.search(/^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/m)
     const between = (text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, '')
     if (!/^---[ \t\r]*$/m.test(between) && !CARD_LINE_IN.test(between)) return

@@ -65,7 +65,7 @@ A merge or a hand edit can damage the header, the part between the two `---` lin
 
 - **Something stands above the first `---`**, or **a stray `---` stands above other fields**: `trddgrep edit` takes that line away; the message gives the command.
 - **The closing `---` is missing**: add it by hand, right below the last field. No command does this, because nothing in the file can confirm where the header ends.
-- A finished or archived card is always repaired by hand.
+- On a finished card `edit` can repair at most one broken line, and on an archived one nothing. The message says when it has to be done by hand.
 
 Two forms count as damage too: a comment in the header with a blank line over it, and a line between the header and the first heading that looks like a field, such as `status: ...`. Not every damage is recognised: a missing closing `---` is seen by a heading at the start of a line, with a blank line over it, above the next `---`.
 

@@ -2488,7 +2488,7 @@ export function fixCorpus(
       throw err
     }
     const original = text
-    const hasFm = /^\uFEFF?---\r?\n/.test(text)
+    const hasFm = /^---\r?\n/.test(text.replace(/^\uFEFF/, ''))
 
     // A file with no frontmatter at all: build one from the H1 + git.
     // TARGET-ONLY (Phase 6): a frontmatter-less card carries no reference field at all, so
