@@ -216,3 +216,27 @@ test('fix moves a hand-written blocked-by into depends-on, and leaves one that n
   assert.equal(read(C), before)
   assert.match(cli('lint', C).out, /BLOCKED-BY-BY-HAND[^]*decision:user/)
 })
+
+// TRDD-RQQ9UCSD: every open column of the board, not a sample of it.
+test('an open dependency blocks a TRDD from every open column, and that column is where it returns', () => {
+  card(B)
+  for (const column of ['planned', 'backburner', 'approval', 'design', 'design_ai_review', 'design_human_review', 'todo', 'verify_assumptions', 'plan', 'dispatch', 'dev', 'testing', 'ai_review', 'human_review', 'publish', 'deploy', 'live_auditing']) {
+    card(A, { column })
+    ok('set', A, 'depends-on', `[TRDD-${B}]`)
+    assert.deepEqual([field(A, 'column'), field(A, 'pre-block-column')], ['blocked', column])
+    ok('set', A, 'depends-on', '[]')
+    assert.deepEqual([field(A, 'column'), field(A, 'pre-block-column')], [column, undefined])
+  }
+})
+
+// TRDD-1V6YKLZ5: `why` said that an issue or another project holds a card whose blockers were all completed.
+test('why says what holds a blocked TRDD that no open TRDD of this corpus holds', () => {
+  card(A)
+  ok('set', A, 'depends-on', '[other-project, other-project:TRDD-ZZZZ0009]')
+  assert.match(ok('why', A), /BLOCKED by other-project, other-project:TRDD-ZZZZ0009/)
+  card(C, { column: 'complete', zone: 'archived' })
+  card(A, { column: 'blocked', extra: ['pre-block-column: dev', `depends-on: [TRDD-${C}]`, 'blocked-by: []'] })
+  assert.match(ok('why', A), /nothing it depends on is open[^]*fix/)
+  card(A, { column: 'blocked', extra: ['pre-block-column: dev', 'blocked-by: [ZZZZ0009]'] })
+  assert.match(ok('why', A), /ZZZZ0009, which is no TRDD/)
+})

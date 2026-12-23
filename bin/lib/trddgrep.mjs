@@ -5134,6 +5134,20 @@ var init_trdd_edit_guard = __esm({
 });
 
 // src/lib/trdd-dependencies.ts
+var trdd_dependencies_exports = {};
+__export(trdd_dependencies_exports, {
+  DEPENDENCY_FORMS: () => DEPENDENCY_FORMS,
+  blockedByWriteRefusal: () => blockedByWriteRefusal,
+  declaresDependencies: () => declaresDependencies,
+  dependenciesFromBlockedBy: () => dependenciesFromBlockedBy,
+  dependencyEdits: () => dependencyEdits,
+  dependencyList: () => dependencyList,
+  dependencyValue: () => dependencyValue,
+  dependsOnEditRefusal: () => dependsOnEditRefusal,
+  idList: () => idList,
+  openDependencies: () => openDependencies,
+  parseDependency: () => parseDependency
+});
 function parseDependency(raw) {
   const s = raw.trim();
   const own = TRDD_RE.exec(s);
@@ -14659,7 +14673,23 @@ ${fmt(c)}
     const open4 = openBlockers(c);
     if (open4.length === 0) {
       if (String(c.column) === "blocked") {
-        console.log(C.y(`  BLOCKED, and no open TRDD of this corpus holds it \u2014 its depends-on names another project, or its blocked-by is out of date (lint says which). Read the card: ${run} show ${c.id}
+        const { declaresDependencies: declaresDependencies2, dependencyList: dependencyList2, dependenciesFromBlockedBy: dependenciesFromBlockedBy2, openDependencies: openDependencies2 } = await Promise.resolve().then(() => (init_trdd_dependencies(), trdd_dependencies_exports));
+        const { columnLookup: columnLookup2 } = await Promise.resolve().then(() => (init_trdd_dependency_lookup(), trdd_dependency_lookup_exports));
+        const fm = parseTrddFile2(
+          c.filePath,
+          /** @type {import('../lib/pillar/kinds.ts').TrddZone} */
+          c.zone
+        )?.frontmatter ?? {};
+        const { deps, stuck } = declaresDependencies2(fm) ? { deps: dependencyList2(fm["depends-on"]).deps, stuck: (
+          /** @type {string[]} */
+          []
+        ) } : dependenciesFromBlockedBy2(fm["blocked-by"], (id) => findTrddAcrossRoots2(designDir, id) !== null);
+        const elsewhere = openDependencies2(deps, columnLookup2(designDir)).map((d) => d.text);
+        if (stuck.length > 0) console.log(C.y(`  BLOCKED by ${stuck.join(", ")}, which is no TRDD. Create a TRDD for it and name that in depends-on
+`));
+        else if (elsewhere.length > 0) console.log(C.y(`  BLOCKED by ${elsewhere.join(", ")}: another project, whose own board says what holds it there
+`));
+        else console.log(C.y(`  It stands in blocked, but nothing it depends on is open. ${run} fix ${c.id} returns it to its former column
 `));
       } else {
         console.log(C.g("  READY \u2014 every prerequisite is satisfied. Nothing is holding it up.\n"));

@@ -1197,12 +1197,19 @@ switch (cmd) {
     console.log(`\n${fmt(c)}\n`)
     const open = openBlockers(c)
     if (open.length === 0) {
-      // A `blocked` card with zero LOCAL edges is blocked on a non-local ref
-      // (`gh:owner/repo#n` or `<project-id>:TRDD-<id8>` — TRDD-PTFPGSLV): the graph has
-      // no edge to walk, but READY would be a lie. Column is the discriminator because it
-      // is the one fact both the walk and the index carry.
+      // No open TRDD of this corpus holds it, but READY would be a lie while its column says `blocked`. The card itself says what
+      // holds it: another project, an entry that names no TRDD, or nothing any more (TRDD-1V6YKLZ5).
       if (String(c.column) === 'blocked') {
-        console.log(C.y(`  BLOCKED, and no open TRDD of this corpus holds it — its depends-on names another project, or its blocked-by is out of date (lint says which). Read the card: ${run} show ${c.id}\n`))
+        const { declaresDependencies, dependencyList, dependenciesFromBlockedBy, openDependencies } = await import('../lib/trdd-dependencies.ts')
+        const { columnLookup } = await import('../lib/trdd-dependency-lookup.ts')
+        const fm = parseTrddFile(c.filePath, /** @type {import('../lib/pillar/kinds.ts').TrddZone} */ (c.zone))?.frontmatter ?? {}
+        const { deps, stuck } = declaresDependencies(fm)
+          ? { deps: dependencyList(fm['depends-on']).deps, stuck: /** @type {string[]} */ ([]) }
+          : dependenciesFromBlockedBy(fm['blocked-by'], (id) => findTrddAcrossRoots(designDir, id) !== null)
+        const elsewhere = openDependencies(deps, columnLookup(designDir)).map((d) => d.text)
+        if (stuck.length > 0) console.log(C.y(`  BLOCKED by ${stuck.join(', ')}, which is no TRDD. Create a TRDD for it and name that in depends-on\n`))
+        else if (elsewhere.length > 0) console.log(C.y(`  BLOCKED by ${elsewhere.join(', ')}: another project, whose own board says what holds it there\n`))
+        else console.log(C.y(`  It stands in blocked, but nothing it depends on is open. ${run} fix ${c.id} returns it to its former column\n`))
       } else {
         console.log(C.g('  READY — every prerequisite is satisfied. Nothing is holding it up.\n'))
       }
