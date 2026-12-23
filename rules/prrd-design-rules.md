@@ -31,7 +31,7 @@ lists it: it creates that scope's design folders and an empty PRRD.md. If not, s
 proceed — per USER directive 2026-11-03, an exception to "file the missing verb and stop". No
 PRRD, or an empty one, means no project rules: proceed unconstrained, never waiting for the
 USER's requirements.
-Golden rules come later, and only from the USER: typed by the USER, added by an agent the USER asked (`{{3P_BIN_DIR}}/prrdgrep add golden "<text>" --user`), or, in a project where the requirements-drafts mod converts drafts, written by the mod from a saved draft of the USER, through a subagent and a classifier model. Silver rules come from the project's own Claude outside the harness (`{{3P_BIN_DIR}}/prrdgrep add silver "<text>"`), the MANAGER inside it.
+Golden rules come later, and only from the USER: typed by the USER, added by an agent the USER asked (`{{3P_BIN_DIR}}/prrdgrep add golden "<text>" --user`), or, in a project where the requirements-drafts mod converts drafts, written by the mod from a saved draft of the USER, through a subagent and a classifier model. Silver rules come from the project's own Claude outside the harness (`{{3P_BIN_DIR}}/prrdgrep add silver "<text>"`), the MANAGER inside it. Apart from such mod or harness automation, no subagent writes the PRRD: like every file under `design/`, it is the main agent's to write (`trdd-design-tasks.md` step 17).
 
 ## The two tiers
 
@@ -82,6 +82,10 @@ not rule text: changing it does not bump the version, and a citation never inclu
   `{{3P_BIN_DIR}}/prrdgrep add <tier> "<text>" --meta <key:value>` writes entries with a new rule, which is always
   stamped with `created` and `updated`; `{{3P_BIN_DIR}}/prrdgrep list --json` and `{{3P_BIN_DIR}}/prrdgrep show <id> --json` give the
   rules as data (`text` without the block, `meta` with its entries, `lines` for how many lines a rule spans).
+- Stamps: `add` writes `created` equal to `updated`. `set` and `edit` refuse to change or remove `created` once written
+  (write-once) and refuse to remove `updated`; `set` moves `updated` on every block change, `edit` stamps it when it raises the
+  version; `lint` reads one file and no history: it checks that both are real ISO dates and that `updated` is not earlier than
+  `created`. A block with `updated` and no `created` passes lint: `set` writes exactly that on a rule that had no block (decided on TRDD-3TNC3ENS).
 - The block of a golden rule is part of the golden rule: any change of it needs `--user`.
 - Full grammar, edge cases and refusals: the reference.
 

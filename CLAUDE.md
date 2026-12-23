@@ -1,0 +1,30 @@
+# 3-pillars-tasks-management
+
+A Claude Code plugin: TRDD cards, the PRRD and specs, the CLIs `trddgrep`, `prrdgrep` and `specgrep`, and mods in `hooks/`. The README says what each part does. The cards of this project are in `design/`; read and change them only with the CLIs in `bin/`.
+
+- `bin/lib/*.mjs` is built from `src/`: run `npm run build` after a change there and commit both.
+- `node --test tests/<file>.test.mjs` runs one test file. `npm run test:hooks` runs the tests of the mods.
+
+## Realtime kanban page
+
+`/3-pillars-tasks-management:show-realtime-kanban` opens one page in the browser with the cards of every running Claude Code session on the machine. The page never changes a card. What the reader can do with it is in the README.
+
+How it works:
+
+1. The skill runs `scripts/realtime-kanban/open.sh --detach`, which finds a Node and runs `open.mjs`. That reuses the running helper or starts one, and opens the page with an address that works once.
+2. The helper, `server.mjs`, listens on `127.0.0.1` only. Its port and secret are in `<config dir>/3-pillars/kanban-live/run.json`, readable by the user alone. It stops 10 minutes after the last page is closed.
+3. It finds the sessions in `<config dir>/sessions/` (`sessions.mjs`). The mod `hooks/kanban-live` also reports its own session, and takes it off the page when its switch is off. Never read the `.key` files in that folder: they are secrets.
+4. `projects.mjs` reads and watches the card folders of each project (project, LOCAL and Global) and its Git remote. Changes that come within 0.3 s share one scan; a full scan every 20 s catches what a watcher missed.
+5. The page gets the cards as events from `/events`, and the full text of one card from `/card`.
+
+The page is in `scripts/realtime-kanban/web/`: `app.js` (board, motion, selection), `logic.js` (rules without a browser), `viewer.js` and `markdown.js` (the open card), `glow.js`, `tips.js` (tooltips) and `app.css`.
+
+Rules to keep:
+
+- **One update at a time.** The board takes all waiting changes as one update, lets the cards land (0.7 s), then rests for 0.3 s (`PAUSE_MS`). A click of the reader is shown at once.
+- **No layer on a card at rest.** `position`, `z-index`, `::before` and `::after` belong only to a card that moves, glows or is selected. Each lane is one layer. With 5,700 cards, layers on every card cost Safari's engine 81% of a core while cards changed, instead of 11%. Measure Safari and Chrome after any change of this: what helps one can hurt the other.
+- **No size limit and no inner scrollbar**, except in the open card.
+- **Text goes in as text**, never as HTML, and no inline script or style: the page's policy blocks them.
+- A new script in `web/` must also be in the list in `server.mjs`; a new column needs a text in `tips.js`. Tests check both.
+
+Tests: `tests/realtime-kanban-{server,open,page}.test.mjs` and `hooks/tests/kanban-live*.test.ts`. A change of the page also needs a look in a real browser, light and dark. After a change in `web/`, reload the page; after a change of the helper, stop it and run the skill again.

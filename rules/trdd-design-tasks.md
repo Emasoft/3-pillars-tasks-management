@@ -78,10 +78,12 @@ or **USER-scoped** — see step 1 for the roots and their git status.
    ---
    ```
 
-6. **`column:` is the state machine.** v2 moved pipeline state here from v1's `status:` (not
-   retired — specs carry `status: normative`): the residue is a VALUE, never the field
-   NAME — never key on the name, `column:` wins, a missing field gets no synthesized value,
-   one pipeline claim per TRDD. The 22-column vocabulary lives in `universal-kanban.md`;
+6. **`column:` is the state machine.** Use it for pipeline state; never infer a missing `column:`
+   from `status:`. For TRDDs, `status:` records the lifecycle folder: `proposed` in
+   `design/proposals/`, `tasked` in `design/tasks/`, and `archived` in `design/archived/`.
+   A refused proposal stays in `design/proposals/`, so `column: refused` and `status: proposed`
+   agree. `{{3P_BIN_DIR}}/trddgrep move <id> refused` fills in the folder status if absent. This mapping does not
+   apply to a spec's `status: normative`. The 22-column vocabulary lives in `universal-kanban.md`;
    terminal branch follows `release-via: publish|deploy|none`; `blocked` applies whenever
    `blocked-by:` is non-empty (record `pre-block-column:`, restore when cleared).
 7. **BUMP `updated:` on every edit that CHANGES WHAT THE TRDD ASSERTS** — not just column
@@ -133,6 +135,38 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     in the parent's `eht:` and in its own `blocked-by:`); one that stops the work goes in its
     `blocked-by:`; any other stands alone. The TRDD enters like every TRDD (`backburner`,
     scope by step 1). The cases (fixed on the spot, another project's issue): the reference.
+    Exception (USER, 2026-12-07): "all the issues that a main agent found must be converted into
+    TRDD (unless they are related to the janitor or to the repo maintainance, in which case just
+    opening a janitor tiket would be enough)." Where the ai-maestro-janitor plugin is installed, a
+    janitor ticket the main agent opens stands for the TRDD of such an issue.
+17. **Only the main agent writes in a `design/` folder, whatever its model.** USER, 2026-12-07:
+    "no subagent must write in the design folder. ever. the subagents implements only and do not
+    write design or tasks." This covers every file in every subfolder and every scope (TRDDs, the
+    PRRD, specs, handoffs), and every way of writing: a file tool, a shell command, or a write verb
+    of `trddgrep`, `prrdgrep` or `specgrep`. A subagent reads the TRDD it was given, implements,
+    and reports what it found, including any issue (step 16) and any fact the TRDD should record;
+    the main agent mints, edits, moves and ticks. The main agent never delegates such a write, and
+    says so in the prompt of every subagent. Exception (USER, 2026-12-07): a mod automation, or a
+    harness automation or functionality, "invoked by the main agent (or in the case of the agent
+    being acting inside an harnesses with a registered guarantoor server, invoked by an entitled
+    agent like MANAGER or CHIEF-OF-STAFF or ORCHESTRATOR), never activated intentionally by
+    subagents." A subagent that the main agent starts is not automation, and neither is a janitor
+    agent invoked from a skill or a command: the main agent makes those changes itself.
+    Design work can still be delegated (USER, 2026-12-07): "A subagent can still save the proposal
+    files or mockups into the design_dev folder, and notify the main agent of the path." The main
+    agent reads and evaluates those files, decides whether they are correct and follow its
+    instructions, and is "the only one that can move those files into the design folder", apart
+    from the automation of the exception above, as when an entitled external agent that got the path
+    of a file in `design_dev/` examines it and decides whether to have a mod move it. `design/` is
+    git-tracked; `design_dev/`, like every `*_dev/` folder, is gitignored and never pushed. The mods
+    that save requirement drafts and handoffs may write in `design/`; "a subagent must never be the
+    one invoking explicitly the mods" (USER, 2026-12-07). Background agents that a mod spawns, and
+    janitor background agents that a mod or a cron fire spawns to run a chore or maintenance, count
+    as automation and may write in `design/` (USER, 2026-12-07). Every issue a 3-pillars linter
+    finds is fixed by the main agent itself or, where the ai-maestro-janitor plugin is installed,
+    becomes a janitor ticket that the main agent opens; a ticket asks only for a chore or a fix of
+    janitor or repository configuration, and a change or decision about the project, or a bug in its
+    code, is a TRDD instead (USER, 2026-12-07).
 
 ## `review-after:` — the expiring, self-releasing park
 
@@ -148,7 +182,9 @@ FUTURE `review-after:` only as one park form (a TRDD may enter `blocked` with an
 the only human-only kind, never auto-clears) states when a `blocked` TRDD is to be restored:
 once ALL predicates hold; malformed MUST fail OPEN (stay blocked). Full grammar + migration:
 the reference. No checker that evaluates these predicates or restores the TRDD automatically
-ships with this plugin; the only read of this field in trddgrep takes the `trdd:` predicates as TRDD references, for its reference-consistency repair.
+ships with this plugin. `trddgrep` uses the `trdd:` predicates as TRDD references for
+reference-consistency repair. Lint and validate warn (`UNBLOCK-WHEN-INACTIVE`) on a non-empty
+`unblock-when:` list outside `column: blocked`.
 
 ## Cross-project scope discriminators
 

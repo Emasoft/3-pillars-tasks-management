@@ -286,8 +286,8 @@ verb) and no other PRRD script. Where no verb does a job, the text says so.
 ```
 
 **Letter (G/S) is ignored on input.** `{{3P_BIN_DIR}}/prrdgrep show G70.3` and `{{3P_BIN_DIR}}/prrdgrep show S70.3` both look up
-rule 70.3 and return whatever is actually there. A bare number (`show 70`) does not resolve: give
-number and version. This breaks the MUST in "Promote and demote" above (TRDD-YDII4J54). No verb
+rule 70.3 and return whatever is actually there. A bare number (`show 70`) resolves to the
+current version of that rule (TRDD-YDII4J54). No verb
 prints a formatted citation: write `PRRD <letter><number>.<version>`
 from the id. No flag selects one tier: filter `tier` in `list --json`.
 

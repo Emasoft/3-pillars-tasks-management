@@ -27,8 +27,8 @@ new TRDDs use v2.
 
 ## What's new in v2
 
-- **`column:` replaces `status:`**. The 14-stage kanban pipeline +
-  `blocked` is the canonical state machine.
+- **`column:` replaces `status:`**. The 22-column kanban board,
+  `blocked` included, is the canonical state machine.
 - **NPT and EHT relationships** — every TRDD can spawn Necessary
   Prerequisite Task children (`npt:`) and Effects Handling Task children
   (`eht:`), in addition to traditional `blocked-by:`.
@@ -237,7 +237,7 @@ reads a FUTURE `review-after:` only as one park form (it lets a TRDD enter `bloc
 (`owner-decision-x`, `awaiting-live-429-observation`) — legal, and invisible to every drain
 mechanism. `unblock-when: [<pred>, ...]` fixes that: it names the conditions under which,
 once ALL predicates hold, a card is restored from `column: blocked` to `pre-block-column:`
-(or `todo` when unset). `blocked-by:` narrows to **TRDD/issue references only** going forward — a
+(or `backburner` when unset). `blocked-by:` narrows to **TRDD/issue references only** going forward — a
 descriptive token migrates to `unblock-when: [decision:<who>]` on next touch, replacing the
 earlier accommodation of a non-TRDD-shaped `blocked-by:` value for NEW cards; existing
 non-TRDD-shaped blockers stay legible until migrated.
@@ -281,19 +281,23 @@ A trivial TRDD uses 6-10 fields. A complex one uses 25+. Absent fields
 take documented defaults. **Schema is open** — new fields can be added
 without breaking old TRDDs.
 
-## Column enum (the 14-stage kanban + blocked)
+## Column enum (19 lifecycle columns and 3 exceptions)
 
-`column:` replaces v1's `status:`. Values (in lifecycle order):
+`column:` replaces v1's `status:`. Values, in lifecycle order:
 
 | Group | Column | TRDD lives here when… |
 |---|---|---|
-| **ENTRY** | `backburner` | proto-TRDD parking lot |
-| | `todo` | promoted from the backburner, awaiting design |
-| | `live_auditing` (entry mode) | investigation task (audit-trigger set) |
-| **DESIGN** | `design` | the design pass shapes proto → full TRDD; may 1→N split or N→1 group |
-| | `dispatch` | full TRDD designed; awaiting `assignee:` assignment |
-| **WORK** | `dev` | assignee implementing (new code OR fixes — same column) |
-| | `testing` | tests + audits running; failures bounce back to `dev` |
+| **ENTRY** | `backburner` | not yet approved |
+| | `approval` | waiting for the approver named by `min-approval-requirement:` |
+| **DESIGN** | `design` | approved; the design is written into the TRDD; may 1→N split or N→1 group |
+| | `design_ai_review` | the design is reviewed by the AI |
+| | `design_human_review` | the USER reviews the design; skipped when `min-approval-requirement: none` |
+| **PREPARE** | `todo` | approved and designed, waiting to be worked |
+| | `verify_assumptions` | every claim in the TRDD is being verified |
+| | `plan` | the implementation plan is being written |
+| | `dispatch` | planned; waiting for `assignee:` |
+| **WORK** | `dev` | assignee implementing (new code OR fixes, same column) |
+| | `testing` | tests + audits running; failures return to `dev` |
 | | `ai_review` | code review by AI agents |
 | | `human_review` | human eyes required (`review-requirements:` includes `human-review`) |
 | **READY** | `complete` | requirements met + tested; not yet shipped |
@@ -301,33 +305,36 @@ without breaking old TRDDs.
 | | `published` | terminal: users can install the version with this TRDD's work |
 | **SHIP (services)** | `deploy` | actively deploying service |
 | | `live` | terminal: real traffic reaches this TRDD's code |
-| **OPERATE** | `live_auditing` (soak mode) | post-deploy monitoring window |
-| **EXCEPTIONS** | `blocked` 🔴 | RED — `blocked-by:` is non-empty |
-| | `failed` | terminal: abandoned with post-mortem |
+| **OPERATE** | `live_auditing` | post-deploy monitoring window, or the entry column of an audit TRDD |
+| **EXCEPTIONS** | `blocked` 🔴 | RED: `blocked-by:` is non-empty |
+| | `failed` | the attempt failed; stays on the board and can be retried |
 | | `superseded` | terminal: replaced by split/group children |
 
-**Pipeline flows by `release-via:`:**
+**Pipeline flows by `release-via:`** (parentheses mark a column that may be passed over):
 
 ```
 release-via: publish (tool TRDDs):
-  backburner → todo → design → dispatch → dev → testing → ai_review
+  backburner → approval → design → design_ai_review → (design_human_review)
+    → todo → verify_assumptions → plan → dispatch → dev → testing → ai_review
     → (human_review) → complete → publish → published
 
 release-via: deploy (service TRDDs):
-  backburner → todo → design → dispatch → dev → testing → ai_review
-    → (human_review) → complete → deploy → live → (live_auditing soak) → live
+  backburner → approval → design → design_ai_review → (design_human_review)
+    → todo → verify_assumptions → plan → dispatch → dev → testing → ai_review
+    → (human_review) → complete → deploy → live → (live_auditing)
 
 release-via: none (internal TRDDs):
-  backburner → todo → design → dispatch → dev → testing → ai_review
+  backburner → approval → design → design_ai_review → (design_human_review)
+    → todo → verify_assumptions → plan → dispatch → dev → testing → ai_review
     → (human_review) → complete
 
 audit TRDD (task-type: audit):
-  live_auditing (entry) → done|complete (if benign)
-  OR
-  live_auditing → dev → testing → ai_review → ... → deploy → live (if issue-confirmed)
+  enters at live_auditing, returns to complete if benign, or to dev if an issue is confirmed
 ```
 
-`blocked` is **orthogonal** — any working column can divert to `blocked`
+`backburner` and `approval` may also be passed over when `approved: true`.
+
+`blocked` is **orthogonal**: any working column can divert to `blocked`
 when `blocked-by:` becomes non-empty, and the TRDD restores to its
 `pre-block-column:` when blockers clear.
 
@@ -548,6 +555,13 @@ per TRDD keeps the fix out of the card in work.
 output, the versions). Reporting it to its owner is an outward-facing act and stays with the
 USER.
 
+**Janitor and repo maintenance.** USER, 2026-12-07 (verbatim): "all the issues that a main
+agent found must be converted into TRDD (unless they are related to the janitor or to the repo
+maintainance, in which case just opening a janitor tiket would be enough)." Where the
+ai-maestro-janitor plugin is installed, the janitor ticket the main agent opens stands for the
+card of such an issue (step 16). A change to the project itself, a decision about it, or a bug
+in its code is never such an issue: it gets a TRDD.
+
 **Recurrence.** Search the board first. When an OPEN card covers the same issue, and reading
 that card confirms it (a similar title is not proof), append the new evidence there. A
 terminal card is frozen: mint a new card that cites it.
@@ -624,22 +638,63 @@ land directly on the spec file.
 
 ### Transitioning a TRDD between columns
 
-Quick reference — each transition and the side effects it carries. In a
-standalone project the project's own Claude performs every transition
-(the approval-gated ones with USER sign-off — see the folder lifecycle
+In a standalone project the project's own Claude performs every transition
+(the approval-gated ones with USER sign-off, see the folder lifecycle
 below). WHO may trigger each transition in a multi-agent setup is
 defined by the ai-maestro overlay (`aimaestro-trdd-approval.md`) when
 installed.
 
+**Which moves are legal.** `move` does not enforce these rules yet.
+
+1. The position of a column is its place in `order`, then `after_complete.publish`, then `after_complete.deploy` of the table below. `completed` counts as `complete`.
+2. The path of a TRDD is `order`, plus the `after_complete` list named by its `release-via:` (nothing when that is absent or `none`).
+3. Forward: legal when the target is on the path and every path column strictly between the current column and the target is optional. The current column need not be on the path.
+4. Optional: a column listed in `optional` with `true`, or whose condition holds. `equals`: the field, read as text, equals the value; an absent field does not. `lacks`: the list field does not contain the value; an absent field lacks it.
+5. Backward: always legal.
+6. A TRDD may enter any column of `from_any` from any column.
+7. Leaving `blocked` or `failed`: legal up to the column recorded in the field named by `return_to`, or any earlier one; with no record, no further than `missing_record`. `cancelled` and `superseded` are always legal. The field `pre-fail-column` is not written yet. The recorded column is the last lifecycle column the TRDD held, so moving between `blocked` and `failed` keeps it; this carry-over is not built yet.
+8. Moves inside `design/proposals/` are outside this table.
+
+```json
+{
+  "order": ["planned", "backburner", "approval", "design", "design_ai_review", "design_human_review", "todo", "verify_assumptions", "plan", "dispatch", "dev", "testing", "ai_review", "human_review", "complete"],
+  "after_complete": {
+    "publish": ["publish", "published"],
+    "deploy": ["deploy", "live", "live_auditing"]
+  },
+  "optional": {
+    "planned": true,
+    "backburner": { "field": "approved", "equals": "true" },
+    "approval": { "field": "approved", "equals": "true" },
+    "design_human_review": { "field": "min-approval-requirement", "equals": "none" },
+    "human_review": { "field": "review-requirements", "lacks": "human-review" },
+    "live_auditing": true
+  },
+  "from_any": ["blocked", "failed", "superseded", "cancelled"],
+  "return_to": { "blocked": "pre-block-column", "failed": "pre-fail-column" },
+  "missing_record": "backburner",
+  "aliases": { "completed": "complete" }
+}
+```
+
+Side effects of the transitions:
+
 | Transition | Side effects |
 |---|---|
-| `backburner → todo` | none |
-| `todo → design` | design pass begins |
-| `design → dispatch` | full frontmatter authored; may 1→N split |
+| `backburner → approval` | the approval request is made |
+| `approval → design` | approval recorded; design pass begins |
+| `design → design_ai_review` | full design written into the TRDD; may 1→N split |
+| `design_ai_review → design_human_review` | only when `min-approval-requirement:` is not `none` |
+| `design_ai_review\|design_human_review → design` (rejected) | `last-design-revision:` bumped |
+| `design_ai_review\|design_human_review → todo` | design accepted |
+| `todo → verify_assumptions` | none |
+| `verify_assumptions → plan` | nothing in the TRDD is still an assumption |
+| `plan → dispatch` | a complete plan exists |
 | `dispatch → dev` | sets `assignee:` |
 | `dev → testing` | signal "code ready for tests" |
 | `testing → ai_review` | `last-test-result: pass`; `last-test-at:` set |
 | `testing → dev` (failure) | `test-failures:` += 1; post-mortem added |
+| `ai_review → dev` (rejected) | the review findings are written into the TRDD |
 | `ai_review → human_review` | only when `review-requirements:` includes human-review |
 | `ai_review\|human_review → complete` | all reviews passed |
 | `complete → publish\|deploy` | release pipeline begins |
@@ -660,6 +715,11 @@ installed.
 - **`updated:`** — bump on EVERY mutation, not just status changes.
 - **Frontmatter format** — every edit re-runs the greppability invariants
   check (one field per line, flow-style lists, bare kebab-case enums).
+
+For a mechanical repair, preview one card with `{{3P_BIN_DIR}}/trddgrep fix <id> --dry-run` or
+`{{3P_BIN_DIR}}/trddgrep fix --path <file> --dry-run`. Once you have reviewed the proposed changes,
+repeat the command without `--dry-run` to apply them. The repair command takes
+one target and does not apply fixes across the corpus.
 
 ### Why a mechanical repair must NOT bump `updated:`
 
@@ -694,14 +754,13 @@ A TRDD lives in exactly one of three folders, by lifecycle state (there is no `d
 | Folder | Lifecycle state (`column:`) | Meaning |
 |---|---|---|
 | `design/proposals/` | `proposal` | Authored, awaiting approval. **NOT** authorized to execute. |
-| `design/tasks/` | `planned` (then every downstream `column:` — `todo`, `dispatch`, `dev`, `testing`, …) | Approved/authorized. In the execution pipeline. |
+| `design/tasks/` | `planned` (then every downstream `column:`, in the order of the column enum) | Approved/authorized. In the execution pipeline. |
 | `design/archived/` | `complete` (only when `release-via: none`/absent) · `completed` · `cancelled` · `superseded` · `published` · `live` | TRDDs that reached a terminal-DONE state — finished, withdrawn, replaced, or SHIPPED. Kept; never deleted. **`published`/`live` archive AS THEMSELVES** — rewriting `published → completed` on archive would destroy the fact that it shipped, so a `complete` TRDD carrying `release-via: publish`/`deploy` is NOT archived yet; it archives once it reaches `published`/`live`. **`failed` is NOT here** — it stays in `design/tasks/` (retryable). |
 
 `proposal`, `planned`, `refused`, `cancelled`, `completed`, and
 `superseded` are **overlay values of the v2 `column:` field**. `proposal`
 precedes `planned`; `planned` is the approved-entry column from which the
-owner advances the TRDD through the normal v2 flow (`todo` → `dispatch`
-→ `dev` → …).
+owner advances the TRDD through the normal v2 flow (the order of the column enum).
 
 **Lineage rule (which terminal folder?):** the dividing line is *did a
 judge decline it?* — **not** *was it ever approved*. Only a DECLINED
@@ -809,6 +868,13 @@ when `release-via: none` or absent — the internal-TRDD case. When
    `- <ISO> — <COMPLETED|PUBLISHED|LIVE|CANCELLED|SUPERSEDED> by <approver>. <one-line reason>.`
 3. `git mv` the file into `design/archived/` (create the folder if absent).
 4. Commit (`docs: archive TRDD-<short> → <state>`).
+
+Use `{{3P_BIN_DIR}}/trddgrep archive <id> --no-stage`, or `{{3P_BIN_DIR}}/trddgrep move <id> <column> --no-stage`
+when the move enters `design/archived/`, to leave the Git index unchanged.
+The normal approval and completion checks still apply. For a tracked card,
+review the old and new paths, then have the caller responsible for staging run
+`git add -- <old-path> <new-path>`. Without `--no-stage`, the tool still stages
+tracked archives by default.
 
 ### Batch approval syntax (the fast review path)
 

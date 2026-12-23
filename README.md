@@ -1,5 +1,9 @@
 # 3-pillars-tasks-management
 
+<!--BADGES-START-->
+![version](https://img.shields.io/badge/version-0.2.4-blue)
+<!--BADGES-END-->
+
 A Claude Code plugin with the offline tools of the 3-pillars design system. A project keeps its tasks, rules and specs as plain Markdown files in `design/`: TRDD cards, one PRRD rules file, and specs. The kanban board is a view over the cards: a card's column is its `column:` field. No server is needed.
 
 | Pillar | File | Tool |
@@ -8,9 +12,9 @@ A Claude Code plugin with the offline tools of the 3-pillars design system. A pr
 | PRRD (project rules, golden and silver) | `design/requirements/PRRD.md` | `prrdgrep` |
 | Specs | `design/specs/` | `specgrep` |
 
-## Install
+## Installation
 
-```
+```text
 /plugin marketplace add Emasoft/emasoft-plugins
 /plugin install 3-pillars-tasks-management@emasoft-plugins
 ```
@@ -19,27 +23,54 @@ User scope is recommended: the tools and rules help in every project.
 
 ## Requirements
 
-- Node 22 to 26.
+- Node 22.16 to 26. The index uses the built-in `node:sqlite`, so nothing is installed from npm; a Node 22 older than 22.16 runs the tools from the corpus walk, with no index.
 - `bash`.
 - macOS or Linux.
-- `npm`, once: the first session start installs `better-sqlite3` for the index.
 
-## Quick start
+## Usage
 
-```
+```bash
 trddgrep                                  # the board
 trddgrep next                             # what is workable now
 trddgrep show <id>                        # one card
 trddgrep new --title "Fix login" --task-type bugfix   # needs a project-id in the PRRD (prrdgrep init sets it), else --author <you>
 trddgrep new --local --title "Edit my local config" --task-type infra   # a LOCAL card: *_localscope.md, gitignored
 trddgrep move <id> dev                    # change a card's column
-prrdgrep add silver "Run lint before commit"
+prrdgrep add silver "Run lint before commit"   # CREATE a rule (next number, version .1)
+prrdgrep edit S2.1 --expect "old" --replace "new"   # MODIFY one existing rule (bumps its version)
 trddgrep help                             # also: prrdgrep help, specgrep help
 ```
 
 A card is PROJECT scope (tracked) by default. `trddgrep new --local ...` mints a LOCAL card: its name ends in `_localscope.md` and git ignores it.
+`prrdgrep add` and `prrdgrep edit` are distinct: add creates a new rule and never modifies one, edit modifies an existing rule by number and never creates one. Rule numbers are never reused once the PRRD carries the `highest-rule-number:` frontmatter line: it keeps the highest number ever declared, add numbers past it, edit raises it when it removes a rule, and the guard refuses lowering or dropping it. `prrdgrep init --upgrade` adds the line to an older PRRD; without it a deleted top rule can be reissued.
+
+Moves into `design/archived/`, to `refused`, or from a proposal to `planned` record an approver.
+With no `--approver`, those moves use `main-agent@<project-id>` from the PRRD and refuse if it has no `project-id:`.
+Without a declared project ID, pass `--approver` with your own identity. If you are the project's main session,
+use `main-agent@<project-id>` with your project's actual identifier. In this case the CLI checks the format,
+not the project ID. The recorded identity is self-declared; it does not authenticate the caller.
 
 Exit codes: 0 ok, 1 no match or findings, 2 could not run, 3 partial answer. Run `<tool> --version` to check which copy runs.
+
+If `command -v prrdgrep` selects a different installation, use the full path to the
+3-pillars shim in the plugin data folder's `bin/`. If that shim is unavailable, use
+`bin/prrdgrep` from the 3-pillars plugin directory for rule lookups. The 3-pillars
+CLI accepts `show 36` for the current version of rule 36; an older launcher may not.
+
+## Realtime kanban page
+
+`/3-pillars-tasks-management:show-realtime-kanban` opens one HTML page in the browser with the cards of every running Claude Code session on this machine, in all the projects they work on. When a card changes column, it glides to its new place on the page at once.
+
+- The page never changes a card. Its controls only choose what you see.
+- The project names on top are switches: a name with a border is shown, a name without one is hidden. "All" shows every project; when every project is shown, it hides them all.
+- Each card carries a LOCAL SCOPE, PROJECT SCOPE or GLOBAL SCOPE label and the dates of its creation and last update. A card that just changed keeps a soft glow for three minutes.
+- The Blocked column is red. A blocked card names its oldest blocker that is still open. Click cards to select them: the blockers of every selected blocked card turn red, among the cards shown, until you click again. Escape deselects all.
+- A blocker can be a whole project: an issue of its repository (`gh:owner/repo#12`), the repository, or the project name. All cards of that project then turn red.
+- The eye button opens the whole card: all its header fields, then the formatted text. If the file changes while it is open, the new words glow.
+- All text can be selected and copied, and a tooltip explains each element.
+- No size limit: the browser's own scrollbars reach every column and every card.
+- Only running sessions count. When the last session of a project closes, its cards leave the page. A project without a `design/` folder is not shown. The global cards belong to no session and are always there, under the name Global.
+- Everything stays on this machine. A small helper on `127.0.0.1` watches the card folders and feeds the page. Only the skill starts it, and it stops 10 minutes after the last page is closed.
 
 ## Mods
 
@@ -50,6 +81,8 @@ Exit codes: 0 ok, 1 no match or findings, 2 could not run, 3 partial answer. Run
 - `handoffs`: saves a handoff file in `design/handoffs/` before each compaction of the main session.
 - `permission-mode`: a `set_mode` tool that switches the permission mode, limited to the modes in the plugin option `allowedModes` (default: all but `bypassPermissions`).
 - `plugin-setup`: what a session start installs, below.
+- `kanban-live`: tells the helper of the realtime kanban page that this session runs, and in which folder. It sends nothing while no helper is running. Switched off in `/pillars-switches`, it takes the session off the page.
+- `design-guard`: refuses a subagent (a fork too) that writes in a design folder, or in the files that would switch the guard off. Only the main agent writes there, and an agent a mod starts while no subagent runs; a subagent saves in `design_dev/` and reports the path. On by default; a subagent cannot switch it off. It reads the text of a command and does not run it, so it is a guard and not a sandbox (`hooks/design-guard/logic.ts` lists what gets past it).
 
 `kanban-assign` and `requirements-converter` are in the source tree but are not listed in `hooks/index.ts`.
 
@@ -60,7 +93,6 @@ The `plugin-setup` mod does this at each session start. In an interactive sessio
 - A tool bundle missing from `bin/lib`, built with `scripts/build_tools.py` (the plugin ships them built, so this runs only when one is missing).
 - Shims for `trddgrep`, `prrdgrep` and `specgrep` in the plugin data folder `bin/`.
 - Three rules in the `rules/` folder of your Claude config dir: `prrd-design-rules.md`, `trdd-design-tasks.md`, `universal-kanban.md`, and the reference files they point at, in the plugin data folder.
-- `better-sqlite3`, for the index, in the plugin data folder.
 
 ## Uninstall
 

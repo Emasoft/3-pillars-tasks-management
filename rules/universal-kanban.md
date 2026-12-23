@@ -63,7 +63,9 @@ In a standalone project there is exactly ONE schedule and ONE worker:
 - **Self-managed.** The same Claude authors the TRDDs, moves
   them through the columns as it works, and reports the board state to
   the USER. The USER steers by approving proposals and reviewing
-  `human_review` TRDDs; the Claude does everything else.
+  `human_review` TRDDs; the Claude does everything else. That Claude is the
+  MAIN agent: a subagent implements, and never writes a TRDD or moves a
+  column (`trdd-design-tasks.md` step 17).
 - **WIP discipline.** Keep few TRDDs in the WORK columns
   (`dev`/`testing`/`ai_review`) at once; a mono-agent board with ten
   parallel `dev` TRDDs is a sign of context-thrash, not throughput.
@@ -80,9 +82,10 @@ The board is greppable — no server required:
 
 ```bash
 # The whole board in one shot (column per TRDD)
-grep -H "^column:" design/tasks/*.md design/proposals/*.md 2>/dev/null
+{{3P_BIN_DIR}}/trddgrep --porcelain --limit 0
 # Needs attention
-grep -lE "^column: (blocked|failed)$" design/tasks/*.md
+{{3P_BIN_DIR}}/trddgrep --porcelain --limit 0 --column blocked
+{{3P_BIN_DIR}}/trddgrep --porcelain --limit 0 --column failed
 ```
 
 Render it for the USER as a compact table (column → TRDDs with
@@ -95,12 +98,15 @@ Render it for the USER as a compact table (column → TRDDs with
 - **Todo-list entries reference their TRDD** (`TRDD-<id8>` in the
   subject) so the ephemeral session todo list and the durable board
   stay linked.
-- **Column moves follow the TRDD rules** — the transition table, the
-  folder lifecycle, and the `updated:` bump live in
-  `trdd-design-tasks.md`; this rule adds no second state machine.
+- **Column moves follow the TRDD rules** — the folder lifecycle and the
+  `updated:` bump live in `trdd-design-tasks.md`; the table of legal
+  transitions is in `{{3P_DATA_DIR}}/rules-reference/trdd-design-tasks-full.md`.
+  This rule adds no second state machine.
 - **Every issue is a TRDD.** An issue met while working is minted as a TRDD in the turn it
   is met (`trdd-design-tasks.md` step 16). An issue that is not on the board cannot be
-  pulled, so it is not being solved.
+  pulled, so it is not being solved. The one exception is in step 16: where the
+  ai-maestro-janitor plugin is installed, an issue about the janitor or about repo
+  maintenance may go to a janitor ticket instead.
 
 ## Why this exists
 
