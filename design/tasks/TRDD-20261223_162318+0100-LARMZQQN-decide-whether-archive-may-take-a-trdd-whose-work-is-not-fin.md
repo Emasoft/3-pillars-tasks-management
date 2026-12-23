@@ -4,7 +4,7 @@ title: decide whether archive may take a TRDD whose work is not finished
 column: backburner
 status: tasked
 created: 2026-12-23T16:23:18+0100
-updated: 2026-12-23T16:25:29+0100
+updated: 2026-12-23T16:36:38+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -29,10 +29,11 @@ Today it may. Run on 2026-12-23, one call at a time: a TRDD in each of these col
 
 ## What is known
 
-- The code quotes a ruling of the USER of 2026-09-24: an archived TRDD is photographed forever in the state it was when it was archived. The code adds that this is how a `failed` TRDD is archived. That it also covers a TRDD whose work is under way is the reading of a comment in the code, not a quoted word of the USER.
+- A comment in the code (`archiveTrdd` in `src/lib/trdd-store.ts`) quotes a ruling of the USER of 2026-09-24: an archived TRDD is "photographed forever in the state it was when it was archived". These words name no column, so they can be read as covering an unfinished one, which speaks for option B. The comment gives a `failed` TRDD as its example, and a second one says that archiving a blocked TRDD is giving up on it. A search of `design/` and `reports/` for the ruling itself found nothing.
 - The rule `trdd-design-tasks` lists the columns that may be archived: complete, completed, cancelled, superseded, published, live.
 - None of the archived TRDDs of this project stands in an unfinished column: 248 complete, 11 cancelled, 7 superseded.
 - To give up on a TRDD there is `move <id> cancelled`. It takes a reason but does not ask for one (run on 2026-12-23).
+- A finished TRDD in design/tasks (column complete, one box open) can be moved to cancelled as well, with exit code 0 (run on 2026-12-23). Whether a finished TRDD may still be cancelled belongs to the same decision.
 
 ## Options
 

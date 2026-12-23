@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: testing
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-23T16:25:35+0100
+updated: 2026-12-23T16:36:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -91,6 +91,7 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 - 2026-12-23: the work of the two reviews was committed by a tool, in part without a reason or an id: 7c81a16d, 31f2688e, e40249b3, ce2dc4d7, 50306714.
 - 2026-12-23: this replaces the sentence on fields in the line of the corrected limits. Every field of the spec counts as part of the header, not a short list. The second price: a line between the header and the first heading that looks like a field, such as status and a colon, makes the TRDD unreadable until it is moved by hand. No TRDD of the 4657 has one. The commit 34f3f0b9 of the tool belongs to this work too.
 - 2026-12-23: two more commits of the tool belong to this work: 8ad67688 and 787d2b75. When a line between the header and the first heading looks like a field and a rule stands below it, the tools cannot tell it from a stray closing line, so the advice names both readings.
+- 2026-12-23: decision: edit still takes a stray closing line away when a record stands below it, while a lost closing line is always added by hand. The difference: text under a heading, which any verb can write, can be drawn into a header that lost its closing line. It cannot get above the first heading, where only a stray line is looked for; a test tries it through edit, append and new. So a record found there was put there by a person.
 
 ## Design
 
