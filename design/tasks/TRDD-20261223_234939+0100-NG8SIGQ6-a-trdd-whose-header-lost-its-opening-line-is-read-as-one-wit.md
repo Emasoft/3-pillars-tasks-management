@@ -1,10 +1,10 @@
 ---
 trdd-id: NG8SIGQ6
 title: a TRDD whose header lost its opening line is read as one without a header, and its author can be rewritten
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-23T23:49:39+0100
-updated: 2026-12-23T23:49:39+0100
+updated: 2026-12-24T00:48:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -29,7 +29,7 @@ Found on 2026-12-23 while the review checked TRDD-WY9140OP. A merge or a hand ed
 - the write guards have nothing to protect then, and `edit` accepts a new author. When a person puts the line back, that author counts.
 - lint reports every field as missing and promises five repairs, and `fix` refuses them all.
 
-The CLI cannot bring a healthy TRDD into this state: three tries were refused. Version 0.3.0 has this fault too.
+The first line of a healthy TRDD could not be taken away with `edit`. Four replacements reached a guard, on an open and on a finished one, and all were refused; two more were stopped before, one as an empty argument and one as stale. Before the change the rule on `column:` refused them by chance, and on a TRDD without a column the check of the mandatory fields; now a rule of its own does. The author of a damaged one could be rewritten in version 0.2.4 too: tried on 2026-12-24.
 
 ## Task
 

@@ -4,7 +4,7 @@ title: lint keeps branches for a header without a closing line that the reader n
 column: testing
 status: tasked
 created: 2026-12-23T17:31:27+0100
-updated: 2026-12-23T23:37:32+0100
+updated: 2026-12-24T00:40:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -34,6 +34,7 @@ Since TRDD-BIARK6KN (R6) the reader refuses a TRDD whose header has no closing l
 
 - 2026-12-23, tried with eight files. Refused by the reader, so none of the branches is reached: a header without a closing line, a file that is only YAML, one that is only a `---`, and a LOCAL card of that shape with `scope: project`. The branch of the scope rule needs a header that was read, so it is dead.
 - The branch of the status rule is NOT dead: a TRDD with no header at all reaches it, and there its message is wrong. It says that the header has no closing line and that both have to be added by hand; `fix` builds the whole header. But fix leaves `status:` out of the header it builds, so it takes a second run.
+- 2026-12-24, from the review: a TRDD that starts with four dashes was promised a repair that fix refuses. It is no TRDD without a header but one with a damaged one; TRDD-NG8SIGQ6 lets the reader say so.
 
 ## Evidence
 
