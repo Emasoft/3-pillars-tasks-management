@@ -4,7 +4,7 @@ title: a derived TRDD can be finished while its derived-kind contradicts the lis
 column: testing
 status: tasked
 created: 2026-12-23T19:29:12+0100
-updated: 2026-12-23T23:23:05+0100
+updated: 2026-12-24T00:40:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -40,10 +40,12 @@ Run on 2026-12-23. An open child with `derived-kind: eht` is moved from `eht` to
 
 - The gate of issue 48 in `move` and `archive` now also refuses a derived-kind that names the other list, judged by lint's own check, and names the command that puts it right. Not chosen: `set` on the parent writing into the child, because a derived-kind set by hand on the child would still get past it.
 - Found with it: `archive` of an unfinished TRDD as it is skipped the gate of issue 48, so a missing `derived: true` was frozen for good. Every archiving is judged now.
+- What the gate does not judge: a TRDD that two parents list, one listed by another parent than its own, and one that no parent lists. Those are cleared on the parent, as long as that can still be changed.
 
 ## Evidence
 
 - 2026-12-23: tests/derived-lists.test.mjs, 5 tests, 37 s at a load average of 190 (before: 145 s for two of them). Every refused set is explained by the fault it would have added. Four changes of the rule were tried, two of the gate, one too loose and one too strict: each makes a test fail.
+- 2026-12-24, corrects the line above: the 37 s come from two changes, not only from running the cases side by side. The first test tries 768 sets instead of 1344: the four columns of a TRDD archived without being completed (cancelled, superseded, failed, dev) are spread over the sets of flags instead of each being tried with all of them, because every rule here asks one predicate about them. Side by side alone took 74 s.
 
 ## Approval log
 
