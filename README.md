@@ -64,6 +64,7 @@ CLI accepts `show 36` for the current version of rule 36; an older launcher may 
 A merge or a hand edit can damage the header, the part between the two `---` lines. Until it is repaired, `trddgrep` leaves such a card off its board and refuses every other write to it; the realtime kanban page shows it under "No column", with the reason on the card. `trddgrep lint` names it, and the message says how to repair it:
 
 - **Something stands above the first `---`**, or **a stray `---` stands above other fields**: `trddgrep edit` takes that line away; the message gives the command.
+- **The opening `---` is missing or mistyped**: put it by hand right above the first field, as line 1.
 - **The closing `---` is missing**: add it by hand, right below the last field. No command does this, because nothing in the file can confirm where the header ends.
 - On a finished card `edit` can repair at most one broken line, and on an archived one nothing. The message says when it has to be done by hand.
 

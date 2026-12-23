@@ -6,7 +6,7 @@
  */
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { mendHeader, parseFrontmatter, yamlFragmentParses } from '../gray-matter-nocache'
+import { mendHeader, parseFrontmatter, yamlFragmentParses, type LostLine } from '../gray-matter-nocache'
 import { TRDD_ZONES, type TrddZone } from './kinds'
 import { finishedColumnsIn, finishedRepairable, RECORD_ONLY_FIELDS, WRITE_ONCE_FIELDS } from './trdd-candidate'
 
@@ -55,7 +55,7 @@ export function headerBodyStart(lines: readonly string[]): number {
 }
 
 type Row = { text: string; line: number }
-type Header = { rows: Row[]; diverged: boolean; lost: boolean }
+type Header = { rows: Row[]; diverged: boolean; lost: LostLine }
 
 /** The header as the WRITERS delimit it, split on every line break YAML knows (LF, CR LF, bare CR), each row with its file line number. */
 function headerOf(document: string, filePath: string): Header {
@@ -67,7 +67,7 @@ function headerOf(document: string, filePath: string): Header {
       for (const text of lines[i].replace(/\r$/, '').split('\r')) rows.push({ text, line: above + i + 1 })
     }
   }
-  return { rows, diverged: above > 0 || stray > 0 || (f.open && f.reader !== f.writer), lost }
+  return { rows, diverged: above !== 0 || lost === 'opening' || stray > 0 || (f.open && f.reader !== f.writer), lost }
 }
 
 type Typed = Record<string, unknown>
