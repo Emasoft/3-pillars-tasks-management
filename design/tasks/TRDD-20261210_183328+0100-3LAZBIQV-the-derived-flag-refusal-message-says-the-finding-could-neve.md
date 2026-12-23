@@ -4,7 +4,7 @@ title: the derived-flag refusal message says the finding could never be repaired
 column: backburner
 status: tasked
 created: 2026-12-10T18:33:28+0100
-updated: 2026-12-10T18:33:28+0100
+updated: 2026-12-23T02:15:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -22,6 +22,10 @@ approval-datetime: 2026-12-10T18:33:28+0100
 # the derived-flag refusal message says the finding could never be repaired although a claim removal clears it
 
 Found 2026-12-10 after TRDD-7V7UDHSD. The message of derivedFlagGateRefusal in src/lib/trdd-store.ts (line 1658) says DERIVED-FLAG-MISSING could never be repaired afterwards. That overstates it: while the claiming card is open, removing its claim clears the finding, and a second claim also clears it. Reword the message and its doc comment, rebuild, keep the single test file green.
+
+## Notes
+
+- 2026-12-23 main agent: TRDD-7V7UDHSD is archived; two of its open points belong here: this message, and the untested case of one card that lists the same child in both eht and npt.
 
 ## Approval log
 
