@@ -121,23 +121,30 @@ test('TRDD-Z995O7MF: set never leaves a TRDD that was created for this one out o
     assert.equal(field(A, 'derived-trdds'), '[]')
     ok('set', B, 'parent-trdd', A)
   }
-  // A finished one can be reopened, so it stays; its parent-trdd is frozen, so the message does not send the reader there.
-  card(B, [`parent-trdd: ${A}`], 'tasks', 'complete')
-  ok('set', A, 'eht', `[${B}]`)
-  for (const key of ['eht', 'derived-trdds']) {
-    const r = cli('set', A, key, '[]')
-    assert.equal(r.status, 2, r.out)
-    assert.match(r.out, /finished but can still be reopened; it may leave once it is archived/)
-    assert.doesNotMatch(r.out, /parent-trdd '""'/)
+  // A finished one can be reopened, so it stays; so does an archived one that carries its flag. Their parent-trdd is frozen, so the message
+  // does not send the reader there.
+  const flags = ['derived: true', 'derived-kind: eht']
+  for (const [zone, extra] of [['tasks', []], ['tasks', flags], ['archived', flags]]) {
+    fs.rmSync(fileOf(B), { force: true })
+    card(B, [`parent-trdd: ${A}`, ...extra], zone, 'complete')
+    ok('set', A, 'eht', `[${B}]`)
+    if (extra.length) assert.doesNotMatch(cli('lint').out, /GRAPH-|DERIVED-/, zone)
+    for (const key of ['eht', 'derived-trdds']) {
+      const r = cli('set', A, key, '[]')
+      assert.equal(r.status, 2, r.out)
+      assert.match(r.out, /stays in npt or eht and in derived-trdds.*It is finished, so it holds nothing back/)
+      assert.doesNotMatch(r.out, /parent-trdd '""'/)
+    }
   }
-  fs.rmSync(fileOf(B))
-  // An archived one never comes back, in whatever column it was archived.
+  // An archived one without its flag may leave: nobody can add the flag, lint asks for this, and nothing is left to report afterwards.
   for (const column of ['complete', 'cancelled', 'failed', 'testing', 'blocked']) {
     for (const key of ['eht', 'derived-trdds']) {
       card(B, [`parent-trdd: ${A}`], 'archived', column)
       ok('set', A, 'eht', `[${B}]`)
+      assert.match(cli('lint').out, /DERIVED-FLAG-MISSING/, column)
       ok('set', A, key, '[]')
       assert.deepEqual([field(A, 'eht'), field(A, 'derived-trdds')], ['[]', '[]'], `${column} ${key}`)
+      assert.doesNotMatch(cli('lint').out, /GRAPH-|DERIVED-/, column)
     }
   }
 })

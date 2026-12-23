@@ -10093,12 +10093,13 @@ function derivedEdits(designDir2, trdd, field, value) {
   const elsewhere = field === "derived-trdds" ? [] : idsOf(fm[other]);
   const childOf = (id) => {
     const child = findTrddAcrossRoots(designDir2, id);
-    return child !== null && child.zone !== "archived" && parentOf(id) === trdd.id ? child : null;
+    if (child === null || parentOf(id) !== trdd.id) return null;
+    return child.zone === "archived" && child.frontmatter?.["derived"] !== true ? null : child;
   };
   const orphan = [...idsOf(fm[field]), ...derived].filter((id) => !wanted.includes(id) && !elsewhere.includes(id)).map(childOf).find((c) => c !== null);
   if (orphan) {
     const move = field === "derived-trdds" ? "" : ` To move it to ${other}, name it there first.`;
-    const leave = frozenRefusal(orphan, "to leave") ? "It is finished but can still be reopened; it may leave once it is archived" : `If it is not for this TRDD any more, run \`${toolCommand("trddgrep")} set ${orphan.id} parent-trdd '""'\` first`;
+    const leave = frozenRefusal(orphan, "to leave") ? "It is finished, so it holds nothing back" : `If it is not for this TRDD any more, run \`${toolCommand("trddgrep")} set ${orphan.id} parent-trdd '""'\` first`;
     return `${field}: ${orphan.id} was created for ${trdd.id} (parent-trdd), so it stays in npt or eht and in derived-trdds.${move} ${leave}`;
   }
   if (field !== "derived-trdds") {
