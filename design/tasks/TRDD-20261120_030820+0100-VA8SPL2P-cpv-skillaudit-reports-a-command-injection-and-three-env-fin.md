@@ -21,8 +21,6 @@ implementation-commits: [30e7901, 155b7c3]
 blocked-by: [IYUI457P]
 pre-block-column: testing
 unblock-when: []
-blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-IYUI457P-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
-blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|superseded)$
 ---
 
 # CPV skillaudit reports a command injection and three env findings on this plugin

@@ -1,10 +1,10 @@
 ---
 trdd-id: B0YBI1GC
 title: lint demands a blocker probe on a card blocked only by a human decision
-column: dev
-status: tasked
+column: superseded
+status: archived
 created: 2026-12-07T14:14:00+0100
-updated: 2026-12-23T01:53:11+0100
+updated: 2026-12-23T03:24:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -18,6 +18,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T14:14:00+0100
 implementation-commits: [89aaccd, 4aa880e, 8d4e63d]
+superseded-by: [8S2Q4MOA]
 ---
 
 # lint demands a blocker probe on a card blocked only by a human decision
@@ -46,3 +47,4 @@ Found 2026-12-07 by the main agent in trddgrep validate: BLOCKED-WITHOUT-PROBE (
 - 2026-12-07T14:14:00+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-20T17:31:37+0100 — column → todo by main-agent@3-pillars-tasks-management. design step for option A recorded, unverified points listed, code follows.
 - 2026-12-23T01:53:11+0100 — column → dev. two of its parts are built; decisions, issues and cards of other projects are left.
+- 2026-12-23T03:24:14+0100 — SUPERSEDED by main-agent@3-pillars-tasks-management. the fields it is about are retired by the order of the USER of 2026-12-23.

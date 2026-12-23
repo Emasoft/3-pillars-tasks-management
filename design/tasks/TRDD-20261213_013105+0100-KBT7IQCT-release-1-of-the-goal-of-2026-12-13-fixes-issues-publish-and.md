@@ -4,7 +4,7 @@ title: release 1 of the goal of 2026-12-13 fixes issues publish and install
 column: dev
 status: tasked
 created: 2026-12-13T01:31:05+0100
-updated: 2026-12-23T01:43:54+0100
+updated: 2026-12-23T03:25:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -90,6 +90,7 @@ Attribution trailers stay omitted (TRDD-98ZBVC5D).
 - 2026-12-22 main agent, release decision under the owner's words "decide yourself." (sent in answer to the A, B or C question): B, in a few commits by area on a new branch from origin/main; no history is rewritten and this branch stays local with every why. Facts: four commits (5b5c6d66 67c391c9 aa362c40 7a9917c4) hold this machine's account name in a diff and aa362c40 in its message, so A (which rewrites only the trailers) and C would publish it for good; the final tree holds no account name (git grep on HEAD, 0 files) and no attribution line. Cost: commit ids cited on cards are not on GitHub; they resolve in this repository only.
 - 2026-12-23 main agent: the first dry run of the publish, from a linked worktree whose node_modules was a link to the main folder, failed in stage 4: check-bundles found bin/lib stale. Cause: the build writes package paths into the bundles, and through the link they are longer. The same source passes in the main folder and in a fresh clone with its own packages. The release now runs from a plain clone, /tmp/3p-staff/release-clone, with main at 908236ce, the same tree as this branch at e33bff92. Never publish from a tree whose node_modules is a link.
 - 2026-12-23 main agent: the first real publish run, from a clone in /tmp, stopped in stage 4: 1540 tests passed and 16 failed, all in the registry tests. The plugin never registers a corpus under the temp folder, so a checkout there cannot pass them. Nothing was pushed. The clone moves to release_dev/ in the project folder. TRDD-B0YBI1GC and UALRVLPL go into the release.
+- 2026-12-23 main agent: publish runs 2 to 4. Run 2 was stopped by me for the probe pattern. Run 3 passed the suite (99 of 99) and the validator and stopped at the secret scan on a made-up password in a test. The checks run alone after that failed in the hooks kit: the speed test read a good scan as quadratic, so the note on the archived TRDD-IEYM490T that the measurement no longer depends on the load was wrong. It now takes the median of pairs of runs (913564bf). The USER then ordered the blocker pattern out (TRDD-8S2Q4MOA), before anything was published. The release copy is release_dev/clone2; release_dev/clone is stale and must not be pushed.
 
 ## Approval log
 

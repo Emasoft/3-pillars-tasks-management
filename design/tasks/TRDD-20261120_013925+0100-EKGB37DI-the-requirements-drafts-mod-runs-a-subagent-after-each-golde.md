@@ -19,8 +19,6 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-20T01:39:25+0100
 npt: []
 blocked-by: [WYTB5TM5]
-blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-WYTB5TM5-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
-blocker-holds-if: not-match:^column:\s*(complete|completed|published|live|superseded)$
 pre-block-column: todo
 ---
 

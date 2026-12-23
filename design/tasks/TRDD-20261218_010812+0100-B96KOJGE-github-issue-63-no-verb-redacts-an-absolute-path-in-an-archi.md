@@ -18,8 +18,6 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-18T01:08:12+0100
 blocked-by: []
-blocker-probe: grep -c '^- USER ruling:' design/tasks/TRDD-20261218_010812+0100-B96KOJGE-github-issue-63-no-verb-redacts-an-absolute-path-in-an-archi.md
-blocker-holds-if: not-match:^[1-9]
 ---
 
 # GitHub issue 63 no verb redacts an absolute path in an archived card

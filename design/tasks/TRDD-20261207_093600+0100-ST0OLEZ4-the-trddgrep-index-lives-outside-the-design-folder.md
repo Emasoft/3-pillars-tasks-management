@@ -21,8 +21,6 @@ npt: []
 relevant-rules: [66, 81, 82, 83, 84]
 blocked-by: [decision:index-location]
 pre-block-column: backburner
-blocker-probe: grep -c '^- USER ruling:' design/tasks/TRDD-20261207_093600+0100-ST0OLEZ4-the-trddgrep-index-lives-outside-the-design-folder.md
-blocker-holds-if: not-match:^[1-9]
 ---
 
 # the trddgrep index lives outside the design folder

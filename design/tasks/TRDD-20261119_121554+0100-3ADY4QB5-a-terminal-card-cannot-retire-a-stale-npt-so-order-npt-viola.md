@@ -18,8 +18,6 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T12:15:54+0100
 blocked-by: []
-blocker-probe: grep -c '^- USER ruling:' design/tasks/TRDD-20261119_121554+0100-3ADY4QB5-a-terminal-card-cannot-retire-a-stale-npt-so-order-npt-viola.md
-blocker-holds-if: not-match:^[1-9]
 ---
 
 # a terminal card cannot retire a stale npt so ORDER-NPT-VIOLATED never clears

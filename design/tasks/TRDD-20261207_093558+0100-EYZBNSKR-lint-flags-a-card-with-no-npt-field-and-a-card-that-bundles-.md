@@ -21,8 +21,6 @@ npt: []
 relevant-rules: [81, 82, 83, 84]
 blocked-by: [decision:rule-82-reading]
 pre-block-column: backburner
-blocker-probe: grep -c '^- USER ruling:' design/tasks/TRDD-20261207_093558+0100-EYZBNSKR-lint-flags-a-card-with-no-npt-field-and-a-card-that-bundles-.md
-blocker-holds-if: not-match:^[1-9]
 ---
 
 # lint flags a card with no npt field and a card that bundles several tasks

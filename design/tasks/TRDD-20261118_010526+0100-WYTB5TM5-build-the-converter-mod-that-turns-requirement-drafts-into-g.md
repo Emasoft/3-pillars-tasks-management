@@ -17,8 +17,6 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T01:05:26+0100
 parent-trdd: N1WOZXB3
 blocked-by: [4CMN5E0B]
-blocker-probe: sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null); f=$(find "$root/design" -type f -name "*-4CMN5E0B-*.md" 2>/dev/null | head -1); if [ -z "$f" ]; then echo PROBE-UNAVAILABLE; else grep -m1 "^column:" "$f"; fi'
-blocker-holds-if: not-match:^column:\s*(testing|ai_review|human_review|complete|completed|publish|published|deploy|live|live_auditing|superseded)$
 pre-block-column: design
 derived: true
 derived-kind: npt
