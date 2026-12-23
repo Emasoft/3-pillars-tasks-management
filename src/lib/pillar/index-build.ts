@@ -13,6 +13,7 @@
  * strictly worse than having no index at all.
  */
 import type { SqliteDb } from './sqlite-loader'
+import { keyPhrases } from '../trdd-key-phrases'
 import { normalizeTrddRef, localRefList, optionalRef, normalizePriority } from '../trdd-graph'
 import type { PillarKind } from './kinds'
 import { listDocuments, readDocument, recordsOf } from './store'
@@ -20,7 +21,7 @@ import { IndexFaultError, isBusyError } from './index-db'
 import { identifyFiles, diffIdentities, type FileIdentity } from './freshness'
 
 /** The frontmatter fields that ARE the TRDD dependency graph. */
-const LIST_EDGE_FIELDS = ['blocked-by', 'npt', 'eht', 'superseded-by'] as const
+const LIST_EDGE_FIELDS = ['depends-on', 'blocked-by', 'npt', 'eht', 'superseded-by'] as const
 const SCALAR_EDGE_FIELDS = ['parent-trdd'] as const
 
 export interface SyncStats {
@@ -44,6 +45,7 @@ interface PendingRow {
     priority: string | null
   }>
   edges: Array<{ srcId: string; field: string; dstId: string }>
+  phrases: Array<{ id: string; phrase: string }>
 }
 
 function edgesFor(recordId: string, fm: Record<string, unknown>): PendingRow['edges'] {
@@ -166,6 +168,7 @@ function syncWithin(db: SqliteDb, root: string, kind: PillarKind): SyncStats {
       identity: live.get(path)!.id,
       records: [],
       edges: [],
+      phrases: [],
     }
     for (const rec of recordsOf(doc, kind)) {
       const id = kind.name === 'trdd' ? normalizeTrddRef(rec.id) : kind.normalizeId(rec.id)
@@ -179,7 +182,9 @@ function syncWithin(db: SqliteDb, root: string, kind: PillarKind): SyncStats {
         // so a second stringification rule here would be a silent disagreement.
         priority: normalizePriority(doc.frontmatter.priority),
       })
-      if (kind.name === 'trdd') row.edges.push(...edgesFor(id, doc.frontmatter))
+      if (kind.name !== 'trdd') continue
+      row.edges.push(...edgesFor(id, doc.frontmatter))
+      row.phrases.push(...keyPhrases(doc.frontmatter['key-phrases']).map((phrase) => ({ id, phrase })))
     }
     pending.push(row)
   }
@@ -196,6 +201,7 @@ function syncWithin(db: SqliteDb, root: string, kind: PillarKind): SyncStats {
   const delFiles = db.prepare(`DELETE FROM files WHERE path = ?`)
   const delRecords = db.prepare(`DELETE FROM records WHERE path = ?`)
   const delEdges = db.prepare(`DELETE FROM edges WHERE path = ?`)
+  const delPhrases = db.prepare(`DELETE FROM key_phrases WHERE path = ?`)
   const delFts = db.prepare(`DELETE FROM records_fts WHERE path = ?`)
   const insFile = db.prepare(`INSERT INTO files VALUES (?, ?, ?, ?, ?)`)
   // POSITIONAL, so the placeholder count is COUPLED to the column count: v3 added
@@ -205,6 +211,7 @@ function syncWithin(db: SqliteDb, root: string, kind: PillarKind): SyncStats {
   // migration have to land in the same change.
   const insRecord = db.prepare(`INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?)`)
   const insEdge = db.prepare(`INSERT INTO edges VALUES (?, ?, ?, ?, ?, ?)`)
+  const insPhrase = db.prepare(`INSERT INTO key_phrases VALUES (?, ?, ?, ?)`)
   // NO insFts. `records_fts` IS NO LONGER POPULATED — see TRDD-7CHUK1AZ. The table,
   // its migrations and its shape check all stay, so restoring it is exactly this one
   // statement plus `body` back on PendingRow. What is gone is the WRITE, not the
@@ -220,10 +227,11 @@ function syncWithin(db: SqliteDb, root: string, kind: PillarKind): SyncStats {
   // i.e. no bounded finish. Cost: a build that never completes. Benefit: nothing read.
 
   const evict = (path: string): void => {
-    // Order matters only for readability; all four are unconditional. Missing any
+    // Order matters only for readability; all five are unconditional. Missing any
     // ONE of them leaves a deleted card still answering queries from that table.
     delRecords.run(path)
     delEdges.run(path)
+    delPhrases.run(path)
     // Retained deliberately even though nothing inserts any more: an index built
     // BEFORE this change still holds FTS rows, and this drains them as files change.
     // Dropping it would strand those rows forever in every existing index.
@@ -247,6 +255,7 @@ function syncWithin(db: SqliteDb, root: string, kind: PillarKind): SyncStats {
       insEdge.run(kind.name, e.srcId, e.field, kind.name, e.dstId, row.path)
       stats.edges++
     }
+    for (const p of row.phrases) insPhrase.run(kind.name, p.phrase, p.id, row.path)
   }
 
   return stats

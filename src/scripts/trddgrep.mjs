@@ -437,7 +437,7 @@ const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'che
 const FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--dry-run]`
 const MUTATING_VERB_USAGE = new Map([
   ['edit', `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
-  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
+  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
   ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]`],
   ['set', `${run} set <id> <field> <value> [--no-bump]`],
   ['append', `${run} append <id> "## Approval log" "<text>" [--create] [--no-bump]`],
@@ -1106,6 +1106,18 @@ function printChain(c, depth = 0, path = new Set(), shown = new Set()) {
 // differential meaningful — the two paths run identical code over identical shapes.
 if (['why', 'unblocks', 'roots', 'show', 'board', 'next'].includes(cmd)) await loadGraph()
 
+/**
+ * Say every column change that followed from a dependency, so no TRDD moves in silence (3P-FLD-203).
+ * @param {Extract<import('../lib/trdd-store.ts').TrddResult, { ok: true }>} res
+ */
+function printDependencyMoves(res) {
+  if (res.dependencyMove) console.log(`${res.id}: column ${res.dependencyMove.from} -> ${res.dependencyMove.to}, as its depends-on says`)
+  for (const d of res.released ?? []) {
+    const what = d.moved ? `column ${d.moved.from} -> ${d.moved.to}` : 'blocked-by updated'
+    console.log(`${d.id} depends on ${res.id}: ${what}  ${C.d(path.relative(process.cwd(), d.filePath))}`)
+  }
+}
+
 switch (cmd) {
   case 'why': {
     const c = need(parseVerbArgs('why', argv.slice(1), { positionals: ['<id>'], usage: `${run} why <id>` }).positionals[0])
@@ -1117,7 +1129,7 @@ switch (cmd) {
       // no edge to walk, but READY would be a lie. Column is the discriminator because it
       // is the one fact both the walk and the index carry.
       if (String(c.column) === 'blocked') {
-        console.log(C.y(`  BLOCKED with no locally-resolvable blocker — its blocked-by names an external issue or a cross-project TRDD. Read the card: ${run} show ${c.id}\n`))
+        console.log(C.y(`  BLOCKED, and no open TRDD of this corpus holds it — its depends-on names another project, or its blocked-by is out of date (lint says which). Read the card: ${run} show ${c.id}\n`))
       } else {
         console.log(C.g('  READY — every prerequisite is satisfied. Nothing is holding it up.\n'))
       }
@@ -1867,6 +1879,7 @@ switch (cmd) {
     const authority = take('--authority')
     const parent = take('--parent')
     const npt = take('--npt')
+    const dependsOn = take('--depends-on')
     const eht = take('--eht')
     const body = take('--body')
     const acceptance = take("--acceptance")
@@ -1898,18 +1911,11 @@ switch (cmd) {
       console.error('trddgrep: `new` needs --task-type (feature|bugfix|refactor|docs|infra|security|artifact|spike|audit)')
       process.exit(2)
     }
-    // A NEW CARD CANNOT BE BORN `blocked` (TRDD-KHR08EBL). `new` takes no --blocked-by, so a
-    // `--column blocked` card always has an empty `blocked-by:` — the BLOCKED-WITHOUT-BLOCKER
-    // state. Before the shared predicate this exited 0 and minted that defect; after it the
-    // post-write gate below caught it only AFTER writing and deleting the file, and named
-    // `move --clear-blocker`, the wrong advice for a card that does not exist yet. Refused
-    // here, before any byte is written, naming the path that does park a card: give it a
-    // blocker with `set`, then `move` it (the move gate, 3P-KAN-06, checks the blocker).
+    // `blocked` is never asked for (3P-FLD-203): `--depends-on` decides it, and --column says where the TRDD returns.
     if (columnVal === 'blocked') {
       console.error(
-        'trddgrep: refusing to create — a card cannot be created blocked: `new` cannot record a blocker, ' +
-          'so the card would be blocked on nothing. Create it in another column, then ' +
-          `\`${run} set <id> blocked-by "[<blocker-id>]" \` and \`${run} move <id> blocked\``,
+        'trddgrep: refusing to create — blocked is not a column to ask for: a TRDD is blocked while something it depends on is ' +
+          'not completed. Name that with --depends-on "TRDD-<id>" and the TRDD is created blocked',
       )
       process.exit(2)
     }
@@ -1972,6 +1978,7 @@ switch (cmd) {
         ...(assignee ? { assignee } : {}),
         ...(parent ? { parent } : {}),
         npt: splitIds(npt),
+        dependsOn: splitIds(dependsOn),
         eht: splitIds(eht),
         ...(cardBody ? { body: cardBody } : {}),
         ...(localSwitch[0] ? { local: true } : {}),
@@ -2082,8 +2089,7 @@ switch (cmd) {
     // unrelated commit (b07f5e2), so it is printed every time — plain, uncoloured, one
     // greppable line, with paths relative to the git toplevel (computed by the store).
     if (res.stagedRename) console.log(`staged rename: ${res.stagedRename.from} -> ${res.stagedRename.to}`)
-    // TRDD-8SX41SOY (golden rule 83): a blocked-by write moves the card to blocked in the same call; say so, never silently.
-    if (res.movedToBlocked) console.log(`moved to blocked: column ${res.movedToBlocked.from} -> blocked; blocked-by is set, so the card waits in blocked`)
+    printDependencyMoves(res)
     process.exit(0)
   }
   break
@@ -2288,6 +2294,7 @@ switch (cmd) {
     console.log(C.d(`  ${path.relative(process.cwd(), res.filePath)}`))
     // TRDD-HTWXJ3HD: only a `git mv` stages anything; a LOCAL (gitignored) card moved by plain rename has nothing to commit.
     if (moved && res.tracked) console.log(C.y('  the rename is STAGED — commit it with the content in one commit'))
+    printDependencyMoves(res)
     if (res.cleanupWarning) console.error(`trddgrep: ${res.cleanupWarning}`)
     if (noStage) console.log(C.d("  Git index unchanged. Review both paths before staging by name."))
     process.exit(0)
@@ -2499,7 +2506,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  … with an id: only the findings of that card, or naming it (a cross-card rule); an unknown id exits 2;')}
   ${C.d('    corpus-level findings (no card) are not shown, counted on stderr, and never set the exit')}
   ${C.d('  … BLOCKER-FIELD-RETIRED: blocker-probe, blocker-holds-if and blocker-probe-canary are gone. A blocker is something')}
-  ${C.d('    this card depends on being completed, named in blocked-by: a card id, project:TRDD-id or gh:owner/repo#N. Never a pattern')}
+  ${C.d('    this card depends on being completed, named in depends-on: TRDD-id, project:TRDD-id or project. Never a pattern')}
   ${C.c(`${run} validate`)}         the WRITE GATE — TAB rows: SEV⇥CODE⇥id⇥path⇥msg
   ${C.d('  … add --strict to either to fail on warnings too (exit 1)')}
   ${C.d('  … --min-severity warn|error and --rule CODE[,CODE…] narrow what is SHOWN; exit')}
@@ -2522,7 +2529,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
 
   ${C.c(`${run} new --title T --task-type X`)}   mint a card with EVERY mandatory field
   ${C.d('  --author W --assignee W --column C --min-approval ROLE --authority ROLE')}
-  ${C.d('  --parent ID --npt A,B --eht A,B --body TEXT --local')}
+  ${C.d('  --parent ID --depends-on TRDD-A,PROJECT --npt A,B --eht A,B --body TEXT --local')}
   ${C.d('  A --column past proposal, planned, backburner (live_auditing for an audit card) needs --allow-skip and --reason TEXT.')}
   ${C.d("  --acceptance CHECKLIST adds unchecked Markdown items, one per line, under ## Acceptance.")}
   ${C.d('  --local mints a LOCAL-scope card: scope local, no project-id, name ending in _localscope.md, and the git')}

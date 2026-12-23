@@ -32,6 +32,8 @@ import type { PillarKind } from './kinds'
 import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isPipelineStateValue } from '../trdd-vocabulary'
 import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
+import { blockedByWriteRefusal, dependsOnEditRefusal } from '../trdd-dependencies'
+import { toolCommand } from './self-name'
 import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
 import { parseFrontmatter, titleSurvivesHeader } from '../gray-matter-nocache'
 import { updatedValueRefusal } from '../trdd-edit-guard'
@@ -542,6 +544,14 @@ function perDocumentCheck(
     const judgedColumn = broken ? (finishedValues[0] ?? '') : (judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? ''))
     const finished = finishedWriteRefusal(judgedColumn, zone, 'the edit')
     if (!(finished && broken) && columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal())
+    // 3P-FLD-202: `blocked-by` is computed from `depends-on`, so a text edit of either would leave the two and the column apart. A
+    // header that does not parse is left to the repair below.
+    if (!broken) {
+      const run = toolCommand('trddgrep')
+      const [was, is] = [candidateFrontmatter(prevLines), candidateFrontmatter(nextLines)]
+      if ((was?.['depends-on'] ?? '') !== (is?.['depends-on'] ?? '')) throw new GuardedEditError(dependsOnEditRefusal(run))
+      if ((was?.['blocked-by'] ?? '') !== (is?.['blocked-by'] ?? '')) throw new GuardedEditError(blockedByWriteRefusal(run))
+    }
     // A FINISHED card not yet archived (issue 62): the same verdict as the archived closure above, so edit has one exception, not two.
     if (finished) {
       // The header's updated: stamp is left out of the verdict: edit writes it itself (updatedBumpEdits) and it may move on a finished

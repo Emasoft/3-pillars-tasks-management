@@ -29,7 +29,7 @@ import { DEFAULT_BUSY_TIMEOUT_MS, loadSqlite, SqliteUnavailableError, type Sqlit
  * the same `user_version` disagree about their shape, which no validate can detect.
  */
 
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 /**
  * The stamp this binary writes into `PRAGMA application_id` (see openIndex): the first 31 bits of
@@ -73,12 +73,12 @@ export const SCHEMA_VERSION = 5
  *
  * CONSEQUENCE OF CHANGING THE DIGEST: changing this literal without bumping SCHEMA_VERSION, or any edit
  * that changes the structural digest (e.g. a cosmetic edit to an expression-index key), strands every
- * existing v5 index as `foreign-builder` until `trddgrep index-verify --repair --take-over-foreign` is run per corpus. And two
+ * existing index as `foreign-builder` until `trddgrep index-verify --repair --take-over-foreign` is run per corpus. And two
  * different builders each running `--repair --take-over-foreign` on the same corpus will rebuild it back and forth.
  * A server running a stale `.next` bundle is itself an older builder, so a takeover while it runs ping-pongs
  * until the server is rebuilt.
  */
-export const SCHEMA_DIGEST = 1281849066
+export const SCHEMA_DIGEST = 545791486
 
 export type IndexFaultCode =
   /** DB newer than this binary. The repair is the OPPOSITE one: upgrade the code. */
@@ -270,6 +270,28 @@ const MIGRATIONS: readonly Migration[] = [
       `)
     },
   },
+  {
+    to: 6,
+    name: 'depends-on edges and key phrases (3P-FLD-201, 3P-FLD-300)',
+    run: (db) => {
+      // One row per key phrase, whole: a search for a phrase is one lookup, and no part of a phrase can match (3P-FLD-300).
+      // The four tables are cleared together, as in v3 to v5, so every file is read again and its `depends-on` becomes edges.
+      db.exec(`
+        CREATE TABLE key_phrases (
+          kind   TEXT NOT NULL,
+          phrase TEXT NOT NULL,
+          id     TEXT NOT NULL,
+          path   TEXT NOT NULL
+        );
+        CREATE INDEX key_phrases_by_phrase ON key_phrases(kind, phrase);
+        CREATE INDEX key_phrases_by_path ON key_phrases(path);
+        DELETE FROM records;
+        DELETE FROM edges;
+        DELETE FROM records_fts;
+        DELETE FROM files;
+      `)
+    },
+  },
 ]
 
 export interface ColumnSpec {
@@ -303,6 +325,7 @@ export const REQUIRED_TABLES: readonly TableSpec[] = [
     cols: [...at(1, 'kind', 'id', 'path', 'line', 'col', 'title'), { name: 'priority', since: 3 }],
   },
   { name: 'edges', since: 1, cols: at(1, 'src_kind', 'src_id', 'field', 'dst_kind', 'dst_id', 'path') },
+  { name: 'key_phrases', since: 6, cols: at(6, 'kind', 'phrase', 'id', 'path') },
 ]
 
 /**
