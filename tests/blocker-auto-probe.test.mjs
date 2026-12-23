@@ -21,7 +21,7 @@ const DEP2 = 'EEEE0003'
 const PROBE = (id) => `trddgrep show ${id} --porcelain`
 const HOLDS_IF = 'not-match:\\t(complete|completed|cancelled|superseded|published|live)\\t'
 const PROBE_ALL = (id) => `trddgrep lint ${id} --rule BLOCKER-RELEASED --porcelain`
-const HOLDS_ALL = 'not-match:ERROR\\tBLOCKER-RELEASED\\t'
+const HOLDS_ALL = (id) => `not-match:ERROR\\tBLOCKER-RELEASED\\t${id}\\t`
 const PROBE_RULES = 'BLOCKED-WITHOUT-PROBE,BLOCKER-PROBE-BAD-PREDICATE,BLOCKER-PROBE-NO-CANARY'
 let T, DD
 
@@ -123,7 +123,7 @@ test('two card refs: the probe asks about the parked card itself, the doctor acc
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.equal(field(CARD, 'column'), 'blocked')
   assert.equal(field(CARD, 'blocker-probe'), PROBE_ALL(CARD))
-  assert.equal(field(CARD, 'blocker-holds-if'), HOLDS_ALL)
+  assert.equal(field(CARD, 'blocker-holds-if'), HOLDS_ALL(CARD))
   const out = probeLint()
   assert.ok(!out.includes(CARD), `the doctor still flags the card: ${out}`)
   assert.equal(cli(['move', CARD, 'todo', '--clear-blocker']).status, 0)
@@ -144,6 +144,11 @@ test('the probe for several refs, run as written, holds until every blocker is d
   const put = (id, column) => fs.writeFileSync(fileOf(id), fs.readFileSync(fileOf(id), 'utf8').replace(/^column: .*$/m, `column: ${column}`))
   put(DEP, 'complete')
   assert.ok(holds(), 'one of two done')
+  // An older trddgrep on the PATH ignores the id and lints the whole board: the finding of another card must not end this block.
+  card('FFFF0004', { column: 'blocked', blockedBy: `[TRDD-${DEP}]`, extra: ['pre-block-column: todo'] })
+  const board = cli(argv.filter((arg) => arg !== CARD)).stdout
+  assert.match(board, /BLOCKER-RELEASED\tFFFF0004\t/, 'control: another card of the board is released')
+  assert.ok(!re.test(board), 'the released card is not this one')
   for (const column of ['failed', 'blocked', 'cancelled', 'superseded']) {
     put(DEP2, column)
     assert.ok(holds(), `the second ${column}`)
@@ -197,7 +202,7 @@ test('set blocked-by on an already blocked card keeps the auto probe on the NEW 
   assert.equal(field(CARD, 'blocker-probe'), PROBE(DEP2))
   assert.equal(cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}, TRDD-${DEP2}]`]).status, 0)
   assert.equal(field(CARD, 'blocker-probe'), PROBE_ALL(CARD))
-  assert.equal(field(CARD, 'blocker-holds-if'), HOLDS_ALL)
+  assert.equal(field(CARD, 'blocker-holds-if'), HOLDS_ALL(CARD))
   assert.equal(cli(['set', CARD, 'blocked-by', `[TRDD-${DEP}, gh:Emasoft/some-repo#12]`]).status, 0)
   assert.equal(field(CARD, 'blocker-probe'), undefined)
   assert.equal(field(CARD, 'blocker-holds-if'), undefined)

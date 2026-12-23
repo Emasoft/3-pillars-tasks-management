@@ -1418,8 +1418,9 @@ function blockedByRefs(v: unknown): string[] {
  */
 const AUTO_PROBE_HOLDS_IF = 'not-match:\\t(complete|completed|cancelled|superseded|published|live)\\t'
 const AUTO_PROBE_RE = /^trddgrep show [A-Z0-9]{8} --porcelain$/
-const AUTO_PROBE_ALL_HOLDS_IF = 'not-match:ERROR\\tBLOCKER-RELEASED\\t'
-const AUTO_PROBE_ALL_RE = /^trddgrep lint [A-Z0-9]{8} --rule BLOCKER-RELEASED --porcelain$/
+const AUTO_PROBE_ALL_RE = /^trddgrep lint ([A-Z0-9]{8}) --rule BLOCKER-RELEASED --porcelain$/
+// The card is named in the answer too: a trddgrep that is older than `lint <id>` lints the whole board, and there another card may be released.
+const autoProbeAllHoldsIf = (cardId: string): string => `not-match:ERROR\\tBLOCKER-RELEASED\\t${cardId}\\t`
 async function autoBlockerProbe(cardId: string, blockedBy: unknown): Promise<{ probe: string; holdsIf: string } | null> {
   const raws = (Array.isArray(blockedBy) ? blockedBy : [blockedBy]).map((x) => String(x ?? '').trim()).filter((s) => s && s.toLowerCase() !== 'null')
   if (raws.length === 0) return null
@@ -1428,7 +1429,7 @@ async function autoBlockerProbe(cardId: string, blockedBy: unknown): Promise<{ p
   if (raws.some((raw) => classifyBlockerRef(raw) !== 'local') || ids.some((id) => !/^[A-Z0-9]{8}$/.test(id))) return null
   return ids.length === 1
     ? { probe: `trddgrep show ${ids[0]} --porcelain`, holdsIf: AUTO_PROBE_HOLDS_IF }
-    : { probe: `trddgrep lint ${cardId} --rule BLOCKER-RELEASED --porcelain`, holdsIf: AUTO_PROBE_ALL_HOLDS_IF }
+    : { probe: `trddgrep lint ${cardId} --rule BLOCKER-RELEASED --porcelain`, holdsIf: autoProbeAllHoldsIf(cardId) }
 }
 function hasOwnProbe(fm: Record<string, unknown>): boolean {
   return Boolean(String(fm['blocker-probe'] ?? '').trim() || String(fm['blocker-holds-if'] ?? '').trim())
@@ -1437,7 +1438,8 @@ function hasOwnProbe(fm: Record<string, unknown>): boolean {
 function isAutoProbe(fm: Record<string, unknown>): boolean {
   const probe = String(fm['blocker-probe'] ?? '').trim()
   const holdsIf = String(fm['blocker-holds-if'] ?? '').trim()
-  return (AUTO_PROBE_RE.test(probe) && holdsIf === AUTO_PROBE_HOLDS_IF) || (AUTO_PROBE_ALL_RE.test(probe) && holdsIf === AUTO_PROBE_ALL_HOLDS_IF)
+  const all = AUTO_PROBE_ALL_RE.exec(probe)
+  return (AUTO_PROBE_RE.test(probe) && holdsIf === AUTO_PROBE_HOLDS_IF) || (all !== null && holdsIf === autoProbeAllHoldsIf(all[1]))
 }
 
 // This module's private day-part-read and other-park-form helpers MOVED to
