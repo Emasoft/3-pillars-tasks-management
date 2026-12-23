@@ -3963,6 +3963,34 @@ var init_gray_matter_nocache = __esm({
   }
 });
 
+// src/lib/pillar/fence-mask.ts
+function fencedLineMask(lines) {
+  return scanFences(lines).mask;
+}
+function sectionFenceMask(lines) {
+  const { mask, openAt } = scanFences(lines);
+  return openAt < 0 ? mask : mask.fill(false, openAt + 1);
+}
+function scanFences(lines) {
+  const mask = [];
+  let open4 = null;
+  for (const l of lines) {
+    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
+    if (open4 === null) {
+      if (m && !(m[1][0] === "`" && m[2].includes("`"))) open4 = { ch: m[1][0], len: m[1].length, at: mask.length };
+      mask.push(open4 !== null);
+      continue;
+    }
+    mask.push(true);
+    if (m && m[1][0] === open4.ch && m[1].length >= open4.len && m[2].trim() === "") open4 = null;
+  }
+  return { mask, openAt: open4 === null ? -1 : open4.at };
+}
+var init_fence_mask = __esm({
+  "src/lib/pillar/fence-mask.ts"() {
+  }
+});
+
 // src/types/task.ts
 var DEFAULT_STATUSES;
 var init_task = __esm({
@@ -4966,6 +4994,15 @@ function* walkDocuments(root, kind, zones) {
     }
   }
 }
+function recordSpanEnd(lines, fenced, at2, startsRecord) {
+  let last = at2;
+  for (let i = at2 + 1; i < lines.length; i++) {
+    if (startsRecord(i)) break;
+    if (!fenced[i] && (/^#{1,6} /.test(lines[i]) || /^---\s*$/.test(lines[i]))) break;
+    if (lines[i].trim() !== "") last = i;
+  }
+  return last + 1;
+}
 function* recordsOf(doc, kind) {
   const base = {
     kind: kind.name,
@@ -4985,10 +5022,16 @@ function* recordsOf(doc, kind) {
     return split ? { meta: split.entries } : {};
   };
   const lines = doc.body.split("\n");
+  const fenced = fencedLineMask(lines);
+  const moreOf = (i, startsRecord2) => {
+    const end = recordSpanEnd(lines, fenced, i, startsRecord2);
+    return end > i + 1 ? { more: lines.slice(i + 1, end) } : {};
+  };
   if (!preferDeclaration) {
+    const startsRecord2 = (i) => declarationRe.test(lines[i]);
     for (let i = 0; i < lines.length; i++) {
       const m = declarationRe.exec(lines[i]);
-      if (m) yield { ...base, id: idFromMatch(m), line: i + 1 + doc.bodyLineOffset, text: lines[i], ...metaOf(lines[i]) };
+      if (m) yield { ...base, id: idFromMatch(m), line: i + 1 + doc.bodyLineOffset, text: lines[i], ...moreOf(i, startsRecord2), ...metaOf(lines[i]) };
     }
     return;
   }
@@ -5002,8 +5045,12 @@ function* recordsOf(doc, kind) {
     const prev = winners.get(key);
     if (!prev || !prev.preferred && preferred) winners.set(key, { i, id, preferred });
   }
-  for (const w of [...winners.values()].sort((a, b) => a.i - b.i)) {
-    yield { ...base, id: w.id, line: w.i + 1 + doc.bodyLineOffset, text: lines[w.i], ...metaOf(lines[w.i]) };
+  const found2 = [...winners.values()].sort((a, b) => a.i - b.i);
+  const at2 = new Set(found2.map((w) => w.i));
+  const startsRecord = (i) => preferDeclaration.test(lines[i]) && declarationRe.test(lines[i]) || at2.has(i) && (i === 0 || lines[i - 1].trim() === "");
+  for (const w of found2) {
+    const more = startsRecord(w.i) ? moreOf(w.i, startsRecord) : {};
+    yield { ...base, id: w.id, line: w.i + 1 + doc.bodyLineOffset, text: lines[w.i], ...more, ...metaOf(lines[w.i]) };
   }
 }
 function* walkRecords(root, kind, zones) {
@@ -5044,6 +5091,7 @@ function findRecord(root, kind, id) {
 var init_store = __esm({
   "src/lib/pillar/store.ts"() {
     init_gray_matter_nocache();
+    init_fence_mask();
     init_prrd_meta();
   }
 });
@@ -6315,34 +6363,6 @@ var init_trdd_archive_worktree = __esm({
     sameFile = (a, b) => b.isFile() && sameEntry(a, b) && a.size === b.size && a.mode === b.mode && a.mtimeNs === b.mtimeNs;
     sameSource = (a, b) => sameFile(a, b) && a.ctimeNs === b.ctimeNs && b.nlink === 1n;
     message = (error) => error instanceof Error ? error.message : String(error);
-  }
-});
-
-// src/lib/pillar/fence-mask.ts
-function fencedLineMask(lines) {
-  return scanFences(lines).mask;
-}
-function sectionFenceMask(lines) {
-  const { mask, openAt } = scanFences(lines);
-  return openAt < 0 ? mask : mask.fill(false, openAt + 1);
-}
-function scanFences(lines) {
-  const mask = [];
-  let open4 = null;
-  for (const l of lines) {
-    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
-    if (open4 === null) {
-      if (m && !(m[1][0] === "`" && m[2].includes("`"))) open4 = { ch: m[1][0], len: m[1].length, at: mask.length };
-      mask.push(open4 !== null);
-      continue;
-    }
-    mask.push(true);
-    if (m && m[1][0] === open4.ch && m[1].length >= open4.len && m[2].trim() === "") open4 = null;
-  }
-  return { mask, openAt: open4 === null ? -1 : open4.at };
-}
-var init_fence_mask = __esm({
-  "src/lib/pillar/fence-mask.ts"() {
   }
 });
 
@@ -11955,15 +11975,6 @@ function tierInsertion(lines, tier, newLine) {
   const trail = end < lines.length && lines[end].trim() !== "" ? [""] : [];
   return place(end, [...lead, newLine, ...trail]);
 }
-function ruleSpanEnd(lines, fenced, declIndex) {
-  let last = declIndex;
-  for (let i = declIndex + 1; i < lines.length; i++) {
-    if (PRRD_DECLARATION_RE.test(lines[i])) break;
-    if (!fenced[i] && (/^#{1,6} /.test(lines[i]) || /^---\s*$/.test(lines[i]))) break;
-    if (lines[i].trim() !== "") last = i;
-  }
-  return last + 1;
-}
 async function runPillarCli(kind, argv2) {
   makeStdioPipeSafe(`${kind.name}grep`);
   const C2 = palette(Boolean(process.stdout.isTTY) && !process.env.NO_COLOR);
@@ -12528,7 +12539,7 @@ async function runPillarTierFlip(kind, root, verb, number, C2, tool, opts) {
           `${rec.id} is no longer declared on line ${at2 + 1} \u2014 the file changed since it was read; re-run \`${toolCommand(tool)} ${verb} ${number}\`. Nothing was changed.`
         );
       }
-      const spanEnd = ruleSpanEnd(lines, fencedLineMask(lines), at2);
+      const spanEnd = recordSpanEnd(lines, fencedLineMask(lines), at2, (i) => PRRD_DECLARATION_RE.test(lines[i]));
       if (spanEnd > at2 + 1) {
         throw new GuardedEditError(
           `${rec.id} runs over lines ${at2 + 1}-${spanEnd}; ${verb} moves one line, and moving only the first would split the rule. Move the continuation lines by hand, then re-run. Nothing was changed.`
@@ -12739,7 +12750,7 @@ function search(all, pattern, kind) {
     let score = 0;
     if (id === wantId) score = 3;
     else if (id.includes(wantId) && wantId) score = 2;
-    else if (rec.text.toLowerCase().includes(needle)) score = 1;
+    else if ([rec.text, ...rec.more ?? []].map((line) => line.trim()).join(" ").toLowerCase().includes(needle)) score = 1;
     if (score) scored.push({ rec, score });
   }
   return scored.sort((a, b) => b.score - a.score).map((s) => s.rec);
@@ -12765,20 +12776,10 @@ function printRecords(recs, limit2, root, C2, tool, porcelain2 = false) {
 }
 function printRulesJson(recs, limit2, root, tool) {
   const shown = limit2 === 0 ? recs : recs.slice(0, limit2);
-  const views = /* @__PURE__ */ new Map();
   const records = shown.map((rec) => {
     const { tier, number, version, text, meta } = ruleData(rec.text);
     const where = path23.relative(root, rec.filePath) || path23.basename(rec.filePath);
-    let view = views.get(rec.filePath);
-    if (!view) {
-      const lines = fs18.readFileSync(rec.filePath, "utf8").replace(/^\u{FEFF}/u, "").split("\n");
-      view = { lines, fenced: fencedLineMask(lines) };
-      views.set(rec.filePath, view);
-    }
-    if (rec.line === null || view.lines[rec.line - 1] !== rec.text) {
-      throw new Error(`${rec.filePath}: line ${rec.line} is not the declaration of ${rec.id} \u2014 the file changed while it was read, or its line number is off`);
-    }
-    return { id: rec.id, tier, number, version, text, meta, line: rec.line, lines: ruleSpanEnd(view.lines, view.fenced, rec.line - 1) - rec.line + 1, path: where };
+    return { id: rec.id, tier, number, version, text, meta, line: rec.line, lines: 1 + (rec.more?.length ?? 0), path: where };
   });
   console.log(JSON.stringify({ schema: 1, records }, null, 2));
   if (limit2 > 0 && recs.length > limit2) console.error(`  \u2026 +${recs.length - limit2} more not shown (${toolCommand(tool)} --limit 0)`);
@@ -12788,6 +12789,7 @@ function printRecord(rec, root, C2) {
   console.log(C2.d(`${path23.relative(root, rec.filePath) || path23.basename(rec.filePath)}:${rec.line ?? "-"}`));
   console.log("");
   console.log(rec.text);
+  for (const line of rec.more ?? []) console.log(line);
   for (const { key, value } of rec.meta ?? []) console.log(`${key}: ${value}`);
 }
 function printHelp(kind, C2) {
@@ -12803,10 +12805,10 @@ ${C2.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
   verb you need is MISSING, FILE that as a TRDD; do not work around it. The sibling
   tools are trddgrep, prrdgrep and specgrep.
 
-  ${C2.c(`${cmd2}`)}                      every ${kind.label} record
-  ${C2.c(`${cmd2} show <id>`)}            one record, with where it lives${kind.name === "prrd" ? " (a rule number alone, 58, is accepted)" : ""}
+  ${C2.c(`${cmd2}`)}                      every ${kind.label} record, by its first line
+  ${C2.c(`${cmd2} show <id>`)}            one record with all its lines, and where it lives${kind.name === "prrd" ? " (a rule number alone, 58, is accepted)" : ""}
   ${kind.name === "spec" || kind.name === "prrd" ? `${C2.c(`${cmd2} show --path <file>`)}   numbered source lines of the whole document, prose included (each line as number TAB text; no record ID needed)
-  ` : ""}${C2.c(`${cmd2} <pattern>`)}            ranked search over id and text
+  ` : ""}${C2.c(`${cmd2} <pattern>`)}            ranked search over id and text, all lines of a record included
 
   ${C2.c("--porcelain")}           machine-readable: one record per line, TAB-separated
       fields, in this order (additive-only contract): path (absolute) \xB7 id \xB7

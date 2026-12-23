@@ -46,7 +46,7 @@ import { findDesignRoot, type DesignRootRule } from './design-root'
 import { userDesignRoot } from './user-design-root'
 import { initPrrdScope, isoLocalNow, PRRD_UPDATED_KEY, PRRD_VERSION_KEY, PrrdNoFrontmatterError, upgradePrrd } from './prrd-init'
 import { formatMetaBlock, MetaSetError, metaViolations, newRuleMeta, parseMetaArg, ruleData, setMetaKey, splitMeta, type MetaEntry } from './prrd-meta'
-import { assertCorpusRoot, findRecord, recordsOf, walkDocuments, walkRecords, type PillarRecord } from './store'
+import { assertCorpusRoot, findRecord, recordSpanEnd, recordsOf, walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isFenceRefusal, refuseLanguageFence } from '../gray-matter-nocache'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
 import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-guard'
@@ -352,26 +352,6 @@ function tierInsertion(lines: readonly string[], tier: 'golden' | 'silver', newL
   const lead = /^\s*-\s|^\s+\S/.test(lines[end - 1]) ? [] : blankBefore(end)
   const trail = end < lines.length && lines[end].trim() !== '' ? [''] : []
   return place(end, [...lead, newLine, ...trail])
-}
-
-/**
- * The 1-based END LINE of the PRRD rule declared on `lines[declIndex]`: the last line that is not blank before the next rule
- * declaration of the file (any tier; a declaration inside a code fence is a record and ends the span, like the number scan),
- * a Markdown heading (`#` to `######` and a space) or a `---` divider outside a fence, or the end of the file. Blank lines
- * inside the span count; trailing ones do not. `fenced` is `fencedLineMask(lines)`, the one fence reader `add` also uses.
- * WHY (TRDD-4JWNJQEE increment E): `text` of a record is the first line of the rule, so a rule that continues on later lines
- * would be compared by its cut wording; the converter reads `lines` to tell "the whole rule is `text`" from "more follows".
- * ACCEPTED LIMIT: prose that follows the last rule of a section with no heading or divider between counts as part of that
- * rule. The span says "more than the first line"; it is not a parse of the rule.
- */
-function ruleSpanEnd(lines: readonly string[], fenced: readonly boolean[], declIndex: number): number {
-  let last = declIndex
-  for (let i = declIndex + 1; i < lines.length; i++) {
-    if (PRRD_DECLARATION_RE.test(lines[i])) break
-    if (!fenced[i] && (/^#{1,6} /.test(lines[i]) || /^---\s*$/.test(lines[i]))) break
-    if (lines[i].trim() !== '') last = i
-  }
-  return last + 1
 }
 
 /**
@@ -1251,7 +1231,7 @@ export async function runPillarTierFlip(
         )
       }
       // The plan moves ONE line. A rule that continues on later lines would be split from them, so it is refused, not moved in part.
-      const spanEnd = ruleSpanEnd(lines, fencedLineMask(lines), at)
+      const spanEnd = recordSpanEnd(lines, fencedLineMask(lines), at, (i) => PRRD_DECLARATION_RE.test(lines[i]))
       if (spanEnd > at + 1) {
         throw new GuardedEditError(
           `${rec.id} runs over lines ${at + 1}-${spanEnd}; ${verb} moves one line, and moving only the first would split the rule. ` +
@@ -1575,7 +1555,8 @@ function search(all: PillarRecord[], pattern: string, kind: PillarKind): PillarR
     let score = 0
     if (id === wantId) score = 3
     else if (id.includes(wantId) && wantId) score = 2
-    else if (rec.text.toLowerCase().includes(needle)) score = 1
+    // The later lines count too (TRDD-3RM68BZO). Joined by a space, so a phrase that the text wraps in its middle is found.
+    else if ([rec.text, ...(rec.more ?? [])].map((line) => line.trim()).join(' ').toLowerCase().includes(needle)) score = 1
     if (score) scored.push({ rec, score })
   }
   return scored.sort((a, b) => b.score - a.score).map((s) => s.rec)
@@ -1631,31 +1612,16 @@ function printRecords(
  */
 function printRulesJson(recs: PillarRecord[], limit: number, root: string, tool: string): void {
   const shown = limit === 0 ? recs : recs.slice(0, limit)
-  // ONE read per file, not one per record: `lines` needs the lines of the whole FILE (frontmatter included, so `rec.line`
-  // indexes it directly with no body offset) and the fence mask of them, both shared by every record of that file.
-  const views = new Map<string, { lines: string[]; fenced: boolean[] }>()
   const records = shown.map((rec) => {
     const { tier, number, version, text, meta } = ruleData(rec.text)
     // WHY relative to the corpus root, the form `show` prints in its place line: the document may be passed on by the converter, and an
     // absolute path would carry the home folder and the project location with it.
     const where = path.relative(root, rec.filePath) || path.basename(rec.filePath)
-    let view = views.get(rec.filePath)
-    if (!view) {
-      // WHY the BOM is cut: the parser (gray-matter) strips it from the body, so a rule on line 1 of a BOM file would never equal the raw line.
-      const lines = fs.readFileSync(rec.filePath, 'utf8').replace(/^\u{FEFF}/u, '').split('\n')
-      view = { lines, fenced: fencedLineMask(lines) }
-      views.set(rec.filePath, view)
-    }
-    // WHY a throw and not a guess: `line` is file-relative (store.ts adds bodyLineOffset), so the declaration must sit exactly there;
-    // a file that changed between the walk and this read, or an offset that was not exact, would give a span of the wrong rule.
-    if (rec.line === null || view.lines[rec.line - 1] !== rec.text) {
-      throw new Error(`${rec.filePath}: line ${rec.line} is not the declaration of ${rec.id} — the file changed while it was read, or its line number is off`)
-    }
     // WHY `lines` (TRDD-4JWNJQEE increment E): `text` is the first line of the rule only, and the converter compares a new rule with
     // the `text` of existing ones, so a rule that continues on later lines would be judged by a cut wording and a merge would leave
     // the old continuation lines under a rewritten first line. `lines` says how many lines of the file the rule spans (1 when it is
-    // alone); see `ruleSpanEnd` for the span and its accepted limit (prose after the last rule of a section counts as part of it).
-    return { id: rec.id, tier, number, version, text, meta, line: rec.line, lines: ruleSpanEnd(view.lines, view.fenced, rec.line - 1) - rec.line + 1, path: where }
+    // alone); see `recordSpanEnd` for the span and its accepted limit (prose after the last rule of a section counts as part of it).
+    return { id: rec.id, tier, number, version, text, meta, line: rec.line, lines: 1 + (rec.more?.length ?? 0), path: where }
   })
   console.log(JSON.stringify({ schema: 1, records }, null, 2))
   if (limit > 0 && recs.length > limit) console.error(`  … +${recs.length - limit} more not shown (${toolCommand(tool)} --limit 0)`)
@@ -1666,6 +1632,7 @@ function printRecord(rec: PillarRecord, root: string, C: ReturnType<typeof palet
   console.log(C.d(`${path.relative(root, rec.filePath) || path.basename(rec.filePath)}:${rec.line ?? '-'}`))
   console.log('')
   console.log(rec.text)
+  for (const line of rec.more ?? []) console.log(line)
   // TRDD-4JWNJQEE: one `key: value` row per metadata entry, after the line, in written order. WHY only here: `show` is the
   // human view of one record, and the block is already visible in `rec.text`; the rows make each entry greppable. `list`,
   // search and `--porcelain` print one line per record whose fields are a contract (porcelainLine), so they stay unchanged.
@@ -1690,9 +1657,9 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
   verb you need is MISSING, FILE that as a TRDD; do not work around it. The sibling
   tools are trddgrep, prrdgrep and specgrep.
 
-  ${C.c(`${cmd}`)}                      every ${kind.label} record
-  ${C.c(`${cmd} show <id>`)}            one record, with where it lives${kind.name === 'prrd' ? ' (a rule number alone, 58, is accepted)' : ''}
-  ${kind.name === "spec" || kind.name === "prrd" ? `${C.c(`${cmd} show --path <file>`)}   numbered source lines of the whole document, prose included (each line as number TAB text; no record ID needed)\n  ` : ""}${C.c(`${cmd} <pattern>`)}            ranked search over id and text
+  ${C.c(`${cmd}`)}                      every ${kind.label} record, by its first line
+  ${C.c(`${cmd} show <id>`)}            one record with all its lines, and where it lives${kind.name === 'prrd' ? ' (a rule number alone, 58, is accepted)' : ''}
+  ${kind.name === "spec" || kind.name === "prrd" ? `${C.c(`${cmd} show --path <file>`)}   numbered source lines of the whole document, prose included (each line as number TAB text; no record ID needed)\n  ` : ""}${C.c(`${cmd} <pattern>`)}            ranked search over id and text, all lines of a record included
 
   ${C.c('--porcelain')}           machine-readable: one record per line, TAB-separated
       fields, in this order (additive-only contract): path (absolute) · id ·

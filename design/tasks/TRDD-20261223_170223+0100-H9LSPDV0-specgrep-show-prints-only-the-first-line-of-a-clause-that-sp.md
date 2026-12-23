@@ -1,10 +1,10 @@
 ---
 trdd-id: H9LSPDV0
 title: specgrep show prints only the first line of a clause that spans several lines
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-23T17:02:23+0100
-updated: 2026-12-23T17:30:38+0100
+updated: 2026-12-23T22:42:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,9 +27,19 @@ Seen on 2026-12-23. `specgrep --design-dir <ai-maestro>/design show 3P-ZON-05` p
 
 ## Acceptance
 
-- [ ] show prints the whole clause, up to the next clause, heading or end of the file, and the JSON form does too
+- [ ] show prints the whole clause, up to the next clause, heading, --- divider or end of the file
 - [ ] prrdgrep show does the same for a rule of several lines, or is shown to do it already
 - [ ] a test that failed before holds each
+
+## Decision
+
+- A record carries the lines that continue it (`more` in src/lib/pillar/store.ts); show prints them, and the search of TRDD-3RM68BZO reads them. One function, `recordSpanEnd`, says where a record ends, for the show, the search, the `lines` of the JSON form and the refusal of promote and demote.
+- A line that begins with the citation of a clause because the paragraph wrapped there does not end the clause. A clause starts with its id and a bold name, or, without a bold name, after an empty line. Counted on 98 spec files: inside the 446 clauses with a bold name, 7 lines begin with an id that has none. 6 stand after an empty line and read as clauses of their own, 1 is a wrapped citation, and the rule tells them apart.
+- The JSON form is unchanged: specgrep has none, and in that of prrdgrep `text` is by contract the first line and `lines` says how many the rule has. The converter mod relies on it.
+
+## Evidence
+
+- 2026-12-23: tests/pillar-record-lines.test.mjs, 5 tests: all fail on the build of 0.3.0 and pass on the new one. On 13 real corpora, every seventh record (99, of which 57 have more than one line): every line shown stands in the file at its place, and none is left out before the next clause, rule, heading or divider.
 
 ## Approval log
 
