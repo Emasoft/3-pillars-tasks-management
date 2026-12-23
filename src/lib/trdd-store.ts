@@ -27,19 +27,19 @@ import path from 'path'
 import { execFileSync } from 'child_process'
 import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
-import { isFenceRefusal, titleSurvivesHeader } from './gray-matter-nocache'
+import { DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, isFenceRefusal, titleSurvivesHeader, yamlFragmentParses } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, refValues, splitFlowList, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
-import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn } from './pillar/trdd-candidate'
+import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn, TRDD_ID_REFUSAL } from './pillar/trdd-candidate'
 import { OBSOLETE_BOX_FORM, acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { DEPENDENCY_FORMS, blockedByWriteRefusal, declaresDependencies, dependencyEdits, dependencyList, idList, dependencyValue, dependenciesFromBlockedBy, openDependencies, type Dependency } from './trdd-dependencies'
 import { keyPhraseRefusal, keyPhrasesValue } from './trdd-key-phrases'
-import { withJsonLock } from './json-io'
+import { holdsJsonLock, withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
-import { NoFrontmatterError, headerBodyStart, headerWriteRefusal, type HeaderAllow } from './pillar/trdd-header-guard'
+import { NoFrontmatterError, fieldDiffers, headerBodyStart, headerFields, headerWriteRefusal, type HeaderAllow } from './pillar/trdd-header-guard'
 import { archiveWorktreeOnly } from './trdd-archive-worktree'
 import { toolCommand } from './pillar/self-name'
-import { fencedLineMask } from './pillar/fence-mask'
+import { sectionFenceMask } from './pillar/fence-mask'
 
 /**
  * The ONE local-offset stamp for the TRDD corpus: `%Y-%m-%dT%H:%M:%S±HHMM`.
@@ -244,7 +244,7 @@ export function unparsedCardRefusal(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | '
   const finished = finishedRepairOf(trdd.filePath)
   let tail = `only ${edit} can repair it`
   if (finished === 'maybe') tail = `a single broken header line may be repairable with ${edit}, otherwise repair the file by hand`
-  if (finished === 'by-hand' || corpusRootOf(trdd.filePath) === null) tail = 'repair it by hand (see below)'
+  if (finished === 'by-hand' || corpusRootOf(trdd.filePath) === null || trdd.parseError.startsWith(LOST_REFUSAL)) tail = 'repair it by hand (see below)'
   return `${head} — ${tail}\n${unparsedRepairHint(trdd)}`
 }
 
@@ -289,6 +289,16 @@ function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseErr
   if (isFenceRefusal(parseError)) {
     return `\`${toolCommand('trddgrep')} edit\` refuses a language fence as well; replace the first line of ${path.basename(trdd.filePath)} with a bare \`---\` by hand`
   }
+  if (parseError.startsWith(DISPLACED_REFUSAL) && finishedRepairOf(trdd.filePath) === null) {
+    const edit = `${toolCommand('trddgrep')} edit ${trdd.id} --no-bump --at-line 1`
+    return `to repair it, take the lines above the header away, one at a time: a blank line 1 with \`${edit} --expect-blank --replace '' --allow-empty-replace\`; one with text first with \`${edit} --expect '<its text>' --replace '' --allow-empty-replace\`, which leaves it blank`
+  }
+  const stray = parseError.startsWith(STRAY_REFUSAL) && finishedRepairOf(trdd.filePath) === null ? /line (\d+) .*line (\d+)/.exec(parseError) : null
+  if (stray) {
+    const empty = `${toolCommand('trddgrep')} edit ${trdd.id} --no-bump --at-line ${stray[1]} --expect '---' --replace '' --allow-empty-replace`
+    return `look at line ${stray[2]} first. If it is a field of the header, the --- on line ${stray[1]} is a stray one; to repair it, run \`${empty}\`. If it is a sentence of the text, line ${stray[1]} is right; move the sentence below the first heading by hand`
+  }
+  if (parseError.startsWith(LOST_REFUSAL)) return `to repair it by hand: add a line \`---\` right below the last field of the header in ${path.basename(trdd.filePath)}. Above it no other --- may stand, and no comment with a blank line over it. Between it and the first heading no line may look like a field, such as \`status: ...\``
   const root = corpusRootOf(trdd.filePath)
   // The YAML line number is the FILE line number: gray-matter hands js-yaml the text right after the opening `---`,
   // which starts with the newline that ends file line 1, so YAML line N is file line N.
@@ -408,6 +418,10 @@ function refuseUnsafe(
   headerPairs: Array<[string, string | undefined]>,
   logPairs: Array<[string, string | undefined]> = [],
 ): { ok: false; status: 400; error: string } | null {
+  // A JSON caller can send a number, a list or an object (TRDD-C5Z9R584): judged as String(text) it passed, and the log writer then threw
+  // on it after the card had moved.
+  const noText = [...headerPairs, ...logPairs].find(([, text]) => text !== undefined && text !== null && typeof text !== 'string')
+  if (noText) return { ok: false, status: 400, error: `refusing ${noText[0]}: it is not text` }
   const judged: Array<[string, string | undefined, boolean]> = [
     ...headerPairs.map(([label, text]): [string, string | undefined, boolean] => [label, text === undefined ? undefined : String(text), false]),
     ...logPairs.map(([label, text]): [string, string | undefined, boolean] => [label, text === undefined ? undefined : String(text).trim(), true]),
@@ -437,6 +451,26 @@ function headerRefusal(
 export { NoFrontmatterError }
 
 /**
+ * How many lines the value of the key at line `at` takes, the key line included (TRDD-RVOOBX7W): the rows below it that are indented or are
+ * list items, and the blank rows and comments between them. Left behind, they joined the new value or made the header unreadable. A comment
+ * below the last of them is about something else and stays, except in a block of text (`|` or `>`), where it is text.
+ */
+function spreadRows(lines: readonly string[], at: number, end: number): number {
+  let last = at
+  const isText = /:\s*[|>][-+0-9]*\s*(?:#.*)?$/.test(lines[at])
+  for (let i = at + 1; i < end; i++) {
+    if (!isText && /^\s*#/.test(lines[i])) continue
+    if (/^[ \t]+\S|^-(?:\s|$)/.test(lines[i])) last = i
+    // A list or a quote may close at column 0 (`]`): the value goes on while what stands so far does not parse.
+    else if (lines[i].trim() !== '') {
+      if (/^["']?[A-Za-z][\w-]*["']?\s*:/.test(lines[i]) || yamlFragmentParses(lines.slice(at, i).join('\n'))) break
+      last = i
+    }
+  }
+  return last - at + 1
+}
+
+/**
  * Set (or insert) a single `field: value` line inside the `---` frontmatter.
  *
  * THROWS rather than returning the content unchanged when there is no frontmatter to edit.
@@ -463,7 +497,7 @@ export function setFrontmatterField(content: string, field: string, value: strin
   const unsafeValue = findUnsafeText(String(value))
   if (unsafeValue) throw new Error(`refusing to set a frontmatter field: the value holds ${unsafeValue}; it must be one line of plain text`)
   const lines = content.split('\n')
-  const isFence = (line: string | undefined): boolean => line !== undefined && line.trimEnd() === '---'
+  const isFence = (line: string | undefined): boolean => line !== undefined && line.replace(/^\uFEFF/, '').trimEnd() === '---'
   if (!isFence(lines[0])) {
     throw new NoFrontmatterError('the document does not open with a `---` fence')
   }
@@ -483,7 +517,7 @@ export function setFrontmatterField(content: string, field: string, value: strin
   const re = new RegExp(`^${escapeRe(field)}:`)
   for (let i = 1; i < end; i++) {
     if (re.test(lines[i])) {
-      lines[i] = `${field}: ${value}${eol}`
+      lines.splice(i, spreadRows(lines, i, end), `${field}: ${value}${eol}`)
       return lines.join('\n')
     }
   }
@@ -530,6 +564,12 @@ export function updatedBumpEdits(iso: string): (ctx: { lines: readonly string[];
       }
       throw err
     }
+    if (bumped.length < lines.length) {
+      throw new Error(
+        'cannot bump `updated:`: its value stands on more than one line. ' +
+          `Run \`${toolCommand('trddgrep')} set <id> updated <iso>\` first, or pass --no-bump.`,
+      )
+    }
     if (bumped.length !== lines.length) {
       throw new Error(
         'cannot bump `updated:`: the card has no `updated:` field, and inserting one would shift the lines you read. ' +
@@ -547,18 +587,15 @@ export function updatedBumpEdits(iso: string): (ctx: { lines: readonly string[];
   }
 }
 
-/** Remove a `field:` line from the frontmatter, if present (no-op otherwise). */
+/** Remove a field with its whole value from the frontmatter, if present (no-op otherwise). */
 export function removeFrontmatterField(content: string, field: string): string {
   const lines = content.split('\n')
-  const isFence = (l: string | undefined): boolean => l !== undefined && l.trimEnd() === '---'
+  const isFence = (l: string | undefined): boolean => l !== undefined && l.replace(/^\uFEFF/, '').trimEnd() === '---'
   if (!isFence(lines[0])) return content
   const re = new RegExp(`^${escapeRe(field)}:`)
-  for (let i = 1; i < lines.length && !isFence(lines[i]); i++) {
-    if (re.test(lines[i])) {
-      lines.splice(i, 1)
-      break
-    }
-  }
+  const end = lines.findIndex((l, i) => i > 0 && isFence(l))
+  const at = lines.findIndex((l, i) => i > 0 && i < end && re.test(l))
+  if (at > 0) lines.splice(at, spreadRows(lines, at, end))
   return lines.join('\n')
 }
 
@@ -655,7 +692,7 @@ function findHeadingLine(lines: string[], heading: string): number {
   // The search starts AFTER the header (TRDD-T4UITTAJ): a `## …` comment inside it is not a section.
   const from = headerBodyStart(lines)
   // TRDD-GJDICB30: a heading spelled inside a fenced code block (an example) is text, not a section.
-  const fenced = fencedLineMask(lines)
+  const fenced = sectionFenceMask(lines)
   const body = lines.slice(from).map((l, i) => (fenced[from + i] ? '' : l))
   let at: number
   if (isStateAlias(heading)) {
@@ -729,7 +766,7 @@ export function appendToSection(content: string, marker: string, logLine: string
   }
 
   // The section ends at the next `## ` heading outside a fenced code block (TRDD-GJDICB30), or at EOF.
-  const fencedAll = fencedLineMask(lines)
+  const fencedAll = sectionFenceMask(lines)
   let end = lines.length
   for (let i = start + 1; i < lines.length; i++) {
     // A level-1 heading ends the section too (TRDD-GJDICB30 gap 1): text after it is not part of this section. A `###` subheading does not.
@@ -1441,35 +1478,44 @@ const textsOf = (deps: readonly Dependency[]): string => deps.map((d) => d.text)
  * for each other. A TRDD in another root or project is not written: its own `lint` reports it and `fix` corrects it.
  */
 async function refreshDependents(designDir: string, id: string, iso: string): Promise<DependentChange[]> {
-  const names = new RegExp(`^depends-on:.*TRDD-${id}`, 'im')
   const changes: DependentChange[] = []
   for (const zone of ['tasks', 'proposals'] as const) {
     for (const file of listTrddFiles(designDir, zone)) {
-      // A file that moved away between the listing and this read is another writer's; that writer computes it.
-      if (!fs.existsSync(file) || !names.test(fs.readFileSync(file, 'utf-8'))) continue
-      const change = await refreshDependent(designDir, idFromFilename(path.basename(file)) ?? '', iso, `TRDD-${id}`)
-      if (change) changes.push(change)
+      // The TRDD that was moved is written already, and may be archived for good, so one that cannot be updated is named and the next one
+      // follows: stopping here reported a failure for a move that had happened, and left the others blocked (TRDD-YFM05I67).
+      try {
+        // A file that moved away between the listing and this read is another writer's; that writer computes it.
+        if (!fs.existsSync(file) || !fs.readFileSync(file, 'utf-8').toUpperCase().includes(id)) continue
+        const change = await refreshDependent(designDir, idFromFilename(path.basename(file)) ?? '', iso, id)
+        if (change) changes.push(change)
+      } catch (err) {
+        console.error(`trddgrep: ${path.basename(file)} was not updated after TRDD-${id}: ${oneLine((err as Error).message)}`)
+      }
     }
   }
   return changes
 }
 
-function refreshDependent(designDir: string, id: string, iso: string, because: string): Promise<DependentChange | null> {
+function refreshDependent(designDir: string, id: string, iso: string, dependency: string): Promise<DependentChange | null> {
   return withTrddLock(designDir, id, async () => {
     const trdd = findTrdd(designDir, id)
-    if (!trdd || trdd.parseError || trdd.zone === 'archived') return null
+    if (!trdd || trdd.zone === 'archived') return null
+    if (trdd.parseError) {
+      if (/depends-on/.test(fs.readFileSync(trdd.filePath, 'utf-8'))) console.error(`trddgrep: ${trdd.id} names TRDD-${dependency} and was not updated: ${oneLine(trdd.parseError)}`)
+      return null
+    }
     const state = await dependencyState(designDir, trdd.frontmatter ?? {})
-    if (!state) return null
+    if (!state?.deps.some((d) => d.kind === 'trdd' && d.id === dependency)) return null
     const { edits, moved } = dependencyEdits(dependencyCard(trdd), state.open)
     const before = fs.readFileSync(trdd.filePath, 'utf-8')
     let content = withFields(before, edits)
     if (content === before) return null
     content = setFrontmatterField(content, 'updated', iso)
-    if (moved) content = appendApprovalLog(content, `- ${iso} — column → ${moved.to}. ${because} changed; blocked-by is now ${dependencyValue(state.open)}.`)
+    if (moved) content = appendApprovalLog(content, `- ${iso} — column → ${moved.to}. TRDD-${dependency} changed; blocked-by is now ${dependencyValue(state.open)}.`)
     const refused = headerRefusal(before, content, trdd.filePath, 'update of blocked-by', { writes: edits })
     // The TRDD that was moved is written already, so this one is named instead of failing that move; `lint` reports it from now on.
     if (refused) {
-      console.error(`trddgrep: ${trdd.id} depends on ${because} and was not updated: ${refused.error}`)
+      console.error(`trddgrep: ${trdd.id} depends on TRDD-${dependency} and was not updated: ${refused.error}`)
       return null
     }
     atomicWriteSync(trdd.filePath, content)
@@ -1487,12 +1533,42 @@ function withFields(content: string, edits: ReadonlyArray<readonly [string, stri
   return edits.reduce((text, [key, value]) => (value === null ? removeFrontmatterField(text, key) : setFrontmatterField(text, key, value)), content)
 }
 
+/**
+ * The one lock of every write that reads the column of ANOTHER TRDD to decide this one's (TRDD-YFM05I67). Taken before the lock of a card,
+ * never inside one: two writers that took them in a different order would wait for each other, so that is an error at once. Without this lock
+ * two writes at once could each depend on the other, or one could wait for a TRDD that was completed meanwhile.
+ */
+export function withDependencyLock<T>(designDir: string, fn: () => T | Promise<T>): Promise<T> {
+  const key = trddLockKey(designDir, 'DEPENDSO')
+  if (!holdsJsonLock((k) => k === key) && holdsJsonLock((k) => path.basename(k).startsWith('.trdd-lock-'))) {
+    return Promise.reject(new Error('the dependency lock must be taken before the lock of a TRDD, never inside it'))
+  }
+  return withTrddLock(designDir, 'DEPENDSO', fn)
+}
+
 /** Runs a move and, when it changed whether the TRDD is completed, updates the TRDDs that depend on it. */
-async function withDependents(designDir: string, iso: string, move: () => Promise<TrddResult>, columnBefore: string): Promise<TrddResult> {
-  const res = await move()
-  if (!res.ok || SHIPPED.has(columnBefore) === SHIPPED.has(res.column ?? '')) return res
-  const released = await refreshDependents(designDir, res.id, iso)
-  return released.length ? { ...res, released } : res
+function withDependents(designDir: string, id: string, iso: string, target: string | undefined, move: () => Promise<TrddResult>): Promise<TrddResult> {
+  const columnNow = (): string => findTrdd(designDir, id)?.column ?? ''
+  if (!SHIPPED.has(target ?? columnNow()) && !SHIPPED.has(columnNow())) return move()
+  return withDependencyLock(designDir, async () => {
+    const was = columnNow()
+    const res = await move()
+    if (!res.ok || SHIPPED.has(was) === SHIPPED.has(res.column ?? '')) return res
+    const released = await refreshDependents(designDir, res.id, iso)
+    return released.length ? { ...res, released } : res
+  })
+}
+
+/**
+ * List a new derived TRDD in its parent (3P-FLD-607). The list is read under the lock of the parent: read before it, two new children at
+ * once each wrote a list without the other (TRDD-YFM05I67).
+ */
+export function listDerived(designDir: string, parent: string, child: string, kind: 'npt' | 'eht', iso: string): Promise<TrddResult> {
+  return withDependencyLock(designDir, () => withTrddLock(designDir, parent, () => {
+    const field = kind === 'npt' ? 'npt' : 'derived-trdds'
+    const listed = refValues(findTrdd(designDir, parent)?.frontmatter?.[field])
+    return setTrddField(designDir, parent, field, `[${[...listed, `TRDD-${child}`].join(', ')}]`, { iso })
+  }))
 }
 
 /**
@@ -1532,7 +1608,7 @@ export function advanceColumn(
     approval?: { judge: string }
   },
 ): Promise<TrddResult> {
-  return withDependents(designDir, opts.iso, () => advanceColumnOnly(designDir, id, column, opts), findTrdd(designDir, id)?.column ?? '')
+  return withDependents(designDir, id, opts.iso, column, () => advanceColumnOnly(designDir, id, column, opts))
 }
 
 function advanceColumnOnly(
@@ -2039,6 +2115,51 @@ async function namedDependencies(
   return problem ? { ok: false, error: problem } : { ok: true, deps, open: openDependencies(deps, columnLookup(designDir)) }
 }
 
+type Kind = 'npt' | 'eht'
+type FlockLists = Readonly<Record<Kind | 'derived-trdds', readonly string[]>>
+type FlockFault = 'in neither list' | 'not in derived-trdds' | 'in the other list' | 'only in the other list'
+
+/**
+ * What is wrong with the place of one child in the lists of its parent (TRDD-Z995O7MF). `set` compares the lists before and after, and refuses
+ * a fault that is new: so it is the state that is judged, not the step, and no order of steps gets around it.
+ *
+ * - in neither list, or not in derived-trdds: this TRDD could then be completed without it, and nothing said so. Two faults and not one,
+ *   because an older TRDD has no `derived-trdds` yet: with one, taking the child out of `npt` would be nothing new there.
+ *   A finished child is no exception, because it can be reopened. Two kinds of archived ones are, because they never come back: one that was
+ *   not completed, which the completion gate counts as open (TRDD-DHFJ9WSD: "a parent drops a cancelled child from npt or eht"), and one
+ *   without `derived: true`, which lint tells the reader to drop, since nobody can add the flag (issue 48).
+ * - in the other list: a finished or archived child cannot change its `derived-kind`, so lint would report GRAPH-KIND-MISMATCH for good.
+ *   One without `derived-kind` has no such fault.
+ */
+function flockFaults(child: ParsedTrdd, lists: FlockLists): Set<FlockFault> {
+  const faults = new Set<FlockFault>()
+  const inList = (list: Kind | 'derived-trdds'): boolean => lists[list].includes(child.id)
+  const mayLeave = child.zone === 'archived' && (child.frontmatter?.['derived'] !== true || !SHIPPED.has(child.column))
+  if (!mayLeave && !inList('npt') && !inList('eht')) faults.add('in neither list')
+  if (!mayLeave && !inList('derived-trdds')) faults.add('not in derived-trdds')
+  const kind = child.frontmatter?.['derived-kind']
+  if ((kind === 'npt' || kind === 'eht') && frozenRefusal(child, 'to move') !== null && inList(kind === 'npt' ? 'eht' : 'npt')) {
+    faults.add('in the other list')
+    if (!inList(kind)) faults.add('only in the other list')
+  }
+  return faults
+}
+
+/** Why a child may not take its new place, and how it could. After the last step of each way, lint has nothing to report about it. */
+function flockRefusal(child: ParsedTrdd, parent: string, fault: FlockFault): string {
+  const run = (rest: string): string => `\`${toolCommand('trddgrep')} ${rest}\``
+  const state = child.zone === 'archived' ? 'archived' : 'finished'
+  if (fault === 'in the other list' || fault === 'only in the other list') {
+    const kind = String(child.frontmatter?.['derived-kind'])
+    return `${child.id} is ${state} and says derived-kind: ${kind}, which cannot be changed there, so it belongs in ${kind} and in no other list`
+  }
+  const stays = `${child.id} was created for ${parent} (parent-trdd), so it stays in npt or eht and in derived-trdds. `
+  if (child.zone === 'archived') return `${stays}It is archived and was completed, so it holds nothing back, and what it says about its parent never changes`
+  if (frozenRefusal(child, 'to leave')) return `${stays}It is finished but can be reopened. To take it out, reopen it first with ${run(`move ${child.id} <column>`)}`
+  return `${stays}To move it from one list to the other: name it in the new one, take it out of the old one, then run ${run(`set ${child.id} derived-kind <npt or eht>`)}. ` +
+    `If it is not for this TRDD any more, first run ${run(`set ${child.id} parent-trdd '""'`)} and ${run(`set ${child.id} derived false`)}`
+}
+
 /**
  * What `derived-trdds` and `eht` become once `npt`, `eht` or `derived-trdds` is set, or why the set is refused (3P-FLD-608).
  *
@@ -2046,7 +2167,7 @@ async function namedDependencies(
  * new entry of `derived-trdds` goes into `eht`: it covers a hole that this TRDD opens, which is an effect of it. One that has to be
  * completed before the work starts is set in `npt`.
  */
-function derivedEdits(designDir: string, trdd: ParsedTrdd, field: 'npt' | 'eht' | 'derived-trdds', value: string): Array<[string, string]> | string {
+function derivedEdits(designDir: string, trdd: ParsedTrdd, field: Kind | 'derived-trdds', value: string): Array<[string, string]> | string {
   const idsOf = (v: unknown): string[] => [...new Set((typeof v === 'string' ? splitFlowList(v) : refValues(v)).map(normalizeBlockerRef))]
   const parentOf = (id: string): string => idsOf(findTrddAcrossRoots(designDir, id)?.frontmatter?.['parent-trdd'])[0] ?? ''
   const fm = trdd.frontmatter ?? {}
@@ -2057,20 +2178,29 @@ function derivedEdits(designDir: string, trdd: ParsedTrdd, field: 'npt' | 'eht' 
     const unknown = wanted.filter((id) => !findTrddAcrossRoots(designDir, id))
     if (unknown.length) return `${field}: ${unknown.join(', ')} names no TRDD of this corpus. Create it first, then name it`
   }
-  const derived = idsOf(fm['derived-trdds'])
-  if (field !== 'derived-trdds') {
-    const kept = derived.filter((id) => wanted.includes(id) || !idsOf(fm[field]).includes(id))
-    const added = wanted.filter((id) => parentOf(id) === trdd.id)
-    return kept.length + added.length + derived.length === 0 ? [] : [['derived-trdds', idList([...kept, ...added])]]
+  const was = { npt: idsOf(fm['npt']), eht: idsOf(fm['eht']), 'derived-trdds': idsOf(fm['derived-trdds']) }
+  if (field === 'derived-trdds') {
+    const strangers = wanted.filter((id) => parentOf(id) !== trdd.id)
+    if (strangers.length) return `derived-trdds: ${strangers.join(', ')} does not name ${trdd.id} in parent-trdd. Set that first, or name it in depends-on if it was not created for this TRDD`
   }
-  const strangers = wanted.filter((id) => parentOf(id) !== trdd.id)
-  if (strangers.length) return `derived-trdds: ${strangers.join(', ')} does not name ${trdd.id} in parent-trdd. Set that first, or name it in depends-on if it was not created for this TRDD`
-  const npt = idsOf(fm['npt'])
-  const leaving = derived.filter((id) => !wanted.includes(id))
-  const stillFirst = leaving.filter((id) => npt.includes(id))
+  const leaving = field === 'derived-trdds' ? was[field].filter((id) => !wanted.includes(id)) : []
+  const is = { ...was, [field]: wanted }
+  if (field === 'derived-trdds') is.eht = [...was.eht.filter((id) => !leaving.includes(id)), ...wanted.filter((id) => !was.npt.includes(id) && !was.eht.includes(id))]
+  else {
+    const kept = was['derived-trdds'].filter((id) => is.npt.includes(id) || is.eht.includes(id) || !was[field].includes(id))
+    is['derived-trdds'] = [...new Set([...kept, ...wanted.filter((id) => parentOf(id) === trdd.id)])]
+  }
+  for (const id of new Set([...was.npt, ...was.eht, ...was['derived-trdds'], ...wanted])) {
+    const child = findTrddAcrossRoots(designDir, id)
+    if (!child || parentOf(id) !== trdd.id) continue
+    const before = flockFaults(child, was)
+    const fault = [...flockFaults(child, is)].find((f) => !before.has(f))
+    if (fault) return `${field}: ${flockRefusal(child, trdd.id, fault)}`
+  }
+  const stillFirst = leaving.filter((id) => was.npt.includes(id))
   if (stillFirst.length) return `derived-trdds: ${stillFirst.join(', ')} is in npt too. Take it out of npt first`
-  const eht = [...idsOf(fm['eht']).filter((id) => !leaving.includes(id)), ...wanted.filter((id) => !npt.includes(id))]
-  return [['derived-trdds', idList(wanted)], ['eht', idList(eht)]]
+  if (field === 'derived-trdds') return [['derived-trdds', idList(wanted)], ['eht', idList(is.eht)]]
+  return is['derived-trdds'].length + was['derived-trdds'].length === 0 ? [] : [['derived-trdds', idList(is['derived-trdds'])]]
 }
 
 /**
@@ -2101,6 +2231,12 @@ export function setTrddField(
   value: string,
   opts: { iso: string; bump?: boolean } = { iso: isoLocal().iso },
 ): Promise<TrddResult> {
+  const write = () => setTrddFieldOnly(designDir, id, field, value, opts)
+  // Each of these is judged by a field of ANOTHER TRDD: its column, or its parent-trdd.
+  return ['depends-on', 'npt', 'eht', 'derived-trdds', 'parent-trdd'].includes(field) ? withDependencyLock(designDir, write) : write()
+}
+
+function setTrddFieldOnly(designDir: string, id: string, field: string, value: string, opts: { iso: string; bump?: boolean }): Promise<TrddResult> {
   return withTrddLock(designDir, id, async () => {
     const trdd = findTrdd(designDir, id)
     if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
@@ -2117,6 +2253,7 @@ export function setTrddField(
         error: columnSetRefusal(),
       }
     }
+    if (field === 'trdd-id') return { ok: false, status: 409, error: TRDD_ID_REFUSAL }
     if (field === 'blocked-by') return { ok: false, status: 409, error: blockedByWriteRefusal(toolCommand('trddgrep')) }
     // A finished card takes `set` of `superseded-by` and `updated` only (issue 62).
     const finished = field === 'superseded-by' || field === 'updated' ? null : frozenRefusal(trdd, `to set \`${field}:\``)
@@ -2191,6 +2328,13 @@ export function setTrddField(
     // 3P-FLD-202 to 204: what the TRDD depends on, what of it is open and the column it stands in are ONE write, so no reader
     // ever sees a list without the state that follows from it.
     let dependencyMove: { from: string; to: string } | undefined
+    // `set` prints the value it was given, so it must be what the reader gets: not nothing, where YAML takes the text for syntax (`|`, `&a`,
+    // `# x`; TRDD-ABLVTBWT), and nothing else (TRDD-RVOOBX7W). The title has a rule of its own below.
+    const [reads, meant] = [headerFields(content, trdd.filePath), headerFields(`---\n${field}: ${value}\n---\n`, trdd.filePath)]
+    const nothing = !/^(?:|null|~|\[\s*\]|""|'')$/i.test(value.trim()) && (meant[field] === undefined || meant[field] === null || meant[field] === '')
+    if (nothing || (field !== 'title' && fieldDiffers(reads, meant, field))) {
+      return { ok: false, status: 409, error: `refusing the set — the header reads ${JSON.stringify(value)} in ${field} as ${nothing ? 'empty' : 'another value'}; put the value in quotes` }
+    }
     const dependencyWrites: Array<[string, string | null]> = []
     if (named) {
       const { edits, moved } = dependencyEdits(dependencyCard(trdd), named.open)
@@ -2521,7 +2665,7 @@ export function archiveTrdd(
     approval?: { judge: string }
   },
 ): Promise<TrddResult> {
-  return withDependents(designDir, opts.iso, () => archiveTrddOnly(designDir, id, opts), findTrdd(designDir, id)?.column ?? '')
+  return withDependents(designDir, id, opts.iso, opts.state, () => archiveTrddOnly(designDir, id, opts))
 }
 
 function archiveTrddOnly(designDir: string, id: string, opts: Parameters<typeof archiveTrdd>[2]): Promise<TrddResult> {

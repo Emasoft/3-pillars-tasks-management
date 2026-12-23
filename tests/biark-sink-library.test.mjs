@@ -202,3 +202,18 @@ test("CONTROL editTrdd title renamed: succeeds", async () => {
     assert.equal(r.ok, true, JSON.stringify(r))
   })
 })
+
+// The host route: editTrdd takes field names from its caller, so each spelling of a name is judged, not only the exact one.
+test("ATTACK editTrdd with a respelled or record-only field, a hand-written dependency or a field outside the spec: refused, card byte-identical", async () => {
+  const names = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "pre-block-column", "pre-fail-column", "created-by", "blocked-by", "depends-on", "my-field"]
+  for (const name of names) {
+    for (const spelled of [name, `"${name}"`, `'${name}'`, `${name} `, ` ${name}`, `<<`, name.replace("-", "\\x2D")]) {
+      await withCard("dev", async (dd) => {
+        const before = snapshot(dd)
+        const o = await outcome(() => store.editTrdd(dd, ID, { [spelled]: spelled === "<<" ? `{${name}: x}` : "x" }, ISO))
+        assert.ok(o.threw || o.result.ok === false, `${JSON.stringify(spelled)} was accepted`)
+        assert.deepEqual(snapshot(dd), before, `${JSON.stringify(spelled)}: a refused call still changed the design dir`)
+      })
+    }
+  }
+})

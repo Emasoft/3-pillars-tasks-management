@@ -546,7 +546,7 @@ test("edit: changing a guarded field instead of repairing a broken finished card
 
 test("edit: the body of a broken open card can still be changed", () => {
   const id = mintAt("broken open card", "dev")
-  fs.writeFileSync(locate(id).file, `${textOf(id).replace(/^title: .*$/m, "title: probe: broken")}\n- old\n`)
+  fs.writeFileSync(locate(id).file, `${textOf(id).replace(/^title: .*$/m, "title: probe: broken")}\n## Notes\n\n- old\n`)
   const r = editLine(id, "- old", "- new")
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.match(textOf(id), /^- new$/m)
@@ -698,10 +698,12 @@ test("fix never rewrites the finished column: line a stray --- hides, and lint d
     const id = finishedCard("stray fence fix card")
     fs.writeFileSync(locate(id).file, textOf(id).replace(/^status:.*\n/m, "").replace(/^column: /m, above))
     const lint = cli(["lint", id])
-    assert.match(`${lint.stdout}${lint.stderr}`, /a finished `column:` line sits outside the header/)
+    // Since the second review of TRDD-BIARK6KN the whole header counts, so lint names the stray line itself.
+    assert.match(`${lint.stdout}${lint.stderr}`, /UNPARSEABLE[^]*closed above some of its fields: line \d+ is a --- and line \d+ below it looks like a field/)
+    assert.doesNotMatch(`${lint.stdout}${lint.stderr}`, /auto-fix/)
     const before = bytesOf(id)
     const r = cli(["fix", id])
-    assert.ok(r.status === 0 || r.status === 1, `${r.stdout}${r.stderr}`)
+    assert.equal(r.status, 2, `${r.stdout}${r.stderr}`)
     assert.deepEqual(bytesOf(id), before, "fix wrote a card it must leave alone")
   }
 })

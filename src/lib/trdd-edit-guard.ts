@@ -34,16 +34,17 @@ import {
   statusForZone,
   splitFlowList,
   isDecisionBlocker,
-  decisionBlockerViolation,
-  blockedWithoutBlockerViolation,
 } from './trdd-vocabulary'
 import type { TrddZone } from './pillar/kinds'
-import { archivedWriteRefusal, WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, recordOnlyRefusal } from './pillar/trdd-candidate'
+import { toolCommand } from './pillar/self-name'
+import { blockedByWriteRefusal, dependsOnEditRefusal } from './trdd-dependencies'
+import { unknownFieldRefusal, unknownFields } from './trdd-fields'
+import { archivedWriteRefusal, WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, recordOnlyRefusal, TRDD_ID_REFUSAL } from './pillar/trdd-candidate'
 
 export type EditGuardResult = { ok: true } | { ok: false; error: string }
 
 /** Frontmatter fields that carry a TRDD-id reference (bare or flow-style list). */
-const REF_FIELDS = ['blocked-by', 'npt', 'eht', 'parent-trdd', 'supersedes', 'superseded-by'] as const
+const REF_FIELDS = ['npt', 'eht', 'parent-trdd', 'supersedes', 'superseded-by'] as const
 
 /** Frontmatter fields whose value must be an ISO-8601 date. */
 const DATE_FIELDS = ['created', 'updated', 'approval-datetime'] as const
@@ -173,6 +174,14 @@ export function validateTrddFieldEdits(
     }
   }
 
+  // ── the closed schema and the dependencies (spec 3p-trdd-fields-v1, 3P-FLD-100 and 202): `blocked-by` and the column follow from
+  // `depends-on`, which `setTrddField` writes together with them; a field edit would write one without the others. ──
+  if ('trdd-id' in fields) return { ok: false, error: TRDD_ID_REFUSAL }
+  if ('depends-on' in fields) return { ok: false, error: dependsOnEditRefusal(toolCommand('trddgrep')) }
+  if ('blocked-by' in fields) return { ok: false, error: blockedByWriteRefusal(toolCommand('trddgrep')) }
+  const foreign = unknownFields(Object.keys(fields))
+  if (foreign.length) return { ok: false, error: foreign.map(unknownFieldRefusal).join('; ') }
+
   // ── status is the life stage (owner ruling 2026-09-24) — one of three values, and the
   // one this card's folder implies; the linter reports anything else as an ERROR. ──
   if ('status' in fields) {
@@ -251,16 +260,8 @@ export function validateTrddFieldEdits(
   }
 
   // ── blocked-by non-empty ⟺ column: blocked (IND base) ──
-  const resultBlockedBy =
-    'blocked-by' in fields ? parseRefList(fields['blocked-by']) : refsFromCurrentValue(current['blocked-by'])
-  // A `decision:` ref IS a blocker — it is why the card is parked — so it counts here
-  // exactly like a card id. A card blocked on a pending human decision is blocked, and
-  // the rule that a non-empty `blocked-by` requires `column: blocked` applies to it.
-  const resultDecisions =
-    'blocked-by' in fields
-      ? decisionRefsFrom(fields['blocked-by'])
-      : decisionRefsFromCurrentValue(current['blocked-by'])
-  const resultAllBlockers = [...resultBlockedBy, ...resultDecisions]
+  // A `decision:` ref of an older card IS a blocker — it is why the card is parked — so it counts here exactly like a card id.
+  const resultAllBlockers = [...refsFromCurrentValue(current['blocked-by']), ...decisionRefsFromCurrentValue(current['blocked-by'])]
   if (resultAllBlockers.length > 0 && resultColumn !== 'blocked') {
     return {
       ok: false,
@@ -273,39 +274,6 @@ export function validateTrddFieldEdits(
       error: `column is being set to "blocked" but "blocked-by" would be empty — column: blocked requires a non-empty blocked-by`,
     }
   }
-  // The branch above fires only when THIS write sets `column`; emptying `blocked-by` on a
-  // card ALREADY `blocked` slipped past it (TRDD-KHR08EBL). Judged on the resultant column
-  // with the predicate the `set` gate shares, and refused only when this write INTRODUCES
-  // the state: a card whose CURRENT record is already blocked with an empty blocker passes,
-  // because the `set` gate diffs (`introducedViolations`) and accepts that same no-op
-  // re-write. EXCEPTION, left as is: the older branch above still refuses a write that
-  // re-sends `column: blocked` unchanged to such a card, which `set` accepts, so on that one
-  // write the two paths still disagree. A JS array/object `blocked-by` is read by `refValues`
-  // (no unquoteRef, no comma split), text by the comma split: two readers (TRDD-KHR08EBL).
-  if ('blocked-by' in fields && blockedWithoutBlockerViolation(currentColumn, current['blocked-by']) === null) {
-    const blockedViolation = blockedWithoutBlockerViolation(resultColumn, fields['blocked-by'])
-    if (blockedViolation) return { ok: false, error: blockedViolation }
-  }
-
-  // ── a MALFORMED decision ref is refused (TRDD-YNZO5DX4) ──
-  //
-  // `decision:` with no text after the colon names nobody, so it records no reason the
-  // card is blocked. The IND base rule says a malformed predicate MUST FAIL OPEN — stay
-  // blocked — and a malformed one that is ACCEPTED is a card parked on nothing, which is
-  // exactly the silent abandonment BLOCKED-WITHOUT-BLOCKER exists to catch. So the write
-  // is refused here, and the linter reports the same shape on a card that already carries
-  // one. The two agree because they read the SAME grammar.
-  {
-    // The SHARED predicate — the same `decisionBlockerViolation` the `set` verb's gate
-    // calls, so the two write paths cannot disagree about one ref (one of them already
-    // did: the `edit` gate refused a malformed decision ref while `set` accepted it).
-    const raw = 'blocked-by' in fields
-      ? fields['blocked-by']
-      : (typeof current['blocked-by'] === 'string' ? current['blocked-by'] : '')
-    const violation = decisionBlockerViolation('blocked-by', raw)
-    if (violation) return { ok: false, error: violation }
-  }
-
   // ── every referenced TRDD id must resolve in the corpus ──
   for (const field of REF_FIELDS) {
     if (!(field in fields)) continue

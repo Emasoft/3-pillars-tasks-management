@@ -148,8 +148,8 @@ test('a card with no closing --- is refused by every write verb the same way', (
   for (const [name, args] of VERBS) {
     const r = cli(['--no-index', ...args]) // --no-index: no index-fallback line can precede the hint, so this test pins the exact line order
     assertRefused(r, before, `${name}/noclose`)
-    // A header that never closes has no known end: the hint is the placeholder or the generic form, never a line of the file.
-    assert.match(r.stderr.split('\n')[1], new RegExp('^(the parser stopped at line \\d+; the broken line is at or before it; )?to repair it: ' + DIST.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + " --design-dir '[^']*' edit REPRO001 --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'$"), `${name}/noclose: hint`)
+    // A header that never closes has no known end, so the hint is a repair by hand (edit adds no --- to it, TRDD-BIARK6KN R6), never a line of the file.
+    assert.match(r.stderr.split('\n')[1], /^to repair it by hand: add a line `---` right below the last field of the header in TRDD-\S+-REPRO001-repro-card\.md\. Above it no other --- may stand, and no comment with a blank line over it\. Between it and the first heading no line may look like a field, such as `status: \.\.\.`$/, `${name}/noclose: hint`)
     assert.doesNotMatch(r.stderr.split('\n')[1], /zz-before|zz-after|trdd-id|title: repro|# repro card|line one/, `${name}/noclose: no body or header line is echoed`)
   }
 })

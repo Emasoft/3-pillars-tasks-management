@@ -492,7 +492,34 @@ function blockedWithoutBlockerViolation(column, blockedByRaw) {
   if (column !== "blocked" || splitFlowList(blockedByRaw).length > 0) return null;
   return '"blocked-by" would be empty while column is "blocked" \u2014 a blocked card must name its blocker. To unblock it, use `trddgrep move <id> <col> --clear-blocker`, which clears blocked-by and moves the card out of blocked in one transition';
 }
-var V1_STATUS_TO_COLUMN, TERMINAL_DONE, DEFINITIVE_COLUMNS, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, DECISION_BLOCKER_PREFIX;
+function addsUnsafeText(prev, next) {
+  const refusedIn = (text) => text.replace(/\r\n/g, "\n").match(DOCUMENT_REFUSED) ?? [];
+  if (prev.includes("\n") && !prev.includes("\r\n") && next.includes("\r\n")) return "a line break";
+  const left = /* @__PURE__ */ new Map();
+  for (const c of refusedIn(prev)) left.set(c, (left.get(c) ?? 0) + 1);
+  for (const c of refusedIn(next)) {
+    const n = (left.get(c) ?? 0) - 1;
+    if (n < 0) return findUnsafeText(c);
+    left.set(c, n);
+  }
+  return null;
+}
+function findUnsafeText(value, opts = {}) {
+  for (const ch of value) {
+    if (ch === "	" && opts.allowTab) continue;
+    if (HIDDEN.test(ch)) return "a hidden or direction-changing character";
+    if (!ONE_LINE_REFUSED.test(ch)) continue;
+    const cp = ch.codePointAt(0) ?? 0;
+    if (cp === 10 || cp === 13) return "a line break";
+    if (cp === 8232 || cp === 8233) return "a line separator";
+    if (cp === 9) return "a tab";
+    if (cp >= 55296 && cp <= 57343) return "a lone surrogate";
+    if (cp === 65534 || cp === 65535) return "a non-character";
+    return "a control character";
+  }
+  return null;
+}
+var V1_STATUS_TO_COLUMN, TERMINAL_DONE, NPT_GATED_COLUMNS, DEFINITIVE_COLUMNS, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, DECISION_BLOCKER_PREFIX, ONE_LINE_REFUSED, HIDDEN_CLASS, HIDDEN, DOCUMENT_REFUSED;
 var init_trdd_vocabulary = __esm({
   "src/lib/trdd-vocabulary.ts"() {
     init_task();
@@ -517,6 +544,19 @@ var init_trdd_vocabulary = __esm({
       "live",
       "superseded"
     ]);
+    NPT_GATED_COLUMNS = [
+      "dispatch",
+      "dev",
+      "testing",
+      "ai_review",
+      "human_review",
+      "complete",
+      "publish",
+      "published",
+      "deploy",
+      "live",
+      "live_auditing"
+    ];
     DEFINITIVE_COLUMNS = /* @__PURE__ */ new Set([
       "complete",
       "completed",
@@ -548,11 +588,15 @@ var init_trdd_vocabulary = __esm({
     MAIN_AGENT_IDENTITY = /^main-agent@([A-Za-z0-9][A-Za-z0-9._-]*)$/;
     AGENT_IDENTITY = /^([A-Za-z0-9_][A-Za-z0-9._-]*)#([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
     DECISION_BLOCKER_PREFIX = "decision:";
+    ONE_LINE_REFUSED = /[\u0000-\u001F\u007F-\u009F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\uD800-\uDFFF]/u;
+    HIDDEN_CLASS = String.raw`\u{AD}\u{34F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{180E}\u{200B}\u{202A}-\u{202E}\u{2060}-\u{206F}\u{3164}\u{FEFF}\u{FFA0}\u{FFF9}-\u{FFFB}\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}`;
+    HIDDEN = new RegExp(`[${HIDDEN_CLASS}]`, "u");
+    DOCUMENT_REFUSED = new RegExp(String.raw`[\u{0}-\u{8}\u{B}-\u{1F}\u{7F}-\u{9F}\u{2028}\u{2029}\u{FFFE}\u{FFFF}\u{D800}-\u{DFFF}` + `${HIDDEN_CLASS}]`, "gu");
   }
 });
 
 // src/lib/json-io.ts
-import { readFile, rename, mkdir, rm, open, readdir, unlink, stat } from "fs/promises";
+import { readFile, rename, mkdir, rm, open, readdir, unlink, stat, utimes } from "fs/promises";
 import { AsyncLocalStorage } from "async_hooks";
 import { join, basename, dirname } from "path";
 async function acquireLock(filePath, opts = {}) {
@@ -564,7 +608,14 @@ async function acquireLock(filePath, opts = {}) {
   for (; ; ) {
     try {
       await mkdir(lockDir, { recursive: false });
+      const alive = setInterval(() => {
+        const now = /* @__PURE__ */ new Date();
+        utimes(lockDir, now, now).catch(() => {
+        });
+      }, staleMs / 4);
+      alive.unref();
       return async () => {
+        clearInterval(alive);
         try {
           await rm(lockDir, { recursive: true, force: true });
         } catch {
@@ -619,8 +670,8 @@ async function withJsonLock(filePath, fn, opts = {}) {
 var STALE_LOCK_MS, LOCK_MAX_WAIT_MS, LOCK_POLL_MS, inProcessQueue, heldLocks;
 var init_json_io = __esm({
   "src/lib/json-io.ts"() {
-    STALE_LOCK_MS = 3e4;
-    LOCK_MAX_WAIT_MS = 2e4;
+    STALE_LOCK_MS = 6e4;
+    LOCK_MAX_WAIT_MS = 9e4;
     LOCK_POLL_MS = 50;
     inProcessQueue = /* @__PURE__ */ new Map();
     heldLocks = new AsyncLocalStorage();
@@ -912,16 +963,16 @@ var init_edit = __esm({
   "src/lib/pillar/edit.ts"() {
     init_json_io();
     StaleDocumentError = class extends Error {
-      constructor(path14, line, expected, actual, comparand = "text") {
+      constructor(path15, line, expected, actual, comparand = "text") {
         super(
           `The content of the TRDD/PRRD/SPEC file changed since your command was enqueued. Please reread the file first.
-  file: ${path14}` + (comparand === "blank" ? `
+  file: ${path15}` + (comparand === "blank" ? `
   line ${line} expected to be BLANK` : comparand === "line" ? `
   line ${line} expected whole line: ${JSON.stringify(expected)}` : `
   line ${line} expected to contain: ${JSON.stringify(expected)}`) + `
   line ${line} actually reads:      ${actual === void 0 ? "<past end of file>" : JSON.stringify(actual)}`
         );
-        this.path = path14;
+        this.path = path15;
         this.line = line;
         this.expected = expected;
         this.actual = actual;
@@ -1266,7 +1317,10 @@ var init_prrd_init = __esm({
 function unknownFields(names) {
   return [...names].filter((n) => !TRDD_FIELDS.has(n) && !UNDECIDED_FIELDS.has(n));
 }
-var TRDD_FIELDS, UNDECIDED_FIELDS;
+function unknownFieldRefusal(name) {
+  return `${name} ${UNKNOWN}: the schema is closed and only the USER changes it (spec 3p-trdd-fields-v1). Write it in the text of the TRDD instead`;
+}
+var TRDD_FIELDS, UNDECIDED_FIELDS, UNKNOWN, isUnknownFieldRefusal;
 var init_trdd_fields = __esm({
   "src/lib/trdd-fields.ts"() {
     TRDD_FIELDS = /* @__PURE__ */ new Set([
@@ -1368,6 +1422,8 @@ var init_trdd_fields = __esm({
       "ticket-dedupe-key",
       "ticket-evidence"
     ]);
+    UNKNOWN = "is no field of a TRDD";
+    isUnknownFieldRefusal = (message) => message.includes(UNKNOWN);
   }
 });
 
@@ -1534,7 +1590,7 @@ function archivedCorrectionVerdict(prevLines, nextLines, changedLines, column) {
       detail: `the claim "${claim}" cannot be MACHINE-VERIFIABLY proven false against \`column: ${column}\` \u2014 it names no pipeline position the vocabulary knows, so a tool cannot prove the contradiction (a human's word is not a proof)`
     };
   }
-  if (nextLine.trim() !== "") {
+  if (!/^[ \t]*$/.test(nextLine)) {
     const nextClaim = parseBodyStateClaimLine(nextLine);
     if (nextClaim === null) {
       return {
@@ -1595,7 +1651,7 @@ function candidateFrontmatter(lines) {
   if ((rows[0] ?? "").trim() !== "---") return null;
   const fm = {};
   for (let i = 1; i < rows.length; i++) {
-    const line = rows[i] ?? "";
+    const line = (rows[i] ?? "").replace(/\r$/, "");
     if (line.trim() === "---") return fm;
     const m = line.match(/^([A-Za-z][A-Za-z0-9_-]*):\s?(.*)$/);
     if (m) fm[m[1]] = m[2].trim();
@@ -1607,7 +1663,7 @@ function validateTrddCandidate(fm, zone) {
   const bad = [];
   const has = (k) => typeof fm[k] === "string" && fm[k] !== "";
   for (const name of unknownFields(Object.keys(fm))) {
-    bad.push(`${name} ${UNKNOWN_FIELD}: the schema is closed and only the USER changes it (spec 3p-trdd-fields-v1). Write it in the text of the TRDD instead`);
+    bad.push(unknownFieldRefusal(name));
   }
   const column = fm["column"] ?? "";
   if (!column) {
@@ -1672,11 +1728,11 @@ function introducedViolations(prev, next, zone, opts = {}) {
   return [
     // A header that could not be read before (`prev` null) hides which fields it held already, so its repair is not refused for one of
     // them; lint names it once the header reads.
-    ...validateTrddCandidate(next, zone).filter((v) => !before.has(v) && !(prev === null && v.includes(UNKNOWN_FIELD))),
+    ...validateTrddCandidate(next, zone).filter((v) => !before.has(v) && !(prev === null && isUnknownFieldRefusal(v))),
     ...protectedFieldViolations(prev, next, opts)
   ];
 }
-var WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, ISO_OFFSET_RE, ID_RE, UNKNOWN_FIELD;
+var WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, ISO_OFFSET_RE, ID_RE;
 var init_trdd_candidate = __esm({
   "src/lib/pillar/trdd-candidate.ts"() {
     init_trdd_vocabulary();
@@ -1688,7 +1744,6 @@ var init_trdd_candidate = __esm({
     RECORD_ONLY_FIELDS = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "verdict-token", "approval-token", "mandate-token", "pre-block-column", "pre-fail-column"];
     ISO_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/;
     ID_RE = /^[A-Z0-9]{8}$/;
-    UNKNOWN_FIELD = "is no field of a TRDD";
   }
 });
 
@@ -5246,6 +5301,7 @@ var require_gray_matter = __commonJS({
 });
 
 // src/lib/gray-matter-nocache.ts
+import path7 from "node:path";
 function isFenceRefusal(message) {
   return typeof message === "string" && message.startsWith(FENCE_REFUSAL);
 }
@@ -5268,8 +5324,69 @@ title: ${title}
     return false;
   }
 }
+function strayClosing(lines) {
+  const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
+  if (close < 0 || !isFenceLine(lines[close])) return -1;
+  const text = lines.findIndex((l, i) => i > close && TEXT_START.test(l));
+  const below = lines.slice(close + 1, text < 0 ? void 0 : text);
+  const next = below.map(isFenceLine).lastIndexOf(true);
+  return next >= 0 && below.slice(0, next).some((l) => CARD_LINE.test(l)) ? close : -1;
+}
+function linesAbove(lines, filePath) {
+  if (isFenceLine(lines[0])) return 0;
+  const name = path7.basename(filePath).toLowerCase();
+  const text = lines.findIndex((l) => TEXT_START.test(l));
+  const at = lines.findIndex((l, i) => {
+    if (!isFenceLine(l)) return false;
+    const block = lines.slice(i + 1);
+    const end = block.findIndex((x) => x.startsWith("---"));
+    const rows = end < 0 ? block : block.slice(0, end);
+    const id = rows.map((r) => /^["']?trdd-id["']?\s*:\s*["']?([A-Za-z0-9]{8})/.exec(r)?.[1].toLowerCase()).find((x) => x !== void 0);
+    if (id !== void 0 && name.includes(`-${id}`)) return true;
+    if (text >= 0 && i > text) return false;
+    return id !== void 0 || name.startsWith("trdd-") && (rows.some((r) => CARD_LINE.test(r)) || strayClosing(lines.slice(i)) >= 0);
+  });
+  return Math.max(at, 0);
+}
+function mendHeader(document, filePath) {
+  const above = linesAbove(document, filePath);
+  const lines = document.slice(above);
+  let [stray, lost] = [-1, false];
+  if (/^TRDD-/i.test(path7.basename(filePath)) && isFenceLine(lines[0])) {
+    for (let at = strayClosing(lines); at > 0; at = strayClosing(lines)) {
+      if (stray < 0) stray = above + at;
+      lines[at] = "";
+    }
+    const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
+    lost = close < 0 || lines.slice(0, close).some((l, i) => i > 0 && lines[i - 1].trim() === "" && /^#{1,6}\s/.test(l));
+    const text = lines.findIndex((l, i) => i > close && TEXT_START.test(l));
+    if (close > 0 && isFenceLine(lines[close]) && lines.slice(close + 1, text < 0 ? void 0 : text).some((l) => CARD_LINE.test(l))) {
+      if (stray < 0) stray = above + close;
+      lines[close] = "";
+      lost = true;
+    }
+  }
+  return { above, stray, lost, lines };
+}
+function refuseDamagedHeader(raw, filePath) {
+  const closed = /^\uFEFF?---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(raw);
+  if (closed && !/\n[^\S\n]*\n#{1,6}\s/.test(closed[0])) {
+    const below = raw.slice(closed[0].length);
+    const text = below.search(/^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/m);
+    const between = (text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, "");
+    if (!/^---[ \t\r]*$/m.test(between) && !CARD_LINE_IN.test(between)) return;
+  }
+  const { above, stray, lost, lines } = mendHeader(raw.split("\n"), filePath);
+  if (above > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${above + 1}: take away what stands above it`);
+  if (lost) throw new Error(LOST_REFUSAL);
+  if (stray > 0) {
+    const field = lines.findIndex((l, i) => i > stray - above && CARD_LINE.test(l));
+    throw new Error(`${STRAY_REFUSAL}: line ${stray + 1} is a --- and line ${above + field + 1} below it looks like a field`);
+  }
+}
 function parseFrontmatter(raw, filePath) {
   refuseLanguageFence(raw, filePath);
+  refuseDamagedHeader(raw, filePath);
   const parsed = (0, import_gray_matter.default)(raw, MATTER_OPTIONS);
   const data = parsed.data;
   if (data !== void 0 && data !== null && (typeof data !== "object" || Array.isArray(data))) {
@@ -5285,10 +5402,11 @@ function yamlFragmentParses(text) {
     return false;
   }
 }
-var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, CARD_LINE_IN, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
+    init_trdd_fields();
     import_js_yaml = __toESM(require_js_yaml2(), 1);
     yaml = import_js_yaml.default;
     refuseEngine = (language) => () => {
@@ -5305,6 +5423,13 @@ var init_gray_matter_nocache = __esm({
     };
     FENCE_REFUSAL = "frontmatter fence names a language";
     UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
+    isFenceLine = (line) => line !== void 0 && line.replace(/^\uFEFF/, "").trimEnd() === "---";
+    CARD_LINE = new RegExp(`^["']?(?:${[...TRDD_FIELDS, ...UNDECIDED_FIELDS].join("|")}|approval-[a-z-]+)["']?\\s*:`);
+    TEXT_START = /^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/;
+    DISPLACED_REFUSAL = "the header does not start on line 1";
+    STRAY_REFUSAL = "the header is closed above some of its fields";
+    LOST_REFUSAL = "the header has no closing --- right below its last field";
+    CARD_LINE_IN = new RegExp(CARD_LINE.source, "m");
     UNTYPED_OPTIONS = {
       // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
       engines: { ...MATTER_OPTIONS.engines, yaml: (block) => yaml.safeLoad(block, { schema: yaml.FAILSAFE_SCHEMA }) }
@@ -5314,7 +5439,7 @@ var init_gray_matter_nocache = __esm({
 
 // src/lib/pillar/store.ts
 import fs5 from "fs";
-import path7 from "path";
+import path8 from "path";
 function assertCorpusRoot(root, kind) {
   let st;
   try {
@@ -5328,7 +5453,7 @@ function assertCorpusRoot(root, kind) {
   if (!st.isDirectory()) throw new Error(`${kind.label} corpus path is not a directory: ${root}`);
 }
 function listDocuments(root, kind, zone) {
-  const dir = zone ? path7.join(root, zone) : root;
+  const dir = zone ? path8.join(root, zone) : root;
   let names;
   try {
     names = fs5.readdirSync(dir);
@@ -5336,7 +5461,7 @@ function listDocuments(root, kind, zone) {
     if (err?.code === "ENOENT") return [];
     throw new Error(`cannot read ${kind.label} zone ${dir}: ${err.message}`);
   }
-  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path7.join(dir, n));
+  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path8.join(dir, n));
 }
 function readDocument(filePath, kind, zone) {
   let raw;
@@ -5390,7 +5515,7 @@ function* recordsOf(doc, kind) {
     ...doc.parseError ? { parseError: doc.parseError } : {}
   };
   if (kind.source.mode === "per-document") {
-    const id = kind.source.idFromFilename(path7.basename(doc.filePath));
+    const id = kind.source.idFromFilename(path8.basename(doc.filePath));
     if (id) yield { ...base, id, line: null, text: doc.body };
     return;
   }
@@ -5432,7 +5557,7 @@ function findRecord(root, kind, id) {
     const { idFromFilename } = kind.source;
     for (const zone of kind.zones) {
       for (const file of listDocuments(root, kind, zone)) {
-        const found = idFromFilename(path7.basename(file));
+        const found = idFromFilename(path8.basename(file));
         if (found && kind.normalizeId(found) === want) {
           const doc = readDocument(file, kind, zone);
           if (!doc) return null;
@@ -5476,6 +5601,34 @@ var init_trdd_dependencies = __esm({
   }
 });
 
+// src/lib/pillar/fence-mask.ts
+function fencedLineMask(lines) {
+  return scanFences(lines).mask;
+}
+function sectionFenceMask(lines) {
+  const { mask, openAt } = scanFences(lines);
+  return openAt < 0 ? mask : mask.fill(false, openAt + 1);
+}
+function scanFences(lines) {
+  const mask = [];
+  let open4 = null;
+  for (const l of lines) {
+    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
+    if (open4 === null) {
+      if (m && !(m[1][0] === "`" && m[2].includes("`"))) open4 = { ch: m[1][0], len: m[1].length, at: mask.length };
+      mask.push(open4 !== null);
+      continue;
+    }
+    mask.push(true);
+    if (m && m[1][0] === open4.ch && m[1].length >= open4.len && m[2].trim() === "") open4 = null;
+  }
+  return { mask, openAt: open4 === null ? -1 : open4.at };
+}
+var init_fence_mask = __esm({
+  "src/lib/pillar/fence-mask.ts"() {
+  }
+});
+
 // src/lib/trdd-edit-guard.ts
 function isIsoDate(raw) {
   if (!raw.trim()) return false;
@@ -5497,12 +5650,15 @@ function updatedValueRefusal(raw) {
 var init_trdd_edit_guard = __esm({
   "src/lib/trdd-edit-guard.ts"() {
     init_trdd_vocabulary();
+    init_self_name();
+    init_trdd_dependencies();
+    init_trdd_fields();
     init_trdd_candidate();
   }
 });
 
 // src/lib/pillar/trdd-header-guard.ts
-import path8 from "node:path";
+import path9 from "node:path";
 import { isDeepStrictEqual } from "node:util";
 function fences(lines) {
   if (!isFence(lines[0]?.replace(/^\uFEFF/, ""))) return { open: false, reader: -1, writer: -1 };
@@ -5512,16 +5668,16 @@ function fences(lines) {
     writer: lines.findIndex((l, i) => i > 0 && isFence(l))
   };
 }
-function headerOf(document) {
-  const lines = document.split("\n");
+function headerOf(document, filePath) {
+  const { above, stray, lost, lines } = mendHeader(document.split("\n"), filePath);
   const f = fences(lines);
   const rows = [];
   if (f.open) {
     for (let i = 1; i < (f.writer < 0 ? lines.length : f.writer); i++) {
-      for (const text of lines[i].replace(/\r$/, "").split("\r")) rows.push({ text, line: i + 1 });
+      for (const text of lines[i].replace(/\r$/, "").split("\r")) rows.push({ text, line: above + i + 1 });
     }
   }
-  return { rows, diverged: f.open && f.reader !== f.writer };
+  return { rows, diverged: above > 0 || stray > 0 || f.open && f.reader !== f.writer, lost };
 }
 function typed(document, filePath) {
   try {
@@ -5577,6 +5733,21 @@ function lineShapeRefusal(prev, next) {
   const at = (bad.first ?? bad.rest[0]).line;
   return `the value at header line ${at} would be spread over several lines; only a block scalar (| or >) or a list may span lines`;
 }
+function headerFields(text, filePath) {
+  const data = typed(text, filePath);
+  const header = headerOf(text, filePath);
+  if (data !== null && !header.diverged) return data;
+  const names = entries(header.rows).map((e) => e.key).filter((k) => k !== "");
+  return Object.fromEntries(names.map((k) => [k, entryValue(header.rows, k, filePath)]));
+}
+function respelledKeyLine(prevText, nextText, filePath) {
+  const had = new Set(headerOf(prevText, filePath).rows.map((r) => r.text));
+  const odd = entries(headerOf(nextText, filePath).rows).find((e) => e.first !== null && !had.has(e.first.text) && !PLAIN_KEY.test(e.first.text));
+  return odd?.first?.line ?? null;
+}
+function fieldDiffers(a, b, key) {
+  return a[key] !== UNREADABLE && b[key] !== UNREADABLE && !same(a[key], b[key]);
+}
 function valueRows(rows, key, interior = false, filePath = "") {
   const found = guardedEntry(rows, key);
   if (found === void 0) return void 0;
@@ -5627,13 +5798,17 @@ function entryValue(rows, key, filePath) {
   if (text === void 0 || found === void 0) return void 0;
   return readEntry(text, key, filePath, found.followed);
 }
+function oneValue(rows, key) {
+  const texts = entries(rows).filter((e) => e.key === key && e.first !== null).map((e) => [e.first, ...e.rest.filter((r) => /^[ \t]+\S|^-(?:[ \t]|$)/.test(r.text))].map((r) => r?.text).join("\n"));
+  return new Set(texts).size <= 1;
+}
 function damagedRefusal(prevData, nextData, prev, next, filePath) {
   const lines = [];
   for (const key of GUARDED_KEYS) {
     const p = looseLines(prev.rows, key).map((l) => l.norm);
     const n = looseLines(next.rows, key).map((l) => l.norm);
     let at = 0;
-    const kept = key === "column" && p.length >= 2 ? n.length === 1 && n[0] === p[0] : p.every((l) => n.includes(l)) && n.every((l) => (at = p.indexOf(l, at) + 1) > 0);
+    const kept = key === "column" && p.length >= 2 ? n.length === 1 && n[0] === p[0] : p.every((l) => n.includes(l)) && n.every((l) => (at = p.indexOf(l, at) + 1) > 0) && (n.length === p.length || oneValue(prev.rows, key));
     if (!kept) lines.push(key);
   }
   if (lines.length) return `guarded line(s) ${lines.join(", ")} would change on a header that needs repair`;
@@ -5667,13 +5842,13 @@ function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
   const refuse = (why) => why === null ? null : `header guard (TRDD-BIARK6KN): ${why}`;
   const prevData = typed(prevText, filePath);
   const nextData = typed(nextText, filePath);
-  const prev = headerOf(prevText);
-  const next = headerOf(nextText);
+  const prev = headerOf(prevText, filePath);
+  const next = headerOf(nextText, filePath);
   if (prevData === null || prev.diverged) {
     if (mode === "verb") {
-      const zoneDir = path8.basename(path8.dirname(path8.resolve(filePath)));
+      const zoneDir = path9.basename(path9.dirname(path9.resolve(filePath)));
       const zone = TRDD_ZONES.includes(zoneDir) ? zoneDir : null;
-      let advice = "repair it with `edit` first";
+      let advice = prev.lost ? "repair the file by hand" : "repair it with `edit` first";
       if (finishedColumnsIn(prevText, zone).length) {
         advice = prevData === null && finishedRepairable(prevText, zone) ? "it may be repairable with `edit`, otherwise repair the file by hand" : "repair the file by hand";
       }
@@ -5702,7 +5877,7 @@ function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
   if (bad.length) return refuse(named(bad));
   return mode === "edit" ? refuse(lineShapeRefusal(prev, next)) : null;
 }
-var GUARDED_KEYS, isFence, UNREADABLE, empty, same, second, KEY_LINE, BLOCK_SCALAR, LIST_ITEM, ITEM_MEMBER, named;
+var GUARDED_KEYS, isFence, UNREADABLE, empty, same, second, KEY_LINE, BLOCK_SCALAR, LIST_ITEM, ITEM_MEMBER, PLAIN_KEY, named;
 var init_trdd_header_guard = __esm({
   "src/lib/pillar/trdd-header-guard.ts"() {
     init_gray_matter_nocache();
@@ -5718,13 +5893,14 @@ var init_trdd_header_guard = __esm({
     BLOCK_SCALAR = /^[|>][+-]?[0-9]?[+-]?[ \t]*(?:#.*)?$/;
     LIST_ITEM = /^[ \t]*-(?:[ \t]|$)/;
     ITEM_MEMBER = /^[ \t]+[^ \t#:"'-][^:]*:(?:[ \t]|$)/;
+    PLAIN_KEY = /^[A-Za-z][A-Za-z0-9_-]*:(?:[ \t]|$)/;
     named = (keys) => `guarded field(s) ${keys.join(", ")} would change`;
   }
 });
 
 // src/lib/pillar/edit-guard.ts
 import fs6 from "fs";
-import path9 from "path";
+import path10 from "path";
 function prrdParts(id) {
   const m = /^([GS])(\d+)\.(\d+)$/.exec(id);
   if (!m) return null;
@@ -5878,11 +6054,11 @@ function pillarPreWriteCheck(kind, opts) {
           }
           if (isDeclNext && (!prevId || kind.normalizeId(prevId) !== key)) {
             const clash = opts.corpusRecords.find(
-              (r) => path9.resolve(r.filePath) !== path9.resolve(opts.filePath) && kind.normalizeId(r.id) === key
+              (r) => path10.resolve(r.filePath) !== path10.resolve(opts.filePath) && kind.normalizeId(r.id) === key
             );
             if (clash) {
               violations.push(
-                `line ${lineNo}: clause ${nextId} is already declared in ${path9.basename(clash.filePath)}:${clash.line ?? "-"}`
+                `line ${lineNo}: clause ${nextId} is already declared in ${path10.basename(clash.filePath)}:${clash.line ?? "-"}`
               );
             }
           }
@@ -5952,14 +6128,35 @@ function headerParses(text, filePath) {
 function isBrokenHeader(text, lines, filePath) {
   return !opensHeader(lines[0]) || !lines.some((l, i) => i > 0 && l.startsWith("---")) || !headerParses(text, filePath);
 }
+function approvalLogLines(text) {
+  const lines = text.split("\n").map((l) => l.trimEnd());
+  const fenced = sectionFenceMask(lines);
+  let [inLog, inEntry] = [false, false];
+  return lines.filter((l, i) => {
+    const heading = !fenced[i] && /^#{1,2}\s/.test(l);
+    if (heading) inLog = /^##\s+approval\s+log\s*#*$/i.test(l);
+    if (heading) inEntry = false;
+    else if (/^\s*(?:[-*+]|\d+[.)])\s/.test(l)) inEntry = true;
+    else if (l === "" && !/^\s+\S/.test(lines.slice(i + 1).find((x) => x !== "") ?? "")) inEntry = false;
+    return inLog && l !== "" && (heading || inEntry);
+  });
+}
 function perDocumentCheck(kind, opts) {
   if (kind.name !== "trdd") return () => {
   };
   const guardHeader = (prevText, nextText) => {
+    const [was, is] = [prevText, nextText].map((text) => mendHeader(text.split("\n"), opts.filePath).lost);
+    if (was !== is) throw new GuardedEditError(was ? LOST_BY_HAND : LOSES_CLOSING);
     const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ["column", "created-by", "created"] }, "edit");
     if (why) throw new GuardedEditError(`refusing the edit: ${why}`);
+    const [prevHeader, nextHeader] = [prevText, nextText].map((text) => {
+      const { lines } = mendHeader(text.split("\n"), opts.filePath);
+      return lines.slice(0, lines.findIndex((l, i) => i > 0 && l.startsWith("---")) + 1).join("\n");
+    });
+    const unsafe = addsUnsafeText(prevHeader, nextHeader) ?? addsUnsafeText(prevText, nextText);
+    if (unsafe) throw new GuardedEditError(`refusing the edit: it would add ${unsafe}`);
   };
-  const parent = path9.basename(path9.dirname(opts.filePath));
+  const parent = path10.basename(path10.dirname(opts.filePath));
   const zone = TRDD_ZONES.includes(parent) ? parent : null;
   if (zone === "archived") {
     return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
@@ -5970,23 +6167,20 @@ function perDocumentCheck(kind, opts) {
     };
   }
   return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
+    const [prevHeader, nextHeader] = [prevText, nextText].map((text) => mendHeader(text.split("\n"), opts.filePath));
+    const [prevCard, nextCard] = [prevHeader.lines, nextHeader.lines];
+    const closes = prevHeader.lost && !nextHeader.lost;
     const columnLinesIn = (ls) => {
       const end = ls.findIndex((l, i) => i > 0 && l.trim() === "---");
       return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length;
     };
-    const prevColumn = candidateFrontmatter(prevLines)?.["column"];
-    const nextColumn = candidateFrontmatter(nextLines)?.["column"];
+    const prevColumn = candidateFrontmatter(prevCard)?.["column"];
+    const nextColumn = candidateFrontmatter(nextCard)?.["column"];
     const broken = isBrokenHeader(prevText, prevLines, opts.filePath);
     const finishedValues = broken ? finishedColumnsIn(prevText, zone) : [];
     const judgedColumn = broken ? finishedValues[0] ?? "" : judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? "");
     const finished = finishedWriteRefusal(judgedColumn, zone, "the edit");
-    if (!(finished && broken) && columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal());
-    if (!broken) {
-      const run = toolCommand("trddgrep");
-      const [was, is] = [candidateFrontmatter(prevLines), candidateFrontmatter(nextLines)];
-      if ((was?.["depends-on"] ?? "") !== (is?.["depends-on"] ?? "")) throw new GuardedEditError(dependsOnEditRefusal(run));
-      if ((was?.["blocked-by"] ?? "") !== (is?.["blocked-by"] ?? "")) throw new GuardedEditError(blockedByWriteRefusal(run));
-    }
+    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(closes ? LOST_BY_HAND : columnSetRefusal());
     if (finished) {
       const isClosing = (l, i) => i > 0 && l.startsWith("---");
       const headerEnd = prevLines.findIndex(isClosing);
@@ -6016,9 +6210,25 @@ function perDocumentCheck(kind, opts) {
         }
       }
     }
+    const [was, is] = [headerFields(prevText, opts.filePath), headerFields(nextText, opts.filePath)];
+    const run = toolCommand("trddgrep");
+    if (fieldDiffers(was, is, "depends-on")) throw new GuardedEditError(dependsOnEditRefusal(run));
+    if (fieldDiffers(was, is, "blocked-by")) throw new GuardedEditError(blockedByWriteRefusal(run));
+    const filled = (was["column"] ?? "") === "" && typeof is["column"] === "string" ? is["column"] : "";
+    if (NPT_GATED_COLUMNS.includes(filled) || ["blocked", "failed", "superseded", "completed", "cancelled"].includes(filled)) {
+      throw new GuardedEditError(`refusing the edit: a missing column may be filled with one before the work starts, not with ${filled}. Fill in \`todo\` or an earlier one, then use \`${run} move\``);
+    }
+    const logBefore = approvalLogLines(prevText);
+    let kept = 0;
+    for (const line of approvalLogLines(nextText)) if (line === logBefore[kept]) kept++;
+    if (kept < logBefore.length) {
+      throw new GuardedEditError(`refusing the edit: the Approval log is append-only. Add a correction with \`${run} append <id> "Approval log" "- <text>"\``);
+    }
+    const foreign = unknownFields(Object.keys(is)).filter((name) => !Object.hasOwn(was, name));
+    if (foreign.length) throw new GuardedEditError(`refusing the edit: ${foreign.map(unknownFieldRefusal).join("; ")}`);
     const violations = zone ? introducedViolations(
-      candidateFrontmatter(prevLines),
-      candidateFrontmatter(nextLines),
+      candidateFrontmatter(prevCard),
+      candidateFrontmatter(nextCard),
       zone
     ) : validateTrddCandidate(candidateFrontmatter(nextLines), "tasks").filter(
       (v) => !v.includes("belongs in design/")
@@ -6036,17 +6246,17 @@ function perDocumentCheck(kind, opts) {
       return all.slice(1, end < 0 ? all.length : end).filter((l) => l.startsWith(`${key}:`)).map((l) => l.trimEnd());
     };
     const added = (key) => {
-      const before = headerLines(prevLines, key);
-      const after = headerLines(nextLines, key);
+      const before = headerLines(prevCard, key);
+      const after = headerLines(nextCard, key);
       const changed = after.filter((l) => !before.includes(l));
       return after.length > Math.max(before.length, 1) ? after : changed;
     };
-    const prevId = headerLines(prevLines, "trdd-id");
-    const nextId = headerLines(nextLines, "trdd-id");
+    const prevId = headerLines(prevCard, "trdd-id");
+    const nextId = headerLines(nextCard, "trdd-id");
     if (prevId.length > 0 && (nextId.length === 0 || added("trdd-id").length > 0)) {
       throw new GuardedEditError("refusing the edit: trdd-id is written once, when the card is created");
     }
-    if (headerLines(prevLines, "title").length > 0 && headerLines(nextLines, "title").length === 0) {
+    if (headerLines(prevCard, "title").length > 0 && headerLines(nextCard, "title").length === 0) {
       throw new GuardedEditError("refusing the edit: the card must keep a line starting `title:`");
     }
     const titleOf = (text) => {
@@ -6084,6 +6294,8 @@ ${line}
         throw new GuardedEditError("refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text");
       }
     }
+    const respelled = respelledKeyLine(prevText, nextText, opts.filePath);
+    if (respelled !== null) throw new GuardedEditError(`refusing the edit: header line ${respelled} has to start with the plain name of the field and a colon; quotes, a blank before the colon and the merge key hide it from the tools`);
   };
 }
 function lintPillarLines(kind, lines, opts) {
@@ -6135,10 +6347,10 @@ function lintPillarLines(kind, lines, opts) {
         }
       }
       const clash = opts.corpusRecords.find(
-        (r) => path9.resolve(r.filePath) !== path9.resolve(opts.filePath) && kind.normalizeId(r.id) === id
+        (r) => path10.resolve(r.filePath) !== path10.resolve(opts.filePath) && kind.normalizeId(r.id) === id
       );
       if (clash) {
-        at(pickedLine(matches), `clause ${id} is also declared in ${path9.basename(clash.filePath)}:${clash.line ?? "-"}`);
+        at(pickedLine(matches), `clause ${id} is also declared in ${path10.basename(clash.filePath)}:${clash.line ?? "-"}`);
       }
     }
     const fmEnd = frontmatterEnd(lines);
@@ -6167,13 +6379,15 @@ function lintPillarCorpus(root, kind) {
   }
   return { documents, records: corpusRecords.length, findings };
 }
-var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE;
+var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE, LOST_BY_HAND, LOSES_CLOSING;
 var init_edit_guard = __esm({
   "src/lib/pillar/edit-guard.ts"() {
     init_store();
     init_trdd_vocabulary();
     init_kinds();
     init_trdd_dependencies();
+    init_trdd_fields();
+    init_fence_mask();
     init_self_name();
     init_trdd_candidate();
     init_gray_matter_nocache();
@@ -6191,6 +6405,8 @@ var init_edit_guard = __esm({
     SPEC_LOOSE_RE = /^`[^`]{1,32}`/;
     PRRD_NEAR_MISS_STATIC_RE = /^\s*-\s+\*\*[^*\n]*\d[^*\n]*\*\*/;
     SPEC_NEAR_MISS_STATIC_RE = /^`[A-Za-z0-9]{1,6}-[^`\n]*\d[^`\n]*`/;
+    LOST_BY_HAND = "refusing the edit: the header of this card lost its closing ---. Only a person can say where it ends, so add that line by hand, right below the last field";
+    LOSES_CLOSING = "refusing the edit: it would leave the header without a closing --- right below its last field";
   }
 });
 
@@ -6241,7 +6457,7 @@ var init_stdio = __esm({
 // src/lib/pillar/spec-read.ts
 import { constants } from "node:fs";
 import { lstat, open as open3, readdir as readdir2, realpath } from "node:fs/promises";
-import path10 from "node:path";
+import path11 from "node:path";
 import { TextDecoder as TextDecoder2 } from "node:util";
 function sameEntry(a, b) {
   return a.dev === b.dev && a.ino === b.ino;
@@ -6254,19 +6470,19 @@ async function readSpecSourceLines(root, given, kind = SPEC_KIND) {
   if (!given.trim() || NON_PRINTING.test(given) || NON_PRINTING.test(root)) {
     throw new Error(`--path requires a printable ${noun} path`);
   }
-  const selectedRoot = path10.resolve(root);
-  const requested = path10.resolve(given);
-  const parent = path10.dirname(requested);
-  const name = path10.basename(requested);
+  const selectedRoot = path11.resolve(root);
+  const requested = path11.resolve(given);
+  const parent = path11.dirname(requested);
+  const name = path11.basename(requested);
   try {
     const rootEntry = await lstat(selectedRoot, { bigint: true });
     if (!rootEntry.isDirectory()) throw new Error(`${noun} corpus root must be a regular directory`);
     const physicalRoot = await realpath(selectedRoot);
-    const zone = kind.zones.find((z) => parent === path10.join(selectedRoot, z) || parent === path10.join(physicalRoot, z));
+    const zone = kind.zones.find((z) => parent === path11.join(selectedRoot, z) || parent === path11.join(physicalRoot, z));
     if (zone === void 0 || !kind.isDocument(name)) {
       throw new Error(`--path is not a ${noun} document in the selected corpus`);
     }
-    const folder = path10.join(physicalRoot, zone);
+    const folder = path11.join(physicalRoot, zone);
     const folderEntry = await lstat(folder, { bigint: true });
     if (!folderEntry.isDirectory() || await realpath(parent) !== folder) {
       throw new Error(`${noun} zone must be a regular directory inside the corpus`);
@@ -6274,7 +6490,7 @@ async function readSpecSourceLines(root, given, kind = SPEC_KIND) {
     if (!(await readdir2(folder)).includes(name)) {
       throw new Error(`--path does not name an exact ${noun} directory entry`);
     }
-    const target = path10.join(folder, name);
+    const target = path11.join(folder, name);
     const before = await lstat(target, { bigint: true });
     if (!before.isFile() || before.nlink !== 1n) throw new Error(`--path must name a regular, unlinked ${noun} file`);
     if (before.size > BigInt(MAX_SPEC_SOURCE_BYTES)) throw new Error(`--path ${noun} exceeds the 4 MiB read limit`);
@@ -6321,27 +6537,6 @@ var init_spec_read = __esm({
     init_kinds();
     MAX_SPEC_SOURCE_BYTES = 4 * 1024 * 1024;
     NON_PRINTING = /[\p{Cc}\p{Bidi_Control}]/u;
-  }
-});
-
-// src/lib/pillar/fence-mask.ts
-function fencedLineMask(lines) {
-  const mask = [];
-  let open4 = null;
-  for (const l of lines) {
-    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
-    if (open4 === null) {
-      if (m && !(m[1][0] === "`" && m[2].includes("`"))) open4 = { ch: m[1][0], len: m[1].length };
-      mask.push(open4 !== null);
-      continue;
-    }
-    mask.push(true);
-    if (m && m[1][0] === open4.ch && m[1].length >= open4.len && m[2].trim() === "") open4 = null;
-  }
-  return mask;
-}
-var init_fence_mask = __esm({
-  "src/lib/pillar/fence-mask.ts"() {
   }
 });
 
@@ -6492,7 +6687,7 @@ var init_trdd_validation_evidence = __esm({
 
 // src/lib/trdd-validation-read.ts
 import fs7 from "node:fs";
-import path11 from "node:path";
+import path12 from "node:path";
 function entry(file) {
   try {
     return fs7.lstatSync(file, { bigint: true });
@@ -6508,7 +6703,7 @@ function sameFile2(a, b) {
   return b !== null && sameEntry2(a, b) && a.size === b.size && a.nlink === b.nlink && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 }
 function readValidationFile(root, dir, name) {
-  if (!path11.isAbsolute(root) || path11.resolve(root) !== root || name !== path11.basename(name)) return unavailable;
+  if (!path12.isAbsolute(root) || path12.resolve(root) !== root || name !== path12.basename(name)) return unavailable;
   const prrd = dir === PRRD_KIND.corpusSubdir && name === PRRD_DOCUMENT_NAME;
   const card = TRDD_ZONES.some((zone) => dir === zone) && TRDD_KIND.isDocument(name);
   if (!prrd && !card) return unavailable;
@@ -6516,12 +6711,12 @@ function readValidationFile(root, dir, name) {
     const rootEntry = entry(root);
     if (!rootEntry?.isDirectory() || fs7.realpathSync.native(root) !== root) return unavailable;
     const rootStillSelected = () => sameEntry2(rootEntry, entry(root)) && fs7.realpathSync.native(root) === root;
-    const folder = path11.join(root, dir);
+    const folder = path12.join(root, dir);
     const folderEntry = entry(folder);
     if (!folderEntry) return rootStillSelected() && !entry(folder) ? missing : unavailable;
     if (!folderEntry.isDirectory() || fs7.realpathSync.native(folder) !== folder) return unavailable;
     const folderStillSelected = () => rootStillSelected() && sameEntry2(folderEntry, entry(folder)) && fs7.realpathSync.native(folder) === folder;
-    const file = path11.join(folder, name);
+    const file = path12.join(folder, name);
     const observed = entry(file);
     if (!observed) return folderStillSelected() && !entry(file) ? missing : unavailable;
     if (!observed.isFile() || observed.nlink !== 1n || fs7.realpathSync.native(file) !== file) return unavailable;
@@ -6559,7 +6754,7 @@ var init_trdd_validation_read = __esm({
 
 // src/lib/trdd-validation-target.ts
 import fs8 from "node:fs";
-import path12 from "node:path";
+import path13 from "node:path";
 function statEntry(filePath) {
   try {
     return fs8.lstatSync(filePath);
@@ -6569,14 +6764,14 @@ function statEntry(filePath) {
   }
 }
 function selectedFile(designDir, zone, name, id) {
-  const cardPath = path12.join(designDir, zone, name);
+  const cardPath = path13.join(designDir, zone, name);
   const entry2 = statEntry(cardPath);
   if (!entry2) return { kind: "not-found" };
   if (!entry2.isFile() || fs8.realpathSync(cardPath) !== cardPath) return { kind: "outside-corpus" };
   return { kind: "found", designDir, cardPath, zone, id };
 }
 function zoneDirectory(designDir, zone) {
-  const dirPath = path12.join(designDir, zone);
+  const dirPath = path13.join(designDir, zone);
   const entry2 = statEntry(dirPath);
   if (!entry2) return null;
   if (!entry2.isDirectory() || fs8.realpathSync(dirPath) !== dirPath) throw new Error("Unsafe TRDD zone");
@@ -6585,15 +6780,15 @@ function zoneDirectory(designDir, zone) {
 function resolveTrddValidationTarget(designDir, target, cwd = process.cwd()) {
   if (!target.trim() || target.includes(String.fromCharCode(0))) return { kind: "outside-corpus" };
   try {
-    const selected = path12.resolve(cwd, designDir);
+    const selected = path13.resolve(cwd, designDir);
     if (!statEntry(selected)?.isDirectory()) return { kind: "unavailable" };
     const canonical = fs8.realpathSync.native(selected);
     let id = /^(?:TRDD-)?([A-Z0-9]{8})$/i.exec(target.trim())?.[1].toUpperCase();
     let requestedFile;
     if (!id) {
-      const absolute = path12.resolve(cwd, target);
+      const absolute = path13.resolve(cwd, target);
       for (const root of /* @__PURE__ */ new Set([selected, canonical])) {
-        const parts = path12.relative(root, absolute).split(path12.sep);
+        const parts = path13.relative(root, absolute).split(path13.sep);
         const zone = TRDD_ZONES.find((candidate2) => candidate2 === parts[0]);
         const name = parts[1];
         if (parts.length !== 2 || !zone || !TRDD_KIND.isDocument(name)) continue;
@@ -6838,7 +7033,7 @@ __export(cli_exports, {
 });
 import fs9 from "fs";
 import os3 from "os";
-import path13 from "path";
+import path14 from "path";
 function palette(useColour) {
   const w = (code) => (s) => useColour ? `\x1B[${code}m${s}\x1B[0m` : s;
   return { b: w("1"), d: w("2"), r: w("31"), g: w("32"), y: w("33"), c: w("36") };
@@ -7027,7 +7222,7 @@ async function runPillarCli(kind, argv) {
     const metaArgs = metaTaken[0];
     rest = metaTaken[1];
     const found = designDirVal ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot();
-    const designDir = path13.resolve(designDirVal ?? found.designDir);
+    const designDir = path14.resolve(designDirVal ?? found.designDir);
     if (found.rule === "walk-up") {
       console.error(`${tool}: corpus ${designDir} (found by walk-up from ${process.cwd()})`);
     }
@@ -7053,7 +7248,7 @@ async function runPillarCli(kind, argv) {
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)];
     const cmd = positional[0] ?? "list";
     const target = positional[1];
-    const trddSelector = kind.name === "prrd" && cmd === "validate" && target !== void 0 && (/^(?:TRDD-)?[A-Z0-9]{8}$/i.test(target.trim()) || TRDD_KIND.isDocument(path13.basename(target))) ? target : void 0;
+    const trddSelector = kind.name === "prrd" && cmd === "validate" && target !== void 0 && (/^(?:TRDD-)?[A-Z0-9]{8}$/i.test(target.trim()) || TRDD_KIND.isDocument(path14.basename(target))) ? target : void 0;
     if (cmd !== "edit" && rawEdits.length > 0) {
       const present = [
         rawEdits.some((e) => e.line !== void 0) ? "--at-line" : null,
@@ -7121,7 +7316,7 @@ async function runPillarCli(kind, argv) {
       } else if (found.rule === "local-scope" || found.rule === "local-walk-up") {
         return die(`init: ${process.cwd()} is inside .claude/local \u2014 run init from the project (or pass --design-dir <project>/design)`, 2);
       } else if (found.rule === "not-found" && found.boundary !== null) {
-        initDesignDir = path13.join(found.boundary, DESIGN_DIRNAME);
+        initDesignDir = path14.join(found.boundary, DESIGN_DIRNAME);
       } else {
         initDesignDir = designDir;
       }
@@ -7129,7 +7324,7 @@ async function runPillarCli(kind, argv) {
       for (const s of res.steps) console.log(`${s.action.padEnd(26)} ${s.path}`);
       for (const w of res.warnings) console.error(C.y(`${tool}: warning: ${w}`));
       if (upgrade) {
-        const upgradeRoot = path13.dirname(res.prrdPath);
+        const upgradeRoot = path14.dirname(res.prrdPath);
         let outcome;
         const upgradeIso = isoLocalNow();
         try {
@@ -7212,11 +7407,11 @@ async function runPillarCli(kind, argv) {
       case "validate": {
         const { documents, records, findings } = lintPillarCorpus(root, kind);
         if (documents === 0) {
-          if (kind.name === "prrd") return die(noPrrdHint(path13.join(root, PRRD_DOCUMENT_NAME), found.rule), 2);
+          if (kind.name === "prrd") return die(noPrrdHint(path14.join(root, PRRD_DOCUMENT_NAME), found.rule), 2);
           return die(`no ${kind.label} documents under ${root} \u2014 nothing was linted`, 2);
         }
         for (const f of findings) {
-          const where = `${path13.relative(root, f.filePath) || path13.basename(f.filePath)}:${f.line}`;
+          const where = `${path14.relative(root, f.filePath) || path14.basename(f.filePath)}:${f.line}`;
           console.log(`${C.r("ERROR")} ${C.d(where.padEnd(28))} ${f.message}`);
         }
         if (findings.length) {
@@ -7261,7 +7456,7 @@ async function runPillarCli(kind, argv) {
             2
           );
         }
-        const docPath = path13.join(root, PRRD_DOCUMENT_NAME);
+        const docPath = path14.join(root, PRRD_DOCUMENT_NAME);
         if (!fs9.existsSync(docPath)) return die(noPrrdHint(docPath, found.rule), 2);
         if (kind.source.mode !== "per-line") return die(`${kind.label} is not a per-line pillar`, 2);
         const { declarationRe, idFromMatch } = kind.source;
@@ -7327,7 +7522,7 @@ async function runPillarCli(kind, argv) {
         if (porcelain) {
           console.log(porcelainLine({ id: newId, zone: kind.zones[0], filePath: result.path, line: newLineNo }));
         } else {
-          console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path13.relative(root, result.path) || path13.basename(result.path)} (line ${newLineNo})`));
+          console.log(C.g(`added ${C.b(newId)} to the ${tier.toUpperCase()} section of ${path14.relative(root, result.path) || path14.basename(result.path)} (line ${newLineNo})`));
           console.log(C.d(`  ${newLine}`));
         }
         return process.exit(0);
@@ -7514,7 +7709,7 @@ async function runPillarEdit(kind, root, id, rawEdits, C, tool, opts = {}) {
       userAuthority: opts.userAuthority === true
     }))
   });
-  console.log(C.g(`edited ${path13.relative(root, result.path) || path13.basename(result.path)}`));
+  console.log(C.g(`edited ${path14.relative(root, result.path) || path14.basename(result.path)}`));
   console.log(result.diff);
   opts.afterWrite?.();
   return process.exit(0);
@@ -7583,7 +7778,7 @@ async function runPillarTierFlip(kind, root, verb, number, C, tool, opts) {
   if (opts.porcelain) {
     console.log(porcelainLine({ id: newId, zone: kind.zones[0], filePath: result.path, line: newLineNo }));
   } else {
-    const where = path13.relative(root, result.path) || path13.basename(result.path);
+    const where = path14.relative(root, result.path) || path14.basename(result.path);
     console.log(C.g(`${verb === "promote" ? "promoted" : "demoted"} ${C.b(rec.id)} to ${C.b(newId)} \u2014 now in the ${target.toUpperCase()} section of ${where} (line ${newLineNo})`));
     console.log(C.d(`  ${movedLine}`));
   }
@@ -7608,11 +7803,11 @@ function fenceGated(filePath, check) {
   };
 }
 function documentAtPath(root, kind, given) {
-  const abs = path13.resolve(given);
+  const abs = path14.resolve(given);
   if (!fs9.existsSync(abs)) throw new UsageError(`--path ${given} does not exist`);
   const real = fs9.realpathSync(abs);
-  const rel = path13.relative(fs9.realpathSync(root), real);
-  const inside = rel !== ".." && !rel.startsWith(`..${path13.sep}`) && !path13.isAbsolute(rel);
+  const rel = path14.relative(fs9.realpathSync(root), real);
+  const inside = rel !== ".." && !rel.startsWith(`..${path14.sep}`) && !path14.isAbsolute(rel);
   let alias;
   for (const doc of walkDocuments(root, kind)) {
     try {
@@ -7782,7 +7977,7 @@ function printRecords(recs, limit, root, C, tool, porcelain = false) {
       console.log(porcelainLine(rec));
       continue;
     }
-    const where = `${path13.relative(root, rec.filePath) || path13.basename(rec.filePath)}:${rec.line ?? "-"}`;
+    const where = `${path14.relative(root, rec.filePath) || path14.basename(rec.filePath)}:${rec.line ?? "-"}`;
     console.log(`${C.c(rec.id.padEnd(10))} ${C.d(where.padEnd(28))} ${rec.text.trim()}`);
   }
   if (limit > 0 && recs.length > limit) {
@@ -7796,7 +7991,7 @@ function printRulesJson(recs, limit, root, tool) {
   const views = /* @__PURE__ */ new Map();
   const records = shown.map((rec) => {
     const { tier, number, version, text, meta } = ruleData(rec.text);
-    const where = path13.relative(root, rec.filePath) || path13.basename(rec.filePath);
+    const where = path14.relative(root, rec.filePath) || path14.basename(rec.filePath);
     let view = views.get(rec.filePath);
     if (!view) {
       const lines = fs9.readFileSync(rec.filePath, "utf8").replace(/^\u{FEFF}/u, "").split("\n");
@@ -7813,7 +8008,7 @@ function printRulesJson(recs, limit, root, tool) {
 }
 function printRecord(rec, root, C) {
   console.log(C.b(rec.id));
-  console.log(C.d(`${path13.relative(root, rec.filePath) || path13.basename(rec.filePath)}:${rec.line ?? "-"}`));
+  console.log(C.d(`${path14.relative(root, rec.filePath) || path14.basename(rec.filePath)}:${rec.line ?? "-"}`));
   console.log("");
   console.log(rec.text);
   for (const { key, value } of rec.meta ?? []) console.log(`${key}: ${value}`);

@@ -22,7 +22,7 @@ import path from 'path'
 import os from 'os'
 import { TRDD_ZONES, isoLocal, type TrddZone } from './trdd-store'
 import {
-  AUTHORITY_RANK, VALID_COLUMNS, expectedZone, statusForZone, parseTrddIdentity, TRDD_IDENTITY_FORMS,
+  AUTHORITY_RANK, VALID_COLUMNS, expectedZone, statusForZone, parseTrddIdentity, TRDD_IDENTITY_FORMS, addsUnsafeText, findUnsafeText,
 } from './trdd-vocabulary'
 import { LOCAL_SCOPE_SUFFIX, scopeOfDesignDir, trddSlugFromTitle } from './pillar/kinds'
 import { ensurePatternIgnored, LOCAL_SCOPE_FILE_IGNORE_PATTERN, type InitStep } from './pillar/prrd-init'
@@ -166,7 +166,10 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   // WRITING ARBITRARY FRONTMATTER — `parent: "X\nmandate: true"` would forge the
   // exact approval record the zone routing exists to gate. So: no control chars in
   // any frontmatter-bound string, and relationship ids must BE ids.
-  if (/[\r\n\u0000-\u001f]/.test(title)) throw new Error('title must be one line')
+  const unsafeTitle = findUnsafeText(title)
+  if (unsafeTitle) throw new Error(`title must be one line of plain text: it holds ${unsafeTitle}`)
+  const unsafeBody = addsUnsafeText('', opts.body ?? '')
+  if (unsafeBody) throw new Error(`the body holds ${unsafeBody}`)
   const author = (opts.author ?? '').trim()
   // THE ONE MINT SITE validates authorship against the identity grammar (ai-maestro#168,
   // owner ruling 2026-09-24): a session label, an OS login or a bare name is not an author.

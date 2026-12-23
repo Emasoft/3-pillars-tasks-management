@@ -85,13 +85,112 @@ test('derived-trdds holds the TRDDs that name this one as parent, whichever list
   assert.doesNotMatch(cli('lint', A).out, /DERIVED-/)
   ok('set', A, 'eht', `[${B}]`)
   assert.equal(field(A, 'derived-trdds'), `[TRDD-${B}]`)
+  ok('set', B, 'parent-trdd', '""')
   ok('set', A, 'eht', '[]')
   assert.equal(field(A, 'derived-trdds'), '[]')
+  ok('set', B, 'parent-trdd', A)
   ok('set', A, 'derived-trdds', `[TRDD-${B}]`)
   assert.equal(field(A, 'eht'), `[TRDD-${B}]`)
   const before = read(A)
   for (const bad of ['TRDD-ZZZZ0009', `TRDD-${A}`, `TRDD-${C}`, 'some words']) assert.equal(cli('set', A, 'derived-trdds', `[${bad}]`).status, 2, bad)
   assert.equal(read(A), before)
+})
+
+const derivedFindings = () => [...new Set(cli('lint').out.match(/(?:GRAPH|DERIVED)-[A-Z0-9-]+/g) ?? [])].join()
+/** A parent A with one derived TRDD B, listed in `kind`. */
+function family(kind, zone = 'tasks', column = 'todo', flags = ['derived: true', `derived-kind: ${kind}`]) {
+  fs.rmSync(fileOf(B), { force: true })
+  card(A)
+  card(B, [`parent-trdd: ${A}`, ...flags], zone, column)
+  ok('set', A, kind, `[${B}]`)
+}
+const KINDS = [['npt', 'eht'], ['eht', 'npt']]
+
+test('TRDD-Z995O7MF: set keeps an open derived TRDD listed, and each way out that it names leaves lint nothing to report', () => {
+  for (const [kind, other] of KINDS) {
+    family(kind)
+    card(C)
+    const before = read(A)
+    for (const [key, value] of [[kind, '[]'], [kind, `[${C}]`], ['derived-trdds', '[]']]) {
+      const r = cli('set', A, key, value)
+      assert.equal(r.status, 2, `${key} ${value}: ${r.out}`)
+      assert.match(r.out, new RegExp(`${B} was created for ${A}.*set ${B} parent-trdd '""'.*set ${B} derived false`))
+      assert.match(r.out, new RegExp(`To move it from one list to the other: name it in the new one, take it out of the old one, then run .*set ${B} derived-kind <npt or eht>`))
+      assert.equal(read(A), before)
+    }
+    ok('set', A, other, `[${B}]`)
+    ok('set', A, kind, '[]')
+    assert.equal(field(A, 'derived-trdds'), `[TRDD-${B}]`)
+    ok('set', B, 'derived-kind', other)
+    assert.equal(derivedFindings(), '', `moved from ${kind} to ${other}`)
+    ok('set', B, 'parent-trdd', '""')
+    ok('set', B, 'derived', 'false')
+    ok('set', A, other, '[]')
+    assert.deepEqual([field(A, 'derived-trdds'), derivedFindings()], ['[]', ''], `taken out of ${other}`)
+  }
+})
+
+test('TRDD-Z995O7MF: a finished derived TRDD stays in its list, because it can be reopened; then it can leave', () => {
+  for (const [kind, other] of KINDS) {
+    family(kind, 'tasks', 'complete')
+    const before = read(A)
+    for (const [key, value] of [[kind, '[]'], ['derived-trdds', '[]'], [other, `[${B}]`]]) {
+      const r = cli('set', A, key, value)
+      assert.equal(r.status, 2, `${key} ${value}: ${r.out}`)
+      assert.match(r.out, key === other ? new RegExp(`${B} is finished and says derived-kind: ${kind}`) : new RegExp(`reopen it first with .*move ${B} <column>`))
+      assert.equal(read(A), before)
+    }
+    ok('move', B, 'todo')
+    ok('set', B, 'parent-trdd', '""')
+    ok('set', B, 'derived', 'false')
+    ok('set', A, kind, '[]')
+    assert.deepEqual([field(A, 'derived-trdds'), derivedFindings()], ['[]', ''])
+  }
+})
+
+test('TRDD-Z995O7MF: an archived derived TRDD that was completed stays in its list, unless it lacks the flag that nobody can add any more', () => {
+  for (const [kind, other] of KINDS) {
+    family(kind, 'archived', 'complete')
+    assert.equal(derivedFindings(), '')
+    const before = read(A)
+    for (const [key, value] of [[kind, '[]'], ['derived-trdds', '[]'], [other, `[${B}]`]]) {
+      const r = cli('set', A, key, value)
+      assert.equal(r.status, 2, `${key} ${value}: ${r.out}`)
+      assert.match(r.out, /archived/)
+      assert.doesNotMatch(r.out, /parent-trdd '""'|derived-kind \w+`/, 'advice that an archived TRDD refuses')
+      assert.equal(read(A), before)
+    }
+    for (const column of ['complete', 'cancelled', 'failed', 'testing', 'blocked']) {
+      family(kind, 'archived', column, [])
+      // In `npt` lint also says that a parent waits for one that will never be completed.
+      const waits = kind === 'npt' && column !== 'complete' ? ',GRAPH-BLOCKED-BY-DEFINITIVE' : ''
+      assert.equal(derivedFindings(), `DERIVED-FLAG-MISSING${waits}`, `${kind} ${column}`)
+      ok('set', A, kind, '[]')
+      assert.deepEqual([field(A, kind), field(A, 'derived-trdds'), derivedFindings()], ['[]', '[]', ''], `${kind} ${column}`)
+    }
+  }
+})
+
+test('TRDD-Z995O7MF: a parent is not held for good by a derived TRDD that was archived without being completed', () => {
+  for (const [kind, other] of KINDS) {
+    for (const column of ['cancelled', 'failed', 'testing', 'blocked', 'superseded']) {
+      family(kind, 'archived', column)
+      // It may leave, but not go into the other list: its derived-kind is frozen.
+      const before = read(A)
+      const moved = cli('set', A, other, `[${B}]`)
+      assert.equal(moved.status, 2, `${kind} ${column}: ${moved.out}`)
+      assert.match(moved.out, new RegExp(`${B} is archived and says derived-kind: ${kind}`))
+      assert.equal(read(A), before)
+      // A superseded one in `eht` is replaced by its successor, so the gate does not wait for it.
+      const waits = !(kind === 'eht' && column === 'superseded')
+      if (waits) assert.equal(cli('move', A, 'complete', '--approver', 'user').status, 2, `${kind} ${column}: it is not completed, so the parent waits`)
+      ok('set', A, kind, '[]')
+      assert.equal(field(A, 'derived-trdds'), '[]')
+      ok('move', A, 'dev')
+      ok('move', A, 'complete', '--approver', 'user')
+      fs.rmSync(fileOf(A, 'archived'))
+    }
+  }
 })
 
 test('new --parent --derived creates the TRDD and lists it in the parent, or creates nothing', () => {
@@ -141,4 +240,55 @@ test('a write that changes the text asks to evaluate the dependencies again; one
   assert.doesNotMatch(ok('append', A, 'Approval log', '- three'), /depends-on/)
   const owner = read(A).split('\n').indexOf('current-owner: user') + 1
   assert.doesNotMatch(ok('edit', A, '--at-line', String(owner), '--expect', 'current-owner: user', '--replace', 'current-owner: main-agent@proj'), /depends-on/)
+})
+
+// TRDD-BIARK6KN: a gate that reads the header with one line pattern misses every other spelling the reader understands, and every line
+// of a card with CR LF line ends. The names and the two dependency fields are judged as the reader sees them.
+test('no spelling and no line end gets a field outside the spec, or a hand-written dependency, past edit', () => {
+  const spelled = (key, value) => [`${key}: ${value}`, `"${key}": ${value}`, `'${key}': ${value}`, `${key} : ${value}`, `<<: {${key}: ${value}}`, `priority: 1\r${key}: ${value}`, `priority: 1\n"${key}": ${value}`]
+  card(B)
+  for (const eol of ['\n', '\r\n']) {
+    for (const line of [...spelled('my-field', 'x'), '"my\\x2Dfield": x', ...spelled('blocked-by', `[TRDD-${B}]`), ...spelled('depends-on', `[TRDD-${B}]`)]) {
+      card(A, ['repo: a'])
+      const before = read(A).split('\n').join(eol)
+      fs.writeFileSync(fileOf(A), before)
+      const at = before.split(eol).indexOf('repo: a') + 1
+      const r = cli('edit', A, '--at-line', String(at), '--expect', 'repo: a', '--replace', line)
+      assert.equal(r.status, 2, `${JSON.stringify([eol, line])}: ${r.out}`)
+      assert.equal(read(A), before, JSON.stringify([eol, line]))
+    }
+  }
+})
+
+test('edit takes a field of the spec on a card with CR LF line ends, and repairs a card that already holds an unknown one', () => {
+  for (const eol of ['\n', '\r\n']) {
+    card(A, ['repo: a', '"my-field": x'])
+    fs.writeFileSync(fileOf(A), read(A).split('\n').join(eol))
+    const at = read(A).split(eol).indexOf('repo: a') + 1
+    ok('edit', A, '--at-line', String(at), '--expect', 'repo: a', '--replace', 'repo: b')
+    ok('edit', A, '--at-line', String(at + 1), '--expect', '"my-field": x', '--replace', 'priority: 2')
+    assert.doesNotMatch(cli('lint', A).out, /FIELD-UNKNOWN/)
+  }
+})
+
+test('the repair of a damaged header may not carry a hand-written dependency or an unknown field in with it', () => {
+  card(B)
+  const damaged = (...lines) => { card(A, [...lines, 'repo: "open']); return read(A).split('\n') }
+  const repair = (lines, extra = [], repo = 'repo: a') => cli('edit', A, ...extra, '--at-line', String(lines.indexOf('repo: "open') + 1), '--expect', 'repo: "open', '--replace', repo)
+  for (const line of [`blocked-by: [TRDD-${B}]`, `"blocked-by": [TRDD-${B}]`, `depends-on: [TRDD-${B}]`, 'my-field: x', '"my-field": x']) {
+    const lines = damaged()
+    const before = read(A)
+    assert.equal(repair(lines, [], `repo: a\n${line}`).status, 2, line)
+    assert.equal(read(A), before, line)
+  }
+  // Changing a value that can be read, in the same edit that repairs another line.
+  const lines = damaged('blocked-by: []')
+  const at = String(lines.indexOf('blocked-by: []') + 1)
+  assert.equal(repair(lines, ['--at-line', at, '--expect', 'blocked-by: []', '--replace', `blocked-by: [TRDD-${B}]`]).status, 2)
+  // The controls: the honest repair passes, and so does the repair of a dependency line that is broken itself.
+  assert.equal(repair(damaged('depends-on: []', 'blocked-by: []')).status, 0)
+  card(A, [`depends-on: [TRDD-${B}`, 'blocked-by: []'])
+  const broken = read(A).split('\n').indexOf(`depends-on: [TRDD-${B}`) + 1
+  ok('edit', A, '--at-line', String(broken), '--expect', `depends-on: [TRDD-${B}`, '--replace', `depends-on: [TRDD-${B}]`)
+  assert.match(cli('lint', A).out, /BLOCKED-BY-STALE/)
 })

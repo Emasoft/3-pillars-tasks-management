@@ -17,7 +17,7 @@
  * that had to load the corpus would put an O(N) walk inside the write lock.
  */
 import { VALID_COLUMNS, AUTHORITY_RANK, isPipelineStateValue, expectedZone, TRDD_STATUSES, statusForZone, bodyClaimVerdict, decisionBlockerViolation, blockedWithoutBlockerViolation, DEFINITIVE_COLUMNS, isDefinitiveCard } from '../trdd-vocabulary'
-import { unknownFields } from '../trdd-fields'
+import { isUnknownFieldRefusal, unknownFieldRefusal, unknownFields } from '../trdd-fields'
 import { bodyStateClaimLines, parseBodyStateClaimLine } from '../trdd-body'
 import { TRDD_ZONES, type TrddZone } from './kinds'
 import { toolCommand } from './self-name'
@@ -110,6 +110,9 @@ export function finishedRepairable(text: string, zone: TrddZone | null): boolean
   return zone !== 'archived' && opensHeader(text.split(/\r\n|\r|\n/)[0] ?? '') && repairableHeaderEnd(text.split('\n')) > 0
 }
 
+
+/** A card is found by its id, in every reference to it, so no write changes it. */
+export const TRDD_ID_REFUSAL = 'refusing the write: trdd-id is written once, when the card is created'
 
 /**
  * The ONE refusal for a write that would change a card's frontmatter `column:` outside `move`, shared by `set` and `edit`.
@@ -238,7 +241,8 @@ export function archivedCorrectionVerdict(
   // would the sentence. So the new line must be EITHER empty (a removal) or a claim that
   // AGREES with the column (a correction). Anything else is a rewrite, and the freeze covers
   // it.
-  if (nextLine.trim() !== '') {
+  // Blanks and tabs only: trim() also takes a byte order mark, a no-break space and a line separator for nothing (TRDD-3AL1R021).
+  if (!/^[ \t]*$/.test(nextLine)) {
     const nextClaim = parseBodyStateClaimLine(nextLine)
     if (nextClaim === null) {
       return {
@@ -405,7 +409,9 @@ export function candidateFrontmatter(lines: readonly string[]): Record<string, s
   if ((rows[0] ?? '').trim() !== '---') return null
   const fm: Record<string, string> = {}
   for (let i = 1; i < rows.length; i++) {
-    const line = rows[i] ?? ''
+    // WHY the CR strip (TRDD-BIARK6KN): `.` does not match a CR, so on a card with CR LF line ends no line matched below and every rule
+    // judged an empty header.
+    const line = (rows[i] ?? '').replace(/\r$/, '')
     if (line.trim() === '---') return fm
     const m = line.match(/^([A-Za-z][A-Za-z0-9_-]*):\s?(.*)$/)
     if (m) fm[m[1]] = m[2].trim()
@@ -414,8 +420,6 @@ export function candidateFrontmatter(lines: readonly string[]): Record<string, s
   // let a truncated write pass a gate that never saw the rest of the document.
   return null
 }
-
-const UNKNOWN_FIELD = 'is no field of a TRDD'
 
 /**
  * Every violation this card's own frontmatter carries, as human sentences.
@@ -434,7 +438,7 @@ export function validateTrddCandidate(
 
   // One sentence per field, so a header that holds one already does not hide a second one that a write adds (3P-FLD-100).
   for (const name of unknownFields(Object.keys(fm))) {
-    bad.push(`${name} ${UNKNOWN_FIELD}: the schema is closed and only the USER changes it (spec 3p-trdd-fields-v1). Write it in the text of the TRDD instead`)
+    bad.push(unknownFieldRefusal(name))
   }
 
   const column = fm['column'] ?? ''
@@ -543,7 +547,7 @@ export function introducedViolations(
   return [
     // A header that could not be read before (`prev` null) hides which fields it held already, so its repair is not refused for one of
     // them; lint names it once the header reads.
-    ...validateTrddCandidate(next, zone).filter((v) => !before.has(v) && !(prev === null && v.includes(UNKNOWN_FIELD))),
+    ...validateTrddCandidate(next, zone).filter((v) => !before.has(v) && !(prev === null && isUnknownFieldRefusal(v))),
     ...protectedFieldViolations(prev, next, opts),
   ]
 }

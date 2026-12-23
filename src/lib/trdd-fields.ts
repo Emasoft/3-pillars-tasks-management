@@ -41,3 +41,11 @@ export const UNDECIDED_FIELDS: ReadonlySet<string> = new Set([
 export function unknownFields(names: Iterable<string>): string[] {
   return [...names].filter((n) => !TRDD_FIELDS.has(n) && !UNDECIDED_FIELDS.has(n))
 }
+
+const UNKNOWN = 'is no field of a TRDD'
+
+/** The one refusal of a name outside the schema, for every write path. */
+export function unknownFieldRefusal(name: string): string {
+  return `${name} ${UNKNOWN}: the schema is closed and only the USER changes it (spec 3p-trdd-fields-v1). Write it in the text of the TRDD instead`
+}
+export const isUnknownFieldRefusal = (message: string): boolean => message.includes(UNKNOWN)

@@ -25,7 +25,7 @@
  * and write of a settings-shaped JSON file in this module (TRDD-4WTWEE0C).
  */
 import { existsSync } from 'fs'
-import { readFile, rename, mkdir, rm, open, readdir, unlink, stat } from 'fs/promises'
+import { readFile, rename, mkdir, rm, open, readdir, unlink, stat, utimes } from 'fs/promises'
 import { AsyncLocalStorage } from 'async_hooks'
 import { join, basename, dirname } from 'path'
 
@@ -111,12 +111,13 @@ let _atomicWriteCounter = 0
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 
 /** DEFAULTS ONLY — both are overridable per call, and that is load-bearing rather than tidy:
- *  `claude plugin install` legitimately holds the settings lock for ~120s, so a fixed 30s
+ *  `claude plugin install` legitimately holds the settings lock for ~120s, so a fixed short
  *  stale-break would DECLARE A LIVE HOLDER DEAD and break the lock out from under it.
  *  The per-call opts exist for exactly that reason. Dropping them would re-introduce the false
  *  stale-break this comment describes. */
-const STALE_LOCK_MS = 30_000
-const LOCK_MAX_WAIT_MS = 20_000
+const STALE_LOCK_MS = 60_000
+/** Longer than STALE_LOCK_MS, so that one run outlives the lock of a process that died and then takes it. */
+const LOCK_MAX_WAIT_MS = 90_000
 const LOCK_POLL_MS = 50
 
 export interface JsonLockOpts { staleMs?: number; maxWaitMs?: number }
@@ -141,6 +142,11 @@ const inProcessQueue = new Map<string, Promise<unknown>>()
  *  propagates across `await`, so the inner call sees the outer's held set. */
 const heldLocks = new AsyncLocalStorage<Set<string>>()
 
+/** Does the current call chain hold a lock whose path passes `test`? For a caller that must take its locks in one order. */
+export function holdsJsonLock(test: (filePath: string) => boolean): boolean {
+  return [...(heldLocks.getStore() ?? [])].some(test)
+}
+
 async function acquireLock(filePath: string, opts: JsonLockOpts = {}): Promise<() => Promise<void>> {
   const staleMs = opts.staleMs ?? STALE_LOCK_MS
   const maxWaitMs = opts.maxWaitMs ?? LOCK_MAX_WAIT_MS
@@ -159,7 +165,12 @@ async function acquireLock(filePath: string, opts: JsonLockOpts = {}): Promise<(
       // holder's lockdir. That is why `staleMs` must always exceed the guarded operation's own
       // timeout — `claude plugin install` clones a repo and is allowed 120s, so a caller wrapping it
       // MUST pass a larger `staleMs` rather than accept the default.
-      return async () => { try { await rm(lockDir, { recursive: true, force: true }) } catch { /* already gone */ } }
+      //
+      // While this process runs, the lock is touched four times per staleMs (TRDD-YFM05I67), so a holder that takes long is not taken for a
+      // dead one. The hazard is left for a holder that blocks its event loop for longer than staleMs.
+      const alive = setInterval(() => { const now = new Date(); utimes(lockDir, now, now).catch(() => { /* gone */ }) }, staleMs / 4)
+      alive.unref()
+      return async () => { clearInterval(alive); try { await rm(lockDir, { recursive: true, force: true }) } catch { /* already gone */ } }
     } catch (err) {
       if ((err as NodeJS.ErrnoException)?.code !== 'EEXIST') throw err
       try {

@@ -3535,7 +3535,114 @@ var require_gray_matter = __commonJS({
   }
 });
 
+// src/lib/trdd-fields.ts
+var TRDD_FIELDS, UNDECIDED_FIELDS;
+var init_trdd_fields = __esm({
+  "src/lib/trdd-fields.ts"() {
+    TRDD_FIELDS = /* @__PURE__ */ new Set([
+      // 2. Dependencies
+      "depends-on",
+      "blocked-by",
+      "pre-block-column",
+      "npt",
+      "eht",
+      // 3. Search
+      "key-phrases",
+      "labels",
+      // 4. Identity
+      "trdd-id",
+      "title",
+      "column",
+      "status",
+      "task-type",
+      "artifact-kinds",
+      "created",
+      "updated",
+      "review-after",
+      "scope",
+      "project-id",
+      "host-id",
+      "repo",
+      // 5. People and approval
+      "created-by",
+      "current-owner",
+      "assignee",
+      "min-approval-requirement",
+      "approved",
+      "approval-judge",
+      "approval-datetime",
+      "mandate",
+      "mandated-by",
+      // 6. Lineage and rules
+      "parent-trdd",
+      "derived",
+      "derived-kind",
+      "supersedes",
+      "superseded-by",
+      "pre-fail-column",
+      "relevant-rules",
+      "derived-trdds",
+      // 7. Design
+      "design-included",
+      "design-approved",
+      "first-design-draft",
+      "last-design-revision",
+      // 8. Planning and requirements
+      "priority",
+      "severity",
+      "effort",
+      "test-requirements",
+      "audit-requirements",
+      "review-requirements",
+      "fixtures",
+      "required-credentials",
+      "runtime-targets",
+      "docker-image",
+      "impacts",
+      "migration-direction",
+      // 9. Delivery and evidence
+      "release-via",
+      "delivery",
+      "target-branch",
+      "feature-branch",
+      "merge-strategy",
+      "must-pass-tests-before-merge",
+      "publish-target",
+      "publish-channel",
+      "deploy-target",
+      "soak-duration",
+      "attempts",
+      "test-failures",
+      "last-test-result",
+      "last-test-at",
+      "implementation-commits",
+      "pr-url",
+      "ci-runs",
+      "published-version",
+      "published-at",
+      "live-since",
+      "external-refs",
+      "audit-trigger",
+      "audit-target",
+      "audit-evidence",
+      "audit-conclusion"
+    ]);
+    UNDECIDED_FIELDS = /* @__PURE__ */ new Set([
+      "unblock-when",
+      "verdict-token",
+      "approval-token",
+      "mandate-token",
+      "ticket-severity",
+      "ticket-kind",
+      "ticket-origin",
+      "ticket-dedupe-key",
+      "ticket-evidence"
+    ]);
+  }
+});
+
 // src/lib/gray-matter-nocache.ts
+import path4 from "node:path";
 function refuseLanguageFence(raw, filePath) {
   const text = raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw;
   if (!text.startsWith("---") || text.charAt(3) === "-") return;
@@ -3545,8 +3652,69 @@ function refuseLanguageFence(raw, filePath) {
   const language = rest.replace(UNPRINTABLE, "").trim();
   throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
 }
+function strayClosing(lines) {
+  const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
+  if (close < 0 || !isFenceLine(lines[close])) return -1;
+  const text = lines.findIndex((l, i) => i > close && TEXT_START.test(l));
+  const below = lines.slice(close + 1, text < 0 ? void 0 : text);
+  const next = below.map(isFenceLine).lastIndexOf(true);
+  return next >= 0 && below.slice(0, next).some((l) => CARD_LINE.test(l)) ? close : -1;
+}
+function linesAbove(lines, filePath) {
+  if (isFenceLine(lines[0])) return 0;
+  const name = path4.basename(filePath).toLowerCase();
+  const text = lines.findIndex((l) => TEXT_START.test(l));
+  const at = lines.findIndex((l, i) => {
+    if (!isFenceLine(l)) return false;
+    const block = lines.slice(i + 1);
+    const end = block.findIndex((x) => x.startsWith("---"));
+    const rows = end < 0 ? block : block.slice(0, end);
+    const id = rows.map((r) => /^["']?trdd-id["']?\s*:\s*["']?([A-Za-z0-9]{8})/.exec(r)?.[1].toLowerCase()).find((x) => x !== void 0);
+    if (id !== void 0 && name.includes(`-${id}`)) return true;
+    if (text >= 0 && i > text) return false;
+    return id !== void 0 || name.startsWith("trdd-") && (rows.some((r) => CARD_LINE.test(r)) || strayClosing(lines.slice(i)) >= 0);
+  });
+  return Math.max(at, 0);
+}
+function mendHeader(document, filePath) {
+  const above = linesAbove(document, filePath);
+  const lines = document.slice(above);
+  let [stray, lost] = [-1, false];
+  if (/^TRDD-/i.test(path4.basename(filePath)) && isFenceLine(lines[0])) {
+    for (let at = strayClosing(lines); at > 0; at = strayClosing(lines)) {
+      if (stray < 0) stray = above + at;
+      lines[at] = "";
+    }
+    const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
+    lost = close < 0 || lines.slice(0, close).some((l, i) => i > 0 && lines[i - 1].trim() === "" && /^#{1,6}\s/.test(l));
+    const text = lines.findIndex((l, i) => i > close && TEXT_START.test(l));
+    if (close > 0 && isFenceLine(lines[close]) && lines.slice(close + 1, text < 0 ? void 0 : text).some((l) => CARD_LINE.test(l))) {
+      if (stray < 0) stray = above + close;
+      lines[close] = "";
+      lost = true;
+    }
+  }
+  return { above, stray, lost, lines };
+}
+function refuseDamagedHeader(raw, filePath) {
+  const closed = /^\uFEFF?---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(raw);
+  if (closed && !/\n[^\S\n]*\n#{1,6}\s/.test(closed[0])) {
+    const below = raw.slice(closed[0].length);
+    const text = below.search(/^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/m);
+    const between = (text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, "");
+    if (!/^---[ \t\r]*$/m.test(between) && !CARD_LINE_IN.test(between)) return;
+  }
+  const { above, stray, lost, lines } = mendHeader(raw.split("\n"), filePath);
+  if (above > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${above + 1}: take away what stands above it`);
+  if (lost) throw new Error(LOST_REFUSAL);
+  if (stray > 0) {
+    const field = lines.findIndex((l, i) => i > stray - above && CARD_LINE.test(l));
+    throw new Error(`${STRAY_REFUSAL}: line ${stray + 1} is a --- and line ${above + field + 1} below it looks like a field`);
+  }
+}
 function parseFrontmatter(raw, filePath) {
   refuseLanguageFence(raw, filePath);
+  refuseDamagedHeader(raw, filePath);
   const parsed = (0, import_gray_matter.default)(raw, MATTER_OPTIONS);
   const data = parsed.data;
   if (data !== void 0 && data !== null && (typeof data !== "object" || Array.isArray(data))) {
@@ -3554,10 +3722,11 @@ function parseFrontmatter(raw, filePath) {
   }
   return { data: data ?? {}, content: parsed.content ?? "" };
 }
-var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, CARD_LINE_IN, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
+    init_trdd_fields();
     import_js_yaml = __toESM(require_js_yaml2(), 1);
     yaml = import_js_yaml.default;
     refuseEngine = (language) => () => {
@@ -3574,6 +3743,13 @@ var init_gray_matter_nocache = __esm({
     };
     FENCE_REFUSAL = "frontmatter fence names a language";
     UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
+    isFenceLine = (line) => line !== void 0 && line.replace(/^\uFEFF/, "").trimEnd() === "---";
+    CARD_LINE = new RegExp(`^["']?(?:${[...TRDD_FIELDS, ...UNDECIDED_FIELDS].join("|")}|approval-[a-z-]+)["']?\\s*:`);
+    TEXT_START = /^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/;
+    DISPLACED_REFUSAL = "the header does not start on line 1";
+    STRAY_REFUSAL = "the header is closed above some of its fields";
+    LOST_REFUSAL = "the header has no closing --- right below its last field";
+    CARD_LINE_IN = new RegExp(CARD_LINE.source, "m");
     UNTYPED_OPTIONS = {
       // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
       engines: { ...MATTER_OPTIONS.engines, yaml: (block) => yaml.safeLoad(block, { schema: yaml.FAILSAFE_SCHEMA }) }
@@ -3669,7 +3845,7 @@ function splitFlowList(raw) {
   const inner = trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
   return inner.split(",").map((s) => unquoteRef(s)).filter(Boolean);
 }
-var TERMINAL_DONE, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, DECISION_BLOCKER_PREFIX;
+var TERMINAL_DONE, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, DECISION_BLOCKER_PREFIX, HIDDEN_CLASS, HIDDEN, DOCUMENT_REFUSED;
 var init_trdd_vocabulary = __esm({
   "src/lib/trdd-vocabulary.ts"() {
     init_task();
@@ -3692,12 +3868,9 @@ var init_trdd_vocabulary = __esm({
       (c) => !["complete", "published", "live", "superseded"].includes(c)
     ).concat("planned");
     DECISION_BLOCKER_PREFIX = "decision:";
-  }
-});
-
-// src/lib/trdd-fields.ts
-var init_trdd_fields = __esm({
-  "src/lib/trdd-fields.ts"() {
+    HIDDEN_CLASS = String.raw`\u{AD}\u{34F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{180E}\u{200B}\u{202A}-\u{202E}\u{2060}-\u{206F}\u{3164}\u{FEFF}\u{FFA0}\u{FFF9}-\u{FFFB}\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}`;
+    HIDDEN = new RegExp(`[${HIDDEN_CLASS}]`, "u");
+    DOCUMENT_REFUSED = new RegExp(String.raw`[\u{0}-\u{8}\u{B}-\u{1F}\u{7F}-\u{9F}\u{2028}\u{2029}\u{FFFE}\u{FFFF}\u{D800}-\u{DFFF}` + `${HIDDEN_CLASS}]`, "gu");
   }
 });
 
@@ -3737,9 +3910,9 @@ var init_prrd_meta = __esm({
 
 // src/lib/pillar/store.ts
 import fs2 from "fs";
-import path4 from "path";
+import path5 from "path";
 function listDocuments(root, kind, zone) {
-  const dir = zone ? path4.join(root, zone) : root;
+  const dir = zone ? path5.join(root, zone) : root;
   let names;
   try {
     names = fs2.readdirSync(dir);
@@ -3747,7 +3920,7 @@ function listDocuments(root, kind, zone) {
     if (err?.code === "ENOENT") return [];
     throw new Error(`cannot read ${kind.label} zone ${dir}: ${err.message}`);
   }
-  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path4.join(dir, n));
+  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path5.join(dir, n));
 }
 function readDocument(filePath, kind, zone) {
   let raw;
@@ -3791,14 +3964,6 @@ var init_store = __esm({
   }
 });
 
-// src/lib/trdd-edit-guard.ts
-var init_trdd_edit_guard = __esm({
-  "src/lib/trdd-edit-guard.ts"() {
-    init_trdd_vocabulary();
-    init_trdd_candidate();
-  }
-});
-
 // src/lib/trdd-dependencies.ts
 function parseDependency(raw) {
   const s = raw.trim();
@@ -3826,6 +3991,17 @@ var init_trdd_dependencies = __esm({
     TRDD_RE = /^TRDD-([A-Z0-9]{8})$/i;
     OTHER_RE = /^([A-Za-z0-9][A-Za-z0-9._-]*):TRDD-([A-Z0-9]{8})$/i;
     PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+  }
+});
+
+// src/lib/trdd-edit-guard.ts
+var init_trdd_edit_guard = __esm({
+  "src/lib/trdd-edit-guard.ts"() {
+    init_trdd_vocabulary();
+    init_self_name();
+    init_trdd_dependencies();
+    init_trdd_fields();
+    init_trdd_candidate();
   }
 });
 
@@ -3884,12 +4060,12 @@ var init_fence_mask = __esm({
 });
 
 // src/lib/trdd-store.ts
-import path5 from "path";
+import path6 from "path";
 function listTrddFiles(designDir, zone) {
   return listDocuments(designDir, TRDD_KIND, zone);
 }
 function parseTrddFile(filePath, zone) {
-  const id = idFromFilename(path5.basename(filePath));
+  const id = idFromFilename(path6.basename(filePath));
   if (!id) return null;
   const doc = readDocument(filePath, TRDD_KIND, zone);
   if (!doc) return null;
@@ -3912,7 +4088,7 @@ function findTrdd(designDir, id) {
   const want = TRDD_KIND.normalizeId(id);
   for (const zone of TRDD_ZONES) {
     for (const file of listTrddFiles(designDir, zone)) {
-      if (idFromFilename(path5.basename(file)) === want) {
+      if (idFromFilename(path6.basename(file)) === want) {
         return parseTrddFile(file, zone);
       }
     }
@@ -4049,9 +4225,9 @@ var init_index_decision = __esm({
 
 // src/lib/pillar/registry.ts
 import os3 from "os";
-import path6 from "path";
+import path7 from "path";
 function registryPath(home = os3.homedir()) {
-  return path6.join(home, ".claude", "3-pillars", "corpora.json");
+  return path7.join(home, ".claude", "3-pillars", "corpora.json");
 }
 var init_registry = __esm({
   "src/lib/pillar/registry.ts"() {
@@ -4234,7 +4410,7 @@ init_gray_matter_nocache();
 init_registry();
 init_kinds();
 init_trdd_doctor();
-import path7 from "path";
+import path8 from "path";
 function cardFieldsFrom(fm) {
   return {
     // A STRING or null, never a number — the one form the index's TEXT column can
@@ -4298,7 +4474,7 @@ function cardGraph(designDir, byId) {
         priority: normalizePriority(t.frontmatter?.priority),
         blockerRefs: [],
         keyPhrases: [],
-        crossRoot: path7.dirname(path7.dirname(t.filePath))
+        crossRoot: path8.dirname(path8.dirname(t.filePath))
       } : null);
     }
     return outsideCache.get(id) ?? null;

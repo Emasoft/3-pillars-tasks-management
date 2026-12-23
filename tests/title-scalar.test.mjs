@@ -139,7 +139,7 @@ test('edit refuses to remove a title written under a respelled key', () => {
   const file = path.join(DD, 'tasks', name)
   const before = fs.readFileSync(file, 'utf8').replace('title: a plain title', 'title : a plain title')
   fs.writeFileSync(file, before)
-  const r = editLine(before, name, 'title : a plain title', 'note : a plain title')
+  const r = editLine(before, name, 'title : a plain title', 'repo : a plain title')
   assert.notEqual(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.match(`${r.stdout}${r.stderr}`, /must keep its title/)
   assert.equal(fs.readFileSync(file, 'utf8'), before)

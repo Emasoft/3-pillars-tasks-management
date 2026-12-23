@@ -448,6 +448,15 @@ function frontmatterEnd(text: string): number {
   return text.indexOf('\n---', 3)
 }
 
+/** The header of a card's text; nothing when it has no closing line, because then nobody can say where the text begins. */
+const headerPart = (text: string): string => text.slice(0, frontmatterEnd(text) + 1)
+
+/** Replace in the header only: an example in the text of a card may hold a line that looks like a field (TRDD-JEMBX02E). */
+function inHeader(text: string, pattern: RegExp, to: string): string {
+  const header = headerPart(text)
+  return header.replace(pattern, to) + text.slice(header.length)
+}
+
 function offFormatDatetime(v: unknown): Date | null {
   if (!(v instanceof Date) || Number.isNaN(v.getTime())) return null
   const noTimeOfDay =
@@ -2479,7 +2488,7 @@ export function fixCorpus(
       throw err
     }
     const original = text
-    const hasFm = /^---\r?\n/.test(text)
+    const hasFm = /^\uFEFF?---\r?\n/.test(text)
 
     // A file with no frontmatter at all: build one from the H1 + git.
     // TARGET-ONLY (Phase 6): a frontmatter-less card carries no reference field at all, so
@@ -2570,7 +2579,7 @@ export function fixCorpus(
           // (a) redundant pipeline state alongside a live column → drop it. Never let the
           // dead spelling overwrite the live one.
           const agrees = mappedFromV1 === c.column || statusKey === c.column
-          text = text.replace(/^status:.*\n/m, '')
+          text = inHeader(text, /^status:.*\n/m, '')
           record(
             // The two sub-cases are NOT the same kind of repair, which is why the verdict is
             // computed rather than fixed. AGREES: the card said one state twice and now says it
@@ -2587,7 +2596,7 @@ export function fixCorpus(
           // (b) the pipeline state is only in `status:` → migrate it to its own field. Safe
           // ONLY because the value is a recognised state; no default, no guess.
           const mapped = mappedFromV1 ?? statusKey
-          text = text.replace(/^status:.*$/m, `column: ${mapped}`)
+          text = inHeader(text, /^status:.*$/m, `column: ${mapped}`)
           col = mapped
           // SEMANTIC, though the VALUE is unchanged: no consumer reads `status:` for a pipeline
           // position, so before this repair the card was column-less to every reader and to the
@@ -2613,13 +2622,13 @@ export function fixCorpus(
           // UNPARSEABLE, drops off the board, and is un-fixable by that same guard, which
           // keys on the PRE-fix state and so can never see damage this pass just caused.
           // A repairer that manufactures the corruption it screens for is the worst case.
-          const hasColumnKey = /^column:/m.test(text)
+          const hasColumnKey = /^column:/m.test(headerPart(text))
           // 3P-TRDD-11 / PRRD G11.1 — ONE definition of the fallback, shared with the lint
           // message above so `--fix` can never repair a shape the report did not describe.
           const fallbackColumn = defaultColumnForMissing(c.fm)
           const next = hasColumnKey
-            ? text.replace(/^column:.*$/m, `column: ${fallbackColumn}`)
-            : text.replace(/^(trdd-id:.*)$/m, `$1\ncolumn: ${fallbackColumn}`)
+            ? inHeader(text, /^column:.*$/m, `column: ${fallbackColumn}`)
+            : inHeader(text, /^(trdd-id:.*)$/m, `$1\ncolumn: ${fallbackColumn}`)
           // Report only a repair that ACTUALLY LANDED. The push used to be unconditional,
           // so a card whose frontmatter carries no `trdd-id:` line (the anchor) had its
           // replace no-op while `--fix` still claimed the repair, still bumped `updated:`,
@@ -2656,9 +2665,9 @@ export function fixCorpus(
           const dt = offFormatDatetime(value)
           if (!dt || !dateFieldRepairable(field, col)) continue
           const line = new RegExp(`^${field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:.*$`, 'm')
-          if (!line.test(text)) continue
+          if (!line.test(headerPart(text))) continue
           const converted = isoLocal(dt).iso
-          text = text.replace(line, `${field}: ${converted}`)
+          text = inHeader(text, line, `${field}: ${converted}`)
           record('mechanical', `${field}: re-spelled from a UTC-\`Z\` instant to the mandated local offset (${converted}) — same instant`)
         }
         // BLOCKER-FIELD-RETIRED (TRDD-8S2Q4MOA). MECHANICAL: nothing reads the fields, so the card asserts the same without them.
@@ -2720,7 +2729,7 @@ export function fixCorpus(
         // uppercase the id
         if (c.fm['trdd-id'] && !/^[A-Z0-9]{8}$/.test(String(c.fm['trdd-id']))) {
           const short = normalizeTrddRef(String(c.fm['trdd-id']).slice(0, 8))
-          text = text.replace(/^trdd-id:.*$/m, `trdd-id: ${short}`)
+          text = inHeader(text, /^trdd-id:.*$/m, `trdd-id: ${short}`)
           // MECHANICAL: ids are matched case-insensitively everywhere (`normalizeTrddRef`, the
           // `-iname` lookups), so this re-spells an identity without changing it.
           record('mechanical', `trdd-id → ${short} (8-char UPPERCASE base36)`)
@@ -2731,11 +2740,11 @@ export function fixCorpus(
           if (title) {
             // Same two-shapes hazard as `column:` above — an empty `title:` parses to null,
             // so inserting would produce a duplicate key and an unparseable card.
-            const hasTitleKey = /^title:/m.test(text)
+            const hasTitleKey = /^title:/m.test(headerPart(text))
             const line = `title: ${headerTitle(title.replace(/:/g, ' —'))}`
             const next = hasTitleKey
-              ? text.replace(/^title:.*$/m, line)
-              : text.replace(/^(trdd-id:.*)$/m, `$1\n${line}`)
+              ? inHeader(text, /^title:.*$/m, line)
+              : inHeader(text, /^(trdd-id:.*)$/m, `$1\n${line}`)
             if (next !== text) {
               text = next
               // MECHANICAL: the title was already IN the document, as the H1. This lifts it into
@@ -2823,11 +2832,11 @@ export function fixCorpus(
         parentField === claims[0].parent
       ) {
         const kind = claims[0].kind
-        text = /^derived:/m.test(text)
-          ? text.replace(/^derived:.*$/m, 'derived: true')
-          : text.replace(/^(parent-trdd:.*)$/m, `$1\nderived: true\nderived-kind: ${kind}`)
-        if (!/^derived-kind:/m.test(text)) {
-          text = text.replace(/^(derived: true)$/m, `$1\nderived-kind: ${kind}`)
+        text = /^derived:/m.test(headerPart(text))
+          ? inHeader(text, /^derived:.*$/m, 'derived: true')
+          : inHeader(text, /^(parent-trdd:.*)$/m, `$1\nderived: true\nderived-kind: ${kind}`)
+        if (!/^derived-kind:/m.test(headerPart(text))) {
+          text = inHeader(text, /^(derived: true)$/m, `$1\nderived-kind: ${kind}`)
         }
         // MECHANICAL — the headline case. The parent's own `npt:`/`eht:` already asserted the
         // derivation; this restores the child's half of a denormalized pointer and changes no
@@ -2880,9 +2889,9 @@ export function fixCorpus(
       // `updated:` byte-identical across a mechanical run is also the only cheap proof,
       // afterwards, that the run WAS mechanical.
       if (semantic) {
-        text = /^updated:/m.test(text)
-          ? text.replace(/^updated:.*$/m, `updated: ${stamp}`)
-          : text.replace(/^(created:.*)$/m, `$1\nupdated: ${stamp}`)
+        text = /^updated:/m.test(headerPart(text))
+          ? inHeader(text, /^updated:.*$/m, `updated: ${stamp}`)
+          : inHeader(text, /^(created:.*)$/m, `$1\nupdated: ${stamp}`)
       }
       // WHY (TRDD-YTMZIMXM box 14): a plain writeFileSync truncates the card before it writes, so a crash mid-write leaves
       // a truncated governance card. atomicWriteSync writes a temp file and renames it over the card.

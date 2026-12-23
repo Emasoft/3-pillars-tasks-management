@@ -285,6 +285,33 @@ test('ATTACK S4.1 and S4.3: move on a planted card, set depends-on on a bomb car
   card({ extra: BOMB })
   refused(() => cli(['set', ID, 'depends-on', '[TRDD-BLKR0001]']))
 })
+test('ATTACK S4.4: every set that writes more than its own field is refused on a planted card', () => {
+  card({ id: 'BLKR0001', extra: [`parent-trdd: ${ID}`] })
+  for (const [field, value] of [['depends-on', '[TRDD-BLKR0001]'], ['npt', '[BLKR0001]'], ['eht', '[BLKR0001]'], ['derived-trdds', '[TRDD-BLKR0001]'], ['key-phrases', '[a-b]']]) {
+    planted()
+    refused(() => cli(['set', ID, field, value]))
+  }
+})
+test('ATTACK S4.5: new --derived with a planted parent creates nothing', () => {
+  planted()
+  refused(() => cli(['new', '--title', 'child', '--task-type', 'bugfix', '--author', 'user', '--parent', ID, '--derived', 'eht']))
+})
+test('ATTACK S4.6: a planted card that waits for a TRDD is named and left as it is when that TRDD is completed', () => {
+  const waits = (updated) => card({ column: 'blocked', extra: ['pre-block-column: dev'], over: { ...(updated ? { updated } : {}), 'blocked-by': 'blocked-by: [TRDD-BLKR0001]\ndepends-on: [TRDD-BLKR0001]' } })
+  const complete = () => {
+    card({ id: 'BLKR0001', column: 'testing' })
+    accepted(cli(['check-box', 'BLKR0001', '1']))
+    return accepted(cli(['move', 'BLKR0001', 'complete'])).out
+  }
+  const file = waits(PLANT_CR)
+  const before = text(file)
+  assert.match(complete(), new RegExp(`${ID} depends on TRDD-BLKR0001 and was not updated.*header guard`))
+  assert.equal(text(file), before)
+  // The control: the same card without the plant returns to its column.
+  waits()
+  assert.match(complete(), /blocked -> dev/)
+  assert.equal(typed(text(file)).column, 'dev')
+})
 test('CONTROL N5: set depends-on on a todo card ends blocked with its restore point', () => {
   card({ id: 'BLKR0001' })
   const file = card()
@@ -292,9 +319,11 @@ test('CONTROL N5: set depends-on on a todo card ends blocked with its restore po
   assert.equal(typed(text(file)).column, 'blocked')
   assert.equal(typed(text(file))['pre-block-column'], 'todo')
 })
-test('ATTACK S5.1: promote of a bomb proposal is refused and the card has not moved', () => {
+test('S5.1: promote replaces a record spread over rows by a legacy tier line, and the reader sees exactly the approver', () => {
   card({ zone: 'proposals', column: 'proposal', extra: ['approval-judge: nobody', 'approval-tier: 0', '  x'] })
-  refused(() => cli(['move', ID, 'planned', '--approver', APPROVER]))
+  accepted(cli(['move', ID, 'planned', '--approver', APPROVER]))
+  const read = typed(text(path.join(DD, 'tasks', `TRDD-20261103_120000+0100-${ID}-p.md`)))
+  assert.deepEqual([read.column, read.approved, read['approval-judge']], ['planned', true, APPROVER])
 })
 test('ATTACK S5.2 and S5.3: archive, archive --no-stage and refuse on a planted card', () => {
   planted()
@@ -304,6 +333,39 @@ test('ATTACK S5.2 and S5.3: archive, archive --no-stage and refuse on a planted 
   fs.mkdirSync(path.join(DD, 'tasks'))
   planted('proposals', 'proposal')
   refused(() => cli(['move', ID, 'refused', '--approver', APPROVER]))
+})
+
+// ── the writer table (TRDD-6X6RB4NJ) ─────────────────────────────────────────
+// One attack per verb that writes a card. The verbs come from the command itself, so a new one without a row here fails this test.
+test('no write verb of trddgrep brings a planted approval to life, and none is missing from this table', () => {
+  const line = () => String(text(path.join(DD, 'tasks', `TRDD-20261103_120000+0100-${ID}-p.md`)).split('\n').indexOf('title: p') + 1)
+  const ATTACKS = {
+    edit: () => ['edit', ID, '--at-line', line(), '--expect', 'title: p', '--replace', 'title: q'],
+    new: () => ['new', '--title', 'child', '--task-type', 'bugfix', '--author', 'user', '--parent', ID, '--derived', 'npt'],
+    move: () => ['move', ID, 'dev'],
+    set: () => ['set', ID, 'priority', '3'],
+    append: () => ['append', ID, 'Notes', '- x'],
+    'check-box': () => ['check-box', ID, '1'],
+    archive: () => ['archive', ID, '--as', 'cancelled', '--approver', 'user', '--reason', 'x'],
+    fix: () => ['fix', ID], // may repair another field, because the plant stays inert: see below
+    'index-verify': null, // writes the index only
+  }
+  const source = text(path.join(ROOT, 'src', 'scripts', 'trddgrep.mjs'))
+  const block = source.slice(source.indexOf('const MUTATING_VERB_USAGE = new Map(['))
+  const verbs = [...block.slice(0, block.indexOf('\n])')).matchAll(/^ {2}\['([a-z-]+)',/gm)].map((m) => m[1])
+  assert.deepEqual(verbs.sort(), Object.keys(ATTACKS).sort())
+  for (const [verb, args] of Object.entries(ATTACKS)) {
+    if (args === null) continue
+    planted()
+    const before = tree()
+    const r = cli(args())
+    const read = typed(text(path.join(DD, 'tasks', `TRDD-20261103_120000+0100-${ID}-p.md`)))
+    for (const key of ['approved', 'approval-judge', 'mandate']) assert.equal(read[key], undefined, `${verb} brought ${key} to life`)
+    if (verb === 'fix') continue
+    assert.deepEqual(tree(), before, `${verb} changed a planted card: ${r.out}`)
+    assert.notEqual(r.status, 0, `${verb}: ${r.out}`)
+    assert.match(r.out, /header guard/, verb)
+  }
 })
 
 // ── new ──────────────────────────────────────────────────────────────────────

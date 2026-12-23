@@ -6,7 +6,7 @@
  */
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { parseFrontmatter, yamlFragmentParses } from '../gray-matter-nocache'
+import { mendHeader, parseFrontmatter, yamlFragmentParses } from '../gray-matter-nocache'
 import { TRDD_ZONES, type TrddZone } from './kinds'
 import { finishedColumnsIn, finishedRepairable, RECORD_ONLY_FIELDS, WRITE_ONCE_FIELDS } from './trdd-candidate'
 
@@ -55,19 +55,19 @@ export function headerBodyStart(lines: readonly string[]): number {
 }
 
 type Row = { text: string; line: number }
-type Header = { rows: Row[]; diverged: boolean }
+type Header = { rows: Row[]; diverged: boolean; lost: boolean }
 
 /** The header as the WRITERS delimit it, split on every line break YAML knows (LF, CR LF, bare CR), each row with its file line number. */
-function headerOf(document: string): Header {
-  const lines = document.split('\n')
+function headerOf(document: string, filePath: string): Header {
+  const { above, stray, lost, lines } = mendHeader(document.split('\n'), filePath)
   const f = fences(lines)
   const rows: Row[] = []
   if (f.open) {
     for (let i = 1; i < (f.writer < 0 ? lines.length : f.writer); i++) {
-      for (const text of lines[i].replace(/\r$/, '').split('\r')) rows.push({ text, line: i + 1 })
+      for (const text of lines[i].replace(/\r$/, '').split('\r')) rows.push({ text, line: above + i + 1 })
     }
   }
-  return { rows, diverged: f.open && f.reader !== f.writer }
+  return { rows, diverged: above > 0 || stray > 0 || (f.open && f.reader !== f.writer), lost }
 }
 
 type Typed = Record<string, unknown>
@@ -157,6 +157,38 @@ function lineShapeRefusal(prev: Header, next: Header): string | null {
   if (!bad) return null
   const at = (bad.first ?? bad.rest[0]).line
   return `the value at header line ${at} would be spread over several lines; only a block scalar (| or >) or a list may span lines`
+}
+
+/**
+ * The fields of a header, as the READER sees them, whatever spelling the lines use. For a damaged header (one the reader cannot read, or
+ * closes at another line than the writers, so that it sees only a part) each top-level entry is read on its own, as {@link entryValue}
+ * does; UNREADABLE stands for one that cannot be.
+ * WHY not the line view of candidateFrontmatter: it knows one spelling, so a quoted key, a blank before the colon or a merge key was a
+ * field the write gate never saw (TRDD-BIARK6KN).
+ */
+export function headerFields(text: string, filePath: string): Record<string, unknown> {
+  const data = typed(text, filePath)
+  const header = headerOf(text, filePath)
+  if (data !== null && !header.diverged) return data
+  const names = entries(header.rows).map((e) => e.key).filter((k) => k !== '')
+  return Object.fromEntries(names.map((k) => [k, entryValue(header.rows, k, filePath)]))
+}
+
+const PLAIN_KEY = /^[A-Za-z][A-Za-z0-9_-]*:(?:[ \t]|$)/
+
+/**
+ * The line of the first key that `next` spells in another way than `name:` and `prev` did not hold, or null (TRDD-753Q4SVF). A quoted key, a
+ * blank before the colon and a merge key read the same, but the line writers no longer find the field and write a second one.
+ */
+export function respelledKeyLine(prevText: string, nextText: string, filePath: string): number | null {
+  const had = new Set(headerOf(prevText, filePath).rows.map((r) => r.text))
+  const odd = entries(headerOf(nextText, filePath).rows).find((e) => e.first !== null && !had.has(e.first.text) && !PLAIN_KEY.test(e.first.text))
+  return odd?.first?.line ?? null
+}
+
+/** Does the value of `key` differ between two headers? An absent, null and empty value are one; an unreadable one is compared with nothing. */
+export function fieldDiffers(a: Record<string, unknown>, b: Record<string, unknown>, key: string): boolean {
+  return a[key] !== UNREADABLE && b[key] !== UNREADABLE && !same(a[key], b[key])
 }
 
 // ── the predicate ────────────────────────────────────────────────────────────
@@ -250,6 +282,14 @@ function entryValue(rows: readonly Row[], key: string, filePath: string): unknow
   return readEntry(text, key, filePath, found.followed)
 }
 
+/** Do all top-level entries of `key` hold the same rows? Two equal key lines may stand above different values, so only then is one of them a copy. */
+function oneValue(rows: readonly Row[], key: string): boolean {
+  const texts = entries(rows)
+    .filter((e) => e.key === key && e.first !== null)
+    .map((e) => [e.first, ...e.rest.filter((r) => /^[ \t]+\S|^-(?:[ \t]|$)/.test(r.text))].map((r) => r?.text).join('\n'))
+  return new Set(texts).size <= 1
+}
+
 /**
  * A card that needs repair (header unreadable, or the two closing fences disagree), repaired by `edit` only. Four rules:
  * (1) the guarded LINES may not change (first `column:` wins among duplicates, an identical duplicate may be dropped);
@@ -274,7 +314,7 @@ function damagedRefusal(prevData: Typed | null, nextData: Typed | null, prev: He
     const kept =
       key === 'column' && p.length >= 2
         ? n.length === 1 && n[0] === p[0]
-        : p.every((l) => n.includes(l)) && n.every((l) => (at = p.indexOf(l, at) + 1) > 0)
+        : p.every((l) => n.includes(l)) && n.every((l) => (at = p.indexOf(l, at) + 1) > 0) && (n.length === p.length || oneValue(prev.rows, key))
     if (!kept) lines.push(key)
   }
   if (lines.length) return `guarded line(s) ${lines.join(', ')} would change on a header that needs repair`
@@ -319,15 +359,15 @@ export function headerWriteRefusal(prevText: string, nextText: string, filePath:
   const refuse = (why: string | null): string | null => (why === null ? null : `header guard (TRDD-BIARK6KN): ${why}`)
   const prevData = typed(prevText, filePath)
   const nextData = typed(nextText, filePath)
-  const prev = headerOf(prevText)
-  const next = headerOf(nextText)
+  const prev = headerOf(prevText, filePath)
+  const next = headerOf(nextText, filePath)
   if (prevData === null || prev.diverged) {
     if (mode === 'verb') {
       // A finished card takes only a narrow repair by edit, so its message promises less than an unfinished card's.
       const zoneDir = path.basename(path.dirname(path.resolve(filePath)))
       const zone = (TRDD_ZONES as readonly string[]).includes(zoneDir) ? (zoneDir as TrddZone) : null
       // `edit` repairs a finished card only while its header does not parse: one that parses under an ambiguous closing line takes no edit.
-      let advice = 'repair it with `edit` first'
+      let advice = prev.lost ? 'repair the file by hand' : 'repair it with `edit` first'
       if (finishedColumnsIn(prevText, zone).length) {
         advice = prevData === null && finishedRepairable(prevText, zone) ? 'it may be repairable with `edit`, otherwise repair the file by hand' : 'repair the file by hand'
       }
