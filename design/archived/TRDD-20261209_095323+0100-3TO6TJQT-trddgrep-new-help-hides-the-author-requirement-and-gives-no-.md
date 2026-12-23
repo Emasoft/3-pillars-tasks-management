@@ -1,10 +1,10 @@
 ---
 trdd-id: 3TO6TJQT
 title: trddgrep new help hides the author requirement and gives no preflight for it
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-09T09:53:23+0100
-updated: 2026-12-11T05:00:17+0100
+updated: 2026-12-23T02:11:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -32,6 +32,11 @@ Tracks GitHub issue 46 (Emasoft/3-pillars-tasks-management), opened 2026-12-05 b
 - 2026-12-11 main agent: limits kept on purpose. The omitted --author rule is in the full help only; new --help prints the one-line usage, which already shows --author as optional, and help without a corpus prints a stub. env echoes up to 40 characters of an unparseable project-id value, because that is the reason readProjectId gives new as well, and the value is a project name from a tracked file.
 - 2026-12-11 main agent: built in 1cce681. Test files run one at a time, all passing: new-author-preflight 6, index-location 24, index-location-gaps 27, positional-args 34, registry 14 (worker run); prrd-init 64, no-aimaestro-writes 4, janitor-contracts 9, bundle-no-aimaestro-stack 1, authority-help (main agent run). ubs 0 critical; check-bundles clean. Issue 46 stays open until the reporter says which binary ran and a push is approved.
 - 2026-12-11 main agent: not covered, from reading the code only: new also exits 2 from a LOCAL start with no boundary (found.rule local-scope, boundary null, trddgrep.mjs about line 660). env does not check this, so it could name an author there if a design folder exists at that path.
+- 2026-12-23 main agent: with AID_AUTH unset, env printed the author that new then recorded, and no card was written by env or help; new-author-preflight.test.mjs 6 of 6. The acceptance box is the one of 2026-12-11 on this card, not the first text of the issue. Machine-readable diagnostics, the third proposal of the issue, are not part of this card. The GitHub issue stays open until the release that carries this is installed (TRDD-KBT7IQCT). Found on the way: without Git the name is design, which has its own card.
+
+## Acceptance
+
+- [x] help says what new records without --author and when it refuses; env prints that author and writes nothing; tests hold the default, the refusal, env and help
 
 ## Approval log
 
@@ -39,3 +44,5 @@ Tracks GitHub issue 46 (Emasoft/3-pillars-tasks-management), opened 2026-12-05 b
 - 2026-12-11T03:47:49+0100 — column → design. research started.
 - 2026-12-11T04:16:49+0100 — column → dev. design recorded, implementation delegated.
 - 2026-12-11T04:56:33+0100 — column → testing. built in 1cce681, waits for an approved push.
+- 2026-12-23T02:11:35+0100 — column → ai_review. checked again on the current build, 2026-12-23.
+- 2026-12-23T02:11:39+0100 — COMPLETE by main-agent@3-pillars-tasks-management. the boxes hold on the current build.

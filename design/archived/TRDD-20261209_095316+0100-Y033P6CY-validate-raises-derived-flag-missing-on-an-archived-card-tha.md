@@ -1,10 +1,10 @@
 ---
 trdd-id: Y033P6CY
 title: validate raises DERIVED-FLAG-MISSING on an archived card that no verb may repair
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-09T09:53:16+0100
-updated: 2026-12-20T12:56:38+0100
+updated: 2026-12-23T02:12:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,6 +35,7 @@ Tracks GitHub issue 48 (Emasoft/3-pillars-tasks-management), opened 2026-12-06 b
 2026-12-13 decision REVERSED, supersedes the warn note above: the severity stays error, because the standing order is never to relax a quality gate and the pair can be cleared by a claim from an open card. The fix is a message on archived cards that names that undo and its price, a second recorded claim.
 2026-12-13 the archived-card message treats a finished unarchived claimer as uneditable. A finished unarchived CHILD is still repaired by fix, which writes the derived flag on it; left as is, because the flag restores a pointer the parent already asserts. Fixed in commit 9b7bdae and a follow-up.
 - 2026-12-20 main agent, SCOPE CHANGE disclosed: acceptance box 2 asked for an OWNER choice between (b) and (c). The main agent decided on 2026-12-13 under the standing order (keep the error, add the message) and the card already records it, so the box now says that and is ticked; the original criterion, an owner choice, was not met as written and the owner may reverse the decision. The message and the move gate are held by tests/move-derived-flag-gate.test.mjs and the doctor tests, which passed in full run 3 of 2026-12-20. Not re-probed live today. The card stays in testing: its own text closes issue 48 only after an owner-approved push.
+- 2026-12-23 main agent: move-derived-flag-gate.test.mjs 20 of 20 on the current build. The GitHub issue stays open until the release that carries this is installed (TRDD-KBT7IQCT).
 
 ## Acceptance
 
@@ -47,3 +48,5 @@ Tracks GitHub issue 48 (Emasoft/3-pillars-tasks-management), opened 2026-12-06 b
 - 2026-12-09T22:21:42+0100 — column → human_review. gate (a) committed in 2b9cf95; the choice (b) or (c) for already archived cards needs the owner.
 - 2026-12-13T03:24:02+0100 — column → dev. decision taken under the owner full-autonomy order, a worker is implementing it.
 - 2026-12-13T05:32:04+0100 — column → testing. implemented and single test files pass; full suite runs before the push.
+- 2026-12-23T02:12:06+0100 — column → ai_review. checked again on the current build, 2026-12-23.
+- 2026-12-23T02:12:11+0100 — COMPLETE by main-agent@3-pillars-tasks-management. the boxes hold on the current build.
