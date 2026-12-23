@@ -699,7 +699,7 @@ test("fix never rewrites the finished column: line a stray --- hides, and lint d
     fs.writeFileSync(locate(id).file, textOf(id).replace(/^status:.*\n/m, "").replace(/^column: /m, above))
     const lint = cli(["lint", id])
     // Since the second review of TRDD-BIARK6KN the whole header counts, so lint names the stray line itself.
-    assert.match(`${lint.stdout}${lint.stderr}`, /UNPARSEABLE[^]*closed above some of its fields: take away the --- on line \d+/)
+    assert.match(`${lint.stdout}${lint.stderr}`, /UNPARSEABLE[^]*closed above some of its fields: line \d+ is a --- and line \d+ below it looks like a field/)
     assert.doesNotMatch(`${lint.stdout}${lint.stderr}`, /auto-fix/)
     const before = bytesOf(id)
     const r = cli(["fix", id])

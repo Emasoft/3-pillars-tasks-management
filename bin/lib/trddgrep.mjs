@@ -3893,10 +3893,13 @@ function refuseDamagedHeader(raw, filePath) {
     const between = (text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, "");
     if (!/^---[ \t\r]*$/m.test(between) && !CARD_LINE_IN.test(between)) return;
   }
-  const { above, stray, lost } = mendHeader(raw.split("\n"), filePath);
+  const { above, stray, lost, lines } = mendHeader(raw.split("\n"), filePath);
   if (above > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${above + 1}: take away what stands above it`);
   if (lost) throw new Error(LOST_REFUSAL);
-  if (stray > 0) throw new Error(`${STRAY_REFUSAL}: take away the --- on line ${stray + 1}`);
+  if (stray > 0) {
+    const field = lines.findIndex((l, i) => i > stray - above && CARD_LINE.test(l));
+    throw new Error(`${STRAY_REFUSAL}: line ${stray + 1} is a --- and line ${above + field + 1} below it looks like a field`);
+  }
 }
 function parseFrontmatter(raw, filePath) {
   refuseLanguageFence(raw, filePath);
@@ -9204,8 +9207,11 @@ function unparsedRepairHint(trdd) {
     const edit2 = `${toolCommand("trddgrep")} edit ${trdd.id} --no-bump --at-line 1`;
     return `to repair it, take the lines above the header away, one at a time: a blank line 1 with \`${edit2} --expect-blank --replace '' --allow-empty-replace\`; one with text first with \`${edit2} --expect '<its text>' --replace '' --allow-empty-replace\`, which leaves it blank`;
   }
-  const stray = parseError.startsWith(STRAY_REFUSAL) && finishedRepairOf(trdd.filePath) === null ? /line (\d+)/.exec(parseError)?.[1] : void 0;
-  if (stray) return `to repair it, run \`${toolCommand("trddgrep")} edit ${trdd.id} --no-bump --at-line ${stray} --expect '---' --replace '' --allow-empty-replace\``;
+  const stray = parseError.startsWith(STRAY_REFUSAL) && finishedRepairOf(trdd.filePath) === null ? /line (\d+) .*line (\d+)/.exec(parseError) : null;
+  if (stray) {
+    const empty2 = `${toolCommand("trddgrep")} edit ${trdd.id} --no-bump --at-line ${stray[1]} --expect '---' --replace '' --allow-empty-replace`;
+    return `look at line ${stray[2]} first. If it is a field of the header, the --- on line ${stray[1]} is a stray one; to repair it, run \`${empty2}\`. If it is a sentence of the text, line ${stray[1]} is right; move the sentence below the first heading by hand`;
+  }
   if (parseError.startsWith(LOST_REFUSAL)) return `to repair it by hand: add a line \`---\` right below the last field of the header in ${path16.basename(trdd.filePath)}. Above it no other --- may stand, and no comment with a blank line over it. Between it and the first heading no line may look like a field, such as \`status: ...\``;
   const root = corpusRootOf(trdd.filePath);
   const at2 = Number(/ at line (\d+)/.exec(parseError)?.[1]);

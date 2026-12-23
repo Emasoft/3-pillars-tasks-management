@@ -216,11 +216,15 @@ function refuseDamagedHeader(raw: string, filePath: string): void {
     const between = (text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, '')
     if (!/^---[ \t\r]*$/m.test(between) && !CARD_LINE_IN.test(between)) return
   }
-  const { above, stray, lost } = mendHeader(raw.split('\n'), filePath)
+  const { above, stray, lost, lines } = mendHeader(raw.split('\n'), filePath)
   if (above > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${above + 1}: take away what stands above it`)
   // Before the stray line: with the closing line lost, that one can be a rule in the text.
   if (lost) throw new Error(LOST_REFUSAL)
-  if (stray > 0) throw new Error(`${STRAY_REFUSAL}: take away the --- on line ${stray + 1}`)
+  if (stray > 0) {
+    // The two readings cannot be told apart: a stray line in the header, or a line of the text that looks like a field, with a rule below it.
+    const field = lines.findIndex((l, i) => i > stray - above && CARD_LINE.test(l))
+    throw new Error(`${STRAY_REFUSAL}: line ${stray + 1} is a --- and line ${above + field + 1} below it looks like a field`)
+  }
 }
 
 /** The ONE typed frontmatter parse function. Throws on a language fence and on a non-mapping top level; the caller reports it. */

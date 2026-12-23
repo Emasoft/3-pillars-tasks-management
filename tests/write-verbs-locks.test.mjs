@@ -184,6 +184,20 @@ test('TRDD-BIARK6KN R1: a header that is closed above some of its fields keeps t
   }
 })
 
+test('TRDD-BIARK6KN R1: the advice names both readings, because a sentence of the text can look like a field', () => {
+  card(A)
+  const healthy = seen(A)
+  damage(A, '# p', 'priority: we are nearly done', '', '---', '', '# p')
+  const lines = read(A).split('\n')
+  const [closing, sentence] = [lines.indexOf('---', 1) + 1, lines.indexOf('priority: we are nearly done') + 1]
+  const { out } = cli('set', A, 'effort', 'M')
+  assert.match(out, new RegExp(`look at line ${sentence} first\\. If it is a field of the header, the --- on line ${closing} is a stray one.*--at-line ${closing} .*If it is a sentence of the text, line ${closing} is right; move the sentence below the first heading by hand`))
+  // Moved by hand, the TRDD is healthy again and has gained no field.
+  fs.writeFileSync(fileOf(A), read(A).replace('priority: we are nearly done\n\n---\n\n# p\n', '# p\n\npriority: we are nearly done\n\n---\n'))
+  ok('append', A, 'Notes', '- y')
+  assert.deepEqual({ ...seen(A), updated: 0 }, { ...healthy, updated: 0 })
+})
+
 test('TRDD-BIARK6KN R1: an opening line that stands twice is repaired the same way', () => {
   card(A, { column: 'human_review', extra: RECORD })
   const healthy = seen(A)

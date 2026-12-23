@@ -293,8 +293,11 @@ function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseErr
     const edit = `${toolCommand('trddgrep')} edit ${trdd.id} --no-bump --at-line 1`
     return `to repair it, take the lines above the header away, one at a time: a blank line 1 with \`${edit} --expect-blank --replace '' --allow-empty-replace\`; one with text first with \`${edit} --expect '<its text>' --replace '' --allow-empty-replace\`, which leaves it blank`
   }
-  const stray = parseError.startsWith(STRAY_REFUSAL) && finishedRepairOf(trdd.filePath) === null ? /line (\d+)/.exec(parseError)?.[1] : undefined
-  if (stray) return `to repair it, run \`${toolCommand('trddgrep')} edit ${trdd.id} --no-bump --at-line ${stray} --expect '---' --replace '' --allow-empty-replace\``
+  const stray = parseError.startsWith(STRAY_REFUSAL) && finishedRepairOf(trdd.filePath) === null ? /line (\d+) .*line (\d+)/.exec(parseError) : null
+  if (stray) {
+    const empty = `${toolCommand('trddgrep')} edit ${trdd.id} --no-bump --at-line ${stray[1]} --expect '---' --replace '' --allow-empty-replace`
+    return `look at line ${stray[2]} first. If it is a field of the header, the --- on line ${stray[1]} is a stray one; to repair it, run \`${empty}\`. If it is a sentence of the text, line ${stray[1]} is right; move the sentence below the first heading by hand`
+  }
   if (parseError.startsWith(LOST_REFUSAL)) return `to repair it by hand: add a line \`---\` right below the last field of the header in ${path.basename(trdd.filePath)}. Above it no other --- may stand, and no comment with a blank line over it. Between it and the first heading no line may look like a field, such as \`status: ...\``
   const root = corpusRootOf(trdd.filePath)
   // The YAML line number is the FILE line number: gray-matter hands js-yaml the text right after the opening `---`,
