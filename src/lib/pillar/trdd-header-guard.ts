@@ -159,6 +159,26 @@ function lineShapeRefusal(prev: Header, next: Header): string | null {
   return `the value at header line ${at} would be spread over several lines; only a block scalar (| or >) or a list may span lines`
 }
 
+/**
+ * The fields of a header, as the READER sees them, whatever spelling the lines use. For a damaged header (one the reader cannot read, or
+ * closes at another line than the writers, so that it sees only a part) each top-level entry is read on its own, as {@link entryValue}
+ * does; UNREADABLE stands for one that cannot be.
+ * WHY not the line view of candidateFrontmatter: it knows one spelling, so a quoted key, a blank before the colon or a merge key was a
+ * field the write gate never saw (TRDD-BIARK6KN).
+ */
+export function headerFields(text: string, filePath: string): Record<string, unknown> {
+  const data = typed(text, filePath)
+  const header = headerOf(text)
+  if (data !== null && !header.diverged) return data
+  const names = entries(header.rows).map((e) => e.key).filter((k) => k !== '')
+  return Object.fromEntries(names.map((k) => [k, entryValue(header.rows, k, filePath)]))
+}
+
+/** Does the value of `key` differ between two headers? An absent, null and empty value are one; an unreadable one is compared with nothing. */
+export function fieldDiffers(a: Record<string, unknown>, b: Record<string, unknown>, key: string): boolean {
+  return a[key] !== UNREADABLE && b[key] !== UNREADABLE && !same(a[key], b[key])
+}
+
 // ── the predicate ────────────────────────────────────────────────────────────
 
 const named = (keys: readonly string[]): string => `guarded field(s) ${keys.join(', ')} would change`

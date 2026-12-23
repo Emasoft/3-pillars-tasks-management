@@ -748,13 +748,38 @@ export function blockedWithoutBlockerViolation(column: string, blockedByRaw: unk
 export const ONE_LINE_REFUSED = /[\u0000-\u001F\u007F-\u009F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\uD800-\uDFFF]/u
 
 /**
- * The first character of `value` that is in {@link ONE_LINE_REFUSED}, described in words, or null when the value is clean.
+ * THE HIDDEN CLASS (TRDD-8RDZ6IM6): characters that show nothing, or turn the direction of the text around them, so that a card reads
+ * differently from what it holds. Soft hyphen, zero-width space, word joiner, byte order mark, the direction embeddings, overrides and
+ * isolates, and the tag characters. NOT in it: the zero-width joiner and non-joiner and the two direction marks, which emoji and several
+ * scripts are written with.
+ */
+const HIDDEN_CLASS = String.raw`\u{AD}\u{200B}\u{202A}-\u{202E}\u{2060}\u{2066}-\u{2069}\u{FEFF}\u{E0000}-\u{E007F}`
+const HIDDEN = new RegExp(`[${HIDDEN_CLASS}]`, 'u')
+const EVERY_HIDDEN = new RegExp(`[${HIDDEN_CLASS}]`, 'gu')
+
+export const holdsHidden = (text: string): boolean => HIDDEN.test(text)
+
+/** Does `next` hold more of any one hidden character than `prev`? Counted per character, so one cannot be swapped for a worse one. */
+export function addsHidden(prev: string, next: string): boolean {
+  const had = new Map<string, number>()
+  for (const c of prev.match(EVERY_HIDDEN) ?? []) had.set(c, (had.get(c) ?? 0) + 1)
+  return (next.match(EVERY_HIDDEN) ?? []).some((c) => {
+    const left = (had.get(c) ?? 0) - 1
+    had.set(c, left)
+    return left < 0
+  })
+}
+export const HIDDEN_CHARACTER = 'a hidden or direction-changing character'
+
+/**
+ * The first character of `value` that is in {@link ONE_LINE_REFUSED} or in the hidden class, described in words, or null when the value is clean.
  * The description never echoes the character, so a refusal message cannot carry the hostile text back into a log or a card.
  * `allowTab` is for free log text (a reason, a note, a rationale), where a tab is harmless; header values and names refuse it.
  */
 export function findUnsafeText(value: string, opts: { allowTab?: boolean } = {}): string | null {
   for (const ch of value) {
     if (ch === '\t' && opts.allowTab) continue
+    if (HIDDEN.test(ch)) return HIDDEN_CHARACTER
     if (!ONE_LINE_REFUSED.test(ch)) continue
     const cp = ch.codePointAt(0) ?? 0
     if (cp === 0x0a || cp === 0x0d) return 'a line break'

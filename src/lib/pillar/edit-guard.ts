@@ -30,16 +30,17 @@ import fs from 'fs'
 import path from 'path'
 import type { PillarKind } from './kinds'
 import { walkDocuments, walkRecords, type PillarRecord } from './store'
-import { isPipelineStateValue } from '../trdd-vocabulary'
+import { HIDDEN_CHARACTER, addsHidden, isPipelineStateValue } from '../trdd-vocabulary'
 import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
 import { blockedByWriteRefusal, dependsOnEditRefusal } from '../trdd-dependencies'
+import { unknownFieldRefusal, unknownFields } from '../trdd-fields'
 import { toolCommand } from './self-name'
 import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
 import { parseFrontmatter, titleSurvivesHeader } from '../gray-matter-nocache'
 import { updatedValueRefusal } from '../trdd-edit-guard'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
 import { NumberRecordError, readNumberRecord } from './prrd-number-record'
-import { headerWriteRefusal } from './trdd-header-guard'
+import { fieldDiffers, headerFields, headerWriteRefusal } from './trdd-header-guard'
 
 /** What `replaceAtLines` and `insertLines` hand the veto: the aligned line views, then the whole document before and after. */
 type EditCtx = {
@@ -544,14 +545,16 @@ function perDocumentCheck(
     const judgedColumn = broken ? (finishedValues[0] ?? '') : (judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? ''))
     const finished = finishedWriteRefusal(judgedColumn, zone, 'the edit')
     if (!(finished && broken) && columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal())
-    // 3P-FLD-202: `blocked-by` is computed from `depends-on`, so a text edit of either would leave the two and the column apart. A
-    // header that does not parse is left to the repair below.
-    if (!broken) {
-      const run = toolCommand('trddgrep')
-      const [was, is] = [candidateFrontmatter(prevLines), candidateFrontmatter(nextLines)]
-      if ((was?.['depends-on'] ?? '') !== (is?.['depends-on'] ?? '')) throw new GuardedEditError(dependsOnEditRefusal(run))
-      if ((was?.['blocked-by'] ?? '') !== (is?.['blocked-by'] ?? '')) throw new GuardedEditError(blockedByWriteRefusal(run))
-    }
+    if (addsHidden(prevText, nextText)) throw new GuardedEditError(`refusing the edit: it would add ${HIDDEN_CHARACTER}`)
+    // 3P-FLD-100 and 3P-FLD-202, judged on the fields the reader sees. `blocked-by` is computed from `depends-on`, so a text edit of either
+    // would leave the two and the column apart. On a damaged header this holds for a value that can be read: a line that is broken itself
+    // may be repaired, and `lint` compares it with the column of each entry afterwards.
+    const [was, is] = [headerFields(prevText, opts.filePath), headerFields(nextText, opts.filePath)]
+    const run = toolCommand('trddgrep')
+    if (fieldDiffers(was, is, 'depends-on')) throw new GuardedEditError(dependsOnEditRefusal(run))
+    if (fieldDiffers(was, is, 'blocked-by')) throw new GuardedEditError(blockedByWriteRefusal(run))
+    const foreign = unknownFields(Object.keys(is)).filter((name) => !Object.hasOwn(was, name))
+    if (foreign.length) throw new GuardedEditError(`refusing the edit: ${foreign.map(unknownFieldRefusal).join('; ')}`)
     // A FINISHED card not yet archived (issue 62): the same verdict as the archived closure above, so edit has one exception, not two.
     if (finished) {
       // The header's updated: stamp is left out of the verdict: edit writes it itself (updatedBumpEdits) and it may move on a finished

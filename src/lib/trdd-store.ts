@@ -36,7 +36,7 @@ import { DEPENDENCY_FORMS, blockedByWriteRefusal, declaresDependencies, dependen
 import { keyPhraseRefusal, keyPhrasesValue } from './trdd-key-phrases'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
-import { NoFrontmatterError, headerBodyStart, headerWriteRefusal, type HeaderAllow } from './pillar/trdd-header-guard'
+import { NoFrontmatterError, headerBodyStart, headerFields, headerWriteRefusal, type HeaderAllow } from './pillar/trdd-header-guard'
 import { archiveWorktreeOnly } from './trdd-archive-worktree'
 import { toolCommand } from './pillar/self-name'
 import { fencedLineMask } from './pillar/fence-mask'
@@ -408,6 +408,10 @@ function refuseUnsafe(
   headerPairs: Array<[string, string | undefined]>,
   logPairs: Array<[string, string | undefined]> = [],
 ): { ok: false; status: 400; error: string } | null {
+  // A JSON caller can send a number, a list or an object (TRDD-C5Z9R584): judged as String(text) it passed, and the log writer then threw
+  // on it after the card had moved.
+  const noText = [...headerPairs, ...logPairs].find(([, text]) => text !== undefined && text !== null && typeof text !== 'string')
+  if (noText) return { ok: false, status: 400, error: `refusing ${noText[0]}: it is not text` }
   const judged: Array<[string, string | undefined, boolean]> = [
     ...headerPairs.map(([label, text]): [string, string | undefined, boolean] => [label, text === undefined ? undefined : String(text), false]),
     ...logPairs.map(([label, text]): [string, string | undefined, boolean] => [label, text === undefined ? undefined : String(text).trim(), true]),
@@ -418,6 +422,12 @@ function refuseUnsafe(
     if (unsafe) return { ok: false, status: 400, error: `refusing ${label}: it holds ${unsafe}; it must be one line of plain text` }
   }
   return null
+}
+
+/** Does the reader find nothing in `field`? A header it cannot read is the header guard's to refuse, so that one answers false. */
+function readsAsEmpty(content: string, filePath: string, field: string): boolean {
+  const read = headerFields(content, filePath)[field]
+  return read === undefined || read === null || read === ''
 }
 
 /** The 409 of a verb whose own output the header guard (TRDD-BIARK6KN) refuses, or null. `allow` holds what the verb itself writes. */
@@ -2191,6 +2201,10 @@ export function setTrddField(
     // 3P-FLD-202 to 204: what the TRDD depends on, what of it is open and the column it stands in are ONE write, so no reader
     // ever sees a list without the state that follows from it.
     let dependencyMove: { from: string; to: string } | undefined
+    // `set` prints the value it was given, so a value that YAML takes for syntax (`|`, `&a`, `# x`) must not land as nothing (TRDD-ABLVTBWT).
+    if (!/^(?:|null|~|\[\s*\]|""|'')$/i.test(value.trim()) && readsAsEmpty(content, trdd.filePath, field)) {
+      return { ok: false, status: 409, error: `refusing the set — the header reads ${JSON.stringify(value)} in ${field} as empty; put the value in quotes` }
+    }
     const dependencyWrites: Array<[string, string | null]> = []
     if (named) {
       const { edits, moved } = dependencyEdits(dependencyCard(trdd), named.open)
