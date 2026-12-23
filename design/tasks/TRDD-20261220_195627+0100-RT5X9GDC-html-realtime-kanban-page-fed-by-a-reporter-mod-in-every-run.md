@@ -4,7 +4,7 @@ title: HTML realtime kanban page fed by a reporter mod in every running Claude i
 column: testing
 status: tasked
 created: 2026-12-20T19:56:27+0100
-updated: 2026-12-22T19:28:49+0100
+updated: 2026-12-23T21:28:01+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,6 +17,8 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-20T19:56:27+0100
+eht: [TRDD-6UQZQI53]
+derived-trdds: [TRDD-6UQZQI53]
 ---
 
 # HTML realtime kanban page fed by a reporter mod in every running Claude instance
