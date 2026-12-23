@@ -1407,29 +1407,6 @@ function blockedByRefs(v: unknown): string[] {
   return []
 }
 
-/**
- * TRDD-B0YBI1GC: the probe pair a park on ONE local card ref carries. `trddgrep show <id> --porcelain` prints one row, path TAB id TAB column TAB zone TAB title;
- * the block holds while that row does NOT carry a done column between two TABs. The TAB is written as the two characters backslash and t (the doctor refuses a space right after `not-match:`),
- * and only the tab-delimited column field can match, never a title that says ' live '. The doctor checks the shape of the pair and never runs the probe.
- */
-const AUTO_PROBE_HOLDS_IF = 'not-match:\\t(complete|completed|cancelled|superseded|published|live)\\t'
-const AUTO_PROBE_RE = /^trddgrep show [A-Z0-9]{8} --porcelain$/
-async function autoBlockerProbe(blockedBy: unknown): Promise<{ probe: string; holdsIf: string } | null> {
-  const raws = (Array.isArray(blockedBy) ? blockedBy : [blockedBy]).map((x) => String(x ?? '').trim()).filter((s) => s && s.toLowerCase() !== 'null')
-  if (raws.length !== 1) return null
-  const { classifyBlockerRef } = await import('./trdd-graph')
-  if (classifyBlockerRef(raws[0]) !== 'local') return null
-  const id = normalizeBlockerRef(raws[0])
-  return /^[A-Z0-9]{8}$/.test(id) ? { probe: `trddgrep show ${id} --porcelain`, holdsIf: AUTO_PROBE_HOLDS_IF } : null
-}
-function hasOwnProbe(fm: Record<string, unknown>): boolean {
-  return Boolean(String(fm['blocker-probe'] ?? '').trim() || String(fm['blocker-holds-if'] ?? '').trim())
-}
-/** True only for the exact pair {@link autoBlockerProbe} writes, so a probe an author wrote is never removed. */
-function isAutoProbe(fm: Record<string, unknown>): boolean {
-  return AUTO_PROBE_RE.test(String(fm['blocker-probe'] ?? '').trim()) && String(fm['blocker-holds-if'] ?? '').trim() === AUTO_PROBE_HOLDS_IF
-}
-
 // This module's private day-part-read and other-park-form helpers MOVED to
 // lib/trdd-vocabulary.ts's `frontmatterDay` and `isParkedByOtherForm` (TRDD-4P798U6P). They
 // were re-derived here as private copies because this module imports FROM `trdd-doctor.ts`
@@ -1664,15 +1641,6 @@ export function advanceColumn(
     content = setFrontmatterField(content, 'pre-block-column', setPreBlockColumn)
   }
   if (setPreFailColumn) content = setFrontmatterField(content, 'pre-fail-column', setPreFailColumn)
-  // TRDD-B0YBI1GC: entering blocked on EXACTLY ONE local card ref writes the probe pair lint demands (BLOCKED-WITHOUT-PROBE); a card with probe
-  // fields of its own keeps them. Several refs, gh:, decision: and cross-project refs get none: one probe cannot say 'all done' for them.
-  if (setPreBlockColumn && !hasOwnProbe(trdd.frontmatter ?? {})) {
-    const auto = await autoBlockerProbe(trdd.frontmatter?.['blocked-by'])
-    if (auto) {
-      content = setFrontmatterField(content, 'blocker-probe', auto.probe)
-      content = setFrontmatterField(content, 'blocker-holds-if', auto.holdsIf)
-    }
-  }
   if (dropPreFailColumn) content = removeFrontmatterField(content, 'pre-fail-column')
   let clearNote = ''
   if (clearBlockedBy) {
@@ -1682,11 +1650,6 @@ export function advanceColumn(
     // data line. This branch runs only when blocked-by named refs; a card parked by another form
     // (review-after, a label) with an empty blocked-by never reaches it, so its restore point is kept as written.
     content = removeFrontmatterField(content, 'pre-block-column')
-    // TRDD-B0YBI1GC: leaving blocked also drops the probe pair this plugin wrote for the park; a probe the author wrote is kept.
-    if (isAutoProbe(trdd.frontmatter ?? {})) {
-      content = removeFrontmatterField(content, 'blocker-probe')
-      content = removeFrontmatterField(content, 'blocker-holds-if')
-    }
     clearNote = opts.clearBlocker
       ? ' Cleared blocked-by (--clear-blocker override).'
       : ' Cleared blocked-by (all blockers terminal).'
@@ -2011,19 +1974,6 @@ export function setTrddField(
     const before = fs.readFileSync(trdd.filePath, 'utf-8')
     let content = migrateLegacyApprovalTier(before).content
     content = setFrontmatterField(content, field, value)
-    // TRDD-B0YBI1GC: a card ALREADY blocked does not pass through advanceColumn, so the probe pair this plugin wrote for its old blocker is
-    // re-pointed (one local ref) or dropped (anything else) here. A card with probe fields of its own is never touched.
-    if (field === 'blocked-by' && trdd.column === 'blocked' && (!hasOwnProbe(trdd.frontmatter ?? {}) || isAutoProbe(trdd.frontmatter ?? {}))) {
-      const items = value.trim().replace(/^\[|\]$/g, '').split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean)
-      const auto = await autoBlockerProbe(items)
-      if (auto) {
-        content = setFrontmatterField(content, 'blocker-probe', auto.probe)
-        content = setFrontmatterField(content, 'blocker-holds-if', auto.holdsIf)
-      } else {
-        content = removeFrontmatterField(content, 'blocker-probe')
-        content = removeFrontmatterField(content, 'blocker-holds-if')
-      }
-    }
     // `set <id> updated <iso>` writes the caller's value: the automatic stamp would overwrite it (TRDD-LE34YA5F).
     if (opts.bump !== false && field !== 'updated') content = setFrontmatterField(content, 'updated', opts.iso)
 
@@ -2558,8 +2508,6 @@ const stillOpen = refs.filter((ref) => {
     // `pre-block-column: ` with a trailing space, which the TRDD rules forbid on a frontmatter data
     // line. `null` tells editAt to remove the line; removing an absent field is a no-op.
     edits.push(['pre-block-column', null])
-    // TRDD-B0YBI1GC: the probe pair this plugin wrote for the park leaves with the park; a probe the author wrote is kept.
-    if (isAutoProbe(trdd.frontmatter ?? {})) edits.push(['blocker-probe', null], ['blocker-holds-if', null])
     clearNote = opts.clearBlocker
       ? ' Cleared blocked-by (--clear-blocker override).'
       : ' Cleared blocked-by (all blockers terminal).'

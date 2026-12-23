@@ -6817,12 +6817,10 @@ var init_prrd_init = __esm({
 var trdd_doctor_exports = {};
 __export(trdd_doctor_exports, {
   AUTHORITY_RANK: () => AUTHORITY_RANK,
-  BLOCKER_HOLDS_IF_RE: () => BLOCKER_HOLDS_IF_RE,
   BRACKET_COLUMNS: () => BRACKET_COLUMNS,
   CHECKLIST_GATE_SINCE: () => CHECKLIST_GATE_SINCE,
   LINT_RULE_CODES: () => LINT_RULE_CODES,
   NOT_AGENT_READY_COLUMNS: () => NOT_AGENT_READY_COLUMNS,
-  PROBE_GATE_SINCE: () => PROBE_GATE_SINCE,
   REFERENCE_CONSISTENCY_RULES: () => REFERENCE_CONSISTENCY_RULES,
   SEVERITIES: () => SEVERITIES,
   TERMINAL_DONE: () => TERMINAL_DONE2,
@@ -7447,46 +7445,16 @@ function lintCorpus(designDir2) {
         autofixable: false
       });
     }
-    {
-      const now = /* @__PURE__ */ new Date();
-      const todayDay = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-      const otherReason = parkReason(c.fm, todayDay);
-      const parked = !archived && (c.column === "blocked" || allBlockers.length > 0 || otherReason !== null);
-      if (parked) {
-        const probe = String(c.fm["blocker-probe"] ?? "").trim();
-        const holds = String(c.fm["blocker-holds-if"] ?? "").trim();
-        const canary = String(c.fm["blocker-probe-canary"] ?? "").trim();
-        const day = frontmatterDay(c.fm["updated"]);
-        const sev = !day || day >= PROBE_GATE_SINCE ? "error" : "warn";
-        if (probe === "" || holds === "") {
-          add({
-            rule: "BLOCKED-WITHOUT-PROBE",
-            severity: sev,
-            id: c.id,
-            filePath: c.filePath,
-            message: `is parked (${c.column === "blocked" ? "column blocked" : allBlockers.length ? "blocked-by non-empty" : otherReason === "review-after" ? `review-after ${frontmatterDay(c.fm["review-after"])}` : `${otherReason} label`}) with no runnable blocker probe \u2014 its blocker is a VALUE with a silent timestamp and will rot while reading as current. Add \`blocker-probe: <argv>\` + \`blocker-holds-if: exit-0|exit-nonzero|match:<re>|not-match:<re>\` (take the needle from the EMITTER's source, never from vocabulary seen elsewhere). NOTE: a probe is an AGENT-RUNNABLE RECIPE, never self-firing \u2014 this doctor deliberately never executes it (frontmatter is git-tracked + agent-writable; validate spawning sh -c would be RCE for every linter caller) \u2014 so an agent or human must RUN it to reassess the block. Design the recipe so BOTH stdout and exit code fail closed: an echo-tailed recipe exits 0 in every arm, so key the verdict on the STDOUT string only`,
-            autofixable: false
-          });
-        } else if (!BLOCKER_HOLDS_IF_RE.test(holds)) {
-          add({
-            rule: "BLOCKER-PROBE-BAD-PREDICATE",
-            severity: "error",
-            id: c.id,
-            filePath: c.filePath,
-            message: `\`blocker-holds-if: ${holds}\` is not one of exit-0 | exit-nonzero | match:<re> | not-match:<re> \u2014 a predicate nothing can evaluate is a value wearing a predicate's field`,
-            autofixable: false
-          });
-        } else if (holds.startsWith("match:") && canary === "") {
-          add({
-            rule: "BLOCKER-PROBE-NO-CANARY",
-            severity: sev,
-            id: c.id,
-            filePath: c.filePath,
-            message: `\`blocker-holds-if: match:\` without \`blocker-probe-canary:\` \u2014 a timeout, a missing script or a drifted emitter all read as "cleared" (fail-open). Declare \`blocker-probe-canary: match:<a string HEALTHY output always contains>\`, or assert the success sentinel with \`not-match:\``,
-            autofixable: false
-          });
-        }
-      }
+    const retired = RETIRED_BLOCKER_FIELDS.filter((field) => field in c.fm);
+    if (retired.length > 0 && !isDefinitiveCard(c.column, c.zone)) {
+      add({
+        rule: "BLOCKER-FIELD-RETIRED",
+        severity: "warn",
+        id: c.id,
+        filePath: c.filePath,
+        message: `carries ${retired.map((field) => `\`${field}:\``).join(", ")} \u2014 retired: a blocker is named in \`blocked-by:\`, never found by a command or a pattern. Nothing reads these fields; auto-fix removes them`,
+        autofixable: true
+      });
     }
     const unblockWhen = c.fm["unblock-when"];
     if (c.column !== "blocked" && Array.isArray(unblockWhen) && unblockWhen.length > 0) {
@@ -7971,6 +7939,14 @@ column: ${fallbackColumn}`);
           text = text.replace(line, `${field}: ${converted}`);
           record2("mechanical", `${field}: re-spelled from a UTC-\`Z\` instant to the mandated local offset (${converted}) \u2014 same instant`);
         }
+        if (!isDefinitiveCard(col, c.zone)) {
+          for (const field of RETIRED_BLOCKER_FIELDS) {
+            const without = removeFrontmatterField(text, field);
+            if (without === text) continue;
+            text = without;
+            record2("mechanical", `${field}: removed \u2014 a blocker is named in blocked-by, never found by a command or a pattern`);
+          }
+        }
         const fmEnd = frontmatterEnd(text);
         if (fmEnd !== -1 && !isDefinitiveCard(col, c.zone)) {
           const fmText = text.slice(0, fmEnd);
@@ -8085,7 +8061,7 @@ updated: ${stamp}`);
   }
   return results;
 }
-var TERMINAL_DONE2, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, PROBE_GATE_SINCE, BLOCKER_HOLDS_IF_RE, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, NOT_AGENT_READY_COLUMNS, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
+var TERMINAL_DONE2, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, RETIRED_BLOCKER_FIELDS, asList, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, NOT_AGENT_READY_COLUMNS, CARD_REFERENCE_FIELDS, REFERENCE_CONSISTENCY_RULES;
 var init_trdd_doctor = __esm({
   "src/lib/trdd-doctor.ts"() {
     init_trdd_body();
@@ -8136,9 +8112,7 @@ var init_trdd_doctor = __esm({
       "UPDATED-IN-THE-FUTURE",
       "BLOCKED-WITHOUT-BLOCKER",
       "BLOCKED-NO-RESTORE-POINT",
-      "BLOCKED-WITHOUT-PROBE",
-      "BLOCKER-PROBE-BAD-PREDICATE",
-      "BLOCKER-PROBE-NO-CANARY",
+      "BLOCKER-FIELD-RETIRED",
       "BLOCKER-UNRESOLVED",
       "BLOCKER-DECISION-PENDING",
       "BLOCKER-RELEASED",
@@ -8164,8 +8138,7 @@ var init_trdd_doctor = __esm({
       ...VIOLATION_KINDS.map(graphRuleCode)
     ]);
     CHECKLIST_GATE_SINCE = "2026-07-31";
-    PROBE_GATE_SINCE = "2026-08-27";
-    BLOCKER_HOLDS_IF_RE = /^(exit-0|exit-nonzero|match:\S.*|not-match:\S.*)$/;
+    RETIRED_BLOCKER_FIELDS = ["blocker-probe", "blocker-holds-if", "blocker-probe-canary"];
     asList = (v) => refList(v);
     STATE_DONE_UPPER = /\bRESOLVED\b/;
     STATE_DONE_ANYCASE = /\b(EXECUTION COMPLETE|DEPLOYED \+ LIVE-VERIFIED)\b/i;
@@ -8798,20 +8771,6 @@ function blockedByRefs(v) {
   if (typeof v === "string" && v.trim() && v.trim().toLowerCase() !== "null") return [normalizeBlockerRef(v)];
   return [];
 }
-async function autoBlockerProbe(blockedBy) {
-  const raws = (Array.isArray(blockedBy) ? blockedBy : [blockedBy]).map((x) => String(x ?? "").trim()).filter((s) => s && s.toLowerCase() !== "null");
-  if (raws.length !== 1) return null;
-  const { classifyBlockerRef: classifyBlockerRef3 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
-  if (classifyBlockerRef3(raws[0]) !== "local") return null;
-  const id = normalizeBlockerRef(raws[0]);
-  return /^[A-Z0-9]{8}$/.test(id) ? { probe: `trddgrep show ${id} --porcelain`, holdsIf: AUTO_PROBE_HOLDS_IF } : null;
-}
-function hasOwnProbe(fm) {
-  return Boolean(String(fm["blocker-probe"] ?? "").trim() || String(fm["blocker-holds-if"] ?? "").trim());
-}
-function isAutoProbe(fm) {
-  return AUTO_PROBE_RE.test(String(fm["blocker-probe"] ?? "").trim()) && String(fm["blocker-holds-if"] ?? "").trim() === AUTO_PROBE_HOLDS_IF;
-}
 function advanceColumn(designDir2, id, column, opts) {
   return withTrddLock(designDir2, id, async () => {
     const trdd = findTrdd(designDir2, id);
@@ -8917,22 +8876,11 @@ function advanceColumn(designDir2, id, column, opts) {
       content = setFrontmatterField(content, "pre-block-column", setPreBlockColumn);
     }
     if (setPreFailColumn) content = setFrontmatterField(content, "pre-fail-column", setPreFailColumn);
-    if (setPreBlockColumn && !hasOwnProbe(trdd.frontmatter ?? {})) {
-      const auto = await autoBlockerProbe(trdd.frontmatter?.["blocked-by"]);
-      if (auto) {
-        content = setFrontmatterField(content, "blocker-probe", auto.probe);
-        content = setFrontmatterField(content, "blocker-holds-if", auto.holdsIf);
-      }
-    }
     if (dropPreFailColumn) content = removeFrontmatterField(content, "pre-fail-column");
     let clearNote = "";
     if (clearBlockedBy) {
       content = setFrontmatterField(content, "blocked-by", "[]");
       content = removeFrontmatterField(content, "pre-block-column");
-      if (isAutoProbe(trdd.frontmatter ?? {})) {
-        content = removeFrontmatterField(content, "blocker-probe");
-        content = removeFrontmatterField(content, "blocker-holds-if");
-      }
       clearNote = opts.clearBlocker ? " Cleared blocked-by (--clear-blocker override)." : " Cleared blocked-by (all blockers terminal).";
     }
     content = removeFrontmatterField(content, "verdict-token");
@@ -9093,17 +9041,6 @@ function setTrddField(designDir2, id, field, value, opts = { iso: isoLocal().iso
     const before = fs8.readFileSync(trdd.filePath, "utf-8");
     let content = migrateLegacyApprovalTier(before).content;
     content = setFrontmatterField(content, field, value);
-    if (field === "blocked-by" && trdd.column === "blocked" && (!hasOwnProbe(trdd.frontmatter ?? {}) || isAutoProbe(trdd.frontmatter ?? {}))) {
-      const items = value.trim().replace(/^\[|\]$/g, "").split(",").map((s) => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
-      const auto = await autoBlockerProbe(items);
-      if (auto) {
-        content = setFrontmatterField(content, "blocker-probe", auto.probe);
-        content = setFrontmatterField(content, "blocker-holds-if", auto.holdsIf);
-      } else {
-        content = removeFrontmatterField(content, "blocker-probe");
-        content = removeFrontmatterField(content, "blocker-holds-if");
-      }
-    }
     if (opts.bump !== false && field !== "updated") content = setFrontmatterField(content, "updated", opts.iso);
     const violations = introducedViolations(
       candidateFrontmatter(before.split("\n")),
@@ -9341,7 +9278,6 @@ function archiveTrdd(designDir2, id, opts) {
     if (clearBlockedBy) {
       edits.push(["blocked-by", "[]"]);
       edits.push(["pre-block-column", null]);
-      if (isAutoProbe(trdd.frontmatter ?? {})) edits.push(["blocker-probe", null], ["blocker-holds-if", null]);
       clearNote = opts.clearBlocker ? " Cleared blocked-by (--clear-blocker override)." : " Cleared blocked-by (all blockers terminal).";
     }
     const logLine = opts.state ? `- ${opts.iso} \u2014 ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || "none"})`)}${clearNote}` : `- ${opts.iso} \u2014 ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? "archived as-is \u2014 definitive")}`;
@@ -9359,7 +9295,7 @@ function archiveTrdd(designDir2, id, opts) {
     return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath, tracked };
   });
 }
-var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS, AUTO_PROBE_HOLDS_IF, AUTO_PROBE_RE, HOME_PATH, NOT_A_PERSON, namesAccount;
+var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS, HOME_PATH, NOT_A_PERSON, namesAccount;
 var init_trdd_store = __esm({
   "src/lib/trdd-store.ts"() {
     init_kinds();
@@ -9386,8 +9322,6 @@ var init_trdd_store = __esm({
     };
     LEGACY_TIER_LABEL = { "0": "none", "1": "chief-of-staff", "2": "manager", "3": "user" };
     PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded"]);
-    AUTO_PROBE_HOLDS_IF = "not-match:\\t(complete|completed|cancelled|superseded|published|live)\\t";
-    AUTO_PROBE_RE = /^trddgrep show [A-Z0-9]{8} --porcelain$/;
     HOME_PATH = /\/(?:Users|home)\/([^\\/\s<>"'`$*()[\]{}|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]{}|%]+)/g;
     NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker \u2026 u tester someone default public shared`.split(` `));
     namesAccount = (text) => [...text.matchAll(HOME_PATH)].some((m) => {
@@ -15093,8 +15027,8 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.c(`${run} lint [<id>] [--strict] [--limit N] [--porcelain]`)}  every finding, grouped by rule (errors first)
   ${C.d("  \u2026 with an id: only the findings of that card, or naming it (a cross-card rule); an unknown id exits 2;")}
   ${C.d("    corpus-level findings (no card) are not shown, counted on stderr, and never set the exit")}
-  ${C.d("  \u2026 BLOCKED-WITHOUT-PROBE: a card parked in blocked needs a blocker-probe: <argv> line and a blocker-holds-if: exit-0|exit-nonzero|match:<re>|not-match:<re> line")}
-  ${C.d("    (a recipe an agent runs, never self-firing; the rule semantics are TRDD-B0YBI1GC)")}
+  ${C.d("  \u2026 BLOCKER-FIELD-RETIRED: blocker-probe, blocker-holds-if and blocker-probe-canary are gone. A blocker is something")}
+  ${C.d("    this card depends on being completed, named in blocked-by: a card id, project:TRDD-id or gh:owner/repo#N. Never a pattern")}
   ${C.c(`${run} validate`)}         the WRITE GATE \u2014 TAB rows: SEV\u21E5CODE\u21E5id\u21E5path\u21E5msg
   ${C.d("  \u2026 add --strict to either to fail on warnings too (exit 1)")}
   ${C.d("  \u2026 --min-severity warn|error and --rule CODE[,CODE\u2026] narrow what is SHOWN; exit")}
