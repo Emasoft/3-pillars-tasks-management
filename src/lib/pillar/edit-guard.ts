@@ -462,15 +462,17 @@ function judgedColumnOf(text: string, lines: readonly string[], filePath: string
 /** The lines of a card from the start of its whole header. */
 const wholeHeader = (text: string, filePath: string): string[] => mendHeader(text.split('\n'), filePath).lines
 
-/** Does the header that opens on the first of these lines never close? */
-const neverCloses = (lines: readonly string[]): boolean => opensHeader(lines[0]) && !lines.some((l, i) => i > 0 && l.startsWith('---'))
-
 /**
- * WHY no edit closes a header that lost its closing line (R6 of the second review of TRDD-BIARK6KN): whoever adds the line says where the
- * header ends, and nothing in the file can confirm it. Text of the body could become a field, and a record of an approval could become valid
- * (TRDD-DOS2IZ6H).
+ * Does an edit add a line that starts with `---`? On a card whose header is damaged none may (R6 of the second review of TRDD-BIARK6KN): the
+ * line that is added would say where the header starts or ends, and nothing in the file can confirm it. Text of the body could become a
+ * field, and a record of an approval could become valid (TRDD-DOS2IZ6H). WHY every such line and not only the one that closes the header:
+ * a rule (`---`) in the text can stand for the closing line that was lost, so no reading of the damaged text tells which one it is.
  */
-const CLOSED_BY_HAND = 'refusing the edit: the header of this card has no closing ---. Only a person can say where it ends, so add that line by hand, right below the last field'
+function addsFence(prevLines: readonly string[], nextLines: readonly string[], changedLines: readonly number[]): boolean {
+  const fencesIn = (line: string | undefined): number => (line ?? '').split('\n').filter((l) => l.startsWith('---')).length
+  return changedLines.some((n) => fencesIn(nextLines[n - 1]) > fencesIn(prevLines[n - 1]))
+}
+const FENCE_BY_HAND = 'refusing the edit: the header of this card is damaged, and an edit may not add a --- line to such a card. Only a person can say where its header starts and ends, so add that line by hand'
 
 /** Does this document's frontmatter parse? */
 function headerParses(text: string, filePath: string): boolean {
@@ -566,7 +568,6 @@ function perDocumentCheck(
   return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
     // A damaged header (TRDD-8X7OY75N) is judged whole, so the edit that repairs it adds nothing.
     const [prevCard, nextCard] = [prevText, nextText].map((text) => wholeHeader(text, opts.filePath))
-    const closes = neverCloses(prevCard) && !neverCloses(nextCard)
     // WHY (golden rule 82, TRDD-QY8C91GH): `edit` bypassed every move gate — `edit <id> --at-line 4 --expect "column: backburner"
     // --replace "column: dev"` moved a card with no npt gate, no completion gate and no zone `git mv`, while `set` already refused
     // `column`. Compared on the frontmatter value before and after, so a body line that merely contains the word column, and an
@@ -583,11 +584,12 @@ function perDocumentCheck(
     const nextColumn = candidateFrontmatter(nextCard)?.['column']
     // A broken header (does not parse, or is not closed) cannot be delimited, so a finished column: line anywhere freezes the card.
     const broken = isBrokenHeader(prevText, prevLines, opts.filePath)
+    const fenced = broken && addsFence(prevLines, nextLines, changedLines)
     const finishedValues = broken ? finishedColumnsIn(prevText, zone) : []
     // A header that parses but shows no column (a stray --- line above column:) is judged by the finished column: lines too.
     const judgedColumn = broken ? (finishedValues[0] ?? '') : (judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? ''))
     const finished = finishedWriteRefusal(judgedColumn, zone, 'the edit')
-    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(closes ? CLOSED_BY_HAND : columnSetRefusal())
+    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(fenced ? FENCE_BY_HAND : columnSetRefusal())
     // A FINISHED card not yet archived (issue 62): the same verdict as the archived closure above, so edit has one exception, not two.
     if (finished) {
       // The header's updated: stamp is left out of the verdict: edit writes it itself (updatedBumpEdits) and it may move on a finished
@@ -674,8 +676,8 @@ function perDocumentCheck(
           violations.map((v) => `  • ${v}`).join('\n'),
       )
     }
-    if (closes) throw new GuardedEditError(CLOSED_BY_HAND)
     guardHeader(prevText, nextText)
+    if (fenced) throw new GuardedEditError(FENCE_BY_HAND)
     // LAST, so every older refusal keeps its message. TRDD-1ZPAQSJD: the trdd-id is the card's identity. TRDD-18WEQYQ4: a title line
     // edit writes is read back as the same text. A repair may drop a duplicate line, never add one.
     const headerLines = (ls: readonly string[], key: string): string[] => {

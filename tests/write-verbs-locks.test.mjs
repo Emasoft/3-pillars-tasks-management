@@ -233,22 +233,38 @@ test('TRDD-BIARK6KN R4: a column without a value is filled like a missing one, w
   }
 })
 
-test('TRDD-BIARK6KN R6: edit never closes a header that lost its closing line, also when something stands above it', () => {
-  const close = (id) => editArgs(id, 'priority: 1', 'priority: 1\n---')
-  for (const above of ['', '\n', '<<<<<<< HEAD\n']) {
-    for (const record of [[], ['pre-block-column: dev'], ['approval-judge: user'], ['"approval-judge": user'], ['approved: true'], ['column: human_review']]) {
-      card(A, { column: 'human_review', above, extra: [...record, 'priority: 1', '#gone'] })
-      fs.writeFileSync(fileOf(A), read(A).replace('#gone\n---\n', ''))
-      refused(/by hand|is written only by/, ...close(A))
-      if (above) refused(/refus/, ...close(A), '--at-line', '1', ...(above === '\n' ? ['--expect-blank'] : ['--expect', '<<<<<<< HEAD']), '--replace', '', '--allow-empty-replace')
-      refused(/refus/, ...editArgs(A, 'created-by: user', 'created-by: main-agent@x'))
+test('TRDD-BIARK6KN R6: edit adds no --- line to a damaged header, whatever stands above it or in the text', () => {
+  const records = [[], ['pre-block-column: dev'], ['approval-judge: user'], ['"approval-judge": user'], ['approved: true'], ['column: human_review']]
+  // A rule in the text can stand for the lost closing line; the text below it makes the header unreadable or not.
+  for (const body of [['- x'], ['- x', '', '---', '', 'more'], ['# only comments', '', '---', '', 'approved: true']]) {
+    for (const above of ['', '\n', '<<<<<<< HEAD\n']) {
+      for (const record of body.length > 1 && above ? records.slice(0, 3) : records) {
+        card(A, { column: 'human_review', above, body, extra: [...record, 'labels: [a', 'priority: 1', '#gone'] })
+        fs.writeFileSync(fileOf(A), read(A).replace('#gone\n---\n', ''))
+        const more = above ? ['--at-line', '1', ...(above === '\n' ? ['--expect-blank'] : ['--expect', '<<<<<<< HEAD']), '--replace', '', '--allow-empty-replace'] : []
+        const close = editArgs(A, 'priority: 1', 'priority: 1\n---')
+        // Two `column:` lines: the header guard refuses first.
+        refused(record[0]?.startsWith('column') ? /header guard/ : /by hand|is written only by/, ...close)
+        refused(/refus/, ...close, '--at-line', lineOf(A, 'labels: [a'), '--expect', 'labels: [a', '--replace', 'labels: [a]')
+        if (above) refused(/refus/, ...close, ...more)
+        refused(/refus/, ...editArgs(A, '## Notes', '---'))
+        refused(/refus/, ...editArgs(A, 'created-by: user', 'created-by: main-agent@x'))
+      }
     }
   }
-  // The rest of such a card can still be corrected, and its record stays as it is.
-  card(A, { extra: ['approval-judge: user', 'priority: 1', '#gone'] })
-  fs.writeFileSync(fileOf(A), read(A).replace('#gone\n---\n', ''))
-  ok(...editArgs(A, '- x', '- y'))
-  assert.match(read(A), /\napproval-judge: user\npriority: 1\n\n# p\n/)
+})
+
+test('TRDD-BIARK6KN R6: every verb says that a lost closing line is added by hand, and the text can still be corrected', () => {
+  for (const body of [['- x'], ['- x', '', '---', '', 'more']]) {
+    card(A, { body, extra: ['approval-judge: user', 'priority: 1', '#gone'] })
+    fs.writeFileSync(fileOf(A), read(A).replace('#gone\n---\n', ''))
+    for (const args of [['set', A, 'priority', '3'], ['fix', A], ['move', A, 'dev']]) {
+      refused(/repair it by hand[^]*no closing `---`; add that line right below its last field/, ...args)
+      assert.doesNotMatch(cli(...args).out, /only .*edit.* can repair it|--at-line/)
+    }
+    ok(...editArgs(A, '- x', '- y'))
+    assert.match(read(A), /\napproval-judge: user\npriority: 1\n\n# p\n/)
+  }
 })
 
 test('TRDD-RVOOBX7W R7: a list with a row at column 0 is replaced, and its TRDD is released', () => {

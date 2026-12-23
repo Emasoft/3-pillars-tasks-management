@@ -6101,6 +6101,10 @@ function judgedColumnOf(text, lines, filePath) {
     return bareValue(candidateFrontmatter(lines)?.["column"] ?? "");
   }
 }
+function addsFence(prevLines, nextLines, changedLines) {
+  const fencesIn = (line) => (line ?? "").split("\n").filter((l) => l.startsWith("---")).length;
+  return changedLines.some((n) => fencesIn(nextLines[n - 1]) > fencesIn(prevLines[n - 1]));
+}
 function headerParses(text, filePath) {
   try {
     parseFrontmatter(text, filePath);
@@ -6150,7 +6154,6 @@ function perDocumentCheck(kind, opts) {
   }
   return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
     const [prevCard, nextCard] = [prevText, nextText].map((text) => wholeHeader(text, opts.filePath));
-    const closes = neverCloses(prevCard) && !neverCloses(nextCard);
     const columnLinesIn = (ls) => {
       const end = ls.findIndex((l, i) => i > 0 && l.trim() === "---");
       return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length;
@@ -6158,10 +6161,11 @@ function perDocumentCheck(kind, opts) {
     const prevColumn = candidateFrontmatter(prevCard)?.["column"];
     const nextColumn = candidateFrontmatter(nextCard)?.["column"];
     const broken = isBrokenHeader(prevText, prevLines, opts.filePath);
+    const fenced = broken && addsFence(prevLines, nextLines, changedLines);
     const finishedValues = broken ? finishedColumnsIn(prevText, zone) : [];
     const judgedColumn = broken ? finishedValues[0] ?? "" : judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? "");
     const finished = finishedWriteRefusal(judgedColumn, zone, "the edit");
-    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(closes ? CLOSED_BY_HAND : columnSetRefusal());
+    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(fenced ? FENCE_BY_HAND : columnSetRefusal());
     if (finished) {
       const isClosing = (l, i) => i > 0 && l.startsWith("---");
       const headerEnd = prevLines.findIndex(isClosing);
@@ -6220,8 +6224,8 @@ function perDocumentCheck(kind, opts) {
 ` + violations.map((v) => `  \u2022 ${v}`).join("\n")
       );
     }
-    if (closes) throw new GuardedEditError(CLOSED_BY_HAND);
     guardHeader(prevText, nextText);
+    if (fenced) throw new GuardedEditError(FENCE_BY_HAND);
     const headerLines = (ls, key) => {
       const all = ls.join("\n").split("\n");
       const end = all.findIndex((l, i) => i > 0 && l.startsWith("---"));
@@ -6361,7 +6365,7 @@ function lintPillarCorpus(root, kind) {
   }
   return { documents, records: corpusRecords.length, findings };
 }
-var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE, wholeHeader, neverCloses, CLOSED_BY_HAND;
+var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE, wholeHeader, FENCE_BY_HAND;
 var init_edit_guard = __esm({
   "src/lib/pillar/edit-guard.ts"() {
     init_store();
@@ -6388,8 +6392,7 @@ var init_edit_guard = __esm({
     PRRD_NEAR_MISS_STATIC_RE = /^\s*-\s+\*\*[^*\n]*\d[^*\n]*\*\*/;
     SPEC_NEAR_MISS_STATIC_RE = /^`[A-Za-z0-9]{1,6}-[^`\n]*\d[^`\n]*`/;
     wholeHeader = (text, filePath) => mendHeader(text.split("\n"), filePath).lines;
-    neverCloses = (lines) => opensHeader(lines[0]) && !lines.some((l, i) => i > 0 && l.startsWith("---"));
-    CLOSED_BY_HAND = "refusing the edit: the header of this card has no closing ---. Only a person can say where it ends, so add that line by hand, right below the last field";
+    FENCE_BY_HAND = "refusing the edit: the header of this card is damaged, and an edit may not add a --- line to such a card. Only a person can say where its header starts and ends, so add that line by hand";
   }
 });
 
