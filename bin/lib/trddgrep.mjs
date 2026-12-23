@@ -3690,15 +3690,17 @@ var gray_matter_nocache_exports = {};
 __export(gray_matter_nocache_exports, {
   DISPLACED_REFUSAL: () => DISPLACED_REFUSAL,
   FENCE_REFUSAL: () => FENCE_REFUSAL,
-  displacedHeader: () => displacedHeader,
+  STRAY_REFUSAL: () => STRAY_REFUSAL,
   headerTitle: () => headerTitle,
   isFenceRefusal: () => isFenceRefusal,
+  mendHeader: () => mendHeader,
   parseFrontmatter: () => parseFrontmatter,
   parseFrontmatterUntyped: () => parseFrontmatterUntyped,
   refuseLanguageFence: () => refuseLanguageFence,
   titleSurvivesHeader: () => titleSurvivesHeader,
   yamlFragmentParses: () => yamlFragmentParses
 });
+import path4 from "node:path";
 function isFenceRefusal(message2) {
   return typeof message2 === "string" && message2.startsWith(FENCE_REFUSAL);
 }
@@ -3724,21 +3726,56 @@ title: ${title}
 function headerTitle(title) {
   return titleSurvivesHeader(title) ? title : JSON.stringify(title);
 }
-function displacedHeader(lines) {
-  if (isFenceLine(lines[0])) return -1;
-  const at2 = lines.findIndex((l) => isFenceLine(l) || /^#{1,6}\s/.test(l) || /^ {0,3}(?:`{3,}|~{3,})/.test(l));
-  if (at2 < 0 || !isFenceLine(lines[at2])) return -1;
-  const rest2 = lines.slice(at2 + 1);
-  const end = rest2.findIndex((l) => l.startsWith("---"));
-  return rest2.slice(0, end < 0 ? void 0 : end).some((l) => /^["']?trdd-id["']?\s*:/.test(l)) ? at2 : -1;
+function strayClosing(lines) {
+  const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
+  if (close < 0 || !isFenceLine(lines[close])) return -1;
+  const text = lines.findIndex((l, i) => i > close && TEXT_START.test(l));
+  const below = lines.slice(close + 1, text < 0 ? void 0 : text);
+  const next = below.map(isFenceLine).lastIndexOf(true);
+  return next >= 0 && below.slice(0, next).some((l) => CARD_LINE.test(l)) ? close : -1;
 }
-function refuseDisplacedHeader(raw) {
-  const at2 = displacedHeader(raw.split("\n"));
-  if (at2 > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${at2 + 1}: take away what stands above it`);
+function linesAbove(lines, filePath) {
+  if (isFenceLine(lines[0])) return 0;
+  const name = path4.basename(filePath).toLowerCase();
+  const text = lines.findIndex((l) => TEXT_START.test(l));
+  const at2 = lines.findIndex((l, i) => {
+    if (!isFenceLine(l)) return false;
+    const block = lines.slice(i + 1);
+    const end = block.findIndex((x) => x.startsWith("---"));
+    const rows = end < 0 ? block : block.slice(0, end);
+    const id = rows.map((r) => /^["']?trdd-id["']?\s*:\s*["']?([A-Za-z0-9]{8})/.exec(r)?.[1].toLowerCase()).find((x) => x !== void 0);
+    if (id !== void 0 && name.includes(`-${id}`)) return true;
+    if (text >= 0 && i > text) return false;
+    return id !== void 0 || name.startsWith("trdd-") && (rows.some((r) => CARD_LINE.test(r)) || strayClosing(lines.slice(i)) >= 0);
+  });
+  return Math.max(at2, 0);
+}
+function mendHeader(document, filePath) {
+  const above = linesAbove(document, filePath);
+  const lines = document.slice(above);
+  let stray = -1;
+  if (/^TRDD-/i.test(path4.basename(filePath)) && isFenceLine(lines[0])) {
+    for (let at2 = strayClosing(lines); at2 > 0; at2 = strayClosing(lines)) {
+      if (stray < 0) stray = above + at2;
+      lines[at2] = "";
+    }
+  }
+  return { above, stray, lines };
+}
+function refuseDamagedHeader(raw, filePath) {
+  const closed = /^\uFEFF?---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(raw);
+  if (closed) {
+    const below = raw.slice(closed[0].length);
+    const text = below.search(/^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/m);
+    if (!/^---[ \t\r]*$/m.test((text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, ""))) return;
+  }
+  const { above, stray } = mendHeader(raw.split("\n"), filePath);
+  if (above > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${above + 1}: take away what stands above it`);
+  if (stray > 0) throw new Error(`${STRAY_REFUSAL}: take away the --- on line ${stray + 1}`);
 }
 function parseFrontmatter(raw, filePath) {
   refuseLanguageFence(raw, filePath);
-  refuseDisplacedHeader(raw);
+  refuseDamagedHeader(raw, filePath);
   const parsed = (0, import_gray_matter.default)(raw, MATTER_OPTIONS);
   const data = parsed.data;
   if (data !== void 0 && data !== null && (typeof data !== "object" || Array.isArray(data))) {
@@ -3748,7 +3785,7 @@ function parseFrontmatter(raw, filePath) {
 }
 function parseFrontmatterUntyped(raw, filePath) {
   refuseLanguageFence(raw, filePath);
-  refuseDisplacedHeader(raw);
+  refuseDamagedHeader(raw, filePath);
   const data = (0, import_gray_matter.default)(raw, UNTYPED_OPTIONS).data;
   if (data === void 0 || data === null) return {};
   if (typeof data !== "object" || Array.isArray(data)) throw new Error(`frontmatter is not a mapping \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
@@ -3762,7 +3799,7 @@ function yamlFragmentParses(text) {
     return false;
   }
 }
-var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, DISPLACED_REFUSAL, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
@@ -3783,7 +3820,10 @@ var init_gray_matter_nocache = __esm({
     FENCE_REFUSAL = "frontmatter fence names a language";
     UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
     isFenceLine = (line) => line !== void 0 && line.replace(/^\uFEFF/, "").trimEnd() === "---";
+    CARD_LINE = /^["']?(?:trdd-id|column|created(?:-by)?|approved|approval-[a-z-]+|mandated?(?:-[a-z]+)?|verdict-token|pre-(?:block|fail)-column|depends-on|blocked-by)["']?\s*:/;
+    TEXT_START = /^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/;
     DISPLACED_REFUSAL = "the header does not start on line 1";
+    STRAY_REFUSAL = "the header is closed above some of its fields";
     UNTYPED_OPTIONS = {
       // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
       engines: { ...MATTER_OPTIONS.engines, yaml: (block) => yaml.safeLoad(block, { schema: yaml.FAILSAFE_SCHEMA }) }
@@ -4004,6 +4044,7 @@ function blockedWithoutBlockerViolation(column, blockedByRaw) {
 }
 function addsUnsafeText(prev, next) {
   const refusedIn = (text) => text.replace(/\r\n/g, "\n").match(DOCUMENT_REFUSED) ?? [];
+  if (prev.includes("\n") && !prev.includes("\r\n") && next.includes("\r\n")) return "a line break";
   const left = /* @__PURE__ */ new Map();
   for (const c of refusedIn(prev)) left.set(c, (left.get(c) ?? 0) + 1);
   for (const c of refusedIn(next)) {
@@ -4379,21 +4420,21 @@ __export(self_name_exports, {
   toolCommand: () => toolCommand
 });
 import fs2 from "fs";
-import path4 from "path";
+import path5 from "path";
 function shellWord(s) {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 }
 function toolCommand(name, argv1 = process.argv[1]) {
   if (!argv1) return name;
-  const abs = path4.resolve(argv1);
-  const dir = path4.dirname(abs);
-  const here = path4.basename(abs);
+  const abs = path5.resolve(argv1);
+  const dir = path5.dirname(abs);
+  const here = path5.basename(abs);
   const candidates = [];
   if (here === `${name}.mjs`) candidates.push(abs);
-  candidates.push(path4.join(dir, `${name}.mjs`), path4.join(dir, name));
+  candidates.push(path5.join(dir, `${name}.mjs`), path5.join(dir, name));
   for (const cand of candidates) {
     try {
-      if (fs2.statSync(cand).isFile()) return shellWord(path4.normalize(cand));
+      if (fs2.statSync(cand).isFile()) return shellWord(path5.normalize(cand));
     } catch {
     }
   }
@@ -4840,7 +4881,7 @@ var init_prrd_meta = __esm({
 
 // src/lib/pillar/store.ts
 import fs3 from "fs";
-import path5 from "path";
+import path6 from "path";
 function assertCorpusRoot(root, kind) {
   let st;
   try {
@@ -4854,7 +4895,7 @@ function assertCorpusRoot(root, kind) {
   if (!st.isDirectory()) throw new Error(`${kind.label} corpus path is not a directory: ${root}`);
 }
 function listDocuments(root, kind, zone) {
-  const dir = zone ? path5.join(root, zone) : root;
+  const dir = zone ? path6.join(root, zone) : root;
   let names;
   try {
     names = fs3.readdirSync(dir);
@@ -4862,7 +4903,7 @@ function listDocuments(root, kind, zone) {
     if (err?.code === "ENOENT") return [];
     throw new Error(`cannot read ${kind.label} zone ${dir}: ${err.message}`);
   }
-  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path5.join(dir, n));
+  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path6.join(dir, n));
 }
 function readDocument(filePath, kind, zone) {
   let raw;
@@ -4916,7 +4957,7 @@ function* recordsOf(doc, kind) {
     ...doc.parseError ? { parseError: doc.parseError } : {}
   };
   if (kind.source.mode === "per-document") {
-    const id = kind.source.idFromFilename(path5.basename(doc.filePath));
+    const id = kind.source.idFromFilename(path6.basename(doc.filePath));
     if (id) yield { ...base, id, line: null, text: doc.body };
     return;
   }
@@ -4958,7 +4999,7 @@ function findRecord(root, kind, id) {
     const { idFromFilename: idFromFilename2 } = kind.source;
     for (const zone of kind.zones) {
       for (const file of listDocuments(root, kind, zone)) {
-        const found2 = idFromFilename2(path5.basename(file));
+        const found2 = idFromFilename2(path6.basename(file));
         if (found2 && kind.normalizeId(found2) === want) {
           const doc = readDocument(file, kind, zone);
           if (!doc) return null;
@@ -5284,14 +5325,14 @@ var init_trdd_key_phrases = __esm({
 
 // src/lib/json-io.ts
 import { existsSync } from "fs";
-import { readFile, rename, mkdir, rm, open, readdir, unlink, stat } from "fs/promises";
+import { readFile, rename, mkdir, rm, open, readdir, unlink, stat, utimes } from "fs/promises";
 import { AsyncLocalStorage } from "async_hooks";
 import { join, basename, dirname } from "path";
-async function readJson(path27) {
-  if (!existsSync(path27)) return { ok: false, reason: "missing" };
+async function readJson(path28) {
+  if (!existsSync(path28)) return { ok: false, reason: "missing" };
   let parsed;
   try {
-    parsed = JSON.parse(await readFile(path27, "utf-8"));
+    parsed = JSON.parse(await readFile(path28, "utf-8"));
   } catch (err) {
     return { ok: false, reason: "unreadable", error: err instanceof Error ? err.message : String(err) };
   }
@@ -5304,6 +5345,9 @@ async function readJson(path27) {
   }
   return { ok: true, data: parsed };
 }
+function holdsJsonLock(test) {
+  return [...heldLocks.getStore() ?? []].some(test);
+}
 async function acquireLock(filePath, opts = {}) {
   const staleMs = opts.staleMs ?? STALE_LOCK_MS;
   const maxWaitMs = opts.maxWaitMs ?? LOCK_MAX_WAIT_MS;
@@ -5313,7 +5357,14 @@ async function acquireLock(filePath, opts = {}) {
   for (; ; ) {
     try {
       await mkdir(lockDir, { recursive: false });
+      const alive = setInterval(() => {
+        const now = /* @__PURE__ */ new Date();
+        utimes(lockDir, now, now).catch(() => {
+        });
+      }, staleMs / 4);
+      alive.unref();
       return async () => {
+        clearInterval(alive);
         try {
           await rm(lockDir, { recursive: true, force: true });
         } catch {
@@ -5365,8 +5416,8 @@ async function withJsonLock(filePath, fn, opts = {}) {
     if (inProcessQueue.get(filePath) === mine) inProcessQueue.delete(filePath);
   }
 }
-async function fsyncWrite(path27, raw) {
-  const fh = await open(path27, "w", 384);
+async function fsyncWrite(path28, raw) {
+  const fh = await open(path28, "w", 384);
   try {
     await fh.writeFile(raw, "utf-8");
     await fh.sync();
@@ -5374,29 +5425,29 @@ async function fsyncWrite(path27, raw) {
     await fh.close();
   }
 }
-function parseOrRefuse(path27, raw) {
+function parseOrRefuse(path28, raw) {
   let parsed;
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    throw new UnreadableTargetError(path27, err instanceof Error ? err.message : String(err));
+    throw new UnreadableTargetError(path28, err instanceof Error ? err.message : String(err));
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new UnreadableTargetError(
-      path27,
+      path28,
       `parses as ${Array.isArray(parsed) ? "an array" : parsed === null ? "null" : typeof parsed}, not a JSON object`
     );
   }
   return parsed;
 }
-async function keepBackup(path27, raw) {
+async function keepBackup(path28, raw) {
   const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "").replace("T", "_").slice(0, 17);
-  const backup = `${path27}.aim-bak-${stamp}-${process.pid}-${String(++_atomicWriteCounter).padStart(6, "0")}`;
+  const backup = `${path28}.aim-bak-${stamp}-${process.pid}-${String(++_atomicWriteCounter).padStart(6, "0")}`;
   try {
     const tmp = `${backup}.tmp`;
     await fsyncWrite(tmp, raw);
     await rename(tmp, backup);
-    const dir = dirname(path27), prefix = `${basename(path27)}.aim-bak-`;
+    const dir = dirname(path28), prefix = `${basename(path28)}.aim-bak-`;
     const aged = [];
     for (const file of (await readdir(dir)).filter((f) => f.startsWith(prefix))) {
       try {
@@ -5416,26 +5467,26 @@ async function keepBackup(path27, raw) {
     return null;
   }
 }
-async function updateJson(path27, mutator, opts = {}) {
+async function updateJson(path28, mutator, opts = {}) {
   const maxRetries = Math.max(0, opts.retries ?? 3);
   let readFailures = 0;
   let staleFailures = 0;
   let attempt = 0;
-  return withJsonLock(path27, async () => {
+  return withJsonLock(path28, async () => {
     for (; ; ) {
       attempt++;
       let rawBefore = null;
       try {
-        rawBefore = await readFile(path27, "utf-8");
+        rawBefore = await readFile(path28, "utf-8");
       } catch (err) {
         if (err?.code !== "ENOENT") throw err;
         if (!opts.createIfMissing) {
-          throw new Error(`${path27} does not exist (pass { createIfMissing: true } to allow creation)`);
+          throw new Error(`${path28} does not exist (pass { createIfMissing: true } to allow creation)`);
         }
       }
       let baseData;
       try {
-        baseData = rawBefore === null ? {} : parseOrRefuse(path27, rawBefore);
+        baseData = rawBefore === null ? {} : parseOrRefuse(path28, rawBefore);
       } catch (err) {
         if (!(err instanceof UnreadableTargetError)) throw err;
         readFailures++;
@@ -5447,7 +5498,7 @@ async function updateJson(path27, mutator, opts = {}) {
       const ret = await mutator(data);
       if (ret !== void 0) {
         throw new TypeError(
-          `updateJson(${path27}): the mutator RETURNED a value. It must MUTATE the object it is given and return nothing \u2014 a returned object is silently discarded, and rebuilding one is the minimal-object shape that wipes configs.`
+          `updateJson(${path28}): the mutator RETURNED a value. It must MUTATE the object it is given and return nothing \u2014 a returned object is silently discarded, and rebuilding one is the minimal-object shape that wipes configs.`
         );
       }
       const serialized = JSON.stringify(data, null, 2) + "\n";
@@ -5456,31 +5507,31 @@ async function updateJson(path27, mutator, opts = {}) {
       }
       if (!opts.allowKeyLoss && rawBefore !== null) {
         const lost = Object.keys(baseData).filter((k) => !(k in data));
-        if (lost.length > 0) throw new KeyLossRefused(path27, lost);
+        if (lost.length > 0) throw new KeyLossRefused(path28, lost);
       }
-      const backupPath = rawBefore !== null ? await keepBackup(path27, rawBefore) : null;
-      const tmp = `${path27}.tmp.${process.pid}.${++_atomicWriteCounter}`;
+      const backupPath = rawBefore !== null ? await keepBackup(path28, rawBefore) : null;
+      const tmp = `${path28}.tmp.${process.pid}.${++_atomicWriteCounter}`;
       try {
         await fsyncWrite(tmp, serialized);
-        const rawNow = await readFile(path27, "utf-8").catch(() => null);
+        const rawNow = await readFile(path28, "utf-8").catch(() => null);
         if (rawNow !== rawBefore) {
           await rm(tmp, { force: true });
           staleFailures++;
-          if (staleFailures > maxRetries) throw new ConcurrentModificationError(path27, staleFailures);
+          if (staleFailures > maxRetries) throw new ConcurrentModificationError(path28, staleFailures);
           await new Promise((r) => setTimeout(r, 200 * staleFailures));
           continue;
         }
-        await rename(tmp, path27);
+        await rename(tmp, path28);
       } catch (err) {
         await rm(tmp, { force: true }).catch(() => {
         });
         throw err;
       }
-      const after = await readJson(path27);
+      const after = await readJson(path28);
       const auditOk = after.ok && JSON.stringify(after.data) === JSON.stringify(data);
       if (!auditOk) {
         console.warn(
-          `[json-io] POST-COMMIT AUDIT MISMATCH on ${path27} \u2014 the file does not match what we just wrote. NOT rolling back: the most likely cause is a non-participating writer (the claude CLI takes no lock of ours) whose change would be destroyed by a restore. Backup: ${backupPath ?? "(none)"}`
+          `[json-io] POST-COMMIT AUDIT MISMATCH on ${path28} \u2014 the file does not match what we just wrote. NOT rolling back: the most likely cause is a non-participating writer (the claude CLI takes no lock of ours) whose change would be destroyed by a restore. Backup: ${backupPath ?? "(none)"}`
         );
       }
       return { changed: true, backupPath, attempts: attempt, auditOk };
@@ -5491,32 +5542,32 @@ var UnreadableTargetError, _atomicWriteCounter, STALE_LOCK_MS, LOCK_MAX_WAIT_MS,
 var init_json_io = __esm({
   "src/lib/json-io.ts"() {
     UnreadableTargetError = class extends Error {
-      constructor(path27, cause) {
-        super(`${path27} exists but does not parse (${cause}); refusing to overwrite it \u2014 the state is UNKNOWN, not absent`);
-        this.path = path27;
+      constructor(path28, cause) {
+        super(`${path28} exists but does not parse (${cause}); refusing to overwrite it \u2014 the state is UNKNOWN, not absent`);
+        this.path = path28;
         this.cause = cause;
         this.name = "UnreadableTargetError";
       }
     };
     _atomicWriteCounter = 0;
-    STALE_LOCK_MS = 3e4;
-    LOCK_MAX_WAIT_MS = 2e4;
+    STALE_LOCK_MS = 6e4;
+    LOCK_MAX_WAIT_MS = 9e4;
     LOCK_POLL_MS = 50;
     BACKUP_KEEP = 10;
     inProcessQueue = /* @__PURE__ */ new Map();
     heldLocks = new AsyncLocalStorage();
     ConcurrentModificationError = class extends Error {
-      constructor(path27, attempts) {
-        super(`${path27} kept changing underneath us across ${attempts} attempts \u2014 giving up rather than clobbering a writer we do not control`);
-        this.path = path27;
+      constructor(path28, attempts) {
+        super(`${path28} kept changing underneath us across ${attempts} attempts \u2014 giving up rather than clobbering a writer we do not control`);
+        this.path = path28;
         this.attempts = attempts;
         this.name = "ConcurrentModificationError";
       }
     };
     KeyLossRefused = class extends Error {
-      constructor(path27, lost) {
-        super(`refusing to write ${path27}: the mutation drops top-level keys ${JSON.stringify(lost)} \u2014 pass { allowKeyLoss: true } if that is genuinely intended`);
-        this.path = path27;
+      constructor(path28, lost) {
+        super(`refusing to write ${path28}: the mutation drops top-level keys ${JSON.stringify(lost)} \u2014 pass { allowKeyLoss: true } if that is genuinely intended`);
+        this.path = path28;
         this.lost = lost;
         this.name = "KeyLossRefused";
       }
@@ -5862,16 +5913,16 @@ var init_edit = __esm({
   "src/lib/pillar/edit.ts"() {
     init_json_io();
     StaleDocumentError = class extends Error {
-      constructor(path27, line, expected, actual, comparand = "text") {
+      constructor(path28, line, expected, actual, comparand = "text") {
         super(
           `The content of the TRDD/PRRD/SPEC file changed since your command was enqueued. Please reread the file first.
-  file: ${path27}` + (comparand === "blank" ? `
+  file: ${path28}` + (comparand === "blank" ? `
   line ${line} expected to be BLANK` : comparand === "line" ? `
   line ${line} expected whole line: ${JSON.stringify(expected)}` : `
   line ${line} expected to contain: ${JSON.stringify(expected)}`) + `
   line ${line} actually reads:      ${actual === void 0 ? "<past end of file>" : JSON.stringify(actual)}`
         );
-        this.path = path27;
+        this.path = path28;
         this.line = line;
         this.expected = expected;
         this.actual = actual;
@@ -5883,7 +5934,7 @@ var init_edit = __esm({
 });
 
 // src/lib/pillar/trdd-header-guard.ts
-import path6 from "node:path";
+import path7 from "node:path";
 import { isDeepStrictEqual } from "node:util";
 function fences(lines) {
   if (!isFence(lines[0]?.replace(/^\uFEFF/, ""))) return { open: false, reader: -1, writer: -1 };
@@ -5899,10 +5950,8 @@ function headerBodyStart(lines) {
   if (f.reader < 0 && f.writer < 0) throw new NoFrontmatterError("the opening `---` fence is never closed");
   return 1 + Math.max(f.reader, f.writer);
 }
-function headerOf(document) {
-  const all = document.split("\n");
-  const above = Math.max(displacedHeader(all), 0);
-  const lines = all.slice(above);
+function headerOf(document, filePath) {
+  const { above, stray, lines } = mendHeader(document.split("\n"), filePath);
   const f = fences(lines);
   const rows = [];
   if (f.open) {
@@ -5910,7 +5959,7 @@ function headerOf(document) {
       for (const text of lines[i].replace(/\r$/, "").split("\r")) rows.push({ text, line: above + i + 1 });
     }
   }
-  return { rows, diverged: above > 0 || f.open && f.reader !== f.writer };
+  return { rows, diverged: above > 0 || stray > 0 || f.open && f.reader !== f.writer };
 }
 function typed(document, filePath) {
   try {
@@ -5968,14 +6017,14 @@ function lineShapeRefusal(prev, next) {
 }
 function headerFields(text, filePath) {
   const data = typed(text, filePath);
-  const header = headerOf(text);
+  const header = headerOf(text, filePath);
   if (data !== null && !header.diverged) return data;
   const names = entries(header.rows).map((e) => e.key).filter((k) => k !== "");
   return Object.fromEntries(names.map((k) => [k, entryValue(header.rows, k, filePath)]));
 }
-function respelledKeyLine(prevText, nextText) {
-  const had = new Set(headerOf(prevText).rows.map((r) => r.text));
-  const odd = entries(headerOf(nextText).rows).find((e) => e.first !== null && !had.has(e.first.text) && !PLAIN_KEY.test(e.first.text));
+function respelledKeyLine(prevText, nextText, filePath) {
+  const had = new Set(headerOf(prevText, filePath).rows.map((r) => r.text));
+  const odd = entries(headerOf(nextText, filePath).rows).find((e) => e.first !== null && !had.has(e.first.text) && !PLAIN_KEY.test(e.first.text));
   return odd?.first?.line ?? null;
 }
 function fieldDiffers(a, b, key) {
@@ -6075,11 +6124,11 @@ function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
   const refuse = (why) => why === null ? null : `header guard (TRDD-BIARK6KN): ${why}`;
   const prevData = typed(prevText, filePath);
   const nextData = typed(nextText, filePath);
-  const prev = headerOf(prevText);
-  const next = headerOf(nextText);
+  const prev = headerOf(prevText, filePath);
+  const next = headerOf(nextText, filePath);
   if (prevData === null || prev.diverged) {
     if (mode === "verb") {
-      const zoneDir = path6.basename(path6.dirname(path6.resolve(filePath)));
+      const zoneDir = path7.basename(path7.dirname(path7.resolve(filePath)));
       const zone = TRDD_ZONES.includes(zoneDir) ? zoneDir : null;
       let advice = "repair it with `edit` first";
       if (finishedColumnsIn(prevText, zone).length) {
@@ -6140,21 +6189,21 @@ var init_trdd_header_guard = __esm({
 // src/lib/trdd-archive-worktree.ts
 import { constants } from "node:fs";
 import fs4 from "node:fs/promises";
-import path7 from "node:path";
+import path8 from "node:path";
 async function directory(dir) {
   const entry2 = await stat3(dir);
   if (!entry2.isDirectory()) throw new Error(`archive zone is not a physical directory: ${dir}`);
   return entry2;
 }
 async function archiveWorktreeOnly(designDir2, filePath, render) {
-  const relative = path7.relative(designDir2, filePath);
-  const zone = path7.dirname(relative);
+  const relative = path8.relative(designDir2, filePath);
+  const zone = path8.dirname(relative);
   if (zone !== "tasks" && zone !== "proposals") throw new Error("archive source is not in a writable TRDD zone");
   const root = await fs4.realpath(designDir2);
-  const fromDir = path7.join(root, zone);
-  const toDir = path7.join(root, "archived");
-  const from = path7.join(fromDir, path7.basename(relative));
-  const to = path7.join(toDir, path7.basename(relative));
+  const fromDir = path8.join(root, zone);
+  const toDir = path8.join(root, "archived");
+  const from = path8.join(fromDir, path8.basename(relative));
+  const to = path8.join(toDir, path8.basename(relative));
   const fromParent = await directory(fromDir);
   const original = await stat3(from);
   if (!original.isFile() || original.nlink !== 1n) throw new Error("archive source must be a regular, single-link file");
@@ -6170,8 +6219,8 @@ async function archiveWorktreeOnly(designDir2, filePath, render) {
   const rendered = render(content);
   await fs4.mkdir(toDir, { recursive: true });
   const toParent = await directory(toDir);
-  const tempDir = await fs4.mkdtemp(path7.join(toDir, ".trdd-archive-"));
-  const temp = path7.join(tempDir, "card");
+  const tempDir = await fs4.mkdtemp(path8.join(toDir, ".trdd-archive-"));
+  const temp = path8.join(tempDir, "card");
   let ownedDir;
   let ownedFile;
   let failure;
@@ -6253,19 +6302,26 @@ var init_trdd_archive_worktree = __esm({
 
 // src/lib/pillar/fence-mask.ts
 function fencedLineMask(lines) {
+  return scanFences(lines).mask;
+}
+function sectionFenceMask(lines) {
+  const { mask, openAt } = scanFences(lines);
+  return openAt < 0 ? mask : mask.fill(false, openAt + 1);
+}
+function scanFences(lines) {
   const mask = [];
   let open4 = null;
   for (const l of lines) {
     const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
     if (open4 === null) {
-      if (m && !(m[1][0] === "`" && m[2].includes("`"))) open4 = { ch: m[1][0], len: m[1].length };
+      if (m && !(m[1][0] === "`" && m[2].includes("`"))) open4 = { ch: m[1][0], len: m[1].length, at: mask.length };
       mask.push(open4 !== null);
       continue;
     }
     mask.push(true);
     if (m && m[1][0] === open4.ch && m[1].length >= open4.len && m[2].trim() === "") open4 = null;
   }
-  return mask;
+  return { mask, openAt: open4 === null ? -1 : open4.at };
 }
 var init_fence_mask = __esm({
   "src/lib/pillar/fence-mask.ts"() {
@@ -6287,26 +6343,26 @@ __export(state_dir_exports, {
 });
 import fs5 from "fs";
 import os3 from "os";
-import path8 from "path";
+import path9 from "path";
 function indexFileFor(designDir2, env = process.env, home = os3.homedir()) {
   const scope = scopeOfDesignDir(designDir2, env, home);
-  if (scope === "user") return path8.join(home, ".claude", "3-pillars", "design", USER_INDEX_FILE);
-  if (scope === "project") return path8.join(corpusIdentity(designDir2), PROJECT_INDEX_FILE);
-  const found2 = localLayout(path8.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2));
+  if (scope === "user") return path9.join(home, ".claude", "3-pillars", "design", USER_INDEX_FILE);
+  if (scope === "project") return path9.join(corpusIdentity(designDir2), PROJECT_INDEX_FILE);
+  const found2 = localLayout(path9.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2));
   if (!found2) throw new Error(`not a LOCAL corpus layout: ${designDir2}`);
   const slugDir = found2.slugDir ?? localSlugDir(found2.projectDir, env, home);
-  return path8.join(slugDir, "design", LOCAL_INDEX_FILE);
+  return path9.join(slugDir, "design", LOCAL_INDEX_FILE);
 }
 function slugOf(p) {
   return p.replace(/[^A-Za-z0-9]/g, "-");
 }
 function localSlugDir(projectDir, env = process.env, home = env.HOME ?? os3.homedir()) {
-  return path8.join(home, ".claude", "projects", slugOf(typedProjectDir(projectDir, env)));
+  return path9.join(home, ".claude", "projects", slugOf(typedProjectDir(projectDir, env)));
 }
 function typedProjectDir(found2, env) {
   const typed2 = env.CLAUDE_PROJECT_DIR;
   if (!typed2) return found2;
-  const t = path8.resolve(typed2);
+  const t = path9.resolve(typed2);
   try {
     return fs5.realpathSync(t) === fs5.realpathSync(found2) ? t : found2;
   } catch (err) {
@@ -6316,10 +6372,10 @@ function typedProjectDir(found2, env) {
   }
 }
 function localLayout(p) {
-  const segs = p.split(path8.sep);
+  const segs = p.split(path9.sep);
   for (let i = 0; i + 3 <= segs.length; i++) {
-    if (segs[i] === ".claude" && segs[i + 1] === "local" && segs[i + 2] === "design") return { projectDir: segs.slice(0, i).join(path8.sep) || path8.sep };
-    if (segs[i] === ".claude" && segs[i + 1] === "projects" && segs[i + 3] === "design") return { slugDir: segs.slice(0, i + 3).join(path8.sep), projectDir: "" };
+    if (segs[i] === ".claude" && segs[i + 1] === "local" && segs[i + 2] === "design") return { projectDir: segs.slice(0, i).join(path9.sep) || path9.sep };
+    if (segs[i] === ".claude" && segs[i + 1] === "projects" && segs[i + 3] === "design") return { slugDir: segs.slice(0, i + 3).join(path9.sep), projectDir: "" };
   }
   return null;
 }
@@ -6346,7 +6402,7 @@ __export(index_decision_exports, {
 });
 import fs6 from "fs";
 import os4 from "os";
-import path9 from "path";
+import path10 from "path";
 import { spawnSync } from "child_process";
 function isCorpusRoot(designDir2) {
   let names;
@@ -6359,10 +6415,10 @@ function isCorpusRoot(designDir2) {
 }
 function isInTreeLocal(designDir2, env = process.env, home = env.HOME ?? os4.homedir()) {
   if (scopeOfDesignDir(designDir2, env, home) !== "local") return false;
-  return (localLayout(path9.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2)))?.slugDir === void 0;
+  return (localLayout(path10.resolve(designDir2)) ?? localLayout(corpusIdentity(designDir2)))?.slugDir === void 0;
 }
 function ensureProjectIndexIgnore(designDir2) {
-  const ignoreFile = path9.join(designDir2, ".gitignore");
+  const ignoreFile = path10.join(designDir2, ".gitignore");
   let existing = "";
   try {
     existing = fs6.readFileSync(ignoreFile, "utf8");
@@ -6376,25 +6432,25 @@ function ensureProjectIndexIgnore(designDir2) {
 }
 function hasIgnoreLine(designDir2) {
   try {
-    return fs6.readFileSync(path9.join(designDir2, ".gitignore"), "utf8").split(/\r?\n/).some((l) => l.trim() === PROJECT_IGNORE_LINE);
+    return fs6.readFileSync(path10.join(designDir2, ".gitignore"), "utf8").split(/\r?\n/).some((l) => l.trim() === PROJECT_IGNORE_LINE);
   } catch {
     return false;
   }
 }
 function nearestExisting(dir) {
   let d = dir;
-  while (!fs6.existsSync(d)) d = path9.dirname(d);
+  while (!fs6.existsSync(d)) d = path10.dirname(d);
   return d;
 }
 function hasGitEntry(dir) {
-  for (let d = nearestExisting(dir); ; d = path9.dirname(d)) {
-    if (fs6.existsSync(path9.join(d, ".git"))) return true;
-    if (path9.dirname(d) === d) return false;
+  for (let d = nearestExisting(dir); ; d = path10.dirname(d)) {
+    if (fs6.existsSync(path10.join(d, ".git"))) return true;
+    if (path10.dirname(d) === d) return false;
   }
 }
 function checkIgnore(indexFile) {
-  const base = nearestExisting(path9.dirname(indexFile));
-  const status = runGit(base, ["check-ignore", "-q", path9.relative(base, indexFile)]);
+  const base = nearestExisting(path10.dirname(indexFile));
+  const status = runGit(base, ["check-ignore", "-q", path10.relative(base, indexFile)]);
   return status === 0 ? 0 : status === 1 ? 1 : 128;
 }
 function runGit(cwd, args) {
@@ -6403,21 +6459,21 @@ function runGit(cwd, args) {
   return r.status;
 }
 function predictMissingIgnoreLine(file, folder) {
-  const ignoreFile = path9.join(folder, ".gitignore");
+  const ignoreFile = path10.join(folder, ".gitignore");
   try {
     fs6.accessSync(fs6.existsSync(ignoreFile) ? ignoreFile : folder, fs6.constants.W_OK);
   } catch {
     return { kind: "none", reason: "ignore-unwritable" };
   }
   const base = nearestExisting(folder);
-  if (runGit(base, ["ls-files", "--error-unmatch", "--", path9.relative(base, file)]) === 0) return { kind: "none", reason: "not-ignored" };
+  if (runGit(base, ["ls-files", "--error-unmatch", "--", path10.relative(base, file)]) === 0) return { kind: "none", reason: "not-ignored" };
   return { kind: "index", file, note: "(ignore line not yet present)" };
 }
 function resolveIndex(designDir2, mode, env = process.env, home = os4.homedir()) {
   if (isInTreeLocal(designDir2, env, home) || !isCorpusRoot(designDir2)) return { kind: "none", reason: "not-a-corpus" };
   const file = indexFileFor(designDir2, env, home);
-  const folder = path9.dirname(file);
-  const project = path9.basename(file) === PROJECT_INDEX_FILE;
+  const folder = path10.dirname(file);
+  const project = path10.basename(file) === PROJECT_INDEX_FILE;
   if (project) {
     if (mode === "predict") {
       if (!hasIgnoreLine(folder)) return predictMissingIgnoreLine(file, folder);
@@ -6425,10 +6481,10 @@ function resolveIndex(designDir2, mode, env = process.env, home = os4.homedir())
       try {
         ensureProjectIndexIgnore(folder);
       } catch (err) {
-        return { kind: "none", reason: "ignore-unwritable", warning: `cannot write ${path9.join(folder, ".gitignore")} (${err.message}); the index is NOT built and this answer comes from the full card walk` };
+        return { kind: "none", reason: "ignore-unwritable", warning: `cannot write ${path10.join(folder, ".gitignore")} (${err.message}); the index is NOT built and this answer comes from the full card walk` };
       }
       if (!hasIgnoreLine(folder)) {
-        return { kind: "none", reason: "ignore-unwritable", warning: `${path9.join(folder, ".gitignore")} does not hold the line ${PROJECT_IGNORE_LINE} after writing it; the index is NOT built and this answer comes from the full card walk` };
+        return { kind: "none", reason: "ignore-unwritable", warning: `${path10.join(folder, ".gitignore")} does not hold the line ${PROJECT_IGNORE_LINE} after writing it; the index is NOT built and this answer comes from the full card walk` };
       }
     }
   }
@@ -6465,9 +6521,9 @@ __export(registry_exports, {
 });
 import fs7 from "fs";
 import os5 from "os";
-import path10 from "path";
+import path11 from "path";
 function registryPath(home = os5.homedir()) {
-  return path10.join(home, ".claude", "3-pillars", "corpora.json");
+  return path11.join(home, ".claude", "3-pillars", "corpora.json");
 }
 async function readRegistry(home = os5.homedir()) {
   const r = await readJson(registryPath(home));
@@ -6477,12 +6533,12 @@ async function readRegistry(home = os5.homedir()) {
 }
 function underTempRoot(key) {
   return [os5.tmpdir(), "/tmp"].some((t) => {
-    let root = path10.resolve(t);
+    let root = path11.resolve(t);
     try {
       root = fs7.realpathSync(root);
     } catch {
     }
-    return key === root || key.startsWith(root.endsWith(path10.sep) ? root : root + path10.sep);
+    return key === root || key.startsWith(root.endsWith(path11.sep) ? root : root + path11.sep);
   });
 }
 async function observeCorpus(designDir2, mode, env = process.env, home = os5.homedir()) {
@@ -6498,7 +6554,7 @@ async function observeCorpus(designDir2, mode, env = process.env, home = os5.hom
     warnings.length = 0;
     const corpora = data.corpora ??= {};
     data.version = 1;
-    if (append) corpora[key] ??= { path: path10.resolve(designDir2), scope, firstSeen: (/* @__PURE__ */ new Date()).toISOString() };
+    if (append) corpora[key] ??= { path: path11.resolve(designDir2), scope, firstSeen: (/* @__PURE__ */ new Date()).toISOString() };
     for (const [k, e] of flips(corpora)) {
       if (e.missing) delete e.missing;
       else {
@@ -6544,7 +6600,7 @@ var init_registry = __esm({
 
 // src/lib/pillar/freshness.ts
 import fs8 from "fs";
-import path11 from "path";
+import path12 from "path";
 import { execFileSync } from "child_process";
 function realpathOrSelf(p) {
   try {
@@ -6583,7 +6639,7 @@ function gitBlobShas(repoRoot) {
     if (tab === -1) continue;
     const meta = entry2.slice(0, tab).split(" ");
     if (meta.length < 2) continue;
-    out.set(path11.join(repoRoot, entry2.slice(tab + 1)), meta[1]);
+    out.set(path12.join(repoRoot, entry2.slice(tab + 1)), meta[1]);
   }
   return out;
 }
@@ -6605,7 +6661,7 @@ function gitDirtyPaths(repoRoot) {
   }
   for (const entry2 of raw.split("\0")) {
     if (entry2.length < 4) continue;
-    out.add(path11.join(repoRoot, entry2.slice(3)));
+    out.add(path12.join(repoRoot, entry2.slice(3)));
   }
   return out;
 }
@@ -6620,7 +6676,7 @@ function statIdentity(file) {
 }
 function identifyFiles(files, corpusRoot) {
   const out = /* @__PURE__ */ new Map();
-  const absRoot = path11.resolve(corpusRoot);
+  const absRoot = path12.resolve(corpusRoot);
   const realRoot = realpathOrSelf(absRoot);
   const needsRemap = absRoot !== realRoot;
   const root = gitRoot(realRoot);
@@ -6629,7 +6685,7 @@ function identifyFiles(files, corpusRoot) {
   const canBeGit = shas.size > 0 && dirty !== null;
   for (const file of files) {
     if (canBeGit) {
-      const abs = path11.resolve(file);
+      const abs = path12.resolve(file);
       const key = needsRemap && abs.startsWith(absRoot) ? realRoot + abs.slice(absRoot.length) : abs;
       const sha = shas.get(key);
       if (sha && !dirty.has(key)) {
@@ -6722,7 +6778,7 @@ __export(prrd_init_exports, {
   upgradePrrd: () => upgradePrrd
 });
 import fs9 from "fs";
-import path12 from "path";
+import path13 from "path";
 import { spawnSync as spawnSync2 } from "child_process";
 function normalizeProjectId(name) {
   const id = name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[^A-Za-z0-9]+/, "");
@@ -6731,7 +6787,7 @@ function normalizeProjectId(name) {
   return parseTrddIdentity(`main-agent@${id}`)?.kind === "main-agent" ? id : null;
 }
 function corpusProjectName(designDir2) {
-  return normalizeProjectId(path12.basename(mainCheckoutRoot(designDir2) ?? path12.resolve(designDir2)));
+  return normalizeProjectId(path13.basename(mainCheckoutRoot(designDir2) ?? path13.resolve(designDir2)));
 }
 function isoLocalNow(d = /* @__PURE__ */ new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
@@ -6785,7 +6841,7 @@ function ensureDir(dir, recursive, steps) {
   } catch (err) {
     const code = err.code;
     if (code === "ENOENT" && recursive) {
-      fs9.mkdirSync(path12.dirname(dir), { recursive: true });
+      fs9.mkdirSync(path13.dirname(dir), { recursive: true });
       return ensureDir(dir, false, steps);
     }
     if (code !== "EEXIST") throw err;
@@ -6802,7 +6858,7 @@ function isIgnored(projectRoot, relPath, refusal) {
   throw new Error(`${refusal}: git check-ignore failed in ${projectRoot}: ${(r.stderr || r.error?.message || "").trim()}`);
 }
 function ensurePatternIgnored(gitignoreDir, pattern, probeRel, refusal, steps, warnings, noGitWarning) {
-  const gitignore = path12.join(gitignoreDir, ".gitignore");
+  const gitignore = path13.join(gitignoreDir, ".gitignore");
   if (gitRoot(gitignoreDir) === null) {
     steps.push({ action: "gitignore-no-git", path: gitignoreDir });
     if (noGitWarning !== null) warnings.push(noGitWarning);
@@ -6825,10 +6881,10 @@ function ensurePatternIgnored(gitignoreDir, pattern, probeRel, refusal, steps, w
   steps.push({ action: "gitignore-appended", path: gitignore });
 }
 function ensureLocalCardIgnored(cardFile, dryRun) {
-  const dir = path12.dirname(cardFile);
+  const dir = path13.dirname(cardFile);
   const root = gitRoot(dir);
   if (root === null) return "no-git";
-  const probe = path12.relative(root, path12.join(fs9.realpathSync(dir), path12.basename(cardFile)));
+  const probe = path13.relative(root, path13.join(fs9.realpathSync(dir), path13.basename(cardFile)));
   if (isIgnored(root, probe, "git ignore check")) return "already-ignored";
   if (dryRun) return "would-append";
   ensurePatternIgnored(root, LOCAL_SCOPE_FILE_IGNORE_PATTERN, probe, "git ignore check", [], [], null);
@@ -6838,7 +6894,7 @@ function ensureLocalIgnored(projectRoot, prrdPath, steps, warnings) {
   ensurePatternIgnored(
     projectRoot,
     LOCAL_SCOPE_IGNORE_PATTERN,
-    path12.relative(projectRoot, prrdPath),
+    path13.relative(projectRoot, prrdPath),
     "init refused",
     steps,
     warnings,
@@ -6850,16 +6906,16 @@ function mainCheckoutRoot(dir) {
   if (top === null) return null;
   const r = spawnSync2("git", ["-C", dir, "rev-parse", "--git-common-dir"], { encoding: "utf8" });
   if (r.status !== 0) throw new Error(`init refused: git rev-parse --git-common-dir failed in ${dir}: ${(r.stderr || r.error?.message || "").trim()}`);
-  const commonDir = path12.resolve(dir, r.stdout.replace(/\r?\n$/, ""));
-  return path12.basename(commonDir) === ".git" ? path12.dirname(commonDir) : top;
+  const commonDir = path13.resolve(dir, r.stdout.replace(/\r?\n$/, ""));
+  return path13.basename(commonDir) === ".git" ? path13.dirname(commonDir) : top;
 }
 function initPrrdScope(scope, designDir2, home, now = /* @__PURE__ */ new Date()) {
   const requirementsDir = corpusRootFor(designDir2, PRRD_KIND, scope);
-  const scopeDesignDir = path12.dirname(requirementsDir);
-  const prrdPath = path12.join(requirementsDir, PRRD_DOCUMENT_NAME);
+  const scopeDesignDir = path13.dirname(requirementsDir);
+  const prrdPath = path13.join(requirementsDir, PRRD_DOCUMENT_NAME);
   const steps = [];
   const warnings = [];
-  const ownerRoot = scope === "local" ? path12.dirname(designDir2) : path12.dirname(scopeDesignDir);
+  const ownerRoot = scope === "local" ? path13.dirname(designDir2) : path13.dirname(scopeDesignDir);
   if (scope === "user") {
     const isDir = (p) => {
       try {
@@ -6868,11 +6924,11 @@ function initPrrdScope(scope, designDir2, home, now = /* @__PURE__ */ new Date()
         return false;
       }
     };
-    if (path12.resolve(scopeDesignDir) === defaultUserDesignRoot(home)) {
-      const claudeHome = path12.dirname(ownerRoot);
+    if (path13.resolve(scopeDesignDir) === defaultUserDesignRoot(home)) {
+      const claudeHome = path13.dirname(ownerRoot);
       if (!isDir(claudeHome)) {
         throw new Error(
-          `init refused: ${claudeHome} does not exist \u2014 init creates ${path12.basename(ownerRoot)}/design under the Claude home, never the Claude home itself (or set PILLARS_USER_DESIGN_DIR to place the USER root elsewhere)`
+          `init refused: ${claudeHome} does not exist \u2014 init creates ${path13.basename(ownerRoot)}/design under the Claude home, never the Claude home itself (or set PILLARS_USER_DESIGN_DIR to place the USER root elsewhere)`
         );
       }
       ensureDir(ownerRoot, false, steps);
@@ -6884,9 +6940,9 @@ function initPrrdScope(scope, designDir2, home, now = /* @__PURE__ */ new Date()
   }
   if (scope === "local") ensureLocalIgnored(ownerRoot, prrdPath, steps, warnings);
   if (scope === "project") {
-    const probe = path12.join(corpusRootFor(designDir2, TRDD_KIND, scope), "tasks", `probe${LOCAL_SCOPE_SUFFIX}.md`);
+    const probe = path13.join(corpusRootFor(designDir2, TRDD_KIND, scope), "tasks", `probe${LOCAL_SCOPE_SUFFIX}.md`);
     try {
-      ensurePatternIgnored(ownerRoot, LOCAL_SCOPE_FILE_IGNORE_PATTERN, path12.relative(ownerRoot, probe), "init refused", steps, warnings, null);
+      ensurePatternIgnored(ownerRoot, LOCAL_SCOPE_FILE_IGNORE_PATTERN, path13.relative(ownerRoot, probe), "init refused", steps, warnings, null);
     } catch (err) {
       if (!(err instanceof IgnoreNotAchievedError)) throw err;
       warnings.push(`${err.message.replace(/^init refused: /, "")} \u2014 LOCAL-named cards (_localscope.md) in this corpus are NOT ignored, and trddgrep new --local will refuse here`);
@@ -6896,12 +6952,12 @@ function initPrrdScope(scope, designDir2, home, now = /* @__PURE__ */ new Date()
   const subdirs = [
     requirementsDir,
     corpusRootFor(designDir2, SPEC_KIND, scope),
-    ...TRDD_ZONES.map((z) => path12.join(corpusRootFor(designDir2, TRDD_KIND, scope), z))
+    ...TRDD_ZONES.map((z) => path13.join(corpusRootFor(designDir2, TRDD_KIND, scope), z))
   ];
   for (const d of subdirs) ensureDir(d, false, steps);
-  const canonicalSource = path12.relative(ownerRoot, prrdPath).split(path12.sep).join("/");
-  const project = scope === "user" ? "user" : path12.basename(path12.resolve(ownerRoot));
-  const projectId = scope === "user" ? null : normalizeProjectId(path12.basename(mainCheckoutRoot(ownerRoot) ?? path12.resolve(ownerRoot)));
+  const canonicalSource = path13.relative(ownerRoot, prrdPath).split(path13.sep).join("/");
+  const project = scope === "user" ? "user" : path13.basename(path13.resolve(ownerRoot));
+  const projectId = scope === "user" ? null : normalizeProjectId(path13.basename(mainCheckoutRoot(ownerRoot) ?? path13.resolve(ownerRoot)));
   try {
     fs9.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: "wx" });
     steps.push({ action: "created", path: prrdPath });
@@ -7288,24 +7344,24 @@ function findOrderCycles(nodes) {
   const out = [];
   for (const start of nodes) {
     if (state.get(start.id)) continue;
-    const path27 = [];
+    const path28 = [];
     const stack = [{ id: start.id, next: 0 }];
     state.set(start.id, "open");
-    path27.push(start.id);
+    path28.push(start.id);
     while (stack.length) {
       const top = stack[stack.length - 1];
       const edges = waitsOn(top.id);
       if (top.next >= edges.length) {
         state.set(top.id, "done");
         stack.pop();
-        path27.pop();
+        path28.pop();
         continue;
       }
       const nxt = edges[top.next++];
       const s = state.get(nxt);
       if (s === "done") continue;
       if (s === "open") {
-        const ring = path27.slice(path27.indexOf(nxt));
+        const ring = path28.slice(path28.indexOf(nxt));
         const min = ring.indexOf([...ring].sort()[0]);
         const rot = [...ring.slice(min), ...ring.slice(0, min)];
         const key = rot.join(">");
@@ -7321,7 +7377,7 @@ function findOrderCycles(nodes) {
         continue;
       }
       state.set(nxt, "open");
-      path27.push(nxt);
+      path28.push(nxt);
       stack.push({ id: nxt, next: 0 });
     }
   }
@@ -7366,9 +7422,9 @@ var init_trdd_graph = __esm({
 
 // src/lib/trdd-project-id.ts
 import fs10 from "fs";
-import path13 from "path";
+import path14 from "path";
 function readProjectId(designDir2) {
-  const prrd = path13.join(designDir2, "requirements", "PRRD.md");
+  const prrd = path14.join(designDir2, "requirements", "PRRD.md");
   let text;
   try {
     text = fs10.readFileSync(prrd, "utf8");
@@ -7508,7 +7564,7 @@ __export(trdd_doctor_exports, {
   removeBodyStateClaimLine: () => removeBodyStateClaimLine
 });
 import fs12 from "fs";
-import path14 from "path";
+import path15 from "path";
 import { execFileSync as execFileSync2 } from "child_process";
 function countDesignDividers(body) {
   return body.split("\n").filter((l) => l.trim() === "<!-- @trdd:design-body -->").length;
@@ -7675,7 +7731,7 @@ function lintCorpus(designDir2) {
     }
   }
   try {
-    const refusedDir = path14.join(designDir2, "refused");
+    const refusedDir = path15.join(designDir2, "refused");
     const leftover = fs12.readdirSync(refusedDir).filter((f) => /^TRDD-.*\.md$/i.test(f));
     if (leftover.length > 0) {
       add({
@@ -7830,7 +7886,7 @@ function lintCorpus(designDir2) {
       }
     }
     const realCard = corpusIdentity(c.filePath);
-    if (realCard !== corpusRealRoot && !realCard.startsWith(corpusRealRoot + path14.sep)) {
+    if (realCard !== corpusRealRoot && !realCard.startsWith(corpusRealRoot + path15.sep)) {
       add({
         rule: "CARD-STORED-OUTSIDE-CORPUS",
         // `error`, and a WARN here was measured to be deletion. I demoted this to `warn`
@@ -7869,7 +7925,7 @@ function lintCorpus(designDir2) {
     }
     if (c.bodyStateClaim) {
       const agrees = bodyClaimAgreesWithColumn(c.bodyStateClaim, c.column);
-      const v1Filename = /TRDD-[0-9a-f]{8}-[0-9a-f]{4}-/i.test(path14.basename(c.filePath));
+      const v1Filename = /TRDD-[0-9a-f]{8}-[0-9a-f]{4}-/i.test(path15.basename(c.filePath));
       add({
         rule: "BODY-STATE-CLAIM",
         severity: agrees || v1Filename ? "warn" : "error",
@@ -8465,7 +8521,7 @@ function readyQueueFrom(inputs, outside2) {
 function gitFirstCommitDate(filePath) {
   try {
     const out = execFileSync2("git", ["log", "--reverse", "--format=%aI", "--", filePath], {
-      cwd: path14.dirname(filePath),
+      cwd: path15.dirname(filePath),
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"]
     });
@@ -8477,8 +8533,8 @@ function gitFirstCommitDate(filePath) {
 }
 function gitTracks(filePath) {
   try {
-    execFileSync2("git", ["ls-files", "--error-unmatch", "--", path14.basename(filePath)], {
-      cwd: path14.dirname(filePath),
+    execFileSync2("git", ["ls-files", "--error-unmatch", "--", path15.basename(filePath)], {
+      cwd: path15.dirname(filePath),
       stdio: ["ignore", "ignore", "pipe"],
       env: { ...process.env, LC_ALL: "C" }
     });
@@ -8506,7 +8562,7 @@ function missingSuffixShape(c, corpusScope) {
   return null;
 }
 function localSuffixedPath(filePath) {
-  return path14.join(path14.dirname(filePath), path14.basename(filePath).replace(/\.md$/i, `${LOCAL_SCOPE_SUFFIX}.md`));
+  return path15.join(path15.dirname(filePath), path15.basename(filePath).replace(/\.md$/i, `${LOCAL_SCOPE_SUFFIX}.md`));
 }
 function unblockWhenTrddRefs(v) {
   if (!Array.isArray(v)) return [];
@@ -8669,7 +8725,7 @@ function fixCorpus(designDir2, opts = {}) {
       if (isTarget) {
         const title = c.h1.replace(/^TRDD-[0-9a-fA-F-]+\s+—\s+/, "").trim();
         const created = gitFirstCommitDate(c.filePath) ?? stamp;
-        const id = normalizeTrddRef(path14.basename(c.filePath).replace(/^TRDD-(?:\d{8}_\d{6}[+-]\d{4}-)?/, "").slice(0, 8));
+        const id = normalizeTrddRef(path15.basename(c.filePath).replace(/^TRDD-(?:\d{8}_\d{6}[+-]\d{4}-)?/, "").slice(0, 8));
         const fm = [
           "---",
           `trdd-id: ${id}`,
@@ -8841,7 +8897,7 @@ derived-kind: ${kind}`);
     }
     if (isTarget && missingSuffixShape(c, corpusScope) && !gitTracks(c.filePath)) {
       const target = localSuffixedPath(c.filePath);
-      if (fs12.existsSync(target)) throw new Error(`the destination ${path14.basename(target)} already exists \u2014 refusing to overwrite it`);
+      if (fs12.existsSync(target)) throw new Error(`the destination ${path15.basename(target)} already exists \u2014 refusing to overwrite it`);
       let ignore = "no-git";
       try {
         ignore = ensureLocalCardIgnored(target, true);
@@ -8849,12 +8905,12 @@ derived-kind: ${kind}`);
       } catch (err) {
         if (!(err instanceof IgnoreNotAchievedError)) throw err;
         ignore = "refused";
-        console.error(`fix: ${path14.basename(c.filePath)} not renamed \u2014 ${err.message}`);
+        console.error(`fix: ${path15.basename(c.filePath)} not renamed \u2014 ${err.message}`);
       }
       if (ignore !== "refused") {
         renameTo = target;
         const ignoreNote = ignore === "appended" ? " and the .gitignore line was added" : ignore === "would-append" ? opts.dryRun === true ? " and would try to add the .gitignore line (git does not ignore the new name yet)" : " and the .gitignore line is added" : "";
-        record2("mechanical", `renamed ${path14.basename(c.filePath)} \u2192 ${path14.basename(target)} (a LOCAL card's name ends in ${LOCAL_SCOPE_SUFFIX}.md)${ignoreNote}`);
+        record2("mechanical", `renamed ${path15.basename(c.filePath)} \u2192 ${path15.basename(target)} (a LOCAL card's name ends in ${LOCAL_SCOPE_SUFFIX}.md)${ignoreNote}`);
       }
     }
     if (changes.length > 0) {
@@ -8877,7 +8933,7 @@ updated: ${stamp}`);
             ensureLocalCardIgnored(pendingIgnore, false);
           } catch (err) {
             if (!(err instanceof IgnoreNotAchievedError)) throw err;
-            console.error(`fix: ${path14.basename(c.filePath)} not renamed \u2014 ${err.message}`);
+            console.error(`fix: ${path15.basename(c.filePath)} not renamed \u2014 ${err.message}`);
             continue;
           }
         }
@@ -8980,7 +9036,7 @@ var init_trdd_doctor = __esm({
     CHECKLIST_GATE_SINCE = "2026-07-31";
     RETIRED_BLOCKER_FIELDS = ["blocker-probe", "blocker-holds-if", "blocker-probe-canary"];
     asList = (v) => refList(v);
-    headerPart = (text) => frontmatterEnd(text) < 0 ? text : text.slice(0, frontmatterEnd(text) + 1);
+    headerPart = (text) => text.slice(0, frontmatterEnd(text) + 1);
     STATE_DONE_UPPER = /\bRESOLVED\b/;
     STATE_DONE_ANYCASE = /\b(EXECUTION COMPLETE|DEPLOYED \+ LIVE-VERIFIED)\b/i;
     STATE_READS_DONE = {
@@ -9050,7 +9106,7 @@ __export(trdd_store_exports, {
   withTrddLock: () => withTrddLock
 });
 import fs13 from "fs";
-import path15 from "path";
+import path16 from "path";
 import { execFileSync as execFileSync3 } from "child_process";
 function isoLocal(d = /* @__PURE__ */ new Date()) {
   const pad = (n, w = 2) => String(n).padStart(w, "0");
@@ -9072,7 +9128,7 @@ function listTrddFiles(designDir2, zone) {
   return listDocuments(designDir2, TRDD_KIND, zone);
 }
 function parseTrddFile(filePath, zone) {
-  const id = idFromFilename(path15.basename(filePath));
+  const id = idFromFilename(path16.basename(filePath));
   if (!id) return null;
   const doc = readDocument(filePath, TRDD_KIND, zone);
   if (!doc) return null;
@@ -9095,7 +9151,7 @@ function findTrdd(designDir2, id) {
   const want = TRDD_KIND.normalizeId(id);
   for (const zone of TRDD_ZONES) {
     for (const file of listTrddFiles(designDir2, zone)) {
-      if (idFromFilename(path15.basename(file)) === want) {
+      if (idFromFilename(path16.basename(file)) === want) {
         return parseTrddFile(file, zone);
       }
     }
@@ -9121,29 +9177,31 @@ function shellQuote(s) {
   return `'${s.replace(/'/g, `'\\''`)}'`;
 }
 function corpusRootOf(filePath) {
-  const zoneDir = path15.dirname(path15.resolve(filePath));
+  const zoneDir = path16.dirname(path16.resolve(filePath));
   const zones = TRDD_ZONES;
-  return zones.includes(path15.basename(zoneDir)) ? path15.dirname(zoneDir) : null;
+  return zones.includes(path16.basename(zoneDir)) ? path16.dirname(zoneDir) : null;
 }
 function unparsedRepairHint(trdd) {
   const parseError = trdd.parseError ?? "";
   if (isFenceRefusal(parseError)) {
-    return `\`${toolCommand("trddgrep")} edit\` refuses a language fence as well; replace the first line of ${path15.basename(trdd.filePath)} with a bare \`---\` by hand`;
+    return `\`${toolCommand("trddgrep")} edit\` refuses a language fence as well; replace the first line of ${path16.basename(trdd.filePath)} with a bare \`---\` by hand`;
   }
   if (parseError.startsWith(DISPLACED_REFUSAL) && finishedRepairOf(trdd.filePath) === null) {
     const edit2 = `${toolCommand("trddgrep")} edit ${trdd.id} --no-bump --at-line 1`;
     return `to repair it, take the lines above the header away, one at a time: a blank line 1 with \`${edit2} --expect-blank --replace '' --allow-empty-replace\`; one with text first with \`${edit2} --expect '<its text>' --replace '' --allow-empty-replace\`, which leaves it blank`;
   }
+  const stray = parseError.startsWith(STRAY_REFUSAL) && finishedRepairOf(trdd.filePath) === null ? /line (\d+)/.exec(parseError)?.[1] : void 0;
+  if (stray) return `to repair it, run \`${toolCommand("trddgrep")} edit ${trdd.id} --no-bump --at-line ${stray} --expect '---' --replace '' --allow-empty-replace\``;
   const root = corpusRootOf(trdd.filePath);
   const at2 = Number(/ at line (\d+)/.exec(parseError)?.[1]);
   const stopped = Number.isInteger(at2) && at2 >= 1 ? `the parser stopped at line ${at2}; the broken line is at or before it; ` : "";
   if (root === null) {
     const what = stopped ? "the broken line" : "the frontmatter";
-    return `${stopped}to repair it by hand: ${path15.basename(trdd.filePath)} is not directly in a proposals/, tasks/ or archived/ folder of a design corpus, so \`${toolCommand("trddgrep")} edit\` cannot reach it; correct ${what} in that file`;
+    return `${stopped}to repair it by hand: ${path16.basename(trdd.filePath)} is not directly in a proposals/, tasks/ or archived/ folder of a design corpus, so \`${toolCommand("trddgrep")} edit\` cannot reach it; correct ${what} in that file`;
   }
   const finished = finishedRepairOf(trdd.filePath);
   if (finished === "by-hand") {
-    return `${stopped}to repair it by hand: the card is finished and \`edit\` cannot repair this header (no closing ---, a "# " line before it, or the card is archived); correct the frontmatter in ${path15.basename(trdd.filePath)}`;
+    return `${stopped}to repair it by hand: the card is finished and \`edit\` cannot repair this header (no closing ---, a "# " line before it, or the card is archived); correct the frontmatter in ${path16.basename(trdd.filePath)}`;
   }
   const edit = `${toolCommand("trddgrep")} --design-dir ${shellQuote(root)} edit ${trdd.id}`;
   const placeholders = `${edit} --at-line '<line number>' --expect '<the broken line>' --replace '<the corrected line>'`;
@@ -9159,7 +9217,7 @@ function finishedRepairOf(filePath) {
   } catch {
     return null;
   }
-  const zoneDir = path15.basename(path15.dirname(path15.resolve(filePath)));
+  const zoneDir = path16.basename(path16.dirname(path16.resolve(filePath)));
   const zone = TRDD_ZONES.includes(zoneDir) ? zoneDir : null;
   if (finishedColumnsIn(text, zone).length === 0) return null;
   return finishedRepairable(text, zone) ? "maybe" : "by-hand";
@@ -9207,9 +9265,14 @@ function headerRefusal(prevText, nextText, filePath, what, allow = {}) {
 }
 function spreadRows(lines, at2, end) {
   let last = at2;
+  const isText = /:\s*[|>][-+0-9]*\s*(?:#.*)?$/.test(lines[at2]);
   for (let i = at2 + 1; i < end; i++) {
+    if (!isText && /^\s*#/.test(lines[i])) continue;
     if (/^[ \t]+\S|^-(?:\s|$)/.test(lines[i])) last = i;
-    else if (lines[i].trim() !== "") break;
+    else if (lines[i].trim() !== "") {
+      if (/^["']?[A-Za-z][\w-]*["']?\s*:/.test(lines[i]) || yamlFragmentParses(lines.slice(at2, i).join("\n"))) break;
+      last = i;
+    }
   }
   return last - at2 + 1;
 }
@@ -9262,6 +9325,11 @@ function updatedBumpEdits(iso) {
       }
       throw err;
     }
+    if (bumped.length < lines.length) {
+      throw new Error(
+        `cannot bump \`updated:\`: its value stands on more than one line. Run \`${toolCommand("trddgrep")} set <id> updated <iso>\` first, or pass --no-bump.`
+      );
+    }
     if (bumped.length !== lines.length) {
       throw new Error(
         `cannot bump \`updated:\`: the card has no \`updated:\` field, and inserting one would shift the lines you read. Pass --no-bump, or run \`${toolCommand("trddgrep")} set <id> updated <iso>\` first.`
@@ -9282,12 +9350,9 @@ function removeFrontmatterField(content, field) {
   const isFence2 = (l) => l !== void 0 && l.replace(/^\uFEFF/, "").trimEnd() === "---";
   if (!isFence2(lines[0])) return content;
   const re = new RegExp(`^${escapeRe(field)}:`);
-  for (let i = 1; i < lines.length && !isFence2(lines[i]); i++) {
-    if (re.test(lines[i])) {
-      lines.splice(i, 1);
-      break;
-    }
-  }
+  const end = lines.findIndex((l, i) => i > 0 && isFence2(l));
+  const at2 = lines.findIndex((l, i) => i > 0 && i < end && re.test(l));
+  if (at2 > 0) lines.splice(at2, spreadRows(lines, at2, end));
   return lines.join("\n");
 }
 function appendApprovalLog(content, logLine) {
@@ -9307,8 +9372,7 @@ function existingSectionHeadings(content) {
 }
 function findHeadingLine(lines, heading) {
   const from = headerBodyStart(lines);
-  const fenced = fencedLineMask(lines);
-  if (fencedLineMask([...lines, "x"]).at(-1)) fenced.fill(false, fenced.lastIndexOf(false) + 2);
+  const fenced = sectionFenceMask(lines);
   const body = lines.slice(from).map((l, i) => fenced[from + i] ? "" : l);
   let at2;
   if (isStateAlias(heading)) {
@@ -9362,7 +9426,7 @@ ${canonicalMarker}
 ${logLine}
 `;
   }
-  const fencedAll = fencedLineMask(lines);
+  const fencedAll = sectionFenceMask(lines);
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++) {
     if (!fencedAll[i] && /^#{1,2} /.test(lines[i])) {
@@ -9410,16 +9474,16 @@ function editTrdd(designDir2, id, fields, iso) {
   });
 }
 function moveZone(designDir2, from, toZone) {
-  const toDir = path15.join(designDir2, toZone);
+  const toDir = path16.join(designDir2, toZone);
   fs13.mkdirSync(toDir, { recursive: true });
-  const toPath = path15.join(toDir, path15.basename(from.filePath));
-  const projectRoot = path15.dirname(designDir2);
+  const toPath = path16.join(toDir, path16.basename(from.filePath));
+  const projectRoot = path16.dirname(designDir2);
   try {
     execFileSync3("git", ["mv", from.filePath, toPath], { cwd: projectRoot, stdio: "pipe" });
     return { toPath, tracked: true };
   } catch {
     if (fs13.existsSync(toPath)) {
-      throw new Error(`the destination ${path15.basename(toPath)} already exists \u2014 refusing to overwrite it`);
+      throw new Error(`the destination ${path16.basename(toPath)} already exists \u2014 refusing to overwrite it`);
     }
     fs13.renameSync(from.filePath, toPath);
     return { toPath, tracked: false };
@@ -9428,7 +9492,7 @@ function moveZone(designDir2, from, toZone) {
 function stageMovedFile(designDir2, filePath) {
   try {
     execFileSync3("git", ["add", "-u", "--", filePath], {
-      cwd: path15.dirname(designDir2),
+      cwd: path16.dirname(designDir2),
       stdio: "pipe"
     });
     return true;
@@ -9437,12 +9501,12 @@ function stageMovedFile(designDir2, filePath) {
   }
 }
 function renamedTrddPath(trdd, newTitle) {
-  const base = path15.basename(trdd.filePath);
+  const base = path16.basename(trdd.filePath);
   const parts = splitTrddFilename(base);
   if (!parts) return null;
   const slug = trddSlugFromTitle(newTitle);
   const nextName = `${parts.prefix}${slug}${parts.suffix}.md`;
-  return path15.join(path15.dirname(trdd.filePath), nextName);
+  return path16.join(path16.dirname(trdd.filePath), nextName);
 }
 function syncBodyH1(content, oldTitle, newTitle) {
   if (!oldTitle || oldTitle === newTitle) return content;
@@ -9462,24 +9526,24 @@ function syncBodyH1(content, oldTitle, newTitle) {
   return content.slice(0, end + 4) + lines.join("\n");
 }
 function renameTrddFile(designDir2, fromPath, toPath) {
-  const projectRoot = path15.dirname(designDir2);
+  const projectRoot = path16.dirname(designDir2);
   try {
     execFileSync3("git", ["mv", fromPath, toPath], { cwd: projectRoot, stdio: "pipe" });
     return { tracked: true };
   } catch (err) {
     const stderr = String(err?.stderr ?? "");
     if (/destination exists/i.test(stderr)) {
-      throw new Error(`the destination ${path15.basename(toPath)} already exists \u2014 refusing to overwrite it`);
+      throw new Error(`the destination ${path16.basename(toPath)} already exists \u2014 refusing to overwrite it`);
     }
     if (fs13.existsSync(toPath)) {
-      throw new Error(`the destination ${path15.basename(toPath)} already exists \u2014 refusing to overwrite it`);
+      throw new Error(`the destination ${path16.basename(toPath)} already exists \u2014 refusing to overwrite it`);
     }
     fs13.renameSync(fromPath, toPath);
     return { tracked: false };
   }
 }
 function undoRenameTrddFile(designDir2, fromPath, toPath, tracked, originalContent) {
-  const projectRoot = path15.dirname(designDir2);
+  const projectRoot = path16.dirname(designDir2);
   try {
     if (tracked) execFileSync3("git", ["mv", toPath, fromPath], { cwd: projectRoot, stdio: "pipe" });
     else fs13.renameSync(toPath, fromPath);
@@ -9529,7 +9593,7 @@ function editAt(filePath, edits, logLine) {
   atomicWriteSync(filePath, next);
 }
 function undoMoveZone(designDir2, fromPath, toPath, tracked) {
-  const projectRoot = path15.dirname(designDir2);
+  const projectRoot = path16.dirname(designDir2);
   try {
     if (tracked) execFileSync3("git", ["mv", toPath, fromPath], { cwd: projectRoot, stdio: "pipe" });
     else fs13.renameSync(toPath, fromPath);
@@ -9651,10 +9715,10 @@ async function refreshDependents(designDir2, id, iso) {
     for (const file of listTrddFiles(designDir2, zone)) {
       try {
         if (!fs13.existsSync(file) || !fs13.readFileSync(file, "utf-8").toUpperCase().includes(id)) continue;
-        const change = await refreshDependent(designDir2, idFromFilename(path15.basename(file)) ?? "", iso, id);
+        const change = await refreshDependent(designDir2, idFromFilename(path16.basename(file)) ?? "", iso, id);
         if (change) changes.push(change);
       } catch (err) {
-        console.error(`trddgrep: ${path15.basename(file)} was not updated after TRDD-${id}: ${oneLine(err.message)}`);
+        console.error(`trddgrep: ${path16.basename(file)} was not updated after TRDD-${id}: ${oneLine(err.message)}`);
       }
     }
   }
@@ -9689,6 +9753,10 @@ function withFields(content, edits) {
   return edits.reduce((text, [key, value]) => value === null ? removeFrontmatterField(text, key) : setFrontmatterField(text, key, value), content);
 }
 function withDependencyLock(designDir2, fn) {
+  const key = trddLockKey(designDir2, "DEPENDSO");
+  if (!holdsJsonLock((k) => k === key) && holdsJsonLock((k) => path16.basename(k).startsWith(".trdd-lock-"))) {
+    return Promise.reject(new Error("the dependency lock must be taken before the lock of a TRDD, never inside it"));
+  }
   return withTrddLock(designDir2, "DEPENDSO", fn);
 }
 function withDependents(designDir2, id, iso, target, move) {
@@ -10114,7 +10182,7 @@ ${field}: ${value}
           return {
             ok: false,
             status: 409,
-            error: `refusing to rename ${trdd.id} \u2014 ${path15.basename(target)} already exists in design/${trdd.zone}/; nothing was changed`
+            error: `refusing to rename ${trdd.id} \u2014 ${path16.basename(target)} already exists in design/${trdd.zone}/; nothing was changed`
           };
         }
         try {
@@ -10134,16 +10202,16 @@ ${field}: ${value}
       atomicWriteSync(renamedTo ?? trdd.filePath, content);
       if (renamedTo && renameTracked) {
         const top = fs13.realpathSync(
-          execFileSync3("git", ["rev-parse", "--show-toplevel"], { cwd: path15.dirname(designDir2), encoding: "utf-8", stdio: "pipe" }).trim()
+          execFileSync3("git", ["rev-parse", "--show-toplevel"], { cwd: path16.dirname(designDir2), encoding: "utf-8", stdio: "pipe" }).trim()
         );
-        const dir = fs13.realpathSync(path15.dirname(renamedTo));
+        const dir = fs13.realpathSync(path16.dirname(renamedTo));
         const announced = {
-          from: path15.relative(top, path15.join(dir, path15.basename(trdd.filePath))),
-          to: path15.relative(top, path15.join(dir, path15.basename(renamedTo)))
+          from: path16.relative(top, path16.join(dir, path16.basename(trdd.filePath))),
+          to: path16.relative(top, path16.join(dir, path16.basename(renamedTo)))
         };
         if (!stageMovedFile(designDir2, renamedTo)) {
           throw new Error(
-            `could not stage the renamed card ${path15.basename(renamedTo)} \u2014 the index would otherwise hold the OLD blob at the NEW path`
+            `could not stage the renamed card ${path16.basename(renamedTo)} \u2014 the index would otherwise hold the OLD blob at the NEW path`
           );
         }
         stagedRename = announced;
@@ -10235,7 +10303,7 @@ function archiveTrddOnly(designDir2, id, opts) {
   return withTrddLock(designDir2, id, async () => {
     if (opts.worktreeOnly) {
       const wanted = TRDD_KIND.normalizeId(id);
-      const matches = TRDD_ZONES.flatMap((zone) => listTrddFiles(designDir2, zone)).filter((file) => idFromFilename(path15.basename(file)) === wanted);
+      const matches = TRDD_ZONES.flatMap((zone) => listTrddFiles(designDir2, zone)).filter((file) => idFromFilename(path16.basename(file)) === wanted);
       if (matches.length > 1) return { ok: false, status: 409, error: "ambiguous TRDD id; resolve duplicates before archiving" };
     }
     const trdd = findTrdd(designDir2, id);
@@ -10394,7 +10462,7 @@ __export(card_graph_exports, {
   registryPath: () => registryPath,
   walkCards: () => walkCards
 });
-import path16 from "path";
+import path17 from "path";
 function cardFieldsFrom(fm) {
   return {
     // A STRING or null, never a number — the one form the index's TEXT column can
@@ -10458,7 +10526,7 @@ function cardGraph(designDir2, byId2) {
         priority: normalizePriority(t.frontmatter?.priority),
         blockerRefs: [],
         keyPhrases: [],
-        crossRoot: path16.dirname(path16.dirname(t.filePath))
+        crossRoot: path17.dirname(path17.dirname(t.filePath))
       } : null);
     }
     return outsideCache.get(id) ?? null;
@@ -10504,15 +10572,15 @@ __export(design_root_exports, {
   findDesignRoot: () => findDesignRoot
 });
 import fs14 from "fs";
-import path17 from "path";
+import path18 from "path";
 function findDesignRoot(start = process.cwd()) {
-  const lexStart = path17.resolve(start);
+  const lexStart = path18.resolve(start);
   const top = gitRoot(lexStart);
   if (top === null) {
-    return { designDir: path17.join(lexStart, DESIGN_DIRNAME), rule: "no-git", boundary: null };
+    return { designDir: path18.join(lexStart, DESIGN_DIRNAME), rule: "no-git", boundary: null };
   }
   const notFound = {
-    designDir: path17.join(lexStart, DESIGN_DIRNAME),
+    designDir: path18.join(lexStart, DESIGN_DIRNAME),
     rule: "not-found",
     boundary: top
   };
@@ -10522,9 +10590,9 @@ function findDesignRoot(start = process.cwd()) {
   } catch {
     return notFound;
   }
-  const localSuffix = path17.sep + path17.join(".claude", "local");
+  const localSuffix = path18.sep + path18.join(".claude", "local");
   let localDir = null;
-  for (let a = lexStart; ; a = path17.dirname(a)) {
+  for (let a = lexStart; ; a = path18.dirname(a)) {
     if (a.endsWith(localSuffix)) {
       localDir = a;
       break;
@@ -10535,14 +10603,14 @@ function findDesignRoot(start = process.cwd()) {
     } catch {
       break;
     }
-    if (realA === realTop || path17.dirname(a) === a) break;
+    if (realA === realTop || path18.dirname(a) === a) break;
   }
   if (localDir === null) {
     try {
-      const segs = path17.relative(realTop, fs14.realpathSync(lexStart)).split(path17.sep);
+      const segs = path18.relative(realTop, fs14.realpathSync(lexStart)).split(path18.sep);
       for (let i = 0; i + 1 < segs.length; i++) {
         if (segs[i] === ".claude" && segs[i + 1] === "local") {
-          return { designDir: path17.join(lexStart, DESIGN_DIRNAME), rule: "local-scope", boundary: null };
+          return { designDir: path18.join(lexStart, DESIGN_DIRNAME), rule: "local-scope", boundary: null };
         }
       }
     } catch {
@@ -10556,18 +10624,18 @@ function findDesignRoot(start = process.cwd()) {
     } catch {
       return notFound;
     }
-    const rel = path17.relative(realTop, realD);
-    if (rel === ".." || rel.startsWith(".." + path17.sep) || path17.isAbsolute(rel)) return notFound;
-    const cand = path17.join(d, DESIGN_DIRNAME);
+    const rel = path18.relative(realTop, realD);
+    if (rel === ".." || rel.startsWith(".." + path18.sep) || path18.isAbsolute(rel)) return notFound;
+    const cand = path18.join(d, DESIGN_DIRNAME);
     if (fs14.existsSync(cand) && fs14.statSync(cand).isDirectory()) {
       if (d === lexStart) return { designDir: cand, rule: "cwd", boundary: localDir ?? top };
       return { designDir: cand, rule: localDir === null ? "walk-up" : "local-walk-up", boundary: localDir ?? top };
     }
     if (localDir !== null && d === localDir) {
-      return { designDir: path17.join(localDir, DESIGN_DIRNAME), rule: "local-scope", boundary: localDir };
+      return { designDir: path18.join(localDir, DESIGN_DIRNAME), rule: "local-scope", boundary: localDir };
     }
     if (realD === realTop) return notFound;
-    const parent = path17.dirname(d);
+    const parent = path18.dirname(d);
     if (parent === d) return notFound;
     d = parent;
   }
@@ -10581,7 +10649,7 @@ var init_design_root = __esm({
 
 // src/lib/pillar/edit-guard.ts
 import fs15 from "fs";
-import path18 from "path";
+import path19 from "path";
 function prrdParts(id) {
   const m = /^([GS])(\d+)\.(\d+)$/.exec(id);
   if (!m) return null;
@@ -10735,11 +10803,11 @@ function pillarPreWriteCheck(kind, opts) {
           }
           if (isDeclNext && (!prevId || kind.normalizeId(prevId) !== key)) {
             const clash = opts.corpusRecords.find(
-              (r) => path18.resolve(r.filePath) !== path18.resolve(opts.filePath) && kind.normalizeId(r.id) === key
+              (r) => path19.resolve(r.filePath) !== path19.resolve(opts.filePath) && kind.normalizeId(r.id) === key
             );
             if (clash) {
               violations.push(
-                `line ${lineNo}: clause ${nextId} is already declared in ${path18.basename(clash.filePath)}:${clash.line ?? "-"}`
+                `line ${lineNo}: clause ${nextId} is already declared in ${path19.basename(clash.filePath)}:${clash.line ?? "-"}`
               );
             }
           }
@@ -10798,6 +10866,12 @@ function judgedColumnOf(text, lines, filePath) {
     return bareValue(candidateFrontmatter(lines)?.["column"] ?? "");
   }
 }
+function wholeHeader(text, filePath) {
+  const { lines } = mendHeader(text.split("\n"), filePath);
+  if (!opensHeader(lines[0]) || lines.some((l, i) => i > 0 && l.startsWith("---"))) return lines;
+  const end = lines.findIndex((l, i) => i > 0 && (l.trim() === "" || /^#{1,6}\s/.test(l)));
+  return [...lines.slice(0, end < 0 ? void 0 : end), "---"];
+}
 function headerParses(text, filePath) {
   try {
     parseFrontmatter(text, filePath);
@@ -10811,12 +10885,15 @@ function isBrokenHeader(text, lines, filePath) {
 }
 function approvalLogLines(text) {
   const lines = text.split("\n").map((l) => l.trimEnd());
-  const fenced = fencedLineMask(lines);
-  let inLog = false;
+  const fenced = sectionFenceMask(lines);
+  let [inLog, inEntry] = [false, false];
   return lines.filter((l, i) => {
     const heading = !fenced[i] && /^#{1,2}\s/.test(l);
-    if (heading) inLog = /^##\s+approval log$/i.test(l);
-    return inLog && (heading || /^[-*+]\s/.test(l));
+    if (heading) inLog = /^##\s+approval\s+log\s*#*$/i.test(l);
+    if (heading) inEntry = false;
+    else if (/^\s*(?:[-*+]|\d+[.)])\s/.test(l)) inEntry = true;
+    else if (l === "" && !/^\s+\S/.test(lines.slice(i + 1).find((x) => x !== "") ?? "")) inEntry = false;
+    return inLog && l !== "" && (heading || inEntry);
   });
 }
 function perDocumentCheck(kind, opts) {
@@ -10825,10 +10902,14 @@ function perDocumentCheck(kind, opts) {
   const guardHeader = (prevText, nextText) => {
     const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ["column", "created-by", "created"] }, "edit");
     if (why) throw new GuardedEditError(`refusing the edit: ${why}`);
-    const unsafe = addsUnsafeText(prevText, nextText);
+    const [prevHeader, nextHeader] = [prevText, nextText].map((text) => {
+      const lines = wholeHeader(text, opts.filePath);
+      return lines.slice(0, lines.findIndex((l, i) => i > 0 && l.startsWith("---")) + 1).join("\n");
+    });
+    const unsafe = addsUnsafeText(prevHeader, nextHeader) ?? addsUnsafeText(prevText, nextText);
     if (unsafe) throw new GuardedEditError(`refusing the edit: it would add ${unsafe}`);
   };
-  const parent = path18.basename(path18.dirname(opts.filePath));
+  const parent = path19.basename(path19.dirname(opts.filePath));
   const zone = TRDD_ZONES.includes(parent) ? parent : null;
   if (zone === "archived") {
     return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
@@ -10839,7 +10920,7 @@ function perDocumentCheck(kind, opts) {
     };
   }
   return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
-    const [prevCard, nextCard] = [prevLines, nextLines].map((ls) => ls.slice(Math.max(displacedHeader(ls), 0)));
+    const [prevCard, nextCard] = [prevText, nextText].map((text) => wholeHeader(text, opts.filePath));
     const columnLinesIn = (ls) => {
       const end = ls.findIndex((l, i) => i > 0 && l.trim() === "---");
       return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length;
@@ -10884,7 +10965,7 @@ function perDocumentCheck(kind, opts) {
     const run2 = toolCommand("trddgrep");
     if (fieldDiffers(was, is, "depends-on")) throw new GuardedEditError(dependsOnEditRefusal(run2));
     if (fieldDiffers(was, is, "blocked-by")) throw new GuardedEditError(blockedByWriteRefusal(run2));
-    const filled = !("column" in was) && typeof is["column"] === "string" ? is["column"] : "";
+    const filled = (was["column"] ?? "") === "" && typeof is["column"] === "string" ? is["column"] : "";
     if (NPT_GATED_COLUMNS.includes(filled) || ["blocked", "failed", "superseded", "completed", "cancelled"].includes(filled)) {
       throw new GuardedEditError(`refusing the edit: a missing column may be filled with one before the work starts, not with ${filled}. Fill in \`todo\` or an earlier one, then use \`${run2} move\``);
     }
@@ -10964,7 +11045,7 @@ ${line}
         throw new GuardedEditError("refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text");
       }
     }
-    const respelled = respelledKeyLine(prevText, nextText);
+    const respelled = respelledKeyLine(prevText, nextText, opts.filePath);
     if (respelled !== null) throw new GuardedEditError(`refusing the edit: header line ${respelled} has to start with the plain name of the field and a colon; quotes, a blank before the colon and the merge key hide it from the tools`);
   };
 }
@@ -11017,10 +11098,10 @@ function lintPillarLines(kind, lines, opts) {
         }
       }
       const clash = opts.corpusRecords.find(
-        (r) => path18.resolve(r.filePath) !== path18.resolve(opts.filePath) && kind.normalizeId(r.id) === id
+        (r) => path19.resolve(r.filePath) !== path19.resolve(opts.filePath) && kind.normalizeId(r.id) === id
       );
       if (clash) {
-        at2(pickedLine(matches), `clause ${id} is also declared in ${path18.basename(clash.filePath)}:${clash.line ?? "-"}`);
+        at2(pickedLine(matches), `clause ${id} is also declared in ${path19.basename(clash.filePath)}:${clash.line ?? "-"}`);
       }
     }
     const fmEnd = frontmatterEnd2(lines);
@@ -11097,7 +11178,7 @@ var init_plugin_version = __esm({
 // src/lib/pillar/spec-read.ts
 import { constants as constants2 } from "node:fs";
 import { lstat, open as open3, readdir as readdir2, realpath } from "node:fs/promises";
-import path19 from "node:path";
+import path20 from "node:path";
 import { TextDecoder as TextDecoder2 } from "node:util";
 function sameEntry2(a, b) {
   return a.dev === b.dev && a.ino === b.ino;
@@ -11110,19 +11191,19 @@ async function readSpecSourceLines(root, given, kind = SPEC_KIND) {
   if (!given.trim() || NON_PRINTING.test(given) || NON_PRINTING.test(root)) {
     throw new Error(`--path requires a printable ${noun} path`);
   }
-  const selectedRoot = path19.resolve(root);
-  const requested = path19.resolve(given);
-  const parent = path19.dirname(requested);
-  const name = path19.basename(requested);
+  const selectedRoot = path20.resolve(root);
+  const requested = path20.resolve(given);
+  const parent = path20.dirname(requested);
+  const name = path20.basename(requested);
   try {
     const rootEntry = await lstat(selectedRoot, { bigint: true });
     if (!rootEntry.isDirectory()) throw new Error(`${noun} corpus root must be a regular directory`);
     const physicalRoot = await realpath(selectedRoot);
-    const zone = kind.zones.find((z) => parent === path19.join(selectedRoot, z) || parent === path19.join(physicalRoot, z));
+    const zone = kind.zones.find((z) => parent === path20.join(selectedRoot, z) || parent === path20.join(physicalRoot, z));
     if (zone === void 0 || !kind.isDocument(name)) {
       throw new Error(`--path is not a ${noun} document in the selected corpus`);
     }
-    const folder = path19.join(physicalRoot, zone);
+    const folder = path20.join(physicalRoot, zone);
     const folderEntry = await lstat(folder, { bigint: true });
     if (!folderEntry.isDirectory() || await realpath(parent) !== folder) {
       throw new Error(`${noun} zone must be a regular directory inside the corpus`);
@@ -11130,7 +11211,7 @@ async function readSpecSourceLines(root, given, kind = SPEC_KIND) {
     if (!(await readdir2(folder)).includes(name)) {
       throw new Error(`--path does not name an exact ${noun} directory entry`);
     }
-    const target = path19.join(folder, name);
+    const target = path20.join(folder, name);
     const before = await lstat(target, { bigint: true });
     if (!before.isFile() || before.nlink !== 1n) throw new Error(`--path must name a regular, unlinked ${noun} file`);
     if (before.size > BigInt(MAX_SPEC_SOURCE_BYTES)) throw new Error(`--path ${noun} exceeds the 4 MiB read limit`);
@@ -11327,7 +11408,7 @@ var init_trdd_validation_evidence = __esm({
 
 // src/lib/trdd-validation-read.ts
 import fs16 from "node:fs";
-import path20 from "node:path";
+import path21 from "node:path";
 function entry(file) {
   try {
     return fs16.lstatSync(file, { bigint: true });
@@ -11343,7 +11424,7 @@ function sameFile3(a, b) {
   return b !== null && sameEntry3(a, b) && a.size === b.size && a.nlink === b.nlink && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 }
 function readValidationFile(root, dir, name) {
-  if (!path20.isAbsolute(root) || path20.resolve(root) !== root || name !== path20.basename(name)) return unavailable;
+  if (!path21.isAbsolute(root) || path21.resolve(root) !== root || name !== path21.basename(name)) return unavailable;
   const prrd = dir === PRRD_KIND.corpusSubdir && name === PRRD_DOCUMENT_NAME;
   const card = TRDD_ZONES.some((zone) => dir === zone) && TRDD_KIND.isDocument(name);
   if (!prrd && !card) return unavailable;
@@ -11351,12 +11432,12 @@ function readValidationFile(root, dir, name) {
     const rootEntry = entry(root);
     if (!rootEntry?.isDirectory() || fs16.realpathSync.native(root) !== root) return unavailable;
     const rootStillSelected = () => sameEntry3(rootEntry, entry(root)) && fs16.realpathSync.native(root) === root;
-    const folder = path20.join(root, dir);
+    const folder = path21.join(root, dir);
     const folderEntry = entry(folder);
     if (!folderEntry) return rootStillSelected() && !entry(folder) ? missing : unavailable;
     if (!folderEntry.isDirectory() || fs16.realpathSync.native(folder) !== folder) return unavailable;
     const folderStillSelected = () => rootStillSelected() && sameEntry3(folderEntry, entry(folder)) && fs16.realpathSync.native(folder) === folder;
-    const file = path20.join(folder, name);
+    const file = path21.join(folder, name);
     const observed = entry(file);
     if (!observed) return folderStillSelected() && !entry(file) ? missing : unavailable;
     if (!observed.isFile() || observed.nlink !== 1n || fs16.realpathSync.native(file) !== file) return unavailable;
@@ -11394,7 +11475,7 @@ var init_trdd_validation_read = __esm({
 
 // src/lib/trdd-validation-target.ts
 import fs17 from "node:fs";
-import path21 from "node:path";
+import path22 from "node:path";
 function statEntry(filePath) {
   try {
     return fs17.lstatSync(filePath);
@@ -11404,14 +11485,14 @@ function statEntry(filePath) {
   }
 }
 function selectedFile(designDir2, zone, name, id) {
-  const cardPath = path21.join(designDir2, zone, name);
+  const cardPath = path22.join(designDir2, zone, name);
   const entry2 = statEntry(cardPath);
   if (!entry2) return { kind: "not-found" };
   if (!entry2.isFile() || fs17.realpathSync(cardPath) !== cardPath) return { kind: "outside-corpus" };
   return { kind: "found", designDir: designDir2, cardPath, zone, id };
 }
 function zoneDirectory(designDir2, zone) {
-  const dirPath = path21.join(designDir2, zone);
+  const dirPath = path22.join(designDir2, zone);
   const entry2 = statEntry(dirPath);
   if (!entry2) return null;
   if (!entry2.isDirectory() || fs17.realpathSync(dirPath) !== dirPath) throw new Error("Unsafe TRDD zone");
@@ -11420,15 +11501,15 @@ function zoneDirectory(designDir2, zone) {
 function resolveTrddValidationTarget(designDir2, target, cwd = process.cwd()) {
   if (!target.trim() || target.includes(String.fromCharCode(0))) return { kind: "outside-corpus" };
   try {
-    const selected = path21.resolve(cwd, designDir2);
+    const selected = path22.resolve(cwd, designDir2);
     if (!statEntry(selected)?.isDirectory()) return { kind: "unavailable" };
     const canonical = fs17.realpathSync.native(selected);
     let id = /^(?:TRDD-)?([A-Z0-9]{8})$/i.exec(target.trim())?.[1].toUpperCase();
     let requestedFile;
     if (!id) {
-      const absolute = path21.resolve(cwd, target);
+      const absolute = path22.resolve(cwd, target);
       for (const root of /* @__PURE__ */ new Set([selected, canonical])) {
-        const parts = path21.relative(root, absolute).split(path21.sep);
+        const parts = path22.relative(root, absolute).split(path22.sep);
         const zone = TRDD_ZONES.find((candidate2) => candidate2 === parts[0]);
         const name = parts[1];
         if (parts.length !== 2 || !zone || !TRDD_KIND.isDocument(name)) continue;
@@ -11673,7 +11754,7 @@ __export(cli_exports, {
 });
 import fs18 from "fs";
 import os6 from "os";
-import path22 from "path";
+import path23 from "path";
 function palette(useColour) {
   const w = (code) => (s) => useColour ? `\x1B[${code}m${s}\x1B[0m` : s;
   return { b: w("1"), d: w("2"), r: w("31"), g: w("32"), y: w("33"), c: w("36") };
@@ -11862,7 +11943,7 @@ async function runPillarCli(kind, argv2) {
     const metaArgs = metaTaken[0];
     rest2 = metaTaken[1];
     const found2 = designDirVal2 ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot();
-    const designDir2 = path22.resolve(designDirVal2 ?? found2.designDir);
+    const designDir2 = path23.resolve(designDirVal2 ?? found2.designDir);
     if (found2.rule === "walk-up") {
       console.error(`${tool}: corpus ${designDir2} (found by walk-up from ${process.cwd()})`);
     }
@@ -11888,7 +11969,7 @@ async function runPillarCli(kind, argv2) {
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)];
     const cmd2 = positional[0] ?? "list";
     const target = positional[1];
-    const trddSelector = kind.name === "prrd" && cmd2 === "validate" && target !== void 0 && (/^(?:TRDD-)?[A-Z0-9]{8}$/i.test(target.trim()) || TRDD_KIND.isDocument(path22.basename(target))) ? target : void 0;
+    const trddSelector = kind.name === "prrd" && cmd2 === "validate" && target !== void 0 && (/^(?:TRDD-)?[A-Z0-9]{8}$/i.test(target.trim()) || TRDD_KIND.isDocument(path23.basename(target))) ? target : void 0;
     if (cmd2 !== "edit" && rawEdits.length > 0) {
       const present = [
         rawEdits.some((e) => e.line !== void 0) ? "--at-line" : null,
@@ -11956,7 +12037,7 @@ async function runPillarCli(kind, argv2) {
       } else if (found2.rule === "local-scope" || found2.rule === "local-walk-up") {
         return die(`init: ${process.cwd()} is inside .claude/local \u2014 run init from the project (or pass --design-dir <project>/design)`, 2);
       } else if (found2.rule === "not-found" && found2.boundary !== null) {
-        initDesignDir = path22.join(found2.boundary, DESIGN_DIRNAME);
+        initDesignDir = path23.join(found2.boundary, DESIGN_DIRNAME);
       } else {
         initDesignDir = designDir2;
       }
@@ -11964,7 +12045,7 @@ async function runPillarCli(kind, argv2) {
       for (const s of res.steps) console.log(`${s.action.padEnd(26)} ${s.path}`);
       for (const w of res.warnings) console.error(C2.y(`${tool}: warning: ${w}`));
       if (upgrade) {
-        const upgradeRoot = path22.dirname(res.prrdPath);
+        const upgradeRoot = path23.dirname(res.prrdPath);
         let outcome;
         const upgradeIso = isoLocalNow();
         try {
@@ -12047,11 +12128,11 @@ async function runPillarCli(kind, argv2) {
       case "validate": {
         const { documents, records, findings } = lintPillarCorpus(root, kind);
         if (documents === 0) {
-          if (kind.name === "prrd") return die(noPrrdHint(path22.join(root, PRRD_DOCUMENT_NAME), found2.rule), 2);
+          if (kind.name === "prrd") return die(noPrrdHint(path23.join(root, PRRD_DOCUMENT_NAME), found2.rule), 2);
           return die(`no ${kind.label} documents under ${root} \u2014 nothing was linted`, 2);
         }
         for (const f of findings) {
-          const where = `${path22.relative(root, f.filePath) || path22.basename(f.filePath)}:${f.line}`;
+          const where = `${path23.relative(root, f.filePath) || path23.basename(f.filePath)}:${f.line}`;
           console.log(`${C2.r("ERROR")} ${C2.d(where.padEnd(28))} ${f.message}`);
         }
         if (findings.length) {
@@ -12096,7 +12177,7 @@ async function runPillarCli(kind, argv2) {
             2
           );
         }
-        const docPath = path22.join(root, PRRD_DOCUMENT_NAME);
+        const docPath = path23.join(root, PRRD_DOCUMENT_NAME);
         if (!fs18.existsSync(docPath)) return die(noPrrdHint(docPath, found2.rule), 2);
         if (kind.source.mode !== "per-line") return die(`${kind.label} is not a per-line pillar`, 2);
         const { declarationRe, idFromMatch } = kind.source;
@@ -12162,7 +12243,7 @@ async function runPillarCli(kind, argv2) {
         if (porcelain2) {
           console.log(porcelainLine({ id: newId, zone: kind.zones[0], filePath: result.path, line: newLineNo }));
         } else {
-          console.log(C2.g(`added ${C2.b(newId)} to the ${tier.toUpperCase()} section of ${path22.relative(root, result.path) || path22.basename(result.path)} (line ${newLineNo})`));
+          console.log(C2.g(`added ${C2.b(newId)} to the ${tier.toUpperCase()} section of ${path23.relative(root, result.path) || path23.basename(result.path)} (line ${newLineNo})`));
           console.log(C2.d(`  ${newLine}`));
         }
         return process.exit(0);
@@ -12349,7 +12430,7 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
       userAuthority: opts.userAuthority === true
     }))
   });
-  console.log(C2.g(`edited ${path22.relative(root, result.path) || path22.basename(result.path)}`));
+  console.log(C2.g(`edited ${path23.relative(root, result.path) || path23.basename(result.path)}`));
   console.log(result.diff);
   opts.afterWrite?.();
   return process.exit(0);
@@ -12418,7 +12499,7 @@ async function runPillarTierFlip(kind, root, verb, number, C2, tool, opts) {
   if (opts.porcelain) {
     console.log(porcelainLine({ id: newId, zone: kind.zones[0], filePath: result.path, line: newLineNo }));
   } else {
-    const where = path22.relative(root, result.path) || path22.basename(result.path);
+    const where = path23.relative(root, result.path) || path23.basename(result.path);
     console.log(C2.g(`${verb === "promote" ? "promoted" : "demoted"} ${C2.b(rec.id)} to ${C2.b(newId)} \u2014 now in the ${target.toUpperCase()} section of ${where} (line ${newLineNo})`));
     console.log(C2.d(`  ${movedLine}`));
   }
@@ -12443,11 +12524,11 @@ function fenceGated(filePath, check) {
   };
 }
 function documentAtPath(root, kind, given) {
-  const abs = path22.resolve(given);
+  const abs = path23.resolve(given);
   if (!fs18.existsSync(abs)) throw new UsageError(`--path ${given} does not exist`);
   const real = fs18.realpathSync(abs);
-  const rel = path22.relative(fs18.realpathSync(root), real);
-  const inside = rel !== ".." && !rel.startsWith(`..${path22.sep}`) && !path22.isAbsolute(rel);
+  const rel = path23.relative(fs18.realpathSync(root), real);
+  const inside = rel !== ".." && !rel.startsWith(`..${path23.sep}`) && !path23.isAbsolute(rel);
   let alias;
   for (const doc of walkDocuments(root, kind)) {
     try {
@@ -12617,7 +12698,7 @@ function printRecords(recs, limit2, root, C2, tool, porcelain2 = false) {
       console.log(porcelainLine(rec));
       continue;
     }
-    const where = `${path22.relative(root, rec.filePath) || path22.basename(rec.filePath)}:${rec.line ?? "-"}`;
+    const where = `${path23.relative(root, rec.filePath) || path23.basename(rec.filePath)}:${rec.line ?? "-"}`;
     console.log(`${C2.c(rec.id.padEnd(10))} ${C2.d(where.padEnd(28))} ${rec.text.trim()}`);
   }
   if (limit2 > 0 && recs.length > limit2) {
@@ -12631,7 +12712,7 @@ function printRulesJson(recs, limit2, root, tool) {
   const views = /* @__PURE__ */ new Map();
   const records = shown.map((rec) => {
     const { tier, number, version, text, meta } = ruleData(rec.text);
-    const where = path22.relative(root, rec.filePath) || path22.basename(rec.filePath);
+    const where = path23.relative(root, rec.filePath) || path23.basename(rec.filePath);
     let view = views.get(rec.filePath);
     if (!view) {
       const lines = fs18.readFileSync(rec.filePath, "utf8").replace(/^\u{FEFF}/u, "").split("\n");
@@ -12648,7 +12729,7 @@ function printRulesJson(recs, limit2, root, tool) {
 }
 function printRecord(rec, root, C2) {
   console.log(C2.b(rec.id));
-  console.log(C2.d(`${path22.relative(root, rec.filePath) || path22.basename(rec.filePath)}:${rec.line ?? "-"}`));
+  console.log(C2.d(`${path23.relative(root, rec.filePath) || path23.basename(rec.filePath)}:${rec.line ?? "-"}`));
   console.log("");
   console.log(rec.text);
   for (const { key, value } of rec.meta ?? []) console.log(`${key}: ${value}`);
@@ -13048,7 +13129,7 @@ __export(index_db_exports, {
   validateAt: () => validateAt
 });
 import fs19 from "fs";
-import path23 from "path";
+import path24 from "path";
 function checkShape(db, ver, tables = REQUIRED_TABLES) {
   const faults = [];
   for (const t of tables) {
@@ -13194,7 +13275,7 @@ function recordHeal(ledgerFile, ev, max = HEAL_LEDGER_MAX) {
   events.push(ev);
   if (events.length > max) events = events.slice(events.length - max);
   const tmp = `${ledgerFile}.tmp`;
-  fs19.mkdirSync(path23.dirname(ledgerFile), { recursive: true });
+  fs19.mkdirSync(path24.dirname(ledgerFile), { recursive: true });
   fs19.writeFileSync(tmp, JSON.stringify(events, null, 2));
   fs19.renameSync(tmp, ledgerFile);
 }
@@ -13294,7 +13375,7 @@ function openIndex(file, opts = {}) {
     });
     opts._takeoverAfterDelete?.();
   }
-  const indexDir = path23.dirname(file);
+  const indexDir = path24.dirname(file);
   fs19.mkdirSync(indexDir, { recursive: true });
   const depth = opts.verify ?? "structural";
   const busyMs = opts.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS;
@@ -13556,7 +13637,7 @@ function syncIndex(db, root, kind) {
 }
 function syncWithin(db, root, kind) {
   const files = kind.zones.flatMap(
-    (zone) => listDocuments(root, kind, zone).map((path27) => ({ path: path27, zone }))
+    (zone) => listDocuments(root, kind, zone).map((path28) => ({ path: path28, zone }))
   );
   const zoneOf = new Map(files.map((f) => [f.path, f.zone]));
   const live = identifyFiles(
@@ -13570,14 +13651,14 @@ function syncWithin(db, root, kind) {
   const delta = diffIdentities(indexed, live);
   const toRead = [...delta.added, ...delta.changed];
   const pending = [];
-  for (const path27 of toRead) {
-    const zone = zoneOf.get(path27) ?? "";
-    const doc = readDocument(path27, kind, zone);
+  for (const path28 of toRead) {
+    const zone = zoneOf.get(path28) ?? "";
+    const doc = readDocument(path28, kind, zone);
     if (!doc) continue;
     const row = {
-      path: path27,
+      path: path28,
       zone,
-      identity: live.get(path27).id,
+      identity: live.get(path28).id,
       records: [],
       edges: [],
       phrases: []
@@ -13617,15 +13698,15 @@ function syncWithin(db, root, kind) {
   const insRecord = db.prepare(`INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?)`);
   const insEdge = db.prepare(`INSERT INTO edges VALUES (?, ?, ?, ?, ?, ?)`);
   const insPhrase = db.prepare(`INSERT INTO key_phrases VALUES (?, ?, ?, ?)`);
-  const evict = (path27) => {
-    delRecords.run(path27);
-    delEdges.run(path27);
-    delPhrases.run(path27);
-    delFts.run(path27);
-    delFiles.run(path27);
+  const evict = (path28) => {
+    delRecords.run(path28);
+    delEdges.run(path28);
+    delPhrases.run(path28);
+    delFts.run(path28);
+    delFiles.run(path28);
   };
   const now = Date.now();
-  for (const path27 of delta.removed) evict(path27);
+  for (const path28 of delta.removed) evict(path28);
   for (const row of pending) {
     evict(row.path);
     insFile.run(row.path, kind.name, row.zone, row.identity, now);
@@ -13693,7 +13774,7 @@ function cardsFromIndex(db, kindName = TRDD_KIND.name) {
   }
   const phrasesByPath = /* @__PURE__ */ new Map();
   const phraseRows = db.prepare(`SELECT path, phrase FROM key_phrases WHERE kind = ? ORDER BY rowid`).all(kindName);
-  for (const { path: path27, phrase } of phraseRows) phrasesByPath.set(path27, [...phrasesByPath.get(path27) ?? [], phrase]);
+  for (const { path: path28, phrase } of phraseRows) phrasesByPath.set(path28, [...phrasesByPath.get(path28) ?? [], phrase]);
   return rows.map((r) => ({
     id: r.id,
     zone: r.zone,
@@ -13757,7 +13838,7 @@ __export(index_verify_exports, {
   verifyIndexFile: () => verifyIndexFile
 });
 import fs20 from "fs";
-import path24 from "path";
+import path25 from "path";
 function ledgerFileFor(indexFile) {
   return `${indexFile}.heal.json`;
 }
@@ -13815,7 +13896,7 @@ function listIndexFiles(dir) {
     if (err.code === "ENOENT") return [];
     throw err;
   }
-  return entries2.filter((e) => e.endsWith(INDEX_FILE_SUFFIX)).sort().map((e) => path24.join(dir, e));
+  return entries2.filter((e) => e.endsWith(INDEX_FILE_SUFFIX)).sort().map((e) => path25.join(dir, e));
 }
 function recordDamageIfNew(v, now) {
   const ledger = ledgerFileFor(v.file);
@@ -13915,7 +13996,7 @@ __export(trdd_create_exports, {
 });
 import { randomBytes } from "crypto";
 import fs21 from "fs";
-import path25 from "path";
+import path26 from "path";
 import os7 from "os";
 function mintTrddId() {
   const bytes = randomBytes(8);
@@ -13925,10 +14006,10 @@ function mintTrddId() {
 }
 function collisionRoots(projectDesignDir) {
   const home = os7.homedir();
-  const slug = path25.resolve(projectDesignDir, "..").replace(/[^a-zA-Z0-9]/g, "-");
+  const slug = path26.resolve(projectDesignDir, "..").replace(/[^a-zA-Z0-9]/g, "-");
   const roots = [
     projectDesignDir,
-    path25.join(home, ".claude", "projects", slug, "design"),
+    path26.join(home, ".claude", "projects", slug, "design"),
     userDesignRoot()
   ];
   return roots.filter((r) => fs21.existsSync(r));
@@ -13937,7 +14018,7 @@ function idTaken(id, roots) {
   const needle = id.toUpperCase();
   for (const root of roots) {
     for (const zone of TRDD_ZONES) {
-      const dir = path25.join(root, zone);
+      const dir = path26.join(root, zone);
       let entries2;
       try {
         entries2 = fs21.readdirSync(dir);
@@ -14015,8 +14096,8 @@ function createTrdd(designDir2, opts) {
   if (opts.local && derivedScope === "user") throw new Error("local cannot be combined with a USER corpus \u2014 a USER card is not LOCAL scope");
   const scope = opts.local ? "local" : derivedScope;
   const nameSuffix = scope === "local" ? LOCAL_SCOPE_SUFFIX : "";
-  const dir = path25.join(designDir2, zone);
-  const file = path25.join(dir, `TRDD-${stamp}-${id}-${slugPart}${nameSuffix}.md`);
+  const dir = path26.join(designDir2, zone);
+  const file = path26.join(dir, `TRDD-${stamp}-${id}-${slugPart}${nameSuffix}.md`);
   const { deps, bad } = dependencyList([...opts.dependsOn ?? [], ...(opts.npt ?? []).map((n) => `TRDD-${n}`)]);
   if (bad.length) throw new Error(`depends-on takes ${DEPENDENCY_FORMS} (got ${bad.map((b) => JSON.stringify(b.slice(0, 40))).join(", ")})`);
   const problem = dependencyProblem(designDir2, id, deps);
@@ -14102,10 +14183,10 @@ ${mandateLine}` : h), "");
   }
   if (nameSuffix !== "") {
     let existing = dir;
-    while (!fs21.existsSync(existing)) existing = path25.dirname(existing);
+    while (!fs21.existsSync(existing)) existing = path26.dirname(existing);
     const root = gitRoot(existing);
     if (root !== null) {
-      const probe = path25.relative(root, path25.join(fs21.realpathSync(existing), path25.relative(existing, dir), path25.basename(file)));
+      const probe = path26.relative(root, path26.join(fs21.realpathSync(existing), path26.relative(existing, dir), path26.basename(file)));
       ensurePatternIgnored(root, LOCAL_SCOPE_FILE_IGNORE_PATTERN, probe, "git ignore check", [], [], null);
     }
   }
@@ -14113,7 +14194,7 @@ ${mandateLine}` : h), "");
   const tmp = `${file}.tmp`;
   fs21.writeFileSync(tmp, minted, "utf8");
   fs21.renameSync(tmp, file);
-  return { id, file, zone, column: startColumn, minApproval, mandate: isMandate, ...projectId && "why" in projectId && fs21.existsSync(path25.join(designDir2, "requirements", "PRRD.md")) ? { warning: projectId.why } : {} };
+  return { id, file, zone, column: startColumn, minApproval, mandate: isMandate, ...projectId && "why" in projectId && fs21.existsSync(path26.join(designDir2, "requirements", "PRRD.md")) ? { warning: projectId.why } : {} };
 }
 var ID_ALPHABET, isoNow, TASK_TYPES;
 var init_trdd_create = __esm({
@@ -14151,7 +14232,7 @@ var init_trdd_archivable_states = __esm({
 
 // src/scripts/trddgrep.mjs
 import fs22 from "fs";
-import path26 from "path";
+import path27 from "path";
 import process2 from "process";
 import os8 from "os";
 var { makeStdioPipeSafe: makeStdioPipeSafe2 } = await Promise.resolve().then(() => (init_stdio(), stdio_exports));
@@ -14297,7 +14378,7 @@ function bodySlice(body) {
   return bodyScope === "design" ? lines.slice(i + 1).join("\n") : lines.slice(0, i).join("\n");
 }
 var found = designDirVal ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot2();
-var designDir = path26.resolve(designDirVal ?? found.designDir);
+var designDir = path27.resolve(designDirVal ?? found.designDir);
 if (found.rule === "walk-up") {
   console.error(`trddgrep: corpus ${designDir} (found by walk-up from ${process2.cwd()})`);
 }
@@ -14497,7 +14578,7 @@ var vanished = [];
 function reportVanished() {
   if (!vanished.length) return;
   console.error(`trddgrep: ${vanished.length} file(s) vanished mid-scan and were skipped:`);
-  for (const f of vanished.slice(0, 5)) console.error(`  \xB7 ${path26.relative(process2.cwd(), f)}`);
+  for (const f of vanished.slice(0, 5)) console.error(`  \xB7 ${path27.relative(process2.cwd(), f)}`);
   if (vanished.length > 5) console.error(`  \u2026 and ${vanished.length - 5} more`);
 }
 var omitted = /* @__PURE__ */ new Map();
@@ -14511,7 +14592,7 @@ var keep = (c) => {
 };
 var UNPRINTABLE2 = /[\p{Cc}\p{Cf}]/gu;
 var oneLine2 = (s) => String(s).replace(/\s*\n\s*/g, " ").replace(UNPRINTABLE2, "").trim();
-var unparsedLine = (c, msg) => `trddgrep: ${c.id} omitted \u2014 frontmatter does not parse: ${oneLine2(path26.resolve(c.filePath))} \u2014 ${oneLine2(msg)}`;
+var unparsedLine = (c, msg) => `trddgrep: ${c.id} omitted \u2014 frontmatter does not parse: ${oneLine2(path27.resolve(c.filePath))} \u2014 ${oneLine2(msg)}`;
 function exitPartial() {
   for (const c of omitted.values()) console.error(unparsedLine(c, c.parseError));
   process2.exit(3);
@@ -14535,7 +14616,7 @@ if (cmd === "fix") {
   if (pathVal) {
     let resolved;
     try {
-      resolved = fs22.realpathSync.native(path26.resolve(pathVal));
+      resolved = fs22.realpathSync.native(path27.resolve(pathVal));
     } catch (err) {
       if (
         /** @type {NodeJS.ErrnoException} */
@@ -14589,7 +14670,7 @@ ${dryRun ? "WOULD REPAIR" : "REPAIRED"} ${results.length} file(s):
 `));
   for (const r of results) {
     const badge = r.bumped ? C.y("  [updated: bumped]") : C.d("  [mechanical]");
-    console.log(`  ${C.b(r.id)}  ${C.d(path26.relative(process2.cwd(), r.filePath))}${badge}`);
+    console.log(`  ${C.b(r.id)}  ${C.d(path27.relative(process2.cwd(), r.filePath))}${badge}`);
     for (const c of r.changes) console.log(`      \u2022 ${c}`);
   }
   if (dryRun) {
@@ -14614,8 +14695,8 @@ function warnMissingSqliteOnce(err) {
   if (e?.code !== "sqlite-unavailable") return true;
   const session = process2.env.CLAUDE_SESSION_ID || process2.env.CLAUDE_CODE_SESSION_ID;
   if (!session) return true;
-  const dir = path26.join(os8.homedir(), ".claude", "3-pillars", "sqlite-warning");
-  const stamp = path26.join(dir, session.replace(/[^A-Za-z0-9_.-]/g, "_"));
+  const dir = path27.join(os8.homedir(), ".claude", "3-pillars", "sqlite-warning");
+  const stamp = path27.join(dir, session.replace(/[^A-Za-z0-9_.-]/g, "_"));
   try {
     if (fs22.existsSync(stamp)) return false;
     fs22.mkdirSync(dir, { recursive: true });
@@ -14672,7 +14753,7 @@ async function loadGraph() {
 }
 var { outside, cardOf, done, blockers, openBlockers } = cardGraph2(designDir, byId);
 var crossLine = (c) => `PROJECT card ${c.id}, column ${c.column}; its own chain: ${run} --design-dir ${c.crossRoot} why ${c.id}`;
-var porcelainRow = (c) => [path26.resolve(c.filePath), c.id, c.column, c.zone, c.title].join("	");
+var porcelainRow = (c) => [path27.resolve(c.filePath), c.id, c.column, c.zone, c.title].join("	");
 var stateMatch = (body) => body.match(new RegExp(`${STATE_HEADING_SOURCE2}[^\\n]*\\n([\\s\\S]*?)(?=\\n## |(?![\\s\\S]))`, "im"));
 var fmt = (c) => `${C.b(c.id)} ${C.d(`P${c.priority ?? "?"}`)} ${String(c.column).padEnd(13)} ${String(c.title).slice(0, 62)}${c.crossRoot ? "  [PROJECT]" : ""}`;
 var need = (id) => {
@@ -14710,9 +14791,9 @@ function rootsOf(c, seen = /* @__PURE__ */ new Set(), depth = 0, out = []) {
   );
   return out;
 }
-function printChain(c, depth = 0, path27 = /* @__PURE__ */ new Set(), shown = /* @__PURE__ */ new Set()) {
+function printChain(c, depth = 0, path28 = /* @__PURE__ */ new Set(), shown = /* @__PURE__ */ new Set()) {
   const pad = "  ".repeat(depth + 1);
-  if (path27.has(c.id)) {
+  if (path28.has(c.id)) {
     console.log(`${pad}${C.r("\u21BB CYCLE back to")} ${c.id} \u2014 nothing in this ring can EVER start`);
     return;
   }
@@ -14731,7 +14812,7 @@ function printChain(c, depth = 0, path27 = /* @__PURE__ */ new Set(), shown = /*
     return;
   }
   const open4 = [...new Set(openBlockers(c))];
-  path27 = /* @__PURE__ */ new Set([...path27, c.id]);
+  path28 = /* @__PURE__ */ new Set([...path28, c.id]);
   shown.add(c.id);
   if (open4.length === 0) {
     console.log(`${pad}${C.g("\u25C6 ROOT")} ${fmt(c)}`);
@@ -14749,7 +14830,7 @@ function printChain(c, depth = 0, path27 = /* @__PURE__ */ new Set(), shown = /*
     /** @type {Card} */
     cardOf(k),
     depth + 1,
-    path27,
+    path28,
     shown
   );
 }
@@ -14758,7 +14839,7 @@ function printDependencyMoves(res) {
   if (res.dependencyMove) console.log(`${res.id}: column ${res.dependencyMove.from} -> ${res.dependencyMove.to}, as its depends-on says`);
   for (const d of res.released ?? []) {
     const what = d.moved ? `column ${d.moved.from} -> ${d.moved.to}` : "blocked-by updated";
-    console.log(`${d.id} depends on ${res.id}: ${what}  ${C.d(path26.relative(process2.cwd(), d.filePath))}`);
+    console.log(`${d.id} depends on ${res.id}: ${what}  ${C.d(path27.relative(process2.cwd(), d.filePath))}`);
   }
 }
 function textOf(id) {
@@ -14940,7 +15021,7 @@ NOTHING IS READY \u2014 every open card waits on another. Check for a cycle: ${r
     if (porcelain) {
       for (const r of capped(q)) {
         const c = byId.get(r.id);
-        console.log([path26.resolve(c.filePath), r.id, r.column, c.zone, r.unblocks, r.title].join("	"));
+        console.log([path27.resolve(c.filePath), r.id, r.column, c.zone, r.unblocks, r.title].join("	"));
       }
       if (limit > 0 && q.length > limit) console.error(`\u2026 and ${q.length - limit} more (--limit 0 for all)`);
       break;
@@ -15014,7 +15095,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
       };
       console.log(JSON.stringify({
         id: c.id,
-        path: path26.resolve(c.filePath),
+        path: path27.resolve(c.filePath),
         column: c.column,
         zone: c.zone,
         title: c.title,
@@ -15033,7 +15114,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
     }
     console.log(`
 ${fmt(c)}`);
-    console.log(C.d(`  ${path26.relative(process2.cwd(), c.filePath)}`));
+    console.log(C.d(`  ${path27.relative(process2.cwd(), c.filePath)}`));
     const ob = openBlockers(c);
     if (ob.length) console.log(`  ${C.r("blocked by")} ${ob.join(", ")}   ${C.d("(" + run + " why " + c.id + ")")}`);
     const fresh = bodyScope === "all" ? parseTrddFile2(c.filePath, c.zone) : { body: (
@@ -15166,7 +15247,7 @@ ${n} open cards (design/tasks${filtered})
       const shownWarnings = shown.length - shownErrors;
       if (cmd === "validate" || porcelain) {
         for (const f of shown) {
-          console.log([f.severity.toUpperCase(), f.rule, f.id, path26.relative(process2.cwd(), f.filePath), f.message].join("	"));
+          console.log([f.severity.toUpperCase(), f.rule, f.id, path27.relative(process2.cwd(), f.filePath), f.message].join("	"));
         }
         process2.exit(shownErrors > 0 || strict && shownWarnings > 0 ? 1 : 0);
       }
@@ -15189,7 +15270,7 @@ ${scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${shownWarnin
         const perRule = limitVal === void 0 ? 6 : limit === 0 ? fs_.length : limit;
         const headMessage = fs_[0].message;
         console.log(`      ${C.d(headMessage)}`);
-        for (const f of fs_.slice(0, perRule)) console.log(`      \xB7 ${f.id.padEnd(9)} ${C.d(path26.relative(process2.cwd(), f.filePath))}${f.message === headMessage ? "" : `  ${C.d(f.message)}`}`);
+        for (const f of fs_.slice(0, perRule)) console.log(`      \xB7 ${f.id.padEnd(9)} ${C.d(path27.relative(process2.cwd(), f.filePath))}${f.message === headMessage ? "" : `  ${C.d(f.message)}`}`);
         if (fs_.length > perRule) console.log(C.d(`      \u2026 and ${fs_.length - perRule} more (--limit 0 shows all)`));
         console.log();
       }
@@ -15249,7 +15330,7 @@ ${scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${shownWarnin
       }
       const rank = { ok: 0, behind: 1, downgrade: 1, "foreign-builder": 1, damaged: 1, busy: 2, unreadable: 2 };
       const describe = (v2) => {
-        const base = `${path26.basename(v2.file)}: ${C.b(v2.state)}`;
+        const base = `${path27.basename(v2.file)}: ${C.b(v2.state)}`;
         const why = v2.faults.length ? v2.faults.map((f) => `${f.code}: ${f.detail}`).join("; ") : v2.detail ?? "";
         return why ? `${base} \u2014 ${why}` : base;
       };
@@ -15265,7 +15346,7 @@ ${scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${shownWarnin
         const { isInTreeLocal: isInTreeLocal2 } = await Promise.resolve().then(() => (init_index_decision(), index_decision_exports));
         const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => e.path) : [];
         const corpora = [designDir, userDesignRoot2(), ...registered].filter((c) => !isInTreeLocal2(c));
-        const dirs = [...new Set(corpora.map((c) => path26.dirname(indexFileFor3(c))))];
+        const dirs = [...new Set(corpora.map((c) => path27.dirname(indexFileFor3(c))))];
         const rs = dirs.map((dir) => mod.runIndexVerifySweep({ dir }));
         const r = { dir: dirs.join(", "), verdicts: rs.flatMap((x) => x.verdicts), recorded: rs.flatMap((x) => x.recorded) };
         if (r.verdicts.length === 0) {
@@ -15329,7 +15410,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
             /** @type {{ fault: import('../lib/pillar/index-db.ts').IndexFault }} */
             err?.fault?.code === "busy"
           ) {
-            console.error(`${path26.basename(file)}: busy \u2014 another writer holds it; retry`);
+            console.error(`${path27.basename(file)}: busy \u2014 another writer holds it; retry`);
             process2.exit(2);
           }
           if (
@@ -15337,7 +15418,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
             err?.fault?.code === "foreign-builder"
           ) {
             if (takeOver) {
-              console.error(`${path26.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it). Stop every other process that has this index open, then run the command again.`);
+              console.error(`${path27.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it). Stop every other process that has this index open, then run the command again.`);
               process2.exit(2);
             }
             const { SCHEMA_DIGEST: SCHEMA_DIGEST2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
@@ -15346,7 +15427,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
               err.fault.detail ?? ""
             )?.[1] ?? "?";
             console.error(
-              `${path26.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST2}). Stop every other process that has this index open, then run the command again with --repair --take-over-foreign to delete and rebuild it, or it can corrupt the rebuilt index`
+              `${path27.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST2}). Stop every other process that has this index open, then run the command again with --repair --take-over-foreign to delete and rebuild it, or it can corrupt the rebuilt index`
             );
             process2.exit(2);
           }
@@ -15594,12 +15675,12 @@ no index for this corpus yet \u2014 built on the first index-backed query
         console.log(`${res.id} lists it in derived-trdds and ${derivedKind}`);
         printDependencyMoves(res);
       }
-      console.log(C.g(`created ${C.b(result.id)}  ${path26.relative(process2.cwd(), result.file)}`));
+      console.log(C.g(`created ${C.b(result.id)}  ${path27.relative(process2.cwd(), result.file)}`));
       console.log(C.d(`  zone=${result.zone}  column=${result.column}`));
       if (result.warning) console.error(C.y(`trddgrep: ${result.warning}`));
       const { isLocalScopeName: isLocalScopeName2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
       console.log(
-        isLocalScopeName2(result.file) ? C.d("  LOCAL scope: gitignored by name (**/design/**/*_localscope.md), not for git add") : C.y(`  git add ${path26.relative(process2.cwd(), result.file)} && git commit`)
+        isLocalScopeName2(result.file) ? C.d("  LOCAL scope: gitignored by name (**/design/**/*_localscope.md), not for git add") : C.y(`  git add ${path27.relative(process2.cwd(), result.file)} && git commit`)
       );
       process2.exit(0);
     }
@@ -15645,7 +15726,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
         process2.exit(res.status === 404 ? 1 : 2);
       }
       console.log(C.g(`${C.b(res.id)}  ${field}: ${value}`));
-      console.log(C.d(`  ${path26.relative(process2.cwd(), res.filePath)}${noBump ? "  (mechanical \u2014 updated: untouched)" : ""}`));
+      console.log(C.d(`  ${path27.relative(process2.cwd(), res.filePath)}${noBump ? "  (mechanical \u2014 updated: untouched)" : ""}`));
       if (res.stagedRename) console.log(`staged rename: ${res.stagedRename.from} -> ${res.stagedRename.to}`);
       printDependencyMoves(res);
       process2.exit(0);
@@ -15677,7 +15758,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       }
       const marker = heading.startsWith("## ") ? heading : `## ${heading}`;
       console.log(C.g(`${C.b(res.id)}  ${res.created ? "created" : "appended to existing"} ${marker}`));
-      console.log(C.d(`  ${path26.relative(process2.cwd(), res.filePath)}`));
+      console.log(C.d(`  ${path27.relative(process2.cwd(), res.filePath)}`));
       if (!/^##\s+approval log/i.test(marker)) askForDependencies(res.id);
       process2.exit(0);
     }
@@ -15705,7 +15786,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
         process2.exit(res.status === 404 && /TRDD not found/.test(res.error ?? "") ? 1 : 2);
       }
       console.log(C.g(`${C.b(res.id)}  box ${ordinal} \u2192 [${uncheck ? " " : "x"}]`));
-      console.log(C.d(`  ${path26.relative(process2.cwd(), res.filePath)}`));
+      console.log(C.d(`  ${path27.relative(process2.cwd(), res.filePath)}`));
       process2.exit(0);
     }
     break;
@@ -15810,7 +15891,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       }
       const moved = res.from && res.to && res.from !== res.to;
       console.log(C.g(`${C.b(res.id)} \u2192 column ${res.column}${moved ? `  (design/${res.from}/ \u2192 design/${res.to}/)` : ""}`));
-      console.log(C.d(`  ${path26.relative(process2.cwd(), res.filePath)}`));
+      console.log(C.d(`  ${path27.relative(process2.cwd(), res.filePath)}`));
       if (moved && res.tracked) console.log(C.y("  the rename is STAGED \u2014 commit it with the content in one commit"));
       printDependencyMoves(res);
       if (res.cleanupWarning) console.error(`trddgrep: ${res.cleanupWarning}`);
@@ -15848,7 +15929,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const { TRDD_ZONES: TRDD_ZONES3, trddIdFromFilename: trddIdFromFilename2, TRDD_KIND: TRDD_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
       const { listTrddFiles: listTrddFiles2, isoLocal: isoLocal2, archiveTrdd: archiveTrdd2, findTrdd: findTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
       let id;
-      const asPath = path26.resolve(process2.cwd(), target);
+      const asPath = path27.resolve(process2.cwd(), target);
       if (fs22.existsSync(asPath) && fs22.statSync(asPath).isFile()) {
         let resolved;
         try {
@@ -15858,14 +15939,14 @@ no index for this corpus yet \u2014 built on the first index-backed query
           process2.exit(2);
         }
         const corpusReal = fs22.realpathSync.native(designDir);
-        const rel = path26.relative(corpusReal, resolved);
-        const zoneDir = rel.split(path26.sep)[0];
-        if (rel.startsWith("..") || path26.isAbsolute(rel) || !/** @type {readonly string[]} */
+        const rel = path27.relative(corpusReal, resolved);
+        const zoneDir = rel.split(path27.sep)[0];
+        if (rel.startsWith("..") || path27.isAbsolute(rel) || !/** @type {readonly string[]} */
         TRDD_ZONES3.includes(zoneDir)) {
           console.error(`trddgrep: '${target}' is not inside ${designDir}/{${TRDD_ZONES3.join(",")}} \u2014 refusing to archive a path outside the corpus`);
           process2.exit(2);
         }
-        const fromName = trddIdFromFilename2(path26.basename(resolved));
+        const fromName = trddIdFromFilename2(path27.basename(resolved));
         if (!fromName) {
           console.error(`trddgrep: '${target}' is not a TRDD file`);
           process2.exit(2);
@@ -15878,7 +15959,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const matches = [];
       for (const zone of TRDD_ZONES3) {
         for (const file of listTrddFiles2(designDir, zone)) {
-          if (trddIdFromFilename2(path26.basename(file)) === want) matches.push(file);
+          if (trddIdFromFilename2(path27.basename(file)) === want) matches.push(file);
         }
       }
       if (matches.length > 1) {
@@ -15919,7 +16000,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
         process2.exit(outcome.status === 404 ? 1 : 2);
       }
       console.log(C.g(`${C.b(outcome.id)}  archived (design/${outcome.from}/ \u2192 design/${outcome.to}/)  column: ${outcome.column}`));
-      console.log(C.d(`  ${path26.relative(process2.cwd(), outcome.filePath)}`));
+      console.log(C.d(`  ${path27.relative(process2.cwd(), outcome.filePath)}`));
       if (outcome.cleanupWarning) console.error(`trddgrep: ${outcome.cleanupWarning}`);
       if (noStage) console.log(C.d("  Git index unchanged. Review both paths before staging by name."));
       process2.exit(0);

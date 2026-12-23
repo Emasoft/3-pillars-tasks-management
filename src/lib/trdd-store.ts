@@ -27,19 +27,19 @@ import path from 'path'
 import { execFileSync } from 'child_process'
 import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
-import { DISPLACED_REFUSAL, isFenceRefusal, titleSurvivesHeader } from './gray-matter-nocache'
+import { DISPLACED_REFUSAL, STRAY_REFUSAL, isFenceRefusal, titleSurvivesHeader, yamlFragmentParses } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, refValues, splitFlowList, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn, TRDD_ID_REFUSAL } from './pillar/trdd-candidate'
 import { OBSOLETE_BOX_FORM, acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { DEPENDENCY_FORMS, blockedByWriteRefusal, declaresDependencies, dependencyEdits, dependencyList, idList, dependencyValue, dependenciesFromBlockedBy, openDependencies, type Dependency } from './trdd-dependencies'
 import { keyPhraseRefusal, keyPhrasesValue } from './trdd-key-phrases'
-import { withJsonLock } from './json-io'
+import { holdsJsonLock, withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
 import { NoFrontmatterError, fieldDiffers, headerBodyStart, headerFields, headerWriteRefusal, type HeaderAllow } from './pillar/trdd-header-guard'
 import { archiveWorktreeOnly } from './trdd-archive-worktree'
 import { toolCommand } from './pillar/self-name'
-import { fencedLineMask } from './pillar/fence-mask'
+import { sectionFenceMask } from './pillar/fence-mask'
 
 /**
  * The ONE local-offset stamp for the TRDD corpus: `%Y-%m-%dT%H:%M:%S±HHMM`.
@@ -293,6 +293,8 @@ function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseErr
     const edit = `${toolCommand('trddgrep')} edit ${trdd.id} --no-bump --at-line 1`
     return `to repair it, take the lines above the header away, one at a time: a blank line 1 with \`${edit} --expect-blank --replace '' --allow-empty-replace\`; one with text first with \`${edit} --expect '<its text>' --replace '' --allow-empty-replace\`, which leaves it blank`
   }
+  const stray = parseError.startsWith(STRAY_REFUSAL) && finishedRepairOf(trdd.filePath) === null ? /line (\d+)/.exec(parseError)?.[1] : undefined
+  if (stray) return `to repair it, run \`${toolCommand('trddgrep')} edit ${trdd.id} --no-bump --at-line ${stray} --expect '---' --replace '' --allow-empty-replace\``
   const root = corpusRootOf(trdd.filePath)
   // The YAML line number is the FILE line number: gray-matter hands js-yaml the text right after the opening `---`,
   // which starts with the newline that ends file line 1, so YAML line N is file line N.
@@ -446,13 +448,20 @@ export { NoFrontmatterError }
 
 /**
  * How many lines the value of the key at line `at` takes, the key line included (TRDD-RVOOBX7W): the rows below it that are indented or are
- * list items, and the blank rows between them. Left behind, they joined the new value or made the header unreadable.
+ * list items, and the blank rows and comments between them. Left behind, they joined the new value or made the header unreadable. A comment
+ * below the last of them is about something else and stays, except in a block of text (`|` or `>`), where it is text.
  */
 function spreadRows(lines: readonly string[], at: number, end: number): number {
   let last = at
+  const isText = /:\s*[|>][-+0-9]*\s*(?:#.*)?$/.test(lines[at])
   for (let i = at + 1; i < end; i++) {
+    if (!isText && /^\s*#/.test(lines[i])) continue
     if (/^[ \t]+\S|^-(?:\s|$)/.test(lines[i])) last = i
-    else if (lines[i].trim() !== '') break
+    // A list or a quote may close at column 0 (`]`): the value goes on while what stands so far does not parse.
+    else if (lines[i].trim() !== '') {
+      if (/^["']?[A-Za-z][\w-]*["']?\s*:/.test(lines[i]) || yamlFragmentParses(lines.slice(at, i).join('\n'))) break
+      last = i
+    }
   }
   return last - at + 1
 }
@@ -551,6 +560,12 @@ export function updatedBumpEdits(iso: string): (ctx: { lines: readonly string[];
       }
       throw err
     }
+    if (bumped.length < lines.length) {
+      throw new Error(
+        'cannot bump `updated:`: its value stands on more than one line. ' +
+          `Run \`${toolCommand('trddgrep')} set <id> updated <iso>\` first, or pass --no-bump.`,
+      )
+    }
     if (bumped.length !== lines.length) {
       throw new Error(
         'cannot bump `updated:`: the card has no `updated:` field, and inserting one would shift the lines you read. ' +
@@ -568,18 +583,15 @@ export function updatedBumpEdits(iso: string): (ctx: { lines: readonly string[];
   }
 }
 
-/** Remove a `field:` line from the frontmatter, if present (no-op otherwise). */
+/** Remove a field with its whole value from the frontmatter, if present (no-op otherwise). */
 export function removeFrontmatterField(content: string, field: string): string {
   const lines = content.split('\n')
   const isFence = (l: string | undefined): boolean => l !== undefined && l.replace(/^\uFEFF/, '').trimEnd() === '---'
   if (!isFence(lines[0])) return content
   const re = new RegExp(`^${escapeRe(field)}:`)
-  for (let i = 1; i < lines.length && !isFence(lines[i]); i++) {
-    if (re.test(lines[i])) {
-      lines.splice(i, 1)
-      break
-    }
-  }
+  const end = lines.findIndex((l, i) => i > 0 && isFence(l))
+  const at = lines.findIndex((l, i) => i > 0 && i < end && re.test(l))
+  if (at > 0) lines.splice(at, spreadRows(lines, at, end))
   return lines.join('\n')
 }
 
@@ -676,10 +688,7 @@ function findHeadingLine(lines: string[], heading: string): number {
   // The search starts AFTER the header (TRDD-T4UITTAJ): a `## …` comment inside it is not a section.
   const from = headerBodyStart(lines)
   // TRDD-GJDICB30: a heading spelled inside a fenced code block (an example) is text, not a section.
-  const fenced = fencedLineMask(lines)
-  // A fence that is never closed runs to the end and hid the Approval log below it, so each move added another one (TRDD-JEMBX02E).
-  // The lines after its opening line are searched as text.
-  if (fencedLineMask([...lines, 'x']).at(-1)) fenced.fill(false, fenced.lastIndexOf(false) + 2)
+  const fenced = sectionFenceMask(lines)
   const body = lines.slice(from).map((l, i) => (fenced[from + i] ? '' : l))
   let at: number
   if (isStateAlias(heading)) {
@@ -753,7 +762,7 @@ export function appendToSection(content: string, marker: string, logLine: string
   }
 
   // The section ends at the next `## ` heading outside a fenced code block (TRDD-GJDICB30), or at EOF.
-  const fencedAll = fencedLineMask(lines)
+  const fencedAll = sectionFenceMask(lines)
   let end = lines.length
   for (let i = start + 1; i < lines.length; i++) {
     // A level-1 heading ends the section too (TRDD-GJDICB30 gap 1): text after it is not part of this section. A `###` subheading does not.
@@ -1522,9 +1531,14 @@ function withFields(content: string, edits: ReadonlyArray<readonly [string, stri
 
 /**
  * The one lock of every write that reads the column of ANOTHER TRDD to decide this one's (TRDD-YFM05I67). Taken before the lock of a card,
- * never inside one. Without it two writes at once could each depend on the other, or one could wait for a TRDD that was completed meanwhile.
+ * never inside one: two writers that took them in a different order would wait for each other, so that is an error at once. Without this lock
+ * two writes at once could each depend on the other, or one could wait for a TRDD that was completed meanwhile.
  */
 export function withDependencyLock<T>(designDir: string, fn: () => T | Promise<T>): Promise<T> {
+  const key = trddLockKey(designDir, 'DEPENDSO')
+  if (!holdsJsonLock((k) => k === key) && holdsJsonLock((k) => path.basename(k).startsWith('.trdd-lock-'))) {
+    return Promise.reject(new Error('the dependency lock must be taken before the lock of a TRDD, never inside it'))
+  }
   return withTrddLock(designDir, 'DEPENDSO', fn)
 }
 

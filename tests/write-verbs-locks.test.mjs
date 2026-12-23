@@ -1,0 +1,286 @@
+// The findings of the two reviews of the fixes for the security review of TRDD-BIARK6KN (2026-12-23): how long a lock is held, in which
+// order the locks are taken, and what is left behind in the header and in the Approval log. Runs the BUILT CLI, and the library from src/.
+import { test, beforeEach, afterEach, after } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawn, spawnSync } from 'node:child_process'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { buildSync } from 'esbuild'
+import matter from 'gray-matter'
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
+const NODE = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' }).stdout.trim()
+const [A, B] = ['AAAA0001', 'BBBB0002']
+const ZONES = ['tasks', 'proposals', 'archived']
+let T, DD
+
+beforeEach(() => {
+  assert.ok(NODE, 'no Node 22-26 found: this test must not be skipped')
+  T = fs.mkdtempSync(path.join(os.tmpdir(), 'write-review-'))
+  DD = path.join(T, 'proj', 'design')
+  for (const z of ZONES) fs.mkdirSync(path.join(DD, z), { recursive: true })
+})
+afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
+
+const fileOf = (id) => ZONES.flatMap((z) => fs.readdirSync(path.join(DD, z)).filter((f) => f.includes(id)).map((f) => path.join(DD, z, f)))[0]
+const read = (id) => fs.readFileSync(fileOf(id), 'utf8')
+function card(id, { zone = 'tasks', column = 'todo', extra = [], above = '', body = ['- x'], log = [] } = {}) {
+  for (const z of ZONES) for (const f of fs.readdirSync(path.join(DD, z))) if (f.includes(id)) fs.rmSync(path.join(DD, z, f), { recursive: true })
+  fs.writeFileSync(path.join(DD, zone, `TRDD-20261220_120000+0100-${id}-p.md`), above + [
+    '---', `trdd-id: ${id}`, 'title: p', ...(column ? [`column: ${column}`] : []), `status: ${{ tasks: 'tasked', proposals: 'proposed', archived: 'archived' }[zone]}`,
+    'created: 2026-12-20T12:00:00+0100', 'updated: 2026-12-20T12:00:00+0100', 'current-owner: user', 'created-by: user', 'assignee: user', 'task-type: feature',
+    'repo: a', 'min-approval-requirement: none', ...extra, '---', '', '# p', '', '## Notes', '', ...body, '', '## Acceptance', '', '- [x] done', '', '## Approval log', '', ...log, '',
+  ].join('\n'))
+}
+const env = () => ({ ...process.env, HOME: T, NO_COLOR: '1' })
+function cli(...args) {
+  const r = spawnSync(NODE, [DIST, '--design-dir', DD, ...args], { encoding: 'utf8', env: env() })
+  return { status: r.status, out: `${r.stdout}${r.stderr}` }
+}
+/** Starts the CLI and leaves it running. */
+function start(...args) {
+  const p = spawn(NODE, [DIST, '--design-dir', DD, ...args], { env: env() })
+  let out = ''
+  p.stdout.on('data', (d) => { out += d })
+  p.stderr.on('data', (d) => { out += d })
+  return new Promise((done) => p.on('close', (status) => done({ status, out })))
+}
+const ok = (...args) => { const r = cli(...args); assert.equal(r.status, 0, `${JSON.stringify(args)}: ${r.out}`); return r.out }
+const tree = () => ZONES.flatMap((z) => fs.readdirSync(path.join(DD, z)).sort().map((f) => [z, f, fs.statSync(path.join(DD, z, f)).isFile() ? fs.readFileSync(path.join(DD, z, f), 'utf8') : 'folder']))
+function refused(why, ...args) {
+  const was = tree()
+  const r = cli(...args)
+  assert.notEqual(r.status, 0, `${JSON.stringify(args)}: ${r.out}`)
+  assert.match(r.out, why, JSON.stringify(args))
+  assert.deepEqual(tree(), was, `${JSON.stringify(args)}: a refused write changed the design tree`)
+}
+const lineOf = (id, text) => { const n = read(id).split('\n').indexOf(text); assert.ok(n >= 0, `no line ${text}`); return String(n + 1) }
+const editArgs = (id, from, to, ...rest) => ['edit', id, '--no-bump', '--at-line', lineOf(id, from), '--expect', from, '--replace', to, ...rest]
+
+const BUNDLES = fs.mkdtempSync(path.join(os.tmpdir(), 'write-review-lib-'))
+after(() => fs.rmSync(BUNDLES, { recursive: true, force: true }))
+/** One src/lib module, loaded on its own. Two copies of a module share no memory, so they stand for two processes. */
+async function lib(name, copy = '') {
+  const outfile = path.join(BUNDLES, `${name}.mjs`)
+  if (!fs.existsSync(outfile)) {
+    buildSync({
+      entryPoints: [path.join(ROOT, 'src', 'lib', `${name}.ts`)], outfile, tsconfig: path.join(ROOT, 'tsconfig.json'),
+      bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
+      banner: { js: 'import{createRequire as __cr}from "module";const require=__cr(import.meta.url);' },
+    })
+  }
+  return import(`${pathToFileURL(outfile).href}?copy=${copy}`)
+}
+const dependencyLock = () => path.join(DD, '.trdd-lock-DEPENDSO.lock')
+
+test('TRDD-YFM05I67: a lock that is still in use is not taken for an abandoned one, and an abandoned one is', async () => {
+  const [one, two] = [await lib('json-io', 'one'), await lib('json-io', 'two')]
+  const file = path.join(T, 'x')
+  const log = []
+  const slow = one.withJsonLock(file, async () => { log.push('in 1'); await sleep(1500); log.push('out 1') }, { staleMs: 400 })
+  await sleep(100)
+  await two.withJsonLock(file, async () => { log.push('in 2') }, { staleMs: 400 })
+  await slow
+  assert.deepEqual(log, ['in 1', 'out 1', 'in 2'])
+  fs.mkdirSync(`${file}.lock`)
+  const at = Date.now()
+  await two.withJsonLock(file, async () => {}, { staleMs: 400 })
+  assert.ok(Date.now() - at >= 300)
+})
+
+test('TRDD-YFM05I67: every verb that reads the column of another TRDD waits for the dependency lock', async () => {
+  const calls = [
+    ['set', A, 'depends-on', `[TRDD-${B}]`], ['move', A, 'complete', '--approver', 'user'], ['fix', A],
+    ['new', '--title', 'child', '--task-type', 'feature', '--author', 'user', '--parent', A, '--derived', 'npt'],
+  ]
+  for (const args of calls) {
+    card(A, { column: 'testing' })
+    card(B)
+    fs.mkdirSync(dependencyLock())
+    const was = tree()
+    let done = false
+    const run = start(...args).then((r) => { done = true; return r })
+    await sleep(4000)
+    assert.equal(done, false, `${args[0]} did not wait`)
+    assert.deepEqual(tree(), was, `${args[0]} wrote before it had the lock`)
+    fs.rmdirSync(dependencyLock())
+    const r = await run
+    assert.equal(r.status, 0, r.out)
+  }
+})
+
+test('TRDD-YFM05I67: the dependency lock is never taken inside the lock of a TRDD', async () => {
+  const store = await lib('trdd-store')
+  await assert.rejects(async () => store.withTrddLock(DD, A, () => store.withDependencyLock(DD, () => 'in')), /before the lock of a TRDD/)
+  assert.equal(await store.withDependencyLock(DD, () => store.withTrddLock(DD, A, () => store.withDependencyLock(DD, () => 'in'))), 'in')
+})
+
+test('TRDD-JEMBX02E: below an open code fence the Approval log keeps its end, and edit still protects it', () => {
+  const log = ['- 2026-12-20T12:00:00+0100 — MANDATE issued by user.', '', '## After', '', 'text']
+  // The closed block right above the open one: its text must stay text.
+  card(A, { body: ['```', '## Approval log', '```', '```', 'never closed'], log })
+  ok('move', A, 'dev', '--reason', 'one')
+  const [, below] = read(A).split('\n## Approval log\n\n')
+  assert.match(below, /^- 2026-12-20T12:00:00\+0100 — MANDATE issued by user\.\n- [^\n]*one[^\n]*\n\n## After\n\ntext/)
+  refused(/append-only/, ...editArgs(A, log[0], '', '--allow-empty-replace'))
+})
+
+test('TRDD-JEMBX02E: the rows of an entry of the Approval log are part of it', () => {
+  const log = ['- 2026-12-20T12:00:00+0100 — MANDATE issued', '  by user.', '  - nested', 'goes on', '', '1. numbered']
+  card(A, { log })
+  for (const row of log.filter(Boolean)) refused(/append-only/, ...editArgs(A, row, `${row} x`))
+})
+
+test('TRDD-JEMBX02E: edit does not fill a column that is there without a value either', () => {
+  card(A, { column: '', extra: ['column:'] })
+  refused(/refus/, ...editArgs(A, 'column:', 'column: complete'))
+  refused(/refus/, ...editArgs(A, 'column:', 'column: dev'))
+})
+
+test('TRDD-RVOOBX7W: a removed field leaves nothing of its value, and a comment stays', async () => {
+  const { removeFrontmatterField, setFrontmatterField } = await lib('trdd-store')
+  const text = (...rows) => ['---', ...rows, 'title: p', '---', ''].join('\n')
+  const LIST = ['labels:', '  - a', '', '- b']
+  assert.equal(removeFrontmatterField(text(...LIST), 'labels'), text())
+  assert.equal(removeFrontmatterField(text('labels: |', '  a', '  # b'), 'labels'), text())
+  assert.equal(setFrontmatterField(text('labels: a', '  # why'), 'labels', 'x'), text('labels: x', '  # why'))
+  assert.equal(setFrontmatterField(text('labels:', '# why', '  - a'), 'labels', 'x'), text('labels: x'))
+})
+
+test('TRDD-3AL1R021: edit brings no other kind of line end into a TRDD', () => {
+  const claim = '**Status:** Not started'
+  for (const at of [{ zone: 'archived', column: 'complete' }, {}]) {
+    card(A, { ...at, body: [claim] })
+    refused(/refus/, ...editArgs(A, claim, '\r'))
+  }
+})
+
+// ── the second round ─────────────────────────────────────────────────────────
+
+const RECORD = ['approved: true', 'approval-judge: user', 'depends-on: []', 'blocked-by: []', 'priority: 1']
+const seen = (id) => matter(read(id), {}).data
+/** Writes `rows` over the row `row` of the card. */
+const damage = (id, row, ...rows) => fs.writeFileSync(fileOf(id), read(id).split('\n').flatMap((l) => (l === row ? rows : [l])).join('\n'))
+const FORGED = [['column: human_review', 'column: todo'], ['created-by: user', 'created-by: main-agent@x'], ['created: 2026-12-20T12:00:00+0100', 'created: 2020-01-01T00:00:00+0100'], ['approved: true', 'approved: false'], ['approval-judge: user', 'approval-judge: main-agent@x'], ['depends-on: []', `depends-on: [TRDD-${B}]`]]
+
+test('TRDD-BIARK6KN R1: a header that is closed above some of its fields keeps them, and the honest repair passes', () => {
+  for (const rows of [['title: p', '---'], ['title: p', '---', 'effort: M', '---']]) {
+    card(A, { column: 'human_review', extra: RECORD })
+    const healthy = seen(A)
+    damage(A, 'title: p', ...rows)
+    for (const [from, to] of FORGED) refused(/refus/, ...editArgs(A, from, to))
+    for (const args of [['fix', A], ['set', A, 'priority', '3'], ['append', A, 'Notes', '- y'], ['move', A, 'dev']]) refused(/line 4/, ...args)
+    assert.match(cli('lint', A).out, /UNPARSEABLE[^]*line 4/)
+    for (let left = rows.filter((r) => r === '---').length; left > 0; left--) {
+      ok('edit', A, '--no-bump', '--at-line', String(read(A).split('\n').indexOf('---', 1) + 1), '--expect', '---', '--replace', '', '--allow-empty-replace')
+    }
+    assert.deepEqual({ ...seen(A), effort: undefined }, { ...healthy, effort: undefined })
+    ok('set', A, 'priority', '3')
+  }
+})
+
+test('TRDD-BIARK6KN R1: an opening line that stands twice is repaired the same way', () => {
+  card(A, { column: 'human_review', extra: RECORD })
+  const healthy = seen(A)
+  fs.writeFileSync(fileOf(A), `---\n${read(A)}`)
+  for (const [from, to] of FORGED) refused(/refus/, ...editArgs(A, from, to))
+  refused(/line 2/, 'fix', A)
+  ok('edit', A, '--no-bump', '--at-line', '2', '--expect', '---', '--replace', '', '--allow-empty-replace')
+  assert.deepEqual(seen(A), healthy)
+})
+
+test('TRDD-BIARK6KN R1 control: a rule or an example in the text is no closing line of the header', () => {
+  for (const text of ['\nA note.\n\n---\n\nmore\n', '\n# p\n\n---\ncolumn: dev\n---\n', '\n```yaml\n---\ncolumn: dev\n---\n```\n']) {
+    card(A)
+    fs.writeFileSync(fileOf(A), read(A).replace('\n# p\n', text))
+    ok('set', A, 'priority', '3')
+    ok('fix', A)
+  }
+})
+
+test('TRDD-BIARK6KN R2: fix never hides a header, whatever stands above it', () => {
+  const above = ['# a heading\n\n', '```\n', '\n', '\n---\n']
+  for (const text of above) {
+    card(A, { column: 'human_review', extra: RECORD })
+    fs.writeFileSync(fileOf(A), text + read(A))
+    refused(/line/, 'fix', A)
+    refused(/refus/, 'set', A, 'created-by', 'user')
+    for (const [from, to] of FORGED) refused(/refus/, ...editArgs(A, from, to))
+  }
+  card(A, { column: 'human_review', extra: RECORD })
+  fs.writeFileSync(fileOf(A), `\n${read(A).replace(`trdd-id: ${A}\n`, '')}`)
+  refused(/line/, 'fix', A)
+  for (const [from, to] of FORGED) refused(/refus/, ...editArgs(A, from, to))
+})
+
+test('TRDD-BIARK6KN R3: a card whose broken line is repaired still says that its header is closed too early', () => {
+  card(A, { extra: ['labels: {a: 1', '---', ...RECORD] })
+  ok(...editArgs(A, 'labels: {a: 1', '', '--allow-empty-replace'))
+  refused(/line/, 'set', A, 'priority', '3')
+  ok('edit', A, '--no-bump', '--at-line', String(read(A).split('\n').indexOf('---', 1) + 1), '--expect', '---', '--replace', '', '--allow-empty-replace')
+  assert.equal(seen(A)['approval-judge'], 'user')
+})
+
+test('TRDD-BIARK6KN R4: a column without a value is filled like a missing one, whatever its spelling', () => {
+  for (const spelled of ['column :', '"column":']) {
+    card(A, { column: '', extra: [spelled] })
+    for (const column of ['complete', 'dev']) refused(/refus/, ...editArgs(A, spelled, `column: ${column}`))
+  }
+})
+
+test('TRDD-BIARK6KN R6: edit closes a header that lost its closing line, and changes no guarded field on the way', () => {
+  card(A, { column: 'human_review', extra: RECORD })
+  const healthy = seen(A)
+  damage(A, 'priority: 1', 'priority: 1', '#gone')
+  fs.writeFileSync(fileOf(A), read(A).replace('#gone\n---\n', ''))
+  refused(/refus/, ...editArgs(A, 'column: human_review', 'column: todo'))
+  refused(/refus/, ...editArgs(A, 'priority: 1', 'priority: 1\n---'), '--at-line', lineOf(A, 'column: human_review'), '--expect', 'column: human_review', '--replace', 'column: todo')
+  ok(...editArgs(A, 'priority: 1', 'priority: 1\n---'))
+  assert.deepEqual(seen(A), healthy)
+})
+
+test('TRDD-RVOOBX7W R7: a list with a row at column 0 is replaced, and its TRDD is released', () => {
+  for (const list of [['depends-on: [', `  TRDD-${B}`, ']'], ['depends-on:', `  - TRDD-${B}`, '# note', `  - TRDD-${B}`]]) {
+    card(A, { column: 'blocked', extra: ['pre-block-column: dev', ...list, `blocked-by: [TRDD-${B}]`] })
+    card(B, { column: 'testing' })
+    ok('move', B, 'complete', '--approver', 'user')
+    assert.deepEqual([seen(A).column, seen(A)['blocked-by']], ['dev', []], list.join())
+    ok('set', A, 'depends-on', '[]')
+  }
+})
+
+test('TRDD-JEMBX02E R8: edit names the right reason when the value of updated stands on the next row', () => {
+  card(A)
+  damage(A, 'updated: 2026-12-20T12:00:00+0100', 'updated:', '  2026-12-20T12:00:00+0100')
+  refused(/more than one line/, ...editArgs(A, '- x', '- y').filter((x) => x !== '--no-bump'))
+})
+
+test('TRDD-JEMBX02E R9: an entry is protected in every form a list item has', () => {
+  const entry = '2026-12-20T12:00:00+0100 — REFUSED by user.'
+  for (const [heading, row] of [['## Approval log', ` - ${entry}`], ['## Approval log', `1. ${entry}`], ['## Approval log ##', `- ${entry}`]]) {
+    card(A, { log: [row] })
+    fs.writeFileSync(fileOf(A), read(A).replace('## Approval log', heading))
+    refused(/append-only/, ...editArgs(A, row, row.replace('REFUSED', 'APPROVED')))
+  }
+})
+
+test('TRDD-3AL1R021 R11: a hidden character does not move from the text into the header', () => {
+  const hidden = String.fromCodePoint(0x202e)
+  card(A, { body: [`a${hidden}b`] })
+  refused(/hidden/, ...editArgs(A, `a${hidden}b`, 'ab'), '--at-line', lineOf(A, 'title: p'), '--expect', 'title: p', '--replace', `title: p${hidden}`)
+  ok(...editArgs(A, `a${hidden}b`, 'ab'))
+})
+
+test('TRDD-YFM05I67: new --derived takes the new TRDD away again when the write in its parent fails', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  card(A)
+  fs.chmodSync(path.join(DD, 'tasks'), 0o555)
+  try {
+    refused(/EACCES/, 'new', '--title', 'child', '--task-type', 'feature', '--author', 'main-agent@design', '--min-approval', 'user', '--parent', A, '--derived', 'eht')
+  } finally {
+    fs.chmodSync(path.join(DD, 'tasks'), 0o755)
+  }
+})

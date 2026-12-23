@@ -34,10 +34,10 @@ import { NPT_GATED_COLUMNS, addsUnsafeText, isPipelineStateValue } from '../trdd
 import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
 import { blockedByWriteRefusal, dependsOnEditRefusal } from '../trdd-dependencies'
 import { unknownFieldRefusal, unknownFields } from '../trdd-fields'
-import { fencedLineMask } from './fence-mask'
+import { sectionFenceMask } from './fence-mask'
 import { toolCommand } from './self-name'
 import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
-import { displacedHeader, parseFrontmatter, titleSurvivesHeader } from '../gray-matter-nocache'
+import { mendHeader, parseFrontmatter, titleSurvivesHeader } from '../gray-matter-nocache'
 import { updatedValueRefusal } from '../trdd-edit-guard'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
 import { NumberRecordError, readNumberRecord } from './prrd-number-record'
@@ -459,6 +459,14 @@ function judgedColumnOf(text: string, lines: readonly string[], filePath: string
   }
 }
 
+/** The lines of a card from the start of its whole header. One that is never closed ends at the first blank line or heading. */
+function wholeHeader(text: string, filePath: string): string[] {
+  const { lines } = mendHeader(text.split('\n'), filePath)
+  if (!opensHeader(lines[0]) || lines.some((l, i) => i > 0 && l.startsWith('---'))) return lines
+  const end = lines.findIndex((l, i) => i > 0 && (l.trim() === '' || /^#{1,6}\s/.test(l)))
+  return [...lines.slice(0, end < 0 ? undefined : end), '---']
+}
+
 /** Does this document's frontmatter parse? */
 function headerParses(text: string, filePath: string): boolean {
   try {
@@ -477,17 +485,21 @@ function isBrokenHeader(text: string, lines: readonly string[], filePath: string
 }
 
 /**
- * The entries (list items) of every Approval log section of a card, with the headings; a heading in a code block is an example. Other text
- * below the heading is no entry: a false statement of the card's state may be corrected wherever it stands.
+ * The entries of every Approval log section of a card, with the headings; a heading in a code block is an example. An entry is a list item
+ * with the rows that belong to it: the indented ones, and those right below it. Other text below the heading is no entry: a false statement
+ * of the card's state may be corrected wherever it stands.
  */
 function approvalLogLines(text: string): string[] {
   const lines = text.split('\n').map((l) => l.trimEnd())
-  const fenced = fencedLineMask(lines)
-  let inLog = false
+  const fenced = sectionFenceMask(lines)
+  let [inLog, inEntry] = [false, false]
   return lines.filter((l, i) => {
     const heading = !fenced[i] && /^#{1,2}\s/.test(l)
-    if (heading) inLog = /^##\s+approval log$/i.test(l)
-    return inLog && (heading || /^[-*+]\s/.test(l))
+    if (heading) inLog = /^##\s+approval\s+log\s*#*$/i.test(l)
+    if (heading) inEntry = false
+    else if (/^\s*(?:[-*+]|\d+[.)])\s/.test(l)) inEntry = true
+    else if (l === '' && !/^\s+\S/.test(lines.slice(i + 1).find((x) => x !== '') ?? '')) inEntry = false
+    return inLog && l !== '' && (heading || inEntry)
   })
 }
 
@@ -512,7 +524,12 @@ function perDocumentCheck(
   const guardHeader = (prevText: string, nextText: string): void => {
     const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ['column', 'created-by', 'created'] }, 'edit')
     if (why) throw new GuardedEditError(`refusing the edit: ${why}`)
-    const unsafe = addsUnsafeText(prevText, nextText)
+    // The header apart from the text below it, so that no character can move from the text into a field.
+    const [prevHeader, nextHeader] = [prevText, nextText].map((text) => {
+      const lines = wholeHeader(text, opts.filePath)
+      return lines.slice(0, lines.findIndex((l, i) => i > 0 && l.startsWith('---')) + 1).join('\n')
+    })
+    const unsafe = addsUnsafeText(prevHeader, nextHeader) ?? addsUnsafeText(prevText, nextText)
     if (unsafe) throw new GuardedEditError(`refusing the edit: it would add ${unsafe}`)
   }
   // The zone is the file's parent directory. An unrecognised parent is not a fault here
@@ -542,8 +559,8 @@ function perDocumentCheck(
     }
   }
   return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
-    // A header below line 1 (TRDD-8X7OY75N) is judged where it stands, so the edit that brings it back to line 1 adds nothing.
-    const [prevCard, nextCard] = [prevLines, nextLines].map((ls) => ls.slice(Math.max(displacedHeader(ls), 0)))
+    // A damaged header (TRDD-8X7OY75N) is judged whole, so the edit that repairs it adds nothing.
+    const [prevCard, nextCard] = [prevText, nextText].map((text) => wholeHeader(text, opts.filePath))
     // WHY (golden rule 82, TRDD-QY8C91GH): `edit` bypassed every move gate — `edit <id> --at-line 4 --expect "column: backburner"
     // --replace "column: dev"` moved a card with no npt gate, no completion gate and no zone `git mv`, while `set` already refused
     // `column`. Compared on the frontmatter value before and after, so a body line that merely contains the word column, and an
@@ -623,7 +640,7 @@ function perDocumentCheck(
     if (fieldDiffers(was, is, 'depends-on')) throw new GuardedEditError(dependsOnEditRefusal(run))
     if (fieldDiffers(was, is, 'blocked-by')) throw new GuardedEditError(blockedByWriteRefusal(run))
     // An edit may give a card the column it lost, but no gate of `move` runs here, so only one that asks for none (TRDD-JEMBX02E).
-    const filled = !('column' in was) && typeof is['column'] === 'string' ? is['column'] : ''
+    const filled = (was['column'] ?? '') === '' && typeof is['column'] === 'string' ? is['column'] : ''
     if (NPT_GATED_COLUMNS.includes(filled) || ['blocked', 'failed', 'superseded', 'completed', 'cancelled'].includes(filled)) {
       throw new GuardedEditError(`refusing the edit: a missing column may be filled with one before the work starts, not with ${filled}. Fill in \`todo\` or an earlier one, then use \`${run} move\``)
     }
@@ -710,7 +727,7 @@ function perDocumentCheck(
       }
     }
     // Last, so that a respelled title keeps its own message.
-    const respelled = respelledKeyLine(prevText, nextText)
+    const respelled = respelledKeyLine(prevText, nextText, opts.filePath)
     if (respelled !== null) throw new GuardedEditError(`refusing the edit: header line ${respelled} has to start with the plain name of the field and a colon; quotes, a blank before the colon and the merge key hide it from the tools`)
   }
 }

@@ -3536,6 +3536,7 @@ var require_gray_matter = __commonJS({
 });
 
 // src/lib/gray-matter-nocache.ts
+import path4 from "node:path";
 function refuseLanguageFence(raw, filePath) {
   const text = raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw;
   if (!text.startsWith("---") || text.charAt(3) === "-") return;
@@ -3545,21 +3546,56 @@ function refuseLanguageFence(raw, filePath) {
   const language = rest.replace(UNPRINTABLE, "").trim();
   throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
 }
-function displacedHeader(lines) {
-  if (isFenceLine(lines[0])) return -1;
-  const at = lines.findIndex((l) => isFenceLine(l) || /^#{1,6}\s/.test(l) || /^ {0,3}(?:`{3,}|~{3,})/.test(l));
-  if (at < 0 || !isFenceLine(lines[at])) return -1;
-  const rest = lines.slice(at + 1);
-  const end = rest.findIndex((l) => l.startsWith("---"));
-  return rest.slice(0, end < 0 ? void 0 : end).some((l) => /^["']?trdd-id["']?\s*:/.test(l)) ? at : -1;
+function strayClosing(lines) {
+  const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
+  if (close < 0 || !isFenceLine(lines[close])) return -1;
+  const text = lines.findIndex((l, i) => i > close && TEXT_START.test(l));
+  const below = lines.slice(close + 1, text < 0 ? void 0 : text);
+  const next = below.map(isFenceLine).lastIndexOf(true);
+  return next >= 0 && below.slice(0, next).some((l) => CARD_LINE.test(l)) ? close : -1;
 }
-function refuseDisplacedHeader(raw) {
-  const at = displacedHeader(raw.split("\n"));
-  if (at > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${at + 1}: take away what stands above it`);
+function linesAbove(lines, filePath) {
+  if (isFenceLine(lines[0])) return 0;
+  const name = path4.basename(filePath).toLowerCase();
+  const text = lines.findIndex((l) => TEXT_START.test(l));
+  const at = lines.findIndex((l, i) => {
+    if (!isFenceLine(l)) return false;
+    const block = lines.slice(i + 1);
+    const end = block.findIndex((x) => x.startsWith("---"));
+    const rows = end < 0 ? block : block.slice(0, end);
+    const id = rows.map((r) => /^["']?trdd-id["']?\s*:\s*["']?([A-Za-z0-9]{8})/.exec(r)?.[1].toLowerCase()).find((x) => x !== void 0);
+    if (id !== void 0 && name.includes(`-${id}`)) return true;
+    if (text >= 0 && i > text) return false;
+    return id !== void 0 || name.startsWith("trdd-") && (rows.some((r) => CARD_LINE.test(r)) || strayClosing(lines.slice(i)) >= 0);
+  });
+  return Math.max(at, 0);
+}
+function mendHeader(document, filePath) {
+  const above = linesAbove(document, filePath);
+  const lines = document.slice(above);
+  let stray = -1;
+  if (/^TRDD-/i.test(path4.basename(filePath)) && isFenceLine(lines[0])) {
+    for (let at = strayClosing(lines); at > 0; at = strayClosing(lines)) {
+      if (stray < 0) stray = above + at;
+      lines[at] = "";
+    }
+  }
+  return { above, stray, lines };
+}
+function refuseDamagedHeader(raw, filePath) {
+  const closed = /^\uFEFF?---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(raw);
+  if (closed) {
+    const below = raw.slice(closed[0].length);
+    const text = below.search(/^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/m);
+    if (!/^---[ \t\r]*$/m.test((text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, ""))) return;
+  }
+  const { above, stray } = mendHeader(raw.split("\n"), filePath);
+  if (above > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${above + 1}: take away what stands above it`);
+  if (stray > 0) throw new Error(`${STRAY_REFUSAL}: take away the --- on line ${stray + 1}`);
 }
 function parseFrontmatter(raw, filePath) {
   refuseLanguageFence(raw, filePath);
-  refuseDisplacedHeader(raw);
+  refuseDamagedHeader(raw, filePath);
   const parsed = (0, import_gray_matter.default)(raw, MATTER_OPTIONS);
   const data = parsed.data;
   if (data !== void 0 && data !== null && (typeof data !== "object" || Array.isArray(data))) {
@@ -3567,7 +3603,7 @@ function parseFrontmatter(raw, filePath) {
   }
   return { data: data ?? {}, content: parsed.content ?? "" };
 }
-var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, DISPLACED_REFUSAL, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
@@ -3588,7 +3624,10 @@ var init_gray_matter_nocache = __esm({
     FENCE_REFUSAL = "frontmatter fence names a language";
     UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
     isFenceLine = (line) => line !== void 0 && line.replace(/^\uFEFF/, "").trimEnd() === "---";
+    CARD_LINE = /^["']?(?:trdd-id|column|created(?:-by)?|approved|approval-[a-z-]+|mandated?(?:-[a-z]+)?|verdict-token|pre-(?:block|fail)-column|depends-on|blocked-by)["']?\s*:/;
+    TEXT_START = /^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/;
     DISPLACED_REFUSAL = "the header does not start on line 1";
+    STRAY_REFUSAL = "the header is closed above some of its fields";
     UNTYPED_OPTIONS = {
       // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
       engines: { ...MATTER_OPTIONS.engines, yaml: (block) => yaml.safeLoad(block, { schema: yaml.FAILSAFE_SCHEMA }) }
@@ -3755,9 +3794,9 @@ var init_prrd_meta = __esm({
 
 // src/lib/pillar/store.ts
 import fs2 from "fs";
-import path4 from "path";
+import path5 from "path";
 function listDocuments(root, kind, zone) {
-  const dir = zone ? path4.join(root, zone) : root;
+  const dir = zone ? path5.join(root, zone) : root;
   let names;
   try {
     names = fs2.readdirSync(dir);
@@ -3765,7 +3804,7 @@ function listDocuments(root, kind, zone) {
     if (err?.code === "ENOENT") return [];
     throw new Error(`cannot read ${kind.label} zone ${dir}: ${err.message}`);
   }
-  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path4.join(dir, n));
+  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path5.join(dir, n));
 }
 function readDocument(filePath, kind, zone) {
   let raw;
@@ -3905,12 +3944,12 @@ var init_fence_mask = __esm({
 });
 
 // src/lib/trdd-store.ts
-import path5 from "path";
+import path6 from "path";
 function listTrddFiles(designDir, zone) {
   return listDocuments(designDir, TRDD_KIND, zone);
 }
 function parseTrddFile(filePath, zone) {
-  const id = idFromFilename(path5.basename(filePath));
+  const id = idFromFilename(path6.basename(filePath));
   if (!id) return null;
   const doc = readDocument(filePath, TRDD_KIND, zone);
   if (!doc) return null;
@@ -3933,7 +3972,7 @@ function findTrdd(designDir, id) {
   const want = TRDD_KIND.normalizeId(id);
   for (const zone of TRDD_ZONES) {
     for (const file of listTrddFiles(designDir, zone)) {
-      if (idFromFilename(path5.basename(file)) === want) {
+      if (idFromFilename(path6.basename(file)) === want) {
         return parseTrddFile(file, zone);
       }
     }
@@ -4070,9 +4109,9 @@ var init_index_decision = __esm({
 
 // src/lib/pillar/registry.ts
 import os3 from "os";
-import path6 from "path";
+import path7 from "path";
 function registryPath(home = os3.homedir()) {
-  return path6.join(home, ".claude", "3-pillars", "corpora.json");
+  return path7.join(home, ".claude", "3-pillars", "corpora.json");
 }
 var init_registry = __esm({
   "src/lib/pillar/registry.ts"() {
@@ -4255,7 +4294,7 @@ init_gray_matter_nocache();
 init_registry();
 init_kinds();
 init_trdd_doctor();
-import path7 from "path";
+import path8 from "path";
 function cardFieldsFrom(fm) {
   return {
     // A STRING or null, never a number — the one form the index's TEXT column can
@@ -4319,7 +4358,7 @@ function cardGraph(designDir, byId) {
         priority: normalizePriority(t.frontmatter?.priority),
         blockerRefs: [],
         keyPhrases: [],
-        crossRoot: path7.dirname(path7.dirname(t.filePath))
+        crossRoot: path8.dirname(path8.dirname(t.filePath))
       } : null);
     }
     return outsideCache.get(id) ?? null;

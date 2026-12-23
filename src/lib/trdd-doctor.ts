@@ -448,8 +448,8 @@ function frontmatterEnd(text: string): number {
   return text.indexOf('\n---', 3)
 }
 
-/** The header of a card's text, or the whole text when it has no closing line. */
-const headerPart = (text: string): string => (frontmatterEnd(text) < 0 ? text : text.slice(0, frontmatterEnd(text) + 1))
+/** The header of a card's text; nothing when it has no closing line, because then nobody can say where the text begins. */
+const headerPart = (text: string): string => text.slice(0, frontmatterEnd(text) + 1)
 
 /** Replace in the header only: an example in the text of a card may hold a line that looks like a field (TRDD-JEMBX02E). */
 function inHeader(text: string, pattern: RegExp, to: string): string {

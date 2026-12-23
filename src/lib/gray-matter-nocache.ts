@@ -37,6 +37,7 @@
  * call reopens the leak. tests/frontmatter-parse-contract.test.mjs pins the bypass (matter.cache stays empty after both
  * parses; a control call without options proves it would fill), so a one-character edit fails a test, not a server.
  */
+import path from 'node:path'
 import matter from 'gray-matter'
 // js-yaml is gray-matter's own YAML parser (the same 3.15.2 in the lock), loaded here ONLY for the untyped read below.
 // If @types/js-yaml ever arrives (a direct or transitive install), the directive below becomes UNUSED, tsc reports it, and the typecheck baseline count moves.
@@ -132,32 +133,82 @@ export function headerTitle(title: string): string {
 }
 const isFenceLine = (line: string | undefined): boolean => line !== undefined && line.replace(/^\uFEFF/, '').trimEnd() === '---'
 
+/** A line that only the header of a card holds, in any spelling of the key: its id, its state, its author or its approval record. */
+const CARD_LINE = /^["']?(?:trdd-id|column|created(?:-by)?|approved|approval-[a-z-]+|mandated?(?:-[a-z]+)?|verdict-token|pre-(?:block|fail)-column|depends-on|blocked-by)["']?\s*:/
+/** Where the text of a card starts: a heading or a code block. */
+const TEXT_START = /^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/
+
+/** A `---` line that closes a header which opens on `lines[0]` above other fields of the card, or -1 (R1 of the review of TRDD-BIARK6KN). */
+function strayClosing(lines: readonly string[]): number {
+  const close = lines.findIndex((l, i) => i > 0 && l.startsWith('---'))
+  if (close < 0 || !isFenceLine(lines[close])) return -1
+  const text = lines.findIndex((l, i) => i > close && TEXT_START.test(l))
+  const below = lines.slice(close + 1, text < 0 ? undefined : text)
+  // The LAST such line: with two strays only a harmless field may stand between them.
+  const next = below.map(isFenceLine).lastIndexOf(true)
+  return next >= 0 && below.slice(0, next).some((l) => CARD_LINE.test(l)) ? close : -1
+}
+
+/** The line that opens the header of a card when that is not the first line, or 0 (TRDD-8X7OY75N). */
+function linesAbove(lines: readonly string[], filePath: string): number {
+  if (isFenceLine(lines[0])) return 0
+  const name = path.basename(filePath).toLowerCase()
+  const text = lines.findIndex((l) => TEXT_START.test(l))
+  const at = lines.findIndex((l, i) => {
+    if (!isFenceLine(l)) return false
+    const block = lines.slice(i + 1)
+    const end = block.findIndex((x) => x.startsWith('---'))
+    const rows = end < 0 ? block : block.slice(0, end)
+    // The id in the file name tells the header of this card from an example, whatever stands above it.
+    const id = rows.map((r) => /^["']?trdd-id["']?\s*:\s*["']?([A-Za-z0-9]{8})/.exec(r)?.[1].toLowerCase()).find((x) => x !== undefined)
+    if (id !== undefined && name.includes(`-${id}`)) return true
+    // Above the first heading and outside a code block, any line of a card will do.
+    if (text >= 0 && i > text) return false
+    return id !== undefined || (name.startsWith('trdd-') && (rows.some((r) => CARD_LINE.test(r)) || strayClosing(lines.slice(i)) >= 0))
+  })
+  return Math.max(at, 0)
+}
+
 /**
- * The index of the `---` line that opens the header of a card when that is not the first line, or -1 (TRDD-8X7OY75N).
+ * The WHOLE header of a card, also when something damaged it: `lines` starts at its opening line, and each `---` that closed it above other
+ * fields of the card is a blank line there. `above` counts the lines that stood above it, `stray` is the first such `---` (an index in the
+ * given lines), or -1. A healthy document comes back as it is.
  *
- * Something stands above the header: a blank line, or the marker of a merge. The parser then finds NO header and reads the card as having
- * no field at all, which every guard took for a healthy card with nothing to protect. Only a block that names a card (`trdd-id:`) counts,
- * and only before the first heading and outside a code fence, so an example in the text of a card is not taken for its header.
+ * WHY: with a line above the header the reader finds no field at all, and with a stray `---` only those above it. Every guard then took the
+ * card for a healthy one with nothing to protect, and its author, column and approval could be rewritten.
  */
-export function displacedHeader(lines: readonly string[]): number {
-  if (isFenceLine(lines[0])) return -1
-  const at = lines.findIndex((l) => isFenceLine(l) || /^#{1,6}\s/.test(l) || /^ {0,3}(?:`{3,}|~{3,})/.test(l))
-  if (at < 0 || !isFenceLine(lines[at])) return -1
-  const rest = lines.slice(at + 1)
-  const end = rest.findIndex((l) => l.startsWith('---'))
-  return rest.slice(0, end < 0 ? undefined : end).some((l) => /^["']?trdd-id["']?\s*:/.test(l)) ? at : -1
+export function mendHeader(document: readonly string[], filePath: string): { above: number; stray: number; lines: string[] } {
+  const above = linesAbove(document, filePath)
+  const lines = document.slice(above)
+  let stray = -1
+  if (/^TRDD-/i.test(path.basename(filePath)) && isFenceLine(lines[0])) {
+    for (let at = strayClosing(lines); at > 0; at = strayClosing(lines)) {
+      if (stray < 0) stray = above + at
+      lines[at] = ''
+    }
+  }
+  return { above, stray, lines }
 }
 
 export const DISPLACED_REFUSAL = 'the header does not start on line 1'
-function refuseDisplacedHeader(raw: string): void {
-  const at = displacedHeader(raw.split('\n'))
-  if (at > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${at + 1}: take away what stands above it`)
+export const STRAY_REFUSAL = 'the header is closed above some of its fields'
+function refuseDamagedHeader(raw: string, filePath: string): void {
+  // Nearly every header is on line 1 with one closing line: no need to split the text for those.
+  const closed = /^\uFEFF?---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(raw)
+  if (closed) {
+    const below = raw.slice(closed[0].length)
+    const text = below.search(/^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/m)
+    if (!/^---[ \t\r]*$/m.test((text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, ''))) return
+  }
+  const { above, stray } = mendHeader(raw.split('\n'), filePath)
+  if (above > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${above + 1}: take away what stands above it`)
+  if (stray > 0) throw new Error(`${STRAY_REFUSAL}: take away the --- on line ${stray + 1}`)
 }
 
 /** The ONE typed frontmatter parse function. Throws on a language fence and on a non-mapping top level; the caller reports it. */
 export function parseFrontmatter(raw: string, filePath: string): { data: Record<string, unknown>; content: string } {
   refuseLanguageFence(raw, filePath)
-  refuseDisplacedHeader(raw)
+  refuseDamagedHeader(raw, filePath)
   const parsed = matter(raw, MATTER_OPTIONS)
   // TRDD-7UVVT1Q8 S10: a top level that is a bare scalar or a list used to pass through cast as a Record (measured:
   // `---\nfoo\n---` gave data "foo", `---\n- a\n---` gave ["a"]), so every field read off it was undefined with no
@@ -196,7 +247,7 @@ export function parseFrontmatter(raw: string, filePath: string): { data: Record<
  */
 export function parseFrontmatterUntyped(raw: string, filePath: string): Record<string, unknown> {
   refuseLanguageFence(raw, filePath)
-  refuseDisplacedHeader(raw)
+  refuseDamagedHeader(raw, filePath)
   const data: unknown = matter(raw, UNTYPED_OPTIONS).data
   if (data === undefined || data === null) return {}
   if (typeof data !== 'object' || Array.isArray(data)) throw new Error(`frontmatter is not a mapping — ${filePath.replace(UNPRINTABLE, '')}`)

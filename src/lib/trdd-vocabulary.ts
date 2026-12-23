@@ -762,10 +762,11 @@ const DOCUMENT_REFUSED = new RegExp(String.raw`[\u{0}-\u{8}\u{B}-\u{1F}\u{7F}-\u
 
 /**
  * The first character that `next` holds more often than `prev` and that no text may hold, in words, or null. Counted per character, so one
- * cannot be swapped for a worse one. A CR LF line end is a line end; a CR alone is not.
+ * cannot be swapped for a worse one. A CR LF line end is a line end; a CR alone is not, and neither is the first CR LF of a text of LF lines.
  */
 export function addsUnsafeText(prev: string, next: string): string | null {
   const refusedIn = (text: string): string[] => text.replace(/\r\n/g, '\n').match(DOCUMENT_REFUSED) ?? []
+  if (prev.includes('\n') && !prev.includes('\r\n') && next.includes('\r\n')) return 'a line break'
   const left = new Map<string, number>()
   for (const c of refusedIn(prev)) left.set(c, (left.get(c) ?? 0) + 1)
   for (const c of refusedIn(next)) {

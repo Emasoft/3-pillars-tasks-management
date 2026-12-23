@@ -4,7 +4,7 @@ title: smaller holes of the write verbs from the review of 2026-12-23
 column: backburner
 status: tasked
 created: 2026-12-23T10:55:08+0100
-updated: 2026-12-23T10:55:08+0100
+updated: 2026-12-23T13:26:55+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,6 +30,10 @@ Found by the security review of TRDD-BIARK6KN on 2026-12-23, run on scratch card
 ## Acceptance
 
 - [ ] each of the six is refused or repaired, held by a test that failed before
+
+## Notes
+
+- 2026-12-23: limit, on purpose: append can add any text to the Approval log, so an entry there proves nothing by itself. The proof is the approval fields of the header, which no text edit writes. edit protects the entries that exist, with the rows that belong to them.
 
 ## Approval log
 

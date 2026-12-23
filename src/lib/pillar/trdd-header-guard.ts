@@ -6,7 +6,7 @@
  */
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { displacedHeader, parseFrontmatter, yamlFragmentParses } from '../gray-matter-nocache'
+import { mendHeader, parseFrontmatter, yamlFragmentParses } from '../gray-matter-nocache'
 import { TRDD_ZONES, type TrddZone } from './kinds'
 import { finishedColumnsIn, finishedRepairable, RECORD_ONLY_FIELDS, WRITE_ONCE_FIELDS } from './trdd-candidate'
 
@@ -58,10 +58,8 @@ type Row = { text: string; line: number }
 type Header = { rows: Row[]; diverged: boolean }
 
 /** The header as the WRITERS delimit it, split on every line break YAML knows (LF, CR LF, bare CR), each row with its file line number. */
-function headerOf(document: string): Header {
-  const all = document.split('\n')
-  const above = Math.max(displacedHeader(all), 0)
-  const lines = all.slice(above)
+function headerOf(document: string, filePath: string): Header {
+  const { above, stray, lines } = mendHeader(document.split('\n'), filePath)
   const f = fences(lines)
   const rows: Row[] = []
   if (f.open) {
@@ -69,7 +67,7 @@ function headerOf(document: string): Header {
       for (const text of lines[i].replace(/\r$/, '').split('\r')) rows.push({ text, line: above + i + 1 })
     }
   }
-  return { rows, diverged: above > 0 || (f.open && f.reader !== f.writer) }
+  return { rows, diverged: above > 0 || stray > 0 || (f.open && f.reader !== f.writer) }
 }
 
 type Typed = Record<string, unknown>
@@ -170,7 +168,7 @@ function lineShapeRefusal(prev: Header, next: Header): string | null {
  */
 export function headerFields(text: string, filePath: string): Record<string, unknown> {
   const data = typed(text, filePath)
-  const header = headerOf(text)
+  const header = headerOf(text, filePath)
   if (data !== null && !header.diverged) return data
   const names = entries(header.rows).map((e) => e.key).filter((k) => k !== '')
   return Object.fromEntries(names.map((k) => [k, entryValue(header.rows, k, filePath)]))
@@ -182,9 +180,9 @@ const PLAIN_KEY = /^[A-Za-z][A-Za-z0-9_-]*:(?:[ \t]|$)/
  * The line of the first key that `next` spells in another way than `name:` and `prev` did not hold, or null (TRDD-753Q4SVF). A quoted key, a
  * blank before the colon and a merge key read the same, but the line writers no longer find the field and write a second one.
  */
-export function respelledKeyLine(prevText: string, nextText: string): number | null {
-  const had = new Set(headerOf(prevText).rows.map((r) => r.text))
-  const odd = entries(headerOf(nextText).rows).find((e) => e.first !== null && !had.has(e.first.text) && !PLAIN_KEY.test(e.first.text))
+export function respelledKeyLine(prevText: string, nextText: string, filePath: string): number | null {
+  const had = new Set(headerOf(prevText, filePath).rows.map((r) => r.text))
+  const odd = entries(headerOf(nextText, filePath).rows).find((e) => e.first !== null && !had.has(e.first.text) && !PLAIN_KEY.test(e.first.text))
   return odd?.first?.line ?? null
 }
 
@@ -361,8 +359,8 @@ export function headerWriteRefusal(prevText: string, nextText: string, filePath:
   const refuse = (why: string | null): string | null => (why === null ? null : `header guard (TRDD-BIARK6KN): ${why}`)
   const prevData = typed(prevText, filePath)
   const nextData = typed(nextText, filePath)
-  const prev = headerOf(prevText)
-  const next = headerOf(nextText)
+  const prev = headerOf(prevText, filePath)
+  const next = headerOf(nextText, filePath)
   if (prevData === null || prev.diverged) {
     if (mode === 'verb') {
       // A finished card takes only a narrow repair by edit, so its message promises less than an unfinished card's.

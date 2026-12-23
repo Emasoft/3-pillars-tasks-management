@@ -4,7 +4,7 @@ title: text that a verb writes holds no invisible or control character
 column: backburner
 status: tasked
 created: 2026-12-23T10:55:06+0100
-updated: 2026-12-23T10:55:06+0100
+updated: 2026-12-23T13:26:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -32,6 +32,10 @@ Found by the security review of TRDD-BIARK6KN on 2026-12-23, run on scratch card
 - [ ] edit, on open, finished and archived TRDDs, and the text of new refuse them; line ends of either kind stay allowed
 - [ ] the class covers the characters of the report, and the source says which are left out and why
 - [ ] tests that failed before hold each
+
+## Notes
+
+- 2026-12-23: variation selectors 17 to 256 are refused with the hidden characters, because text can be hidden in them. Some rare forms of Japanese names use them, so such a name must be written without the selector.
 
 ## Approval log
 
