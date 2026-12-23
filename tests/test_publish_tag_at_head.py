@@ -32,7 +32,10 @@ def git(repo: Path, *args: str) -> str:
 
 
 @pytest.fixture()
-def repo(tmp_path: Path) -> Path:
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    # publish.py names its remote in this variable for the pre-push hook, which runs these tests too. The scratch repo has no remote, so
+    # with the variable set the check exits instead of answering, and every push of a release was refused (TRDD-OP62G7QK).
+    monkeypatch.delenv("CPV_PUBLISH_REMOTE", raising=False)
     root = tmp_path / "scratch"
     root.mkdir()
     git(root, "init", "-q")
