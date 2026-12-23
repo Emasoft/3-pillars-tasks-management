@@ -51,7 +51,7 @@ import os from 'os'
 // reader that hangs up (`| head -1`) ends the run with exit 141, no stack trace. Why, measured: lib/pillar/stdio.ts (TRDD-8WYTUN2F).
 const { makeStdioPipeSafe } = await import('../lib/pillar/stdio.ts')
 makeStdioPipeSafe('trddgrep')
-const { TRDD_ZONES, parseTrddFile, assertDesignDir, STATE_HEADING_SOURCE } = await import('../lib/trdd-store.ts')
+const { TRDD_ZONES, parseTrddFile, findTrddAcrossRoots, assertDesignDir, STATE_HEADING_SOURCE } = await import('../lib/trdd-store.ts')
 const { parseFrontmatterUntyped } = await import('../lib/gray-matter-nocache.ts')
 const { normalizeTrddRef, comparePriority, classifyBlockerRef } = await import('../lib/trdd-graph.ts')
 const { readyQueueFrom } = await import('../lib/trdd-doctor.ts')
@@ -446,7 +446,7 @@ const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'che
 const FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--dry-run]`
 const MUTATING_VERB_USAGE = new Map([
   ['edit', `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
-  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
+  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
   ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]`],
   ['set', `${run} set <id> <field> <value> [--no-bump]`],
   ['append', `${run} append <id> "## Approval log" "<text>" [--create] [--no-bump]`],
@@ -1125,6 +1125,26 @@ function printDependencyMoves(res) {
     const what = d.moved ? `column ${d.moved.from} -> ${d.moved.to}` : 'blocked-by updated'
     console.log(`${d.id} depends on ${res.id}: ${what}  ${C.d(path.relative(process.cwd(), d.filePath))}`)
   }
+}
+
+/**
+ * The text of a card below its header, or undefined when it cannot be read.
+ * @param {string} id
+ */
+function textOf(id) {
+  const t = findTrddAcrossRoots(designDir, id)
+  return t && !t.parseError ? t.body : undefined
+}
+
+/**
+ * The task decides what a TRDD depends on, so whoever changes its text evaluates that again in the same turn (3P-FLD-200).
+ * @param {string} id
+ */
+function askForDependencies(id) {
+  const t = findTrddAcrossRoots(designDir, id)
+  if (!t) return
+  const now = [t.frontmatter?.['depends-on'] ?? []].flat().join(', ')
+  console.log(C.d(`  The text of ${t.id} changed. Does it still depend on the same TRDDs? depends-on: [${now}]. Correct it with \`${run} set ${t.id} depends-on "[TRDD-<id>]"\``))
 }
 
 /**
@@ -1887,12 +1907,16 @@ switch (cmd) {
     }
     const [editId] = ev.positionals
     const { updatedBumpEdits, isoLocal } = await import('../lib/trdd-store.ts')
+    const textBefore = textOf(editId)
     const deriveEdits = ev.switches.has('--no-bump') ? undefined : updatedBumpEdits(isoLocal().iso)
     // designDir IS the TRDD corpus root (TRDD_KIND.corpusSubdir is ''), so the lock key
     // this computes is byte-identical to the one lib/trdd-store.ts's write verbs take —
     // pinned by a test, because two keys for one document is exactly the failure this
     // card exists to prevent.
-    await runPillarEdit(TRDD_KIND, designDir, editId, edits, palette(false), 'trddgrep', { deriveEdits })
+    await runPillarEdit(TRDD_KIND, designDir, editId, edits, palette(false), 'trddgrep', {
+      deriveEdits,
+      afterWrite: () => { if (textBefore !== undefined && textOf(editId) !== textBefore) askForDependencies(editId) },
+    })
     break
   }
 
@@ -1934,6 +1958,7 @@ switch (cmd) {
     const npt = take('--npt')
     const dependsOn = take('--depends-on')
     const phrases = take('--key-phrases')
+    const derivedKind = take('--derived')
     const eht = take('--eht')
     const body = take('--body')
     const acceptance = take("--acceptance")
@@ -2031,6 +2056,7 @@ switch (cmd) {
         author: who.identity,
         ...(assignee ? { assignee } : {}),
         ...(parent ? { parent } : {}),
+        ...(derivedKind ? { derivedKind: /** @type {'npt' | 'eht'} */ (derivedKind) } : {}),
         npt: splitIds(npt),
         dependsOn: splitIds(dependsOn),
         keyPhrases: splitIds(phrases),
@@ -2075,6 +2101,22 @@ switch (cmd) {
       console.error(`trddgrep: refusing to leave an invalid TRDD — created and REMOVED ${result.file}:`)
       for (const v of violations) console.error(`  • ${v}`)
       process.exit(2)
+    }
+
+    // A derived TRDD that its parent does not list is lost to the parent, which could then be completed without it (3P-FLD-607). The two
+    // are written together: when the parent cannot take it, the new one is not left behind.
+    if (derivedKind) {
+      const { setTrddField, findTrdd, isoLocal } = await import('../lib/trdd-store.ts')
+      const field = derivedKind === 'npt' ? 'npt' : 'derived-trdds'
+      const listed = [findTrdd(designDir, /** @type {string} */ (parent))?.frontmatter?.[field] ?? []].flat()
+      const res = await setTrddField(designDir, /** @type {string} */ (parent), field, `[${[...listed, `TRDD-${result.id}`].join(', ')}]`, { iso: isoLocal().iso })
+      if (!res.ok) {
+        fs.unlinkSync(result.file)
+        console.error(`trddgrep: refusing to create — its parent could not list it: ${res.error}`)
+        process.exit(2)
+      }
+      console.log(`${res.id} lists it in derived-trdds and ${derivedKind}`)
+      printDependencyMoves(res)
     }
 
     console.log(C.g(`created ${C.b(result.id)}  ${path.relative(process.cwd(), result.file)}`))
@@ -2182,6 +2224,8 @@ switch (cmd) {
     const marker = heading.startsWith('## ') ? heading : `## ${heading}`
     console.log(C.g(`${C.b(res.id)}  ${res.created ? 'created' : 'appended to existing'} ${marker}`))
     console.log(C.d(`  ${path.relative(process.cwd(), res.filePath)}`))
+    // The Approval log records what happened; it does not change the task.
+    if (!/^##\s+approval log/i.test(marker)) askForDependencies(res.id)
     process.exit(0)
   }
   break
@@ -2585,7 +2629,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
 
   ${C.c(`${run} new --title T --task-type X`)}   mint a card with EVERY mandatory field
   ${C.d('  --author W --assignee W --column C --min-approval ROLE --authority ROLE')}
-  ${C.d('  --parent ID --key-phrases P,Q --depends-on TRDD-A,PROJECT --npt A,B --eht A,B --body TEXT --local')}
+  ${C.d('  --parent ID --derived npt|eht --key-phrases P,Q --depends-on TRDD-A,PROJECT --npt A,B --eht A,B --body TEXT --local')}
   ${C.d('  A --column past proposal, planned, backburner (live_auditing for an audit card) needs --allow-skip and --reason TEXT.')}
   ${C.d("  --acceptance CHECKLIST adds unchecked Markdown items, one per line, under ## Acceptance.")}
   ${C.d('  --local mints a LOCAL-scope card: scope local, no project-id, name ending in _localscope.md, and the git')}

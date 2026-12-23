@@ -411,7 +411,8 @@ export function toGraphNode(t: ParsedTrdd): TrddNode | null {
     derivedKind: typeof fm['derived-kind'] === 'string' ? fm['derived-kind'] : null,
     parent: optionalRef(fm['parent-trdd']),
     npt: refList(fm.npt),
-    eht: refList(fm.eht),
+    // An entry that only `derived-trdds` names still has to be terminal before this TRDD is complete, which is what `eht` means.
+    eht: [...new Set([...refList(fm.eht), ...refList(fm['derived-trdds']).filter((id) => !refList(fm.npt).includes(id))])],
     dependsOn: declaresDependencies(fm) ? localRefList('depends-on', fm['depends-on']) : null,
     blockedBy: localRefList('blocked-by', fm['blocked-by']),
     externalBlockers: externalRefList(fm['blocked-by']),

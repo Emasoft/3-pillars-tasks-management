@@ -48,9 +48,9 @@ A TRDD depends on another TRDD when it cannot be completed before the other one 
 
 `3P-FLD-206` **completed** — A TRDD is completed when its `column` is `complete`, `completed`, `published` or `live`. A cancelled or superseded TRDD is not: the writer names what takes its place, or takes the entry out.
 
-`3P-FLD-207` **npt** — Necessary prerequisite tasks: the TRDDs split off from this one that must be completed before it enters `dispatch` or `dev`. Each is also in `depends-on`.
+`3P-FLD-207` **npt** — Necessary prerequisite tasks: the TRDDs that must be completed before this one enters `dispatch` or `dev`. Each is also in `depends-on`.
 
-`3P-FLD-208` **eht** — Effects handling tasks: the TRDDs split off from this one that handle its effects. This TRDD cannot enter `complete` while one is open. An open one is added to `depends-on` when it is all that keeps this TRDD from being completed.
+`3P-FLD-208` **eht** — Effects handling tasks: the TRDDs that handle the effects of this one. This TRDD cannot enter `complete` while one is open. An open one is added to `depends-on` when it is all that keeps this TRDD from being completed.
 
 ## 3. Search
 
@@ -124,7 +124,7 @@ A TRDD depends on another TRDD when it cannot be completed before the other one 
 
 `3P-FLD-607` **derived-trdds** — The TRDDs that were created to bridge or cover the holes that the implementation of this TRDD would open. The agent creates every TRDD that is needed for this one to work without breaking the program and without leaving a vulnerability or a hole in the design, and MUST list each here. It creates them together with this TRDD, and adds one whenever the design, the development or a test shows another hole.
 
-`3P-FLD-608` **derived-lists** — `npt` and `eht` say when a derived TRDD is needed: before the work of this one (`npt`) or because of its effects (`eht`). Every id of `npt` and `eht` is in `derived-trdds`, and every id of `derived-trdds` is in one of the two. Each TRDD listed has this one as `parent-trdd` and holds `derived: true`.
+`3P-FLD-608` **derived-lists** — A TRDD is derived from this one when its `parent-trdd` names this one. Each derived TRDD is also in `npt`, when it has to be completed before the work of this one, or in `eht`, when it handles an effect of that work. The opposite is not true: `npt` may name a TRDD that was not created for this one, and that is a dependency, not a derived TRDD.
 
 ## 7. Design
 

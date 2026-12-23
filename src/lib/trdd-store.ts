@@ -32,7 +32,7 @@ import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, refValues, splitFlowList, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn } from './pillar/trdd-candidate'
 import { OBSOLETE_BOX_FORM, acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
-import { DEPENDENCY_FORMS, blockedByWriteRefusal, declaresDependencies, dependencyEdits, dependencyList, dependencyValue, dependenciesFromBlockedBy, openDependencies, type Dependency } from './trdd-dependencies'
+import { DEPENDENCY_FORMS, blockedByWriteRefusal, declaresDependencies, dependencyEdits, dependencyList, idList, dependencyValue, dependenciesFromBlockedBy, openDependencies, type Dependency } from './trdd-dependencies'
 import { keyPhraseRefusal, keyPhrasesValue } from './trdd-key-phrases'
 import { withJsonLock } from './json-io'
 import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
@@ -2040,6 +2040,40 @@ async function namedDependencies(
 }
 
 /**
+ * What `derived-trdds` and `eht` become once `npt`, `eht` or `derived-trdds` is set, or why the set is refused (3P-FLD-608).
+ *
+ * A TRDD is derived from this one when its own `parent-trdd` says so; `npt` may also name one that was not created for this one. A
+ * new entry of `derived-trdds` goes into `eht`: it covers a hole that this TRDD opens, which is an effect of it. One that has to be
+ * completed before the work starts is set in `npt`.
+ */
+function derivedEdits(designDir: string, trdd: ParsedTrdd, field: 'npt' | 'eht' | 'derived-trdds', value: string): Array<[string, string]> | string {
+  const idsOf = (v: unknown): string[] => [...new Set((typeof v === 'string' ? splitFlowList(v) : refValues(v)).map(normalizeBlockerRef))]
+  const parentOf = (id: string): string => idsOf(findTrddAcrossRoots(designDir, id)?.frontmatter?.['parent-trdd'])[0] ?? ''
+  const fm = trdd.frontmatter ?? {}
+  const wanted = idsOf(value)
+  // `npt` is checked with `depends-on`, which holds the same entries.
+  if (field !== 'npt') {
+    if (wanted.includes(trdd.id)) return `${field}: a TRDD cannot be derived from itself`
+    const unknown = wanted.filter((id) => !findTrddAcrossRoots(designDir, id))
+    if (unknown.length) return `${field}: ${unknown.join(', ')} names no TRDD of this corpus. Create it first, then name it`
+  }
+  const derived = idsOf(fm['derived-trdds'])
+  if (field !== 'derived-trdds') {
+    const kept = derived.filter((id) => wanted.includes(id) || !idsOf(fm[field]).includes(id))
+    const added = wanted.filter((id) => parentOf(id) === trdd.id)
+    return kept.length + added.length + derived.length === 0 ? [] : [['derived-trdds', idList([...kept, ...added])]]
+  }
+  const strangers = wanted.filter((id) => parentOf(id) !== trdd.id)
+  if (strangers.length) return `derived-trdds: ${strangers.join(', ')} does not name ${trdd.id} in parent-trdd. Set that first, or name it in depends-on if it was not created for this TRDD`
+  const npt = idsOf(fm['npt'])
+  const leaving = derived.filter((id) => !wanted.includes(id))
+  const stillFirst = leaving.filter((id) => npt.includes(id))
+  if (stillFirst.length) return `derived-trdds: ${stillFirst.join(', ')} is in npt too. Take it out of npt first`
+  const eht = [...idsOf(fm['eht']).filter((id) => !leaving.includes(id)), ...wanted.filter((id) => !npt.includes(id))]
+  return [['derived-trdds', idList(wanted)], ['eht', idList(eht)]]
+}
+
+/**
  * SET one frontmatter field, under the document lock, through the same candidate gate
  * `trddgrep edit` is judged by (TRDD-I8UC56GZ).
  *
@@ -2120,12 +2154,15 @@ export function setTrddField(
     }
     const named = field === 'depends-on' || field === 'npt' ? await namedDependencies(designDir, trdd, field, value) : null
     if (named && !named.ok) return { ok: false, status: 409, error: `refusing the set — ${named.error}; nothing was changed` }
+    const derived = field === 'npt' || field === 'eht' || field === 'derived-trdds' ? derivedEdits(designDir, trdd, field, value) : null
+    if (typeof derived === 'string') return { ok: false, status: 409, error: `refusing the set — ${derived}; nothing was changed` }
     // ONE read, held as `before`. The first version re-read the file for the gate's
     // "before" side — harmless inside the lock (no other writer) but it made the
     // comparison look like it might be against a different state than the one edited.
     const before = fs.readFileSync(trdd.filePath, 'utf-8')
     let content = migrateLegacyApprovalTier(before).content
     content = setFrontmatterField(content, field, value)
+    if (derived) content = withFields(content, derived)
     // `set <id> updated <iso>` writes the caller's value: the automatic stamp would overwrite it (TRDD-LE34YA5F).
     if (opts.bump !== false && field !== 'updated') content = setFrontmatterField(content, 'updated', opts.iso)
 

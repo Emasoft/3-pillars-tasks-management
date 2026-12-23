@@ -1060,7 +1060,8 @@ export async function runPillarEdit(
   // `iso` (TRDD-4ITW1FQL pin 2): the clock value `set` already stamped on the rule, so the file-level updated: equals it; absent, the hook reads
   // the clock once per write.
   // `path` (TRDD-1GHIKENX): the document `edit --path` names, in place of an id. It takes the same write as an id; only the lookup differs.
-  opts: { userAuthority?: boolean; deriveEdits?: ReplaceOpts['deriveEdits']; iso?: string; path?: string } = {},
+  // `afterWrite` runs once the write has landed, before this function ends the process.
+  opts: { userAuthority?: boolean; deriveEdits?: ReplaceOpts['deriveEdits']; iso?: string; path?: string; afterWrite?: () => void } = {},
 ): Promise<never> {
   if (!id && opts.path === undefined) {
     throw new UsageError(`edit needs an id or --path — \`${toolCommand(tool)} edit <id> --expect X --replace Y\`, or \`${toolCommand(tool)} edit --path <document> --at-line N --expect X --replace Y\``)
@@ -1187,6 +1188,7 @@ export async function runPillarEdit(
 
   console.log(C.g(`edited ${path.relative(root, result.path) || path.basename(result.path)}`))
   console.log(result.diff)
+  opts.afterWrite?.()
   return process.exit(0)
 }
 

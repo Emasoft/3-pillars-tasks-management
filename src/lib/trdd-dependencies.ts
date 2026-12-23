@@ -108,3 +108,6 @@ export function blockedByWriteRefusal(run: string): string {
 export function dependsOnEditRefusal(run: string): string {
   return `refusing to edit \`depends-on:\` as text — \`blocked-by:\` and the column follow from it. Use \`${run} set <id> depends-on "[TRDD-<id>]"\``
 }
+
+/** A list of TRDD ids as a header value. */
+export const idList = (ids: readonly string[]): string => `[${[...new Set(ids)].map((id) => `TRDD-${id}`).join(', ')}]`
