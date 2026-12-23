@@ -39,6 +39,7 @@
  */
 import path from 'node:path'
 import matter from 'gray-matter'
+// With its file ending, on purpose: tests/frontmatter-parse-contract.test.mjs loads this file with plain Node, which adds none.
 import { TRDD_FIELDS, UNDECIDED_FIELDS } from './trdd-fields.ts'
 // js-yaml is gray-matter's own YAML parser (the same 3.15.2 in the lock), loaded here ONLY for the untyped read below.
 // If @types/js-yaml ever arrives (a direct or transitive install), the directive below becomes UNUSED, tsc reports it, and the typecheck baseline count moves.
