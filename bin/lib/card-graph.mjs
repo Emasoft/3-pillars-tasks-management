@@ -3758,6 +3758,12 @@ var init_gray_matter_nocache = __esm({
   }
 });
 
+// src/lib/pillar/fence-mask.ts
+var init_fence_mask = __esm({
+  "src/lib/pillar/fence-mask.ts"() {
+  }
+});
+
 // src/types/task.ts
 var DEFAULT_STATUSES;
 var init_task = __esm({
@@ -3961,6 +3967,7 @@ function bodyLineOffset(raw, content) {
 var init_store = __esm({
   "src/lib/pillar/store.ts"() {
     init_gray_matter_nocache();
+    init_fence_mask();
     init_prrd_meta();
   }
 });
@@ -4051,12 +4058,6 @@ var init_trdd_header_guard = __esm({
 // src/lib/trdd-archive-worktree.ts
 var init_trdd_archive_worktree = __esm({
   "src/lib/trdd-archive-worktree.ts"() {
-  }
-});
-
-// src/lib/pillar/fence-mask.ts
-var init_fence_mask = __esm({
-  "src/lib/pillar/fence-mask.ts"() {
   }
 });
 

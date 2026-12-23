@@ -36,6 +36,7 @@ import fs from 'fs'
 import path from 'path'
 import { parseFrontmatter } from '../gray-matter-nocache'
 import type { PillarKind, PillarName } from './kinds'
+import { fencedLineMask } from './fence-mask'
 import { splitMeta, type MetaEntry } from './prrd-meta'
 
 export interface PillarDocument {
@@ -88,6 +89,12 @@ export interface PillarRecord {
   frontmatter: Record<string, unknown>
   /** per-document: the whole body. per-line: the declaration line. */
   text: string
+  /**
+   * per-line only: the lines that continue the record below its declaration, up to `recordSpanEnd`. Absent when there are none.
+   * WHY (TRDD-H9LSPDV0): more than half of the spec clauses go on after their first line. `show` printed that line alone, cut in the
+   * middle of a sentence, and a search for a word further down said "no match"; nothing told the reader that text was left out.
+   */
+  more?: string[]
   /**
    * PRRD only (TRDD-4JWNJQEE): the entries of the rule's metadata block, in written order, the first entry kept on a
    * duplicate key. Absent when the rule has no well-formed block, and never set on another kind. `text` is still the
@@ -257,6 +264,28 @@ export function* walkDocuments(
   }
 }
 
+/**
+ * The 1-based END LINE of the record declared on `lines[at]`: its last line that is not blank before the next record, a Markdown heading
+ * (`#` to `######` and a space) or a `---` divider outside a fence, or the end of the text. Blank lines inside the span count; trailing
+ * ones do not. `startsRecord` says whether another record starts on a line; one inside a code fence counts, as it does in `recordsOf`.
+ * ACCEPTED LIMIT: prose that follows the last record of a section with no heading or divider between counts as part of that record. More
+ * text than the record has is seen by the reader; text left out is not.
+ */
+export function recordSpanEnd(
+  lines: readonly string[],
+  fenced: readonly boolean[],
+  at: number,
+  startsRecord: (i: number) => boolean,
+): number {
+  let last = at
+  for (let i = at + 1; i < lines.length; i++) {
+    if (startsRecord(i)) break
+    if (!fenced[i] && (/^#{1,6} /.test(lines[i]) || /^---\s*$/.test(lines[i]))) break
+    if (lines[i].trim() !== '') last = i
+  }
+  return last + 1
+}
+
 /** Every record a single document yields — one for TRDD, N for PRRD/SPEC. */
 export function* recordsOf(doc: PillarDocument, kind: PillarKind): Generator<PillarRecord> {
   const base = {
@@ -281,14 +310,20 @@ export function* recordsOf(doc: PillarDocument, kind: PillarKind): Generator<Pil
     return split ? { meta: split.entries } : {}
   }
   const lines = doc.body.split('\n')
+  const fenced = fencedLineMask(lines)
+  const moreOf = (i: number, startsRecord: (i: number) => boolean): { more?: string[] } => {
+    const end = recordSpanEnd(lines, fenced, i, startsRecord)
+    return end > i + 1 ? { more: lines.slice(i + 1, end) } : {}
+  }
   if (!preferDeclaration) {
+    const startsRecord = (i: number) => declarationRe.test(lines[i])
     for (let i = 0; i < lines.length; i++) {
       const m = declarationRe.exec(lines[i])
       // FILE-relative, never body-relative. `line` is what an editor, `sed -n Np`, and
       // `replaceAtLines`'s compare-and-swap all mean by a line number, so a body-relative
       // value here is not an off-by-N in a display string — it aims a WRITE at the wrong
       // line. It shipped that way and only the CAS refusing an edit exposed it.
-      if (m) yield { ...base, id: idFromMatch(m), line: i + 1 + doc.bodyLineOffset, text: lines[i], ...metaOf(lines[i]) }
+      if (m) yield { ...base, id: idFromMatch(m), line: i + 1 + doc.bodyLineOffset, text: lines[i], ...moreOf(i, startsRecord), ...metaOf(lines[i]) }
     }
     return
   }
@@ -305,8 +340,16 @@ export function* recordsOf(doc: PillarDocument, kind: PillarKind): Generator<Pil
     const prev = winners.get(key)
     if (!prev || (!prev.preferred && preferred)) winners.set(key, { i, id, preferred })
   }
-  for (const w of [...winners.values()].sort((a, b) => a.i - b.i)) {
-    yield { ...base, id: w.id, line: w.i + 1 + doc.bodyLineOffset, text: lines[w.i], ...metaOf(lines[w.i]) }
+  const found = [...winners.values()].sort((a, b) => a.i - b.i)
+  const at = new Set(found.map((w) => w.i))
+  // A line of a paragraph that happens to begin with a citation does not end the clause it stands in, also when that id is declared in
+  // another document and so counts as a record here: a record without the declared form starts only after a blank line. Such a line has
+  // no `more` of its own: what follows it belongs to the clause.
+  const startsRecord = (i: number) =>
+    (preferDeclaration.test(lines[i]) && declarationRe.test(lines[i])) || (at.has(i) && (i === 0 || lines[i - 1].trim() === ''))
+  for (const w of found) {
+    const more = startsRecord(w.i) ? moreOf(w.i, startsRecord) : {}
+    yield { ...base, id: w.id, line: w.i + 1 + doc.bodyLineOffset, text: lines[w.i], ...more, ...metaOf(lines[w.i]) }
   }
 }
 
