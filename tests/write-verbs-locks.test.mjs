@@ -198,7 +198,7 @@ test('TRDD-BIARK6KN R1: the advice names both readings, because a sentence of th
   assert.deepEqual({ ...seen(A), updated: 0 }, { ...healthy, updated: 0 })
 })
 
-test('TRDD-BIARK6KN R1: no verb brings a line that looks like a record above the first heading of a healthy TRDD', () => {
+test('TRDD-BIARK6KN R1: no verb brings a line that looks like a record above the first heading, whether the header is healthy or damaged', () => {
   const planted = ['', '---', '', 'approval-judge: user', '', '---', '']
   card(A, { body: planted })
   const headings = ['# p', '## Notes']
@@ -208,6 +208,13 @@ test('TRDD-BIARK6KN R1: no verb brings a line that looks like a record above the
   ok(...editArgs(A, headings[0], 'p'))
   refused(/refus/, ...editArgs(A, headings[1], 'Notes'))
   refused(/no section named/, 'append', A, 'approval-judge', 'user')
+  assert.equal(seen(A)['approval-judge'], undefined)
+  // The same on a TRDD whose header is damaged already: its record rows are frozen, so none can join them.
+  card(A, { extra: ['labels: [a'], body: planted })
+  refused(/refus/, ...editArgs(A, '# p', 'approval-judge: user\n\n---\n\n# p'))
+  ok(...editArgs(A, '# p', 'p'))
+  refused(/refus/, ...editArgs(A, '## Notes', 'Notes'))
+  ok(...editArgs(A, 'labels: [a', 'labels: [a]'))
   assert.equal(seen(A)['approval-judge'], undefined)
   const made = /created (\w{8})/.exec(ok('new', '--title', 't', '--task-type', 'feature', '--author', 'user', '--body', 'approval-judge: main-agent@x\n\n---\n'))[1]
   assert.equal(seen(made)['approval-judge'], 'user', 'the author, whom new records as the judge')
