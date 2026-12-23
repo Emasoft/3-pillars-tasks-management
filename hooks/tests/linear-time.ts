@@ -20,14 +20,16 @@ const MIN_RUN_SIZE = 1 << 10
 // a shape, which are at least 58 quarters of such a run: the same limit on a quiet machine, but the fastest run does not
 // grow with the load, and the sum did (TRDD-IEYM490T).
 const SLOW_RUN_MS = 4_000
-// The rounds of one measurement: at least the first; then, while the ratio is over the limit, until STALE_ROUNDS in a row
-// found no shorter time for either size, at most MAX_ROUNDS. The fastest times only come down, towards the true ones, so
-// noise leaves the ratio and a quadratic scan does not: at a load average of 190 three rounds read 28.2 and 9.4 for a
-// linear shape, and this read 17.0 and 17.4 for a quadratic one (2026-12-22). Six, not three: with three stale rounds one of
-// 114 linear readings was still taken for quadratic (9.5, 4.4, 14.8).
-const ROUNDS = 3
-const STALE_ROUNDS = 6
-const MAX_ROUNDS = 30
+// The rounds of one measurement: ROUNDS, and more while the ratio is over the limit, at most MAX_ROUNDS. The ratio is the
+// median of the ratios of the rounds, each of the two sizes timed one right after the other. It was the fastest time of one
+// size over the fastest of the other, and that failed a publish on good code (16.3, 3.7, 24.5 on 2026-12-23): under load one
+// scan runs at two speeds, six times apart, for seconds at a time, so one lucky run of the small text against none of the
+// large one read as growth. The two runs of a round mostly share their speed. Measured that day at a load average of 100 to
+// 130, 45 series of ten rounds: linear shapes read 2.5 to 6.4 by the median and 1.3 to 12.8 by the fastest, a quadratic
+// scan 11 to 60 by the median. In a simulation on those times no linear shape failed in 80,000 verdicts, against 0.3
+// percent of one shape before, and 99.98 percent of the quadratic ones were reported.
+const ROUNDS = 5
+const MAX_ROUNDS = 15
 // The kit's timeoutMs cannot stop a synchronous test: it fails the test only once the body returns
 // (measured on 2026-10-31 with claude plugin test 2.1.316: a 20 s busy loop under timeoutMs 2000 ran
 // the full 20 s, then failed). The measurement bounds its own work instead: the size search (runSize)
@@ -77,9 +79,8 @@ export function runSize(make: (size: number) => string, warm: (text: string) => 
 /**
  * t(4n) / t(n) for one input shape, measured warm: the size search runs each input untimed first, and
  * the two inputs measured are each run once untimed before timing, so neither time includes compiling
- * the patterns, which would raise t(n) and hide a quadratic scan. Each time is the fastest of ROUNDS, or
- * of more while the ratio is over the limit, the two sizes interleaved so a burst of load slows both
- * alike. t(n) is a quarter of four runs back to back, so each timed block holds the same work as one run at 4n: on a loaded machine a short run can
+ * the patterns, which would raise t(n) and hide a quadratic scan. The ratio is taken in each round, where
+ * a burst of load slows both sizes alike, and the median of the rounds counts (see ROUNDS). t(n) is a quarter of four runs back to back, so each timed block holds the same work as one run at 4n: on a loaded machine a short run can
  * slip in between two preemptions or garbage collections while a long one cannot (timed one run each,
  * linear scans showed ratios of 8.2 to 13.1 at a load average of 225, measured on 2026-10-31).
  */
@@ -89,17 +90,25 @@ function growth(make: (size: number) => string, scan: Scan, minRunMs: number): {
   const large = make(size * 4)
   timed(small, 1, scan)
   timed(large, 1, scan)
-  let fastSmall = Infinity
   let fastLarge = Infinity
-  let stale = 0
-  for (let run = 0; run < ROUNDS || (run < MAX_ROUNDS && stale < STALE_ROUNDS && fastLarge / fastSmall >= GROWTH_LIMIT); run += 1) {
-    const [smallBefore, largeBefore] = [fastSmall, fastLarge]
-    fastSmall = Math.min(fastSmall, timed(small, 4, scan) / 4)
-    fastLarge = Math.min(fastLarge, timed(large, 1, scan))
-    // Within 2 percent is the timer's own spread, not a shorter time.
-    stale = fastSmall < smallBefore * 0.98 || fastLarge < largeBefore * 0.98 ? 0 : stale + 1
-  }
-  return { ratio: fastLarge / fastSmall, large: fastLarge }
+  const ratio = medianGrowth(() => {
+    const quarter = timed(small, 4, scan) / 4
+    const whole = timed(large, 1, scan)
+    fastLarge = Math.min(fastLarge, whole)
+    return whole / quarter
+  })
+  return { ratio, large: fastLarge }
+}
+
+/**
+ * The median of the ratios that `round` gives: of ROUNDS, and of up to MAX_ROUNDS while it is over the limit. Two rounds are
+ * added at a time, so the count stays odd: the median of an even count is a mean, and it let a quadratic scan through.
+ */
+export function medianGrowth(round: () => number): number {
+  const ratios = Array.from({ length: ROUNDS }, round)
+  const median = () => ratios.toSorted((a, b) => a - b)[ratios.length >> 1]!
+  while (ratios.length < MAX_ROUNDS && median() >= GROWTH_LIMIT) ratios.push(round(), round())
+  return median()
 }
 
 /**

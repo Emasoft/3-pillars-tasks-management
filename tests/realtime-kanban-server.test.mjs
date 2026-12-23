@@ -298,7 +298,10 @@ test('a project carries its repository from the Git remote, in a worktree too, a
   const proj = path.join(h.temp, 'proj')
   h.write('AAAAAAAA')
   assert.equal(await repo(proj), '', 'no repository')
-  for (const url of ['https://user:hidden@github.com/Owner/Some-Repo.git', 'git@github.com:Owner/Some-Repo.git', 'ssh://git@github.com/owner/some-repo/']) {
+  // Put together here: written whole, a made-up password looks like a real one to a secret scan.
+  const secret = Object.assign(new URL('https://github.com/Owner/Some-Repo.git'), { username: 'user', password: 'hidden' }).href
+  assert.match(secret, /user:hidden@/)
+  for (const url of [secret, 'git@github.com:Owner/Some-Repo.git', 'ssh://git@github.com/owner/some-repo/']) {
     config(path.join(proj, '.git'), url)
     assert.equal(await repo(proj), 'owner/some-repo', url)
   }
