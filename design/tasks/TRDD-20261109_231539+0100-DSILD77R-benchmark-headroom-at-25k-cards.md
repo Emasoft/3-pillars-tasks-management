@@ -1,10 +1,10 @@
 ---
 trdd-id: DSILD77R
 title: Benchmark headroom at 25k cards
-column: backburner
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:39+0100
-updated: 2026-11-09T23:16:50+0100
+updated: 2026-12-23T07:12:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: audit
@@ -17,6 +17,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:15:39+0100
 npt: [EELUMS9V]
 labels: [kanbangrep, kgrep-e12]
+depends-on: [TRDD-EELUMS9V]
+blocked-by: [TRDD-EELUMS9V]
+pre-block-column: backburner
 ---
 
 # Benchmark headroom at 25k cards
@@ -30,3 +33,4 @@ Edge cases (plan section 5 ids): D11
 ## Approval log
 
 - 2026-11-09T23:15:39+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:12:07+0100 — column → blocked. Set by fix from depends-on.

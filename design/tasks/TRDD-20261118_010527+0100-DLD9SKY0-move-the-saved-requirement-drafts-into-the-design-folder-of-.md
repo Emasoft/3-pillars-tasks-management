@@ -4,7 +4,7 @@ title: Move the saved requirement drafts into the design folder of their project
 column: blocked
 status: tasked
 created: 2026-11-18T01:05:27+0100
-updated: 2026-11-18T10:44:38+0100
+updated: 2026-12-23T07:11:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -16,11 +16,12 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T01:05:27+0100
 parent-trdd: N1WOZXB3
-blocked-by: [4CMN5E0B]
+blocked-by: [TRDD-4CMN5E0B]
 pre-block-column: design
 derived: true
 derived-kind: eht
 implementation-commits: [e623d97, b21381e]
+depends-on: [TRDD-4CMN5E0B]
 ---
 
 # Move the saved requirement drafts into the design folder of their project

@@ -4,7 +4,7 @@ title: the requirements-drafts mod runs a subagent after each golden rule that w
 column: blocked
 status: tasked
 created: 2026-11-20T01:39:25+0100
-updated: 2026-11-20T06:24:46+0100
+updated: 2026-12-23T07:12:29+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,8 +18,9 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-20T01:39:25+0100
 npt: []
-blocked-by: [WYTB5TM5]
+blocked-by: [TRDD-WYTB5TM5]
 pre-block-column: todo
+depends-on: [TRDD-WYTB5TM5]
 ---
 
 # the requirements-drafts mod runs a subagent after each golden rule that writes the silver rules the rule needs

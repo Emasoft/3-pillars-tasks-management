@@ -1,10 +1,10 @@
 ---
 trdd-id: DSAIGCOU
 title: 3-pillars kanban mod with a live board for the CLI and Claude Desktop
-column: backburner
+column: blocked
 status: tasked
 created: 2026-11-05T03:36:26+0100
-updated: 2026-11-05T03:36:26+0100
+updated: 2026-12-23T07:11:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -16,6 +16,9 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-05T03:36:26+0100
 npt: [0L8OPJFX]
+depends-on: [TRDD-0L8OPJFX]
+blocked-by: [TRDD-0L8OPJFX]
+pre-block-column: backburner
 ---
 
 # 3-pillars kanban mod with a live board for the CLI and Claude Desktop
@@ -29,3 +32,4 @@ Order (owner, 2026-11-04): after kanbangrep is built, measured fast enough and p
 ## Approval log
 
 - 2026-11-05T03:36:26+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:11:56+0100 — column → blocked. Set by fix from depends-on.

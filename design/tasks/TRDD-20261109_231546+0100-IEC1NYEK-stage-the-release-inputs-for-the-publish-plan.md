@@ -1,10 +1,10 @@
 ---
 trdd-id: IEC1NYEK
 title: Stage the release inputs for the publish plan
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:46+0100
-updated: 2026-11-09T23:16:57+0100
+updated: 2026-12-23T07:13:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -17,6 +17,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:15:46+0100
 npt: [FBN0NKJL]
 labels: [kanbangrep, kgrep-e16]
+depends-on: [TRDD-FBN0NKJL]
+blocked-by: [TRDD-FBN0NKJL]
+pre-block-column: todo
 ---
 
 # Stage the release inputs for the publish plan
@@ -30,3 +33,4 @@ Edge cases (plan section 5 ids): Y1
 ## Approval log
 
 - 2026-11-09T23:15:46+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:13:12+0100 — column → blocked. Set by fix from depends-on.

@@ -1,10 +1,10 @@
 ---
 trdd-id: 40AT1SRN
 title: Port the js-yaml 3.15.2 implicit resolvers
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:11+0100
-updated: 2026-11-09T23:16:23+0100
+updated: 2026-12-23T07:10:41+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,6 +17,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:15:11+0100
 npt: [79PRPXY1]
 labels: [kanbangrep, kgrep-e3]
+depends-on: [TRDD-79PRPXY1]
+blocked-by: [TRDD-79PRPXY1]
+pre-block-column: todo
 ---
 
 # Port the js-yaml 3.15.2 implicit resolvers
@@ -30,3 +33,4 @@ Order (plan section 10): after K01.
 ## Approval log
 
 - 2026-11-09T23:15:11+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:10:41+0100 — column → blocked. Set by fix from depends-on.

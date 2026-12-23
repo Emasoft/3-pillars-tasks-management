@@ -4,7 +4,7 @@ title: the index catches a same-size edit that keeps the mtime of a dirty card
 column: blocked
 status: tasked
 created: 2026-12-07T09:35:56+0100
-updated: 2026-12-19T10:21:17+0100
+updated: 2026-12-23T07:14:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -19,8 +19,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T09:35:56+0100
 npt: []
 relevant-rules: [81, 82, 83, 84]
-blocked-by: [ST0OLEZ4]
+blocked-by: [TRDD-ST0OLEZ4]
 pre-block-column: backburner
+depends-on: [TRDD-ST0OLEZ4]
 ---
 
 # the index catches a same-size edit that keeps the mtime of a dirty card

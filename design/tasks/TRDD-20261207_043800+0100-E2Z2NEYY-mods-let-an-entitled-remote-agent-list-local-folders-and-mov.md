@@ -1,10 +1,10 @@
 ---
 trdd-id: E2Z2NEYY
 title: Mods let an entitled remote agent list local folders and move a file from design_dev into design
-column: backburner
+column: blocked
 status: tasked
 created: 2026-12-07T04:38:00+0100
-updated: 2026-12-07T04:43:08+0100
+updated: 2026-12-23T07:12:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -19,6 +19,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-07T04:38:00+0100
 relevant-rules: [66, 71, 73, 74, 76]
 npt: [BKF4CA49]
+depends-on: [TRDD-BKF4CA49]
+blocked-by: [TRDD-BKF4CA49]
+pre-block-column: backburner
 ---
 
 # Mods let an entitled remote agent list local folders and move a file from design_dev into design
@@ -40,3 +43,4 @@ Golden rules 66, 71, 73 and 74. It waits for the guarantor contract of TRDD-BKF4
 ## Approval log
 
 - 2026-12-07T04:38:00+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:12:17+0100 — column → blocked. Set by fix from depends-on.

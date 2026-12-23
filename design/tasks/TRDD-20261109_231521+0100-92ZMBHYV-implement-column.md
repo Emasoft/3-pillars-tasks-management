@@ -1,10 +1,10 @@
 ---
 trdd-id: 92ZMBHYV
 title: Implement column
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:21+0100
-updated: 2026-11-09T23:16:33+0100
+updated: 2026-12-23T07:11:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,6 +18,9 @@ approval-datetime: 2026-11-09T23:15:21+0100
 npt: [DSY8K876]
 eht: [FYXJQFNE]
 labels: [kanbangrep, kgrep-e7]
+depends-on: [TRDD-DSY8K876]
+blocked-by: [TRDD-DSY8K876]
+pre-block-column: todo
 ---
 
 # Implement column
@@ -30,3 +33,4 @@ Template: T-FEAT (plan rev 3, section 8)
 ## Approval log
 
 - 2026-11-09T23:15:21+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:11:12+0100 — column → blocked. Set by fix from depends-on.

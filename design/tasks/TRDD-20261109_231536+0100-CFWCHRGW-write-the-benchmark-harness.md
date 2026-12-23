@@ -1,10 +1,10 @@
 ---
 trdd-id: CFWCHRGW
 title: Write the benchmark harness
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:36+0100
-updated: 2026-11-09T23:16:48+0100
+updated: 2026-12-23T07:11:29+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -17,6 +17,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:15:36+0100
 npt: [KIDBW75R]
 labels: [kanbangrep, kgrep-e12]
+depends-on: [TRDD-KIDBW75R]
+blocked-by: [TRDD-KIDBW75R]
+pre-block-column: todo
 ---
 
 # Write the benchmark harness
@@ -30,3 +33,4 @@ Edge cases (plan section 5 ids): L1
 ## Approval log
 
 - 2026-11-09T23:15:36+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:11:29+0100 — column → blocked. Set by fix from depends-on.

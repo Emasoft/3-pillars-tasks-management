@@ -4,7 +4,7 @@ title: Probe notify 8.2.1 re-arm loss and the closing sweep
 column: todo
 status: tasked
 created: 2026-11-09T23:15:06+0100
-updated: 2026-12-20T15:08:20+0100
+updated: 2026-12-23T07:11:23+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -17,6 +17,8 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:15:06+0100
 npt: [CCS9QPZD]
 labels: [kanbangrep, kgrep-e1]
+depends-on: [TRDD-CCS9QPZD]
+blocked-by: []
 ---
 
 # Probe notify 8.2.1 re-arm loss and the closing sweep

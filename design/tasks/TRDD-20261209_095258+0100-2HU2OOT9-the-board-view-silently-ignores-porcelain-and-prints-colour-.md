@@ -4,7 +4,7 @@ title: the board view silently ignores --porcelain and prints colour codes into 
 column: blocked
 status: tasked
 created: 2026-12-09T09:52:58+0100
-updated: 2026-12-19T10:21:20+0100
+updated: 2026-12-23T07:10:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -19,6 +19,7 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-09T09:52:58+0100
 blocked-by: [TRDD-KBT7IQCT]
 pre-block-column: backburner
+depends-on: [TRDD-KBT7IQCT]
 ---
 
 # the board view silently ignores --porcelain and prints colour codes into a file

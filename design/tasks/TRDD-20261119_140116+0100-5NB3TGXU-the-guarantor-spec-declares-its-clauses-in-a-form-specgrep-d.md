@@ -4,7 +4,7 @@ title: the guarantor spec declares its clauses in a form specgrep does not index
 column: backburner
 status: tasked
 created: 2026-11-19T14:01:16+0100
-updated: 2026-11-19T14:08:05+0100
+updated: 2026-12-23T07:10:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -18,6 +18,9 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T14:01:16+0100
 npt: [1GHIKENX]
+derived-trdds: [TRDD-1GHIKENX]
+depends-on: [TRDD-1GHIKENX]
+blocked-by: []
 ---
 
 # the guarantor spec declares its clauses in a form specgrep does not index

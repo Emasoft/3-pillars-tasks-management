@@ -1,10 +1,10 @@
 ---
 trdd-id: JPFV4UDB
 title: the bypassPermissions and Desktop legs of the permission-mode mod
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-19T20:25:10+0100
-updated: 2026-11-19T20:29:13+0100
+updated: 2026-12-23T07:13:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,6 +18,9 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-19T20:25:10+0100
 npt: [DWX70ZX6]
+depends-on: [TRDD-DWX70ZX6]
+blocked-by: [TRDD-DWX70ZX6]
+pre-block-column: todo
 ---
 
 # the bypassPermissions and Desktop legs of the permission-mode mod
@@ -39,6 +42,7 @@ Split on 2026-11-19 from TRDD-DWX70ZX6 (acceptance boxes 1 and 4), after review.
 - 2026-11-19T20:25:39+0100 — column → design by main-agent@3-pillars-tasks-management. split from the USER-ordered TRDD-DWX70ZX6; task and acceptance are specific; waits on its npt DWX70ZX6 and on the USER
 - 2026-11-19T20:25:39+0100 — column → design_ai_review by main-agent@3-pillars-tasks-management. split from the USER-ordered TRDD-DWX70ZX6; task and acceptance are specific; waits on its npt DWX70ZX6 and on the USER
 - 2026-11-19T20:25:41+0100 — column → todo by main-agent@3-pillars-tasks-management. split from the USER-ordered TRDD-DWX70ZX6; task and acceptance are specific; waits on its npt DWX70ZX6 and on the USER
+- 2026-12-23T07:13:24+0100 — column → blocked. Set by fix from depends-on.
 
 ## Design review (2026-11-19)
 

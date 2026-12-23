@@ -4,7 +4,7 @@ title: Implement strict argument parsing with `--` and `--opt=value`
 column: todo
 status: tasked
 created: 2026-11-09T23:15:08+0100
-updated: 2026-11-09T23:16:18+0100
+updated: 2026-12-23T07:13:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -18,6 +18,8 @@ approval-datetime: 2026-11-09T23:15:08+0100
 npt: [JWJNKL5S]
 eht: [O5F2KUBN]
 labels: [kanbangrep, kgrep-e2]
+depends-on: [TRDD-JWJNKL5S]
+blocked-by: []
 ---
 
 # Implement strict argument parsing with `--` and `--opt=value`

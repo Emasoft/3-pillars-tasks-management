@@ -1,10 +1,10 @@
 ---
 trdd-id: 8S2Q4MOA
 title: blockers are named explicitly and no search pattern takes part in them
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T03:16:15+0100
-updated: 2026-12-23T04:21:42+0100
+updated: 2026-12-23T07:24:51+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -29,7 +29,7 @@ Facts read on 2026-12-23: the fields blocker-probe (a command), blocker-holds-if
 
 - [x] no verb writes blocker-probe or blocker-holds-if, and lint no longer asks for them
 - [x] lint names the two fields and blocker-probe-canary on an open card as retired, to be removed, and never reads a pattern in them
-- [ ] help and the shipped rules do not mention them, and say that a blocker is a card or a project that must be completed first
+- [x] help and the shipped rules do not mention them, and say that a blocker is a card or a project that must be completed first
 - [x] a test shows that a card with an old pattern is blocked and released by its blocked-by alone
 
 ## Notes
@@ -47,3 +47,4 @@ Facts read on 2026-12-23: the fields blocker-probe (a command), blocker-holds-if
 - 2026-12-23T03:16:15+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-23T03:24:32+0100 — column → dev. built at once on the order of the USER.
 - 2026-12-23T03:24:34+0100 — column → testing. 42 of 42 tests pass; waits for the full suite of the release.
+- 2026-12-23T07:24:51+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is met; see the commits that name this TRDD.

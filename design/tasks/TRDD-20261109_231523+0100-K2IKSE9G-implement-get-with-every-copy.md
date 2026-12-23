@@ -1,10 +1,10 @@
 ---
 trdd-id: K2IKSE9G
 title: Implement get with every copy
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:23+0100
-updated: 2026-11-19T20:13:13+0100
+updated: 2026-12-23T07:13:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,6 +17,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:15:23+0100
 npt: [6DJJBGDH]
 labels: [kanbangrep, kgrep-e7]
+depends-on: [TRDD-6DJJBGDH]
+blocked-by: [TRDD-6DJJBGDH]
+pre-block-column: todo
 ---
 
 # Implement get with every copy
@@ -30,6 +33,7 @@ Order (plan section 10): after K06.
 ## Approval log
 
 - 2026-11-09T23:15:23+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:13:36+0100 — column → blocked. Set by fix from depends-on.
 
 ## Notes (2026-11-19)
 

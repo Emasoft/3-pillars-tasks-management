@@ -1,10 +1,10 @@
 ---
 trdd-id: D29T0AO3
 title: Implement the scoped stat sweep
-column: todo
+column: blocked
 status: tasked
 created: 2026-11-09T23:15:20+0100
-updated: 2026-11-09T23:16:31+0100
+updated: 2026-12-23T07:11:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,6 +17,9 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-09T23:15:20+0100
 npt: [K4FYR0VN]
 labels: [kanbangrep, kgrep-e6]
+depends-on: [TRDD-K4FYR0VN]
+blocked-by: [TRDD-K4FYR0VN]
+pre-block-column: todo
 ---
 
 # Implement the scoped stat sweep
@@ -34,3 +37,4 @@ Template: T-FEAT (plan rev 3, section 8)
 ## Approval log
 
 - 2026-11-09T23:15:20+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T07:11:35+0100 — column → blocked. Set by fix from depends-on.
