@@ -287,10 +287,14 @@ test('a card with no frontmatter at all: write verbs refuse without writing, fix
   // fix on a headerless card is a DESIGNED repair, not a refusal: it adds a full frontmatter and assigns
   // column backburner (the uncertainty law), and the card then parses.
   put(CARD_REL, noFm())
+  // TRDD-WY9140OP: lint said that the closing line was missing and that `status:` had to be added by hand. fix wrote the header without it.
+  assert.match(cli(['lint', '--rule', 'STATUS-MISSING']).stdout, /STATUS-MISSING.*\[--fix\]\n.*Auto-fix adds it/)
   const f = cli(['fix', 'REPRO001'])
   assert.equal(f.status, 0, f.stdout + f.stderr)
   assert.match(f.stdout + f.stderr, /added a full frontmatter \(was: none\)/)
   assert.match(read(), /^column: backburner$/m, 'fix assigns backburner to a headerless card')
+  assert.match(read(), /^status: tasked$/m)
+  assert.doesNotMatch(cli(['lint', '--rule', 'STATUS-MISSING']).stdout, /STATUS-MISSING/)
   assert.equal(cli(['show', 'REPRO001']).status, 0, 'the repaired card parses')
 })
 // ---- what a refused verb must not touch, seen from the read side ----
