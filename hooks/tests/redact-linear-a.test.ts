@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { MAX_TEXT_BYTES, byteLength, redact } from '../requirements-drafts/logic'
-import { LINEAR_TEST, notLinear, repeated, runSize, staysLinear } from './linear-time'
+import { LINEAR_TEST, medianGrowth, notLinear, repeated, runSize, staysLinear } from './linear-time'
 
 // Fixtures are split so the secret scanner does not read them as live credentials; nothing is suppressed.
 const shape = (...parts: string[]) => parts.join('')
@@ -32,6 +32,24 @@ describe('redact, linear time', () => {
     }
     expect(notLinear({ quadratic: make }, (text) => work((text.length * text.length) / 64), SHORT_RUN_MS)).toHaveLength(1)
     expect(notLinear({ linear: make }, (text) => work(text.length * 100), SHORT_RUN_MS)).toEqual([])
+  })
+  test('real timings of a loaded machine are read right', () => {
+    // [t(n), t(4n)] in ms, round by round, measured on 2026-12-23 at a load average of 100 to 130. The fastest times of the
+    // first read 12.8, over the limit of 8, because only the small text met a fast moment.
+    const linear = [[10.56, 511.41], [89.78, 223.61], [105.88, 300.53], [90.54, 313.21], [75.11, 244.84], [77.53, 135.19], [54.5, 242.6], [98.57, 220.32], [15.96, 323.72], [60.04, 419.56]]
+    const quadratic = [[8.72, 839.88], [7.94, 680.94], [57.76, 639.87], [67.3, 730.99], [98.15, 651.77], [47.65, 693.98], [69.09, 576.27], [8.91, 1283.32], [71.6, 348.4], [100.24, 651.2]]
+    // From every round on, and round again: a verdict must not hang on where the measurement began.
+    const read = (rounds: number[][], from: number) => {
+      let at = from
+      return medianGrowth(() => {
+        const [small, large] = rounds[at++ % rounds.length]!
+        return large! / small!
+      })
+    }
+    for (let from = 0; from < linear.length; from += 1) {
+      expect(read(linear, from)).toBeLessThan(8)
+      expect(read(quadratic, from)).toBeGreaterThan(8)
+    }
   })
   // In each linearity test the growth check comes first: a quadratic regression fails it in seconds at a
   // few thousand characters, where the fixed inputs of up to 200,000 characters after it would take
