@@ -8,140 +8,218 @@ parent-trdd: 8S2Q4MOA
 
 # The header fields of a TRDD
 
-This spec is **normative**. It defines every field that the header of a TRDD may hold. A field that is not defined
-here does not exist: no tool writes it, no tool reads it, and it is removed.
+This spec is **normative**. It defines every field that the header of a TRDD may hold.
 
-USER, 2026-12-23: "You must define the required field in the specs, and the specs are NORMATIVE, so if something is not
-in the specs, it must be removed."
+USER, 2026-12-23: "the fields are all been defined, just updated and added in subsequent versions, but the resulting
+schema is binding and cannot be modified at all unless I decide to change something." And: "the specs are NORMATIVE, so if
+something is not in the specs, it must be removed."
 
-MUST, MUST NOT and MAY have the meaning of RFC 2119 when they are written in capitals. Each clause is one line that
-starts with its id. `trddgrep` is "the tool".
+MUST, MUST NOT and MAY have the meaning of RFC 2119 when they are written in capitals. Each clause is one line that starts
+with its id. "The tool" is `trddgrep`. "Completed" is defined in 3P-FLD-206. A field is optional unless its clause says
+that it is required.
 
-## 1. The set of fields
+## 1. The schema
 
-`3P-FLD-01` **closed-set** — A header MUST hold only fields that sections 2 to 7 define. The tool MUST refuse a write that would add any other field, and lint MUST report one on an open TRDD as an error that names it.
+`3P-FLD-100` **closed-schema** — A header MUST hold only fields that this spec defines. The tool MUST refuse a write that would add any other field, and lint MUST report one on an open TRDD as an error that names it.
 
-`3P-FLD-02` **new-field** — A new field MUST be defined in this spec before any tool, rule or TRDD uses it. A field that only a rule text, an example or the code knows is a defect of that text or code.
+`3P-FLD-101` **only-the-user-changes-it** — Only the USER adds, changes or removes a field. An agent that needs one asks the USER. A rule text, an example, a tool or another project cannot define a field.
 
-`3P-FLD-03` **deterministic** — The value of a field MUST be a literal: an id, a name, a date, a number, a commit, a line of text, or a word of a fixed list. It MUST NOT be a command, a search pattern, a file to look at, or a condition to evaluate.
+`3P-FLD-102` **literal-values** — The value of a field MUST be a literal: an id, a name, a date, a number, a commit, a text, or a word of a fixed list. It MUST NOT be a command or a search pattern.
 
-`3P-FLD-04` **form** — One field per line. A list is written `[a, b]`; an empty list is `[]`. A date is `YYYY-MM-DDTHH:MM:SS+HHMM` with the local offset. A line holds no comment and no space at its end.
+`3P-FLD-103` **form** — One field per line. A list is written `[a, b]`; an empty list is `[]`. A date with a time is `YYYY-MM-DDTHH:MM:SS+HHMM` with the local offset. An absent field and `null` mean the same. A line holds no comment and no space at its end.
 
-`3P-FLD-05` **archived** — A TRDD in `design/archived/` keeps the header it was archived with. Lint MUST NOT report 3P-FLD-01 there, and no repair touches it.
+`3P-FLD-104` **archived** — A TRDD in `design/archived/` keeps the header it was archived with. No repair touches it, and 3P-FLD-100 is not reported there.
 
-## 2. Identity
+## 2. Dependencies
 
-Every TRDD MUST hold the fields of this section, except `scope` and `project-id`.
+A TRDD depends on another TRDD when it cannot be completed before the other one is.
 
-`3P-FLD-10` **trdd-id** — Eight characters of `A-Z0-9`, unique in every scope. Set at creation, never changed.
+`3P-FLD-200` **the-writer-names-them** — Whoever writes a TRDD MUST name in `depends-on` every TRDD that has to be completed before this one can be designed or developed. When a need is found later, during the work, the TRDD that satisfies it is created first, and then its id is added to `depends-on`.
 
-`3P-FLD-11` **title** — One line without a colon that says what the task is.
+`3P-FLD-201` **depends-on** — The list of what this TRDD depends on, each named explicitly: the id of a TRDD, written `TRDD-<id>`, or `<project-id>:TRDD-<id>` when another project owns it; or the name of a whole project, `<project-id>`. An entry stays in the list after it is completed. The tool MUST refuse any other form, and an id that names no TRDD of the same corpus. Something that has no TRDD yet, such as an issue or a decision of a person, gets one first.
 
-`3P-FLD-12` **column** — The place of the TRDD on the board: one of the 27 columns. It is the only state of the task. Only a move changes it.
+`3P-FLD-202` **blocked-by** — The entries of `depends-on` that are not completed yet. It is a subset of `depends-on` and holds nothing else. The tool computes it from the `column` of each named TRDD on every read and at every write of either TRDD; nobody writes it by hand.
 
-`3P-FLD-13` **status** — The folder of the TRDD in one word: `proposed` in `proposals/`, `tasked` in `tasks/`, `archived` in `archived/`. It never says how far the task is.
+`3P-FLD-203` **blocked-column** — A TRDD whose `blocked-by` is not empty stands in the column `blocked`, and one whose `blocked-by` is empty does not. The tool moves it in, and offers the way back when the last entry is completed.
 
-`3P-FLD-14` **task-type** — One of `feature`, `bugfix`, `refactor`, `docs`, `infra`, `security`, `artifact`, `spike`, `audit`.
+`3P-FLD-204` **pre-block-column** — The column the TRDD had before `blocked`. The tool writes it on entry and removes it when the TRDD leaves.
 
-`3P-FLD-15` **created** — The date of creation. Set once, never changed.
+`3P-FLD-205` **project-dependency** — No field says that a whole project is completed. An entry `<project-id>` stays in `blocked-by` until the writer takes it out of `depends-on`.
 
-`3P-FLD-16` **updated** — The date of the last change of what the TRDD says. A repair of form alone does not change it.
+`3P-FLD-206` **completed** — A TRDD is completed when its `column` is `complete`, `completed`, `published` or `live`. A cancelled or superseded TRDD is not: the writer names what takes its place, or takes the entry out.
 
-`3P-FLD-17` **scope** — `project`, `local` or `user`. Optional. The folder and the file name decide the scope; the field MUST agree with them.
+`3P-FLD-207` **npt** — Necessary prerequisite tasks: the TRDDs split off from this one that must be completed before it enters `dispatch` or `dev`. Each is also in `depends-on`.
 
-`3P-FLD-18` **project-id** — The name of the project that owns the TRDD, equal to `project-id` in its PRRD. Only on a TRDD of project scope.
+`3P-FLD-208` **eht** — Effects handling tasks: the TRDDs split off from this one that handle its effects. This TRDD cannot enter `complete` while one is open. An open one is added to `depends-on` when it is all that keeps this TRDD from being completed.
 
-## 3. People and approval
+## 3. Search
 
-`3P-FLD-20` **created-by** — Who wrote the TRDD. Required. Set once, never changed. The writer is responsible for naming what the task depends on (3P-FLD-40).
+`3P-FLD-300` **keywords** — The words and phrases by which this TRDD is found, such as `[login fails, expired token, 401]`. A phrase holds no comma. The tool searches them and the indexer stores them. They are plain text, never a pattern, and they serve only the search: no state, dependency or decision is read from them.
 
-`3P-FLD-21` **current-owner** — Who may change the text of the TRDD now. Required.
+`3P-FLD-301` **labels** — Words that group TRDDs, such as `[auth, refactor]`. No tool decision depends on a label.
 
-`3P-FLD-22` **assignee** — Who does the work. Required from `dev` on.
+## 4. Identity
 
-`3P-FLD-23` **min-approval-requirement** — The lowest authority that may approve the TRDD: `none`, `orchestrator`, `chief-of-staff`, `manager` or `user`. Required.
+`3P-FLD-400` **trdd-id** — Required. Eight characters of `A-Z0-9`, unique in every scope. Never changed.
 
-`3P-FLD-24` **approved** — `true`, `false` or `rejected`. Only an approval or a refusal changes it.
+`3P-FLD-401` **title** — Required. One line without a colon that says what the task is.
 
-`3P-FLD-25` **approval-judge** — Who gave the approval or the refusal. Written by the tool together with `approved`.
+`3P-FLD-402` **column** — Required. The place of the TRDD on the board, one of the 27 column values. It is the only state of the task. Only a move changes it.
 
-`3P-FLD-26` **approval-datetime** — When it was given. Written by the tool together with `approved`.
+`3P-FLD-403` **status** — Required. The life stage: `proposed` in `proposals/`, `tasked` in `tasks/`, `archived` in `archived/`. It never says how far the task is.
 
-`3P-FLD-27` **mandate** — `true` when the writer had the authority to start the task without asking, else `false`. Written by the tool at creation.
+`3P-FLD-404` **task-type** — Required. `feature`, `bugfix`, `refactor`, `docs`, `infra`, `security`, `artifact`, `spike` or `audit`.
 
-`3P-FLD-28` **mandated-by** — The authority behind the mandate, one of the words of 3P-FLD-23. Written by the tool at creation.
+`3P-FLD-405` **artifact-kinds** — The kinds of artifact, such as `[icon, sound, html]`. Only with `task-type: artifact`.
 
-## 4. Dependencies
+`3P-FLD-406` **created** — Required. When the TRDD was created. Never changed.
 
-A task depends on another task when it cannot be completed before the other one is. "Blocked by" and "dependent on the
-completion of" mean the same.
+`3P-FLD-407` **updated** — Required. When what the TRDD says last changed. A repair of form alone does not change it.
 
-`3P-FLD-40` **writer-names-them** — Whoever writes a TRDD MUST name in it every task that has to be completed before it can be designed or developed. When a need is found later, during the work, the TRDD that satisfies it is created first, and then its id is added to the TRDD that needs it.
+`3P-FLD-408` **review-after** — A day, `YYYY-MM-DD`, until which checks for stale TRDDs leave this one alone. It blocks nothing.
 
-`3P-FLD-41` **a-dependency-is-named** — A dependency MUST be named by one of the three forms of 3P-FLD-42. Nothing else can block a TRDD: no pattern, no command, no date, no file, no free text, no label. Something that is not a TRDD yet, such as an issue in a repository, a decision of a person or a delivery that is awaited, gets a TRDD of its own, and that TRDD is named.
+`3P-FLD-409` **scope** — `project`, `local` or `user`. The folder and the file name decide the scope; the field agrees with them.
 
-`3P-FLD-42` **blocked-by** — The list of the tasks and projects that this TRDD waits for now. Each entry is one of: `TRDD-<id>`, a TRDD of the same corpus; `<project-id>:TRDD-<id>`, a TRDD of another project; `<project-id>`, a whole project. The tool MUST refuse any other form, and an id that names no TRDD of the same corpus.
+`3P-FLD-410` **project-id** — The name of the project that owns the TRDD, as in its PRRD. Only with project scope.
 
-`3P-FLD-43` **npt** — The list of the TRDDs that must be completed before this one enters `dispatch` or `dev` (necessary prerequisite tasks). Entries are `TRDD-<id>` of the same corpus. The tool MUST refuse those moves while one of them is not completed.
+`3P-FLD-411` **host-id** — The machine whose board holds the TRDD. Only with user scope.
 
-`3P-FLD-44` **eht** — The list of the TRDDs that handle the effects of this one (effects handling tasks). Entries are `TRDD-<id>` of the same corpus. The tool MUST refuse `complete` while one of them is open.
+`3P-FLD-412` **repo** — The repository this TRDD touches, in a project that has several.
 
-`3P-FLD-45` **completed** — A task is completed when its `column` is `complete`, `completed`, `published` or `live`. A cancelled or superseded task is not completed: whoever writes the dependent TRDD decides, by naming the task that takes its place or by removing the entry.
+## 5. People and approval
 
-`3P-FLD-46` **project-completed** — No field says that a whole project is completed. An entry `<project-id>` holds until the writer of the TRDD removes it. The tool MUST NOT release it on its own.
+`3P-FLD-500` **created-by** — Required. Who wrote the TRDD. Never changed.
 
-`3P-FLD-47` **blocked-column** — A TRDD is in the column `blocked` if and only if `blocked-by` is not empty. A move into `blocked` with an empty list MUST be refused. Setting a list on an open TRDD moves it there.
+`3P-FLD-501` **current-owner** — Required. Who may change its text now.
 
-`3P-FLD-48` **pre-block-column** — The column the TRDD had before `blocked`. Written by the tool on entry, removed when the TRDD leaves.
+`3P-FLD-502` **assignee** — Who does the work. Required from `dev` on.
 
-`3P-FLD-49` **release** — The tool judges a block only by the `column` of each named TRDD. When every one is completed, lint reports it and a move back is allowed. No other source decides.
+`3P-FLD-503` **min-approval-requirement** — Required. The lowest authority that may approve it: `none`, `orchestrator`, `chief-of-staff`, `manager` or `user`.
 
-## 5. Lineage
+`3P-FLD-504` **approved** — `true`, `false` or `rejected`. Only an approval or a refusal changes it.
 
-`3P-FLD-50` **parent-trdd** — The one TRDD that this one was split off from or derived from, as `TRDD-<id>`.
+`3P-FLD-505` **approval-judge** — Who gave that approval or refusal. The tool writes it together with `approved`.
 
-`3P-FLD-51` **derived** — `true` when the TRDD is in the `npt` or `eht` of its parent. A derived TRDD has no `npt` and no `eht` of its own.
+`3P-FLD-506` **approval-datetime** — When it was given. The tool writes it together with `approved`.
 
-`3P-FLD-52` **derived-kind** — `npt` or `eht`: the list of the parent that holds it. Only with `derived: true`.
+`3P-FLD-507` **mandate** — `true` when the writer had the authority to start without asking. The tool writes it at creation.
 
-`3P-FLD-53` **supersedes** — The list of the TRDDs that this one replaces.
+`3P-FLD-508` **mandated-by** — The authority behind the mandate. The tool writes it at creation.
 
-`3P-FLD-54` **superseded-by** — The list of the TRDDs that replace this one. Required in the column `superseded`.
+## 6. Lineage and rules
 
-`3P-FLD-55` **relevant-rules** — The numbers of the PRRD rules that constrain the task, such as `[3, 64.2]`.
+`3P-FLD-600` **parent-trdd** — The TRDD that this one was split off from.
 
-`3P-FLD-56` **pre-fail-column** — The column the TRDD had before `failed`. Written by the tool on entry, removed when the TRDD leaves.
+`3P-FLD-601` **derived** — `true` when this TRDD is in the `npt` or `eht` of its parent. Its own `npt` and `eht` are then empty.
 
-## 6. Design and review
+`3P-FLD-602` **derived-kind** — `npt` or `eht`: the list of the parent that holds it. Only with `derived: true`.
 
-`3P-FLD-60` **design-included** — `true` when the text holds a design part after the line `<!-- @trdd:design-body -->`, else `false`. It MUST agree with the text.
+`3P-FLD-603` **supersedes** — The TRDDs that this one replaces.
 
-`3P-FLD-61` **design-approved** — `true` when the design passed its review. Only with `design-included: true`.
+`3P-FLD-604` **superseded-by** — The TRDDs that replace this one. Required in the column `superseded`.
 
-`3P-FLD-62` **first-design-draft** — When the design part was first written. Set once.
+`3P-FLD-605` **pre-fail-column** — The column the TRDD had before `failed`. The tool writes it on entry and removes it when the TRDD leaves.
 
-`3P-FLD-63` **last-design-revision** — When a review last sent the design back. Written by the move from a design review to `design`.
+`3P-FLD-606` **relevant-rules** — The PRRD rules that constrain the task, by number, such as `[3, 64.2]`; `rule:<name>` names a shipped rule file.
 
-`3P-FLD-64` **review-requirements** — `[human-review]` when a person must review the work; the TRDD then passes through `human_review`. No other value.
+## 7. Design
 
-## 7. Delivery and board
+`3P-FLD-700` **design-included** — `true` when the text holds a design part after the line `<!-- @trdd:design-body -->`, else `false`.
 
-`3P-FLD-70` **release-via** — How the result reaches its users: `publish`, `deploy` or `none`. Absent means `none`. It decides the columns after `complete`.
+`3P-FLD-701` **design-approved** — `true` when that design passed its review.
 
-`3P-FLD-71` **implementation-commits** — The list of the commits that hold the work, at least seven characters each.
+`3P-FLD-702` **first-design-draft** — When the design part was first written. Never changed.
 
-`3P-FLD-72` **priority** — A digit from `0`, first, to `9`, last. It orders the TRDDs that can be worked. Absent means no priority.
+`3P-FLD-703` **last-design-revision** — When a review last sent the design back. The tool writes it with that move.
 
-`3P-FLD-73` **labels** — A list of words that people search and group by. No tool decision may depend on a label.
+## 8. Planning and requirements
 
-## 8. Removed
+`3P-FLD-800` **priority** — A digit from `0`, first, to `9`, last.
 
-`3P-FLD-80` **removed-blocking** — `blocker-probe`, `blocker-holds-if`, `blocker-probe-canary` and `unblock-when` are removed: they held commands, patterns or conditions (3P-FLD-03, 3P-FLD-41). `review-after` is removed: a TRDD that waits for a date is not blocked, it stands in `backburner`. The labels `hub-blocked` and `fleet-ask` have no effect on the board.
+`3P-FLD-801` **severity** — `CRITICAL`, `HIGH`, `MEDIUM`, `LOW` or `NIT`.
 
-`3P-FLD-81` **removed-blocker-forms** — In `blocked-by`, the forms `gh:<owner>/<repo>#<number>` and `decision:<name>` are removed. The issue or the decision gets a TRDD (3P-FLD-41).
+`3P-FLD-802` **effort** — A rough size: `S`, `M`, `L` or `XL`.
 
-`3P-FLD-82` **removed-unused** — These were described in a rule text and used by no tool: `host-id`, `repo`, `severity`, `effort`, `artifact-kinds`, `delivery`, `target-branch`, `feature-branch`, `merge-strategy`, `must-pass-tests-before-merge`, `publish-target`, `publish-channel`, `deploy-target`, `soak-duration`, `test-requirements`, `audit-requirements`, `fixtures`, `required-credentials`, `runtime-targets`, `docker-image`, `impacts`, `migration-direction`, `attempts`, `test-failures`, `last-test-result`, `last-test-at`, `pr-url`, `ci-runs`, `published-version`, `published-at`, `live-since`, `audit-trigger`, `audit-target`, `audit-evidence`, `audit-conclusion`, `external-refs`. What they were meant to say is written in the text of the TRDD.
+`3P-FLD-803` **test-requirements** — A subset of `unit`, `integration`, `e2e`, `dev-browser-headless`, `performance`, `lint`, `typecheck`.
 
-`3P-FLD-83` **removed-legacy** — `approval-tier` is replaced by `min-approval-requirement`. `verdict-token`, `approval-token` and `mandate-token` do not exist until a normative spec defines them.
+`3P-FLD-804` **audit-requirements** — A subset of `security-scan`, `adversarial-scan`, `dependency-audit`, `license-check`, `accessibility`.
 
-`3P-FLD-84` **removed-foreign** — `ticket-severity`, `ticket-kind`, `ticket-origin`, `ticket-dedupe-key` and `ticket-evidence`, written by the janitor plugin, are not fields of a TRDD. A TRDD made from a ticket holds the ticket in its text.
+`3P-FLD-805` **review-requirements** — A subset of `human-review`, `human-evaluation`, `code-review`, `design-review`. With `human-review` the TRDD passes through `human_review`.
+
+`3P-FLD-806` **fixtures** — The named test data that the tests need.
+
+`3P-FLD-807` **required-credentials** — The names of the credentials that the USER must supply. Never their values.
+
+`3P-FLD-808` **runtime-targets** — The platforms on which the result must work, such as `[macos, linux]`.
+
+`3P-FLD-809` **docker-image** — The image to use. Only with `docker` in `runtime-targets`.
+
+`3P-FLD-810` **impacts** — A subset of `install-script`, `dependencies`, `config-schema`, `migration`, `public-api`, `ci-pipeline`.
+
+`3P-FLD-811` **migration-direction** — `forward`, `backward` or `both`. Only with `migration` in `impacts`.
+
+## 9. Delivery and evidence
+
+`3P-FLD-900` **release-via** — How the result reaches its users: `publish`, `deploy` or `none`. Absent means `none`. It decides the columns after `complete`.
+
+`3P-FLD-901` **delivery** — `pull-request` or `direct-push`.
+
+`3P-FLD-902` **target-branch** — The branch that receives the work.
+
+`3P-FLD-903` **feature-branch** — The branch on which the work is done.
+
+`3P-FLD-904` **merge-strategy** — `squash`, `merge` or `rebase`.
+
+`3P-FLD-905` **must-pass-tests-before-merge** — `true` or `false`.
+
+`3P-FLD-906` **publish-target** — The registry or marketplace. Only with `release-via: publish`.
+
+`3P-FLD-907` **publish-channel** — `stable`, `beta` or `nightly`. Only with `release-via: publish`.
+
+`3P-FLD-908` **deploy-target** — Where it is deployed. Only with `release-via: deploy`.
+
+`3P-FLD-909` **soak-duration** — How long it stays in `live_auditing`, such as `24h`.
+
+`3P-FLD-910` **attempts** — How many times the work was tried.
+
+`3P-FLD-911` **test-failures** — How many times its tests failed.
+
+`3P-FLD-912` **last-test-result** — `not-run`, `pass`, `fail` or `partial`.
+
+`3P-FLD-913` **last-test-at** — When the tests last ran.
+
+`3P-FLD-914` **implementation-commits** — The commits that hold the work, at least seven characters each.
+
+`3P-FLD-915` **pr-url** — The pull request.
+
+`3P-FLD-916` **ci-runs** — The CI runs.
+
+`3P-FLD-917` **published-version** — The version that carries the work.
+
+`3P-FLD-918` **published-at** — When it was published.
+
+`3P-FLD-919` **live-since** — When it went live.
+
+`3P-FLD-920` **external-refs** — Addresses outside the corpus that concern the TRDD, such as an issue. They block nothing.
+
+`3P-FLD-921` **audit-trigger** — `alert`, `sentry`, `log`, `scheduled`, `manual` or `user-report`. This and the next three only with `task-type: audit`.
+
+`3P-FLD-922` **audit-target** — What is audited.
+
+`3P-FLD-923` **audit-evidence** — Where the evidence is.
+
+`3P-FLD-924` **audit-conclusion** — `benign` or `issue-confirmed`; absent while the audit runs.
+
+## 10. Not fields of a TRDD
+
+`3P-FLD-1000` **probe-fields** — `blocker-probe`, `blocker-holds-if` and `blocker-probe-canary` held commands and patterns. They came in with a TRDD of 2026-08-27 and are not the design of the USER. They are removed (3P-FLD-102, 3P-FLD-202).
+
+`3P-FLD-1001` **old-blocker-forms** — `gh:<owner>/<repo>#<number>` and `decision:<name>` are no entries of `blocked-by` (3P-FLD-201). The address of an issue goes in `external-refs`.
+
+`3P-FLD-1002` **replaced** — `approval-tier` was replaced by `min-approval-requirement`.
+
+## 11. Open question to the USER
+
+`unblock-when` is in the text of the schema: a list of conditions on a file, a date, a decision or a pattern in a
+log that release a blocked TRDD. No tool evaluates it. It contradicts 3P-FLD-102 and 3P-FLD-202, but only the USER removes a
+field (3P-FLD-101). Until the USER decides, it is neither defined here nor removed, and it blocks and releases nothing.

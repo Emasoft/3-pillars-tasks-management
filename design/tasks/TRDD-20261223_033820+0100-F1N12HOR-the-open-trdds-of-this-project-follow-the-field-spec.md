@@ -4,7 +4,7 @@ title: the open TRDDs of this project follow the field spec
 column: backburner
 status: tasked
 created: 2026-12-23T03:38:20+0100
-updated: 2026-12-23T03:38:20+0100
+updated: 2026-12-23T03:55:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -25,7 +25,7 @@ Measured 2026-12-23: three open TRDDs are blocked by a decision, two hold unbloc
 
 ## Acceptance
 
-- [ ] ST0OLEZ4, EYZBNSKR and H4MWHRP0 name a TRDD for the decision they wait for
+- [ ] ST0OLEZ4, EYZBNSKR and H4MWHRP0 depend on a TRDD for the decision they wait for, and every blocked TRDD names its needs in depends-on
 - [ ] no open TRDD of this project holds a field outside the spec
 
 ## Approval log

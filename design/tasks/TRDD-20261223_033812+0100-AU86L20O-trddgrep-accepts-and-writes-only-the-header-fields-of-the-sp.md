@@ -4,7 +4,7 @@ title: trddgrep accepts and writes only the header fields of the spec
 column: backburner
 status: tasked
 created: 2026-12-23T03:38:12+0100
-updated: 2026-12-23T03:38:12+0100
+updated: 2026-12-23T03:55:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -21,14 +21,15 @@ approval-datetime: 2026-12-23T03:38:12+0100
 
 # trddgrep accepts and writes only the header fields of the spec
 
-Implements design/specs/3p-trdd-fields-v1.md (3P-FLD-01 to 05, 41 to 49, 80 to 84). USER, 2026-12-23: "the specs are NORMATIVE, so if something is not in the specs, it must be removed."
+Implements design/specs/3p-trdd-fields-v1.md, clauses 3P-FLD-100 to 104, 200 to 208, 300 and 1000 to 1002. USER, 2026-12-23: the specs are NORMATIVE; and: add depends on, and blocked by as the subset of depends on that is not completed yet, and put the searched and indexed words and phrases into a field of their own.
 
 ## Acceptance
 
 - [ ] a write that adds a field outside the spec is refused and leaves the file byte-identical, and lint reports one on an open TRDD as an error; the list is read from one table that a test holds against the spec
-- [ ] blocked-by takes TRDD-id, project-id:TRDD-id and project-id, and refuses an issue, a decision, a date and free text
-- [ ] a TRDD is in blocked if and only if blocked-by is not empty; review-after, unblock-when and the labels hub-blocked and fleet-ask have no effect
-- [ ] fix removes the retired fields of an open TRDD and touches no archived one
+- [ ] depends-on takes TRDD-id, project-id:TRDD-id and project-id and refuses anything else; blocked-by is computed from it as the entries not completed yet, on every read and write, and cannot be written by hand
+- [ ] a TRDD stands in blocked exactly while its blocked-by is not empty; review-after and labels block nothing
+- [ ] trddgrep searches keywords, new and set write it, and the index stores it
+- [ ] fix moves an old hand-written blocked-by into depends-on, removes what is no field, and touches no archived TRDD
 
 ## Approval log
 

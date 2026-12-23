@@ -4,7 +4,7 @@ title: the shipped rules describe only the header fields of the spec
 column: backburner
 status: tasked
 created: 2026-12-23T03:38:16+0100
-updated: 2026-12-23T03:38:16+0100
+updated: 2026-12-23T03:55:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -21,12 +21,12 @@ approval-datetime: 2026-12-23T03:38:16+0100
 
 # the shipped rules describe only the header fields of the spec
 
-rules/trdd-design-tasks.md and its full reference describe about 35 fields that no tool uses, call the schema open, and define unblock-when (a pattern over a log among its kinds) and review-after. See design/specs/3p-trdd-fields-v1.md, section 8.
+rules/trdd-design-tasks.md and its full reference call the schema open and lack depends-on and keywords. The fields they describe are the binding schema (USER, 2026-12-23) and stay. See design/specs/3p-trdd-fields-v1.md.
 
 ## Acceptance
 
-- [ ] the rules and their references name no field outside the spec, no longer call the schema open, and send the reader to the spec for the fields; a test holds it
-- [ ] the rule says what a dependency is, in the words of 3P-FLD-40 and 41
+- [ ] the rules and their references name only fields of the spec, say that the schema is closed and that only the USER changes it, and send the reader to the spec; a test holds it
+- [ ] the rules describe depends-on, blocked-by and keywords in the words of 3P-FLD-200 to 202 and 300
 
 ## Approval log
 

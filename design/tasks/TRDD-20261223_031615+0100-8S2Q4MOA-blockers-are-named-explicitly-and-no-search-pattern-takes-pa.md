@@ -4,7 +4,7 @@ title: blockers are named explicitly and no search pattern takes part in them
 column: testing
 status: tasked
 created: 2026-12-23T03:16:15+0100
-updated: 2026-12-23T03:38:23+0100
+updated: 2026-12-23T03:55:41+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -36,6 +36,7 @@ Facts read on 2026-12-23: the fields blocker-probe (a command), blocker-holds-if
 
 - 2026-12-23 main agent: built. tests/blockers-explicit.test.mjs and the help test were red before (4 of 6) and pass now, 42 of 42 with the other blocker files. trddgrep fix took the fields off the open cards of this project; archived cards keep them as history. Cards of other projects are not touched: lint warns there once the release is installed. Question to the USER, not decided here: blocked-by also accepts an issue (gh:owner/repo#N), a card of another project (project:TRDD-id) and a human decision (decision:name), and the rules describe a list unblock-when with conditions on files, logs and dates.
 - 2026-12-23, USER, verbatim: "must explicitly define in the specs how  are the one tasked to write the very specs of the 3-pillars tasks management system, so you canno just delete it and blame some error from the past. You must define the required field in the specs, and the specs are NORMATIVE, so if something is not in the specs, it must be removed." The spec is design/specs/3p-trdd-fields-v1.md. It answers the question of the note above: an issue and a decision are no blockers, they get a TRDD; unblock-when and review-after are removed.
+- 2026-12-23, USER, verbatim: "one thing you can be sure is thst the TRDD is not open. the fields are all been defined, just updated and added in subsequent versions, but the resulting schema is binding and cannot be modified at all unless I decide to change something. Do not waste time searching for those fields, they are probably used as keywords for the grep, not as blocked by or depends on. You must add to the specs depends on and blocked by (a subset of depends on, where the id listed are the id of the TRDD not yet completed among the TRDD LISTED IN depends on. Use this definition and stop searching for more. Just put the keywords and keyphrases searched by the trrdgrep or indexed by the trdd-indexer into some specific field and make it official specs." The first version of the spec had removed about 35 fields of the schema; they are back. One question is left to the USER in section 11: unblock-when.
 
 ## Approval log
 
