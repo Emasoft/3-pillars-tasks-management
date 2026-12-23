@@ -255,6 +255,47 @@ test('the header: first fence only, first value of a key, quoted titles, capped 
   assert.equal(headerOf('# no header\n---\ncolumn: dev\n---\n'), null)
 })
 
+test('TRDD-6UQZQI53: a card whose header trddgrep refuses is shown as damaged, in no column, with the reason', async () => {
+  const h = await start({ THREEP_KANBAN_POLL_MS: '600000' })
+  const file = h.write('AAAAAAAA', 'dev')
+  const healthy = fs.readFileSync(file, 'utf8')
+  const put = (id, text) => fs.writeFileSync(file.replace('AAAAAAAA', id), text.replace('AAAAAAAA', id))
+  put('STRAY001', healthy.replace('title: card AAAAAAAA', 'title: x\n---'))
+  // The rule in the text would be taken for the closing line.
+  put('LOSTEND1', `${healthy.replace('\n---\n\n# body', '\n\n# body')}\n---\n`)
+  put('NEVERCLO', healthy.replace('\n---\n\n# body', '\n\n# body'))
+  put('ABOVE001', `<<<<<<< HEAD\n${healthy}`)
+  put('YAMLERR1', healthy.replace('task-type: feature', 'labels: [a'))
+  fs.writeFileSync(path.join(path.dirname(file), 'notes.md'), 'no header')
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  const { upsert } = await p.next('cards')
+  await p.next('instances')
+  assert.deepEqual(columns(upsert), { AAAAAAAA: 'dev', STRAY001: '', LOSTEND1: '', NEVERCLO: '', ABOVE001: '', YAMLERR1: '' })
+  const why = Object.fromEntries(upsert.map((c) => [c.id, c.damaged]))
+  assert.match(why.STRAY001, /closed above some of its fields/)
+  assert.match(why.LOSTEND1, /no closing ---/)
+  assert.match(why.NEVERCLO, /no closing ---/)
+  assert.match(why.ABOVE001, /does not start on line 1/)
+  assert.ok(why.YAMLERR1)
+  assert.equal(why.AAAAAAAA, undefined)
+  assert.ok(!JSON.stringify(upsert).includes(h.temp), 'no path may reach the page')
+  // Damaged while the page is open: shown so once a second look finds the same. Repaired, it stands in its column again.
+  put('AAAAAAAA', healthy.replace('\n---\n\n# body', '\n\n# body'))
+  const [now] = (await p.next('cards')).upsert
+  assert.deepEqual([now.id, now.column, Boolean(now.damaged)], ['AAAAAAAA', '', true])
+  h.write('AAAAAAAA', 'testing')
+  const [again] = (await p.next('cards')).upsert
+  assert.deepEqual([again.id, again.column, again.damaged], ['AAAAAAAA', 'testing', undefined])
+  // The open card shows the whole file when no header can be found.
+  const cookie = await h.cookie()
+  const res = await call(h.port, { path: `/card?k=${encodeURIComponent(upsert.find((c) => c.id === 'NEVERCLO').k)}`, headers: { cookie } })
+  assert.equal(res.status, 200, res.text)
+  assert.match(JSON.parse(res.text).body, /^---\ntrdd-id: NEVERCLO/)
+})
+
 test('a session shows its project; a move, a new card and a deleted one reach the page, and an unchanged beat sends nothing', async () => {
   // No regular scan: what arrives here was seen by the folder watch.
   const h = await start({ THREEP_KANBAN_POLL_MS: '600000' })

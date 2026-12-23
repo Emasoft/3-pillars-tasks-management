@@ -6,6 +6,7 @@ import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
+import { parseFrontmatter } from '../../bin/lib/card-graph.mjs'
 
 const ZONES = ['tasks', 'proposals', 'archived']
 const HEAD_BYTES = 4096
@@ -106,15 +107,32 @@ function dateOfName(name) {
   return m ? dateOf(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${m[7]}`) : 0
 }
 
-async function readHeader(file, size) {
+/**
+ * Why trddgrep cannot read this header, in one line, or '' (TRDD-6UQZQI53). Asked of the reader trddgrep itself uses, so the page has no
+ * rule of its own for what is damaged: with one, a card whose header lost its closing line stood in its column like a healthy one.
+ */
+function damageOf(text, name) {
+  try {
+    parseFrontmatter(text, name)
+    return ''
+  } catch (error) {
+    return textOf(String(error.message).split('\n')[0]) || 'the header does not parse'
+  }
+}
+
+/** The fields of a card file, or null when it has no header; `damaged` says why trddgrep refuses it. */
+async function readHeader(file, name, size) {
   const handle = await fsp.open(file)
   try {
     const read = async (length) => {
       const { buffer, bytesRead } = await handle.read(Buffer.alloc(length), 0, length, 0)
-      return headerOf(buffer.toString('utf8', 0, bytesRead))
+      return buffer.toString('utf8', 0, bytesRead)
     }
-    const header = await read(HEAD_BYTES)
-    return header === 'open' && size > HEAD_BYTES ? await read(MORE_BYTES) : header
+    let text = await read(HEAD_BYTES)
+    if (headerOf(text) === 'open' && size > HEAD_BYTES) text = await read(MORE_BYTES)
+    const [header, damaged] = [headerOf(text), damageOf(text, name)]
+    if (damaged) return { ...(header === 'open' ? {} : header), damaged }
+    return header === 'open' ? null : header
   } finally {
     await handle.close()
   }
@@ -122,14 +140,15 @@ async function readHeader(file, size) {
 
 function cardOf(project, scope, name, header, mtimeMs) {
   const id = [header['trdd-id'], CARD_NAME.exec(name)?.[1]].map((v) => (v ?? '').toUpperCase()).find((v) => /^[A-Z0-9]{8}$/.test(v))
-  if (!id || !header['trdd-id']) return null
+  if (!id || !(header['trdd-id'] || header.damaged)) return null
   // A LOCAL card kept inside the project's own design folder is known by its name.
   const at = /_localscope\.md$/i.test(name) ? 'local' : scope
   return {
     k: `${project.key}/${at}/${id}`, id, scope: at,
-    column: header.column ?? '', title: header.title ?? '', taskType: header['task-type'] ?? '',
+    // A damaged card is in no column: the one it names may be a line of its text. It is shown, because a card that vanishes looks deleted.
+    column: header.damaged ? '' : header.column ?? '', title: header.title ?? '', taskType: header['task-type'] ?? '',
     created: dateOf(header.created) || dateOfName(name), updated: dateOf(header.updated), changed: Math.round(mtimeMs),
-    blockers: blockersOf(header['blocked-by']), project,
+    blockers: blockersOf(header['blocked-by']), project, ...(header.damaged ? { damaged: header.damaged } : {}),
   }
 }
 
@@ -217,10 +236,12 @@ async function readCard(file) {
     handle = await fsp.open(file)
     const { size } = await handle.stat()
     const { buffer, bytesRead } = await handle.read(Buffer.alloc(Math.min(size, MAX_VIEW_BYTES)), 0, Math.min(size, MAX_VIEW_BYTES), 0)
-    const fence = fenceOf(buffer.toString('utf8', 0, bytesRead))
-    if (fence === null || fence === 'open') return null
-    const meta = fieldsOf(fence.lines).map(([name, value]) => [name, scalarOf(value)])
-    return { file: `${path.basename(path.dirname(file))}/${path.basename(file)}`, meta, body: fence.rest.join('\n'), ...(size > MAX_VIEW_BYTES ? { cut: true } : {}) }
+    const text = buffer.toString('utf8', 0, bytesRead)
+    const fence = fenceOf(text)
+    // Without a header that can be found, the whole file is its text: that is how the reader sees what is damaged.
+    const whole = fence === null || fence === 'open'
+    const meta = whole ? [] : fieldsOf(fence.lines).map(([name, value]) => [name, scalarOf(value)])
+    return { file: `${path.basename(path.dirname(file))}/${path.basename(file)}`, meta, body: whole ? text : fence.rest.join('\n'), ...(size > MAX_VIEW_BYTES ? { cut: true } : {}) }
   } catch {
     return null
   } finally {
@@ -306,10 +327,12 @@ export function watchProject({ project, folders }, pollMs, changed) {
         if (!stat.isFile()) return
         const stamp = `${stat.mtimeMs}:${stat.size}:${stat.ino}`
         if (held?.stamp === stamp) return next.set(file, held)
-        const header = await readHeader(file, stat.size)
-        const card = header && header !== 'open' ? cardOf(project, scope, name, header, stat.mtimeMs) : null
-        // Caught half-written: the last known card stays, and with no stamp the file is read again at the next scan.
-        next.set(file, card || !held?.card ? { stamp, mtimeMs: stat.mtimeMs, card } : { ...held, stamp: '' })
+        const header = await readHeader(file, name, stat.size)
+        const card = header ? cardOf(project, scope, name, header, stat.mtimeMs) : null
+        // Caught half-written: the last known card stays, and with no stamp the file is read again. Damaged at that second look too, it is so.
+        const doubtful = held?.card && !held.card.damaged && (!card || (card.damaged && !held.doubtful))
+        if (doubtful && card) again = true
+        next.set(file, doubtful ? { ...held, stamp: '', doubtful: true } : { stamp, mtimeMs: stat.mtimeMs, card })
       } catch (error) {
         if (!isGone(error) && held) next.set(file, held)
       }
