@@ -170,8 +170,9 @@ function buildCard() {
 
 const findCards = (id) => [...(byCardId.get(id) ?? [])]
 
-// Lines few cards need: the blocker, or a column the board does not know.
+// Lines few cards need: what is wrong with a damaged header, the blocker, or a column the board does not know.
 function extraText(card) {
+  if (card.damaged) return ['damaged', 'Damaged: ', card.damaged]
   const lane = laneKey(card.column)
   if (lane === NO_COLUMN && card.column) return ['raw', 'Column ', card.column]
   const blocker = lane === BLOCKED ? firstBlocker(card, findCards) : ''

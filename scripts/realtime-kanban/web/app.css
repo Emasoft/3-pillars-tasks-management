@@ -259,7 +259,7 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
 
 .dates { display: grid; grid-template-columns: max-content 1fr; gap: 0 8px; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; }
 
-.raw, .blocker { margin: 0 0 5px; font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
+.raw, .blocker, .damaged { margin: 0 0 5px; font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
 .blocker { width: fit-content; padding: 0 7px; border-radius: 4px; background: var(--alert); color: var(--on-alert); font-weight: 600; }
 .card .blocker .id { color: inherit; }
 

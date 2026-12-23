@@ -80,6 +80,7 @@ const TIPS = [
   ['.card .updated', 'When the card was last changed or moved.'],
   ['.blocker, .blocker .id', 'The oldest thing still in the way of this card. Click the card to turn all of its blockers red.'],
   ['.raw, .raw .id', 'The column written in the card. This board has no such column.'],
+  ['.damaged, .damaged .id', 'The header of this card cannot be read, so its column is not known. trddgrep lint says how to repair it.'],
   ['.name', 'The project of this card. The border on top has its color.'],
   ['.card .id, .viewer-bar .id', 'The id of this card. Other cards and commits name it so.'],
   ['.card.blocking', 'A selected card is waiting for this one.'],
