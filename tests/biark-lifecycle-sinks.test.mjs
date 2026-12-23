@@ -51,14 +51,14 @@ const findCard = (id) => walk(DD).find((p) => path.basename(p).startsWith("TRDD-
 const typed = (s) => { try { return matter(s, {}).data } catch (e) { return { THROW: String(e.message).split("\n")[0] } } }
 const pick = (d) => ({ "approval-judge": d["approval-judge"], approved: d.approved, column: d.column, THROW: d.THROW })
 const newCard = () => cli(["new", "--title", "biark probe", "--task-type", "bugfix", "--author", "main-agent@design", "--assignee", "main-agent@design", "--min-approval", "user", "--body", "x"])
-// Mints a card as the matrix did (new, then the harmless x-probe line via set): it lands in proposals/ with column: proposal.
+// Mints a card as the matrix did (new, then the harmless repo line via set): it lands in proposals/ with column: proposal.
 function mint() {
   const r = newCard()
   assert.equal(r.status, 0, "mint: " + r.stdout + r.stderr)
   const m = /created ([A-Z0-9]{8})/.exec(r.stdout + r.stderr)
   assert.ok(m, "mint printed no id: " + r.stdout + r.stderr)
-  const s = cli(["set", m[1], "x-probe", "placeholder"])
-  assert.equal(s.status, 0, "set x-probe: " + s.stdout + s.stderr)
+  const s = cli(["set", m[1], "repo", "placeholder"])
+  assert.equal(s.status, 0, "set repo: " + s.stdout + s.stderr)
   return m[1]
 }
 // Hand-written card, the layout of the sink-routes card() helper, written into the given design dir.

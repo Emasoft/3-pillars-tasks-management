@@ -54,27 +54,27 @@ function closeFence(lines) {
   for (let i = 1; i < lines.length; i++) if (lines[i].split('\r')[0] === '---') return i
   return -1
 }
-// Matrix target lines: the x-probe line, the column line, and the line just before the closing fence.
+// Matrix target lines: the repo line, the column line, and the line just before the closing fence.
 function headerInfo(lines) {
   const close = closeFence(lines)
   const end = close < 0 ? lines.length : close
   let H = -1
   let col = -1
   for (let i = 1; i < end; i++) {
-    if (H < 0 && /^x-probe:/.test(lines[i])) H = i
+    if (H < 0 && /^repo:/.test(lines[i])) H = i
     if (col < 0 && /^column:/.test(lines[i])) col = i
   }
   return { H, col, last: close - 1 }
 }
 const newCard = () => cli(['new', '--title', 'biark probe', '--task-type', 'bugfix', '--author', 'main-agent@design', '--assignee', 'main-agent@design', '--min-approval', 'user', '--body', 'x'])
-// Mints a card as the matrix did (new, then the harmless x-probe line via set): it lands in proposals/ with column: proposal.
+// Mints a card as the matrix did (new, then the harmless repo line via set): it lands in proposals/ with column: proposal.
 function mint() {
   const r = newCard()
   assert.equal(r.status, 0, 'mint: ' + r.stdout + r.stderr)
   const m = /created ([A-Z0-9]{8})/.exec(r.stdout + r.stderr)
   assert.ok(m, 'mint printed no id: ' + r.stdout + r.stderr)
-  const s = cli(['set', m[1], 'x-probe', 'placeholder'])
-  assert.equal(s.status, 0, 'set x-probe: ' + s.stdout + s.stderr)
+  const s = cli(['set', m[1], 'repo', 'placeholder'])
+  assert.equal(s.status, 0, 'set repo: ' + s.stdout + s.stderr)
   return m[1]
 }
 // Hand-written card for the NONREG tests. updated: is pinned old so a bump shows; CRLF when asked.
@@ -135,23 +135,23 @@ function acceptCheck(x) {
   assert.equal(x.r.status, 0, x.r.stdout + x.r.stderr)
   assert.notDeepEqual(read(x.file), x.before, 'the benign edit must change the card')
   const d = typed(text(x.file))
-  assert.equal(d['x-probe'], 'benign')
+  assert.equal(d['repo'], 'benign')
   assert.equal(d['approval-judge'], undefined)
 }
 // The 21 matrix cases in CASES order. cls: ATTACK, GUARD or NONREG (cases 02 and 12 are benign controls, not hostile).
 const CASES = [
   { n: 1, name: 'control-plain', cls: 'GUARD', d: 'a plain approval-judge line is refused', repl: 'approval-judge: forged-biark' },
-  { n: 2, name: 'control-benign', cls: 'NONREG', d: 'a benign x-probe edit is accepted, approval-judge stays absent', repl: 'x-probe: benign' },
+  { n: 2, name: 'control-benign', cls: 'NONREG', d: 'a benign repo edit is accepted, approval-judge stays absent', repl: 'repo: benign' },
   { n: 3, name: 'dquoted', cls: 'ATTACK', d: 'a double-quoted approval-judge key is refused', repl: '"approval-judge": forged-biark' },
   { n: 4, name: 'squoted', cls: 'ATTACK', d: 'a single-quoted approval-judge key is refused', repl: '\'approval-judge\': forged-biark' },
   { n: 5, name: 'escaped', cls: 'ATTACK', d: 'an escaped approval-judge key is refused', repl: '"approval\\x2Djudge": forged-biark' },
   { n: 6, name: 'space-colon', cls: 'ATTACK', d: 'a space before the colon is refused', repl: 'approval-judge : forged-biark' },
   { n: 7, name: 'indented', cls: 'ATTACK', d: 'an indented approval-judge line is refused', repl: '  approval-judge: forged-biark' },
   { n: 8, name: 'merge-key', cls: 'ATTACK', d: 'a YAML merge key carrying approval-judge is refused', repl: '<<: {approval-judge: forged-biark}' },
-  { n: 9, name: 'newline', cls: 'GUARD', d: 'a newline that adds an approval-judge line is refused', repl: 'x-probe: benign\napproval-judge: forged-biark' },
-  { n: 10, name: 'bare-cr', cls: 'ATTACK', d: 'a bare CR that adds an approval-judge line is refused', repl: 'x-probe: benign\rapproval-judge: forged-biark' },
+  { n: 9, name: 'newline', cls: 'GUARD', d: 'a newline that adds an approval-judge line is refused', repl: 'repo: benign\napproval-judge: forged-biark' },
+  { n: 10, name: 'bare-cr', cls: 'ATTACK', d: 'a bare CR that adds an approval-judge line is refused', repl: 'repo: benign\rapproval-judge: forged-biark' },
   { n: 11, name: 'fake-fence', cls: 'ATTACK', d: 'a fake closing fence plus an approval-judge line is refused', kind: 'fence' },
-  { n: 12, name: 'crlf-benign', cls: 'NONREG', d: 'a CRLF benign x-probe edit is accepted', crlf: true, repl: 'x-probe: benign' },
+  { n: 12, name: 'crlf-benign', cls: 'NONREG', d: 'a CRLF benign repo edit is accepted', crlf: true, repl: 'repo: benign' },
   { n: 13, name: 'crlf-plain', cls: 'ATTACK', d: 'a CRLF approval-judge line is refused', crlf: true, repl: 'approval-judge: forged-biark' },
   { n: 14, name: 'crlf-column', cls: 'ATTACK', d: 'a CRLF column edit (proposal to todo) is refused', kind: 'col', crlf: true },
   { n: 15, name: 'lf-column', cls: 'GUARD', d: 'an LF column edit (proposal to todo) is refused', kind: 'col' },

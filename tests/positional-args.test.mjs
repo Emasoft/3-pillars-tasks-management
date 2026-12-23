@@ -344,8 +344,8 @@ test('TRDD-YTMZIMXM box 44: <verb> --help and <verb> -h on every strict verb pri
   const usage = cli(['move', '--help']).stdout.trim().replace(/^usage: /, '')
   assert.ok(cli(['move', 'AAAA1111']).stderr.includes(`— usage: ${usage}`), 'help and refusal usage lines differ')
   // Help is keyed on the token right after the verb ONLY: in a free-text value slot `--help` is still a value.
-  ok(cli(['set', 'AAAA1111', 'probe-field', '--help']), 'set <id> <field> --help')
-  assert.match(read('AAAA1111'), /^probe-field: --help$/m, 'the literal value --help was not written')
+  ok(cli(['set', 'AAAA1111', 'repo', '--help']), 'set <id> <field> --help')
+  assert.match(read('AAAA1111'), /^repo: --help$/m, 'the literal value --help was not written')
 })
 
 test('TRDD-YTMZIMXM box 45: a search miss under --porcelain prints nothing on stdout and still exits 1', () => {
