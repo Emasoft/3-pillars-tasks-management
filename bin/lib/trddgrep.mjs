@@ -10875,22 +10875,6 @@ function judgedColumnOf(text, lines, filePath) {
     return bareValue(candidateFrontmatter(lines)?.["column"] ?? "");
   }
 }
-function wholeHeader(text, filePath) {
-  const { lines } = mendHeader(text.split("\n"), filePath);
-  if (!neverCloses(lines)) return lines;
-  const end = lines.findIndex((l, i) => i > 0 && (l.trim() === "" || /^#{1,6}\s/.test(l)));
-  return [...lines.slice(0, end < 0 ? void 0 : end), "---"];
-}
-function closingRefusal(prevText, nextText, filePath) {
-  const next = nextText.split("\n");
-  const at2 = next.findIndex((l, i) => i > 0 && l.startsWith("---"));
-  if (at2 < 0) return null;
-  if ([...next.slice(0, at2), ...next.slice(at2 + 1)].join("\n") !== prevText) return "an edit that closes the header may add the closing --- on a line of its own, and nothing else";
-  if (next.slice(1, at2).some((l) => l.trim() === "" || /^#{1,6}\s/.test(l))) return "the closing --- belongs above the first blank line or heading, right below the last field";
-  const fields = headerFields(nextText, filePath);
-  const record2 = [...RECORD_ONLY_FIELDS, "approved"].find((key) => (fields[key] ?? "") !== "");
-  return record2 ? `the header holds a record (${record2}), so it has to be closed by hand` : null;
-}
 function headerParses(text, filePath) {
   try {
     parseFrontmatter(text, filePath);
@@ -10940,6 +10924,7 @@ function perDocumentCheck(kind, opts) {
   }
   return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
     const [prevCard, nextCard] = [prevText, nextText].map((text) => wholeHeader(text, opts.filePath));
+    const closes = neverCloses(prevCard) && !neverCloses(nextCard);
     const columnLinesIn = (ls) => {
       const end = ls.findIndex((l, i) => i > 0 && l.trim() === "---");
       return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length;
@@ -10950,7 +10935,7 @@ function perDocumentCheck(kind, opts) {
     const finishedValues = broken ? finishedColumnsIn(prevText, zone) : [];
     const judgedColumn = broken ? finishedValues[0] ?? "" : judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? "");
     const finished = finishedWriteRefusal(judgedColumn, zone, "the edit");
-    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(columnSetRefusal());
+    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(closes ? CLOSED_BY_HAND : columnSetRefusal());
     if (finished) {
       const isClosing = (l, i) => i > 0 && l.startsWith("---");
       const headerEnd = prevLines.findIndex(isClosing);
@@ -10996,9 +10981,8 @@ function perDocumentCheck(kind, opts) {
     }
     const foreign = unknownFields(Object.keys(is)).filter((name) => !Object.hasOwn(was, name));
     if (foreign.length) throw new GuardedEditError(`refusing the edit: ${foreign.map(unknownFieldRefusal).join("; ")}`);
-    const closes = neverCloses(prevText.split("\n"));
     const violations = zone ? introducedViolations(
-      closes ? null : candidateFrontmatter(prevCard),
+      candidateFrontmatter(prevCard),
       candidateFrontmatter(nextCard),
       zone
     ) : validateTrddCandidate(candidateFrontmatter(nextLines), "tasks").filter(
@@ -11010,8 +10994,7 @@ function perDocumentCheck(kind, opts) {
 ` + violations.map((v) => `  \u2022 ${v}`).join("\n")
       );
     }
-    const badClosing = closes ? closingRefusal(prevText, nextText, opts.filePath) : null;
-    if (badClosing) throw new GuardedEditError(`refusing the edit: ${badClosing}`);
+    if (closes) throw new GuardedEditError(CLOSED_BY_HAND);
     guardHeader(prevText, nextText);
     const headerLines = (ls, key) => {
       const all = ls.join("\n").split("\n");
@@ -11152,7 +11135,7 @@ function lintPillarCorpus(root, kind) {
   }
   return { documents, records: corpusRecords.length, findings };
 }
-var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE, neverCloses;
+var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE, wholeHeader, neverCloses, CLOSED_BY_HAND;
 var init_edit_guard = __esm({
   "src/lib/pillar/edit-guard.ts"() {
     init_store();
@@ -11178,7 +11161,9 @@ var init_edit_guard = __esm({
     SPEC_LOOSE_RE = /^`[^`]{1,32}`/;
     PRRD_NEAR_MISS_STATIC_RE = /^\s*-\s+\*\*[^*\n]*\d[^*\n]*\*\*/;
     SPEC_NEAR_MISS_STATIC_RE = /^`[A-Za-z0-9]{1,6}-[^`\n]*\d[^`\n]*`/;
+    wholeHeader = (text, filePath) => mendHeader(text.split("\n"), filePath).lines;
     neverCloses = (lines) => opensHeader(lines[0]) && !lines.some((l, i) => i > 0 && l.startsWith("---"));
+    CLOSED_BY_HAND = "refusing the edit: the header of this card has no closing ---. Only a person can say where it ends, so add that line by hand, right below the last field";
   }
 });
 
