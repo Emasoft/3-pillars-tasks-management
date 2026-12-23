@@ -4,7 +4,7 @@ title: trddgrep accepts and writes only the header fields of the spec
 column: backburner
 status: tasked
 created: 2026-12-23T03:38:12+0100
-updated: 2026-12-23T04:12:10+0100
+updated: 2026-12-23T04:21:45+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -31,6 +31,7 @@ Implements design/specs/3p-trdd-fields-v1.md, clauses 3P-FLD-100 to 104, 200 to 
 - [ ] trddgrep finds a TRDD by a whole key-phrase and never by a part of one; new and set write key-phrases in the form of 3P-FLD-300, and the index stores them
 - [ ] fix moves an old hand-written blocked-by into depends-on, removes what is no field, leaves the fields of section 11 of the spec alone, and touches no archived TRDD
 - [ ] help no longer offers gh:owner/repo#N as a blocker, and a write that changes the body of a TRDD reminds the agent to evaluate its dependencies again
+- [ ] derived-trdds is written by new and set, lists existing TRDDs only, and agrees with npt, eht and the parent-trdd of each; lint reports a disagreement and complete is refused while one of them is open
 
 ## Approval log
 

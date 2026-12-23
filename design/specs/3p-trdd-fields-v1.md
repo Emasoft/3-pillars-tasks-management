@@ -122,6 +122,10 @@ A TRDD depends on another TRDD when it cannot be completed before the other one 
 
 `3P-FLD-606` **relevant-rules** — The PRRD rules that constrain the task, by number, such as `[3, 64.2]`; `rule:<name>` names a shipped rule file.
 
+`3P-FLD-607` **derived-trdds** — The TRDDs that were created to bridge or cover the holes that the implementation of this TRDD would open. The agent creates every TRDD that is needed for this one to work without breaking the program and without leaving a vulnerability or a hole in the design, and MUST list each here. It creates them together with this TRDD, and adds one whenever the design, the development or a test shows another hole.
+
+`3P-FLD-608` **derived-lists** — `npt` and `eht` say when a derived TRDD is needed: before the work of this one (`npt`) or because of its effects (`eht`). Every id of `npt` and `eht` is in `derived-trdds`, and every id of `derived-trdds` is in one of the two. Each TRDD listed has this one as `parent-trdd` and holds `derived: true`.
+
 ## 7. Design
 
 `3P-FLD-700` **design-included** — `true` when the text holds a design part after the line `<!-- @trdd:design-body -->`, else `false`.
@@ -227,7 +231,8 @@ A TRDD depends on another TRDD when it cannot be completed before the other one 
 1. `unblock-when` is in the text of the schema: a list of conditions that release a blocked TRDD. By 3P-FLD-203 it has no effect in
    this plugin. The janitor plugin still acts on it: when every condition holds and no TRDD in
    `blocked-by` is open, it moves the TRDD out of `blocked`.
-2. These parts of section 2 are the reading of the agent, not words of the USER: when a TRDD leaves `blocked`; an id of `npt` is also in `depends-on`; an id of `eht`
+2. These parts of section 2 are the reading of the agent, not words of the USER: when a TRDD leaves `blocked`;
+   how `derived-trdds` relates to `npt` and `eht` (3P-FLD-608); an id of `npt` is also in `depends-on`; an id of `eht`
    joins it at the end of the work; a cancelled or superseded TRDD is not completed; an entry for a whole project stays until the
    writer removes it; `review-after` alone no longer lets a TRDD stand in `blocked`.
 3. The fields of 3P-FLD-1003 and 3P-FLD-1004.

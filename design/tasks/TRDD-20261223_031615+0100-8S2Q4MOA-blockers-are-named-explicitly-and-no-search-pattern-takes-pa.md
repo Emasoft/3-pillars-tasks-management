@@ -4,7 +4,7 @@ title: blockers are named explicitly and no search pattern takes part in them
 column: testing
 status: tasked
 created: 2026-12-23T03:16:15+0100
-updated: 2026-12-23T04:19:20+0100
+updated: 2026-12-23T04:21:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -40,6 +40,7 @@ Facts read on 2026-12-23: the fields blocker-probe (a command), blocker-holds-if
 - 2026-12-23, USER, verbatim: "it would be more correct call them 'key-phrases', since they are rarely composed by one single word. Even similar key-phrases are mutually exclusive (exemple: 'frontend-development', 'backend-development', 'frontend-testing', 'backend-testing', 'database-management', 'incident-response-testing', 'backend-security-audit', 'database-security-audit', 'frontend-security-development', etc.)"
 - 2026-12-23, USER, verbatim, as corrected by the USER: "it is very simple: a TRDD is moved to the 'blocked' column when a TRDD it depends on (as written in the 'depends on' field, but that is something the agent writes after evaluating the task.. the ultimate truth to decide what are the TRDD required by the TRDD to be completed is the task (as described in the body of the TRDD) it not yet completed. Changes to the body of a TRDD (made during design, development or testing/review, etc.) can affect the TRDD the task depends on at any time. A dependency can be discovered simply because a test failed and it becomes clear that another part of the project need to be completed first. Annotating this in the metadata as 'depends on' field is only to record and remember it. Is this clear?" Written into 3P-FLD-200 and 203.
 - 2026-12-23, USER, verbatim: "depends-on is the true list of dependencies. blocked-by is a subset of the depends-on list, specifically those that are not completed yet. all id in the blocked-by must be present in depends-on, but the opposite is not true."
+- 2026-12-23, USER, verbatim: "I've also seen that there is an important field missing: the 'derived-trdds' field. this field will list the TRDDs that were created to bridge or cover the holes that would be created by the TRDD implementation. The agent creates a series of TRDDs that are needed for the main TRDD to work without breaking the program or leaving vulnerabilities or design holes." Written into 3P-FLD-607.
 
 ## Approval log
 
