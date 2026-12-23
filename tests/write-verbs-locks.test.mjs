@@ -311,6 +311,22 @@ test('TRDD-BIARK6KN R6: a stray closing line above fields that nothing closes hi
   refused(/repair it by hand/, 'set', A, 'priority', '3')
 })
 
+test('TRDD-BIARK6KN R6: every field of the spec counts as part of the header, wherever a stray line stands', async () => {
+  const { TRDD_FIELDS } = await lib('trdd-fields')
+  const { parseFrontmatter } = await lib('gray-matter-nocache')
+  const name = `TRDD-20261220_120000+0100-${A}-p.md`
+  assert.ok(TRDD_FIELDS.size > 70)
+  for (const field of TRDD_FIELDS) {
+    if (field === 'trdd-id') continue
+    // Below a stray line; and the same line as text above the first heading, the price of the rule.
+    for (const text of [`---\ntrdd-id: ${A}\n---\n${field}: x\n---\n\n# p\n`, `---\ntrdd-id: ${A}\n---\n${field}: x\n\n# p\n`]) assert.throws(() => parseFrontmatter(text, name), /the header/, field)
+    assert.doesNotThrow(() => parseFrontmatter(`---\ntrdd-id: ${A}\n---\n\nSome words.\n\n# p\n\n${field}: x\n`, name), field)
+  }
+  card(A)
+  damage(A, '# p', 'status: we are nearly done', '', '# p')
+  refused(/no line may look like a field/, 'set', A, 'priority', '3')
+})
+
 test('TRDD-BIARK6KN R6: with two rules in the text the advice is still a repair by hand, not to empty one of them', () => {
   card(A, { body: ['- x', '', '---', '', 'approval-judge: user', '', '---'], extra: ['priority: 1', '#gone'] })
   loseClosing(A)
@@ -323,6 +339,7 @@ test('TRDD-BIARK6KN R6: no edit takes a header into that state, and an archived 
   card(A, { extra: ['labels: [a', '# a comment', 'priority: 1'] })
   refused(/without a closing ---/, ...editArgs(A, 'labels: [a', '', '--allow-empty-replace'))
   ok(...editArgs(A, 'labels: [a', 'labels: [a]'))
+  // The rules of an archived TRDD refuse these first: the one line they let through is no heading, so it cannot change where the text starts.
   const claim = '**Status:** Not started'
   card(A, { zone: 'archived', column: 'complete', body: [claim, '', '---', ''], extra: ['priority: 1', '#gone'] })
   loseClosing(A)

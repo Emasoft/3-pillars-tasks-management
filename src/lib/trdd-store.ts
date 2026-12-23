@@ -295,7 +295,7 @@ function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseErr
   }
   const stray = parseError.startsWith(STRAY_REFUSAL) && finishedRepairOf(trdd.filePath) === null ? /line (\d+)/.exec(parseError)?.[1] : undefined
   if (stray) return `to repair it, run \`${toolCommand('trddgrep')} edit ${trdd.id} --no-bump --at-line ${stray} --expect '---' --replace '' --allow-empty-replace\``
-  if (parseError.startsWith(LOST_REFUSAL)) return `to repair it by hand: add a line \`---\` right below the last field of the header in ${path.basename(trdd.filePath)}. Above it no other --- may stand, and no comment with a blank line over it`
+  if (parseError.startsWith(LOST_REFUSAL)) return `to repair it by hand: add a line \`---\` right below the last field of the header in ${path.basename(trdd.filePath)}. Above it no other --- may stand, and no comment with a blank line over it. Between it and the first heading no line may look like a field, such as \`status: ...\``
   const root = corpusRootOf(trdd.filePath)
   // The YAML line number is the FILE line number: gray-matter hands js-yaml the text right after the opening `---`,
   // which starts with the newline that ends file line 1, so YAML line N is file line N.

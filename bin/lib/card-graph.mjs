@@ -3535,6 +3535,112 @@ var require_gray_matter = __commonJS({
   }
 });
 
+// src/lib/trdd-fields.ts
+var TRDD_FIELDS, UNDECIDED_FIELDS;
+var init_trdd_fields = __esm({
+  "src/lib/trdd-fields.ts"() {
+    TRDD_FIELDS = /* @__PURE__ */ new Set([
+      // 2. Dependencies
+      "depends-on",
+      "blocked-by",
+      "pre-block-column",
+      "npt",
+      "eht",
+      // 3. Search
+      "key-phrases",
+      "labels",
+      // 4. Identity
+      "trdd-id",
+      "title",
+      "column",
+      "status",
+      "task-type",
+      "artifact-kinds",
+      "created",
+      "updated",
+      "review-after",
+      "scope",
+      "project-id",
+      "host-id",
+      "repo",
+      // 5. People and approval
+      "created-by",
+      "current-owner",
+      "assignee",
+      "min-approval-requirement",
+      "approved",
+      "approval-judge",
+      "approval-datetime",
+      "mandate",
+      "mandated-by",
+      // 6. Lineage and rules
+      "parent-trdd",
+      "derived",
+      "derived-kind",
+      "supersedes",
+      "superseded-by",
+      "pre-fail-column",
+      "relevant-rules",
+      "derived-trdds",
+      // 7. Design
+      "design-included",
+      "design-approved",
+      "first-design-draft",
+      "last-design-revision",
+      // 8. Planning and requirements
+      "priority",
+      "severity",
+      "effort",
+      "test-requirements",
+      "audit-requirements",
+      "review-requirements",
+      "fixtures",
+      "required-credentials",
+      "runtime-targets",
+      "docker-image",
+      "impacts",
+      "migration-direction",
+      // 9. Delivery and evidence
+      "release-via",
+      "delivery",
+      "target-branch",
+      "feature-branch",
+      "merge-strategy",
+      "must-pass-tests-before-merge",
+      "publish-target",
+      "publish-channel",
+      "deploy-target",
+      "soak-duration",
+      "attempts",
+      "test-failures",
+      "last-test-result",
+      "last-test-at",
+      "implementation-commits",
+      "pr-url",
+      "ci-runs",
+      "published-version",
+      "published-at",
+      "live-since",
+      "external-refs",
+      "audit-trigger",
+      "audit-target",
+      "audit-evidence",
+      "audit-conclusion"
+    ]);
+    UNDECIDED_FIELDS = /* @__PURE__ */ new Set([
+      "unblock-when",
+      "verdict-token",
+      "approval-token",
+      "mandate-token",
+      "ticket-severity",
+      "ticket-kind",
+      "ticket-origin",
+      "ticket-dedupe-key",
+      "ticket-evidence"
+    ]);
+  }
+});
+
 // src/lib/gray-matter-nocache.ts
 import path4 from "node:path";
 function refuseLanguageFence(raw, filePath) {
@@ -3617,6 +3723,7 @@ var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENC
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
+    init_trdd_fields();
     import_js_yaml = __toESM(require_js_yaml2(), 1);
     yaml = import_js_yaml.default;
     refuseEngine = (language) => () => {
@@ -3634,7 +3741,7 @@ var init_gray_matter_nocache = __esm({
     FENCE_REFUSAL = "frontmatter fence names a language";
     UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
     isFenceLine = (line) => line !== void 0 && line.replace(/^\uFEFF/, "").trimEnd() === "---";
-    CARD_LINE = /^["']?(?:trdd-id|column|created(?:-by)?|approved|approval-[a-z-]+|mandated?(?:-[a-z]+)?|verdict-token|pre-(?:block|fail)-column|depends-on|blocked-by)["']?\s*:/;
+    CARD_LINE = new RegExp(`^["']?(?:${[...TRDD_FIELDS, ...UNDECIDED_FIELDS].join("|")}|approval-[a-z-]+)["']?\\s*:`);
     TEXT_START = /^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/;
     DISPLACED_REFUSAL = "the header does not start on line 1";
     STRAY_REFUSAL = "the header is closed above some of its fields";
@@ -3761,12 +3868,6 @@ var init_trdd_vocabulary = __esm({
     HIDDEN_CLASS = String.raw`\u{AD}\u{34F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{180E}\u{200B}\u{202A}-\u{202E}\u{2060}-\u{206F}\u{3164}\u{FEFF}\u{FFA0}\u{FFF9}-\u{FFFB}\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}`;
     HIDDEN = new RegExp(`[${HIDDEN_CLASS}]`, "u");
     DOCUMENT_REFUSED = new RegExp(String.raw`[\u{0}-\u{8}\u{B}-\u{1F}\u{7F}-\u{9F}\u{2028}\u{2029}\u{FFFE}\u{FFFF}\u{D800}-\u{DFFF}` + `${HIDDEN_CLASS}]`, "gu");
-  }
-});
-
-// src/lib/trdd-fields.ts
-var init_trdd_fields = __esm({
-  "src/lib/trdd-fields.ts"() {
   }
 });
 

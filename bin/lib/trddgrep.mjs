@@ -3685,6 +3685,120 @@ var require_gray_matter = __commonJS({
   }
 });
 
+// src/lib/trdd-fields.ts
+function unknownFields(names) {
+  return [...names].filter((n) => !TRDD_FIELDS.has(n) && !UNDECIDED_FIELDS.has(n));
+}
+function unknownFieldRefusal(name) {
+  return `${name} ${UNKNOWN}: the schema is closed and only the USER changes it (spec 3p-trdd-fields-v1). Write it in the text of the TRDD instead`;
+}
+var TRDD_FIELDS, UNDECIDED_FIELDS, UNKNOWN, isUnknownFieldRefusal;
+var init_trdd_fields = __esm({
+  "src/lib/trdd-fields.ts"() {
+    TRDD_FIELDS = /* @__PURE__ */ new Set([
+      // 2. Dependencies
+      "depends-on",
+      "blocked-by",
+      "pre-block-column",
+      "npt",
+      "eht",
+      // 3. Search
+      "key-phrases",
+      "labels",
+      // 4. Identity
+      "trdd-id",
+      "title",
+      "column",
+      "status",
+      "task-type",
+      "artifact-kinds",
+      "created",
+      "updated",
+      "review-after",
+      "scope",
+      "project-id",
+      "host-id",
+      "repo",
+      // 5. People and approval
+      "created-by",
+      "current-owner",
+      "assignee",
+      "min-approval-requirement",
+      "approved",
+      "approval-judge",
+      "approval-datetime",
+      "mandate",
+      "mandated-by",
+      // 6. Lineage and rules
+      "parent-trdd",
+      "derived",
+      "derived-kind",
+      "supersedes",
+      "superseded-by",
+      "pre-fail-column",
+      "relevant-rules",
+      "derived-trdds",
+      // 7. Design
+      "design-included",
+      "design-approved",
+      "first-design-draft",
+      "last-design-revision",
+      // 8. Planning and requirements
+      "priority",
+      "severity",
+      "effort",
+      "test-requirements",
+      "audit-requirements",
+      "review-requirements",
+      "fixtures",
+      "required-credentials",
+      "runtime-targets",
+      "docker-image",
+      "impacts",
+      "migration-direction",
+      // 9. Delivery and evidence
+      "release-via",
+      "delivery",
+      "target-branch",
+      "feature-branch",
+      "merge-strategy",
+      "must-pass-tests-before-merge",
+      "publish-target",
+      "publish-channel",
+      "deploy-target",
+      "soak-duration",
+      "attempts",
+      "test-failures",
+      "last-test-result",
+      "last-test-at",
+      "implementation-commits",
+      "pr-url",
+      "ci-runs",
+      "published-version",
+      "published-at",
+      "live-since",
+      "external-refs",
+      "audit-trigger",
+      "audit-target",
+      "audit-evidence",
+      "audit-conclusion"
+    ]);
+    UNDECIDED_FIELDS = /* @__PURE__ */ new Set([
+      "unblock-when",
+      "verdict-token",
+      "approval-token",
+      "mandate-token",
+      "ticket-severity",
+      "ticket-kind",
+      "ticket-origin",
+      "ticket-dedupe-key",
+      "ticket-evidence"
+    ]);
+    UNKNOWN = "is no field of a TRDD";
+    isUnknownFieldRefusal = (message2) => message2.includes(UNKNOWN);
+  }
+});
+
 // src/lib/gray-matter-nocache.ts
 var gray_matter_nocache_exports = {};
 __export(gray_matter_nocache_exports, {
@@ -3814,6 +3928,7 @@ var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENC
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
+    init_trdd_fields();
     import_js_yaml = __toESM(require_js_yaml2(), 1);
     yaml = import_js_yaml.default;
     refuseEngine = (language) => () => {
@@ -3831,7 +3946,7 @@ var init_gray_matter_nocache = __esm({
     FENCE_REFUSAL = "frontmatter fence names a language";
     UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
     isFenceLine = (line) => line !== void 0 && line.replace(/^\uFEFF/, "").trimEnd() === "---";
-    CARD_LINE = /^["']?(?:trdd-id|column|created(?:-by)?|approved|approval-[a-z-]+|mandated?(?:-[a-z]+)?|verdict-token|pre-(?:block|fail)-column|depends-on|blocked-by)["']?\s*:/;
+    CARD_LINE = new RegExp(`^["']?(?:${[...TRDD_FIELDS, ...UNDECIDED_FIELDS].join("|")}|approval-[a-z-]+)["']?\\s*:`);
     TEXT_START = /^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/;
     DISPLACED_REFUSAL = "the header does not start on line 1";
     STRAY_REFUSAL = "the header is closed above some of its fields";
@@ -4202,120 +4317,6 @@ var init_trdd_vocabulary = __esm({
     HIDDEN = new RegExp(`[${HIDDEN_CLASS}]`, "u");
     DOCUMENT_REFUSED = new RegExp(String.raw`[\u{0}-\u{8}\u{B}-\u{1F}\u{7F}-\u{9F}\u{2028}\u{2029}\u{FFFE}\u{FFFF}\u{D800}-\u{DFFF}` + `${HIDDEN_CLASS}]`, "gu");
     FIELD_KEY_GRAMMAR = /^[A-Za-z][A-Za-z0-9_-]*$/;
-  }
-});
-
-// src/lib/trdd-fields.ts
-function unknownFields(names) {
-  return [...names].filter((n) => !TRDD_FIELDS.has(n) && !UNDECIDED_FIELDS.has(n));
-}
-function unknownFieldRefusal(name) {
-  return `${name} ${UNKNOWN}: the schema is closed and only the USER changes it (spec 3p-trdd-fields-v1). Write it in the text of the TRDD instead`;
-}
-var TRDD_FIELDS, UNDECIDED_FIELDS, UNKNOWN, isUnknownFieldRefusal;
-var init_trdd_fields = __esm({
-  "src/lib/trdd-fields.ts"() {
-    TRDD_FIELDS = /* @__PURE__ */ new Set([
-      // 2. Dependencies
-      "depends-on",
-      "blocked-by",
-      "pre-block-column",
-      "npt",
-      "eht",
-      // 3. Search
-      "key-phrases",
-      "labels",
-      // 4. Identity
-      "trdd-id",
-      "title",
-      "column",
-      "status",
-      "task-type",
-      "artifact-kinds",
-      "created",
-      "updated",
-      "review-after",
-      "scope",
-      "project-id",
-      "host-id",
-      "repo",
-      // 5. People and approval
-      "created-by",
-      "current-owner",
-      "assignee",
-      "min-approval-requirement",
-      "approved",
-      "approval-judge",
-      "approval-datetime",
-      "mandate",
-      "mandated-by",
-      // 6. Lineage and rules
-      "parent-trdd",
-      "derived",
-      "derived-kind",
-      "supersedes",
-      "superseded-by",
-      "pre-fail-column",
-      "relevant-rules",
-      "derived-trdds",
-      // 7. Design
-      "design-included",
-      "design-approved",
-      "first-design-draft",
-      "last-design-revision",
-      // 8. Planning and requirements
-      "priority",
-      "severity",
-      "effort",
-      "test-requirements",
-      "audit-requirements",
-      "review-requirements",
-      "fixtures",
-      "required-credentials",
-      "runtime-targets",
-      "docker-image",
-      "impacts",
-      "migration-direction",
-      // 9. Delivery and evidence
-      "release-via",
-      "delivery",
-      "target-branch",
-      "feature-branch",
-      "merge-strategy",
-      "must-pass-tests-before-merge",
-      "publish-target",
-      "publish-channel",
-      "deploy-target",
-      "soak-duration",
-      "attempts",
-      "test-failures",
-      "last-test-result",
-      "last-test-at",
-      "implementation-commits",
-      "pr-url",
-      "ci-runs",
-      "published-version",
-      "published-at",
-      "live-since",
-      "external-refs",
-      "audit-trigger",
-      "audit-target",
-      "audit-evidence",
-      "audit-conclusion"
-    ]);
-    UNDECIDED_FIELDS = /* @__PURE__ */ new Set([
-      "unblock-when",
-      "verdict-token",
-      "approval-token",
-      "mandate-token",
-      "ticket-severity",
-      "ticket-kind",
-      "ticket-origin",
-      "ticket-dedupe-key",
-      "ticket-evidence"
-    ]);
-    UNKNOWN = "is no field of a TRDD";
-    isUnknownFieldRefusal = (message2) => message2.includes(UNKNOWN);
   }
 });
 
@@ -9205,7 +9206,7 @@ function unparsedRepairHint(trdd) {
   }
   const stray = parseError.startsWith(STRAY_REFUSAL) && finishedRepairOf(trdd.filePath) === null ? /line (\d+)/.exec(parseError)?.[1] : void 0;
   if (stray) return `to repair it, run \`${toolCommand("trddgrep")} edit ${trdd.id} --no-bump --at-line ${stray} --expect '---' --replace '' --allow-empty-replace\``;
-  if (parseError.startsWith(LOST_REFUSAL)) return `to repair it by hand: add a line \`---\` right below the last field of the header in ${path16.basename(trdd.filePath)}. Above it no other --- may stand, and no comment with a blank line over it`;
+  if (parseError.startsWith(LOST_REFUSAL)) return `to repair it by hand: add a line \`---\` right below the last field of the header in ${path16.basename(trdd.filePath)}. Above it no other --- may stand, and no comment with a blank line over it. Between it and the first heading no line may look like a field, such as \`status: ...\``;
   const root = corpusRootOf(trdd.filePath);
   const at2 = Number(/ at line (\d+)/.exec(parseError)?.[1]);
   const stopped = Number.isInteger(at2) && at2 >= 1 ? `the parser stopped at line ${at2}; the broken line is at or before it; ` : "";

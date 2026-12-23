@@ -39,6 +39,7 @@
  */
 import path from 'node:path'
 import matter from 'gray-matter'
+import { TRDD_FIELDS, UNDECIDED_FIELDS } from './trdd-fields'
 // js-yaml is gray-matter's own YAML parser (the same 3.15.2 in the lock), loaded here ONLY for the untyped read below.
 // If @types/js-yaml ever arrives (a direct or transitive install), the directive below becomes UNUSED, tsc reports it, and the typecheck baseline count moves.
 // @ts-expect-error js-yaml 3.15.2 ships no .d.ts; the two members used are typed on the next line, nothing else is.
@@ -133,8 +134,8 @@ export function headerTitle(title: string): string {
 }
 const isFenceLine = (line: string | undefined): boolean => line !== undefined && line.replace(/^\uFEFF/, '').trimEnd() === '---'
 
-/** A line that only the header of a card holds, in any spelling of the key: its id, its state, its author or its approval record. */
-const CARD_LINE = /^["']?(?:trdd-id|column|created(?:-by)?|approved|approval-[a-z-]+|mandated?(?:-[a-z]+)?|verdict-token|pre-(?:block|fail)-column|depends-on|blocked-by)["']?\s*:/
+/** A line that only the header of a card holds, in any spelling of the key: every field of the spec, and the older names of the approval record. */
+const CARD_LINE = new RegExp(`^["']?(?:${[...TRDD_FIELDS, ...UNDECIDED_FIELDS].join('|')}|approval-[a-z-]+)["']?\\s*:`)
 /** Where the text of a card starts: a heading or a code block. */
 const TEXT_START = /^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/
 
