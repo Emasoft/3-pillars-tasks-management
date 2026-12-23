@@ -172,8 +172,9 @@ function linesAbove(lines: readonly string[], filePath: string): number {
 /**
  * The WHOLE header of a card, also when something damaged it: `lines` starts at its opening line, and each `---` that closed it above other
  * fields of the card is a blank line there. `above` counts the lines that stood above it, `stray` is the first such `---` (an index in the
- * given lines), or -1. `lost` says that the header lost its closing line: none is left, or the text of the card (a blank line, then a
- * heading) starts above the first one, which is then a rule in the text. A healthy document comes back as it is.
+ * given lines), or -1. `lost` says that the header lost its closing line: none is left; or the text of the card (a blank line, then a
+ * heading) starts above the first one, which is then a rule in the text; or a stray one stands above fields that nothing closes. A healthy
+ * document comes back as it is.
  *
  * WHY: with a line above the header the reader finds no field at all, and with a stray `---` only those above it. Every guard then took the
  * card for a healthy one with nothing to protect, and its author, column and approval could be rewritten. With the closing line lost, a rule
@@ -190,26 +191,35 @@ export function mendHeader(document: readonly string[], filePath: string): { abo
     }
     const close = lines.findIndex((l, i) => i > 0 && l.startsWith('---'))
     lost = close < 0 || lines.slice(0, close).some((l, i) => i > 0 && lines[i - 1].trim() === '' && /^#{1,6}\s/.test(l))
+    const text = lines.findIndex((l, i) => i > close && TEXT_START.test(l))
+    if (close > 0 && isFenceLine(lines[close]) && lines.slice(close + 1, text < 0 ? undefined : text).some((l) => CARD_LINE.test(l))) {
+      if (stray < 0) stray = above + close
+      lines[close] = ''
+      lost = true
+    }
   }
   return { above, stray, lost, lines }
 }
 
 export const DISPLACED_REFUSAL = 'the header does not start on line 1'
 export const STRAY_REFUSAL = 'the header is closed above some of its fields'
-export const LOST_REFUSAL = 'the header has no closing ---'
+export const LOST_REFUSAL = 'the header has no closing --- right below its last field'
+const CARD_LINE_IN = new RegExp(CARD_LINE.source, 'm')
 function refuseDamagedHeader(raw: string, filePath: string): void {
   // Nearly every header is on line 1 with one closing line: no need to split the text for those.
   const closed = /^\uFEFF?---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(raw)
   // A blank line with a heading right below it, inside the header, is where the text of the card starts.
-  if (closed && !/\n[ \t\r]*\n#{1,6}\s/.test(closed[0])) {
+  if (closed && !/\n[^\S\n]*\n#{1,6}\s/.test(closed[0])) {
     const below = raw.slice(closed[0].length)
     const text = below.search(/^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/m)
-    if (!/^---[ \t\r]*$/m.test((text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, ''))) return
+    const between = (text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, '')
+    if (!/^---[ \t\r]*$/m.test(between) && !CARD_LINE_IN.test(between)) return
   }
   const { above, stray, lost } = mendHeader(raw.split('\n'), filePath)
   if (above > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${above + 1}: take away what stands above it`)
+  // Before the stray line: with the closing line lost, that one can be a rule in the text.
+  if (lost) throw new Error(LOST_REFUSAL)
   if (stray > 0) throw new Error(`${STRAY_REFUSAL}: take away the --- on line ${stray + 1}`)
-  if (lost) throw new Error(`${LOST_REFUSAL}: the text of the card starts before one`)
 }
 
 /** The ONE typed frontmatter parse function. Throws on a language fence and on a non-mapping top level; the caller reports it. */

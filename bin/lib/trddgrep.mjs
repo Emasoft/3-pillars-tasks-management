@@ -3762,20 +3762,27 @@ function mendHeader(document, filePath) {
     }
     const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
     lost = close < 0 || lines.slice(0, close).some((l, i) => i > 0 && lines[i - 1].trim() === "" && /^#{1,6}\s/.test(l));
+    const text = lines.findIndex((l, i) => i > close && TEXT_START.test(l));
+    if (close > 0 && isFenceLine(lines[close]) && lines.slice(close + 1, text < 0 ? void 0 : text).some((l) => CARD_LINE.test(l))) {
+      if (stray < 0) stray = above + close;
+      lines[close] = "";
+      lost = true;
+    }
   }
   return { above, stray, lost, lines };
 }
 function refuseDamagedHeader(raw, filePath) {
   const closed = /^\uFEFF?---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(raw);
-  if (closed && !/\n[ \t\r]*\n#{1,6}\s/.test(closed[0])) {
+  if (closed && !/\n[^\S\n]*\n#{1,6}\s/.test(closed[0])) {
     const below = raw.slice(closed[0].length);
     const text = below.search(/^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/m);
-    if (!/^---[ \t\r]*$/m.test((text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, ""))) return;
+    const between = (text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, "");
+    if (!/^---[ \t\r]*$/m.test(between) && !CARD_LINE_IN.test(between)) return;
   }
   const { above, stray, lost } = mendHeader(raw.split("\n"), filePath);
   if (above > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${above + 1}: take away what stands above it`);
+  if (lost) throw new Error(LOST_REFUSAL);
   if (stray > 0) throw new Error(`${STRAY_REFUSAL}: take away the --- on line ${stray + 1}`);
-  if (lost) throw new Error(`${LOST_REFUSAL}: the text of the card starts before one`);
 }
 function parseFrontmatter(raw, filePath) {
   refuseLanguageFence(raw, filePath);
@@ -3803,7 +3810,7 @@ function yamlFragmentParses(text) {
     return false;
   }
 }
-var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, CARD_LINE_IN, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
@@ -3828,7 +3835,8 @@ var init_gray_matter_nocache = __esm({
     TEXT_START = /^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/;
     DISPLACED_REFUSAL = "the header does not start on line 1";
     STRAY_REFUSAL = "the header is closed above some of its fields";
-    LOST_REFUSAL = "the header has no closing ---";
+    LOST_REFUSAL = "the header has no closing --- right below its last field";
+    CARD_LINE_IN = new RegExp(CARD_LINE.source, "m");
     UNTYPED_OPTIONS = {
       // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
       engines: { ...MATTER_OPTIONS.engines, yaml: (block) => yaml.safeLoad(block, { schema: yaml.FAILSAFE_SCHEMA }) }
@@ -9197,7 +9205,7 @@ function unparsedRepairHint(trdd) {
   }
   const stray = parseError.startsWith(STRAY_REFUSAL) && finishedRepairOf(trdd.filePath) === null ? /line (\d+)/.exec(parseError)?.[1] : void 0;
   if (stray) return `to repair it, run \`${toolCommand("trddgrep")} edit ${trdd.id} --no-bump --at-line ${stray} --expect '---' --replace '' --allow-empty-replace\``;
-  if (parseError.startsWith(LOST_REFUSAL)) return `to repair it by hand: add a line \`---\` right below the last field of the header in ${path16.basename(trdd.filePath)}`;
+  if (parseError.startsWith(LOST_REFUSAL)) return `to repair it by hand: add a line \`---\` right below the last field of the header in ${path16.basename(trdd.filePath)}. Above it no other --- may stand, and no comment with a blank line over it`;
   const root = corpusRootOf(trdd.filePath);
   const at2 = Number(/ at line (\d+)/.exec(parseError)?.[1]);
   const stopped = Number.isInteger(at2) && at2 >= 1 ? `the parser stopped at line ${at2}; the broken line is at or before it; ` : "";
@@ -10909,6 +10917,8 @@ function perDocumentCheck(kind, opts) {
   if (kind.name !== "trdd") return () => {
   };
   const guardHeader = (prevText, nextText) => {
+    const [was, is] = [prevText, nextText].map((text) => mendHeader(text.split("\n"), opts.filePath).lost);
+    if (was !== is) throw new GuardedEditError(was ? LOST_BY_HAND : LOSES_CLOSING);
     const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ["column", "created-by", "created"] }, "edit");
     if (why) throw new GuardedEditError(`refusing the edit: ${why}`);
     const [prevHeader, nextHeader] = [prevText, nextText].map((text) => {
@@ -11002,7 +11012,6 @@ function perDocumentCheck(kind, opts) {
       );
     }
     guardHeader(prevText, nextText);
-    if (closes) throw new GuardedEditError(LOST_BY_HAND);
     const headerLines = (ls, key) => {
       const all = ls.join("\n").split("\n");
       const end = all.findIndex((l, i) => i > 0 && l.startsWith("---"));
@@ -11142,7 +11151,7 @@ function lintPillarCorpus(root, kind) {
   }
   return { documents, records: corpusRecords.length, findings };
 }
-var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE, LOST_BY_HAND;
+var GuardedEditError, PRRD_LOOSE_RE, SPEC_LOOSE_RE, PRRD_NEAR_MISS_STATIC_RE, SPEC_NEAR_MISS_STATIC_RE, LOST_BY_HAND, LOSES_CLOSING;
 var init_edit_guard = __esm({
   "src/lib/pillar/edit-guard.ts"() {
     init_store();
@@ -11169,6 +11178,7 @@ var init_edit_guard = __esm({
     PRRD_NEAR_MISS_STATIC_RE = /^\s*-\s+\*\*[^*\n]*\d[^*\n]*\*\*/;
     SPEC_NEAR_MISS_STATIC_RE = /^`[A-Za-z0-9]{1,6}-[^`\n]*\d[^`\n]*`/;
     LOST_BY_HAND = "refusing the edit: the header of this card lost its closing ---. Only a person can say where it ends, so add that line by hand, right below the last field";
+    LOSES_CLOSING = "refusing the edit: it would leave the header without a closing --- right below its last field";
   }
 });
 

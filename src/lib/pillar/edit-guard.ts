@@ -460,12 +460,13 @@ function judgedColumnOf(text: string, lines: readonly string[], filePath: string
 }
 
 /**
- * WHY no edit gives a header its lost closing line back, in one step or in several (R6 of the second review of TRDD-BIARK6KN): the edit would
+ * WHY no edit gives a header its lost closing line back, in one step or in several, and none takes the line away (R6 of the second review of TRDD-BIARK6KN): the edit would
  * say where the header ends, and nothing in the file can confirm it. Text of the body could become a field, and a record of an approval could
  * become valid (TRDD-DOS2IZ6H). Judged on the state before and after, not on the lines that are added: taking away the last heading above a
  * rule in the text closes the header just as well as a new `---` line does.
  */
 const LOST_BY_HAND = 'refusing the edit: the header of this card lost its closing ---. Only a person can say where it ends, so add that line by hand, right below the last field'
+const LOSES_CLOSING = 'refusing the edit: it would leave the header without a closing --- right below its last field'
 
 /** Does this document's frontmatter parse? */
 function headerParses(text: string, filePath: string): boolean {
@@ -522,6 +523,8 @@ function perDocumentCheck(
   // THE HEADER GUARD (TRDD-BIARK6KN) is the LAST statement of EVERY closure below, the archived and zone-less ones included, so the
   // existing checks and their messages come first and it only ever adds a refusal.
   const guardHeader = (prevText: string, nextText: string): void => {
+    const [was, is] = [prevText, nextText].map((text) => mendHeader(text.split('\n'), opts.filePath).lost)
+    if (was !== is) throw new GuardedEditError(was ? LOST_BY_HAND : LOSES_CLOSING)
     const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ['column', 'created-by', 'created'] }, 'edit')
     if (why) throw new GuardedEditError(`refusing the edit: ${why}`)
     // The header apart from the text below it, so that no character can move from the text into a field.
@@ -671,7 +674,6 @@ function perDocumentCheck(
       )
     }
     guardHeader(prevText, nextText)
-    if (closes) throw new GuardedEditError(LOST_BY_HAND)
     // LAST, so every older refusal keeps its message. TRDD-1ZPAQSJD: the trdd-id is the card's identity. TRDD-18WEQYQ4: a title line
     // edit writes is read back as the same text. A repair may drop a duplicate line, never add one.
     const headerLines = (ls: readonly string[], key: string): string[] => {

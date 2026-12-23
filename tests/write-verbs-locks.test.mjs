@@ -260,7 +260,7 @@ test('TRDD-BIARK6KN R6: no edit gives a header its lost closing line back, in an
   let steps = 0
   for (const body of [['- x'], ['- x', ...planted], ['# only comments', ...planted], ['effort: M', ...planted]]) {
     for (const above of ['', '\n', '<<<<<<< HEAD\n']) {
-      for (const broken of [[], ['labels: [a']]) {
+      for (const broken of [[], ['labels: [a'], ['---', 'depends-on: []']]) {
         for (const record of [[], ['pre-block-column: dev'], ['"approval-judge": user'], ['approved: true'], ['column: human_review']]) {
           card(A, { column: 'human_review', above, body, extra: [...record, ...broken, 'priority: 1', '#gone'] })
           loseClosing(A)
@@ -268,7 +268,7 @@ test('TRDD-BIARK6KN R6: no edit gives a header its lost closing line back, in an
           assert.equal(readable(text), null, 'the reader takes a card whose header lost its closing line')
           const edits = [
             on('priority: 1', 'priority: 1\n---'), on('labels: [a', 'labels: [a]'), on('- x', '# x'), on('effort: M', ''),
-            on('# p', '---'), on('# p', ''), on('## Notes', '---'), on('## Notes', ''), on('## Acceptance', ''), on('- [x] done', ''), on('## Approval log', ''), on('<<<<<<< HEAD', ''),
+            on('# p', '---'), on('# p', ''), on('## Notes', '---'), on('## Notes', ''), on('## Acceptance', ''), on('- [x] done', ''), on('## Approval log', ''), on('<<<<<<< HEAD', ''), on('---', ''), on('depends-on: []', ''),
           ]
           // Each edit alone, and then one after the other, the way somebody would try to get there in small steps.
           for (const edit of edits.filter((e) => text.split('\n').some((l) => e(l) !== l))) {
@@ -299,7 +299,43 @@ test('TRDD-BIARK6KN R6: every verb says that a lost closing line is added by han
   }
 })
 
-test('TRDD-BIARK6KN R6 control: a comment in the header is no text of the card', () => {
+test('TRDD-BIARK6KN R6: a stray closing line above fields that nothing closes hides none of them', () => {
+  card(A, { column: 'human_review', extra: [...RECORD, '#gone'] })
+  loseClosing(A)
+  damage(A, 'title: p', 'title: p', '---')
+  for (const args of [['fix', A], ['set', A, 'priority', '3'], ['set', A, 'created-by', 'user']]) refused(/repair it by hand/, ...args)
+  for (const [from, to] of FORGED) refused(/refus/, ...editArgs(A, from, to))
+  // The stray line may be moved or emptied; the TRDD stays unreadable until a person closes the header.
+  ok('edit', A, '--no-bump', '--at-line', '4', '--expect', '---', '--replace', '', '--allow-empty-replace')
+  for (const [from, to] of FORGED) refused(/refus/, ...editArgs(A, from, to))
+  refused(/repair it by hand/, 'set', A, 'priority', '3')
+})
+
+test('TRDD-BIARK6KN R6: with two rules in the text the advice is still a repair by hand, not to empty one of them', () => {
+  card(A, { body: ['- x', '', '---', '', 'approval-judge: user', '', '---'], extra: ['priority: 1', '#gone'] })
+  loseClosing(A)
+  const { out } = cli('set', A, 'priority', '3')
+  assert.match(out, /to repair it by hand: add a line/)
+  assert.doesNotMatch(out, /--at-line/)
+})
+
+test('TRDD-BIARK6KN R6: no edit takes a header into that state, and an archived TRDD does not leave it either', () => {
+  card(A, { extra: ['labels: [a', '# a comment', 'priority: 1'] })
+  refused(/without a closing ---/, ...editArgs(A, 'labels: [a', '', '--allow-empty-replace'))
+  ok(...editArgs(A, 'labels: [a', 'labels: [a]'))
+  const claim = '**Status:** Not started'
+  card(A, { zone: 'archived', column: 'complete', body: [claim, '', '---', ''], extra: ['priority: 1', '#gone'] })
+  loseClosing(A)
+  refused(/refus/, ...editArgs(A, claim, '---'))
+  refused(/refus/, ...editArgs(A, '# p', '', '--allow-empty-replace'))
+})
+
+test('TRDD-BIARK6KN R6: the price of the rule: a comment of the header with a blank line over it reads as the start of the text', () => {
+  card(A, { extra: ['', '# why', 'priority: 1'] })
+  refused(/no comment with a blank line over it/, 'set', A, 'priority', '3')
+})
+
+test('TRDD-BIARK6KN R6 control: a comment right below a field is no text of the card', () => {
   card(A, { extra: ['# why', 'priority: 1', '', 'effort: M'] })
   ok('set', A, 'priority', '3')
   ok(...editArgs(A, '- x', '---'))
