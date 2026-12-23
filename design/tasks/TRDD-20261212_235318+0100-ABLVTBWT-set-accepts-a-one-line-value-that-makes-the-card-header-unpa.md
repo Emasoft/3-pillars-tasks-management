@@ -4,7 +4,7 @@ title: set accepts a one-line value that makes the card header unparseable
 column: backburner
 status: tasked
 created: 2026-12-12T23:53:18+0100
-updated: 2026-12-13T02:26:23+0100
+updated: 2026-12-23T09:20:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -25,12 +25,13 @@ A one-line value with YAML-structural characters passes the one-line check and m
 
 ## Acceptance
 
-- [ ] I reproduced it on a scratch card under /tmp before a fix is built
-- [ ] a test fails on HEAD and passes after, and the refusal leaves the design tree unchanged
+- [x] I reproduced it on a scratch card under /tmp before a fix is built
+- [x] a test fails on HEAD and passes after, and the refusal leaves the design tree unchanged
 
 ## Notes
 
 2026-12-13 reproduced by me on a scratch corpus: set with a lone double-quote value exits 0, then show exits 3 and lint reports UNPARSEABLE; the card drops off the board. Phase 2 needs a parse-before-write check on set.
+- 2026-12-23: Run on 2026-12-23 on a scratch card with the released 0.2.4 and with this branch: ten one-line values that break the header are written by 0.2.4 and refused by the branch. Two more were still taken by the branch and read back as nothing; set refuses them now too. Held by tests/write-text-holes.test.mjs.
 
 ## Approval log
 

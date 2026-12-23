@@ -1,10 +1,10 @@
 ---
 trdd-id: OIWGS6AX
 title: the setup mod rebuilds every bundle when only one is missing
-column: backburner
-status: tasked
+column: superseded
+status: archived
 created: 2026-11-29T08:47:01+0100
-updated: 2026-11-29T08:47:01+0100
+updated: 2026-12-23T10:27:27+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-29T08:47:01+0100
+superseded-by: [0IKZJBOO]
 ---
 
 # the setup mod rebuilds every bundle when only one is missing
@@ -26,3 +27,4 @@ Found on 2026-11-29 while checking TRDD-P0F9IGRW box 3 on a scratch marketplace 
 ## Approval log
 
 - 2026-11-29T08:47:01+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-23T10:27:27+0100 — SUPERSEDED by main-agent@3-pillars-tasks-management. building only the missing file is settled by building nothing.

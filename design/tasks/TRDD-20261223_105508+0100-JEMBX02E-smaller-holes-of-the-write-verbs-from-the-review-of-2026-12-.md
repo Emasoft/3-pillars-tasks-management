@@ -1,0 +1,36 @@
+---
+trdd-id: JEMBX02E
+title: smaller holes of the write verbs from the review of 2026-12-23
+column: backburner
+status: tasked
+created: 2026-12-23T10:55:08+0100
+updated: 2026-12-23T10:55:08+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+key-phrases: [trdd-header-guard]
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-23T10:55:08+0100
+parent-trdd: BIARK6KN
+derived: true
+derived-kind: eht
+---
+
+# smaller holes of the write verbs from the review of 2026-12-23
+
+Found by the security review of TRDD-BIARK6KN on 2026-12-23, run on scratch cards (report kept private in reports_dev/code-reviewer). A damaged header with a key line twice could lose the second value; fix changed a column line in the text of a TRDD without a column; set could change trdd-id; edit could fill a missing column with a finished one; edit could change or remove lines of the Approval log, which is append-only; an open code fence before the log makes each move add another log section.
+
+## Acceptance
+
+- [ ] each of the six is refused or repaired, held by a test that failed before
+
+## Approval log
+
+- 2026-12-23T10:55:08+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

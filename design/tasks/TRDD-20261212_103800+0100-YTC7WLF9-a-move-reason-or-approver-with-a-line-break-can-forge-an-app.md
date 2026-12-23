@@ -4,7 +4,7 @@ title: a move reason or approver with a line break can forge an approval log lin
 column: backburner
 status: tasked
 created: 2026-12-12T10:38:00+0100
-updated: 2026-12-12T14:38:56+0100
+updated: 2026-12-23T09:21:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -25,13 +25,14 @@ Read in src on 2026-12-12 (reasonTail only trims, trdd-store.ts about 483) and r
 
 ## Acceptance
 
-- [ ] reason, note and approver are one line with no control characters, refused before any write
-- [ ] a test per move target (planned, refused, advance, archive) fails on HEAD
+- [x] reason, note and approver are one line with no control characters, refused before any write
+- [x] a test per move target (planned, refused, advance, archive) fails on HEAD
 
 ## Notes
 
 - 2026-12-12 status of the evidence: the code reading is mine; the run on a scratch card was reported by the second reviewer and NOT reproduced by me. Reproduce it on a scratch card under /tmp before the fix is built. This card is already in a local commit; a push would publish it.
 2026-12-12: reproduced by me for --reason (todo, planned, cancelled, archive): a line break writes a second bullet in the Approval log, on both binaries; header and typed approval fields unchanged. NOT reproduced for --approver: the identity check refuses it (one payload only). Detail: reports_dev/cheap-worker, sink-repro report.
+- 2026-12-23: Run on 2026-12-23 on a scratch card with the released 0.2.4 and with this branch, for planned, refused, dev and cancelled: 0.2.4 writes the second log line, the branch refuses. Held by tests/write-text-holes.test.mjs.
 
 ## Approval log
 

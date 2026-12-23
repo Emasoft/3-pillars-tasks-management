@@ -39,7 +39,7 @@ import type { TrddZone } from './pillar/kinds'
 import { toolCommand } from './pillar/self-name'
 import { blockedByWriteRefusal, dependsOnEditRefusal } from './trdd-dependencies'
 import { unknownFieldRefusal, unknownFields } from './trdd-fields'
-import { archivedWriteRefusal, WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, recordOnlyRefusal } from './pillar/trdd-candidate'
+import { archivedWriteRefusal, WRITE_ONCE_FIELDS, RECORD_ONLY_FIELDS, recordOnlyRefusal, TRDD_ID_REFUSAL } from './pillar/trdd-candidate'
 
 export type EditGuardResult = { ok: true } | { ok: false; error: string }
 
@@ -176,6 +176,7 @@ export function validateTrddFieldEdits(
 
   // ── the closed schema and the dependencies (spec 3p-trdd-fields-v1, 3P-FLD-100 and 202): `blocked-by` and the column follow from
   // `depends-on`, which `setTrddField` writes together with them; a field edit would write one without the others. ──
+  if ('trdd-id' in fields) return { ok: false, error: TRDD_ID_REFUSAL }
   if ('depends-on' in fields) return { ok: false, error: dependsOnEditRefusal(toolCommand('trddgrep')) }
   if ('blocked-by' in fields) return { ok: false, error: blockedByWriteRefusal(toolCommand('trddgrep')) }
   const foreign = unknownFields(Object.keys(fields))

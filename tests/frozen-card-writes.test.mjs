@@ -546,7 +546,7 @@ test("edit: changing a guarded field instead of repairing a broken finished card
 
 test("edit: the body of a broken open card can still be changed", () => {
   const id = mintAt("broken open card", "dev")
-  fs.writeFileSync(locate(id).file, `${textOf(id).replace(/^title: .*$/m, "title: probe: broken")}\n- old\n`)
+  fs.writeFileSync(locate(id).file, `${textOf(id).replace(/^title: .*$/m, "title: probe: broken")}\n## Notes\n\n- old\n`)
   const r = editLine(id, "- old", "- new")
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.match(textOf(id), /^- new$/m)

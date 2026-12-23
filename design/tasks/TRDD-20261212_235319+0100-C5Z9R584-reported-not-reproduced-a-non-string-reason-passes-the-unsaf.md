@@ -4,7 +4,7 @@ title: reported not reproduced - a non-string reason passes the unsafe-text chec
 column: backburner
 status: tasked
 created: 2026-12-12T23:53:19+0100
-updated: 2026-12-12T23:53:19+0100
+updated: 2026-12-23T09:20:27+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -25,8 +25,12 @@ refuseUnsafe judges String(text) while the log writers call reasonTail(text) wit
 
 ## Acceptance
 
-- [ ] I reproduced it on a scratch card under /tmp before a fix is built
-- [ ] a test fails on HEAD and passes after, and the refusal leaves the design tree unchanged
+- [x] I reproduced it on a scratch card under /tmp before a fix is built
+- [x] a test fails on HEAD and passes after, and the refusal leaves the design tree unchanged
+
+## Notes
+
+- 2026-12-23: reproduced through the library: promoteTrdd with a number as rationale threw. Every verb now returns a 400 before any move. The test failed before the change and passes now.
 
 ## Approval log
 

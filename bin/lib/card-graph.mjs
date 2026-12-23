@@ -3545,8 +3545,21 @@ function refuseLanguageFence(raw, filePath) {
   const language = rest.replace(UNPRINTABLE, "").trim();
   throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
 }
+function displacedHeader(lines) {
+  if (isFenceLine(lines[0])) return -1;
+  const at = lines.findIndex((l) => isFenceLine(l) || /^#{1,6}\s/.test(l) || /^ {0,3}(?:`{3,}|~{3,})/.test(l));
+  if (at < 0 || !isFenceLine(lines[at])) return -1;
+  const rest = lines.slice(at + 1);
+  const end = rest.findIndex((l) => l.startsWith("---"));
+  return rest.slice(0, end < 0 ? void 0 : end).some((l) => /^["']?trdd-id["']?\s*:/.test(l)) ? at : -1;
+}
+function refuseDisplacedHeader(raw) {
+  const at = displacedHeader(raw.split("\n"));
+  if (at > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${at + 1}: take away what stands above it`);
+}
 function parseFrontmatter(raw, filePath) {
   refuseLanguageFence(raw, filePath);
+  refuseDisplacedHeader(raw);
   const parsed = (0, import_gray_matter.default)(raw, MATTER_OPTIONS);
   const data = parsed.data;
   if (data !== void 0 && data !== null && (typeof data !== "object" || Array.isArray(data))) {
@@ -3554,7 +3567,7 @@ function parseFrontmatter(raw, filePath) {
   }
   return { data: data ?? {}, content: parsed.content ?? "" };
 }
-var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, DISPLACED_REFUSAL, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
@@ -3574,6 +3587,8 @@ var init_gray_matter_nocache = __esm({
     };
     FENCE_REFUSAL = "frontmatter fence names a language";
     UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
+    isFenceLine = (line) => line !== void 0 && line.replace(/^\uFEFF/, "").trimEnd() === "---";
+    DISPLACED_REFUSAL = "the header does not start on line 1";
     UNTYPED_OPTIONS = {
       // `as object`: gray-matter's types want an object back; a non-mapping result is caught by the caller above.
       engines: { ...MATTER_OPTIONS.engines, yaml: (block) => yaml.safeLoad(block, { schema: yaml.FAILSAFE_SCHEMA }) }
@@ -3669,7 +3684,7 @@ function splitFlowList(raw) {
   const inner = trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
   return inner.split(",").map((s) => unquoteRef(s)).filter(Boolean);
 }
-var TERMINAL_DONE, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, DECISION_BLOCKER_PREFIX;
+var TERMINAL_DONE, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, DECISION_BLOCKER_PREFIX, HIDDEN_CLASS, HIDDEN, DOCUMENT_REFUSED;
 var init_trdd_vocabulary = __esm({
   "src/lib/trdd-vocabulary.ts"() {
     init_task();
@@ -3692,6 +3707,9 @@ var init_trdd_vocabulary = __esm({
       (c) => !["complete", "published", "live", "superseded"].includes(c)
     ).concat("planned");
     DECISION_BLOCKER_PREFIX = "decision:";
+    HIDDEN_CLASS = String.raw`\u{AD}\u{34F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{180E}\u{200B}\u{202A}-\u{202E}\u{2060}-\u{206F}\u{3164}\u{FEFF}\u{FFA0}\u{FFF9}-\u{FFFB}\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}`;
+    HIDDEN = new RegExp(`[${HIDDEN_CLASS}]`, "u");
+    DOCUMENT_REFUSED = new RegExp(String.raw`[\u{0}-\u{8}\u{B}-\u{1F}\u{7F}-\u{9F}\u{2028}\u{2029}\u{FFFE}\u{FFFF}\u{D800}-\u{DFFF}` + `${HIDDEN_CLASS}]`, "gu");
   }
 });
 
@@ -3791,14 +3809,6 @@ var init_store = __esm({
   }
 });
 
-// src/lib/trdd-edit-guard.ts
-var init_trdd_edit_guard = __esm({
-  "src/lib/trdd-edit-guard.ts"() {
-    init_trdd_vocabulary();
-    init_trdd_candidate();
-  }
-});
-
 // src/lib/trdd-dependencies.ts
 function parseDependency(raw) {
   const s = raw.trim();
@@ -3826,6 +3836,17 @@ var init_trdd_dependencies = __esm({
     TRDD_RE = /^TRDD-([A-Z0-9]{8})$/i;
     OTHER_RE = /^([A-Za-z0-9][A-Za-z0-9._-]*):TRDD-([A-Z0-9]{8})$/i;
     PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+  }
+});
+
+// src/lib/trdd-edit-guard.ts
+var init_trdd_edit_guard = __esm({
+  "src/lib/trdd-edit-guard.ts"() {
+    init_trdd_vocabulary();
+    init_self_name();
+    init_trdd_dependencies();
+    init_trdd_fields();
+    init_trdd_candidate();
   }
 });
 

@@ -560,9 +560,8 @@ test("TRDD-KG9AJOQ2: new refuses invalid checklist input without leaving a card"
     assert.deepEqual(cards(), before, message)
   }
 })
-test('TRDD-KHR08EBL: validateTrddFieldEdits refuses emptying blocked-by on a card that stays blocked, naming --clear-blocker', async () => {
-  // The edit-guard branch is not on the CLI path (editTrdd has no in-repo caller), so it is bundled with the same
-  // esbuild settings as scripts/build.mjs and called directly. No column in the write, so only that branch can refuse.
+test('TRDD-KHR08EBL: validateTrddFieldEdits takes no blocked-by at all, whatever its value or JSON shape, and never throws', async () => {
+  // Not on the CLI path (editTrdd has no in-repo caller), so it is bundled with the settings of scripts/build.mjs and called directly.
   const { buildSync } = await import('esbuild')
   const out = path.join(T, 'trdd-edit-guard.mjs')
   buildSync({
@@ -572,31 +571,16 @@ test('TRDD-KHR08EBL: validateTrddFieldEdits refuses emptying blocked-by on a car
   })
   const { validateTrddFieldEdits } = await import(pathToFileURL(out).href)
   const blocked = { column: 'blocked', 'blocked-by': ['CCCC3333'], 'pre-block-column': 'todo' }
-  // null and undefined are what a JSON caller of editTrdd can send; they must be refused, never throw. A JS array `[]`
-  // is the same JSON shape: before the array-aware splitFlowList it threw a TypeError (TRDD-KHR08EBL). A plain object `{}`
-  // read through String() as "[object Object]", a non-empty blocker, and was accepted (TRDD-KHR08EBL).
-  for (const value of ['', '[]', null, undefined, [], {}]) {
-    const r = validateTrddFieldEdits({ 'blocked-by': value }, blocked, () => true, 'tasks')
-    assert.equal(r.ok, false, `blocked-by ${JSON.stringify(value)} on a blocked card was accepted`)
-    assert.ok(r.error.includes('trddgrep move <id> <col> --clear-blocker'), r.error)
+  // The tool computes it from depends-on (3P-FLD-202). null, undefined, [] and {} are what a JSON caller of editTrdd can send.
+  for (const card of [blocked, { column: 'blocked', 'blocked-by': [] }, { column: 'todo', 'blocked-by': [] }]) {
+    for (const value of ['', '[]', null, undefined, [], {}, '[BBBB2222]', ['BBBB2222'], [{ decision: '' }]]) {
+      const r = validateTrddFieldEdits({ 'blocked-by': value }, card, () => true, 'tasks')
+      assert.equal(r.ok, false, `blocked-by ${JSON.stringify(value)} was accepted`)
+      assert.match(r.error, /depends-on/)
+    }
   }
-  // Positive controls: a non-empty blocker on the blocked card (text and JS array), and an empty one on a card that is not blocked.
-  for (const value of ['[BBBB2222]', ['BBBB2222']]) {
-    assert.deepEqual(validateTrddFieldEdits({ 'blocked-by': value }, blocked, () => true, 'tasks'), { ok: true }, JSON.stringify(value))
-  }
-  // A JS array is read by refValues, not by String(): the YAML map form of a MALFORMED decision ref is still seen as one
-  // and refused (String() would turn it into "[object Object]", a ref the injected resolver accepts) (TRDD-KHR08EBL).
-  const malformed = validateTrddFieldEdits({ 'blocked-by': [{ decision: '' }] }, blocked, () => true, 'tasks')
-  assert.equal(malformed.ok, false, JSON.stringify(malformed))
-  assert.ok(malformed.error.includes('MALFORMED decision ref'), malformed.error)
-  // The no-op (TRDD-KHR08EBL): re-sending an empty blocked-by to a card ALREADY blocked with an empty blocker introduces
-  // nothing, so it passes, as the diff-based set gate passes it. The refusals above prove the guard still bites.
-  const blockedOnNothing = { column: 'blocked', 'blocked-by': [], 'pre-block-column': 'todo' }
-  for (const value of ['[]', []]) {
-    assert.deepEqual(validateTrddFieldEdits({ 'blocked-by': value }, blockedOnNothing, () => true, 'tasks'), { ok: true }, JSON.stringify(value))
-  }
-  for (const value of ['', '[]']) {
-    const r = validateTrddFieldEdits({ 'blocked-by': value }, { column: 'todo', 'blocked-by': [] }, () => true, 'tasks')
-    assert.equal(r.ok, true, `blocked-by ${JSON.stringify(value)} on a todo card: ${r.error}`)
-  }
+  // Controls: another field still lands on a blocked card, and the column may not leave blocked by a field edit.
+  assert.deepEqual(validateTrddFieldEdits({ priority: '3' }, blocked, () => true, 'tasks'), { ok: true })
+  assert.equal(validateTrddFieldEdits({ column: 'dev' }, blocked, () => true, 'tasks').ok, false)
+  assert.equal(validateTrddFieldEdits({ column: 'blocked' }, { column: 'todo', 'blocked-by': [] }, () => true, 'tasks').ok, false)
 })

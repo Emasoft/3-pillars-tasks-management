@@ -814,7 +814,7 @@ if (cmd === 'fix') {
   // Parse-error guard (see unparsedCardRefusal): fix repairs by RE-READING the header, and a header that does not parse
   // reads as empty, so before this it printed "nothing for `fix` to repair" on a card lint calls broken (it never wrote,
   // but said nothing was wrong). Same refusal as every write verb: exit 2, same prefix, the edit hint, nothing written.
-  const { unparsedCardRefusal, withTrddLock } = await import('../lib/trdd-store.ts')
+  const { unparsedCardRefusal, withDependencyLock, withTrddLock } = await import('../lib/trdd-store.ts')
   const unparsedFix = unparsedCardRefusal(target, 'fix')
   if (unparsedFix) {
     console.error(`trddgrep: ${unparsedFix}`)
@@ -826,7 +826,8 @@ if (cmd === 'fix') {
   // take (withTrddLock with the same trddLockKey). A writer that takes no lock is not covered.
   // The header guard (TRDD-BIARK6KN) can refuse the repair of this one card: say so and exit non-zero, never "nothing to repair".
   let fixRefused = null
-  const results = await withTrddLock(designDir, target.id, () => fixCorpus(designDir, { dryRun, selector: (c) => c.id === target.id, onRefused: (_id, why) => { fixRefused = why } }))
+  const repair = () => fixCorpus(designDir, { dryRun, selector: (c) => c.id === target.id, onRefused: (_id, why) => { fixRefused = why } })
+  const results = await withDependencyLock(designDir, () => withTrddLock(designDir, target.id, repair))
   if (fixRefused) {
     console.error(`trddgrep: could not run — fix refused, nothing written: ${target.id}, ${fixRefused}`)
     process.exit(2)
@@ -2054,7 +2055,8 @@ switch (cmd) {
       const cardBody = acceptance === undefined
         ? body
         : (await import("../lib/trdd-body.ts")).bodyWithAcceptanceChecklist(body, acceptance, DESIGN_DIVIDER)
-      result = createTrdd(designDir, {
+      const { withDependencyLock } = await import('../lib/trdd-store.ts')
+      result = await withDependencyLock(designDir, () => createTrdd(designDir, {
         title,
         taskType,
         column: columnVal,
@@ -2070,7 +2072,7 @@ switch (cmd) {
         eht: splitIds(eht),
         ...(cardBody ? { body: cardBody } : {}),
         ...(localSwitch[0] ? { local: true } : {}),
-      })
+      }))
     } catch (err) {
       console.error(`trddgrep: refusing to create — ${/** @type {Error} */ (err)?.message ?? err}`)
       process.exit(2)
@@ -2113,10 +2115,14 @@ switch (cmd) {
     // A derived TRDD that its parent does not list is lost to the parent, which could then be completed without it (3P-FLD-607). The two
     // are written together: when the parent cannot take it, the new one is not left behind.
     if (derivedKind) {
-      const { setTrddField, findTrdd, isoLocal } = await import('../lib/trdd-store.ts')
-      const field = derivedKind === 'npt' ? 'npt' : 'derived-trdds'
-      const listed = [findTrdd(designDir, /** @type {string} */ (parent))?.frontmatter?.[field] ?? []].flat()
-      const res = await setTrddField(designDir, /** @type {string} */ (parent), field, `[${[...listed, `TRDD-${result.id}`].join(', ')}]`, { iso: isoLocal().iso })
+      const { listDerived, isoLocal } = await import('../lib/trdd-store.ts')
+      /** @type {import('../lib/trdd-store.ts').TrddResult} */
+      let res
+      try {
+        res = await listDerived(designDir, /** @type {string} */ (parent), result.id, /** @type {'npt' | 'eht'} */ (derivedKind), isoLocal().iso)
+      } catch (err) {
+        res = { ok: false, status: 500, error: /** @type {Error} */ (err)?.message ?? String(err) }
+      }
       if (!res.ok) {
         fs.unlinkSync(result.file)
         console.error(`trddgrep: refusing to create — its parent could not list it: ${res.error}`)
@@ -2435,7 +2441,7 @@ switch (cmd) {
     const supersededBy = ar.values['--superseded-by']
 
     const { TRDD_ZONES, trddIdFromFilename, TRDD_KIND } = await import('../lib/pillar/kinds.ts')
-    const { listTrddFiles, isoLocal, archiveTrdd, withTrddLock, findTrdd, unparsedCardRefusal } = await import('../lib/trdd-store.ts')
+    const { listTrddFiles, isoLocal, archiveTrdd, findTrdd, unparsedCardRefusal } = await import('../lib/trdd-store.ts')
 
     // Resolve the target to an id. A path must exist, realpath inside the corpus, and
     // land in one of the three TRDD zones — never used to escape the corpus root.
@@ -2516,12 +2522,9 @@ switch (cmd) {
     // TRDD-F541RZWA: the writer is the --approver value, else main-agent@<project-id>. The CLI authenticates
     // nobody and reads no state outside the corpus; a self-declared identity is recorded as given.
     //
-    // Archive as ONE critical section (TRDD-6D6SQNI6's own reasoning applied here):
-    // `withTrddLock` is reentrant, so nesting inside `archiveTrdd`'s own acquisition is safe, and
-    // it means the write acts on the exact on-disk state the lock was taken against.
-    const outcome = await withTrddLock(designDir, id, async () => {
-      return await archiveTrdd(designDir, id, { approver: who.identity, state: /** @type {import('../lib/trdd-store.ts').ArchiveState | undefined} */ (asStateNorm), reason, supersededBy, iso, clearBlocker, worktreeOnly: noStage ? 'archive' : undefined })
-    })
+    // archiveTrdd takes its own locks, the dependency lock before that of the card. A card lock taken here first turned that order round,
+    // so this verb and a `move` could each have waited for the other (TRDD-YFM05I67).
+    const outcome = await archiveTrdd(designDir, id, { approver: who.identity, state: /** @type {import('../lib/trdd-store.ts').ArchiveState | undefined} */ (asStateNorm), reason, supersededBy, iso, clearBlocker, worktreeOnly: noStage ? 'archive' : undefined })
 
     if (!outcome.ok) {
       console.error(`trddgrep: ${outcome.error}`)

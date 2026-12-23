@@ -111,6 +111,9 @@ export function finishedRepairable(text: string, zone: TrddZone | null): boolean
 }
 
 
+/** A card is found by its id, in every reference to it, so no write changes it. */
+export const TRDD_ID_REFUSAL = 'refusing the write: trdd-id is written once, when the card is created'
+
 /**
  * The ONE refusal for a write that would change a card's frontmatter `column:` outside `move`, shared by `set` and `edit`.
  * WHY (golden rule 82, TRDD-QY8C91GH): `set` refused `column` but `edit --at-line N --expect "column: x" --replace "column: dev"`
@@ -238,7 +241,8 @@ export function archivedCorrectionVerdict(
   // would the sentence. So the new line must be EITHER empty (a removal) or a claim that
   // AGREES with the column (a correction). Anything else is a rewrite, and the freeze covers
   // it.
-  if (nextLine.trim() !== '') {
+  // Blanks and tabs only: trim() also takes a byte order mark, a no-break space and a line separator for nothing (TRDD-3AL1R021).
+  if (!/^[ \t]*$/.test(nextLine)) {
     const nextClaim = parseBodyStateClaimLine(nextLine)
     if (nextClaim === null) {
       return {

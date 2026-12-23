@@ -130,9 +130,34 @@ export function titleSurvivesHeader(title: string): boolean {
 export function headerTitle(title: string): string {
   return titleSurvivesHeader(title) ? title : JSON.stringify(title)
 }
+const isFenceLine = (line: string | undefined): boolean => line !== undefined && line.replace(/^\uFEFF/, '').trimEnd() === '---'
+
+/**
+ * The index of the `---` line that opens the header of a card when that is not the first line, or -1 (TRDD-8X7OY75N).
+ *
+ * Something stands above the header: a blank line, or the marker of a merge. The parser then finds NO header and reads the card as having
+ * no field at all, which every guard took for a healthy card with nothing to protect. Only a block that names a card (`trdd-id:`) counts,
+ * and only before the first heading and outside a code fence, so an example in the text of a card is not taken for its header.
+ */
+export function displacedHeader(lines: readonly string[]): number {
+  if (isFenceLine(lines[0])) return -1
+  const at = lines.findIndex((l) => isFenceLine(l) || /^#{1,6}\s/.test(l) || /^ {0,3}(?:`{3,}|~{3,})/.test(l))
+  if (at < 0 || !isFenceLine(lines[at])) return -1
+  const rest = lines.slice(at + 1)
+  const end = rest.findIndex((l) => l.startsWith('---'))
+  return rest.slice(0, end < 0 ? undefined : end).some((l) => /^["']?trdd-id["']?\s*:/.test(l)) ? at : -1
+}
+
+export const DISPLACED_REFUSAL = 'the header does not start on line 1'
+function refuseDisplacedHeader(raw: string): void {
+  const at = displacedHeader(raw.split('\n'))
+  if (at > 0) throw new Error(`${DISPLACED_REFUSAL} but on line ${at + 1}: take away what stands above it`)
+}
+
 /** The ONE typed frontmatter parse function. Throws on a language fence and on a non-mapping top level; the caller reports it. */
 export function parseFrontmatter(raw: string, filePath: string): { data: Record<string, unknown>; content: string } {
   refuseLanguageFence(raw, filePath)
+  refuseDisplacedHeader(raw)
   const parsed = matter(raw, MATTER_OPTIONS)
   // TRDD-7UVVT1Q8 S10: a top level that is a bare scalar or a list used to pass through cast as a Record (measured:
   // `---\nfoo\n---` gave data "foo", `---\n- a\n---` gave ["a"]), so every field read off it was undefined with no
@@ -171,6 +196,7 @@ export function parseFrontmatter(raw: string, filePath: string): { data: Record<
  */
 export function parseFrontmatterUntyped(raw: string, filePath: string): Record<string, unknown> {
   refuseLanguageFence(raw, filePath)
+  refuseDisplacedHeader(raw)
   const data: unknown = matter(raw, UNTYPED_OPTIONS).data
   if (data === undefined || data === null) return {}
   if (typeof data !== 'object' || Array.isArray(data)) throw new Error(`frontmatter is not a mapping — ${filePath.replace(UNPRINTABLE, '')}`)

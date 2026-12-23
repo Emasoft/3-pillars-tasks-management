@@ -4,7 +4,7 @@ title: the write gate reads the header with one line pattern so record fields ma
 column: testing
 status: tasked
 created: 2026-12-11T17:38:40+0100
-updated: 2026-12-20T21:05:33+0100
+updated: 2026-12-23T11:59:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -18,6 +18,8 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-11T17:38:40+0100
 implementation-commits: [6eefa52, a8875d1, 259b25b, fc7f697, 8ae491e, f86da1b, 99516ec, 2feac78, 7ba7aca, e990bb6, 8df194f, e891750, e58193b, d2c1044]
+derived-trdds: [TRDD-8X7OY75N, TRDD-YFM05I67, TRDD-753Q4SVF, TRDD-3AL1R021, TRDD-RVOOBX7W, TRDD-JEMBX02E]
+eht: [TRDD-8X7OY75N, TRDD-YFM05I67, TRDD-753Q4SVF, TRDD-3AL1R021, TRDD-RVOOBX7W, TRDD-JEMBX02E]
 ---
 
 # the write gate reads the header with one line pattern so record fields may be forged through edit
@@ -76,6 +78,9 @@ Also not probed by the v2 review: editTrdd, edit --path and every line-insert ro
 2026-12-18 main agent verified HEAD: build, check-bundles, typecheck clean and nine test files pass (guard 32, routes 35, sink 20, library 13, approval 27, edit-path 26, expect 49, prrd 54, parse-error 107). Full suite not run. The inline comment is fixed.
 - 2026-12-20, fresh check by the main agent on the branch build, box left UNTICKED. Six biark test files run at HEAD under load 40: 138 tests, 138 pass (approval-routes, header-guard, header-routes, lifecycle-sinks, sink-library, sink-routes). Live probes on a scratch corpus, card needing user approval, approved false: set approved true refused (guarded field approved would change); set approval-judge forged refused (not an identity); set with a quoted key and with a trailing-space key refused (field-name grammar); edit replacing the approved line with approved true, with a quoted approval-judge key, and with a space before the colon: all three refused, card bytes unchanged. NOT probed now: CRLF card, bare CR, unclosed header, edit of a card outside a zone folder, host-app editTrdd callers. The box says every route is refused; the notes of 2026-12-18 still list residuals (a damaged card may hide a field written only in a quoted or escaped spelling, V0 corpus replay and writer-table test not done, open defects G098RZO6 and the last-entry block reading card), so the card stays in testing.
 - 2026-12-20, branch build, each file run alone: biark-approval-routes 27, biark-header-guard 37, biark-sink-library 13, biark-lifecycle-sinks 9, biark-sink-routes 20, biark-header-routes 35 tests, all pass, 0 fail (141 in total; totals read from the output, exit codes not read). The acceptance box stays unticked: set approved true, an unclosed header with no-bump, the host editTrdd callers and a security-minded review remain as the notes above list.
+- 2026-12-23, main agent: the same cause was in code of today. The closed field list and the refusal of a hand-written blocked-by knew one spelling, and on a card with CR LF line ends the line gate read an empty header. Both now judge the fields as the reader sees them, on a damaged header too where the value can be read; a line that is broken itself may still be repaired by hand-chosen text, and lint compares it afterwards. The routes that the note of 2026-12-20 left open are held by tests: CR LF, bare CR, an unclosed header with and without the stamp, a card outside the zone folders, and editTrdd with ten names in seven spellings. New tests also hold every set that writes more than its own field, new with a planted parent, and a planted card whose dependency is completed. All 1585 node tests passed on the build before the last two changes; those are tested by 302 tests in the files of this gate.
+- 2026-12-23, replay with real edits: six legal edits on each of 2414 open cards of the projects on this machine, 11242 in all, judged in memory by the gate that edit runs. 3 were refused, rightly: they added a second key-phrases line. A first replay of the same day compared each card with itself and showed nothing about edits.
+- 2026-12-23, first security review by another agent: 17 findings, each run by it on scratch cards; none lets a generic write give a healthy card an approval. They are the six derived TRDDs of this one. The replays were repeated on the code after those fixes: 11291 real edits in memory, 13 refused rightly (10 second key-phrases lines, 3 changes of an Approval log entry), and 14329 writes by the library functions of the other verbs with no refusal by the header guard. A second round attacks repairs of damaged cards in several steps, which the first one did not clear, and the new code.
 
 ## Design
 

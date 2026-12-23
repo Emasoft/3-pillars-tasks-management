@@ -748,28 +748,33 @@ export function blockedWithoutBlockerViolation(column: string, blockedByRaw: unk
 export const ONE_LINE_REFUSED = /[\u0000-\u001F\u007F-\u009F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\uD800-\uDFFF]/u
 
 /**
- * THE HIDDEN CLASS (TRDD-8RDZ6IM6): characters that show nothing, or turn the direction of the text around them, so that a card reads
- * differently from what it holds. Soft hyphen, zero-width space, word joiner, byte order mark, the direction embeddings, overrides and
- * isolates, and the tag characters. NOT in it: the zero-width joiner and non-joiner and the two direction marks, which emoji and several
- * scripts are written with.
+ * THE HIDDEN CLASS (TRDD-8RDZ6IM6, TRDD-3AL1R021): characters that show nothing, or turn the direction of the text around them, so that a
+ * card reads differently from what it holds. Soft hyphen, grapheme joiner, the blank Hangul and Khmer letters, the Mongolian vowel
+ * separator, zero-width space, the direction embeddings, overrides and isolates, word joiner, the invisible operators and format marks,
+ * byte order mark, the annotation marks, the invisible shorthand and music marks, the tag characters and the variation selectors 17 to 256.
+ * NOT in it, because text is written with them: the zero-width joiner and non-joiner, the three direction marks (LRM, RLM, ALM), the
+ * variation selectors 1 to 16 (emoji) and the blank Braille pattern, which is as wide as a letter.
  */
-const HIDDEN_CLASS = String.raw`\u{AD}\u{200B}\u{202A}-\u{202E}\u{2060}\u{2066}-\u{2069}\u{FEFF}\u{E0000}-\u{E007F}`
+const HIDDEN_CLASS = String.raw`\u{AD}\u{34F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{180E}\u{200B}\u{202A}-\u{202E}\u{2060}-\u{206F}\u{3164}\u{FEFF}\u{FFA0}\u{FFF9}-\u{FFFB}\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}`
 const HIDDEN = new RegExp(`[${HIDDEN_CLASS}]`, 'u')
-const EVERY_HIDDEN = new RegExp(`[${HIDDEN_CLASS}]`, 'gu')
+/** What a text of several lines may not hold: the one-line class without tab and line feed, and the hidden class. */
+const DOCUMENT_REFUSED = new RegExp(String.raw`[\u{0}-\u{8}\u{B}-\u{1F}\u{7F}-\u{9F}\u{2028}\u{2029}\u{FFFE}\u{FFFF}\u{D800}-\u{DFFF}` + `${HIDDEN_CLASS}]`, 'gu')
 
-export const holdsHidden = (text: string): boolean => HIDDEN.test(text)
-
-/** Does `next` hold more of any one hidden character than `prev`? Counted per character, so one cannot be swapped for a worse one. */
-export function addsHidden(prev: string, next: string): boolean {
-  const had = new Map<string, number>()
-  for (const c of prev.match(EVERY_HIDDEN) ?? []) had.set(c, (had.get(c) ?? 0) + 1)
-  return (next.match(EVERY_HIDDEN) ?? []).some((c) => {
-    const left = (had.get(c) ?? 0) - 1
-    had.set(c, left)
-    return left < 0
-  })
+/**
+ * The first character that `next` holds more often than `prev` and that no text may hold, in words, or null. Counted per character, so one
+ * cannot be swapped for a worse one. A CR LF line end is a line end; a CR alone is not.
+ */
+export function addsUnsafeText(prev: string, next: string): string | null {
+  const refusedIn = (text: string): string[] => text.replace(/\r\n/g, '\n').match(DOCUMENT_REFUSED) ?? []
+  const left = new Map<string, number>()
+  for (const c of refusedIn(prev)) left.set(c, (left.get(c) ?? 0) + 1)
+  for (const c of refusedIn(next)) {
+    const n = (left.get(c) ?? 0) - 1
+    if (n < 0) return findUnsafeText(c)
+    left.set(c, n)
+  }
+  return null
 }
-export const HIDDEN_CHARACTER = 'a hidden or direction-changing character'
 
 /**
  * The first character of `value` that is in {@link ONE_LINE_REFUSED} or in the hidden class, described in words, or null when the value is clean.
@@ -779,7 +784,7 @@ export const HIDDEN_CHARACTER = 'a hidden or direction-changing character'
 export function findUnsafeText(value: string, opts: { allowTab?: boolean } = {}): string | null {
   for (const ch of value) {
     if (ch === '\t' && opts.allowTab) continue
-    if (HIDDEN.test(ch)) return HIDDEN_CHARACTER
+    if (HIDDEN.test(ch)) return 'a hidden or direction-changing character'
     if (!ONE_LINE_REFUSED.test(ch)) continue
     const cp = ch.codePointAt(0) ?? 0
     if (cp === 0x0a || cp === 0x0d) return 'a line break'

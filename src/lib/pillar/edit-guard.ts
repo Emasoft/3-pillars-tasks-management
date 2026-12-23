@@ -30,17 +30,18 @@ import fs from 'fs'
 import path from 'path'
 import type { PillarKind } from './kinds'
 import { walkDocuments, walkRecords, type PillarRecord } from './store'
-import { HIDDEN_CHARACTER, addsHidden, isPipelineStateValue } from '../trdd-vocabulary'
+import { NPT_GATED_COLUMNS, addsUnsafeText, isPipelineStateValue } from '../trdd-vocabulary'
 import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
 import { blockedByWriteRefusal, dependsOnEditRefusal } from '../trdd-dependencies'
 import { unknownFieldRefusal, unknownFields } from '../trdd-fields'
+import { fencedLineMask } from './fence-mask'
 import { toolCommand } from './self-name'
 import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
-import { parseFrontmatter, titleSurvivesHeader } from '../gray-matter-nocache'
+import { displacedHeader, parseFrontmatter, titleSurvivesHeader } from '../gray-matter-nocache'
 import { updatedValueRefusal } from '../trdd-edit-guard'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
 import { NumberRecordError, readNumberRecord } from './prrd-number-record'
-import { fieldDiffers, headerFields, headerWriteRefusal } from './trdd-header-guard'
+import { fieldDiffers, headerFields, headerWriteRefusal, respelledKeyLine } from './trdd-header-guard'
 
 /** What `replaceAtLines` and `insertLines` hand the veto: the aligned line views, then the whole document before and after. */
 type EditCtx = {
@@ -476,6 +477,21 @@ function isBrokenHeader(text: string, lines: readonly string[], filePath: string
 }
 
 /**
+ * The entries (list items) of every Approval log section of a card, with the headings; a heading in a code block is an example. Other text
+ * below the heading is no entry: a false statement of the card's state may be corrected wherever it stands.
+ */
+function approvalLogLines(text: string): string[] {
+  const lines = text.split('\n').map((l) => l.trimEnd())
+  const fenced = fencedLineMask(lines)
+  let inLog = false
+  return lines.filter((l, i) => {
+    const heading = !fenced[i] && /^#{1,2}\s/.test(l)
+    if (heading) inLog = /^##\s+approval log$/i.test(l)
+    return inLog && (heading || /^[-*+]\s/.test(l))
+  })
+}
+
+/**
  * The per-document gate: judge the CANDIDATE frontmatter, inside the lock, on the exact
  * bytes that would land. Only TRDD is per-document, so the predicate is TRDD's — shared
  * verbatim with `trddgrep new` and `trddgrep move` (`./trdd-candidate`), because a gate
@@ -496,6 +512,8 @@ function perDocumentCheck(
   const guardHeader = (prevText: string, nextText: string): void => {
     const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ['column', 'created-by', 'created'] }, 'edit')
     if (why) throw new GuardedEditError(`refusing the edit: ${why}`)
+    const unsafe = addsUnsafeText(prevText, nextText)
+    if (unsafe) throw new GuardedEditError(`refusing the edit: it would add ${unsafe}`)
   }
   // The zone is the file's parent directory. An unrecognised parent is not a fault here
   // — the caller may be editing a corpus laid out some other way — but it does mean the
@@ -524,6 +542,8 @@ function perDocumentCheck(
     }
   }
   return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
+    // A header below line 1 (TRDD-8X7OY75N) is judged where it stands, so the edit that brings it back to line 1 adds nothing.
+    const [prevCard, nextCard] = [prevLines, nextLines].map((ls) => ls.slice(Math.max(displacedHeader(ls), 0)))
     // WHY (golden rule 82, TRDD-QY8C91GH): `edit` bypassed every move gate — `edit <id> --at-line 4 --expect "column: backburner"
     // --replace "column: dev"` moved a card with no npt gate, no completion gate and no zone `git mv`, while `set` already refused
     // `column`. Compared on the frontmatter value before and after, so a body line that merely contains the word column, and an
@@ -536,25 +556,15 @@ function perDocumentCheck(
       const end = ls.findIndex((l, i) => i > 0 && l.trim() === '---')
       return ls.slice(0, end < 0 ? ls.length : end).filter((l) => /^column:/.test(l)).length
     }
-    const prevColumn = candidateFrontmatter(prevLines)?.['column']
-    const nextColumn = candidateFrontmatter(nextLines)?.['column']
+    const prevColumn = candidateFrontmatter(prevCard)?.['column']
+    const nextColumn = candidateFrontmatter(nextCard)?.['column']
     // A broken header (does not parse, or is not closed) cannot be delimited, so a finished column: line anywhere freezes the card.
     const broken = isBrokenHeader(prevText, prevLines, opts.filePath)
     const finishedValues = broken ? finishedColumnsIn(prevText, zone) : []
     // A header that parses but shows no column (a stray --- line above column:) is judged by the finished column: lines too.
     const judgedColumn = broken ? (finishedValues[0] ?? '') : (judgedColumnOf(prevText, prevLines, opts.filePath) || (finishedColumnsIn(prevText, zone)[0] ?? ''))
     const finished = finishedWriteRefusal(judgedColumn, zone, 'the edit')
-    if (!(finished && broken) && columnLinesIn(prevLines) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextLines) !== 1)) throw new GuardedEditError(columnSetRefusal())
-    if (addsHidden(prevText, nextText)) throw new GuardedEditError(`refusing the edit: it would add ${HIDDEN_CHARACTER}`)
-    // 3P-FLD-100 and 3P-FLD-202, judged on the fields the reader sees. `blocked-by` is computed from `depends-on`, so a text edit of either
-    // would leave the two and the column apart. On a damaged header this holds for a value that can be read: a line that is broken itself
-    // may be repaired, and `lint` compares it with the column of each entry afterwards.
-    const [was, is] = [headerFields(prevText, opts.filePath), headerFields(nextText, opts.filePath)]
-    const run = toolCommand('trddgrep')
-    if (fieldDiffers(was, is, 'depends-on')) throw new GuardedEditError(dependsOnEditRefusal(run))
-    if (fieldDiffers(was, is, 'blocked-by')) throw new GuardedEditError(blockedByWriteRefusal(run))
-    const foreign = unknownFields(Object.keys(is)).filter((name) => !Object.hasOwn(was, name))
-    if (foreign.length) throw new GuardedEditError(`refusing the edit: ${foreign.map(unknownFieldRefusal).join('; ')}`)
+    if (!(finished && broken) && columnLinesIn(prevCard) === 1 && (prevColumn !== nextColumn || columnLinesIn(nextCard) !== 1)) throw new GuardedEditError(columnSetRefusal())
     // A FINISHED card not yet archived (issue 62): the same verdict as the archived closure above, so edit has one exception, not two.
     if (finished) {
       // The header's updated: stamp is left out of the verdict: edit writes it itself (updatedBumpEdits) and it may move on a finished
@@ -605,10 +615,31 @@ function perDocumentCheck(
         }
       }
     }
+    // 3P-FLD-100 and 3P-FLD-202, judged on the fields the reader sees. `blocked-by` is computed from `depends-on`, so a text edit of either
+    // would leave the two and the column apart. On a damaged header this holds for a value that can be read: a line that is broken itself
+    // may be repaired, and `lint` compares it with the column of each entry afterwards.
+    const [was, is] = [headerFields(prevText, opts.filePath), headerFields(nextText, opts.filePath)]
+    const run = toolCommand('trddgrep')
+    if (fieldDiffers(was, is, 'depends-on')) throw new GuardedEditError(dependsOnEditRefusal(run))
+    if (fieldDiffers(was, is, 'blocked-by')) throw new GuardedEditError(blockedByWriteRefusal(run))
+    // An edit may give a card the column it lost, but no gate of `move` runs here, so only one that asks for none (TRDD-JEMBX02E).
+    const filled = !('column' in was) && typeof is['column'] === 'string' ? is['column'] : ''
+    if (NPT_GATED_COLUMNS.includes(filled) || ['blocked', 'failed', 'superseded', 'completed', 'cancelled'].includes(filled)) {
+      throw new GuardedEditError(`refusing the edit: a missing column may be filled with one before the work starts, not with ${filled}. Fill in \`todo\` or an earlier one, then use \`${run} move\``)
+    }
+    // Every line the log had must still stand in it, in the same order; new ones may come between or after them.
+    const logBefore = approvalLogLines(prevText)
+    let kept = 0
+    for (const line of approvalLogLines(nextText)) if (line === logBefore[kept]) kept++
+    if (kept < logBefore.length) {
+      throw new GuardedEditError(`refusing the edit: the Approval log is append-only. Add a correction with \`${run} append <id> "Approval log" "- <text>"\``)
+    }
+    const foreign = unknownFields(Object.keys(is)).filter((name) => !Object.hasOwn(was, name))
+    if (foreign.length) throw new GuardedEditError(`refusing the edit: ${foreign.map(unknownFieldRefusal).join('; ')}`)
     const violations = zone
       ? introducedViolations(
-          candidateFrontmatter(prevLines),
-          candidateFrontmatter(nextLines),
+          candidateFrontmatter(prevCard),
+          candidateFrontmatter(nextCard),
           zone,
         )
       : validateTrddCandidate(candidateFrontmatter(nextLines), 'tasks').filter(
@@ -629,18 +660,18 @@ function perDocumentCheck(
       return all.slice(1, end < 0 ? all.length : end).filter((l) => l.startsWith(`${key}:`)).map((l) => l.trimEnd())
     }
     const added = (key: string): string[] => {
-      const before = headerLines(prevLines, key)
-      const after = headerLines(nextLines, key)
+      const before = headerLines(prevCard, key)
+      const after = headerLines(nextCard, key)
       const changed = after.filter((l) => !before.includes(l))
       return after.length > Math.max(before.length, 1) ? after : changed
     }
-    const prevId = headerLines(prevLines, 'trdd-id')
-    const nextId = headerLines(nextLines, 'trdd-id')
+    const prevId = headerLines(prevCard, 'trdd-id')
+    const nextId = headerLines(nextCard, 'trdd-id')
     if (prevId.length > 0 && (nextId.length === 0 || added('trdd-id').length > 0)) {
       throw new GuardedEditError('refusing the edit: trdd-id is written once, when the card is created')
     }
     // A key spelled another way (`title : x`) escapes the line rules below, so the line itself has to stay.
-    if (headerLines(prevLines, 'title').length > 0 && headerLines(nextLines, 'title').length === 0) {
+    if (headerLines(prevCard, 'title').length > 0 && headerLines(nextCard, 'title').length === 0) {
       throw new GuardedEditError('refusing the edit: the card must keep a line starting `title:`')
     }
     // The parsed type too: a card whose key is already spelled another way has no line for the rules below.
@@ -678,6 +709,9 @@ function perDocumentCheck(
         throw new GuardedEditError('refusing the edit: the title would be read as a number, a boolean, a date or nothing, or cut at ` #`, not as that text')
       }
     }
+    // Last, so that a respelled title keeps its own message.
+    const respelled = respelledKeyLine(prevText, nextText)
+    if (respelled !== null) throw new GuardedEditError(`refusing the edit: header line ${respelled} has to start with the plain name of the field and a colon; quotes, a blank before the colon and the merge key hide it from the tools`)
   }
 }
 

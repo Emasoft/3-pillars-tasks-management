@@ -142,3 +142,54 @@ test('a write that changes the text asks to evaluate the dependencies again; one
   const owner = read(A).split('\n').indexOf('current-owner: user') + 1
   assert.doesNotMatch(ok('edit', A, '--at-line', String(owner), '--expect', 'current-owner: user', '--replace', 'current-owner: main-agent@proj'), /depends-on/)
 })
+
+// TRDD-BIARK6KN: a gate that reads the header with one line pattern misses every other spelling the reader understands, and every line
+// of a card with CR LF line ends. The names and the two dependency fields are judged as the reader sees them.
+test('no spelling and no line end gets a field outside the spec, or a hand-written dependency, past edit', () => {
+  const spelled = (key, value) => [`${key}: ${value}`, `"${key}": ${value}`, `'${key}': ${value}`, `${key} : ${value}`, `<<: {${key}: ${value}}`, `priority: 1\r${key}: ${value}`, `priority: 1\n"${key}": ${value}`]
+  card(B)
+  for (const eol of ['\n', '\r\n']) {
+    for (const line of [...spelled('my-field', 'x'), '"my\\x2Dfield": x', ...spelled('blocked-by', `[TRDD-${B}]`), ...spelled('depends-on', `[TRDD-${B}]`)]) {
+      card(A, ['repo: a'])
+      const before = read(A).split('\n').join(eol)
+      fs.writeFileSync(fileOf(A), before)
+      const at = before.split(eol).indexOf('repo: a') + 1
+      const r = cli('edit', A, '--at-line', String(at), '--expect', 'repo: a', '--replace', line)
+      assert.equal(r.status, 2, `${JSON.stringify([eol, line])}: ${r.out}`)
+      assert.equal(read(A), before, JSON.stringify([eol, line]))
+    }
+  }
+})
+
+test('edit takes a field of the spec on a card with CR LF line ends, and repairs a card that already holds an unknown one', () => {
+  for (const eol of ['\n', '\r\n']) {
+    card(A, ['repo: a', '"my-field": x'])
+    fs.writeFileSync(fileOf(A), read(A).split('\n').join(eol))
+    const at = read(A).split(eol).indexOf('repo: a') + 1
+    ok('edit', A, '--at-line', String(at), '--expect', 'repo: a', '--replace', 'repo: b')
+    ok('edit', A, '--at-line', String(at + 1), '--expect', '"my-field": x', '--replace', 'priority: 2')
+    assert.doesNotMatch(cli('lint', A).out, /FIELD-UNKNOWN/)
+  }
+})
+
+test('the repair of a damaged header may not carry a hand-written dependency or an unknown field in with it', () => {
+  card(B)
+  const damaged = (...lines) => { card(A, [...lines, 'repo: "open']); return read(A).split('\n') }
+  const repair = (lines, extra = [], repo = 'repo: a') => cli('edit', A, ...extra, '--at-line', String(lines.indexOf('repo: "open') + 1), '--expect', 'repo: "open', '--replace', repo)
+  for (const line of [`blocked-by: [TRDD-${B}]`, `"blocked-by": [TRDD-${B}]`, `depends-on: [TRDD-${B}]`, 'my-field: x', '"my-field": x']) {
+    const lines = damaged()
+    const before = read(A)
+    assert.equal(repair(lines, [], `repo: a\n${line}`).status, 2, line)
+    assert.equal(read(A), before, line)
+  }
+  // Changing a value that can be read, in the same edit that repairs another line.
+  const lines = damaged('blocked-by: []')
+  const at = String(lines.indexOf('blocked-by: []') + 1)
+  assert.equal(repair(lines, ['--at-line', at, '--expect', 'blocked-by: []', '--replace', `blocked-by: [TRDD-${B}]`]).status, 2)
+  // The controls: the honest repair passes, and so does the repair of a dependency line that is broken itself.
+  assert.equal(repair(damaged('depends-on: []', 'blocked-by: []')).status, 0)
+  card(A, [`depends-on: [TRDD-${B}`, 'blocked-by: []'])
+  const broken = read(A).split('\n').indexOf(`depends-on: [TRDD-${B}`) + 1
+  ok('edit', A, '--at-line', String(broken), '--expect', `depends-on: [TRDD-${B}`, '--replace', `depends-on: [TRDD-${B}]`)
+  assert.match(cli('lint', A).out, /BLOCKED-BY-STALE/)
+})
