@@ -1737,7 +1737,7 @@ export function lintCorpus(designDir: string): DoctorReport {
     // The THIRD arm of the same invariant, and the one that was missing.
     //
     // `approved: false` means "nobody has signed off" — pending, or overtaken by a newer card. The
-    // governance overlay states it as `approved: false ⟺ column ∈ {proposal, superseded}`. The two
+    // governance overlay states it as `approved: false ⟺ column ∈ {proposal, superseded}`, written before `refused` was a column. The two
     // arms above cover `rejected` and `true`; a card claiming `approved: false` from a WORKING
     // column was checked by nothing, so the board could show it as authorized work while the card
     // itself said the opposite. Measured 2026-08-05: NINE such cards in `design/tasks/`, four of
@@ -1749,8 +1749,11 @@ export function lintCorpus(designDir: string): DoctorReport {
     // corpus gate over a governance backlog, which is how a linter gets routed around rather than
     // read. Not autofixable for the same reason: moving a card between zones is a governance act,
     // not a format repair.
-    const PENDING_COLUMNS = new Set(['proposal', 'superseded'])
-    if (approved === false && c.column && !PENDING_COLUMNS.has(c.column)) {
+    //
+    // `refused` and `cancelled` claim no work either (issue 70): the approver said no, or the proposal was given up. The warning told their
+    // readers to go on waiting for an approver, and only a false `approved: true` would have silenced it.
+    const NO_WORK_CLAIMED = new Set(['proposal', 'superseded', 'refused', 'cancelled'])
+    if (approved === false && c.column && !NO_WORK_CLAIMED.has(c.column)) {
       const floor = String(c.fm['min-approval-requirement'] ?? 'none')
       add({
         rule: 'APPROVAL-UNAPPROVED-IN-WORK-ZONE',

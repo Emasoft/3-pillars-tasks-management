@@ -8455,8 +8455,8 @@ function lintCorpus(designDir2) {
         autofixable: false
       });
     }
-    const PENDING_COLUMNS2 = /* @__PURE__ */ new Set(["proposal", "superseded"]);
-    if (approved === false && c.column && !PENDING_COLUMNS2.has(c.column)) {
+    const NO_WORK_CLAIMED = /* @__PURE__ */ new Set(["proposal", "superseded", "refused", "cancelled"]);
+    if (approved === false && c.column && !NO_WORK_CLAIMED.has(c.column)) {
       const floor2 = String(c.fm["min-approval-requirement"] ?? "none");
       add({
         rule: "APPROVAL-UNAPPROVED-IN-WORK-ZONE",

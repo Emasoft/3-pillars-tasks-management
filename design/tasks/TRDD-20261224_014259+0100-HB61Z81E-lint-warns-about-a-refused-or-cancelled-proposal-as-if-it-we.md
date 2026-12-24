@@ -1,0 +1,40 @@
+---
+trdd-id: HB61Z81E
+title: lint warns about a refused or cancelled proposal as if it were work without approval
+column: testing
+status: tasked
+created: 2026-12-24T01:42:59+0100
+updated: 2026-12-24T01:46:57+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-24T01:42:59+0100
+---
+
+# lint warns about a refused or cancelled proposal as if it were work without approval
+
+## Problem
+
+Issue 70, from the secrets-shield-core project, 2026-12-23. A proposal that the USER refused stays in design/proposals with `column: refused` and `approved: false`, as the rules want it. Lint reports APPROVAL-UNAPPROVED-IN-WORK-ZONE and says that it still waits for the approver. Three TRDDs there have the warning, and only a false `approved: true` would silence it. The rule excepts `proposal` and `superseded` alone, so a proposal that is cancelled without an approver being named has the same warning, and once archived nobody can clear it. No such TRDD exists on this machine.
+
+## Acceptance
+
+- [x] a refused proposal and a cancelled one have no such warning; an unapproved TRDD in any working or completed column still has it
+- [x] a test that failed before holds it
+- [ ] issue 70 is answered once the fix is published
+
+## Evidence
+
+- 2026-12-24: tests/refused-proposal-lint.test.mjs, 3 tests. Two fail on the build of 0.3.0, all pass on the new one; the third holds that an unapproved TRDD in dev or complete is still reported.
+
+## Approval log
+
+- 2026-12-24T01:42:59+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
