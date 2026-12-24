@@ -74,7 +74,7 @@ async function start(extra = {}) {
   fs.writeFileSync(path.join(web, 'app.css'), '/* css */')
   for (const name of ['glow', 'logic', 'markdown', 'viewer']) fs.writeFileSync(path.join(web, `${name}.js`), '// js')
   // HOME too: the search for a project stops at the home folder.
-  const env = { ...process.env, HOME: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'config'), THREEP_KANBAN_WEB_DIR: web, THREEP_KANBAN_PORTS: String(await freePorts()), ...extra }
+  const env = { ...process.env, HOME: temp, THREEP_KANBAN_HOME: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'config'), THREEP_KANBAN_WEB_DIR: web, THREEP_KANBAN_PORTS: String(await freePorts()), ...extra }
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'ignore', 'inherit'] })
   children.push(child)
   const file = path.join(env.CLAUDE_CONFIG_DIR, '3-pillars', 'kanban-live', 'run.json')
@@ -695,10 +695,12 @@ test('a second helper ends by itself, whatever its config folder and home folder
   assert.match(who.text, /^\{"v":1,"kanban":"[0-9a-f]{32}"\}$/)
 })
 
-test('a helper that does not answer is still the one helper', { skip: process.platform === 'win32' }, async () => {
-  const h = await start()
+test('a helper that does not answer is still the one helper, also for a caller with another home folder', { skip: process.platform === 'win32' }, async () => {
+  const spare = await freePorts(2)
+  const h = await start({ THREEP_KANBAN_PORTS: String(spare) })
   h.child.kill('SIGSTOP')
   assert.equal(await another(h), 3)
+  assert.equal(await another(h, { HOME: path.join(h.temp, 'home2'), CLAUDE_CONFIG_DIR: '', THREEP_KANBAN_SILENT_MS: '500' }), 3)
   h.child.kill('SIGCONT')
   assert.equal((await h.health()).pid, h.child.pid)
 })

@@ -4,11 +4,21 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 
-/** The one place of this user, whatever CLAUDE_CONFIG_DIR says: there is one helper, and every launcher looks here. */
-export const homeConfigDir = () => path.join(os.homedir(), '.claude')
+/** The home folder of the account, not of $HOME: a caller with another HOME must meet the same helper (TRDD-YSNUFI14). The override is for tests. */
+function accountHome() {
+  if (process.env.THREEP_KANBAN_HOME) return process.env.THREEP_KANBAN_HOME
+  try {
+    return os.userInfo().homedir || os.homedir()
+  } catch {
+    return os.homedir() // an account without an entry, as in some containers
+  }
+}
+
+/** The one place of this user, whatever CLAUDE_CONFIG_DIR and HOME say: there is one helper, and every launcher looks here. */
+export const homeConfigDir = () => path.join(accountHome(), '.claude')
 
 /** Claude Code's configuration folder, as the mod finds it (hooks/mod-manager/files.ts). */
-export const configDir = () => process.env.CLAUDE_CONFIG_DIR || homeConfigDir()
+export const configDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
 
 export const runFilePath = (config = homeConfigDir()) => path.join(config, '3-pillars', 'kanban-live', 'run.json')
 
