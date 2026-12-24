@@ -1,10 +1,10 @@
 ---
 trdd-id: 3LAZBIQV
 title: the derived-flag refusal message says the finding could never be repaired although a claim removal clears it
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-10T18:33:28+0100
-updated: 2026-12-23T02:15:02+0100
+updated: 2026-12-24T01:18:45+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,14 @@ Found 2026-12-10 after TRDD-7V7UDHSD. The message of derivedFlagGateRefusal in s
 ## Notes
 
 - 2026-12-23 main agent: TRDD-7V7UDHSD is archived; two of its open points belong here: this message, and the untested case of one card that lists the same child in both eht and npt.
+
+## Evidence
+
+- 2026-12-24: the message says that the finding could then be cleared only on the lists of the parent while it is open, which loses the link, and gives the command as it can be run; the comment over the function says the same. A child that one parent lists in both npt and eht is tried in tests/derived-lists.test.mjs: no way to finish it leaves the finding.
+
+## Acceptance
+
+- [x] the message and the comment say what can still clear the finding, held by tests/move-derived-flag-gate.test.mjs
 
 ## Approval log
 

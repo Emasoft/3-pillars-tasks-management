@@ -2034,10 +2034,10 @@ switch (cmd) {
     // WHO IS WRITING: explicit --author, else `main-agent@<project-id>`, else refuse
     // (the corpus declares no project-id). Never `process.env.USER` — the OS login leaks the account.
     const { resolveCliIdentity, mainAgentProjectMismatch } = await import('../lib/trdd-identity.ts')
-    const { corpusProjectName } = await import('../lib/pillar/prrd-init.ts')
+    const { corpusProjectNames } = await import('../lib/pillar/prrd-init.ts')
     const pid = readProjectId(designDir)
     const projectId = 'id' in pid ? pid.id : null
-    const who = resolveCliIdentity({ explicit: author, flag: '--author', projectId, fallbackProjectId: corpusProjectName(designDir) })
+    const who = resolveCliIdentity({ explicit: author, flag: '--author', projectId, fallbackProjectIds: corpusProjectNames(designDir) })
     if (!who.ok) {
       console.error(`trddgrep: refusing to create — ${who.error}`)
       process.exit(2)
@@ -2045,7 +2045,7 @@ switch (cmd) {
     // --assignee is not resolved (it names someone else), so it gets the same project check
     // here; createTrdd checks only its grammar. The check lives at the CLI rather than in
     // createTrdd because the API's author is always `<name>#<uuid>` or `user`, never main-agent.
-    const assigneeMismatch = assignee ? mainAgentProjectMismatch(assignee, projectId, corpusProjectName(designDir)) : null
+    const assigneeMismatch = assignee ? mainAgentProjectMismatch(assignee, projectId, corpusProjectNames(designDir)) : null
     if (assigneeMismatch) {
       console.error(`trddgrep: refusing to create — --assignee ${assigneeMismatch}`)
       process.exit(2)
@@ -2179,8 +2179,8 @@ switch (cmd) {
         process.exit(2)
       }
       const pid = readProjectId(designDir)
-      const { corpusProjectName } = await import('../lib/pillar/prrd-init.ts')
-      const mismatch = mainAgentProjectMismatch(value, 'id' in pid ? pid.id : null, corpusProjectName(designDir))
+      const { corpusProjectNames } = await import('../lib/pillar/prrd-init.ts')
+      const mismatch = mainAgentProjectMismatch(value, 'id' in pid ? pid.id : null, corpusProjectNames(designDir))
       if (mismatch) {
         console.error(`trddgrep: refusing to set ${field} — ${mismatch}`)
         process.exit(2)
@@ -2321,11 +2321,11 @@ switch (cmd) {
     // WHO DECIDES — the same identity order as `new`, resolved only for the
     // transitions that RECORD an approver. Never `process.env.USER`.
     const { resolveCliIdentity } = await import('../lib/trdd-identity.ts')
-    const { corpusProjectName } = await import('../lib/pillar/prrd-init.ts')
+    const { corpusProjectNames } = await import('../lib/pillar/prrd-init.ts')
     const { readProjectId } = await import('../lib/trdd-create.ts')
     const identityOrDie = () => {
       const pid = readProjectId(designDir)
-      const r = resolveCliIdentity({ explicit: approver, flag: '--approver', projectId: 'id' in pid ? pid.id : null, fallbackProjectId: corpusProjectName(designDir) })
+      const r = resolveCliIdentity({ explicit: approver, flag: '--approver', projectId: 'id' in pid ? pid.id : null, fallbackProjectIds: corpusProjectNames(designDir) })
       if (!r.ok) {
         console.error(`trddgrep: refusing to move — ${r.error}`)
         process.exit(2)
@@ -2498,7 +2498,7 @@ switch (cmd) {
     }
     const { iso } = isoLocal()
     const { resolveCliIdentity } = await import('../lib/trdd-identity.ts')
-    const { corpusProjectName } = await import('../lib/pillar/prrd-init.ts')
+    const { corpusProjectNames } = await import('../lib/pillar/prrd-init.ts')
     const { readProjectId } = await import('../lib/trdd-create.ts')
     const { ARCHIVABLE_STATES } = await import('../lib/trdd-archivable-states.ts')
 
@@ -2514,7 +2514,7 @@ switch (cmd) {
     }
 
     const pid = readProjectId(designDir)
-    const who = resolveCliIdentity({ explicit: approver, flag: '--approver', projectId: 'id' in pid ? pid.id : null, fallbackProjectId: corpusProjectName(designDir) })
+    const who = resolveCliIdentity({ explicit: approver, flag: '--approver', projectId: 'id' in pid ? pid.id : null, fallbackProjectIds: corpusProjectNames(designDir) })
     if (!who.ok) {
       console.error(`trddgrep: refusing to archive — ${who.error}`)
       process.exit(2)
@@ -2559,7 +2559,7 @@ switch (cmd) {
     // The PRRD state, then the writer `new` would record without --author. Same calls as `case 'new'`
     // (readProjectId, then resolveCliIdentity with no explicit flag). env only prints them: nothing is written.
     const { resolveCliIdentity } = await import('../lib/trdd-identity.ts')
-    const { corpusProjectName } = await import('../lib/pillar/prrd-init.ts')
+    const { corpusProjectNames } = await import('../lib/pillar/prrd-init.ts')
     const { readProjectId } = await import('../lib/trdd-create.ts')
     const envPid = readProjectId(designDir)
     const envProjectId = 'id' in envPid ? envPid.id : null
@@ -2567,8 +2567,8 @@ switch (cmd) {
     let envCorpus = true
     // assertDesignDir throws when the folder is no TRDD corpus, where new refuses; env must not name a writer then.
     try { assertDesignDir(designDir) } catch { envCorpus = false }
-    const newWho = resolveCliIdentity({ flag: '--author', projectId: envProjectId, fallbackProjectId: corpusProjectName(designDir) })
-    console.log(!envCorpus ? 'new_author=none (no TRDD corpus here, new would refuse)' : newWho.ok ? `new_author=${newWho.identity} (from ${envProjectId ? 'PRRD project-id' : 'corpus folder name'})` : 'new_author=none (pass --author)')
+    const newWho = resolveCliIdentity({ flag: '--author', projectId: envProjectId, fallbackProjectIds: corpusProjectNames(designDir) })
+    console.log(!envCorpus ? 'new_author=none (no TRDD corpus here, new would refuse)' : newWho.ok ? `new_author=${newWho.identity} (from ${envProjectId ? 'PRRD project-id' : 'project folder name'})` : 'new_author=none (pass --author)')
     process.exit(0)
   }
   break
@@ -2648,8 +2648,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  card is a self-approved MANDATE in tasks/, below it a proposal awaiting the approver.')}
   ${C.d('  --authority defaults to none — the only default that can never over-grant. ROLE is one of')}
   ${C.d('  none | orchestrator | chief-of-staff | manager | user | maestro (the same ladder --min-approval reads).')}
-  ${C.d('  With no PRRD project-id, `main-agent@X` must name the corpus folder name (normalized).')}
-  ${C.d('  --author is optional: without it the card records main-agent@<PRRD project-id>, or main-agent@<corpus folder name> when the PRRD has none.')}
+  ${C.d('  With no PRRD project-id, `main-agent@X` must name the project folder (normalized).')}
+  ${C.d('  --author is optional: without it the card records main-agent@<PRRD project-id>, or main-agent@<project folder name> when the PRRD has none.')}
   ${C.d('  Without --author, new is refused (exit 2, nothing written) only when neither gives a usable name. `env` prints which one applies.')}
   ${C.c(`${run} new --title T --task-type bugfix --author main-agent@<project-id>`)}
 
@@ -2680,7 +2680,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  proposal to `planned`. Without the flag such a move takes the identity main-agent@<project-id>,')}
   ${C.d('  and is REFUSED when the corpus declares no PRRD project-id. A project')}
   ${C.d('  main session passes `--approver main-agent@<project-id>`. Any other move needs no approver.')}
-  ${C.d('  With no PRRD project-id, `main-agent@X` must name the corpus folder name (normalized),')}
+  ${C.d('  With no PRRD project-id, `main-agent@X` must name the project folder (normalized),')}
   ${C.d('  and a move that records an approver defaults to it.')}
   ${C.d('  Doing one half without the other is how a card ends terminal in the OPEN zone, which')}
   ${C.d('  makes the open count a lie. The target zone comes from the same table the linter')}

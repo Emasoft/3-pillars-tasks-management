@@ -6824,7 +6824,7 @@ __export(prrd_init_exports, {
   PRRD_UPDATED_KEY: () => PRRD_UPDATED_KEY,
   PRRD_VERSION_KEY: () => PRRD_VERSION_KEY,
   PrrdNoFrontmatterError: () => PrrdNoFrontmatterError,
-  corpusProjectName: () => corpusProjectName,
+  corpusProjectNames: () => corpusProjectNames,
   ensureLocalCardIgnored: () => ensureLocalCardIgnored,
   ensurePatternIgnored: () => ensurePatternIgnored,
   initPrrdScope: () => initPrrdScope,
@@ -6842,8 +6842,16 @@ function normalizeProjectId(name) {
   if (YAML_NON_STRING_SCALAR.some((re) => re.test(id))) return null;
   return parseTrddIdentity(`main-agent@${id}`)?.kind === "main-agent" ? id : null;
 }
-function corpusProjectName(designDir2) {
-  return normalizeProjectId(path13.basename(mainCheckoutRoot(designDir2) ?? path13.resolve(designDir2)));
+function corpusProjectNames(designDir2) {
+  const checkout = mainCheckoutRoot(designDir2);
+  const dir = path13.resolve(designDir2);
+  const names = [path13.basename(checkout ?? projectFolderOf(dir)), ...checkout === null ? [path13.basename(dir)] : []];
+  return [...new Set(names.map(normalizeProjectId).filter((name) => name !== null))];
+}
+function projectFolderOf(designDir2) {
+  if (path13.basename(designDir2) !== DESIGN_DIRNAME) return designDir2;
+  const holder = path13.dirname(designDir2);
+  return holder.endsWith(path13.join(path13.sep, ".claude", "local")) ? path13.dirname(path13.dirname(holder)) : holder;
 }
 function isoLocalNow(d = /* @__PURE__ */ new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
@@ -7520,7 +7528,7 @@ __export(trdd_dependency_lookup_exports, {
 import fs11 from "fs";
 function projectNameOf(designDir2) {
   const own = readProjectId(designDir2);
-  return "id" in own ? own.id : corpusProjectName(designDir2);
+  return "id" in own ? own.id : corpusProjectNames(designDir2)[0] ?? null;
 }
 function designDirsOf(project) {
   let corpora;
@@ -10034,7 +10042,7 @@ async function derivedLinkGateRefusal(designDir2, trdd, column, archiving = fals
     const wrong = checkTrddInvariants2(nodes, designDir2).find((v) => v.kind === "kindMismatch" && normalizeTrddRef3(v.id) === id);
     if (!wrong) return null;
     const kind = nodes.find((n) => n.id === wrong.related?.[0])?.npt.map(normalizeTrddRef3).includes(id) ? "npt" : "eht";
-    return `${cannot} \u2014 its derived-kind ${wrong.detail}, and a finished card cannot be changed, so nobody could put that right afterwards. Run \`${toolCommand("trddgrep")} set ${trdd.id} derived-kind ${kind}\` first, then move`;
+    return `${cannot} \u2014 its derived-kind ${wrong.detail}, and a finished card cannot be changed, so its own field could not be put right afterwards. Run \`${toolCommand("trddgrep")} set ${trdd.id} derived-kind ${kind}\` first, then move`;
   }
   const claimers = [];
   for (const card of cards2) {
@@ -10046,7 +10054,7 @@ async function derivedLinkGateRefusal(designDir2, trdd, column, archiving = fals
   }
   if (claimers.length !== 1) return null;
   if (normalizeTrddRef3(String(trdd.frontmatter?.["parent-trdd"] ?? "")) !== claimers[0]) return null;
-  return `${cannot} \u2014 TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`;
+  return `${cannot} \u2014 TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card cannot be changed: the doctor's DERIVED-FLAG-MISSING could then be cleared only by taking it out of the lists of TRDD-${claimers[0]}, as long as that one is open, which loses the link (issue 48). Run \`${toolCommand("trddgrep")} fix ${trdd.id}\` first, then move`;
 }
 function homePathGateRefusal(trdd, logText) {
   const refuse = (where) => `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or write the account segment as <name>, in web links and routes too; a real link cannot be kept as written (reopen a finished card with move first; an archived card can no longer be edited)`;
@@ -14012,15 +14020,15 @@ __export(trdd_identity_exports, {
   mainAgentProjectMismatch: () => mainAgentProjectMismatch,
   resolveCliIdentity: () => resolveCliIdentity
 });
-function mainAgentProjectMismatch(value, projectId, corpusName) {
+function mainAgentProjectMismatch(value, projectId, corpusNames = []) {
   const id = parseTrddIdentity(value);
   if (!id || id.kind !== "main-agent") return null;
   if (projectId) {
     if (id.projectId === projectId) return null;
     return `\`${value}\` names project "${id.projectId}", but this corpus's PRRD project-id is "${projectId}" \u2014 use \`main-agent@${projectId}\``;
   }
-  if (corpusName && id.projectId !== corpusName) {
-    return `\`${value}\` names project "${id.projectId}", but this corpus is "${corpusName}" (no PRRD project-id) \u2014 use \`main-agent@${corpusName}\``;
+  if (corpusNames.length > 0 && !corpusNames.includes(id.projectId)) {
+    return `\`${value}\` names project "${id.projectId}", but this corpus is "${corpusNames[0]}" (no PRRD project-id) \u2014 use \`main-agent@${corpusNames[0]}\``;
   }
   return null;
 }
@@ -14033,11 +14041,11 @@ function resolveCliIdentity(opts) {
         error: `${opts.flag} ${JSON.stringify(opts.explicit)} is not an identity \u2014 use ${TRDD_IDENTITY_FORMS}`
       };
     }
-    const mismatch = mainAgentProjectMismatch(opts.explicit, opts.projectId, opts.fallbackProjectId);
+    const mismatch = mainAgentProjectMismatch(opts.explicit, opts.projectId, opts.fallbackProjectIds);
     if (mismatch) return { ok: false, error: `${opts.flag} ${mismatch}` };
     return { ok: true, identity: formatTrddIdentity(parsed), source: "flag" };
   }
-  const derived = opts.projectId ?? opts.fallbackProjectId;
+  const derived = opts.projectId ?? opts.fallbackProjectIds?.[0];
   if (!derived) {
     return {
       ok: false,
@@ -15646,15 +15654,15 @@ no index for this corpus yet \u2014 built on the first index-backed query
       }
       const splitIds = (v) => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
       const { resolveCliIdentity: resolveCliIdentity2, mainAgentProjectMismatch: mainAgentProjectMismatch2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
-      const { corpusProjectName: corpusProjectName2 } = await Promise.resolve().then(() => (init_prrd_init(), prrd_init_exports));
+      const { corpusProjectNames: corpusProjectNames2 } = await Promise.resolve().then(() => (init_prrd_init(), prrd_init_exports));
       const pid = readProjectId2(designDir);
       const projectId = "id" in pid ? pid.id : null;
-      const who = resolveCliIdentity2({ explicit: author, flag: "--author", projectId, fallbackProjectId: corpusProjectName2(designDir) });
+      const who = resolveCliIdentity2({ explicit: author, flag: "--author", projectId, fallbackProjectIds: corpusProjectNames2(designDir) });
       if (!who.ok) {
         console.error(`trddgrep: refusing to create \u2014 ${who.error}`);
         process2.exit(2);
       }
-      const assigneeMismatch = assignee ? mainAgentProjectMismatch2(assignee, projectId, corpusProjectName2(designDir)) : null;
+      const assigneeMismatch = assignee ? mainAgentProjectMismatch2(assignee, projectId, corpusProjectNames2(designDir)) : null;
       if (assigneeMismatch) {
         console.error(`trddgrep: refusing to create \u2014 --assignee ${assigneeMismatch}`);
         process2.exit(2);
@@ -15779,8 +15787,8 @@ no index for this corpus yet \u2014 built on the first index-backed query
           process2.exit(2);
         }
         const pid = readProjectId2(designDir);
-        const { corpusProjectName: corpusProjectName2 } = await Promise.resolve().then(() => (init_prrd_init(), prrd_init_exports));
-        const mismatch = mainAgentProjectMismatch2(value, "id" in pid ? pid.id : null, corpusProjectName2(designDir));
+        const { corpusProjectNames: corpusProjectNames2 } = await Promise.resolve().then(() => (init_prrd_init(), prrd_init_exports));
+        const mismatch = mainAgentProjectMismatch2(value, "id" in pid ? pid.id : null, corpusProjectNames2(designDir));
         if (mismatch) {
           console.error(`trddgrep: refusing to set ${field} \u2014 ${mismatch}`);
           process2.exit(2);
@@ -15901,11 +15909,11 @@ no index for this corpus yet \u2014 built on the first index-backed query
       }
       const { iso } = isoLocal2();
       const { resolveCliIdentity: resolveCliIdentity2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
-      const { corpusProjectName: corpusProjectName2 } = await Promise.resolve().then(() => (init_prrd_init(), prrd_init_exports));
+      const { corpusProjectNames: corpusProjectNames2 } = await Promise.resolve().then(() => (init_prrd_init(), prrd_init_exports));
       const { readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
       const identityOrDie = () => {
         const pid = readProjectId2(designDir);
-        const r = resolveCliIdentity2({ explicit: approver, flag: "--approver", projectId: "id" in pid ? pid.id : null, fallbackProjectId: corpusProjectName2(designDir) });
+        const r = resolveCliIdentity2({ explicit: approver, flag: "--approver", projectId: "id" in pid ? pid.id : null, fallbackProjectIds: corpusProjectNames2(designDir) });
         if (!r.ok) {
           console.error(`trddgrep: refusing to move \u2014 ${r.error}`);
           process2.exit(2);
@@ -16044,7 +16052,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       }
       const { iso } = isoLocal2();
       const { resolveCliIdentity: resolveCliIdentity2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
-      const { corpusProjectName: corpusProjectName2 } = await Promise.resolve().then(() => (init_prrd_init(), prrd_init_exports));
+      const { corpusProjectNames: corpusProjectNames2 } = await Promise.resolve().then(() => (init_prrd_init(), prrd_init_exports));
       const { readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
       const { ARCHIVABLE_STATES: ARCHIVABLE_STATES2 } = await Promise.resolve().then(() => (init_trdd_archivable_states(), trdd_archivable_states_exports));
       const asStateNorm = asState === void 0 ? void 0 : asState.toLowerCase();
@@ -16053,7 +16061,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
         process2.exit(2);
       }
       const pid = readProjectId2(designDir);
-      const who = resolveCliIdentity2({ explicit: approver, flag: "--approver", projectId: "id" in pid ? pid.id : null, fallbackProjectId: corpusProjectName2(designDir) });
+      const who = resolveCliIdentity2({ explicit: approver, flag: "--approver", projectId: "id" in pid ? pid.id : null, fallbackProjectIds: corpusProjectNames2(designDir) });
       if (!who.ok) {
         console.error(`trddgrep: refusing to archive \u2014 ${who.error}`);
         process2.exit(2);
@@ -16092,7 +16100,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
         console.log(`registry=${registryPath2()} unreadable (${reg.error})`);
       }
       const { resolveCliIdentity: resolveCliIdentity2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
-      const { corpusProjectName: corpusProjectName2 } = await Promise.resolve().then(() => (init_prrd_init(), prrd_init_exports));
+      const { corpusProjectNames: corpusProjectNames2 } = await Promise.resolve().then(() => (init_prrd_init(), prrd_init_exports));
       const { readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
       const envPid = readProjectId2(designDir);
       const envProjectId = "id" in envPid ? envPid.id : null;
@@ -16103,8 +16111,8 @@ no index for this corpus yet \u2014 built on the first index-backed query
       } catch {
         envCorpus = false;
       }
-      const newWho = resolveCliIdentity2({ flag: "--author", projectId: envProjectId, fallbackProjectId: corpusProjectName2(designDir) });
-      console.log(!envCorpus ? "new_author=none (no TRDD corpus here, new would refuse)" : newWho.ok ? `new_author=${newWho.identity} (from ${envProjectId ? "PRRD project-id" : "corpus folder name"})` : "new_author=none (pass --author)");
+      const newWho = resolveCliIdentity2({ flag: "--author", projectId: envProjectId, fallbackProjectIds: corpusProjectNames2(designDir) });
+      console.log(!envCorpus ? "new_author=none (no TRDD corpus here, new would refuse)" : newWho.ok ? `new_author=${newWho.identity} (from ${envProjectId ? "PRRD project-id" : "project folder name"})` : "new_author=none (pass --author)");
       process2.exit(0);
     }
     break;
@@ -16179,8 +16187,8 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  card is a self-approved MANDATE in tasks/, below it a proposal awaiting the approver.")}
   ${C.d("  --authority defaults to none \u2014 the only default that can never over-grant. ROLE is one of")}
   ${C.d("  none | orchestrator | chief-of-staff | manager | user | maestro (the same ladder --min-approval reads).")}
-  ${C.d("  With no PRRD project-id, `main-agent@X` must name the corpus folder name (normalized).")}
-  ${C.d("  --author is optional: without it the card records main-agent@<PRRD project-id>, or main-agent@<corpus folder name> when the PRRD has none.")}
+  ${C.d("  With no PRRD project-id, `main-agent@X` must name the project folder (normalized).")}
+  ${C.d("  --author is optional: without it the card records main-agent@<PRRD project-id>, or main-agent@<project folder name> when the PRRD has none.")}
   ${C.d("  Without --author, new is refused (exit 2, nothing written) only when neither gives a usable name. `env` prints which one applies.")}
   ${C.c(`${run} new --title T --task-type bugfix --author main-agent@<project-id>`)}
 
@@ -16211,7 +16219,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  proposal to `planned`. Without the flag such a move takes the identity main-agent@<project-id>,")}
   ${C.d("  and is REFUSED when the corpus declares no PRRD project-id. A project")}
   ${C.d("  main session passes `--approver main-agent@<project-id>`. Any other move needs no approver.")}
-  ${C.d("  With no PRRD project-id, `main-agent@X` must name the corpus folder name (normalized),")}
+  ${C.d("  With no PRRD project-id, `main-agent@X` must name the project folder (normalized),")}
   ${C.d("  and a move that records an approver defaults to it.")}
   ${C.d("  Doing one half without the other is how a card ends terminal in the OPEN zone, which")}
   ${C.d("  makes the open count a lie. The target zone comes from the same table the linter")}

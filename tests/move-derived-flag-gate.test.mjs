@@ -157,7 +157,7 @@ test("move to an archive column refuses while DERIVED-FLAG-MISSING is open, name
   const out = r.stdout + r.stderr
   assert.ok(out.includes("DERIVED-FLAG-MISSING"), out)
   assert.ok(out.includes("derived: true"), out)
-  assert.ok(out.includes("trddgrep fix " + C), out)
+  assert.match(out, new RegExp(`trddgrep(\\.mjs)? fix ${C}\``), out)
   assert.equal(locate(C).zone, "tasks", "a refused archive moved the card")
   assert.equal(fs.readFileSync(locate(C).file, "utf8"), before, "a refused archive wrote")
 })

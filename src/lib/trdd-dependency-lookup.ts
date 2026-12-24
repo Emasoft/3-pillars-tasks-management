@@ -5,7 +5,7 @@
  */
 import fs from 'fs'
 import { registryPath, type RegistryEntry } from './pillar/registry'
-import { corpusProjectName } from './pillar/prrd-init'
+import { corpusProjectNames } from './pillar/prrd-init'
 import { findTrdd, findTrddAcrossRoots } from './trdd-store'
 import { resolveTrddColumn } from './trdd-graph'
 import { readProjectId } from './trdd-project-id'
@@ -14,7 +14,7 @@ import { SHIPPED, refValues } from './trdd-vocabulary'
 
 function projectNameOf(designDir: string): string | null {
   const own = readProjectId(designDir)
-  return 'id' in own ? own.id : corpusProjectName(designDir)
+  return 'id' in own ? own.id : (corpusProjectNames(designDir)[0] ?? null)
 }
 
 /** The design folders of the project named `project`, from the list of corpora the tools have opened. An unreadable list names none. */
