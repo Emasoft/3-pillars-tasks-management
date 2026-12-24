@@ -54,6 +54,16 @@ function call(port, { method = 'GET', path: route = '/', headers = {}, body } = 
   })
 }
 
+/** Ports that nobody holds now. Never the ones of the user, whose own helper may be running. */
+async function freePorts(count = 1) {
+  const servers = await Promise.all(Array.from({ length: count }, () => new Promise((done) => {
+    const s = net.createServer().listen(0, '127.0.0.1', () => done(s))
+  })))
+  const ports = servers.map((s) => s.address().port)
+  await Promise.all(servers.map((s) => new Promise((done) => s.close(done))))
+  return ports
+}
+
 async function start(extra = {}) {
   const temp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), '3p-kanban-server-'))
   temps.push(temp)
@@ -64,12 +74,16 @@ async function start(extra = {}) {
   fs.writeFileSync(path.join(web, 'app.css'), '/* css */')
   for (const name of ['glow', 'logic', 'markdown', 'viewer']) fs.writeFileSync(path.join(web, `${name}.js`), '// js')
   // HOME too: the search for a project stops at the home folder.
-  const env = { ...process.env, HOME: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'config'), THREEP_KANBAN_WEB_DIR: web, ...extra }
+  const env = { ...process.env, HOME: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'config'), THREEP_KANBAN_WEB_DIR: web, THREEP_KANBAN_PORTS: String(await freePorts()), ...extra }
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'ignore', 'inherit'] })
   children.push(child)
   const file = path.join(env.CLAUDE_CONFIG_DIR, '3-pillars', 'kanban-live', 'run.json')
-  const run = await until(() => fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')), 'the run file')
-  const h = { child, file, run, port: run.port, temp }
+  // A helper that was killed leaves its own behind.
+  const run = await until(() => {
+    const found = fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8'))
+    return found.pid === child.pid && found
+  }, 'the run file')
+  const h = { child, file, run, port: run.port, temp, env }
   h.body = (over = {}) => ({ v: 1, instance: 'one', root: path.join(temp, 'proj'), projectDir: '', configDir: env.CLAUDE_CONFIG_DIR, bye: false, ...over })
   // A card file, replaced in one step as the CLIs do.
   h.write = (id, column = 'todo', { at = 'proj/design/tasks', title = `card ${id}`, suffix = '', head = [], body = '# body' } = {}) => {
@@ -80,12 +94,15 @@ async function start(extra = {}) {
     return file
   }
   h.token = (method, route, body) => call(run.port, { method, path: route, headers: { 'x-kanban-token': run.token, 'content-type': 'application/json' }, body })
-  h.nonce = async () => JSON.parse((await h.token('POST', '/nonce')).text).nonce
-  h.cookie = async () => {
+  h.open = async (id, configDir = env.CLAUDE_CONFIG_DIR) => JSON.parse((await h.token('POST', '/open', JSON.stringify({ v: 1, id, configDir }))).text)
+  h.nonce = async () => (await h.open('test')).nonce
+  // One address for all pages of a test: the helper gives a second one only when no page is open.
+  let cookie = null
+  h.cookie = () => cookie ??= (async () => {
     const res = await call(run.port, { path: `/?n=${await h.nonce()}` })
     assert.equal(res.status, 302, res.text)
     return res.headers['set-cookie'][0].split(';')[0]
-  }
+  })()
   h.report = async (over = {}) => {
     const res = await h.token('POST', '/report', JSON.stringify(h.body(over)))
     assert.equal(res.status, 200, res.text)
@@ -186,7 +203,7 @@ test('refuses a foreign Host or Origin, OPTIONS, unknown routes, missing cookie 
       assert.match(res.text, /\/show-realtime-kanban/)
     }
   }
-  for (const [method, route] of [['GET', '/health'], ['POST', '/nonce'], ['POST', '/report']]) {
+  for (const [method, route] of [['GET', '/health'], ['POST', '/open'], ['POST', '/report']]) {
     for (const headers of [{}, { 'x-kanban-token': 'short' }, { 'x-kanban-token': '0'.repeat(64) }]) {
       assert.equal((await call(port, { method, path: route, headers })).status, 401, route)
     }
@@ -237,6 +254,10 @@ test('refuses wrong JSON with 400 and a body over 1 MiB without reading it all',
     { root: `/${'x'.repeat(4096)}` }, { projectDir: 1 }, { configDir: '' }, { bye: 1 }]
   const bad = ['not json', '[]', 'null', '7', ...wrong.map((over) => JSON.stringify(h.body(over)))]
   for (const text of bad) assert.equal((await h.token('POST', '/report', text)).status, 400, text.slice(0, 120))
+  for (const over of [{ v: 2 }, { id: '' }, { id: 7 }, { configDir: 'relative' }]) {
+    const text = JSON.stringify({ v: 1, id: 'x', configDir: h.temp, ...over })
+    assert.equal((await h.token('POST', '/open', text)).status, 400, text)
+  }
   // The helper may answer 413 or cut the connection while the client is still writing.
   const big = await h.token('POST', '/report', 'x'.repeat(2 * 1024 * 1024)).then((r) => r.status, (e) => e.code)
   assert.ok([413, 'ECONNRESET', 'EPIPE'].includes(big), String(big))
@@ -631,4 +652,124 @@ test('a blocked-by computed from depends-on names TRDDs, TRDDs of other projects
   assert.deepEqual(blockersOf('[TRDD-AAAA0001, my-tool, my-lib:TRDD-BBBB0002, other]'), ['AAAA0001', 'my-tool', 'my-lib:TRDD-BBBB0002', 'other'])
   assert.deepEqual(blockersOf('[decision: the owner, or the manager, TRDD-AAAA0001]'), ['decision: the owner, or the manager', 'AAAA0001'])
   assert.deepEqual(blockersOf('[]'), [])
+})
+
+// ---- TRDD-3YR4FPV5: one helper and one page on the whole machine ----
+
+/** Starts a helper beside one that runs, and gives its exit code. */
+async function another(h, extra = {}) {
+  const child = spawn(process.execPath, [SERVER], { env: { ...h.env, ...extra }, stdio: ['ignore', 'ignore', 'inherit'] })
+  children.push(child)
+  await until(() => child.exitCode !== null, 'the end of the second helper')
+  return child.exitCode
+}
+const runOf = (config) => JSON.parse(fs.readFileSync(path.join(config, '3-pillars', 'kanban-live', 'run.json'), 'utf8'))
+
+test('a second helper ends by itself, whatever its config folder and home folder, and changes nothing', async () => {
+  const h = await start()
+  assert.equal(await another(h), 3)
+  assert.equal(await another(h, { CLAUDE_CONFIG_DIR: path.join(h.temp, 'other') }), 3)
+  assert.equal(await another(h, { HOME: path.join(h.temp, 'home2'), USERPROFILE: path.join(h.temp, 'home2') }), 3)
+  assert.deepEqual(runOf(h.env.CLAUDE_CONFIG_DIR), h.run)
+  assert.deepEqual(runOf(path.join(h.temp, '.claude')), h.run)
+  assert.equal(h.child.exitCode, null)
+  // It says who it is without a secret, so that the second one could know.
+  const who = await call(h.port, { path: '/who' })
+  assert.match(who.text, /^\{"v":1,"kanban":"[0-9a-f]{32}"\}$/)
+})
+
+test('a helper that does not answer is still the one helper', { skip: process.platform === 'win32' }, async () => {
+  const h = await start()
+  h.child.kill('SIGSTOP')
+  assert.equal(await another(h), 3)
+  h.child.kill('SIGCONT')
+  assert.equal((await h.health()).pid, h.child.pid)
+})
+
+test('a killed helper leaves the port free at once', async () => {
+  const h = await start()
+  h.child.kill('SIGKILL')
+  await until(() => h.child.signalCode ?? h.child.exitCode, 'the kill')
+  assert.equal((await start(h.env)).port, h.port)
+})
+
+test('another program on the port sends the helper to the next one, and there is still one', async () => {
+  const [first, second] = await freePorts(2)
+  // One that answers something else, and one that never answers.
+  for (const other of [http.createServer((req, res) => res.end('hello')), net.createServer((socket) => sockets.push(socket))]) {
+    await new Promise((done) => other.listen(first, '127.0.0.1', done))
+    const h = await start({ THREEP_KANBAN_PORTS: `${first},${second}`, THREEP_KANBAN_SILENT_MS: '500' })
+    assert.equal(h.port, second)
+    for (const socket of sockets.splice(0)) socket.destroy()
+    other.closeAllConnections?.()
+    await new Promise((done) => other.close(done))
+    // The first port is free again, and a new helper would get it.
+    assert.equal(await another(h), 3)
+    assert.equal(h.child.exitCode, null)
+    h.child.kill('SIGTERM')
+    await until(() => h.child.exitCode !== null, 'the end of the helper')
+  }
+})
+
+test('one caller gets the page; the others wait, and none gets one while it is open', async () => {
+  const h = await start({ THREEP_KANBAN_RELOAD_MS: '1500' })
+  const mine = await h.open('a')
+  assert.equal(mine.page, 'yours')
+  assert.deepEqual(await h.open('b'), { v: 1, page: 'coming' })
+  assert.deepEqual(await h.open('a'), mine, 'an answer that was lost is given again')
+  const { headers } = await call(h.port, { path: `/?n=${mine.nonce}` })
+  assert.equal((await h.open('b')).page, 'coming')
+  const p = await page(h.port, headers['set-cookie'][0].split(';')[0])
+  await p.next('hello')
+  for (const id of ['a', 'b']) assert.deepEqual(await h.open(id), { v: 1, page: 'open' })
+  // A reload looks the same as a page that was closed, for a moment.
+  p.close()
+  await until(async () => (await h.health()).pages === 0, 'the page to go')
+  assert.equal((await h.open('b')).page, 'coming')
+  await until(async () => (await h.open('b')).page === 'yours', 'the page to be given again')
+  assert.equal((await h.open('c')).page, 'coming')
+})
+
+test('the page of a helper that was killed comes back to the next one, and no second one is given', async () => {
+  const h = await start()
+  const cookie = await h.cookie()
+  const p = await page(h.port, cookie)
+  await p.next('hello')
+  assert.match(p.raw(), /^retry: 2000$/m)
+  h.child.kill('SIGKILL')
+  await until(() => h.child.signalCode ?? h.child.exitCode, 'the kill')
+  const next = await start(h.env)
+  assert.equal((await next.open('a')).page, 'coming')
+  await (await page(next.port, cookie)).next('hello')
+  assert.equal((await next.open('a')).page, 'open')
+  assert.notEqual(next.run.token, h.run.token)
+})
+
+test('a page that does not come back is not waited for longer, and its access ends with that helper', async () => {
+  const h = await start()
+  const cookie = await h.cookie()
+  await (await page(h.port, cookie)).next('hello')
+  h.child.kill('SIGKILL')
+  await until(() => h.child.signalCode ?? h.child.exitCode, 'the kill')
+  const next = await start({ ...h.env, THREEP_KANBAN_RETURN_MS: '1000' })
+  await until(async () => (await next.open('a')).page === 'yours', 'the page to be given')
+  next.child.kill('SIGTERM')
+  await until(() => next.child.exitCode !== null, 'the end')
+  const last = await start(h.env)
+  assert.equal((await call(last.port, { path: '/', headers: { cookie } })).status, 403)
+  assert.equal((await last.open('a')).page, 'yours')
+})
+
+test('each config folder that calls has the run file and its sessions on the page, until the helper ends', async () => {
+  const h = await start()
+  const other = path.join(h.temp, 'other')
+  h.write('AAAAAAAA')
+  fs.mkdirSync(path.join(other, 'sessions'), { recursive: true })
+  fs.writeFileSync(path.join(other, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: 'elsewhere', cwd: path.join(h.temp, 'proj') }))
+  await h.open('a', other)
+  assert.deepEqual(runOf(other), h.run)
+  await until(async () => (await h.health()).instances.some((i) => i.id === 'elsewhere' && i.cards === 1), 'the session of the other folder')
+  h.child.kill('SIGTERM')
+  await until(() => h.child.exitCode !== null, 'the end')
+  for (const config of [other, h.env.CLAUDE_CONFIG_DIR, path.join(h.temp, '.claude')]) assert.throws(() => runOf(config), { code: 'ENOENT' }, config)
 })

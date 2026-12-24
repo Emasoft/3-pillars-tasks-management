@@ -1,8 +1,10 @@
-// TRDD-RT5X9GDC: the launcher starts or reuses the one helper. Every helper it spawns is recorded by a preload, so none outlives a test.
+// TRDD-RT5X9GDC, TRDD-3YR4FPV5: the launcher makes sure that the one helper runs and the one page is open. Every helper it spawns is recorded
+// by a preload, so none outlives a test.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -12,25 +14,36 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const OPEN = path.join(ROOT, 'scripts', 'realtime-kanban', 'open.mjs')
 const OPEN_SH = path.join(ROOT, 'scripts', 'realtime-kanban', 'open.sh')
 const URL_LINE = /http:\/\/127\.0\.0\.1:(\d+)\/\?n=([0-9a-f]{64})/
-let temp, env, spawned, runFile
+let temp, env, spawned, runFile, port
 
-beforeEach(() => {
+const freePort = () => new Promise((done) => {
+  const s = net.createServer().listen(0, '127.0.0.1', () => {
+    const { port } = s.address()
+    s.close(() => done(port))
+  })
+})
+
+beforeEach(async () => {
+  // Never the port of the user, whose own helper may be running.
+  port = await freePort()
   temp = fs.mkdtempSync(path.join(os.tmpdir(), '3p-kanban-open-'))
   spawned = path.join(temp, 'helpers.log')
   const preload = path.join(temp, 'record.cjs')
   fs.writeFileSync(preload, `if ((process.argv[1] || '').endsWith('server.mjs')) require('node:fs').appendFileSync(${JSON.stringify(spawned)}, process.pid + ' ' + process.argv.slice(2).join(' ') + '\\n'), require('node:fs').writeFileSync(${JSON.stringify(path.join(temp, 'marks.json'))}, JSON.stringify([process.env.CLAUDE_PID, process.env.CLAUDE_CODE_SESSION_ID, process.cwd()]))\n`)
   env = {
     ...process.env,
+    HOME: temp,
+    USERPROFILE: temp,
     CLAUDE_CONFIG_DIR: path.join(temp, 'config'),
+    THREEP_KANBAN_PORTS: String(port),
     NODE_OPTIONS: `--require ${preload}`,
     // A backstop: a helper the cleanup misses still ends on its own.
     THREEP_KANBAN_IDLE_MS: '60000',
     THREEP_KANBAN_WAIT_MS: '300',
     // A loaded host can take seconds just to start Node; the real time budget has its own test.
-    THREEP_KANBAN_START_MS: '60000',
     THREEP_KANBAN_DEADLINE_MS: '90000',
   }
-  runFile = path.join(env.CLAUDE_CONFIG_DIR, '3-pillars', 'kanban-live', 'run.json')
+  runFile = path.join(temp, '.claude', '3-pillars', 'kanban-live', 'run.json')
 })
 
 const helpers = () => (spawned && fs.existsSync(spawned) ? fs.readFileSync(spawned, 'utf8').trim().split('\n').filter(Boolean) : [])
@@ -45,7 +58,8 @@ const alive = (pid) => {
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
 afterEach(async () => {
-  const pids = helpers().map((line) => Number(line.split(' ')[0]))
+  const pids = [...helpers().map((line) => Number(line.split(' ')[0])), ...browsers()]
+  browsers = () => []
   for (const pid of pids) if (alive(pid)) process.kill(pid, 'SIGKILL')
   for (let i = 0; i < 200 && pids.some(alive); i++) await sleep(20)
   if (temp) fs.rmSync(temp, { recursive: true, force: true })
@@ -77,6 +91,36 @@ function get(port, route, headers = {}, method = 'GET', body = undefined) {
   })
 }
 const readRun = () => JSON.parse(fs.readFileSync(runFile, 'utf8'))
+const running = () => helpers().map((line) => Number(line.split(' ')[0])).filter(alive)
+const health = async () => JSON.parse((await get(readRun().port, '/health', { 'x-kanban-token': readRun().token })).text)
+
+// The opener is looked up on PATH, so a fake one is called and no real browser ever opens.
+const posix = process.platform === 'darwin' || process.platform === 'linux'
+const opener = process.platform === 'darwin' ? 'open' : 'xdg-open'
+
+/** A browser of one page: it takes the address, and holds the events of the page open. Its number of pages is the number of calls. */
+function fakeBrowser() {
+  const bin = path.join(temp, 'bin')
+  const calls = path.join(temp, 'calls')
+  const script = path.join(temp, 'browser.mjs')
+  fs.mkdirSync(bin)
+  fs.writeFileSync(script, `
+import http from 'node:http'
+import fs from 'node:fs'
+const url = new URL(process.argv[2])
+fs.appendFileSync(${JSON.stringify(calls)}, process.pid + ' ' + url + '\\n')
+http.get(url, { agent: false }, (entry) => {
+  const cookie = entry.headers['set-cookie'][0].split(';')[0]
+  http.get({ host: url.hostname, port: url.port, path: '/events', headers: { cookie }, agent: false }, (res) => res.resume())
+})
+setTimeout(() => process.exit(), 120000)
+`)
+  fs.writeFileSync(path.join(bin, opener), `#!/bin/sh\n'${process.execPath}' '${script}' "$1" >/dev/null 2>&1 &\n`, { mode: 0o755 })
+  const pages = () => (fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n') : [])
+  browsers = () => pages().map((line) => Number(line.split(' ')[0]))
+  return { env: { PATH: `${bin}:${process.env.PATH}` }, pages, close: () => browsers().filter(alive).forEach((pid) => process.kill(pid, 'SIGKILL')) }
+}
+let browsers = () => []
 
 test('starts a detached helper, prints a URL whose nonce works, and reuses the helper next time', async () => {
   const first = await launch(['--no-browser', '--detach', '--whatever'])
@@ -96,10 +140,52 @@ test('starts a detached helper, prints a URL whose nonce works, and reuses the h
     assert.equal(file.status, 200, route)
     assert.ok(file.text && file.headers['content-security-policy'], route)
   }
-  const second = await launch()
-  assert.equal(second.status, 0, second.stderr)
-  assert.equal(readRun().pid, started.pid)
   assert.deepEqual(helpers(), [`${started.pid} --detach`])
+})
+
+const OPEN_ALREADY = /^The realtime kanban page is already open: no other page was opened\.$/m
+
+test('a call while the page is open starts nothing and opens nothing; one after it was closed opens one page', { skip: !posix }, async () => {
+  const browser = fakeBrowser()
+  assert.equal((await launch([], { ...browser.env, THREEP_KANBAN_RELOAD_MS: '1000' })).status, 0)
+  for (let i = 0; i < 2; i++) {
+    const again = await launch([], browser.env)
+    assert.equal(again.status, 0, again.stderr)
+    assert.match(again.stdout, OPEN_ALREADY)
+    assert.doesNotMatch(again.stdout, URL_LINE)
+  }
+  assert.equal(browser.pages().length, 1)
+  browser.close()
+  const later = await launch([], browser.env)
+  assert.match(later.stdout, URL_LINE)
+  // The browser is slower than the launcher, which does not wait for it.
+  for (let i = 0; i < 2000 && (await health()).pages === 0; i++) await sleep(20)
+  assert.equal((await health()).pages, 1)
+  assert.equal(browser.pages().length, 2)
+  assert.equal(helpers().length, 1)
+})
+
+test('ten calls at the same moment, from different config folders, end with one helper and one page', { skip: !posix }, async () => {
+  const browser = fakeBrowser()
+  const all = await Promise.all(Array.from({ length: 10 }, (_, i) => launch([], { ...browser.env, CLAUDE_CONFIG_DIR: path.join(temp, `config${i % 5}`) })))
+  for (const { status, stderr } of all) assert.equal(status, 0, stderr)
+  assert.equal(all.filter(({ stdout }) => URL_LINE.test(stdout)).length, 1)
+  assert.equal(all.filter(({ stdout }) => OPEN_ALREADY.test(stdout)).length, 9, all.map((r) => r.stdout).join('---\n'))
+  assert.equal(browser.pages().length, 1)
+  assert.deepEqual(running(), [readRun().pid])
+  assert.equal((await health()).pages, 1)
+})
+
+test('a helper that does not answer is waited for, and none is started beside it', { skip: !posix }, async () => {
+  assert.equal((await launch()).status, 0)
+  const { pid } = readRun()
+  process.kill(pid, 'SIGSTOP')
+  const result = await launch(['--no-browser'], { THREEP_KANBAN_DEADLINE_MS: '6000' })
+  assert.equal(result.status, 1, result.stdout)
+  assert.match(result.stderr, /does not answer/)
+  process.kill(pid, 'SIGCONT')
+  assert.equal(helpers().length, 1)
+  assert.equal((await health()).pid, pid)
 })
 
 test('the helper carries no mark of the session that starts it, and sits in the home folder', async () => {
@@ -108,50 +194,24 @@ test('the helper carries no mark of the session that starts it, and sits in the 
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(temp, 'marks.json'), 'utf8')), [null, null, fs.realpathSync(temp)])
 })
 
-test('two launchers at the same moment end with one helper', async () => {
-  const [a, b] = await Promise.all([launch(), launch()])
-  assert.equal(a.status, 0, a.stderr)
-  assert.equal(b.status, 0, b.stderr)
-  assert.equal(URL_LINE.exec(a.stdout)[1], URL_LINE.exec(b.stdout)[1])
-  assert.equal(helpers().length, 1, helpers().join(', '))
-  assert.ok(!fs.existsSync(`${runFile}.lock`))
-})
-
-test('replaces a dead helper and a stale lock', async () => {
+test('replaces a dead helper', async () => {
   fs.mkdirSync(path.dirname(runFile), { recursive: true })
-  fs.writeFileSync(runFile, JSON.stringify({ v: 1, port: 9, token: 'x', pid: 999999 }))
-  fs.writeFileSync(`${runFile}.lock`, '')
-  const old = new Date(Date.now() - 60000)
-  fs.utimesSync(`${runFile}.lock`, old, old)
+  fs.writeFileSync(runFile, JSON.stringify({ v: 1, port, token: 'x', pid: 999999 }))
   const result = await launch()
   assert.equal(result.status, 0, result.stderr)
   assert.notEqual(readRun().pid, 999999)
   assert.equal(helpers().length, 1)
 })
 
-test('two launchers over one stale lock and a stale claim end with one helper', async () => {
-  fs.mkdirSync(path.dirname(runFile), { recursive: true })
-  const old = new Date(Date.now() - 60000)
-  fs.writeFileSync(`${runFile}.lock`, '')
-  fs.mkdirSync(`${runFile}.lock.break`)
-  for (const left of [`${runFile}.lock`, `${runFile}.lock.break`]) fs.utimesSync(left, old, old)
-  const [a, b] = await Promise.all([launch(), launch()])
-  assert.equal(a.status, 0, a.stderr)
-  assert.equal(b.status, 0, b.stderr)
-  assert.equal(helpers().length, 1, helpers().join(', '))
-  assert.ok(!fs.existsSync(`${runFile}.lock`))
-  assert.ok(!fs.existsSync(`${runFile}.lock.break`))
-})
-
 // On the real budgets; the limit is the launcher's own, so a slow host shows a slow start and not a failure.
 test('a normal start works on the default budgets', async () => {
-  const result = await launch(['--no-browser'], { THREEP_KANBAN_START_MS: '', THREEP_KANBAN_DEADLINE_MS: '', THREEP_KANBAN_WAIT_MS: '' })
+  const result = await launch(['--no-browser'], { THREEP_KANBAN_DEADLINE_MS: '', THREEP_KANBAN_WAIT_MS: '' })
   assert.equal(result.status, 0, result.stderr)
   assert.ok(result.ms < 30000, `took ${result.ms} ms`)
 })
 test('reports the number of instances and their project names, without control characters', async () => {
-  assert.equal((await launch()).status, 0)
-  const { port, token } = readRun()
+  assert.equal((await launch(undefined, { THREEP_KANBAN_NONCE_MS: '1000' })).status, 0)
+  const { token } = readRun()
   const report = (instance, name) => {
     const root = path.join(temp, name)
     fs.mkdirSync(path.join(root, 'design', 'tasks'), { recursive: true })
@@ -166,24 +226,25 @@ test('reports the number of instances and their project names, without control c
 test('exits 1 when the helper cannot start', async () => {
   const file = path.join(temp, 'not-a-folder')
   fs.writeFileSync(file, '')
-  const result = await launch(['--no-browser'], { CLAUDE_CONFIG_DIR: file })
+  const result = await launch(['--no-browser'], { HOME: file, USERPROFILE: file })
   assert.equal(result.status, 1, result.stdout)
   assert.ok(result.stderr.trim())
 })
 
 test('gives up by itself within its own time budget', async () => {
-  // A fresh lock held by nobody: the launcher can neither start a helper nor find one.
+  // A helper that takes every call and never answers: this process, by the run file.
+  const sockets = []
+  const silent = net.createServer((socket) => sockets.push(socket))
+  await new Promise((done) => silent.listen(port, '127.0.0.1', done))
   fs.mkdirSync(path.dirname(runFile), { recursive: true })
-  fs.writeFileSync(`${runFile}.lock`, '')
+  fs.writeFileSync(runFile, JSON.stringify({ v: 1, port, token: 'x', pid: process.pid }))
   const result = await launch(['--no-browser'], { THREEP_KANBAN_DEADLINE_MS: '4000.5' })
+  for (const socket of sockets) socket.destroy()
+  await new Promise((done) => silent.close(done))
   assert.equal(result.status, 1, result.stdout)
   assert.ok(result.ms < 15000, `took ${result.ms} ms`)
   assert.equal(helpers().length, 0)
 })
-
-// The opener is looked up on PATH, so a fake one records the call and no real browser ever opens.
-const posix = process.platform === 'darwin' || process.platform === 'linux'
-const opener = process.platform === 'darwin' ? 'open' : 'xdg-open'
 
 test('passes the URL to the system opener as one argument', { skip: !posix }, async () => {
   const bin = path.join(temp, 'bin')

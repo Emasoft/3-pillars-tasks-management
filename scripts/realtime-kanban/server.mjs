@@ -7,8 +7,9 @@ import path from 'node:path'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { globalProject, locate, watchProject } from './projects.mjs'
-import { configDir, writeRunFile, removeRunFile } from './run-file.mjs'
+import { configDir, homeConfigDir, readPageNote, readRunFile, removePageNote, removeRunFile, writePageNote, writeRunFile } from './run-file.mjs'
 import { listSessions } from './sessions.mjs'
+import { holderOf, isAlive, PORTS, RUNNING, WHO } from './single.mjs'
 
 // Board order. A test holds this against DEFAULT_STATUSES and BRACKET_COLUMNS in src/.
 const COLUMNS = [
@@ -24,7 +25,7 @@ const MAX_ID = 200
 const MAX_PATH = 4096
 const MAX_INSTANCES = 64
 const MAX_PAGES = 16
-const MAX_NONCES = 100
+const MAX_CONFIGS = 16
 const BACKLOG = 4 * 1024 * 1024
 
 const ms = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback)
@@ -39,6 +40,13 @@ const KEEPALIVE_MS = ms('THREEP_KANBAN_KEEPALIVE_MS', 15000)
 // A report sent just before the bye can arrive after it, seconds later on a loaded machine.
 const LATE_MS = ms('THREEP_KANBAN_LATE_MS', 15000)
 const NONCE_MS = ms('THREEP_KANBAN_NONCE_MS', 60000)
+// A page that disconnects may only be reloading: its place is kept this long.
+const RELOAD_MS = ms('THREEP_KANBAN_RELOAD_MS', 5000)
+// A page that was open when the last helper ended tries again every RETRY_MS, and gets this long to come back.
+const RETRY_MS = 2000
+const RETURN_MS = ms('THREEP_KANBAN_RETURN_MS', 10000)
+// A program that takes the call on our port and says nothing for this long, and is not in the run file, is not a helper that is starting.
+const SILENT_MS = ms('THREEP_KANBAN_SILENT_MS', 15000)
 // The override exists for tests, which run before or without the real page files.
 const WEB_DIR = process.env.THREEP_KANBAN_WEB_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'web')
 
@@ -49,7 +57,7 @@ const FILES = {
   '/app.css': ['app.css', 'text/css; charset=utf-8'],
   ...Object.fromEntries(['app', 'glow', 'logic', 'markdown', 'tips', 'viewer'].map((name) => [`/${name}.js`, [`${name}.js`, SCRIPT]])),
 }
-const TOKEN_ROUTES = new Set(['GET /health', 'POST /nonce', 'POST /report'])
+const TOKEN_ROUTES = new Set(['GET /health', 'POST /open', 'POST /report'])
 const HEADERS = {
   'x-content-type-options': 'nosniff',
   'cache-control': 'no-store',
@@ -58,8 +66,13 @@ const HEADERS = {
 const NO_COOKIE = 'No access to this page: run /show-realtime-kanban to open it.\n'
 
 const token = randomBytes(32).toString('hex')
-const session = randomBytes(32).toString('hex')
-const nonces = new Map() // nonce -> expiry
+// The page of the last helper keeps its access, so it comes back by itself and no second one has to be opened beside it.
+const lastPage = readPageNote()
+const session = lastPage ?? randomBytes(32).toString('hex')
+let nonce = null // {id, value, until}: the address handed out last, and the caller that got it
+// Until then one page is on its way or may come back, so nobody else gets an address.
+let coming = 0
+const configs = new Set() // the config folders whose sessions are shown and where the mod finds the run file
 const instances = new Map() // id -> {id, seen: last report or 0, listed, place, key: project key, null while looked up}
 const ended = new Map() // id -> when it said bye; kept while it is in the list: it is closing, or switched the page off
 const projects = new Map() // key -> the watch of projects.mjs
@@ -68,6 +81,7 @@ const GLOBAL = globalProject()
 let shownInstances = '[]'
 let idle = null
 let port = 0
+let run = null
 
 function same(given, secret) {
   const a = Buffer.from(typeof given === 'string' ? given : '')
@@ -89,9 +103,8 @@ function broadcast(text) {
   for (const res of pages) {
     // A page that stopped reading would make us buffer without end; it reconnects and gets a new hello.
     if (res.writableLength > res.backlog) {
-      pages.delete(res)
+      pageGone(res)
       res.destroy()
-      armIdle()
     } else res.write(text)
   }
 }
@@ -131,17 +144,18 @@ function show(found) {
 // ---- reports ----
 
 const isText = (v, max) => typeof v === 'string' && v.length <= max
+const isConfig = (v) => isText(v, MAX_PATH) && path.isAbsolute(v) && !v.includes('\0')
 
-function parseReport(text) {
-  let r
+const isAsk = (r) => isText(r.id, MAX_ID) && r.id !== '' && isConfig(r.configDir)
+const isReport = (r) => isText(r.instance, MAX_ID) && r.instance !== '' && typeof r.bye === 'boolean' && isText(r.projectDir, MAX_PATH) && [r.root, r.configDir].every(isConfig)
+
+function parse(text, isValid) {
   try {
-    r = JSON.parse(text)
+    const r = JSON.parse(text)
+    return r?.v === 1 && isValid(r) ? r : null
   } catch {
     return null
   }
-  const ok = r !== null && typeof r === 'object' && r.v === 1 && isText(r.instance, MAX_ID) && r.instance !== '' && typeof r.bye === 'boolean' &&
-    isText(r.projectDir, MAX_PATH) && [r.root, r.configDir].every((v) => isText(v, MAX_PATH) && path.isAbsolute(v) && !v.includes('\0'))
-  return ok ? r : null
 }
 
 /** Puts a session on the page; false when the table is full. */
@@ -178,10 +192,24 @@ function apply({ instance: id, bye, root, projectDir, configDir: config }) {
   return true
 }
 
+/** Shows the sessions of this config folder too, and puts the run file where their mod looks for it. */
+function adopt(config) {
+  if (configs.has(config) || configs.size >= MAX_CONFIGS) return
+  configs.add(config)
+  try {
+    writeRunFile(run, config)
+  } catch (error) {
+    if (config === homeConfigDir()) throw error
+    console.error(`kanban: no run file in ${config}: ${error.message}`)
+  }
+}
+
 async function syncSessions() {
-  const listed = await listSessions(configDir())
+  const lists = await Promise.all([...configs].map(async (config) => (await listSessions(config))?.map((found) => ({ ...found, config }))))
+  // One list that cannot be read could hold any of the sessions that are missing.
+  const listed = lists.every(Boolean) ? lists.flat() : null
   const ids = new Set(listed?.map((s) => s.id))
-  for (const { id, root } of listed ?? []) if (!ended.has(id)) join(id, { root, projectDir: '', configDir: configDir() }, { listed: true })
+  for (const { id, root, config } of lists.flatMap((list) => list ?? [])) if (!ended.has(id)) join(id, { root, projectDir: '', configDir: config }, { listed: true })
   if (listed) for (const [id, at] of ended) if (!ids.has(id) && Date.now() - at >= LATE_MS) ended.delete(id)
   const limit = Date.now() - TIMEOUT_MS
   let left = false
@@ -232,14 +260,43 @@ function openPage(req, res) {
   const hello = sse('hello', { v: 1, columns: COLUMNS, instances: instanceList(), cards: [...projects.values()].flatMap((p) => [...p.cards.values()]) })
   // The hello itself may be large and still draining when the first change comes.
   res.backlog = Buffer.byteLength(hello) + BACKLOG
-  res.write(hello)
+  res.write(`retry: ${RETRY_MS}\n${hello}`)
   pages.add(res)
+  coming = 0
+  if (pages.size === 1) keepNote(() => writePageNote(session))
   armIdle()
   // The page asked for the full state: nothing a watcher missed may stay stale.
   for (const project of projects.values()) project.refresh()
-  res.on('close', () => {
-    if (pages.delete(res)) armIdle()
-  })
+  res.on('close', () => pageGone(res))
+}
+
+// Without the note a page only does not come back by itself after a crash of the helper: no reason to end over it.
+function keepNote(change) {
+  try {
+    change()
+  } catch (error) {
+    console.error(`kanban: the note of the open page: ${error.message}`)
+  }
+}
+
+function pageGone(res) {
+  if (!pages.delete(res)) return
+  if (!pages.size) {
+    coming = Date.now() + RELOAD_MS
+    keepNote(removePageNote)
+  }
+  armIdle()
+}
+
+/** One page: only one caller gets an address, and none while a page is open or on its way. */
+function grantPage(id) {
+  if (pages.size) return { v: 1, page: 'open' }
+  if (nonce?.id === id && Date.now() < nonce.until) return { v: 1, page: 'yours', nonce: nonce.value }
+  if (Date.now() < coming) return { v: 1, page: 'coming' }
+  nonce = { id, value: randomBytes(32).toString('hex'), until: Date.now() + NONCE_MS }
+  coming = nonce.until
+  armIdle() // a page is about to open: do not exit under it
+  return { v: 1, page: 'yours', nonce: nonce.value }
 }
 
 // Only a card on the board can be read, by its key: no path comes from the page.
@@ -264,29 +321,27 @@ function handle(req, res) {
   if (TOKEN_ROUTES.has(name)) {
     if (!same(req.headers['x-kanban-token'], token)) return send(res, 401, 'Wrong token.\n')
     if (name === 'GET /health') return sendJson(res, { v: 1, pid: process.pid, pages: pages.size, instances: instanceList() })
-    if (name === 'POST /nonce') {
-      const now = Date.now()
-      for (const [n, expiry] of nonces) if (expiry < now || nonces.size >= MAX_NONCES) nonces.delete(n)
-      const nonce = randomBytes(32).toString('hex')
-      nonces.set(nonce, now + NONCE_MS)
-      armIdle() // a page is about to open: do not exit under it
-      return sendJson(res, { v: 1, nonce })
-    }
     return readBody(req, res, (text) => {
-      const report = parseReport(text)
-      if (!report) return send(res, 400, 'Not a kanban report.\n')
-      if (!apply(report)) return send(res, 429, 'Too many instances.\n')
+      const said = parse(text, name === 'POST /open' ? isAsk : isReport)
+      if (said && name === 'POST /open') {
+        adopt(said.configDir)
+        return sendJson(res, grantPage(said.id))
+      }
+      if (!said) return send(res, 400, 'Not a kanban request.\n')
+      if (!apply(said)) return send(res, 429, 'Too many instances.\n')
       sendJson(res, { v: 1 })
     })
   }
 
+  // No secret in it: it tells another helper of this user, or its launcher, that this port is taken by one.
+  if (name === 'GET /who') return sendJson(res, { v: 1, kanban: WHO })
   if (req.method !== 'GET' || !(route === '/events' || route === '/card' || Object.hasOwn(FILES, route))) return send(res, 404, 'Unknown route.\n')
   const cookieName = `kanban_${port}`
-  const nonce = route === '/' && at !== -1 ? new URLSearchParams(req.url.slice(at + 1)).get('n') : null
-  if (nonce !== null) {
-    const expiry = nonces.get(nonce)
-    nonces.delete(nonce)
-    if (!expiry || expiry < Date.now()) return send(res, 403, NO_COOKIE)
+  const given = route === '/' && at !== -1 ? new URLSearchParams(req.url.slice(at + 1)).get('n') : null
+  if (given !== null) {
+    const known = nonce !== null && Date.now() < nonce.until && same(given, nonce.value)
+    if (!known) return send(res, 403, NO_COOKIE)
+    nonce = null
     return send(res, 302, '', undefined, { location: '/', 'set-cookie': `${cookieName}=${session}; HttpOnly; SameSite=Strict; Path=/` })
   }
   const cookie = (req.headers.cookie ?? '').split(';').map((c) => c.trim()).find((c) => c.startsWith(`${cookieName}=`))
@@ -302,16 +357,57 @@ function handle(req, res) {
 
 const server = http.createServer(handle)
 process.on('exit', () => {
-  if (port) removeRunFile(process.pid)
+  for (const config of configs) removeRunFile(process.pid, config)
 })
 // SIGHUP too: a helper run from a terminal gets it when the terminal closes, and it must not leave its run file behind.
 for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => process.exit(0))
 
-server.listen(0, '127.0.0.1', () => {
-  port = server.address().port
-  writeRunFile({ v: 1, port, token, pid: process.pid, started: new Date().toISOString() })
-  armIdle()
-  show(GLOBAL)
-  watchSessions()
-  setInterval(() => broadcast(': keep-alive\n\n'), KEEPALIVE_MS)
+const listen = (candidate) => new Promise((resolve) => {
+  const done = (code) => {
+    server.off('error', failed)
+    server.off('listening', bound)
+    resolve(code)
+  }
+  const failed = (error) => done(error.code)
+  const bound = () => {
+    port = candidate // at once: the next caller may already ask who this is
+    done(null)
+  }
+  server.once('error', failed)
+  server.once('listening', bound)
+  server.listen(candidate, '127.0.0.1')
 })
+
+/** Takes the port of this user, or ends: there is one helper on the machine (single.mjs). */
+async function takePort() {
+  const giveUp = Date.now() + SILENT_MS
+  for (const candidate of PORTS) {
+    for (;;) {
+      const failure = await listen(candidate)
+      if (failure === null) {
+        // An earlier helper may have had to go to another port, while another program held this one.
+        const other = readRunFile()
+        if (other && other.port !== candidate && isAlive(other.pid) && (await holderOf(other.port)) === 'ours') process.exit(RUNNING)
+        return
+      }
+      const holder = failure === 'EADDRINUSE' ? await holderOf(candidate) : 'foreign'
+      if (holder === 'ours') process.exit(RUNNING)
+      if (holder === 'foreign' || Date.now() > giveUp) break
+      // Free: it has just ended. Silent: it may be a helper that is starting.
+      await new Promise((done) => setTimeout(done, 100))
+    }
+  }
+  throw new Error(`other programs hold the ports ${PORTS.join(', ')}`)
+}
+
+await takePort()
+run = { v: 1, port, token, pid: process.pid, started: new Date().toISOString() }
+for (const config of [homeConfigDir(), configDir()]) adopt(config)
+armIdle()
+if (lastPage) {
+  coming = Date.now() + RETURN_MS
+  setTimeout(() => { if (!pages.size) keepNote(removePageNote) }, RETURN_MS)
+}
+show(GLOBAL)
+watchSessions()
+setInterval(() => broadcast(': keep-alive\n\n'), KEEPALIVE_MS)

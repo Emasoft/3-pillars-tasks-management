@@ -11,9 +11,9 @@ A Claude Code plugin: TRDD cards, the PRRD and specs, the CLIs `trddgrep`, `prrd
 
 How it works:
 
-1. The skill runs `scripts/realtime-kanban/open.sh --detach`, which finds a Node and runs `open.mjs`. That reuses the running helper or starts one, and opens the page with an address that works once.
-2. The helper, `server.mjs`, listens on `127.0.0.1` only. Its port and secret are in `<config dir>/3-pillars/kanban-live/run.json`, readable by the user alone. It stops 10 minutes after the last page is closed.
-3. It finds the sessions in `<config dir>/sessions/` (`sessions.mjs`). The mod `hooks/kanban-live` also reports its own session, and takes it off the page when its switch is off. Never read the `.key` files in that folder: they are secrets.
+1. The skill runs `scripts/realtime-kanban/open.sh --detach`, which finds a Node and runs `open.mjs`. That makes sure that the one helper runs and the one page is open; when both are, it does nothing.
+2. The helper, `server.mjs`, listens on `127.0.0.1` only. Its port and secret are in `~/.claude/3-pillars/kanban-live/run.json`, readable by the user alone, with a copy in each other config folder that called the skill. It stops 10 minutes after the page is closed.
+3. It finds the sessions in `<config dir>/sessions/` of these folders (`sessions.mjs`). The mod `hooks/kanban-live` also reports its own session, and takes it off the page when its switch is off. Never read the `.key` files in that folder: they are secrets.
 4. `projects.mjs` reads and watches the card folders of each project (project, LOCAL and Global) and its Git remote. Whether a header is damaged is judged by trddgrep's own reader (`bin/lib/card-graph.mjs`), never by a rule of the page. Changes that come within 0.3 s share one scan; a full scan every 20 s catches what a watcher missed.
 5. The page gets the cards as events from `/events`, and the full text of one card from `/card`.
 
@@ -21,6 +21,7 @@ The page is in `scripts/realtime-kanban/web/`: `app.js` (board, motion, selectio
 
 Rules to keep:
 
+- **One helper and one page on the machine** (order of the USER, TRDD-3YR4FPV5). The port is the lock (`single.mjs`): it depends on the user alone, and a helper that finds another one there ends with code 3. A helper that does not answer is still the helper. Only the helper grants a page (`POST /open`), to one caller, and never while one is open or on its way. Tests must set `THREEP_KANBAN_PORTS` and `HOME`, or they meet the reader's own helper.
 - **One update at a time.** The board takes all waiting changes as one update, lets the cards land (0.7 s), then rests for 0.3 s (`PAUSE_MS`). A click of the reader is shown at once.
 - **No layer on a card at rest.** `position`, `z-index`, `::before` and `::after` belong only to a card that moves, glows or is selected. Each lane is one layer. With 5,700 cards, layers on every card cost Safari's engine 81% of a core while cards changed, instead of 11%. Measure Safari and Chrome after any change of this: what helps one can hurt the other.
 - **No size limit and no inner scrollbar**, except in the open card.
