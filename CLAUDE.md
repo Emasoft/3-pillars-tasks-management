@@ -21,7 +21,7 @@ The page is in `scripts/realtime-kanban/web/`: `app.js` (board, motion, selectio
 
 Rules to keep:
 
-- **One helper and one page on the machine** (order of the USER, TRDD-3YR4FPV5). The port is the lock (`single.mjs`): it depends on the user alone, and a helper that finds another one there ends with code 3. A helper that does not answer is still the helper. Only the helper grants a page (`POST /open`), to one caller, and never while one is open or on its way. Tests must set `THREEP_KANBAN_PORTS` and `HOME`, or they meet the reader's own helper.
+- **One helper and one page on the machine** (order of the USER, TRDD-3YR4FPV5). The port is the lock (`single.mjs`): it depends on the user alone, and a helper that finds another one there ends with code 3. A helper that does not answer is still the helper. Only the helper grants a page (`POST /open`), to one caller, and never while one is open or on its way. Tests must set `THREEP_KANBAN_PORTS`, `THREEP_KANBAN_HOME` and `HOME`, or they meet the reader's own helper.
 - **One update at a time.** The board takes all waiting changes as one update, lets the cards land (0.7 s), then rests for 0.3 s (`PAUSE_MS`). A click of the reader is shown at once.
 - **No layer on a card at rest.** `position`, `z-index`, `::before` and `::after` belong only to a card that moves, glows or is selected. Each lane is one layer. With 5,700 cards, layers on every card cost Safari's engine 81% of a core while cards changed, instead of 11%. Measure Safari and Chrome after any change of this: what helps one can hurt the other.
 - **No size limit and no inner scrollbar**, except in the open card.

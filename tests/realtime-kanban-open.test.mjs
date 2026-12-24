@@ -34,6 +34,7 @@ beforeEach(async () => {
     ...process.env,
     HOME: temp,
     USERPROFILE: temp,
+    THREEP_KANBAN_HOME: temp,
     CLAUDE_CONFIG_DIR: path.join(temp, 'config'),
     THREEP_KANBAN_PORTS: String(port),
     NODE_OPTIONS: `--require ${preload}`,
@@ -226,7 +227,7 @@ test('reports the number of instances and their project names, without control c
 test('exits 1 when the helper cannot start', async () => {
   const file = path.join(temp, 'not-a-folder')
   fs.writeFileSync(file, '')
-  const result = await launch(['--no-browser'], { HOME: file, USERPROFILE: file })
+  const result = await launch(['--no-browser'], { HOME: file, USERPROFILE: file, THREEP_KANBAN_HOME: file })
   assert.equal(result.status, 1, result.stdout)
   assert.ok(result.stderr.trim())
 })

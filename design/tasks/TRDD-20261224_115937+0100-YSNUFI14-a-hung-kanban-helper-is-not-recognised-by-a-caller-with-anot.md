@@ -1,10 +1,10 @@
 ---
 trdd-id: YSNUFI14
 title: a hung kanban helper is not recognised by a caller with another home folder
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-24T11:59:37+0100
-updated: 2026-12-24T11:59:37+0100
+updated: 2026-12-24T15:12:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,9 +27,15 @@ Left open on TRDD-3YR4FPV5 and shipped so in 0.3.0. A helper that does not answe
 
 ## Acceptance
 
-- [ ] a hung helper is recognised by every caller of the account, whatever HOME says, held by a test
-- [ ] a foreign program that takes the call and never answers still does not stop the page
+- [x] a hung helper is recognised by every caller of the account, whatever HOME says, held by a test
+- [x] a foreign program that takes the call and never answers still does not stop the page
+
+## Evidence
+
+- 2026-12-24: the run file stands under the home folder of the account, which the system names, and no longer under HOME. When that folder is missing or cannot be written, HOME is used, for every caller alike; two callers with different HOME then still get two helpers. The first test of this only proved the override made for tests, a review found that; it now runs with the override off and an account entry of its own. Planted faults, each on a copy: with HOME in place of the account folder the test of the hung helper fails, without the fallback the test of the missing home folder fails. A foreign program that answers nothing still sends the helper to the next port (test of TRDD-3YR4FPV5). The whole test file was not run again. The card went from backburner to dev without the columns between: the fix is small and its two boxes were the plan.
 
 ## Approval log
 
 - 2026-12-24T11:59:37+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T15:00:44+0100 — column → dev. a small fix, built while the release runs.
+- 2026-12-24T15:00:55+0100 — column → testing. waits for one full suite run.

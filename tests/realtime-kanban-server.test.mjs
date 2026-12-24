@@ -74,7 +74,7 @@ async function start(extra = {}) {
   fs.writeFileSync(path.join(web, 'app.css'), '/* css */')
   for (const name of ['glow', 'logic', 'markdown', 'viewer']) fs.writeFileSync(path.join(web, `${name}.js`), '// js')
   // HOME too: the search for a project stops at the home folder.
-  const env = { ...process.env, HOME: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'config'), THREEP_KANBAN_WEB_DIR: web, THREEP_KANBAN_PORTS: String(await freePorts()), ...extra }
+  const env = { ...process.env, HOME: temp, THREEP_KANBAN_HOME: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'config'), THREEP_KANBAN_WEB_DIR: web, THREEP_KANBAN_PORTS: String(await freePorts()), ...extra }
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'ignore', 'inherit'] })
   children.push(child)
   const file = path.join(env.CLAUDE_CONFIG_DIR, '3-pillars', 'kanban-live', 'run.json')
@@ -673,6 +673,15 @@ test('a blocked-by computed from depends-on names TRDDs, TRDDs of other projects
 
 // ---- TRDD-3YR4FPV5: one helper and one page on the whole machine ----
 
+/** The environment in which the system names this folder as the home of the account. The override for tests is off, so the real lookup runs. */
+function accountHome(home) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '3p-kanban-entry-'))
+  temps.push(dir)
+  const preload = path.join(dir, 'entry.cjs')
+  fs.writeFileSync(preload, `const os = require('node:os'); const real = os.userInfo; os.userInfo = () => ({ ...real(), homedir: ${JSON.stringify(home)} })\n`)
+  return { THREEP_KANBAN_HOME: '', NODE_OPTIONS: `--require ${preload}` }
+}
+
 /** Starts a helper beside one that runs, and gives its exit code. */
 async function another(h, extra = {}) {
   const child = spawn(process.execPath, [SERVER], { env: { ...h.env, ...extra }, stdio: ['ignore', 'ignore', 'inherit'] })
@@ -695,12 +704,21 @@ test('a second helper ends by itself, whatever its config folder and home folder
   assert.match(who.text, /^\{"v":1,"kanban":"[0-9a-f]{32}"\}$/)
 })
 
-test('a helper that does not answer is still the one helper', { skip: process.platform === 'win32' }, async () => {
-  const h = await start()
+test('a helper that does not answer is still the one helper, also for a caller with another home folder', { skip: process.platform === 'win32' }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), '3p-kanban-account-'))
+  temps.push(home)
+  const h = await start({ THREEP_KANBAN_PORTS: String(await freePorts(2)), ...accountHome(home) })
+  assert.deepEqual(runOf(path.join(home, '.claude')), h.run)
   h.child.kill('SIGSTOP')
   assert.equal(await another(h), 3)
+  assert.equal(await another(h, { HOME: path.join(h.temp, 'home2'), CLAUDE_CONFIG_DIR: '', THREEP_KANBAN_SILENT_MS: '500' }), 3)
   h.child.kill('SIGCONT')
   assert.equal((await h.health()).pid, h.child.pid)
+})
+
+test('an account whose home folder is missing uses HOME', async () => {
+  const h = await start(accountHome('/no/such/home'))
+  assert.deepEqual(runOf(path.join(h.temp, '.claude')), h.run)
 })
 
 test('a killed helper leaves the port free at once', async () => {
