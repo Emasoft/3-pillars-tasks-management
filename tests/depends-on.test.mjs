@@ -72,8 +72,8 @@ test('a list whose entries are all completed keeps them and blocks nothing', () 
 
 test('completing the last dependency returns the TRDD to its former column, and only the last one does', () => {
   card(A, { column: 'dev' })
-  card(B, { column: 'testing' })
-  card(C, { column: 'testing' })
+  card(B, { column: 'ai_review' })
+  card(C, { column: 'ai_review' })
   ok('set', A, 'depends-on', `[TRDD-${B}, TRDD-${C}]`)
   ok('move', B, 'complete')
   assert.equal(field(A, 'blocked-by'), `[TRDD-${C}]`)
@@ -136,10 +136,10 @@ test('--clear-blocker takes the open entries out of depends-on', () => {
   card(B)
   card(C, { column: 'complete', zone: 'archived' })
   ok('set', A, 'depends-on', `[TRDD-${B}, TRDD-${C}]`)
-  ok('move', A, 'dev', '--clear-blocker')
+  ok('move', A, 'todo', '--clear-blocker')
   assert.equal(field(A, 'depends-on'), `[TRDD-${C}]`)
   assert.equal(field(A, 'blocked-by'), '[]')
-  assert.equal(field(A, 'column'), 'dev')
+  assert.equal(field(A, 'column'), 'todo')
 })
 
 test('nothing but an open dependency moves a TRDD into blocked', () => {

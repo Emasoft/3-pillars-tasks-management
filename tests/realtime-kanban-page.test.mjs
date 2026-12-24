@@ -12,7 +12,7 @@ import { COLUMN_TIPS, tipFor } from '../scripts/realtime-kanban/web/tips.js'
 import { colourCode, createRenderer, parseInline, parseMarkdown, plainText } from '../scripts/realtime-kanban/web/markdown.js'
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'realtime-kanban', 'web')
-const SCRIPTS = ['app.js', 'glow.js', 'logic.js', 'markdown.js', 'tips.js', 'viewer.js']
+const SCRIPTS = ['app.js', 'glow.js', 'halo.js', 'logic.js', 'markdown.js', 'tips.js', 'viewer.js']
 const read = (name) => fs.readFileSync(path.join(WEB, name), 'utf8')
 const html = read('index.html')
 const css = read('app.css')
@@ -199,6 +199,65 @@ test('the glow pulses and ends after three minutes', () => {
   assert.equal(levels.at(-1), 0)
   assert.equal(logic.glowAt(logic.RECENT_MS), 0)
   assert.equal(logic.glowAt(-5000), logic.glowAt(0), 'a clock a little ahead is not a stronger glow')
+})
+
+// ---- halo ----
+
+test('a halo shrinks, dims, slows down and turns purple with the time since the change, and ends after an hour', () => {
+  const minutes = [0, 1, 3, 6, 12, 20, 30, 45, 59].map((m) => logic.haloAt(m * 60000))
+  for (const [i, now] of minutes.entries()) {
+    assert.ok(now.strength > 0 && now.strength <= 1)
+    const before = minutes[i - 1]
+    if (before) assert.ok(now.strength < before.strength && now.hue > before.hue && now.period > before.period && now.low > before.low, `step ${i}`)
+  }
+  assert.equal(minutes[0].strength, 1)
+  assert.ok(minutes[0].hue < 200 && minutes.at(-1).hue > 300, 'from cyan to purple')
+  assert.ok(minutes[3].strength > 0.45 && minutes[3].strength < 0.6, 'about a half after six minutes')
+  assert.equal(logic.haloAt(logic.HALO_MS), null)
+  assert.deepEqual(logic.haloAt(-5000), minutes[0], 'a clock a little ahead is not a stronger halo')
+})
+
+test('every card that changed within the hour has a halo, however many they are, and no other card has one', async () => {
+  let look
+  const watched = new Set()
+  globalThis.IntersectionObserver = class {
+    constructor(told) { look = told }
+    observe(el) { watched.add(el) }
+    unobserve(el) { watched.delete(el) }
+  }
+  const make = () => ({ style: { setProperty(name, value) { this[name] = value } }, remove() { this.gone = true }, runs: 0, animate() { this.runs++; return { effect: { getTiming: () => ({ duration: 1000 }), setKeyframes() {}, updateTiming() {} }, currentTime: 0, cancel: () => { this.runs-- } } } })
+  const cards = Array.from({ length: 3000 }, (_, i) => ({ i, halo: null, classList: { add() {}, remove() {} }, append(halo) { this.halo = halo } }))
+  const calm = { matches: false }
+  let at = (i) => (i % 3 === 0 ? 0 : Date.now() - (i % 59) * 60000)
+  try {
+    const { createHalos } = await import('../scripts/realtime-kanban/web/halo.js')
+    const halos = createHalos({ calm, make, recent: () => cards.map((el) => ({ el, at: at(el.i) })) })
+    halos.refresh()
+    assert.deepEqual(cards.filter((c) => c.halo).map((c) => c.i), cards.filter((c) => c.i % 3).map((c) => c.i))
+    assert.equal(watched.size, 2000)
+    // Out of sight a halo stands still; in sight each of them pulses, also when it is one of thousands.
+    const lit = cards.filter((c) => c.halo)
+    assert.ok(lit.every((c) => c.halo.runs === 0 && Number(c.halo.style['--strength']) > 0))
+    look(lit.map((target) => ({ target, isIntersecting: true })))
+    assert.ok(lit.every((c) => c.halo.runs === 1))
+    look([{ target: lit[0], isIntersecting: false }])
+    assert.equal(lit[0].halo.runs, 0)
+    at = () => 0
+    halos.refresh()
+    assert.ok(lit.every((c) => c.halo.gone && c.halo.runs === 0))
+    assert.equal(watched.size, 0)
+    // For a reader who asked for calm the halo is there and does not pulse.
+    calm.matches = true
+    at = () => Date.now()
+    halos.refresh()
+    look(cards.map((target) => ({ target, isIntersecting: true })))
+    assert.ok(cards.every((c) => !c.halo.gone && c.halo.runs === 0))
+    halos.clear()
+    at = () => 0
+    halos.refresh()
+  } finally {
+    delete globalThis.IntersectionObserver
+  }
 })
 
 // ---- words ----

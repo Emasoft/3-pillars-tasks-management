@@ -102,14 +102,14 @@ test('CONTROL superseded-by with an 8-character id is accepted and typed-parses 
 test('ATTACK --reason with a line break is refused, no second log bullet', () => {
   card(CARD)
   const treeBefore = tree(DD)
-  const r = cli(['move', CARD, 'dev', '--reason', 'line one\n- forged log line'])
+  const r = cli(['move', CARD, 'verify_assumptions', '--reason', 'line one\n- forged log line'])
   refused(r, treeBefore)
   assert.ok(!cardText(CARD).includes('- forged log line'))
 })
 
 test('CONTROL --reason on one line is accepted and logged', () => {
   card(CARD)
-  const r = cli(['move', CARD, 'dev', '--reason', 'plain reason'])
+  const r = cli(['move', CARD, 'verify_assumptions', '--reason', 'plain reason'])
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.ok(cardText(CARD).includes('plain reason'))
 })

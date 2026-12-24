@@ -9,8 +9,13 @@ function accountHome() {
   if (process.env.THREEP_KANBAN_HOME) return process.env.THREEP_KANBAN_HOME
   try {
     const home = os.userInfo().homedir
-    const config = path.join(home, '.claude')
-    fs.accessSync(fs.existsSync(config) ? config : home, fs.constants.W_OK)
+    fs.accessSync(home)
+    // The nearest folder that is there decides whether the run file can be written. Its own folder, when it belongs to the account, is
+    // opened up by writePrivate, so a wrong mode there is no reason to go elsewhere.
+    const own = path.dirname(runFilePath(path.join(home, '.claude')))
+    let dir = own
+    while (!fs.existsSync(dir)) dir = path.dirname(dir)
+    if (dir !== own || fs.statSync(dir).uid !== process.getuid?.()) fs.accessSync(dir, fs.constants.W_OK)
     return home
   } catch {
     // An account without an entry, or with a home folder that is missing or read-only, as in some containers: every caller falls back alike.
@@ -74,3 +79,14 @@ export function readPageNote() {
 
 export const writePageNote = (session) => writePrivate(pageNotePath(), { v: 1, session })
 export const removePageNote = () => fs.rmSync(pageNotePath(), { force: true })
+
+const endNotePath = () => path.join(path.dirname(runFilePath()), 'end.json')
+
+/** When and why the last helper ended, and how many pages were open. It has no other output, so this is its only trace (TRDD-KVALLACC). */
+export const writeEndNote = (why, pages) => writePrivate(endNotePath(), { v: 1, at: new Date().toISOString(), why, pages })
+
+export function readEndNote() {
+  const note = readJson(endNotePath())
+  const at = Date.parse(note?.at)
+  return note?.v === 1 && at && typeof note.why === 'string' && Number.isInteger(note.pages) ? { at, why: note.why, pages: note.pages } : null
+}

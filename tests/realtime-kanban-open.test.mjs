@@ -195,6 +195,31 @@ test('the helper carries no mark of the session that starts it, and sits in the 
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(temp, 'marks.json'), 'utf8')), [null, null, fs.realpathSync(temp)])
 })
 
+test('TRDD-KVALLACC: a call that starts a new helper says why the last one took the page away', { skip: !posix }, async () => {
+  const browser = fakeBrowser()
+  // The fake page does not come back by itself, so it is not waited for long.
+  const call = async () => (await launch([], { ...browser.env, THREEP_KANBAN_RETURN_MS: '500' })).stdout
+  const stop = async (signal) => {
+    const { pid } = readRun()
+    for (let i = 0; i < 2000 && (await health()).pages === 0; i++) await sleep(20)
+    process.kill(pid, signal)
+    for (let i = 0; i < 2000 && alive(pid); i++) await sleep(20)
+    browser.close()
+  }
+  assert.doesNotMatch(await call(), /The last helper/)
+  await stop('SIGTERM')
+  assert.match(await call(), /^The last helper ended at \d\d:\d\d:\d\d while the page was open: SIGTERM$/m)
+  // Said once: this helper runs.
+  assert.doesNotMatch(await call(), /The last helper/)
+  await stop('SIGKILL')
+  // Not the older end, which is still in the note.
+  assert.match(await call(), /^The last helper was cut off while the page was open: it was killed, or the machine went off\.$/m)
+  await stop('SIGTERM')
+  const note = path.join(path.dirname(runFile), 'end.json')
+  fs.writeFileSync(note, JSON.stringify({ ...JSON.parse(fs.readFileSync(note, 'utf8')), at: new Date(Date.now() - 11 * 60 * 1000).toISOString() }))
+  assert.doesNotMatch(await call(), /The last helper/)
+})
+
 test('replaces a dead helper', async () => {
   fs.mkdirSync(path.dirname(runFile), { recursive: true })
   fs.writeFileSync(runFile, JSON.stringify({ v: 1, port, token: 'x', pid: 999999 }))

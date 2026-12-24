@@ -697,7 +697,12 @@ below). WHO may trigger each transition in a multi-agent setup is
 defined by the ai-maestro overlay (`aimaestro-trdd-approval.md`) when
 installed.
 
-**Which moves are legal.** `move` does not enforce these rules yet.
+**Which moves are legal.** `move`, and `archive --as <column>`, refuse a move
+that these rules do not allow, and the refusal names the columns it would skip.
+Move the TRDD through them one at a time, each when its work is done. When they
+do not apply, pass `--allow-skip` with `--reason <why>`: the Approval log then
+names what was skipped. `--allow-skip` passes no other check. Every move writes
+a line in the Approval log, with or without a reason.
 
 1. The position of a column is its place in `order`, then `after_complete.publish`, then `after_complete.deploy` of the table below. `completed` counts as `complete`.
 2. The path of a TRDD is `order`, plus the `after_complete` list named by its `release-via:` (nothing when that is absent or `none`).
@@ -705,7 +710,7 @@ installed.
 4. Optional: a column listed in `optional` with `true`, or whose condition holds. `equals`: the field, read as text, equals the value; an absent field does not. `lacks`: the list field does not contain the value; an absent field lacks it.
 5. Backward: always legal.
 6. A TRDD may enter any column of `from_any` from any column.
-7. Leaving `blocked` or `failed`: legal up to the column recorded in the field named by `return_to`, or any earlier one; with no record, no further than `missing_record`. `cancelled` and `superseded` are always legal. The field `pre-fail-column` is not written yet. The recorded column is the last lifecycle column the TRDD held, so moving between `blocked` and `failed` keeps it; this carry-over is not built yet.
+7. Leaving `blocked` or `failed`: legal up to the column recorded in the field named by `return_to`, or any earlier one; with no record, no further than `missing_record`. `cancelled` and `superseded` are always legal. The recorded column is the last lifecycle column the TRDD held, so moving between `blocked` and `failed` keeps it. A TRDD in a column with no place in the order, such as `superseded`, goes no further than `missing_record` either.
 8. Moves inside `design/proposals/` are outside this table.
 
 ```json

@@ -112,9 +112,9 @@ test('edit: --no-bump and the edit triple may sit before, between or after the i
 
 test('move: --reason/--clear-blocker may sit before, between or after <id> <column>; a missing or extra positional exits 2', () => {
   const orders = [
-    [['move', '--reason', 'r', 'AAAA1111', 'todo'], 'AAAA1111', 'todo'],
-    [['move', 'BBBB2222', '--clear-blocker', 'todo'], 'BBBB2222', 'todo'],
-    [['move', 'CCCC3333', 'todo', '--reason', 'r', '--clear-blocker'], 'CCCC3333', 'todo'],
+    [['move', '--reason', 'r', 'AAAA1111', 'approval'], 'AAAA1111', 'approval'],
+    [['move', 'BBBB2222', '--clear-blocker', 'approval'], 'BBBB2222', 'approval'],
+    [['move', 'CCCC3333', 'approval', '--reason', 'r', '--clear-blocker'], 'CCCC3333', 'approval'],
   ]
   for (const [args, id, column] of orders) {
     ok(cli(args), args.join(' '))
@@ -472,7 +472,7 @@ test('TRDD-6FV4PY3I: every write verb refuses --design-body and --no-design-body
   const writes = [
     ['edit', 'AAAA1111', '--at-line', '3', '--expect', 'title: positional probe', '--replace', 'title: edited'],
     ['new', '--title', 'body probe', '--task-type', 'feature', '--author', 'user'],
-    ['move', 'AAAA1111', 'todo'],
+    ['move', 'AAAA1111', 'approval'],
     ['set', 'AAAA1111', 'assignee', 'user'],
     ['append', 'AAAA1111', '## Notes', 'appended'],
     ['check-box', 'AAAA1111', '1'],
@@ -503,8 +503,8 @@ test('TRDD-KHR08EBL: a card blocked on nothing cannot be made by set, and stays 
     assert.equal(read('AAAA1111'), before, `set blocked-by ${JSON.stringify(value)}: a refused set wrote`)
   }
   // The sanctioned way out still works and leaves no blocker behind.
-  ok(cli(['move', 'BBBB2222', 'todo', '--clear-blocker']), 'move --clear-blocker')
-  assert.match(read('BBBB2222'), /^column: todo$/m)
+  ok(cli(['move', 'BBBB2222', 'backburner', '--clear-blocker']), 'move --clear-blocker')
+  assert.match(read('BBBB2222'), /^column: backburner$/m)
   assert.match(read('BBBB2222'), /^blocked-by: \[\]$/m)
   // A card ALREADY blocked on nothing stays editable: the gate refuses introducing the empty blocker, never an unrelated write.
   park('CCCC3333', '')

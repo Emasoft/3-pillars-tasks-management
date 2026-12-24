@@ -26,9 +26,9 @@ before(() => {
 })
 after(() => fs.rmSync(T, { recursive: true, force: true }))
 
-// With an approver named, a cancelled proposal records that somebody ruled on it; without one it stays unapproved.
-for (const [column, ...approver] of [['refused', '--approver', 'user'], ['cancelled']]) {
-  test(`a proposal moved to ${column} is no unapproved work`, () => {
+// Who refuses or cancels a proposal does not approve it, whether the command names them or not (TRDD-1D8GNEJM).
+for (const [column, ...approver] of [['refused', '--approver', 'user'], ['cancelled'], ['cancelled', '--approver', 'user']]) {
+  test(`a proposal moved to ${[column, ...approver].join(' ')} is no unapproved work`, () => {
     const made = cli('new', '--title', `probe ${column}`, '--task-type', 'feature', '--author', 'user', '--min-approval', 'user', '--authority', 'none')
     assert.equal(made.status, 0, made.out)
     const id = /created (\w{8})/.exec(made.out)[1]
@@ -37,7 +37,10 @@ for (const [column, ...approver] of [['refused', '--approver', 'user'], ['cancel
     const zone = column === 'refused' ? 'proposals' : 'archived'
     const file = fs.readdirSync(path.join(DD, zone)).find((n) => n.includes(id))
     assert.ok(file, `${id} is not in ${zone}`)
-    assert.match(fs.readFileSync(path.join(DD, zone, file), 'utf8'), /^approved: false$/m)
+    const text = fs.readFileSync(path.join(DD, zone, file), 'utf8')
+    assert.match(text, /^approved: false$/m)
+    assert.doesNotMatch(text, /^approval-judge:/m)
+    if (approver.length) assert.match(text, /^- .*\buser\b.*no\.$/m, 'the log names who ruled')
     assert.ok(!warned(id))
   })
 }

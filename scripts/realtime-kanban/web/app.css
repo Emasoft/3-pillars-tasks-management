@@ -22,6 +22,9 @@
   --syn-text: oklch(0.45 0.11 150);
   --syn-num: oklch(0.47 0.12 60);
   --lift: oklch(0.3 0.04 245 / 0.34);
+  /* Lightness and chroma of the halos. */
+  --halo-l: 0.66;
+  --halo-c: 0.17;
   --lane: 272px;
   --edge: 20px;
   --top-h: 92px;
@@ -49,6 +52,8 @@
     --syn-text: oklch(0.83 0.11 150);
     --syn-num: oklch(0.83 0.11 70);
     --lift: oklch(0.08 0.02 245 / 0.7);
+    --halo-l: 0.8;
+    --halo-c: 0.15;
   }
 }
 
@@ -126,6 +131,8 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
   grid-auto-columns: var(--lane);
   padding: 0 var(--edge) 64px calc(var(--edge) - 8px);
   transition: opacity 400ms;
+  /* The halos stand behind the cards, not behind the page. */
+  isolation: isolate;
 }
 .is-lost .board { opacity: 0.62; }
 
@@ -173,7 +180,9 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
 .cards { padding: 6px 8px 0; }
 
 /* The one lane that asks for action. */
-.alarm, .alarm .lane-head { background: var(--alarm); }
+.alarm .lane-head { background: var(--alarm); }
+/* Below the halos, which stand below the cards. */
+.alarm::before { content: ""; position: absolute; inset: 0; z-index: -2; background: var(--alarm); }
 .alarm.empty h2, .alarm.empty .count { color: var(--ink); }
 .alarm.empty .lane-head::after { border-color: var(--ink); background: var(--alarm); }
 
@@ -189,6 +198,8 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
 
 /* A card at rest is a plain box. Positioned parts make a layer each, and Safari walks all of them at every change: with
    thousands of cards that was most of its work (81% of a core, then 11%). So only a card that moves, glows or is selected has any. */
+/* No content-visibility either: measured with 5,700 cards it opened the board about a quarter faster, and each move then cost Chrome's engine
+   three to four times the work (2026-12-24, TRDD-AFS5HTNJ). */
 .card {
   margin-bottom: 8px;
   padding: 9px 12px 10px;
@@ -199,9 +210,23 @@ h1 { font-size: 19px; line-height: 24px; font-weight: 650; letter-spacing: -0.01
   color: var(--ink);
   cursor: pointer;
 }
-.card.warm, .card.lit, .card.flying, .card.picked { position: relative; z-index: 1; }
+.card.warm { position: relative; }
+.card.lit, .card.flying, .card.picked { position: relative; z-index: 1; }
 .card.picked { outline: 3px solid var(--pick); outline-offset: 1px; }
-.halo { position: absolute; inset: -4pt -1px -1px; border-radius: 7px; box-shadow: 0 0 0 1.5px var(--accent), 0 0 16px 2px var(--accent); opacity: 0; pointer-events: none; }
+/* How long ago the card changed: --strength goes from 1 to 0 and --age-hue to purple (halo.js). */
+.halo {
+  --glow: var(--halo-l) var(--halo-c) var(--age-hue);
+  position: absolute;
+  /* Behind every card of the board: light that fell on a neighbour would say that it changed too. */
+  z-index: -1;
+  inset: -4pt -1px -1px;
+  border-radius: 7px;
+  box-shadow:
+    0 0 0 calc(1.5px + 1px * var(--strength)) oklch(var(--glow) / calc(0.8 + 0.2 * var(--strength))),
+    0 0 calc(4px + 12px * var(--strength)) calc(3px * var(--strength)) oklch(var(--glow) / calc(0.2 + 0.6 * var(--strength))),
+    0 0 calc(8px + 40px * var(--strength)) calc(8px * var(--strength)) oklch(var(--glow) / calc(0.08 + 0.42 * var(--strength)));
+  pointer-events: none;
+}
 .card.flying { z-index: 3; }
 
 /* Shadow and glow are painted once and only faded, so the compositor does the work. */
