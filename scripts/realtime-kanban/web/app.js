@@ -386,7 +386,7 @@ function setStatus(live) {
   const status = byId('status')
   if (live) setText(status, 'Live')
   else if (!status.querySelector('.command')) {
-    status.replaceChildren('This page is offline. ', make('span', 'command', '/show-realtime-kanban'), ' opens a new one.')
+    status.replaceChildren('This page is offline. ', make('span', 'command', '/show-realtime-kanban'), ' brings it back.')
   }
 }
 

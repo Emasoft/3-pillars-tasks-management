@@ -4,38 +4,33 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 
+/** The one place of this user, whatever CLAUDE_CONFIG_DIR says: there is one helper, and every launcher looks here. */
+export const homeConfigDir = () => path.join(os.homedir(), '.claude')
+
 /** Claude Code's configuration folder, as the mod finds it (hooks/mod-manager/files.ts). */
-export const configDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
+export const configDir = () => process.env.CLAUDE_CONFIG_DIR || homeConfigDir()
 
-export function runFilePath() {
-  return path.join(configDir(), '3-pillars', 'kanban-live', 'run.json')
-}
+export const runFilePath = (config = homeConfigDir()) => path.join(config, '3-pillars', 'kanban-live', 'run.json')
 
-export function ensureRunDir() {
-  const dir = path.dirname(runFilePath())
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-  // The umask or an older folder could leave it wider than asked.
-  fs.chmodSync(dir, 0o700)
-  return dir
-}
+/** Left behind by a helper that ended while a page was open; the next one goes on with that page. */
+const pageNotePath = () => path.join(path.dirname(runFilePath()), 'page.json')
 
-export function readRunFile() {
+function readJson(file) {
   try {
-    const run = JSON.parse(fs.readFileSync(runFilePath(), 'utf8'))
-    const ok = run?.v === 1 && Number.isInteger(run.port) && run.port > 0 && run.port < 65536 &&
-      typeof run.token === 'string' && Number.isInteger(run.pid)
-    return ok ? run : null
+    return JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch {
     return null
   }
 }
 
-export function writeRunFile(run) {
-  ensureRunDir()
-  const file = runFilePath()
+function writePrivate(file, data) {
+  const dir = path.dirname(file)
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+  // The umask or an older folder could leave it wider than asked.
+  fs.chmodSync(dir, 0o700)
   const temp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
   try {
-    fs.writeFileSync(temp, JSON.stringify(run), { flag: 'wx', mode: 0o600 })
+    fs.writeFileSync(temp, JSON.stringify(data), { flag: 'wx', mode: 0o600 })
     fs.chmodSync(temp, 0o600)
     fs.renameSync(temp, file)
   } finally {
@@ -43,7 +38,25 @@ export function writeRunFile(run) {
   }
 }
 
-// A newer helper may have replaced the file: only its owner may remove it.
-export function removeRunFile(pid) {
-  if (readRunFile()?.pid === pid) fs.rmSync(runFilePath(), { force: true })
+export function readRunFile(config) {
+  const run = readJson(runFilePath(config))
+  const ok = run?.v === 1 && Number.isInteger(run.port) && run.port > 0 && run.port < 65536 &&
+    typeof run.token === 'string' && Number.isInteger(run.pid)
+  return ok ? run : null
 }
+
+export const writeRunFile = (run, config) => writePrivate(runFilePath(config), run)
+
+// A newer helper may have replaced the file: only its owner may remove it.
+export function removeRunFile(pid, config) {
+  if (readRunFile(config)?.pid === pid) fs.rmSync(runFilePath(config), { force: true })
+}
+
+/** The cookie secret of the page that was open, or null. */
+export function readPageNote() {
+  const note = readJson(pageNotePath())
+  return note?.v === 1 && /^[0-9a-f]{64}$/.test(note.session) ? note.session : null
+}
+
+export const writePageNote = (session) => writePrivate(pageNotePath(), { v: 1, session })
+export const removePageNote = () => fs.rmSync(pageNotePath(), { force: true })

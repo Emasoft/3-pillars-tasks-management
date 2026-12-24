@@ -83,7 +83,8 @@ Two forms count as damage too: a comment in the header with a blank line over it
 - All text can be selected and copied, and a tooltip explains each element.
 - No size limit: the browser's own scrollbars reach every column and every card.
 - Only running sessions count. When the last session of a project closes, its cards leave the page. A project without a `design/` folder is not shown. The global cards belong to no session and are always there, under the name Global.
-- Everything stays on this machine. A small helper on `127.0.0.1` watches the card folders and feeds the page. Only the skill starts it, and it stops 10 minutes after the last page is closed.
+- Everything stays on this machine. A small helper on `127.0.0.1` watches the card folders and feeds the page. Only the skill starts it, and it stops 10 minutes after the page is closed.
+- There is one helper and one page on the whole machine, however many sessions run the skill, also at the same moment and with different `CLAUDE_CONFIG_DIR`. While the page is open, the skill starts nothing and opens nothing. If the helper is killed, the next call brings the open page back instead of opening a second one.
 
 ## Mods
 
