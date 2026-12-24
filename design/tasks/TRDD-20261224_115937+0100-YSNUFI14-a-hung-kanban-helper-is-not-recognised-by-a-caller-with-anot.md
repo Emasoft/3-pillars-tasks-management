@@ -4,7 +4,7 @@ title: a hung kanban helper is not recognised by a caller with another home fold
 column: testing
 status: tasked
 created: 2026-12-24T11:59:37+0100
-updated: 2026-12-24T15:00:55+0100
+updated: 2026-12-24T15:12:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -32,7 +32,7 @@ Left open on TRDD-3YR4FPV5 and shipped so in 0.3.0. A helper that does not answe
 
 ## Evidence
 
-- 2026-12-24: the run file stands under the home folder of the account, which the system knows, and no longer under HOME. The test stops a helper with SIGSTOP and starts another one with a HOME of its own and a second free port: on the code before it took that port and stayed, now it ends. A foreign program that answers nothing still sends the helper to the next port (test of TRDD-3YR4FPV5). 12 tests of the helper and the 13 of the launcher pass; the whole file of the helper was not run again.
+- 2026-12-24: the run file stands under the home folder of the account, which the system names, and no longer under HOME. When that folder is missing or cannot be written, HOME is used, for every caller alike; two callers with different HOME then still get two helpers. The first test of this only proved the override made for tests, a review found that; it now runs with the override off and an account entry of its own. Planted faults, each on a copy: with HOME in place of the account folder the test of the hung helper fails, without the fallback the test of the missing home folder fails. A foreign program that answers nothing still sends the helper to the next port (test of TRDD-3YR4FPV5). The whole test file was not run again. The card went from backburner to dev without the columns between: the fix is small and its two boxes were the plan.
 
 ## Approval log
 

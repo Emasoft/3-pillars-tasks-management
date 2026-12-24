@@ -8,9 +8,13 @@ import { randomBytes } from 'node:crypto'
 function accountHome() {
   if (process.env.THREEP_KANBAN_HOME) return process.env.THREEP_KANBAN_HOME
   try {
-    return os.userInfo().homedir || os.homedir()
+    const home = os.userInfo().homedir
+    const config = path.join(home, '.claude')
+    fs.accessSync(fs.existsSync(config) ? config : home, fs.constants.W_OK)
+    return home
   } catch {
-    return os.homedir() // an account without an entry, as in some containers
+    // An account without an entry, or with a home folder that is missing or read-only, as in some containers: every caller falls back alike.
+    return os.homedir()
   }
 }
 
