@@ -1,10 +1,10 @@
 ---
 trdd-id: KU91EW63
 title: A move without a reason leaves no Approval log line and a card can skip columns
-column: design
+column: dev
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-12-22T21:21:55+0100
+updated: 2026-12-24T16:44:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -24,7 +24,8 @@ blocked-by: []
 
 On 2026-11-18 `trddgrep move` took TRDD-4CMN5E0B from `design` straight to `dev` in one call, past the design reviews, `todo`, `verify_assumptions`, `plan` and `dispatch`, and wrote no line in the Approval log because no reason was given. The same day TRDD-4JWNJQEE went `dev`, `testing`, `ai_review`, `human_review` in three calls with no log line. The lines were written by hand afterwards. The tool that ran was the one on PATH, which is another implementation than this plugin's bundle; this plugin's own `move` was not tried.
 A case by the main session itself, 2026-11-18: TRDD-2EE3BIQY was moved from `design` to `human_review` in one move with a reason, and the tool accepted it (exit 0), although the columns between the two were not walked.
-- 2026-12-07, main agent, on a scratch card: the move of this plugin, 0.2.4 release and working branch alike, accepted todo to complete, backburner to todo, backburner to dev, design to dev and dev to todo in one call each, exit 0, and wrote one Approval log line every time, with or without a reason. So here the missing log line is a defect of the ai-maestro launcher only; the skipped columns are a defect of both. Issue 50 of this repository.
+- 2026-12-07, main agent, on a scratch card: the move of this plugin, 0.2.4 release and working branch alike, accepted todo to complete, backburner to todo, backburner to dev, design to dev and dev to todo in one call each, exit 0. What this line said of the log was wrong, see 2026-12-24 below. Issue 50 of this repository.
+- 2026-12-24, main agent, one scratch card with the 0.2.4 release and with the build of 0.3.0: todo to dev without a reason and without an approver changed the column, exit 0, and wrote no line in the Approval log. The line of 2026-12-07 said that every move is logged; that was wrong. Both defects of this card are in this plugin. Issue 50 has the correction.
 
 ## Task
 
@@ -61,3 +62,9 @@ Check what this plugin's `trddgrep move` does in both cases, compare it with the
 - 2026-12-11T14:42:29+0100 — column → blocked. blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY).
 - 2026-12-11T14:42:30+0100 — column → blocked. Waits for the transition table of TRDD-I4Y21VED (G82, G83).
 - 2026-12-22T21:21:55+0100 — column → design. its three blockers are complete; next after this release, because refusing skipped columns changes every project that uses move. Cleared blocked-by (all blockers terminal).
+- 2026-12-24T16:44:02+0100 — column → design_ai_review. The design on this card and on TRDD-I4Y21VED was reviewed on 2026-12-11; read again by the main agent before the code.
+- 2026-12-24T16:44:04+0100 — column → todo. No open point in the design; design_human_review does not apply, min-approval-requirement is none.
+- 2026-12-24T16:44:07+0100 — column → verify_assumptions. Taken up while release 0.3.0 is being published.
+- 2026-12-24T16:44:09+0100 — column → plan. Checked: what fix, archive and set depends-on do with the column, that the rebuild script copies all of src, and that a move without a reason is not logged.
+- 2026-12-24T16:44:11+0100 — column → dispatch. Plan: one module that reads the table, one gate called by advanceColumn and archiveTrdd, --allow-skip on move and archive, a log line for every move, the rules text, the tests.
+- 2026-12-24T16:44:14+0100 — column → dev. By the main agent, in a clone, so that the release tree stays as it is.
