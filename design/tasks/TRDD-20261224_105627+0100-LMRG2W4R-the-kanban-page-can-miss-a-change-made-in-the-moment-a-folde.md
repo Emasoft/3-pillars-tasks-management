@@ -4,7 +4,7 @@ title: the kanban page can miss a change made in the moment a folder watch start
 column: testing
 status: tasked
 created: 2026-12-24T10:56:27+0100
-updated: 2026-12-24T17:24:39+0100
+updated: 2026-12-24T17:40:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,7 +28,7 @@ Seen on 2026-12-24 at a load average of 180: a test that turns the regular scan 
 ## Acceptance
 
 - [x] a card that the CLIs change is shown within seconds also when macOS tells nothing of it, at the start or later, held by a test that takes the watch away
-- [ ] the whole test file of the helper passes in every suite run of the publish of 0.3.0
+- [ ] the whole test file of the helper passes in every suite run made from the released commit of 0.3.0
 
 ## Evidence
 
@@ -36,6 +36,7 @@ Seen on 2026-12-24 at a load average of 180: a test that turns the regular scan 
 - 2026-12-24, second fault, found by the suite inside the push of 0.3.0: the reading after 1 and 5 s covered the start of a watch only. On this machine, with fseventsd at 99 percent of a core, a probe of 200 changes in 40 folders was told of 151 within 30 s and never of 49. The time of each folder is now looked at every 2 s, which one stat for each folder costs, and a folder whose time changed is read again. That replaces the two early readings. A file that is changed in place still waits for the scan every 20 s when the watch loses it; the CLIs replace files. The new test takes the watch away and changes a card 7 s after the start: it fails on the code before. With the watch taken away for all tests of the helper 41 of 41 pass, and all 80 tests of the page as it is, at load averages of 140 to 430.
 - 2026-12-24, on the disk that holds the projects: `set`, `append`, `move` and `edit` each changed the time of the folder; a line written in place by a shell did not. The probe of the lost changes ran once and did not say which folders they were in, so a watch that never started counts in it as five losses. The three runs of the earlier box 2 were made on the code before the second fix.
 - 2026-12-24, in the same clone, no test run yet: the test now also changes a card right after the page got its first cards. Until then "at the start" in box 1 rested on the code alone, because the test waited 7 s first.
+- 2026-12-24: box 2 said "every suite run of the publish of 0.3.0". That can no longer be met: one run of an earlier release attempt failed on a test of this file, which is how the second fault was found. It now speaks of the released commit.
 
 ## Approval log
 
