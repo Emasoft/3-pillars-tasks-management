@@ -10562,7 +10562,7 @@ var init_trdd_store = __esm({
       }
     };
     LEGACY_TIER_LABEL = { "0": "none", "1": "chief-of-staff", "2": "manager", "3": "user" };
-    PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded"]);
+    PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded", "cancelled"]);
     textsOf = (deps) => deps.map((d) => d.text).join(", ");
     dependencyCard = (trdd) => ({
       column: trdd.column,
