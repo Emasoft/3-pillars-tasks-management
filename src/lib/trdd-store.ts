@@ -1979,16 +1979,30 @@ async function nptGateRefusal(designDir: string, trdd: ParsedTrdd, column: strin
   return `${trdd.id} cannot move to '${column}' — its npt card(s) ${open.join(', ')} are not complete yet (an NPT must finish BEFORE the card is put in development, owner golden rule 82). Finish them first, or remove them from this card's npt: field if they are not real prerequisites, then move`
 }
 
+/**
+ * For a gate that asks every TRDD about `id`: names one it cannot ask, and the gate goes on. A refusal would let one broken file stop all work
+ * on the others. What it may hold against `id` is then not seen, and the reader is told so.
+ */
+function notAsked(id: string): (file: string, why: Error | string) => void {
+  return (file, why) => {
+    // One that moved away between the listing and the read is another writer's, not a broken one.
+    if (typeof why !== 'string' && !fs.existsSync(file)) return
+    console.error(`trddgrep: ${path.basename(file)} cannot be read, so it was not asked whether it lists TRDD-${id}: ${oneLine(typeof why === 'string' ? why : why.message)}`)
+  }
+}
+
 /** The open TRDDs that list `id` in `derived-trdds:`. A file that does not hold the id is not parsed, since this runs whenever a TRDD is finished. */
 function openHoldersOf(designDir: string, id: string): string[] {
   return (['tasks', 'proposals'] as const).flatMap((zone) =>
     listTrddFiles(designDir, zone).flatMap((file) => {
       let card: ParsedTrdd | null = null
       try {
-        if (fs.readFileSync(file, 'utf-8').toUpperCase().includes(id)) card = parseTrddFile(file, zone)
+        const text = fs.readFileSync(file, 'utf-8')
+        if (text.toUpperCase().includes(id)) card = parseTrddFile(file, zone)
+        // Its fields are not known, so it would seem to list nobody.
+        if (card?.parseError && /derived-trdds/.test(text)) notAsked(id)(file, card.parseError)
       } catch (err) {
-        // One file that cannot be read must not stop work on every other TRDD. One that moved away meanwhile is no loss to name.
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`trddgrep: ${path.basename(file)} could not be read, so nobody knows whether it lists TRDD-${id} in derived-trdds: ${oneLine((err as Error).message)}`)
+        notAsked(id)(file, err as Error)
       }
       if (!card || card.id === id || DEFINITIVE_COLUMNS.has(card.column)) return []
       return refValues(card.frontmatter?.['derived-trdds']).map(normalizeBlockerRef).includes(id) ? [card.id] : []
@@ -2029,7 +2043,7 @@ async function derivedLinkGateRefusal(designDir: string, trdd: ParsedTrdd, colum
   const { loadCorpus } = await import('./trdd-doctor')
   const { normalizeTrddRef, refList, checkTrddInvariants } = await import('./trdd-graph')
   const id = normalizeTrddRef(trdd.id)
-  const { cards, nodes } = loadCorpus(designDir)
+  const { cards, nodes } = loadCorpus(designDir, notAsked(id))
   if (derived) {
     const wrong = checkTrddInvariants(nodes, designDir).find((v) => v.kind === 'kindMismatch' && normalizeTrddRef(v.id) === id)
     if (!wrong) return null
@@ -2090,8 +2104,8 @@ async function soleClaimArchiveRefusal(designDir: string, trdd: ParsedTrdd): Pro
   const ownChildren = [...refList(trdd.frontmatter?.['eht']), ...refList(trdd.frontmatter?.['npt'])]
   if (ownChildren.length === 0) return null
   const { loadCorpus } = await import('./trdd-doctor')
-  const cards = loadCorpus(designDir).cards
   const id = normalizeTrddRef(trdd.id)
+  const cards = loadCorpus(designDir, notAsked(id)).cards
   const kept: string[] = []
   for (const ref of ownChildren) {
     const childId = normalizeTrddRef(ref.replace(/^TRDD-/i, ''))
