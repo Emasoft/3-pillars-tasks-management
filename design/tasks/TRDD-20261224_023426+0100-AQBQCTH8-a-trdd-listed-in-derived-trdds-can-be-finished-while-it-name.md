@@ -4,7 +4,7 @@ title: a TRDD listed in derived-trdds can be finished while it names no parent
 column: testing
 status: tasked
 created: 2026-12-24T02:34:26+0100
-updated: 2026-12-24T10:02:22+0100
+updated: 2026-12-24T12:42:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -40,6 +40,7 @@ By 3P-FLD-608 a TRDD is derived from another one when its own `parent-trdd` says
 ## Evidence
 
 - 2026-12-24, 513f1856: tests/derived-lists.test.mjs 8 of 8, over every place in the lists, both ways to complete, and with and without `derived: true`; two of the tests fail on the source before the change. Its first run found that `fix` of the child alone was not enough when only `derived-trdds` names it, so the refusal names `fix` of the parent first. The same steps were taken by hand with the built tool, and validate had nothing to report.
+- 2026-12-24, a7a96b05: the full suite in the publish found a fault of this change: one TRDD without read permission in tasks or proposals made every move to a completed column fail. Such a file is named on stderr now and the move goes on; tests/write-verbs-review.test.mjs holds it. 119 tests in the six files around it pass. The test file had not been run before the change was committed.
 
 ## Approval log
 
