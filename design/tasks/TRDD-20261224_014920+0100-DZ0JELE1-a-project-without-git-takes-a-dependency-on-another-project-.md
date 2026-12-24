@@ -4,7 +4,7 @@ title: a project without Git takes a dependency on another project named design 
 column: testing
 status: tasked
 created: 2026-12-24T01:49:20+0100
-updated: 2026-12-24T02:06:42+0100
+updated: 2026-12-24T10:01:51+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,12 +27,13 @@ Found by the review of TRDD-H5RISNDC, 2026-12-24. A project without Git and proj
 
 ## Acceptance
 
-- [x] only the current name of a project counts as its own; design:TRDD-<id> is looked up like any other project, held by a test that failed before
+- [x] the current name of a project counts as its own, and the old name design only for a TRDD that is in this corpus; any other design:TRDD-<id> is looked up like a TRDD of another project; held by tests that failed before
 - [x] the test files that sign as main-agent@design pass on the final code
 
 ## Evidence
 
 - 2026-12-24: tests/depends-on.test.mjs failed on that refusal before the change and passes after it, 18 tests. The three files that sign as main-agent@design (biark-approval-routes, biark-header-routes, write-verbs-locks) pass on the final code.
+- 2026-12-24, after a review: with the first version a TRDD could wait for itself as design:TRDD-<own id>, because it was found in its own folder and the check of circles reads only names without a project. It is refused now (0224386e, built in 513f1856). On that build tests/depends-on.test.mjs passes, 18 of 18; the new case failed before the build. The first evidence named three of the five files that sign as main-agent@design; biark-lifecycle-sinks and title-scalar were run now too, and all five pass.
 
 ## Approval log
 

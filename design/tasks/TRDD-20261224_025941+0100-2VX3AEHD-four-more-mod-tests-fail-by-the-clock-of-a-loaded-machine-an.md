@@ -1,10 +1,10 @@
 ---
 trdd-id: 2VX3AEHD
 title: four more mod tests fail by the clock of a loaded machine and stop a release
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-24T02:59:41+0100
-updated: 2026-12-24T02:59:41+0100
+updated: 2026-12-24T10:02:44+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -46,6 +46,12 @@ No limit is raised to get a pass. Each test judges what it is for, without the c
 - [ ] no test file takes more than half of the 600 s after which the kit stops it, at a load average above 150
 - [ ] 0.3.0 is pushed with them
 
+## Evidence
+
+- 2026-12-24, b0df8734: 675 of 675 mod tests in 287 s at a load average of 160, before the files were balanced; the longest two then took 285 and 279 s, and shapes were moved between them after that run. Planted faults, each on a scratch copy: a reader that goes over the whole text at each command reads 12.2 against the limit of 8; eight times the work takes 189 ms; a growth limit of 20 fails the test of the measurement; a session that never stops waiting for the lock fails both lock tests after 50 s.
+
 ## Approval log
 
 - 2026-12-24T02:59:41+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T10:02:33+0100 — column → dev. stops the release.
+- 2026-12-24T10:02:44+0100 — column → testing. the release run is its test.

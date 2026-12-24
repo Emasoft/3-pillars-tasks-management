@@ -4,7 +4,7 @@ title: the setup mod builds nothing at session start
 column: design
 status: tasked
 created: 2026-12-23T10:27:23+0100
-updated: 2026-12-24T02:39:39+0100
+updated: 2026-12-24T10:02:27+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -40,7 +40,7 @@ Designed by the main agent on 2026-12-24 after reading hooks/plugin-setup/regist
 2. setup.config.json loses build and gains rebuildSkill, the name of the skill or null. The parser refuses build, and schema becomes 2, because a copy of the config made for schema 1 would no longer be read. bundles, deps, rules and shims do not change.
 3. The switch keeps its place in the list, with a name and a label that say what it does now: name a tool bundle that is missing. Somebody who had switched the build off is asked for nothing: the new function only prints a line, and only on a damaged install.
 4. scripts/build_tools.py and the skill rebuild-binaries stay: they are for a person who changes src. Dead code goes: buildCommands, buildFailure, buildStartLine and their tests, and isNoStart when nothing else reads it.
-5. A changed file is not looked for at session start. The plugin comes from a commit of its repository, so a file differs only when somebody rebuilt it on purpose, which is allowed and would then give a false warning at every start. An empty file, which a full disk leaves, counts as missing. A person can compare with the source at any time: rebuild-binaries check. If the template of the validator brings a checksum list with a case that this misses, it gets a TRDD of its own.
+5. A changed file is not looked for at session start. A rebuild after a change of src is allowed and would give a false warning at every start. One case is given up with it: a copy that was cut short and left a file that is damaged and not empty. The tool then stops with the syntax error of Node, which names the file, and rebuild-binaries check compares it with the source. A checksum list would find it at the start, at the price of reading 1.6 MB each time and of telling a rebuilt file from a damaged one. If the template of the validator has such a list, this is decided again in a TRDD of its own.
 6. To be tried before the line is worded: which command of Claude Code really brings a deleted bundle back in the plugin cache at the same version (update, or uninstall and install), in a scratch config folder.
 
 
