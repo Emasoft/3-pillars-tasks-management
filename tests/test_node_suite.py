@@ -21,6 +21,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from own_temp import own_temp_folder
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -44,13 +45,15 @@ def test_node_suite(npm_args: list[str]) -> None:
     npm = shutil.which("npm")
     assert npm is not None, "npm is not on PATH, so the Node suite cannot run"
     assert (ROOT / "node_modules").is_dir(), "node_modules/ is missing: run `npm ci` first"
-    result = subprocess.run(
-        [npm, *npm_args],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    with own_temp_folder() as env:
+        result = subprocess.run(
+            [npm, *npm_args],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
     assert result.returncode == 0, (
         f"npm {' '.join(npm_args)} exited {result.returncode}\n"
         f"--- stdout ---\n{result.stdout}\n--- stderr ---\n{result.stderr}"
