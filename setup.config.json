@@ -1,10 +1,10 @@
 {
-  "schema": 1,
+  "schema": 2,
   "plugin": "3-pillars-tasks-management",
   "bundles": {
     "*": ["bin/lib/card-graph.mjs", "bin/lib/prrdgrep.mjs", "bin/lib/specgrep.mjs", "bin/lib/trddgrep.mjs"]
   },
-  "build": { "script": "scripts/build_tools.py", "args": [] },
+  "rebuildSkill": "rebuild-binaries",
   "deps": null,
   "rules": {
     "groups": [

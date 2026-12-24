@@ -411,6 +411,9 @@ test('the bundles function starts no process in any case: missing, empty, a fold
   await fire($, w)
   w.machine = { sysname: 'FreeBSD', machine: 'amd64' }
   await fire($, w)
+  // The processes first: on the code that ran build_tools.py this is the assertion that fails.
+  expect(w.runs).toEqual([])
+  expect(w.writes).toEqual([])
   expect(w.said.filter((line) => line.text.startsWith('plugin-setup: bundles: ')).map((line) => line.text)).toEqual([
     'plugin-setup: bundles: missing',
     'plugin-setup: bundles: missing',
@@ -420,8 +423,6 @@ test('the bundles function starts no process in any case: missing, empty, a fold
     'plugin-setup: bundles: missing',
     'plugin-setup: bundles: unsupported',
   ])
-  expect(w.runs).toEqual([])
-  expect(w.writes).toEqual([])
 })
 
 test('a missing bundle is named with the way to get it back, and nothing is run for it', SLOW, async ($, on) => {
