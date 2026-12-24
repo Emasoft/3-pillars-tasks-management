@@ -7681,13 +7681,20 @@ function stateBlock(body) {
   const nextHeading = block.search(/\n#{1,2}(\s|$)/);
   return nextHeading === -1 ? block : block.slice(0, nextHeading);
 }
-function loadCorpus(designDir2) {
+function loadCorpus(designDir2, onUnreadable) {
   const cards2 = [];
   const unparsed = [];
   const nodes = [];
   for (const zone of TRDD_ZONES) {
     for (const file of listTrddFiles(designDir2, zone)) {
-      const parsed = parseTrddFile(file, zone);
+      let parsed = null;
+      try {
+        parsed = parseTrddFile(file, zone);
+      } catch (err) {
+        if (!onUnreadable) throw err;
+        onUnreadable(file, err);
+        continue;
+      }
       if (!parsed) {
         unparsed.push(file);
         continue;
@@ -10031,14 +10038,22 @@ async function nptGateRefusal(designDir2, trdd, column) {
   if (open4.length === 0) return null;
   return `${trdd.id} cannot move to '${column}' \u2014 its npt card(s) ${open4.join(", ")} are not complete yet (an NPT must finish BEFORE the card is put in development, owner golden rule 82). Finish them first, or remove them from this card's npt: field if they are not real prerequisites, then move`;
 }
+function notAsked(id) {
+  return (file, why) => {
+    if (typeof why !== "string" && !fs13.existsSync(file)) return;
+    console.error(`trddgrep: ${path16.basename(file)} cannot be read, so it was not asked whether it lists TRDD-${id}: ${oneLine(typeof why === "string" ? why : why.message)}`);
+  };
+}
 function openHoldersOf(designDir2, id) {
   return ["tasks", "proposals"].flatMap(
     (zone) => listTrddFiles(designDir2, zone).flatMap((file) => {
       let card = null;
       try {
-        if (fs13.readFileSync(file, "utf-8").toUpperCase().includes(id)) card = parseTrddFile(file, zone);
+        const text = fs13.readFileSync(file, "utf-8");
+        if (text.toUpperCase().includes(id)) card = parseTrddFile(file, zone);
+        if (card?.parseError && /derived-trdds/.test(text)) notAsked(id)(file, card.parseError);
       } catch (err) {
-        if (err.code !== "ENOENT") console.error(`trddgrep: ${path16.basename(file)} could not be read, so nobody knows whether it lists TRDD-${id} in derived-trdds: ${oneLine(err.message)}`);
+        notAsked(id)(file, err);
       }
       if (!card || card.id === id || DEFINITIVE_COLUMNS.has(card.column)) return [];
       return refValues(card.frontmatter?.["derived-trdds"]).map(normalizeBlockerRef).includes(id) ? [card.id] : [];
@@ -10060,7 +10075,7 @@ async function derivedLinkGateRefusal(designDir2, trdd, column, archiving = fals
   const { loadCorpus: loadCorpus2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
   const { normalizeTrddRef: normalizeTrddRef3, refList: refList2, checkTrddInvariants: checkTrddInvariants2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
   const id = normalizeTrddRef3(trdd.id);
-  const { cards: cards2, nodes } = loadCorpus2(designDir2);
+  const { cards: cards2, nodes } = loadCorpus2(designDir2, notAsked(id));
   if (derived) {
     const wrong = checkTrddInvariants2(nodes, designDir2).find((v) => v.kind === "kindMismatch" && normalizeTrddRef3(v.id) === id);
     if (!wrong) return null;
@@ -10091,8 +10106,8 @@ async function soleClaimArchiveRefusal(designDir2, trdd) {
   const ownChildren = [...refList2(trdd.frontmatter?.["eht"]), ...refList2(trdd.frontmatter?.["npt"])];
   if (ownChildren.length === 0) return null;
   const { loadCorpus: loadCorpus2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
-  const cards2 = loadCorpus2(designDir2).cards;
   const id = normalizeTrddRef3(trdd.id);
+  const cards2 = loadCorpus2(designDir2, notAsked(id)).cards;
   const kept = [];
   for (const ref of ownChildren) {
     const childId = normalizeTrddRef3(ref.replace(/^TRDD-/i, ""));

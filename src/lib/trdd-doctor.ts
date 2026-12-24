@@ -523,13 +523,21 @@ function stateBlock(body: string): string {
 // assert its card is still IN the corpus as `superseded` through the SAME walker the doctor
 // uses — a glob over design/archived/ would pass on a file the walker cannot parse, which is
 // exactly the vanished-or-unparseable state the pin exists to catch (ATOM-XC3R-GAZ4).
-export function loadCorpus(designDir: string): { cards: Card[]; unparsed: string[]; nodes: TrddNode[] } {
+/** `onUnreadable`: a write gate goes on without a file that cannot be read, and is told of it. Without it, as in lint, such a file stops the walk. */
+export function loadCorpus(designDir: string, onUnreadable?: (file: string, error: Error) => void): { cards: Card[]; unparsed: string[]; nodes: TrddNode[] } {
   const cards: Card[] = []
   const unparsed: string[] = []
   const nodes: TrddNode[] = []
   for (const zone of TRDD_ZONES) {
     for (const file of listTrddFiles(designDir, zone)) {
-      const parsed = parseTrddFile(file, zone)
+      let parsed: ParsedTrdd | null = null
+      try {
+        parsed = parseTrddFile(file, zone)
+      } catch (err) {
+        if (!onUnreadable) throw err
+        onUnreadable(file, err as Error)
+        continue
+      }
       if (!parsed) {
         unparsed.push(file)
         continue

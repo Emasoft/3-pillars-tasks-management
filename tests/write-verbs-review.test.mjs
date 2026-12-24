@@ -116,7 +116,23 @@ test('TRDD-YFM05I67: a dependent that cannot be updated is named, the others are
   assert.equal(seen(C).column, 'dev')
   assert.match(out, new RegExp(`${B}[^\n]*not updated`))
   assert.match(out, new RegExp(`${D}[^\n]*not updated`))
-  assert.match(out, new RegExp(`${D}[^\n]*could not be read[^\n]*derived-trdds`))
+  assert.match(out, new RegExp(`${D}[^\n]*cannot be read, so it was not asked`))
+})
+
+test('TRDD-AQBQCTH8: a TRDD that cannot be read stops no other one from being finished, derived or a parent, and is named', () => {
+  for (const [what, extra] of [['derived', [`parent-trdd: ${B}`, 'derived: true', 'derived-kind: eht']], ['a parent', [`eht: [TRDD-${B}]`]], ['neither', []]]) {
+    for (const state of ['unreadable', 'damaged']) {
+      card(A, { column: 'testing', extra })
+      card(B, { column: what === 'derived' ? 'dev' : 'complete', extra: what === 'derived' ? [`eht: [TRDD-${A}]`, `derived-trdds: [TRDD-${A}]`] : [] })
+      card(D, { extra: [`derived-trdds: [TRDD-${A}]`], ...(state === 'damaged' ? { above: '\n' } : {}) })
+      if (state === 'unreadable') fs.chmodSync(fileOf(D), 0o000)
+      const out = ok('move', A, 'complete', '--approver', 'user')
+      fs.chmodSync(fileOf(D), 0o600)
+      assert.equal(seen(A).column, 'complete', `${what}, ${state}`)
+      if (state === 'unreadable' || what === 'neither') assert.match(out, new RegExp(`${D}[^\n]*cannot be read, so it was not asked`), `${what}, ${state}`)
+      fs.rmSync(fileOf(A))
+    }
+  }
 })
 
 test('TRDD-YFM05I67: new --derived leaves nothing behind when its parent cannot list it', () => {
