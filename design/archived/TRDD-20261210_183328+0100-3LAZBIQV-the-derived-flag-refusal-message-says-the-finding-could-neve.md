@@ -1,10 +1,10 @@
 ---
 trdd-id: 3LAZBIQV
 title: the derived-flag refusal message says the finding could never be repaired although a claim removal clears it
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-10T18:33:28+0100
-updated: 2026-12-24T01:32:10+0100
+updated: 2026-12-24T01:33:23+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -38,3 +38,4 @@ Found 2026-12-10 after TRDD-7V7UDHSD. The message of derivedFlagGateRefusal in s
 ## Approval log
 
 - 2026-12-10T18:33:28+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T01:33:23+0100 — COMPLETE by main-agent@3-pillars-tasks-management. held by tests of its own; the review's findings are fixed in fcb595c9.
