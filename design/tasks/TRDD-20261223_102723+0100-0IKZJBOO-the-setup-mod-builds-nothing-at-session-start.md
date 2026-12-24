@@ -1,10 +1,10 @@
 ---
 trdd-id: 0IKZJBOO
 title: the setup mod builds nothing at session start
-column: backburner
+column: design
 status: tasked
 created: 2026-12-23T10:27:23+0100
-updated: 2026-12-23T10:27:25+0100
+updated: 2026-12-24T02:39:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,6 +33,18 @@ A missing or changed file is to be named, with the way to get it back (update or
 - [ ] a declared file that differs from what was shipped is named too, or the card says why it is not looked for
 - [ ] issue 69 has the answer, and the config schema that comes out of this is stated there
 
+## Design
+
+Designed by the main agent on 2026-12-24 after reading hooks/plugin-setup/register.ts, start.ts, the config parser and the build part of logic.ts, setup.config.json and tests/plugin-setup-config.test.mjs. The mod code is written by the mods-expert-developer agent (PRRD G53.1).
+1. The function build becomes bundles: it looks at each file declared under bundles for this platform and runs no process. All there: outcome none. Missing or empty: outcome missing, with one line for the person that names the files, says that the tools that need them cannot run, and says to reinstall the plugin; where the config names a rebuild skill, the line adds it for somebody who changed the source. A file the host refuses to show, and a platform with no entry, keep the lines they have now, without the words about a build.
+2. setup.config.json loses build and gains rebuildSkill, the name of the skill or null. The parser refuses build, and schema becomes 2, because a copy of the config made for schema 1 would no longer be read. bundles, deps, rules and shims do not change.
+3. The switch keeps its place in the list, with a name and a label that say what it does now: name a tool bundle that is missing. Somebody who had switched the build off is asked for nothing: the new function only prints a line, and only on a damaged install.
+4. scripts/build_tools.py and the skill rebuild-binaries stay: they are for a person who changes src. Dead code goes: buildCommands, buildFailure, buildStartLine and their tests, and isNoStart when nothing else reads it.
+5. A changed file is not looked for at session start. The plugin comes from a commit of its repository, so a file differs only when somebody rebuilt it on purpose, which is allowed and would then give a false warning at every start. An empty file, which a full disk leaves, counts as missing. A person can compare with the source at any time: rebuild-binaries check. If the template of the validator brings a checksum list with a case that this misses, it gets a TRDD of its own.
+6. To be tried before the line is worded: which command of Claude Code really brings a deleted bundle back in the plugin cache at the same version (update, or uninstall and install), in a scratch config folder.
+
+
 ## Approval log
 
 - 2026-12-23T10:27:23+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T02:39:39+0100 — column → design. designed while 0.3.0 is being published.
