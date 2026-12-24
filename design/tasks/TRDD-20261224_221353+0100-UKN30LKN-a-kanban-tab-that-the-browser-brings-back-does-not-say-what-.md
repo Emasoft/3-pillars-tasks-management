@@ -1,0 +1,41 @@
+---
+trdd-id: UKN30LKN
+title: a kanban tab that the browser brings back does not say what happened
+column: testing
+status: tasked
+created: 2026-12-24T22:13:53+0100
+updated: 2026-12-24T23:55:01+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-24T22:13:53+0100
+---
+
+# a kanban tab that the browser brings back does not say what happened
+
+## Problem
+
+On 2026-12-24 Safari was quit five seconds after the page had opened and started again half a minute later. It brought the tab back without its session cookie, and the tab said only "No access to this page: run /show-realtime-kanban to open it", beside the page that a second call had opened.
+
+## Acceptance
+
+- [x] such a tab says that it has no access, why that happens, and what to do; held by a test
+- [x] the cookie stays a cookie of the browser session, so that no access to the page is kept on the disk by the browser
+
+## Evidence
+
+- 2026-12-24, built for the release after 0.3.0; tests/realtime-kanban-server.test.mjs holds the text, and the Error Handling of the skill names the case.
+
+## Approval log
+
+- 2026-12-24T22:13:53+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T23:54:57+0100 — column → dev by main-agent@3-pillars-tasks-management. built on 2026-12-24 for the release after 0.3.0.
+- 2026-12-24T23:55:01+0100 — column → testing by main-agent@3-pillars-tasks-management. waits for the release after 0.3.0.

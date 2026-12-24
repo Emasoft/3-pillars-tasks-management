@@ -1,10 +1,10 @@
 ---
 trdd-id: KVALLACC
 title: the kanban helper leaves no trace of why it ended
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-24T20:12:41+0100
-updated: 2026-12-24T20:12:41+0100
+updated: 2026-12-24T23:54:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -26,10 +26,16 @@ On 2026-12-24 a helper of the installed 0.3.0, started at 19:11:57, was gone by 
 
 ## Acceptance
 
-- [ ] a helper that ends writes when and why into its folder: the idle timer, the name of the signal, or the first lines of the error; readable by the user alone, no path and no token in it
-- [ ] the skill says it when it has to start a new helper less than 10 minutes after the last one ended with a page open
-- [ ] tests hold each of the three reasons
+- [x] a helper that ends writes when and why into its folder: the idle timer, the name of the signal, or the first lines of the error; readable by the user alone, no path and no token in it
+- [x] the skill says it when it has to start a new helper less than 10 minutes after the last one ended with a page open
+- [x] tests hold each of the three reasons
+
+## Evidence
+
+- 2026-12-24, built for the release after 0.3.0: the helper writes end.json (mode 0600, in its folder) with the time, the reason and the number of open pages. The call that starts the next helper says it when a page was open and the end is under 10 minutes old; a helper that was killed cannot write, and its run file, which stays, says so. Tests hold the idle time, the three signals, an error without folders and long hex strings, and the line of the launcher after a signal, after a kill and for an old end. The cause of the early end on 2026-12-24 is still not known: the system log of macOS says nothing about it.
 
 ## Approval log
 
 - 2026-12-24T20:12:41+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T23:54:51+0100 — column → dev by main-agent@3-pillars-tasks-management. built on 2026-12-24 for the release after 0.3.0.
+- 2026-12-24T23:54:54+0100 — column → testing by main-agent@3-pillars-tasks-management. waits for the release after 0.3.0.
