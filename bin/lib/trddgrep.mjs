@@ -10034,7 +10034,12 @@ async function nptGateRefusal(designDir2, trdd, column) {
 function openHoldersOf(designDir2, id) {
   return ["tasks", "proposals"].flatMap(
     (zone) => listTrddFiles(designDir2, zone).flatMap((file) => {
-      const card = fs13.readFileSync(file, "utf-8").toUpperCase().includes(id) ? parseTrddFile(file, zone) : null;
+      let card = null;
+      try {
+        if (fs13.readFileSync(file, "utf-8").toUpperCase().includes(id)) card = parseTrddFile(file, zone);
+      } catch (err) {
+        if (err.code !== "ENOENT") console.error(`trddgrep: ${path16.basename(file)} could not be read, so nobody knows whether it lists TRDD-${id} in derived-trdds: ${oneLine(err.message)}`);
+      }
       if (!card || card.id === id || DEFINITIVE_COLUMNS.has(card.column)) return [];
       return refValues(card.frontmatter?.["derived-trdds"]).map(normalizeBlockerRef).includes(id) ? [card.id] : [];
     })

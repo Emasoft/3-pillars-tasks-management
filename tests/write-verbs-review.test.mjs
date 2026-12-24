@@ -116,6 +116,7 @@ test('TRDD-YFM05I67: a dependent that cannot be updated is named, the others are
   assert.equal(seen(C).column, 'dev')
   assert.match(out, new RegExp(`${B}[^\n]*not updated`))
   assert.match(out, new RegExp(`${D}[^\n]*not updated`))
+  assert.match(out, new RegExp(`${D}[^\n]*could not be read[^\n]*derived-trdds`))
 })
 
 test('TRDD-YFM05I67: new --derived leaves nothing behind when its parent cannot list it', () => {

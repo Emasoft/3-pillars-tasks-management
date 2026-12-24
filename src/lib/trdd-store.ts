@@ -1983,7 +1983,13 @@ async function nptGateRefusal(designDir: string, trdd: ParsedTrdd, column: strin
 function openHoldersOf(designDir: string, id: string): string[] {
   return (['tasks', 'proposals'] as const).flatMap((zone) =>
     listTrddFiles(designDir, zone).flatMap((file) => {
-      const card = fs.readFileSync(file, 'utf-8').toUpperCase().includes(id) ? parseTrddFile(file, zone) : null
+      let card: ParsedTrdd | null = null
+      try {
+        if (fs.readFileSync(file, 'utf-8').toUpperCase().includes(id)) card = parseTrddFile(file, zone)
+      } catch (err) {
+        // One file that cannot be read must not stop work on every other TRDD. One that moved away meanwhile is no loss to name.
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`trddgrep: ${path.basename(file)} could not be read, so nobody knows whether it lists TRDD-${id} in derived-trdds: ${oneLine((err as Error).message)}`)
+      }
       if (!card || card.id === id || DEFINITIVE_COLUMNS.has(card.column)) return []
       return refValues(card.frontmatter?.['derived-trdds']).map(normalizeBlockerRef).includes(id) ? [card.id] : []
     }),
