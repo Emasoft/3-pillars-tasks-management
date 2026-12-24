@@ -4,7 +4,7 @@ title: specgrep does not see a document in a subfolder of design/specs and does 
 column: backburner
 status: tasked
 created: 2026-12-24T17:33:57+0100
-updated: 2026-12-24T18:41:09+0100
+updated: 2026-12-24T18:48:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,7 +35,12 @@ Found on 2026-12-24 while the list of refusal messages was brought up to date. S
 
 ## Plan
 
-- 2026-12-24, from reading the code, nothing run: listDocuments in src/lib/pillar/store.ts gives the files of one folder to the list, the search, lint and the index. For the spec kind, and only there, the root folder is to be read with its subfolders, without proposals/ and archived/, which are read on their own, and without a folder reached through a link, so that nothing outside the corpus is read and no file comes twice. spec-read.ts compares the folder of a path given with --path by itself and has to use the same list. The four documents hold no line that lint would take for a record of a spec.
+- 2026-12-24, from reading the code: listDocuments in src/lib/pillar/store.ts gives the files of one folder to the list, the search, lint, the index and edit --path. For the spec kind, and only there, each of the three folders is to be read with its subfolders: design/specs without proposals/ and archived/, and these two with whatever is below them, so that no file comes twice.
+- A folder or file reached through a link is not read, because it can lie outside the corpus. It is named on stderr as left out, as box 1 asks.
+- show --path has a check of its own in spec-read.ts, which knows the three folders only; it has to accept the folders that listDocuments reads and keep its refusal of links.
+- The two other places that read a folder, in index-verify.ts and index-decision.ts, look for index files and for the zones of TRDDs, not for specs, and stay as they are.
+- Measured on 2026-12-24: SPEC_DECLARATION_RE, the pattern by which lint knows a record of a spec, matches no line of the four documents.
+- Tests: a document in a subfolder of design/specs, of proposals/ and of archived/, one two levels down, a linked folder and a linked file that are named and not read, no file twice, and TRDD and PRRD corpora that list what they listed before.
 
 ## Approval log
 
