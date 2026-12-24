@@ -4,7 +4,7 @@ title: specgrep does not see a document in a subfolder of design/specs and does 
 column: backburner
 status: tasked
 created: 2026-12-24T17:33:57+0100
-updated: 2026-12-24T18:48:48+0100
+updated: 2026-12-24T18:53:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -36,11 +36,11 @@ Found on 2026-12-24 while the list of refusal messages was brought up to date. S
 ## Plan
 
 - 2026-12-24, from reading the code: listDocuments in src/lib/pillar/store.ts gives the files of one folder to the list, the search, lint, the index and edit --path. For the spec kind, and only there, each of the three folders is to be read with its subfolders: design/specs without proposals/ and archived/, and these two with whatever is below them, so that no file comes twice.
-- A folder or file reached through a link is not read, because it can lie outside the corpus. It is named on stderr as left out, as box 1 asks.
+- A linked folder is not read, because it can lie outside the corpus. It is named on stderr as left out, and the list, the search and lint then end with exit 3, the code that the help gives for a partial answer. A linked file that stands directly in one of the three folders is read today and stays read; below them the same rule holds, so that nothing that is seen today goes away.
 - show --path has a check of its own in spec-read.ts, which knows the three folders only; it has to accept the folders that listDocuments reads and keep its refusal of links.
 - The two other places that read a folder, in index-verify.ts and index-decision.ts, look for index files and for the zones of TRDDs, not for specs, and stay as they are.
-- Measured on 2026-12-24: SPEC_DECLARATION_RE, the pattern by which lint knows a record of a spec, matches no line of the four documents.
-- Tests: a document in a subfolder of design/specs, of proposals/ and of archived/, one two levels down, a linked folder and a linked file that are named and not read, no file twice, and TRDD and PRRD corpora that list what they listed before.
+- Measured on 2026-12-24: SPEC_DECLARATION_RE, the pattern by which lint knows a record of a spec, matches no line of the four documents. The pattern for citations of the spec kind is defined in kinds.ts and used nowhere in src/, hooks/, scripts/ or tests/, so no lint of citations exists that could report them.
+- Tests: a document in a subfolder of design/specs, of proposals/ and of archived/, one two levels down, a linked folder that is named with exit 3 and not read, a linked file that is read as before, no file twice, and corpora of all three kinds without subfolders that list what they listed before.
 
 ## Approval log
 
