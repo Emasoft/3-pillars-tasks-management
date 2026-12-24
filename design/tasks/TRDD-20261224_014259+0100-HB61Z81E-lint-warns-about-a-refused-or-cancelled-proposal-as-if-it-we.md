@@ -4,7 +4,7 @@ title: lint warns about a refused or cancelled proposal as if it were work witho
 column: testing
 status: tasked
 created: 2026-12-24T01:42:59+0100
-updated: 2026-12-24T01:46:57+0100
+updated: 2026-12-24T02:19:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -23,7 +23,8 @@ approval-datetime: 2026-12-24T01:42:59+0100
 
 ## Problem
 
-Issue 70, from the secrets-shield-core project, 2026-12-23. A proposal that the USER refused stays in design/proposals with `column: refused` and `approved: false`, as the rules want it. Lint reports APPROVAL-UNAPPROVED-IN-WORK-ZONE and says that it still waits for the approver. Three TRDDs there have the warning, and only a false `approved: true` would silence it. The rule excepts `proposal` and `superseded` alone, so a proposal that is cancelled without an approver being named has the same warning, and once archived nobody can clear it. No such TRDD exists on this machine.
+Issue 70, from the secrets-shield-core project, 2026-12-23. A proposal that the USER refused stays in design/proposals with `column: refused` and `approved: false`, as the rules want it. Lint reports APPROVAL-UNAPPROVED-IN-WORK-ZONE and says that it still waits for the approver. Three TRDDs there have the warning, and only a false `approved: true` would silence it. The rule excepts `proposal` and `superseded` alone, so a proposal that is cancelled without an approver being named has the same warning, and once archived nobody can clear it. None was found in design/archived of the projects in the Code folder; other places were not searched.
+A cancelled TRDD has no such warning in any folder, also one that was given up after work on it began. While it was worked on, lint reported it; once it is cancelled nothing waits for the approver, and in the archive nobody could clear the warning.
 
 ## Acceptance
 
