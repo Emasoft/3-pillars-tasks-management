@@ -1,14 +1,12 @@
-// The scans of redact take linear time (1 of 2), and the measurement that says so is itself checked.
+// The scans of redact take linear time (1 of 4), and the measurement that says so is itself checked.
 import { describe, expect, test } from 'claude-code/testing'
 
 import { MAX_TEXT_BYTES, byteLength, redact } from '../requirements-drafts/logic'
 import { LINEAR_TEST, medianGrowth, notLinear, repeated, runSize, staysLinear } from './linear-time'
-
-// Fixtures are split so the secret scanner does not read them as live credentials; nothing is suppressed.
-const shape = (...parts: string[]) => parts.join('')
+import { SLOW } from './slow'
 
 describe('redact, linear time', () => {
-  test('the size search stops where the 4n input would cross the size limit, counted in UTF-8 bytes', () => {
+  test('the size search stops where the 4n input would cross the size limit, counted in UTF-8 bytes', SLOW, () => {
     // [unit, the largest n whose 4n input fits]: 1 byte a character, 3 (•), and 2 a UTF-16 unit (a
     // surrogate pair). A timer that reads 0 never reaches MIN_RUN_MS, so the search runs to the cap. At
     // the earlier cap of 1M characters every one of these 4n inputs was over the limit.
@@ -20,18 +18,20 @@ describe('redact, linear time', () => {
       expect(byteLength(make((1 << 20) * 4))).toBeGreaterThan(MAX_TEXT_BYTES)
     }
   })
-  test('the measurement reports a quadratic scan and passes a linear one', LINEAR_TEST, () => {
-    // Short runs, because a quadratic scan of the usual size takes minutes to time on a loaded machine.
-    const SHORT_RUN_MS = 5
-    // Without this a change of the measurement that lets every shape pass would show nowhere.
-    const make = repeated('a')
-    const work = (steps: number): number => {
-      let sum = 0
-      for (let step = 0; step < steps; step += 1) sum += step & 7
-      return sum
+  test('the measurement reports a quadratic scan and passes a linear one', SLOW, () => {
+    // Without this a change of the measurement that lets every shape pass would show nowhere. The clock counts the work of each scan,
+    // so the verdict is exact and takes no time: with real scans it took 149 s under load and stopped a release (TRDD-2VX3AEHD).
+    const verdict = (cost: (length: number) => number): string[] => {
+      let at = 0
+      return notLinear({ shape: repeated('a') }, (text) => { at += cost(text.length) }, () => at)
     }
-    expect(notLinear({ quadratic: make }, (text) => work((text.length * text.length) / 64), SHORT_RUN_MS)).toHaveLength(1)
-    expect(notLinear({ linear: make }, (text) => work(text.length * 100), SHORT_RUN_MS)).toEqual([])
+    expect(verdict((n) => n * n / 1e6)).toEqual(['shape: t(4n)/t(n) = 16.0, 16.0'])
+    expect(verdict((n) => n ** 1.6 / 1e4)).toEqual(['shape: t(4n)/t(n) = 9.2, 9.2'])
+    expect(verdict((n) => n * Math.log2(n) / 1e4)).toEqual([])
+    expect(verdict((n) => n / 1e3)).toEqual([])
+    expect(verdict((n) => n / 50)).toEqual([])
+    // Linear, and slow all the same.
+    expect(verdict((n) => n * 1.1)).toEqual(['shape: a run at 4n takes 4506 ms, over 4000'])
   })
   test('real timings of a loaded machine are read right', () => {
     // [t(n), t(4n)] in ms, round by round, measured on 2026-12-23 at a load average of 100 to 130. The fastest times of the
@@ -75,50 +75,23 @@ describe('redact, linear time', () => {
     expect(redact('token=$A '.repeat(5_000)).count).toBe(0)
   })
   staysLinear({
-    'quoted keys': repeated('"token":"a",'),
-    'Go assignments': repeated('secret := '),
-    'curl flags': repeated('curl -u a:b --password -x -p '),
-    'authorization: token': repeated('authorization: token '),
-    'open auth quotes': repeated('"auth": "'),
-    'key block headers with no END': repeated('-----BEGIN PRIVATE KEY BLOCK '),
+    'a quote that never closes': repeated('a', 'password: "'),
+    'a backslash run before the quote': repeated('\\', 'password: "', '"'),
+    'a backslash run in escaped JSON': repeated('\\', 'password: \\"', '"'),
+    'escaped names': repeated('\\"api_key\\":'),
   })
-  test('the scans added on 2026-10-24 stay linear on long repeated input', LINEAR_TEST, () => {
-    // Quoted keys, command-line flags and the Authorization and Docker auth regexes, added on 2026-10-24
-    // after a code review, each run on every save.
-    // Every value after a credential name is redacted (a rule added on 2026-10-31), the one-letter ones
-    // and curl's b included.
-    expect(redact('"token":"a",'.repeat(20_000)).count).toBe(20_000)
-    expect(redact('secret := '.repeat(20_000)).count).toBe(0)
-    expect(redact('curl -u a:b --password -x -p '.repeat(10_000)).count).toBe(10_000)
-    // authorization is a credential name (added on 2026-10-31): token is its scheme and the next
-    // authorization: is the value, so every other pair holds one.
-    expect(redact('authorization: token '.repeat(10_000)).count).toBe(5_000)
-    expect(redact('"auth": "'.repeat(10_000)).count).toBe(0)
-    expect(redact('-----BEGIN PRIVATE KEY BLOCK '.repeat(10_000)).count).toBe(0)
-  })
-  const begin = shape('-----BEGIN ', 'PRIVATE KEY-----')
-  const block = `${begin}x${shape('-----END ', 'PRIVATE KEY-----')}`
-  staysLinear({
-    'key headers with no END': repeated(`${begin}\n`),
-    'key blocks': repeated(block),
-    'PuTTY private lines': repeated('Private-Lines: 99999999\n', 'PuTTY-User-Key-File-3: x\n'),
-    'one long query value': repeated('?key='),
-    'many short query values': repeated('&sig=a'),
-    'many spans to merge': repeated('token=Xk29fjs82kdQ '),
-  })
-  test('the scans added on 2026-10-31 stay linear on long repeated input', LINEAR_TEST, () => {
-    // Key blocks, PuTTY lines and query values read as spans to redact, and the merge of many spans, added
-    // on 2026-10-31 when redaction replaced refusal, run on every save too.
-    // Headers with no END line: the first body runs to the end of the text, and the scan ends there.
-    expect(redact(`${begin}\n`.repeat(10_000)).count).toBe(1)
-    // Blocks with an END line each: every END search starts after the last block.
-    expect(redact(block.repeat(10_000)).count).toBe(10_000)
-    // A huge Private-Lines count takes the rest of the text once.
-    expect(redact('PuTTY-User-Key-File-3: x\n' + 'Private-Lines: 99999999\n'.repeat(10_000)).count).toBe(1)
-    // One query value that runs on, and many short ones.
-    expect(redact('?key='.repeat(20_000)).count).toBe(1)
-    expect(redact('&sig=a'.repeat(20_000)).count).toBe(0)
-    // Many separate secrets: 20,000 spans sorted and merged.
-    expect(redact('token=Xk29fjs82kdQ '.repeat(20_000)).count).toBe(20_000)
+  test('the quoted-value reader stays linear on long input', LINEAR_TEST, () => {
+    // A quoted value runs to its closing quote or the line end, and a backslash run is counted once (both
+    // added on 2026-10-31 after a review).
+    const size = 200_000
+    // A quote that never closes, on one line: one value, the rest of the text.
+    expect(redact('password: "' + 'a'.repeat(size)).count).toBe(1)
+    // A long run of backslashes before the closing quote, plain and in an escaped JSON line.
+    expect(redact('password: "' + '\\'.repeat(size) + '"').count).toBe(1)
+    expect(redact('password: \\"' + '\\'.repeat(size) + '"').count).toBe(1)
+    // Escaped names, each with its separator: every walk back stops at the previous separator. Each
+    // value is the next escaped name, so every separator but the last has one. The name is api_key, not
+    // password: since 2026-11-03 the word password is a placeholder, so a value of password is no secret.
+    expect(redact('\\"api_key\\":'.repeat(size / 20)).count).toBe(size / 20 - 1)
   })
 })

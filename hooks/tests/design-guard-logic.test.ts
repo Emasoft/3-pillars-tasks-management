@@ -204,20 +204,11 @@ describe('readCommand', () => {
     for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) expect(doesNothing(readCommand(`${name} a b`))).toBe(true)
   })
 
-  test('a text of any shape is read without an error, and quickly', SLOW, () => {
+  // How long the long ones take is judged in tests/design-guard-speed.test.mjs, which has a processor clock; this runtime has none.
+  test('a text of any shape is read without an error', SLOW, () => {
     const odd = ['"', "'", '`', '$(', '$((', '${', '<<', '<<EOF', '>', '>>', '|', '&&', '((', '))', '{', '}', '[[', '\\', '$', '!', '#', ';;', '<(', 'for', 'case', 'function', 'a=(', '\0', String.fromCharCode(0xe000, 0xe001)]
     for (const text of odd) for (const more of ['', ' x', '\n', ' design/tasks/a.md']) expect(readCommand(`${text}${more}`).by).toBe('shell')
-    // Load can only add time, so the fastest of a few rounds is the one that says how much work it is; the limit is the same.
-    let fastest = Infinity
-    for (let round = 0; round < 6 && fastest >= 5_000; round++) {
-      const before = Date.now()
-      readCommand('$('.repeat(400))
-      readCommand('{a,b}'.repeat(40))
-      readCommand(`rm ${'a/'.repeat(20_000)}`)
-      readCommand('echo x > a; '.repeat(4_000))
-      fastest = Math.min(fastest, Date.now() - before)
-    }
-    expect(fastest).toBeLessThan(5_000)
+    for (const text of ['$('.repeat(400), '{a,b}'.repeat(40), `rm ${'a/'.repeat(20_000)}`, 'echo x > a; '.repeat(4_000)]) expect(readCommand(text).by).toBe('shell')
   })
 })
 
