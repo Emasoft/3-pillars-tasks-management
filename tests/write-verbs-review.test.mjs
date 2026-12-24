@@ -95,16 +95,16 @@ test('TRDD-8X7OY75N: a card with a byte order mark is written like any other', (
   card(A, { above: BOM })
   ok('set', A, 'priority', '3')
   ok('append', A, 'Notes', '- y')
-  ok('move', A, 'dev')
+  ok('move', A, 'verify_assumptions')
   ok('fix', A)
   const now = matter(read(A).replace(BOM, ''), {}).data
-  assert.deepEqual([now.priority, now.column], [3, 'dev'])
+  assert.deepEqual([now.priority, now.column], [3, 'verify_assumptions'])
   assert.equal(read(A).split('trdd-id:').length, 2, 'one header')
 })
 
 test('TRDD-YFM05I67: a dependent that cannot be updated is named, the others are updated and the move succeeds', () => {
   const waits = { column: 'blocked', extra: ['pre-block-column: dev', `depends-on: [TRDD-${A}]`, `blocked-by: [TRDD-${A}]`] }
-  card(A, { column: 'testing' })
+  card(A, { column: 'ai_review' })
   card(B, { ...waits, above: '\n' })
   card(C, waits)
   card(D, waits)
@@ -122,7 +122,7 @@ test('TRDD-YFM05I67: a dependent that cannot be updated is named, the others are
 test('TRDD-AQBQCTH8: a TRDD that cannot be read stops no other one from being finished, derived or a parent, and is named', () => {
   for (const [what, extra] of [['derived', [`parent-trdd: ${B}`, 'derived: true', 'derived-kind: eht']], ['a parent', [`eht: [TRDD-${B}]`]], ['neither', []]]) {
     for (const state of ['unreadable', 'damaged']) {
-      card(A, { column: 'testing', extra })
+      card(A, { column: 'ai_review', extra })
       card(B, { column: what === 'derived' ? 'dev' : 'complete', extra: what === 'derived' ? [`eht: [TRDD-${A}]`, `derived-trdds: [TRDD-${A}]`] : [] })
       card(D, { extra: [`derived-trdds: [TRDD-${A}]`], ...(state === 'damaged' ? { above: '\n' } : {}) })
       if (state === 'unreadable') fs.chmodSync(fileOf(D), 0o000)
@@ -159,7 +159,7 @@ test('TRDD-YFM05I67: two dependency writes at once make no circle, and none is l
     const runs = await parallel([['set', A, 'depends-on', `[TRDD-${B}]`], ['set', B, 'depends-on', `[TRDD-${A}]`]])
     assert.deepEqual(runs.map((r) => r.status).sort(), [0, 2], runs.map((r) => r.out).join())
     card(C)
-    card(D, { column: 'testing' })
+    card(D, { column: 'ai_review' })
     await parallel([['set', C, 'depends-on', `[TRDD-${D}]`], ['move', D, 'complete', '--approver', 'user']])
     assert.equal(seen(D).column, 'complete')
     assert.equal(seen(C).column, 'todo', `round ${round}`)
@@ -177,7 +177,7 @@ test('TRDD-753Q4SVF: edit writes a key plainly, and takes no merge key', () => {
 test('TRDD-753Q4SVF: a TRDD is released whatever the spelling or list form of its depends-on', () => {
   for (const spelled of [[`"depends-on": [TRDD-${B}]`], ['depends-on:', `  - TRDD-${B}`], ['depends-on:', `- trdd-${B.toLowerCase()}`]]) {
     card(A, { column: 'blocked', extra: ['pre-block-column: dev', ...spelled, 'blocked-by:', `  - TRDD-${B}`] })
-    card(B, { column: 'testing' })
+    card(B, { column: 'ai_review' })
     ok('move', B, 'complete', '--approver', 'user')
     assert.deepEqual([seen(A).column, seen(A)['blocked-by']], ['dev', []], spelled.join())
   }
@@ -220,7 +220,7 @@ test('TRDD-RVOOBX7W: set and move replace a value that is spread over several li
     assert.deepEqual(seen(A).labels, ['y', 'z'])
   }
   card(B)
-  for (const to of [['set', A, 'depends-on', '[]'], ['move', A, 'dev', '--clear-blocker'], ['move', A, 'failed']]) {
+  for (const to of [['set', A, 'depends-on', '[]'], ['move', A, 'todo', '--clear-blocker'], ['move', A, 'failed']]) {
     card(A, { column: 'blocked', extra: ['pre-block-column: todo', 'depends-on:', `  - TRDD-${B}`, 'blocked-by:', `  - TRDD-${B}`] })
     ok(...to)
     assert.notEqual(seen(A).column, 'blocked')
@@ -262,7 +262,7 @@ test('TRDD-JEMBX02E: the Approval log is append-only for edit', () => {
 
 test('TRDD-JEMBX02E: an open code fence above the log does not make a second log', () => {
   card(A, { body: ['```', 'never closed'] })
-  ok('move', A, 'dev', '--reason', 'one')
-  ok('move', A, 'testing', '--reason', 'two')
+  ok('move', A, 'verify_assumptions', '--reason', 'one')
+  ok('move', A, 'plan', '--reason', 'two')
   assert.equal(read(A).split('## Approval log').length, 2)
 })

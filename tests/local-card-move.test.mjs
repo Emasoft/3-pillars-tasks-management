@@ -52,7 +52,7 @@ function mint(local) {
 test('a LOCAL card moves inside tasks/ and across into archived/ by plain rename: still suffixed, still ignored, git status empty', () => {
   const { name, id } = mint(true)
   assert.match(name, /_localscope\.md$/)
-  const inZone = cli(['move', id, 'todo'])
+  const inZone = cli(['move', id, 'approval'])
   assert.equal(inZone.status, 0, out(inZone))
   assert.deepEqual(files('tasks'), [name])
   const arch = cli(['move', id, 'cancelled', '--approver', 'user', '--reason', 'probe'])

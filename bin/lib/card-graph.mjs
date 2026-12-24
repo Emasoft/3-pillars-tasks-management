@@ -4026,6 +4026,42 @@ var init_trdd_edit_guard = __esm({
   }
 });
 
+// src/lib/column-transitions.json
+var column_transitions_default;
+var init_column_transitions = __esm({
+  "src/lib/column-transitions.json"() {
+    column_transitions_default = {
+      order: ["planned", "backburner", "approval", "design", "design_ai_review", "design_human_review", "todo", "verify_assumptions", "plan", "dispatch", "dev", "testing", "ai_review", "human_review", "complete"],
+      after_complete: {
+        publish: ["publish", "published"],
+        deploy: ["deploy", "live", "live_auditing"]
+      },
+      optional: {
+        planned: true,
+        backburner: { field: "approved", equals: "true" },
+        approval: { field: "approved", equals: "true" },
+        design_human_review: { field: "min-approval-requirement", equals: "none" },
+        human_review: { field: "review-requirements", lacks: "human-review" },
+        live_auditing: true
+      },
+      from_any: ["blocked", "failed", "superseded", "cancelled"],
+      return_to: { blocked: "pre-block-column", failed: "pre-fail-column" },
+      missing_record: "backburner",
+      aliases: { completed: "complete" }
+    };
+  }
+});
+
+// src/lib/column-order.ts
+var EVERY_COLUMN;
+var init_column_order = __esm({
+  "src/lib/column-order.ts"() {
+    init_column_transitions();
+    init_trdd_candidate();
+    EVERY_COLUMN = [...column_transitions_default.order, ...column_transitions_default.after_complete.publish, ...column_transitions_default.after_complete.deploy];
+  }
+});
+
 // src/lib/trdd-key-phrases.ts
 function phraseEntries(value) {
   return [...new Set(typeof value === "string" ? splitFlowList(value) : refValues(value))];
@@ -4123,6 +4159,7 @@ var init_trdd_store = __esm({
     init_trdd_edit_guard();
     init_trdd_vocabulary();
     init_trdd_candidate();
+    init_column_order();
     init_trdd_body();
     init_trdd_dependencies();
     init_trdd_key_phrases();

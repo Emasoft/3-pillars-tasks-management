@@ -67,7 +67,7 @@ for (const target of ['dispatch', 'dev', 'testing', 'ai_review', 'human_review']
 test('move to dev passes once every npt card is terminal-done', () => {
   card(OPEN, { column: 'complete' })
   card('NNNN0002', { column: 'published' })
-  card(PARENT, { column: 'todo', npt: [OPEN, 'NNNN0002'] })
+  card(PARENT, { column: 'dispatch', npt: [OPEN, 'NNNN0002'] })
   const r = cli(['move', PARENT, 'dev'])
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.equal(column(PARENT), 'dev')
@@ -84,7 +84,7 @@ test('move to dev refuses naming only the open one when one npt is done and one 
 })
 
 test('move to dev passes when the npt ref resolves to no card, as lint counts only refs that resolve', () => {
-  card(PARENT, { column: 'todo', npt: ['ZZZZ9999'] })
+  card(PARENT, { column: 'dispatch', npt: ['ZZZZ9999'] })
   const r = cli(['move', PARENT, 'dev'])
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
 })
@@ -180,7 +180,7 @@ test('a LOCAL card with an OPEN PROJECT npt: move to dev refuses naming it, and 
 test('a LOCAL card with a DONE PROJECT npt: move to dev passes, and lint is silent', () => {
   const { pdd, ldd, write, run } = localProject()
   write(pdd, 'archived', OPEN, 'complete')
-  write(ldd, 'tasks', PARENT, 'todo', [OPEN])
+  write(ldd, 'tasks', PARENT, 'dispatch', [OPEN])
   const r = run(ldd, ['move', PARENT, 'dev'])
   assert.equal(r.status, 0, r.out)
   const lint = run(ldd, ['lint', '--rule', 'ORDER-NPT-VIOLATED'])

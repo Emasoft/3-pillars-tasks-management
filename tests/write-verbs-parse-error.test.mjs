@@ -230,7 +230,7 @@ test('s2: a broken-header card with an open eht child is not archived by move co
 })
 
 test('s3: a broken-header card is not archived from an empty header by move complete', () => {
-  const header = { column: 'dev', extra: ['release-via: publish'], box: '- [x] one' }
+  const header = { column: 'ai_review', extra: ['release-via: publish'], box: '- [x] one' }
   put(CARD_REL, card(header))
   const ok = cli(['move', 'REPRO001', 'complete', '--approver', 'user'])
   assert.equal(ok.status, 0, 'the healthy twin completes in place: ' + ok.stdout + ok.stderr)
@@ -644,7 +644,7 @@ test('control: every write verb still works on a healthy card', () => {
   assert.equal(fix.status, 0, `fix: ${fix.stdout}${fix.stderr}`)
   for (const args of [
     ['set', 'REPRO001', 'severity', 'high'], ['append', 'REPRO001', 'Notes', 'a new line'], ['check-box', 'REPRO001', '1'],
-    ['move', 'REPRO001', 'todo'],
+    ['move', 'REPRO001', 'approval'],
   ]) {
     const r = cli(args)
     assert.equal(r.status, 0, `${args.join(' ')}: ${r.stdout}${r.stderr}`)

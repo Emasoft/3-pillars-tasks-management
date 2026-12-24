@@ -105,6 +105,8 @@ function family(kind, zone = 'tasks', column = 'todo', flags = ['derived: true',
   ok('set', A, kind, `[${B}]`)
 }
 const KINDS = [['npt', 'eht'], ['eht', 'npt']]
+// The columns between are not what these tests are about.
+const SKIP = ['--allow-skip', '--reason', 'probe']
 
 test('TRDD-Z995O7MF: set keeps an open derived TRDD listed, and each way out that it names leaves lint nothing to report', () => {
   for (const [kind, other] of KINDS) {
@@ -183,11 +185,11 @@ test('TRDD-Z995O7MF: a parent is not held for good by a derived TRDD that was ar
       assert.equal(read(A), before)
       // A superseded one in `eht` is replaced by its successor, so the gate does not wait for it.
       const waits = !(kind === 'eht' && column === 'superseded')
-      if (waits) assert.equal(cli('move', A, 'complete', '--approver', 'user').status, 2, `${kind} ${column}: it is not completed, so the parent waits`)
+      if (waits) assert.equal(cli('move', A, 'complete', '--approver', 'user', ...SKIP).status, 2, `${kind} ${column}: it is not completed, so the parent waits`)
       ok('set', A, kind, '[]')
       assert.equal(field(A, 'derived-trdds'), '[]')
-      ok('move', A, 'dev')
-      ok('move', A, 'complete', '--approver', 'user')
+      ok('move', A, 'dev', ...SKIP)
+      ok('move', A, 'complete', '--approver', 'user', ...SKIP)
       fs.rmSync(fileOf(A, 'archived'))
     }
   }

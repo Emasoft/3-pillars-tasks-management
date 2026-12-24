@@ -99,7 +99,7 @@ test('TRDD-YFM05I67: every verb that reads the column of another TRDD waits for 
     ['set', A, 'eht', `[${B}]`], ['set', A, 'derived-trdds', '[]'], ['set', B, 'parent-trdd', A],
   ]
   for (const args of calls) {
-    card(A, { column: 'testing' })
+    card(A, { column: 'ai_review' })
     card(B)
     fs.mkdirSync(dependencyLock())
     const was = tree()
@@ -124,7 +124,7 @@ test('TRDD-JEMBX02E: below an open code fence the Approval log keeps its end, an
   const log = ['- 2026-12-20T12:00:00+0100 — MANDATE issued by user.', '', '## After', '', 'text']
   // The closed block right above the open one: its text must stay text.
   card(A, { body: ['```', '## Approval log', '```', '```', 'never closed'], log })
-  ok('move', A, 'dev', '--reason', 'one')
+  ok('move', A, 'verify_assumptions', '--reason', 'one')
   const [, below] = read(A).split('\n## Approval log\n\n')
   assert.match(below, /^- 2026-12-20T12:00:00\+0100 — MANDATE issued by user\.\n- [^\n]*one[^\n]*\n\n## After\n\ntext/)
   refused(/append-only/, ...editArgs(A, log[0], '', '--allow-empty-replace'))
@@ -399,7 +399,7 @@ test('TRDD-BIARK6KN R6 control: a comment right below a field is no text of the 
 test('TRDD-RVOOBX7W R7: a list with a row at column 0 is replaced, and its TRDD is released', () => {
   for (const list of [['depends-on: [', `  TRDD-${B}`, ']'], ['depends-on:', `  - TRDD-${B}`, '# note', `  - TRDD-${B}`]]) {
     card(A, { column: 'blocked', extra: ['pre-block-column: dev', ...list, `blocked-by: [TRDD-${B}]`] })
-    card(B, { column: 'testing' })
+    card(B, { column: 'ai_review' })
     ok('move', B, 'complete', '--approver', 'user')
     assert.deepEqual([seen(A).column, seen(A)['blocked-by']], ['dev', []], list.join())
     ok('set', A, 'depends-on', '[]')
