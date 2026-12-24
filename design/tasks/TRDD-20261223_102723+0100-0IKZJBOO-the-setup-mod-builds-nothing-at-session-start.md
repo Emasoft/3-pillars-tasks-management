@@ -1,10 +1,10 @@
 ---
 trdd-id: 0IKZJBOO
 title: the setup mod builds nothing at session start
-column: dev
+column: testing
 status: tasked
 created: 2026-12-23T10:27:23+0100
-updated: 2026-12-24T11:59:34+0100
+updated: 2026-12-24T14:40:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -29,9 +29,9 @@ A missing or changed file is to be named, with the way to get it back (update or
 
 ## Acceptance
 
-- [ ] no session start runs a build or downloads a build library; a missing declared file is named with the way to get it back, held by a test
-- [ ] a declared file that differs from what was shipped is named too, or the card says why it is not looked for
-- [ ] issue 69 has the answer, and the config schema that comes out of this is stated there
+- [x] no session start runs a build or downloads a build library; a missing declared file is named with the way to get it back, held by a test
+- [x] a declared file that differs from what was shipped is named too, or the card says why it is not looked for
+- [x] issue 69 has the answer, and the config schema that comes out of this is stated there
 
 ## Design
 
@@ -44,9 +44,14 @@ Designed by the main agent on 2026-12-24 after reading hooks/plugin-setup/regist
 6. Tried on 2026-12-24 with the 0.2.4 plugin in a scratch config folder, after bin/lib/trddgrep.mjs was taken away and again after it was emptied: `claude plugin update`, `claude plugin install` and `claude plugin marketplace update` all succeed and bring nothing back at the same version. `claude plugin uninstall` followed by `claude plugin install` does, in both cases. Without `--keep-data` the uninstall also deletes the data folder of the plugin. So the line says: uninstall the plugin with --keep-data, then install it again; an update brings nothing back at the same version.
 7. Tried after point 6, with the file taken away: the uninstall with --keep-data and the install bring it back in user, local and project scope, but only when both name the scope. Without --scope the uninstall of a local or project install is refused. So the line names the scope too.
 
+## Evidence
+
+- 2026-12-24, 7402c3a2: built by the mods-expert agent, its whole change read by the main agent. No session start runs a process for the bundles; a test that takes a bundle away fails on the code before, which started scripts/build_tools.py. Missing, empty and non-file bundles are named with the uninstall and install commands, their scope and --keep-data. The plugin-setup tests, switches.test.ts and tests/plugin-setup-config.test.mjs pass. Not tried: a live session with a bundle taken away, and Windows. One small gap: when the host refuses to show one bundle, a missing one before it is not named in that run.
+
 ## Approval log
 
 - 2026-12-23T10:27:23+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T02:39:39+0100 — column → design. designed while 0.3.0 is being published.
 - 2026-12-24T11:38:10+0100 — column → todo. design settled, the last open question was tried.
 - 2026-12-24T11:38:15+0100 — column → dev. design settled, the last open question was tried.
+- 2026-12-24T14:40:12+0100 — column → testing. waits for one full suite run.
